@@ -43,9 +43,9 @@ See [step_2.md](./steps/step_2.md)
 
 See [step_3.md](./steps/step_3.md)
 
-- [ ] Implementation: tests in `tests/workflows/review/test_config.py`, `stage_label` field + `round_label()` in `workflows/review/config.py`
-- [ ] Quality checks (pylint, mypy, pytest) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: tests in `tests/workflows/review/test_config.py`, `stage_label` field + `round_label()` in `workflows/review/config.py`
+- [x] Quality checks (pylint, mypy, pytest) — fix all issues
+- [x] Commit message prepared
 
 ### Step 4: Review loop and handoff use the round label
 
