@@ -82,7 +82,11 @@ Patch `mcp_coder.cli.commands.setup.check_setup` and `.load_setup_config`.
 
 `tests/install/test_setup_integration.py` (marker `setup_integration`; real
 git, nothing mocked — proves the `"No paths are ignored."` parsing and the
-record write): extend the npm test. Commit the fixture with a `.gitignore`
+record write): extend the npm test. The npm step it uses must declare
+`inputs = ["package-lock.json", "package.json"]` — add it to `_npm_fixture`
+or to a fixture variant used only by the `--check` test; without those inputs
+an edited `package-lock.json` does not make `--check` return 1. Commit the
+fixture with a `.gitignore`
 containing `node_modules/` and `/.mcp-coder/*`, run `setup` → 0, then
 `setup --check` → 0; edit `package-lock.json` (e.g. bump `version`), then
 `setup --check` → 1 with `package-lock.json` in the output. Add a
