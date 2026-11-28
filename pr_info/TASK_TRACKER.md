@@ -27,9 +27,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 See [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation: tests in `tests/workflow_steps/test_commit_label.py`, `label` kwarg + `_apply_label` / `_COPIED_STAGE_LABEL` in `workflow_steps/commit.py`
-- [ ] Quality checks (pylint, mypy, pytest) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: tests in `tests/workflow_steps/test_commit_label.py`, `label` kwarg + `_apply_label` / `_COPIED_STAGE_LABEL` in `workflow_steps/commit.py`
+- [x] Quality checks (pylint, mypy, pytest) — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: Bookkeeping commit messages (create-plan, tracker, create-pr)
 

@@ -51,6 +51,15 @@ _REJECTED_STATUS_LINE = re.compile(
     r"^[ \t]*! \[rejected\] .*\((?:fetch first|non-fast-forward)\)", re.MULTILINE
 )
 
+# A stage label the LLM copied from earlier commit headers, stripped before the
+# real label is added so it is never doubled. The review lane names mirror
+# ``ReviewConfig.stage_label``; they are hardcoded because ``workflow_steps``
+# cannot import ``workflows``.
+_COPIED_STAGE_LABEL = re.compile(
+    r"^(?:implement(?: step \d+(?:/\d+)?)?|(?:plan|code) review(?: \d+)? round \d+): ",
+    re.IGNORECASE,
+)
+
 
 class FormatterConfigError(ValueError):
     """Formatter configuration is invalid; formatting cannot run."""
@@ -181,12 +190,30 @@ def _tree_is_clean(project_dir: Path) -> bool:
     return False
 
 
+def _apply_label(message: str, label: str) -> str:
+    """Prefix the message's first line with ``label``; the body is untouched.
+
+    A copied stage label at the start of the first line is removed first.
+
+    Args:
+        message: Full commit message
+        label: Stage label without separator, e.g. "Implement step 3/15"
+
+    Returns:
+        The message with ``"<label>: "`` in front of its first line.
+    """
+    first, sep, rest = message.partition("\n")
+    first = _COPIED_STAGE_LABEL.sub("", first, count=1)
+    return f"{label}: {first}{sep}{rest}"
+
+
 def commit_changes(
     project_dir: Path,
     provider: str = "claude",
     *,
     mcp_config: str | None = None,
     settings_file: str | None = None,
+    label: str | None = None,
 ) -> bool:
     """Commit changes using existing git operations and return success status.
 
@@ -196,6 +223,10 @@ def commit_changes(
         mcp_config: Optional MCP config path; forwarded to commit-message
             generation so the LLM call runs scoped like the workflow's main sessions
         settings_file: Optional Claude settings file; forwarded to message generation
+        label: Optional stage label without separator (e.g. "Implement step 3/15").
+            When given, the committed message's first line (prepared, generated
+            or fallback) gets ``"<label>: "`` in front of it, after a copied
+            stage label is stripped from it.
 
     Returns:
         True if changes were committed successfully or the tree was clean;
@@ -237,6 +268,9 @@ def commit_changes(
                 logger.error(f"Error generating commit message: {error}")
                 logger.warning("Falling back to static commit message")
                 commit_message = FALLBACK_COMMIT_MESSAGE
+
+        if label:
+            commit_message = _apply_label(commit_message, label)
 
         # Commit using the message
         commit_result = commit_all_changes(commit_message, project_dir)
