@@ -19,3 +19,20 @@ tasks
 applied
 applied
 applied
+
+## Round 2 — 2026-11-29
+
+**Findings**:
+
+`pr_info/steps/step_5.md:85` — medium — The `_npm_fixture` in `tests/install/test_setup_integration.py:84` declares `steps = [{ argv = ["npm", "ci"] }]` with no `inputs`. After `package-lock.json` is edited, `setup --check` would still return 0, so the planned end-to-end test would fail. Fix: say that the fixture's step gets `inputs = ["package-lock.json", "package.json"]`, either in `_npm_fixture` or in a fixture variant used only by the `--check` test.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_5.md (around line 85), say that the npm step used by the end-to-end `--check` test declares `inputs = ["package-lock.json", "package.json"]`. Add it either to `_npm_fixture` in tests/install/test_setup_integration.py or to a fixture variant used only by the `--check` test. Without those inputs, editing package-lock.json doesn't make `setup --check` return 1.
+
+**Changes**:
+
+applied
+applied
