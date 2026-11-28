@@ -59,9 +59,9 @@ See [step_4.md](./steps/step_4.md)
 
 See [step_5.md](./steps/step_5.md)
 
-- [ ] Implementation: tests in `tests/workflow_utils/test_task_tracker_step.py`; `STEP_HEADER_PATTERN` moved to `task_tracker.py`, `_current_step`, `get_incomplete_tasks_and_step`; classifier imports the pattern
-- [ ] Quality checks (pylint, mypy, lint-imports, pytest) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: tests in `tests/workflow_utils/test_task_tracker_step.py`; `STEP_HEADER_PATTERN` moved to `task_tracker.py`, `_current_step`, `get_incomplete_tasks_and_step`; classifier imports the pattern
+- [x] Quality checks (pylint, mypy, lint-imports, pytest) — fix all issues
+- [x] Commit message prepared
 
 ### Step 6: `process_single_task` uses the step for label, session and check loop
 

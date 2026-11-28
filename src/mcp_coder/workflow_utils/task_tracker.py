@@ -20,6 +20,7 @@ LINK_REFERENCE_PATTERN = re.compile(r"\s*-\s*\[[^\]]+\]\([^\)]+\)\s*$")
 MARKDOWN_LINK_PATTERN = re.compile(r"\[([^\]]+)\]\([^\)]+\)")
 CHECKBOX_REMOVE_PATTERN = re.compile(r"^\s*(-\s*)?\[[\s\w]\]\s*")
 WHITESPACE_PATTERN = re.compile(r"\s+")
+STEP_HEADER_PATTERN = re.compile(r"^### Step (\d+): \S")
 
 # Template for creating new TASK_TRACKER.md files
 TASK_TRACKER_TEMPLATE = """# Task Status Tracker
@@ -352,6 +353,58 @@ def get_incomplete_tasks(
 
     # Delegate to internal function
     return _get_incomplete_tasks(content, exclude_meta_tasks)
+
+
+def _current_step(content: str) -> tuple[int, int] | None:
+    """Return (N, total) for the first step in ## Tasks with an unchecked box.
+
+    Meta tasks count as unchecked boxes, matching the implement prompt's rule
+    of picking the first step with unchecked sub-tasks.
+
+    Args:
+        content: Full TASK_TRACKER.md content
+
+    Returns:
+        Tuple of (step number, number of step headers), or None when no
+        ``### Step N:`` section has an unchecked box
+    """
+    section_content = _find_implementation_section(content)
+    step: int | None = None
+    current: int | None = None
+    total = 0
+
+    for line in section_content.split("\n"):
+        match = STEP_HEADER_PATTERN.match(line.strip())
+        if match:
+            total += 1
+            step = int(match.group(1))
+            continue
+        is_task, is_complete = _is_task_line(line)
+        if is_task and not is_complete and step is not None and current is None:
+            current = step
+
+    return (current, total) if current is not None else None
+
+
+def get_incomplete_tasks_and_step(
+    folder_path: str = "pr_info", exclude_meta_tasks: bool = False
+) -> tuple[list[str], tuple[int, int] | None]:
+    """Return the incomplete tasks and the current step from one tracker read.
+
+    TaskTrackerFileNotFoundError and TaskTrackerSectionNotFoundError from the
+    read and section lookup propagate unchanged.
+
+    Args:
+        folder_path: Path to folder containing TASK_TRACKER.md (default: "pr_info")
+        exclude_meta_tasks: If True, exclude meta-tasks from the task list; the
+            step lookup always counts them as unchecked boxes
+
+    Returns:
+        Tuple of (incomplete task names, (step number, total steps) or None)
+    """
+    content = _read_task_tracker(folder_path)
+    tasks = _get_incomplete_tasks(content, exclude_meta_tasks)
+    return tasks, _current_step(content)
 
 
 def has_incomplete_work(folder_path: str = "pr_info") -> bool:
