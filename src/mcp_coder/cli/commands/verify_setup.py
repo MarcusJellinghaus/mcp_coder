@@ -8,7 +8,7 @@ venv-first. While the project has no venv interpreter yet, an unresolvable
 
 from pathlib import Path
 
-from ...utils.executable import resolve_executable, venv_python, venv_search_path
+from ...utils.executable import resolve_executable, setup_env_overlay, venv_python
 from ...utils.setup_config import load_setup_config
 from ...utils.verify_render import Row, SectionBuilder
 
@@ -47,7 +47,7 @@ def setup_rows(
         if step.argv is None:
             after_python = after_python or step.builtin == "python"
             continue
-        path = venv_search_path(project_dir) if after_python else None
+        path = setup_env_overlay(project_dir, after_python).get("PATH")
         if resolve_executable(step.argv[0], project_dir, path=path) is None:
             status = "warning" if after_python and not has_venv else "error"
             problems.append((status, f"{step.label}: {step.argv[0]!r} not found"))

@@ -34,6 +34,25 @@ def venv_search_path(project_dir: Path) -> str:
     return str(bin_dir) + os.pathsep + os.environ.get("PATH", "")
 
 
+def setup_env_overlay(project_dir: Path, after_python: bool) -> dict[str, str]:
+    """Environment entries for a setup step; {} before any ``python`` step.
+
+    Args:
+        project_dir: Project root holding ``.venv``.
+        after_python: Whether a ``python`` built-in step ran before this step.
+
+    Returns:
+        ``{}`` when ``after_python`` is false, else ``PATH`` with the project
+        venv's bin dir first and ``VIRTUAL_ENV`` naming ``<project_dir>/.venv``.
+    """
+    if not after_python:
+        return {}
+    return {
+        "PATH": venv_search_path(project_dir),
+        "VIRTUAL_ENV": str(project_dir / ".venv"),
+    }
+
+
 def venv_python(venv_root: Path) -> Path | None:
     """Return the venv's interpreter if it is a file.
 

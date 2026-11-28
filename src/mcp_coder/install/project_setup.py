@@ -17,7 +17,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from ..mcp_workspace_git import get_working_tree_status, is_git_repository
-from ..utils.executable import resolve_executable, venv_search_path
+from ..utils.executable import resolve_executable, setup_env_overlay
 from ..utils.setup_config import SetupStep, load_setup_config
 from ..utils.subprocess_runner import CommandOptions, execute_subprocess
 from . import InstallConfig, install
@@ -150,18 +150,17 @@ def run_setup(project_dir: Path, *, refresh: bool, skip_overrides: bool) -> None
         return
 
     before = _dirty_paths(project_dir)
-    overlay: dict[str, str] = {}
+    after_python = False
     total = len(config.steps)
     for index, step in enumerate(config.steps, start=1):
         logger.info("Setup step %d/%d: %s", index, total, step.label)
         if step.builtin is not None:
             _BUILTINS[step.builtin](project_dir, refresh, skip_overrides)
-            overlay = {
-                "PATH": venv_search_path(project_dir),
-                "VIRTUAL_ENV": str(project_dir / ".venv"),
-            }
+            after_python = after_python or step.builtin == "python"
         else:
-            _run_argv_step(step, project_dir, overlay)
+            _run_argv_step(
+                step, project_dir, setup_env_overlay(project_dir, after_python)
+            )
 
     if before is not None:
         changed = (_dirty_paths(project_dir) or set()) - before
