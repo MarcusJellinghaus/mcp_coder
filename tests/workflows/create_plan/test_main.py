@@ -223,7 +223,7 @@ class TestMain:
 
         mock_commit.assert_called_once()
         commit_message = mock_commit.call_args[0][0]
-        assert commit_message == "Initial plan generated for issue #123"
+        assert commit_message == "Plan creation: add plan for issue #123"
         assert result == 0
 
     def test_main_commit_fails_returns_error(

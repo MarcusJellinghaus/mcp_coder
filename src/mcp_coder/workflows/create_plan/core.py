@@ -670,7 +670,7 @@ def run_create_plan_workflow(
 
         # Commit changes
         logger.info("Committing generated plan...")
-        commit_message = f"Initial plan generated for issue #{issue_number}"
+        commit_message = f"Plan creation: add plan for issue #{issue_number}"
         format_best_effort(project_dir, "plan commit")
         commit_result = commit_all_changes(commit_message, project_dir)
         if not commit_result["success"]:

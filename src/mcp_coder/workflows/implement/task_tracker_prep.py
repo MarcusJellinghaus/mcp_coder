@@ -145,7 +145,7 @@ def prepare_task_tracker(
             if not f.startswith(".mcp-coder/")
         ]
         commit_result = commit_paths(
-            "TASK_TRACKER.md with implementation steps and PR tasks updated",
+            "Implement: add steps to task tracker",
             [tracker, *(project_dir / f for f in formatted)],
             project_dir,
         )

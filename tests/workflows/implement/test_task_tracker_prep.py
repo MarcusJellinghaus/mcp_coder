@@ -162,7 +162,8 @@ class TestPrepareTaskTrackerPopulation:
         for call in mocks.get_full_status.call_args_list:
             assert call.args == (tmp_path,)
         mocks.commit.assert_called_once()
-        _message, paths, project_dir = mocks.commit.call_args[0]
+        message, paths, project_dir = mocks.commit.call_args[0]
+        assert message == "Implement: add steps to task tracker"
         assert paths == [tmp_path / "pr_info" / "TASK_TRACKER.md"]
         assert project_dir == tmp_path
         mocks.store_session.assert_called_once()
