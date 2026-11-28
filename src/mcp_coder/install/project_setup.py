@@ -4,7 +4,9 @@ Steps run in order and the first failure stops the run. The ``python``
 built-in runs ``install()`` in-process (today's ``mcp-coder install --source
 local --use-sync``); every later command step gets the project venv's bin dir
 first on ``PATH`` and ``VIRTUAL_ENV``. In a git repository, setup fails when it
-changed tracked files or created untracked, non-ignored files.
+changed tracked files or created untracked, non-ignored files. Only a run
+that passed every step and that check writes the setup record
+(``setup_state``); every run deletes the old one first.
 """
 
 from __future__ import annotations
@@ -21,6 +23,7 @@ from ..utils.executable import resolve_executable, setup_env_overlay
 from ..utils.setup_config import SetupStep, load_setup_config
 from ..utils.subprocess_runner import CommandOptions, execute_subprocess
 from . import InstallConfig, install
+from .setup_state import RECORD_PATH, write_record
 
 logger = logging.getLogger(__name__)
 
@@ -149,6 +152,9 @@ def run_setup(project_dir: Path, *, refresh: bool, skip_overrides: bool) -> None
         logger.info("No setup steps for %s; nothing to do", project_dir)
         return
 
+    # Deleted before the changed-files snapshot, so a failed run leaves no
+    # record that still claims the old setup is current.
+    (project_dir / RECORD_PATH).unlink(missing_ok=True)
     before = _dirty_paths(project_dir)
     after_python = False
     total = len(config.steps)
@@ -168,3 +174,4 @@ def run_setup(project_dir: Path, *, refresh: bool, skip_overrides: bool) -> None
             raise SetupError(
                 "Setup changed or created files: " + ", ".join(sorted(changed))
             )
+    write_record(project_dir, config, skip_overrides)

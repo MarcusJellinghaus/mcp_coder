@@ -102,6 +102,19 @@ repository the check is skipped with a log line.
   `npm ci`, `cargo … --locked`, `pnpm install --frozen-lockfile`,
   `yarn install --frozen-lockfile`.
 
+## Setup record
+
+`setup` keeps a record of the last successful run in `.mcp-coder/setup.json`.
+
+- Deleted at the start of every run that has steps; written only after every
+  step and the changed-files check passed.
+- Not written, with a warning, when `.mcp-coder/setup.json` is not gitignored or
+  the gitignore probe fails. Written in a directory that is not a git repository.
+- Content: per step, a hash of its definition (`name`, `timeout` and
+  `--refresh` left out; `--skip-overrides` only in the `python` step) and a hash
+  of each input file, taken after the steps ran. The `python` built-in's inputs
+  are `pyproject.toml` and `uv.lock`; a missing file hashes as `absent`.
+
 ## Environment
 
 - `setup` sets `UV_GIT_SHALLOW=0` for its steps unless the caller already set it,

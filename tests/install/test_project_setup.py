@@ -17,6 +17,7 @@ import pytest
 
 from mcp_coder.install import InstallConfig
 from mcp_coder.install.project_setup import SetupError, run_setup
+from mcp_coder.install.setup_state import RECORD_PATH
 from mcp_coder.utils.mcp_verification import get_bin_dir
 from mcp_coder.utils.setup_config import DEFAULT_STEP_TIMEOUT, SetupConfig, SetupStep
 from mcp_coder.utils.subprocess_runner import CommandResult
@@ -72,6 +73,7 @@ class Mocks:
     resolve: MagicMock
     is_repo: MagicMock
     status: MagicMock
+    write_record: MagicMock
 
     def set_steps(self, *steps: SetupStep) -> None:
         """Make ``load_setup_config`` return these steps."""
@@ -99,12 +101,22 @@ def mocks() -> Iterator[Mocks]:
         patch(f"{_MOD}.resolve_executable") as resolve,
         patch(f"{_MOD}.is_git_repository") as is_repo,
         patch(f"{_MOD}.get_working_tree_status") as status,
+        patch(f"{_MOD}.write_record") as write_record,
     ):
         resolve.side_effect = lambda argv0, project_dir, path=None: f"/bin/{argv0}"
         execute.return_value = _result()
         is_repo.return_value = True
         status.return_value = _status()
-        yield Mocks(load, install, install_config, execute, resolve, is_repo, status)
+        yield Mocks(
+            load,
+            install,
+            install_config,
+            execute,
+            resolve,
+            is_repo,
+            status,
+            write_record,
+        )
 
 
 def _run(project_dir: Path, **kwargs: bool) -> None:
@@ -340,3 +352,62 @@ class TestChangedFiles:
         with pytest.raises(SetupError, match=r"git status failed \(exit 128\)"):
             _run(tmp_path)
         mocks.execute.assert_not_called()
+
+
+class TestSetupRecord:
+    """The old record is deleted first; a new one only after full success."""
+
+    def test_old_record_deleted_before_snapshot(
+        self, mocks: Mocks, tmp_path: Path
+    ) -> None:
+        record = tmp_path / RECORD_PATH
+        record.parent.mkdir()
+        record.write_text("{}", encoding="utf-8")
+        seen: list[bool] = []
+
+        def status(_project_dir: Path) -> dict[str, Any]:
+            seen.append(record.exists())
+            return _status()
+
+        mocks.set_steps(_argv("tool"))
+        mocks.status.side_effect = status
+        _run(tmp_path)
+        assert seen and not any(seen)
+
+    def test_missing_record_is_fine(self, mocks: Mocks, tmp_path: Path) -> None:
+        mocks.set_steps(_argv("tool"))
+        _run(tmp_path)
+        mocks.write_record.assert_called_once()
+
+    @pytest.mark.parametrize("skip_overrides", [False, True])
+    def test_written_after_success(
+        self, mocks: Mocks, tmp_path: Path, skip_overrides: bool
+    ) -> None:
+        mocks.set_steps(_PYTHON, _argv("tool"))
+        _run(tmp_path, skip_overrides=skip_overrides)
+        mocks.write_record.assert_called_once_with(
+            tmp_path, mocks.load.return_value, skip_overrides
+        )
+
+    def test_not_written_when_step_fails(self, mocks: Mocks, tmp_path: Path) -> None:
+        mocks.set_steps(_argv("bad"))
+        mocks.execute.return_value = _result(return_code=1)
+        with pytest.raises(SetupError):
+            _run(tmp_path)
+        mocks.write_record.assert_not_called()
+
+    def test_not_written_when_files_changed(self, mocks: Mocks, tmp_path: Path) -> None:
+        mocks.set_steps(_argv("tool"))
+        mocks.status.side_effect = [_status(), _status(untracked=["new.txt"])]
+        with pytest.raises(SetupError):
+            _run(tmp_path)
+        mocks.write_record.assert_not_called()
+
+    def test_no_steps_keeps_record(self, mocks: Mocks, tmp_path: Path) -> None:
+        record = tmp_path / RECORD_PATH
+        record.parent.mkdir()
+        record.write_text("{}", encoding="utf-8")
+        mocks.set_steps()
+        _run(tmp_path)
+        assert record.exists()
+        mocks.write_record.assert_not_called()
