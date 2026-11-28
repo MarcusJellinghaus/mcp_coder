@@ -51,9 +51,9 @@ See [step_3.md](./steps/step_3.md)
 
 See [step_4.md](./steps/step_4.md)
 
-- [ ] Implementation: new `test_core_commit_labels.py` + updated review tests; `round_log_message`, required `_flush_round_log` message, `_route_to_human(run_number=...)` in `handoff.py`; `pending_log` tuple and fix-commit label in `core.py` (under 750 lines)
-- [ ] Quality checks (pylint, mypy, pytest, file size) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: new `test_core_commit_labels.py` + updated review tests; `round_log_message`, required `_flush_round_log` message, `_route_to_human(run_number=...)` in `handoff.py`; `pending_log` tuple and fix-commit label in `core.py` (under 750 lines)
+- [x] Quality checks (pylint, mypy, pytest, file size) — fix all issues
+- [x] Commit message prepared
 
 ### Step 5: Tracker step helper and single-read function
 

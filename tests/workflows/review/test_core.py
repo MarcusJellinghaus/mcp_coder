@@ -169,12 +169,14 @@ def test_tasks_then_dismiss_resumes_reviewer(
     apply_call = env.prompt_llm.call_args_list[2]
     assert apply_call.kwargs["session_id"] == "rev-1"
     assert "Fix the bug at foo.py:1" in apply_call.args[0]
-    # The post-apply commit runs with the same session params as the reviewer.
+    # The post-apply commit runs with the same session params as the reviewer
+    # and carries the round's stage label.
     env.commit_changes.assert_called_once_with(
         tmp_path,
         "claude",
         mcp_config="cfg.json",
         settings_file="s.json",
+        label="Plan review round 1",
     )
     env.push_changes.assert_called_once()
     _, to_id = _label_transition(env.apply_final_label)

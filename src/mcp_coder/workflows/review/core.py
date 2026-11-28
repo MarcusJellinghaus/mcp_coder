@@ -52,6 +52,7 @@ from .handoff import (
     _flush_round_log,
     _route_to_human,
     _set_label,
+    round_log_message,
 )
 from .review_log import next_run_number, write_round_log
 from .severity import _apply_severity_floor
@@ -150,9 +151,12 @@ def run_review_workflow(
 
         # The successful-`tasks` path at the bottom of the loop leaves its
         # round-log write uncommitted; the next iteration lands it (see below).
-        pending_log: Path | None = None
+        # The message is built in the round that wrote the log, so it keeps
+        # that round's label when it lands at the top of the next one.
+        pending_log: tuple[Path, str] | None = None
 
         for round_number in range(1, REVIEW_MAX_ROUNDS + 1):
+            log_message = round_log_message(config, run_number, round_number)
             if pending_log is not None:
                 # Land the previous round's log write before anything in this
                 # round can trip over it — a rebase attempt refuses on unstaged
@@ -162,7 +166,8 @@ def run_review_workflow(
                 # something would otherwise advance HEAD past the captured SHA
                 # and the round's applied/no-op label would always read
                 # "applied".
-                _flush_round_log(project_dir, only=pending_log, push=False)
+                log, message = pending_log
+                _flush_round_log(project_dir, message, only=log, push=False)
                 pending_log = None
 
             sha_before = get_latest_commit_sha(project_dir)
@@ -351,6 +356,7 @@ def run_review_workflow(
                         update_issue_labels=update_issue_labels,
                         post_issue_comments=post_issue_comments,
                         log_path=log_path,
+                        run_number=run_number,
                         round_number=round_number,
                         start_time=start_time,
                         rebase=rebase_outcome,
@@ -368,7 +374,7 @@ def run_review_workflow(
                         changes=details or reason,
                         escalate_reason=reason,
                     )
-                    _flush_round_log(project_dir)
+                    _flush_round_log(project_dir, log_message)
                     return _fail(
                         config,
                         project_dir,
@@ -389,7 +395,7 @@ def run_review_workflow(
                     decisions=format_verdict(verdict),
                     changes="dismiss",
                 )
-                _flush_round_log(project_dir)
+                _flush_round_log(project_dir, log_message)
                 return _set_label(
                     config, project_dir, config.success_label_id, update_issue_labels
                 )
@@ -412,6 +418,7 @@ def run_review_workflow(
                     update_issue_labels=update_issue_labels,
                     post_issue_comments=post_issue_comments,
                     log_path=log_path,
+                    run_number=run_number,
                     round_number=round_number,
                     start_time=start_time,
                     category="Escalated by supervisor",
@@ -443,7 +450,7 @@ def run_review_workflow(
                     changes="no-reviewer-session",
                     escalate_reason="no-reviewer-session",
                 )
-                _flush_round_log(project_dir)
+                _flush_round_log(project_dir, log_message)
                 return _fail(
                     config,
                     project_dir,
@@ -492,7 +499,7 @@ def run_review_workflow(
                     changes=reason,
                     escalate_reason=reason,
                 )
-                _flush_round_log(project_dir)
+                _flush_round_log(project_dir, log_message)
                 return _fail(
                     config,
                     project_dir,
@@ -513,6 +520,7 @@ def run_review_workflow(
                 provider,
                 mcp_config=mcp_config,
                 settings_file=settings_file,
+                label=config.round_label(run_number, round_number),
             ):
                 # Looping over an uncommitted round would hide the state from CI
                 # and reviewers — fail the run instead (falls back to the
@@ -530,7 +538,7 @@ def run_review_workflow(
                 # Committing is what is broken, so the flush is best-effort by
                 # design; it still lands the round log when only the LLM commit
                 # step failed.
-                _flush_round_log(project_dir)
+                _flush_round_log(project_dir, log_message)
                 return _fail(
                     config,
                     project_dir,
@@ -553,7 +561,7 @@ def run_review_workflow(
                     escalate_reason="push-failed",
                 )
                 # Pushing is what is broken, so this flush is best-effort too.
-                _flush_round_log(project_dir)
+                _flush_round_log(project_dir, log_message)
                 return _fail(
                     config,
                     project_dir,
@@ -594,6 +602,7 @@ def run_review_workflow(
                     update_issue_labels=update_issue_labels,
                     post_issue_comments=post_issue_comments,
                     log_path=log_path,
+                    run_number=run_number,
                     round_number=round_number,
                     start_time=start_time,
                     rebase=rebase_outcome,
@@ -617,7 +626,7 @@ def run_review_workflow(
                     changes=reason,
                     escalate_reason=reason,
                 )
-                _flush_round_log(project_dir)
+                _flush_round_log(project_dir, log_message)
                 return _fail(
                     config,
                     project_dir,
@@ -643,7 +652,7 @@ def run_review_workflow(
             )
             # Left uncommitted on purpose: the top of the next iteration lands
             # it, and every terminal path flushes its own write.
-            pending_log = write_round_log(
+            log_path = write_round_log(
                 project_dir,
                 config,
                 run_number,
@@ -652,6 +661,7 @@ def run_review_workflow(
                 decisions=format_verdict(verdict),
                 changes="\n".join(["applied" if applied else "no-op", *outcomes]),
             )
+            pending_log = (log_path, log_message)
 
         # Rounds cap. The last `tasks` round already wrote its log at the end of
         # the loop body, so do NOT write again here — only commit+push it.
@@ -660,7 +670,8 @@ def run_review_workflow(
             # last round's log (best-effort, mirroring the commit/push-failed
             # paths) then fail, so the round still lands in the committed log.
             if pending_log is not None:
-                _flush_round_log(project_dir, only=pending_log)
+                log, message = pending_log
+                _flush_round_log(project_dir, message, only=log)
             return _fail(
                 config,
                 project_dir,
@@ -681,7 +692,8 @@ def run_review_workflow(
             issue_number=issue_number,
             update_issue_labels=update_issue_labels,
             post_issue_comments=post_issue_comments,
-            log_path=pending_log,
+            log_path=pending_log[0] if pending_log else None,
+            run_number=run_number,
             round_number=REVIEW_MAX_ROUNDS,
             start_time=start_time,
             category="Round limit reached",

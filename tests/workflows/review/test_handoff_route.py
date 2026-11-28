@@ -63,6 +63,7 @@ def test_route_flushes_comments_labels_returns_zero(
         issue_number=42,
         update_issue_labels=True,
         post_issue_comments=True,
+        run_number=1,
         round_number=1,
         start_time=time.time(),
         category="X",
@@ -71,7 +72,9 @@ def test_route_flushes_comments_labels_returns_zero(
     )
 
     assert result == 0
-    routed.flush.assert_called_once_with(tmp_path, only=log_path)
+    routed.flush.assert_called_once_with(
+        tmp_path, "Plan review round 1: add review log", only=log_path
+    )
     routed.issue_manager.return_value.add_comment.assert_called_once()
     issue, body = routed.issue_manager.return_value.add_comment.call_args.args
     assert issue == 42
@@ -82,6 +85,30 @@ def test_route_flushes_comments_labels_returns_zero(
     assert "**Stage:** Plan Review, round 1" in lines
     routed.apply_final_label.assert_called_once_with(
         tmp_path, REVIEW_PLAN.busy_label_id, REVIEW_PLAN.escalate_label_id
+    )
+
+
+def test_route_flush_message_names_a_later_run(
+    routed: SimpleNamespace, tmp_path: Path
+) -> None:
+    """Run 2 and later carry the run number in the round-log message."""
+    log_path = tmp_path / "pr_info" / "implementation_review_log_2.md"
+    handoff._route_to_human(
+        REVIEW_IMPLEMENTATION,
+        tmp_path,
+        issue_number=42,
+        update_issue_labels=True,
+        post_issue_comments=True,
+        run_number=2,
+        round_number=3,
+        start_time=time.time(),
+        category="X",
+        reason="Y",
+        log_path=log_path,
+    )
+
+    routed.flush.assert_called_once_with(
+        tmp_path, "Code review 2 round 3: add review log", only=log_path
     )
 
 
@@ -97,6 +124,7 @@ def test_route_returns_1_when_escalate_label_fails(
         issue_number=42,
         update_issue_labels=True,
         post_issue_comments=True,
+        run_number=1,
         round_number=1,
         start_time=time.time(),
         category="X",
@@ -122,6 +150,7 @@ def test_route_flushes_before_posting_the_comment(
         update_issue_labels=True,
         post_issue_comments=True,
         log_path=tmp_path / "pr_info" / "plan_review_log_1.md",
+        run_number=1,
         round_number=1,
         start_time=time.time(),
         category="X",
@@ -144,6 +173,7 @@ def test_route_logs_a_handed_off_banner(
             update_issue_labels=False,
             post_issue_comments=False,
             log_path=None,
+            run_number=1,
             round_number=3,
             start_time=time.time(),
             category="X",
@@ -187,6 +217,7 @@ def _rebase_comment(routed: SimpleNamespace, tmp_path: Path, reason: str) -> str
         update_issue_labels=True,
         post_issue_comments=True,
         log_path=None,
+        run_number=1,
         round_number=2,
         start_time=time.time(),
         rebase=_rebase_outcome(reason),
@@ -318,6 +349,7 @@ def test_route_skips_comment_when_gated_off(
         issue_number=42,
         update_issue_labels=True,
         post_issue_comments=False,
+        run_number=1,
         round_number=1,
         start_time=time.time(),
         category="X",
@@ -326,7 +358,9 @@ def test_route_skips_comment_when_gated_off(
     )
 
     assert result == 0
-    routed.flush.assert_called_once_with(tmp_path, only=log_path)
+    routed.flush.assert_called_once_with(
+        tmp_path, "Plan review round 1: add review log", only=log_path
+    )
     routed.issue_manager.return_value.add_comment.assert_not_called()
     routed.apply_final_label.assert_called_once()
 
@@ -341,6 +375,7 @@ def test_route_skips_comment_when_no_issue_number(
         issue_number=None,
         update_issue_labels=True,
         post_issue_comments=True,
+        run_number=1,
         round_number=1,
         start_time=time.time(),
         category="X",
@@ -365,6 +400,7 @@ def test_route_comment_failure_is_best_effort(
         issue_number=42,
         update_issue_labels=True,
         post_issue_comments=True,
+        run_number=1,
         round_number=1,
         start_time=time.time(),
         category="X",
@@ -386,6 +422,7 @@ def test_route_transitions_to_escalate_label_gated(
         issue_number=42,
         update_issue_labels=False,
         post_issue_comments=True,
+        run_number=1,
         round_number=1,
         start_time=time.time(),
         category="X",
@@ -407,6 +444,7 @@ def test_route_without_a_round_log_commits_nothing(
         issue_number=42,
         update_issue_labels=True,
         post_issue_comments=True,
+        run_number=1,
         round_number=1,
         start_time=time.time(),
         category="X",
@@ -455,6 +493,7 @@ def test_route_leaves_unrelated_dirty_files_uncommitted(
             issue_number=42,
             update_issue_labels=True,
             post_issue_comments=True,
+            run_number=1,
             round_number=1,
             start_time=time.time(),
             category="X",
@@ -466,7 +505,9 @@ def test_route_leaves_unrelated_dirty_files_uncommitted(
 
     commit_all.assert_not_called()  # src/foo.py stays dirty
     stage.assert_called_once_with([log_path], tmp_path)
-    commit_paths.assert_called_once_with("Add review round log", [log_path], tmp_path)
+    commit_paths.assert_called_once_with(
+        "Plan review round 1: add review log", [log_path], tmp_path
+    )
 
 
 @pytest.mark.git_integration
@@ -514,6 +555,7 @@ def test_route_lands_the_round_log_over_an_unrelated_staged_file(
             issue_number=42,
             update_issue_labels=True,
             post_issue_comments=True,
+            run_number=1,
             round_number=1,
             start_time=time.time(),
             category="X",
