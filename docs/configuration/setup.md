@@ -46,9 +46,16 @@ steps = [
 | `builtin` | one of `argv` / `builtin` | Name of a built-in step: `python` |
 | `name` | no | Label in logs and errors. Default: the built-in name, else `argv` joined by spaces |
 | `timeout` | no, `argv` only | Seconds, positive integer, default `1800`. On a `builtin` step it is an error |
+| `inputs` | no, `argv` only | Non-empty list of relative file paths inside the project, hashed by `setup --check`. On a `builtin` step it is an error |
+| `check` | no, `argv` only | Non-empty list of strings: a command run by `setup --check` in the project directory; exit 0 = current. On a `builtin` step it is an error |
 
 Loading is strict: an unknown key, a wrong type, or a step with both or neither
-of `argv` and `builtin` is an error naming the file, the step and the key.
+of `argv` and `builtin` is an error naming the file, the step and the key. An
+`inputs` path that is absolute (leading `/` or `\`, or a drive letter, on every
+OS) or leaves the project is an error.
+
+An older mcp-coder rejects `inputs` and `check` as unknown keys: upgrade the
+tool envs before a target repo uses them.
 
 Steps run in order; the first failure stops the run and `setup` exits non-zero.
 

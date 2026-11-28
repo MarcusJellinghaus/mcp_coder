@@ -80,7 +80,8 @@ PROMPTS and exits 1.
 - At the top level and inside `prompts`, `install` and `install-from-github`,
   these are warnings that don't change the exit code.
 - An unknown key inside `toolkit` or `setup` is a config error of that table's
-  loader and fails `verify`.
+  loader and fails `verify`. Valid `setup` step keys: `argv`, `builtin`,
+  `name`, `timeout`, `inputs`, `check`.
 - Warnings about `prompts` (unknown inner keys, the table in both files)
   appear in PROMPTS; all others in PROJECT.
 

@@ -2,23 +2,25 @@
 
 Reads ``[tool.mcp-coder.setup]`` from ``pyproject.toml``, else from a root
 ``mcp-coder.toml`` (via ``toml_utils.find_mcp_coder_table``). The table holds
-``steps``, an ordered list of ``{argv | builtin, name, timeout}`` tables.
-Without the table, a project with a ``pyproject.toml`` gets the ``python``
-built-in; any other project has no steps. Every config problem raises
-``ValueError`` naming the file, the step and the offending key or value.
+``steps``, an ordered list of ``{argv | builtin, name, timeout, inputs,
+check}`` tables. Without the table, a project with a ``pyproject.toml`` gets
+the ``python`` built-in; any other project has no steps. Every config problem
+raises ``ValueError`` naming the file, the step and the offending key or value.
 """
 
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Any
 
 from ..config.toml_utils import find_mcp_coder_table
+from .fs import check_path_within
 
 BUILTINS = frozenset({"python"})
 DEFAULT_STEP_TIMEOUT = 1800
 
 _TABLE = "[tool.mcp-coder.setup]"
-_STEP_KEYS = frozenset({"argv", "builtin", "name", "timeout"})
+_STEP_KEYS = frozenset({"argv", "builtin", "name", "timeout", "inputs", "check"})
+_ARGV_ONLY_KEYS = ("timeout", "inputs", "check")
 
 
 @dataclass(frozen=True)
@@ -29,6 +31,8 @@ class SetupStep:
     builtin: str | None
     name: str | None
     timeout: int  # seconds; DEFAULT_STEP_TIMEOUT for built-in steps
+    inputs: tuple[str, ...] = ()  # relative file paths as written; argv steps only
+    check: tuple[str, ...] | None = None  # argv run by `setup --check`
 
     @property
     def label(self) -> str:
@@ -70,13 +74,63 @@ def _invalid(source: str, where: str, expected: str, value: Any) -> str:
     )
 
 
-def _parse_step(source: str, index: int, raw: Any) -> SetupStep:
+def _is_absolute(path: str) -> bool:
+    """Return True for a POSIX or Windows absolute (or drive) path on any OS.
+
+    One config must behave the same everywhere, so a leading slash or
+    backslash and any drive letter count as absolute regardless of the
+    running OS.
+    """
+    return path.startswith(("/", "\\")) or bool(PureWindowsPath(path).drive)
+
+
+def _parse_inputs(source: str, where: str, raw: Any, project_dir: Path) -> list[str]:
+    """Validate the ``inputs`` key of an argv step.
+
+    Args:
+        source: Config file name, named in errors.
+        where: Key path of the step, e.g. ``steps[2]``.
+        raw: The raw TOML value of ``inputs``.
+        project_dir: Project root the paths must stay inside.
+
+    Returns:
+        The paths as written in the config.
+
+    Raises:
+        ValueError: If ``inputs`` is not a non-empty list of non-empty strings,
+            or a path is absolute or leaves the project.
+    """
+    if (
+        not isinstance(raw, list)
+        or not raw
+        or not all(isinstance(path, str) and path for path in raw)
+    ):
+        raise ValueError(
+            _invalid(
+                source, f"{where}.inputs", "a non-empty list of relative paths", raw
+            )
+        )
+    expected = "a relative path inside the project"
+    for position, path in enumerate(raw):
+        where_path = f"{where}.inputs[{position}]"
+        # An absolute path inside the project would pass check_path_within.
+        if _is_absolute(path):
+            raise ValueError(_invalid(source, where_path, expected, path))
+        try:
+            check_path_within(path, project_dir)
+        except (ValueError, OSError) as exc:
+            raise ValueError(_invalid(source, where_path, expected, path)) from exc
+    return raw
+
+
+def _parse_step(source: str, index: int, raw: Any, project_dir: Path) -> SetupStep:
     """Validate one entry of ``steps``.
 
     Args:
         source: Config file name, named in errors.
         index: Position of the step in ``steps``.
         raw: The raw TOML value.
+        project_dir: Project root that ``inputs`` paths must stay inside.
 
     Returns:
         The validated step.
@@ -91,7 +145,7 @@ def _parse_step(source: str, index: int, raw: Any) -> SetupStep:
         if key not in _STEP_KEYS:
             raise ValueError(
                 f"Unknown {_TABLE} key {key!r} in {where} in {source}; "
-                "expected argv, builtin, name or timeout"
+                "expected argv, builtin, name, timeout, inputs or check"
             )
     if ("argv" in raw) == ("builtin" in raw):
         raise ValueError(
@@ -107,11 +161,12 @@ def _parse_step(source: str, index: int, raw: Any) -> SetupStep:
         if not isinstance(builtin, str) or builtin not in BUILTINS:
             expected = f"one of {', '.join(sorted(BUILTINS))}"
             raise ValueError(_invalid(source, f"{where}.builtin", expected, builtin))
-        if "timeout" in raw:
-            raise ValueError(
-                f"Invalid {_TABLE} {where} in {source}: timeout is only "
-                "allowed with argv"
-            )
+        for key in _ARGV_ONLY_KEYS:
+            if key in raw:
+                raise ValueError(
+                    f"Invalid {_TABLE} {where} in {source}: {key} is only "
+                    "allowed with argv"
+                )
         return SetupStep(None, builtin, name, DEFAULT_STEP_TIMEOUT)
 
     argv: Any = raw["argv"]
@@ -130,7 +185,28 @@ def _parse_step(source: str, index: int, raw: Any) -> SetupStep:
             _invalid(source, f"{where}.timeout", "a positive integer", timeout)
         )
 
-    return SetupStep(tuple(argv), None, name, timeout)
+    inputs: list[str] = []
+    if "inputs" in raw:
+        inputs = _parse_inputs(source, where, raw["inputs"], project_dir)
+
+    check: Any = raw.get("check")
+    if "check" in raw and (
+        not isinstance(check, list)
+        or not check
+        or not all(isinstance(arg, str) for arg in check)
+    ):
+        raise ValueError(
+            _invalid(source, f"{where}.check", "a non-empty list of strings", check)
+        )
+
+    return SetupStep(
+        tuple(argv),
+        None,
+        name,
+        timeout,
+        tuple(inputs),
+        tuple(check) if check is not None else None,
+    )
 
 
 def load_setup_config(project_dir: Path) -> SetupConfig:
@@ -172,5 +248,6 @@ def load_setup_config(project_dir: Path) -> SetupConfig:
     if not isinstance(steps, list):
         raise ValueError(_invalid(source, "steps", "a list of tables", steps))
     return SetupConfig(
-        tuple(_parse_step(source, i, raw) for i, raw in enumerate(steps)), source
+        tuple(_parse_step(source, i, raw, project_dir) for i, raw in enumerate(steps)),
+        source,
     )

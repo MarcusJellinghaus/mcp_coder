@@ -158,6 +158,24 @@ class TestSteps:
         assert step.timeout == DEFAULT_STEP_TIMEOUT == 1800
         assert not load_setup_config(tmp_path).uses_python()
 
+    def test_inputs_and_check(self, tmp_path: Path) -> None:
+        """inputs and check on an argv step parse into tuples."""
+        _setup(
+            tmp_path,
+            '[{ argv = ["npm", "ci"], inputs = ["package-lock.json", "sub/a.txt"], '
+            'check = ["npm", "ls"] }]',
+        )
+        step = load_setup_config(tmp_path).steps[0]
+        assert step.inputs == ("package-lock.json", "sub/a.txt")
+        assert step.check == ("npm", "ls")
+
+    def test_inputs_and_check_absent(self, tmp_path: Path) -> None:
+        """Without inputs and check the defaults are () and None."""
+        _setup(tmp_path, '[{ argv = ["make"] }, { builtin = "python" }]')
+        for step in load_setup_config(tmp_path).steps:
+            assert step.inputs == ()
+            assert step.check is None
+
     def test_label(self) -> None:
         """label prefers name, then builtin, then the joined argv."""
         assert SetupStep(("a", "b"), None, "named", 1).label == "named"
@@ -206,6 +224,58 @@ class TestErrors:
                 '{ argv = ["a"] }',
                 r"Invalid .* steps in pyproject\.toml: expected a list",
             ),
+            (
+                '[{ argv = ["a"], inputs = [] }]',
+                r"steps\[0\]\.inputs .*non-empty list of relative paths",
+            ),
+            (
+                '[{ argv = ["a"], inputs = "x" }]',
+                r"steps\[0\]\.inputs .*non-empty list of relative paths, got str",
+            ),
+            (
+                '[{ argv = ["a"], inputs = [1] }]',
+                r"steps\[0\]\.inputs .*non-empty list of relative paths",
+            ),
+            (
+                '[{ argv = ["a"], inputs = [""] }]',
+                r"steps\[0\]\.inputs .*non-empty list of relative paths",
+            ),
+            (
+                '[{ argv = ["a"], inputs = ["/etc/x"] }]',
+                r"steps\[0\]\.inputs\[0\] .*relative path.*'/etc/x'",
+            ),
+            (
+                '[{ argv = ["a"], inputs = ["ok.txt", "C:/x"] }]',
+                r"steps\[0\]\.inputs\[1\] .*relative path.*'C:/x'",
+            ),
+            (
+                "[{ argv = ['a'], inputs = ['\\\\server\\share'] }]",
+                r"steps\[0\]\.inputs\[0\] .*relative path",
+            ),
+            (
+                '[{ argv = ["a"], inputs = ["../outside"] }]',
+                r"steps\[0\]\.inputs\[0\] .*inside the project.*'\.\./outside'",
+            ),
+            (
+                '[{ argv = ["a"], check = [] }]',
+                r"steps\[0\]\.check .*non-empty list of strings",
+            ),
+            (
+                '[{ argv = ["a"], check = [1] }]',
+                r"steps\[0\]\.check .*non-empty list of strings",
+            ),
+            (
+                '[{ argv = ["a"], check = "npm ls" }]',
+                r"steps\[0\]\.check .*got str",
+            ),
+            (
+                '[{ builtin = "python", inputs = ["uv.lock"] }]',
+                r"steps\[0\] .*inputs is only allowed with argv",
+            ),
+            (
+                '[{ builtin = "python", check = ["uv", "sync", "--check"] }]',
+                r"steps\[0\] .*check is only allowed with argv",
+            ),
         ],
     )
     def test_invalid_steps(self, tmp_path: Path, steps: str, match: str) -> None:
@@ -214,6 +284,15 @@ class TestErrors:
         with pytest.raises(ValueError, match=match) as exc_info:
             load_setup_config(tmp_path)
         assert "[tool.mcp-coder.setup]" in str(exc_info.value)
+
+    def test_unknown_step_key_lists_all_keys(self, tmp_path: Path) -> None:
+        """The unknown-key message names every valid step key."""
+        _setup(tmp_path, '[{ argv = ["a"], cmd = "x" }]')
+        with pytest.raises(ValueError) as exc_info:
+            load_setup_config(tmp_path)
+        assert "expected argv, builtin, name, timeout, inputs or check" in str(
+            exc_info.value
+        )
 
     def test_missing_steps(self, tmp_path: Path) -> None:
         """A table without steps is an error."""
