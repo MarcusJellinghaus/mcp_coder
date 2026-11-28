@@ -12,6 +12,7 @@ format, and commit once.
 - `src/mcp_coder/cli/parsers.py` — `add_setup_parser`
 - `src/mcp_coder/cli/commands/setup.py` — `execute_setup`
 - `tests/cli/commands/test_setup_command.py`
+- `tests/install/test_setup_integration.py` — end-to-end record + `--check`
 - `docs/cli-reference.md`, `docs/configuration/setup.md`
 
 ## WHAT
@@ -78,6 +79,14 @@ Patch `mcp_coder.cli.commands.setup.check_setup` and `.load_setup_config`.
 - Invalid config (`ValueError`) → 2; `SetupCheckError` → 2; missing project
   dir with `--check` → 2 (and still 1 without `--check`).
 - `check_setup` receives `skip_overrides` from the flag.
+
+`tests/install/test_setup_integration.py` (marker `setup_integration`; real
+git, nothing mocked — proves the `"No paths are ignored."` parsing and the
+record write): extend the npm test. Commit the fixture with a `.gitignore`
+containing `node_modules/` and `/.mcp-coder/*`, run `setup` → 0, then
+`setup --check` → 0; edit `package-lock.json` (e.g. bump `version`), then
+`setup --check` → 1 with `package-lock.json` in the output. Add a
+`--check` variant of `_run_setup` (or pass `"--check"` as an extra arg).
 
 ## Docs
 

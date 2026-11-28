@@ -33,12 +33,17 @@ def _setup_state(project_dir: Path, config: SetupConfig) -> tuple[str, str | Non
 - Per `argv` step, each declared input with `not (project_dir / p).is_file()`
   → warning `f"{step.label}: input {p!r} not found"`.
 - Then `check_setup(project_dir, config, skip_overrides=False)`.
+- No duplicate rows: the `SetupCheckError` message for a missing `check[0]`
+  equals the static message (`f"{label}: check {check[0]!r} not found"`), so
+  a `SetupCheckError` whose message is already in `problems` is dropped. Each
+  step's error shows once.
 
 ## ALGORITHM
 
 ```
 try: result = check_setup(...)
 except SetupCheckError as exc: problem = ("warning" if exc.timed_out else "error", str(exc)); state = None
+    (problem not appended when str(exc) is already a message in problems)
 else: state = "current" | f"outdated: {reason}" | "no record"; status = "ok" if current else "warning"
 summary = base summary (unchanged); if config.steps and state: summary += f"; {state}"
 worst over problems + state status; add Setup row, then one sub-row per problem
@@ -63,6 +68,9 @@ Row examples: `Setup [OK] default: python built-in; current`,
 - `SetupCheckError(timed_out=True)` → warning sub-row, True;
   `timed_out=False` → error sub-row, False.
 - `check[0]` unresolvable → error; after `python` with no venv → warning.
+- `check[0]` unresolvable and the patched `check_setup` raises
+  `SetupCheckError("<label>: check '<cmd>' not found", timed_out=False)` →
+  exactly one error sub-row with that message; returns False.
 - Declared input missing → warning sub-row.
 - No steps → `nothing to do`, `check_setup` result not appended.
 - `check_setup` called with `skip_overrides=False`.
