@@ -67,9 +67,9 @@ See [step_5.md](./steps/step_5.md)
 
 See [step_6.md](./steps/step_6.md)
 
-- [ ] Implementation: update implement task-processing tests; `get_incomplete_tasks_and_step` call, `commit_label`, `step_num` in `task_processing.py`, drop `Step (\d+)` regex and `import re`
-- [ ] Quality checks (pylint, mypy, pytest) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: update implement task-processing tests; `get_incomplete_tasks_and_step` call, `commit_label`, `step_num` in `task_processing.py`, drop `Step (\d+)` regex and `import re`
+- [x] Quality checks (pylint, mypy, pytest) — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 
