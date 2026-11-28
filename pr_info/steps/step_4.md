@@ -87,9 +87,14 @@ Existing tests to update:
   an explicit message (e.g. `"msg"`); line ~182 asserts
   `commit_paths.assert_called_once_with("msg", [log_path], tmp_path)`.
 - `test_handoff_route.py`: every `_route_to_human(...)` call gets
-  `run_number=1`; line ~469 asserts the labelled message for the config and
-  round used (e.g. `"Code review round 2: add review log"`); add one case with
-  `run_number=2` → `"Code review 2 round <r>: add review log"`.
+  `run_number=1`; the flush asserts at lines ~74
+  (`test_route_flushes_comments_labels_returns_zero`) and ~329
+  (`test_route_skips_comment_when_gated_off`) both run `REVIEW_PLAN` with
+  `round_number=1` and become
+  `routed.flush.assert_called_once_with(tmp_path, "Plan review round 1: add review log", only=log_path)`;
+  line ~469 (`REVIEW_PLAN`, `round_number=1`) asserts
+  `commit_paths.assert_called_once_with("Plan review round 1: add review log", [log_path], tmp_path)`;
+  add one case with `run_number=2` → `"Code review 2 round <r>: add review log"`.
 - `test_after_steps_llm_rebase.py`: the `_route_to_human` call gets `run_number=1`.
 - `test_core.py` line ~173: `commit_changes` asserted with
   `label="Plan review round 1"` (or the lane that test runs) in addition to
@@ -100,8 +105,10 @@ fixture and `_run` from `conftest.py`):
 - Fix commit of round 1 carries `label="Code review round 1"`.
 - Round 1 tasks → round 2 dismiss: the scoped `commit_paths` call (landed at
   round 2's entry) has message `"Code review round 1: add review log"`; the
-  terminal whole-tree `commit_all_changes` flush has
-  `"Code review round 2: add review log"`.
+  terminal whole-tree flush is the last `commit_all_changes` call:
+  `env.commit_all_changes.call_args_list[-1].args[0] == "Code review round 2: add review log"`.
+  Do not use `assert_called_once_with`: the implementation lane's dismiss
+  first commits `FORMAT_BEFORE_GATE_MESSAGE` through the same mock.
 - With `pr_info/implementation_review_log_1.md` already present in `tmp_path`
   (run 2): fix label `"Code review 2 round 1"`.
 - Escalate verdict in round 1 → `_route_to_human` flush message
