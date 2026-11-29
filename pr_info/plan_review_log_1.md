@@ -63,3 +63,18 @@ tasks
 
 applied
 applied
+
+## Round 4 — 2026-11-29
+
+**Findings**:
+
+pr_info/steps/step_1.md:64 — medium — Step 1 moves the whole of `test_ci_exception_classification.py` to `tests/workflow_steps/test_ci_errors.py`, but that file also holds `TestPollExceptionClassification` (calls `_poll_for_ci_completion`) and `TestWaitForNewCiRunNoRetryOnException` (calls `_wait_for_new_ci_run`). Both functions stay in `ci.py`, so after the move those tests sit in the file for the wrong module, against the mirror rule ("map each test to the module it calls"). Fix: move only `TestClassifyCiException` to `test_ci_errors.py` and keep the other two classes in a file that tests `ci.py`.
+pr_info/steps/step_10.md:57 — medium — The mock boundary for `test_implement_output_line_set` patches only `prompt_llm`, `commit_changes`, `push_changes`, `run_formatters`, `store_session` and `get_full_status` in `task_processing`. `process_single_task` also calls `llm_permissions`, `get_prompt`, `resolve_prompt_slots` and `prepare_llm_environment` before the LLM call, and its broad `except` turns a failure there into `TaskOutcome(False, "error")`. In a tmp project with no toolkit or prompts, the run likely fails before the start line. Fix: add these to the list of names patched in `task_processing`, or reuse the fixture of the existing `test_task_processing_*` tests.
+
+**Decisions**:
+
+dismiss
+
+**Changes**:
+
+dismiss
