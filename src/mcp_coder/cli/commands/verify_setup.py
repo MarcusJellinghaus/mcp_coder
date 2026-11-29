@@ -81,7 +81,8 @@ def _setup_state(
         return "ok", "current", None
     if result.status == "outdated":
         return "warning", f"outdated: {result.reason}", None
-    return "warning", "no record", None
+    cause = f": {result.reason}" if result.reason else ""
+    return "warning", f"no record{cause}", None
 
 
 def setup_rows(

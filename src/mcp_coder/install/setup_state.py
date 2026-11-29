@@ -28,6 +28,9 @@ CHECK_TIMEOUT = 60  # seconds for one `check` command; not the step's timeout
 # Also the gitignore probe path: a path inside the folder, because a
 # "/.mcp-coder/*" rule does not match the folder itself.
 RECORD_PATH = ".mcp-coder/setup.json"
+IGNORE_RULE = "/.mcp-coder/*"  # the .gitignore line that covers RECORD_PATH
+# Reason of a "no_record" result whose record setup cannot write.
+RECORD_NOT_IGNORED = f"{RECORD_PATH} is not gitignored"
 _NOT_IGNORED = "No paths are ignored."  # git_check_ignore's "none" output
 _PYTHON_INPUTS = ("pyproject.toml", "uv.lock")
 _ABSENT = "absent"
@@ -144,32 +147,27 @@ def read_record(project_dir: Path) -> list[dict[str, Any]] | None:
     return steps
 
 
-def _record_ignored(project_dir: Path) -> bool:
-    """Return True when the record path is gitignored, or there is no git repo.
+def _ignore_problem(project_dir: Path) -> str | None:
+    """Return why setup cannot write the record, or None when it can.
 
     Args:
         project_dir: Project root.
 
     Returns:
-        False when the path is not ignored or the probe failed (logged).
+        None when the record path is gitignored or there is no git repo;
+        ``RECORD_NOT_IGNORED`` when it is not ignored; else the probe failure.
     """
     if not is_git_repository(project_dir):
-        return True
+        return None
     try:
         output = git_check_ignore(project_dir, pathspec=[RECORD_PATH])
     # Any probe failure (git missing, odd repo state) must only skip the
     # record, never fail a setup whose steps all passed.
     except Exception as exc:  # pylint: disable=broad-exception-caught
-        logger.warning(
-            "Could not check that %s is gitignored: %s; no setup record written",
-            RECORD_PATH,
-            exc,
-        )
-        return False
+        return f"could not check that {RECORD_PATH} is gitignored: {exc}"
     if output.strip() == _NOT_IGNORED:
-        logger.warning("%s is not gitignored; no setup record written", RECORD_PATH)
-        return False
-    return True
+        return RECORD_NOT_IGNORED
+    return None
 
 
 def write_record(project_dir: Path, config: SetupConfig, skip_overrides: bool) -> None:
@@ -183,7 +181,16 @@ def write_record(project_dir: Path, config: SetupConfig, skip_overrides: bool) -
         config: The setup configuration that was run.
         skip_overrides: The ``--skip-overrides`` flag of the setup run.
     """
-    if not _record_ignored(project_dir):
+    problem = _ignore_problem(project_dir)
+    if problem == RECORD_NOT_IGNORED:
+        logger.warning(
+            "%s; no setup record written. Add %s to .gitignore",
+            problem,
+            IGNORE_RULE,
+        )
+        return
+    if problem is not None:
+        logger.warning("%s; no setup record written", problem)
         return
     path = project_dir / RECORD_PATH
     record = {"steps": _snapshot(config, project_dir, skip_overrides)}
@@ -199,7 +206,8 @@ class SetupCheckResult:
     """Outcome of ``check_setup``."""
 
     status: Literal["current", "outdated", "no_record"]
-    reason: str | None = None  # outdated only
+    # outdated: why; no_record: why setup cannot write one (None: never ran)
+    reason: str | None = None
     output: str = ""  # captured output of a failed `check`
 
 
@@ -281,8 +289,10 @@ def check_setup(
         skip_overrides: The ``--skip-overrides`` flag the setup ran with.
 
     Returns:
-        ``current`` (also for a config without steps), ``no_record``, or
-        ``outdated`` with a reason and, for a failed ``check``, its output.
+        ``current`` (also for a config without steps), ``no_record`` (with
+        a reason when setup cannot write the record, e.g.
+        ``RECORD_NOT_IGNORED``), or ``outdated`` with a reason and, for a
+        failed ``check``, its output.
 
     Raises:
         SetupCheckError: If a ``check`` command cannot start or times out.
@@ -291,7 +301,8 @@ def check_setup(
         return SetupCheckResult("current")
     record = read_record(project_dir)
     if record is None:
-        return SetupCheckResult("no_record")
+        # Running setup does not help while it cannot write the record.
+        return SetupCheckResult("no_record", _ignore_problem(project_dir))
 
     current = _snapshot(config, project_dir, skip_overrides)
     if [entry["hash"] for entry in record] != [entry["hash"] for entry in current]:

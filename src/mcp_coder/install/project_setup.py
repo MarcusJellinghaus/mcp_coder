@@ -143,8 +143,9 @@ def run_setup(project_dir: Path, *, refresh: bool, skip_overrides: bool) -> None
 
     Raises:
         ValueError: If the setup configuration is invalid.
-        SetupError: If a step fails, git status fails, or setup changed
-            tracked files or created untracked ones.
+        SetupError: If the old setup record cannot be deleted, a step fails,
+            git status fails, or setup changed tracked files or created
+            untracked ones.
     """  # noqa: DOC502 - ValueError raised by load_setup_config, part of this contract
     os.environ.setdefault("UV_GIT_SHALLOW", "0")
     config = load_setup_config(project_dir)
@@ -154,7 +155,11 @@ def run_setup(project_dir: Path, *, refresh: bool, skip_overrides: bool) -> None
 
     # Deleted before the changed-files snapshot, so a failed run leaves no
     # record that still claims the old setup is current.
-    (project_dir / RECORD_PATH).unlink(missing_ok=True)
+    record = project_dir / RECORD_PATH
+    try:
+        record.unlink(missing_ok=True)
+    except OSError as exc:
+        raise SetupError(f"Cannot delete setup record {record}: {exc}") from exc
     before = _dirty_paths(project_dir)
     after_python = False
     total = len(config.steps)

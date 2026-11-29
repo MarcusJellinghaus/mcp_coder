@@ -14,7 +14,12 @@ import pytest
 from mcp_coder.cli.commands.setup import _update_command, execute_setup
 from mcp_coder.cli.main import create_parser, main
 from mcp_coder.install.project_setup import SetupError
-from mcp_coder.install.setup_state import SetupCheckError, SetupCheckResult
+from mcp_coder.install.setup_state import (
+    IGNORE_RULE,
+    RECORD_NOT_IGNORED,
+    SetupCheckError,
+    SetupCheckResult,
+)
 from mcp_coder.utils.mcp_verification import get_bin_dir
 from mcp_coder.utils.setup_config import SetupConfig, SetupStep
 
@@ -177,6 +182,23 @@ class TestExecuteSetupCheck:
         assert lines[1] == "Update it with:"
         assert str(_expected_exe(sys.platform)) in lines[2]
         assert "setup --project-dir" in lines[2]
+
+    def test_no_record_not_ignored_names_rule_first(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        result = SetupCheckResult("no_record", RECORD_NOT_IGNORED)
+        with (
+            patch(_LOAD_CONFIG, return_value=_CONFIG),
+            patch(_CHECK_SETUP, return_value=result),
+        ):
+            assert execute_setup(_check_args(tmp_path)) == 1
+        project = tmp_path.resolve()
+        lines = capsys.readouterr().out.splitlines()
+        assert lines[0] == f"No setup record in {project} ({RECORD_NOT_IGNORED})."
+        assert lines[1] == f"Add this line to {project / '.gitignore'}:"
+        assert lines[2] == f"  {IGNORE_RULE}"
+        assert lines[3] == "Then update it with:"
+        assert "setup --project-dir" in lines[4]
 
     def test_outdated_prints_reason_and_output(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]

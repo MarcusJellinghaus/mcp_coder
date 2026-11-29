@@ -7,7 +7,12 @@ import sys
 from pathlib import Path
 
 from ...install.project_setup import SetupError, run_setup
-from ...install.setup_state import SetupCheckError, check_setup
+from ...install.setup_state import (
+    IGNORE_RULE,
+    RECORD_NOT_IGNORED,
+    SetupCheckError,
+    check_setup,
+)
 from ...utils.mcp_verification import get_bin_dir
 from ...utils.setup_config import load_setup_config
 
@@ -71,12 +76,19 @@ def _execute_check(project_dir: Path, skip_overrides: bool) -> int:
     if result.status == "current":
         return 0
     if result.status == "no_record":
-        print(f"No setup record in {project_dir}.")
+        cause = f" ({result.reason})" if result.reason else ""
+        print(f"No setup record in {project_dir}{cause}.")
     else:
         print(f"Project setup is outdated in {project_dir} ({result.reason}).")
     if result.output:
         print(result.output)
-    print("Update it with:")
+    if result.reason == RECORD_NOT_IGNORED:
+        # Setup writes no record until the rule exists, so name it first.
+        print(f"Add this line to {project_dir / '.gitignore'}:")
+        print(f"  {IGNORE_RULE}")
+        print("Then update it with:")
+    else:
+        print("Update it with:")
     print("  " + _update_command(project_dir, skip_overrides))
     return 1
 

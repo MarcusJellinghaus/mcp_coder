@@ -411,3 +411,12 @@ class TestSetupRecord:
         _run(tmp_path)
         assert record.exists()
         mocks.write_record.assert_not_called()
+
+    def test_undeletable_record_fails(self, mocks: Mocks, tmp_path: Path) -> None:
+        # A directory at the record path makes unlink raise an OSError.
+        (tmp_path / RECORD_PATH).mkdir(parents=True)
+        mocks.set_steps(_argv("tool"))
+        with pytest.raises(SetupError, match="Cannot delete setup record"):
+            _run(tmp_path)
+        mocks.execute.assert_not_called()
+        mocks.write_record.assert_not_called()

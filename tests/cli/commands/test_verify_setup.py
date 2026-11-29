@@ -8,7 +8,11 @@ import pytest
 
 from mcp_coder.cli.commands.verify_sections import _print_project_section
 from mcp_coder.cli.commands.verify_setup import setup_rows
-from mcp_coder.install.setup_state import SetupCheckError, SetupCheckResult
+from mcp_coder.install.setup_state import (
+    RECORD_NOT_IGNORED,
+    SetupCheckError,
+    SetupCheckResult,
+)
 from mcp_coder.utils.executable import venv_search_path
 from mcp_coder.utils.verify_render import SectionBuilder
 
@@ -284,6 +288,24 @@ class TestSetupState:
         assert lines == [
             _format_row(
                 "Setup", "[WARN]", "default: python built-in; no record", indent=4
+            )
+        ]
+
+    def test_no_record_shows_cause(
+        self,
+        tmp_path: Path,
+        checker: MagicMock,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        checker.return_value = SetupCheckResult("no_record", RECORD_NOT_IGNORED)
+        ok, lines = _run(tmp_path, _NPM_CI, capsys)
+        assert ok is True
+        assert lines == [
+            _format_row(
+                "Setup",
+                "[WARN]",
+                f"1 step(s) from mcp-coder.toml; no record: {RECORD_NOT_IGNORED}",
+                indent=4,
             )
         ]
 

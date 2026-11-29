@@ -13,6 +13,8 @@ import pytest
 
 from mcp_coder.install.setup_state import (
     CHECK_TIMEOUT,
+    IGNORE_RULE,
+    RECORD_NOT_IGNORED,
     RECORD_PATH,
     SetupCheckError,
     SetupCheckResult,
@@ -175,6 +177,7 @@ class TestWriteRecord:
             write_record(tmp_path, _CONFIG, False)
         assert not (tmp_path / RECORD_PATH).exists()
         assert "not gitignored" in caplog.text
+        assert IGNORE_RULE in caplog.text
 
     def test_probe_failure_writes_nothing(
         self,
@@ -276,7 +279,7 @@ def env(tmp_path: Path) -> Iterator[_Env]:
         patch(f"{_MOD}.execute_subprocess") as run,
         patch(f"{_MOD}.resolve_executable") as resolve,
         patch(f"{_MOD}.venv_python") as venv,
-        patch(f"{_MOD}._record_ignored", return_value=True),
+        patch(f"{_MOD}._ignore_problem", return_value=None),
     ):
         run.return_value = _result()
         resolve.side_effect = lambda argv0, *_a, **_k: f"/bin/{argv0}"
@@ -295,6 +298,14 @@ class TestCheckSetupRecord:
     def test_no_record(self, env: _Env, tmp_path: Path) -> None:
         result = check_setup(tmp_path, _config(_argv("npm")), skip_overrides=False)
         assert result == SetupCheckResult("no_record")
+
+    def test_no_record_names_missing_ignore_rule(
+        self, git: tuple[MagicMock, MagicMock], tmp_path: Path
+    ) -> None:
+        _, check_ignore = git
+        check_ignore.return_value = "No paths are ignored.\n"
+        result = check_setup(tmp_path, _config(_argv("npm")), skip_overrides=False)
+        assert result == SetupCheckResult("no_record", RECORD_NOT_IGNORED)
 
     def test_corrupt_record(self, env: _Env, tmp_path: Path) -> None:
         path = tmp_path / RECORD_PATH

@@ -120,7 +120,10 @@ repository the check is skipped with a log line.
 `mcp-coder setup --check` compares the project against the setup record and
 runs no step. Stages, cheapest first; the first reason found wins:
 
-1. Record: missing or unreadable → "no setup record".
+1. Record: missing or unreadable → "no setup record". When the record is
+   missing because `.mcp-coder/setup.json` is not gitignored, the message says
+   so and names the line to add to `.gitignore` (`/.mcp-coder/*`) before
+   running setup.
 2. Step list: a step definition changed, or a step was added or removed →
    "setup steps changed".
 3. `python` built-in: `<dir>/.venv` has no interpreter → "environment missing".
@@ -184,8 +187,9 @@ steps = [
 ]
 ```
 
-The input hashes catch an edited lockfile or manifest; `npm ls --all` catches a
-`node_modules` that is missing or no longer matches the lockfile.
+`npm ls --all` catches a `node_modules` that is missing packages or no longer
+satisfies the declared dependency ranges. It does not catch a lockfile change
+that stays within those ranges; only the input hashes catch that.
 
 ### Java (Maven wrapper)
 
