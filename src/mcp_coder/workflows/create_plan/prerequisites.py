@@ -1,7 +1,7 @@
 """Prerequisites validation for the create_plan workflow.
 
 Functions for validating git state, GitHub issues, branch management,
-and pr_info directory setup.
+pr_info directory setup, and output file validation.
 """
 
 import logging
@@ -177,6 +177,32 @@ def check_pr_info_not_exists(project_dir: Path) -> bool:
     pr_info_dir = project_dir / "pr_info"
 
     return not pr_info_dir.exists()
+
+
+def validate_output_files(project_dir: Path) -> bool:
+    """Validate required output files exist.
+
+    Args:
+        project_dir: Path to the project directory
+
+    Returns:
+        True if files exist, False otherwise
+    """
+    logger.info("Validating output files...")
+
+    summary_path = project_dir / "pr_info" / "steps" / "summary.md"
+    step_1_path = project_dir / "pr_info" / "steps" / "step_1.md"
+
+    if not summary_path.exists():
+        logger.error(f"Required file not found: {summary_path}")
+        return False
+
+    if not step_1_path.exists():
+        logger.error(f"Required file not found: {step_1_path}")
+        return False
+
+    logger.info("✓ Required output files exist")
+    return True
 
 
 def create_pr_info_structure(project_dir: Path) -> bool:
