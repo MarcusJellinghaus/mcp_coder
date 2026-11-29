@@ -21,6 +21,8 @@ loop stops burning rounds on nitpicks (Step 5).
 import logging
 import re
 
+from mcp_coder.utils.log_utils import OUTPUT
+
 from .config import ReviewConfig
 from .verdict import Verdict
 
@@ -70,6 +72,7 @@ def _apply_severity_floor(
     round_number: int,
     config: ReviewConfig,
     pending_ci_note: str | None,
+    round_label: str,
 ) -> Verdict:
     """Downgrade a low-severity ``tasks`` verdict to ``dismiss`` at the floor.
 
@@ -90,6 +93,8 @@ def _apply_severity_floor(
         pending_ci_note: The carried CI-as-finding note, or else the pending
             no-op note (last round's tasks changed nothing), or ``None``. Any
             non-``None`` value exempts the round: it is never downgraded.
+        round_label: Stage label of the round (``ReviewConfig.round_label``)
+            that prefixes the downgrade line.
 
     Returns:
         ``Verdict("dismiss")`` when the floor applies, else ``verdict``
@@ -106,9 +111,10 @@ def _apply_severity_floor(
         return verdict
     if top in ("critical", "high"):
         return verdict
-    logger.info(
-        "Round %d: severity floor: downgrading tasks -> dismiss (max=%s)",
-        round_number,
+    logger.log(
+        OUTPUT,
+        "%s severity floor: downgrading tasks -> dismiss (max=%s)",
+        round_label,
         top,
     )
     return Verdict(decision="dismiss")

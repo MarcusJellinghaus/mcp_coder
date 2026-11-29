@@ -31,6 +31,7 @@ def test_failed_rebase_gate_returns_outcome_and_warns(
             None,
             None,
             is_dismiss=True,
+            round_label="Code review round 1",
         )
 
     assert result == ("rebase", outcome, None)
@@ -52,6 +53,7 @@ def test_ci_gate_auth_error_returns_auth_reason(
         None,
         None,
         is_dismiss=False,
+        round_label="Code review round 1",
     )
 
     assert reason == "auth"

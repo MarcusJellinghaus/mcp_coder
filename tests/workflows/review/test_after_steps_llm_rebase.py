@@ -28,6 +28,7 @@ def _after_steps(tmp_path: Path) -> tuple[str | None, RebaseOutcome | None, str 
         "mcp.json",
         "broad-settings.json",
         is_dismiss=True,
+        round_label="Code review round 1",
     )
 
 
