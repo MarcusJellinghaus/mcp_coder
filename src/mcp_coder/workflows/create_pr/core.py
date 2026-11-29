@@ -437,7 +437,7 @@ def _add_pr_assignee_best_effort(project_dir: Path, pr_number: int) -> None:
     try:
         username = get_authenticated_username()
         PullRequestManager(project_dir).add_assignees(pr_number, username)
-        logger.log(OUTPUT, "Assigned PR #%s to %s", pr_number, username)
+        logger.info("Assigned PR #%s to %s", pr_number, username)
     except Exception as e:  # pylint: disable=broad-exception-caught  # best-effort; never fail the workflow
         logger.warning("assignee-add failed (non-blocking): %s", e)
 
@@ -462,7 +462,7 @@ def _cleanup_commit_push(project_dir: Path) -> tuple[str, str] | None:
         project_dir, ignore_files=DEFAULT_IGNORED_BUILD_ARTIFACTS
     ):
         # Commit cleanup changes
-        logger.log(OUTPUT, "Committing cleanup changes...")
+        logger.info("Committing cleanup changes...")
         commit_result = commit_all_changes(
             f"{PR_CREATION_LABEL}: remove pr_info/", project_dir
         )
@@ -475,13 +475,11 @@ def _cleanup_commit_push(project_dir: Path) -> tuple[str, str] | None:
                     f"Failed to commit cleanup changes: {commit_result['error']}"
                 )
                 return "cleanup", f"Failed to commit cleanup: {commit_result['error']}"
-            logger.log(
-                OUTPUT, "No cleanup changes to commit (files were already clean)"
-            )
+            logger.info("No cleanup changes to commit (files were already clean)")
         else:
-            logger.log(OUTPUT, "Cleanup committed: %s", commit_result["commit_hash"])
+            logger.info("Cleanup committed: %s", commit_result["commit_hash"])
     else:
-        logger.log(OUTPUT, "No cleanup changes to commit")
+        logger.info("No cleanup changes to commit")
 
     # Step 4: Push commits
     logger.log(OUTPUT, "%s step 4/5: Pushing commits...", PR_CREATION_LABEL)
@@ -489,7 +487,7 @@ def _cleanup_commit_push(project_dir: Path) -> tuple[str, str] | None:
     if not push_result["success"]:
         logger.error(f"Failed to push commits: {push_result['error']}")
         return "push", push_result.get("error", "Unknown push error")
-    logger.log(OUTPUT, "Commits pushed successfully")
+    logger.info("Commits pushed successfully")
     return None
 
 
@@ -562,8 +560,8 @@ def run_create_pr_workflow(
         the PR exists, also with ``update_issue_labels=False``; a crash there
         posts a crash comment and sets ``pr_created``.
     """
-    logger.log(OUTPUT, "Starting create PR workflow...")
-    logger.log(OUTPUT, "Using project directory: %s", project_dir)
+    logger.info("Starting create PR workflow...")
+    logger.info("Using project directory: %s", project_dir)
 
     start_time = time.time()
 
@@ -574,7 +572,7 @@ def run_create_pr_workflow(
     # closing-references fallback covers the first case.
     cached_issue_number: int | None = validate_branch_issue_linkage(project_dir)
     if cached_issue_number:
-        logger.log(OUTPUT, "Branch linked to issue #%s", cached_issue_number)
+        logger.info("Branch linked to issue #%s", cached_issue_number)
     else:
         logger.warning("Branch not linked to any issue")
 
@@ -663,11 +661,8 @@ def run_create_pr_workflow(
         pr_title = title
         current_branch = get_current_branch_name(project_dir)
         base_branch = detect_base_branch(project_dir, current_branch=current_branch)
-        logger.log(OUTPUT, "PR Number: #%s", pr_number)
-        logger.log(OUTPUT, "PR URL: %s", pr_url)
-        logger.log(OUTPUT, "PR Title: %s", pr_title)
-        logger.log(OUTPUT, "Base Branch: %s", base_branch)
-        logger.log(OUTPUT, "Head Branch: %s", current_branch)
+        logger.log(OUTPUT, "PR #%s: %s", pr_number, pr_title)
+        logger.log(OUTPUT, "PR URL: %s (%s → %s)", pr_url, current_branch, base_branch)
 
         # Auto-review path only: assign the PR to the authenticated user
         # (best-effort — never fails the workflow or flips a label).

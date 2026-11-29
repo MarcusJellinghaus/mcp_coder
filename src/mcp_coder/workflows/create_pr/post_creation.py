@@ -175,7 +175,7 @@ def _check_mergeability_and_ci(
         was not verified green on HEAD.
     """
     state = _poll_mergeable_state(project_dir, branch)
-    logger.log(OUTPUT, "PR mergeable_state: %s", state)
+    logger.info("PR mergeable_state: %s", state)
     if state == "dirty":
         outcome = _attempt_rebase_and_push(project_dir)
         logger.log(OUTPUT, "Rebase result: %s", outcome.reason)
@@ -211,13 +211,13 @@ def _check_mergeability_and_ci(
     try:
         ci_manager = CIResultsManager(project_dir)
     except Exception as e:  # pylint: disable=broad-exception-caught
-        logger.info("CI_API_ERROR: could not create CI manager (%s)", e)
+        logger.log(OUTPUT, "CI_API_ERROR: could not create CI manager (%s)", e)
         return "pr_created", None
 
     # Read after any rebase, so it is the HEAD that was actually pushed.
     expected_sha = get_latest_commit_sha(project_dir)
     ci_status, ci_ok = _poll_for_ci_completion(
-        ci_manager, branch, expected_sha=expected_sha
+        ci_manager, branch, expected_sha=expected_sha, log_level=OUTPUT
     )
     if ci_status is not None and not ci_ok:
         return "failing_ci", None

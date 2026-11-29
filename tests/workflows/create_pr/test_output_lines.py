@@ -1,5 +1,6 @@
 """OUTPUT-level start and end lines of the create-pr workflow."""
 
+import logging
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -7,16 +8,29 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from mcp_coder.config.label_config import (
+    build_label_lookups,
+    get_labels_config_path,
+    load_labels_config,
+)
 from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.workflow_steps.rebase import RebaseOutcome
-from mcp_coder.workflows.create_pr.core import run_create_pr_workflow
-from mcp_coder.workflows.create_pr.post_creation import run_post_creation
+from mcp_coder.workflows.create_pr.core import (
+    _add_pr_assignee_best_effort,
+    _cleanup_commit_push,
+    run_create_pr_workflow,
+)
+from mcp_coder.workflows.create_pr.post_creation import (
+    _check_mergeability_and_ci,
+    run_post_creation,
+)
 from mcp_coder.workflows.create_pr.pre_creation import _rebase_if_needed
 from tests.section_pattern import SECTION_PATTERN
 
 _CORE = "mcp_coder.workflows.create_pr.core"
 _PRE = "mcp_coder.workflows.create_pr.pre_creation"
 _POST = "mcp_coder.workflows.create_pr.post_creation"
+_LABELS = "mcp_coder.workflow_utils.label_transitions"
 _PR = {"number": 42, "url": "https://github.com/test/repo/pull/42"}
 _END = "Create PR workflow completed successfully!"
 
@@ -42,14 +56,12 @@ def phase_b_mocks() -> Iterator[None]:
         yield
 
 
-@pytest.fixture
-def phase_a_mocks() -> Iterator[None]:
-    """Phase A for a new PR: every step succeeds, cleanup has changes."""
+@contextmanager
+def _phase_a_patches() -> Iterator[None]:
+    """Phase A for a new PR, rebase check excluded: every step succeeds."""
     with (
-        _phase_b_patches(),
         patch(f"{_CORE}._find_open_pr", return_value=None),
         patch(f"{_CORE}.check_prerequisites", return_value=True),
-        patch(f"{_CORE}._rebase_if_needed"),
         patch(f"{_CORE}.generate_pr_summary", return_value=("Title", "Body")),
         patch(f"{_CORE}.cleanup_repository", return_value=True),
         patch(f"{_CORE}.is_working_directory_clean", return_value=False),
@@ -62,6 +74,17 @@ def phase_a_mocks() -> Iterator[None]:
         patch(f"{_CORE}.get_current_branch_name", return_value="5-feat"),
         patch(f"{_CORE}.detect_base_branch", return_value="main"),
         patch(f"{_CORE}._add_pr_assignee_best_effort"),
+    ):
+        yield
+
+
+@pytest.fixture
+def phase_a_mocks() -> Iterator[None]:
+    """Phase A for a new PR: every step succeeds, cleanup has changes."""
+    with (
+        _phase_b_patches(),
+        _phase_a_patches(),
+        patch(f"{_CORE}._rebase_if_needed"),
     ):
         yield
 
@@ -183,3 +206,191 @@ class TestAutoMergeEndLine:
         assert result == rc
         finish.assert_called_once()
         assert (_END in _output(caplog)) is logged
+
+
+_SHA = "abc1234def5678"
+_ISSUE = 5
+_MOVED_TO_INFO = [
+    "Starting create PR workflow...",
+    "Using project directory: ",
+    "Branch linked to issue #5",
+    "Committing cleanup changes...",
+    "Cleanup committed: abc123",
+    "Commits pushed successfully",
+]
+
+
+def _label_name(label_id: str) -> str:
+    lookups = build_label_lookups(load_labels_config(get_labels_config_path()))
+    name: str = lookups["id_to_name"][label_id]
+    return name
+
+
+def _ci_manager(conclusion: str) -> MagicMock:
+    """CIResultsManager class mock whose latest run on _SHA has ``conclusion``."""
+    manager_cls = MagicMock()
+    manager_cls.return_value.get_latest_ci_status.return_value = {
+        "run": {
+            "status": "completed",
+            "conclusion": conclusion,
+            "commit_sha": _SHA,
+            "run_ids": [1],
+        },
+        "jobs": [],
+    }
+    return manager_cls
+
+
+class TestLineLevels:
+    """Detail lines are at INFO; the PR is summarised in two OUTPUT lines."""
+
+    @pytest.mark.usefixtures("phase_a_mocks")
+    def test_moved_lines_are_info(self, caplog: pytest.LogCaptureFixture) -> None:
+        """Workflow start, linkage, cleanup and push lines log at INFO only."""
+        caplog.set_level(logging.INFO)
+        with patch(f"{_CORE}.validate_branch_issue_linkage", return_value=_ISSUE):
+            assert run_create_pr_workflow(Path("/test"), "claude") == 0
+
+        for prefix in _MOVED_TO_INFO:
+            levels = [
+                r.levelno for r in caplog.records if r.getMessage().startswith(prefix)
+            ]
+            assert levels == [logging.INFO], prefix
+
+    @pytest.mark.usefixtures("phase_a_mocks")
+    def test_two_pr_lines(self, caplog: pytest.LogCaptureFixture) -> None:
+        """PR number/title and URL/branches are the only PR detail lines."""
+        caplog.set_level(OUTPUT)
+
+        assert run_create_pr_workflow(Path("/test"), "claude") == 0
+
+        pr_lines = [m for m in _output(caplog) if m.startswith("PR ")]
+        assert pr_lines == [
+            "PR creation step 1/5: Checking prerequisites...",
+            "PR creation step 2/5: Generating PR summary...",
+            "PR creation step 3/5: Cleaning up repository...",
+            "PR creation step 4/5: Pushing commits...",
+            "PR creation step 5/5: Creating pull request...",
+            "PR #42: Title",
+            f"PR URL: {_PR['url']} (5-feat → main)",
+            "PR creation: post-creation checks",
+        ]
+
+    @pytest.mark.parametrize("state", ["clean", "dirty"])
+    def test_cleanup_variants_are_info(
+        self, state: str, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """Both 'No cleanup changes' variants log at INFO."""
+        caplog.set_level(logging.INFO)
+        with (
+            patch(f"{_CORE}.cleanup_repository", return_value=True),
+            patch(f"{_CORE}.is_working_directory_clean", return_value=state == "clean"),
+            patch(
+                f"{_CORE}.commit_all_changes",
+                return_value={"success": False, "error": "No staged files"},
+            ),
+            patch(f"{_CORE}.git_push", return_value={"success": True}),
+        ):
+            assert _cleanup_commit_push(Path("/test")) is None
+
+        records = [
+            r for r in caplog.records if r.getMessage().startswith("No cleanup changes")
+        ]
+        assert [r.levelno for r in records] == [logging.INFO]
+
+    def test_assignee_line_is_info(self, caplog: pytest.LogCaptureFixture) -> None:
+        """The PR assignee line logs at INFO."""
+        caplog.set_level(logging.INFO)
+        with (
+            patch(f"{_CORE}.get_repo_flag", return_value=True),
+            patch(f"{_CORE}.get_authenticated_username", return_value="bot"),
+            patch(f"{_CORE}.PullRequestManager"),
+        ):
+            _add_pr_assignee_best_effort(Path("/test"), 42)
+
+        records = [
+            r for r in caplog.records if r.getMessage() == "Assigned PR #42 to bot"
+        ]
+        assert [r.levelno for r in records] == [logging.INFO]
+
+
+class TestPhaseBCiLines:
+    """Phase B logs its CI result at OUTPUT; mergeable_state stays at INFO."""
+
+    def _run(self) -> tuple[str, str | None]:
+        return _check_mergeability_and_ci(
+            Path("/test"),
+            "5-feat",
+            _SHA,
+            issue_number=_ISSUE,
+            post_issue_comments=False,
+        )
+
+    def test_ci_passed_at_output(self, caplog: pytest.LogCaptureFixture) -> None:
+        """CI passing → CI_PASSED line at OUTPUT; mergeable_state at INFO."""
+        caplog.set_level(logging.INFO)
+        with (
+            patch(f"{_POST}._poll_mergeable_state", return_value="clean"),
+            patch(f"{_POST}.CIResultsManager", _ci_manager("success")),
+            patch(f"{_POST}.get_latest_commit_sha", return_value=_SHA),
+        ):
+            assert self._run() == ("pr_created", _SHA)
+
+        assert _output(caplog) == ["CI_PASSED: Pipeline succeeded (sha: abc1234)"]
+        state = [
+            r for r in caplog.records if r.getMessage() == "PR mergeable_state: clean"
+        ]
+        assert [r.levelno for r in state] == [logging.INFO]
+
+    def test_ci_manager_error_at_output(self, caplog: pytest.LogCaptureFixture) -> None:
+        """CI manager creation failing → CI_API_ERROR line at OUTPUT."""
+        caplog.set_level(OUTPUT)
+        with (
+            patch(f"{_POST}._poll_mergeable_state", return_value="clean"),
+            patch(f"{_POST}.CIResultsManager", side_effect=RuntimeError("boom")),
+        ):
+            assert self._run() == ("pr_created", None)
+
+        assert _output(caplog) == ["CI_API_ERROR: could not create CI manager (boom)"]
+
+
+def test_create_pr_output_line_set(caplog: pytest.LogCaptureFixture) -> None:
+    """A new-PR run with failing CI logs exactly this OUTPUT line set."""
+    caplog.set_level(OUTPUT)
+    issue_manager_cls = MagicMock()
+    issue_manager_cls.return_value.transition_issue_label.return_value = True
+    with (
+        _phase_a_patches(),
+        patch(f"{_CORE}.validate_branch_issue_linkage", return_value=_ISSUE),
+        patch(f"{_PRE}.get_current_branch_name", return_value="5-feat"),
+        patch(f"{_PRE}.detect_base_branch", return_value="main"),
+        patch(f"{_PRE}.needs_rebase", return_value=(False, "up to date")),
+        patch(f"{_POST}._poll_mergeable_state", return_value="clean"),
+        patch(f"{_POST}.CIResultsManager", _ci_manager("failure")),
+        patch(f"{_POST}.get_latest_commit_sha", return_value=_SHA),
+        patch(f"{_POST}.refresh_pr_description") as refresh,
+        patch(f"{_LABELS}.IssueManager", issue_manager_cls),
+    ):
+        rc = run_create_pr_workflow(
+            Path("/test"), "claude", update_issue_labels=True, auto_merge=False
+        )
+
+    assert rc == 0
+    refresh.assert_not_called()
+    lines = _output(caplog)
+    assert lines == [
+        "PR creation step 1/5: Checking prerequisites...",
+        "PR creation step 2/5: Generating PR summary...",
+        "PR creation step 3/5: Cleaning up repository...",
+        "PR creation step 4/5: Pushing commits...",
+        "PR creation step 5/5: Creating pull request...",
+        "PR #42: Title",
+        f"PR URL: {_PR['url']} (5-feat → main)",
+        "PR creation: post-creation checks",
+        "CI run completed with conclusion: failure (sha: abc1234)",
+        f"Successfully updated issue #{_ISSUE} label: "
+        f"{_label_name('pr_creating')} → {_label_name('failing_ci')}",
+        _END,
+    ]
+    starts = [m for m in lines if SECTION_PATTERN.search(m)]
+    assert starts == lines[:5] + ["PR creation: post-creation checks"]
