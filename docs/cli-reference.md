@@ -183,14 +183,21 @@ See the [Installation Guide](getting-started/installation.md) for which form to 
 Run the project's setup steps: the ordered `steps` list of `[tool.mcp-coder.setup]` in `pyproject.toml` (else root `mcp-coder.toml`), each a command line or a built-in. Without the table, a project with a `pyproject.toml` gets the `python` built-in: a local, `uv.lock`-honoring install into `<project>/.venv`.
 
 ```bash
-mcp-coder setup [--project-dir PATH] [--refresh] [--skip-overrides]
+mcp-coder setup [--project-dir PATH] [--refresh | --check] [--skip-overrides]
 ```
 
 - `--project-dir PATH`: the project to set up (default: current directory). Need not be a git repository.
 - `--refresh`: pass `--refresh` to uv in the `python` built-in, bypassing cached git clones.
-- `--skip-overrides`: skip the `[tool.mcp-coder.install-from-github]` step in the `python` built-in.
+- `--check`: report whether setup is current against the setup record; runs no step. Together with `--refresh` it is an error (exit 2).
+- `--skip-overrides`: skip the `[tool.mcp-coder.install-from-github]` step in the `python` built-in. With `--check`, the flag is compared against the record, and the printed update command repeats it.
 
 Steps run in order; the first failure stops the run. In a git repository, setup also fails when it changed tracked files or created untracked files that are not ignored. Exits 0 on success, 1 on a missing project directory, an invalid setup table, a failed step or changed files.
+
+With `--check` the exit codes mean something else:
+
+- `0`: setup is current, or the project has no setup steps.
+- `1`: setup is outdated, or there is no setup record. The reason and a copy-paste `mcp-coder setup` command are printed.
+- `2`: an error: missing project directory, invalid setup table, a `check` command that cannot start or times out.
 
 Schema, defaults and examples: [Project setup](configuration/setup.md).
 

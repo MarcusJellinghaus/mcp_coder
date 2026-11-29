@@ -41,7 +41,7 @@ This guide covers the **mandatory** and **optional** components for integrating 
   - `.mcp-file-access`;
   - `format_code`;
   - `Toolkit`, naming its source (e.g. `command (mcp-coder.toml)`), with its action groups;
-  - `Setup`, with a sub-row per unresolved step ([Check the config](../configuration/setup.md#check-the-config));
+  - `Setup`, with the setup state (`current`, `outdated: <reason>`, `no record`) and a sub-row per problem ([Check the config](../configuration/setup.md#check-the-config));
   - the key-warning rows, labelled with the file.
 
   The `legacy format_code` and `check_type_hints` rows don't appear: they read `pyproject.toml` only.
@@ -125,7 +125,8 @@ The following files in this repository serve as references/templates for other p
 | `tools/ruff_check.{sh,bat}` | P | No | Yes | — |
 | `icoder_local.bat` | I | — | — | mcp-coder repo only |
 | `tools/mlflow/*` (start_mlflow, get_*mlflow*, inspect/search, extract/analyze permission events) | I | — | — | mcp-coder repo only |
-| `tools/reinstall_local.*`, `tools/read_github_deps.py`, `tools/safe_delete_folder.py` | I | — | — | mcp-coder repo only |
+| `tools/reinstall_local.*` | I | — | — | Editable dev reinstall via `mcp-coder setup --refresh`; mcp-coder repo only |
+| `tools/read_github_deps.py`, `tools/safe_delete_folder.py` | I | — | — | mcp-coder repo only |
 | `.run/` | I | — | — | IDE configs, mcp-coder repo only |
 | `.github/workflows/langchain-integration.yml` | I | — | — | mcp-coder repo only |
 | `.github/workflows/publish.yml` | I | — | — | mcp-coder repo only |

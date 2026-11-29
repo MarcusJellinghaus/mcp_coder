@@ -2,17 +2,34 @@
 
 from __future__ import annotations
 
+import argparse
 import logging
+import shlex
+import sys
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
 
-from mcp_coder.cli.commands.setup import execute_setup
+from mcp_coder.cli.commands.setup import _update_command, execute_setup
 from mcp_coder.cli.main import create_parser, main
 from mcp_coder.install.project_setup import SetupError
+from mcp_coder.install.setup_state import (
+    IGNORE_RULE,
+    RECORD_NOT_IGNORED,
+    SetupCheckError,
+    SetupCheckResult,
+)
+from mcp_coder.utils.mcp_verification import get_bin_dir
+from mcp_coder.utils.setup_config import SetupConfig, SetupStep
 
 _RUN_SETUP = "mcp_coder.cli.commands.setup.run_setup"
+_CHECK_SETUP = "mcp_coder.cli.commands.setup.check_setup"
+_LOAD_CONFIG = "mcp_coder.cli.commands.setup.load_setup_config"
+_CONFIG = SetupConfig(
+    steps=(SetupStep(argv=("npm", "ci"), builtin=None, name="deps", timeout=600),),
+    source="mcp-coder.toml",
+)
 
 
 class TestSetupParser:
@@ -105,6 +122,185 @@ class TestExecuteSetup:
         with patch(_RUN_SETUP) as mock_run:
             assert execute_setup(args) == 1
         mock_run.assert_not_called()
+
+
+class TestSetupCheckParser:
+    """`--check` is a flag, exclusive with `--refresh`."""
+
+    def test_check_defaults_false(self) -> None:
+        assert create_parser().parse_args(["setup"]).check is False
+
+    def test_check_with_refresh_exits_two(self) -> None:
+        with pytest.raises(SystemExit) as exc_info:
+            create_parser().parse_args(["setup", "--check", "--refresh"])
+        assert exc_info.value.code == 2
+
+    def test_check_with_skip_overrides_accepted(self) -> None:
+        args = create_parser().parse_args(["setup", "--check", "--skip-overrides"])
+        assert args.check is True
+        assert args.skip_overrides is True
+
+
+def _check_args(project_dir: Path, *extra: str) -> argparse.Namespace:
+    return create_parser().parse_args(
+        ["setup", "--check", "--project-dir", str(project_dir), *extra]
+    )
+
+
+def _expected_exe(platform: str) -> Path:
+    name = "mcp-coder.exe" if platform == "win32" else "mcp-coder"
+    return get_bin_dir(Path(sys.prefix)) / name
+
+
+class TestExecuteSetupCheck:
+    """execute_setup with --check reports the setup state and runs no step."""
+
+    def test_current_returns_zero_prints_nothing(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        with (
+            patch(_LOAD_CONFIG, return_value=_CONFIG),
+            patch(_CHECK_SETUP, return_value=SetupCheckResult("current")),
+            patch(_RUN_SETUP) as mock_run,
+        ):
+            assert execute_setup(_check_args(tmp_path)) == 0
+        mock_run.assert_not_called()
+        assert capsys.readouterr().out == ""
+
+    def test_no_record_returns_one_with_command(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        with (
+            patch(_LOAD_CONFIG, return_value=_CONFIG),
+            patch(_CHECK_SETUP, return_value=SetupCheckResult("no_record")),
+            patch(_RUN_SETUP) as mock_run,
+        ):
+            assert execute_setup(_check_args(tmp_path)) == 1
+        mock_run.assert_not_called()
+        lines = capsys.readouterr().out.splitlines()
+        assert lines[0] == f"No setup record in {tmp_path.resolve()}."
+        assert lines[1] == "Update it with:"
+        assert str(_expected_exe(sys.platform)) in lines[2]
+        assert "setup --project-dir" in lines[2]
+
+    def test_no_record_not_ignored_names_rule_first(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        result = SetupCheckResult("no_record", RECORD_NOT_IGNORED)
+        with (
+            patch(_LOAD_CONFIG, return_value=_CONFIG),
+            patch(_CHECK_SETUP, return_value=result),
+        ):
+            assert execute_setup(_check_args(tmp_path)) == 1
+        project = tmp_path.resolve()
+        lines = capsys.readouterr().out.splitlines()
+        assert lines[0] == f"No setup record in {project} ({RECORD_NOT_IGNORED})."
+        assert lines[1] == f"Add this line to {project / '.gitignore'}:"
+        assert lines[2] == f"  {IGNORE_RULE}"
+        assert lines[3] == "Then update it with:"
+        assert "setup --project-dir" in lines[4]
+
+    def test_outdated_prints_reason_and_output(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        result = SetupCheckResult(
+            "outdated", "deps check failed", "missing: left-pad@1.0.0"
+        )
+        with (
+            patch(_LOAD_CONFIG, return_value=_CONFIG),
+            patch(_CHECK_SETUP, return_value=result),
+        ):
+            assert execute_setup(_check_args(tmp_path)) == 1
+        lines = capsys.readouterr().out.splitlines()
+        assert lines[0] == (
+            f"Project setup is outdated in {tmp_path.resolve()} (deps check failed)."
+        )
+        assert lines[1] == "missing: left-pad@1.0.0"
+        assert lines[2] == "Update it with:"
+        assert lines[3].startswith("  ")
+
+    def test_check_setup_receives_skip_overrides(self, tmp_path: Path) -> None:
+        with (
+            patch(_LOAD_CONFIG, return_value=_CONFIG) as mock_load,
+            patch(_CHECK_SETUP, return_value=SetupCheckResult("current")) as mock_chk,
+        ):
+            execute_setup(_check_args(tmp_path, "--skip-overrides"))
+            execute_setup(_check_args(tmp_path))
+        mock_load.assert_called_with(tmp_path.resolve())
+        assert mock_chk.call_args_list[0].args == (tmp_path.resolve(), _CONFIG)
+        assert mock_chk.call_args_list[0].kwargs == {"skip_overrides": True}
+        assert mock_chk.call_args_list[1].kwargs == {"skip_overrides": False}
+
+    def test_command_includes_skip_overrides_only_when_given(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        with (
+            patch(_LOAD_CONFIG, return_value=_CONFIG),
+            patch(_CHECK_SETUP, return_value=SetupCheckResult("no_record")),
+        ):
+            execute_setup(_check_args(tmp_path, "--skip-overrides"))
+            with_flag = capsys.readouterr().out.splitlines()[-1]
+            execute_setup(_check_args(tmp_path))
+            without_flag = capsys.readouterr().out.splitlines()[-1]
+        assert with_flag.endswith(" --skip-overrides")
+        assert "--skip-overrides" not in without_flag
+
+    def test_invalid_config_returns_two(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        with (
+            patch(_LOAD_CONFIG, side_effect=ValueError("bad setup table")),
+            patch(_CHECK_SETUP) as mock_chk,
+            caplog.at_level(logging.ERROR),
+        ):
+            assert execute_setup(_check_args(tmp_path)) == 2
+        mock_chk.assert_not_called()
+        assert "bad setup table" in caplog.text
+
+    def test_setup_check_error_returns_two(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        error = SetupCheckError("deps: check 'npm' not found", timed_out=False)
+        with (
+            patch(_LOAD_CONFIG, return_value=_CONFIG),
+            patch(_CHECK_SETUP, side_effect=error),
+            caplog.at_level(logging.ERROR),
+        ):
+            assert execute_setup(_check_args(tmp_path)) == 2
+        assert "deps: check 'npm' not found" in caplog.text
+
+    def test_missing_project_dir_returns_two(self, tmp_path: Path) -> None:
+        missing = tmp_path / "does-not-exist"
+        with patch(_CHECK_SETUP) as mock_chk:
+            assert execute_setup(_check_args(missing)) == 2
+        mock_chk.assert_not_called()
+
+    def test_missing_project_dir_without_check_still_one(self, tmp_path: Path) -> None:
+        missing = tmp_path / "does-not-exist"
+        args = create_parser().parse_args(["setup", "--project-dir", str(missing)])
+        assert execute_setup(args) == 1
+
+
+class TestUpdateCommand:
+    """The printed command names this environment's mcp-coder, quoted."""
+
+    def test_win32_uses_double_quotes(self, tmp_path: Path) -> None:
+        project = tmp_path / "my repo"
+        with patch.object(sys, "platform", "win32"):
+            command = _update_command(project, skip_overrides=False)
+            exe = _expected_exe("win32")
+        assert command == f'"{exe}" setup --project-dir "{project}"'
+
+    def test_linux_uses_shlex_quote(self, tmp_path: Path) -> None:
+        project = tmp_path / "my repo"
+        with patch.object(sys, "platform", "linux"):
+            command = _update_command(project, skip_overrides=True)
+            exe = _expected_exe("linux")
+        assert command == (
+            f"{shlex.quote(str(exe))} setup --project-dir "
+            f"{shlex.quote(str(project))} --skip-overrides"
+        )
+        assert f"'{project}'" in command
 
 
 class TestSetupDispatch:

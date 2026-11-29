@@ -8,9 +8,11 @@ import pytest
 
 from mcp_coder.utils.executable import (
     resolve_executable,
+    setup_env_overlay,
     venv_python,
     venv_search_path,
 )
+from mcp_coder.utils.mcp_verification import get_bin_dir
 
 
 def _touch(path: Path, mode: int = 0o755) -> Path:
@@ -177,6 +179,21 @@ class TestVenvSearchPath:
         monkeypatch.setenv("PATH", "existing")
         expected = str(project_dir / ".venv" / subdir) + os.pathsep + "existing"
         assert venv_search_path(project_dir) == expected
+
+
+class TestSetupEnvOverlay:
+    """`setup_env_overlay` adds the project venv only after a ``python`` step."""
+
+    def test_before_python_is_empty(self, project_dir: Path) -> None:
+        assert setup_env_overlay(project_dir, False) == {}
+
+    def test_after_python_sets_path_and_virtual_env(self, project_dir: Path) -> None:
+        overlay = setup_env_overlay(project_dir, True)
+        assert set(overlay) == {"PATH", "VIRTUAL_ENV"}
+        assert overlay["PATH"].startswith(
+            str(get_bin_dir(project_dir / ".venv")) + os.pathsep
+        )
+        assert overlay["VIRTUAL_ENV"] == str(project_dir / ".venv")
 
 
 class TestVenvPython:

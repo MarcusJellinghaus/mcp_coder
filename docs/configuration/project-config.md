@@ -19,7 +19,7 @@ live in `pyproject.toml` and/or a root `mcp-coder.toml`. Per-user settings
 | `format_code` | either | `true` | Formatting before commits, the format pre-flight, `mcp-coder verify`. Details: [Bindings](toolkits.md#bindings) |
 | `prompts` | either | Shipped prompts, mode `append` | `mcp-coder prompt --add-system-prompts`, `mcp-coder icoder`, `mcp-coder verify`. See [Prompts](#prompts) |
 | `toolkit` | either | None — absent is a config error | `utils/toolkit_runner.py`, `mcp-coder verify`. See [Toolkits](toolkits.md) |
-| `setup` | either | The `python` built-in when `pyproject.toml` exists, else no steps | `mcp-coder setup`, `verify`'s Setup row, the vscodeclaude launch. See [Project Setup](setup.md) |
+| `setup` | either | The `python` built-in when `pyproject.toml` exists, else no steps | `mcp-coder setup`, `verify`'s Setup row (with the setup state), the vscodeclaude launch. See [Project Setup](setup.md) |
 | `install` | `pyproject.toml` | `extras` = `dev`; no `post_install_checks` | `mcp-coder install`, setup's `python` built-in, vscodeclaude's launch policy check |
 | `install-from-github` | `pyproject.toml` | No overrides | Same readers as `install` |
 | `implement` | — | Retired | `mcp-coder verify`; the format pre-flight logs that `[tool.mcp-coder.implement] format_code` is ignored. See [Retired keys](#retired-keys) |
@@ -80,7 +80,8 @@ PROMPTS and exits 1.
 - At the top level and inside `prompts`, `install` and `install-from-github`,
   these are warnings that don't change the exit code.
 - An unknown key inside `toolkit` or `setup` is a config error of that table's
-  loader and fails `verify`.
+  loader and fails `verify`. Valid `setup` step keys: `argv`, `builtin`,
+  `name`, `timeout`, `inputs`, `check`.
 - Warnings about `prompts` (unknown inner keys, the table in both files)
   appear in PROMPTS; all others in PROJECT.
 

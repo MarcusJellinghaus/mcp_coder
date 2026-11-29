@@ -4,7 +4,7 @@ Each repo declares how it is set up in `[tool.mcp-coder.setup]`. One command run
 it, the same way on Windows, macOS and Linux:
 
 ```bash
-mcp-coder setup --project-dir <dir> [--refresh] [--skip-overrides]
+mcp-coder setup --project-dir <dir> [--refresh | --check] [--skip-overrides]
 ```
 
 Flags and exit codes: [CLI reference](../cli-reference.md#setup-1).
@@ -46,9 +46,16 @@ steps = [
 | `builtin` | one of `argv` / `builtin` | Name of a built-in step: `python` |
 | `name` | no | Label in logs and errors. Default: the built-in name, else `argv` joined by spaces |
 | `timeout` | no, `argv` only | Seconds, positive integer, default `1800`. On a `builtin` step it is an error |
+| `inputs` | no, `argv` only | Non-empty list of relative file paths inside the project, hashed by `setup --check`. On a `builtin` step it is an error |
+| `check` | no, `argv` only | Non-empty list of strings: a command run by `setup --check` in the project directory; exit 0 = current. On a `builtin` step it is an error |
 
 Loading is strict: an unknown key, a wrong type, or a step with both or neither
-of `argv` and `builtin` is an error naming the file, the step and the key.
+of `argv` and `builtin` is an error naming the file, the step and the key. An
+`inputs` path that is absolute (leading `/` or `\`, or a drive letter, on every
+OS) or leaves the project is an error.
+
+An older mcp-coder rejects `inputs` and `check` as unknown keys: upgrade the
+tool envs before a target repo uses them.
 
 Steps run in order; the first failure stops the run and `setup` exits non-zero.
 
@@ -95,6 +102,46 @@ repository the check is skipped with a log line.
   `npm ci`, `cargo … --locked`, `pnpm install --frozen-lockfile`,
   `yarn install --frozen-lockfile`.
 
+## Setup record
+
+`setup` keeps a record of the last successful run in `.mcp-coder/setup.json`.
+
+- Deleted at the start of every run that has steps; written only after every
+  step and the changed-files check passed.
+- Not written, with a warning, when `.mcp-coder/setup.json` is not gitignored or
+  the gitignore probe fails. Written in a directory that is not a git repository.
+- Content: per step, a hash of its definition (`name`, `timeout` and
+  `--refresh` left out; `--skip-overrides` only in the `python` step) and a hash
+  of each input file, taken after the steps ran. The `python` built-in's inputs
+  are `pyproject.toml` and `uv.lock`; a missing file hashes as `absent`.
+
+## Is setup current?
+
+`mcp-coder setup --check` compares the project against the setup record and
+runs no step. Stages, cheapest first; the first reason found wins:
+
+1. Record: missing or unreadable → "no setup record". When the record is
+   missing because `.mcp-coder/setup.json` is not gitignored, the message says
+   so and names the line to add to `.gitignore` (`/.mcp-coder/*`) before
+   running setup.
+2. Step list: a step definition changed, or a step was added or removed →
+   "setup steps changed".
+3. `python` built-in: `<dir>/.venv` has no interpreter → "environment missing".
+4. Inputs: an input file's hash differs from the record → "`<path>` changed".
+   The `python` built-in's inputs are `pyproject.toml` and `uv.lock` (when
+   present; a missing file hashes as `absent`).
+5. Checks: each step's `check` command, in step order.
+
+- A project with no steps is current.
+- `check` runs with the same `PATH` overlay as the steps (the project venv
+  first after the `python` built-in). Its output is shown only when it fails.
+  It has a fixed 60 s timeout, not the step's `timeout`.
+- The `python` built-in's environment check is the interpreter test above, not
+  `uv sync --check`: the `install-from-github` overrides replace locked
+  packages, so `uv sync --check` would report a correct venv as outdated.
+- The launchers and `verify` check without `--skip-overrides`. After a setup
+  run with `--skip-overrides` they report "setup steps changed".
+
 ## Environment
 
 - `setup` sets `UV_GIT_SHALLOW=0` for its steps unless the caller already set it,
@@ -111,12 +158,21 @@ There is no per-step `cwd`. Point the tool at the subdirectory with its own flag
 ## Check the config
 
 `mcp-coder verify` shows a `Setup` row in its PROJECT section. It loads the
-config strictly and resolves every `argv[0]`; no step runs.
+config strictly, resolves every `argv[0]` and `check[0]`, then runs the same
+check as `mcp-coder setup --check` (which may run `check` commands, never a
+setup step). The row's summary ends with the setup state:
 
-- A config error or an unresolvable `argv[0]` is an error (exit 1).
-- An unresolvable `argv[0]` after the `python` built-in is only a warning while
-  `<dir>/.venv` has no interpreter: setup hasn't run yet, and the built-in may
-  install it.
+- `current`; `outdated: <reason>` and `no record` are warnings.
+- A config error or an unresolvable `argv[0]` or `check[0]` is an error
+  (exit 1).
+- An unresolvable `argv[0]` or `check[0]` after the `python` built-in is only a
+  warning while `<dir>/.venv` has no interpreter: setup hasn't run yet, and the
+  built-in may install it.
+- A declared input file that does not exist is a warning.
+- A `check` command that cannot start is an error; one that times out is a
+  warning.
+
+Example: `Setup [WARN] 1 step(s) from mcp-coder.toml; outdated: package-lock.json changed`.
 
 ## Examples
 
@@ -126,8 +182,14 @@ config strictly and resolves every `argv[0]`; no step runs.
 
 ```toml
 [tool.mcp-coder.setup]
-steps = [ { name = "deps", argv = ["npm", "ci"] } ]
+steps = [
+  { name = "deps", argv = ["npm", "ci", "--no-audit", "--no-fund"], inputs = ["package-lock.json", "package.json"], check = ["npm", "ls", "--all"] },
+]
 ```
+
+`npm ls --all` catches a `node_modules` that is missing packages or no longer
+satisfies the declared dependency ranges. It does not catch a lockfile change
+that stays within those ranges; only the input hashes catch that.
 
 ### Java (Maven wrapper)
 

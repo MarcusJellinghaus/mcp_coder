@@ -81,7 +81,9 @@ def _npm_fixture(path: Path) -> None:
     (path / "package.json").write_text(json.dumps(package, indent=2), "utf-8")
     (path / "package-lock.json").write_text(json.dumps(lock, indent=2), "utf-8")
     (path / "mcp-coder.toml").write_text(
-        '[tool.mcp-coder.setup]\nsteps = [{ argv = ["npm", "ci"] }]\n',
+        "[tool.mcp-coder.setup]\n"
+        'steps = [{ argv = ["npm", "ci"], '
+        'inputs = ["package-lock.json", "package.json"] }]\n',
         encoding="utf-8",
     )
 
@@ -140,11 +142,24 @@ def _python_fixture(path: Path) -> None:
 def test_npm_setup(tmp_path: Path) -> None:
     _require("npm")
     _npm_fixture(tmp_path)
-    _git_commit_all(tmp_path, "node_modules/\n")
+    _git_commit_all(tmp_path, "node_modules/\n/.mcp-coder/*\n")
 
     result = _run_setup(tmp_path)
 
     assert result.returncode == 0, _output(result)
+    assert (tmp_path / ".mcp-coder" / "setup.json").is_file()
+
+    check = _run_setup(tmp_path, "--check")
+    assert check.returncode == 0, _output(check)
+
+    lock_path = tmp_path / "package-lock.json"
+    lock = json.loads(lock_path.read_text(encoding="utf-8"))
+    lock["version"] = "0.2.0"
+    lock_path.write_text(json.dumps(lock, indent=2), "utf-8")
+
+    check = _run_setup(tmp_path, "--check")
+    assert check.returncode == 1, _output(check)
+    assert "package-lock.json" in check.stdout
 
 
 def test_rust_setup(tmp_path: Path) -> None:

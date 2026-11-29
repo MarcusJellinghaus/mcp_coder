@@ -193,6 +193,25 @@ Two launcher scripts are provided. Both auto-activate the venv and set the MCP e
 
 Both check the tool env for `mcp-workspace.exe` and `mcp-tools-py.exe`. A missing `mcp-tools-py.exe` prints a warning ("only Python projects need it") with an install hint, and the launcher continues.
 
+`claude.bat` and `claude.sh` also run `mcp-coder setup --check` before Claude starts. On a non-zero exit (setup outdated, no setup record, or an error) the message stays on screen and the launcher pauses with "Press Enter to start Claude anyway". Details: [environments.md](../environments/environments.md#how-claudebat-does-it). Repos with copied launchers can add the same block themselves, after the env vars are set and before Claude starts (the `.bat` block needs `setlocal enabledelayedexpansion`):
+
+```bat
+REM === Step 5b: Project setup check (mcp-coder setup --check) ===
+"!MCP_CODER_VENV_PATH!\mcp-coder.exe" setup --check --project-dir "%CD%"
+if errorlevel 1 (
+    echo.
+    set /p "_SETUP_PAUSE=Press Enter to start Claude anyway "
+)
+```
+
+```sh
+# === Step 5b: Project setup check (mcp-coder setup --check) ===
+if ! "$MCP_CODER_VENV_PATH/mcp-coder" setup --check --project-dir "$PWD"; then
+    echo
+    read -r -p "Press Enter to start Claude anyway " _ || true
+fi
+```
+
 ## Enhanced Claude Permissions
 
 > **Customize:** Permissions list (`.claude/settings.local.json`) — tracked in each repo.

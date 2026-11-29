@@ -84,6 +84,13 @@ REM See src/mcp_coder/llm/claude_settings.py for canonical value
 set "MCP_TIMEOUT=30000"
 set "PATH=!MCP_CODER_VENV_PATH!;!PATH!"
 
+REM === Step 5b: Project setup check (mcp-coder setup --check) ===
+"!MCP_CODER_VENV_PATH!\mcp-coder.exe" setup --check --project-dir "%CD%"
+if errorlevel 1 (
+    echo.
+    set /p "_SETUP_PAUSE=Press Enter to start Claude anyway "
+)
+
 echo Starting Claude Code with:
 echo   Tool env:     !MCP_CODER_VENV_PATH!
 echo   Project env:  !VIRTUAL_ENV!

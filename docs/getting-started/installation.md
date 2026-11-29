@@ -42,17 +42,19 @@ tools\reinstall_local.bat
 source tools/reinstall_local.sh
 ```
 
-Editable install (`pip install -e`) of your checkout, plus sibling MCP packages
-pinned to GitHub HEAD via `[tool.mcp-coder.install-from-github]` in
-`pyproject.toml`. Re-run `reinstall_local` after a `git pull` that touches
-dependencies.
+The wrapper runs `mcp-coder setup --project-dir <repo> --refresh`: an editable
+install of your checkout, plus sibling MCP packages pinned to GitHub HEAD via
+`[tool.mcp-coder.install-from-github]` in `pyproject.toml`. It writes the setup
+record that `claude.bat` / `claude.sh` check. Re-run `reinstall_local` after a
+`git pull` that touches dependencies — the launchers then report the setup as
+outdated.
 
-The wrapper needs an `mcp-coder` **outside** the repo venv to drive the install —
-either on PATH or pointed at by `MCP_CODER_VENV_PATH` — because the install
+The wrapper needs an `mcp-coder` **outside** the repo venv to drive setup —
+either on PATH or pointed at by `MCP_CODER_VENV_PATH` — because setup
 rewrites `<repo>/.venv` and cannot run from the binary it is replacing. So a fresh
 clone needs `pip install "mcp-coder[python]"` (the tool env) first; `uv sync --extra dev`
-does not satisfy this. That copy must also be new enough to carry the `install`
-subcommand — an older one fails with `invalid choice: 'install'`, and the fix is
+does not satisfy this. That copy must also be new enough to carry the `setup`
+subcommand — an older one fails with `invalid choice: 'setup'`, and the fix is
 `pip install -U "mcp-coder[python]"` in the tool env, not re-running the wrapper.
 
 ### Custom / bleeding-edge — `mcp-coder install`

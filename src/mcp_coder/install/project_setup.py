@@ -4,7 +4,9 @@ Steps run in order and the first failure stops the run. The ``python``
 built-in runs ``install()`` in-process (today's ``mcp-coder install --source
 local --use-sync``); every later command step gets the project venv's bin dir
 first on ``PATH`` and ``VIRTUAL_ENV``. In a git repository, setup fails when it
-changed tracked files or created untracked, non-ignored files.
+changed tracked files or created untracked, non-ignored files. Only a run
+that passed every step and that check writes the setup record
+(``setup_state``); every run deletes the old one first.
 """
 
 from __future__ import annotations
@@ -17,10 +19,11 @@ from collections.abc import Callable
 from pathlib import Path
 
 from ..mcp_workspace_git import get_working_tree_status, is_git_repository
-from ..utils.executable import resolve_executable, venv_search_path
+from ..utils.executable import resolve_executable, setup_env_overlay
 from ..utils.setup_config import SetupStep, load_setup_config
 from ..utils.subprocess_runner import CommandOptions, execute_subprocess
 from . import InstallConfig, install
+from .setup_state import RECORD_PATH, write_record
 
 logger = logging.getLogger(__name__)
 
@@ -140,8 +143,9 @@ def run_setup(project_dir: Path, *, refresh: bool, skip_overrides: bool) -> None
 
     Raises:
         ValueError: If the setup configuration is invalid.
-        SetupError: If a step fails, git status fails, or setup changed
-            tracked files or created untracked ones.
+        SetupError: If the old setup record cannot be deleted, a step fails,
+            git status fails, or setup changed tracked files or created
+            untracked ones.
     """  # noqa: DOC502 - ValueError raised by load_setup_config, part of this contract
     os.environ.setdefault("UV_GIT_SHALLOW", "0")
     config = load_setup_config(project_dir)
@@ -149,19 +153,25 @@ def run_setup(project_dir: Path, *, refresh: bool, skip_overrides: bool) -> None
         logger.info("No setup steps for %s; nothing to do", project_dir)
         return
 
+    # Deleted before the changed-files snapshot, so a failed run leaves no
+    # record that still claims the old setup is current.
+    record = project_dir / RECORD_PATH
+    try:
+        record.unlink(missing_ok=True)
+    except OSError as exc:
+        raise SetupError(f"Cannot delete setup record {record}: {exc}") from exc
     before = _dirty_paths(project_dir)
-    overlay: dict[str, str] = {}
+    after_python = False
     total = len(config.steps)
     for index, step in enumerate(config.steps, start=1):
         logger.info("Setup step %d/%d: %s", index, total, step.label)
         if step.builtin is not None:
             _BUILTINS[step.builtin](project_dir, refresh, skip_overrides)
-            overlay = {
-                "PATH": venv_search_path(project_dir),
-                "VIRTUAL_ENV": str(project_dir / ".venv"),
-            }
+            after_python = after_python or step.builtin == "python"
         else:
-            _run_argv_step(step, project_dir, overlay)
+            _run_argv_step(
+                step, project_dir, setup_env_overlay(project_dir, after_python)
+            )
 
     if before is not None:
         changed = (_dirty_paths(project_dir) or set()) - before
@@ -169,3 +179,4 @@ def run_setup(project_dir: Path, *, refresh: bool, skip_overrides: bool) -> None
             raise SetupError(
                 "Setup changed or created files: " + ", ".join(sorted(changed))
             )
+    write_record(project_dir, config, skip_overrides)

@@ -307,10 +307,17 @@ def add_setup_parser(subparsers: Any) -> None:
     add_project_dir_arg(
         setup_parser, help="Project directory to set up (default: current directory)"
     )
-    setup_parser.add_argument(
+    mode_group = setup_parser.add_mutually_exclusive_group()
+    mode_group.add_argument(
         "--refresh",
         action="store_true",
         help="Pass --refresh to uv in the python built-in step.",
+    )
+    mode_group.add_argument(
+        "--check",
+        action="store_true",
+        help="Report whether setup is current; run no step. Exit 0 current, "
+        "1 outdated or no setup record, 2 error.",
     )
     setup_parser.add_argument(
         "--skip-overrides",
