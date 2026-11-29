@@ -46,3 +46,20 @@ tasks
 
 applied
 applied
+
+## Round 3 — 2026-11-29
+
+**Findings**:
+
+pr_info/steps/step_10.md:48 — high — The exact-set test `test_implement_output_line_set` contradicts itself. It says to use "the existing core-test mocks", and those patch `mcp_coder.workflows.implement.core.process_task_with_retry` (`tests/workflows/implement/test_core*.py`). Yet its expected list contains `Implement step 2/2: Title`, which step 7 logs inside `process_single_task`, and it requires real per-task checks (0 fix turns, summary lines at INFO). With those mocks the start line is never logged, so the equality assertion cannot pass as written. Name the mock boundary instead: `process_task_with_retry` / `process_single_task` and the per-task `check_and_fix` run for real, while the LLM call, `commit_changes`, `push_changes`, the tracker update and `run_request` are patched inside `task_processing` / `check_loop`.
+
+**Decisions**:
+
+tasks
+
+- In step_10.md (around line 48), rewrite the mock setup for `test_implement_output_line_set` so it does not reuse the core-test mocks that patch `mcp_coder.workflows.implement.core.process_task_with_retry`. Name the mock boundary explicitly. `process_task_with_retry`, `process_single_task` and the per-task `check_and_fix` run for real. The LLM call, `commit_changes`, `push_changes`, the tracker update and `run_request` are patched at their lookup sites in `task_processing` / `check_loop`. Then `Implement step 2/2: Title`, the 0-fix-turn checks and the summary lines at INFO are actually produced, and the exact equality assertion can pass.
+
+**Changes**:
+
+applied
+applied
