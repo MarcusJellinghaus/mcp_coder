@@ -105,6 +105,9 @@ Implement workflow completed successfully! Processed 14 task(s) in 54m 59s.
 - `tests/workflows/create_plan/test_output_lines.py`
 - `tests/workflows/create_pr/test_output_lines.py`
 - `tests/workflows/fix_conflict/test_output_lines.py`
+- `tests/workflows/fix_ci/test_output_lines.py`
+- `tests/workflow_steps/test_ci_errors.py` (moved from
+  `tests/workflow_steps/test_ci_exception_classification.py`, step 1)
 - `tests/cli/commands/coordinator/test_commands_output_lines.py`
 
 ### Modified
@@ -124,7 +127,8 @@ Implement workflow completed successfully! Processed 14 task(s) in 54m 59s.
 - `tools/jenkins_watch.py`, `tools/jenkins_status_check.md`
 - `docs/cli-reference.md`
 - Existing tests asserting changed messages or levels (incl.
-  `tests/cli/test_main_coordinator.py`, `tests/workflow_steps/test_ci_exception_classification.py`,
+  `tests/cli/test_main_coordinator.py`, `tests/workflows/rebase/test_rebase_automated.py`,
+  `tests/workflows/pr_health/test_checks.py`,
   mocks of `get_incomplete_tasks_and_step`, `_apply_severity_floor` callers,
   `tests/tools/test_jenkins_watch.py`)
 

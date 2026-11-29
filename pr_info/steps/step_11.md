@@ -88,6 +88,32 @@ Reuse the review-core mocks of the existing tests in `tests/workflows/review/`.
   `Code review round 3 severity floor: downgrading tasks -> dismiss (max=low)`;
   does not match `SECTION_PATTERN`.
 - `_after_steps` with CI red, `is_dismiss=False` → `CI is red mid-loop…` at OUTPUT.
+- **Exact OUTPUT set** (`test_review_output_line_set`): implementation lane,
+  run 1, `update_issue_labels=False`, `check_and_fix_ci` and
+  `rebase_with_llm_fallback` mocked (their own lines are covered by steps 2
+  and 16), round 1 `tasks` with `check_and_fix_ci` → False (CI red mid-loop),
+  round 2 `dismiss` with CI green. With `caplog.set_level(OUTPUT)`, the list of
+  `r.getMessage()` for `r.levelno == OUTPUT`, in order, equals exactly:
+
+  ```
+  Code review round 1: reviewer starting
+  Code review round 1: supervisor triage
+  Code review round 1 verdict: 'tasks'
+  Code review round 1: applying fixes
+  Code review round 1: rebase
+  Code review round 1: CI check
+  CI is red mid-loop; carrying it forward as a review finding
+  Code review round 2: reviewer starting
+  Code review round 2: supervisor triage
+  Code review round 2 verdict: 'dismiss'
+  Code review round 2: rebase
+  Code review round 2: CI check
+  ```
+
+  Equality (not inclusion) checks the no-duplicates rule. The test also
+  asserts that the lines matching `SECTION_PATTERN` are exactly the
+  `<round label>: …` start lines, so the verdict and `CI is red` lines match
+  nothing. Step 12 appends the end line to this list.
 
 Update existing tests calling `_after_steps` / `_apply_severity_floor` or
 asserting the replaced `Round %d:` messages.

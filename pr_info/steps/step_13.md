@@ -45,10 +45,23 @@ Unchanged.
 
 Reuse the mocks of the existing create-plan core tests.
 
-- Successful run → OUTPUT set includes `Plan creation step 1/7: Validating prerequisites...`
-  … `Plan creation step 7/7: Validating output files...`, the label line
-  (from step 3) and `Create plan workflow completed successfully in …!`.
-- All seven step lines match `SECTION_PATTERN`; the end line does not.
+- **Exact OUTPUT set** (`test_create_plan_output_line_set`): successful run
+  with `update_issue_labels=True` (`IssueManager` mocked, `apply_final_label`
+  real) and `time.time` patched so the elapsed text is fixed. With
+  `caplog.set_level(OUTPUT)`, the list of `r.getMessage()` for
+  `r.levelno == OUTPUT`, in order, **equals** (not includes) exactly:
+  `Plan creation step 1/7: Validating prerequisites...`,
+  `Plan creation step 2/7: Managing branch...`,
+  `Plan creation step 3/7: Setting up pr_info/ directory structure...`,
+  `Plan creation step 4/7: Running initial analysis for issue #<n> '<title>'...`,
+  `Plan creation step 5/7: Running simplification review...`,
+  `Plan creation step 6/7: Generating implementation plan...`,
+  `Plan creation step 7/7: Validating output files...`,
+  `Successfully updated issue #<n> label: <planning> → <plan review>` (from
+  step 3), `Create plan workflow completed successfully in <elapsed>!`. Equality
+  checks the no-duplicates rule (no `✓ Issue label updated` line).
+- In that exact-set test, the lines matching `SECTION_PATTERN` are exactly the
+  seven step lines; the label line and the end line do not match.
 - Label update failing → no end line.
 
 Update existing tests asserting `Step n/7:` messages.

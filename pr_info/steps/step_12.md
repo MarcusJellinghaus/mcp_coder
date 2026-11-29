@@ -56,3 +56,7 @@ Exit codes unchanged.
   `REVIEW HANDED OFF` WARNING banner is still logged.
 - `apply_final_label` returning 1 (with `update_issue_labels=True`) → no end line.
 - A failing round (`_fail`) → no end line.
+- Extend step 11's exact-set test `test_review_output_line_set`: the expected
+  list ends with `Code review: dismissed after 2 round(s) in <elapsed>`. Patch
+  `time.time` in `review/core.py` so the elapsed text is fixed, and keep the
+  equality assertion. The end line does not match `SECTION_PATTERN`.

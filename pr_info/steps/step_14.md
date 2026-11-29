@@ -67,4 +67,7 @@ Reuse the mocks of the existing create-pr tests.
 - Auto-merge path with `finish_auto_merge` → 0 logs the end line; → 1 does not.
 - Unknown branch in phase B → `PR creation: post-creation checks` still logged.
 
+The exact-set OUTPUT test for create-pr (phase-B CI failure) is added in
+step 15, once the moved lines are at INFO and phase B's CI polls are at OUTPUT.
+
 Update existing tests asserting `Step n/5:` or `Branch is behind` messages.

@@ -63,6 +63,11 @@ Mock `IssueManager.transition_issue_label` → True, label config via the real
 - `apply_final_label(...)` logs it at OUTPUT.
 - `handle_workflow_failure(..., update_issue_labels=True)` logs it at OUTPUT.
 - The message text equals `Successfully updated issue #5 label: <from> → <to>`.
+- PR-health escalation: `pr_health/checks.py` `_escalate` (driven with the
+  mocks of the existing `tests/workflows/pr_health/` tests) logs the
+  `Successfully updated issue #N label:` record at INFO, and no record of it at
+  OUTPUT. Put this test in the existing `tests/workflows/pr_health/test_checks.py`
+  (it calls `pr_health/checks.py`).
 
 Update existing tests of `apply_post_creation_label` / `update_success_label`
 that assert the removed lines.

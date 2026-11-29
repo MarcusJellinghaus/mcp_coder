@@ -16,7 +16,9 @@ If it is not, write one line to `pr_info/.blocked.txt` and stop.
 
 - New: `src/mcp_coder/workflow_steps/ci_errors.py`
 - Modified: `src/mcp_coder/workflow_steps/ci.py`
-- Modified: `tests/workflow_steps/test_ci_exception_classification.py` (import only)
+- Moved: `tests/workflow_steps/test_ci_exception_classification.py` →
+  `tests/workflow_steps/test_ci_errors.py` (import only), so the tests mirror
+  the source module
 
 ## WHAT
 
@@ -40,7 +42,8 @@ symbol_names=["_classify_ci_exception"], dest_file="src/mcp_coder/workflow_steps
 - Adjust the function docstring: "callers do the ``logger.info(...)``" →
   "callers log the line".
 - Tests that import `_classify_ci_exception` import it from
-  `mcp_coder.workflow_steps.ci_errors`. `_wait_for_new_ci_run` stays imported
+  `mcp_coder.workflow_steps.ci_errors`; its test module moves to
+  `tests/workflow_steps/test_ci_errors.py` (see Tests). `_wait_for_new_ci_run` stays imported
   from `mcp_coder.workflow_steps.ci`. Do not re-export from `ci.py` beyond the
   import `ci.py` itself needs.
 - If any test patches `mcp_coder.workflow_steps.ci._classify_ci_exception` by
@@ -58,8 +61,11 @@ Unchanged: returns the classification string.
 
 ## Tests
 
-Existing tests in `tests/workflow_steps/test_ci_exception_classification.py`
-pass with the new import. No new test.
+Move `tests/workflow_steps/test_ci_exception_classification.py` to
+`tests/workflow_steps/test_ci_errors.py` with `mcp__mcp-workspace__move_file`
+(git-aware), then change only its import to
+`from mcp_coder.workflow_steps.ci_errors import _classify_ci_exception`. Its
+tests pass unchanged; the test count is the same before and after. No new test.
 
 ## Done when
 

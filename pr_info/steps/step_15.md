@@ -54,4 +54,32 @@ Unchanged.
   (one test via `run_auto_merge` mocks, or assert `merge.py` calls without
   `log_level`).
 
+- **Exact OUTPUT set** (`test_create_pr_output_line_set`, in
+  `tests/workflows/create_pr/test_output_lines.py`): new-PR run, branch not
+  behind its base (no rebase), `update_issue_labels=True` with a linked issue
+  (`IssueManager` mocked, `apply_final_label` real), `auto_merge=False`, phase B
+  mergeable state `clean` and a **CI failure** (`_poll_for_ci_completion`
+  driven through a mocked `CIResultsManager` returning a `failure` run, so the
+  final label is `failing_ci`). With `caplog.set_level(OUTPUT)`, the list of
+  `r.getMessage()` for `r.levelno == OUTPUT`, in order, equals exactly:
+
+  ```
+  PR creation step 1/5: Checking prerequisites...
+  PR creation step 2/5: Generating PR summary...
+  PR creation step 3/5: Cleaning up repository...
+  PR creation step 4/5: Pushing commits...
+  PR creation step 5/5: Creating pull request...
+  PR #<n>: <title>
+  PR URL: <url> (<head> → <base>)
+  PR creation: post-creation checks
+  CI run completed with conclusion: failure (sha: <sha7>)
+  Successfully updated issue #<issue> label: <pr creating> → <failing ci>
+  Create PR workflow completed successfully!
+  ```
+
+  Equality checks the no-duplicates rule: none of the lines moved to INFO,
+  no `Updating GitHub issue label...` / `✓ Issue label updated` line, one CI
+  result line. The lines matching `SECTION_PATTERN` are exactly the six
+  `PR creation…: ` start lines; every other line matches nothing.
+
 Update existing tests asserting the changed levels or the five PR lines.
