@@ -8,6 +8,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.utils.toolkit import ActionResult, Finding
 from mcp_coder.utils.toolkit_runner import get_fragment as real_get_fragment
 from mcp_coder.workflows.implement.check_loop import (
@@ -296,13 +297,14 @@ class TestErrors:
         assert "check@quick skipped: no files" in caplog.text
 
 
-def _info_records(caplog: pytest.LogCaptureFixture) -> list[str]:
-    return [r.getMessage() for r in caplog.records if r.levelname == "INFO"]
+def _result_lines(caplog: pytest.LogCaptureFixture) -> list[str]:
+    """Per-request lines of the default ``implement_final`` entry (OUTPUT)."""
+    return [r.getMessage() for r in caplog.records if r.levelno == OUTPUT]
 
 
 class TestRequestLogging:
     @pytest.mark.parametrize("status", ["ok", "findings", "error"])
-    def test_one_info_line_per_request(
+    def test_one_line_per_request(
         self, env: _Env, caplog: pytest.LogCaptureFixture, status: str
     ) -> None:
         summary = "a: ok\nb: " + status
@@ -321,7 +323,7 @@ class TestRequestLogging:
         pattern = re.compile(
             rf"^check@quick: {status} \(\d+\.\d s\): a: ok, b: {status}$"
         )
-        matching = [m for m in _info_records(caplog) if pattern.match(m)]
+        matching = [m for m in _result_lines(caplog) if pattern.match(m)]
         assert len(matching) == 1
         if status == "error":
             errors = [r.getMessage() for r in caplog.records if r.levelname == "ERROR"]
@@ -337,7 +339,7 @@ class TestRequestLogging:
             _run()
 
         pattern = re.compile(r"^check@quick: ok \(\d+\.\d s\): (.*)$")
-        matches = [pattern.match(m) for m in _info_records(caplog)]
+        matches = [pattern.match(m) for m in _result_lines(caplog)]
         summaries = [m.group(1) for m in matches if m]
         assert len(summaries) == 1
         assert summaries[0].endswith("…")

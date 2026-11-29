@@ -19,6 +19,7 @@ from mcp_coder.llm.providers.claude.claude_code_cli import McpServersUnavailable
 from mcp_coder.llm.storage.session_storage import store_session
 from mcp_coder.mcp_workspace_git import commit_all_changes
 from mcp_coder.utils.git_utils import get_branch_name_for_logging
+from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.utils.prompt_slots import (
     resolve_prompt_slots,
     toolkit_declares_bash_grants,
@@ -53,7 +54,7 @@ CheckStatus = Literal[
 
 _CHECK_OUTPUT_HEADING = "Check output:"
 
-# Longest summary a per-request INFO line carries
+# Longest summary a per-request result line carries
 _SUMMARY_MAX = 200
 
 
@@ -109,7 +110,7 @@ def _one_line(summary: str) -> str:
 
 
 def _run_group(
-    loaded: LoadedToolkit, project_dir: Path, requests: list[str]
+    loaded: LoadedToolkit, project_dir: Path, requests: list[str], level: int
 ) -> str | None:
     """Run each request of one group.
 
@@ -117,6 +118,7 @@ def _run_group(
         loaded: The loaded toolkit.
         project_dir: Project root to run in.
         requests: The group's requests.
+        level: Log level of the per-request result lines.
 
     Returns:
         The fix text (or summary) of every result with findings, joined by a
@@ -130,10 +132,11 @@ def _run_group(
         start = time.perf_counter()
         result = run_request(loaded, project_dir, request)
         if result.status == "skipped":
-            logger.info("%s skipped: %s", request, result.summary)
+            logger.log(level, "%s skipped: %s", request, result.summary)
             continue
         # Logged before an error aborts, so the log names every request run
-        logger.info(
+        logger.log(
+            level,
             "%s: %s (%.1f s): %s",
             request,
             result.status,
@@ -287,23 +290,27 @@ def check_and_fix(  # pylint: disable=too-many-arguments,too-many-positional-arg
         raised.
     """
     logger.info("Running checks...")
+    # The final checks are an outcome of the run; per-task checks are detail
+    level = OUTPUT if entry == "implement_final" else logging.INFO
     turn = 0
     while True:
         try:
             loaded = load_toolkit(project_dir)
             checks, tests = _split_requests(loaded.config.bindings[entry])
             if not checks and not tests:
-                logger.info("%s skipped: no check or test requests to run", entry)
+                logger.log(level, "%s skipped: no check or test requests to run", entry)
                 return CheckOutcome("clean")
-            text, key = _run_group(loaded, project_dir, checks), "fix.check"
+            text, key = _run_group(loaded, project_dir, checks, level), "fix.check"
             if text is None:
-                text, key = _run_group(loaded, project_dir, tests), "fix.test"
+                text, key = _run_group(loaded, project_dir, tests, level), "fix.test"
         except (ValueError, _CheckAbort) as e:
             logger.error("Check run failed: %s", e)
             return CheckOutcome("error", str(e))
 
         if text is None:
-            logger.info("Checks passed after %d fix turns", turn)
+            if turn:
+                # Fixes that ended fine are unusual enough for the short log
+                logger.log(OUTPUT, "Checks passed after %d fix turns", turn)
             return CheckOutcome("clean")
 
         fragment = get_fragment(loaded, key)
