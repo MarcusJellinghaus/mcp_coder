@@ -155,12 +155,21 @@ There is no per-step `cwd`. Point the tool at the subdirectory with its own flag
 ## Check the config
 
 `mcp-coder verify` shows a `Setup` row in its PROJECT section. It loads the
-config strictly and resolves every `argv[0]`; no step runs.
+config strictly, resolves every `argv[0]` and `check[0]`, then runs the same
+check as `mcp-coder setup --check` (which may run `check` commands, never a
+setup step). The row's summary ends with the setup state:
 
-- A config error or an unresolvable `argv[0]` is an error (exit 1).
-- An unresolvable `argv[0]` after the `python` built-in is only a warning while
-  `<dir>/.venv` has no interpreter: setup hasn't run yet, and the built-in may
-  install it.
+- `current`; `outdated: <reason>` and `no record` are warnings.
+- A config error or an unresolvable `argv[0]` or `check[0]` is an error
+  (exit 1).
+- An unresolvable `argv[0]` or `check[0]` after the `python` built-in is only a
+  warning while `<dir>/.venv` has no interpreter: setup hasn't run yet, and the
+  built-in may install it.
+- A declared input file that does not exist is a warning.
+- A `check` command that cannot start is an error; one that times out is a
+  warning.
+
+Example: `Setup [WARN] 1 step(s) from mcp-coder.toml; outdated: package-lock.json changed`.
 
 ## Examples
 

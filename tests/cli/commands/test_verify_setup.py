@@ -1,6 +1,6 @@
 """Tests for the PROJECT section's Setup row (``verify_setup.setup_rows``)."""
 
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -8,6 +8,7 @@ import pytest
 
 from mcp_coder.cli.commands.verify_sections import _print_project_section
 from mcp_coder.cli.commands.verify_setup import setup_rows
+from mcp_coder.install.setup_state import SetupCheckError, SetupCheckResult
 from mcp_coder.utils.executable import venv_search_path
 from mcp_coder.utils.verify_render import SectionBuilder
 
@@ -21,6 +22,15 @@ _PYTHON_THEN_LINT = (
     "[tool.mcp-coder.setup]\n"
     'steps = [{ builtin = "python" }, { argv = ["pre-commit", "install"] }]\n'
 )
+
+
+@pytest.fixture(autouse=True)
+def checker() -> Generator[MagicMock, None, None]:
+    """Patch check_setup in the module; the setup is current by default."""
+    with patch(
+        f"{_MODULE}.check_setup", return_value=SetupCheckResult("current")
+    ) as mock:
+        yield mock
 
 
 @pytest.fixture
@@ -71,7 +81,9 @@ class TestSetupRow:
         ok, lines = _run(tmp_path, _NPM_CI, capsys)
         assert ok is True
         assert lines == [
-            _format_row("Setup", "[OK]", "1 step(s) from mcp-coder.toml", indent=4)
+            _format_row(
+                "Setup", "[OK]", "1 step(s) from mcp-coder.toml; current", indent=4
+            )
         ]
         resolver.assert_called_once_with("npm", tmp_path, path=None)
 
@@ -100,6 +112,19 @@ class TestSetupRow:
         assert lines == [_format_row("Setup", "[OK]", "nothing to do", indent=2)]
         resolver.assert_not_called()
 
+    def test_no_steps_ignores_check_result(
+        self,
+        tmp_path: Path,
+        resolver: MagicMock,
+        checker: MagicMock,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        checker.return_value = SetupCheckResult("no_record")
+        ok, lines = _run(tmp_path, "[tool.mcp-coder.setup]\nsteps = []\n", capsys)
+        assert ok is True
+        assert lines == [_format_row("Setup", "[OK]", "nothing to do", indent=4)]
+        resolver.assert_not_called()
+
     def test_pyproject_without_table_is_default(
         self,
         tmp_path: Path,
@@ -109,7 +134,7 @@ class TestSetupRow:
         ok, lines = _run(tmp_path, "[project]\n", capsys, file_name="pyproject.toml")
         assert ok is True
         assert lines == [
-            _format_row("Setup", "[OK]", "default: python built-in", indent=4)
+            _format_row("Setup", "[OK]", "default: python built-in; current", indent=4)
         ]
         resolver.assert_not_called()
 
@@ -128,7 +153,9 @@ class TestUnresolvedBeforePython:
         ok, lines = _run(tmp_path, _NPM_CI, capsys)
         assert ok is False
         assert lines == [
-            _format_row("Setup", "[ERR]", "1 step(s) from mcp-coder.toml", indent=4),
+            _format_row(
+                "Setup", "[ERR]", "1 step(s) from mcp-coder.toml; current", indent=4
+            ),
             _format_row("", "[ERR]", "npm ci: 'npm' not found", indent=6),
         ]
 
@@ -164,7 +191,9 @@ class TestUnresolvedAfterPython:
         ok, lines = _run(tmp_path, _PYTHON_THEN_LINT, capsys)
         assert ok is True
         assert lines == [
-            _format_row("Setup", "[WARN]", "2 step(s) from mcp-coder.toml", indent=4),
+            _format_row(
+                "Setup", "[WARN]", "2 step(s) from mcp-coder.toml; current", indent=4
+            ),
             _format_row(
                 "", "[WARN]", "pre-commit install: 'pre-commit' not found", indent=6
             ),
@@ -201,7 +230,190 @@ class TestUnresolvedAfterPython:
         ok, lines = _run(tmp_path, _PYTHON_THEN_LINT, capsys)
         assert ok is True
         assert lines == [
-            _format_row("Setup", "[OK]", "2 step(s) from mcp-coder.toml", indent=4)
+            _format_row(
+                "Setup", "[OK]", "2 step(s) from mcp-coder.toml; current", indent=4
+            )
+        ]
+
+
+_NPM_CHECK = (
+    "[tool.mcp-coder.setup]\n"
+    'steps = [{ argv = ["npm", "ci"], check = ["npm-check"] }]\n'
+)
+_PYTHON_THEN_CHECK = (
+    "[tool.mcp-coder.setup]\n"
+    'steps = [{ builtin = "python" }, '
+    '{ argv = ["pre-commit", "install"], check = ["pc-check"] }]\n'
+)
+
+
+def _unresolved(*names: str) -> Callable[..., str | None]:
+    """Return a resolve_executable side effect that fails for *names* only."""
+
+    def _resolve(name: str, _project_dir: Path, path: str | None = None) -> str | None:
+        del path
+        return None if name in names else "/bin/x"
+
+    return _resolve
+
+
+@pytest.mark.usefixtures("no_venv", "resolver")
+class TestSetupState:
+    """The state from check_setup in the summary and as sub-rows."""
+
+    def test_check_setup_called_without_skip_overrides(
+        self,
+        tmp_path: Path,
+        checker: MagicMock,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        _run(tmp_path, _NPM_CI, capsys)
+        checker.assert_called_once()
+        assert checker.call_args.args[0] == tmp_path
+        assert checker.call_args.kwargs == {"skip_overrides": False}
+
+    def test_no_record_is_warning(
+        self,
+        tmp_path: Path,
+        checker: MagicMock,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        checker.return_value = SetupCheckResult("no_record")
+        ok, lines = _run(tmp_path, "[project]\n", capsys, file_name="pyproject.toml")
+        assert ok is True
+        assert lines == [
+            _format_row(
+                "Setup", "[WARN]", "default: python built-in; no record", indent=4
+            )
+        ]
+
+    def test_outdated_is_warning(
+        self,
+        tmp_path: Path,
+        checker: MagicMock,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        checker.return_value = SetupCheckResult("outdated", "package-lock.json changed")
+        ok, lines = _run(tmp_path, _NPM_CI, capsys)
+        assert ok is True
+        assert lines == [
+            _format_row(
+                "Setup",
+                "[WARN]",
+                "1 step(s) from mcp-coder.toml; outdated: package-lock.json changed",
+                indent=4,
+            )
+        ]
+
+    def test_check_timeout_is_warning_sub_row(
+        self,
+        tmp_path: Path,
+        checker: MagicMock,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        checker.side_effect = SetupCheckError(
+            "npm ci: check timed out after 60s", timed_out=True
+        )
+        ok, lines = _run(tmp_path, _NPM_CHECK, capsys)
+        assert ok is True
+        assert lines == [
+            _format_row("Setup", "[WARN]", "1 step(s) from mcp-coder.toml", indent=4),
+            _format_row("", "[WARN]", "npm ci: check timed out after 60s", indent=6),
+        ]
+
+    def test_check_cannot_start_is_error_sub_row(
+        self,
+        tmp_path: Path,
+        checker: MagicMock,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        checker.side_effect = SetupCheckError(
+            "npm ci: check failed to start", timed_out=False
+        )
+        ok, lines = _run(tmp_path, _NPM_CHECK, capsys)
+        assert ok is False
+        assert lines == [
+            _format_row("Setup", "[ERR]", "1 step(s) from mcp-coder.toml", indent=4),
+            _format_row("", "[ERR]", "npm ci: check failed to start", indent=6),
+        ]
+
+
+class TestStaticCheckAndInputs:
+    """check[0] is resolved like argv[0]; declared inputs must exist."""
+
+    @pytest.mark.usefixtures("no_venv")
+    def test_check_unresolvable_is_error(
+        self,
+        tmp_path: Path,
+        resolver: MagicMock,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        resolver.side_effect = _unresolved("npm-check")
+        ok, lines = _run(tmp_path, _NPM_CHECK, capsys)
+        assert ok is False
+        assert lines[1:] == [
+            _format_row("", "[ERR]", "npm ci: check 'npm-check' not found", indent=6)
+        ]
+        assert "[ERR]" in lines[0]
+        resolver.assert_any_call("npm-check", tmp_path, path=None)
+
+    @pytest.mark.usefixtures("no_venv")
+    def test_check_unresolvable_after_python_without_venv_is_warning(
+        self,
+        tmp_path: Path,
+        resolver: MagicMock,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        resolver.side_effect = _unresolved("pc-check")
+        ok, lines = _run(tmp_path, _PYTHON_THEN_CHECK, capsys)
+        assert ok is True
+        assert lines == [
+            _format_row(
+                "Setup", "[WARN]", "2 step(s) from mcp-coder.toml; current", indent=4
+            ),
+            _format_row(
+                "", "[WARN]", "pre-commit install: check 'pc-check' not found", indent=6
+            ),
+        ]
+        resolver.assert_any_call("pc-check", tmp_path, path=venv_search_path(tmp_path))
+
+    @pytest.mark.usefixtures("no_venv")
+    def test_check_not_found_error_shown_once(
+        self,
+        tmp_path: Path,
+        resolver: MagicMock,
+        checker: MagicMock,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        resolver.side_effect = _unresolved("npm-check")
+        message = "npm ci: check 'npm-check' not found"
+        checker.side_effect = SetupCheckError(message, timed_out=False)
+        ok, lines = _run(tmp_path, _NPM_CHECK, capsys)
+        assert ok is False
+        assert lines == [
+            _format_row("Setup", "[ERR]", "1 step(s) from mcp-coder.toml", indent=4),
+            _format_row("", "[ERR]", message, indent=6),
+        ]
+
+    @pytest.mark.usefixtures("no_venv", "resolver")
+    def test_missing_input_is_warning(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        (tmp_path / "present.txt").write_text("x", encoding="utf-8")
+        content = (
+            "[tool.mcp-coder.setup]\n"
+            'steps = [{ argv = ["npm", "ci"], '
+            'inputs = ["present.txt", "package-lock.json"] }]\n'
+        )
+        ok, lines = _run(tmp_path, content, capsys)
+        assert ok is True
+        assert lines == [
+            _format_row(
+                "Setup", "[WARN]", "1 step(s) from mcp-coder.toml; current", indent=4
+            ),
+            _format_row(
+                "", "[WARN]", "npm ci: input 'package-lock.json' not found", indent=6
+            ),
         ]
 
 
@@ -219,7 +431,7 @@ class TestProjectSectionWiring:
 
     @pytest.mark.parametrize(
         ("pyproject", "indent", "summary"),
-        [(False, 2, "nothing to do"), (True, 2, "default: python built-in")],
+        [(False, 2, "nothing to do"), (True, 2, "default: python built-in; current")],
     )
     def test_setup_row_present(
         self,
