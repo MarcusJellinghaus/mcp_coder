@@ -129,10 +129,7 @@ def apply_post_creation_label(
     rc = 0
     label_written = bool(update_issue_labels and issue_number)
     if label_written:
-        logger.log(OUTPUT, "Updating GitHub issue label...")
         rc = apply_final_label(project_dir, "pr_creating", label, issue_number)
-        if rc == 0:
-            logger.log(OUTPUT, "✓ Issue label updated: pr_creating → %s", label)
     else:
         if update_issue_labels:
             logger.warning("Skipping label update: branch was not linked to an issue")

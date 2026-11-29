@@ -8,6 +8,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from mcp_coder.mcp_workspace_github import GitHubRateLimitError
+from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.workflow_utils.label_transitions import apply_final_label
 
 MODULE = "mcp_coder.workflow_utils.label_transitions"
@@ -46,6 +47,7 @@ def test_success_first_try(mocks: dict[str, MagicMock], tmp_path: Path) -> None:
         "implementing",
         "code_review",
         validated_issue_number=12,
+        log_level=OUTPUT,
     )
 
 

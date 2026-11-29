@@ -276,13 +276,9 @@ def update_success_label(project_dir: Path, issue_number: int) -> int:
     Returns:
         0 if the label was applied, 1 if it could not be applied.
     """
-    logger.info("Updating GitHub issue label...")
     to_label_id = (
         "plan_review_bot"
         if get_repo_flag(project_dir, "auto_review_plan")
         else "plan_review"
     )
-    rc = apply_final_label(project_dir, "planning", to_label_id, issue_number)
-    if rc == 0:
-        logger.info(f"✓ Issue label updated: planning → {to_label_id}")
-    return rc
+    return apply_final_label(project_dir, "planning", to_label_id, issue_number)

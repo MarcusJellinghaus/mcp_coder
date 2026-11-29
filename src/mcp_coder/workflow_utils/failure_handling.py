@@ -25,6 +25,7 @@ from mcp_coder.mcp_workspace_git import (
     git_diff,
 )
 from mcp_coder.mcp_workspace_github import IssueManager
+from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.workflow_utils.label_transitions import update_workflow_label
 
 logger = logging.getLogger(__name__)
@@ -311,6 +312,7 @@ def handle_workflow_failure(
                     from_label_id=from_label_id,
                     to_label_id=failure.category,
                     validated_issue_number=resolved_issue_number,
+                    log_level=OUTPUT,
                 )
             except Exception as exc:  # pylint: disable=broad-exception-caught
                 logger.warning("Failed to update issue label: %s", exc)
