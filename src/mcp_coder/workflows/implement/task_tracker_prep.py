@@ -16,6 +16,7 @@ from mcp_coder.llm.storage.session_storage import store_session
 from mcp_coder.mcp_workspace_git import commit_paths, get_full_status, reset_hard
 from mcp_coder.prompt_manager import get_prompt
 from mcp_coder.utils.git_utils import get_branch_name_for_logging
+from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.utils.text_io import write_repo_text
 from mcp_coder.workflow_steps.commit import format_best_effort
 from mcp_coder.workflow_utils.task_tracker import (
@@ -37,6 +38,7 @@ from .constants import (
     MAX_TRACKER_FEEDBACK_ROUNDS,
     MAX_TRACKER_REPAIR_ATTEMPTS,
     PR_INFO_DIR,
+    implement_label,
 )
 
 logger = logging.getLogger(__name__)
@@ -107,6 +109,7 @@ def prepare_task_tracker(
         message = f"{TRACKER_FILE} not found"
         logger.error(message)
         raise TrackerPrepError("task_tracker_prep_failed", message)
+    logger.log(OUTPUT, "%s: task tracker preparation", implement_label())
     reason = "general" if state is TrackerState.INVALID else "task_tracker_prep_failed"
     tracker = project_dir / TRACKER_FILE
     original = tracker.read_bytes()
@@ -145,7 +148,7 @@ def prepare_task_tracker(
             if not f.startswith(".mcp-coder/")
         ]
         commit_result = commit_paths(
-            "Implement: add steps to task tracker",
+            f"{implement_label()}: add steps to task tracker",
             [tracker, *(project_dir / f for f in formatted)],
             project_dir,
         )

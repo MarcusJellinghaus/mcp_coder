@@ -44,6 +44,7 @@ from .check_loop import CheckOutcome, check_and_fix, rescue_commit
 from .constants import (
     MAX_NO_CHANGE_RETRIES,
     PR_INFO_DIR,
+    implement_label,
 )
 from .failure_reporting import (
     Progress,
@@ -281,7 +282,7 @@ def run_implement_workflow(
             )
 
         # Step 5: Run the final check over the implement_final binding - a gate
-        logger.info("Running final checks after all tasks...")
+        logger.log(OUTPUT, "%s: final checks", implement_label())
         env_vars = prepare_llm_environment(project_dir)
 
         # Use step number 0 for final checks conversation
@@ -358,9 +359,9 @@ def run_implement_workflow(
             logger.warning("Finalisation encountered issues - continuing anyway")
 
         # Step 5.6: Check CI pipeline and auto-fix if needed
-        logger.info("Checking CI pipeline status...")
         current_branch = get_current_branch_name(project_dir)
         if current_branch:
+            logger.log(OUTPUT, "%s: CI check", implement_label())
             # The shared CI step re-raises the typed LLM failures from the
             # analysis phase, and auth from the fix phase too; categorize them here.
             try:
