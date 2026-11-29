@@ -103,9 +103,9 @@ See [step_11.md](./steps/step_11.md)
 ### Step 12: Review lanes — end lines
 See [step_12.md](./steps/step_12.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 13: `create-plan` — labelled step lines and end line
 See [step_13.md](./steps/step_13.md)

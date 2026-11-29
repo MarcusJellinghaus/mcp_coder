@@ -40,6 +40,7 @@ from mcp_coder.workflow_steps.commit import (
     run_formatters,
 )
 from mcp_coder.workflow_utils.failure_handling import (
+    format_elapsed_time,
     llm_failure_reason,
     run_guarded,
 )
@@ -395,9 +396,18 @@ def run_review_workflow(
                     changes="dismiss",
                 )
                 _flush_round_log(project_dir, log_message)
-                return _set_label(
+                rc = _set_label(
                     config, project_dir, config.success_label_id, update_issue_labels
                 )
+                if rc == 0:
+                    logger.log(
+                        OUTPUT,
+                        "%s: dismissed after %d round(s) in %s",
+                        config.stage_label,
+                        round_number,
+                        format_elapsed_time(time.time() - start_time),
+                    )
+                return rc
 
             if verdict.decision == "escalate":
                 log_path = write_round_log(

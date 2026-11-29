@@ -2,10 +2,13 @@
 
 Each round logs ``<round label>: <what it does>`` start lines (they open a
 Jenkins console section) and a ``<round label> verdict: '<decision>'`` outcome
-line that must not match :data:`SECTION_PATTERN`. The shared ``env`` fixture in
+line that must not match :data:`SECTION_PATTERN`. A run whose final label
+update succeeded ends with ``<lane>: dismissed|handed off after …``. The shared ``env`` fixture in
 ``conftest`` mocks the LLM, git, rebase and CI externals.
 """
 
+import logging
+import re
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
@@ -27,6 +30,7 @@ from tests.workflows.review.conftest import (
 )
 
 _REPORT_LOW = "foo.py:1 — low — a nitpick"
+_ESCALATE = '```json\n{"decision": "escalate", "escalate_reason": "needs a human"}\n```'
 
 
 def _output_lines(caplog: pytest.LogCaptureFixture) -> list[str]:
@@ -142,10 +146,84 @@ def test_after_steps_ci_red_mid_loop_line(
     )
 
 
-def test_review_output_line_set(
+def _end_lines(caplog: pytest.LogCaptureFixture) -> list[str]:
+    """Return the OUTPUT end lines (``<lane>: dismissed|handed off …``)."""
+    return [
+        line
+        for line in _output_lines(caplog)
+        if re.match(r"(Code|Plan) review: (dismissed|handed off) ", line)
+    ]
+
+
+def test_dismiss_end_line(
     env: SimpleNamespace, tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
+    """A dismiss in round 2 logs the end line after the label update."""
+    _tasks_then_dismiss(env)
+    caplog.set_level(OUTPUT)
+
+    assert _run(tmp_path) == 0
+
+    ends = _end_lines(caplog)
+    assert len(ends) == 1
+    assert re.fullmatch(r"Code review: dismissed after 2 round\(s\) in \S+", ends[0])
+    assert not SECTION_PATTERN.search(ends[0])
+
+
+def test_escalate_end_line_keeps_handoff_banner(
+    env: SimpleNamespace, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """An escalate logs the handed-off end line next to the WARNING banner."""
+    env.prompt_llm.side_effect = [_reviewer(), _resp(_ESCALATE)]
+    caplog.set_level(OUTPUT)
+
+    assert _run(tmp_path, config=REVIEW_PLAN) == 0
+
+    ends = _end_lines(caplog)
+    assert len(ends) == 1
+    assert re.fullmatch(
+        r"Plan review: handed off after 1 round\(s\) \(needs a human\) in \S+",
+        ends[0],
+    )
+    assert not SECTION_PATTERN.search(ends[0])
+    warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    assert "REVIEW HANDED OFF" in warnings
+
+
+def test_no_end_line_when_final_label_fails(
+    env: SimpleNamespace, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A failed final label update leaves the run without an end line."""
+    env.apply_final_label.return_value = 1
+    env.prompt_llm.side_effect = [_reviewer(), _resp(_DISMISS)]
+    caplog.set_level(OUTPUT)
+
+    assert _run(tmp_path, update_issue_labels=True) == 1
+
+    assert _end_lines(caplog) == []
+
+
+def test_no_end_line_on_failed_round(
+    env: SimpleNamespace, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A round that fails through ``_fail`` logs no end line."""
+    env.prompt_llm.side_effect = RuntimeError("boom")
+    caplog.set_level(OUTPUT)
+
+    assert _run(tmp_path) == 1
+
+    env.handle_workflow_failure.assert_called_once()
+    assert _end_lines(caplog) == []
+
+
+def test_review_output_line_set(
+    env: SimpleNamespace,
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """The run's OUTPUT lines are exactly the round lines, without duplicates."""
+    monkeypatch.setattr(core, "time", SimpleNamespace(time=lambda: 100.0))
     env.check_and_fix_ci.side_effect = [False, True]
     _tasks_then_dismiss(env)
     caplog.set_level(OUTPUT)
@@ -166,6 +244,7 @@ def test_review_output_line_set(
         "Code review round 2 verdict: 'dismiss'",
         "Code review round 2: rebase",
         "Code review round 2: CI check",
+        "Code review: dismissed after 2 round(s) in 0s",
     ]
     starts = [line for line in lines if SECTION_PATTERN.search(line)]
     assert starts == [
