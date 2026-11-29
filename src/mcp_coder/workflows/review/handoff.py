@@ -253,9 +253,23 @@ def _unstage_path(only: Path, project_dir: Path) -> None:
         )
 
 
+def round_log_message(config: ReviewConfig, run_number: int, round_number: int) -> str:
+    """Return the commit message of a round-log commit.
+
+    Args:
+        config: The review workflow config (provides the stage label).
+        run_number: 1-based review run.
+        round_number: Round whose log the commit lands.
+
+    Returns:
+        ``"<round label>: add review log"``.
+    """
+    return f"{config.round_label(run_number, round_number)}: add review log"
+
+
 def _flush_round_log(
     project_dir: Path,
-    message: str = "Add review round log",
+    message: str,
     *,
     only: Path | None = None,
     push: bool = True,
@@ -346,6 +360,7 @@ def _route_to_human(
     update_issue_labels: bool,
     post_issue_comments: bool,
     log_path: Path | None,
+    run_number: int,
     round_number: int,
     start_time: float,
     category: str | None = None,
@@ -380,7 +395,9 @@ def _route_to_human(
         log_path: The round log to land, or ``None`` when no round wrote one
             (nothing is committed then). Required, so a new handoff site cannot
             fall back to committing the whole tree by omission.
-        round_number: Round the run handed off in, shown in Stage.
+        run_number: Review run, part of the round-log commit message.
+        round_number: Round the run handed off in, shown in Stage and in the
+            round-log commit message.
         start_time: ``time.time()`` at run start, for the Elapsed field.
         category: Category field for non-rebase hand-offs.
         reason: Reason field for non-rebase hand-offs.
@@ -391,7 +408,11 @@ def _route_to_human(
         ``0``, or ``1`` if the escalate label could not be applied.
     """
     if log_path is not None:
-        _flush_round_log(project_dir, only=log_path)
+        _flush_round_log(
+            project_dir,
+            round_log_message(config, run_number, round_number),
+            only=log_path,
+        )
     next_step: str | None = None
     if rebase is not None and rebase.reason in _REBASE_HANDOFF:
         category, reason, next_step = _REBASE_HANDOFF[rebase.reason]

@@ -12,11 +12,15 @@ from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
 
-from .task_tracker import _clean_task_name, _is_task_line, _normalize_task_name
+from .task_tracker import (
+    STEP_HEADER_PATTERN,
+    _clean_task_name,
+    _is_task_line,
+    _normalize_task_name,
+)
 
 TRACKER_LABEL = "pr_info/TASK_TRACKER.md"
 
-STEP_HEADER_PATTERN = re.compile(r"^### Step \d+: \S")
 HEADER_PATTERN = re.compile(r"^(#{1,6})\s+(.*)")
 
 EXPECTED_FORMAT = """## Tasks

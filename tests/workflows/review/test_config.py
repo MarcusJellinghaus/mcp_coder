@@ -129,3 +129,21 @@ class TestReviewConfigDataclass:
     def test_is_review_config_instances(self) -> None:
         assert isinstance(REVIEW_IMPLEMENTATION, ReviewConfig)
         assert isinstance(REVIEW_PLAN, ReviewConfig)
+
+
+class TestStageLabel:
+    """Commit stage labels are separate from the comment display names."""
+
+    def test_stage_labels(self) -> None:
+        assert REVIEW_PLAN.stage_label == "Plan review"
+        assert REVIEW_IMPLEMENTATION.stage_label == "Code review"
+
+    def test_display_names_unchanged(self) -> None:
+        assert REVIEW_PLAN.display_name == "Plan Review"
+        assert REVIEW_IMPLEMENTATION.display_name == "Implementation Review"
+
+    def test_round_label_first_run_omits_run_number(self) -> None:
+        assert REVIEW_PLAN.round_label(1, 3) == "Plan review round 3"
+
+    def test_round_label_later_run_includes_run_number(self) -> None:
+        assert REVIEW_IMPLEMENTATION.round_label(2, 1) == "Code review 2 round 1"

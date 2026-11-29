@@ -21,7 +21,10 @@ class ReviewConfig:
     Attributes:
         name: Workflow verb, ``"review-implementation"`` or ``"review-plan"``.
         display_name: Human-readable lane title used in issue comment
-            headings, ``"Implementation Review"`` or ``"Plan Review"``.
+            headings and the handoff Stage field, ``"Implementation Review"``
+            or ``"Plan Review"``.
+        stage_label: Stage label in front of the lane's commit headers,
+            ``"Code review"`` or ``"Plan review"``.
         log_stem: Stem for the per-run log file
             (``pr_info/{log_stem}_review_log_{n}.md``).
         session_dir_name: Directory name for persisted LLM sessions.
@@ -55,6 +58,7 @@ class ReviewConfig:
 
     name: str
     display_name: str
+    stage_label: str
     log_stem: str
     session_dir_name: str
     reviewer_prompt_header: str
@@ -70,10 +74,25 @@ class ReviewConfig:
     tie_break: str = ""
     enforce_implementation_gates: bool = False
 
+    def round_label(self, run_number: int, round_number: int) -> str:
+        """Return the commit stage label of one review round.
+
+        Args:
+            run_number: 1-based review run; omitted from the label for run 1.
+            round_number: 1-based round within the run.
+
+        Returns:
+            Label such as ``"Plan review round 2"`` or
+            ``"Code review 2 round 1"``.
+        """
+        run = f" {run_number}" if run_number > 1 else ""
+        return f"{self.stage_label}{run} round {round_number}"
+
 
 REVIEW_IMPLEMENTATION = ReviewConfig(
     name="review-implementation",
     display_name="Implementation Review",
+    stage_label="Code review",
     log_stem="implementation",
     session_dir_name="review_implementation_sessions",
     reviewer_prompt_header="Review Implementation Reviewer",
@@ -102,6 +121,7 @@ REVIEW_IMPLEMENTATION = ReviewConfig(
 REVIEW_PLAN = ReviewConfig(
     name="review-plan",
     display_name="Plan Review",
+    stage_label="Plan review",
     log_stem="plan",
     session_dir_name="review_plan_sessions",
     reviewer_prompt_header="Review Plan Reviewer",

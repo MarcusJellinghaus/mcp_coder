@@ -102,7 +102,9 @@ class TestProcessTaskWithRetry:
 
     @patch("mcp_coder.workflows.implement.task_processing.prompt_llm")
     @patch("mcp_coder.workflows.implement.task_processing.get_prompt")
-    @patch("mcp_coder.workflows.implement.task_processing.get_incomplete_tasks")
+    @patch(
+        "mcp_coder.workflows.implement.task_processing.get_incomplete_tasks_and_step"
+    )
     def test_mcp_unavailable_categorized_as_reason(
         self,
         mock_get_incomplete: MagicMock,
@@ -120,7 +122,7 @@ class TestProcessTaskWithRetry:
             McpServersUnavailableError,
         )
 
-        mock_get_incomplete.return_value = ["Step 1: Test task"]
+        mock_get_incomplete.return_value = (["Test task"], (1, 1))
         mock_get_prompt.return_value = "Template"
         mock_prompt_llm.side_effect = McpServersUnavailableError(
             "MCP servers unavailable",

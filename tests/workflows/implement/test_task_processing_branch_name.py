@@ -19,7 +19,9 @@ class TestBranchNameSource:
     @patch("mcp_coder.workflows.implement.task_processing.get_full_status")
     @patch("mcp_coder.workflows.implement.task_processing.prompt_llm")
     @patch("mcp_coder.workflows.implement.task_processing.get_prompt")
-    @patch("mcp_coder.workflows.implement.task_processing.get_incomplete_tasks")
+    @patch(
+        "mcp_coder.workflows.implement.task_processing.get_incomplete_tasks_and_step"
+    )
     def test_implementation_path_reads_branch_from_project_dir(
         self,
         mock_get_incomplete: MagicMock,
@@ -30,7 +32,7 @@ class TestBranchNameSource:
         mock_branch_name: MagicMock,
     ) -> None:
         """The branch lookup and the subprocess cwd both come from project_dir."""
-        mock_get_incomplete.return_value = ["Step 1: Test task"]
+        mock_get_incomplete.return_value = (["Test task"], (1, 1))
         mock_get_prompt.return_value = "Template"
         mock_prompt_llm.return_value = _make_llm_response("Response")
         mock_get_status.return_value = {"staged": [], "modified": [], "untracked": []}

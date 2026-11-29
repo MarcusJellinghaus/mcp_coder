@@ -156,8 +156,9 @@ class TestReminderSelection:
                 return_value="Template",
             ),
             patch(
-                "mcp_coder.workflows.implement.task_processing.get_incomplete_tasks",
-                return_value=["Step 1: Test task"],
+                "mcp_coder.workflows.implement.task_processing."
+                "get_incomplete_tasks_and_step",
+                return_value=(["Test task"], (1, 1)),
             ),
             patch(
                 "mcp_coder.workflows.implement.task_processing.get_full_status",
@@ -212,14 +213,14 @@ class TestProgressGate:
         after: MagicMock,
         changes: list[str] | None = None,
     ) -> tuple[TaskOutcome, MagicMock, MagicMock]:
-        """Run one round; `before` is the task-list read, `after` the count."""
+        """Run one round; `before` is the tasks-and-step read, `after` the count."""
         status = {
             "staged": [],
             "modified": ["src/x.py"] if changes is None else changes,
             "untracked": [],
         }
         with (
-            patch(f"{_TP}.get_incomplete_tasks", before),
+            patch(f"{_TP}.get_incomplete_tasks_and_step", before),
             patch(f"{_TP}._count_incomplete_tasks", after),
             patch(f"{_TP}.get_prompt", return_value="Template"),
             patch(f"{_TP}.prompt_llm", return_value=_make_llm_response()),
@@ -233,8 +234,8 @@ class TestProgressGate:
         return outcome, mock_commit, mock_push
 
     def _three_tasks(self) -> MagicMock:
-        """Task-list read returning three incomplete tasks, TASK first."""
-        return MagicMock(return_value=list(self.THREE_TASKS))
+        """Tracker read returning three incomplete tasks, TASK first, step 2/3."""
+        return MagicMock(return_value=(list(self.THREE_TASKS), (2, 3)))
 
     def test_one_read_selects_task_and_snapshots_count(self) -> None:
         """The before-count is len() of the same read that selects the task."""

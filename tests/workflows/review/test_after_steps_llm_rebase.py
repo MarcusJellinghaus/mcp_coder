@@ -92,6 +92,7 @@ def _handoff_lines(
         update_issue_labels=True,
         post_issue_comments=True,
         log_path=None,
+        run_number=1,
         round_number=1,
         start_time=time.time(),
         rebase=rebase,

@@ -53,7 +53,7 @@ def test_flush_commits_then_pushes(
     monkeypatch.setattr(handoff, "commit_all_changes", commit)
     monkeypatch.setattr(handoff, "push_changes", push)
 
-    handoff._flush_round_log(tmp_path)
+    handoff._flush_round_log(tmp_path, "msg")
 
     commit.assert_called_once()
     assert commit.call_args.args[1] == tmp_path
@@ -77,7 +77,7 @@ def test_flush_falsy_commit_warns_and_skips_push(
     monkeypatch.setattr(handoff, "push_changes", push)
 
     with caplog.at_level(logging.WARNING):
-        handoff._flush_round_log(tmp_path)  # must not raise
+        handoff._flush_round_log(tmp_path, "msg")  # must not raise
 
     push.assert_not_called()
     assert any(r.levelno == logging.WARNING for r in caplog.records)
@@ -93,7 +93,7 @@ def test_flush_falsy_push_warns(
     monkeypatch.setattr(handoff, "push_changes", push)
 
     with caplog.at_level(logging.WARNING):
-        handoff._flush_round_log(tmp_path)
+        handoff._flush_round_log(tmp_path, "msg")
 
     push.assert_called_once()
     assert any(r.levelno == logging.WARNING for r in caplog.records)
@@ -109,7 +109,7 @@ def test_flush_swallows_commit_raise(
     monkeypatch.setattr(handoff, "push_changes", push)
 
     with caplog.at_level(logging.WARNING):
-        handoff._flush_round_log(tmp_path)  # must not raise
+        handoff._flush_round_log(tmp_path, "msg")  # must not raise
 
     push.assert_not_called()
     assert any(r.levelno == logging.WARNING for r in caplog.records)
@@ -125,7 +125,7 @@ def test_flush_swallows_push_raise(
     monkeypatch.setattr(handoff, "push_changes", push)
 
     with caplog.at_level(logging.WARNING):
-        handoff._flush_round_log(tmp_path)  # must not raise
+        handoff._flush_round_log(tmp_path, "msg")  # must not raise
 
     assert any(r.levelno == logging.WARNING for r in caplog.records)
 
@@ -145,7 +145,7 @@ def test_flush_no_commit_skips_push(
     monkeypatch.setattr(handoff, "push_changes", push)
 
     with caplog.at_level(logging.WARNING):
-        handoff._flush_round_log(tmp_path)
+        handoff._flush_round_log(tmp_path, "msg")
 
     push.assert_not_called()
     assert not any(r.levelno == logging.WARNING for r in caplog.records)
@@ -176,10 +176,10 @@ def test_flush_only_commits_just_the_log(
     monkeypatch.setattr(handoff, "push_changes", push)
 
     with caplog.at_level(logging.WARNING):
-        handoff._flush_round_log(tmp_path, only=log_path, push=push_enabled)
+        handoff._flush_round_log(tmp_path, "msg", only=log_path, push=push_enabled)
 
     stage.assert_called_once_with([log_path], tmp_path)
-    commit_paths.assert_called_once_with("Add review round log", [log_path], tmp_path)
+    commit_paths.assert_called_once_with("msg", [log_path], tmp_path)
     commit_all.assert_not_called()
     unstage.assert_not_called()
     if push_enabled:
@@ -203,7 +203,7 @@ def test_flush_only_staging_failure_commits_nothing(
     monkeypatch.setattr(handoff, "push_changes", push)
 
     with caplog.at_level(logging.WARNING):
-        handoff._flush_round_log(tmp_path, only=log_path)
+        handoff._flush_round_log(tmp_path, "msg", only=log_path)
 
     commit_paths.assert_not_called()
     commit_all.assert_not_called()
@@ -235,7 +235,7 @@ def test_flush_only_nothing_to_commit_is_quiet(
     monkeypatch.setattr(handoff, "push_changes", push)
 
     with caplog.at_level(logging.DEBUG, logger=handoff.__name__):
-        handoff._flush_round_log(tmp_path, only=log_path)
+        handoff._flush_round_log(tmp_path, "msg", only=log_path)
 
     assert not any(r.levelno == logging.WARNING for r in caplog.records)
     assert "nothing to commit" in caplog.text
@@ -273,7 +273,7 @@ def test_flush_only_unstages_the_log_when_the_commit_fails(
     monkeypatch.setattr(handoff, "push_changes", push)
 
     with caplog.at_level(logging.WARNING):
-        handoff._flush_round_log(tmp_path, only=log_path)
+        handoff._flush_round_log(tmp_path, "msg", only=log_path)
 
     assert "gpg failed to sign" in caplog.text
     unstage.assert_called_once_with([log_path], tmp_path)
@@ -372,7 +372,7 @@ def test_failed_flush_leaves_the_log_unstaged_and_others_staged(
     )
     monkeypatch.setattr(handoff, "push_changes", MagicMock(return_value=True))
 
-    handoff._flush_round_log(tmp_path, only=log_path)
+    handoff._flush_round_log(tmp_path, "msg", only=log_path)
 
     status = get_full_status(tmp_path)
     assert status["staged"] == ["src/unrelated.py"]
@@ -389,7 +389,7 @@ def test_flush_push_false_commits_without_pushing(
     monkeypatch.setattr(handoff, "commit_all_changes", commit)
     monkeypatch.setattr(handoff, "push_changes", push)
 
-    handoff._flush_round_log(tmp_path, push=False)
+    handoff._flush_round_log(tmp_path, "msg", push=False)
 
     commit.assert_called_once()
     push.assert_not_called()
@@ -412,7 +412,7 @@ def test_flush_formats_before_the_whole_tree_commit(
     monkeypatch.setattr(handoff, "commit_all_changes", MagicMock(side_effect=_commit))
     monkeypatch.setattr(handoff, "push_changes", MagicMock(return_value=True))
 
-    handoff._flush_round_log(tmp_path)
+    handoff._flush_round_log(tmp_path, "msg")
 
     formatter_mocks.format_best_effort.assert_called_once()
     assert formatter_mocks.format_best_effort.call_args.args[0] == tmp_path
@@ -430,7 +430,7 @@ def test_flush_only_does_not_format(
     )
     monkeypatch.setattr(handoff, "push_changes", MagicMock(return_value=True))
 
-    handoff._flush_round_log(tmp_path, only=log_path)
+    handoff._flush_round_log(tmp_path, "msg", only=log_path)
 
     formatter_mocks.format_best_effort.assert_not_called()
 
@@ -457,7 +457,7 @@ def test_flush_formatter_failure_still_commits_and_pushes(
     monkeypatch.setattr(handoff, "push_changes", push)
 
     with caplog.at_level(logging.WARNING):
-        handoff._flush_round_log(tmp_path)
+        handoff._flush_round_log(tmp_path, "msg")
 
     formatters.assert_called_once_with(tmp_path)
     assert "Formatting failed before round-log commit" in caplog.text

@@ -38,7 +38,9 @@ class TestCleanupCommitPush:
         mock_push.return_value = {"success": True}
 
         assert _cleanup_commit_push(Path("/test")) is None
-        mock_commit.assert_called_once()
+        mock_commit.assert_called_once_with(
+            "PR creation: remove pr_info/", Path("/test")
+        )
         mock_push.assert_called_once_with(Path("/test"))
 
     @patch(f"{CORE}.git_push")

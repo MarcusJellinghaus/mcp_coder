@@ -61,7 +61,9 @@ class TestProcessSingleTaskBlocked:
     @patch("mcp_coder.workflows.implement.task_processing.store_session")
     @patch("mcp_coder.workflows.implement.task_processing.prompt_llm")
     @patch("mcp_coder.workflows.implement.task_processing.get_prompt")
-    @patch("mcp_coder.workflows.implement.task_processing.get_incomplete_tasks")
+    @patch(
+        "mcp_coder.workflows.implement.task_processing.get_incomplete_tasks_and_step"
+    )
     def test_blocked_wins_over_changed_files(
         self,
         mock_get_incomplete: MagicMock,
@@ -80,7 +82,7 @@ class TestProcessSingleTaskBlocked:
         check ran first the run would commit the marker and report success -
         the exact inversion this feature exists to prevent.
         """
-        mock_get_incomplete.return_value = ["Step 1: Test task"]
+        mock_get_incomplete.return_value = (["Test task"], (1, 1))
         mock_get_prompt.return_value = "Template"
         mock_prompt_llm.side_effect = self._llm_writes_marker(
             tmp_path, "pytest never finishes"
@@ -105,7 +107,9 @@ class TestProcessSingleTaskBlocked:
     @patch("mcp_coder.workflows.implement.task_processing.store_session")
     @patch("mcp_coder.workflows.implement.task_processing.prompt_llm")
     @patch("mcp_coder.workflows.implement.task_processing.get_prompt")
-    @patch("mcp_coder.workflows.implement.task_processing.get_incomplete_tasks")
+    @patch(
+        "mcp_coder.workflows.implement.task_processing.get_incomplete_tasks_and_step"
+    )
     def test_empty_marker_is_blocked_not_no_changes(
         self,
         mock_get_incomplete: MagicMock,
@@ -116,7 +120,7 @@ class TestProcessSingleTaskBlocked:
         tmp_path: Path,
     ) -> None:
         """A whitespace-only marker still reports blocked, never no_changes."""
-        mock_get_incomplete.return_value = ["Step 1: Test task"]
+        mock_get_incomplete.return_value = (["Test task"], (1, 1))
         mock_get_prompt.return_value = "Template"
         mock_prompt_llm.side_effect = self._llm_writes_marker(tmp_path, "   \n\t")
         mock_get_status.return_value = {"staged": [], "modified": [], "untracked": []}
@@ -130,7 +134,9 @@ class TestProcessSingleTaskBlocked:
 
     @patch("mcp_coder.workflows.implement.task_processing.prompt_llm")
     @patch("mcp_coder.workflows.implement.task_processing.get_prompt")
-    @patch("mcp_coder.workflows.implement.task_processing.get_incomplete_tasks")
+    @patch(
+        "mcp_coder.workflows.implement.task_processing.get_incomplete_tasks_and_step"
+    )
     def test_marker_plus_timeout_keeps_timeout_label(
         self,
         mock_get_incomplete: MagicMock,
@@ -139,7 +145,7 @@ class TestProcessSingleTaskBlocked:
         tmp_path: Path,
     ) -> None:
         """The typed LLM failure wins the label; the marker text rides along."""
-        mock_get_incomplete.return_value = ["Step 1: Test task"]
+        mock_get_incomplete.return_value = (["Test task"], (1, 1))
         mock_get_prompt.return_value = "Template"
         mock_prompt_llm.side_effect = self._llm_writes_marker(
             tmp_path,
@@ -156,7 +162,9 @@ class TestProcessSingleTaskBlocked:
 
     @patch("mcp_coder.workflows.implement.task_processing.prompt_llm")
     @patch("mcp_coder.workflows.implement.task_processing.get_prompt")
-    @patch("mcp_coder.workflows.implement.task_processing.get_incomplete_tasks")
+    @patch(
+        "mcp_coder.workflows.implement.task_processing.get_incomplete_tasks_and_step"
+    )
     def test_marker_plus_mcp_unavailable_keeps_mcp_label(
         self,
         mock_get_incomplete: MagicMock,
@@ -165,7 +173,7 @@ class TestProcessSingleTaskBlocked:
         tmp_path: Path,
     ) -> None:
         """Same precedence for an unavailable MCP server."""
-        mock_get_incomplete.return_value = ["Step 1: Test task"]
+        mock_get_incomplete.return_value = (["Test task"], (1, 1))
         mock_get_prompt.return_value = "Template"
         mock_prompt_llm.side_effect = self._llm_writes_marker(
             tmp_path,
@@ -186,7 +194,9 @@ class TestProcessSingleTaskBlocked:
     @patch("mcp_coder.workflows.implement.task_processing.get_full_status")
     @patch("mcp_coder.workflows.implement.task_processing.prompt_llm")
     @patch("mcp_coder.workflows.implement.task_processing.get_prompt")
-    @patch("mcp_coder.workflows.implement.task_processing.get_incomplete_tasks")
+    @patch(
+        "mcp_coder.workflows.implement.task_processing.get_incomplete_tasks_and_step"
+    )
     def test_marker_plus_empty_response_reports_blocked(
         self,
         mock_get_incomplete: MagicMock,
@@ -209,7 +219,7 @@ class TestProcessSingleTaskBlocked:
             self._write_marker(tmp_path, "cannot verify - checks never return")
             return _make_llm_response("")
 
-        mock_get_incomplete.return_value = ["Step 1: Test task"]
+        mock_get_incomplete.return_value = (["Test task"], (1, 1))
         mock_get_prompt.return_value = "Template"
         mock_prompt_llm.side_effect = _empty_response_with_marker
         mock_get_status.return_value = {"staged": [], "modified": [], "untracked": []}
@@ -221,13 +231,15 @@ class TestProcessSingleTaskBlocked:
         assert outcome.detail == "cannot verify - checks never return"
         assert not (tmp_path / BLOCKED_FILE).exists()
 
-    @patch("mcp_coder.workflows.implement.task_processing.get_incomplete_tasks")
+    @patch(
+        "mcp_coder.workflows.implement.task_processing.get_incomplete_tasks_and_step"
+    )
     def test_stale_marker_removed_at_task_start(
         self, mock_get_incomplete: MagicMock, tmp_path: Path
     ) -> None:
         """A marker left by a previous run is cleared before any work starts."""
         marker = self._write_marker(tmp_path, "left over from last run")
-        mock_get_incomplete.return_value = []
+        mock_get_incomplete.return_value = ([], None)
 
         outcome = process_single_task(tmp_path, "claude")
 
@@ -239,7 +251,9 @@ class TestProcessSingleTaskBlocked:
     @patch("mcp_coder.workflows.implement.task_processing.store_session")
     @patch("mcp_coder.workflows.implement.task_processing.prompt_llm")
     @patch("mcp_coder.workflows.implement.task_processing.get_prompt")
-    @patch("mcp_coder.workflows.implement.task_processing.get_incomplete_tasks")
+    @patch(
+        "mcp_coder.workflows.implement.task_processing.get_incomplete_tasks_and_step"
+    )
     def test_no_marker_still_reports_no_changes(
         self,
         mock_get_incomplete: MagicMock,
@@ -250,7 +264,7 @@ class TestProcessSingleTaskBlocked:
         tmp_path: Path,
     ) -> None:
         """Regression guard: without a marker, behaviour is unchanged."""
-        mock_get_incomplete.return_value = ["Step 1: Test task"]
+        mock_get_incomplete.return_value = (["Test task"], (1, 1))
         mock_get_prompt.return_value = "Template"
         mock_prompt_llm.return_value = _make_llm_response("Response")
         mock_get_status.return_value = {"staged": [], "modified": [], "untracked": []}

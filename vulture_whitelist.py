@@ -283,6 +283,11 @@ _.mock_branch_check
 # so TestCommitChanges exercises the commit path, never requested by name
 _._dirty_status
 
+# workflow_steps/test_commit_label.py - Fixtures registered under alias
+# name="mock_commit" / name="mock_generate", never requested by function name
+_._mock_commit
+_._mock_generate
+
 # workflow_steps/test_rebase_branch_moved.py - Only activated via @pytest.mark.usefixtures string
 _.base_is_main
 

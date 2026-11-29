@@ -460,9 +460,7 @@ def _cleanup_commit_push(project_dir: Path) -> tuple[str, str] | None:
     ):
         # Commit cleanup changes
         logger.log(OUTPUT, "Committing cleanup changes...")
-        commit_result = commit_all_changes(
-            "chore: clean up build artifacts", project_dir
-        )
+        commit_result = commit_all_changes("PR creation: remove pr_info/", project_dir)
 
         if not commit_result["success"]:
             # Ignore "No staged files" - this is expected when cleanup had no effect

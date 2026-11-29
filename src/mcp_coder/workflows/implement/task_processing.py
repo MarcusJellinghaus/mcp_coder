@@ -5,7 +5,6 @@ including LLM integration, check fixes, formatting, and git operations.
 """
 
 import logging
-import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -31,6 +30,7 @@ from mcp_coder.workflow_utils.failure_handling import (
 from mcp_coder.workflow_utils.task_tracker import (
     TaskTrackerError,
     get_incomplete_tasks,
+    get_incomplete_tasks_and_step,
 )
 
 from .blocked import read_and_clear_blocked
@@ -159,7 +159,7 @@ def process_single_task(
     # One tracker read both selects the task and snapshots the progress-gate count
     logger.info("Checking for incomplete tasks...")
     try:
-        incomplete_tasks = get_incomplete_tasks(
+        incomplete_tasks, step = get_incomplete_tasks_and_step(
             str(project_dir / PR_INFO_DIR), exclude_meta_tasks=True
         )
     except TaskTrackerError as e:
@@ -179,6 +179,10 @@ def process_single_task(
     next_task = incomplete_tasks[0]
     tasks_before = len(incomplete_tasks)
     logger.info(f"Found next task: {next_task}")
+    # The tracker's step feeds the commit label, store_session and check_and_fix;
+    # with no step found the number falls back to 1, never 0
+    step_num = step[0] if step else 1
+    commit_label = f"Implement step {step[0]}/{step[1]}" if step else "Implement"
 
     # Step 3: Get implementation prompt template
     logger.debug("Loading implementation prompt template...")
@@ -201,10 +205,6 @@ def process_single_task(
     except Exception as e:  # pylint: disable=broad-exception-caught  # TODO: narrow exception type
         logger.error(f"Error loading prompt template: {e}")
         return TaskOutcome(False, "error")
-
-    # Step 4: Extract step number from task (needed for store_session step_name)
-    step_match = re.search(r"Step (\d+)", next_task)
-    step_num = int(step_match.group(1)) if step_match else 1
 
     # Step 5: Call LLM with prompt
     logger.info("Calling LLM for implementation...")
@@ -338,6 +338,7 @@ Please implement this task step by step."""
         provider,
         mcp_config=mcp_config,
         settings_file=settings_file,
+        label=commit_label,
     ):
         return TaskOutcome(False, "error")
 

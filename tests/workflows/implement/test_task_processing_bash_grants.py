@@ -21,7 +21,9 @@ class TestProcessSingleTaskBashGrants:
     @patch("mcp_coder.workflows.implement.task_processing.store_session")
     @patch("mcp_coder.workflows.implement.task_processing.prompt_llm")
     @patch("mcp_coder.workflows.implement.task_processing.get_prompt")
-    @patch("mcp_coder.workflows.implement.task_processing.get_incomplete_tasks")
+    @patch(
+        "mcp_coder.workflows.implement.task_processing.get_incomplete_tasks_and_step"
+    )
     @patch(
         "mcp_coder.workflows.implement.task_processing.llm_permissions",
         side_effect=[
@@ -44,7 +46,7 @@ class TestProcessSingleTaskBashGrants:
     ) -> None:
         """Bash grants of both implement entries reach prompt_llm once, in order."""
         project = Path("/test/project")
-        mock_get_incomplete.return_value = ["Step 1: Create test file"]
+        mock_get_incomplete.return_value = (["Create test file"], (1, 1))
         mock_get_prompt.return_value = "Implementation template"
         mock_prompt_llm.return_value = _make_llm_response("LLM response")
         mock_get_status.return_value = {
@@ -75,7 +77,9 @@ class TestProcessSingleTaskPromptSlots:
         task = "Step 1: Document the [check_instructions] slot"
         with (
             patch(f"{base}.llm_permissions", return_value=["Bash(npm test)"]),
-            patch(f"{base}.get_incomplete_tasks", return_value=[task]),
+            patch(
+                f"{base}.get_incomplete_tasks_and_step", return_value=([task], (1, 1))
+            ),
             patch(
                 f"{base}.get_prompt",
                 return_value="Template\n\n[check_instructions]\n\nEnd",
