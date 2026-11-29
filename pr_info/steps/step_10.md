@@ -45,7 +45,43 @@ With the existing core-test mocks of `run_implement_workflow`:
   `SECTION_PATTERN`.
 - No tasks → OUTPUT `No incomplete implementation tasks found - workflow complete in …`.
 - `apply_final_label` returning 1 → no end-line record at any level, rc == 1.
-- An end-to-end OUTPUT line set for a run with one step and one fix turn in the
-  final checks: start lines (step, final checks, CI check), check summaries,
-  `Checks passed after 1 fix turns`, CI result, label line, end line; every
-  start line matches `SECTION_PATTERN`, no other OUTPUT line does.
+- **Exact OUTPUT set** (`test_implement_output_line_set`): `run_implement_workflow`
+  with the existing core-test mocks, `update_issue_labels=True` (`IssueManager`
+  mocked, `apply_final_label` real), `time.time` patched so the elapsed text is
+  fixed. Scenario: the rebase returns `ok`; the tracker on disk is already
+  populated (so no `Implement: task tracker preparation` line) and has two
+  steps, step 1 done and step 2 (`### Step 2: Title`) open; one task run
+  completes step 2 with clean per-task checks (0 fix turns, summary lines at
+  INFO); no open tasks remain (so no `Implement: finalisation` line); the final
+  checks report one finding on the first run (mocked `run_request`), one fix
+  turn, then all ok; `check_and_fix_ci` runs for real with a mocked
+  `CIResultsManager` whose first poll returns `success` on the pushed SHA.
+  With `caplog.set_level(OUTPUT)`, the list of `r.getMessage()` for
+  `r.levelno == OUTPUT`, in order, **equals** (not includes) exactly:
+
+  ```
+  Rebase result: ok
+  Tracker: 2 steps, 1 done, 1 open
+  Implement step 1/2: done in an earlier run
+  Implement step 2/2: Title
+  Implement: final checks
+  <check request>: <status with finding> (<s> s): <summary>
+  <test request>: <status> (<s> s): <summary>
+  <check request>: ok (<s> s): <summary>
+  <test request>: ok (<s> s): <summary>
+  Checks passed after 1 fix turns
+  Implement: CI check
+  CI_PASSED: Pipeline succeeded (sha: <sha7>)
+  Successfully updated issue #<n> label: <implementing> → <code review>
+  Implement workflow completed successfully! Processed 1 task(s) in <elapsed>.
+  ```
+
+  Take the summary-line texts from `check_loop._run_group` with the mocked
+  request results (step 9); if the first run stops after the check group
+  without running the tests, drop that run's test line. Equality checks the
+  no-duplicates rule: no `Found next task`, `Running final checks…`,
+  `Checking CI pipeline status...`, `Checks passed after 0 fix turns`,
+  `TASK TRACKER PROGRESS SUMMARY` or `Final Progress:` record at OUTPUT. The
+  lines matching `SECTION_PATTERN` are exactly the four `Implement…: ` lines
+  (earlier step, step 2, final checks, CI check); every other line matches
+  nothing.
