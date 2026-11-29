@@ -10,6 +10,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from mcp_coder.mcp_workspace_git import git_check_ignore
+from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.workflow_steps.commit import push_changes
 from mcp_coder.workflow_steps.rebase import RebaseOutcome, _attempt_rebase_and_push
 from mcp_coder.workflow_utils.failure_handling import exception_summary
@@ -84,7 +85,9 @@ def rebase_with_llm_fallback(
         logger.warning("%s", problem)
         return replace(outcome, llm_detail=problem)
 
-    logger.info("Git-only rebase ended with %s - trying the LLM rebase", outcome.reason)
+    logger.log(
+        OUTPUT, "Git-only rebase ended with %s - trying the LLM rebase", outcome.reason
+    )
     try:
         with rebase_settings_file(
             project_dir, "rebase_automated", settings_override

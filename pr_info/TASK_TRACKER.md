@@ -131,9 +131,9 @@ See [step_15.md](./steps/step_15.md)
 ### Step 16: `fix-ci` / `fix-conflict` outcome lines
 See [step_16.md](./steps/step_16.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 17: Coordinator — resolved level, dispatch / busy / end lines
 See [step_17.md](./steps/step_17.md)

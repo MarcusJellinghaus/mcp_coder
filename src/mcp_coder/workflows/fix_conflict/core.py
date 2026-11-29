@@ -14,6 +14,7 @@ from mcp_coder.mcp_workspace_git import (
     extract_issue_number_from_branch,
     get_current_branch_name,
 )
+from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.workflow_steps.merge import (
     finish_auto_merge,
     resolve_merge_issue_number,
@@ -137,7 +138,7 @@ def run_fix_conflict_workflow(
         outcome = rebase_with_llm_fallback(
             project_dir, provider, mcp_config, settings_override
         )
-        logger.info("Rebase attempt result: %s", outcome.reason)
+        logger.log(OUTPUT, "Rebase result: %s", outcome.reason)
 
         state = _poll_mergeable_state(project_dir, branch)
         # "dirty" is GitHub's only verdict for a real unresolved merge conflict.
@@ -158,9 +159,10 @@ def run_fix_conflict_workflow(
             _post_branch_moved_comment(project_dir, branch, outcome)
         if state == "unknown":
             # Safe: status-10 detection re-checks "dirty" on every poll.
-            logger.info(
+            logger.log(
+                OUTPUT,
                 "mergeable_state still unknown after poll cap but rebase "
-                "succeeded - returning to status-10"
+                "succeeded - returning to status-10",
             )
         if auto_merge:
             issue_number = resolve_merge_issue_number(project_dir, branch)
