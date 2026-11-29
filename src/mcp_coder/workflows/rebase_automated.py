@@ -98,7 +98,7 @@ def rebase_with_llm_fallback(
                 automated=True,
             )
     except Exception as exc:  # pylint: disable=broad-exception-caught
-        logger.error("LLM rebase crashed", exc_info=True)
+        logger.error("LLM rebase crashed: %s", exc, exc_info=True)
         return replace(
             outcome, llm_detail=f"LLM rebase crashed: {exception_summary(exc)}"
         )

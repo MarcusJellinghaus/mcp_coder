@@ -179,9 +179,9 @@ def _clear_line_ending_dirt(project_dir: Path, files: list[str]) -> bool:
             if commit["success"]:
                 return True
             logger.warning("Renormalize commit failed: %s", commit["error"])
-    except Exception:  # pylint: disable=broad-exception-caught
+    except Exception as exc:  # pylint: disable=broad-exception-caught
         # has_staged_changes raises on a git failure; this must not fail the workflow.
-        logger.warning("Could not clear line-ending dirt", exc_info=True)
+        logger.warning("Could not clear line-ending dirt: %s", exc, exc_info=True)
     unstage_paths(paths, project_dir)
     return False
 
@@ -251,8 +251,8 @@ def _check_branch_not_moved(project_dir: Path, pre_sha: str) -> BranchCheck:
             logger.debug("No origin/%s to check; relying on the lease", branch)
             return "skipped"
         result = git_merge_base(project_dir, ["--is-ancestor", remote_sha, pre_sha])
-    except Exception:  # pylint: disable=broad-exception-caught
-        logger.warning(_COULD_NOT_VERIFY, exc_info=True)
+    except Exception as exc:  # pylint: disable=broad-exception-caught
+        logger.warning("%s: %s", _COULD_NOT_VERIFY, exc, exc_info=True)
         return "error"
     if result == "true":
         return "passed"
@@ -386,8 +386,8 @@ def _reset_hard(project_dir: Path, sha: str) -> bool:
     """
     try:
         result = reset_hard(project_dir, sha)
-    except Exception:  # pylint: disable=broad-exception-caught
-        logger.error("git reset --hard %s failed", sha, exc_info=True)
+    except Exception as exc:  # pylint: disable=broad-exception-caught
+        logger.error("git reset --hard %s failed: %s", sha, exc, exc_info=True)
         return False
     if not result["success"]:
         logger.error(

@@ -194,8 +194,10 @@ def _restore_formatted(project_dir: Path) -> None:
                 path.unlink(missing_ok=True)
             else:
                 path.write_bytes(data)
-    except Exception:  # pylint: disable=broad-exception-caught  # runs in a finally
-        logger.error("Discarding the formatter's changes failed", exc_info=True)
+    except Exception as exc:  # pylint: disable=broad-exception-caught  # runs in a finally
+        logger.error(
+            "Discarding the formatter's changes failed: %s", exc, exc_info=True
+        )
         return
     if not result["success"]:
         logger.error("git reset --hard HEAD failed: %s", result["error"])

@@ -461,8 +461,10 @@ def run_guarded(
     def _safe_net(caught: BaseException | None) -> None:
         try:
             _net(caught)
-        except Exception:  # pylint: disable=broad-exception-caught
-            logger.error("Safety net failure handling also failed", exc_info=True)
+        except Exception as exc:  # pylint: disable=broad-exception-caught
+            logger.error(
+                "Safety net failure handling also failed: %s", exc, exc_info=True
+            )
 
     previous_handler = None
     try:
@@ -476,7 +478,7 @@ def run_guarded(
         _safe_net(None)
         raise
     except Exception as exc:  # pylint: disable=broad-exception-caught
-        logger.error("Unexpected exception in workflow", exc_info=True)
+        logger.error("Unexpected exception in workflow: %s", exc, exc_info=True)
         _safe_net(exc)
         return 1
     finally:

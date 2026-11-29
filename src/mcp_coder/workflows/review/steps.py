@@ -193,7 +193,7 @@ def _after_steps(
         logger.error("CI fix push was rejected; failing the review: %s", exc)
         return "branch_moved", outcome, comment_safe(str(exc))
     except Exception as exc:  # pylint: disable=broad-exception-caught
-        logger.error("CI gate raised; failing the review", exc_info=True)
+        logger.error("CI gate raised; failing the review: %s", exc, exc_info=True)
         reason = llm_failure_reason(exc) or "general"
         return reason, outcome, comment_safe(exception_summary(exc))
     if ci_ok:
