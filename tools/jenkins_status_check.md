@@ -21,7 +21,7 @@ The workflow, labels and steps are in [`development-process.md`](../docs/process
 | Build status | Meaning |
 |---|---|
 | `success` | Step finished, no warnings |
-| `unstable` | Step finished, but a ` - WARNING - ` line was logged. Judge by the label |
+| `unstable` | Step finished, but a WARNING line was logged (` - WARNING - ` at INFO, `WARNING: ` at the line start at OUTPUT). Judge by the label |
 | `failure` | Step or pipeline failed |
 | `aborted` | Stopped by hand or by timeout |
 

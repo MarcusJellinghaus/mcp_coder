@@ -558,3 +558,69 @@ def test_inspect_without_job_exits_2(monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(SystemExit) as exc_info:
         jenkins_watch.main(["--inspect", "7"])
     assert exc_info.value.code == 2
+
+
+# Timestamper prefixes: none, the plugin's default time, and an ISO timestamp.
+TIMESTAMPS = ["", "[10:00:00] ", "[2026-11-29T10:00:00.123Z] "]
+INFO_LINE = "2026-11-29 10:00:00 - mcp_coder.workflows.review.core - "
+
+
+@pytest.mark.parametrize("prefix", TIMESTAMPS)
+@pytest.mark.parametrize(
+    ("line", "expected"),
+    [
+        ("WARNING: something", "warning"),
+        (f"{INFO_LINE}WARNING - something", "warning"),
+        ("WARNING: Reason: 5 rounds without converging", "decision"),
+        (f"{INFO_LINE}WARNING - Reason: 5 rounds without converging", "decision"),
+        ("ERROR: x", "error"),
+        ("CRITICAL: x", "error"),
+        (f"{INFO_LINE}ERROR - x", "error"),
+        (f"{INFO_LINE}CRITICAL - x", "error"),
+        ("Finished: SUCCESS", "decision"),
+    ],
+)
+def test_scan_log_reads_output_and_info_lines(
+    prefix: str, line: str, expected: str
+) -> None:
+    assert [m.kind for m in jenkins_watch.scan_log(prefix + line)] == [expected]
+
+
+@pytest.mark.parametrize("prefix", TIMESTAMPS)
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Implement step 2/15: title",
+        "Rebase result: ok",
+        "check@standard: ok (20.3 s): all good",
+        "Code review round 2 verdict: 'tasks'",
+    ],
+)
+def test_scan_log_ignores_plain_output_lines(prefix: str, line: str) -> None:
+    assert jenkins_watch.scan_log(prefix + line) == []
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "[Text Finder] Searching for pattern ' - ERROR - ' in console output.",
+        "[10:00:00] [Text Finder] Searching for pattern 'ERROR: ' in console output.",
+        "[2026-11-29T10:00:00.123Z] [Text Finder] Finished searching for 'WARNING: '",
+    ],
+)
+def test_scan_log_ignores_text_finder_lines_with_a_timestamp(line: str) -> None:
+    assert jenkins_watch.scan_log(line) == []
+
+
+@pytest.mark.parametrize("prefix", TIMESTAMPS)
+def test_command_section_finds_timestamped_markers(prefix: str) -> None:
+    log = "\n".join(
+        [
+            f"{prefix}echo command execution  =====",
+            f"{prefix}command execution  =====",
+            f"{prefix}Implement step 1/2: title",
+            f"{prefix}archive after execution =====",
+            f"{prefix}Finished: SUCCESS",
+        ]
+    )
+    assert jenkins_watch.command_section(log) == (2, 4)

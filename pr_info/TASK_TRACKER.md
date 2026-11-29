@@ -152,9 +152,9 @@ See [step_18.md](./steps/step_18.md)
 ### Step 19: `tools/jenkins_watch.py` — recognise the OUTPUT line format
 See [step_19.md](./steps/step_19.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 
