@@ -88,7 +88,7 @@ def run_post_creation(
     if auto_merge and label == "pr_created":
         if verified_sha:
             outcome = run_auto_merge(project_dir, branch, verified_sha=verified_sha)
-            return finish_auto_merge(
+            rc = finish_auto_merge(
                 project_dir,
                 outcome,
                 from_label_id="pr_creating",
@@ -96,6 +96,9 @@ def run_post_creation(
                 update_issue_labels=update_issue_labels,
                 post_issue_comments=post_issue_comments,
             )
+            if rc == 0:
+                logger.log(OUTPUT, "Create PR workflow completed successfully!")
+            return rc
         logger.warning(
             "Auto-merge skipped: CI not verified green on HEAD; keeping pr-created"
         )

@@ -18,6 +18,7 @@ from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.workflow_steps.prerequisites import check_git_clean
 from mcp_coder.workflow_steps.rebase import _attempt_rebase_and_push, _reset_hard
 from mcp_coder.workflow_utils.base_branch import detect_base_branch
+from mcp_coder.workflows.create_pr.helpers import PR_CREATION_LABEL
 
 logger = logging.getLogger(__name__)
 
@@ -93,7 +94,7 @@ def _rebase_if_needed(project_dir: Path) -> None:
                 logger.info("Branch is up to date with origin/%s", base)
             return
 
-        logger.log(OUTPUT, "Branch is behind origin/%s; rebasing...", base)
+        logger.log(OUTPUT, "%s: rebase onto origin/%s", PR_CREATION_LABEL, base)
         head_before = get_latest_commit_sha(project_dir)
         outcome = _attempt_rebase_and_push(project_dir)
         logger.log(OUTPUT, "Rebase result: %s", outcome.reason)

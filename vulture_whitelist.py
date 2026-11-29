@@ -294,6 +294,10 @@ _.base_is_main
 # workflows/create_pr/test_post_creation.py - Autouse fixture method, never requested by name
 _.branch_moved
 
+# workflows/create_pr/test_output_lines.py - Only activated via @pytest.mark.usefixtures string
+_.phase_a_mocks
+_.phase_b_mocks
+
 # utils/test_toolkit_permissions.py - Fixture registered under alias name="perm_project"
 _._perm_project
 

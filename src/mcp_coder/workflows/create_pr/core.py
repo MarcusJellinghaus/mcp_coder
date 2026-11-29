@@ -48,6 +48,9 @@ from mcp_coder.workflow_utils.task_tracker import (
     get_incomplete_tasks,
 )
 from mcp_coder.workflows.create_pr.helpers import (
+    PR_CREATION_LABEL,
+)
+from mcp_coder.workflows.create_pr.helpers import (
     ensure_closing_reference as ensure_closing_reference,
 )
 from mcp_coder.workflows.create_pr.helpers import (
@@ -449,7 +452,7 @@ def _cleanup_commit_push(project_dir: Path) -> tuple[str, str] | None:
         None on success, else (stage, message) for _handle_create_pr_failure.
     """
     # Step 3: Clean up repository
-    logger.log(OUTPUT, "Step 3/5: Cleaning up repository...")
+    logger.log(OUTPUT, "%s step 3/5: Cleaning up repository...", PR_CREATION_LABEL)
     if not cleanup_repository(project_dir):
         logger.error("Repository cleanup failed")
         return "cleanup", "Repository cleanup failed"
@@ -460,7 +463,9 @@ def _cleanup_commit_push(project_dir: Path) -> tuple[str, str] | None:
     ):
         # Commit cleanup changes
         logger.log(OUTPUT, "Committing cleanup changes...")
-        commit_result = commit_all_changes("PR creation: remove pr_info/", project_dir)
+        commit_result = commit_all_changes(
+            f"{PR_CREATION_LABEL}: remove pr_info/", project_dir
+        )
 
         if not commit_result["success"]:
             # Ignore "No staged files" - this is expected when cleanup had no effect
@@ -479,7 +484,7 @@ def _cleanup_commit_push(project_dir: Path) -> tuple[str, str] | None:
         logger.log(OUTPUT, "No cleanup changes to commit")
 
     # Step 4: Push commits
-    logger.log(OUTPUT, "Step 4/5: Pushing commits...")
+    logger.log(OUTPUT, "%s step 4/5: Pushing commits...", PR_CREATION_LABEL)
     push_result = git_push(project_dir)
     if not push_result["success"]:
         logger.error(f"Failed to push commits: {push_result['error']}")
@@ -602,14 +607,15 @@ def run_create_pr_workflow(
         if existing_pr:
             logger.log(
                 OUTPUT,
-                "PR #%s already exists - resuming at post-creation checks",
+                "%s: PR #%s already exists - resuming at post-creation checks",
+                PR_CREATION_LABEL,
                 existing_pr["number"],
             )
             failure = _resume_cleanup(project_dir, _cleanup_commit_push)
             return fail(*failure) if failure else 0
 
         # Step 1: Check prerequisites
-        logger.log(OUTPUT, "Step 1/5: Checking prerequisites...")
+        logger.log(OUTPUT, "%s step 1/5: Checking prerequisites...", PR_CREATION_LABEL)
         if not check_prerequisites(project_dir):
             logger.error("Prerequisites check failed")
             return fail("prerequisites", "Prerequisites check failed")
@@ -618,7 +624,7 @@ def run_create_pr_workflow(
         _rebase_if_needed(project_dir)
 
         # Step 2: Generate PR summary
-        logger.log(OUTPUT, "Step 2/5: Generating PR summary...")
+        logger.log(OUTPUT, "%s step 2/5: Generating PR summary...", PR_CREATION_LABEL)
         try:
             title, body = generate_pr_summary(
                 project_dir, provider, mcp_config, settings_file
@@ -643,7 +649,7 @@ def run_create_pr_workflow(
             return fail(*failure)
 
         # Step 5: Create pull request
-        logger.log(OUTPUT, "Step 5/5: Creating pull request...")
+        logger.log(OUTPUT, "%s step 5/5: Creating pull request...", PR_CREATION_LABEL)
         if cached_issue_number:
             body = ensure_closing_reference(body, cached_issue_number)
         pr_result, pr_error = create_pull_request(project_dir, title, body)
@@ -673,6 +679,7 @@ def run_create_pr_workflow(
         return 0
 
     def phase_b() -> int:
+        logger.log(OUTPUT, "%s: post-creation checks", PR_CREATION_LABEL)
         branch = get_current_branch_name(project_dir)
         if branch is None:
             logger.error("Could not determine current branch; skipping PR checks")
