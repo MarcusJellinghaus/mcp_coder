@@ -1,0 +1,30 @@
+# review-plan review log 1
+
+## Round 1 — 2026-11-29
+
+**Findings**:
+
+pr_info/steps/step_11.md:76 — medium — The issue's Tests section asks, for each command, for the complete set of OUTPUT lines (via `caplog`) including one unusual case. Only `implement` gets that full-set assertion (step_10). Review lanes, create-plan (step_13.md:48 says "includes"), create-pr (step_14/15) and fix-ci/fix-conflict (step_16) only check individual lines. As a result the no-duplicates rule and "no other OUTPUT line matches `SECTION_PATTERN`" go untested for those commands. Add one exact-set test per command (e.g. review: a tasks round with CI red mid-loop, then dismiss; create-pr: a phase-B CI failure; fix-ci: a CI failure and a fix).
+pr_info/steps/step_16.md:37 — medium — fix-ci only gets a `New commits were pushed…` assertion. The issue requires a fix-ci OUTPUT-set test with a CI-failure case, to prove fix-ci with auto-merge prints one set of CI results (check_and_fix_ci at OUTPUT, auto-merge polls at INFO).
+pr_info/steps/step_3.md:56 — low — The issue's Tests section requires "the PR-health escalation at INFO". Step 3 leaves `_escalate` unchanged (line 40) but has no test pinning that it still logs at INFO.
+pr_info/steps/step_1.md:61 — low — The tests for the moved `_classify_ci_exception` stay in `test_ci_exception_classification.py`. The mirror rule ("misplaced tests move to their module's test file") puts them in `tests/workflow_steps/test_ci_errors.py`; move the file in the same step.
+pr_info/steps/step_16.md:45 — low — The `rebase_with_llm_fallback` (in `workflows/rebase_automated.py`) test is placed in `tests/workflows/fix_conflict/test_output_lines.py`. Its existing home is `tests/workflows/rebase/test_rebase_automated.py`, which keeps the tests mirroring the source.
+
+**Decisions**:
+
+tasks
+
+- In the plan steps for the review lanes (step_11.md), create-plan (step_13.md), create-pr (step_14.md/step_15.md) and fix-ci/fix-conflict (step_16.md), add one exact-set OUTPUT-line test per command using `caplog`. Each test asserts the complete list of OUTPUT lines, which checks the no-duplicates rule and that no other OUTPUT line matches `SECTION_PATTERN`. Each test covers one unusual case: review is a tasks round with CI red mid-loop, then dismiss. create-plan is an exact-set assertion, not 'includes'. create-pr is a phase-B CI failure. fix-conflict is its own unusual case.
+- In step_16.md, add the fix-ci exact-set OUTPUT test with a CI failure followed by a fix and auto-merge enabled. Assert that only one set of CI result lines appears at OUTPUT: check_and_fix_ci logs at OUTPUT and the auto-merge polls log at INFO.
+- In step_3.md, add a test that pins the PR-health escalation (`_escalate`) to logging at INFO, not OUTPUT, as the issue's Tests section requires.
+- In step_1.md, move the tests for the moved `_classify_ci_exception` from `test_ci_exception_classification.py` to `tests/workflow_steps/test_ci_errors.py` in the same step, so the tests mirror the source module.
+- In step_16.md, put the `rebase_with_llm_fallback` test in `tests/workflows/rebase/test_rebase_automated.py` instead of `tests/workflows/fix_conflict/test_output_lines.py`, so the tests mirror the source module.
+
+**Changes**:
+
+applied
+applied
+applied
+applied
+applied
+applied
