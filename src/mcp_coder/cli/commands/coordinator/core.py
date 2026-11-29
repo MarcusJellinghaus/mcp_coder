@@ -21,6 +21,7 @@ from ....mcp_workspace_github import (
 from ....utils.jenkins_operations.client import JenkinsClient
 from ....utils.jenkins_operations.diagnostics import job_url_path
 from ....utils.jenkins_operations.models import BuildInfo
+from ....utils.log_utils import OUTPUT
 from ....utils.user_config import get_config_file_path, get_config_values
 from ....workflow_utils.rate_limit import as_rate_limit
 from .command_templates import PRIORITY_ORDER, WORKFLOW_TEMPLATES
@@ -352,7 +353,8 @@ def find_waiting_build(
         return None
 
     oldest = waiting[-1]  # builds are listed newest first
-    logger.info(
+    logger.log(
+        OUTPUT,
         "Executor job '%s' busy: build #%d is waiting for an agent (%s)",
         job_path,
         oldest.number,
@@ -503,7 +505,8 @@ def dispatch_workflow(
 
     # Step 8: Log success with issue and Jenkins links
     issue_url = issue["url"]
-    logger.info(
+    logger.log(
+        OUTPUT,
         f"Successfully dispatched {workflow_config['workflow']} workflow for issue #{issue['number']}: "
         f"removed '{current_label}', added '{workflow_config['next_label']}' | "
         f"Issue: {issue_url} | {jenkins_link}",

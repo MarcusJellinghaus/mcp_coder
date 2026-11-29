@@ -148,7 +148,7 @@ class TestCoordinatorRunCommand:
         assert call_args.command == "coordinator"
         assert call_args.repo == "mcp_coder"
         assert call_args.all is False
-        assert call_args.log_level is None  # default (resolved at runtime)
+        assert call_args.log_level == "INFO"  # resolved coordinator default
 
     @patch("mcp_coder.cli.main.execute_coordinator_run")
     def test_coordinator_run_with_all_argument(self, mock_execute: Mock) -> None:
@@ -172,7 +172,7 @@ class TestCoordinatorRunCommand:
         assert call_args.command == "coordinator"
         assert call_args.all is True
         assert call_args.repo is None
-        assert call_args.log_level is None  # default (resolved at runtime)
+        assert call_args.log_level == "INFO"  # resolved coordinator default
 
     @patch("mcp_coder.cli.main.execute_coordinator_run")
     def test_coordinator_run_with_log_level(self, mock_execute: Mock) -> None:

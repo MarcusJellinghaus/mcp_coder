@@ -271,9 +271,7 @@ def _collect_work(
 
         # Log repository header with URL
         repo_url = repo_config["repo_url"]
-        logger.info(f"{'=' * 80}")
         logger.info(f"Processing repository: {repo_url}")
-        logger.info(f"{'=' * 80}")
 
         # Type narrowing: validate_repo_config raises if any fields are None
         # Assert to help mypy understand the values are str after validation
@@ -439,6 +437,7 @@ def execute_coordinator_run(args: argparse.Namespace) -> int:
         # Step 5: Dispatch workflows for each eligible issue (fail-fast)
         skipped: dict[str, list[tuple[int, BodyTrustResult]]] = {}
         pending: _Repo | None = None
+        started = 0
         try:
             for issue, repo in work:
                 if repo.job_url in blocked:
@@ -498,6 +497,7 @@ def execute_coordinator_run(args: argparse.Namespace) -> int:
                         return 1
                     if result is DispatchResult.STARTED:
                         pending = repo
+                        started += 1
 
                     # Update cache with new labels immediately after successful dispatch
                     try:
@@ -530,7 +530,11 @@ def execute_coordinator_run(args: argparse.Namespace) -> int:
                     ),
                 )
 
-        logger.info("Finished dispatching eligible issues")
+        logger.log(
+            OUTPUT,
+            "Finished dispatching eligible issues: %d workflow(s) started",
+            started,
+        )
 
         # Step 6: Success - all repos processed
         return 0

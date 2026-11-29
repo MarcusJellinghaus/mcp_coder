@@ -325,6 +325,8 @@ def main() -> int:
 
     # Initialize logging with resolved level
     log_level = _resolve_log_level(args)
+    # Dispatched sub-commands read args.log_level: they need the resolved level.
+    args.log_level = log_level
     setup_logging(log_level)
 
     from ..utils.ssl_setup import ensure_truststore

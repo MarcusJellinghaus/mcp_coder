@@ -138,9 +138,9 @@ See [step_16.md](./steps/step_16.md)
 ### Step 17: Coordinator — resolved level, dispatch / busy / end lines
 See [step_17.md](./steps/step_17.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 18: Coordinator — skipped issues and PR-health untrusted lines at WARNING
 See [step_18.md](./steps/step_18.md)
