@@ -4,7 +4,7 @@ Each repo declares how it is set up in `[tool.mcp-coder.setup]`. One command run
 it, the same way on Windows, macOS and Linux:
 
 ```bash
-mcp-coder setup --project-dir <dir> [--refresh] [--skip-overrides]
+mcp-coder setup --project-dir <dir> [--refresh | --check] [--skip-overrides]
 ```
 
 Flags and exit codes: [CLI reference](../cli-reference.md#setup-1).
@@ -115,6 +115,30 @@ repository the check is skipped with a log line.
   of each input file, taken after the steps ran. The `python` built-in's inputs
   are `pyproject.toml` and `uv.lock`; a missing file hashes as `absent`.
 
+## Is setup current?
+
+`mcp-coder setup --check` compares the project against the setup record and
+runs no step. Stages, cheapest first; the first reason found wins:
+
+1. Record: missing or unreadable → "no setup record".
+2. Step list: a step definition changed, or a step was added or removed →
+   "setup steps changed".
+3. `python` built-in: `<dir>/.venv` has no interpreter → "environment missing".
+4. Inputs: an input file's hash differs from the record → "`<path>` changed".
+   The `python` built-in's inputs are `pyproject.toml` and `uv.lock` (when
+   present; a missing file hashes as `absent`).
+5. Checks: each step's `check` command, in step order.
+
+- A project with no steps is current.
+- `check` runs with the same `PATH` overlay as the steps (the project venv
+  first after the `python` built-in). Its output is shown only when it fails.
+  It has a fixed 60 s timeout, not the step's `timeout`.
+- The `python` built-in's environment check is the interpreter test above, not
+  `uv sync --check`: the `install-from-github` overrides replace locked
+  packages, so `uv sync --check` would report a correct venv as outdated.
+- The launchers and `verify` check without `--skip-overrides`. After a setup
+  run with `--skip-overrides` they report "setup steps changed".
+
 ## Environment
 
 - `setup` sets `UV_GIT_SHALLOW=0` for its steps unless the caller already set it,
@@ -146,8 +170,13 @@ config strictly and resolves every `argv[0]`; no step runs.
 
 ```toml
 [tool.mcp-coder.setup]
-steps = [ { name = "deps", argv = ["npm", "ci"] } ]
+steps = [
+  { name = "deps", argv = ["npm", "ci", "--no-audit", "--no-fund"], inputs = ["package-lock.json", "package.json"], check = ["npm", "ls", "--all"] },
+]
 ```
+
+The input hashes catch an edited lockfile or manifest; `npm ls --all` catches a
+`node_modules` that is missing or no longer matches the lockfile.
 
 ### Java (Maven wrapper)
 
