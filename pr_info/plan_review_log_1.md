@@ -28,3 +28,21 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-11-29
+
+**Findings**:
+
+pr_info/steps/step_10.md:48 — medium — The end-to-end `implement` OUTPUT-set test is the only per-command test not written as an exact, in-order equality list. Its line list also leaves out OUTPUT lines the run will emit: `Rebase result: …` (already OUTPUT, `implement/core.py:135`, inside `run_implement_workflow`), plus step 8's `Tracker: …` line and any `done in an earlier run` lines. As written, the no-duplicates rule and "no other OUTPUT line matches `SECTION_PATTERN`" are not checked for `implement`. Spell out the exact expected list and assert equality, as steps 11/13/15/16 do.
+pr_info/steps/step_12.md:22 — low — Step 12 adds the end-line block to `review/core.py` (712 lines, limit 750) after step 11 has already grown it. The file-size fallback (move `_CI_NOTE` / `EMPTY_REPORT_RETRIES` to `review/steps.py`) appears only in step 11, so step 12 can go over the limit with no plan for it. Repeat the fallback in step 12.
+
+**Decisions**:
+
+tasks
+
+- In step_10.md, rewrite the end-to-end `implement` OUTPUT-set test as one exact, in-order equality assertion over all OUTPUT lines from `caplog`, matching the style of steps 11/13/15/16. The expected list must include every OUTPUT line the run emits: the existing `Rebase result: …` line from `implement/core.py:135`, step 8's `Tracker: …` line, and any `done in an earlier run` lines the scenario triggers. The assertion then covers the no-duplicates rule and that no other OUTPUT line matches `SECTION_PATTERN`.
+
+**Changes**:
+
+applied
+applied
