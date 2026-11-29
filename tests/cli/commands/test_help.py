@@ -30,7 +30,10 @@ def test_help_text_has_options_section() -> None:
     assert "--version" in output
     assert "--log-level LEVEL" in output
     assert "Show version number" in output
-    assert "DEBUG, INFO, WARNING, ERROR, CRITICAL" in output
+    log_level_line = next(
+        line for line in output.split("\n") if "--log-level LEVEL" in line
+    )
+    assert "(DEBUG, INFO, OUTPUT, WARNING, ERROR, CRITICAL)" in log_level_line
 
 
 def test_command_categories_contains_all_commands() -> None:

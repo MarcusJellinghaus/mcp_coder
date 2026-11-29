@@ -21,7 +21,7 @@ def _render_help() -> str:
         "OPTIONS",
         f"  {'--version':<{option_width}}  Show version number",
         f"  {'--log-level LEVEL':<{option_width}}  Set logging level"
-        " (DEBUG, INFO, WARNING, ERROR, CRITICAL)",
+        " (DEBUG, INFO, OUTPUT, WARNING, ERROR, CRITICAL)",
     ]
     for title, names in COMMAND_CATEGORIES:
         lines.append("")
