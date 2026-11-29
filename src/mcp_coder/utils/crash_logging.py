@@ -51,8 +51,8 @@ def enable_crash_logging(project_dir: Path, command_name: str) -> Path | None:
         faulthandler.enable(file=handle, all_threads=True)
         logger.debug("Crash logging enabled: %s", crash_path)
         return crash_path
-    except Exception:  # pylint: disable=broad-exception-caught
-        logger.warning("Failed to enable crash logging", exc_info=True)
+    except Exception as exc:  # pylint: disable=broad-exception-caught
+        logger.warning("Failed to enable crash logging: %s", exc, exc_info=True)
         return None
 
 

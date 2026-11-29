@@ -1,7 +1,7 @@
 """Prerequisites validation for the create_plan workflow.
 
 Functions for validating git state, GitHub issues, branch management,
-and pr_info directory setup.
+pr_info directory setup, and output file validation.
 """
 
 import logging
@@ -179,6 +179,32 @@ def check_pr_info_not_exists(project_dir: Path) -> bool:
     return not pr_info_dir.exists()
 
 
+def validate_output_files(project_dir: Path) -> bool:
+    """Validate required output files exist.
+
+    Args:
+        project_dir: Path to the project directory
+
+    Returns:
+        True if files exist, False otherwise
+    """
+    logger.info("Validating output files...")
+
+    summary_path = project_dir / "pr_info" / "steps" / "summary.md"
+    step_1_path = project_dir / "pr_info" / "steps" / "step_1.md"
+
+    if not summary_path.exists():
+        logger.error(f"Required file not found: {summary_path}")
+        return False
+
+    if not step_1_path.exists():
+        logger.error(f"Required file not found: {step_1_path}")
+        return False
+
+    logger.info("✓ Required output files exist")
+    return True
+
+
 def create_pr_info_structure(project_dir: Path) -> bool:
     """Create pr_info/ directory structure and TASK_TRACKER.md.
 
@@ -276,13 +302,9 @@ def update_success_label(project_dir: Path, issue_number: int) -> int:
     Returns:
         0 if the label was applied, 1 if it could not be applied.
     """
-    logger.info("Updating GitHub issue label...")
     to_label_id = (
         "plan_review_bot"
         if get_repo_flag(project_dir, "auto_review_plan")
         else "plan_review"
     )
-    rc = apply_final_label(project_dir, "planning", to_label_id, issue_number)
-    if rc == 0:
-        logger.info(f"✓ Issue label updated: planning → {to_label_id}")
-    return rc
+    return apply_final_label(project_dir, "planning", to_label_id, issue_number)

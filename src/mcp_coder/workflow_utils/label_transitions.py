@@ -21,6 +21,7 @@ from mcp_coder.mcp_workspace_github import (
     IssueBranchManager,
     IssueManager,
 )
+from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.workflow_utils.branch_linkage import is_branch_linked_to_issue
 from mcp_coder.workflow_utils.rate_limit import raise_if_rate_limited
 
@@ -41,6 +42,7 @@ def update_workflow_label(
     to_label_id: str,
     branch_name: str | None = None,
     validated_issue_number: int | None = None,
+    log_level: int = logging.INFO,
 ) -> bool:
     """Workflow state machine transition.
 
@@ -57,6 +59,9 @@ def update_workflow_label(
         branch_name: Optional branch name. If None, detects current branch.
         validated_issue_number: Optional pre-validated issue number. If provided,
             skips branch detection and linkage validation.
+        log_level: Level of the ``Successfully updated issue #N label:`` line.
+            Workflows pass ``OUTPUT`` for their final and failure labels so
+            the transition shows in the short run log.
 
     Returns:
         True if label updated successfully, False otherwise.
@@ -146,9 +151,12 @@ def update_workflow_label(
             issue_number, to_label_name, labels_to_clear
         )
         if success:
-            logger.info(
-                f"Successfully updated issue #{issue_number} label: "
-                f"{from_label_name} → {to_label_name}"
+            logger.log(
+                log_level,
+                "Successfully updated issue #%s label: %s → %s",
+                issue_number,
+                from_label_name,
+                to_label_name,
             )
         return success
 
@@ -187,6 +195,7 @@ def apply_final_label(
                 from_label_id,
                 to_label_id,
                 validated_issue_number=issue_number,
+                log_level=OUTPUT,
             ):
                 return 0
         except Exception as exc:  # pylint: disable=broad-exception-caught  # retried, then reported via exit code

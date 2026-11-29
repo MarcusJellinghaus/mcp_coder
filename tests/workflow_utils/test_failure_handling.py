@@ -8,6 +8,7 @@ import pytest
 
 from mcp_coder.llm.interface import LLMTimeoutError
 from mcp_coder.llm.providers.claude.claude_code_cli import McpServersUnavailableError
+from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.workflow_utils.failure_handling import (
     WorkflowFailure,
     exception_summary,
@@ -229,6 +230,7 @@ class TestHandleWorkflowFailure:
             from_label_id="pr_creating",
             to_label_id="pr_creating_failed",
             validated_issue_number=None,
+            log_level=OUTPUT,
         )
 
     @patch("mcp_coder.workflow_utils.failure_handling.IssueManager")

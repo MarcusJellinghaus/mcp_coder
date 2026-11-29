@@ -33,17 +33,19 @@ from mcp_coder.workflow_utils.failure_handling import (
     CommentField,
     GuardOutcome,
     exception_summary,
+    format_elapsed_time,
     llm_failure_reason,
     run_guarded,
 )
 from mcp_coder.workflow_utils.label_transitions import apply_final_label
-from mcp_coder.workflow_utils.task_tracker import get_step_progress
+from mcp_coder.workflow_utils.task_tracker import get_step_progress, get_step_states
 
 from .blocked import read_and_clear_blocked
 from .check_loop import CheckOutcome, check_and_fix, rescue_commit
 from .constants import (
     MAX_NO_CHANGE_RETRIES,
     PR_INFO_DIR,
+    implement_label,
 )
 from .failure_reporting import (
     Progress,
@@ -62,6 +64,36 @@ from .task_tracker_prep import (
 
 # Setup logger
 logger = logging.getLogger(__name__)
+
+
+def _log_tracker_overview(project_dir: Path) -> None:
+    """Log the Tracker: counts and one line per step done before this run.
+
+    Best-effort: an unreadable tracker logs at DEBUG and never fails the run.
+
+    Args:
+        project_dir: Path to the project directory
+    """
+    try:
+        states = get_step_states(str(project_dir / PR_INFO_DIR))
+    except Exception as exc:  # pylint: disable=broad-exception-caught
+        logger.debug("Could not read the tracker step states: %s", exc)
+        return
+    if not states:
+        return
+    done = [number for number, _, is_done in states if is_done]
+    total = len(states)
+    logger.log(
+        OUTPUT,
+        "Tracker: %d steps, %d done, %d open",
+        total,
+        len(done),
+        total - len(done),
+    )
+    for number in done:
+        logger.log(
+            OUTPUT, "%s: done in an earlier run", implement_label((number, total))
+        )
 
 
 def _final_check_failure(checks: CheckOutcome) -> tuple[str, str]:
@@ -167,6 +199,7 @@ def run_implement_workflow(
 
         # Step 3: Show initial progress summary
         log_progress_summary(project_dir)
+        _log_tracker_overview(project_dir)
 
         try:
             pr_info_path = str(project_dir / PR_INFO_DIR)
@@ -272,7 +305,7 @@ def run_implement_workflow(
             logger.info(f"Completed {progress.completed} task(s). Checking for more...")
 
             # Show updated progress after each task
-            log_progress_summary(project_dir)
+            log_progress_summary(project_dir, logging.DEBUG)
         else:
             return fail(
                 "general",
@@ -281,7 +314,7 @@ def run_implement_workflow(
             )
 
         # Step 5: Run the final check over the implement_final binding - a gate
-        logger.info("Running final checks after all tasks...")
+        logger.log(OUTPUT, "%s: final checks", implement_label())
         env_vars = prepare_llm_environment(project_dir)
 
         # Use step number 0 for final checks conversation
@@ -358,9 +391,9 @@ def run_implement_workflow(
             logger.warning("Finalisation encountered issues - continuing anyway")
 
         # Step 5.6: Check CI pipeline and auto-fix if needed
-        logger.info("Checking CI pipeline status...")
         current_branch = get_current_branch_name(project_dir)
         if current_branch:
+            logger.log(OUTPUT, "%s: CI check", implement_label())
             # The shared CI step re-raises the typed LLM failures from the
             # analysis phase, and auth from the fix phase too; categorize them here.
             try:
@@ -410,19 +443,29 @@ def run_implement_workflow(
                 else "code_review"
             )
             rc = apply_final_label(project_dir, "implementing", to_label_id)
+        if rc != 0:
+            # The end line claims success; a failed final label is no success
+            return rc
 
-        # Step 7: Show final progress summary with appropriate messaging
+        # Step 7: End line with the total duration
+        elapsed = format_elapsed_time(time.time() - start_time)
         if progress.completed > 0:
-            logger.info(
-                f"Implement workflow completed successfully! "
-                f"Processed {progress.completed} task(s).",
+            logger.log(
+                OUTPUT,
+                "Implement workflow completed successfully! "
+                "Processed %d task(s) in %s.",
+                progress.completed,
+                elapsed,
             )
-            logger.info("\nFinal Progress:")
-            log_progress_summary(project_dir)
+            log_progress_summary(project_dir, logging.DEBUG)
         else:
-            logger.info("No incomplete implementation tasks found - workflow complete")
+            logger.log(
+                OUTPUT,
+                "No incomplete implementation tasks found - workflow complete in %s.",
+                elapsed,
+            )
 
-        return rc
+        return 0
 
     def build_comment(
         _outcome: GuardOutcome,

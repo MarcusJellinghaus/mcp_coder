@@ -9,6 +9,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.workflow_steps.rebase import (
     BRANCH_MOVED_NEXT_STEP,
     BRANCH_MOVED_REASON,
@@ -106,7 +107,10 @@ class TestRunPostCreation:
         mocks.poll.assert_called_once_with(_PROJECT, _BRANCH)
         mocks.rebase.assert_not_called()
         mocks.ci_poll.assert_called_once_with(
-            mocks.ci_manager_cls.return_value, _BRANCH, expected_sha="abc123"
+            mocks.ci_manager_cls.return_value,
+            _BRANCH,
+            expected_sha="abc123",
+            log_level=OUTPUT,
         )
 
     def test_ci_failure_returns_failing_ci(self, mocks: _Mocks) -> None:

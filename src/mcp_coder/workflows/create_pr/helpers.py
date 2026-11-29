@@ -22,6 +22,9 @@ from mcp_coder.workflow_utils.failure_handling import (
 
 logger = logging.getLogger(__name__)
 
+# Stage label of the create-pr workflow: start lines and the cleanup commit.
+PR_CREATION_LABEL = "PR creation"
+
 
 def handle_create_pr_failure(
     stage: str,

@@ -16,6 +16,7 @@ from mcp_coder.llm.storage.session_storage import store_session
 from mcp_coder.mcp_workspace_git import get_full_status
 from mcp_coder.prompt_manager import get_prompt
 from mcp_coder.utils.git_utils import get_branch_name_for_logging
+from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.utils.prompt_slots import fill_prompt, resolve_prompt_slots
 from mcp_coder.utils.toolkit_runner import bash_grants_of, llm_permissions
 from mcp_coder.workflow_steps.commit import (
@@ -40,6 +41,7 @@ from .constants import (
     LLM_INACTIVITY_TIMEOUT_SECONDS,
     MAX_NO_CHANGE_RETRIES,
     PR_INFO_DIR,
+    implement_label,
 )
 from .failure_reporting import append_detail
 
@@ -178,11 +180,16 @@ def process_single_task(
         return TaskOutcome(False, "no_tasks")
     next_task = incomplete_tasks[0]
     tasks_before = len(incomplete_tasks)
-    logger.info(f"Found next task: {next_task}")
     # The tracker's step feeds the commit label, store_session and check_and_fix;
     # with no step found the number falls back to 1, never 0
     step_num = step[0] if step else 1
-    commit_label = f"Implement step {step[0]}/{step[1]}" if step else "Implement"
+    commit_label = implement_label((step[0], step[1]) if step else None)
+    if attempt == 1:
+        # Start line: one per task, retries do not repeat it
+        logger.log(OUTPUT, "%s: %s", commit_label, step[2] if step else next_task)
+    if step or attempt > 1:
+        # Without a step the start line already names the task
+        logger.info(f"Found next task: {next_task}")
 
     # Step 3: Get implementation prompt template
     logger.debug("Loading implementation prompt template...")

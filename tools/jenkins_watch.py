@@ -58,12 +58,14 @@ JENKINS_ERROR_MINUTES = 5
 # Only the stall check downloads a running build's log; the client has no cheaper
 # way to see its size. Every few minutes is plenty against a stall limit of an hour.
 LOG_CHECK_MINUTES = 5
+# Optional Timestamper prefix, e.g. "[10:00:00] " or "[2026-11-29T10:00:00.123Z] ".
+_TS = r"(?:\[[0-9][0-9:.TZ+-]*\] ?)?"
 # Jenkins' Text Finder plugin quotes the patterns it searched for, " - ERROR - " included.
-IGNORED_PREFIX = "[Text Finder]"
+IGNORED = re.compile(rf"^{_TS}\[Text Finder\]")
 # The Executor script echoes these around the mcp-coder command. Anchored, so the
 # echoed script source ("echo command execution ...") does not match.
-SECTION_START = re.compile(r"^command execution\s+=+\s*$")
-SECTION_END = re.compile(r"^archive after execution\s+=+\s*$")
+SECTION_START = re.compile(rf"^{_TS}command execution\s+=+\s*$")
+SECTION_END = re.compile(rf"^{_TS}archive after execution\s+=+\s*$")
 # Executor display name: "<repo> - #<issue> - <step> - #<build>".
 BUILD_NAME = re.compile(r" - #(?P<issue>\d+) - (?P<step>.+) - #\d+$")
 
@@ -73,22 +75,26 @@ LABEL_CHANGE = re.compile(
 )
 
 # Checked in this order, first match wins: decisions before warnings, because the
-# review handoff logs its banner and its reason at WARNING level.
+# review handoff logs its banner and its reason at WARNING level. Each level has
+# two formats: " - WARNING - " at --log-level INFO, "WARNING: " at the line start
+# at OUTPUT.
 LOG_PATTERNS = (
     (
         "error",
         re.compile(
-            r" - (ERROR|CRITICAL) - |^ERROR:|Traceback \(most recent call last\)"
+            rf" - (ERROR|CRITICAL) - |^{_TS}(ERROR|CRITICAL):"
+            r"|Traceback \(most recent call last\)"
         ),
     ),
     (
         "decision",
         re.compile(
-            r"Blocked marker found:|REVIEW HANDED OFF| - Reason: |Successfully updated issue #\d+ label:"
-            r"|Updated issue #\d+ to |Skipped set-status|Workflow failed|^Finished: "
+            r"Blocked marker found:|REVIEW HANDED OFF| - Reason: "
+            rf"|^{_TS}WARNING: Reason: |Successfully updated issue #\d+ label:"
+            rf"|Updated issue #\d+ to |Skipped set-status|Workflow failed|^{_TS}Finished: "
         ),
     ),
-    ("warning", re.compile(r" - WARNING - ")),
+    ("warning", re.compile(rf" - WARNING - |^{_TS}WARNING: ")),
 )
 
 
@@ -209,7 +215,7 @@ def scan_log(log: str, first: int = 1, last: int | None = None) -> list[LogMatch
     for line_number, text in enumerate(log.splitlines(), start=1):
         if line_number < first or (last is not None and line_number > last):
             continue
-        if text.startswith(IGNORED_PREFIX):
+        if IGNORED.match(text):
             continue
         kind = next((k for k, regex in LOG_PATTERNS if regex.search(text)), None)
         if kind is not None:

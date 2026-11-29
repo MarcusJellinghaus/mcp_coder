@@ -1,5 +1,6 @@
 """Tests for the shared ``run_guarded`` safety-net runner."""
 
+import logging
 from collections.abc import Iterator
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -78,6 +79,25 @@ class TestRunGuardedException:
         assert "**Error:** Workflow exited without reaching a terminal state" in comment
         assert "**Branch:** feat @ abc1234" in comment
         assert "**Elapsed:** " in comment
+
+    @patch("mcp_coder.workflow_utils.failure_handling.handle_workflow_failure")
+    def test_error_message_names_the_exception(
+        self, _mock_handle: MagicMock, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """The console prints no traceback at OUTPUT, so the message carries it."""
+
+        def body() -> int:
+            raise RuntimeError("boom")
+
+        with caplog.at_level(
+            logging.ERROR, logger="mcp_coder.workflow_utils.failure_handling"
+        ):
+            _run(body)
+
+        messages = [
+            r.getMessage() for r in caplog.records if r.levelno == logging.ERROR
+        ]
+        assert "Unexpected exception in workflow: boom" in messages
 
     @patch("mcp_coder.workflow_utils.failure_handling.handle_workflow_failure")
     def test_mcp_unavailable_names_servers(self, mock_handle: MagicMock) -> None:

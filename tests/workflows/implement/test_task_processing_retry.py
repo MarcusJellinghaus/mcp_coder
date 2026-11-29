@@ -122,7 +122,7 @@ class TestProcessTaskWithRetry:
             McpServersUnavailableError,
         )
 
-        mock_get_incomplete.return_value = (["Test task"], (1, 1))
+        mock_get_incomplete.return_value = (["Test task"], (1, 1, "Step title"))
         mock_get_prompt.return_value = "Template"
         mock_prompt_llm.side_effect = McpServersUnavailableError(
             "MCP servers unavailable",

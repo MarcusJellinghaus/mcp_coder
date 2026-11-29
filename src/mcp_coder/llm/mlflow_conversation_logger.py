@@ -81,5 +81,5 @@ def mlflow_conversation(
                 mlflow_logger.end_run("FAILED", session_id=session_id)
             else:
                 mlflow_logger.end_run("KILLED", session_id=session_id)
-        except Exception:
-            logger.warning("Phase 2 MLflow logging failed", exc_info=True)
+        except Exception as exc:
+            logger.warning("Phase 2 MLflow logging failed: %s", exc, exc_info=True)

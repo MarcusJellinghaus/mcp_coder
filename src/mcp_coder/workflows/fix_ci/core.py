@@ -11,6 +11,7 @@ from pathlib import Path
 from mcp_coder.llm.interface import LLMAuthError, LLMTimeoutError
 from mcp_coder.llm.providers.claude.claude_code_cli import McpServersUnavailableError
 from mcp_coder.mcp_workspace_git import get_current_branch_name, get_latest_commit_sha
+from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.workflow_steps.ci import check_and_fix_ci
 from mcp_coder.workflow_steps.commit import (
     BRANCH_MOVED_NEXT_STEP,
@@ -121,7 +122,7 @@ def run_fix_ci_workflow(
         def _refresh_if_pushed() -> None:
             # Runs while the issue is still at fixing_ci; never raises.
             if get_latest_commit_sha(project_dir) != head_before:
-                logger.info("New commits were pushed; refreshing PR description")
+                logger.log(OUTPUT, "New commits were pushed; refreshing PR description")
                 refresh_pr_description(
                     project_dir, branch, provider, mcp_config, settings_file
                 )

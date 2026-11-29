@@ -1,5 +1,6 @@
 """Shared constants and builders for the review-comment check tests."""
 
+import logging
 from typing import Any
 
 import pytest
@@ -12,7 +13,6 @@ from mcp_coder.mcp_workspace_github import (
     OpenPullRequest,
     ReviewThreadData,
 )
-from mcp_coder.utils.log_utils import OUTPUT
 from tests.github_factories import make_issue_data
 
 CHECKS = "mcp_coder.workflows.pr_health.checks"
@@ -96,8 +96,8 @@ def _comment(
     }
 
 
-def _output_messages(caplog: pytest.LogCaptureFixture) -> list[str]:
-    return [r.getMessage() for r in caplog.records if r.levelno == OUTPUT]
+def _warning_messages(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
 
 
 # Watermark = 2024-06-01 (status-10 relabel after the last status-91).

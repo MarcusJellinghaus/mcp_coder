@@ -21,9 +21,9 @@ from tests.workflows.pr_health._review_comments_helpers import (
     _empty_pr_feedback,
     _make_issue,
     _make_pr,
-    _output_messages,
     _review,
     _thread,
+    _warning_messages,
 )
 
 
@@ -83,7 +83,7 @@ class TestCheckReviewCommentsTrust:
         )
 
         assert result is False
-        assert _output_messages(caplog) == [
+        assert _warning_messages(caplog) == [
             "PR-health: test-repo #20: untrusted PR feedback from @stranger"
             " — review manually"
         ]
@@ -107,7 +107,7 @@ class TestCheckReviewCommentsTrust:
         )
 
         assert result is False
-        messages = _output_messages(caplog)
+        messages = _warning_messages(caplog)
         assert len(messages) == 1
         assert "@stranger" in messages[0]
         issue_manager.transition_issue_label.assert_not_called()
@@ -129,7 +129,7 @@ class TestCheckReviewCommentsTrust:
         )
 
         assert result is False
-        messages = _output_messages(caplog)
+        messages = _warning_messages(caplog)
         assert len(messages) == 1
         assert "@stranger" in messages[0]
         issue_manager.transition_issue_label.assert_not_called()
@@ -184,7 +184,7 @@ class TestCheckReviewCommentsTrust:
 
         assert result is True
         assert not any(
-            "untrusted PR feedback" in message for message in _output_messages(caplog)
+            "untrusted PR feedback" in message for message in _warning_messages(caplog)
         )
 
     def test_missing_association_is_untrusted(
@@ -206,12 +206,12 @@ class TestCheckReviewCommentsTrust:
 
         assert result is False
         issue_manager.transition_issue_label.assert_not_called()
-        assert "@ghosty" in _output_messages(caplog)[0]
+        assert "@ghosty" in _warning_messages(caplog)[0]
 
     def test_untrusted_pr_author_skips_feedback(
         self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
     ) -> None:
-        """An untrusted PR author: no feedback fetch, one OUTPUT line."""
+        """An untrusted PR author: no feedback fetch, one WARNING line."""
         issue_manager = self._issue_manager(monkeypatch)
 
         result, pr_cache = self._call(
@@ -224,7 +224,7 @@ class TestCheckReviewCommentsTrust:
         assert result is False
         pr_cache.feedback.assert_not_called()
         issue_manager.transition_issue_label.assert_not_called()
-        assert _output_messages(caplog) == [
+        assert _warning_messages(caplog) == [
             "PR-health: test-repo #20: untrusted PR author @stranger"
             " — review comments and alerts not checked"
         ]
@@ -274,7 +274,7 @@ class TestCheckReviewCommentsTrust:
         )
 
         assert result is False
-        assert not _output_messages(caplog)
+        assert not _warning_messages(caplog)
 
     def test_untrusted_thread_listed_despite_old_items(
         self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
@@ -296,7 +296,7 @@ class TestCheckReviewCommentsTrust:
 
         assert result is False
         pr_cache.label_events.assert_called_once()
-        assert _output_messages(caplog) == [
+        assert _warning_messages(caplog) == [
             "PR-health: test-repo #20: untrusted PR feedback from @stranger"
             " — review manually"
         ]
@@ -318,7 +318,7 @@ class TestCheckReviewCommentsTrust:
             caplog,
         )
 
-        assert _output_messages(caplog) == [
+        assert _warning_messages(caplog) == [
             "PR-health: test-repo #20: untrusted PR feedback from @stranger"
             " — review manually"
         ]

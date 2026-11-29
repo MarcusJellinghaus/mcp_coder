@@ -11,7 +11,6 @@ review workflow can override them per review round.
 import logging
 import time
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -22,13 +21,10 @@ from mcp_coder.llm.interface import LLMAuthError, LLMTimeoutError, prompt_llm
 from mcp_coder.llm.providers.claude.claude_code_cli import McpServersUnavailableError
 from mcp_coder.llm.storage.session_storage import store_session
 from mcp_coder.mcp_workspace_git import get_latest_commit_sha
-from mcp_coder.mcp_workspace_github import (
-    CIResultsManager,
-    CIStatusData,
-    GithubException,
-)
+from mcp_coder.mcp_workspace_github import CIResultsManager, CIStatusData
 from mcp_coder.prompt_manager import get_prompt, get_prompt_with_substitutions
 from mcp_coder.utils.git_utils import get_branch_name_for_logging
+from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.utils.prompt_slots import fill_prompt, resolve_prompt_slots
 from mcp_coder.utils.toolkit_runner import bash_grants_of, llm_permissions
 from mcp_coder.workflow_steps.commit import (
@@ -37,6 +33,7 @@ from mcp_coder.workflow_steps.commit import (
     run_formatters,
 )
 
+from .ci_errors import _classify_ci_exception
 from .ci_fix_helpers import (
     CIFixState,
     _read_problem_description,
@@ -293,47 +290,11 @@ def _run_ci_fix(
     return True
 
 
-def _classify_ci_exception(exc: Exception) -> str:
-    """Classify a raised CI-lookup exception for the INFO diagnostic line.
-
-    Does not log anything itself - callers do the ``logger.info(...)`` so
-    the ``CI_API_ERROR`` prefix stays visible at the call site.
-
-    Returns:
-        Human-readable classification string: ``"unexpected error: ..."``
-        for a non-GitHub exception, a rate-limit message including status
-        and reset/retry timing when GitHub rate-limited the request, or a
-        GitHub auth/permission error message otherwise.
-    """
-    if not isinstance(exc, GithubException):
-        return f"unexpected error: {exc}"
-
-    status = exc.status
-    headers = {k.lower(): v for k, v in (exc.headers or {}).items()}
-
-    is_rate_limit = status in (403, 429) and (
-        "retry-after" in headers or headers.get("x-ratelimit-remaining") == "0"
-    )
-
-    if is_rate_limit:
-        retry_after = headers.get("retry-after")
-        reset_epoch = headers.get("x-ratelimit-reset")
-        if retry_after is not None:
-            when = f"retry after {retry_after}s"
-        elif reset_epoch is not None:
-            reset_time = datetime.fromtimestamp(int(reset_epoch), tz=UTC)
-            when = f"resets at {reset_time.isoformat()}"
-        else:
-            when = "reset time unknown"
-        return f"GitHub rate limit hit (status {status}, {when}): {exc}"
-
-    return f"GitHub auth/permission error (status {status}): {exc}"
-
-
 def _poll_for_ci_completion(
     ci_manager: CIResultsManager,
     branch: str,
     expected_sha: str | None = None,
+    log_level: int = logging.INFO,
 ) -> tuple[CIStatusData | None, bool]:
     """Poll for CI run completion.
 
@@ -351,6 +312,9 @@ def _poll_for_ci_completion(
             never appears for this commit would otherwise stall the caller for
             the whole cap. Omit it (the default) to accept
             whichever run is newest, as callers that did not just push should.
+        log_level: Level of the result lines (``CI_PASSED``, ``CI_TIMEOUT``,
+            ``CI_NOT_CONFIGURED``, ``CI_API_ERROR``, the conclusion line).
+            Debug lines and the polling heartbeat keep their own levels.
 
     Returns:
         Tuple of (ci_status dict or None, success bool).
@@ -372,9 +336,10 @@ def _poll_for_ci_completion(
         try:
             ci_status = ci_manager.get_latest_ci_status(branch)
         except Exception as e:
-            logger.info(
+            logger.log(
+                log_level,
                 "CI_API_ERROR: Could not retrieve CI status - skipping CI check "
-                f"({_classify_ci_exception(e)})"
+                f"({_classify_ci_exception(e)})",
             )
             return None, True  # Graceful exit on API errors
 
@@ -438,21 +403,24 @@ def _poll_for_ci_completion(
                 time.sleep(CI_POLL_INTERVAL_SECONDS)
                 continue
             if lookup_failed:
-                logger.info(
+                logger.log(
+                    log_level,
                     "CI_API_ERROR: GitHub lookup failed %d consecutive time(s) - "
                     "skipping CI check",
                     lookup_failed_attempts,
                 )
             elif is_other_commit:
-                logger.info(
+                logger.log(
+                    log_level,
                     "CI_TIMEOUT: No CI run appeared for %s after %d attempts "
                     "- skipping CI check",
                     _short_sha(expected_sha or "unknown"),
                     expected_sha_attempts,
                 )
             else:
-                logger.info(
-                    "CI_NOT_CONFIGURED: No workflow runs found - skipping CI check"
+                logger.log(
+                    log_level,
+                    "CI_NOT_CONFIGURED: No workflow runs found - skipping CI check",
                 )
             return None, True  # Graceful exit
 
@@ -465,11 +433,13 @@ def _poll_for_ci_completion(
             logger.debug(f"CI run {run_ids} completed (sha: {_short_sha(run_sha)})")
 
             if run_conclusion == "success":
-                logger.info(
+                logger.log(
+                    log_level,
                     f"CI_PASSED: Pipeline succeeded (sha: {_short_sha(run_sha)})",
                 )
                 return ci_status, True
-            logger.info(
+            logger.log(
+                log_level,
                 f"CI run completed with conclusion: {run_conclusion} (sha: {_short_sha(run_sha)})",
             )
             return ci_status, False  # Needs fixing
@@ -492,7 +462,9 @@ def _poll_for_ci_completion(
 
         time.sleep(CI_POLL_INTERVAL_SECONDS)
 
-    logger.info("CI_TIMEOUT: No completed run after polling - skipping CI check")
+    logger.log(
+        log_level, "CI_TIMEOUT: No completed run after polling - skipping CI check"
+    )
     return None, True  # Graceful exit after max polling
 
 
@@ -517,9 +489,10 @@ def _wait_for_new_ci_run(
         try:
             new_status = ci_manager.get_latest_ci_status(branch)
         except Exception as e:
-            logger.info(
+            logger.log(
+                OUTPUT,
                 "CI_API_ERROR: Could not retrieve CI status while waiting for "
-                f"a new run - skipping CI check ({_classify_ci_exception(e)})"
+                f"a new run - skipping CI check ({_classify_ci_exception(e)})",
             )
             return None, False
 
@@ -664,14 +637,17 @@ def check_and_fix_ci(
     try:
         ci_manager = CIResultsManager(project_dir)
     except Exception as e:
-        logger.info(
-            f"CI_API_ERROR: Could not retrieve CI status - skipping CI check ({e})"
+        logger.log(
+            OUTPUT,
+            f"CI_API_ERROR: Could not retrieve CI status - skipping CI check ({e})",
         )
         return True  # Graceful exit on API errors
 
     # Phase 1: Poll for CI completion
     logger.info("Polling for CI completion...")
-    ci_status, ci_passed = _poll_for_ci_completion(ci_manager, branch, expected_sha)
+    ci_status, ci_passed = _poll_for_ci_completion(
+        ci_manager, branch, expected_sha, log_level=OUTPUT
+    )
 
     if ci_status is None or ci_passed:
         return True  # Graceful exit or CI passed
@@ -698,7 +674,8 @@ def check_and_fix_ci(
 
     for fix_attempt in range(CI_MAX_FIX_ATTEMPTS):
         run_sha = ci_status.get("run", {}).get("commit_sha") or "unknown"
-        logger.info(
+        logger.log(
+            OUTPUT,
             f"CI fix attempt {fix_attempt + 1}/{CI_MAX_FIX_ATTEMPTS} (sha: {_short_sha(run_sha)})",
         )
 
@@ -725,7 +702,9 @@ def check_and_fix_ci(
 
         # Wait for new CI run to complete
         logger.info("Waiting for new CI run to complete...")
-        new_status, ci_passed = _poll_for_ci_completion(ci_manager, branch)
+        new_status, ci_passed = _poll_for_ci_completion(
+            ci_manager, branch, log_level=OUTPUT
+        )
 
         if new_status is None or ci_passed:
             return True  # CI passed or graceful exit

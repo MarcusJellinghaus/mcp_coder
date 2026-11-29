@@ -224,9 +224,9 @@ class TestRunPlanningPrompts:
         def first_index(prefix: str) -> int:
             return next(i for i, m in enumerate(msgs) if m.startswith(prefix))
 
-        i4 = first_index("Step 4/7")
-        i5 = first_index("Step 5/7")
-        i6 = first_index("Step 6/7")
+        i4 = first_index("Plan creation step 4/7")
+        i5 = first_index("Plan creation step 5/7")
+        i6 = first_index("Plan creation step 6/7")
         assert i4 < calls[0] <= i5 < calls[1] <= i6 < calls[2]
         assert "#123" in msgs[i4]
         assert "Test Issue" in msgs[i4]

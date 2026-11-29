@@ -9,6 +9,7 @@ from unittest.mock import MagicMock
 import pytest
 from git import Repo
 
+from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.workflow_steps import rebase as rebase_step_module
 from mcp_coder.workflow_steps.rebase import BranchCheck, RebaseOutcome, RebaseReason
 from mcp_coder.workflows import rebase as rebase_module
@@ -118,6 +119,20 @@ def test_llm_success_and_push_ok(tmp_path: Path, mocks: SimpleNamespace) -> None
     assert result.base_branch == "main"
     assert result.llm_detail == "Rebased onto main"
     mocks.push.assert_called_once_with(tmp_path)
+
+
+def test_llm_fallback_line_at_output(
+    tmp_path: Path, mocks: SimpleNamespace, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A git-only conflict logs the LLM-fallback line at OUTPUT."""
+    caplog.set_level(OUTPUT)
+
+    _call(tmp_path)
+
+    assert mocks.run.called
+    assert "Git-only rebase ended with conflict - trying the LLM rebase" in [
+        r.getMessage() for r in caplog.records if r.levelno == OUTPUT
+    ]
 
 
 def test_llm_success_and_push_rejected(tmp_path: Path, mocks: SimpleNamespace) -> None:

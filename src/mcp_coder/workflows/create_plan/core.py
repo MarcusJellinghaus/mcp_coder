@@ -1,7 +1,7 @@
 """Core orchestration for the create_plan workflow.
 
 Contains the main workflow orchestrator, LLM prompt execution,
-output validation, and helper functions.
+and helper functions.
 """
 
 import logging
@@ -23,11 +23,13 @@ from mcp_coder.mcp_workspace_git import (
 from mcp_coder.mcp_workspace_github import IssueData
 from mcp_coder.prompt_manager import get_prompt
 from mcp_coder.utils.git_utils import get_branch_name_for_logging
+from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.utils.prompt_slots import fill_prompt, resolve_prompt_slots
 from mcp_coder.workflow_steps.commit import check_formatter_config, format_best_effort
 from mcp_coder.workflow_utils.failure_handling import (
     WorkflowFailure,
     build_failure_comment,
+    format_elapsed_time,
     format_mcp_unavailable_message,
     get_diff_stat,
     handle_workflow_failure,
@@ -42,6 +44,7 @@ from .prerequisites import (
     create_pr_info_structure,
     manage_branch,
     update_success_label,
+    validate_output_files,
 )
 
 # Setup logger
@@ -57,6 +60,9 @@ FAILURE_LABELS: dict[str, str] = {
     "mcp_unavailable": "planning_mcp",
     "prereq": "planning_prereq_failed",
 }
+
+# Names the plan commit and opens each step's console section.
+PLAN_CREATION_LABEL = "Plan creation"
 
 # Inactivity budget (was wall-clock), kept below the CI step cap. This is the max
 # seconds with no stdout line from `claude`, NOT total runtime; lowered 900 -> 600 for
@@ -227,8 +233,12 @@ def run_planning_prompts(
     logger.debug(f"LLM provider: {provider}")
 
     # Execute first prompt
-    logger.info(
-        f"Step 4/7: Running initial analysis for issue #{issue_data['number']} '{issue_data['title']}'..."
+    logger.log(
+        OUTPUT,
+        "%s step 4/7: Running initial analysis for issue #%s '%s'...",
+        PLAN_CREATION_LABEL,
+        issue_data["number"],
+        issue_data["title"],
     )
     logger.debug(f"Sending {len(formatted_prompt_1)} chars to LLM with timeout=600s")
     try:
@@ -301,7 +311,9 @@ def run_planning_prompts(
         )
 
     # Execute second prompt with session continuation
-    logger.info("Step 5/7: Running simplification review...")
+    logger.log(
+        OUTPUT, "%s step 5/7: Running simplification review...", PLAN_CREATION_LABEL
+    )
     logger.debug(
         f"Sending {len(prompt_2)} chars to LLM with session_id={session_id[:16]}... timeout=600s"
     )
@@ -347,7 +359,9 @@ def run_planning_prompts(
         return (False, _prompt_failure(2, e))
 
     # Execute third prompt with session continuation
-    logger.info("Step 6/7: Generating implementation plan...")
+    logger.log(
+        OUTPUT, "%s step 6/7: Generating implementation plan...", PLAN_CREATION_LABEL
+    )
     logger.debug(
         f"Sending {len(prompt_3)} chars to LLM with session_id={session_id[:16]}... timeout={PROMPT_3_TIMEOUT}s"
     )
@@ -399,32 +413,6 @@ def run_planning_prompts(
     return (True, None)
 
 
-def validate_output_files(project_dir: Path) -> bool:
-    """Validate required output files exist.
-
-    Args:
-        project_dir: Path to the project directory
-
-    Returns:
-        True if files exist, False otherwise
-    """
-    logger.info("Validating output files...")
-
-    summary_path = project_dir / "pr_info" / "steps" / "summary.md"
-    step_1_path = project_dir / "pr_info" / "steps" / "step_1.md"
-
-    if not summary_path.exists():
-        logger.error(f"Required file not found: {summary_path}")
-        return False
-
-    if not step_1_path.exists():
-        logger.error(f"Required file not found: {step_1_path}")
-        return False
-
-    logger.info("✓ Required output files exist")
-    return True
-
-
 def run_create_plan_workflow(
     issue_number: int,
     project_dir: Path,
@@ -467,7 +455,9 @@ def run_create_plan_workflow(
 
     def body() -> int:
         # Step 1: Validate prerequisites
-        logger.info("Step 1/7: Validating prerequisites...")
+        logger.log(
+            OUTPUT, "%s step 1/7: Validating prerequisites...", PLAN_CREATION_LABEL
+        )
 
         # Check git working directory first (separate from check_prerequisites)
         try:
@@ -523,7 +513,7 @@ def run_create_plan_workflow(
             return 1
 
         # Step 2: Manage branch
-        logger.info("Step 2/7: Managing branch...")
+        logger.log(OUTPUT, "%s step 2/7: Managing branch...", PLAN_CREATION_LABEL)
         base_branch = issue_data.get("base_branch")
         if base_branch:
             logger.info(f"Using base branch from issue: {base_branch}")
@@ -588,7 +578,11 @@ def run_create_plan_workflow(
             return 1
 
         # Step 3: Check pr_info/ doesn't exist and create structure
-        logger.info("Step 3/7: Setting up pr_info/ directory structure...")
+        logger.log(
+            OUTPUT,
+            "%s step 3/7: Setting up pr_info/ directory structure...",
+            PLAN_CREATION_LABEL,
+        )
         if not check_pr_info_not_exists(project_dir):
             logger.error(
                 "pr_info/ directory already exists. Please clean up before creating a new plan."
@@ -650,7 +644,9 @@ def run_create_plan_workflow(
             return 1
 
         # Step 7: Validate output files
-        logger.info("Step 7/7: Validating output files...")
+        logger.log(
+            OUTPUT, "%s step 7/7: Validating output files...", PLAN_CREATION_LABEL
+        )
         if not validate_output_files(project_dir):
             logger.error("Output files validation failed")
             failure = WorkflowFailure(
@@ -670,7 +666,7 @@ def run_create_plan_workflow(
 
         # Commit changes
         logger.info("Committing generated plan...")
-        commit_message = f"Plan creation: add plan for issue #{issue_number}"
+        commit_message = f"{PLAN_CREATION_LABEL}: add plan for issue #{issue_number}"
         format_best_effort(project_dir, "plan commit")
         commit_result = commit_all_changes(commit_message, project_dir)
         if not commit_result["success"]:
@@ -720,7 +716,11 @@ def run_create_plan_workflow(
             if rc:
                 return rc
 
-        logger.info("Create plan workflow completed successfully!")
+        logger.log(
+            OUTPUT,
+            "Create plan workflow completed successfully in %s!",
+            format_elapsed_time(time.time() - start_time),
+        )
         return 0
 
     return run_guarded(

@@ -39,3 +39,20 @@ MAX_NO_CHANGE_RETRIES = 3  # Max LLM calls per task when zero changes detected
 # Task tracker preparation (task_tracker_prep.py)
 MAX_TRACKER_FEEDBACK_ROUNDS = 3  # Feedback calls after the initial population call
 MAX_TRACKER_REPAIR_ATTEMPTS = 3  # LLM restructure calls for an invalid tracker
+
+# Stage label shared by the implement commits and the OUTPUT start lines
+IMPLEMENT_LABEL = "Implement"
+
+
+def implement_label(step: tuple[int, int] | None = None) -> str:
+    """Stage label of an implement commit or start line.
+
+    Args:
+        step: ``(number, total)`` of the tracker step, or None
+
+    Returns:
+        ``"Implement step <n>/<total>"`` for a step, else ``"Implement"``.
+    """
+    if step is None:
+        return IMPLEMENT_LABEL
+    return f"{IMPLEMENT_LABEL} step {step[0]}/{step[1]}"

@@ -46,7 +46,7 @@ class TestProcessSingleTaskBashGrants:
     ) -> None:
         """Bash grants of both implement entries reach prompt_llm once, in order."""
         project = Path("/test/project")
-        mock_get_incomplete.return_value = (["Create test file"], (1, 1))
+        mock_get_incomplete.return_value = (["Create test file"], (1, 1, "Step title"))
         mock_get_prompt.return_value = "Implementation template"
         mock_prompt_llm.return_value = _make_llm_response("LLM response")
         mock_get_status.return_value = {
@@ -78,7 +78,8 @@ class TestProcessSingleTaskPromptSlots:
         with (
             patch(f"{base}.llm_permissions", return_value=["Bash(npm test)"]),
             patch(
-                f"{base}.get_incomplete_tasks_and_step", return_value=([task], (1, 1))
+                f"{base}.get_incomplete_tasks_and_step",
+                return_value=([task], (1, 1, "Step title")),
             ),
             patch(
                 f"{base}.get_prompt",

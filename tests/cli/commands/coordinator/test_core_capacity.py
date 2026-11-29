@@ -9,6 +9,7 @@ import pytest
 from mcp_coder.cli.commands.coordinator.core import find_waiting_build
 from mcp_coder.utils.jenkins_operations.client import JenkinsError
 from mcp_coder.utils.jenkins_operations.models import BuildInfo
+from mcp_coder.utils.log_utils import OUTPUT
 
 JOB_PATH = "Windows-Agents/Executor"
 LOGGER_NAME = "mcp_coder.cli.commands.coordinator.core"
@@ -61,6 +62,7 @@ def test_all_renamed_returns_none_without_info(
         assert find_waiting_build(client, JOB_PATH) is None
 
     assert not _records(caplog, logging.INFO)
+    assert not _records(caplog, OUTPUT)
 
 
 def test_unnamed_build_is_returned_and_logged(
@@ -72,10 +74,10 @@ def test_unnamed_build_is_returned_and_logged(
     with caplog.at_level(logging.DEBUG, logger=LOGGER_NAME):
         assert find_waiting_build(client, JOB_PATH) == waiting
 
-    infos = _records(caplog, logging.INFO)
-    assert len(infos) == 1
-    assert "#42" in infos[0].getMessage()
-    assert JOB_PATH in infos[0].getMessage()
+    outputs = _records(caplog, OUTPUT)
+    assert len(outputs) == 1
+    assert "#42" in outputs[0].getMessage()
+    assert JOB_PATH in outputs[0].getMessage()
 
 
 def test_empty_display_name_counts_as_waiting() -> None:

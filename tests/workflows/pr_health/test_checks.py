@@ -586,6 +586,23 @@ class TestPrHealthOutput:
             == "PR-health: test-repo #999 → status-71:merge-conflict"
         )
 
+    def test_escalation_label_line_stays_at_info(
+        self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """The shared label line of an escalation is logged at INFO, not OUTPUT."""
+        _, _, _, pr_cache = _setup(monkeypatch)
+        pr_cache.mergeable_state.return_value = "dirty"
+        caplog.set_level(logging.DEBUG)
+
+        _run(_make_pr_issue(999))
+
+        label_records = [
+            r
+            for r in caplog.records
+            if r.getMessage().startswith("Successfully updated issue #999 label:")
+        ]
+        assert [r.levelno for r in label_records] == [logging.INFO]
+
     def test_no_escalation_logs_no_output_line(
         self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
     ) -> None:

@@ -25,6 +25,7 @@ from mcp_coder.mcp_workspace_git import (
     get_latest_commit_sha,
     git_diff,
 )
+from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.workflow_steps.ci import check_and_fix_ci
 from mcp_coder.workflow_steps.commit import PushRejectedError
 from mcp_coder.workflow_steps.rebase import RebaseOutcome
@@ -111,6 +112,7 @@ def _after_steps(
     mcp_config: str | None,
     settings_file: str | None,
     is_dismiss: bool,
+    round_label: str,
 ) -> tuple[str | None, RebaseOutcome | None, str | None]:
     """Run the after-steps (rebase + CI) for the implementation lane.
 
@@ -141,6 +143,8 @@ def _after_steps(
         is_dismiss: Whether this runs on the final dismiss gate (vs mid-loop).
             Logged for diagnostics; the caller owns the terminal-vs-finding
             interpretation of a red CI result.
+        round_label: Stage label of the round (``ReviewConfig.round_label``)
+            that prefixes the ``rebase`` and ``CI check`` start lines.
 
     Returns:
         ``(reason, outcome, detail)``. ``reason`` is a failure reason
@@ -160,6 +164,7 @@ def _after_steps(
         return None, None, None
 
     # --- rebase gate (mandated: never success on an unresolved rebase) ---
+    logger.log(OUTPUT, "%s: rebase", round_label)
     outcome = rebase_with_llm_fallback(project_dir, provider, mcp_config)
     if not outcome.ok:
         logger.warning(
@@ -179,6 +184,7 @@ def _after_steps(
     # green would hand check_ci_proven_gate a branch whose newest run is the
     # queued one it reads as PENDING -> "ci_unknown".
     pushed_sha = get_latest_commit_sha(project_dir)
+    logger.log(OUTPUT, "%s: CI check", round_label)
     try:
         ci_ok = check_and_fix_ci(
             project_dir=project_dir,
@@ -193,11 +199,13 @@ def _after_steps(
         logger.error("CI fix push was rejected; failing the review: %s", exc)
         return "branch_moved", outcome, comment_safe(str(exc))
     except Exception as exc:  # pylint: disable=broad-exception-caught
-        logger.error("CI gate raised; failing the review", exc_info=True)
+        logger.error("CI gate raised; failing the review: %s", exc, exc_info=True)
         reason = llm_failure_reason(exc) or "general"
         return reason, outcome, comment_safe(exception_summary(exc))
     if ci_ok:
         return None, outcome, None
     if not is_dismiss:
-        logger.info("CI is red mid-loop; carrying it forward as a review finding")
+        logger.log(
+            OUTPUT, "CI is red mid-loop; carrying it forward as a review finding"
+        )
     return "ci", outcome, None

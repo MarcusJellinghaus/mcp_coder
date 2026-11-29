@@ -48,8 +48,18 @@ def _summary_lines(caplog: pytest.LogCaptureFixture) -> list[str]:
     return [
         r.getMessage()
         for r in caplog.records
-        if r.levelno == logging.INFO and "untrusted body" in r.getMessage()
+        if r.levelno == logging.WARNING and r.getMessage().startswith("Skipped ")
     ]
+
+
+_UNTRUSTED_HINT = (
+    "with untrusted body (review the body, then edit it as the token user,"
+    " allowlist the author or remove the label)"
+)
+_LOOKUP_HINT = (
+    "body trust lookup failed (check the token and GitHub,"
+    " or edit the body as the token user)"
+)
 
 
 @pytest.fixture
@@ -136,10 +146,49 @@ class TestCoordinatorTrustGate:
             execute_coordinator_run(_args())
 
         assert _summary_lines(caplog) == [
-            "Skipped 2 issue(s) in mcp_coder with untrusted body: "
-            "#12 (untrusted: author not trusted), "
-            "#15 (lookup_failed: ConnectionError)"
+            f"Skipped 1 issue(s) in mcp_coder {_UNTRUSTED_HINT}: "
+            "#12 (author not trusted)",
+            f"Skipped 1 issue(s) in mcp_coder: {_LOOKUP_HINT}: #15 (ConnectionError)",
         ]
+
+    def test_summary_groups_issues_per_status(
+        self, mocks: dict[str, MagicMock], caplog: pytest.LogCaptureFixture
+    ) -> None:
+        lookup_graphql = BodyTrustResult(
+            status=BodyTrust.LOOKUP_FAILED, reason="GraphQL error"
+        )
+        mocks["get_cached"].return_value = [
+            _issue(1),
+            _issue(2),
+            _issue(3),
+            _issue(4),
+        ]
+        mocks["trust"].side_effect = [UNTRUSTED, lookup_graphql, UNTRUSTED, TRUSTED]
+
+        with caplog.at_level(logging.DEBUG):
+            execute_coordinator_run(_args())
+
+        assert _summary_lines(caplog) == [
+            f"Skipped 2 issue(s) in mcp_coder {_UNTRUSTED_HINT}: "
+            "#1 (author not trusted), #3 (author not trusted)",
+            f"Skipped 1 issue(s) in mcp_coder: {_LOOKUP_HINT}: #2 (GraphQL error)",
+        ]
+
+    def test_summary_repeated_on_every_run(
+        self, mocks: dict[str, MagicMock], caplog: pytest.LogCaptureFixture
+    ) -> None:
+        mocks["get_cached"].return_value = [_issue(1), _issue(2)]
+        mocks["trust"].side_effect = [UNTRUSTED, LOOKUP_FAILED] * 2
+
+        with caplog.at_level(logging.DEBUG):
+            execute_coordinator_run(_args())
+            first = _summary_lines(caplog)
+            caplog.clear()
+            execute_coordinator_run(_args())
+            second = _summary_lines(caplog)
+
+        assert len(first) == 2
+        assert second == first
 
     def test_no_summary_when_nothing_skipped(
         self, mocks: dict[str, MagicMock], caplog: pytest.LogCaptureFixture
@@ -182,9 +231,10 @@ class TestCoordinatorTrustGate:
 
         assert result == 0
         assert _dispatched_numbers(mocks["dispatch"]) == [2]
-        summary = _summary_lines(caplog)
-        assert len(summary) == 1
-        assert "#1 (untrusted" in summary[0]
+        assert _summary_lines(caplog) == [
+            f"Skipped 1 issue(s) in mcp_coder {_UNTRUSTED_HINT}: "
+            "#1 (author not trusted)"
+        ]
 
     def test_summary_logged_on_early_return(
         self, mocks: dict[str, MagicMock], caplog: pytest.LogCaptureFixture
@@ -197,9 +247,10 @@ class TestCoordinatorTrustGate:
             result = execute_coordinator_run(_args())
 
         assert result == 1
-        summary = _summary_lines(caplog)
-        assert len(summary) == 1
-        assert "#1 (untrusted" in summary[0]
+        assert _summary_lines(caplog) == [
+            f"Skipped 1 issue(s) in mcp_coder {_UNTRUSTED_HINT}: "
+            "#1 (author not trusted)"
+        ]
 
     def test_fallback_fetch_is_gated(self, mocks: dict[str, MagicMock]) -> None:
         fallback_issue = _issue(9)

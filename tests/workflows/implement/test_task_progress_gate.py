@@ -158,7 +158,7 @@ class TestReminderSelection:
             patch(
                 "mcp_coder.workflows.implement.task_processing."
                 "get_incomplete_tasks_and_step",
-                return_value=(["Test task"], (1, 1)),
+                return_value=(["Test task"], (1, 1, "Step title")),
             ),
             patch(
                 "mcp_coder.workflows.implement.task_processing.get_full_status",
@@ -235,7 +235,7 @@ class TestProgressGate:
 
     def _three_tasks(self) -> MagicMock:
         """Tracker read returning three incomplete tasks, TASK first, step 2/3."""
-        return MagicMock(return_value=(list(self.THREE_TASKS), (2, 3)))
+        return MagicMock(return_value=(list(self.THREE_TASKS), (2, 3, "Step title")))
 
     def test_one_read_selects_task_and_snapshots_count(self) -> None:
         """The before-count is len() of the same read that selects the task."""

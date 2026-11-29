@@ -19,6 +19,7 @@ from mcp_coder.mcp_workspace_git import (
     unstage_paths,
 )
 from mcp_coder.mcp_workspace_github import IssueManager
+from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.workflow_steps.commit import (
     BRANCH_MOVED_NEXT_STEP,
     PUSH_REJECTED_ERROR,
@@ -37,6 +38,7 @@ from mcp_coder.workflow_utils.failure_handling import (
     WorkflowFailure,
     build_failure_comment,
     exception_summary,
+    format_elapsed_time,
     handle_workflow_failure,
 )
 from mcp_coder.workflow_utils.label_transitions import apply_final_label
@@ -450,9 +452,17 @@ def _route_to_human(
             IssueManager(project_dir).add_comment(issue_number, comment_body)
         except Exception as exc:  # pylint: disable=broad-exception-caught
             logger.warning("Failed to post handoff comment: %s", exc)
-    return _set_label(
-        config, project_dir, config.escalate_label_id, update_issue_labels
-    )
+    rc = _set_label(config, project_dir, config.escalate_label_id, update_issue_labels)
+    if rc == 0:
+        logger.log(
+            OUTPUT,
+            "%s: handed off after %d round(s) (%s) in %s",
+            config.stage_label,
+            round_number,
+            reason,
+            format_elapsed_time(time.time() - start_time),
+        )
+    return rc
 
 
 def _base_value(rebase: RebaseOutcome | None) -> str | None:

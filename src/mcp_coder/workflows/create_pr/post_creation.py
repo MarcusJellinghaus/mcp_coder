@@ -88,7 +88,7 @@ def run_post_creation(
     if auto_merge and label == "pr_created":
         if verified_sha:
             outcome = run_auto_merge(project_dir, branch, verified_sha=verified_sha)
-            return finish_auto_merge(
+            rc = finish_auto_merge(
                 project_dir,
                 outcome,
                 from_label_id="pr_creating",
@@ -96,6 +96,9 @@ def run_post_creation(
                 update_issue_labels=update_issue_labels,
                 post_issue_comments=post_issue_comments,
             )
+            if rc == 0:
+                logger.log(OUTPUT, "Create PR workflow completed successfully!")
+            return rc
         logger.warning(
             "Auto-merge skipped: CI not verified green on HEAD; keeping pr-created"
         )
@@ -129,10 +132,7 @@ def apply_post_creation_label(
     rc = 0
     label_written = bool(update_issue_labels and issue_number)
     if label_written:
-        logger.log(OUTPUT, "Updating GitHub issue label...")
         rc = apply_final_label(project_dir, "pr_creating", label, issue_number)
-        if rc == 0:
-            logger.log(OUTPUT, "✓ Issue label updated: pr_creating → %s", label)
     else:
         if update_issue_labels:
             logger.warning("Skipping label update: branch was not linked to an issue")
@@ -175,7 +175,7 @@ def _check_mergeability_and_ci(
         was not verified green on HEAD.
     """
     state = _poll_mergeable_state(project_dir, branch)
-    logger.log(OUTPUT, "PR mergeable_state: %s", state)
+    logger.info("PR mergeable_state: %s", state)
     if state == "dirty":
         outcome = _attempt_rebase_and_push(project_dir)
         logger.log(OUTPUT, "Rebase result: %s", outcome.reason)
@@ -211,13 +211,13 @@ def _check_mergeability_and_ci(
     try:
         ci_manager = CIResultsManager(project_dir)
     except Exception as e:  # pylint: disable=broad-exception-caught
-        logger.info("CI_API_ERROR: could not create CI manager (%s)", e)
+        logger.log(OUTPUT, "CI_API_ERROR: could not create CI manager (%s)", e)
         return "pr_created", None
 
     # Read after any rebase, so it is the HEAD that was actually pushed.
     expected_sha = get_latest_commit_sha(project_dir)
     ci_status, ci_ok = _poll_for_ci_completion(
-        ci_manager, branch, expected_sha=expected_sha
+        ci_manager, branch, expected_sha=expected_sha, log_level=OUTPUT
     )
     if ci_status is not None and not ci_ok:
         return "failing_ci", None

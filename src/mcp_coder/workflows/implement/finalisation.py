@@ -14,6 +14,7 @@ from mcp_coder.llm.storage.session_storage import store_session
 from mcp_coder.mcp_workspace_git import commit_all_changes, get_full_status
 from mcp_coder.prompt_manager import get_prompt
 from mcp_coder.utils.git_utils import get_branch_name_for_logging
+from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.utils.prompt_slots import fill_prompt, resolve_prompt_slots
 from mcp_coder.utils.toolkit_runner import bash_grants_of, llm_permissions
 from mcp_coder.workflow_steps.commit import format_best_effort, push_changes
@@ -28,6 +29,7 @@ from .constants import (
     COMMIT_MESSAGE_FILE,
     LLM_FINALISATION_TIMEOUT_SECONDS,
     PR_INFO_DIR,
+    implement_label,
 )
 
 logger = logging.getLogger(__name__)
@@ -62,7 +64,7 @@ def run_finalisation(
         logger.error("Task tracker not found - cannot run finalisation")
         return False
 
-    logger.info("Found incomplete tasks - calling LLM to finalise...")
+    logger.log(OUTPUT, "%s: finalisation", implement_label())
 
     # 2. Prepare environment and call LLM with finalisation prompt
     env_vars = prepare_llm_environment(project_dir)

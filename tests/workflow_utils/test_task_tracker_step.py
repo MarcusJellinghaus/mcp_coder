@@ -84,11 +84,11 @@ NO_STEP_HEADERS = """## Tasks
 
 
 def test_current_step_first_open_step() -> None:
-    assert _current_step(THREE_STEPS_STEP2_OPEN) == (2, 3)
+    assert _current_step(THREE_STEPS_STEP2_OPEN) == (2, 3, "Wire the parser in")
 
 
 def test_current_step_meta_task_counts_as_open() -> None:
-    assert _current_step(ONLY_META_OPEN) == (1, 2)
+    assert _current_step(ONLY_META_OPEN) == (1, 2, "Add the parser")
 
 
 def test_current_step_none_when_only_pr_tasks_open() -> None:
@@ -111,7 +111,7 @@ def test_get_incomplete_tasks_and_step_matches_get_incomplete_tasks(
         "Quality checks (pylint, mypy, pytest) — fix all issues",
         "Implementation: update docs",
     ]
-    assert step == (2, 3)
+    assert step == (2, 3, "Wire the parser in")
 
 
 def test_get_incomplete_tasks_and_step_missing_file(tmp_path: Path) -> None:

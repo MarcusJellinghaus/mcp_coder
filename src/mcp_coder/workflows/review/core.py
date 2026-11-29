@@ -32,6 +32,7 @@ from mcp_coder.checks.branch_status import (
     collect_branch_status,
 )
 from mcp_coder.mcp_workspace_git import get_latest_commit_sha
+from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.workflow_steps.commit import (
     check_formatter_config,
     commit_changes,
@@ -39,6 +40,7 @@ from mcp_coder.workflow_steps.commit import (
     run_formatters,
 )
 from mcp_coder.workflow_utils.failure_handling import (
+    format_elapsed_time,
     llm_failure_reason,
     run_guarded,
 )
@@ -157,6 +159,7 @@ def run_review_workflow(
 
         for round_number in range(1, REVIEW_MAX_ROUNDS + 1):
             log_message = round_log_message(config, run_number, round_number)
+            round_label = config.round_label(run_number, round_number)
             if pending_log is not None:
                 # Land the previous round's log write before anything in this
                 # round can trip over it — a rebase attempt refuses on unstaged
@@ -198,12 +201,7 @@ def run_review_workflow(
                 pr_note = reviewer._pr_feedback_note(status.pr_feedback_text)
 
             # Reviewer: a fresh session per round.
-            logger.info(
-                "%s round %d/%d: reviewer starting",
-                config.name,
-                round_number,
-                REVIEW_MAX_ROUNDS,
-            )
+            logger.log(OUTPUT, "%s: reviewer starting", round_label)
             # Fresh reviewer with a bounded empty-report retry (an inner loop
             # that consumes no round): re-invoke on a whitespace-only report and
             # fail general on exhaustion. Exceptions are never retried here — the
@@ -265,7 +263,7 @@ def run_review_workflow(
             supervisor_report = reviewer.supervisor_input(
                 report, status, pending_noop_note
             )
-            logger.info("Round %d: supervisor triage starting", round_number)
+            logger.log(OUTPUT, "%s: supervisor triage", round_label)
             try:
                 verdict, supervisor_sid = reviewer._get_verdict(
                     config,
@@ -315,9 +313,10 @@ def run_review_workflow(
                 round_number,
                 config,
                 pending_ci_note or pending_noop_note,
+                round_label,
             )
 
-            logger.info("Round %d: verdict '%s'", round_number, verdict.decision)
+            logger.log(OUTPUT, "%s verdict: '%s'", round_label, verdict.decision)
 
             if verdict.decision == "dismiss":
                 if config.run_after_steps:
@@ -333,6 +332,7 @@ def run_review_workflow(
                     mcp_config,
                     settings_file,
                     is_dismiss=True,
+                    round_label=round_label,
                 )
                 # Gate 2 (impl lane): only proven-green CI (PASSED) earns success.
                 details = None
@@ -396,9 +396,18 @@ def run_review_workflow(
                     changes="dismiss",
                 )
                 _flush_round_log(project_dir, log_message)
-                return _set_label(
+                rc = _set_label(
                     config, project_dir, config.success_label_id, update_issue_labels
                 )
+                if rc == 0:
+                    logger.log(
+                        OUTPUT,
+                        "%s: dismissed after %d round(s) in %s",
+                        config.stage_label,
+                        round_number,
+                        format_elapsed_time(time.time() - start_time),
+                    )
+                return rc
 
             if verdict.decision == "escalate":
                 log_path = write_round_log(
@@ -463,11 +472,7 @@ def run_review_workflow(
                     details="Reviewer returned no session id",
                 )
 
-            logger.info(
-                "Round %d: applying %d fix task(s)",
-                round_number,
-                len(verdict.tasks),
-            )
+            logger.log(OUTPUT, "%s: applying fixes", round_label)
             try:
                 apply_response = reviewer._run_reviewer(
                     config,
@@ -520,7 +525,7 @@ def run_review_workflow(
                 provider,
                 mcp_config=mcp_config,
                 settings_file=settings_file,
-                label=config.round_label(run_number, round_number),
+                label=round_label,
             ):
                 # Looping over an uncommitted round would hide the state from CI
                 # and reviewers — fail the run instead (falls back to the
@@ -583,6 +588,7 @@ def run_review_workflow(
                 mcp_config,
                 settings_file,
                 is_dismiss=False,
+                round_label=round_label,
             )
             if reason == "rebase":
                 log_path = write_round_log(

@@ -10,7 +10,7 @@ from mcp_coder.mcp_workspace_github import GitHubRateLimitError
 from mcp_coder.utils.log_utils import OUTPUT
 from tests.workflows.pr_health._review_comments_helpers import (
     MOCK_REVIEW_LABELS_CONFIG,
-    _output_messages,
+    _warning_messages,
 )
 from tests.workflows.pr_health.test_checks import (
     CHECKS,
@@ -131,7 +131,7 @@ class TestCheckAlertsEscalation:
             _run(_make_pr_issue(20))
 
         issue_manager.transition_issue_label.assert_not_called()
-        assert not _output_messages(caplog)
+        assert not _warning_messages(caplog)
 
     def test_untrusted_pr_author_logs_one_line(
         self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
@@ -150,7 +150,7 @@ class TestCheckAlertsEscalation:
 
         pr_cache.alerts.assert_not_called()
         issue_manager.transition_issue_label.assert_not_called()
-        assert _output_messages(caplog) == [
+        assert _warning_messages(caplog) == [
             "PR-health: test-repo #20: untrusted PR author @stranger"
             " — review comments and alerts not checked"
         ]

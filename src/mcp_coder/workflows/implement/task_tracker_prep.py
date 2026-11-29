@@ -16,6 +16,7 @@ from mcp_coder.llm.storage.session_storage import store_session
 from mcp_coder.mcp_workspace_git import commit_paths, get_full_status, reset_hard
 from mcp_coder.prompt_manager import get_prompt
 from mcp_coder.utils.git_utils import get_branch_name_for_logging
+from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.utils.text_io import write_repo_text
 from mcp_coder.workflow_steps.commit import format_best_effort
 from mcp_coder.workflow_utils.task_tracker import (
@@ -37,6 +38,7 @@ from .constants import (
     MAX_TRACKER_FEEDBACK_ROUNDS,
     MAX_TRACKER_REPAIR_ATTEMPTS,
     PR_INFO_DIR,
+    implement_label,
 )
 
 logger = logging.getLogger(__name__)
@@ -107,6 +109,7 @@ def prepare_task_tracker(
         message = f"{TRACKER_FILE} not found"
         logger.error(message)
         raise TrackerPrepError("task_tracker_prep_failed", message)
+    logger.log(OUTPUT, "%s: task tracker preparation", implement_label())
     reason = "general" if state is TrackerState.INVALID else "task_tracker_prep_failed"
     tracker = project_dir / TRACKER_FILE
     original = tracker.read_bytes()
@@ -145,7 +148,7 @@ def prepare_task_tracker(
             if not f.startswith(".mcp-coder/")
         ]
         commit_result = commit_paths(
-            "Implement: add steps to task tracker",
+            f"{implement_label()}: add steps to task tracker",
             [tracker, *(project_dir / f for f in formatted)],
             project_dir,
         )
@@ -194,8 +197,10 @@ def _restore_formatted(project_dir: Path) -> None:
                 path.unlink(missing_ok=True)
             else:
                 path.write_bytes(data)
-    except Exception:  # pylint: disable=broad-exception-caught  # runs in a finally
-        logger.error("Discarding the formatter's changes failed", exc_info=True)
+    except Exception as exc:  # pylint: disable=broad-exception-caught  # runs in a finally
+        logger.error(
+            "Discarding the formatter's changes failed: %s", exc, exc_info=True
+        )
         return
     if not result["success"]:
         logger.error("git reset --hard HEAD failed: %s", result["error"])
@@ -411,14 +416,15 @@ def _repair(
         ) from exc
 
 
-def log_progress_summary(project_dir: Path) -> None:
+def log_progress_summary(project_dir: Path, level: int = logging.INFO) -> None:
     """Log a summary of step-by-step progress from task tracker.
 
     Args:
         project_dir: Path to the project directory
+        level: Log level of every line, the failure lines included
 
     Note:
-        Handles exceptions gracefully and logs warnings for failures.
+        Handles exceptions gracefully; a failure is logged at ``level``.
         Creates formatted progress summary with progress bars and completion percentages.
     """
     try:
@@ -426,12 +432,12 @@ def log_progress_summary(project_dir: Path) -> None:
         progress = get_step_progress(pr_info_dir)
 
         if not progress:
-            logger.warning("No step progress information available")
+            logger.log(level, "No step progress information available")
             return
 
-        logger.info("=" * 60)
-        logger.info("TASK TRACKER PROGRESS SUMMARY")
-        logger.info("=" * 60)
+        logger.log(level, "=" * 60)
+        logger.log(level, "TASK TRACKER PROGRESS SUMMARY")
+        logger.log(level, "=" * 60)
 
         for step_name, step_info in progress.items():
             # Extract and validate types from step_info dict
@@ -467,17 +473,24 @@ def log_progress_summary(project_dir: Path) -> None:
             bar = "█" * filled + "░" * (bar_length - filled)
 
             # Log step summary
-            logger.info(f"{step_name}:")
-            logger.info(f"  [{bar}] {percentage:.0f}% ({completed}/{total} complete)")
+            logger.log(level, "%s:", step_name)
+            logger.log(
+                level,
+                "  [%s] %.0f%% (%d/%d complete)",
+                bar,
+                percentage,
+                completed,
+                total,
+            )
 
             # Show incomplete tasks for this step if any
             if incomplete > 0:
                 task_preview = ", ".join(incomplete_list[:3])
                 if len(incomplete_list) > 3:
                     task_preview += "..."
-                logger.info(f"  Remaining: {task_preview}")
+                logger.log(level, "  Remaining: %s", task_preview)
 
-        logger.info("=" * 60)
+        logger.log(level, "=" * 60)
 
     except Exception as e:
-        logger.warning(f"Could not generate progress summary: {e}")
+        logger.log(level, "Could not generate progress summary: %s", e)

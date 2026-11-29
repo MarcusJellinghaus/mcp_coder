@@ -7,10 +7,10 @@ import pytest
 
 from mcp_coder.mcp_workspace_github import GithubException
 from mcp_coder.workflow_steps.ci import (
-    _classify_ci_exception,
     _poll_for_ci_completion,
     _wait_for_new_ci_run,
 )
+from mcp_coder.workflow_steps.ci_errors import _classify_ci_exception
 from mcp_coder.workflow_steps.constants import CI_NEW_RUN_MAX_POLL_ATTEMPTS
 
 

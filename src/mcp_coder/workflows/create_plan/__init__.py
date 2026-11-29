@@ -11,7 +11,6 @@ from .core import (
     format_initial_prompt,
     run_create_plan_workflow,
     run_planning_prompts,
-    validate_output_files,
 )
 from .prerequisites import (
     check_pr_info_not_exists,
@@ -19,6 +18,7 @@ from .prerequisites import (
     create_pr_info_structure,
     manage_branch,
     resolve_project_dir,
+    validate_output_files,
 )
 
 __all__ = [

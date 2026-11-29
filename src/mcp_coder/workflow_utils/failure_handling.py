@@ -25,6 +25,7 @@ from mcp_coder.mcp_workspace_git import (
     git_diff,
 )
 from mcp_coder.mcp_workspace_github import IssueManager
+from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.workflow_utils.label_transitions import update_workflow_label
 
 logger = logging.getLogger(__name__)
@@ -311,6 +312,7 @@ def handle_workflow_failure(
                     from_label_id=from_label_id,
                     to_label_id=failure.category,
                     validated_issue_number=resolved_issue_number,
+                    log_level=OUTPUT,
                 )
             except Exception as exc:  # pylint: disable=broad-exception-caught
                 logger.warning("Failed to update issue label: %s", exc)
@@ -459,8 +461,10 @@ def run_guarded(
     def _safe_net(caught: BaseException | None) -> None:
         try:
             _net(caught)
-        except Exception:  # pylint: disable=broad-exception-caught
-            logger.error("Safety net failure handling also failed", exc_info=True)
+        except Exception as exc:  # pylint: disable=broad-exception-caught
+            logger.error(
+                "Safety net failure handling also failed: %s", exc, exc_info=True
+            )
 
     previous_handler = None
     try:
@@ -474,7 +478,7 @@ def run_guarded(
         _safe_net(None)
         raise
     except Exception as exc:  # pylint: disable=broad-exception-caught
-        logger.error("Unexpected exception in workflow", exc_info=True)
+        logger.error("Unexpected exception in workflow: %s", exc, exc_info=True)
         _safe_net(exc)
         return 1
     finally:
