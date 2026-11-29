@@ -1,9 +1,10 @@
-"""The setup record ``.mcp-coder/setup.json``.
+"""The setup record ``.mcp-coder/setup.json`` and the check against it.
 
 A successful ``mcp-coder setup`` writes one entry per step: a hash of the step
 definition and a hash of each of its input files. ``_snapshot`` is the only
 place that builds this content, so the record and a later comparison against
-the project cannot drift apart.
+the project cannot drift apart. ``check_setup`` compares the project against
+the record, cheapest stage first, and runs the steps' ``check`` commands last.
 """
 
 from __future__ import annotations
@@ -11,13 +12,18 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from ..mcp_workspace_git import git_check_ignore, is_git_repository
+from ..utils.executable import resolve_executable, setup_env_overlay, venv_python
 from ..utils.setup_config import SetupConfig, SetupStep
+from ..utils.subprocess_runner import CommandOptions, execute_subprocess
 
 logger = logging.getLogger(__name__)
+
+CHECK_TIMEOUT = 60  # seconds for one `check` command; not the step's timeout
 
 # Also the gitignore probe path: a path inside the folder, because a
 # "/.mcp-coder/*" rule does not match the folder itself.
@@ -186,3 +192,125 @@ def write_record(project_dir: Path, config: SetupConfig, skip_overrides: bool) -
         path.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
     except OSError as exc:
         logger.warning("Could not write setup record %s: %s", path, exc)
+
+
+@dataclass(frozen=True)
+class SetupCheckResult:
+    """Outcome of ``check_setup``."""
+
+    status: Literal["current", "outdated", "no_record"]
+    reason: str | None = None  # outdated only
+    output: str = ""  # captured output of a failed `check`
+
+
+class SetupCheckError(Exception):
+    """A `check` command could not start or timed out; message is user-facing."""
+
+    def __init__(self, message: str, *, timed_out: bool) -> None:
+        """Create the error.
+
+        Args:
+            message: User-facing description, starting with the step label.
+            timed_out: True when the command timed out, False when it could
+                not be found or started.
+        """
+        super().__init__(message)
+        self.timed_out = timed_out
+
+
+def _run_check(
+    step: SetupStep, project_dir: Path, overlay: dict[str, str]
+) -> tuple[bool, str]:
+    """Run a step's ``check`` command in the project directory.
+
+    Args:
+        step: The step; ``step.check`` is set.
+        project_dir: Working directory, and base for a relative ``check[0]``.
+        overlay: Environment entries merged over ``os.environ``; also the
+            ``PATH`` used to resolve a bare ``check[0]``.
+
+    Returns:
+        Whether the command exited 0, and its stdout and stderr joined.
+
+    Raises:
+        SetupCheckError: If ``check[0]`` is not found, or the command cannot
+            start or times out.
+    """
+    label = step.label
+    check = step.check or ()
+    if not check:
+        raise SetupCheckError(f"{label}: no check command", timed_out=False)
+    exe = resolve_executable(check[0], project_dir, path=overlay.get("PATH"))
+    if exe is None:
+        raise SetupCheckError(f"{label}: check {check[0]!r} not found", timed_out=False)
+    result = execute_subprocess(
+        [exe, *check[1:]],
+        CommandOptions(
+            cwd=str(project_dir),
+            timeout_seconds=CHECK_TIMEOUT,
+            capture_output=True,
+            env=overlay or None,
+        ),
+    )
+    if result.timed_out:
+        raise SetupCheckError(
+            f"{label}: check timed out after {CHECK_TIMEOUT}s", timed_out=True
+        )
+    if result.execution_error:
+        raise SetupCheckError(
+            f"{label}: check {result.execution_error}", timed_out=False
+        )
+    output = "\n".join(
+        part.strip() for part in (result.stdout, result.stderr) if part.strip()
+    )
+    return result.return_code == 0, output
+
+
+def check_setup(
+    project_dir: Path, config: SetupConfig, *, skip_overrides: bool
+) -> SetupCheckResult:
+    """Compare the project against its setup record; runs no setup step.
+
+    Stages, cheapest first; the first reason found is returned: the step
+    hashes, the venv interpreter of a ``python`` step, the input file hashes,
+    then each step's ``check`` command.
+
+    Args:
+        project_dir: Project root.
+        config: The setup configuration, loaded by the caller.
+        skip_overrides: The ``--skip-overrides`` flag the setup ran with.
+
+    Returns:
+        ``current`` (also for a config without steps), ``no_record``, or
+        ``outdated`` with a reason and, for a failed ``check``, its output.
+
+    Raises:
+        SetupCheckError: If a ``check`` command cannot start or times out.
+    """  # noqa: DOC502 - SetupCheckError raised by _run_check, part of this contract
+    if not config.steps:
+        return SetupCheckResult("current")
+    record = read_record(project_dir)
+    if record is None:
+        return SetupCheckResult("no_record")
+
+    current = _snapshot(config, project_dir, skip_overrides)
+    if [entry["hash"] for entry in record] != [entry["hash"] for entry in current]:
+        return SetupCheckResult("outdated", "setup steps changed")
+    if config.uses_python() and venv_python(project_dir / ".venv") is None:
+        return SetupCheckResult("outdated", "environment missing")
+    for recorded, now in zip(record, current, strict=True):
+        for path, digest in now["inputs"].items():
+            if recorded["inputs"].get(path) != digest:
+                return SetupCheckResult("outdated", f"{path} changed")
+
+    after_python = False
+    for step in config.steps:
+        after_python = after_python or step.builtin == "python"
+        if step.check is None:
+            continue
+        ok, output = _run_check(
+            step, project_dir, setup_env_overlay(project_dir, after_python)
+        )
+        if not ok:
+            return SetupCheckResult("outdated", f"{step.label} check failed", output)
+    return SetupCheckResult("current")
