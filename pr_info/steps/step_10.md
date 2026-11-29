@@ -46,9 +46,38 @@ With the existing core-test mocks of `run_implement_workflow`:
 - No tasks → OUTPUT `No incomplete implementation tasks found - workflow complete in …`.
 - `apply_final_label` returning 1 → no end-line record at any level, rc == 1.
 - **Exact OUTPUT set** (`test_implement_output_line_set`): `run_implement_workflow`
-  with the existing core-test mocks, `update_issue_labels=True` (`IssueManager`
-  mocked, `apply_final_label` real), `time.time` patched so the elapsed text is
-  fixed. Scenario: the rebase returns `ok`; the tracker on disk is already
+  with `update_issue_labels=True` (`IssueManager` mocked, `apply_final_label`
+  real), `time.time` patched so the elapsed text is fixed. Do **not** reuse the
+  core-test mocks that patch `mcp_coder.workflows.implement.core.process_task_with_retry`:
+  the step start line is logged inside `process_single_task`, so the task path
+  must run. Mock boundary:
+  - **Run for real:** `process_task_with_retry`, `process_single_task`, the
+    per-task and final `check_and_fix` / `_run_group` (`check_loop`), and
+    `check_and_fix_ci`.
+  - **Patched at their lookup sites in `task_processing`:**
+    `mcp_coder.workflows.implement.task_processing.prompt_llm` (its side effect
+    is the tracker update: it rewrites `pr_info/TASK_TRACKER.md` on disk with
+    step 2's boxes ticked and writes a changed file, so the round counts as
+    progress), `…task_processing.commit_changes` → True,
+    `…task_processing.push_changes` → True, `…task_processing.run_formatters` → True,
+    `…task_processing.store_session`, and `…task_processing.get_full_status` if
+    the change check needs it.
+  - **Patched at their lookup sites in `check_loop`:**
+    `mcp_coder.workflows.implement.check_loop.load_toolkit` and
+    `…check_loop.run_request` (results per entry as in the scenario below),
+    `…check_loop.prompt_llm` (the final-check fix turn),
+    `…check_loop.commit_all_changes`, `…check_loop.push_changes`,
+    `…check_loop.run_formatters`, `…check_loop.store_session`.
+  - **Patched in `core`:** the rebase (`_attempt_rebase_and_push` → `ok`),
+    `prepare_task_tracker` left real on an already-populated tracker,
+    `run_formatters` / `get_full_status` / `commit_changes` / `push_changes` /
+    `get_current_branch_name` / `get_latest_commit_sha` as the existing core
+    tests do, and the CI externals of `check_and_fix_ci` (mocked
+    `CIResultsManager`, `time.sleep`).
+  If a patch target above is not where the name is looked up at implementation
+  time, patch the name in the module that calls it; keep `process_single_task`
+  and `check_and_fix` unpatched.
+  Scenario: the rebase returns `ok`; the tracker on disk is already
   populated (so no `Implement: task tracker preparation` line) and has two
   steps, step 1 done and step 2 (`### Step 2: Title`) open; one task run
   completes step 2 with clean per-task checks (0 fix turns, summary lines at
