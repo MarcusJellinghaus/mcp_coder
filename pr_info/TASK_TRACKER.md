@@ -75,9 +75,9 @@ See [step_7.md](./steps/step_7.md)
 ### Step 8: `implement` — `Tracker:` line, earlier steps, progress table levels
 See [step_8.md](./steps/step_8.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 9: `implement` — check-loop lines
 See [step_9.md](./steps/step_9.md)

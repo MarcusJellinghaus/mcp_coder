@@ -281,33 +281,35 @@ class TestLogProgressSummary:
         )
 
     @patch(f"{PREP}.get_step_progress")
-    def test_log_progress_summary_empty_warns(
+    def test_log_progress_summary_empty_logs_at_info(
         self, mock_get_progress: MagicMock, caplog: pytest.LogCaptureFixture
     ) -> None:
-        """Empty progress is logged at WARNING level."""
+        """Empty progress is logged at the default level, INFO."""
         mock_get_progress.return_value = {}
 
-        with caplog.at_level("WARNING"):
+        with caplog.at_level("DEBUG"):
             log_progress_summary(Path("/test/project"))
 
-        assert any(
-            r.levelname == "WARNING"
-            and "No step progress information available" in r.getMessage()
+        levels = [
+            r.levelname
             for r in caplog.records
-        )
+            if "No step progress information available" in r.getMessage()
+        ]
+        assert levels == ["INFO"]
 
     @patch(f"{PREP}.get_step_progress")
-    def test_log_progress_summary_exception_warns(
+    def test_log_progress_summary_exception_logs_at_info(
         self, mock_get_progress: MagicMock, caplog: pytest.LogCaptureFixture
     ) -> None:
-        """A progress failure is logged at WARNING level."""
+        """A progress failure is logged at the default level, INFO."""
         mock_get_progress.side_effect = Exception("Progress error")
 
-        with caplog.at_level("WARNING"):
+        with caplog.at_level("DEBUG"):
             log_progress_summary(Path("/test/project"))
 
-        assert any(
-            r.levelname == "WARNING"
-            and "Could not generate progress summary" in r.getMessage()
+        levels = [
+            r.levelname
             for r in caplog.records
-        )
+            if "Could not generate progress summary" in r.getMessage()
+        ]
+        assert levels == ["INFO"]

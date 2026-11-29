@@ -416,14 +416,15 @@ def _repair(
         ) from exc
 
 
-def log_progress_summary(project_dir: Path) -> None:
+def log_progress_summary(project_dir: Path, level: int = logging.INFO) -> None:
     """Log a summary of step-by-step progress from task tracker.
 
     Args:
         project_dir: Path to the project directory
+        level: Log level of every line, the failure lines included
 
     Note:
-        Handles exceptions gracefully and logs warnings for failures.
+        Handles exceptions gracefully; a failure is logged at ``level``.
         Creates formatted progress summary with progress bars and completion percentages.
     """
     try:
@@ -431,12 +432,12 @@ def log_progress_summary(project_dir: Path) -> None:
         progress = get_step_progress(pr_info_dir)
 
         if not progress:
-            logger.warning("No step progress information available")
+            logger.log(level, "No step progress information available")
             return
 
-        logger.info("=" * 60)
-        logger.info("TASK TRACKER PROGRESS SUMMARY")
-        logger.info("=" * 60)
+        logger.log(level, "=" * 60)
+        logger.log(level, "TASK TRACKER PROGRESS SUMMARY")
+        logger.log(level, "=" * 60)
 
         for step_name, step_info in progress.items():
             # Extract and validate types from step_info dict
@@ -472,17 +473,24 @@ def log_progress_summary(project_dir: Path) -> None:
             bar = "█" * filled + "░" * (bar_length - filled)
 
             # Log step summary
-            logger.info(f"{step_name}:")
-            logger.info(f"  [{bar}] {percentage:.0f}% ({completed}/{total} complete)")
+            logger.log(level, "%s:", step_name)
+            logger.log(
+                level,
+                "  [%s] %.0f%% (%d/%d complete)",
+                bar,
+                percentage,
+                completed,
+                total,
+            )
 
             # Show incomplete tasks for this step if any
             if incomplete > 0:
                 task_preview = ", ".join(incomplete_list[:3])
                 if len(incomplete_list) > 3:
                     task_preview += "..."
-                logger.info(f"  Remaining: {task_preview}")
+                logger.log(level, "  Remaining: %s", task_preview)
 
-        logger.info("=" * 60)
+        logger.log(level, "=" * 60)
 
     except Exception as e:
-        logger.warning(f"Could not generate progress summary: {e}")
+        logger.log(level, "Could not generate progress summary: %s", e)

@@ -8,20 +8,45 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from mcp_coder.utils.log_utils import OUTPUT
+from mcp_coder.workflow_steps.rebase import RebaseOutcome
 from mcp_coder.workflow_utils.task_tracker import TASK_TRACKER_TEMPLATE
+from mcp_coder.workflows.implement.check_loop import CheckOutcome
 from mcp_coder.workflows.implement.constants import implement_label
+from mcp_coder.workflows.implement.core import (
+    _log_tracker_overview,
+    run_implement_workflow,
+)
 from mcp_coder.workflows.implement.finalisation import run_finalisation
 from mcp_coder.workflows.implement.task_processing import (
     TaskOutcome,
     process_single_task,
     process_task_with_retry,
 )
-from mcp_coder.workflows.implement.task_tracker_prep import prepare_task_tracker
+from mcp_coder.workflows.implement.task_tracker_prep import (
+    log_progress_summary,
+    prepare_task_tracker,
+)
 from tests.section_pattern import SECTION_PATTERN
 
 _TP = "mcp_coder.workflows.implement.task_processing"
 _PREP = "mcp_coder.workflows.implement.task_tracker_prep"
 _FIN = "mcp_coder.workflows.implement.finalisation"
+_CORE = "mcp_coder.workflows.implement.core"
+
+ONE_OF_THREE_DONE = (
+    "# Task Status Tracker\n\n"
+    "## Tasks\n\n"
+    "### Step 1: Setup\n"
+    "- [x] Implementation\n"
+    "- [x] Quality checks\n\n"
+    "### Step 2: Parser\n"
+    "- [ ] Implementation\n"
+    "- [ ] Quality checks\n\n"
+    "### Step 3: Docs\n"
+    "- [ ] Implementation\n\n"
+    "## Pull Request\n"
+    "- [ ] PR review\n"
+)
 
 POPULATED = (
     "# Task Status Tracker\n\n"
@@ -236,3 +261,101 @@ class TestFinalisationStartLine:
             assert run_finalisation(tmp_path, "claude") is True
 
         assert not _output_lines(caplog)
+
+
+def _write_tracker(project_dir: Path, content: str) -> None:
+    (project_dir / "pr_info").mkdir(parents=True, exist_ok=True)
+    (project_dir / "pr_info" / "TASK_TRACKER.md").write_text(content, encoding="utf-8")
+
+
+class TestTrackerOverview:
+    """_log_tracker_overview logs the counts and the steps already done."""
+
+    def test_counts_and_earlier_steps(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        caplog.set_level(OUTPUT)
+        _write_tracker(tmp_path, ONE_OF_THREE_DONE)
+
+        _log_tracker_overview(tmp_path)
+
+        lines = _output_lines(caplog)
+        assert lines == [
+            "Tracker: 3 steps, 1 done, 2 open",
+            "Implement step 1/3: done in an earlier run",
+        ]
+        assert not SECTION_PATTERN.search(lines[0])
+        assert SECTION_PATTERN.search(lines[1])
+
+    def test_missing_tracker_logs_nothing(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        caplog.set_level(OUTPUT)
+
+        _log_tracker_overview(tmp_path)
+
+        assert not _output_lines(caplog)
+
+
+class TestProgressSummaryLevels:
+    """The progress table is INFO at the start only, DEBUG afterwards."""
+
+    def test_failure_line_at_given_level(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        caplog.set_level(logging.DEBUG)
+
+        log_progress_summary(tmp_path, logging.DEBUG)
+
+        levels = [
+            r.levelno
+            for r in caplog.records
+            if "Could not generate progress summary" in r.getMessage()
+        ]
+        assert levels == [logging.DEBUG]
+        assert not [r for r in caplog.records if r.levelno >= logging.WARNING]
+
+    def test_workflow_logs_the_table_once_at_info(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        caplog.set_level(logging.DEBUG)
+        _write_tracker(tmp_path, ONE_OF_THREE_DONE)
+
+        with (
+            patch(f"{_CORE}.check_git_clean", return_value=True),
+            patch(f"{_CORE}.check_main_branch", return_value=True),
+            patch(f"{_CORE}.check_prerequisites", return_value=True),
+            patch(
+                f"{_CORE}._attempt_rebase_and_push", return_value=RebaseOutcome("ok")
+            ),
+            patch(f"{_CORE}.check_formatter_config", return_value=None),
+            patch(f"{_CORE}.prepare_task_tracker"),
+            patch(
+                f"{_CORE}.process_task_with_retry",
+                side_effect=[
+                    TaskOutcome(True, "completed"),
+                    TaskOutcome(False, "no_tasks"),
+                ],
+            ),
+            patch(f"{_CORE}.prepare_llm_environment", return_value={}),
+            patch(f"{_CORE}.check_and_fix", return_value=CheckOutcome("clean")),
+            patch(f"{_CORE}.run_formatters", return_value=True),
+            patch(f"{_CORE}.get_full_status", return_value=_UNCHANGED),
+            patch(f"{_CORE}.run_finalisation", return_value=True),
+            patch(f"{_CORE}.get_current_branch_name", return_value="feat"),
+            patch(f"{_CORE}.get_latest_commit_sha", return_value="abc1234"),
+            patch(f"{_CORE}.check_and_fix_ci", return_value=True),
+            patch(f"{_CORE}._fail", return_value=1) as fail,
+        ):
+            assert run_implement_workflow(tmp_path, "claude") == 0
+
+        fail.assert_not_called()
+        summary = [
+            r.levelno
+            for r in caplog.records
+            if r.getMessage() == "TASK TRACKER PROGRESS SUMMARY"
+        ]
+        assert summary.count(logging.INFO) == 1
+        assert not [level for level in summary if level >= OUTPUT]
+        assert summary.count(logging.DEBUG) == 2
+        assert not any("Final Progress:" in r.getMessage() for r in caplog.records)
