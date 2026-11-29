@@ -32,7 +32,7 @@ class TestBranchNameSource:
         mock_branch_name: MagicMock,
     ) -> None:
         """The branch lookup and the subprocess cwd both come from project_dir."""
-        mock_get_incomplete.return_value = (["Test task"], (1, 1))
+        mock_get_incomplete.return_value = (["Test task"], (1, 1, "Step title"))
         mock_get_prompt.return_value = "Template"
         mock_prompt_llm.return_value = _make_llm_response("Response")
         mock_get_status.return_value = {"staged": [], "modified": [], "untracked": []}

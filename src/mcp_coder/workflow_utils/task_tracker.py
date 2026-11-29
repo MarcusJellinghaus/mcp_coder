@@ -20,7 +20,9 @@ LINK_REFERENCE_PATTERN = re.compile(r"\s*-\s*\[[^\]]+\]\([^\)]+\)\s*$")
 MARKDOWN_LINK_PATTERN = re.compile(r"\[([^\]]+)\]\([^\)]+\)")
 CHECKBOX_REMOVE_PATTERN = re.compile(r"^\s*(-\s*)?\[[\s\w]\]\s*")
 WHITESPACE_PATTERN = re.compile(r"\s+")
-STEP_HEADER_PATTERN = re.compile(r"^### Step (\d+): \S")
+# Group 1 is the step number, group 2 the raw title; task_tracker_classify
+# relies on .match accepting exactly the headers with a non-blank title
+STEP_HEADER_PATTERN = re.compile(r"^### Step (\d+): (\S.*)")
 
 # Template for creating new TASK_TRACKER.md files
 TASK_TRACKER_TEMPLATE = """# Task Status Tracker
@@ -355,40 +357,57 @@ def get_incomplete_tasks(
     return _get_incomplete_tasks(content, exclude_meta_tasks)
 
 
-def _current_step(content: str) -> tuple[int, int] | None:
-    """Return (N, total) for the first step in ## Tasks with an unchecked box.
+def _scan_steps(content: str) -> list[tuple[int, str, bool]]:
+    """Return (number, cleaned title, done) per ``### Step N:`` header in ## Tasks.
 
-    Meta tasks count as unchecked boxes, matching the implement prompt's rule
-    of picking the first step with unchecked sub-tasks.
+    A step is done when no unchecked box follows its header before the next
+    header. Meta tasks count as boxes, matching the implement prompt's rule of
+    picking the first step with unchecked sub-tasks. A header without boxes
+    is done. TaskTrackerSectionNotFoundError from the section lookup
+    propagates unchanged.
 
     Args:
         content: Full TASK_TRACKER.md content
 
     Returns:
-        Tuple of (step number, number of step headers), or None when no
-        ``### Step N:`` section has an unchecked box
+        One tuple per step header, in tracker order
     """
     section_content = _find_implementation_section(content)
-    step: int | None = None
-    current: int | None = None
-    total = 0
+    steps: list[tuple[int, str, bool]] = []
 
     for line in section_content.split("\n"):
         match = STEP_HEADER_PATTERN.match(line.strip())
         if match:
-            total += 1
-            step = int(match.group(1))
+            steps.append((int(match.group(1)), _clean_task_name(match.group(2)), True))
             continue
         is_task, is_complete = _is_task_line(line)
-        if is_task and not is_complete and step is not None and current is None:
-            current = step
+        if is_task and not is_complete and steps:
+            number, title, _ = steps[-1]
+            steps[-1] = (number, title, False)
 
-    return (current, total) if current is not None else None
+    return steps
+
+
+def _current_step(content: str) -> tuple[int, int, str] | None:
+    """Return (N, total, title) of the first step in ## Tasks with an unchecked box.
+
+    Args:
+        content: Full TASK_TRACKER.md content
+
+    Returns:
+        Tuple of (step number, number of step headers, cleaned step title),
+        or None when no ``### Step N:`` section has an unchecked box
+    """
+    steps = _scan_steps(content)
+    for number, title, done in steps:
+        if not done:
+            return number, len(steps), title
+    return None
 
 
 def get_incomplete_tasks_and_step(
     folder_path: str = "pr_info", exclude_meta_tasks: bool = False
-) -> tuple[list[str], tuple[int, int] | None]:
+) -> tuple[list[str], tuple[int, int, str] | None]:
     """Return the incomplete tasks and the current step from one tracker read.
 
     TaskTrackerFileNotFoundError and TaskTrackerSectionNotFoundError from the
@@ -400,11 +419,27 @@ def get_incomplete_tasks_and_step(
             step lookup always counts them as unchecked boxes
 
     Returns:
-        Tuple of (incomplete task names, (step number, total steps) or None)
+        Tuple of (incomplete task names, (step number, total steps, step
+        title) or None)
     """
     content = _read_task_tracker(folder_path)
     tasks = _get_incomplete_tasks(content, exclude_meta_tasks)
     return tasks, _current_step(content)
+
+
+def get_step_states(folder_path: str = "pr_info") -> list[tuple[int, str, bool]]:
+    """Read the tracker once and return (number, title, done) per step.
+
+    Callers treat this as best-effort: TaskTrackerFileNotFoundError and
+    TaskTrackerSectionNotFoundError propagate unchanged.
+
+    Args:
+        folder_path: Path to folder containing TASK_TRACKER.md (default: "pr_info")
+
+    Returns:
+        One (step number, cleaned title, done) tuple per ``### Step N:`` header
+    """
+    return _scan_steps(_read_task_tracker(folder_path))
 
 
 def has_incomplete_work(folder_path: str = "pr_info") -> bool:

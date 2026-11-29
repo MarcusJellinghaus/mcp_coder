@@ -82,7 +82,7 @@ class TestProcessSingleTaskBlocked:
         check ran first the run would commit the marker and report success -
         the exact inversion this feature exists to prevent.
         """
-        mock_get_incomplete.return_value = (["Test task"], (1, 1))
+        mock_get_incomplete.return_value = (["Test task"], (1, 1, "Step title"))
         mock_get_prompt.return_value = "Template"
         mock_prompt_llm.side_effect = self._llm_writes_marker(
             tmp_path, "pytest never finishes"
@@ -120,7 +120,7 @@ class TestProcessSingleTaskBlocked:
         tmp_path: Path,
     ) -> None:
         """A whitespace-only marker still reports blocked, never no_changes."""
-        mock_get_incomplete.return_value = (["Test task"], (1, 1))
+        mock_get_incomplete.return_value = (["Test task"], (1, 1, "Step title"))
         mock_get_prompt.return_value = "Template"
         mock_prompt_llm.side_effect = self._llm_writes_marker(tmp_path, "   \n\t")
         mock_get_status.return_value = {"staged": [], "modified": [], "untracked": []}
@@ -145,7 +145,7 @@ class TestProcessSingleTaskBlocked:
         tmp_path: Path,
     ) -> None:
         """The typed LLM failure wins the label; the marker text rides along."""
-        mock_get_incomplete.return_value = (["Test task"], (1, 1))
+        mock_get_incomplete.return_value = (["Test task"], (1, 1, "Step title"))
         mock_get_prompt.return_value = "Template"
         mock_prompt_llm.side_effect = self._llm_writes_marker(
             tmp_path,
@@ -173,7 +173,7 @@ class TestProcessSingleTaskBlocked:
         tmp_path: Path,
     ) -> None:
         """Same precedence for an unavailable MCP server."""
-        mock_get_incomplete.return_value = (["Test task"], (1, 1))
+        mock_get_incomplete.return_value = (["Test task"], (1, 1, "Step title"))
         mock_get_prompt.return_value = "Template"
         mock_prompt_llm.side_effect = self._llm_writes_marker(
             tmp_path,
@@ -219,7 +219,7 @@ class TestProcessSingleTaskBlocked:
             self._write_marker(tmp_path, "cannot verify - checks never return")
             return _make_llm_response("")
 
-        mock_get_incomplete.return_value = (["Test task"], (1, 1))
+        mock_get_incomplete.return_value = (["Test task"], (1, 1, "Step title"))
         mock_get_prompt.return_value = "Template"
         mock_prompt_llm.side_effect = _empty_response_with_marker
         mock_get_status.return_value = {"staged": [], "modified": [], "untracked": []}
@@ -264,7 +264,7 @@ class TestProcessSingleTaskBlocked:
         tmp_path: Path,
     ) -> None:
         """Regression guard: without a marker, behaviour is unchanged."""
-        mock_get_incomplete.return_value = (["Test task"], (1, 1))
+        mock_get_incomplete.return_value = (["Test task"], (1, 1, "Step title"))
         mock_get_prompt.return_value = "Template"
         mock_prompt_llm.return_value = _make_llm_response("Response")
         mock_get_status.return_value = {"staged": [], "modified": [], "untracked": []}

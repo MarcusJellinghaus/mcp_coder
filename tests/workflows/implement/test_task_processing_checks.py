@@ -30,7 +30,10 @@ class _Mocks:
 def _mocks_fixture() -> Iterator[_Mocks]:
     """Patch everything but the check stage; files changed, task ticked."""
     with (
-        patch(f"{_TP}.get_incomplete_tasks_and_step", return_value=(["Task"], (3, 3))),
+        patch(
+            f"{_TP}.get_incomplete_tasks_and_step",
+            return_value=(["Task"], (3, 3, "Step title")),
+        ),
         patch(f"{_TP}._count_incomplete_tasks", return_value=0),
         patch(f"{_TP}.get_prompt", return_value="Template"),
         patch(f"{_TP}.prompt_llm", return_value=_make_llm_response("Done")),
