@@ -125,7 +125,8 @@ The following files in this repository serve as references/templates for other p
 | `tools/ruff_check.{sh,bat}` | P | No | Yes | — |
 | `icoder_local.bat` | I | — | — | mcp-coder repo only |
 | `tools/mlflow/*` (start_mlflow, get_*mlflow*, inspect/search, extract/analyze permission events) | I | — | — | mcp-coder repo only |
-| `tools/reinstall_local.*`, `tools/read_github_deps.py`, `tools/safe_delete_folder.py` | I | — | — | mcp-coder repo only |
+| `tools/reinstall_local.*` | I | — | — | Editable dev reinstall via `mcp-coder setup --refresh`; mcp-coder repo only |
+| `tools/read_github_deps.py`, `tools/safe_delete_folder.py` | I | — | — | mcp-coder repo only |
 | `.run/` | I | — | — | IDE configs, mcp-coder repo only |
 | `.github/workflows/langchain-integration.yml` | I | — | — | mcp-coder repo only |
 | `.github/workflows/publish.yml` | I | — | — | mcp-coder repo only |

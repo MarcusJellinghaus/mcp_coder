@@ -1,7 +1,8 @@
 #!/bin/bash
 # Reinstall mcp-coder in editable mode (developer convenience).
-# Resolves an mcp-coder from OUTSIDE the repo venv, drives `mcp-coder install`
-# against this repo, then activates the venv if sourced.
+# Resolves an mcp-coder from OUTSIDE the repo venv, drives
+# `mcp-coder setup --refresh` against this repo, then activates the venv if
+# sourced.
 #
 # Usage: source tools/reinstall_local.sh   (persists venv activation)
 #    or: bash   tools/reinstall_local.sh   (does not persist activation)
@@ -13,9 +14,9 @@ _SCRIPT_DIR="$( cd "$( dirname "$_SCRIPT_PATH" )" && pwd )"
 REPO_DIR="$( cd "$_SCRIPT_DIR/.." && pwd )"
 VENV_BIN="$REPO_DIR/.venv/bin"
 
-# The install rewrites $VENV_BIN/mcp-coder, so the driver must come from
-# elsewhere. `type -a -P` lists every PATH hit; `command -v` gives only the
-# first and so cannot be filtered.
+# Setup rewrites the repo venv's mcp-coder ($VENV_BIN/mcp-coder), so the
+# driver must come from elsewhere. `type -a -P` lists every PATH hit;
+# `command -v` gives only the first and so cannot be filtered.
 MC=""
 if [ -n "$MCP_CODER_VENV_PATH" ] \
     && [ -x "$MCP_CODER_VENV_PATH/mcp-coder" ] \
@@ -36,12 +37,8 @@ if [ -z "$MC" ]; then
     [ "$_SOURCED" = "1" ] && return 1 || exit 1
 fi
 
-if ! "$MC" install "$REPO_DIR" \
-    --source local \
-    --local-path "$REPO_DIR" \
-    --extra-packages "langchain langchain-anthropic mlflow" \
-    --refresh; then
-    echo "[FAIL] mcp-coder install failed"
+if ! "$MC" setup --project-dir "$REPO_DIR" --refresh; then
+    echo "[FAIL] mcp-coder setup failed"
     [ "$_SOURCED" = "1" ] && return 1 || exit 1
 fi
 
