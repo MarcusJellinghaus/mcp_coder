@@ -55,8 +55,8 @@ There are two paths that set up environment variables: batch launchers (for inte
 | Entry point | Sets tool env how | Sets project env how | Two-env aware? |
 |---|---|---|---|
 | `.vscodeclaude_start.bat` (coordinator) → `session_setup` | `MCP_CODER_VENV_PATH` on PATH, `MCP_CODER_VENV_DIR` = tool env | runs `mcp-coder setup`; sets `VIRTUAL_ENV` only when `.venv` has an interpreter | **Yes** |
-| `claude.bat` | Discovers tool env via `MCP_CODER_VENV_PATH` or PATH lookup | activates `.venv`, sets `VIRTUAL_ENV` | **Yes** |
-| `claude_local.bat` | Discovers tool env via `MCP_CODER_VENV_PATH` or PATH lookup; verifies editable install | activates `.venv`, sets `VIRTUAL_ENV` | **Yes** |
+| `claude.bat` / `claude.sh` | Active `VIRTUAL_ENV` that is not the project's `.venv`, else the first `mcp-coder` on PATH; runs `mcp-coder setup --check` before Claude starts | activates `.venv`, sets `VIRTUAL_ENV`; without `.venv` the tool env serves as both | **Yes** |
+| `claude_local.bat` | Requires `.venv`, activates it first, then takes the first `mcp-coder` on PATH — the project `.venv` is the tool env; warns when mcp-coder is not editable-installed | activates `.venv`, sets `VIRTUAL_ENV` | **No** — one env for both |
 | `env.py` (`prepare_llm_environment()`) | Sets `MCP_CODER_VENV_DIR` from a pre-set value or `sys.prefix` (the running mcp-coder interpreter) | Sets `MCP_CODER_PROJECT_DIR` from `project_dir` arg; project Python reaches the servers via `${VIRTUAL_ENV}` in `.mcp.json` | **Yes** — tool env tracks the runtime, not the active venv |
 
 > All launcher scripts (`claude.bat`, `claude_local.bat`, `icoder_local.bat`) print MCP server versions (`mcp-workspace --version`, `mcp-tools-py --version`) at startup after tool verification. A missing `mcp-tools-py` prints a warning ("only Python projects need it") with an install hint, and the launcher continues without its version line.
@@ -95,11 +95,22 @@ env_vars = {
 
 ### How `claude.bat` Does It
 
-Discovers the tool environment via `MCP_CODER_VENV_PATH` (if set) or PATH lookup (`where mcp-coder`), then adds it to PATH. Activates the project-local `.venv` for the project environment. Supports the same two-env model as the coordinator.
+`claude.bat` and `claude.sh` work the same way:
+
+1. **Tool env discovery** — an active `VIRTUAL_ENV` that is not `<CWD>\.venv` is taken as the tool env; otherwise the first `mcp-coder` on PATH (`where mcp-coder` / `command -v mcp-coder`). A pre-set `MCP_CODER_VENV_PATH` is not read — the launcher sets it from the discovered env.
+2. **Project env** — activates `<CWD>\.venv`; without one, the tool env serves as both.
+3. **Setup check** — after the env vars are set and before Claude starts, runs the tool env's `mcp-coder setup --check --project-dir <CWD>`, also without a project `.venv`. Exit 0 prints nothing extra. Any non-zero exit (outdated, no record, error, or an argparse error from an older tool env) leaves the printed message on screen and pauses with "Press Enter to start Claude anyway"; Claude then starts as before.
+
+Accepted risk: if discovery picks the project `.venv`'s own mcp-coder (it is first on PATH), the command printed by `--check` names that executable, and running it makes setup rewrite a running executable — blocked on Windows. Run setup from the tool env instead.
+
+Transition after upgrading:
+
+- An existing checkout has no setup record yet, so the first launch pauses once with "No setup record". Run the printed `mcp-coder setup` command once.
+- A tool env older than `--check` rejects the flag (argparse error, pause). Upgrade the tool env.
 
 ### How `claude_local.bat` Does It
 
-For local development: discovers the tool environment the same way as `claude.bat`, then activates the project `.venv`. Verifies that mcp-coder is editable-installed (pip `-e` mode) so local source changes take effect immediately.
+For local development, with one env for both roles. It requires `<CWD>\.venv` (else it exits with a hint to run `tools\reinstall_local.bat`), activates it **first**, and then takes the first `mcp-coder` on PATH — which, after activation, is the project `.venv`'s own copy. So the project `.venv` is the tool env too. It then warns (and continues) when mcp-coder is not editable-installed (pip `-e` mode), since only an editable install makes local source changes take effect immediately. It does not run the setup check.
 
 ### How `reinstall_local.bat` Does It
 
