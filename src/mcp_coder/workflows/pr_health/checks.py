@@ -254,7 +254,7 @@ def _check_review_comments(
     conversation comments count only if newer than the last status-91 →
     status-10 relabel; comments whose first line carries ❌ (automated
     mcp-coder notes) never count. Untrusted items that would otherwise
-    count produce at most one OUTPUT line and no label change.
+    count produce at most one WARNING line and no label change.
 
     Never raises, except ``GitHubRateLimitError``: any other failure is
     logged and swallowed so one bad issue can't block the rest of the batch
@@ -266,8 +266,7 @@ def _check_review_comments(
     """
     try:
         if not is_trusted_author(pr["user"], pr["author_association"], trusted):
-            logger.log(
-                OUTPUT,
+            logger.warning(
                 "PR-health: %s #%d: untrusted PR author @%s"
                 " — review comments and alerts not checked",
                 repo_name,
@@ -324,8 +323,7 @@ def _check_review_comments(
             + [login for login, assoc, _ in new if not ok(login, assoc)]
         )
         if logins:
-            logger.log(
-                OUTPUT,
+            logger.warning(
                 "PR-health: %s #%d: untrusted PR feedback from %s — review manually",
                 repo_name,
                 issue["number"],
@@ -364,7 +362,7 @@ def check_pr_health(
     limit ends it early).
 
     Args:
-        repo_name: Repository config name, used only in the OUTPUT line.
+        repo_name: Repository config name, used only in the log lines.
         repo_config: Repository config dict containing at minimum ``repo_url``.
         all_cached_issues: All cached issues for the repo.
     """

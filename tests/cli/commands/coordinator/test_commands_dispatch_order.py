@@ -140,8 +140,14 @@ def _summary_lines(caplog: pytest.LogCaptureFixture) -> list[str]:
     return [
         r.getMessage()
         for r in caplog.records
-        if r.levelno == logging.INFO and "untrusted body" in r.getMessage()
+        if r.levelno == logging.WARNING and "untrusted body" in r.getMessage()
     ]
+
+
+_UNTRUSTED_HINT = (
+    "with untrusted body (review the body, then edit it as the token user,"
+    " allowlist the author or remove the label)"
+)
 
 
 class TestGlobalDispatchOrder:
@@ -226,10 +232,8 @@ class TestUntrustedSummaryAtEnd:
         assert len(summaries) == 2
         assert min(summaries) > max(dispatches)
         assert _summary_lines(caplog) == [
-            "Skipped 1 issue(s) in repo_b with untrusted body: "
-            "#3 (untrusted: author not trusted)",
-            "Skipped 1 issue(s) in repo_a with untrusted body: "
-            "#1 (untrusted: author not trusted)",
+            f"Skipped 1 issue(s) in repo_b {_UNTRUSTED_HINT}: #3 (author not trusted)",
+            f"Skipped 1 issue(s) in repo_a {_UNTRUSTED_HINT}: #1 (author not trusted)",
         ]
 
     def test_fail_fast_still_logs_earlier_summary(
@@ -246,8 +250,7 @@ class TestUntrustedSummaryAtEnd:
         assert result == 1
         assert _dispatched_numbers(mocks["dispatch"]) == [2]
         assert _summary_lines(caplog) == [
-            "Skipped 1 issue(s) in repo_a with untrusted body: "
-            "#1 (untrusted: author not trusted)"
+            f"Skipped 1 issue(s) in repo_a {_UNTRUSTED_HINT}: #1 (author not trusted)"
         ]
 
 

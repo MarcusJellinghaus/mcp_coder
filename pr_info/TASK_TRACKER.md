@@ -145,9 +145,9 @@ See [step_17.md](./steps/step_17.md)
 ### Step 18: Coordinator — skipped issues and PR-health untrusted lines at WARNING
 See [step_18.md](./steps/step_18.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 19: `tools/jenkins_watch.py` — recognise the OUTPUT line format
 See [step_19.md](./steps/step_19.md)

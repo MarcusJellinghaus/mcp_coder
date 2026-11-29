@@ -203,6 +203,43 @@ def _dispatch_sort_key(item: tuple[IssueData, _Repo]) -> tuple[int, int]:
     return (stage_index(item[0]), item[1].config_index)
 
 
+_SKIPPED_TEMPLATES: tuple[tuple[BodyTrust, str], ...] = (
+    (
+        BodyTrust.UNTRUSTED,
+        "Skipped %d issue(s) in %s with untrusted body (review the body, then edit"
+        " it as the token user, allowlist the author or remove the label): %s",
+    ),
+    (
+        BodyTrust.LOOKUP_FAILED,
+        "Skipped %d issue(s) in %s: body trust lookup failed (check the token and"
+        " GitHub, or edit the body as the token user): %s",
+    ),
+)
+
+
+def _log_skipped_issues(
+    skipped: dict[str, list[tuple[int, BodyTrustResult]]],
+) -> None:
+    """Log one WARNING per repo and non-trusted body status.
+
+    Each skipped issue needs an operator: the coordinator never dispatches it
+    until its body is trusted, so the warning repeats on every run.
+
+    Args:
+        skipped: Skipped issue numbers and their trust results, keyed by repo name.
+    """
+    for repo_name, repo_skipped in skipped.items():
+        for status, template in _SKIPPED_TEMPLATES:
+            hits = [(n, t) for n, t in repo_skipped if t.status is status]
+            if hits:
+                logger.warning(
+                    template,
+                    len(hits),
+                    repo_name,
+                    ", ".join(f"#{number} ({trust.reason})" for number, trust in hits),
+                )
+
+
 def _log_multiple_status_labels(repo_name: str, issues: list[IssueData]) -> None:
     """Log one ERROR per open issue that carries more than one status-* label.
 
@@ -519,16 +556,7 @@ def execute_coordinator_run(args: argparse.Namespace) -> int:
                     logger.error(f"Failed processing issue #{issue['number']}: {e}")
                     return 1
         finally:
-            for repo_name, repo_skipped in skipped.items():
-                logger.info(
-                    "Skipped %d issue(s) in %s with untrusted body: %s",
-                    len(repo_skipped),
-                    repo_name,
-                    ", ".join(
-                        f"#{number} ({trust_result.status.value}: {trust_result.reason})"
-                        for number, trust_result in repo_skipped
-                    ),
-                )
+            _log_skipped_issues(skipped)
 
         logger.log(
             OUTPUT,
