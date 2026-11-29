@@ -33,6 +33,7 @@ from mcp_coder.workflow_utils.failure_handling import (
     CommentField,
     GuardOutcome,
     exception_summary,
+    format_elapsed_time,
     llm_failure_reason,
     run_guarded,
 )
@@ -442,18 +443,29 @@ def run_implement_workflow(
                 else "code_review"
             )
             rc = apply_final_label(project_dir, "implementing", to_label_id)
+        if rc != 0:
+            # The end line claims success; a failed final label is no success
+            return rc
 
-        # Step 7: Show final progress summary with appropriate messaging
+        # Step 7: End line with the total duration
+        elapsed = format_elapsed_time(time.time() - start_time)
         if progress.completed > 0:
-            logger.info(
-                f"Implement workflow completed successfully! "
-                f"Processed {progress.completed} task(s).",
+            logger.log(
+                OUTPUT,
+                "Implement workflow completed successfully! "
+                "Processed %d task(s) in %s.",
+                progress.completed,
+                elapsed,
             )
             log_progress_summary(project_dir, logging.DEBUG)
         else:
-            logger.info("No incomplete implementation tasks found - workflow complete")
+            logger.log(
+                OUTPUT,
+                "No incomplete implementation tasks found - workflow complete in %s.",
+                elapsed,
+            )
 
-        return rc
+        return 0
 
     def build_comment(
         _outcome: GuardOutcome,
