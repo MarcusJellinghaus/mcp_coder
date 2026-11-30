@@ -23,6 +23,19 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: Rename the CodeQL key in the verify test mocks — [step_1.md](./steps/step_1.md)
+
+- [ ] Implementation: rename `codeql_workflow` → `codeql` in `tests/cli/commands/conftest.py` and `tests/cli/commands/test_verify_github_security_section.py` (after the mcp-workspace precondition check)
+- [ ] Quality checks (pytest, pylint, mypy, format) — fix all issues
+- [ ] Commit message prepared
+
+### Step 2: Update the CodeQL row docs in `github.md` and `quality-and-security-checks.md` — [step_2.md](./steps/step_2.md)
+
+- [ ] Implementation: edit the Administration row, example row, CodeQL bullet and paragraphs in `docs/repository-setup/github.md`, and the Scorecard note in `docs/repository-setup/quality-and-security-checks.md` (after the mcp-workspace precondition check)
+- [ ] Quality checks (pytest, pylint, mypy, file size, link anchors, format) — fix all issues
+- [ ] Commit message prepared
 
 ## Pull Request
+
+- [ ] PR review: review the full branch diff against `main` and address findings
+- [ ] PR summary prepared
