@@ -79,10 +79,14 @@ except Exception as e:  # pylint: disable=broad-exception-caught  (rate limits i
 if checked is None or self.utcnow() - checked > timedelta(minutes=CACHE_FRESH_MINUTES):
     raise GitHubReadError("issue cache not refreshed")
 issue = next((i for i in issues if i["number"] == self.issue), None) -> else GitHubReadError
-return IssueRead(issue["labels"], issue["state"] == "closed", parse(issue["updated_at"]))
+try:
+    return IssueRead(issue["labels"], issue["state"] == "closed", parse(issue["updated_at"]))
+except (KeyError, ValueError) as e:     # malformed timestamp / missing field = failed read
+    raise GitHubReadError(f"unexpected issue data: {e}") from e
 ```
 
 `parse`: None stays None; else `datetime.fromisoformat(...)`, naive → `replace(tzinfo=UTC)`.
+A malformed `updated_at` counts as a failed read, never an exception out of `watch()`.
 A fresh `last_checked` counts whichever session refreshed the cache.
 
 `github_setup` (returns `(check, None)` or `(None, note)`; `(None, None)` without `--issue`):
@@ -122,6 +126,7 @@ Fake `load_repo_config`, `IssueManager`, `get_all_cached_issues`,
 - cache `last_checked` 3 min old → `GitHubReadError`; 1 min old (another session) → good
 - `get_all_cached_issues` raises a rate-limit-like exception → `GitHubReadError`
 - issue missing from the result → `GitHubReadError`
+- malformed `updated_at` (e.g. `"not-a-date"`) → `GitHubReadError`
 - `github_setup`: issue None → `(None, None)`; repo None → note; config without
   `repo_url` → note; invalid `repo_url` → note; no token → note; all present → check
 - `waiting_build` True/False from the faked `find_waiting_build`, called with `executor_job`
