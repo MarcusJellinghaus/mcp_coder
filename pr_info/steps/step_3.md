@@ -41,8 +41,11 @@ Keep #1513's result rows and analysis steps. Change only the following.
   3. Start the watcher in the background as today, plus `--output <run folder>/watch_<n>.out`.
   4. Load `Monitor` via ToolSearch and arm it: command `tools/jenkins_watch_follow.sh <run
      folder>/watch_<n>.out`, `timeout_ms` 1800000. Remember its task id as the latest.
-  5. If the watcher exits 2 because the file exists (another session, same issue and date):
-     `TaskStop` that Monitor, pick n again, restart.
+  5. If the watcher exits 2 because the file exists (`--output: … exists`; another session, same
+     issue and date): `TaskStop` that Monitor, pick n again, restart. Don't delete or touch the
+     other session's files (`watch_<n>.out`, its `.cursor`). Our Monitor may already have
+     advanced that shared `.cursor`, so tell the user in one line that the other session's
+     follower may have skipped lines and that they should check that session.
 - **New: notices table** (while the watch runs):
 
   | Notice | Action |
@@ -52,15 +55,18 @@ Keep #1513's result rows and analysis steps. Change only the following.
   | Follower exit 0 (after `RESULT:`) | Nothing; wait for the completion notice |
   | Follower non-zero exit | Re-arm once. A second non-zero exit in a row → stop re-arming, tell the user in one line |
   | Monitor stopped for too many events | Don't re-arm; tell the user in one line |
-  | Watcher completion notice | `TaskStop` the Monitor if still armed → step 2 |
+  | Watcher completion notice, exit 2 with `--output: … exists` | `TaskStop` the Monitor → back to step 1 with a new n (step 1.5) |
+  | Any other watcher completion notice | `TaskStop` the Monitor if still armed → step 2 |
 
   Rules under the table:
   - Act on a Monitor end notice only if its task id is the latest armed one; ignore end notices of
     Monitors you stopped.
   - One follower at a time.
-  - The completion notice always leads to step 2, whatever the Monitor did.
+  - The completion notice always leads to step 2, whatever the Monitor did — except the
+    `--output: … exists` exit 2, which goes back to step 1.
 - **Step 2 (read):** read `<run folder>/watch_<n>.out` of the current run with `read_file` and
-  act on its `RESULT:` line. No `RESULT:` line means a stderr-only ending (exit 2, a traceback,
+  act on its `RESULT:` line. No `RESULT:` line means a stderr-only ending (exit 2 other than
+  `--output: … exists`, which step 1.5 handles; a traceback;
   exit 3 with "Jenkins not configured" or `Error: …`): take the cause from the completion notice
   or the background task output. That output lies outside the project, so use native `Read` with
   CLAUDE.md's justification.

@@ -6,7 +6,8 @@ See [summary.md](./summary.md) for the overall design.
 
 > Read `pr_info/steps/summary.md` and this file (`pr_info/steps/step_2.md`). First check the
 > precondition below. Then implement only this step, test first: add the `--output` tests to
-> `tests/tools/test_jenkins_watch.py`, then change `tools/jenkins_watch.py` and the usage
+> `tests/tools/test_jenkins_watch.py`, then add `tools/jenkins_watch_output.py`, change
+> `tools/jenkins_watch.py` and the usage
 > comments of `tools/jenkins_watch.sh` / `.bat`. Run pylint, pytest (fast unit tests) and mypy as
 > described in `.claude/CLAUDE.md`; all must pass. Run `run_format_code`, then make one commit.
 
@@ -17,7 +18,13 @@ merged and this branch rebased onto it). If not, write one line to `pr_info/.blo
 
 ## WHERE
 
-- `tools/jenkins_watch.py`
+- `tools/jenkins_watch.py`: thin wiring only (argument, validation, the `try/finally` around
+  `run()`, `say(note)`, docstring). It must stay under 600 lines (#1513's goal for
+  claude-mode-gate's copy); after #1513 it is about 594 lines.
+- `tools/jenkins_watch_output.py` (new, small sibling module): `Tee` and `open_output()`, the code
+  that opens the `--output` file. Imported like #1513's `jenkins_watch_labels` import
+  (`# type: ignore[import-not-found]  # pylint: disable=import-error`; assign `Any` results to an
+  annotated local).
 - `tools/jenkins_watch.sh`, `tools/jenkins_watch.bat`: usage comment only
 - `tests/tools/test_jenkins_watch.py`. If the file would exceed 750 lines, put the new tests in
   `tests/tools/test_jenkins_watch_output.py` instead, with the same import header.
@@ -25,15 +32,22 @@ merged and this branch rebased onto it). If not, write one line to `pr_info/.blo
 ## WHAT
 
 ```python
+# tools/jenkins_watch_output.py
 class Tee:
     """Write to stdout and to a copy file; used by --output."""
     def __init__(self, stream: TextIO, copy: TextIO) -> None: ...
     def write(self, text: str) -> int: ...      # copy.write(text); return stream.write(text)
     def flush(self) -> None: ...                # stream.flush(); copy.flush()
 
+def open_output(path: Path) -> TextIO:
+    """Create the folder if missing, then create the file exclusively (UTF-8).
+    Raises FileExistsError if it exists."""
+
+# tools/jenkins_watch.py
 def run(args: argparse.Namespace, parser: argparse.ArgumentParser,
         job: str | None, pattern: re.Pattern[str] | None) -> int:
-    """The modes after validation: unchanged code from `client = make_client()` to the end of main()."""
+    """The modes after validation: the code from `client = make_client()` to the end of main(),
+    moved; its one edit is print(note) -> say(note)."""
 
 def main(argv: list[str] | None = None) -> int: ...   # parse, validate, open --output, call run()
 ```
@@ -50,8 +64,9 @@ def main(argv: list[str] | None = None) -> int: ...   # parse, validate, open --
 
 ## HOW
 
-- `from typing import TextIO, cast`. Install the tee with
-  `sys.stdout = cast(TextIO, Tee(stdout, copy))` (mypy `--strict` runs on `tools/`).
+- `jenkins_watch_output.py` is stdlib only. In `jenkins_watch.py`: `from typing import TextIO,
+  cast`; install the tee with `sys.stdout = cast(TextIO, Tee(stdout, copy))` (mypy `--strict`
+  runs on `tools/`).
 - Check all other `say()` callers from #1513 still go through `say()` (`next:`, `PR created`,
   GitHub warning, all-builds `label …` lines). Any other new plain `print()` of an event line in
   `jenkins_watch.py` → `say()`. `inspect_log()`'s indented lines stay plain `print()`.
@@ -61,8 +76,7 @@ def main(argv: list[str] | None = None) -> int: ...   # parse, validate, open --
 ```
 if args.output and (args.list or args.inspect is not None): parser.error("--output: watch mode only, not with --list or --inspect")
 copy = None
-if args.output: args.output.parent.mkdir(parents=True, exist_ok=True)
-                try: copy = args.output.open("x", encoding="utf-8") except FileExistsError: parser.error(f"--output: {args.output} exists")
+if args.output: try: copy = open_output(args.output) except FileExistsError: parser.error(f"--output: {args.output} exists")
 stdout = sys.stdout; if copy: sys.stdout = cast(TextIO, Tee(stdout, copy))
 try: return run(args, parser, job, pattern)
 finally: sys.stdout = stdout; if copy: copy.close()
