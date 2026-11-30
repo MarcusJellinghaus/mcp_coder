@@ -7,7 +7,9 @@ See [summary.md](./summary.md) for the overall design. Steps 1–2 provide `--si
 
 > Read `pr_info/steps/summary.md` and this file (`pr_info/steps/step_3.md`). Implement only
 > this step: text changes, no code logic. Run pylint, pytest (fast unit tests) and mypy as
-> described in `.claude/CLAUDE.md`; all must pass. Format, then make one commit.
+> described in `.claude/CLAUDE.md`; all must pass. After extending the module docstring of
+> `tools/jenkins_watch.py`, run `check_file_size`: the file must stay at or below 600
+> lines (shorten the new docstring text if it doesn't). Format, then make one commit.
 
 ## WHERE
 

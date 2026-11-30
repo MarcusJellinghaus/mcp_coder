@@ -69,8 +69,10 @@ Created:
 - `tests/tools/test_jenkins_watch_since.py`
 
 Modified:
-- `tools/jenkins_watch.py`: `--since`, `since_arg`, `Options.since`, `watch()` hooks,
-  module docstring
+- `tools/jenkins_watch.py`: `--since`, `Options.since`, `watch()` hooks, module
+  docstring; `build_name`, `configured_executor_job`, `make_client` and `positive_float`
+  move to `tools/jenkins_watch_since.py` (next to the new `since_arg`) to keep the
+  watcher at or below 600 lines
 - `tests/tools/test_jenkins_watch.py`: `--since` argparse tests, `unresolved` in
   `test_every_watch_result_exits_0`, all-builds `RESULT:` assertions accept `; listed …`
 - `tools/jenkins_watch.sh`, `tools/jenkins_watch.bat`: usage comments
