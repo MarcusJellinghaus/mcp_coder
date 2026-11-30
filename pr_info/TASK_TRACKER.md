@@ -25,9 +25,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 1: Rename the CodeQL key in the verify test mocks — [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation: rename `codeql_workflow` → `codeql` in `tests/cli/commands/conftest.py` and `tests/cli/commands/test_verify_github_security_section.py` (after the mcp-workspace precondition check)
-- [ ] Quality checks (pytest, pylint, mypy, format) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: rename `codeql_workflow` → `codeql` in `tests/cli/commands/conftest.py` and `tests/cli/commands/test_verify_github_security_section.py` (after the mcp-workspace precondition check)
+- [x] Quality checks (pytest, pylint, mypy, format) — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: Update the CodeQL row docs in `github.md` and `quality-and-security-checks.md` — [step_2.md](./steps/step_2.md)
 

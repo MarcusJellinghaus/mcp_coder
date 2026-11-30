@@ -334,7 +334,7 @@ def _mock_github_security_rows() -> Generator[MagicMock, None, None]:
             "value": "enabled",
             "severity": "warning",
         },
-        "codeql_workflow": {
+        "codeql": {
             "ok": True,
             "value": "found in codeql.yml",
             "severity": "warning",

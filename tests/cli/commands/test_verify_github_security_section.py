@@ -25,7 +25,7 @@ _SECURITY_KEYS = (
     "dependabot_security_updates",
     "secret_scanning",
     "secret_scanning_push_protection",
-    "codeql_workflow",
+    "codeql",
     "code_scanning_alerts",
 )
 
