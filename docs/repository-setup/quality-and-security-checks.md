@@ -117,9 +117,7 @@ ruff `S` (with filters, #1170) and `PLE2502` (replaces bandit `B613`); bandit wa
 ([`scorecard.yml`](../../.github/workflows/scorecard.yml)) runs weekly and on main and uploads
 SARIF to code scanning.
 
-Note: `mcp-coder verify` reports CodeQL `[OK]` only because Scorecard's `upload-sarif` step
-matches the `github/codeql-action/*` prefix. Default setup itself is not detected (see the
-#1163 comments).
+Note: `mcp-coder verify` detects default setup through the API (needs Administration: Read).
 
 ## Tests
 
