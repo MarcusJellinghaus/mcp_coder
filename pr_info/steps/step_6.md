@@ -74,8 +74,10 @@ issue-mode branch of step 5's `on_finished`: that branch now only sets `log_labe
 `log_end`, then the caller reads GitHub if due and calls `check_labels()`.)
 
 When to read (`github` set):
-- start: if nothing runs and not `watch_only` → read before the first check's decision;
-  otherwise `next_read = start + 5 min`
+- start: if nothing runs and not `watch_only` → read, also when `previous` is empty (no
+  builds, so no first check); with a newest build the read comes before the first check's
+  decision. Then `check_labels()` (may end the watch). Otherwise (`watch_only` or a build
+  runs) `next_read = start + 5 min`
 - after any build finishes (after `problem`): read only if `github_ok`, then **always**
   `check_labels()` — also when `github` is None or the check is failing, so the log-label
   results of step 5 stay; only the GitHub read depends on `github_ok`
@@ -151,9 +153,14 @@ built with `updated_at` relative to the build's end (`duration_ms` set on finish
 - `GitHubReadError` on every read never yields `jenkins-error`
 - running build at start: no read before it finishes; `unstable` → `problem` (no read needed)
 - `watch_only`: first read after 5 min
+- no builds for the issue (empty listing), GitHub shows `status-07:code-review` →
+  `your-turn status-07:code-review` from the read at start, before any sleep (no wait for
+  `next_read`)
 
-`tests/tools/test_jenkins_watch.py` (main wiring, `github_setup` faked on the
-`jenkins_watch_labels` module object):
+`tests/tools/test_jenkins_watch.py` (main wiring, `github_setup` faked as
+`monkeypatch.setattr(jenkins_watch, "github_setup", ...)`, like `make_client` and `watch`:
+the watcher binds the name at import, so patching the `jenkins_watch_labels` attribute has
+no effect; no test reads the real user config or token):
 - note printed and `watch` gets `github=None` (unconfigured repo, no token, `--issue`
   without `--repo`)
 - `--inspect 7 --issue 43 --repo unknown` unaffected (no `github_setup` call)
