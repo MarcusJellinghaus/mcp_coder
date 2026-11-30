@@ -45,57 +45,21 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
+# Sibling script in tools/; resolved at runtime via sys.path[0].
+from jenkins_watch_labels import (  # type: ignore[import-not-found]  # pylint: disable=import-error
+    inspect_log,
+)
+
 from mcp_coder.utils.jenkins_operations import BuildInfo, JenkinsClient, JenkinsError
 from mcp_coder.utils.jenkins_operations.client import get_jenkins_config
 from mcp_coder.utils.user_config import load_config
 
 PROBLEM_STATUSES = frozenset({"failure", "unstable", "aborted"})
-MAX_PRINTED_MATCHES = 25
-# Warnings can be long and are rarely the cause; errors and decisions print in full.
-MAX_WARNING_WIDTH = 200
 # Give up after Jenkins failed every poll for this long, whatever the interval.
 JENKINS_ERROR_MINUTES = 5
 # Only the stall check downloads a running build's log; the client has no cheaper
 # way to see its size. Every few minutes is plenty against a stall limit of an hour.
 LOG_CHECK_MINUTES = 5
-# Optional Timestamper prefix, e.g. "[10:00:00] " or "[2026-11-29T10:00:00.123Z] ".
-_TS = r"(?:\[[0-9][0-9:.TZ+-]*\] ?)?"
-# Jenkins' Text Finder plugin quotes the patterns it searched for, " - ERROR - " included.
-IGNORED = re.compile(rf"^{_TS}\[Text Finder\]")
-# The Executor script echoes these around the mcp-coder command. Anchored, so the
-# echoed script source ("echo command execution ...") does not match.
-SECTION_START = re.compile(rf"^{_TS}command execution\s+=+\s*$")
-SECTION_END = re.compile(rf"^{_TS}archive after execution\s+=+\s*$")
-# Executor display name: "<repo> - #<issue> - <step> - #<build>".
-BUILD_NAME = re.compile(r" - #(?P<issue>\d+) - (?P<step>.+) - #\d+$")
-
-# Label changes: mcp-coder's label_transitions, and its set-status command.
-LABEL_CHANGE = re.compile(
-    r"Successfully updated issue #\d+ label: (?P<change>.+)$|Updated issue #\d+ to (?P<status>\S+)"
-)
-
-# Checked in this order, first match wins: decisions before warnings, because the
-# review handoff logs its banner and its reason at WARNING level. Each level has
-# two formats: " - WARNING - " at --log-level INFO, "WARNING: " at the line start
-# at OUTPUT.
-LOG_PATTERNS = (
-    (
-        "error",
-        re.compile(
-            rf" - (ERROR|CRITICAL) - |^{_TS}(ERROR|CRITICAL):"
-            r"|Traceback \(most recent call last\)"
-        ),
-    ),
-    (
-        "decision",
-        re.compile(
-            r"Blocked marker found:|REVIEW HANDED OFF| - Reason: "
-            rf"|^{_TS}WARNING: Reason: |Successfully updated issue #\d+ label:"
-            rf"|Updated issue #\d+ to |Skipped set-status|Workflow failed|^{_TS}Finished: "
-        ),
-    ),
-    ("warning", re.compile(rf" - WARNING - |^{_TS}WARNING: ")),
-)
 
 
 @dataclass(frozen=True)
@@ -111,15 +75,6 @@ class Options:
     report: float
     log_dir: Path
     watch_only: bool = False
-
-
-@dataclass(frozen=True)
-class LogMatch:
-    """One log line worth a look."""
-
-    kind: str
-    line_number: int
-    text: str
 
 
 def issue_pattern(issue: int, repo: str | None) -> re.Pattern[str]:
@@ -156,90 +111,6 @@ def changed_builds(
     return [b for b in current if status_before.get((b.job_path, b.number)) != b.status]
 
 
-def log_filename(number: int, display_name: str, saved_at: datetime) -> str:
-    """Return the file name for a saved console log.
-
-    The save time keeps a running build's earlier snapshots.
-
-    Args:
-        number: Build number
-        display_name: Jenkins displayName; issue and step are taken from it
-        saved_at: When the log is saved
-
-    Returns:
-        E.g. "jenkins_log_43_implement_3174_2026-11-26_19-04-08.txt", or
-        "jenkins_log_3174_<time>.txt" for a build without an Executor name
-    """
-    match = BUILD_NAME.search(display_name)
-    issue_step = ""
-    if match:
-        step = re.sub(r"[^\w-]", "_", match["step"])
-        issue_step = f"{match['issue']}_{step}_"
-    return f"jenkins_log_{issue_step}{number}_{saved_at:%Y-%m-%d_%H-%M-%S}.txt"
-
-
-def command_section(log: str) -> tuple[int, int] | None:
-    """Return the lines of the mcp-coder command's output in an Executor log.
-
-    Args:
-        log: Console log text
-
-    Returns:
-        First and last line number (1-based, the markers included); the last is
-        the end of the log while the build runs or after a crash. None when the
-        command never started.
-    """
-    lines = log.splitlines()
-    start = next((i for i, text in enumerate(lines) if SECTION_START.match(text)), None)
-    if start is None:
-        return None
-    end = next(
-        (i for i in range(start + 1, len(lines)) if SECTION_END.match(lines[i])),
-        len(lines) - 1,
-    )
-    return start + 1, end + 1
-
-
-def scan_log(log: str, first: int = 1, last: int | None = None) -> list[LogMatch]:
-    """Find the errors, warnings and deciding lines in a console log.
-
-    Args:
-        log: Console log text
-        first: First line number to scan (1-based)
-        last: Last line number to scan, None for the end of the log
-
-    Returns:
-        Matches in log order; each line counts once, under its first kind
-    """
-    matches = []
-    for line_number, text in enumerate(log.splitlines(), start=1):
-        if line_number < first or (last is not None and line_number > last):
-            continue
-        if IGNORED.match(text):
-            continue
-        kind = next((k for k, regex in LOG_PATTERNS if regex.search(text)), None)
-        if kind is not None:
-            matches.append(LogMatch(kind, line_number, text))
-    return matches
-
-
-def label_change(matches: list[LogMatch]) -> str | None:
-    """Return the last label change among the scan's matches.
-
-    Args:
-        matches: Result of scan_log
-
-    Returns:
-        E.g. "status-06:implementing → status-07:code-review", or the new label
-        alone for set-status; None when the label did not change
-    """
-    for match in reversed(matches):
-        found = LABEL_CHANGE.search(match.text)
-        if found:
-            return found["change"] or found["status"]
-    return None
-
-
 def say(message: str) -> None:
     """Print a timestamped line; flushed so a background run's output file stays current."""
     print(f"[{datetime.now():%H:%M:%S}] {message}", flush=True)
@@ -255,61 +126,6 @@ def list_line(build: BuildInfo) -> str:
     started = build.timestamp.astimezone()
     duration = f"{build.duration_ms / 60_000:.0f} min" if build.duration_ms else ""
     return f"{started:%Y-%m-%d %H:%M}  {duration:>7}  {describe(build)}"
-
-
-def inspect_log(
-    client: JenkinsClient,
-    job_path: str,
-    number: int,
-    log_dir: Path,
-    display_name: str = "",
-    saved_at: datetime | None = None,
-) -> bool:
-    """Save a build's console log (so far, if it still runs) and print what the scan found.
-
-    Args:
-        client: Jenkins client
-        job_path: Full job path, e.g. "Windows-Agents/Executor"
-        number: Build number
-        log_dir: Directory for the log file
-        display_name: Jenkins displayName, for the file name
-        saved_at: Save time for the file name; None for now
-
-    Returns:
-        False if the log could not be downloaded or saved
-    """
-    target = log_dir / log_filename(number, display_name, saved_at or datetime.now())
-    try:
-        text = client.get_console_output(job_path, number)
-        log_dir.mkdir(parents=True, exist_ok=True)
-        # newline="": the log already has CRLF; text mode would write CR CR LF on Windows.
-        target.write_text(text, encoding="utf-8", newline="")
-    except (JenkinsError, OSError) as e:
-        print(f"  log download failed: {e}", flush=True)
-        return False
-    section = command_section(text)
-    if section is None:
-        where = "no command section, whole log scanned"
-        matches = scan_log(text)
-    else:
-        where = f"command section: lines {section[0]}-{section[1]}"
-        matches = scan_log(text, *section)
-    counts = ", ".join(
-        f"{kind} {sum(m.kind == kind for m in matches)}" for kind, _ in LOG_PATTERNS
-    )
-    print(f"  log: {target} ({len(text.splitlines())} lines; {where}; {counts})")
-    label = label_change(matches)
-    if label:
-        print(f"  label: {label}")
-    for match in matches[:MAX_PRINTED_MATCHES]:
-        shown = (
-            match.text[:MAX_WARNING_WIDTH] if match.kind == "warning" else match.text
-        )
-        print(f"  {match.line_number:>6}: {shown}")
-    if len(matches) > MAX_PRINTED_MATCHES:
-        print(f"  ... {len(matches) - MAX_PRINTED_MATCHES} more, see the log file")
-    sys.stdout.flush()
-    return True
 
 
 def watch(
@@ -338,10 +154,11 @@ def watch(
     def running(builds: list[BuildInfo]) -> list[BuildInfo]:
         return [b for b in builds if b.status == "running"]
 
-    def inspect(build: BuildInfo) -> None:
-        inspect_log(
+    def inspect(build: BuildInfo) -> str | None:
+        saved_label: tuple[bool, str | None] = inspect_log(
             client, build.job_path, build.number, options.log_dir, build.display_name
         )
+        return saved_label[1]
 
     def result(name: str, detail: str = "") -> str:
         say(f"RESULT: {name}{detail}")
@@ -570,7 +387,7 @@ def main(argv: list[str] | None = None) -> int:
         saved = [
             inspect_log(
                 client, job, number, args.log_dir, build_name(client, job, number)
-            )
+            )[0]
             for number in args.inspect
         ]
         return 0 if all(saved) else 3
