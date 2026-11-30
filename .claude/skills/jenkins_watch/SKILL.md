@@ -3,6 +3,8 @@ description: Follow an issue's (or all) mcp-coder Jenkins builds until something
 argument-hint: "[issue number] [repo, default mcp_coder]"
 allowed-tools:
   - "Bash(tools/jenkins_watch.sh *)"
+  - "Bash(tools/jenkins_watch_follow.sh *)"
+  - TaskStop
   - mcp__mcp-workspace__read_file
   - mcp__mcp-workspace__search_files
   - mcp__mcp-workspace__github_issue_view
@@ -11,7 +13,7 @@ allowed-tools:
 
 # Jenkins Watch
 
-Follows mcp-coder's automated workflow on Jenkins (create-plan, review-plan, implement, create-pr, ...) and comes back only when something needs a look. The polling is done by `tools/jenkins_watch.sh` in the mcp-coder repository, not by you, so waiting costs no tokens.
+Follows mcp-coder's automated workflow on Jenkins (create-plan, review-plan, implement, create-pr, ...) and comes back only when something needs a look. The polling is done by the watcher, `tools/jenkins_watch.sh` in the mcp-coder repository, not by you. A Monitor on `tools/jenkins_watch_follow.sh` reports each new build, status change and `RESULT:` in the chat. Each event is a model turn over the whole conversation, so only event lines reach the chat; the log-scan lines stay in the file.
 
 **Arguments:** `$ARGUMENTS` — an issue number and optionally the repo name as it appears in the build name (default `mcp_coder`). No issue: watch all builds of the executor job.
 
@@ -19,17 +21,23 @@ Follows mcp-coder's automated workflow on Jenkins (create-plan, review-plan, imp
 
 - **Approval before any GitHub write:** status labels, `blocked` / `wait`, comments, new issues. Propose first, then wait.
 - Don't read whole console logs yourself. They are long; the watcher saves them and the analysis subagent reads the relevant lines.
-- **Run folder:** the watcher's logs go to one folder per watch, `.scratch/jenkins_watch_<issue or all>_<date>/` (e.g. `.scratch/jenkins_watch_1490_2026-11-27/`). Pass it as `--log-dir` to every watcher command that saves logs (the watch, `--watch-only`, `--inspect`); restarts within one watch reuse it. The watcher creates it. Other sessions may share `.scratch/`: never write the logs anywhere else, and never delete anything there but this folder.
+- **Run folder:** the watcher's logs go to one folder per watch, `.scratch/jenkins_watch_<issue or all>_<date>/` (e.g. `.scratch/jenkins_watch_1490_2026-11-27/`). Pass it as `--log-dir` to every watcher command that saves logs (the watch, `--watch-only`, `--inspect`); restarts within one watch reuse it. The watcher creates it. It also holds `watch_<n>.out` (one per watcher run, the copy of its stdout) and its `watch_<n>.out.cursor` (the follower's read position). Other sessions may share `.scratch/`: never write the logs anywhere else, and never delete anything there but this folder.
 - Background: `docs/processes-prompts/development-process.md` (labels, steps) and `docs/processes-prompts/processes/failure-handling.md` (failure labels, retry labels) in the mcp-coder repository, via `read_file`.
 
 ## Loop
 
-1. **Start the watcher in the background** (`run_in_background: true`), and wait for its completion notice. Don't poll its output or sleep.
+1. **Start the watcher in the background and arm a Monitor.** Every start and restart goes through this step: "restart the watcher" below always means step 1, with a new n and a new Monitor.
+   1. Stop the armed Monitor, if any: `TaskStop` with the latest Monitor task id.
+   2. Pick n: `search_files(glob="<run folder>/watch_*.out")`. n = highest number + 1, 1 if none. Compare the numbers numerically: string order puts `watch_10.out` before `watch_2.out`.
+   3. Start the watcher in the background (`run_in_background: true`) with `--output <run folder>/watch_<n>.out`, and wait for its completion notice. Don't poll its output or sleep.
 
-   ```bash
-   tools/jenkins_watch.sh --issue <N> --repo <repo> --log-dir <run folder>
-   tools/jenkins_watch.sh --log-dir <run folder>            # all builds
-   ```
+      ```bash
+      tools/jenkins_watch.sh --issue <N> --repo <repo> --log-dir <run folder> --output <run folder>/watch_<n>.out
+      tools/jenkins_watch.sh --log-dir <run folder> --output <run folder>/watch_<n>.out            # all builds
+      ```
+
+   4. Load `Monitor` via ToolSearch and arm it: command `tools/jenkins_watch_follow.sh <run folder>/watch_<n>.out`, `timeout_ms` 1800000. Remember its task id as the latest.
+   5. **Exit 2, file exists.** The watcher exits 2 with `--output: … exists` when the file already exists (another session watches the same issue on the same date). The message is on stderr, so the completion notice may show only the exit code: on any exit 2, read the background task output with native `Read` (as step 2 does for stderr-only endings, with CLAUDE.md's justification). It holds `--output: … exists` → `TaskStop` that Monitor and go back to step 1.2 for a new n. Any other exit 2 → step 2. Don't delete or touch the other session's files (`watch_<n>.out`, its `.cursor`). Our Monitor may already have advanced that shared `.cursor`: tell the user in one line that the other session's follower may have skipped lines and that they should check that session.
 
    It first checks the current state: it prints the running builds, else the newest build, and if that one ended badly it exits at once with `problem` and the log scan. It then applies the label rule to the issue's status label, so it also exits at once when the next step is already yours (`your-turn`) or the issue is done. Only if nothing needs a look does it wait. After your part — plan approved, review done, retry label set — start it with `--watch-only`: the old build and label are still the newest until the coordinator starts the new build.
 
@@ -37,7 +45,23 @@ Follows mcp-coder's automated workflow on Jenkins (create-plan, review-plan, imp
 
    Defaults: list the builds every 15 s (`--interval`), `--idle 20` min, `--stall 60` min, `--report 120` min. The polls are cheap and print nothing unless something changed; a running build's log is downloaded only every 5 min for the stall check, and when it is reported. A running build is fine as long as its console log grows; long implementations (two hours and more) are normal. Jenkins must fail every poll for 5 min before the watch ends with `jenkins-error`. It prints each new build and status change; for each finished build it saves the log to `<run folder>/jenkins_log_<issue>_<step>_<build>_<date>_<time>.txt` and prints the scan: the command section's line range (between `command execution ===` and `archive after execution ===`), counts of errors, deciding lines and warnings, the last label change (`label: status-17i:code-reviewing → status-07:code-review`), and the first 25 matches with line numbers. Errors and deciding lines (`Error:`, the handoff `Reason:`) are printed in full, warnings cut at 200 characters.
 
-2. **Read the watcher's output** (the output file named in the completion notice) and act on the `RESULT:` line. The exit code is 0 for all of them, `your-turn`, `done` and `stuck` included, except `jenkins-error` (3); 2 means bad arguments.
+   **Notices while the watch runs:**
+
+   | Notice | Action |
+   |---|---|
+   | Monitor event (one or more lines) | One short line to the user, no tool calls. A `  label: a → b` line and a timestamped `label:` line are one step, also across two notifications |
+   | Monitor expired (also the 10-min cap under `-p`) | Re-arm: same command, new task id |
+   | Follower exit 0 (after `RESULT:`) | Nothing; wait for the completion notice |
+   | Follower non-zero exit | Re-arm once. A second non-zero exit in a row → stop re-arming, tell the user in one line |
+   | Monitor stopped for too many events | Don't re-arm; tell the user in one line |
+   | Watcher completion notice, exit 2 | Read the background task output with native `Read` (stderr; as in step 2). It holds `--output: … exists` → `TaskStop` the Monitor → back to step 1 with a new n (step 1.5). Otherwise → next row |
+   | Any other watcher completion notice | `TaskStop` the Monitor if still armed → step 2 |
+
+   - Act on a Monitor end notice only if its task id is the latest armed one; ignore end notices of Monitors you stopped.
+   - One follower at a time.
+   - The completion notice always leads to step 2, whatever the Monitor did — except the `--output: … exists` exit 2, which goes back to step 1.
+
+2. **Read the watcher's output:** `<run folder>/watch_<n>.out` of the current run, with `read_file`, and act on its `RESULT:` line. No `RESULT:` line means a stderr-only ending (exit 2 other than `--output: … exists`, which step 1.5 handles; a traceback; exit 3 with "Jenkins not configured" or `Error: …`): take the cause from the completion notice or the background task output. That output lies outside the project, so use native `Read` with CLAUDE.md's justification. The exit code is 0 for all of them, `your-turn`, `done` and `stuck` included, except `jenkins-error` (3); 2 means bad arguments.
 
    | `RESULT:` | Action |
    |---|---|
@@ -55,6 +79,6 @@ Follows mcp-coder's automated workflow on Jenkins (create-plan, review-plan, imp
    - Otherwise start a subagent (`general-purpose`) to read the log. Give it the log path (the watcher's `log:` line), the command-section line range and the matches the watcher printed, and ask for: the cause in two or three sentences, with the deciding log lines quoted by line number; whether it is transient or needs a fix; the fix. Tell it to read only the command section with `read_file(start_line, end_line)`, and more only if the section does not explain the failure.
    - More logs: `tools/jenkins_watch.sh --list --issue <N> --repo <repo>` lists the issue's builds (start, duration, status, number, step), oldest first. `tools/jenkins_watch.sh --inspect <build> [<build> ...] --log-dir <run folder>` saves and scans those builds, also a running one (its log so far).
 
-4. **Report** to the user: issue, build, step, result, cause, and a proposal: the fix, then the retry label from `failure-handling.md` (set with `github_issue_set_status` only after approval). After the fix and retry, offer to restart the watcher with `--watch-only`.
+4. **Report** to the user: issue, build, step, result, cause, and a proposal: the fix, then the retry label from `failure-handling.md` (set with `github_issue_set_status` only after approval). After the fix and retry, offer to restart the watcher (step 1) with `--watch-only`.
 
-5. **Clean up** when the watch ends: delete the run folder with `delete_directory(<run folder>, recursive=True)`. Never delete `.scratch/` itself or files by pattern.
+5. **Clean up** when the watch ends: `TaskStop` the Monitor if still armed (Windows may hold the file open), then delete the run folder with `delete_directory(<run folder>, recursive=True)`. Never delete `.scratch/` itself or files by pattern.

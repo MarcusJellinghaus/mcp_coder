@@ -40,9 +40,9 @@ See [step_2.md](./steps/step_2.md)
 ### Step 3: Skill flow and docs
 See [step_3.md](./steps/step_3.md)
 
-- [ ] Implementation: precondition check (#1513 skill rows), `SKILL.md`, `.claude/CLAUDE.md`, `tool-inventory.md`, `internal.md`, `claude_cheat_sheet.md`
-- [ ] Quality checks (pylint, pytest, mypy) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: precondition check (#1513 skill rows), `SKILL.md`, `.claude/CLAUDE.md`, `tool-inventory.md`, `internal.md`, `claude_cheat_sheet.md`
+- [x] Quality checks (pylint, pytest, mypy) — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 
