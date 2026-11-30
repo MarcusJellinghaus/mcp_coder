@@ -4,17 +4,31 @@ tools/jenkins_watch.py.
 
 import re
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, NamedTuple
 
+from mcp_coder.cli.commands.coordinator.core import (
+    find_waiting_build,
+    load_repo_config,
+)
 from mcp_coder.config.label_config import (
     get_ignore_label_names,
     get_labels_config_path,
     load_labels_config,
 )
-from mcp_coder.utils.jenkins_operations import JenkinsClient, JenkinsError
+from mcp_coder.mcp_workspace_github import (
+    IssueManager,
+    RepoIdentifier,
+    get_all_cached_issues,
+    get_github_token,
+    get_issue_cache_last_checked,
+    set_traffic_log_context,
+)
+from mcp_coder.utils.jenkins_operations import BuildInfo, JenkinsClient, JenkinsError
+from mcp_coder.utils.user_config import get_cache_refresh_minutes
 
 MAX_PRINTED_MATCHES = 25
 # Warnings can be long and are rarely the cause; errors and decisions print in full.
@@ -342,3 +356,172 @@ def timeout_result(labels: Labels, label: str) -> str:
     """
     category = labels.workflow.get(label, {}).get("category")
     return "stuck" if category in KEEP_WATCHING else "your-turn"
+
+
+# A cache older than this was not refreshed by the read: its labels may be stale.
+CACHE_FRESH_MINUTES = 2
+
+
+class GitHubReadError(Exception):
+    """A GitHub read failed: exception, rate limit, stale cache or issue missing."""
+
+
+@dataclass(frozen=True)
+class IssueRead:
+    """The issue as one GitHub read saw it."""
+
+    names: list[str]  # all labels on the issue
+    closed: bool
+    updated_at: datetime | None  # timezone-aware UTC
+
+
+def _parse_time(value: str | None) -> datetime | None:
+    """Parse an ISO timestamp; a naive one counts as UTC.
+
+    Args:
+        value: ISO 8601 timestamp, or None
+
+    Returns:
+        Timezone-aware datetime, or None for None
+
+    Raises:
+        ValueError: If the value is not an ISO timestamp
+    """
+    if value is None:
+        return None
+    parsed = datetime.fromisoformat(value)
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
+
+
+@dataclass(frozen=True)
+class GitHubCheck:
+    """Reads one issue through the shared issue cache, and the executor's queue."""
+
+    issue: int
+    repo_url: str
+    repo_id: RepoIdentifier
+    executor_job: str
+    utcnow: Callable[[], datetime] = lambda: datetime.now(UTC)
+
+    def read(self) -> IssueRead:
+        """Refresh the issue cache and return the issue's labels and state.
+
+        The cache counts as fresh when any session refreshed it within
+        CACHE_FRESH_MINUTES.
+
+        Returns:
+            The issue as read
+
+        Raises:
+            GitHubReadError: On any failure: an exception (rate limits
+                included), a stale cache, a missing issue or malformed data
+        """
+        try:
+            issues = get_all_cached_issues(
+                self.repo_id,
+                IssueManager(repo_url=self.repo_url),
+                additional_issues=[self.issue],
+                cache_refresh_minutes=get_cache_refresh_minutes(),
+            )
+            checked = get_issue_cache_last_checked(self.repo_id)
+        except Exception as e:  # pylint: disable=broad-exception-caught
+            raise GitHubReadError(str(e) or type(e).__name__) from e
+        if checked is None or self.utcnow() - checked > timedelta(
+            minutes=CACHE_FRESH_MINUTES
+        ):
+            raise GitHubReadError("issue cache not refreshed")
+        issue = next((i for i in issues if i.get("number") == self.issue), None)
+        if issue is None:
+            raise GitHubReadError(f"issue #{self.issue} not in the issue cache")
+        try:
+            return IssueRead(
+                list(issue["labels"]),
+                issue["state"] == "closed",
+                _parse_time(issue["updated_at"]),
+            )
+        except (KeyError, ValueError, TypeError) as e:
+            raise GitHubReadError(f"unexpected issue data: {e}") from e
+
+    def waiting_build(self, client: JenkinsClient) -> bool:
+        """Return whether a build of the executor job waits for an agent.
+
+        Args:
+            client: Jenkins client
+
+        Returns:
+            True while an executor build waits for an agent
+        """
+        return find_waiting_build(client, self.executor_job) is not None
+
+
+def github_setup(
+    issue: int | None, repo: str | None
+) -> tuple[GitHubCheck | None, str | None]:
+    """Prepare the GitHub check for --issue / --repo.
+
+    Args:
+        issue: --issue, None when watching all builds
+        repo: --repo, the [coordinator.repos.<repo>] section name
+
+    Returns:
+        (check, None) when the check works; (None, note) with the reason the
+        watch runs on the logs only; (None, None) without an issue
+    """
+    if issue is None:
+        return None, None
+    if not repo:
+        return None, "note: --issue without --repo: no GitHub check, watching the logs only"
+    config = load_repo_config(repo)
+    url, job = config["repo_url"], config["executor_job_path"]
+    if not isinstance(url, str) or not url or not isinstance(job, str) or not job:
+        return None, (
+            f"note: [coordinator.repos.{repo}] has no repo_url / executor_job_path: "
+            "no GitHub check, watching the logs only"
+        )
+    try:
+        repo_id = RepoIdentifier.from_repo_url(url)
+    except ValueError as e:
+        return None, f"note: invalid repo_url ({e}): no GitHub check, watching the logs only"
+    if not get_github_token():
+        return None, "note: no GitHub token: no GitHub check, watching the logs only"
+    set_traffic_log_context("jenkins_watch")
+    return GitHubCheck(issue, url, repo_id, job), None
+
+
+def build_end(build: BuildInfo) -> datetime | None:
+    """Return when a build finished.
+
+    Args:
+        build: A finished build
+
+    Returns:
+        Start plus duration; None without a duration
+    """
+    if build.duration_ms is None:
+        return None
+    return build.timestamp + timedelta(milliseconds=build.duration_ms)
+
+
+def current_status(
+    log_label: str | None, log_end: datetime | None, read: IssueRead | None
+) -> list[str] | None:
+    """Merge the log's last label and the GitHub read into the issue's status labels.
+
+    The read wins unless the issue was last updated before the build ended:
+    then the cache may not have the build's label change yet.
+
+    Args:
+        log_label: Label the newest build's log ended on, None without one
+        log_end: When that build ended, None when unknown
+        read: Result of GitHubCheck.read, None without one
+
+    Returns:
+        The status labels; None when no label is known
+    """
+    if read is None:
+        return [log_label] if log_label else None
+    if log_label is None or log_end is None:
+        return status_labels(read.names)
+    if read.updated_at is not None and read.updated_at > log_end:
+        return status_labels(read.names)
+    return [log_label]
