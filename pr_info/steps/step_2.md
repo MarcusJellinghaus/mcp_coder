@@ -9,7 +9,8 @@ See [summary.md](./summary.md) for the overall design.
 > `tests/tools/test_jenkins_watch.py`, then add `tools/jenkins_watch_output.py`, change
 > `tools/jenkins_watch.py` and the usage
 > comments of `tools/jenkins_watch.sh` / `.bat`. Run pylint, pytest (fast unit tests) and mypy as
-> described in `.claude/CLAUDE.md`; all must pass. Run `run_format_code`, then make one commit.
+> described in `.claude/CLAUDE.md`; all must pass. Check the line budget below with
+> `check_file_size`. Run `run_format_code`, then make one commit.
 
 ## Precondition
 
@@ -18,16 +19,34 @@ merged and this branch rebased onto it). If not, write one line to `pr_info/.blo
 
 ## WHERE
 
-- `tools/jenkins_watch.py`: thin wiring only (argument, validation, the `try/finally` around
-  `run()`, `say(note)`, docstring). It must stay under 600 lines (#1513's goal for
-  claude-mode-gate's copy); after #1513 it is about 594 lines.
-- `tools/jenkins_watch_output.py` (new, small sibling module): `Tee` and `open_output()`, the code
-  that opens the `--output` file. Imported like #1513's `jenkins_watch_labels` import
-  (`# type: ignore[import-not-found]  # pylint: disable=import-error`; assign `Any` results to an
-  annotated local).
+- `tools/jenkins_watch.py`: thin wiring only: one import line, the `--output` argument, one
+  `with tee_output(...)` line around the existing tail of `main()`, `say(note)`, and the
+  `Usage:` docstring. No `run()` helper, no `try/finally` here.
+- `tools/jenkins_watch_output.py` (new, small sibling module, stdlib only): `Tee` and the context
+  manager `tee_output()`, which validates the `--output` mode, opens the file, installs the `Tee`
+  and restores `sys.stdout` on exit. Its module docstring explains `--output` (copies all stdout
+  to a new file, exclusive; an existing file exits 2; followed by
+  `tools/jenkins_watch_follow.py`).
 - `tools/jenkins_watch.sh`, `tools/jenkins_watch.bat`: usage comment only
 - `tests/tools/test_jenkins_watch.py`. If the file would exceed 750 lines, put the new tests in
   `tests/tools/test_jenkins_watch_output.py` instead, with the same import header.
+
+## Line budget (`tools/jenkins_watch.py` under 600 lines)
+
+The 600-line limit is #1513's goal for claude-mode-gate's copy. After #1513 the watcher has 594
+lines. This step may add only:
+
+| Addition | Lines |
+|---|---|
+| `import jenkins_watch_output  # type: ignore[import-not-found]  # pylint: disable=import-error` (a plain `import` can't be wrapped by the formatter; E501 is ignored, pylint `C` is disabled) | 1 |
+| `parser.add_argument("--output", type=Path, help="copy stdout to this new file")`, kept to one line | 1 |
+| `with jenkins_watch_output.tee_output(args, parser):` | 1 |
+| `Usage:` docstring: `[--output FILE]` appended to the existing watch-mode `[--watch-only]` line | 0 |
+| Lines the formatter re-wraps after the tail's extra indent (e.g. the `--inspect` branch's `parser.error(...)`) | about 2 |
+
+Total about 599. Check with `check_file_size` (`max_lines` 599). If it is still 600 or more,
+move `positive_float()` (a whole function, argparse helper) to `tools/jenkins_watch_output.py`
+and call it as `jenkins_watch_output.positive_float` (no new import line).
 
 ## WHAT
 
@@ -39,51 +58,52 @@ class Tee:
     def write(self, text: str) -> int: ...      # copy.write(text); return stream.write(text)
     def flush(self) -> None: ...                # stream.flush(); copy.flush()
 
-def open_output(path: Path) -> TextIO:
-    """Create the folder if missing, then create the file exclusively (UTF-8).
-    Raises FileExistsError if it exists."""
+@contextmanager
+def tee_output(args: argparse.Namespace,
+               parser: argparse.ArgumentParser) -> Iterator[None]:
+    """Copy stdout to args.output while the block runs; no-op without --output.
 
-# tools/jenkins_watch.py
-def run(args: argparse.Namespace, parser: argparse.ArgumentParser,
-        job: str | None, pattern: re.Pattern[str] | None) -> int:
-    """The modes after validation: the code from `client = make_client()` to the end of main(),
-    moved; its one edit is print(note) -> say(note)."""
+    Exits 2 via parser.error with --list / --inspect or when the file exists."""
 
-def main(argv: list[str] | None = None) -> int: ...   # parse, validate, open --output, call run()
+# tools/jenkins_watch.py, main(): after the existing validation and `pattern = ...`
+with jenkins_watch_output.tee_output(args, parser):
+    client = make_client()          # the existing tail of main(), indented one level
+    ...                             # its one edit: print(note, flush=True) -> say(note)
 ```
 
-- New argument: `parser.add_argument("--output", type=Path, help="also write stdout to this new
-  file, for tools/jenkins_watch_follow.py (watch mode only)")`.
-- In `run()`: #1513's `print(note, flush=True)` becomes `say(note)`, so the note carries the
+- In the tail: #1513's `print(note, flush=True)` becomes `say(note)`, so the note carries the
   timestamp and reaches the chat.
-- Module docstring:
-  - `Usage:` gains `[--output FILE]` on the watch-mode line;
-  - one sentence: `--output` copies all stdout to a new file (exclusive; an existing file exits
-    2), which `tools/jenkins_watch_follow.py` follows.
+- Module docstring of `jenkins_watch.py`: `Usage:` gains `[--output FILE]` on the watch-mode line
+  (no new line).
 - `.sh` / `.bat` usage comments: add `[--output FILE]` after `[--log-dir DIR]`.
 
 ## HOW
 
-- `jenkins_watch_output.py` is stdlib only. In `jenkins_watch.py`: `from typing import TextIO,
-  cast`; install the tee with `sys.stdout = cast(TextIO, Tee(stdout, copy))` (mypy `--strict`
-  runs on `tools/`).
+- `jenkins_watch_output.py` imports only stdlib (`argparse`, `sys`, `contextlib.contextmanager`,
+  `collections.abc.Iterator`, `pathlib.Path`, `typing.TextIO`, `typing.cast`). It installs the tee
+  with `sys.stdout = cast(TextIO, Tee(stdout, copy))` (mypy `--strict` runs on `tools/`).
+- `tee_output()` is called through the module (`jenkins_watch_output.tee_output`), so the
+  import stays one line.
 - Check all other `say()` callers from #1513 still go through `say()` (`next:`, `PR created`,
   GitHub warning, all-builds `label …` lines). Any other new plain `print()` of an event line in
-  `jenkins_watch.py` → `say()`. `inspect_log()`'s indented lines stay plain `print()`.
+  `jenkins_watch.py` → `say()`. `inspect_log()`'s indented lines (in `jenkins_watch_labels.py`
+  after #1513) stay plain `print()`; they still reach the file because `sys.stdout` is replaced.
 
-## ALGORITHM (end of `main()`)
+## ALGORITHM (`tee_output`)
 
 ```
-if args.output and (args.list or args.inspect is not None): parser.error("--output: watch mode only, not with --list or --inspect")
-copy = None
-if args.output: try: copy = open_output(args.output) except FileExistsError: parser.error(f"--output: {args.output} exists")
-stdout = sys.stdout; if copy: sys.stdout = cast(TextIO, Tee(stdout, copy))
-try: return run(args, parser, job, pattern)
-finally: sys.stdout = stdout; if copy: copy.close()
+if args.output is None: yield; return
+if args.list or args.inspect is not None: parser.error("--output: watch mode only, not with --list or --inspect")
+args.output.parent.mkdir(parents=True, exist_ok=True)
+try: copy = open(args.output, "x", encoding="utf-8") except FileExistsError: parser.error(f"--output: {args.output} exists")
+stdout = sys.stdout; sys.stdout = cast(TextIO, Tee(stdout, copy))
+try: yield
+finally: sys.stdout = stdout; copy.close()
 ```
 
-The validation sits with the existing `parser.error` checks. Opening the file comes after them
-and before `run()`, i.e. before `make_client()` and the start note.
+The `with` line sits after the existing `parser.error` checks and `pattern = ...`, so the mode
+check and the file open run after them and before `make_client()` and the start note.
+`sys.stderr` is never replaced.
 
 ## DATA
 

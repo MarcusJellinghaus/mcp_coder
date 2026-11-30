@@ -42,7 +42,11 @@ Keep #1513's result rows and analysis steps. Change only the following.
   4. Load `Monitor` via ToolSearch and arm it: command `tools/jenkins_watch_follow.sh <run
      folder>/watch_<n>.out`, `timeout_ms` 1800000. Remember its task id as the latest.
   5. If the watcher exits 2 because the file exists (`--output: … exists`; another session, same
-     issue and date): `TaskStop` that Monitor, pick n again, restart. Don't delete or touch the
+     issue and date): `TaskStop` that Monitor, pick n again, restart. The message is on stderr,
+     so the completion notice may show only the exit code: on any exit 2, read the background
+     task output with native `Read` (as step 2 does for stderr-only endings, with CLAUDE.md's
+     justification) and check for `--output: … exists`. Only then go back to step 1; any other
+     exit 2 goes to step 2. Don't delete or touch the
      other session's files (`watch_<n>.out`, its `.cursor`). Our Monitor may already have
      advanced that shared `.cursor`, so tell the user in one line that the other session's
      follower may have skipped lines and that they should check that session.
@@ -55,7 +59,7 @@ Keep #1513's result rows and analysis steps. Change only the following.
   | Follower exit 0 (after `RESULT:`) | Nothing; wait for the completion notice |
   | Follower non-zero exit | Re-arm once. A second non-zero exit in a row → stop re-arming, tell the user in one line |
   | Monitor stopped for too many events | Don't re-arm; tell the user in one line |
-  | Watcher completion notice, exit 2 with `--output: … exists` | `TaskStop` the Monitor → back to step 1 with a new n (step 1.5) |
+  | Watcher completion notice, exit 2 | Read the background task output with native `Read` (stderr; as in step 2). It holds `--output: … exists` → `TaskStop` the Monitor → back to step 1 with a new n (step 1.5). Otherwise → next row |
   | Any other watcher completion notice | `TaskStop` the Monitor if still armed → step 2 |
 
   Rules under the table:

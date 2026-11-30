@@ -37,20 +37,21 @@ check for it first.
    - Opens the file once per poll (about 1 s) and never holds it open, so Windows can delete the
      run folder.
 2. **New watcher option `--output FILE`** (watch mode only) in `tools/jenkins_watch.py`.
-   - `tools/jenkins_watch.py` must stay under 600 lines (#1513's goal for claude-mode-gate's
-     copy; about 594 after #1513). So `Tee` and `open_output()` live in a new small sibling
-     module `tools/jenkins_watch_output.py`; the watcher keeps only the thin wiring.
-   - A minimal tee object (`write` + `flush`) replaces `sys.stdout` in `main()`, so every
-     stdout line is also written to the file, including `inspect_log()`'s plain `print()` lines.
-     A `try/finally` restores `sys.stdout` and closes the file.
-   - The file is created exclusively (`open(..., "x")`) and its folder is created if missing. An
-     existing file is an argparse error (exit 2), so two watcher runs never share a file and a
-     restart never replays an old `RESULT:`.
-   - To avoid re-indenting the tail of `main()` under the `try/finally`, the code from
-     `make_client()` to the end of `main()` moves into a helper `run(...)`, with one edit:
-     #1513's `print(note)` becomes `say(note)` (next bullet). `main()` keeps parsing, validation
-     and the output wrapping. (pylint's `R` category is disabled and ruff has no complexity
-     rules, so no size limit on `main()` forces this.)
+   - A new small sibling module `tools/jenkins_watch_output.py` (stdlib only) holds a minimal
+     `Tee` (`write` + `flush`) and one context manager `tee_output(args, parser)`. It validates
+     the mode (`--list` / `--inspect` → argparse error), creates the folder if missing, creates
+     the file exclusively (`open(..., "x")`; `FileExistsError` → argparse error, exit 2), replaces
+     `sys.stdout` with the `Tee` and restores it and closes the file on exit. Every stdout line
+     is also written to the file, including `inspect_log()`'s plain `print()` lines. Two watcher
+     runs never share a file, and a restart never replays an old `RESULT:`.
+   - `main()` wraps its existing tail (from `make_client()` to the end) in
+     `with jenkins_watch_output.tee_output(args, parser):`. No `run()` helper, no `try/finally`
+     in the watcher.
+   - `tools/jenkins_watch.py` stays under 600 lines (#1513's goal for claude-mode-gate's copy).
+     Budget: 594 after #1513, plus 1 import line, 1 `--output` argument line, 1 `with` line,
+     0 `Usage:` lines (`[--output FILE]` goes on the existing watch-mode line), plus about 2
+     lines that the formatter re-wraps after the re-indent → about 599. Fallback if it reaches
+     600: move `positive_float()` to the new module (see step 2).
    - #1513's start note goes through `say()`, so it carries the timestamp and reaches the chat.
 3. **Skill flow** (`.claude/skills/jenkins_watch/SKILL.md`). Each start or restart:
    - picks a new `watch_<n>.out`;
@@ -73,8 +74,8 @@ follower.
 | `tools/jenkins_watch_follow.py` | new: the follower | 1 |
 | `tools/jenkins_watch_follow.sh`, `tools/jenkins_watch_follow.bat` | placeholder → real wrapper | 1 |
 | `tests/tools/test_jenkins_watch_follow.py` | new: follower tests | 1 |
-| `tools/jenkins_watch.py` | `--output` wiring, `run()` helper, start note via `say()`, docstring `Usage:` | 2 |
-| `tools/jenkins_watch_output.py` | new: `Tee`, `open_output()` | 2 |
+| `tools/jenkins_watch.py` | `--output` argument, `with tee_output(...)` around the tail of `main()`, start note via `say()`, docstring `Usage:` | 2 |
+| `tools/jenkins_watch_output.py` | new: `Tee`, `tee_output()` | 2 |
 | `tools/jenkins_watch.sh`, `tools/jenkins_watch.bat` | usage comment: `--output FILE` | 2 |
 | `tests/tools/test_jenkins_watch.py` | `--output` tests | 2 |
 | `.claude/skills/jenkins_watch/SKILL.md` | flow, `allowed-tools`, intro | 3 |
