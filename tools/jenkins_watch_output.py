@@ -79,7 +79,7 @@ def tee_output(
         parser.error("--output: watch mode only, not with --list or --inspect")
     output.parent.mkdir(parents=True, exist_ok=True)
     try:
-        copy = open(output, "x", encoding="utf-8")  # pylint: disable=consider-using-with
+        copy = open(output, "x", encoding="utf-8")  # noqa: SIM115  # pylint: disable=consider-using-with
     except FileExistsError:
         parser.error(f"--output: {output} exists")
     stdout = sys.stdout
