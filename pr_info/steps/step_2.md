@@ -54,8 +54,11 @@ on_github = {name.lower(): (name, color, desc) for name, color, desc in existing
 result = {"ignore_created": [], "ignore_unchanged": [], "ignore_differs": []}
 for name, color, desc in ignore_labels:
     found = on_github.get(name.lower())
-    if found is None -> ignore_created
-    elif found == (name, same color after lstrip("#").lower(), desc) -> ignore_unchanged
+    if found is None -> ignore_created; continue
+    found_name, found_color, found_desc = found
+    if (found_name == name                                     # exact case
+        and found_color.lstrip("#").lower() == color.lstrip("#").lower()
+        and found_desc == desc) -> ignore_unchanged
     else -> logger.info one line with GitHub vs labels.json values, "left unchanged"; ignore_differs
 ```
 
@@ -65,7 +68,9 @@ changes = calculate_label_changes(existing_labels, workflow_labels)   # unchange
 if ignore_labels is not None: changes.update(calculate_ignore_label_changes(existing_labels, ignore_labels))
 if dry_run: _log_dry_run_changes(changes); return changes              # existing early return
 ... existing workflow create / update / delete loops ...
+ignore_map = {name: (color, description) for name, color, description in ignore_labels or []}
 for name in changes.get("ignore_created", []):
+    color, description = ignore_map[name]   # not target_map: it holds workflow labels only (KeyError)
     created = labels_manager.create_label(name, color, description)    # exception -> RuntimeError
     if not created: raise RuntimeError(f"Failed to create ignore label '{name}': GitHub did not create it")
     logger.info(f"Created ignore label: {name}")
