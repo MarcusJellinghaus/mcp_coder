@@ -52,9 +52,7 @@ def main(
     args = parser.parse_args(argv)
     file: Path = args.file
     cursor_file = file.with_name(file.name + ".cursor")
-    cursor = (
-        int(cursor_file.read_text(encoding="ascii")) if cursor_file.exists() else 0
-    )
+    cursor = int(cursor_file.read_text(encoding="ascii")) if cursor_file.exists() else 0
     while True:
         try:
             with file.open("rb") as stream:
