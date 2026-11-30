@@ -1,11 +1,13 @@
-# Step 2 — Update the CodeQL row docs in `github.md`
+# Step 2 — Update the CodeQL row docs in `github.md` and `quality-and-security-checks.md`
 
 ## LLM prompt
 
 > Read `pr_info/steps/summary.md`, then implement `pr_info/steps/step_2.md`.
 > Update `docs/repository-setup/github.md` so the CodeQL row, the stale paragraphs and the
-> Administration row of the token table match mcp-workspace#426 as merged. Keep the additions
-> short, keep the generated label-action blocks byte for byte, run the checks and make exactly one commit.
+> Administration row of the token table match mcp-workspace#426 as merged. In
+> `docs/repository-setup/quality-and-security-checks.md`, replace the Scorecard `upload-sarif`
+> note with the one-line API note. Keep the additions short, keep the generated label-action
+> blocks byte for byte, run the checks and make exactly one commit.
 
 ## Precondition
 
@@ -19,7 +21,10 @@ file_path="docs/verify.md")`. It must contain the heading `### GITHUB SECURITY` 
 - the token table, `| Administration | Read (optional) | … |` row (around line 33);
 - section `## Repo Security Configuration Checks` (around lines 107–164).
 
-## WHAT (edits, in file order)
+`docs/repository-setup/quality-and-security-checks.md`:
+- section `## Security scanning` (around lines 113–122).
+
+## WHAT — `github.md` (edits, in file order)
 
 1. **Administration row, "Needed by" cell:** change
    `` `verify` only: branch protection, Dependabot / secret-scanning rows; `` to
@@ -51,6 +56,20 @@ file_path="docs/verify.md")`. It must contain the heading `### GITHUB SECURITY` 
    step uses `init`/`analyze`.
    ```
 
+## WHAT — `quality-and-security-checks.md`
+
+6. **Scorecard note, "Security scanning":** replace these three lines:
+   ```markdown
+   Note: `mcp-coder verify` reports CodeQL `[OK]` only because Scorecard's `upload-sarif` step
+   matches the `github/codeql-action/*` prefix. Default setup itself is not detected (see the
+   #1163 comments).
+   ```
+   with this one line:
+   ```markdown
+   Note: `mcp-coder verify` detects default setup through the API (needs Administration: Read).
+   ```
+   Leave the paragraph above it (ruff `S`, CodeQL default setup, Scorecard) and the overview table unchanged.
+
 ## HOW
 
 Use `edit_file`, with one exact-match replacement for each edit above. Leave the headings and the generated
@@ -62,6 +81,7 @@ Use `edit_file`, with one exact-match replacement for each edit above. Leave the
 ```
 for each edit in WHAT: edit_file(old exact text -> new text)
 search_files(glob="docs/repository-setup/github.md", pattern="CodeQL workflow|codeql_workflow") -> expect none
+search_files(glob="docs/repository-setup/quality-and-security-checks.md", pattern="upload-sarif") -> expect none
 search_files(glob="docs/repository-setup/github.md", pattern="^## Repo Security Configuration Checks$") -> 1 match
 read_reference_file(mcp-workspace, docs/verify.md) -> heading "### GITHUB SECURITY" exists (anchor #github-security)
 check_file_size(max_lines=750) -> github.md not listed
@@ -69,7 +89,7 @@ check_file_size(max_lines=750) -> github.md not listed
 
 ## DATA
 
-The example section after the edit (7 rows, same order):
+The `github.md` example section after the edit (7 rows, same order):
 ```
   Dependabot config      [OK]   .github/dependabot.yml (pip: weekly)
   Dependabot alerts      [OK]   enabled
@@ -84,7 +104,7 @@ The example section after the edit (7 rows, same order):
 
 This step only changes docs. The existing test
 `tests/cli/commands/test_define_labels_actions.py::test_doc_contains_generator_output`
-guards the generated blocks in this file.
+guards the generated blocks in `github.md`.
 
 ## Checks (all must pass)
 
@@ -99,4 +119,4 @@ guards the generated blocks in this file.
 ## Commit
 
 `docs(verify): describe CodeQL row default-setup detection`
-(commit with `paths=["docs/repository-setup/github.md"]`)
+(commit with `paths=["docs/repository-setup/github.md", "docs/repository-setup/quality-and-security-checks.md"]`)

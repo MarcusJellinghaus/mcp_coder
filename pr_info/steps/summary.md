@@ -60,8 +60,8 @@ No files are created and no folders or modules are added.
 ## Steps
 
 1. `step_1.md` — rename the test-mock key (one commit).
-2. `step_2.md` — update `docs/repository-setup/github.md` (one commit).
-3. `step_3.md` — update `docs/repository-setup/quality-and-security-checks.md` (one commit).
+2. `step_2.md` — update `docs/repository-setup/github.md` and
+   `docs/repository-setup/quality-and-security-checks.md` (one commit).
 
 ## Constraints that apply to every step
 
