@@ -653,3 +653,14 @@ class TestBundledIgnoreLabels:
 def test_get_labels_config_path_takes_no_parameters() -> None:
     """The bundled labels are the only source; no per-repo lookup exists."""
     assert not inspect.signature(get_labels_config_path).parameters
+
+
+def test_only_pr_created_has_bots_follow_up() -> None:
+    """jenkins_watch keeps watching on these labels; only status-10 qualifies."""
+    config = load_labels_config(get_labels_config_path())
+    names = [
+        label["name"]
+        for label in config["workflow_labels"]
+        if label.get("bots_follow_up")
+    ]
+    assert names == ["status-10:pr-created"]

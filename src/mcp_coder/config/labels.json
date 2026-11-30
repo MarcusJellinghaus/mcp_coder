@@ -99,6 +99,7 @@
       "color": "8b5cf6",
       "description": "Pull request created, awaiting approval/merge",
       "category": "human_action",
+      "bots_follow_up": true,
       "vscodeclaude": {
         "emoji": "🎉",
         "display_name": "PR CREATED",

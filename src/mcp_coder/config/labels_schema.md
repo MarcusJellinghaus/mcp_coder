@@ -23,6 +23,7 @@
 | `promotable` | bool | no | Labels eligible for `/approve` promotion. Target is the next label in `workflow_labels` list. |
 | `failure` | bool | no | Marks failure state labels. Promotable labels cannot target failure labels. |
 | `vscodeclaude` | object | no | Present only on `human_action` labels |
+| `bots_follow_up` | bool | no | Bots act after this `human_action` label without a status change from a human (only status-10: pr_health may move it to 81 / 91 / 99). jenkins_watch keeps watching on it. |
 
 ## `vscodeclaude` Block
 
