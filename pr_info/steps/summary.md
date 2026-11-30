@@ -50,7 +50,9 @@ tools/jenkins_watch.py ──imports──▶ tools/jenkins_watch_since.py ─�
   - `--since` (`since_arg`: `time.fromisoformat` when the value contains `:`, else
     `positive_float`); with `--issue`, `--list` or `--inspect` → argparse error.
   - `Options.since`; `watch(..., utcnow=...)` — the injected wall clock.
-  - `list_builds(limit)` records `listed = utcnow()` after each successful listing;
+  - `list_builds(limit)` reads `utcnow()` before each listing call and stores it as
+    `listed` only when the call succeeds (a build finishing during the call ends after
+    `listed`, so a restart still finds it);
     `result()` appends `; listed HH:MM:SS` whenever `options.issue is None`. One place
     covers every all-builds result, including `jenkins-error` (it keeps the last
     successful listing's time) and `unresolved`.
@@ -71,8 +73,9 @@ Created:
 Modified:
 - `tools/jenkins_watch.py`: `--since`, `Options.since`, `watch()` hooks, module
   docstring; `build_name`, `configured_executor_job`, `make_client` and `positive_float`
-  move to `tools/jenkins_watch_since.py` (next to the new `since_arg`) to keep the
-  watcher at or below 600 lines
+  move to `tools/jenkins_watch_since.py` in a separate move-only step (step 2) to keep the
+  watcher at or below 600 lines (`positive_float` stays in `tools/jenkins_watch_output.py`
+  if #1519 already moved it there)
 - `tests/tools/test_jenkins_watch.py`: `--since` argparse tests, `unresolved` in
   `test_every_watch_result_exits_0`, all-builds `RESULT:` assertions accept `; listed …`
 - `tools/jenkins_watch.sh`, `tools/jenkins_watch.bat`: usage comments
@@ -83,8 +86,10 @@ Modified:
 ## Steps
 
 1. `tools/jenkins_watch_since.py` + its unit tests (pure look-back).
-2. Wire `--since` and the `listed` suffix into the watcher + tests.
-3. Skill, docstring, wrappers and docs.
+2. Move `build_name`, `configured_executor_job`, `make_client`, `positive_float` into
+   `tools/jenkins_watch_since.py` (move only, tests unchanged).
+3. Wire `--since` and the `listed` suffix into the watcher + tests.
+4. Skill, docstring, wrappers and docs.
 
 ## Out of scope
 

@@ -1,65 +1,129 @@
-# Step 3 — Skill, docstring, wrappers and docs
+# Step 3 — Watcher: `--since`, look-back hook, `; listed HH:MM:SS`
 
-See [summary.md](./summary.md) for the overall design. Steps 1–2 provide `--since`,
-`RESULT: unresolved <n>` and the `; listed HH:MM:SS` suffix.
+See [summary.md](./summary.md) for the overall design. Step 1 provides `look_back()`;
+step 2 moved the watcher's command-line and client-setup helpers into
+`tools/jenkins_watch_since.py`.
 
 ## LLM prompt
 
 > Read `pr_info/steps/summary.md` and this file (`pr_info/steps/step_3.md`). Implement only
-> this step: text changes, no code logic. Run pylint, pytest (fast unit tests) and mypy as
-> described in `.claude/CLAUDE.md`; all must pass. After extending the module docstring of
-> `tools/jenkins_watch.py`, run `check_file_size`: the file must stay at or below 600
-> lines (shorten the new docstring text if it doesn't). Format, then make one commit.
+> this step: write the tests first, then the watcher changes. Run pylint, pytest (fast unit
+> tests) and mypy as described in `.claude/CLAUDE.md`; all must pass. Check the file sizes,
+> format, then make one commit.
 
 ## WHERE
 
-- `tools/jenkins_watch.py`: module docstring only
-- `tools/jenkins_watch.sh`, `tools/jenkins_watch.bat`: the usage comment line
-- `.claude/skills/jenkins_watch/SKILL.md`
-- `docs/repository-setup/internal.md`: the `tools/jenkins_watch.py` row
-- `docs/processes-prompts/claude_cheat_sheet.md`: the `/jenkins_watch` row
+- `tools/jenkins_watch.py`
+- `tools/jenkins_watch_since.py`: `since_arg`
+- `tests/tools/test_jenkins_watch.py`: argparse tests, `unresolved` in the exit-code test,
+  existing all-builds `RESULT:` assertions
+- `tests/tools/test_jenkins_watch_since.py`: `watch()`-level tests
 
 ## WHAT
 
-**Module docstring** (`tools/jenkins_watch.py`):
-- One short paragraph: `--since` (all builds only) looks back once instead of the initial
-  check. It covers each issue's newest build in the window: a bad status or a failure
-  label → `unresolved`; otherwise the watch continues, and builds that were still running
-  are reported when they finish.
-- Results list: `RESULT: unresolved <n>  issues whose newest build in the --since window failed`.
-- One sentence: without `--issue`, every `RESULT:` line ends with `; listed HH:MM:SS` (the
-  last successful listing); `unresolved`, `problem`, `stalled`, `heartbeat` and
-  `jenkins-error` name no build; `your-turn` names one, `idle` names the newest.
-- Usage: `[--since MINUTES|HH:MM[:SS]]` on the watch line (all builds only).
+```python
+from datetime import UTC, datetime, time as clock_time   # `time` is the time module here
+from jenkins_watch_since import LOOK_BACK_LIMIT, look_back, since_arg, ...  # extend step 2's import
 
-**Wrappers**: add `[--since MINUTES|HH:MM[:SS]]` to the usage comment in both files.
+# in tools/jenkins_watch_since.py, next to the helpers moved in step 2:
+def since_arg(value: str) -> float | clock_time:
+    """--since: a clock time HH:MM[:SS] (local), else positive minutes."""
+    return clock_time.fromisoformat(value) if ":" in value else positive_float(value)
 
-**SKILL.md**:
-- `argument-hint` and **Arguments**: `--since <minutes|HH:MM[:SS]>` (all builds: first
-  report unresolved failures from that window).
-- Step 1 (start), all builds: `tools/jenkins_watch.sh --since <value> … --log-dir <run folder>`
-  (keep #1519's `--output` and follower flow). Use `--since` from the arguments on the
-  first start.
-- Restart rule, all builds: **every** restart passes `--since <listed>`, using the `listed`
-  time of the run that just ended. That covers `heartbeat`, `idle`, a dropped `unstable`,
-  and the restart after a fix or an analysis; no `--watch-only` is needed. Builds still
-  running at the listing are caught when they finish, and a reported build ended before
-  `listed`, so it isn't reported again. Issue-mode restarts are unchanged.
-- Results table, new row `unresolved <n>`: list the issues from the `unresolved …` lines,
-  then analyse each or ask the user which. `--inspect <build> --job <job_path>`, using the
-  job path from the report line, gets the log. The existing `unstable` rule ("a warning
-  only if the label moved on") applies, so each `unstable` finding needs that `--inspect`
-  before the rule can drop it.
-- Mention once: a watch that ends without a `RESULT:` line (exit 3 `Error:`, a crash) has
-  no `listed` → no automatic restart; report it as before.
+@dataclass(frozen=True)
+class Options:
+    ...
+    since: float | clock_time | None = None
 
-**internal.md**: add `unresolved` to the listed `RESULT:` values; add `--since` next to the
-`--list` / `--inspect` modes.
+def watch(client, options, sleep=..., now=..., github=None,
+          utcnow: Callable[[], datetime] = lambda: datetime.now(UTC)) -> str: ...
+```
 
-**claude_cheat_sheet.md**: usage `/jenkins_watch [issue] [repo] [--since <minutes|HH:MM>]`;
-the description adds "or finds unresolved failures from a time window".
+`since_arg` raising `ValueError` → argparse reports "invalid since_arg value" and exits 2.
+A probe confirmed this for `25:00`. `since_arg` uses `positive_float` from wherever step 2
+left it (`jenkins_watch_since.py`, or `jenkins_watch_output.py` if #1519 had already moved
+it there).
 
-## HOW / ALGORITHM / DATA
+## HOW
 
-Text only. Keep the existing wording style. Keep #1513's and #1519's additions in these
-files intact.
+- argparse: `--since`, `type=since_arg`, `metavar="MINUTES|HH:MM[:SS]"`. Help: all builds
+  only; first reports each issue's unresolved failure from the last MINUTES or since the
+  local clock time, then watches; replaces the initial check, also with `--watch-only`.
+  After parsing:
+  `if args.since is not None and (args.issue is not None or args.list or args.inspect is not None): parser.error("--since works only when watching all builds (no --issue, --list or --inspect)")`.
+  Pass `since=args.since` into `Options`.
+- `watch()`:
+  - `listed: datetime | None = None` before `list_builds`.
+  - `list_builds(limit: int | None = None)`: reads `asked = utcnow()` **before** calling
+    `client.get_recent_builds(limit=limit or options.limit, ...)`; only when the call
+    returns (no `JenkinsError`) sets `listed = asked`. A build that finishes while the
+    listing request runs therefore ends after `listed`, so a `--since <listed>` restart
+    still finds it.
+  - `result(name, detail)`: when `options.issue is None and listed is not None`, appends
+    `f"; listed {listed.astimezone():%H:%M:%S}"` after `detail`. This covers #1513's
+    all-builds `your-turn … ; #<n> <name>` too (it goes through `result()`).
+  - Initial listing: `previous = list_builds(LOOK_BACK_LIMIT if options.since is not None else None)`.
+  - Replace #1513's first-check condition with an `if options.since is not None:` branch
+    before it (the existing check becomes the `elif`).
+- Line budget: run `check_file_size`; `tools/jenkins_watch.py` must be at most 600 lines
+  (step 2 freed about 60 lines; this step adds about 35).
+
+## ALGORITHM (start of `watch()`)
+
+```
+previous = list_builds(LOOK_BACK_LIMIT if options.since is not None else None)
+stalled_build(previous); say each running build            # unchanged
+if options.since is not None:
+    lines, found = look_back(previous, options.since, utcnow(), client.get_console_output, labels, PROBLEM_STATUSES)
+    for line in lines: say(line)
+    if found: return result("unresolved", f" {found}")
+    start = last_active = now()                             # --idle / --report start after the look-back
+elif not options.watch_only and previous and not running(previous): ...  # #1513's first check, unchanged
+```
+
+## DATA
+
+- New result name `"unresolved"` (exit 0; only `jenkins-error` exits 3).
+- All-builds `RESULT:` line: `RESULT: <name>[ <detail>]; listed HH:MM:SS`, e.g.
+  `RESULT: unresolved 2; listed 14:32:10`. Issue-mode lines are unchanged.
+
+## Tests
+
+`tests/tools/test_jenkins_watch.py`:
+- `--since 30`, `--since 14:32`, `--since 14:32:10` → accepted; `watch` monkeypatched to
+  capture `options.since` (`30.0`, `time(14, 32)`, `time(14, 32, 10)`).
+- `--since 0`, `--since abc`, `--since 25:00` → `SystemExit` 2.
+- `--since 30` with `--issue 43`, with `--list`, with `--inspect 7 --job A/Executor` →
+  `SystemExit` 2.
+- Add `"unresolved"` to `test_every_watch_result_exits_0`.
+- Existing assertions on the end of an all-builds `RESULT:` line (e.g.
+  `out.rstrip().endswith("RESULT: problem")`) → match `; listed \d\d:\d\d:\d\d` at the end,
+  or check with `in`.
+
+`tests/tools/test_jenkins_watch_since.py` (import `jenkins_watch` the same way). Add a small
+fake clock whose `utc()` returns `BASE + timedelta(seconds=self.now)`, so that the wall
+clock moves with the monotonic one, and a `run_watch(client, tmp_path, since=..., limit=30,
+watch_only=False, idle=5, report=120)` helper that passes `now=clock.time`,
+`sleep=clock.sleep`, `utcnow=clock.utc`:
+- Two issues, both failed → returns `"unresolved"`; the last line is
+  `RESULT: unresolved 2; listed <BASE local HH:MM:SS>`; one finding line per issue.
+- The first `get_recent_builds` call has `limit=100` with `--limit 30`; the later polls
+  use `limit=30`.
+- A running build skipped by the look-back fails in the next poll → `"problem"`.
+- Nothing found → summary line, keeps watching → `"idle"` with `; listed …`.
+- Timers reset, `--idle`: the download side effect advances the clock by 10 min (idle 5) →
+  more than one listing happens before `idle`.
+- Timers reset, `--report`: one issue's newest build succeeded (its log is downloaded),
+  another build runs; the download side effect advances the clock by more than `--report`
+  (e.g. 130 min with report 120, idle large enough not to fire) → the result at the first
+  loop check is not `heartbeat`: at least one more listing happens after the look-back
+  before the watch ends.
+- `watch_only=True` with `since` → still `"unresolved"`.
+- All-builds `problem` without `--since` → the line ends with `; listed <time of that listing>`.
+- `jenkins-error`: the first listing succeeds, then every poll raises `JenkinsError` →
+  `listed` = the time of the first listing, not of a later failed one.
+- Build finishes during the listing call: the `get_recent_builds` side effect advances the
+  clock by 30 s and returns build X as `running`; every later poll raises `JenkinsError` →
+  `jenkins-error` with `listed` = the clock *before* that call. Restart: a second
+  `run_watch` with `since` = that `listed` parsed by `since_arg`, whose listing shows X
+  `failure` with an end 10 s after the first call started → `"unresolved"`, X reported.
