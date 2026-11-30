@@ -398,3 +398,38 @@ class TestExecuteDefineLabelsIgnoreLabels:
 
         assert result == 0
         assert mock_apply_labels.call_args.kwargs["ignore_labels"] == expected_ignore
+
+    @patch("mcp_coder.cli.commands.define_labels.validate_labels_config")
+    @patch("mcp_coder.cli.commands.define_labels.LabelsManager")
+    @patch("mcp_coder.cli.commands.define_labels.load_labels_config")
+    @patch("mcp_coder.cli.commands.define_labels.get_labels_config_path")
+    @patch("mcp_coder.cli.commands.define_labels.resolve_project_dir")
+    def test_failed_ignore_label_create_returns_one(  # pylint: disable=too-many-positional-arguments
+        self,
+        mock_resolve_dir: MagicMock,
+        mock_get_config_path: MagicMock,
+        mock_load_config: MagicMock,
+        mock_manager_class: MagicMock,
+        mock_validate_config: MagicMock,
+        tmp_path: Path,
+    ) -> None:
+        """An empty create_label result for an ignore label exits with 1."""
+        mock_resolve_dir.return_value = tmp_path
+        mock_get_config_path.return_value = tmp_path / "labels.json"
+        mock_load_config.return_value = {
+            "workflow_labels": [self._WORKFLOW_LABEL],
+            "ignore_labels": [
+                {"name": "wait", "color": "fbca04", "description": "Parked"}
+            ],
+        }
+        mock_manager = MagicMock()
+        mock_manager.get_labels.return_value = [
+            {"name": "status-01:created", "color": "10b981", "description": "Test"}
+        ]
+        mock_manager.create_label.return_value = {}
+        mock_manager_class.return_value = mock_manager
+
+        result = execute_define_labels(_make_namespace(project_dir=str(tmp_path)))
+
+        assert result == 1
+        mock_manager.create_label.assert_called_once_with("wait", "fbca04", "Parked")
