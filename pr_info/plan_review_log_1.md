@@ -55,3 +55,17 @@ tasks
 applied
 applied
 applied
+
+## Round 3 — 2026-11-30
+
+**Findings**:
+
+`pr_info/steps/step_6.md:77` — medium — The start sequence says "with a newest build the read comes before the first check's decision. Then check_labels()", but it never says the newest build's `problem` check must still come before `check_labels()`. If it doesn't, a failed newest build on a closed or `blocked` issue ends as `done closed` / `your-turn … (blocked)` instead of `problem`. That breaks the issue's decision "problem wins: a bad build status always means problem". The only start test covers a running build. Fix: state that `problem` is checked first (as in step 5), then the read, then `check_labels()`. Add a test: newest build `failure` at start, GitHub read shows the issue closed → `problem`.
+
+**Decisions**:
+
+dismiss
+
+**Changes**:
+
+dismiss
