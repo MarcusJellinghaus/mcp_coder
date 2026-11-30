@@ -132,7 +132,7 @@ class TestExecuteCoordinatorIssueStats:
                     "internal_id": "implementing",
                 },
             ],
-            "ignore_labels": ["on hold", "wontfix"],
+            "ignore_labels": [{"name": "on hold"}, {"name": "wontfix"}],
         }
 
     def test_returns_zero_on_success(

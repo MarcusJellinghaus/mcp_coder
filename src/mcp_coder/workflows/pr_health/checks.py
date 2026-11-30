@@ -7,6 +7,7 @@ import logging
 
 from ...config.label_config import (
     build_label_lookups,
+    get_ignore_label_names,
     get_labels_config_path,
     load_labels_config,
 )
@@ -350,8 +351,8 @@ def check_pr_health(
     Never raises, except ``GitHubRateLimitError``, which propagates.
 
     Selected are open issues carrying the ``status-10:pr-created`` label and
-    no ``ignore_labels`` label, regardless of assignee and of other
-    ``status-*`` labels.
+    no ``ignore_labels`` label (compared ignoring case), regardless of
+    assignee and of other ``status-*`` labels.
 
     Checks run in a fixed order — merge conflict, failing CI, alerts, review
     comments — and stop at the first hit, so each issue gets at most one
@@ -368,13 +369,13 @@ def check_pr_health(
     """
     try:
         labels_config = load_labels_config(get_labels_config_path())
-        ignore = set(labels_config.get("ignore_labels", []))
+        ignore = {name.lower() for name in get_ignore_label_names(labels_config)}
         pr_issues = [
             issue
             for issue in all_cached_issues
             if issue["state"] == "open"
             and PR_CREATED_LABEL in issue["labels"]
-            and not ignore & set(issue["labels"])
+            and not any(label.lower() in ignore for label in issue["labels"])
         ]
         if not pr_issues:
             return

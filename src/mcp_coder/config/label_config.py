@@ -68,6 +68,11 @@ def validate_labels_config(labels_config: dict[str, Any]) -> None:
     3. No promotable label's next target has "failure": true
     4. Each label name is at most 50 characters (GitHub limit)
     5. Each label description is at most 100 characters (GitHub limit)
+    6. Each ignore label has name, color and description
+    7. Each ignore-label name/description is within the GitHub limits above
+    8. Ignore-label names are unique, compared ignoring case
+
+    A missing ``ignore_labels`` key is valid.
 
     Raises:
         ValueError: If any label config constraint is violated.
@@ -110,6 +115,41 @@ def validate_labels_config(labels_config: dict[str, Any]) -> None:
                 f"Label '{label['internal_id']}' description is {desc_len} "
                 f"characters (GitHub limit: 100)"
             )
+
+    _validate_ignore_labels(labels_config.get("ignore_labels", []))
+
+
+def _validate_ignore_labels(ignore_labels: list[dict[str, Any]]) -> None:
+    """Check ignore labels: required fields, GitHub limits, unique names.
+
+    Raises:
+        ValueError: If any ignore label is invalid.
+    """
+    seen: set[str] = set()
+    for index, label in enumerate(ignore_labels):
+        ref = f"'{label['name']}'" if "name" in label else f"at index {index}"
+        missing = [k for k in ("name", "color", "description") if k not in label]
+        if missing:
+            raise ValueError(f"Ignore label {ref} is missing: {', '.join(missing)}")
+        name = label["name"]
+        if len(name) > 50:
+            raise ValueError(
+                f"Ignore label {ref} name is {len(name)} characters (GitHub limit: 50)"
+            )
+        desc_len = len(label["description"])
+        if desc_len > 100:
+            raise ValueError(
+                f"Ignore label {ref} description is {desc_len} characters "
+                f"(GitHub limit: 100)"
+            )
+        if name.lower() in seen:
+            raise ValueError(f"Duplicate ignore label name '{name}' (case-insensitive)")
+        seen.add(name.lower())
+
+
+def get_ignore_label_names(labels_config: dict[str, Any]) -> list[str]:
+    """Return ignore-label names in configured case; [] when the key is absent."""
+    return [label["name"] for label in labels_config.get("ignore_labels", [])]
 
 
 def get_labels_config_path() -> Traversable:

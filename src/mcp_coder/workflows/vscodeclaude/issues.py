@@ -4,7 +4,7 @@ import logging
 import re
 from typing import Any
 
-from ...config.label_config import load_labels_config
+from ...config.label_config import get_ignore_label_names, load_labels_config
 from ...mcp_workspace_github import (
     BodyTrust,
     BranchLookupCache,
@@ -60,9 +60,7 @@ def get_ignore_labels() -> set[str]:
     Returns:
         Set of lowercase label names to ignore
     """
-    labels_config = _load_labels_config()
-    ignore_labels: list[str] = labels_config.get("ignore_labels", [])
-    return {label.lower() for label in ignore_labels}
+    return {name.lower() for name in get_ignore_label_names(_load_labels_config())}
 
 
 def get_matching_ignore_label(
@@ -152,7 +150,7 @@ def _is_issue_eligible(
     Args:
         issue: Issue to check
         human_action_labels: Set of human_action label names
-        ignore_labels_set: Set of labels to ignore
+        ignore_labels_set: Set of lowercase ignore label names
         github_username: Username that must be assigned
 
     Returns:
@@ -165,8 +163,8 @@ def _is_issue_eligible(
     if len(issue_labels & human_action_labels) != 1:
         return False
 
-    # Must not have any ignore_labels
-    if issue_labels & ignore_labels_set:
+    # Must not have any ignore label (compared ignoring case)
+    if get_matching_ignore_label(issue["labels"], ignore_labels_set):
         return False
 
     # Must be assigned to github_username
@@ -204,8 +202,8 @@ def _filter_eligible_vscodeclaude_issues(
         if label["category"] == "human_action"
     }
 
-    # Extract ignore_labels set
-    ignore_labels_set: set[str] = set(labels_config.get("ignore_labels", []))
+    # Lowercase ignore-label names for case-insensitive matching
+    ignore_labels_set = {name.lower() for name in get_ignore_label_names(labels_config)}
 
     # Filter issues - only open issues are eligible
     eligible_issues = [

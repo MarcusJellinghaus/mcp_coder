@@ -12,6 +12,8 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 from mcp_coder.cli.commands.define_labels import execute_define_labels
 from tests.github_factories import make_issue_data
 
@@ -334,3 +336,100 @@ class TestExecuteDefineLabelsExitCodes:
 
         # Errors take precedence, so should return 1 not 2
         assert result == 1
+
+
+class TestExecuteDefineLabelsIgnoreLabels:
+    """Test that execute_define_labels passes ignore labels to apply_labels."""
+
+    _WORKFLOW_LABEL = {
+        "name": "status-01:created",
+        "internal_id": "created",
+        "category": "human_action",
+        "color": "10b981",
+        "description": "Test",
+        "default": True,
+    }
+
+    @pytest.mark.parametrize(
+        ("extra_config", "expected_ignore"),
+        [
+            (
+                {
+                    "ignore_labels": [
+                        {"name": "wait", "color": "fbca04", "description": "Parked"}
+                    ]
+                },
+                [("wait", "fbca04", "Parked")],
+            ),
+            ({}, []),
+        ],
+    )
+    @patch("mcp_coder.cli.commands.define_labels.validate_labels_config")
+    @patch("mcp_coder.cli.commands.define_labels.apply_labels")
+    @patch("mcp_coder.cli.commands.define_labels.load_labels_config")
+    @patch("mcp_coder.cli.commands.define_labels.get_labels_config_path")
+    @patch("mcp_coder.cli.commands.define_labels.resolve_project_dir")
+    def test_passes_ignore_labels(  # pylint: disable=too-many-positional-arguments
+        self,
+        mock_resolve_dir: MagicMock,
+        mock_get_config_path: MagicMock,
+        mock_load_config: MagicMock,
+        mock_apply_labels: MagicMock,
+        mock_validate_config: MagicMock,
+        extra_config: dict[str, object],
+        expected_ignore: list[tuple[str, str, str]],
+        tmp_path: Path,
+    ) -> None:
+        """Ignore labels from config reach apply_labels as tuples; [] when absent."""
+        mock_resolve_dir.return_value = tmp_path
+        mock_get_config_path.return_value = tmp_path / "labels.json"
+        mock_load_config.return_value = {
+            "workflow_labels": [self._WORKFLOW_LABEL],
+            **extra_config,
+        }
+        mock_apply_labels.return_value = {
+            "created": [],
+            "updated": [],
+            "deleted": [],
+            "unchanged": ["status-01:created"],
+        }
+
+        result = execute_define_labels(_make_namespace(project_dir=str(tmp_path)))
+
+        assert result == 0
+        assert mock_apply_labels.call_args.kwargs["ignore_labels"] == expected_ignore
+
+    @patch("mcp_coder.cli.commands.define_labels.validate_labels_config")
+    @patch("mcp_coder.cli.commands.define_labels.LabelsManager")
+    @patch("mcp_coder.cli.commands.define_labels.load_labels_config")
+    @patch("mcp_coder.cli.commands.define_labels.get_labels_config_path")
+    @patch("mcp_coder.cli.commands.define_labels.resolve_project_dir")
+    def test_failed_ignore_label_create_returns_one(  # pylint: disable=too-many-positional-arguments
+        self,
+        mock_resolve_dir: MagicMock,
+        mock_get_config_path: MagicMock,
+        mock_load_config: MagicMock,
+        mock_manager_class: MagicMock,
+        mock_validate_config: MagicMock,
+        tmp_path: Path,
+    ) -> None:
+        """An empty create_label result for an ignore label exits with 1."""
+        mock_resolve_dir.return_value = tmp_path
+        mock_get_config_path.return_value = tmp_path / "labels.json"
+        mock_load_config.return_value = {
+            "workflow_labels": [self._WORKFLOW_LABEL],
+            "ignore_labels": [
+                {"name": "wait", "color": "fbca04", "description": "Parked"}
+            ],
+        }
+        mock_manager = MagicMock()
+        mock_manager.get_labels.return_value = [
+            {"name": "status-01:created", "color": "10b981", "description": "Test"}
+        ]
+        mock_manager.create_label.return_value = {}
+        mock_manager_class.return_value = mock_manager
+
+        result = execute_define_labels(_make_namespace(project_dir=str(tmp_path)))
+
+        assert result == 1
+        mock_manager.create_label.assert_called_once_with("wait", "fbca04", "Parked")

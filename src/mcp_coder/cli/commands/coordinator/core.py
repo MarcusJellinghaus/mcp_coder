@@ -11,7 +11,7 @@ import logging
 from datetime import UTC, datetime, timedelta
 from enum import Enum
 
-from ....config.label_config import load_labels_config
+from ....config.label_config import get_ignore_label_names, load_labels_config
 from ....mcp_workspace_github import (
     IssueBranchManager,
     IssueData,
@@ -213,7 +213,7 @@ def _filter_eligible_issues(issues: list[IssueData]) -> list[IssueData]:
         if label["category"] == "bot_pickup":
             bot_pickup_labels.add(label["name"])
 
-    ignore_labels_set = set(labels_config.get("ignore_labels", []))
+    ignore = {name.lower() for name in get_ignore_label_names(labels_config)}
 
     # Filter issues (only open state)
     eligible_issues = []
@@ -231,8 +231,8 @@ def _filter_eligible_issues(issues: list[IssueData]) -> list[IssueData]:
         if bot_pickup_count != 1:
             continue
 
-        # Skip if has any ignore_labels
-        if issue_labels & ignore_labels_set:
+        # Skip if has any ignore label (compared ignoring case)
+        if any(label.lower() in ignore for label in issue["labels"]):
             continue
 
         # Issue is eligible
@@ -267,8 +267,8 @@ def get_eligible_issues(
         if label["category"] == "bot_pickup":
             bot_pickup_labels.add(label["name"])
 
-    # Extract ignore_labels set for filtering
-    ignore_labels_set = set(labels_config.get("ignore_labels", []))
+    # Lowercase ignore-label names; issue labels are compared ignoring case
+    ignore = {name.lower() for name in get_ignore_label_names(labels_config)}
 
     # Query all open issues (exclude pull requests)
     all_issues = issue_manager.list_issues(state="open", include_pull_requests=False)
@@ -286,8 +286,8 @@ def get_eligible_issues(
         if bot_pickup_count != 1:
             continue
 
-        # Skip if has any ignore_labels
-        if issue_labels & ignore_labels_set:
+        # Skip if has any ignore label (compared ignoring case)
+        if any(label.lower() in ignore for label in issue["labels"]):
             continue
 
         # Issue is eligible

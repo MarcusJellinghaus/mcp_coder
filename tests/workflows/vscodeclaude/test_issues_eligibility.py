@@ -23,7 +23,7 @@ class TestIssueSelection:
                 {"name": "status-02:awaiting-planning", "category": "bot_pickup"},
                 {"name": "status-04:plan-review", "category": "human_action"},
             ],
-            "ignore_labels": ["Overview"],
+            "ignore_labels": [{"name": "Overview"}],
         }
 
         # Mock _load_labels_config to return our test config
@@ -140,7 +140,7 @@ class TestIssueSelection:
             "workflow_labels": [
                 {"name": "status-07:code-review", "category": "human_action"},
             ],
-            "ignore_labels": ["Overview"],
+            "ignore_labels": [{"name": "Overview"}],
         }
 
         # Mock _load_labels_config to return our test config
@@ -195,7 +195,7 @@ class TestFilterEligibleVscodeclaudeIssues:
             "workflow_labels": [
                 {"name": "status-07:code-review", "category": "human_action"},
             ],
-            "ignore_labels": ["Overview"],
+            "ignore_labels": [{"name": "Overview"}],
         }
 
         # Mock _load_labels_config to return our test config
@@ -209,6 +209,36 @@ class TestFilterEligibleVscodeclaudeIssues:
         # Should only have issue #1 (others filtered out)
         assert len(eligible) == 1
         assert eligible[0]["number"] == 1
+
+    def test_filter_eligible_issues_ignore_label_matches_ignoring_case(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """An issue labelled 'Blocked' is excluded when config has 'blocked'."""
+        all_issues = [
+            make_issue_data(
+                labels=["status-07:code-review", "Blocked"],
+                assignees=["testuser"],
+            ),
+            make_issue_data(
+                number=2,
+                labels=["status-07:code-review"],
+                assignees=["testuser"],
+            ),
+        ]
+        mock_labels_config = {
+            "workflow_labels": [
+                {"name": "status-07:code-review", "category": "human_action"},
+            ],
+            "ignore_labels": [{"name": "blocked"}],
+        }
+        monkeypatch.setattr(
+            "mcp_coder.workflows.vscodeclaude.issues._load_labels_config",
+            lambda: mock_labels_config,
+        )
+
+        eligible = _filter_eligible_vscodeclaude_issues(all_issues, "testuser")
+
+        assert [issue["number"] for issue in eligible] == [2]
 
     def test_filter_eligible_issues_sorts_by_priority(
         self, monkeypatch: pytest.MonkeyPatch

@@ -5,7 +5,7 @@
 ```json
 {
   "workflow_labels": [ ... ],
-  "ignore_labels": ["label_name", ...]
+  "ignore_labels": [{"name": ..., "color": ..., "description": ...}, ...]
 }
 ```
 
@@ -56,3 +56,13 @@
   }
 }
 ```
+
+## Ignore-label Fields
+
+Issues carrying an ignore label are skipped by mcp-coder. Names match ignoring case.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `name` | string | yes | GitHub label name, unique ignoring case, ≤ 50 chars |
+| `color` | string | yes | Hex color without `#` |
+| `description` | string | yes | Human-readable description, ≤ 100 chars |

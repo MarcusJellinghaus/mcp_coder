@@ -558,3 +558,15 @@ def test_ignore_labels_with_labels_containing_special_characters() -> None:
     filtered = filter_ignored_issues(issues, ["priority: low"])
     assert len(filtered) == 1
     assert filtered[0]["number"] == 1
+
+
+def test_filter_ignored_issues_matches_ignoring_case() -> None:
+    """An issue labelled 'Blocked' is dropped when 'blocked' is ignored."""
+    issues = [
+        make_issue_data(labels=["status-01:created", "Blocked"]),
+        make_issue_data(number=2, labels=["status-01:created"]),
+    ]
+
+    filtered = filter_ignored_issues(issues, ["blocked"])
+
+    assert [issue["number"] for issue in filtered] == [2]

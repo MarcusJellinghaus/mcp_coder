@@ -41,7 +41,11 @@ class TestGetIgnoreLabels:
         """Should return ignore_labels as lowercase set."""
         mock_labels_config = {
             "workflow_labels": [],
-            "ignore_labels": ["Overview", "blocked", "wait"],
+            "ignore_labels": [
+                {"name": "Overview"},
+                {"name": "blocked"},
+                {"name": "wait"},
+            ],
         }
         monkeypatch.setattr(
             "mcp_coder.workflows.vscodeclaude.issues._load_labels_config",
@@ -58,7 +62,11 @@ class TestGetIgnoreLabels:
         """All returned labels should be lowercase."""
         mock_labels_config = {
             "workflow_labels": [],
-            "ignore_labels": ["Overview", "BLOCKED", "Wait"],
+            "ignore_labels": [
+                {"name": "Overview"},
+                {"name": "BLOCKED"},
+                {"name": "Wait"},
+            ],
         }
         monkeypatch.setattr(
             "mcp_coder.workflows.vscodeclaude.issues._load_labels_config",

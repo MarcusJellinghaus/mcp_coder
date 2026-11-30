@@ -191,13 +191,13 @@ mcp-coder gh-tool define-labels --dry-run  # Preview changes
 **2. Apply labels:**
 
 ```bash
-mcp-coder gh-tool define-labels            # Create/update labels
+mcp-coder gh-tool define-labels            # Create/update status labels, create missing ignore labels
 ```
 
 **3. Verify in GitHub:**
 
 - Go to your repository → Issues → Labels
-- Confirm status labels are created with correct colors
+- Confirm status labels and the ignore labels (`Overview`, `blocked`, `wait`) exist
 
 ### Label Source
 

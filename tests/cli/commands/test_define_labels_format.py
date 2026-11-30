@@ -4,10 +4,87 @@ Tests cover:
 - Validation summary formatting (format_validation_summary function)
 """
 
+import pytest
+
 from mcp_coder.cli.commands.define_labels import (
     ValidationResults,
     format_validation_summary,
 )
+
+
+def _empty_validation() -> ValidationResults:
+    return {"initialized": [], "errors": [], "warnings": []}
+
+
+class TestIgnoreLabelsSummaryLine:
+    """Test the 'Ignore labels:' summary line."""
+
+    @pytest.mark.parametrize(
+        ("ignore_changes", "expected_line"),
+        [
+            (
+                {
+                    "ignore_created": ["wait"],
+                    "ignore_unchanged": ["Overview", "blocked"],
+                    "ignore_differs": [],
+                },
+                "  Ignore labels: Created=1, Unchanged=2, Differs=0",
+            ),
+            (
+                {
+                    "ignore_created": [],
+                    "ignore_unchanged": [],
+                    "ignore_differs": [],
+                },
+                "  Ignore labels: Created=0, Unchanged=0, Differs=0",
+            ),
+        ],
+    )
+    def test_line_follows_labels_synced(
+        self, ignore_changes: dict[str, list[str]], expected_line: str
+    ) -> None:
+        """The ignore line comes right after 'Labels synced:'."""
+        label_changes: dict[str, list[str]] = {
+            "created": [],
+            "updated": [],
+            "deleted": [],
+            "unchanged": [],
+            **ignore_changes,
+        }
+
+        lines = format_validation_summary(
+            label_changes,
+            _empty_validation(),
+            "",
+            init_requested=False,
+            validate_requested=False,
+            gen_actions_requested=False,
+        ).splitlines()
+
+        synced_index = next(
+            i for i, line in enumerate(lines) if line.startswith("  Labels synced:")
+        )
+        assert lines[synced_index + 1] == expected_line
+
+    def test_no_line_without_ignore_keys(self) -> None:
+        """A 4-key dict produces no ignore line."""
+        label_changes: dict[str, list[str]] = {
+            "created": [],
+            "updated": [],
+            "deleted": [],
+            "unchanged": [],
+        }
+
+        lines = format_validation_summary(
+            label_changes,
+            _empty_validation(),
+            "",
+            init_requested=False,
+            validate_requested=False,
+            gen_actions_requested=False,
+        ).splitlines()
+
+        assert not any(line.startswith("  Ignore labels:") for line in lines)
 
 
 class TestFormatValidationSummary:

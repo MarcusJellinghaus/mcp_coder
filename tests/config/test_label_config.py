@@ -5,11 +5,13 @@
 import inspect
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from mcp_coder.config.label_config import (
     build_label_lookups,
+    get_ignore_label_names,
     get_labels_config_path,
     load_labels_config,
     validate_labels_config,
@@ -536,6 +538,116 @@ class TestValidateLabelsConfig:
         label[field] = "x" * length
         config = {"workflow_labels": [label]}
         validate_labels_config(config)  # Should not raise
+
+    @pytest.mark.parametrize(
+        ("ignore_labels", "message"),
+        [
+            (
+                [{"name": "wait", "color": "fbca04"}],
+                r"Ignore label 'wait' is missing: description",
+            ),
+            (
+                [{"color": "fbca04", "description": "d"}],
+                r"Ignore label at index 0 is missing: name",
+            ),
+            (
+                [{"name": "x" * 51, "color": "fbca04", "description": "d"}],
+                r"name is 51 characters \(GitHub limit: 50\)",
+            ),
+            (
+                [{"name": "wait", "color": "fbca04", "description": "x" * 101}],
+                r"'wait' description is 101 characters \(GitHub limit: 100\)",
+            ),
+            (
+                [
+                    {"name": "blocked", "color": "d93f0b", "description": "d"},
+                    {"name": "Blocked", "color": "d93f0b", "description": "d"},
+                ],
+                r"Duplicate ignore label name 'Blocked' \(case-insensitive\)",
+            ),
+        ],
+    )
+    def test_invalid_ignore_labels_raise(
+        self, ignore_labels: list[dict[str, str]], message: str
+    ) -> None:
+        """Bad ignore_labels entries raise ValueError naming the problem."""
+        config = {
+            "workflow_labels": [_minimal_workflow_label()],
+            "ignore_labels": ignore_labels,
+        }
+        with pytest.raises(ValueError, match=message):
+            validate_labels_config(config)
+
+    @pytest.mark.parametrize("ignore_labels", [None, []])
+    def test_absent_or_empty_ignore_labels_pass(
+        self, ignore_labels: list[dict[str, str]] | None
+    ) -> None:
+        """Config without ignore_labels, or with an empty list, is valid."""
+        config: dict[str, Any] = {"workflow_labels": [_minimal_workflow_label()]}
+        if ignore_labels is not None:
+            config["ignore_labels"] = ignore_labels
+        validate_labels_config(config)  # Should not raise
+
+    def test_ignore_label_at_limits_passes(self) -> None:
+        """Ignore-label name of 50 and description of 100 characters pass."""
+        config = {
+            "workflow_labels": [_minimal_workflow_label()],
+            "ignore_labels": [
+                {"name": "x" * 50, "color": "fbca04", "description": "y" * 100}
+            ],
+        }
+        validate_labels_config(config)  # Should not raise
+
+
+def _minimal_workflow_label() -> dict[str, Any]:
+    """Return one workflow label that passes validation on its own."""
+    return {
+        "internal_id": "a",
+        "name": "a",
+        "color": "000000",
+        "description": "a",
+        "category": "human_action",
+        "default": True,
+    }
+
+
+class TestGetIgnoreLabelNames:
+    """Tests for get_ignore_label_names()."""
+
+    def test_returns_names_in_configured_case(self) -> None:
+        """Names are returned as configured, in order."""
+        config = {
+            "ignore_labels": [
+                {"name": "Overview", "color": "d4c5f9", "description": "d"},
+                {"name": "blocked", "color": "d93f0b", "description": "d"},
+            ]
+        }
+        assert get_ignore_label_names(config) == ["Overview", "blocked"]
+
+    def test_missing_key_returns_empty_list(self) -> None:
+        """A config without ignore_labels yields no names."""
+        assert not get_ignore_label_names({"workflow_labels": []})
+
+
+class TestBundledIgnoreLabels:
+    """The bundled labels.json defines the ignore labels as full objects."""
+
+    def test_names(self) -> None:
+        """Bundled ignore-label names are Overview, blocked and wait."""
+        config = load_labels_config(get_labels_config_path())
+        assert get_ignore_label_names(config) == ["Overview", "blocked", "wait"]
+
+    def test_each_has_name_color_description(self) -> None:
+        """Each ignore label has name, color and a 6-hex-char color without '#'."""
+        config = load_labels_config(get_labels_config_path())
+        for label in config["ignore_labels"]:
+            assert {"name", "color", "description"}.issubset(label.keys())
+            assert len(label["color"]) == 6, label["name"]
+            int(label["color"], 16)  # raises ValueError if not hex
+
+    def test_bundled_config_validates(self) -> None:
+        """Bundled config with object-form ignore labels passes validation."""
+        validate_labels_config(load_labels_config(get_labels_config_path()))
 
 
 def test_get_labels_config_path_takes_no_parameters() -> None:
