@@ -47,7 +47,12 @@ from pathlib import Path
 
 # Sibling script in tools/; resolved at runtime via sys.path[0].
 from jenkins_watch_labels import (  # type: ignore[import-not-found]  # pylint: disable=import-error
+    Labels,
+    build_end,
+    decide,
     inspect_log,
+    load_labels,
+    next_commands,
 )
 
 from mcp_coder.utils.jenkins_operations import BuildInfo, JenkinsClient, JenkinsError
@@ -75,6 +80,7 @@ class Options:
     report: float
     log_dir: Path
     watch_only: bool = False
+    issue: int | None = None
 
 
 def issue_pattern(issue: int, repo: str | None) -> re.Pattern[str]:
@@ -164,6 +170,50 @@ def watch(
         say(f"RESULT: {name}{detail}")
         return name
 
+    labels: Labels = load_labels()
+
+    def finish(
+        decision: tuple[str | None, str],
+        status: list[str],
+        ignored: list[str] | None = None,
+        suffix: str = "",
+    ) -> str | None:
+        name, detail = decision
+        if name is None:
+            return None
+        if name == "your-turn":
+            commands = next_commands(labels, status, ignored)
+            if commands is not None:
+                say(f"next: {commands}")
+        return result(name, f" {detail}{suffix}")
+
+    # Issue mode: the label the newest labelled build's log ended on, and when it ended.
+    log_label: str | None = None
+    log_end: datetime | None = None
+
+    def on_finished(pairs: list[tuple[BuildInfo, str | None]]) -> str | None:
+        """Apply the label rule to finished builds (newest first) and their log labels."""
+        nonlocal log_label, log_end
+        if options.issue is not None:
+            labelled = next(((b, label) for b, label in pairs if label), None)
+            if labelled is not None:
+                log_label, log_end = labelled[1], build_end(labelled[0])
+            if log_label:
+                return finish(decide(labels, [log_label]), [log_label])
+            return None
+        # All builds: builds of many issues; only a failure label needs a look.
+        for build, label in pairs:
+            if label is None:
+                continue
+            if labels.workflow.get(label, {}).get("failure"):
+                return finish(
+                    ("your-turn", label),
+                    [label],
+                    suffix=f"; #{build.number} {build.display_name}",
+                )
+            say(f"label {label}: #{build.number} {build.display_name}")
+        return None
+
     # Per running build: log length at the last check, and when it last grew.
     log_growth: dict[tuple[str, int], tuple[int, float]] = {}
     next_log_check = now()
@@ -191,9 +241,12 @@ def watch(
     if not options.watch_only and previous and not running(previous):
         newest = previous[0]
         say(f"newest {describe(newest)}")
+        label = inspect(newest)
         if newest.status in PROBLEM_STATUSES:
-            inspect(newest)
             return result("problem")
+        ended = on_finished([(newest, label)])
+        if ended is not None:
+            return ended
     target = options.pattern.pattern if options.pattern else "all builds"
     say(
         f"watching {target} in {options.job or 'the whole server'}; {len(previous)} builds known"
@@ -229,13 +282,17 @@ def watch(
             continue
 
         changed = changed_builds(previous, current)
+        finished: list[tuple[BuildInfo, str | None]] = []
         for build in changed:
             say(describe(build))
             if build.status != "running":
-                inspect(build)
+                finished.append((build, inspect(build)))
         previous = current
         if any(b.status in PROBLEM_STATUSES for b in changed):
             return result("problem")
+        ended = on_finished(finished)
+        if ended is not None:
+            return ended
         if stalled is not None:
             say(f"no new log output for {options.stall:g} min: {describe(stalled)}")
             inspect(stalled)
@@ -412,6 +469,7 @@ def main(argv: list[str] | None = None) -> int:
         report=args.report,
         log_dir=args.log_dir,
         watch_only=args.watch_only,
+        issue=args.issue,
     )
     try:
         return 3 if watch(client, options) == "jenkins-error" else 0

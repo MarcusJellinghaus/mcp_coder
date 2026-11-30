@@ -470,7 +470,10 @@ def github_setup(
     if issue is None:
         return None, None
     if not repo:
-        return None, "note: --issue without --repo: no GitHub check, watching the logs only"
+        return (
+            None,
+            "note: --issue without --repo: no GitHub check, watching the logs only",
+        )
     config = load_repo_config(repo)
     url, job = config["repo_url"], config["executor_job_path"]
     if not isinstance(url, str) or not url or not isinstance(job, str) or not job:
@@ -481,7 +484,10 @@ def github_setup(
     try:
         repo_id = RepoIdentifier.from_repo_url(url)
     except ValueError as e:
-        return None, f"note: invalid repo_url ({e}): no GitHub check, watching the logs only"
+        return (
+            None,
+            f"note: invalid repo_url ({e}): no GitHub check, watching the logs only",
+        )
     if not get_github_token():
         return None, "note: no GitHub token: no GitHub check, watching the logs only"
     set_traffic_log_context("jenkins_watch")

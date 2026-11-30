@@ -78,6 +78,7 @@ def run_watch(
     stall: float = 60,
     report: float = 120,
     watch_only: bool = False,
+    issue: int | None = None,
 ) -> str:
     clock = FakeClock()
     options = jenkins_watch.Options(
@@ -90,6 +91,7 @@ def run_watch(
         report=report,
         log_dir=tmp_path / "logs",
         watch_only=watch_only,
+        issue=issue,
     )
     return str(jenkins_watch.watch(client, options, sleep=clock.sleep, now=clock.time))
 
@@ -114,6 +116,99 @@ def growing_log() -> Callable[..., str]:
         return "\n".join(lines)
 
     return fetch
+
+
+def label_log(label: str) -> str:
+    """A log whose last label change ends on ``label``."""
+    return (
+        "x - INFO - Successfully updated issue #43 label: "
+        f"status-06:implementing → {label}"
+    )
+
+
+def line_before_result(out: str) -> str:
+    lines = out.splitlines()
+    index = next(i for i, line in enumerate(lines) if "RESULT: " in line)
+    return lines[index - 1]
+
+
+def test_label_of_a_human_step_is_your_turn_with_next_commands(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    client = client_listing([build(1, "running")], [build(1, "success")])
+    client.get_console_output.return_value = label_log("status-07:code-review")
+    assert run_watch(client, tmp_path, issue=43) == "your-turn"
+    out = capsys.readouterr().out
+    assert line_before_result(out).endswith("next: /implementation_review_supervisor")
+    assert out.rstrip().endswith("RESULT: your-turn status-07:code-review")
+
+
+def test_bot_label_keeps_watching(tmp_path: Path) -> None:
+    client = client_listing([build(1, "running")], [build(1, "success")])
+    client.get_console_output.return_value = (
+        "x - INFO - Successfully updated issue #43 label: "
+        "status-05:plan-ready → status-06:implementing"
+    )
+    assert run_watch(client, tmp_path, issue=43) == "idle"
+
+
+def test_problem_wins_over_the_label(tmp_path: Path) -> None:
+    client = client_listing([build(1, "running")], [build(1, "unstable")])
+    client.get_console_output.return_value = label_log("status-07:code-review")
+    assert run_watch(client, tmp_path, issue=43) == "problem"
+
+
+def test_first_check_applies_the_label_of_the_newest_build(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    client = client_listing([build(1, "success")])
+    client.get_console_output.return_value = label_log("status-04:plan-review")
+    assert run_watch(client, tmp_path, issue=43) == "your-turn"
+    assert client.get_recent_builds.call_count == 1
+    assert "RESULT: your-turn status-04:plan-review" in capsys.readouterr().out
+
+
+def test_watch_only_skips_the_label_of_the_newest_build(tmp_path: Path) -> None:
+    client = client_listing([build(1, "success")])
+    client.get_console_output.return_value = label_log("status-04:plan-review")
+    assert run_watch(client, tmp_path, issue=43, watch_only=True) == "idle"
+
+
+def test_merged_label_is_done(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    client = client_listing([build(1, "running")], [build(1, "success")])
+    client.get_console_output.return_value = label_log("status-99:merged")
+    assert run_watch(client, tmp_path, issue=43) == "done"
+    out = capsys.readouterr().out
+    assert "next: " not in out
+    assert "RESULT: done status-99:merged" in out
+
+
+def test_all_builds_prints_a_human_label_and_keeps_watching(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    client = client_listing([build(1, "running")], [build(1, "success")])
+    client.get_console_output.return_value = label_log("status-07:code-review")
+    assert run_watch(client, tmp_path) == "idle"
+    assert (
+        "label status-07:code-review: #1 repo - #43 - implement - #1"
+        in capsys.readouterr().out
+    )
+
+
+def test_all_builds_ends_on_a_failure_label(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    client = client_listing([build(1, "running")], [build(1, "success")])
+    client.get_console_output.return_value = label_log("status-06f:implementing-failed")
+    assert run_watch(client, tmp_path) == "your-turn"
+    out = capsys.readouterr().out
+    assert line_before_result(out).endswith("next: /check_branch_status")
+    assert out.rstrip().endswith(
+        "RESULT: your-turn status-06f:implementing-failed"
+        "; #1 repo - #43 - implement - #1"
+    )
 
 
 def test_failed_build_is_a_problem_and_its_log_is_scanned(
@@ -155,7 +250,7 @@ def test_newest_build_succeeded_keeps_watching(
 ) -> None:
     client = client_listing([build(1, "success")])
     assert run_watch(client, tmp_path) == "idle"
-    client.get_console_output.assert_not_called()
+    client.get_console_output.assert_called_once_with("Windows-Agents/Executor", 1)
     assert "newest success" in capsys.readouterr().out
 
 
@@ -354,7 +449,10 @@ def test_inspect_option_exits_3_when_a_log_cannot_be_read(
     assert jenkins_watch.main(argv) == 3
 
 
-@pytest.mark.parametrize("result", ["idle", "problem", "stalled", "heartbeat"])
+@pytest.mark.parametrize(
+    "result",
+    ["idle", "problem", "stalled", "heartbeat", "your-turn", "done", "stuck"],
+)
 def test_every_watch_result_exits_0(
     result: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
