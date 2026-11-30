@@ -19,3 +19,20 @@ tasks
 applied
 applied
 applied
+
+## Round 2 — 2026-11-30
+
+**Findings**:
+
+pr_info/steps/step_2.md:120 — low — The "never updated" test is only meaningful if the mocked `get_labels()` already returns one ignore label that differs from its config. Without that, the `update_label`/`delete_label` assertions pass even when the code is wrong. The plan should say the fixture includes a differing ignore label, e.g. `("blocked", "000000", "x")`, plus an obsolete `status-*` label so `delete_label` gets called and the call-order check can run.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_2.md near line 120, state that the mocked `get_labels()` fixture for the "never updated" test returns an ignore label whose config differs from GitHub's, e.g. `("blocked", "000000", "x")`, so the `update_label`/`delete_label` assertions fail when the code is wrong. State that it also returns an obsolete `status-*` label, so `delete_label` gets called and the call-order check runs.
+
+**Changes**:
+
+applied
+applied
