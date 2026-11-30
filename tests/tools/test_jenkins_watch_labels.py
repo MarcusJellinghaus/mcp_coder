@@ -308,3 +308,112 @@ def test_command_section_finds_timestamped_markers(prefix: str) -> None:
         ]
     )
     assert labels.command_section(log) == (2, 4)
+
+
+# Label rule, against the bundled labels.json.
+
+LABELS = labels.load_labels()
+
+
+@pytest.mark.parametrize(
+    ("status", "expected"),
+    [
+        ("status-07:code-review", ("your-turn", "status-07:code-review")),
+        ("status-01:created", ("your-turn", "status-01:created")),
+        ("status-04:plan-review", ("your-turn", "status-04:plan-review")),
+        ("status-91:pr-review-comments", ("your-turn", "status-91:pr-review-comments")),
+        (
+            "status-06f:implementing-failed",
+            ("your-turn", "status-06f:implementing-failed"),
+        ),
+        ("status-55:unknown", ("your-turn", "status-55:unknown")),
+        ("status-02:awaiting-planning", (None, "status-02:awaiting-planning")),
+        ("status-06:implementing", (None, "status-06:implementing")),
+        ("status-10:pr-created", (None, "status-10:pr-created")),
+        ("status-99:merged", ("done", "status-99:merged")),
+    ],
+)
+def test_decide_on_one_status_label(
+    status: str, expected: tuple[str | None, str]
+) -> None:
+    assert labels.decide(LABELS, [status]) == expected
+
+
+def test_decide_closed_issue_is_done() -> None:
+    assert labels.decide(LABELS, ["status-06:implementing"], closed=True) == (
+        "done",
+        "closed",
+    )
+
+
+def test_decide_merged_wins_over_several_labels() -> None:
+    status = ["status-07:code-review", "status-99:merged"]
+    assert labels.decide(LABELS, status) == ("done", "status-99:merged")
+
+
+def test_decide_several_status_labels_is_your_turn() -> None:
+    status = ["status-04:plan-review", "status-07:code-review"]
+    assert labels.decide(LABELS, status) == (
+        "your-turn",
+        "status-04:plan-review,status-07:code-review",
+    )
+
+
+def test_decide_without_a_status_label_is_your_turn() -> None:
+    assert labels.decide(LABELS, []) == ("your-turn", "none")
+
+
+def test_decide_ignore_label_is_your_turn() -> None:
+    assert labels.decide(LABELS, ["status-06:implementing"], ignored=["Blocked"]) == (
+        "your-turn",
+        "status-06:implementing (Blocked)",
+    )
+    assert labels.decide(LABELS, [], ignored=["blocked"]) == (
+        "your-turn",
+        "none (blocked)",
+    )
+
+
+@pytest.mark.parametrize("name", ["blocked", "Blocked"])
+def test_ignore_labels_match_case_insensitively(name: str) -> None:
+    assert labels.ignore_labels(LABELS, ["bug", name]) == [name]
+
+
+def test_status_labels_keeps_only_status_labels() -> None:
+    assert labels.status_labels(["bug", "status-07:code-review"]) == [
+        "status-07:code-review"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("status", "expected"),
+    [
+        (["status-07:code-review"], "/implementation_review_supervisor"),
+        (["status-01:created"], "/issue_analyse, /discuss"),
+        (["status-10:pr-created"], None),
+        (["status-55:unknown"], None),
+        (["status-04:plan-review", "status-07:code-review"], None),
+        ([], None),
+    ],
+)
+def test_next_commands(status: list[str], expected: str | None) -> None:
+    assert labels.next_commands(LABELS, status) == expected
+
+
+def test_next_commands_none_with_an_ignore_label() -> None:
+    assert (
+        labels.next_commands(LABELS, ["status-07:code-review"], ignored=["blocked"])
+        is None
+    )
+
+
+@pytest.mark.parametrize(
+    ("label", "expected"),
+    [
+        ("status-02:awaiting-planning", "stuck"),
+        ("status-06:implementing", "stuck"),
+        ("status-10:pr-created", "your-turn"),
+    ],
+)
+def test_timeout_result(label: str, expected: str) -> None:
+    assert labels.timeout_result(LABELS, label) == expected

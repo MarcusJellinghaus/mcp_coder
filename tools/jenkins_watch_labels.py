@@ -7,7 +7,13 @@ import sys
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from typing import Any, NamedTuple
 
+from mcp_coder.config.label_config import (
+    get_ignore_label_names,
+    get_labels_config_path,
+    load_labels_config,
+)
 from mcp_coder.utils.jenkins_operations import JenkinsClient, JenkinsError
 
 MAX_PRINTED_MATCHES = 25
@@ -212,3 +218,127 @@ def inspect_log(
         print(f"  ... {len(matches) - MAX_PRINTED_MATCHES} more, see the log file")
     sys.stdout.flush()
     return True, new_label(change) if change else None
+
+
+# Label categories whose next step is a bot's: the watch keeps going.
+KEEP_WATCHING = frozenset({"bot_pickup", "bot_busy"})
+
+
+class Labels(NamedTuple):
+    """labels.json, as the watcher needs it."""
+
+    workflow: dict[str, dict[str, Any]]  # label name -> raw workflow_labels entry
+    ignore: dict[str, str]  # lower-cased ignore-label name -> configured name
+
+
+def load_labels() -> Labels:
+    """Read the bundled labels.json.
+
+    Returns:
+        The workflow labels by name and the ignore labels by lower-cased name
+    """
+    config = load_labels_config(get_labels_config_path())
+    workflow = {label["name"]: label for label in config["workflow_labels"]}
+    ignore = {name.lower(): name for name in get_ignore_label_names(config)}
+    return Labels(workflow, ignore)
+
+
+def status_labels(names: list[str]) -> list[str]:
+    """Return the workflow status labels among an issue's labels.
+
+    Args:
+        names: Label names on the issue
+
+    Returns:
+        The names starting with "status-", in the given order
+    """
+    return [name for name in names if name.startswith("status-")]
+
+
+def ignore_labels(labels: Labels, names: list[str]) -> list[str]:
+    """Return the ignore labels among an issue's labels, matched case-insensitively.
+
+    Args:
+        labels: Result of load_labels
+        names: Label names on the issue
+
+    Returns:
+        The matching names as written on the issue
+    """
+    return [name for name in names if name.lower() in labels.ignore]
+
+
+def decide(
+    labels: Labels,
+    status: list[str],
+    closed: bool = False,
+    ignored: list[str] | None = None,
+) -> tuple[str | None, str]:
+    """Apply the label rule: does the watch end, and with which result?
+
+    Order: closed, ignore label, merged, several labels, bot labels keep
+    watching, everything else is a human's step. An empty status counts as
+    "none"; the caller decides when an empty read is trusted.
+
+    Args:
+        labels: Result of load_labels
+        status: The issue's status labels
+        closed: Whether the issue is closed
+        ignored: The issue's ignore labels
+
+    Returns:
+        (result, detail): result is "done", "your-turn", or None to keep
+        watching; detail goes after the result on the RESULT: line
+    """
+    if closed:
+        return "done", "closed"
+    if ignored:
+        return "your-turn", f"{','.join(status) or 'none'} ({','.join(ignored)})"
+    merged = [
+        s for s in status if labels.workflow.get(s, {}).get("internal_id") == "merged"
+    ]
+    if merged:
+        return "done", merged[0]
+    if len(status) != 1:
+        return "your-turn", ",".join(status) or "none"
+    # An unknown status-* label has no entry: a human has to look.
+    entry = labels.workflow.get(status[0], {})
+    if entry.get("category") in KEEP_WATCHING or entry.get("bots_follow_up"):
+        return None, status[0]
+    return "your-turn", status[0]
+
+
+def next_commands(
+    labels: Labels, status: list[str], ignored: list[str] | None = None
+) -> str | None:
+    """Return the commands labels.json suggests for the issue's status label.
+
+    Args:
+        labels: Result of load_labels
+        status: The issue's status labels
+        ignored: The issue's ignore labels
+
+    Returns:
+        E.g. "/issue_analyse, /discuss"; None unless there is exactly one
+        status label and no ignore label, or when the label has no commands
+    """
+    if len(status) != 1 or ignored:
+        return None
+    entry = labels.workflow.get(status[0], {})
+    commands = entry.get("vscodeclaude", {}).get("commands", [])
+    return ", ".join(commands) or None
+
+
+def timeout_result(labels: Labels, label: str) -> str:
+    """Return the result when a label sat unchanged for the coordinator timeout.
+
+    Args:
+        labels: Result of load_labels
+        label: The unchanged status label
+
+    Returns:
+        "stuck" for a bot pickup/busy label, else "your-turn" (a label the
+        bots only follow up on, e.g. status-10)
+    """
+    category = labels.workflow.get(label, {}).get("category")
+    return "stuck" if category in KEEP_WATCHING else "your-turn"

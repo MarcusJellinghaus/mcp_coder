@@ -37,9 +37,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 3: Label rule in the helper (`load_labels`, `decide`, `next_commands`, `timeout_result`) — [step_3.md](./steps/step_3.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks (pylint, pytest, mypy) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks (pylint, pytest, mypy) — fix all issues
+- [x] Commit message prepared
 
 ### Step 4: GitHub read in the helper (`github_setup`, `GitHubCheck`, `IssueRead`, `current_status`) — [step_4.md](./steps/step_4.md)
 
