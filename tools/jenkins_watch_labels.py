@@ -390,14 +390,13 @@ class IssueRead:
 def _parse_time(value: str | None) -> datetime | None:
     """Parse an ISO timestamp; a naive one counts as UTC.
 
+    A malformed value propagates ``ValueError`` from ``datetime.fromisoformat``.
+
     Args:
         value: ISO 8601 timestamp, or None
 
     Returns:
         Timezone-aware datetime, or None for None
-
-    Raises:
-        ValueError: If the value is not an ISO timestamp
     """
     if value is None:
         return None
