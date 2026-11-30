@@ -35,3 +35,23 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-11-30
+
+**Findings**:
+
+`pr_info/steps/step_6.md:155` — medium — The main-wiring tests fake `github_setup` on the `jenkins_watch_labels` module object. That fake has no effect: the watcher imports the function by name (`from jenkins_watch_labels import github_setup`), so `main()` still calls the real `github_setup`. In the "unconfigured repo" and "no token" cases the real `load_repo_config` and `get_github_token` then read the real user config and token. That breaks the issue's rule that no test reads the real user config, and the outcome depends on the machine. Patch `jenkins_watch.github_setup` instead, as the existing tests already patch `jenkins_watch.make_client` and `jenkins_watch.watch`.
+`pr_info/steps/step_6.md:77` — low — The start read only covers the case where the first check runs ("read before the first check's decision"). When the issue has no builds at all (`previous` empty), there is no first check, so the first GitHub read waits 5 min (`next_read`). The issue requires the first read at start whenever no build runs. Fix: when not `watch_only` and nothing runs, read at start even if `previous` is empty, then call `check_labels()`. Add a test: no builds and GitHub shows 07 → `your-turn` without waiting.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_6.md (~line 155), have the main-wiring tests patch `jenkins_watch.github_setup`, not the `jenkins_watch_labels` module attribute, to match how the existing tests patch `jenkins_watch.make_client` and `jenkins_watch.watch`. No test may read the real user config or token.
+- In pr_info/steps/step_6.md (~line 77), require a GitHub read at start whenever not `watch_only` and no build runs, including when `previous` is empty, followed by `check_labels()`. Add a test where the issue has no builds and GitHub shows status 07; it must end with `your-turn` without waiting for `next_read`.
+
+**Changes**:
+
+applied
+applied
+applied
