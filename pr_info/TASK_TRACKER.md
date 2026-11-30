@@ -40,9 +40,9 @@ See [step_2.md](./steps/step_2.md)
 ### Step 3: Docs and argparse description
 See [step_3.md](./steps/step_3.md)
 
-- [ ] Implementation (docs + argparse description)
-- [ ] Quality checks (pylint, pytest) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (docs + argparse description)
+- [x] Quality checks (pylint, pytest) — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 

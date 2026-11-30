@@ -36,6 +36,20 @@ The workflow labels come from the bundled `labels.json` that ships with mcp-code
 fields of a label (`default`, `promotable`, `failure`, categories, timeouts), see
 [`labels_schema.md`](../../src/mcp_coder/config/labels_schema.md).
 
+## Ignore labels
+
+| Label | Meaning |
+|-------|---------|
+| `Overview` | Groups other issues; cannot be implemented by itself |
+| `blocked` | Blocked, e.g. by another issue |
+| `wait` | Parked on purpose until the label is removed |
+
+Issues with any of these labels (in any case, e.g. `Blocked`) are not processed by the
+coordinator, PR-health checks, issue-stats or vscodeclaude.
+
+`define-labels` creates the missing ones. It never updates or deletes an existing ignore
+label; a difference in color, description or name case is logged at INFO.
+
 ## Using the define-labels Command
 
 ### Basic Usage
@@ -87,6 +101,14 @@ The command shows:
 - Labels that will be created (new)
 - Labels that will be updated (color or description changed)
 - Labels that already exist and are unchanged
+
+It ends with a summary:
+
+```text
+Summary:
+  Labels synced: Created=N, Updated=N, Deleted=N, Unchanged=N
+  Ignore labels: Created=N, Unchanged=N, Differs=N
+```
 
 ## GitHub Actions Setup
 
