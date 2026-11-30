@@ -1,32 +1,36 @@
 #!/usr/bin/env python3
 """Watch Jenkins builds and exit when something needs a look.
 
-First reports the current state: the running builds, else the newest build;
-if that one ended badly, it exits at once (skip with --watch-only). Then polls
-the newest builds, of one issue or of all, and prints new builds and status
-changes. A running build is fine as long as its console log grows (checked
-every few minutes; the polls themselves only list builds). Each
-finished, stalled or still running build it reports gets its console log saved
-and scanned for errors, warnings and the lines that decide a workflow step. A
-successful build does not end the watch. All Jenkins
-logic lives in ``mcp_coder.utils.jenkins_operations``, so run it with a Python
-that has mcp-coder installed (the project venv, as tools/jenkins_watch.sh and
-.bat do); the script itself uses only the standard library besides that.
+First reports the current state: the running builds, else the newest build,
+whose log it saves and scans; a bad end exits at once, else the label rule
+below applies (both skipped with --watch-only). Then polls the newest builds,
+of one issue or of all, and prints new builds and status changes. A running
+build is fine while its console log grows (checked every few minutes). Each
+finished, stalled or reported build's log is saved and its command section
+scanned (see tools/jenkins_watch_labels.py, which also holds the label rule
+and the GitHub read). Run it with the project venv, as jenkins_watch.sh does.
+
+Label rule (labels.json), on the log label merged with a GitHub read of the
+issue (--issue with --repo; every 5 min while nothing runs): closed -> done;
+ignore label -> your-turn; a merged label -> done; several status labels ->
+your-turn; bot_pickup / bot_busy and bots_follow_up labels keep watching;
+anything else -> your-turn, after a "next: <commands>" line. While a label is
+known, the quiet limit is COORDINATOR_IDLE_MINUTES (10) instead of --idle; an
+executor build waiting for an agent restarts it. Watching all builds, only a
+failure label in a build's log ends the watch.
 
 The last line is the result:
-    RESULT: idle           no build ran for --idle minutes
-    RESULT: problem        a build ended failure, unstable or aborted
-    RESULT: stalled        a running build's log did not grow for --stall minutes
-    RESULT: heartbeat      a build still runs (and its log grows) after --report minutes
-    RESULT: jenkins-error  Jenkins failed every poll for 5 minutes
+    RESULT: your-turn <label>  the next step is a human's
+    RESULT: done <label>       a merged label, or "closed"
+    RESULT: stuck <label>      a bot label unchanged for 10 min (follow-up: your-turn)
+    RESULT: problem            a build ended failure, unstable or aborted
+    RESULT: stalled            a running build's log did not grow for --stall minutes
+    RESULT: idle               no build ran for --idle minutes
+    RESULT: heartbeat          a build still runs (log growing) after --report minutes
+    RESULT: jenkins-error      Jenkins failed every poll for 5 minutes
 
 Exit codes: 0 for every result above except jenkins-error, which exits 3 like
 any other Jenkins or configuration failure; 2 for bad arguments.
-
-The scan covers the mcp-coder command's output, between the Executor's
-"command execution ===" and "archive after execution ===" lines, and prints
-that line range so a reader can open just that part of the saved log. It also
-prints the last label change it finds there.
 
 Usage:
     python tools/jenkins_watch.py [--issue N [--repo NAME]] [--job PATH]

@@ -1,5 +1,17 @@
-"""Log scanning, the label rule from labels.json and the GitHub issue read for
-tools/jenkins_watch.py.
+"""Helpers for tools/jenkins_watch.py, in three parts.
+
+Log scan: save a build's console log and scan its command section (between the
+Executor's "command execution ===" and "archive after execution ===" lines)
+for errors, warnings and deciding lines; print that line range and the last
+label change, and return the status label the log ended on.
+
+Label rule: read labels.json at runtime (no label names hard-coded) and decide
+whether a status label ends the watch: your-turn, done, keep watching, or,
+after the coordinator timeout, stuck.
+
+GitHub read: read the issue's labels, state and update time through the shared
+issue cache (the repo from [coordinator.repos.<repo>]), check whether an
+executor build waits for an agent, and merge the read with the log label.
 """
 
 import re
