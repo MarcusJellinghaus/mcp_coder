@@ -133,6 +133,6 @@ Write = publishes off-machine.
 | `git rebase/add/rm/restore/stash/checkout --ours/--theirs` | rebase conflict handling, no MCP tool (upstream: mcp-workspace #263) | `rebase` skill |
 | `git push --force-with-lease` | fallback when `git_push_force` refuses (no reflog, fresh clone) | `rebase` skill |
 | `tools/jenkins_builds.sh`, `jenkins_download_log.sh`, `jenkins_download_logs.sh` | Jenkins read, no MCP tool | `settings.local.json` |
-| `tools/jenkins_watch.sh` | Jenkins read, no MCP tool; writes only its `.scratch/` run folder | `settings.local.json`, `jenkins_watch` skill |
+| `tools/jenkins_watch.sh` | Jenkins read, GitHub issue reads via the shared issue cache, no MCP tool; writes only its `.scratch/` run folder and the shared issue cache | `settings.local.json`, `jenkins_watch` skill |
 | `tools/jenkins_watch_follow.sh` | Follows the watcher's output file for the Monitor tool (placeholder until #1519) | `settings.local.json` |
 | `mcp-coder gh-tool checkout-issue-branch` | `implement_direct` branch checkout, no MCP tool | `settings.local.json`, `implement_direct` skill — the only pre-approved `gh-tool` subcommand; define-labels / issue-stats prompt (human CLI actions) |

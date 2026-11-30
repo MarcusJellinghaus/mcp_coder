@@ -159,9 +159,15 @@ class MCPManager:
                 logger.debug("Error closing MCP client", exc_info=True)
             self._client = None
 
-        if self._loop.is_running():
+        # Check the thread, not ``loop.is_running()``: right after __init__ the
+        # thread may not have entered run_forever() yet. A stop queued before
+        # that runs on the loop's first iteration, so the thread still exits.
+        if self._thread.is_alive():
             self._loop.call_soon_threadsafe(self._loop.stop)
             self._thread.join(timeout=5)
+
+        if not self._thread.is_alive() and not self._loop.is_closed():
+            self._loop.close()
 
         self._cached_tools = None
         self._tool_counts = {}
