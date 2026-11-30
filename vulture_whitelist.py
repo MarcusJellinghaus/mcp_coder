@@ -642,7 +642,7 @@ _.fixture_repo_skills
 _.fixture_repo_agents
 _.fixture_allow_list
 
-# tests/tools/test_jenkins_watch_labels.py - fixtures registered via
+# tests/tools/test_jenkins_watch_labels_github.py - fixtures registered via
 # @pytest.fixture(name="fake_cache") and name="fake_setup", injected by pytest.
 _.fixture_fake_cache
 _.fixture_fake_setup

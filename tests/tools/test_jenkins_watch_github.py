@@ -307,6 +307,24 @@ def test_good_read_after_a_failure_uses_github_again(
     assert last_line(out).endswith("RESULT: your-turn status-07:code-review")
 
 
+def test_no_retry_read_while_a_build_runs(tmp_path: Path) -> None:
+    clock = FakeClock()
+    reads = [GitHubReadError("blip"), issue("status-06:implementing", closed=True)]
+    github = FakeGitHub(clock, reads)
+    # Build 1 ends at minute 1 (the read fails), build 2 runs from minute 2 and
+    # fails at minute 12; a retry while it runs would end the watch with "done".
+    client = client_listing(
+        [build(1, "running")],
+        [finished(1)],
+        *[[build(2, "running"), finished(1)]] * 10,
+        [build(2, "unstable"), finished(1)],
+    )
+    client.get_console_output.return_value = label_log("status-06:implementing")
+    assert run(client, tmp_path, clock, github) == "problem"
+    assert clock.now == 720
+    assert github.read_times == [60]
+
+
 def test_no_read_while_the_first_build_runs(tmp_path: Path) -> None:
     clock = FakeClock()
     github = FakeGitHub(clock, [issue("status-07:code-review")])

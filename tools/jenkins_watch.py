@@ -346,7 +346,8 @@ def watch(
         ended = on_finished(finished)
         if ended is not None:
             return ended
-        due = now() >= next_read and (not running(current) or not github_ok)
+        # Reads and retries wait for running builds: their problem must win.
+        due = now() >= next_read and not running(current)
         if finished or due:
             if github_ok or due:
                 read_github()
