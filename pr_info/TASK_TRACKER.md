@@ -33,9 +33,9 @@ See [step_1.md](./steps/step_1.md)
 ### Step 2: Watcher option `--output FILE`
 See [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation: precondition check (#1513 merged), `--output` tests, `tools/jenkins_watch_output.py`, `tools/jenkins_watch.py` wiring, `.sh` / `.bat` usage comments, line budget under 600
-- [ ] Quality checks (pylint, pytest, mypy) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: precondition check (#1513 merged), `--output` tests, `tools/jenkins_watch_output.py`, `tools/jenkins_watch.py` wiring, `.sh` / `.bat` usage comments, line budget under 600
+- [x] Quality checks (pylint, pytest, mypy) — fix all issues
+- [x] Commit message prepared
 
 ### Step 3: Skill flow and docs
 See [step_3.md](./steps/step_3.md)

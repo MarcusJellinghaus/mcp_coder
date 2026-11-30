@@ -35,7 +35,7 @@ any other Jenkins or configuration failure; 2 for bad arguments.
 Usage:
     python tools/jenkins_watch.py [--issue N [--repo NAME]] [--job PATH]
         [--interval SECONDS] [--idle MINUTES] [--stall MINUTES] [--report MINUTES]
-        [--watch-only]
+        [--watch-only] [--output FILE]
     python tools/jenkins_watch.py --list [--issue N [--repo NAME]] [--job PATH]
     python tools/jenkins_watch.py --inspect BUILD_NUMBER... [--job PATH]
 """
@@ -50,7 +50,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-# Sibling script in tools/; resolved at runtime via sys.path[0].
+# Sibling scripts in tools/; resolved at runtime via sys.path[0].
+import jenkins_watch_output  # type: ignore[import-not-found]  # pylint: disable=import-error
 from jenkins_watch_labels import (  # type: ignore[import-not-found]  # pylint: disable=import-error
     GitHubCheck,
     GitHubReadError,
@@ -452,27 +453,6 @@ def make_client() -> JenkinsClient | None:
     )
 
 
-def positive_float(value: str) -> float:
-    """Parse a positive number for argparse.
-
-    Args:
-        value: Command-line text
-
-    Returns:
-        The number
-
-    Raises:
-        argparse.ArgumentTypeError: If the text is not a number or not positive
-    """
-    try:
-        number = float(value)
-    except ValueError as e:
-        raise argparse.ArgumentTypeError(f"invalid number: '{value}'") from e
-    if number <= 0:
-        raise argparse.ArgumentTypeError(f"must be positive, got {value}")
-    return number
-
-
 def main(argv: list[str] | None = None) -> int:
     """Run the tool.
 
@@ -495,23 +475,26 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--interval",
-        type=positive_float,
+        type=jenkins_watch_output.positive_float,
         default=15,
         help="seconds between build listings (default: 15); a running build's log "
         f"is checked every {LOG_CHECK_MINUTES} min",
     )
     parser.add_argument(
-        "--idle", type=positive_float, default=20, help="minutes (default: 20)"
+        "--idle",
+        type=jenkins_watch_output.positive_float,
+        default=20,
+        help="minutes (default: 20)",
     )
     parser.add_argument(
         "--stall",
-        type=positive_float,
+        type=jenkins_watch_output.positive_float,
         default=60,
         help="minutes without new log output before a running build counts as stalled (default: 60)",
     )
     parser.add_argument(
         "--report",
-        type=positive_float,
+        type=jenkins_watch_output.positive_float,
         default=120,
         help="minutes after which a still running build is reported (default: 120)",
     )
@@ -535,6 +518,7 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="skip the initial check of the newest build, e.g. right after a retry",
     )
+    parser.add_argument("--output", type=Path, help="copy stdout to this new file")
     args = parser.parse_args(argv)
     if args.repo and args.issue is None:
         parser.error("--repo needs --issue")
@@ -544,50 +528,51 @@ def main(argv: list[str] | None = None) -> int:
 
     pattern = issue_pattern(args.issue, args.repo) if args.issue is not None else None
 
-    client = make_client()
-    if client is None:
-        return 3
-    if args.inspect is not None:
-        if job is None:  # checked above; narrows job to str
-            parser.error("--inspect needs --job (no single executor job configured)")
-        saved = [
-            inspect_log(
-                client, job, number, args.log_dir, build_name(client, job, number)
-            )[0]
-            for number in args.inspect
-        ]
-        return 0 if all(saved) else 3
-    if args.list:
+    with jenkins_watch_output.tee_output(args, parser):
+        client = make_client()
+        if client is None:
+            return 3
+        if args.inspect is not None:
+            if job is None:  # checked above; narrows job to str
+                parser.error("--inspect needs --job (no single executor job configured)")
+            saved = [
+                inspect_log(
+                    client, job, number, args.log_dir, build_name(client, job, number)
+                )[0]
+                for number in args.inspect
+            ]
+            return 0 if all(saved) else 3
+        if args.list:
+            try:
+                builds = client.get_recent_builds(
+                    limit=args.limit, path=job, name_pattern=pattern
+                )
+            except JenkinsError as e:
+                print(f"Error: {e}", file=sys.stderr)
+                return 3
+            for build in reversed(builds):
+                print(list_line(build))
+            return 0
+        options = Options(
+            job=job,
+            pattern=pattern,
+            limit=args.limit,
+            interval=args.interval,
+            idle=args.idle,
+            stall=args.stall,
+            report=args.report,
+            log_dir=args.log_dir,
+            watch_only=args.watch_only,
+            issue=args.issue,
+        )
+        github, note = github_setup(args.issue, args.repo)
+        if note:
+            say(note)
         try:
-            builds = client.get_recent_builds(
-                limit=args.limit, path=job, name_pattern=pattern
-            )
+            return 3 if watch(client, options, github=github) == "jenkins-error" else 0
         except JenkinsError as e:
             print(f"Error: {e}", file=sys.stderr)
             return 3
-        for build in reversed(builds):
-            print(list_line(build))
-        return 0
-    options = Options(
-        job=job,
-        pattern=pattern,
-        limit=args.limit,
-        interval=args.interval,
-        idle=args.idle,
-        stall=args.stall,
-        report=args.report,
-        log_dir=args.log_dir,
-        watch_only=args.watch_only,
-        issue=args.issue,
-    )
-    github, note = github_setup(args.issue, args.repo)
-    if note:
-        print(note, flush=True)
-    try:
-        return 3 if watch(client, options, github=github) == "jenkins-error" else 0
-    except JenkinsError as e:
-        print(f"Error: {e}", file=sys.stderr)
-        return 3
 
 
 if __name__ == "__main__":
