@@ -26,9 +26,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 ### Step 1: Follower `tools/jenkins_watch_follow.py` with wrappers and tests
 See [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation: `tests/tools/test_jenkins_watch_follow.py`, `tools/jenkins_watch_follow.py`, real `.sh` / `.bat` wrappers
-- [ ] Quality checks (pylint, pytest, mypy) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: `tests/tools/test_jenkins_watch_follow.py`, `tools/jenkins_watch_follow.py`, real `.sh` / `.bat` wrappers
+- [x] Quality checks (pylint, pytest, mypy) — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: Watcher option `--output FILE`
 See [step_2.md](./steps/step_2.md)
