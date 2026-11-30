@@ -22,3 +22,26 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-11-30
+
+**Findings**:
+
+`pr_info/steps/step_2.md:60` — medium — Step 2 does two jobs in one commit. It moves four helpers unrelated to `--since` (`build_name`, `configured_executor_job`, `make_client`, `positive_float`, about 70 lines) into `jenkins_watch_since.py`, and it also adds the feature (`--since`, the `watch()` hooks, the `listed` suffix and about 12 tests). The refactoring principles say "move, don't change", so make the move its own step between step 1 and the feature step. The tests pass unchanged after it, and the feature diff stays reviewable.
+`pr_info/steps/step_2.md:53` — low — `listed = utcnow()` is taken after `get_recent_builds` returns. A build that finishes while the listing request runs (seconds on a whole-server listing) ends before `listed`, so the `--since <listed>` restart skips it. The previous run only saw it running, so it is never reported. Read the clock before the call and keep the value only if the call succeeds.
+`pr_info/steps/step_2.md:62` — low — #1519's plan has a fallback that moves `positive_float()` into `tools/jenkins_watch_output.py` if the watcher reaches 600 lines. Step 2 moves `positive_float` "unchanged, in every case" into `jenkins_watch_since.py`. Say what to do if #1519 already moved it: leave it there and import it, rather than moving it a second time or keeping two copies.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/, split step 2 into two steps. Add a new move-only step between step 1 and the feature step. It moves `build_name`, `configured_executor_job`, `make_client` and `positive_float` unchanged into `tools/jenkins_watch_since.py`, updates the imports, and keeps the existing tests passing without changes. The feature step then adds only `--since`, the `watch()` hooks, the `listed` suffix and the new tests. Renumber the later steps and their cross-references to match.
+- In pr_info/steps/step_2.md (around line 53), change the plan so the clock is read with `utcnow()` before `get_recent_builds` is called, and that value is stored as `listed` only if the call succeeds. Then a build that finishes during the listing request is still picked up after a `--since <listed>` restart. Add a test where a build finishes during the listing call and is reported after the restart.
+- In pr_info/steps/step_2.md (around line 62), cover the case where #1519 has already moved `positive_float()` into `tools/jenkins_watch_output.py`. In that case, leave it there and import it from that module. Do not move it a second time, and do not keep a second copy in `jenkins_watch_since.py`.
+
+**Changes**:
+
+applied
+applied
+applied
+applied
