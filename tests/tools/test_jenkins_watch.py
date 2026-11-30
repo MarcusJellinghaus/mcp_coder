@@ -457,14 +457,78 @@ def test_every_watch_result_exits_0(
     result: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(jenkins_watch, "make_client", MagicMock)
-    monkeypatch.setattr(jenkins_watch, "watch", lambda *_: result)
+    monkeypatch.setattr(jenkins_watch, "watch", lambda *_, **__: result)
     assert jenkins_watch.main(["--job", "A/Executor"]) == 0
+
+
+@pytest.mark.parametrize(
+    ("argv", "expected_setup"),
+    [
+        (["--issue", "43"], (43, None)),
+        (["--issue", "43", "--repo", "unconfigured"], (43, "unconfigured")),
+    ],
+)
+def test_github_note_is_printed_and_the_watch_runs_on_logs(
+    argv: list[str],
+    expected_setup: tuple[int, str | None],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    setup_calls: list[tuple[int | None, str | None]] = []
+    seen: list[object] = []
+
+    def fake_setup(issue: int | None, repo: str | None) -> tuple[None, str]:
+        setup_calls.append((issue, repo))
+        return None, "note: no GitHub check, watching the logs only"
+
+    def fake_watch(*_: object, github: object = "missing") -> str:
+        seen.append(github)
+        return "idle"
+
+    monkeypatch.setattr(jenkins_watch, "make_client", MagicMock)
+    monkeypatch.setattr(jenkins_watch, "github_setup", fake_setup)
+    monkeypatch.setattr(jenkins_watch, "watch", fake_watch)
+    assert jenkins_watch.main([*argv, "--job", "A/Executor"]) == 0
+    assert setup_calls == [expected_setup]
+    assert seen == [None]
+    assert "note: no GitHub check, watching the logs only" in capsys.readouterr().out
+
+
+def test_github_check_is_passed_to_the_watch(monkeypatch: pytest.MonkeyPatch) -> None:
+    check = object()
+    seen: list[object] = []
+
+    def fake_watch(*_: object, github: object = "missing") -> str:
+        seen.append(github)
+        return "idle"
+
+    monkeypatch.setattr(jenkins_watch, "make_client", MagicMock)
+    monkeypatch.setattr(jenkins_watch, "github_setup", lambda *_: (check, None))
+    monkeypatch.setattr(jenkins_watch, "watch", fake_watch)
+    argv = ["--issue", "43", "--repo", "r", "--job", "A/Executor"]
+    assert jenkins_watch.main(argv) == 0
+    assert seen == [check]
+
+
+def test_inspect_does_not_set_up_the_github_check(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    client = MagicMock()
+    client.get_console_output.return_value = ""
+    client.get_recent_builds.return_value = []
+    setup = MagicMock()
+    monkeypatch.setattr(jenkins_watch, "make_client", lambda: client)
+    monkeypatch.setattr(jenkins_watch, "github_setup", setup)
+    argv = ["--inspect", "7", "--issue", "43", "--repo", "unknown"]
+    argv += ["--job", "A/Executor", "--log-dir", str(tmp_path)]
+    assert jenkins_watch.main(argv) == 0
+    setup.assert_not_called()
 
 
 def test_default_interval_is_15_seconds(monkeypatch: pytest.MonkeyPatch) -> None:
     seen: list[float] = []
 
-    def fake_watch(_: object, options: Any) -> str:
+    def fake_watch(_: object, options: Any, **__: object) -> str:
         seen.append(options.interval)
         return "idle"
 
@@ -476,7 +540,7 @@ def test_default_interval_is_15_seconds(monkeypatch: pytest.MonkeyPatch) -> None
 
 def test_jenkins_error_result_exits_3(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(jenkins_watch, "make_client", MagicMock)
-    monkeypatch.setattr(jenkins_watch, "watch", lambda *_: "jenkins-error")
+    monkeypatch.setattr(jenkins_watch, "watch", lambda *_, **__: "jenkins-error")
     assert jenkins_watch.main(["--job", "A/Executor"]) == 3
 
 

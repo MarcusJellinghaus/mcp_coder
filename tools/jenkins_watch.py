@@ -37,6 +37,7 @@ Usage:
 """
 
 import argparse
+import logging
 import re
 import sys
 import time
@@ -47,12 +48,19 @@ from pathlib import Path
 
 # Sibling script in tools/; resolved at runtime via sys.path[0].
 from jenkins_watch_labels import (  # type: ignore[import-not-found]  # pylint: disable=import-error
+    GitHubCheck,
+    GitHubReadError,
+    IssueRead,
     Labels,
     build_end,
+    current_status,
     decide,
+    github_setup,
+    ignore_labels,
     inspect_log,
     load_labels,
     next_commands,
+    timeout_result,
 )
 
 from mcp_coder.utils.jenkins_operations import BuildInfo, JenkinsClient, JenkinsError
@@ -65,6 +73,11 @@ JENKINS_ERROR_MINUTES = 5
 # Only the stall check downloads a running build's log; the client has no cheaper
 # way to see its size. Every few minutes is plenty against a stall limit of an hour.
 LOG_CHECK_MINUTES = 5
+# Replaces --idle while the GitHub check works and a label is known: the
+# coordinator's dispatch interval, after which an unchanged bot label is stuck.
+COORDINATOR_IDLE_MINUTES = 10
+# Read the issue this often while nothing runs; also the retry after a failed read.
+GITHUB_READ_MINUTES = 5
 
 
 @dataclass(frozen=True)
@@ -139,6 +152,7 @@ def watch(
     options: Options,
     sleep: Callable[[float], None] = time.sleep,
     now: Callable[[], float] = time.monotonic,
+    github: GitHubCheck | None = None,
 ) -> str:
     """Poll until a build ends badly, nothing runs for a while, or time runs out.
 
@@ -147,6 +161,7 @@ def watch(
         options: What to watch and for how long
         sleep: Sleep function, replaced in tests
         now: Monotonic clock in seconds, replaced in tests
+        github: The issue's GitHub check; None to watch the logs only
 
     Returns:
         The result, also printed as the last line; see the module docstring
@@ -191,15 +206,68 @@ def watch(
     log_label: str | None = None
     log_end: datetime | None = None
 
+    start = last_active = now()
+    # The GitHub check: whether the last read worked, what it saw, how many good
+    # reads in a row had no status label, and the status labels last printed.
+    github_ok = github is not None
+    last_read: IssueRead | None = None
+    empty_reads = 0
+    shown: list[str] | None = None
+    next_read = 0.0
+
+    def read_github() -> None:
+        nonlocal github_ok, last_read, empty_reads, next_read
+        if github is None:
+            return
+        next_read = now() + GITHUB_READ_MINUTES * 60
+        try:
+            last_read = github.read()
+        except GitHubReadError as e:
+            if github_ok:
+                say(
+                    f"GitHub check failed: {e}; watching the logs only, "
+                    f"retrying every {GITHUB_READ_MINUTES} min"
+                )
+            github_ok = False
+            return
+        if not github_ok:
+            say("GitHub check works again")
+        github_ok = True
+        # Only a read current_status used (not lagging behind the log) and without a
+        # status label counts; a lagging read, or one with a label, resets the count.
+        empty = current_status(log_label, log_end, last_read) == []
+        empty_reads = empty_reads + 1 if empty else 0
+
+    def check_labels() -> str | None:
+        """Apply the label rule to the log label merged with the last GitHub read."""
+        nonlocal shown, last_active
+        status = current_status(log_label, log_end, last_read)
+        closed = bool(last_read and last_read.closed)
+        ignored = ignore_labels(labels, last_read.names) if last_read else []
+        if status is None and not (closed or ignored):
+            return None  # no label known
+        if status == [] and empty_reads < 2 and not (closed or ignored):
+            return None  # a gap while the coordinator dispatches
+        label_changed = status != shown
+        shown = status
+        status = status or []
+        if label_changed:
+            last_active = now()
+            say(f"label: {','.join(status) or 'none'}")
+            if any(labels.workflow.get(s, {}).get("bots_follow_up") for s in status):
+                say("PR created")
+        return finish(decide(labels, status, closed, ignored), status, ignored)
+
     def on_finished(pairs: list[tuple[BuildInfo, str | None]]) -> str | None:
-        """Apply the label rule to finished builds (newest first) and their log labels."""
+        """Take the log labels of finished builds (newest first).
+
+        Issue mode only records the newest log label; check_labels decides.
+        """
         nonlocal log_label, log_end
         if options.issue is not None:
             labelled = next(((b, label) for b, label in pairs if label), None)
             if labelled is not None:
                 log_label, log_end = labelled[1], build_end(labelled[0])
-            if log_label:
-                return finish(decide(labels, [log_label]), [log_label])
             return None
         # All builds: builds of many issues; only a failure label needs a look.
         for build, label in pairs:
@@ -232,7 +300,6 @@ def watch(
                 return build
         return None
 
-    start = last_active = now()
     failing_since: float | None = None
     previous = list_builds()
     stalled_build(previous)
@@ -247,40 +314,22 @@ def watch(
         ended = on_finished([(newest, label)])
         if ended is not None:
             return ended
+    next_read = start + GITHUB_READ_MINUTES * 60
+    if not options.watch_only:
+        # Also without builds: the issue may wait for a human already.
+        if not running(previous):
+            read_github()
+        ended = check_labels()
+        if ended is not None:
+            return ended
     target = options.pattern.pattern if options.pattern else "all builds"
     say(
         f"watching {target} in {options.job or 'the whole server'}; {len(previous)} builds known"
     )
 
-    while True:
-        if running(previous):
-            last_active = now()
-            if now() - start >= options.report * 60:
-                for build in running(previous):
-                    say(f"still {describe(build)}")
-                    inspect(build)
-                return result("heartbeat")
-        if now() - last_active >= options.idle * 60:
-            return result(
-                "idle", f"; newest {describe(previous[0])}" if previous else ""
-            )
-
-        sleep(options.interval)
-        try:
-            current = list_builds()
-            stalled = stalled_build(current)
-            failing_since = None
-        except JenkinsError as e:
-            # Printed at the first and the last failed poll only, so a short interval
-            # doesn't fill the output.
-            if failing_since is None:
-                failing_since = now()
-                say(f"Jenkins error: {e}")
-            elif now() - failing_since >= JENKINS_ERROR_MINUTES * 60:
-                say(f"Jenkins error: {e}")
-                return result("jenkins-error")
-            continue
-
+    def poll(current: list[BuildInfo], stalled: BuildInfo | None) -> str | None:
+        """Report one poll's changes; a result ends the watch. Raises JenkinsError."""
+        nonlocal previous, last_active
         changed = changed_builds(previous, current)
         finished: list[tuple[BuildInfo, str | None]] = []
         for build in changed:
@@ -293,10 +342,65 @@ def watch(
         ended = on_finished(finished)
         if ended is not None:
             return ended
+        due = now() >= next_read and (not running(current) or not github_ok)
+        if finished or due:
+            if github_ok or due:
+                read_github()
+            # Also without a working GitHub check: the log label still counts.
+            ended = check_labels()
+            if ended is not None:
+                return ended
         if stalled is not None:
             say(f"no new log output for {options.stall:g} min: {describe(stalled)}")
             inspect(stalled)
             return result("stalled")
+        if running(current):
+            last_active = now()  # a build that just started restarts the timer
+        if (
+            github is not None
+            and github_ok
+            and shown
+            and now() - last_active >= COORDINATOR_IDLE_MINUTES * 60
+        ):
+            if github.waiting_build(client):
+                last_active = now()
+                say("executor build waits for an agent; timer restarted")
+            else:
+                # pylint: disable-next=unsubscriptable-object  # narrowed by `and shown`
+                return finish((timeout_result(labels, shown[0]), shown[0]), shown)
+        return None
+
+    while True:
+        if running(previous):
+            last_active = now()
+            if now() - start >= options.report * 60:
+                for build in running(previous):
+                    say(f"still {describe(build)}")
+                    inspect(build)
+                return result("heartbeat")
+        # While the GitHub check knows a label, the coordinator timer below applies.
+        if not (github_ok and shown) and now() - last_active >= options.idle * 60:
+            return result(
+                "idle", f"; newest {describe(previous[0])}" if previous else ""
+            )
+
+        sleep(options.interval)
+        try:
+            current = list_builds()
+            stalled = stalled_build(current)
+            failing_since = None
+            ended = poll(current, stalled)
+            if ended is not None:
+                return ended
+        except JenkinsError as e:
+            # Printed at the first and the last failed poll only, so a short interval
+            # doesn't fill the output.
+            if failing_since is None:
+                failing_since = now()
+                say(f"Jenkins error: {e}")
+            elif now() - failing_since >= JENKINS_ERROR_MINUTES * 60:
+                say(f"Jenkins error: {e}")
+                return result("jenkins-error")
 
 
 def build_name(client: JenkinsClient, job: str, number: int) -> str:
@@ -471,8 +575,11 @@ def main(argv: list[str] | None = None) -> int:
         watch_only=args.watch_only,
         issue=args.issue,
     )
+    github, note = github_setup(args.issue, args.repo)
+    if note:
+        print(note, flush=True)
     try:
-        return 3 if watch(client, options) == "jenkins-error" else 0
+        return 3 if watch(client, options, github=github) == "jenkins-error" else 0
     except JenkinsError as e:
         print(f"Error: {e}", file=sys.stderr)
         return 3
@@ -481,4 +588,7 @@ def main(argv: list[str] | None = None) -> int:
 if __name__ == "__main__":
     # Logs hold non-ASCII ("→"); a Windows console's cp1252 stdout would raise on them.
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[union-attr]
+    # Library warnings and errors would print after the RESULT: line. Process-global,
+    # so here and not in main(): tests calling main() would inherit it.
+    logging.disable(logging.ERROR)
     sys.exit(main())
