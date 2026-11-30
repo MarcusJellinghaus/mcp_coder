@@ -116,7 +116,10 @@ only, never updated or deleted).
   - `("wait", "fbca04", "Other")` → `ignore_differs`
 - A Differs case logs one INFO line containing the label name (`caplog`).
 - `apply_labels` with a patched `mcp_coder.cli.commands.define_labels.LabelsManager`
-  and an explicit small `workflow_labels`:
+  and an explicit small `workflow_labels`. The mocked `get_labels()` returns an
+  ignore label that differs from its config, e.g. `("blocked", "000000", "x")`
+  (so the no-update assertion fails if the code updates it), and an obsolete
+  `status-*` label (so `delete_label` is called and the order check runs):
   - creates only missing ignore labels; `update_label` / `delete_label` never get
     an ignore-label name; `get_labels` is called once; the ignore `create_label`
     call comes after the workflow `delete_label` call (check `mock.mock_calls`
