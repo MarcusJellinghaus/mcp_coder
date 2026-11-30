@@ -30,7 +30,7 @@ token = "ghp_your_github_token_here"
    | Permission | Level | Needed by |
    |---|---|---|
    | Actions | Read | Workflow runs, jobs and logs: `workflow_steps/ci.py`, `workflow_steps/merge.py`, `check_branch_status`, Jenkins coordinator PR-health (`workflows/pr_health/checks.py`, `get_latest_ci_status`) |
-   | Administration | Read (optional) | `verify` only: branch protection, Dependabot / secret-scanning rows; auto-delete branches unconfirmed (`verify` reads `delete_branch_on_merge` from the plain repo GET; whether it needs Administration is untested) |
+   | Administration | Read (optional) | `verify` only: branch protection, Dependabot / secret-scanning rows, CodeQL default setup; auto-delete branches unconfirmed (`verify` reads `delete_branch_on_merge` from the plain repo GET; whether it needs Administration is untested) |
    | Code scanning alerts | Read | `check_branch_status`, Jenkins coordinator PR-health (`workflows/pr_health/checks.py`), auto-merge (`merge.py`), `/pr_comment_triage` |
    | Commit statuses | Read | Listing non-green checks when a PR is `mergeable_state=unstable` (mcp-workspace `get_non_green_checks`, via `check_branch_status`) |
    | Contents | Read and write | Write: issue branch creation via GraphQL `createLinkedBranch` (`gh-tool checkout-issue-branch`, `create_plan/prerequisites.py`) and auto-merge (`merge.py` → PUT `/pulls/{n}/merge`) |
@@ -118,20 +118,23 @@ config file.
   Dependabot security    [ERR]  disabled
   Secret scanning        [ERR]  disabled
   Secret push protection [ERR]  disabled
-  CodeQL workflow        [ERR]  no workflow step uses github/codeql-action
+  CodeQL                 [ERR]  no default setup and no CodeQL analyze workflow
   Code scanning alerts   [ERR]  scope missing or Advanced Security not enabled
 ```
 
-Two local-file rows need no token:
+Two rows read local files:
 
-- **Dependabot config** reads `.github/dependabot.yml` (or `.yaml`) directly.
-- **CodeQL workflow** scans `.github/workflows/*.yml` for a step using
-  `github/codeql-action`.
+- **Dependabot config** reads `.github/dependabot.yml` (or `.yaml`) directly; no token needed.
+- **CodeQL** is `[OK]` when CodeQL default setup is configured (API, needs
+  Administration: Read; lists its languages), else when a workflow step uses
+  `github/codeql-action/init` or `/analyze`. `upload-sarif` doesn't count. No API access
+  and no such step → `[WARN] not accessible (<reason>)`. Full rule: mcp-workspace
+  [docs/verify.md](https://github.com/MarcusJellinghaus/mcp-workspace/blob/main/docs/verify.md#github-security).
 
 Four rows are API-backed and need `Administration: Read` on the GitHub token (the same
 permission already listed in the fine-grained PAT table above). The rows that read
 `security_and_analysis` and lack Administration: Read show
-`[WARN] not accessible (<reason>)`.
+`[WARN] not accessible (<reason>)`. The CodeQL default-setup check needs Administration: Read too.
 
 - Dependabot alerts
 - Dependabot security
@@ -142,7 +145,8 @@ Code scanning alerts is also API-backed. It needs no Administration: Read, but n
 `security_events` (Code scanning alerts: Read) and Advanced Security.
 
 Without a token, all five API-backed rows (the four above and code scanning) show
-`[WARN] not accessible (repository not accessible)`.
+`[WARN] not accessible (repository not accessible)`; so does CodeQL, unless a workflow
+step uses `init`/`analyze`.
 
 **Code scanning alerts** probes whether the token can read code-scanning alerts
 (`GET .../code-scanning/alerts?per_page=1`). Its values name the scope and Advanced

@@ -31,9 +31,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: Update the CodeQL row docs in `github.md` and `quality-and-security-checks.md` — [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation: edit the Administration row, example row, CodeQL bullet and paragraphs in `docs/repository-setup/github.md`, and the Scorecard note in `docs/repository-setup/quality-and-security-checks.md` (after the mcp-workspace precondition check)
-- [ ] Quality checks (pytest, pylint, mypy, file size, link anchors, format) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: edit the Administration row, example row, CodeQL bullet and paragraphs in `docs/repository-setup/github.md`, and the Scorecard note in `docs/repository-setup/quality-and-security-checks.md` (after the mcp-workspace precondition check)
+- [x] Quality checks (pytest, pylint, mypy, file size, link anchors, format) — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 
