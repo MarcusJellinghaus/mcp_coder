@@ -46,3 +46,10 @@ class TestCheckPrHealthSelection:
         issue = _make_pr_issue(4, labels=["status-10:pr-created", "blocked"])
 
         assert not _checked(monkeypatch, issue)
+
+    def test_issue_with_ignore_label_in_other_case_is_not_checked(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        issue = _make_pr_issue(5, labels=["status-10:pr-created", "Blocked"])
+
+        assert not _checked(monkeypatch, issue)

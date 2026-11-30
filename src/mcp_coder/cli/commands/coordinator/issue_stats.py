@@ -14,6 +14,7 @@ from typing import Any
 from mcp_coder.mcp_workspace_git import get_repository_identifier
 
 from ....config.label_config import (
+    get_ignore_label_names,
     get_labels_config_path,
     load_labels_config,
 )
@@ -55,7 +56,7 @@ def filter_ignored_issues(
 
     Args:
         issues: List of IssueData dictionaries
-        ignore_labels: List of label names to ignore
+        ignore_labels: List of label names to ignore, compared ignoring case
 
     Returns:
         Filtered list of issues without any ignored labels
@@ -63,11 +64,11 @@ def filter_ignored_issues(
     if not ignore_labels:
         return issues
 
-    ignore_set = set(ignore_labels)
+    ignore_set = {label.lower() for label in ignore_labels}
     return [
         issue
         for issue in issues
-        if not any(label in ignore_set for label in issue["labels"])
+        if not any(label.lower() in ignore_set for label in issue["labels"])
     ]
 
 
@@ -311,8 +312,8 @@ def execute_coordinator_issue_stats(args: argparse.Namespace) -> int:
         labels_config = load_labels_config(config_path)
         logger.debug(f"Loaded labels config from: {config_path}")
 
-        # Get ignore_labels from config (if present)
-        ignore_labels: list[str] = labels_config.get("ignore_labels", [])
+        # Get ignore-label names from config (if present)
+        ignore_labels = get_ignore_label_names(labels_config)
 
         # Create IssueManager and fetch open issues
         issue_manager = IssueManager(project_dir)

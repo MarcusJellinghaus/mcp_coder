@@ -144,7 +144,13 @@ def mock_labels_config() -> dict[str, Any]:
                 "internal_id": "pr_creating",
             },
         ],
-        "ignore_labels": ["Overview"],
+        "ignore_labels": [
+            {
+                "name": "Overview",
+                "color": "d4c5f9",
+                "description": "Groups other issues; not processed by mcp-coder.",
+            }
+        ],
     }
 
 

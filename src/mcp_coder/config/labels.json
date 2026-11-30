@@ -617,5 +617,21 @@
       }
     }
   ],
-  "ignore_labels": ["Overview", "blocked", "wait"]
+  "ignore_labels": [
+    {
+      "name": "Overview",
+      "color": "d4c5f9",
+      "description": "Groups other issues; cannot be implemented by itself. Not processed by mcp-coder."
+    },
+    {
+      "name": "blocked",
+      "color": "d93f0b",
+      "description": "Blocked, e.g. by another issue. Not processed by mcp-coder."
+    },
+    {
+      "name": "wait",
+      "color": "fbca04",
+      "description": "Parked on purpose; not processed by mcp-coder until removed."
+    }
+  ]
 }

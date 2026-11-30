@@ -56,6 +56,28 @@ class TestFilterEligibleIssues:
 
         assert [issue["number"] for issue in result] == [1, 2]
 
+    @patch("mcp_coder.cli.commands.coordinator.core.load_labels_config")
+    def test_ignore_label_matches_ignoring_case(
+        self, mock_load_config: MagicMock
+    ) -> None:
+        """An issue labelled 'Blocked' is excluded when config has 'blocked'."""
+        mock_load_config.return_value = {
+            "workflow_labels": [
+                {"name": "status-02:awaiting-planning", "category": "bot_pickup"},
+            ],
+            "ignore_labels": [{"name": "blocked"}],
+        }
+        issues = [
+            make_issue_data(
+                number=1, labels=["status-02:awaiting-planning", "Blocked"]
+            ),
+            make_issue_data(number=2, labels=["status-02:awaiting-planning"]),
+        ]
+
+        result = _filter_eligible_issues(issues)
+
+        assert [issue["number"] for issue in result] == [2]
+
 
 class TestGetEligibleIssues:
     """Tests for get_eligible_issues function."""
@@ -75,7 +97,7 @@ class TestGetEligibleIssues:
                 {"name": "status-08:ready-pr", "category": "bot_pickup"},
                 {"name": "status-03:planning", "category": "bot_busy"},
             ],
-            "ignore_labels": ["Overview"],
+            "ignore_labels": [{"name": "Overview"}],
         }
 
         # Setup - Mock IssueManager instance
@@ -114,3 +136,26 @@ class TestGetEligibleIssues:
         mock_issue_manager.list_issues.assert_called_once_with(
             state="open", include_pull_requests=False
         )
+
+    @patch("mcp_coder.cli.commands.coordinator.core.load_labels_config")
+    def test_ignore_label_matches_ignoring_case(
+        self, mock_load_config: MagicMock
+    ) -> None:
+        """An issue labelled 'Blocked' is excluded when config has 'blocked'."""
+        mock_load_config.return_value = {
+            "workflow_labels": [
+                {"name": "status-02:awaiting-planning", "category": "bot_pickup"},
+            ],
+            "ignore_labels": [{"name": "blocked"}],
+        }
+        mock_issue_manager = MagicMock()
+        mock_issue_manager.list_issues.return_value = [
+            make_issue_data(
+                number=1, labels=["status-02:awaiting-planning", "Blocked"]
+            ),
+            make_issue_data(number=2, labels=["status-02:awaiting-planning"]),
+        ]
+
+        result = get_eligible_issues(mock_issue_manager)
+
+        assert [issue["number"] for issue in result] == [2]
