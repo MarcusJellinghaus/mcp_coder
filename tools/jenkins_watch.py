@@ -54,7 +54,7 @@ import logging
 import re
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from datetime import time as clock_time
@@ -62,10 +62,18 @@ from pathlib import Path
 
 # Sibling scripts in tools/; resolved at runtime via sys.path[0].
 import jenkins_watch_output  # type: ignore[import-not-found]  # pylint: disable=import-error
+from jenkins_watch_issues import (  # type: ignore[import-not-found]  # pylint: disable=import-error
+    Entry,
+    Repo,
+    entries_in,
+    named,
+    owners,
+    single_repo,
+    tag,
+)
 from jenkins_watch_labels import (  # type: ignore[import-not-found]  # pylint: disable=import-error
     GitHubCheck,
     GitHubReadError,
-    IssueRead,
     Labels,
     build_end,
     current_status,
@@ -214,10 +222,15 @@ def watch(
         )
         return saved_label[1]
 
-    def result(name: str, detail: str = "") -> str:
+    # The watched issues (none: all builds) and their GitHub repos. An --issue
+    # entry and repo have the name "", so no output line names them.
+    entries = [Entry("", options.issue)] if options.issue is not None else []
+    repos = [single_repo(github, entries[0])] if github is not None and entries else []
+
+    def result(name: str, detail: str = "", hit: Iterable[Entry] = ()) -> str:
         if options.issue is None and listed is not None:
             detail += f"; listed {listed.astimezone():%H:%M:%S}"
-        say(f"RESULT: {name}{detail}")
+        say(f"RESULT: {name}{named(hit)}{detail}")
         return name
 
     labels: Labels = load_labels()
@@ -227,6 +240,7 @@ def watch(
         status: list[str],
         ignored: list[str] | None = None,
         suffix: str = "",
+        entry: Entry | None = None,
     ) -> str | None:
         name, detail = decision
         if name is None:
@@ -234,75 +248,90 @@ def watch(
         if name == "your-turn":
             commands = next_commands(labels, status, ignored)
             if commands is not None:
-                say(f"next: {commands}")
-        return result(name, f" {detail}{suffix}")
+                say(f"{tag(entry.name) if entry else ''}next: {commands}")
+        return result(name, f" {detail}{suffix}", [entry] if entry else ())
 
-    # Issue mode: the label the newest labelled build's log ended on, and when it ended.
-    log_label: str | None = None
-    log_end: datetime | None = None
-
+    # The global timer (--idle, --report); each entry also has its own (stuck).
     start = last_active = now()
-    # The GitHub check: whether the last read worked, what it saw, how many good
-    # reads in a row had no status label, and the status labels last printed.
-    github_ok = github is not None
-    last_read: IssueRead | None = None
-    empty_reads = 0
-    shown: list[str] | None = None
-    next_read = 0.0
+    for entry in entries:
+        entry.last_active = start
 
-    def read_github() -> None:
-        nonlocal github_ok, last_read, empty_reads, next_read
-        if github is None:
-            return
-        next_read = now() + GITHUB_READ_MINUTES * 60
+    def touch(entry: Entry) -> None:
+        nonlocal last_active
+        entry.last_active = last_active = now()
+
+    def owner_of(build: BuildInfo) -> Entry | None:
+        # The one --issue entry owns every listed build: its pattern may be unanchored.
+        del build
+        return entries[0] if entries else None
+
+    def touch_running(builds: list[BuildInfo]) -> None:
+        """Restart the timers of the owners of running builds; the global one always."""
+        nonlocal last_active
+        if running(builds):
+            last_active = now()
+        for owner in entries_in(map(owner_of, running(builds))):
+            touch(owner)
+
+    def read_repo(repo: Repo, skip: set[Entry]) -> None:
+        """Read the repo's issues; entries in ``skip`` keep their last read."""
+        repo.next_read = now() + GITHUB_READ_MINUTES * 60
         try:
-            last_read = github.read()
+            reads = repo.read()
         except GitHubReadError as e:
-            if github_ok:
+            if repo.ok:
                 say(
-                    f"GitHub check failed: {e}; watching the logs only, "
+                    f"{tag(repo.name)}GitHub check failed: {e}; watching the logs only, "
                     f"retrying every {GITHUB_READ_MINUTES} min"
                 )
-            github_ok = False
+            repo.ok = False
             return
-        if not github_ok:
-            say("GitHub check works again")
-        github_ok = True
-        # Only a read current_status used (not lagging behind the log) and without a
-        # status label counts; a lagging read, or one with a label, resets the count.
-        empty = current_status(log_label, log_end, last_read) == []
-        empty_reads = empty_reads + 1 if empty else 0
+        if not repo.ok:
+            say(f"{tag(repo.name)}GitHub check works again")
+        repo.ok = True
+        for entry in repo.entries:
+            if entry in skip:
+                continue
+            entry.last_read = reads.get(entry.issue)
+            # Only a read current_status used (not lagging behind the log) and
+            # without a status label counts; a lagging read, or one with a label,
+            # resets the count.
+            empty = current_status(entry.log_label, entry.log_end, entry.last_read)
+            entry.empty_reads = entry.empty_reads + 1 if empty == [] else 0
 
-    def check_labels() -> str | None:
+    def check_labels(entry: Entry) -> str | None:
         """Apply the label rule to the log label merged with the last GitHub read."""
-        nonlocal shown, last_active
-        status = current_status(log_label, log_end, last_read)
-        closed = bool(last_read and last_read.closed)
-        ignored = ignore_labels(labels, last_read.names) if last_read else []
+        read = entry.last_read
+        status = current_status(entry.log_label, entry.log_end, read)
+        closed = bool(read and read.closed)
+        ignored = ignore_labels(labels, read.names) if read else []
         if status is None and not (closed or ignored):
             return None  # no label known
-        if status == [] and empty_reads < 2 and not (closed or ignored):
+        if status == [] and entry.empty_reads < 2 and not (closed or ignored):
             return None  # a gap while the coordinator dispatches
-        label_changed = status != shown
-        shown = status
+        label_changed = status != entry.shown
+        entry.shown = status
         status = status or []
         if label_changed:
-            last_active = now()
-            say(f"label: {','.join(status) or 'none'}")
+            touch(entry)
+            say(f"{tag(entry.name)}label: {','.join(status) or 'none'}")
             if any(labels.workflow.get(s, {}).get("bots_follow_up") for s in status):
-                say("PR created")
-        return finish(decide(labels, status, closed, ignored), status, ignored)
+                say(f"{tag(entry.name)}PR created")
+        return finish(
+            decide(labels, status, closed, ignored), status, ignored, entry=entry
+        )
 
-    def on_finished(pairs: list[tuple[BuildInfo, str | None]]) -> str | None:
-        """Take the log labels of finished builds (newest first).
+    def on_finished(
+        owner: Entry | None, pairs: list[tuple[BuildInfo, str | None]]
+    ) -> str | None:
+        """Take the log labels of one owner's finished builds (newest first).
 
-        Issue mode only records the newest log label; check_labels decides.
+        An entry only records its newest log label; check_labels decides.
         """
-        nonlocal log_label, log_end
-        if options.issue is not None:
+        if owner is not None:
             labelled = next(((b, label) for b, label in pairs if label), None)
             if labelled is not None:
-                log_label, log_end = labelled[1], build_end(labelled[0])
+                owner.log_label, owner.log_end = labelled[1], build_end(labelled[0])
             return None
         # All builds: builds of many issues; only a failure label needs a look.
         for build, label in pairs:
@@ -357,25 +386,41 @@ def watch(
         if found:
             return result("unresolved", f" {found}")
         start = last_active = now()  # --idle and --report count from here
+        for entry in entries:
+            entry.last_active = start
     else:
         listed = asked  # judged by the start check below, or the baseline
-        if not options.watch_only and previous and not running(previous):
-            newest = previous[0]
-            say(f"newest {describe(newest)}")
-            label = inspect(newest)
-            if newest.status in PROBLEM_STATUSES:
-                return result("problem")
-            ended = on_finished([(newest, label)])
+        problems: list[Entry | None] = []
+        newest_of: list[tuple[Entry | None, BuildInfo, str | None]] = []
+        if not options.watch_only:
+            for owner, own in owners(previous, owner_of).items():
+                if not own or running(own):
+                    continue
+                newest = own[0]
+                say(f"newest {describe(newest)}")
+                label = inspect(newest)
+                if newest.status in PROBLEM_STATUSES:
+                    problems.append(owner)
+                else:
+                    newest_of.append((owner, newest, label))
+        if problems:
+            return result("problem", hit=entries_in(problems))
+        for owner, newest, label in newest_of:
+            ended = on_finished(owner, [(newest, label)])
             if ended is not None:
                 return ended
-    next_read = start + GITHUB_READ_MINUTES * 60
+    for repo in repos:
+        repo.next_read = start + GITHUB_READ_MINUTES * 60
     if not options.watch_only:
         # Also without builds: the issue may wait for a human already.
-        if not running(previous):
-            read_github()
-        ended = check_labels()
-        if ended is not None:
-            return ended
+        busy = set(entries_in(map(owner_of, running(previous))))
+        for repo in repos:
+            if any(e not in busy for e in repo.entries):
+                read_repo(repo, skip=busy)
+        for entry in entries:
+            ended = check_labels(entry)
+            if ended is not None:
+                return ended
     target = options.pattern.pattern if options.pattern else "all builds"
     say(
         f"watching {target} in {options.job or 'the whole server'}; {len(previous)} builds known"
@@ -385,7 +430,7 @@ def watch(
         current: list[BuildInfo], stalled: BuildInfo | None, asked: datetime
     ) -> str | None:
         """Report one poll's changes; a result ends the watch. Raises JenkinsError."""
-        nonlocal previous, last_active, listed
+        nonlocal previous, listed
         changed = changed_builds(previous, current)
         finished: list[tuple[BuildInfo, str | None]] = []
         for build in changed:
@@ -393,50 +438,78 @@ def watch(
             if build.status != "running":
                 finished.append((build, inspect(build)))
         previous, listed = current, asked
-        if any(b.status in PROBLEM_STATUSES for b in changed):
-            return result("problem")
-        ended = on_finished(finished)
-        if ended is not None:
-            return ended
-        # Reads and retries wait for running builds: their problem must win.
-        due = now() >= next_read and not running(current)
-        if finished or due:
-            if github_ok or due:
-                read_github()
-            # Also without a working GitHub check: the log label still counts.
-            ended = check_labels()
+        bad = [b for b in changed if b.status in PROBLEM_STATUSES]
+        if bad:
+            return result("problem", hit=entries_in(map(owner_of, bad)))
+        by_build = {(b.job_path, b.number): label for b, label in finished}
+        for owner, own in owners([b for b, _ in finished], owner_of).items():
+            pairs = [(b, by_build[(b.job_path, b.number)]) for b in own]
+            ended = on_finished(owner, pairs)
             if ended is not None:
                 return ended
+        fin = set(entries_in(owner_of(b) for b, _ in finished))
+        run = set(entries_in(map(owner_of, running(current))))
+        for repo in repos:
+            due = now() >= repo.next_read
+            # Reads and retries wait for running builds: their problem must win.
+            retry = due and any(e not in run for e in repo.entries)
+            if (fin.intersection(repo.entries) or retry) and (repo.ok or retry):
+                read_repo(repo, skip=run - fin)
+            # Also without a working GitHub check: the log label still counts.
+            for entry in repo.entries:
+                if entry in fin or (due and entry not in run):
+                    ended = check_labels(entry)
+                    if ended is not None:
+                        return ended
+        with_repo = {e for repo in repos for e in repo.entries}
+        for entry in entries:
+            if entry in fin and entry not in with_repo:
+                ended = check_labels(entry)
+                if ended is not None:
+                    return ended
         if stalled is not None:
             say(f"no new log output for {options.stall:g} min: {describe(stalled)}")
             inspect(stalled)
-            return result("stalled")
-        if running(current):
-            last_active = now()  # a build that just started restarts the timer
-        if (
-            github is not None
-            and github_ok
-            and shown
-            and now() - last_active >= COORDINATOR_IDLE_MINUTES * 60
-        ):
-            if github.waiting_build(client):
-                last_active = now()
-                say("executor build waits for an agent; timer restarted")
-            else:
-                # pylint: disable-next=unsubscriptable-object  # narrowed by `and shown`
-                return finish((timeout_result(labels, shown[0]), shown[0]), shown)
+            return result("stalled", hit=entries_in([owner_of(stalled)]))
+        touch_running(current)  # a build that just started restarts the timer
+        for repo in repos:
+            if not repo.ok:
+                continue
+            for entry in repo.entries:
+                shown = entry.shown
+                if (
+                    not shown
+                    or entry.missing
+                    or now() - entry.last_active < COORDINATOR_IDLE_MINUTES * 60
+                ):
+                    continue
+                if repo.waiting is not None and repo.waiting(client):
+                    touch(entry)
+                    say(
+                        f"{tag(entry.name)}executor build waits for an agent; "
+                        "timer restarted"
+                    )
+                else:
+                    return finish(
+                        (timeout_result(labels, shown[0]), shown[0]),
+                        shown,
+                        entry=entry,
+                    )
         return None
 
     while True:
         if running(previous):
-            last_active = now()
+            touch_running(previous)
             if now() - start >= options.report * 60:
                 for build in running(previous):
                     say(f"still {describe(build)}")
                     inspect(build)
                 return result("heartbeat")
         # While the GitHub check knows a label, the coordinator timer below applies.
-        if not (github_ok and shown) and now() - last_active >= options.idle * 60:
+        watched = any(
+            r.ok and e.shown and not e.missing for r in repos for e in r.entries
+        )
+        if not watched and now() - last_active >= options.idle * 60:
             return result(
                 "idle", f"; newest {describe(previous[0])}" if previous else ""
             )

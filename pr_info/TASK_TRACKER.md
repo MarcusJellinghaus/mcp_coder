@@ -47,9 +47,9 @@ See [step_3.md](./steps/step_3.md)
 ### Step 4: Refactor `watch()` onto `Entry` / `Repo` state — no behaviour change
 See [step_4.md](./steps/step_4.md)
 
-- [ ] Implementation: pure refactor of `watch()` in `tools/jenkins_watch.py`; existing tests pass unchanged
-- [ ] Quality checks (format, pylint, mypy, pytest) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: pure refactor of `watch()` in `tools/jenkins_watch.py`; existing tests pass unchanged
+- [x] Quality checks (format, pylint, mypy, pytest) — fix all issues
+- [x] Commit message prepared
 
 ### Step 5: List mode in `watch()` — the `issues=` keyword
 See [step_5.md](./steps/step_5.md)

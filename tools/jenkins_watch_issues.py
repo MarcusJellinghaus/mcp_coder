@@ -12,7 +12,7 @@ of them. Never import jenkins_watch here: that import would be circular.
 
 import functools
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -20,6 +20,7 @@ from typing import Any, NamedTuple
 
 # Sibling scripts in tools/; resolved at runtime via sys.path[0].
 from jenkins_watch_labels import (  # type: ignore[import-not-found]  # pylint: disable=import-error
+    GitHubCheck,
     IssueRead,
     read_issues,
 )
@@ -78,6 +79,37 @@ class WatchList(NamedTuple):
     repos: list[Repo]
 
 
+def single_repo(check: GitHubCheck, entry: Entry) -> Repo:
+    """Return the nameless Repo of --issue: the one entry, read by its GitHub check."""
+    return Repo("", lambda: {entry.issue: check.read()}, check.waiting_build, [entry])
+
+
+def tag(name: str) -> str:
+    """Return the prefix of a line about an entry or repo; "" for a nameless one."""
+    return f"{name} " if name else ""
+
+
+def named(hit: Iterable[Entry]) -> str:
+    """Return the entry names of a RESULT: line, comma-separated after a space."""
+    names = ",".join(entry.name for entry in hit if entry.name)
+    return f" {names}" if names else ""
+
+
+def owners(
+    builds: list[BuildInfo], owner_of: Callable[[BuildInfo], Entry | None]
+) -> dict[Entry | None, list[BuildInfo]]:
+    """Group builds by owner (None: no watched entry), keeping their order."""
+    grouped: dict[Entry | None, list[BuildInfo]] = {}
+    for build in builds:
+        grouped.setdefault(owner_of(build), []).append(build)
+    return grouped
+
+
+def entries_in(found: Iterable[Entry | None]) -> list[Entry]:
+    """Return the entries among build owners, without repeats, first seen first."""
+    return [owner for owner in dict.fromkeys(found) if owner is not None]
+
+
 class _Section(NamedTuple):
     """A [coordinator.repos.<name>] section with a parseable repo_url."""
 
@@ -118,7 +150,9 @@ def _sections() -> dict[str, _Section]:
     return result
 
 
-def _default_repo(repo: str | None, cwd: Path) -> tuple[RepoIdentifier, _Section | None]:
+def _default_repo(
+    repo: str | None, cwd: Path
+) -> tuple[RepoIdentifier, _Section | None]:
     """Resolve the repo of a bare ``N``: --repo's section, else the origin remote.
 
     Args:
