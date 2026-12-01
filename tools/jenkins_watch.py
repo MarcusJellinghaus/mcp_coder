@@ -63,9 +63,13 @@ from pathlib import Path
 # Sibling scripts in tools/; resolved at runtime via sys.path[0].
 import jenkins_watch_output  # type: ignore[import-not-found]  # pylint: disable=import-error
 from jenkins_watch_issues import (  # type: ignore[import-not-found]  # pylint: disable=import-error
+    LIST_READ_MINUTES,
     Entry,
     Repo,
+    WatchList,
     entries_in,
+    entry_of,
+    found_names,
     named,
     owners,
     single_repo,
@@ -185,6 +189,7 @@ def watch(
     now: Callable[[], float] = time.monotonic,
     github: GitHubCheck | None = None,
     utcnow: Callable[[], datetime] = lambda: datetime.now(UTC),
+    issues: WatchList | None = None,
 ) -> str:
     """Poll until a build ends badly, nothing runs for a while, or time runs out.
 
@@ -195,6 +200,7 @@ def watch(
         now: Monotonic clock in seconds, replaced in tests
         github: The issue's GitHub check; None to watch the logs only
         utcnow: Wall clock, timezone-aware, replaced in tests
+        issues: --issues' entries and repos (list mode); None otherwise
 
     Returns:
         The result, also printed as the last line; see the module docstring
@@ -204,9 +210,15 @@ def watch(
     # Set only once the listing is judged: a listing dropped by a Jenkins error
     # must not move it, or a restart would skip the builds that listing held.
     listed: datetime | None = None
+    # List mode without any entry's display-name prefix: GitHub labels only.
+    unlisted = issues is not None and options.pattern is None
 
-    def list_builds(limit: int | None = None) -> tuple[list[BuildInfo], datetime]:
-        """Return the builds and when they were asked for."""
+    def list_builds(
+        limit: int | None = None,
+    ) -> tuple[list[BuildInfo], datetime | None]:
+        """Return the builds and when they were asked for (None: not listed)."""
+        if unlisted:
+            return [], None
         asked = utcnow()
         builds = client.get_recent_builds(
             limit=limit or options.limit, path=options.job, name_pattern=options.pattern
@@ -224,8 +236,12 @@ def watch(
 
     # The watched issues (none: all builds) and their GitHub repos. An --issue
     # entry and repo have the name "", so no output line names them.
-    entries = [Entry("", options.issue)] if options.issue is not None else []
-    repos = [single_repo(github, entries[0])] if github is not None and entries else []
+    if issues is not None:
+        entries, repos = issues
+    else:
+        entries = [Entry("", options.issue)] if options.issue is not None else []
+        repos = [single_repo(github, entries[0])] if github is not None and entries else []
+    read_minutes = LIST_READ_MINUTES if issues is not None else GITHUB_READ_MINUTES
 
     def result(name: str, detail: str = "", hit: Iterable[Entry] = ()) -> str:
         if options.issue is None and listed is not None:
@@ -261,9 +277,18 @@ def watch(
         entry.last_active = last_active = now()
 
     def owner_of(build: BuildInfo) -> Entry | None:
+        if issues is not None:
+            return entry_of(build, entries)
         # The one --issue entry owns every listed build: its pattern may be unanchored.
-        del build
         return entries[0] if entries else None
+
+    def mine(builds: list[BuildInfo]) -> list[BuildInfo]:
+        """Drop the builds list mode ignores: those that map to no entry."""
+        return [b for b in builds if issues is None or owner_of(b) is not None]
+
+    def grouped(builds: list[BuildInfo]) -> dict[Entry | None, list[BuildInfo]]:
+        by_owner: dict[Entry | None, list[BuildInfo]] = owners(mine(builds), owner_of)
+        return by_owner
 
     def touch_running(builds: list[BuildInfo]) -> None:
         """Restart the timers of the owners of running builds; the global one always."""
@@ -275,14 +300,14 @@ def watch(
 
     def read_repo(repo: Repo, skip: set[Entry]) -> None:
         """Read the repo's issues; entries in ``skip`` keep their last read."""
-        repo.next_read = now() + GITHUB_READ_MINUTES * 60
+        repo.next_read = now() + read_minutes * 60
         try:
             reads = repo.read()
         except GitHubReadError as e:
             if repo.ok:
                 say(
                     f"{tag(repo.name)}GitHub check failed: {e}; watching the logs only, "
-                    f"retrying every {GITHUB_READ_MINUTES} min"
+                    f"retrying every {read_minutes} min"
                 )
             repo.ok = False
             return
@@ -290,7 +315,14 @@ def watch(
             say(f"{tag(repo.name)}GitHub check works again")
         repo.ok = True
         for entry in repo.entries:
-            if entry in skip:
+            if entry in skip or entry.missing:
+                continue
+            if issues is not None and reads.get(entry.issue) is None:
+                say(
+                    f"note: {entry.name}: not in the issue cache; "
+                    "watching its build logs only"
+                )
+                entry.missing = True
                 continue
             entry.last_read = reads.get(entry.issue)
             # Only a read current_status used (not lagging behind the log) and
@@ -355,7 +387,7 @@ def watch(
         if now() < next_log_check:
             return None
         next_log_check = now() + LOG_CHECK_MINUTES * 60
-        for build in running(builds):
+        for build in running(mine(builds)):
             length = len(client.get_console_output(build.job_path, build.number))
             seen = log_growth.get((build.job_path, build.number))
             if seen is None or seen[0] != length:
@@ -379,12 +411,14 @@ def watch(
             client.get_console_output,
             labels,
             PROBLEM_STATUSES,
+            {(e.prefix, str(e.issue)): e.name for e in entries if e.prefix},
         )
         for line in lines:
             say(line)
         listed = asked
         if found:
-            return result("unresolved", f" {found}")
+            names = found_names(lines, found) if issues is not None else [str(found)]
+            return result("unresolved", f" {','.join(names)}")
         start = last_active = now()  # --idle and --report count from here
         for entry in entries:
             entry.last_active = start
@@ -393,7 +427,7 @@ def watch(
         problems: list[Entry | None] = []
         newest_of: list[tuple[Entry | None, BuildInfo, str | None]] = []
         if not options.watch_only:
-            for owner, own in owners(previous, owner_of).items():
+            for owner, own in grouped(previous).items():
                 if not own or running(own):
                     continue
                 newest = own[0]
@@ -410,7 +444,7 @@ def watch(
             if ended is not None:
                 return ended
     for repo in repos:
-        repo.next_read = start + GITHUB_READ_MINUTES * 60
+        repo.next_read = start + read_minutes * 60
     if not options.watch_only:
         # Also without builds: the issue may wait for a human already.
         busy = set(entries_in(map(owner_of, running(previous))))
@@ -422,12 +456,15 @@ def watch(
             if ended is not None:
                 return ended
     target = options.pattern.pattern if options.pattern else "all builds"
-    say(
-        f"watching {target} in {options.job or 'the whole server'}; {len(previous)} builds known"
-    )
+    if unlisted:
+        say(f"watching the GitHub labels of {named(entries)[1:]}; no Jenkins listing")
+    else:
+        say(
+            f"watching {target} in {options.job or 'the whole server'}; {len(previous)} builds known"
+        )
 
     def poll(
-        current: list[BuildInfo], stalled: BuildInfo | None, asked: datetime
+        current: list[BuildInfo], stalled: BuildInfo | None, asked: datetime | None
     ) -> str | None:
         """Report one poll's changes; a result ends the watch. Raises JenkinsError."""
         nonlocal previous, listed
@@ -438,11 +475,11 @@ def watch(
             if build.status != "running":
                 finished.append((build, inspect(build)))
         previous, listed = current, asked
-        bad = [b for b in changed if b.status in PROBLEM_STATUSES]
+        bad = [b for b in mine(changed) if b.status in PROBLEM_STATUSES]
         if bad:
             return result("problem", hit=entries_in(map(owner_of, bad)))
         by_build = {(b.job_path, b.number): label for b, label in finished}
-        for owner, own in owners([b for b, _ in finished], owner_of).items():
+        for owner, own in grouped([b for b, _ in finished]).items():
             pairs = [(b, by_build[(b.job_path, b.number)]) for b in own]
             ended = on_finished(owner, pairs)
             if ended is not None:
@@ -481,6 +518,11 @@ def watch(
                     not shown
                     or entry.missing
                     or now() - entry.last_active < COORDINATOR_IDLE_MINUTES * 60
+                ):
+                    continue
+                # In list mode a created PR waits for its review: no timeout.
+                if issues is not None and labels.workflow.get(shown[0], {}).get(
+                    "bots_follow_up"
                 ):
                     continue
                 if repo.waiting is not None and repo.waiting(client):

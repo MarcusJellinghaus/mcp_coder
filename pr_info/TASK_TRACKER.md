@@ -54,9 +54,9 @@ See [step_4.md](./steps/step_4.md)
 ### Step 5: List mode in `watch()` — the `issues=` keyword
 See [step_5.md](./steps/step_5.md)
 
-- [ ] Implementation: `tests/tools/test_jenkins_watch_list.py` and list mode in `watch()`
-- [ ] Quality checks (format, pylint, mypy, pytest) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: `tests/tools/test_jenkins_watch_list.py` and list mode in `watch()`
+- [x] Quality checks (format, pylint, mypy, pytest) — fix all issues
+- [x] Commit message prepared
 
 ### Step 6: `--issues` in `main()`
 See [step_6.md](./steps/step_6.md)
