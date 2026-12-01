@@ -22,3 +22,20 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-01
+
+**Findings**:
+
+`tools/jenkins_watch.py:219` — low — `listed` is printed as `HH:MM:SS`, which drops the fraction of a second, and `_in_window` (`tools/jenkins_watch_since.py:77`) keeps builds with `end >= start`. So a build reported as `problem`/`your-turn` that ended in the same second as the listing was asked for (or during the listing call) falls inside the next `--since <listed>` window. It then gets reported a second time as `unresolved`. That breaks the skill's promise (`.claude/skills/jenkins_watch/SKILL.md:39`) that "a reported build ended before `listed`, so it isn't reported again". The impact is a duplicate analysis, not a missed failure. Either soften the skill text or accept and document it next to the issue's "Same-poll finish" decision.
+
+**Decisions**:
+
+tasks
+
+- In .claude/skills/jenkins_watch/SKILL.md (around line 39), soften the promise that "a reported build ended before `listed`, so it isn't reported again". `listed` is printed at whole-second precision (`HH:MM:SS`) and `_in_window` keeps builds with `end >= start`. So a build that ended in the same second as the listing, or during the listing call, can be reported again as `unresolved` after a restart with `--since <listed>`. Say that this can cause a duplicate analysis but never a missed failure, next to the existing "Same-poll finish" note if the skill has one.
+
+**Changes**:
+
+applied
+applied
