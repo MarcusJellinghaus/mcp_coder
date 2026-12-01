@@ -1,27 +1,38 @@
 #!/usr/bin/env python3
 """Watch Jenkins builds and exit when something needs a look.
 
-First reports the current state: the running builds, else the newest build,
-whose log it saves and scans; a bad end exits at once, else the label rule
-below applies (both skipped with --watch-only). Then polls the newest builds,
-of one issue or of all, and prints new builds and status changes. A running
+Watches one issue (--issue), a list of issues (--issues) or all builds.
+First reports the current state: the running builds, else the newest build
+(per issue in list mode), whose log it saves and scans; a bad end exits at
+once, else the label rule below applies (both skipped with --watch-only). Then
+polls the newest builds and prints new builds and status changes. A running
 build is fine while its console log grows (checked every few minutes). Each
 finished, stalled or reported build's log is saved and its command section
 scanned (see tools/jenkins_watch_labels.py, which also holds the label rule
 and the GitHub read). Run it with the project venv, as jenkins_watch.sh does.
 
 Label rule (labels.json), on the log label merged with a GitHub read of the
-issue (--issue with --repo; every 5 min while nothing runs): closed -> done;
-ignore label -> your-turn; a merged label -> done; several status labels ->
-your-turn; bot_pickup / bot_busy and bots_follow_up labels keep watching;
-anything else -> your-turn, after a "next: <commands>" line. While a label is
-known, the quiet limit is COORDINATOR_IDLE_MINUTES (10) instead of --idle; an
-executor build waiting for an agent restarts it. Watching all builds, only a
-failure label in a build's log ends the watch.
+issue (--issue with --repo every 5 min; --issues for every entry every 2 min,
+one issue-cache read per repo; per entry, not while that entry's own build
+runs): closed -> done; ignore label -> your-turn; a merged label -> done;
+several status labels -> your-turn; bot_pickup / bot_busy and bots_follow_up
+labels keep watching; anything else -> your-turn, after a "next: <commands>"
+line. While a label is known, the quiet limit is COORDINATOR_IDLE_MINUTES (10)
+instead of --idle; an executor build waiting for an agent restarts it.
+Watching all builds, only a failure label in a build's log ends the watch.
 
---since (all builds only) looks back once instead of the start check, at each
-issue's newest build in the window: a bad status or a failure label -> unresolved;
-else the watch goes on, and builds still running are reported when they finish.
+--issues takes entries N (this repo: --repo's section, else the git remote)
+or owner/repo#N, comma-separated; duplicates count once. An entry without a
+[coordinator.repos.*] section is watched through its GitHub labels only; an
+issue not in the issue cache through its build logs only. List only issues
+in bot steps or status-10: a human step returns your-turn at once. status-10
+(PR created) never times out. The watch ends at the first entry's result;
+restart it with the remaining entries and --since <listed>.
+
+--since (all builds or --issues, not --issue) looks back once instead of the
+start check, at each issue's newest build in the window: a bad status or a
+failure label -> unresolved; else the watch goes on, and builds still running
+are reported when they finish.
 
 The last line is the result:
     RESULT: your-turn <label>  the next step is a human's
@@ -34,9 +45,16 @@ The last line is the result:
     RESULT: jenkins-error      Jenkins failed every poll for 5 minutes
     RESULT: unresolved <n>     issues whose newest build in the --since window failed
 
-Without --issue, every RESULT: line ends with "; listed HH:MM:SS" (the last
+Watching all builds, every RESULT: line ends with "; listed HH:MM:SS" (the last
 successful listing); unresolved, problem, stalled, heartbeat and jenkins-error
 name no build; your-turn names one, idle names the newest.
+
+With --issues, results name the entries they are about, as passed and
+comma-separated: "RESULT: <name> <entries>[ <detail>]; listed HH:MM:SS" for
+your-turn, done, stuck, problem, stalled and unresolved; heartbeat, idle and
+jenkins-error name none. No "; listed" when no Jenkins listing ran (no entry
+has a section). Event lines (label:, next:, PR created, waiting build) start
+with the entry, GitHub-check lines with owner/repo.
 
 Exit codes: 0 for every result above except jenkins-error, which exits 3 like
 any other Jenkins or configuration failure; 2 for bad arguments.
@@ -50,6 +68,8 @@ Usage:
         [--report MINUTES] [--watch-only] [--output FILE] [--since MINUTES|HH:MM[:SS]]
     python tools/jenkins_watch.py --list [--issue N [--repo NAME]] [--job PATH]
     python tools/jenkins_watch.py --inspect BUILD_NUMBER... [--job PATH]
+
+--repo is a coordinator section name, not owner/repo.
 """
 
 import argparse

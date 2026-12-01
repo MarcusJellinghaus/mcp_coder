@@ -68,9 +68,9 @@ See [step_6.md](./steps/step_6.md)
 ### Step 7: Docs — module docstring, wrapper usage lines, `internal.md`
 See [step_7.md](./steps/step_7.md)
 
-- [ ] Implementation: docstring of `tools/jenkins_watch.py`, `.sh` / `.bat` usage lines, `docs/repository-setup/internal.md` row
-- [ ] Quality checks (format, pylint, pytest) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: docstring of `tools/jenkins_watch.py`, `.sh` / `.bat` usage lines, `docs/repository-setup/internal.md` row
+- [x] Quality checks (format, pylint, pytest) — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 
