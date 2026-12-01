@@ -7,7 +7,7 @@ import importlib
 import re
 import sys
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, time
 from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock
@@ -206,9 +206,10 @@ def test_all_builds_ends_on_a_failure_label(
     assert run_watch(client, tmp_path) == "your-turn"
     out = capsys.readouterr().out
     assert line_before_result(out).endswith("next: /check_branch_status")
-    assert out.rstrip().endswith(
-        "RESULT: your-turn status-06f:implementing-failed"
-        "; #1 repo - #43 - implement - #1"
+    assert re.search(
+        r"RESULT: your-turn status-06f:implementing-failed"
+        r"; #1 repo - #43 - implement - #1; listed \d\d:\d\d:\d\d$",
+        out.rstrip(),
     )
 
 
@@ -452,7 +453,16 @@ def test_inspect_option_exits_3_when_a_log_cannot_be_read(
 
 @pytest.mark.parametrize(
     "result",
-    ["idle", "problem", "stalled", "heartbeat", "your-turn", "done", "stuck"],
+    [
+        "idle",
+        "problem",
+        "stalled",
+        "heartbeat",
+        "your-turn",
+        "done",
+        "stuck",
+        "unresolved",
+    ],
 )
 def test_every_watch_result_exits_0(
     result: str, monkeypatch: pytest.MonkeyPatch
@@ -543,6 +553,44 @@ def test_jenkins_error_result_exits_3(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(jenkins_watch, "make_client", MagicMock)
     monkeypatch.setattr(jenkins_watch, "watch", lambda *_, **__: "jenkins-error")
     assert jenkins_watch.main(["--job", "A/Executor"]) == 3
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [("30", 30.0), ("14:32", time(14, 32)), ("14:32:10", time(14, 32, 10))],
+)
+def test_since_is_passed_to_the_watch(
+    value: str, expected: object, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen: list[object] = []
+
+    def fake_watch(_: object, options: Any, **__: object) -> str:
+        seen.append(options.since)
+        return "idle"
+
+    monkeypatch.setattr(jenkins_watch, "make_client", MagicMock)
+    monkeypatch.setattr(jenkins_watch, "watch", fake_watch)
+    assert jenkins_watch.main(["--job", "A/Executor", "--since", value]) == 0
+    assert seen == [expected]
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["--since", "0"],
+        ["--since", "abc"],
+        ["--since", "25:00"],
+        ["--since", "30", "--issue", "43"],
+        ["--since", "30", "--list"],
+        ["--since", "30", "--inspect", "7"],
+    ],
+)
+def test_bad_since_exits_2(argv: list[str], monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(jenkins_watch, "make_client", MagicMock)
+    monkeypatch.setattr(jenkins_watch, "watch", lambda *_, **__: "idle")
+    with pytest.raises(SystemExit) as exc_info:
+        jenkins_watch.main([*argv, "--job", "A/Executor"])
+    assert exc_info.value.code == 2
 
 
 def test_repo_without_issue_exits_2() -> None:

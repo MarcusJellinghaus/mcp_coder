@@ -19,6 +19,10 @@ known, the quiet limit is COORDINATOR_IDLE_MINUTES (10) instead of --idle; an
 executor build waiting for an agent restarts it. Watching all builds, only a
 failure label in a build's log ends the watch.
 
+--since (all builds only) looks back once instead of the start check, at each
+issue's newest build in the window: a bad status or a failure label -> unresolved;
+else the watch goes on, and builds still running are reported when they finish.
+
 The last line is the result:
     RESULT: your-turn <label>  the next step is a human's
     RESULT: done <label>       a merged label, or "closed"
@@ -28,6 +32,11 @@ The last line is the result:
     RESULT: idle               no build ran for --idle minutes
     RESULT: heartbeat          a build still runs (log growing) after --report minutes
     RESULT: jenkins-error      Jenkins failed every poll for 5 minutes
+    RESULT: unresolved <n>     issues whose newest build in the --since window failed
+
+Without --issue, every RESULT: line ends with "; listed HH:MM:SS" (the last
+successful listing); unresolved, problem, stalled, heartbeat and jenkins-error
+name no build; your-turn names one, idle names the newest.
 
 Exit codes: 0 for every result above except jenkins-error, which exits 3 like
 any other Jenkins or configuration failure; 2 for bad arguments.
@@ -35,7 +44,7 @@ any other Jenkins or configuration failure; 2 for bad arguments.
 Usage:
     python tools/jenkins_watch.py [--issue N [--repo NAME]] [--job PATH]
         [--interval SECONDS] [--idle MINUTES] [--stall MINUTES] [--report MINUTES]
-        [--watch-only] [--output FILE]
+        [--watch-only] [--output FILE] [--since MINUTES|HH:MM[:SS]]
     python tools/jenkins_watch.py --list [--issue N [--repo NAME]] [--job PATH]
     python tools/jenkins_watch.py --inspect BUILD_NUMBER... [--job PATH]
 """
@@ -47,7 +56,8 @@ import sys
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
+from datetime import time as clock_time
 from pathlib import Path
 
 # Sibling scripts in tools/; resolved at runtime via sys.path[0].
@@ -67,10 +77,16 @@ from jenkins_watch_labels import (  # type: ignore[import-not-found]  # pylint: 
     next_commands,
     timeout_result,
 )
+from jenkins_watch_since import (  # type: ignore[import-not-found]  # pylint: disable=import-error
+    LOOK_BACK_LIMIT,
+    build_name,
+    configured_executor_job,
+    look_back,
+    make_client,
+    since_arg,
+)
 
 from mcp_coder.utils.jenkins_operations import BuildInfo, JenkinsClient, JenkinsError
-from mcp_coder.utils.jenkins_operations.client import get_jenkins_config
-from mcp_coder.utils.user_config import load_config
 
 PROBLEM_STATUSES = frozenset({"failure", "unstable", "aborted"})
 # Give up after Jenkins failed every poll for this long, whatever the interval.
@@ -99,6 +115,8 @@ class Options:
     log_dir: Path
     watch_only: bool = False
     issue: int | None = None
+    # --since: minutes back, or a local clock time; None skips the look-back.
+    since: float | clock_time | None = None
 
 
 def issue_pattern(issue: int, repo: str | None) -> re.Pattern[str]:
@@ -158,6 +176,7 @@ def watch(
     sleep: Callable[[float], None] = time.sleep,
     now: Callable[[], float] = time.monotonic,
     github: GitHubCheck | None = None,
+    utcnow: Callable[[], datetime] = lambda: datetime.now(UTC),
 ) -> str:
     """Poll until a build ends badly, nothing runs for a while, or time runs out.
 
@@ -167,15 +186,24 @@ def watch(
         sleep: Sleep function, replaced in tests
         now: Monotonic clock in seconds, replaced in tests
         github: The issue's GitHub check; None to watch the logs only
+        utcnow: Wall clock, timezone-aware, replaced in tests
 
     Returns:
         The result, also printed as the last line; see the module docstring
     """
+    # When the latest listing that was judged was asked for. Read before the call:
+    # a build finishing during it ends after this, so a --since restart finds it.
+    # Set only once the listing is judged: a listing dropped by a Jenkins error
+    # must not move it, or a restart would skip the builds that listing held.
+    listed: datetime | None = None
 
-    def list_builds() -> list[BuildInfo]:
-        return client.get_recent_builds(
-            limit=options.limit, path=options.job, name_pattern=options.pattern
+    def list_builds(limit: int | None = None) -> tuple[list[BuildInfo], datetime]:
+        """Return the builds and when they were asked for."""
+        asked = utcnow()
+        builds = client.get_recent_builds(
+            limit=limit or options.limit, path=options.job, name_pattern=options.pattern
         )
+        return builds, asked
 
     def running(builds: list[BuildInfo]) -> list[BuildInfo]:
         return [b for b in builds if b.status == "running"]
@@ -187,6 +215,8 @@ def watch(
         return saved_label[1]
 
     def result(name: str, detail: str = "") -> str:
+        if options.issue is None and listed is not None:
+            detail += f"; listed {listed.astimezone():%H:%M:%S}"
         say(f"RESULT: {name}{detail}")
         return name
 
@@ -306,19 +336,38 @@ def watch(
         return None
 
     failing_since: float | None = None
-    previous = list_builds()
+    previous, asked = list_builds(
+        LOOK_BACK_LIMIT if options.since is not None else None
+    )
     stalled_build(previous)
     for build in running(previous):
         say(describe(build))
-    if not options.watch_only and previous and not running(previous):
-        newest = previous[0]
-        say(f"newest {describe(newest)}")
-        label = inspect(newest)
-        if newest.status in PROBLEM_STATUSES:
-            return result("problem")
-        ended = on_finished([(newest, label)])
-        if ended is not None:
-            return ended
+    if options.since is not None:
+        lines, found = look_back(
+            previous,
+            options.since,
+            utcnow(),
+            client.get_console_output,
+            labels,
+            PROBLEM_STATUSES,
+        )
+        for line in lines:
+            say(line)
+        listed = asked
+        if found:
+            return result("unresolved", f" {found}")
+        start = last_active = now()  # --idle and --report count from here
+    else:
+        listed = asked  # judged by the start check below, or the baseline
+        if not options.watch_only and previous and not running(previous):
+            newest = previous[0]
+            say(f"newest {describe(newest)}")
+            label = inspect(newest)
+            if newest.status in PROBLEM_STATUSES:
+                return result("problem")
+            ended = on_finished([(newest, label)])
+            if ended is not None:
+                return ended
     next_read = start + GITHUB_READ_MINUTES * 60
     if not options.watch_only:
         # Also without builds: the issue may wait for a human already.
@@ -332,16 +381,18 @@ def watch(
         f"watching {target} in {options.job or 'the whole server'}; {len(previous)} builds known"
     )
 
-    def poll(current: list[BuildInfo], stalled: BuildInfo | None) -> str | None:
+    def poll(
+        current: list[BuildInfo], stalled: BuildInfo | None, asked: datetime
+    ) -> str | None:
         """Report one poll's changes; a result ends the watch. Raises JenkinsError."""
-        nonlocal previous, last_active
+        nonlocal previous, last_active, listed
         changed = changed_builds(previous, current)
         finished: list[tuple[BuildInfo, str | None]] = []
         for build in changed:
             say(describe(build))
             if build.status != "running":
                 finished.append((build, inspect(build)))
-        previous = current
+        previous, listed = current, asked
         if any(b.status in PROBLEM_STATUSES for b in changed):
             return result("problem")
         ended = on_finished(finished)
@@ -392,10 +443,10 @@ def watch(
 
         sleep(options.interval)
         try:
-            current = list_builds()
+            current, asked = list_builds()
             stalled = stalled_build(current)
             failing_since = None
-            ended = poll(current, stalled)
+            ended = poll(current, stalled, asked)
             if ended is not None:
                 return ended
         except JenkinsError as e:
@@ -407,50 +458,6 @@ def watch(
             elif now() - failing_since >= JENKINS_ERROR_MINUTES * 60:
                 say(f"Jenkins error: {e}")
                 return result("jenkins-error")
-
-
-def build_name(client: JenkinsClient, job: str, number: int) -> str:
-    """Return a build's display name, or "" when it cannot be found.
-
-    Args:
-        client: Jenkins client
-        job: Full job path
-        number: Build number
-
-    Returns:
-        The display name; "" if the build is not among the newest 100 or Jenkins fails
-    """
-    pattern = re.compile(rf"(^|\D)#{number}$")
-    try:
-        builds = client.get_recent_builds(limit=1, path=job, name_pattern=pattern)
-    except JenkinsError:
-        return ""
-    return builds[0].display_name if builds else ""
-
-
-def configured_executor_job() -> str | None:
-    """Return the executor_job_path shared by all coordinator repos, else None."""
-    repos = load_config().get("coordinator", {}).get("repos", {})
-    paths = {r.get("executor_job_path") for r in repos.values() if isinstance(r, dict)}
-    jobs = sorted(p for p in paths if isinstance(p, str) and p.strip())
-    return jobs[0] if len(jobs) == 1 else None
-
-
-def make_client() -> JenkinsClient | None:
-    """Create a JenkinsClient from the configuration, or print what is missing."""
-    config = get_jenkins_config()
-    names = {
-        "server_url": "JENKINS_URL",
-        "username": "JENKINS_USER",
-        "api_token": "JENKINS_TOKEN",
-    }
-    missing = [env for key, env in names.items() if config.get(key) is None]
-    if missing:
-        print(f"Jenkins not configured: missing {', '.join(missing)}.", file=sys.stderr)
-        return None
-    return JenkinsClient(
-        str(config["server_url"]), str(config["username"]), str(config["api_token"])
-    )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -518,10 +525,24 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="skip the initial check of the newest build, e.g. right after a retry",
     )
+    parser.add_argument(
+        "--since",
+        type=since_arg,
+        metavar="MINUTES|HH:MM[:SS]",
+        help="all builds only: first report each issue's unresolved failure of the "
+        "last MINUTES or since the local clock time, then watch; replaces the "
+        "initial check, also with --watch-only",
+    )
     parser.add_argument("--output", type=Path, help="copy stdout to this new file")
     args = parser.parse_args(argv)
     if args.repo and args.issue is None:
         parser.error("--repo needs --issue")
+    if args.since is not None and (
+        args.issue is not None or args.list or args.inspect is not None
+    ):
+        parser.error(
+            "--since works only when watching all builds (no --issue, --list or --inspect)"
+        )
     job = args.job or configured_executor_job()
     if args.inspect is not None and job is None:
         parser.error("--inspect needs --job (no single executor job configured)")
@@ -566,6 +587,7 @@ def main(argv: list[str] | None = None) -> int:
             log_dir=args.log_dir,
             watch_only=args.watch_only,
             issue=args.issue,
+            since=args.since,
         )
         github, note = github_setup(args.issue, args.repo)
         if note:
