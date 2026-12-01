@@ -79,9 +79,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 10: Shared-files table (`README.md`) and `internal.md` — [step_10.md](./steps/step_10.md)
 
-- [ ] Implementation: replace `tools/` rows in `docs/repository-setup/README.md`, remove moved rows from `internal.md`
-- [ ] Quality checks (format, pylint, mypy, fast unit tests) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: replace `tools/` rows in `docs/repository-setup/README.md`, remove moved rows from `internal.md`
+- [x] Quality checks (format, pylint, mypy, fast unit tests) — fix all issues
+- [x] Commit message prepared
 
 ### Step 11: `python.md` CI table and `github.md` CI template — [step_11.md](./steps/step_11.md)
 
