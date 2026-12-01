@@ -49,9 +49,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 5: `pydeps_graph.{sh,bat}` fixes and dependency-graph readme — [step_5.md](./steps/step_5.md)
 
-- [ ] Implementation: stderr out of `.dot`, drop HTML-renders-DOT lines, `.bat` `where pydeps` check, `readme.md` rows
-- [ ] Quality checks (format, pylint, mypy, fast unit tests) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: stderr out of `.dot`, drop HTML-renders-DOT lines, `.bat` `where pydeps` check, `readme.md` rows
+- [x] Quality checks (format, pylint, mypy, fast unit tests) — fix all issues
+- [x] Commit message prepared
 
 ### Step 6: `lychee_check` — check `SECURITY.md`, forward args, add `.sh` — [step_6.md](./steps/step_6.md)
 
