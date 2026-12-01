@@ -17,7 +17,7 @@ import sys
 from collections.abc import Callable
 from datetime import datetime, time, timedelta
 
-# Sibling script in tools/; resolved at runtime via sys.path[0].
+# Sibling scripts in tools/; resolved at runtime via sys.path[0].
 from jenkins_watch_labels import (  # type: ignore[import-not-found]  # pylint: disable=import-error
     Labels,
     build_end,
@@ -25,6 +25,9 @@ from jenkins_watch_labels import (  # type: ignore[import-not-found]  # pylint: 
     label_change,
     new_label,
     scan_log,
+)
+from jenkins_watch_output import (  # type: ignore[import-not-found]  # pylint: disable=import-error
+    positive_float,
 )
 
 from mcp_coder.utils.jenkins_operations import BuildInfo, JenkinsClient, JenkinsError
@@ -186,6 +189,25 @@ def look_back(  # pylint: disable=too-many-arguments,too-many-positional-argumen
         f"({len(groups)} issues checked)"
     )
     return lines + [summary], 0
+
+
+def since_arg(value: str) -> float | time:
+    """Parse --since: a local clock time HH:MM[:SS], else positive minutes.
+
+    Args:
+        value: Command-line text
+
+    Returns:
+        The clock time, or the number of minutes
+
+    Raises:
+        ValueError: If a clock time is invalid, e.g. 25:00
+        argparse.ArgumentTypeError: If minutes are not a positive number
+    """
+    if ":" in value:
+        return time.fromisoformat(value)
+    minutes: float = positive_float(value)
+    return minutes
 
 
 def build_name(client: JenkinsClient, job: str, number: int) -> str:

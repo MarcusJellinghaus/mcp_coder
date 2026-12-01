@@ -47,7 +47,8 @@ import sys
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
+from datetime import time as clock_time
 from pathlib import Path
 
 # Sibling scripts in tools/; resolved at runtime via sys.path[0].
@@ -68,9 +69,12 @@ from jenkins_watch_labels import (  # type: ignore[import-not-found]  # pylint: 
     timeout_result,
 )
 from jenkins_watch_since import (  # type: ignore[import-not-found]  # pylint: disable=import-error
+    LOOK_BACK_LIMIT,
     build_name,
     configured_executor_job,
+    look_back,
     make_client,
+    since_arg,
 )
 
 from mcp_coder.utils.jenkins_operations import BuildInfo, JenkinsClient, JenkinsError
@@ -102,6 +106,8 @@ class Options:
     log_dir: Path
     watch_only: bool = False
     issue: int | None = None
+    # --since: minutes back, or a local clock time; None skips the look-back.
+    since: float | clock_time | None = None
 
 
 def issue_pattern(issue: int, repo: str | None) -> re.Pattern[str]:
@@ -161,6 +167,7 @@ def watch(
     sleep: Callable[[float], None] = time.sleep,
     now: Callable[[], float] = time.monotonic,
     github: GitHubCheck | None = None,
+    utcnow: Callable[[], datetime] = lambda: datetime.now(UTC),
 ) -> str:
     """Poll until a build ends badly, nothing runs for a while, or time runs out.
 
@@ -170,15 +177,23 @@ def watch(
         sleep: Sleep function, replaced in tests
         now: Monotonic clock in seconds, replaced in tests
         github: The issue's GitHub check; None to watch the logs only
+        utcnow: Wall clock, timezone-aware, replaced in tests
 
     Returns:
         The result, also printed as the last line; see the module docstring
     """
+    # When the latest successful listing was asked for. Read before the call: a
+    # build finishing during it ends after this, so a --since restart finds it.
+    listed: datetime | None = None
 
-    def list_builds() -> list[BuildInfo]:
-        return client.get_recent_builds(
-            limit=options.limit, path=options.job, name_pattern=options.pattern
+    def list_builds(limit: int | None = None) -> list[BuildInfo]:
+        nonlocal listed
+        asked = utcnow()
+        builds = client.get_recent_builds(
+            limit=limit or options.limit, path=options.job, name_pattern=options.pattern
         )
+        listed = asked
+        return builds
 
     def running(builds: list[BuildInfo]) -> list[BuildInfo]:
         return [b for b in builds if b.status == "running"]
@@ -190,6 +205,8 @@ def watch(
         return saved_label[1]
 
     def result(name: str, detail: str = "") -> str:
+        if options.issue is None and listed is not None:
+            detail += f"; listed {listed.astimezone():%H:%M:%S}"
         say(f"RESULT: {name}{detail}")
         return name
 
@@ -309,11 +326,25 @@ def watch(
         return None
 
     failing_since: float | None = None
-    previous = list_builds()
+    previous = list_builds(LOOK_BACK_LIMIT if options.since is not None else None)
     stalled_build(previous)
     for build in running(previous):
         say(describe(build))
-    if not options.watch_only and previous and not running(previous):
+    if options.since is not None:
+        lines, found = look_back(
+            previous,
+            options.since,
+            utcnow(),
+            client.get_console_output,
+            labels,
+            PROBLEM_STATUSES,
+        )
+        for line in lines:
+            say(line)
+        if found:
+            return result("unresolved", f" {found}")
+        start = last_active = now()  # --idle and --report count from here
+    elif not options.watch_only and previous and not running(previous):
         newest = previous[0]
         say(f"newest {describe(newest)}")
         label = inspect(newest)
@@ -477,10 +508,24 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="skip the initial check of the newest build, e.g. right after a retry",
     )
+    parser.add_argument(
+        "--since",
+        type=since_arg,
+        metavar="MINUTES|HH:MM[:SS]",
+        help="all builds only: first report each issue's unresolved failure of the "
+        "last MINUTES or since the local clock time, then watch; replaces the "
+        "initial check, also with --watch-only",
+    )
     parser.add_argument("--output", type=Path, help="copy stdout to this new file")
     args = parser.parse_args(argv)
     if args.repo and args.issue is None:
         parser.error("--repo needs --issue")
+    if args.since is not None and (
+        args.issue is not None or args.list or args.inspect is not None
+    ):
+        parser.error(
+            "--since works only when watching all builds (no --issue, --list or --inspect)"
+        )
     job = args.job or configured_executor_job()
     if args.inspect is not None and job is None:
         parser.error("--inspect needs --job (no single executor job configured)")
@@ -525,6 +570,7 @@ def main(argv: list[str] | None = None) -> int:
             log_dir=args.log_dir,
             watch_only=args.watch_only,
             issue=args.issue,
+            since=args.since,
         )
         github, note = github_setup(args.issue, args.repo)
         if note:

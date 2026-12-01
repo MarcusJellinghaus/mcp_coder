@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import dataclasses
 import importlib
+import re
 import sys
 from datetime import UTC, datetime, time, timedelta
 from pathlib import Path
 from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -18,6 +21,7 @@ if str(_TOOL_DIR) not in sys.path:
 
 jenkins_watch_since = importlib.import_module("jenkins_watch_since")
 jenkins_watch_labels = importlib.import_module("jenkins_watch_labels")
+jenkins_watch = importlib.import_module("jenkins_watch")
 
 NOW = datetime(2026, 11, 30, 15, 0, tzinfo=UTC)
 JOB = "Windows-Agents/Executor"
@@ -332,3 +336,209 @@ def test_two_findings_come_last() -> None:
         f"unresolved mcp_coder #44: {JOB} #11 failure",
         f"unresolved mcp_coder #43: {JOB} #10 aborted",
     ]
+
+
+# watch() with --since: the look-back at start, and the "; listed" suffix.
+
+BASE = NOW
+
+
+class WatchClock:
+    """Monotonic clock moved by sleeps and side effects; the wall clock moves with it."""
+
+    def __init__(self, start: float = 0.0) -> None:
+        self.now = start
+
+    def sleep(self, seconds: float) -> None:
+        self.now += seconds
+
+    def time(self) -> float:
+        return self.now
+
+    def utc(self) -> datetime:
+        return BASE + timedelta(seconds=self.now)
+
+
+def run_watch(  # pylint: disable=too-many-arguments
+    client: MagicMock,
+    tmp_path: Path,
+    since: Any = None,
+    limit: int = 30,
+    watch_only: bool = False,
+    idle: float = 5,
+    report: float = 120,
+    clock: WatchClock | None = None,
+) -> str:
+    clock = clock or WatchClock()
+    options = jenkins_watch.Options(
+        job=JOB,
+        pattern=None,
+        limit=limit,
+        interval=60,
+        idle=idle,
+        stall=60,
+        report=report,
+        log_dir=tmp_path / "logs",
+        watch_only=watch_only,
+        since=since,
+    )
+    return str(
+        jenkins_watch.watch(
+            client, options, sleep=clock.sleep, now=clock.time, utcnow=clock.utc
+        )
+    )
+
+
+def listing_client(*listings: list[BuildInfo]) -> MagicMock:
+    """Client listing ``listings`` in turn, then the last forever; every log is plain."""
+    client = MagicMock()
+    queue = list(listings)
+    client.get_recent_builds.side_effect = lambda **_: (
+        queue.pop(0) if len(queue) > 1 else queue[0]
+    )
+    client.get_console_output.return_value = PLAIN_LOG
+    return client
+
+
+def clock_text(at: datetime) -> str:
+    return f"{at.astimezone():%H:%M:%S}"
+
+
+def test_watch_since_reports_unresolved_issues(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    client = listing_client(
+        [b(11, "failure", issue=44, started=20), b(10, "failure", issue=43, started=40)]
+    )
+    assert run_watch(client, tmp_path, since=120) == "unresolved"
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[-1].endswith(f"RESULT: unresolved 2; listed {clock_text(BASE)}")
+    assert [line.split("] ", 1)[1] for line in lines if "] unresolved " in line] == [
+        f"unresolved mcp_coder #44: {JOB} #11 failure",
+        f"unresolved mcp_coder #43: {JOB} #10 failure",
+    ]
+
+
+def test_watch_since_lists_100_builds_first_then_the_limit(tmp_path: Path) -> None:
+    client = listing_client([b(10, "success")])
+    assert run_watch(client, tmp_path, since=120, limit=30) == "idle"
+    limits = [c.kwargs["limit"] for c in client.get_recent_builds.call_args_list]
+    assert limits[0] == 100
+    assert len(limits) > 1
+    assert set(limits[1:]) == {30}
+
+
+def test_watch_since_running_build_fails_in_the_next_poll(tmp_path: Path) -> None:
+    client = listing_client(
+        [b(11, "running", started=5), b(10, "failure", started=40)],
+        [b(11, "failure", started=5), b(10, "failure", started=40)],
+    )
+    assert run_watch(client, tmp_path, since=120) == "problem"
+
+
+def test_watch_since_nothing_found_keeps_watching(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    client = listing_client([b(10, "success")])
+    assert run_watch(client, tmp_path, since=120) == "idle"
+    out = capsys.readouterr().out
+    assert "] no unresolved failures since " in out
+    assert re.search(r"RESULT: idle; newest .*; listed \d\d:\d\d:\d\d$", out.rstrip())
+
+
+def test_watch_since_restarts_the_idle_timer(tmp_path: Path) -> None:
+    clock = WatchClock()
+    client = listing_client([b(10, "success")])
+
+    def slow_download(*_: object) -> str:
+        clock.now += 10 * 60
+        return PLAIN_LOG
+
+    client.get_console_output.side_effect = slow_download
+    assert run_watch(client, tmp_path, since=120, idle=5, clock=clock) == "idle"
+    assert client.get_recent_builds.call_count > 1
+
+
+def test_watch_since_restarts_the_report_timer(tmp_path: Path) -> None:
+    clock = WatchClock()
+    client = listing_client(
+        [b(12, "running", issue=44, started=5), b(10, "success", started=40)]
+    )
+    growing: list[str] = []
+
+    def download(_: str, number: int) -> str:
+        if number == 10:
+            clock.now += 130 * 60
+            return PLAIN_LOG
+        growing.append("- INFO - working")
+        return "\n".join(growing)
+
+    client.get_console_output.side_effect = download
+    result = run_watch(client, tmp_path, since=120, idle=500, report=120, clock=clock)
+    assert result == "heartbeat"
+    assert client.get_recent_builds.call_count >= 2
+
+
+def test_watch_since_with_watch_only_still_looks_back(tmp_path: Path) -> None:
+    client = listing_client([b(10, "failure")])
+    assert run_watch(client, tmp_path, since=120, watch_only=True) == "unresolved"
+
+
+def test_all_builds_problem_names_the_listing_time(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    client = listing_client([b(1, "running")], [b(1, "failure")])
+    assert run_watch(client, tmp_path) == "problem"
+    listed = clock_text(BASE + timedelta(seconds=60))
+    assert (
+        capsys.readouterr().out.rstrip().endswith(f"RESULT: problem; listed {listed}")
+    )
+
+
+def test_jenkins_error_keeps_the_last_successful_listing_time(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    client = MagicMock()
+    client.get_recent_builds.side_effect = [[b(1, "running")]] + [
+        JenkinsError("down")
+    ] * 10
+    client.get_console_output.return_value = PLAIN_LOG
+    assert run_watch(client, tmp_path) == "jenkins-error"
+    assert (
+        capsys.readouterr()
+        .out.rstrip()
+        .endswith(f"RESULT: jenkins-error; listed {clock_text(BASE)}")
+    )
+
+
+def test_build_finishing_during_the_listing_is_found_after_a_restart(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    clock = WatchClock()
+    calls = 0
+
+    def slow_listing(**_: object) -> list[BuildInfo]:
+        nonlocal calls
+        calls += 1
+        if calls > 1:
+            raise JenkinsError("down")
+        clock.now += 30
+        return [b(10, "running", started=10)]
+
+    client = MagicMock()
+    client.get_recent_builds.side_effect = slow_listing
+    client.get_console_output.return_value = PLAIN_LOG
+    assert run_watch(client, tmp_path, clock=clock) == "jenkins-error"
+    last = capsys.readouterr().out.rstrip().splitlines()[-1]
+    match = re.search(r"; listed (\d\d:\d\d:\d\d)$", last)
+    assert match is not None
+    assert match[1] == clock_text(BASE)
+
+    # Ended 10 s after the first listing was asked for, i.e. during that call.
+    finished = dataclasses.replace(b(10, "failure", started=10), duration_ms=610_000)
+    restart = listing_client([finished])
+    since = jenkins_watch_since.since_arg(match[1])
+    assert run_watch(restart, tmp_path, since=since, clock=WatchClock(600)) == (
+        "unresolved"
+    )
+    assert f"unresolved mcp_coder #43: {JOB} #10 failure" in capsys.readouterr().out
