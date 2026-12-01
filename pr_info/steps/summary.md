@@ -85,8 +85,7 @@ Global results (`heartbeat`, `idle`, `jenkins-error`) name no entry.
 - `tools/jenkins_watch_issues.py` — `Entry`, `Repo`, `WatchList`,
   `LIST_READ_MINUTES`, `setup_issues`, `combined_pattern`, `entry_of`,
   `found_names`.
-- `tests/tools/test_jenkins_watch_issues.py` — tests of `read_issues`,
-  `look_back(names=…)`, and the helper module (steps 1–3).
+- `tests/tools/test_jenkins_watch_issues.py` — tests of the helper module (step 3).
 - `tests/tools/test_jenkins_watch_list.py` — list-mode `watch()` and
   `main()` tests (steps 5–6).
 
@@ -101,12 +100,16 @@ Global results (`heartbeat`, `idle`, `jenkins-error`) name no entry.
 - `vulture_whitelist.py` — only if new tests register fixtures via
   `@pytest.fixture(name=...)`.
 
+### Extended (new tests appended; existing tests unchanged)
+
+- `tests/tools/test_jenkins_watch_labels_github.py` — `read_issues` (step 1).
+- `tests/tools/test_jenkins_watch_since.py` — `look_back(names=…)` (step 2).
+
 ### Unchanged (must stay green without edits)
 
 `tests/tools/test_jenkins_watch.py`, `test_jenkins_watch_github.py`,
-`test_jenkins_watch_since.py`, `test_jenkins_watch_labels*.py`,
-`test_jenkins_watch_follow.py`; `tools/jenkins_watch_follow.py`; the
-`/jenkins_watch` skill.
+`test_jenkins_watch_labels.py`, `test_jenkins_watch_follow.py`;
+`tools/jenkins_watch_follow.py`; the `/jenkins_watch` skill.
 
 ## Constraints carried into every step
 

@@ -10,7 +10,7 @@ all must pass. One commit.
 ## WHERE
 
 - `tools/jenkins_watch_labels.py` — new function `read_issues`; `GitHubCheck.read` rewritten on top of it.
-- `tests/tools/test_jenkins_watch_issues.py` — new file (tools dir is already on `sys.path` via `tests/tools/conftest.py`; import with `importlib.import_module("jenkins_watch_labels")`).
+- `tests/tools/test_jenkins_watch_labels_github.py` — append the new tests after the existing ones (existing tests stay unchanged).
 
 ## WHAT
 
@@ -68,9 +68,9 @@ for n in issues: raw = by_number.get(n); result[n] = None if raw is None else Is
 
 `dict[int, IssueRead | None]` with one key per requested issue, in request order.
 
-## Tests (new file `tests/tools/test_jenkins_watch_issues.py`)
+## Tests (appended to `tests/tools/test_jenkins_watch_labels_github.py`)
 
-Own small fake (monkeypatch the four names on `jenkins_watch_labels`; don't import fixtures from other test files):
+Reuse the file's existing fakes / monkeypatching of the four names on `jenkins_watch_labels`; add a small fake only where they don't fit:
 
 - two issues in one call → one `get_all_cached_issues` call with `additional_issues=[43, 44]`; both reads returned.
 - an issue missing from the cache → `None` for it, the other still read.

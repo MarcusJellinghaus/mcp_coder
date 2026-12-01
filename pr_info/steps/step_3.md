@@ -12,7 +12,7 @@ all must pass. One commit.
 - `tools/jenkins_watch_issues.py` — new module. Imports siblings the way
   `jenkins_watch_since.py` does (`# type: ignore[import-not-found]  # pylint: disable=import-error`).
   Never import `jenkins_watch`.
-- `tests/tools/test_jenkins_watch_issues.py` — append tests.
+- `tests/tools/test_jenkins_watch_issues.py` — new file (tools dir is already on `sys.path` via `tests/tools/conftest.py`; import with `importlib.import_module("jenkins_watch_issues")`).
 
 ## WHAT
 

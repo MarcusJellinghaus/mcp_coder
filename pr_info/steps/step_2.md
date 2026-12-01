@@ -10,7 +10,7 @@ all must pass. One commit.
 ## WHERE
 
 - `tools/jenkins_watch_since.py` — `look_back` gets one optional keyword argument.
-- `tests/tools/test_jenkins_watch_issues.py` — append tests.
+- `tests/tools/test_jenkins_watch_since.py` — append the new tests after the existing ones (existing tests stay unchanged).
 
 ## WHAT
 

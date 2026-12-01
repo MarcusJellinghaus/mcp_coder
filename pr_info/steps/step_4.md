@@ -64,7 +64,11 @@ def on_finished(owner: Entry | None, pairs) -> str | None
   `running(own)` (skipped with `--watch-only` / `--since`): inspect newest;
   problem status → collect owner; else `on_finished`. Collected problems →
   `result("problem", hit=…)`.
-- Initial read: per repo, `read_repo(repo, skip={entries with running builds})`
+- After the start check or look-back, every repo gets
+  `repo.next_read = start + GITHUB_READ_MINUTES * 60` (today's
+  `next_read = start + …`, jenkins_watch.py:371), so the first poll does not read
+  GitHub at once under `--watch-only` or when builds run at start.
+- Initial read (not with `--watch-only`): per repo, `read_repo(repo, skip={entries with running builds})`
   only if some entry of it has none running; then `check_labels` for every entry.
 - Poll: problems among changed builds → `result("problem", hit=their owners)`;
   `on_finished` per owner; per repo: `due = now() >= repo.next_read`, entries
@@ -76,11 +80,14 @@ def on_finished(owner: Entry | None, pairs) -> str | None
   a repo: `check_labels` when they finished a build.
 - Stall: `result("stalled", hit=[owner of the stalled build] if it is an Entry)`.
 - Running builds: `touch(owner)` per running owner (global timer always).
-- Stuck: for each repo with `ok`, each entry with `shown` and
+- Stuck: for each repo with `ok`, each entry with `shown`, not `entry.missing`
+  (always `False` in this step; set in step 5), and
   `now() - entry.last_active >= COORDINATOR_IDLE_MINUTES*60`: `repo.waiting`
   and `repo.waiting(client)` → `touch(entry)`, `say(f"{tag}executor build waits for an agent; timer restarted")`;
   else `finish(timeout_result(...), entry)`.
-- Idle: `not any(r.ok and e.shown for r in repos for e in r.entries)` and global timer.
+- Idle: `not any(r.ok and e.shown and not e.missing for r in repos for e in r.entries)`
+  and global timer (a missing entry is watched through its logs only, like an
+  issue without a working GitHub check).
 - `--since` and the start reset (`start = last_active = now()`) also reset each entry's `last_active`.
 - Keep `GITHUB_READ_MINUTES` for every repo here.
 - `jenkins_watch.py` must end ≤ 750 lines; if it grows past ~680, move pure

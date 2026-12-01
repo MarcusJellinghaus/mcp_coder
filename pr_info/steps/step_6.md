@@ -30,7 +30,11 @@ parser.add_argument("--repo", help="coordinator section name (not owner/repo): "
 - `--issue` with `--issues` → argparse error (mutually exclusive group, exit 2).
 - `--repo` check: `if args.repo and args.issue is None and args.issues is None:
   parser.error("--repo needs --issue or --issues")`.
-- `--since` check unchanged (it names `--issue`, `--list`, `--inspect` only) → `--since` works with `--issues`.
+- `--since` check logic unchanged (it rejects `--issue`, `--list`, `--inspect` only) → `--since` works with `--issues`.
+  Update its texts: help (jenkins_watch.py:532, now "all builds only: …") →
+  "all builds or --issues: first report each issue's unresolved failure …";
+  error → "--since works only when watching all builds or --issues (not with
+  --issue, --list or --inspect)".
 - `if args.issues is not None and (args.list or args.inspect is not None):
   parser.error("--issues: watch mode only, not with --list or --inspect")`.
 - After `job = args.job or configured_executor_job()`: for `--issues`,
@@ -66,6 +70,7 @@ No new return values.
 - `--issues 1 --list` and `--issues 1 --inspect 7` → exit 2.
 - `--repo x --issues 1` accepted (fake `setup_issues` receives `"1", "x", job, cwd`).
 - `setup_issues` raising `ValueError` → exit 2, `make_client` not called.
+- `--help` text of `--since` mentions `--issues`.
 - `--issues 1490 --since 30` → `watch` receives `options.since == 30` and `issues=` the fake list; `github_setup` not called.
 - notes printed before the watch; `--output` copies them.
 - `jenkins-error` with `--issues` → exit 3.
