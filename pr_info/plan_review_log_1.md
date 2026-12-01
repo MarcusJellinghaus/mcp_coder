@@ -36,3 +36,23 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-01
+
+**Findings**:
+
+pr_info/steps/step_7.md:12 — medium — Step 7 adds roughly 20 docstring lines to `tools/jenkins_watch.py` but allows no code changes, so it has no way out if the file passes 750 lines. Step 4 only acts at about 680 lines, and steps 5 and 6 each add about 20–30 lines, which leaves almost no room for step 7. Lower step 4's trigger (for example to about 640) so steps 5–7 fit under 750, or let step 7 move helpers into `jenkins_watch_issues.py`.
+pr_info/steps/step_3.md:97 — low — With `--repo x`, bare entries look up their section again by URL (`sections.get(key[0])`, first match wins). If another section has the same `repo_url`, its name becomes the display-name prefix instead of `x`. The issue says `--repo` names the section for bare entries, so take the prefix straight from `--repo`.
+pr_info/steps/step_4.md:73 — low — `result("problem", hit=their owners)` does not say to remove repeats. If one entry has two failing builds in the same poll, the result would read `problem 1490,1490`. Remove repeated owners and keep the list order.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_3.md (near line 97): when `--repo x` is given, use `x` itself as the display-name prefix for bare entries. Don't look up the section again by URL (`sections.get(key[0])`), so a second section with the same `repo_url` can't supply the prefix. Add a test where two sections share a `repo_url`.
+- In pr_info/steps/step_4.md (near line 73): remove repeated owners from `result("problem", hit=...)` and keep their first-seen order, so two failing builds of one entry in the same poll give `problem 1490`, not `problem 1490,1490`. Add a test for this case.
+
+**Changes**:
+
+applied
+applied
