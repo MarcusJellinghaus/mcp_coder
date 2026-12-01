@@ -73,9 +73,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 9: `reinstall_local.{sh,bat}` — repo-neutral, Git Bash venv fix — [step_9.md](./steps/step_9.md)
 
-- [ ] Implementation: rewrite `reinstall_local.sh` per algorithm (`_reinstall_key`, candidates, activate path, unset), repo-neutral `.bat` header
-- [ ] Quality checks (format, pylint, mypy, fast unit tests) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: rewrite `reinstall_local.sh` per algorithm (`_reinstall_key`, candidates, activate path, unset), repo-neutral `.bat` header
+- [x] Quality checks (format, pylint, mypy, fast unit tests) — fix all issues
+- [x] Commit message prepared
 
 ### Step 10: Shared-files table (`README.md`) and `internal.md` — [step_10.md](./steps/step_10.md)
 

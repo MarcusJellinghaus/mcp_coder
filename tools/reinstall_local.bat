@@ -1,5 +1,5 @@
 @echo off
-REM Reinstall mcp-coder in editable mode (developer convenience).
+REM Reinstall this repository into its .venv in editable mode (developer convenience).
 REM Resolves an mcp-coder from OUTSIDE the repo venv, drives
 REM `mcp-coder setup --refresh` against this repo, then activates the venv in
 REM the caller's shell.
