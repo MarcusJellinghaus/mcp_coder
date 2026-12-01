@@ -26,9 +26,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 ### Step 1: `read_issues` — one cache read for several issues of a repo
 See [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation: tests appended to `tests/tools/test_jenkins_watch_labels_github.py`, `read_issues` in `tools/jenkins_watch_labels.py`, `GitHubCheck.read` wraps it
-- [ ] Quality checks (format, pylint, mypy, pytest) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: tests appended to `tests/tools/test_jenkins_watch_labels_github.py`, `read_issues` in `tools/jenkins_watch_labels.py`, `GitHubCheck.read` wraps it
+- [x] Quality checks (format, pylint, mypy, pytest) — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: `look_back(names=…)` — finding lines that name the entry
 See [step_2.md](./steps/step_2.md)
