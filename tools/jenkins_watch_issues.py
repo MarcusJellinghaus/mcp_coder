@@ -7,7 +7,8 @@ and ssh URLs; the section name is the entry's build display-name prefix. An
 entry without a section is watched through its GitHub labels only.
 
 Entries of one GitHub repo share one ``Repo``: one issue-cache read covers all
-of them. Never import jenkins_watch here: that import would be circular.
+of them. Also holds the build helpers every watch mode uses (issue_pattern,
+changed_builds). Never import jenkins_watch here: that import would be circular.
 """
 
 import functools
@@ -273,6 +274,22 @@ def _repo(group: _Group, job: str | None) -> Repo:
     )
 
 
+def issue_pattern(issue: int, repo: str | None) -> re.Pattern[str]:
+    """Return the display-name regex for one issue (--issue).
+
+    Executor builds are named ``<repo> - #<issue> - <step> - #<build>``.
+
+    Args:
+        issue: Issue number
+        repo: Repository name as in the display name, or None for any repo
+
+    Returns:
+        The compiled pattern
+    """
+    prefix = f"^{re.escape(repo)}" if repo else ""
+    return re.compile(f"{prefix} - #{issue} - ")
+
+
 def combined_pattern(entries: list[Entry]) -> re.Pattern[str] | None:
     """Return the display-name pattern of all entries with a prefix.
 
@@ -309,6 +326,24 @@ def entry_of(build: BuildInfo, entries: list[Entry]) -> Entry | None:
     return next(
         (e for e in entries if e.prefix == match["repo"] and e.issue == issue), None
     )
+
+
+def changed_builds(
+    previous: list[BuildInfo], current: list[BuildInfo]
+) -> list[BuildInfo]:
+    """Return the builds that are new or changed status.
+
+    Keyed on job and number: the display name changes once a build gets an agent.
+
+    Args:
+        previous: Builds of the last poll
+        current: Builds of this poll
+
+    Returns:
+        Changed builds, in the order of ``current``
+    """
+    status_before = {(b.job_path, b.number): b.status for b in previous}
+    return [b for b in current if status_before.get((b.job_path, b.number)) != b.status]
 
 
 def found_names(lines: list[str], found: int) -> list[str]:

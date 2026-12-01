@@ -61,9 +61,9 @@ See [step_5.md](./steps/step_5.md)
 ### Step 6: `--issues` in `main()`
 See [step_6.md](./steps/step_6.md)
 
-- [ ] Implementation: CLI tests appended to `tests/tools/test_jenkins_watch_list.py`, `--issues` argument handling in `main()`
-- [ ] Quality checks (format, pylint, mypy, pytest) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: CLI tests appended to `tests/tools/test_jenkins_watch_list.py`, `--issues` argument handling in `main()`
+- [x] Quality checks (format, pylint, mypy, pytest) — fix all issues
+- [x] Commit message prepared
 
 ### Step 7: Docs — module docstring, wrapper usage lines, `internal.md`
 See [step_7.md](./steps/step_7.md)

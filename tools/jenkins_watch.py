@@ -45,6 +45,9 @@ Usage:
     python tools/jenkins_watch.py [--issue N [--repo NAME]] [--job PATH]
         [--interval SECONDS] [--idle MINUTES] [--stall MINUTES] [--report MINUTES]
         [--watch-only] [--output FILE] [--since MINUTES|HH:MM[:SS]]
+    python tools/jenkins_watch.py --issues N|OWNER/REPO#N[,...] [--repo NAME]
+        [--job PATH] [--interval SECONDS] [--idle MINUTES] [--stall MINUTES]
+        [--report MINUTES] [--watch-only] [--output FILE] [--since MINUTES|HH:MM[:SS]]
     python tools/jenkins_watch.py --list [--issue N [--repo NAME]] [--job PATH]
     python tools/jenkins_watch.py --inspect BUILD_NUMBER... [--job PATH]
 """
@@ -67,11 +70,15 @@ from jenkins_watch_issues import (  # type: ignore[import-not-found]  # pylint: 
     Entry,
     Repo,
     WatchList,
+    changed_builds,
+    combined_pattern,
     entries_in,
     entry_of,
     found_names,
+    issue_pattern,
     named,
     owners,
+    setup_issues,
     single_repo,
     tag,
 )
@@ -129,40 +136,6 @@ class Options:
     issue: int | None = None
     # --since: minutes back, or a local clock time; None skips the look-back.
     since: float | clock_time | None = None
-
-
-def issue_pattern(issue: int, repo: str | None) -> re.Pattern[str]:
-    """Return the display-name regex for one issue.
-
-    Executor builds are named ``<repo> - #<issue> - <step> - #<build>``.
-
-    Args:
-        issue: Issue number
-        repo: Repository name as in the display name, or None for any repo
-
-    Returns:
-        The compiled pattern
-    """
-    prefix = f"^{re.escape(repo)}" if repo else ""
-    return re.compile(f"{prefix} - #{issue} - ")
-
-
-def changed_builds(
-    previous: list[BuildInfo], current: list[BuildInfo]
-) -> list[BuildInfo]:
-    """Return the builds that are new or changed status.
-
-    Keyed on job and number: the display name changes once a build gets an agent.
-
-    Args:
-        previous: Builds of the last poll
-        current: Builds of this poll
-
-    Returns:
-        Changed builds, in the order of ``current``
-    """
-    status_before = {(b.job_path, b.number): b.status for b in previous}
-    return [b for b in current if status_before.get((b.job_path, b.number)) != b.status]
 
 
 def say(message: str) -> None:
@@ -585,10 +558,21 @@ def main(argv: list[str] | None = None) -> int:
         Exit code, see the module docstring
     """
     parser = argparse.ArgumentParser(description="Watch Jenkins builds.")
-    parser.add_argument(
+    target = parser.add_mutually_exclusive_group()
+    target.add_argument(
         "--issue", type=int, help="watch one issue's builds (default: all)"
     )
-    parser.add_argument("--repo", help="repo name in the display name; needs --issue")
+    target.add_argument(
+        "--issues",
+        metavar="N|OWNER/REPO#N[,...]",
+        help="watch these issues (list mode, also with one entry); only issues in "
+        "bot steps or status-10 - a human step returns your-turn at once",
+    )
+    parser.add_argument(
+        "--repo",
+        help="coordinator section name (not owner/repo): display-name prefix with "
+        "--issue, the repo of bare N with --issues",
+    )
     parser.add_argument(
         "--job", help="job or folder path (default: the configured executor job)"
     )
@@ -644,25 +628,36 @@ def main(argv: list[str] | None = None) -> int:
         "--since",
         type=since_arg,
         metavar="MINUTES|HH:MM[:SS]",
-        help="all builds only: first report each issue's unresolved failure of the "
+        help="all builds or --issues: first report each issue's unresolved failure of the "
         "last MINUTES or since the local clock time, then watch; replaces the "
         "initial check, also with --watch-only",
     )
     parser.add_argument("--output", type=Path, help="copy stdout to this new file")
     args = parser.parse_args(argv)
-    if args.repo and args.issue is None:
-        parser.error("--repo needs --issue")
+    if args.repo and args.issue is None and args.issues is None:
+        parser.error("--repo needs --issue or --issues")
     if args.since is not None and (
         args.issue is not None or args.list or args.inspect is not None
     ):
         parser.error(
-            "--since works only when watching all builds (no --issue, --list or --inspect)"
+            "--since works only when watching all builds or --issues "
+            "(not with --issue, --list or --inspect)"
         )
+    if args.issues is not None and (args.list or args.inspect is not None):
+        parser.error("--issues: watch mode only, not with --list or --inspect")
     job = args.job or configured_executor_job()
     if args.inspect is not None and job is None:
         parser.error("--inspect needs --job (no single executor job configured)")
 
     pattern = issue_pattern(args.issue, args.repo) if args.issue is not None else None
+    watch_list: WatchList | None = None
+    notes: list[str] = []
+    if args.issues is not None:
+        try:
+            watch_list, notes = setup_issues(args.issues, args.repo, job, Path.cwd())
+        except ValueError as e:
+            parser.error(str(e))
+        pattern = combined_pattern(watch_list.entries)
 
     with jenkins_watch_output.tee_output(args, parser):
         client = make_client()
@@ -704,11 +699,17 @@ def main(argv: list[str] | None = None) -> int:
             issue=args.issue,
             since=args.since,
         )
-        github, note = github_setup(args.issue, args.repo)
-        if note:
-            say(note)
         try:
-            return 3 if watch(client, options, github=github) == "jenkins-error" else 0
+            if watch_list is not None:
+                for note in notes:
+                    say(note)
+                result = watch(client, options, issues=watch_list)
+            else:
+                github, github_note = github_setup(args.issue, args.repo)
+                if github_note:
+                    say(github_note)
+                result = watch(client, options, github=github)
+            return 3 if result == "jenkins-error" else 0
         except JenkinsError as e:
             print(f"Error: {e}", file=sys.stderr)
             return 3
