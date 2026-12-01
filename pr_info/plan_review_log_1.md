@@ -56,3 +56,17 @@ tasks
 
 applied
 applied
+
+## Round 3 — 2026-12-01
+
+**Findings**:
+
+`pr_info/steps/step_6.md:58` — low — The ALGORITHM chooses list mode with `if args.issues:`, but HOW (lines 38–41) uses `args.issues is not None`. With `--issues ""`, the `--repo` and `--since` checks pass and the run then drops into all-builds mode without an error. `setup_issues` would raise "no entries" for that input, so test `is not None` in both places.
+
+**Decisions**:
+
+dismiss
+
+**Changes**:
+
+dismiss
