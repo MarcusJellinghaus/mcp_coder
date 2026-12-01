@@ -67,10 +67,13 @@ from jenkins_watch_labels import (  # type: ignore[import-not-found]  # pylint: 
     next_commands,
     timeout_result,
 )
+from jenkins_watch_since import (  # type: ignore[import-not-found]  # pylint: disable=import-error
+    build_name,
+    configured_executor_job,
+    make_client,
+)
 
 from mcp_coder.utils.jenkins_operations import BuildInfo, JenkinsClient, JenkinsError
-from mcp_coder.utils.jenkins_operations.client import get_jenkins_config
-from mcp_coder.utils.user_config import load_config
 
 PROBLEM_STATUSES = frozenset({"failure", "unstable", "aborted"})
 # Give up after Jenkins failed every poll for this long, whatever the interval.
@@ -407,50 +410,6 @@ def watch(
             elif now() - failing_since >= JENKINS_ERROR_MINUTES * 60:
                 say(f"Jenkins error: {e}")
                 return result("jenkins-error")
-
-
-def build_name(client: JenkinsClient, job: str, number: int) -> str:
-    """Return a build's display name, or "" when it cannot be found.
-
-    Args:
-        client: Jenkins client
-        job: Full job path
-        number: Build number
-
-    Returns:
-        The display name; "" if the build is not among the newest 100 or Jenkins fails
-    """
-    pattern = re.compile(rf"(^|\D)#{number}$")
-    try:
-        builds = client.get_recent_builds(limit=1, path=job, name_pattern=pattern)
-    except JenkinsError:
-        return ""
-    return builds[0].display_name if builds else ""
-
-
-def configured_executor_job() -> str | None:
-    """Return the executor_job_path shared by all coordinator repos, else None."""
-    repos = load_config().get("coordinator", {}).get("repos", {})
-    paths = {r.get("executor_job_path") for r in repos.values() if isinstance(r, dict)}
-    jobs = sorted(p for p in paths if isinstance(p, str) and p.strip())
-    return jobs[0] if len(jobs) == 1 else None
-
-
-def make_client() -> JenkinsClient | None:
-    """Create a JenkinsClient from the configuration, or print what is missing."""
-    config = get_jenkins_config()
-    names = {
-        "server_url": "JENKINS_URL",
-        "username": "JENKINS_USER",
-        "api_token": "JENKINS_TOKEN",
-    }
-    missing = [env for key, env in names.items() if config.get(key) is None]
-    if missing:
-        print(f"Jenkins not configured: missing {', '.join(missing)}.", file=sys.stderr)
-        return None
-    return JenkinsClient(
-        str(config["server_url"]), str(config["username"]), str(config["api_token"])
-    )
 
 
 def main(argv: list[str] | None = None) -> int:
