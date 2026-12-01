@@ -233,7 +233,9 @@ def watch(
         entries, repos = issues
     else:
         entries = [Entry("", options.issue)] if options.issue is not None else []
-        repos = [single_repo(github, entries[0])] if github is not None and entries else []
+        repos = (
+            [single_repo(github, entries[0])] if github is not None and entries else []
+        )
     read_minutes = LIST_READ_MINUTES if issues is not None else GITHUB_READ_MINUTES
 
     def result(name: str, detail: str = "", hit: Iterable[Entry] = ()) -> str:
