@@ -619,11 +619,10 @@ jobs:
         check:
           - {name: "ruff", cmd: "ruff version && ruff check src tests tools"}
           - {name: "ruff-format", cmd: "ruff version && ruff format --check src tests tools"}
-          - {name: "pylint", cmd: "pylint -E ./src ./tests ./tools"}
-          - {name: "pytest", cmd: "pytest"}
+          - {name: "pylint", cmd: "pylint ./src ./tests ./tools"}
           - {name: "mypy", cmd: "mypy --strict src tests tools"}
           - {name: "import-linter", cmd: "lint-imports"}
-          - {name: "vulture", cmd: "vulture src tests --min-confidence 60"}
+          - {name: "vulture", cmd: "vulture src tests vulture_whitelist.py --min-confidence 60"}
     name: ${{ matrix.check.name }}
     steps:
       - uses: actions/checkout@v4
@@ -632,6 +631,16 @@ jobs:
           python-version: "3.11"
       - run: pip install -e ".[dev]"
       - run: ${{ matrix.check.cmd }}
+
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v4
+        with:
+          python-version: "3.11"
+      - run: pip install -e ".[dev]"
+      - run: pytest
 
   # Architecture checks (PR only)
   architecture:

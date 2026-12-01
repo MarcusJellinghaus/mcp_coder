@@ -85,9 +85,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 11: `python.md` CI table and `github.md` CI template — [step_11.md](./steps/step_11.md)
 
-- [ ] Implementation: one CI table (check → MCP tool → CI command), trim "Development Tools", fix `github.md` CI example
-- [ ] Quality checks (format, pylint, mypy, fast unit tests) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: one CI table (check → MCP tool → CI command), trim "Development Tools", fix `github.md` CI example
+- [x] Quality checks (format, pylint, mypy, fast unit tests) — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 
