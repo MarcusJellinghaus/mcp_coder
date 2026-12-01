@@ -64,8 +64,9 @@
 None.
 
 ## Verification
-- `search_files` for `ruff_check\.|lint_imports\.|tach_check|vulture_check\.|deptry_check|mypy\.bat|pylint_check_for_errors|errors only|pylint -E`
-  in `docs/` → only the rewritten `tool-inventory.md` row remains.
+- `search_files` for `ruff_check\.(sh|bat)|lint_imports\.(sh|bat)|tach_check\.(sh|bat)|vulture_check\.(sh|bat)|deptry_check\.(sh|bat)|mypy\.bat|pylint_check_for_errors|errors only|pylint -E`
+  in `docs/` → only the rewritten `tool-inventory.md` row remains (the `run_*_check` MCP
+  tool names don't match).
 - Run `run_format_code`, `run_pylint_check`, `run_mypy_check`, fast unit tests.
 
 ## Commit

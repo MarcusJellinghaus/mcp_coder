@@ -59,10 +59,10 @@ like the `format_all.sh` row below it:
 None (file deletions and text edits).
 
 ## Verification
-- `search_files` for `lint_imports\.(sh|bat)|vulture_check\.(sh|bat)|tach_check\.(sh|bat)|deptry_check|ruff_check\.(sh|bat)|mypy\.bat|pylint_check_for_errors`
+- `search_files` for `lint_imports\.(sh|bat)|vulture_check\.(sh|bat)|tach_check\.(sh|bat)|deptry_check\.(sh|bat)|ruff_check\.(sh|bat)|mypy\.bat|pylint_check_for_errors`
   → remaining hits only in: `tools/tach_docs.py` (step 4), `docs/repository-setup/python.md`
-  (step 11), `docs/repository-setup/README.md` (step 10), and the rewritten
-  `tool-inventory.md` row.
+  (step 11), the rewritten `tool-inventory.md` row, and the `pr_info/` plan files.
+  (`README.md`'s rows use `{sh,bat}` / `.*` forms this regex doesn't match; step 10 checks them.)
 - Run `run_format_code`, `run_pylint_check`, `run_mypy_check`, fast unit tests.
 
 ## Commit
