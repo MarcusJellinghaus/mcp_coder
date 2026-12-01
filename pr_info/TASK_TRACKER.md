@@ -43,9 +43,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 4: `tach_docs.py` — insert tach's real diagram, fail on tach errors — [step_4.md](./steps/step_4.md)
 
-- [ ] Implementation: `out_dir` fixture + 3 new tests first, then f-string template, `check=True`, `main() -> int` error handling
-- [ ] Quality checks (format, pylint, mypy, fast unit tests) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: `out_dir` fixture + 3 new tests first, then f-string template, `check=True`, `main() -> int` error handling
+- [x] Quality checks (format, pylint, mypy, fast unit tests) — fix all issues
+- [x] Commit message prepared
 
 ### Step 5: `pydeps_graph.{sh,bat}` fixes and dependency-graph readme — [step_5.md](./steps/step_5.md)
 
