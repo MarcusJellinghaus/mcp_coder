@@ -194,15 +194,14 @@ def look_back(  # pylint: disable=too-many-arguments,too-many-positional-argumen
 def since_arg(value: str) -> float | time:
     """Parse --since: a local clock time HH:MM[:SS], else positive minutes.
 
+    An invalid clock time or a non-positive number is rejected by the
+    parser it is passed to.
+
     Args:
         value: Command-line text
 
     Returns:
         The clock time, or the number of minutes
-
-    Raises:
-        ValueError: If a clock time is invalid, e.g. 25:00
-        argparse.ArgumentTypeError: If minutes are not a positive number
     """
     if ":" in value:
         return time.fromisoformat(value)
