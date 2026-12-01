@@ -265,6 +265,34 @@ def test_pr_created_never_times_out_and_merged_is_done(
     assert result_line(out).startswith(f"RESULT: done {B_NAME} status-99:merged")
 
 
+def test_waiting_build_restarts_only_the_entrys_timer(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    clock = FakeClock()
+    entry_a, entry_b = pair()
+    reads = FakeReads(clock, [{12: issue("status-06:implementing")}])
+    waits: list[float] = []
+
+    def waiting(_client: object) -> bool:
+        waits.append(clock.now)
+        return len(waits) == 1  # waits for an agent at the first look only
+
+    watched = Repo("owner/repo", reads, waiting, [entry_b])
+    client = client_listing([])
+    result = run(client, tmp_path, clock, [entry_a, entry_b], [watched])
+    assert result == "stuck"
+    assert waits == [600, 1200]
+    assert clock.now == 1200
+    assert entry_b.last_active == 600
+    assert entry_a.last_active == 0
+    out = capsys.readouterr().out
+    restarted = f"{B_NAME} executor build waits for an agent; timer restarted"
+    assert out.count(restarted) == 1
+    assert result_line(out).startswith(
+        f"RESULT: stuck {B_NAME} status-06:implementing; listed "
+    )
+
+
 def test_label_in_a_working_repo_blocks_idle(tmp_path: Path) -> None:
     clock = FakeClock()
     entry_a, entry_b = pair()

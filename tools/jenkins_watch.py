@@ -23,7 +23,8 @@ Watching all builds, only a failure label in a build's log ends the watch.
 
 --issues takes entries N (this repo: --repo's section, else the git remote)
 or owner/repo#N, comma-separated; duplicates count once. An entry without a
-[coordinator.repos.*] section is watched through its GitHub labels only; an
+[coordinator.repos.*] section is watched through its GitHub labels only
+(without a GitHub token not at all: dropped, or exit 2 if no entry is left); an
 issue not in the issue cache through its build logs only. List only issues
 in bot steps or status-10: a human step returns your-turn at once. status-10
 (PR created) never times out. The watch ends at the first entry's result;
@@ -452,7 +453,8 @@ def watch(
                 return ended
     target = options.pattern.pattern if options.pattern else "all builds"
     if unlisted:
-        say(f"watching the GitHub labels of {named(entries)[1:]}; no Jenkins listing")
+        labelled = named(e for r in repos for e in r.entries)[1:]
+        say(f"watching the GitHub labels of {labelled}; no Jenkins listing")
     else:
         say(
             f"watching {target} in {options.job or 'the whole server'}; {len(previous)} builds known"

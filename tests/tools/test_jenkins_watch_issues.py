@@ -223,6 +223,28 @@ def test_no_token_notes_and_has_no_repos(
     assert fakes.contexts == []
 
 
+@pytest.mark.usefixtures("fakes")
+def test_no_token_drops_entries_without_section(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(watch_issues, "get_github_token", lambda: None)
+    watch, notes = setup("1490,x/y#5")
+    assert summary(watch) == [("1490", 1490, "mcp_coder")]
+    assert watch.repos == []
+    assert notes == [
+        "note: x/y#5: no [coordinator.repos.*] section for x/y and no GitHub "
+        "token; not watched",
+        "note: no GitHub token: no GitHub check, watching the logs only",
+    ]
+
+
+@pytest.mark.usefixtures("fakes")
+def test_no_token_and_no_section_is_an_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(watch_issues, "get_github_token", lambda: None)
+    with pytest.raises(ValueError, match="--issues: nothing to watch"):
+        setup("x/y#5,owner/z#6")
+
+
 def test_executor_job_section_else_job_else_none(fakes: Fakes) -> None:
     watch, _ = setup("1490,owner/other#1,x/y#2", job="B/Executor")
     client = MagicMock()

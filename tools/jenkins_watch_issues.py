@@ -208,11 +208,14 @@ def setup_issues(
         cwd: The workspace, for the origin remote of bare entries
 
     Returns:
-        The watch list, and the ``note:`` lines to print
+        The watch list, and the ``note:`` lines to print. Without a GitHub
+        token the list holds only the entries with a section: nothing else
+        could watch the others.
 
     Raises:
-        ValueError: With a user-facing message: no entry, an invalid entry, or
-            a bare entry whose repo cannot be resolved
+        ValueError: With a user-facing message: no entry, an invalid entry, a
+            bare entry whose repo cannot be resolved, or no GitHub token and
+            no entry with a section (nothing to watch)
     """
     items = [item.strip() for item in text.split(",") if item.strip()]
     if not items:
@@ -222,7 +225,7 @@ def setup_issues(
     entries: list[Entry] = []
     groups: dict[str, _Group] = {}
     seen: set[tuple[str, int]] = set()
-    notes: list[str] = []
+    no_section: list[str] = []  # note lines of entries without a section, unfinished
     for item in items:
         match = ENTRY.fullmatch(item)
         if match is None:
@@ -250,13 +253,21 @@ def setup_issues(
         entries.append(entry)
         groups.setdefault(key, _Group(name, repo_id, section, [])).entries.append(entry)
         if section is None:
-            notes.append(
-                f"note: {item}: no [coordinator.repos.*] section for {repo_id.full_name}; "
-                "watching its GitHub labels only"
+            no_section.append(
+                f"note: {item}: no [coordinator.repos.*] section for {repo_id.full_name}"
             )
     if not get_github_token():
+        # Without a section and a GitHub check nothing watches an entry: drop it.
+        watched = [entry for entry in entries if entry.prefix is not None]
+        if not watched:
+            raise ValueError(
+                "--issues: nothing to watch: no entry has a [coordinator.repos.*] "
+                "section and there is no GitHub token"
+            )
+        notes = [f"{note} and no GitHub token; not watched" for note in no_section]
         notes.append("note: no GitHub token: no GitHub check, watching the logs only")
-        return WatchList(entries, []), notes
+        return WatchList(watched, []), notes
+    notes = [f"{note}; watching its GitHub labels only" for note in no_section]
     set_traffic_log_context("jenkins_watch")
     return WatchList(entries, [_repo(group, job) for group in groups.values()]), notes
 
