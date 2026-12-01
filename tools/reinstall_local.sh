@@ -15,6 +15,11 @@ _reinstall_key() {  # <path> -> lowercase POSIX form, for case-insensitive compa
     printf '%s' "$path" | tr '[:upper:]' '[:lower:]'
 }
 
+_reinstall_cleanup() {  # the script is sourced: leave nothing behind in the caller's shell
+    unset _SOURCED _SCRIPT_PATH _SCRIPT_DIR REPO_DIR MC p _VENV_KEY _CANDIDATES _ACTIVATE _ACTIVE
+    unset -f _reinstall_key _reinstall_cleanup
+}
+
 _SCRIPT_PATH="${BASH_SOURCE[0]:-$0}"
 _SCRIPT_DIR="$( cd "$( dirname "$_SCRIPT_PATH" )" && pwd )"
 REPO_DIR="$( cd "$_SCRIPT_DIR/.." && pwd )"
@@ -44,12 +49,14 @@ if [ -z "$MC" ]; then
     echo "       reinstall_local rewrites the repo venv, so it cannot be driven from it."
     echo '       Install the tool env first (pip install "mcp-coder[python]") or set'
     echo "       MCP_CODER_VENV_PATH to its Scripts/bin directory."
-    [ "$_SOURCED" = "1" ] && return 1 || exit 1
+    if [ "$_SOURCED" = "1" ]; then _reinstall_cleanup; return 1; fi
+    exit 1
 fi
 
 if ! "$MC" setup --project-dir "$REPO_DIR" --refresh; then
     echo "[FAIL] mcp-coder setup failed"
-    [ "$_SOURCED" = "1" ] && return 1 || exit 1
+    if [ "$_SOURCED" = "1" ]; then _reinstall_cleanup; return 1; fi
+    exit 1
 fi
 
 # Windows venvs keep activate in Scripts/, POSIX venvs in bin/.
@@ -78,5 +85,4 @@ if [ "$_SOURCED" != "1" ]; then
     echo "      To activate now, run:  source $_ACTIVATE"
 fi
 
-unset _SOURCED _SCRIPT_PATH _SCRIPT_DIR REPO_DIR MC p _VENV_KEY _CANDIDATES _ACTIVATE _ACTIVE
-unset -f _reinstall_key
+_reinstall_cleanup
