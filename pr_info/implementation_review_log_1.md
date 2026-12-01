@@ -19,3 +19,20 @@ tasks
 applied
 applied
 applied
+
+## Round 2 — 2026-12-01
+
+**Findings**:
+
+`tools/jenkins_watch.py:318` — low — In list mode, an entry with no `[coordinator.repos.*]` section that is also missing from the issue cache gets the note "not in the issue cache; watching its build logs only". That entry has no build listing, so nothing watches it after the note. The note is wrong, and the entry is silently left out until the run ends in `idle`. This is the same note-versus-reality mismatch that round 1 fixed for the no-token case.
+
+**Decisions**:
+
+tasks
+
+- In tools/jenkins_watch.py around line 318 (list mode): if an entry has no [coordinator.repos.*] section and is also missing from the issue cache, do not print "not in the issue cache; watching its build logs only". Nothing watches that entry, so print a note saying it is not watched (no Jenkins section and not in the issue cache). Use the same handling as the round-1 no-token fix: if no entry ends up watched, fail fast with a clear message instead of running until `idle`. Add a test for this case.
+
+**Changes**:
+
+applied
+applied
