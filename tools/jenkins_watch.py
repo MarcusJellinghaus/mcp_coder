@@ -25,10 +25,10 @@ Watching all builds, only a failure label in a build's log ends the watch.
 or owner/repo#N, comma-separated; duplicates count once. An entry without a
 [coordinator.repos.*] section is watched through its GitHub labels only
 (without a GitHub token not at all: dropped, or exit 2 if no entry is left); an
-issue not in the issue cache through its build logs only. List only issues
-in bot steps or status-10: a human step returns your-turn at once. status-10
-(PR created) never times out. The watch ends at the first entry's result;
-restart it with the remaining entries and --since <listed>.
+issue not in the issue cache by its build logs only (no section: not watched).
+List only bot-step or status-10 issues: a human step returns your-turn at once;
+status-10 (PR created) never times out. The watch ends at the first entry's
+result; restart it with the remaining entries and --since <listed>.
 
 --since (all builds or --issues, not --issue) looks back once instead of the
 start check, at each issue's newest build in the window: a bad status or a
@@ -45,6 +45,7 @@ The last line is the result:
     RESULT: heartbeat          a build still runs (log growing) after --report minutes
     RESULT: jenkins-error      Jenkins failed every poll for 5 minutes
     RESULT: unresolved <n>     issues whose newest build in the --since window failed
+    RESULT: unwatched          --issues: no entry has a section or is in the issue cache
 
 Watching all builds, every RESULT: line ends with "; listed HH:MM:SS" (the last
 successful listing); unresolved, problem, stalled, heartbeat and jenkins-error
@@ -52,10 +53,10 @@ name no build; your-turn names one, idle names the newest.
 
 With --issues, results name the entries they are about, as passed and
 comma-separated: "RESULT: <name> <entries>[ <detail>]; listed HH:MM:SS" for
-your-turn, done, stuck, problem, stalled and unresolved; heartbeat, idle and
-jenkins-error name none. No "; listed" when no Jenkins listing ran (no entry
-has a section). Event lines (label:, next:, PR created, waiting build) start
-with the entry, GitHub-check lines with owner/repo.
+your-turn, done, stuck, problem, stalled, unresolved and unwatched; heartbeat,
+idle and jenkins-error name none. No "; listed" when no Jenkins listing ran (no
+entry has a section). Event lines (label:, next:, PR created, waiting build)
+start with the entry, GitHub-check lines with owner/repo.
 
 Exit codes: 0 for every result above except jenkins-error, which exits 3 like
 any other Jenkins or configuration failure; 2 for bad arguments.
@@ -97,11 +98,13 @@ from jenkins_watch_issues import (  # type: ignore[import-not-found]  # pylint: 
     entry_of,
     found_names,
     issue_pattern,
+    missing_note,
     named,
     owners,
     setup_issues,
     single_repo,
     tag,
+    unwatched,
 )
 from jenkins_watch_labels import (  # type: ignore[import-not-found]  # pylint: disable=import-error
     GitHubCheck,
@@ -314,10 +317,7 @@ def watch(
             if entry in skip or entry.missing:
                 continue
             if issues is not None and reads.get(entry.issue) is None:
-                say(
-                    f"note: {entry.name}: not in the issue cache; "
-                    "watching its build logs only"
-                )
+                say(missing_note(entry))
                 entry.missing = True
                 continue
             entry.last_read = reads.get(entry.issue)
@@ -537,6 +537,8 @@ def watch(
         return None
 
     while True:
+        if unwatched(entries):  # every entry: no section, not in the issue cache
+            return result("unwatched", hit=entries)
         if running(previous):
             touch_running(previous)
             if now() - start >= options.report * 60:

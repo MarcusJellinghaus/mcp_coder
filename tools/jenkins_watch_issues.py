@@ -106,6 +106,21 @@ def owners(
     return grouped
 
 
+def missing_note(entry: Entry) -> str:
+    """Return the note for an entry not in the issue cache: only its logs are left."""
+    if entry.prefix is None:
+        return (
+            f"note: {entry.name}: no [coordinator.repos.*] section and not in "
+            "the issue cache; not watched"
+        )
+    return f"note: {entry.name}: not in the issue cache; watching its build logs only"
+
+
+def unwatched(entries: list[Entry]) -> bool:
+    """Return whether nothing watches any entry: no section, not in the cache."""
+    return bool(entries) and all(e.missing and e.prefix is None for e in entries)
+
+
 def entries_in(found: Iterable[Entry | None]) -> list[Entry]:
     """Return the entries among build owners, without repeats, first seen first."""
     return [owner for owner in dict.fromkeys(found) if owner is not None]

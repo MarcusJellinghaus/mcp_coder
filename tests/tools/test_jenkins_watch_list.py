@@ -394,6 +394,44 @@ def test_no_entry_with_a_section_watches_labels_without_listing(
     assert result_line(out) == f"RESULT: stuck {B_NAME} status-06:implementing"
 
 
+UNWATCHED_NOTE = (
+    f"note: {B_NAME}: no [coordinator.repos.*] section and not in the issue "
+    "cache; not watched"
+)
+
+
+def test_no_section_and_not_in_the_cache_is_unwatched_at_once(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    clock = FakeClock()
+    entry = Entry(B_NAME, 12)
+    reads = FakeReads(clock, [{12: None}])
+    client = client_listing([])
+    assert run(client, tmp_path, clock, [entry], [repo(reads, entry)]) == "unwatched"
+    assert clock.now == 0
+    out = capsys.readouterr().out
+    assert out.count(UNWATCHED_NOTE) == 1
+    assert "build logs only" not in out
+    assert result_line(out) == f"RESULT: unwatched {B_NAME}"
+
+
+def test_unwatched_entry_next_to_a_watched_one_is_only_noted(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    clock = FakeClock()
+    entry_a = Entry(A_NAME, 1490)
+    entry_b = Entry(B_NAME, 12)
+    reads = FakeReads(clock, [{1490: issue("status-06:implementing"), 12: None}])
+    client = client_listing([])
+    result = run(
+        client, tmp_path, clock, [entry_a, entry_b], [repo(reads, entry_a, entry_b)]
+    )
+    assert result == "stuck"
+    out = capsys.readouterr().out
+    assert out.count(UNWATCHED_NOTE) == 1
+    assert result_line(out) == f"RESULT: stuck {A_NAME} status-06:implementing"
+
+
 def test_read_failure_names_the_repo_once_with_the_list_interval(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
