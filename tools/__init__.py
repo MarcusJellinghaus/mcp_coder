@@ -1,1 +1,1 @@
-"""Tools package for MCP Coder development utilities."""
+"""Development scripts for this repository (CI helpers and local tools)."""

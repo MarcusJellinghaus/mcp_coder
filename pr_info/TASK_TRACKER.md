@@ -67,9 +67,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 8: Repo-neutral headers — `forbidden_calls_check`, `tools/__init__.py` — [step_8.md](./steps/step_8.md)
 
-- [ ] Implementation: replace header comments in `forbidden_calls_check.{sh,bat}` and the `tools/__init__.py` docstring
-- [ ] Quality checks (format, pylint, mypy, fast unit tests) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: replace header comments in `forbidden_calls_check.{sh,bat}` and the `tools/__init__.py` docstring
+- [x] Quality checks (format, pylint, mypy, fast unit tests) — fix all issues
+- [x] Commit message prepared
 
 ### Step 9: `reinstall_local.{sh,bat}` — repo-neutral, Git Bash venv fix — [step_9.md](./steps/step_9.md)
 
