@@ -31,9 +31,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: `read_github_deps.py` — adopt mcp-tools-py's copy, add tests — [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation: `tests/tools/test_read_github_deps.py` first, then `main(project_dir)` in `tools/read_github_deps.py`
-- [ ] Quality checks (format, pylint, mypy, fast unit tests) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: `tests/tools/test_read_github_deps.py` first, then `main(project_dir)` in `tools/read_github_deps.py`
+- [x] Quality checks (format, pylint, mypy, fast unit tests) — fix all issues
+- [x] Commit message prepared
 
 ### Step 3: `ci_coverage_summary.py` — `ROOT_PACKAGE` and `src.` prefix fix — [step_3.md](./steps/step_3.md)
 
