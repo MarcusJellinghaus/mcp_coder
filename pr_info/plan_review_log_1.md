@@ -20,3 +20,17 @@ tasks
 applied
 applied
 applied
+
+## Round 2 — 2026-12-01
+
+**Findings**:
+
+`pr_info/steps/step_1.md:54` — low — The "old row" quoted for `tool-inventory.md` does not match the file. The real line 112 has backticks around every name, and its MCP-replacement column lists `run_lint_imports_check`, `run_tach_check`, `run_vulture_check` in full instead of `run_lint_imports_check, ...`. An `edit_file` call that copies this text will fail to match. Quote the exact current line.
+
+**Decisions**:
+
+dismiss
+
+**Changes**:
+
+dismiss
