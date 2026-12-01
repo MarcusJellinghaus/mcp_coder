@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import dataclasses
 import importlib
+import re
 import sys
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -557,3 +558,55 @@ def test_inspect_without_job_exits_2(monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(SystemExit) as exc_info:
         jenkins_watch.main(["--inspect", "7"])
     assert exc_info.value.code == 2
+
+
+def test_output_copies_stdout_to_a_new_file(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+) -> None:
+    def fake_watch(*_: object, **__: object) -> str:
+        jenkins_watch.say("running #1")
+        print("  label: a → b")
+        print("      12: scan")
+        jenkins_watch.say("RESULT: idle")
+        return "idle"
+
+    monkeypatch.setattr(jenkins_watch, "make_client", MagicMock)
+    monkeypatch.setattr(
+        jenkins_watch, "github_setup", lambda *_: (None, "note: logs only")
+    )
+    monkeypatch.setattr(jenkins_watch, "watch", fake_watch)
+    output = tmp_path / "run" / "watch_1.out"
+    stdout_before = sys.stdout
+    assert jenkins_watch.main(["--job", "A/Executor", "--output", str(output)]) == 0
+    assert sys.stdout is stdout_before
+    lines = output.read_text(encoding="utf-8").splitlines()
+    assert lines == capsys.readouterr().out.splitlines()
+    assert re.match(r"^\[\d\d:\d\d:\d\d\] note: logs only$", lines[0])
+    assert lines[-1].endswith("RESULT: idle")
+
+
+def test_output_to_an_existing_file_exits_2(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    output = tmp_path / "watch_1.out"
+    output.write_text("old", encoding="utf-8")
+    monkeypatch.setattr(jenkins_watch, "make_client", MagicMock)
+    monkeypatch.setattr(jenkins_watch, "watch", lambda *_, **__: "idle")
+    with pytest.raises(SystemExit) as exc_info:
+        jenkins_watch.main(["--job", "A/Executor", "--output", str(output)])
+    assert exc_info.value.code == 2
+    assert output.read_text(encoding="utf-8") == "old"
+
+
+@pytest.mark.parametrize("mode", [["--list"], ["--inspect", "7"]])
+def test_output_is_for_watch_mode_only(
+    mode: list[str], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    output = tmp_path / "watch_1.out"
+    monkeypatch.setattr(jenkins_watch, "make_client", MagicMock)
+    with pytest.raises(SystemExit) as exc_info:
+        jenkins_watch.main([*mode, "--job", "A/Executor", "--output", str(output)])
+    assert exc_info.value.code == 2
+    assert not output.exists()
