@@ -70,7 +70,10 @@ def on_finished(owner: Entry | None, pairs) -> str | None
   GitHub at once under `--watch-only` or when builds run at start.
 - Initial read (not with `--watch-only`): per repo, `read_repo(repo, skip={entries with running builds})`
   only if some entry of it has none running; then `check_labels` for every entry.
-- Poll: problems among changed builds → `result("problem", hit=their owners)`;
+- Poll: problems among changed builds → `result("problem", hit=their owners)`,
+  owners without repeats in first-seen order (`dict.fromkeys`), so two failing
+  builds of one entry give `problem 1490`, not `problem 1490,1490` (the same
+  for the start check's collected owners). Tested in step 5 (here names are `""`);
   `on_finished` per owner; per repo: `due = now() >= repo.next_read`, entries
   that finished a build this poll, entries running; with
   `retry = due and an entry of the repo is not running`, read when

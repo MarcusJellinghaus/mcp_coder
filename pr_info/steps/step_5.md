@@ -90,6 +90,7 @@ callables; builds named `"mcp_coder - #1490 - implement - #N"` /
 
 - build of entry B ends on a human label → `RESULT: your-turn B <label>; listed …`; `B label: …` and `B next: …` lines.
 - one poll with failures of two entries → `RESULT: problem A,B; listed …`.
+- one poll with two failing builds of entry A → `RESULT: problem A; listed …` (no `A,A`).
 - stalled build → result names its entry.
 - closed issue read → `RESULT: done A closed`.
 - read applies only to an entry without a running build: A runs, B's read says closed → `done B`; A's closed read while A runs → not applied.

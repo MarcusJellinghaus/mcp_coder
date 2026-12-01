@@ -64,8 +64,11 @@ def found_names(lines: list[str], found: int) -> list[str]: ...
   sections and missing / unparseable `repo_url`; first section wins.
   Do not use `find_repo_section_by_url` / `get_repo_flag`.
 - Bare `N`, resolved only when a bare entry exists: with `repo` → that section's
-  `repo_url` (no section or no `repo_url` → `ValueError`); else
-  `get_repository_identifier(cwd)` (`None` → `ValueError`).
+  `repo_url` (no section or no `repo_url` → `ValueError`), and the display-name
+  prefix of every bare entry is `repo` itself — not looked up again by URL, so
+  another section with the same `repo_url` can't supply it; else
+  `get_repository_identifier(cwd)` (`None` → `ValueError`), prefix from the
+  URL lookup.
 - `owner/repo#N` without a section → `RepoIdentifier.from_full_name(...)`; with
   a section → the identifier parsed from its `repo_url` (keeps its hostname).
 - Duplicates: key `(full_name.lower(), issue)`; first spelling kept.
@@ -94,7 +97,8 @@ items = [s.strip() for s in text.split(",") if s.strip()]; none -> ValueError
 sections = _sections(); default = None
 for item: m = ENTRY.fullmatch(item) else ValueError; repo_id = from_full_name(m.repo) or (default ??= _default_repo(repo, cwd))
     key = (repo_id.full_name.lower(), int(m.issue)); skip if seen
-    section = sections.get(key[0]); entries.append(Entry(item, issue, prefix=section name or None)); note if no section
+    prefix = repo if (bare and repo) else name of sections.get(key[0]) or None
+    entries.append(Entry(item, issue, prefix=prefix)); note if prefix is None
 group entries by key[0] -> Repo(name, read partial, waiting partial, entries)  (skipped without a token)
 return WatchList(entries, repos), notes
 ```
@@ -116,6 +120,7 @@ two repos, no notes.
 - entry without section → `prefix None` + one note; still in a repo (labels only).
 - `--repo` names the section for bare entries; `--repo` unknown / without `repo_url` → `ValueError`; no origin remote → `ValueError`; bad entry text → `ValueError`.
 - `--repo` unknown but only `owner/repo#N` entries → no error.
+- two sections `a` and `b` with the same `repo_url`: `--repo b` with bare `1490` → `prefix == "b"` (not `a`, the first by URL).
 - no token → note, `repos == []`.
 - one repo for a bare `N` and `owner/repo#N` of the same repo; its `read` passes both issues.
 - executor job: section's, else `job`, else `waiting is None`.
