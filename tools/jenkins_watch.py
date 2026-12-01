@@ -19,6 +19,10 @@ known, the quiet limit is COORDINATOR_IDLE_MINUTES (10) instead of --idle; an
 executor build waiting for an agent restarts it. Watching all builds, only a
 failure label in a build's log ends the watch.
 
+--since (all builds only) looks back once instead of the start check, at each
+issue's newest build in the window: a bad status or a failure label -> unresolved;
+else the watch goes on, and builds still running are reported when they finish.
+
 The last line is the result:
     RESULT: your-turn <label>  the next step is a human's
     RESULT: done <label>       a merged label, or "closed"
@@ -28,6 +32,11 @@ The last line is the result:
     RESULT: idle               no build ran for --idle minutes
     RESULT: heartbeat          a build still runs (log growing) after --report minutes
     RESULT: jenkins-error      Jenkins failed every poll for 5 minutes
+    RESULT: unresolved <n>     issues whose newest build in the --since window failed
+
+Without --issue, every RESULT: line ends with "; listed HH:MM:SS" (the last
+successful listing); unresolved, problem, stalled, heartbeat and jenkins-error
+name no build; your-turn names one, idle names the newest.
 
 Exit codes: 0 for every result above except jenkins-error, which exits 3 like
 any other Jenkins or configuration failure; 2 for bad arguments.
@@ -35,7 +44,7 @@ any other Jenkins or configuration failure; 2 for bad arguments.
 Usage:
     python tools/jenkins_watch.py [--issue N [--repo NAME]] [--job PATH]
         [--interval SECONDS] [--idle MINUTES] [--stall MINUTES] [--report MINUTES]
-        [--watch-only] [--output FILE]
+        [--watch-only] [--output FILE] [--since MINUTES|HH:MM[:SS]]
     python tools/jenkins_watch.py --list [--issue N [--repo NAME]] [--job PATH]
     python tools/jenkins_watch.py --inspect BUILD_NUMBER... [--job PATH]
 """

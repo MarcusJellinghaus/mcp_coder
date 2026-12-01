@@ -1,6 +1,6 @@
 ---
 description: Follow an issue's (or all) mcp-coder Jenkins builds until something needs a look, then analyse it
-argument-hint: "[issue number] [repo, default mcp_coder]"
+argument-hint: "[issue number] [repo, default mcp_coder] [--since <minutes|HH:MM[:SS]>]"
 allowed-tools:
   - "Bash(tools/jenkins_watch.sh *)"
   - "Bash(tools/jenkins_watch_follow.sh *)"
@@ -15,7 +15,7 @@ allowed-tools:
 
 Follows mcp-coder's automated workflow on Jenkins (create-plan, review-plan, implement, create-pr, ...) and comes back only when something needs a look. The polling is done by the watcher, `tools/jenkins_watch.sh` in the mcp-coder repository, not by you. A Monitor on `tools/jenkins_watch_follow.sh` reports each new build, status change and `RESULT:` in the chat. Each event is a model turn over the whole conversation, so only event lines reach the chat; the log-scan lines stay in the file.
 
-**Arguments:** `$ARGUMENTS` — an issue number and optionally the repo name as it appears in the build name (default `mcp_coder`). No issue: watch all builds of the executor job.
+**Arguments:** `$ARGUMENTS` — an issue number and optionally the repo name as it appears in the build name (default `mcp_coder`). No issue: watch all builds of the executor job. `--since <minutes|HH:MM[:SS]>` (all builds only): first report the unresolved failures from that window.
 
 ## Rules
 
@@ -33,8 +33,10 @@ Follows mcp-coder's automated workflow on Jenkins (create-plan, review-plan, imp
 
       ```bash
       tools/jenkins_watch.sh --issue <N> --repo <repo> --log-dir <run folder> --output <run folder>/watch_<n>.out
-      tools/jenkins_watch.sh --log-dir <run folder> --output <run folder>/watch_<n>.out            # all builds
+      tools/jenkins_watch.sh --since <value> --log-dir <run folder> --output <run folder>/watch_<n>.out   # all builds
       ```
+
+      **All builds, `--since`:** the first start uses `--since` from the arguments (none given → leave it out). **Every** restart passes `--since <listed>`, the `listed` time from the `RESULT:` line of the run that just ended (`; listed HH:MM:SS`): after `heartbeat`, `idle`, a dropped `unstable`, a fix or an analysis alike. No `--watch-only` is needed: builds still running at the listing are reported when they finish, and a reported build ended before `listed`, so it isn't reported again. A run that ends without a `RESULT:` line (exit 3 `Error:`, a crash) has no `listed` → no automatic restart; report it as before. Issue-mode restarts are unchanged.
 
    4. Load `Monitor` via ToolSearch and arm it: command `tools/jenkins_watch_follow.sh <run folder>/watch_<n>.out`, `timeout_ms` 1800000. Remember its task id as the latest.
    5. **Exit 2, file exists.** The watcher exits 2 with `--output: … exists` when the file already exists (another session watches the same issue on the same date). The message is on stderr, so the completion notice may show only the exit code: on any exit 2, read the background task output with native `Read` (as step 2 does for stderr-only endings, with CLAUDE.md's justification). It holds `--output: … exists` → `TaskStop` that Monitor and go back to step 1.2 for a new n. Any other exit 2 → step 2. Don't delete or touch the other session's files (`watch_<n>.out`, its `.cursor`). Our Monitor may already have advanced that shared `.cursor`: tell the user in one line that the other session's follower may have skipped lines and that they should check that session.
@@ -61,7 +63,7 @@ Follows mcp-coder's automated workflow on Jenkins (create-plan, review-plan, imp
    - One follower at a time.
    - The completion notice always leads to step 2, whatever the Monitor did — except the `--output: … exists` exit 2, which goes back to step 1.
 
-2. **Read the watcher's output:** `<run folder>/watch_<n>.out` of the current run, with `read_file`, and act on its `RESULT:` line. No `RESULT:` line means a stderr-only ending (exit 2 other than `--output: … exists`, which step 1.5 handles; a traceback; exit 3 with "Jenkins not configured" or `Error: …`): take the cause from the completion notice or the background task output. That output lies outside the project, so use native `Read` with CLAUDE.md's justification. The exit code is 0 for all of them, `your-turn`, `done` and `stuck` included, except `jenkins-error` (3); 2 means bad arguments.
+2. **Read the watcher's output:** `<run folder>/watch_<n>.out` of the current run, with `read_file`, and act on its `RESULT:` line. No `RESULT:` line means a stderr-only ending (exit 2 other than `--output: … exists`, which step 1.5 handles; a traceback; exit 3 with "Jenkins not configured" or `Error: …`): take the cause from the completion notice or the background task output. That output lies outside the project, so use native `Read` with CLAUDE.md's justification. The exit code is 0 for all of them, `your-turn`, `done` and `stuck` included, except `jenkins-error` (3); 2 means bad arguments. Watching all builds, every restart below uses `--since <listed>` instead of `--watch-only` (step 1).
 
    | `RESULT:` | Action |
    |---|---|
@@ -73,6 +75,7 @@ Follows mcp-coder's automated workflow on Jenkins (create-plan, review-plan, imp
    | `stalled` | A running build wrote no log output for `--stall` minutes. The scan of its log so far is in the output → analyse (step 3), then report |
    | `jenkins-error` | Report. Suggest `mcp-coder verify` (JENKINS sections) |
    | `heartbeat` | Still running, log still growing. Tell the user in one or two lines (step, how long, anything the scan flagged), then restart with `--watch-only` |
+   | `unresolved <n>` | All builds with `--since`: list the issues from the `unresolved …` lines, then analyse each (step 3) or ask the user which. `--inspect <build> --job <job_path> --log-dir <run folder>`, with the job path from the `unresolved` line, saves and scans the log. The `unstable` rule above (a warning only if the label moved on) applies, so each `unstable` finding needs that `--inspect` before the rule can drop it |
 
 3. **Analyse a problem.**
    - Read the failure comment on the issue first (`github_issue_view` with comments: Category / Stage / Error). It often settles the cause.
