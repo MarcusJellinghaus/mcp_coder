@@ -2,7 +2,7 @@
 # Tach Configuration - Architectural Boundary Enforcement
 # =============================================================================
 # Enforces architectural boundaries between modules to maintain clean architecture.
-# Run with: tach check (or tools/tach_check.bat)
+# Run with: tach check
 #
 # Architecture follows Clean Architecture / Hexagonal principles:
 # - Higher layers can depend on lower layers (not vice versa)

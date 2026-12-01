@@ -142,16 +142,16 @@ When splitting a module into sub-modules, the new files may have internal depend
 
 ```bash
 # Import structure
-./tools/lint_imports.sh
-./tools/tach_check.sh
+lint-imports
+tach check
 ```
 
 **For Claude Code (MCP tools):**
 
 ```
 mcp__mcp-tools-py__run_format_code
-mcp__mcp-tools-py__run_lint_imports_check   # = ./tools/lint_imports.sh
-mcp__mcp-tools-py__run_tach_check           # = ./tools/tach_check.sh
+mcp__mcp-tools-py__run_lint_imports_check
+mcp__mcp-tools-py__run_tach_check
 mcp__mcp-tools-py__run_vulture_check
 mcp__mcp-tools-py__run_ruff_check
 mcp__mcp-tools-py__run_pytest_check

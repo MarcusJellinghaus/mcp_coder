@@ -25,9 +25,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 1: Delete wrapper scripts, inline their commands in CI — [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation: delete the 12 wrappers, inline 4 commands in `ci.yml`, fix direct references (`tach.toml`, `dependency_graph.html`, `refactoring-guide.md`, `tool-inventory.md`)
-- [ ] Quality checks (format, pylint, mypy, fast unit tests) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: delete the 12 wrappers, inline 4 commands in `ci.yml`, fix direct references (`tach.toml`, `dependency_graph.html`, `refactoring-guide.md`, `tool-inventory.md`)
+- [x] Quality checks (format, pylint, mypy, fast unit tests) — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: `read_github_deps.py` — adopt mcp-tools-py's copy, add tests — [step_2.md](./steps/step_2.md)
 
