@@ -191,18 +191,19 @@ def watch(
     Returns:
         The result, also printed as the last line; see the module docstring
     """
-    # When the latest successful listing was asked for. Read before the call: a
-    # build finishing during it ends after this, so a --since restart finds it.
+    # When the latest listing that was judged was asked for. Read before the call:
+    # a build finishing during it ends after this, so a --since restart finds it.
+    # Set only once the listing is judged: a listing dropped by a Jenkins error
+    # must not move it, or a restart would skip the builds that listing held.
     listed: datetime | None = None
 
-    def list_builds(limit: int | None = None) -> list[BuildInfo]:
-        nonlocal listed
+    def list_builds(limit: int | None = None) -> tuple[list[BuildInfo], datetime]:
+        """Return the builds and when they were asked for."""
         asked = utcnow()
         builds = client.get_recent_builds(
             limit=limit or options.limit, path=options.job, name_pattern=options.pattern
         )
-        listed = asked
-        return builds
+        return builds, asked
 
     def running(builds: list[BuildInfo]) -> list[BuildInfo]:
         return [b for b in builds if b.status == "running"]
@@ -335,7 +336,9 @@ def watch(
         return None
 
     failing_since: float | None = None
-    previous = list_builds(LOOK_BACK_LIMIT if options.since is not None else None)
+    previous, asked = list_builds(
+        LOOK_BACK_LIMIT if options.since is not None else None
+    )
     stalled_build(previous)
     for build in running(previous):
         say(describe(build))
@@ -350,18 +353,21 @@ def watch(
         )
         for line in lines:
             say(line)
+        listed = asked
         if found:
             return result("unresolved", f" {found}")
         start = last_active = now()  # --idle and --report count from here
-    elif not options.watch_only and previous and not running(previous):
-        newest = previous[0]
-        say(f"newest {describe(newest)}")
-        label = inspect(newest)
-        if newest.status in PROBLEM_STATUSES:
-            return result("problem")
-        ended = on_finished([(newest, label)])
-        if ended is not None:
-            return ended
+    else:
+        listed = asked  # judged by the start check below, or the baseline
+        if not options.watch_only and previous and not running(previous):
+            newest = previous[0]
+            say(f"newest {describe(newest)}")
+            label = inspect(newest)
+            if newest.status in PROBLEM_STATUSES:
+                return result("problem")
+            ended = on_finished([(newest, label)])
+            if ended is not None:
+                return ended
     next_read = start + GITHUB_READ_MINUTES * 60
     if not options.watch_only:
         # Also without builds: the issue may wait for a human already.
@@ -375,16 +381,18 @@ def watch(
         f"watching {target} in {options.job or 'the whole server'}; {len(previous)} builds known"
     )
 
-    def poll(current: list[BuildInfo], stalled: BuildInfo | None) -> str | None:
+    def poll(
+        current: list[BuildInfo], stalled: BuildInfo | None, asked: datetime
+    ) -> str | None:
         """Report one poll's changes; a result ends the watch. Raises JenkinsError."""
-        nonlocal previous, last_active
+        nonlocal previous, last_active, listed
         changed = changed_builds(previous, current)
         finished: list[tuple[BuildInfo, str | None]] = []
         for build in changed:
             say(describe(build))
             if build.status != "running":
                 finished.append((build, inspect(build)))
-        previous = current
+        previous, listed = current, asked
         if any(b.status in PROBLEM_STATUSES for b in changed):
             return result("problem")
         ended = on_finished(finished)
@@ -435,10 +443,10 @@ def watch(
 
         sleep(options.interval)
         try:
-            current = list_builds()
+            current, asked = list_builds()
             stalled = stalled_build(current)
             failing_since = None
-            ended = poll(current, stalled)
+            ended = poll(current, stalled, asked)
             if ended is not None:
                 return ended
         except JenkinsError as e:

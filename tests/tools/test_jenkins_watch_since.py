@@ -511,6 +511,37 @@ def test_jenkins_error_keeps_the_last_successful_listing_time(
     )
 
 
+def test_listing_dropped_by_a_failed_log_check_keeps_the_previous_listing_time(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    clock = WatchClock()
+    stall_check = jenkins_watch.LOG_CHECK_MINUTES * 60
+
+    def listing(**_: object) -> list[BuildInfo]:
+        if clock.now < stall_check:
+            return [b(1, "running", started=10)]
+        if clock.now == stall_check:
+            # Listed fine, but never judged: the stall check fails before the poll.
+            return [b(2, "running", issue=44, started=1), b(1, "failure", started=10)]
+        raise JenkinsError("down")
+
+    def console(*_: object) -> str:
+        if clock.now >= stall_check:
+            raise JenkinsError("down")
+        return PLAIN_LOG
+
+    client = MagicMock()
+    client.get_recent_builds.side_effect = listing
+    client.get_console_output.side_effect = console
+    assert run_watch(client, tmp_path, clock=clock) == "jenkins-error"
+    last_judged = BASE + timedelta(seconds=stall_check - 60)
+    assert (
+        capsys.readouterr()
+        .out.rstrip()
+        .endswith(f"RESULT: jenkins-error; listed {clock_text(last_judged)}")
+    )
+
+
 def test_build_finishing_during_the_listing_is_found_after_a_restart(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
