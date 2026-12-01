@@ -19,6 +19,8 @@ import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from pathlib import Path
 
+ROOT_PACKAGE = "mcp_coder"
+
 MARKER_TRAP_CAVEAT = (
     "_Markers excluded in CI (`claude_cli_integration`, "
     "`copilot_cli_integration`, `jenkins_integration`, `llm_integration`, "
@@ -58,15 +60,16 @@ class CoverageSummary:
 def top_level_package_name(full_name: str) -> str:
     """Bucket a Cobertura package name under its top-level segment.
 
-    ``coverage xml`` for ``--cov=src/mcp_coder`` reports package names
-    relative to that measured root, dropping the ``mcp_coder`` prefix:
-    ``llm.providers`` -> ``llm``, ``cli.commands`` -> ``cli``. The root
-    package itself (loose top-level modules like ``mcp_workspace_git.py``) is
-    reported as ``.``, which buckets into the readable ``mcp_coder`` row.
+    ``coverage xml`` run after ``coverage combine`` has no measured root to
+    work from, so it names packages from the working directory:
+    ``src.mcp_coder.llm.providers`` -> ``llm``. The root package itself
+    (loose top-level modules) buckets into the readable ``mcp_coder`` row.
+    Names relative to the measured root (``cli.commands``, and ``.`` for the
+    root package), which ``coverage xml`` writes when a source is configured,
+    bucket the same way.
     """
-    if full_name == ".":
-        return "mcp_coder"
-    return full_name.split(".")[0]
+    relative = full_name.removeprefix(f"src.{ROOT_PACKAGE}").strip(".")
+    return relative.split(".")[0] if relative else ROOT_PACKAGE
 
 
 def parse_coverage_xml(xml_path: Path) -> CoverageSummary:

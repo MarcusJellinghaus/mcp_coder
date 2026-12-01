@@ -37,9 +37,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 3: `ci_coverage_summary.py` — `ROOT_PACKAGE` and `src.` prefix fix — [step_3.md](./steps/step_3.md)
 
-- [ ] Implementation: update `src.mcp_coder.*` tests first, then `ROOT_PACKAGE` + `top_level_package_name`
-- [ ] Quality checks (format, pylint, mypy, fast unit tests) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: update `src.mcp_coder.*` tests first, then `ROOT_PACKAGE` + `top_level_package_name`
+- [x] Quality checks (format, pylint, mypy, fast unit tests) — fix all issues
+- [x] Commit message prepared
 
 ### Step 4: `tach_docs.py` — insert tach's real diagram, fail on tach errors — [step_4.md](./steps/step_4.md)
 
