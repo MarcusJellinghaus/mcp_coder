@@ -1,0 +1,293 @@
+"""List mode of tools/jenkins_watch.py --issues: the watched entries and their repos.
+
+An entry is ``N`` (an issue of this repo: --repo's section, else the origin
+remote) or ``owner/repo#N``. Each entry maps to a [coordinator.repos.*]
+section by the repo's ``owner/repo``, compared case-insensitively over https
+and ssh URLs; the section name is the entry's build display-name prefix. An
+entry without a section is watched through its GitHub labels only.
+
+Entries of one GitHub repo share one ``Repo``: one issue-cache read covers all
+of them. Never import jenkins_watch here: that import would be circular.
+"""
+
+import functools
+import re
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+from typing import Any, NamedTuple
+
+# Sibling scripts in tools/; resolved at runtime via sys.path[0].
+from jenkins_watch_labels import (  # type: ignore[import-not-found]  # pylint: disable=import-error
+    IssueRead,
+    read_issues,
+)
+from jenkins_watch_since import (  # type: ignore[import-not-found]  # pylint: disable=import-error
+    GROUP_NAME,
+)
+
+from mcp_coder.cli.commands.coordinator.core import find_waiting_build
+from mcp_coder.mcp_workspace_git import get_repository_identifier
+from mcp_coder.mcp_workspace_github import (
+    RepoIdentifier,
+    get_github_token,
+    set_traffic_log_context,
+)
+from mcp_coder.utils.jenkins_operations import BuildInfo, JenkinsClient
+from mcp_coder.utils.user_config import load_config
+
+LIST_READ_MINUTES = 2  # list mode's GitHub read interval (single mode keeps 5)
+
+# One --issues entry: "N" or "owner/repo#N".
+ENTRY = re.compile(r"(?:(?P<repo>[^/#\s]+/[^/#\s]+)#)?(?P<issue>\d+)")
+
+
+@dataclass(eq=False)  # identity hash: entries are dict keys in watch()
+class Entry:
+    """One watched issue and what the watch knows about it."""
+
+    name: str  # as passed; "" for --issue (no prefixes, no names)
+    issue: int
+    prefix: str | None = None  # coordinator section name = display-name prefix
+    log_label: str | None = None
+    log_end: datetime | None = None
+    last_read: IssueRead | None = None
+    missing: bool = False  # not in the issue cache: later reads ignored
+    empty_reads: int = 0
+    shown: list[str] | None = None
+    last_active: float = 0.0  # stuck timer
+
+
+@dataclass(eq=False)
+class Repo:
+    """One GitHub repo: one read covers all its entries."""
+
+    name: str  # "owner/repo"; "" for --issue
+    read: Callable[[], dict[int, IssueRead | None]]
+    waiting: Callable[[JenkinsClient], bool] | None  # None: no executor job known
+    entries: list[Entry]
+    ok: bool = True
+    next_read: float = 0.0
+
+
+class WatchList(NamedTuple):
+    """What list mode passes to watch()."""
+
+    entries: list[Entry]
+    repos: list[Repo]
+
+
+class _Section(NamedTuple):
+    """A [coordinator.repos.<name>] section with a parseable repo_url."""
+
+    name: str
+    url: str
+    repo_id: RepoIdentifier
+    job: str | None
+
+
+def _repo_sections() -> dict[str, Any]:
+    """Return the [coordinator.repos.*] tables of the user config."""
+    repos = load_config().get("coordinator", {}).get("repos", {})
+    return repos if isinstance(repos, dict) else {}
+
+
+def _section(name: str, raw: Any) -> _Section | None:
+    """Parse one section; None when it is no table or has no parseable repo_url."""
+    if not isinstance(raw, dict):
+        return None
+    url = raw.get("repo_url")
+    if not isinstance(url, str) or not url:
+        return None
+    try:
+        repo_id = RepoIdentifier.from_repo_url(url)
+    except ValueError:
+        return None
+    job = raw.get("executor_job_path")
+    return _Section(name, url, repo_id, job if isinstance(job, str) and job else None)
+
+
+def _sections() -> dict[str, _Section]:
+    """Return the sections by lower-cased ``owner/repo``; the first section wins."""
+    result: dict[str, _Section] = {}
+    for name, raw in _repo_sections().items():
+        section = _section(name, raw)
+        if section is not None:
+            result.setdefault(section.repo_id.full_name.lower(), section)
+    return result
+
+
+def _default_repo(repo: str | None, cwd: Path) -> tuple[RepoIdentifier, _Section | None]:
+    """Resolve the repo of a bare ``N``: --repo's section, else the origin remote.
+
+    Args:
+        repo: --repo, a section name
+        cwd: The workspace
+
+    Returns:
+        The repo, and --repo's section (None without --repo)
+
+    Raises:
+        ValueError: --repo names no section with a valid repo_url, or there is
+            no --repo and no GitHub origin remote
+    """
+    if repo:
+        section = _section(repo, _repo_sections().get(repo))
+        if section is None:
+            raise ValueError(
+                f"--repo {repo}: no [coordinator.repos.{repo}] section with a valid repo_url"
+            )
+        return section.repo_id, section
+    repo_id = get_repository_identifier(cwd)
+    if repo_id is None:
+        raise ValueError(
+            "--issues: a bare issue number needs --repo or a GitHub origin remote"
+        )
+    return repo_id, None
+
+
+def _waiting(job: str, client: JenkinsClient) -> bool:
+    """Return whether a build of the executor job waits for an agent."""
+    return find_waiting_build(client, job) is not None
+
+
+class _Group(NamedTuple):
+    """The entries of one repo while setup_issues collects them."""
+
+    name: str
+    repo_id: RepoIdentifier
+    section: _Section | None
+    entries: list[Entry]
+
+
+def setup_issues(
+    text: str, repo: str | None, job: str | None, cwd: Path
+) -> tuple[WatchList, list[str]]:
+    """Build the watch list for --issues.
+
+    Args:
+        text: --issues, comma-separated ``N`` / ``owner/repo#N`` entries
+        repo: --repo, the section for bare entries
+        job: --job, else the configured executor job; None when unknown
+        cwd: The workspace, for the origin remote of bare entries
+
+    Returns:
+        The watch list, and the ``note:`` lines to print
+
+    Raises:
+        ValueError: With a user-facing message: no entry, an invalid entry, or
+            a bare entry whose repo cannot be resolved
+    """
+    items = [item.strip() for item in text.split(",") if item.strip()]
+    if not items:
+        raise ValueError("--issues: no issue given")
+    sections = _sections()
+    default: tuple[RepoIdentifier, _Section | None] | None = None
+    entries: list[Entry] = []
+    groups: dict[str, _Group] = {}
+    seen: set[tuple[str, int]] = set()
+    notes: list[str] = []
+    for item in items:
+        match = ENTRY.fullmatch(item)
+        if match is None:
+            raise ValueError(
+                f"--issues: invalid entry {item!r}: expected N or owner/repo#N"
+            )
+        if match["repo"]:
+            repo_id = RepoIdentifier.from_full_name(match["repo"])
+            section = sections.get(repo_id.full_name.lower())
+        else:
+            if default is None:
+                default = _default_repo(repo, cwd)
+            repo_id, section = default
+            if section is None:
+                section = sections.get(repo_id.full_name.lower())
+        if section is not None:
+            repo_id = section.repo_id
+        key = repo_id.full_name.lower()
+        issue = int(match["issue"])
+        if (key, issue) in seen:
+            continue
+        seen.add((key, issue))
+        name = match["repo"] or repo_id.full_name
+        entry = Entry(item, issue, prefix=section.name if section else None)
+        entries.append(entry)
+        groups.setdefault(key, _Group(name, repo_id, section, [])).entries.append(entry)
+        if section is None:
+            notes.append(
+                f"note: {item}: no [coordinator.repos.*] section for {repo_id.full_name}; "
+                "watching its GitHub labels only"
+            )
+    if not get_github_token():
+        notes.append("note: no GitHub token: no GitHub check, watching the logs only")
+        return WatchList(entries, []), notes
+    set_traffic_log_context("jenkins_watch")
+    return WatchList(entries, [_repo(group, job) for group in groups.values()]), notes
+
+
+def _repo(group: _Group, job: str | None) -> Repo:
+    """Create the Repo of one group: its read and its executor-queue check."""
+    url = group.section.url if group.section else group.repo_id.https_url
+    issues = [entry.issue for entry in group.entries]
+    executor = (group.section.job if group.section else None) or job
+    return Repo(
+        group.name,
+        functools.partial(read_issues, group.repo_id, url, issues),
+        functools.partial(_waiting, executor) if executor else None,
+        group.entries,
+    )
+
+
+def combined_pattern(entries: list[Entry]) -> re.Pattern[str] | None:
+    """Return the display-name pattern of all entries with a prefix.
+
+    Args:
+        entries: The watched entries
+
+    Returns:
+        ``^(?:<prefix> - #<issue>|...) - ``; None when no entry has a prefix
+    """
+    alternatives = [
+        f"{re.escape(entry.prefix)} - #{entry.issue}"
+        for entry in entries
+        if entry.prefix is not None
+    ]
+    if not alternatives:
+        return None
+    return re.compile(rf"^(?:{'|'.join(alternatives)}) - ")
+
+
+def entry_of(build: BuildInfo, entries: list[Entry]) -> Entry | None:
+    """Return the entry a build belongs to, by display-name prefix and issue.
+
+    Args:
+        build: A listed build
+        entries: The watched entries
+
+    Returns:
+        The entry; None for a build without an Executor name or not watched
+    """
+    match = GROUP_NAME.match(build.display_name)
+    if match is None:
+        return None
+    issue = int(match["issue"])
+    return next(
+        (e for e in entries if e.prefix == match["repo"] and e.issue == issue), None
+    )
+
+
+def found_names(lines: list[str], found: int) -> list[str]:
+    """Return the entry names of look_back's finding lines.
+
+    Args:
+        lines: look_back's lines; the findings are the last ``found``
+        found: Number of findings
+
+    Returns:
+        The text before the first ``:`` of each finding, without ``unresolved ``
+    """
+    return [
+        line.split(":", 1)[0].removeprefix("unresolved ")
+        for line in lines[len(lines) - found :]
+    ]

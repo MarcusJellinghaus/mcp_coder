@@ -40,9 +40,9 @@ See [step_2.md](./steps/step_2.md)
 ### Step 3: Helper module `tools/jenkins_watch_issues.py`
 See [step_3.md](./steps/step_3.md)
 
-- [ ] Implementation: `tests/tools/test_jenkins_watch_issues.py` and `Entry`, `Repo`, `WatchList`, `setup_issues`, `combined_pattern`, `entry_of`, `found_names`
-- [ ] Quality checks (format, pylint, mypy, pytest) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: `tests/tools/test_jenkins_watch_issues.py` and `Entry`, `Repo`, `WatchList`, `setup_issues`, `combined_pattern`, `entry_of`, `found_names`
+- [x] Quality checks (format, pylint, mypy, pytest) — fix all issues
+- [x] Commit message prepared
 
 ### Step 4: Refactor `watch()` onto `Entry` / `Repo` state — no behaviour change
 See [step_4.md](./steps/step_4.md)
