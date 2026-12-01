@@ -41,6 +41,9 @@ def _coverage_xml(packages_xml: str) -> str:
 @pytest.mark.parametrize(
     "full_name, expected",
     [
+        ("src.mcp_coder.llm.providers", "llm"),
+        ("src.mcp_coder.cli", "cli"),
+        ("src.mcp_coder", "mcp_coder"),
         ("llm.providers", "llm"),
         (".", "mcp_coder"),
         ("cli", "cli"),
@@ -52,9 +55,9 @@ def test_top_level_package_name(full_name: str, expected: str) -> None:
 
 def test_parse_coverage_xml_aggregates_by_top_level(tmp_path: Path) -> None:
     xml = _coverage_xml("""\
-    <package name="llm.providers">
+    <package name="src.mcp_coder.llm.providers">
       <classes>
-        <class name="anthropic.py" filename="llm/providers/anthropic.py">
+        <class name="anthropic.py" filename="src/mcp_coder/llm/providers/anthropic.py">
           <lines>
             <line number="1" hits="1"/>
             <line number="2" hits="0"/>
@@ -62,9 +65,9 @@ def test_parse_coverage_xml_aggregates_by_top_level(tmp_path: Path) -> None:
         </class>
       </classes>
     </package>
-    <package name="llm.utils">
+    <package name="src.mcp_coder.llm.utils">
       <classes>
-        <class name="tokens.py" filename="llm/utils/tokens.py">
+        <class name="tokens.py" filename="src/mcp_coder/llm/utils/tokens.py">
           <lines>
             <line number="1" hits="1"/>
             <line number="2" hits="1"/>
@@ -72,9 +75,9 @@ def test_parse_coverage_xml_aggregates_by_top_level(tmp_path: Path) -> None:
         </class>
       </classes>
     </package>
-    <package name=".">
+    <package name="src.mcp_coder">
       <classes>
-        <class name="mcp_workspace_git.py" filename="mcp_workspace_git.py">
+        <class name="mcp_workspace_git.py" filename="src/mcp_coder/mcp_workspace_git.py">
           <lines>
             <line number="1" hits="1"/>
           </lines>

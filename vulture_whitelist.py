@@ -652,3 +652,7 @@ _.fixture_fake_setup
 _.no_venv
 _.with_venv
 _._no_toolkit_verify
+
+# tests/tools/test_tach_docs.py - fixture registered via
+# @pytest.fixture(name="out_dir"), injected by pytest.
+_.fixture_out_dir

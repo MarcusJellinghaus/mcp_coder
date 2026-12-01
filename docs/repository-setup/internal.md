@@ -28,8 +28,6 @@ See [`tools/mlflow/README.md`](../../tools/mlflow/README.md) for the full list.
 
 | File | Purpose |
 |---|---|
-| `tools/reinstall_local.bat`, `tools/reinstall_local.sh` | Editable dev reinstall via `mcp-coder setup --refresh` |
-| `tools/read_github_deps.py` | Read GitHub dependency info (still used by CI workflows) |
 | `tools/safe_delete_folder.py` | Safe folder deletion helper |
 | `tools/jenkins_builds.py` (+ `.bat` / `.sh`) | List recent Jenkins builds with time, status, folder, job, build number and display name; defaults to the configured `executor_job_path` |
 | `tools/jenkins_download_logs.py` (+ `.bat` / `.sh`) | Download console logs of recent Jenkins builds (default: failure, aborted, unstable), named by display name, plus an `index.csv` |
@@ -38,7 +36,6 @@ See [`tools/mlflow/README.md`](../../tools/mlflow/README.md) for the full list.
 | `tools/jenkins_watch.py` (+ `.bat` / `.sh`) | Watch one issue's (or all) Executor builds and exit with one `RESULT:` line (your-turn, done, stuck, problem, stalled, idle, heartbeat, jenkins-error, unresolved); saves and scans finished builds' logs; applies the `labels.json` label rule to the log label and the GitHub issue read (helper module `tools/jenkins_watch_labels.py`); `--list` and `--inspect` modes; `--since MINUTES\|HH:MM[:SS]` (all builds) first reports the unresolved failures of that window (helper module `tools/jenkins_watch_since.py`); `--output FILE` copies stdout to a new file for the follower (helper module `tools/jenkins_watch_output.py`); used by `/jenkins_watch` |
 | `tools/jenkins_watch_follow.py` (+ `.bat` / `.sh`) | Print the event lines (timestamped and `label:` lines) a `jenkins_watch.py --output` file gains, resuming from a `.cursor` file; exits after `RESULT:`; run by the Monitor tool in `/jenkins_watch` |
 | `tools/jenkins_status_check.md` | Process: check recent Executor runs and decide which issues need action |
-| `tools/__init__.py` | Makes `tools/` an importable Python package |
 
 ## Internal CI Workflows
 

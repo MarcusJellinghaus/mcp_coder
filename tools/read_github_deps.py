@@ -1,10 +1,10 @@
 """Print uv pip install commands for GitHub dependency overrides.
 
-Bootstrap helper for reinstall_local.bat. Reads
-[tool.mcp-coder.install-from-github] from pyproject.toml and prints one
-`uv pip install` command per line. Self-contained: no internal imports.
+Used by the CI install step (``--specs``). Reads
+[tool.mcp-coder.install-from-github] from pyproject.toml without requiring
+any installed packages. ``mcp-coder setup`` reads the same section itself.
 
-Default output (one command per line):
+Output format (one command per line):
     uv pip install "pkg1" "pkg2"
     uv pip install --no-deps "pkg3"
 
@@ -19,10 +19,12 @@ import tomllib
 from pathlib import Path
 
 
-def main() -> None:
+def main(project_dir: Path | None = None) -> None:
     """Read GitHub install config and print uv pip install commands."""
-    project_dir = Path(__file__).resolve().parent.parent
+    if project_dir is None:
+        project_dir = Path(__file__).resolve().parent.parent
     path = project_dir / "pyproject.toml"
+
     if not path.exists():
         return
 
@@ -30,8 +32,8 @@ def main() -> None:
         data = tomllib.load(f)
 
     gh = data.get("tool", {}).get("mcp-coder", {}).get("install-from-github", {})
+
     packages = gh.get("packages", [])
-    packages_no_deps = gh.get("packages-no-deps", [])
 
     if "--specs" in sys.argv[1:]:
         for spec in packages:
@@ -41,8 +43,10 @@ def main() -> None:
     if packages:
         quoted = " ".join(f'"{p}"' for p in packages)
         print(f"uv pip install {quoted}")
-    if packages_no_deps:
-        quoted = " ".join(f'"{p}"' for p in packages_no_deps)
+
+    no_deps = gh.get("packages-no-deps", [])
+    if no_deps:
+        quoted = " ".join(f'"{p}"' for p in no_deps)
         print(f"uv pip install --no-deps {quoted}")
 
 

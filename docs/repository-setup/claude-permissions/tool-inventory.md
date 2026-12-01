@@ -109,7 +109,7 @@ Write = publishes off-machine.
 | `gh run view:*` | U | read | `check_branch_status` (current branch CI + log) | ✓ partly |
 | `find:*` | U | **arbitrary exec** | `search_files`, `list_directory` | ✓ |
 | `python -m pytest:*` | U | arbitrary code | `run_pytest_check` | ✓ |
-| `./tools/lint_imports.sh`, `tach_check.sh`, `vulture_check.sh` | U | checks | `run_lint_imports_check`, `run_tach_check`, `run_vulture_check` | ✓ |
+| `./tools/lint_imports.sh`, `tach_check.sh`, `vulture_check.sh` | U | — | not in this repo → delete? | ✓ |
 | `./tools/format_all.sh`, `pycycle_check.sh` | U | — | not in this repo → delete? | ✓ |
 | `mcp-coder check file-size:*` | U | read | `check_file_size` | ✓ |
 | `mcp-coder gh-tool get-base-branch` | U | read | `get_base_branch` | ✓ |

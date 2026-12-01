@@ -4,7 +4,7 @@ Generated views of the import structure. They are pictures, not checks; the rule
 
 | File | Content | Produced by |
 |------|---------|-------------|
-| `dependency_graph.html`, `dependency_report.html` | tach diagram and report of the declared module dependencies (committed) | `tools/tach_docs.sh` / `.bat` |
+| `dependency_graph.html`, `dependency_report.html` | tach diagram (committed) and report (gitignored) of the declared module dependencies | `tools/tach_docs.sh` / `.bat` |
 | `pydeps_graph.dot` | pydeps graph of the actual imports (committed) | `tools/pydeps_graph.sh` / `.bat` |
-| `pydeps_graph.html` | page that renders the `.dot` file in a browser (committed) | static; no GraphViz needed |
+| `pydeps_graph.html` | static snapshot with its own hard-coded graph; does not render the `.dot` and is not regenerated | static; not regenerated |
 | `pydeps_graph.svg` | rendered pydeps graph | `tools/pydeps_graph.sh` / `.bat`, needs [GraphViz](https://graphviz.org/download/) |

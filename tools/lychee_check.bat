@@ -18,4 +18,4 @@
     @echo ERROR: lychee not found on PATH. See the install instructions at the top of this file.
     @exit /b 1
 )
-lychee --offline --include-fragments README.md "docs/**/*.md"
+lychee --offline --include-fragments README.md SECURITY.md "docs/**/*.md" %*

@@ -1,5 +1,5 @@
 @echo off
-REM Check src for git and quality-tool subprocess argv and direct mcp_workspace imports
+REM Run tools\check_forbidden_calls.py; the rules are in its RULES
 REM
 REM Usage from cmd.exe: tools\forbidden_calls_check.bat
 

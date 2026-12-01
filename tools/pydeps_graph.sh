@@ -14,7 +14,6 @@
 #   -x tests.*         : Exclude test modules
 #
 # Note: For SVG output, install GraphViz from https://graphviz.org/download/
-#       Alternatively, view pydeps_graph.html which renders DOT in browser.
 
 set -e
 
@@ -30,7 +29,7 @@ mkdir -p docs/architecture/dependencies
 
 # Always generate DOT file (no GraphViz needed)
 echo "Creating DOT file..."
-pydeps src/mcp_coder --max-bacon 2 --cluster --rankdir TB --no-output --show-dot > docs/architecture/dependencies/pydeps_graph.dot 2>&1 || true
+pydeps src/mcp_coder --max-bacon 2 --cluster --rankdir TB --no-output --show-dot > docs/architecture/dependencies/pydeps_graph.dot 2>/dev/null || true
 
 # Try to generate SVG (requires GraphViz)
 echo "Creating SVG file (requires GraphViz)..."
@@ -46,7 +45,4 @@ else
     echo ""
     echo "SVG generation failed - GraphViz not installed."
     echo "Install from: https://graphviz.org/download/"
-    echo ""
-    echo "Alternative: View the HTML version which renders DOT in browser:"
-    echo "  open docs/architecture/dependencies/pydeps_graph.html"
 fi

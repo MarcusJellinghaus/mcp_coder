@@ -22,7 +22,7 @@ The following `pyproject.toml` sections are read by the Python tools; `[tool.mcp
 | `[tool.pytest.ini_options]` | `mcp__mcp-tools-py__run_pytest_check`, pytest CLI | Pytest config (markers, options) |
 | `[tool.mypy]` | `mcp__mcp-tools-py__run_mypy_check`, mypy CLI | Mypy strict-mode config |
 | `[tool.pylint.main]` / `[tool.pylint.messages_control]` | `mcp__mcp-tools-py__run_pylint_check`, pylint CLI | Pylint config |
-| `[tool.ruff]` / `[tool.ruff.lint]` | `tools/ruff_check.sh` / `.bat`, `mcp__mcp-tools-py__run_format_code` | Ruff lint + format config |
+| `[tool.ruff]` / `[tool.ruff.lint]` | `mcp__mcp-tools-py__run_ruff_check`, `mcp__mcp-tools-py__run_format_code` | Ruff lint + format config |
 
 **`[tool.mcp-coder]` keys** (format switch, prompts, toolkit, setup, install): see [Project config](../configuration/project-config.md).
 
@@ -71,40 +71,29 @@ Why the architecture is enforced, and which tool guards what: see
 
 The general CI workflow structure is documented in [github.md](github.md#code-quality-ci). The matrix items are Python-specific:
 
-| Matrix item | Tool |
-|---|---|
-| `ruff` | Linter (includes import sorting, `I`) |
-| `ruff-format` | Code formatter (`ruff format --check`) |
-| `pylint` | Static analysis (errors only) |
-| `pytest` | Test runner |
-| `mypy` | Static type checker (strict mode) |
-| `import-linter` | Import contract validator |
-| `tach` | Architectural boundary check |
-| `vulture` | Dead code detection |
-| `deptry` | Dependency declaration check |
+| Check | MCP tool | CI command |
+|---|---|---|
+| `ruff-format` | `run_format_code` | `ruff format --check src tests tools` |
+| `ruff` | `run_ruff_check` | `ruff check src tests tools` |
+| `mypy` | `run_mypy_check` | `mypy --strict src tests tools` |
+| `file-size` | `check_file_size` (mcp-workspace) | `mcp-coder check file-size --max-lines 750 --allowlist-file .large-files-allowlist` |
+| `no-url-deps` | — | `python tools/check_no_url_deps.py` |
+| `forbidden-calls` | — | `python tools/check_forbidden_calls.py` |
+| `import-linter` | `run_lint_imports_check` | `lint-imports` |
+| `vulture` | `run_vulture_check` | `vulture src tests vulture_whitelist.py --min-confidence 60` |
+| `pylint` | `run_pylint_check` | `pylint ./src ./tests ./tools` |
+| `tach` | `run_tach_check` | `tach check` |
+| `deptry` | `run_deptry_check` | `deptry src` |
+
+Tests run as their own jobs (`unit-tests`, `integration-tests`); locally, use `run_pytest_check`.
 
 ## Development Tools
 
-Convenience scripts for local development. Create a `tools/` directory with these scripts:
+The shared `tools/` scripts and what to adjust per repo are listed in the [shared-files table](README.md#files-shared-with-other-projects).
 
 ### Formatting Tools
 
 Format via `mcp__mcp-tools-py__run_format_code` (formatter chosen by `[tool.mcp-tools-py] formatter`); local formatting covers `tools/` too once mcp-tools-py with #308 is installed (`script-directories`); the CI formatter jobs are the backstop.
-
-### Quality Check Tools
-
-| Script | Purpose | Category |
-|--------|---------|----------|
-| `ruff_check.sh/bat` | Run ruff lint on src/tests/tools | Optional (CI runs it) |
-| `lint_imports.sh/bat` | Run import-linter | Optional (CI runs it) |
-| `tach_check.sh/bat` | Run tach architecture check | Optional (CI runs it) |
-| `vulture_check.sh/bat` | Check dead code | Optional (CI runs it) |
-| `deptry_check.sh/bat` | Check dependency declarations | Optional (CI runs it) |
-| `pylint_check_for_errors.bat` | Run pylint errors only | Optional (CI runs it) |
-| `mypy.bat` | Run type checking | Optional (CI runs it) |
-
-> **For Claude Code:** Use MCP tools where available: `mcp__mcp-tools-py__run_lint_imports_check`, `mcp__mcp-tools-py__run_tach_check`, `mcp__mcp-tools-py__run_vulture_check`, `mcp__mcp-tools-py__run_deptry_check`, `mcp__mcp-tools-py__run_pylint_check`, `mcp__mcp-tools-py__run_mypy_check`.
-> Shell scripts are for human developers and CI pipelines.
 
 ### Performance Analysis Tools
 

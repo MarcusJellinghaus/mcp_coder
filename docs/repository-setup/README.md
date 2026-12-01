@@ -121,12 +121,22 @@ The following files in this repository serve as references/templates for other p
 | `.importlinter` | P | No | No | Package names, contract definitions |
 | `tach.toml` | P | No | No | Module boundaries for your package |
 | `vulture_whitelist.py` | P | No | No | Project-specific false positives |
-| `tools/lint_imports.{sh,bat}`, `tach_check.*`, `vulture_check.*` | P | No | Yes | — |
-| `tools/ruff_check.{sh,bat}` | P | No | Yes | — |
+| `tools/check_no_url_deps.py` | P | No | Yes | — |
+| `tools/read_github_deps.py` | P | No | Yes | — |
+| `tools/ci_coverage_summary.py` | P | No | Mostly | `ROOT_PACKAGE`, caveat text |
+| `tools/check_forbidden_calls.py` | P | No | No | docstring, `_QUALITY_TOOLS`, `RULES` |
+| `tools/forbidden_calls_check.{sh,bat}` | P | No | Yes | — |
+| `tools/reinstall_local.{sh,bat}` | P | No | Yes | — |
+| `tools/tach_docs.py` | P | No | No | title, module list, output dir |
+| `tools/tach_docs.{sh,bat}` | P | No | Mostly | output paths in comments |
+| `tools/pydeps_graph.{sh,bat}` | P | No | Mostly | package path, output dir |
+| `tools/__init__.py` | P | No | Yes | — |
+| `tools/test_profiler*.bat`, `tools/test_profiler.md`, `tools/test_profiler_plugin/` | P | No | Yes | — |
+| `tools/get_pytest_performance_stats.bat` | P | No | No | marker list |
+| `tools/lychee_check.{sh,bat}` | G | No | Mostly | file list |
 | `icoder_local.bat` | I | — | — | mcp-coder repo only |
 | `tools/mlflow/*` (start_mlflow, get_*mlflow*, inspect/search, extract/analyze permission events) | I | — | — | mcp-coder repo only |
-| `tools/reinstall_local.*` | I | — | — | Editable dev reinstall via `mcp-coder setup --refresh`; mcp-coder repo only |
-| `tools/read_github_deps.py`, `tools/safe_delete_folder.py` | I | — | — | mcp-coder repo only |
+| `tools/safe_delete_folder.py` | I | — | — | mcp-coder repo only |
 | `.run/` | I | — | — | IDE configs, mcp-coder repo only |
 | `.github/workflows/langchain-integration.yml` | I | — | — | mcp-coder repo only |
 | `.github/workflows/publish.yml` | I | — | — | mcp-coder repo only |
