@@ -33,9 +33,9 @@ See [step_1.md](./steps/step_1.md)
 ### Step 2: `look_back(names=…)` — finding lines that name the entry
 See [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation: tests appended to `tests/tools/test_jenkins_watch_since.py`, optional `names` argument in `tools/jenkins_watch_since.py`
-- [ ] Quality checks (format, pylint, mypy, pytest) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: tests appended to `tests/tools/test_jenkins_watch_since.py`, optional `names` argument in `tools/jenkins_watch_since.py`
+- [x] Quality checks (format, pylint, mypy, pytest) — fix all issues
+- [x] Commit message prepared
 
 ### Step 3: Helper module `tools/jenkins_watch_issues.py`
 See [step_3.md](./steps/step_3.md)

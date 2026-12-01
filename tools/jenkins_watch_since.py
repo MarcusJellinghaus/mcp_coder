@@ -14,7 +14,7 @@ Also holds the watcher's command-line and client-setup helpers.
 
 import re
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import datetime, time, timedelta
 
 # Sibling scripts in tools/; resolved at runtime via sys.path[0].
@@ -102,6 +102,7 @@ def look_back(  # pylint: disable=too-many-arguments,too-many-positional-argumen
     download: Callable[[str, int], str],
     labels: Labels,
     problem_statuses: frozenset[str],
+    names: Mapping[tuple[str, str], str] | None = None,
 ) -> tuple[list[str], int]:
     """Find the issues whose newest build in the window is still bad.
 
@@ -117,10 +118,14 @@ def look_back(  # pylint: disable=too-many-arguments,too-many-positional-argumen
         download: (job_path, number) -> console log; raises JenkinsError
         labels: Result of load_labels
         problem_statuses: Statuses that count as a bad end
+        names: (display-name prefix, issue number) -> name a finding line uses,
+            e.g. ("other", "12") -> "owner/other#12"; issues not in it, or all
+            when None, are named "<prefix> #<issue>"
 
     Returns:
-        (lines, found): the lines to print, without timestamps (finding lines
-        last, else one summary line), and the number of findings
+        (lines, found): the lines to print, without timestamps, and the number
+        of findings. The finding lines are always the last ``found`` lines;
+        with no finding the last line is one summary line.
     """
     start = _window_start(since, utc_now)
     lines: list[str] = []
@@ -148,7 +153,8 @@ def look_back(  # pylint: disable=too-many-arguments,too-many-positional-argumen
     for (repo, issue), group in ordered:
         group.sort(key=lambda b: b.timestamp, reverse=True)
         newest = group[0]
-        prefix = f"unresolved {repo} #{issue}: "
+        name = names.get((repo, issue)) if names else None
+        prefix = f"unresolved {name}: " if name else f"unresolved {repo} #{issue}: "
         if newest.status == "running":
             continue
         if newest.status in problem_statuses:
