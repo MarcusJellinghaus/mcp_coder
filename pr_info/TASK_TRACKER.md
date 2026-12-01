@@ -55,9 +55,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 6: `lychee_check` — check `SECURITY.md`, forward args, add `.sh` — [step_6.md](./steps/step_6.md)
 
-- [ ] Implementation: update `lychee_check.bat`, create `lychee_check.sh` from mcp-tools-sql
-- [ ] Quality checks (format, pylint, mypy, fast unit tests) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: update `lychee_check.bat`, create `lychee_check.sh` from mcp-tools-sql
+- [x] Quality checks (format, pylint, mypy, fast unit tests) — fix all issues
+- [x] Commit message prepared
 
 ### Step 7: `test_profiler.bat` — escape parentheses inside the `if` block — [step_7.md](./steps/step_7.md)
 
