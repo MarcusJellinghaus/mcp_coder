@@ -7,14 +7,15 @@ and ssh URLs; the section name is the entry's build display-name prefix. An
 entry without a section is watched through its GitHub labels only.
 
 Entries of one GitHub repo share one ``Repo``: one issue-cache read covers all
-of them. Also holds the build helpers every watch mode uses (issue_pattern,
+of them. Each read also checks the PR of the status-10 entries (jenkins_watch_prs).
+Also holds the build helpers every watch mode uses (issue_pattern,
 changed_builds). Never import jenkins_watch here: that import would be circular.
 """
 
 import functools
 import re
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -23,7 +24,12 @@ from typing import Any, NamedTuple
 from jenkins_watch_labels import (  # type: ignore[import-not-found]  # pylint: disable=import-error
     GitHubCheck,
     IssueRead,
+    Labels,
     read_issues,
+)
+from jenkins_watch_prs import (  # type: ignore[import-not-found]  # pylint: disable=import-error
+    PrState,
+    check_prs,
 )
 from jenkins_watch_since import (  # type: ignore[import-not-found]  # pylint: disable=import-error
     GROUP_NAME,
@@ -59,6 +65,7 @@ class Entry:
     empty_reads: int = 0
     shown: list[str] | None = None
     last_active: float = 0.0  # stuck timer
+    pr: PrState = field(default_factory=PrState)
 
 
 @dataclass(eq=False)
@@ -71,6 +78,11 @@ class Repo:
     entries: list[Entry]
     ok: bool = True
     next_read: float = 0.0
+    # list mode's PR check; None for --issue
+    prs: (
+        Callable[[list[Entry], dict[int, IssueRead | None], Labels, float], list[str]]
+        | None
+    ) = None
 
 
 class WatchList(NamedTuple):
@@ -297,6 +309,7 @@ def _repo(group: _Group, job: str | None) -> Repo:
         functools.partial(read_issues, group.repo_id, url, issues),
         functools.partial(_waiting, executor) if executor else None,
         group.entries,
+        prs=functools.partial(check_prs, url),
     )
 
 

@@ -6,7 +6,7 @@ These are the list-mode (`--issues`) rules of `tools/jenkins_watch.sh` in the mc
 
 - The open sub-issues at a bot step or at `status-10`. Entries are `N` or `owner/repo#N`, comma-separated.
 - The watch ends at the first entry's result. Restart the watcher with the list rebuilt from the status table (open sub-issues at a bot step or `status-10`), including the entry just acted on.
-- `status-10` never times out in list mode.
+- `status-10` never times out in list mode; the watcher checks its PR on each read and ends the watch when the PR merges, closes, or can't be found.
 - Empty list (only human steps): don't start the watcher. Only a user message or a restart of `/epic_run` triggers the re-read.
 
 ## Results
@@ -16,7 +16,11 @@ Per-entry results name the entries as passed: `RESULT: <name> <entries>[ <detail
 | `RESULT:` | Meaning | Action |
 |---|---|---|
 | `your-turn <entries>` | The next step is a human's | As `SKILL.md` "Per sub-issue": run the step, or stop where "Stops that need the user" says so (`status-04`, `status-07`, failure labels) |
+| `your-turn <entry> status-10:pr-created (no open PR)` | No open PR on two reads, e.g. merged before or between runs | Merged-PR lookup (`SKILL.md`): merged → as `done … merged`; not found → ask |
+| `your-turn <entry> status-10:pr-created (PR #N closed)` | The PR closed without a merge | Stop and ask |
+| `your-turn <entry> status-10:pr-created (PR lookup ambiguous)` | Several branches or open PRs for the issue | Stop and ask |
 | `done <entries>` | Closed, or a merged label | After-merge handling |
+| `done <entry> merged #<pr> into <base>` | The entry's PR merged | After-merge handling for `<base>`; issue still open (non-default base, or no `Closes #N`) → set `status-99:merged` (`github_issue_set_status`, `from_status="status-10:pr-created"`, `reference_name` for another repo's issue) |
 | `stuck <entries>` | A bot label unchanged for 10 min | Stop (`SKILL.md`, "Stops that need the user") |
 | `problem <entries>` | A build ended failure, unstable or aborted | Failure handling |
 | `stalled <entries>` | A running build's log stopped growing | Failure handling |

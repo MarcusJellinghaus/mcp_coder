@@ -27,7 +27,9 @@ or owner/repo#N, comma-separated; duplicates count once. An entry without a
 (without a GitHub token not at all: dropped, or exit 2 if no entry is left); an
 issue not in the issue cache by its build logs only (no section: not watched).
 List only bot-step or status-10 issues: a human step returns your-turn at once;
-status-10 (PR created) never times out. The watch ends at the first entry's
+status-10 (PR created) never times out but ends at its PR: merged -> "done merged
+#<pr> into <base>"; closed, not found or ambiguous -> your-turn; a failed PR read
+prints "<entry> PR check failed" / "works again". The watch ends at the first entry's
 result; restart it with the remaining entries and --since <listed>.
 
 --since (all builds or --issues, not --issue) looks back once instead of the
@@ -37,7 +39,7 @@ are reported when they finish.
 
 The last line is the result:
     RESULT: your-turn <label>  the next step is a human's
-    RESULT: done <label>       a merged label, or "closed"
+    RESULT: done <label>       a merged label, "closed", or a merged PR (--issues)
     RESULT: stuck <label>      a bot label unchanged for 10 min (follow-up: your-turn)
     RESULT: problem            a build ended failure, unstable or aborted
     RESULT: stalled            a running build's log did not grow for --stall minutes
@@ -76,13 +78,10 @@ Usage:
 
 import argparse
 import logging
-import re
 import sys
 import time
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
 from datetime import UTC, datetime
-from datetime import time as clock_time
 from pathlib import Path
 
 # Sibling scripts in tools/; resolved at runtime via sys.path[0].
@@ -120,6 +119,14 @@ from jenkins_watch_labels import (  # type: ignore[import-not-found]  # pylint: 
     next_commands,
     timeout_result,
 )
+from jenkins_watch_output import (  # pylint: disable=import-error
+    Options,
+    describe,
+    list_line,
+)
+from jenkins_watch_prs import (  # type: ignore[import-not-found]  # pylint: disable=import-error
+    pr_decision,
+)
 from jenkins_watch_since import (  # type: ignore[import-not-found]  # pylint: disable=import-error
     LOOK_BACK_LIMIT,
     build_name,
@@ -144,39 +151,9 @@ COORDINATOR_IDLE_MINUTES = 10
 GITHUB_READ_MINUTES = 5
 
 
-@dataclass(frozen=True)
-class Options:
-    """What to watch and for how long. Interval in seconds, the others in minutes."""
-
-    job: str | None
-    pattern: re.Pattern[str] | None
-    limit: int
-    interval: float
-    idle: float
-    stall: float
-    report: float
-    log_dir: Path
-    watch_only: bool = False
-    issue: int | None = None
-    # --since: minutes back, or a local clock time; None skips the look-back.
-    since: float | clock_time | None = None
-
-
 def say(message: str) -> None:
     """Print a timestamped line; flushed so a background run's output file stays current."""
     print(f"[{datetime.now():%H:%M:%S}] {message}", flush=True)
-
-
-def describe(build: BuildInfo) -> str:
-    """Return a one-line summary of a build."""
-    return f"{build.status:<8} #{build.number}  {build.display_name}"
-
-
-def list_line(build: BuildInfo) -> str:
-    """Return a build's line for --list: start time, duration, summary."""
-    started = build.timestamp.astimezone()
-    duration = f"{build.duration_ms / 60_000:.0f} min" if build.duration_ms else ""
-    return f"{started:%Y-%m-%d %H:%M}  {duration:>7}  {describe(build)}"
 
 
 def watch(
@@ -302,6 +279,8 @@ def watch(
         repo.next_read = now() + read_minutes * 60
         try:
             reads = repo.read()
+            fresh = [e for e in repo.entries if e not in skip and not e.missing]
+            notes = repo.prs(fresh, reads, labels, now()) if repo.prs else []
         except GitHubReadError as e:
             if repo.ok:
                 say(
@@ -313,6 +292,8 @@ def watch(
         if not repo.ok:
             say(f"{tag(repo.name)}GitHub check works again")
         repo.ok = True
+        for note in notes:
+            say(note)
         for entry in repo.entries:
             if entry in skip or entry.missing:
                 continue
@@ -345,9 +326,9 @@ def watch(
             say(f"{tag(entry.name)}label: {','.join(status) or 'none'}")
             if any(labels.workflow.get(s, {}).get("bots_follow_up") for s in status):
                 say(f"{tag(entry.name)}PR created")
-        return finish(
-            decide(labels, status, closed, ignored), status, ignored, entry=entry
-        )
+        decision = decide(labels, status, closed, ignored)
+        decision = pr_decision(labels, status, decision, entry.pr)
+        return finish(decision, status, ignored, entry=entry)
 
     def on_finished(
         owner: Entry | None, pairs: list[tuple[BuildInfo, str | None]]

@@ -129,6 +129,14 @@ def test_one_repo_reads_all_its_issues(fakes: Fakes) -> None:
     assert fakes.contexts == ["jenkins_watch"]
 
 
+@pytest.mark.usefixtures("fakes")
+def test_list_repo_checks_prs_single_repo_does_not() -> None:
+    watch, _ = setup("1490")
+    assert callable(watch.repos[0].prs)
+    single = watch_issues.single_repo(MagicMock(), Entry("", 1490))
+    assert single.prs is None
+
+
 def test_section_keeps_its_url_and_hostname(
     fakes: Fakes, monkeypatch: pytest.MonkeyPatch
 ) -> None:
