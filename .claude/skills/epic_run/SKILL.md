@@ -21,9 +21,9 @@ Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in th
 ## Flow
 
 1. Read the epic and its sub-issues; build and show the status table ("Status table").
-2. The active sub-issue is the first open one in order ("Series and dependencies").
+2. The active sub-issue is the first unfinished one in order ("Series and dependencies"). A sub-issue is finished when it is closed, or open at `status-99:merged`.
 3. Active sub-issue at a human step → you run it ("Per sub-issue"), or stop where "Stops that need the user" says so. At a bot step or `status-10` → start the watcher ("Watching"); while it runs, analyse the next sub-issue early.
-4. On each event: rebuild the table, act, restart the watcher if the list isn't empty. After a merge, the next sub-issue becomes active; all closed → "End".
+4. On each event: rebuild the table, act, restart the watcher if the list isn't empty. After a merge, the next sub-issue becomes active; all finished → "End".
 5. Start and resume are the same: the table comes from GitHub; the first watcher start uses `--watch-only` (`watch_list_mode.md`).
 
 ## Series and dependencies
@@ -57,13 +57,13 @@ Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in th
   - While the branch exists: `github_search("head:<branch> is:pull-request")`.
   - Nothing found → ask once.
 - **Resume:** an open `status-01` sub-issue with a `## Decisions` section, whose dependencies aren't merged, counts as analysed early.
-- **End:** all sub-issues closed → report, offer to close the epic, delete the run folder.
+- **End:** all sub-issues finished (closed, or open at `status-99:merged`) → report, offer to close the epic, delete the run folder.
 
 ## Stops that need the user
 
 - **Analysis** raises a scope or design question.
 - **Plan / code review labels** (`status-04`, `status-07`): report and ask the user to review and approve themselves (e.g. an `/approve` comment on the issue, or their own session). Don't run the review supervisors. The re-read picks up the new label, or the user says "continue".
-- **Merge:** the user merges. Say "PR #N for #X is ready to merge". For a non-default base, add: "say continue after merging"; then check the PR is merged before continuing.
+- **Merge:** the user merges. Say "PR #N for #X is ready to merge".
 - **A failure that isn't transient** (failure label, `RESULT: problem`): diagnose, then ask.
 - **`stuck`:** report it with the label, suggest checking the coordinator job; the user says "continue" after checking. The coordinator never dispatches an issue whose body is untrusted → name that cause when it applies.
 - **Rebasing the issue's own branch:** ask first.
@@ -76,20 +76,21 @@ Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in th
 
 - Columns: issue | state | status label | branch / PR.
 - Show it at start and after each event, rebuilt from GitHub each time: `github_issue_view(include_comments=False, include_linked_branches=True)` per open sub-issue; the PR lookup only from `status-10` on.
-- Check the predecessor (closed → merged?) only when the next sub-issue is about to start, and on resume.
+- An open `status-99:merged` sub-issue is shown as finished and needs no step.
+- Check the predecessor (closed → merged?) only when the next sub-issue is about to start, and on resume. An open predecessor at `status-99:merged` passes too.
 - **Event:**
   - a watcher `RESULT:`, a finished step, a user message, or the follower's `<entry> PR created` line;
-  - for the `PR created` line: look up the PR (linked branch from `github_issue_view(include_linked_branches=True)` → `github_search("head:<branch> is:pull-request")` → `github_pr_view` for the PR number and base branch) and send the ready-to-merge message, once per issue per session. The base decides the non-default-base wording ("Stops that need the user");
+  - for the `PR created` line: look up the PR (linked branch from `github_issue_view(include_linked_branches=True)` → `github_search("head:<branch> is:pull-request")` → `github_pr_view` for the PR number and base branch) and send the ready-to-merge message, once per issue per session;
   - all other Monitor lines: one short line, no tool calls.
 
 ## Watching
 
-- `/jenkins_watch`'s watcher (`tools/jenkins_watch.sh` in the mcp-coder repository) with `--issues` on the open sub-issues in a bot step or at `status-10`. The list-mode rules are in `watch_list_mode.md`.
+- `/jenkins_watch`'s watcher (`tools/jenkins_watch.sh` in the mcp-coder repository) with `--issues` on the unfinished sub-issues in a bot step or at `status-10` (an open `status-99:merged` one is not listed). The list-mode rules are in `watch_list_mode.md`.
 - Human steps outside the list are re-read on each event and at each (re)start.
 - An event during a human step: note it, finish the step, then act.
 - An event while a question is open: handle it, then show the question again.
 - Run folder: `.scratch/jenkins_watch_epic<epic>_<start date>/`; the date doesn't roll over. Delete it at the epic's end or when the user stops the run.
-- One watcher at a time: `TaskStop` the watcher task and its Monitor before a restart, before deleting the run folder, and after a "continue" for a non-default-base merge.
+- One watcher at a time: `TaskStop` the watcher task and its Monitor before a restart and before deleting the run folder.
 - Restart the watcher and re-arm its Monitor only from `main`.
 
 ## Trusted authors
@@ -108,6 +109,7 @@ Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in th
 
 - The flow's workflow status changes: the 01→02 approval once no questions remain, the step skills' promotions, `status-17:code-review-bot` after `status-17f-tasks`.
 - The first retry label after a transient failure.
+- `status-99:merged` on a sub-issue still open after a confirmed merge (`watch_list_mode.md`).
 - The analysis's issue edits.
 - Updating the base branch.
 - The journal.

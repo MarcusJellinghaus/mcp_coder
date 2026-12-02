@@ -43,9 +43,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 4: `/epic_run` handles the PR results (skill text) ([step_4.md](./steps/step_4.md))
 
-- [ ] Implementation (skill text changes)
-- [ ] Quality checks (deployed-neutral / deployed-paths tests, fast unit tests) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (skill text changes)
+- [x] Quality checks (deployed-neutral / deployed-paths tests, fast unit tests) — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 
