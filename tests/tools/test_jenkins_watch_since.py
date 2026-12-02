@@ -573,3 +573,55 @@ def test_build_finishing_during_the_listing_is_found_after_a_restart(
         "unresolved"
     )
     assert f"unresolved mcp_coder #43: {JOB} #10 failure" in capsys.readouterr().out
+
+
+# look_back(names=...): finding lines name the entry as the caller passed it.
+
+
+def run_named(
+    builds: list[BuildInfo], names: dict[tuple[str, str], str] | None
+) -> tuple[list[str], int]:
+    lines: list[str]
+    found: int
+    lines, found = jenkins_watch_since.look_back(
+        builds, 120, NOW, FakeDownload(), LABELS, PROBLEMS, names=names
+    )
+    return lines, found
+
+
+def test_names_label_the_finding_lines() -> None:
+    builds = [
+        b(12, "running", name="#12", started=1),
+        b(11, "failure", issue=1490, started=20),
+        b(10, "failure", issue=12, repo="other", started=40),
+    ]
+    names = {("mcp_coder", "1490"): "1490", ("other", "12"): "owner/other#12"}
+    lines, found = run_named(builds, names)
+    assert found == 2
+    assert lines[0].startswith("note: 1 unnamed running build(s)")
+    assert lines[-2:] == [
+        f"unresolved 1490: {JOB} #11 failure",
+        f"unresolved owner/other#12: {JOB} #10 failure",
+    ]
+
+
+def test_names_not_covering_a_group_keep_the_default_line() -> None:
+    builds = [
+        b(11, "failure", issue=1490, started=20),
+        b(10, "aborted", issue=43, started=40),
+    ]
+    lines, found = run_named(builds, {("mcp_coder", "1490"): "1490"})
+    assert found == 2
+    assert lines[-2:] == [
+        f"unresolved 1490: {JOB} #11 failure",
+        f"unresolved mcp_coder #43: {JOB} #10 aborted",
+    ]
+
+
+def test_names_none_matches_a_call_without_names() -> None:
+    builds = [
+        b(12, "running", name="#12", started=1),
+        b(11, "failure", issue=44, started=20),
+        b(10, "aborted", issue=43, started=40),
+    ]
+    assert run_named(builds, None) == run(builds)

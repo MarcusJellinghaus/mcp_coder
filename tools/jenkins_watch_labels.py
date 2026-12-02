@@ -9,9 +9,10 @@ Label rule: read labels.json at runtime (no label names hard-coded) and decide
 whether a status label ends the watch: your-turn, done, keep watching, or,
 after the coordinator timeout, stuck.
 
-GitHub read: read the issue's labels, state and update time through the shared
-issue cache (the repo from [coordinator.repos.<repo>]), check whether an
-executor build waits for an agent, and merge the read with the log label.
+GitHub read: read issues' labels, state and update time through the shared
+issue cache (the repo from [coordinator.repos.<repo>]); one read covers
+several issues of a repo. Check whether an executor build waits for an agent,
+and merge the read with the log label.
 """
 
 import re
@@ -404,6 +405,62 @@ def _parse_time(value: str | None) -> datetime | None:
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
 
+def read_issues(
+    repo_id: RepoIdentifier,
+    repo_url: str,
+    issues: list[int],
+    utcnow: Callable[[], datetime] = lambda: datetime.now(UTC),
+) -> dict[int, IssueRead | None]:
+    """Refresh the issue cache once and return each listed issue's read.
+
+    The cache counts as fresh when any session refreshed it within
+    CACHE_FRESH_MINUTES.
+
+    Args:
+        repo_id: The repo's identifier
+        repo_url: The repo's GitHub URL
+        issues: Issue numbers to read
+        utcnow: Current time, timezone-aware UTC
+
+    Returns:
+        Issue number -> IssueRead, or None when the issue is not in the
+        cache; one key per requested issue, in request order
+
+    Raises:
+        GitHubReadError: On an exception (rate limits included), a stale
+            cache, or malformed issue data
+    """
+    try:
+        cached = get_all_cached_issues(
+            repo_id,
+            IssueManager(repo_url=repo_url),
+            additional_issues=issues,
+            cache_refresh_minutes=get_cache_refresh_minutes(),
+        )
+        checked = get_issue_cache_last_checked(repo_id)
+    except Exception as e:  # pylint: disable=broad-exception-caught
+        raise GitHubReadError(str(e) or type(e).__name__) from e
+    if checked is None or utcnow() - checked > timedelta(minutes=CACHE_FRESH_MINUTES):
+        raise GitHubReadError("issue cache not refreshed")
+    by_number = {i.get("number"): i for i in cached}
+    result: dict[int, IssueRead | None] = {}
+    try:
+        for number in issues:
+            raw = by_number.get(number)
+            result[number] = (
+                None
+                if raw is None
+                else IssueRead(
+                    list(raw["labels"]),
+                    raw["state"] == "closed",
+                    _parse_time(raw["updated_at"]),
+                )
+            )
+    except (KeyError, ValueError, TypeError) as e:
+        raise GitHubReadError(f"unexpected issue data: {e}") from e
+    return result
+
+
 @dataclass(frozen=True)
 class GitHubCheck:
     """Reads one issue through the shared issue cache, and the executor's queue."""
@@ -417,9 +474,6 @@ class GitHubCheck:
     def read(self) -> IssueRead:
         """Refresh the issue cache and return the issue's labels and state.
 
-        The cache counts as fresh when any session refreshed it within
-        CACHE_FRESH_MINUTES.
-
         Returns:
             The issue as read
 
@@ -427,31 +481,12 @@ class GitHubCheck:
             GitHubReadError: On any failure: an exception (rate limits
                 included), a stale cache, a missing issue or malformed data
         """
-        try:
-            issues = get_all_cached_issues(
-                self.repo_id,
-                IssueManager(repo_url=self.repo_url),
-                additional_issues=[self.issue],
-                cache_refresh_minutes=get_cache_refresh_minutes(),
-            )
-            checked = get_issue_cache_last_checked(self.repo_id)
-        except Exception as e:  # pylint: disable=broad-exception-caught
-            raise GitHubReadError(str(e) or type(e).__name__) from e
-        if checked is None or self.utcnow() - checked > timedelta(
-            minutes=CACHE_FRESH_MINUTES
-        ):
-            raise GitHubReadError("issue cache not refreshed")
-        issue = next((i for i in issues if i.get("number") == self.issue), None)
-        if issue is None:
+        read = read_issues(self.repo_id, self.repo_url, [self.issue], self.utcnow)[
+            self.issue
+        ]
+        if read is None:
             raise GitHubReadError(f"issue #{self.issue} not in the issue cache")
-        try:
-            return IssueRead(
-                list(issue["labels"]),
-                issue["state"] == "closed",
-                _parse_time(issue["updated_at"]),
-            )
-        except (KeyError, ValueError, TypeError) as e:
-            raise GitHubReadError(f"unexpected issue data: {e}") from e
+        return read
 
     def waiting_build(self, client: JenkinsClient) -> bool:
         """Return whether a build of the executor job waits for an agent.

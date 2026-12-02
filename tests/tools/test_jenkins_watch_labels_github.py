@@ -212,3 +212,73 @@ def test_current_status(
     log_label: str | None, log_end: datetime | None, read: Any, expected: Any
 ) -> None:
     assert labels.current_status(log_label, log_end, read) == expected
+
+
+def _read_issues(issues: list[int]) -> Any:
+    repo_id = labels.RepoIdentifier.from_repo_url(REPO_URL)
+    return labels.read_issues(repo_id, REPO_URL, issues, utcnow=lambda: NOW)
+
+
+def test_read_issues_reads_several_issues_in_one_call(
+    fake_cache: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[dict[str, Any]] = []
+    fake_cache["issues"] = [
+        _issue(),
+        _issue(number=44, state="closed", labels=["status-10:pr-created"]),
+    ]
+    get_all = labels.get_all_cached_issues
+
+    def counting(repo_id: Any, manager: Any, **kwargs: Any) -> Any:
+        calls.append(kwargs)
+        return get_all(repo_id, manager, **kwargs)
+
+    monkeypatch.setattr(labels, "get_all_cached_issues", counting)
+    result = _read_issues([43, 44])
+    assert calls == [{"additional_issues": [43, 44], "cache_refresh_minutes": 5}]
+    assert list(result) == [43, 44]
+    assert result[43] == labels.IssueRead(
+        ["bug", "status-07:code-review"],
+        False,
+        datetime(2026, 11, 30, 11, 58, tzinfo=UTC),
+    )
+    assert result[44] == labels.IssueRead(
+        ["status-10:pr-created"],
+        True,
+        datetime(2026, 11, 30, 11, 58, tzinfo=UTC),
+    )
+
+
+def test_read_issues_missing_issue_is_none(fake_cache: dict[str, Any]) -> None:
+    result = _read_issues([44, 43])
+    assert list(result) == [44, 43]
+    assert result[44] is None
+    assert result[43] is not None
+    assert result[43].names == ["bug", "status-07:code-review"]
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"checked": NOW - timedelta(minutes=3)},
+        {"checked": None},
+        {"error": RuntimeError("API rate limit exceeded")},
+        {"error": RuntimeError()},
+        {"issues": [_issue(), _issue(number=44, updated_at="not-a-date")]},
+        {"issues": [_issue(), {"number": 44}]},
+    ],
+)
+def test_read_issues_failures_raise_github_read_error(
+    fake_cache: dict[str, Any], change: dict[str, Any]
+) -> None:
+    fake_cache.update(change)
+    with pytest.raises(labels.GitHubReadError):
+        _read_issues([43, 44])
+
+
+def test_check_read_missing_issue_names_the_cache(
+    fake_cache: dict[str, Any],
+) -> None:
+    fake_cache["issues"] = [_issue(number=44)]
+    with pytest.raises(labels.GitHubReadError, match="not in the issue cache"):
+        _check().read()
