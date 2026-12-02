@@ -33,9 +33,9 @@ See [step_1.md](./steps/step_1.md)
 ### Step 2: `dependabot[bot]` login form in `docs/repository-setup/github.md`
 See [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation (tests + production code): "Bots and machine authors" bullet uses `` `dependabot[bot]` ``
-- [ ] Quality checks (pylint, pytest, mypy) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code): "Bots and machine authors" bullet uses `` `dependabot[bot]` ``
+- [x] Quality checks (pylint, pytest, mypy) — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 
