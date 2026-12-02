@@ -62,6 +62,7 @@ class PrState:
     pending: tuple[str, float] | None = None  # (NO_PR | AMBIGUOUS, first seen)
     verdict: tuple[str, str] | None = None  # (result, detail) for check_labels
     failing: bool = False  # "PR check failed" printed, not yet recovered
+    read_open: bool = False  # read once since it left the open list: still open
 
 
 class Watched(Protocol):
@@ -153,7 +154,10 @@ def _verdict(  # pylint: disable=too-many-arguments,too-many-positional-argument
         pr = prs.find_pr(state.branch)
         if pr and pr["number"] == state.number:
             state.pending = None
+            state.read_open = False
             return None
+        if state.read_open:
+            return None  # read once since it left the open list
         data = manager.get_pull_request(state.number)
         if not data:
             raise RuntimeError(f"PR #{state.number} not readable")
@@ -161,6 +165,7 @@ def _verdict(  # pylint: disable=too-many-arguments,too-many-positional-argument
             return "done", f"merged #{state.number} into {data['base_branch']}"
         if data["state"] == "closed":
             return "your-turn", f"{label} (PR #{state.number} closed)"
+        state.read_open = True
         return None
     issue = create_empty_issue_data()
     issue["number"] = entry.issue
@@ -201,8 +206,9 @@ def check_prs(
 ) -> list[str]:
     """Check the PRs of the entries at a bots_follow_up label.
 
-    Entries off such a label lose their stored verdict and pending time. Both
-    caches are loaded once per call and saved at the end, also after a failure.
+    Entries off such a label lose their stored verdict, pending time and failing
+    flag. Both caches are loaded once per call; each one that loaded is saved at
+    the end, also after a failure.
 
     Args:
         url: The repo's GitHub URL
@@ -224,20 +230,23 @@ def check_prs(
         if label is None:
             entry.pr.verdict = None
             entry.pr.pending = None
+            entry.pr.failing = False
         else:
             due.append((entry, read, label))
     if not due:
         return []
     lines: list[str] = []
+    branches: BranchLookupCache | None = None
+    prs: PullRequestCache | None = None
     try:
-        branches = BranchLookupCache.load(IssueBranchManager(repo_url=url))
-        manager = PullRequestManager(repo_url=url)
-        prs = PullRequestCache.load(manager)
-    except Exception as exc:  # pylint: disable=broad-exception-caught
-        for entry, _, _ in due:
-            _failed(entry, exc, lines)
-        return lines
-    try:
+        try:
+            branches = BranchLookupCache.load(IssueBranchManager(repo_url=url))
+            manager = PullRequestManager(repo_url=url)
+            prs = PullRequestCache.load(manager)
+        except Exception as exc:  # pylint: disable=broad-exception-caught
+            for entry, _, _ in due:
+                _failed(entry, exc, lines)
+            return lines
         for entry, read, label in due:
             try:
                 verdict = _verdict(entry, read, label, branches, prs, manager, now)
@@ -249,10 +258,12 @@ def check_prs(
                 entry.pr.failing = False
             entry.pr.verdict = verdict
     finally:
-        with suppress(Exception):
-            branches.save()
-        with suppress(Exception):
-            prs.save()
+        if branches is not None:
+            with suppress(Exception):
+                branches.save()
+        if prs is not None:
+            with suppress(Exception):
+                prs.save()
     return lines
 
 

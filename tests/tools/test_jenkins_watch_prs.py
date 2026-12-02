@@ -68,6 +68,7 @@ class Fakes:
         self.saves: list[str] = []
         self.loads = 0
         self.constructor_error: Exception | None = None
+        self.prs_load_error: Exception | None = None
 
 
 def _answer(queue: deque[Any]) -> Any:
@@ -107,7 +108,9 @@ def fixture_fakes(monkeypatch: pytest.MonkeyPatch) -> Fakes:
 
         @classmethod
         def load(cls, manager: Any) -> Self:  # pylint: disable=unused-argument
-            """Return a fresh fake cache."""
+            """Return a fresh fake cache, or raise the queued load error."""
+            if fakes.prs_load_error is not None:
+                raise fakes.prs_load_error
             return cls()
 
         def find_pr(self, branch: str) -> dict[str, Any] | None:
@@ -222,6 +225,34 @@ def test_remembered_branch_has_another_pr(fakes: Fakes) -> None:
     fakes.pulls.append({"merged": True, "state": "closed", "base_branch": "main"})
     check([entry])
     assert fakes.pulled == [7]
+    assert entry.pr.verdict == ("done", "merged #7 into main")
+
+
+def test_open_pr_missing_from_snapshot_is_read_once(fakes: Fakes) -> None:
+    """Still open but not in the open list: one PR read, none on later reads."""
+    entry = remembered()
+    fakes.finds.extend([None, None, None])
+    fakes.pulls.append({"merged": False, "state": "open", "base_branch": "main"})
+    for now in (0.0, 120.0, 240.0):
+        assert not check([entry], now=now)
+    assert fakes.pulled == [7]
+    assert entry.pr.verdict is None
+
+
+def test_open_pr_back_in_snapshot_is_read_again_after_leaving(fakes: Fakes) -> None:
+    """The PR back in the open list: its next departure is read again."""
+    entry = remembered()
+    fakes.finds.extend([None, open_pr(), None])
+    fakes.pulls.extend(
+        [
+            {"merged": False, "state": "open", "base_branch": "main"},
+            {"merged": True, "state": "closed", "base_branch": "main"},
+        ]
+    )
+    check([entry])
+    check([entry])
+    check([entry])
+    assert fakes.pulled == [7, 7]
     assert entry.pr.verdict == ("done", "merged #7 into main")
 
 
@@ -348,6 +379,35 @@ def test_constructor_error_fails_each_due_entry_once(fakes: Fakes) -> None:
     assert check(entries) == expected
     assert not check(entries)
     assert not fakes.saves
+
+
+def test_prs_load_error_still_saves_branch_cache(fakes: Fakes) -> None:
+    """PullRequestCache.load fails after the branch cache loaded: only it is saved."""
+    fakes.prs_load_error = RuntimeError("PR list unavailable")
+    assert check([FakeEntry("1533", 1533)]) == [
+        "1533 PR check failed: PR list unavailable"
+    ]
+    assert fakes.saves == ["branches"]
+
+
+def test_failing_flag_resets_off_follow_up_label(fakes: Fakes) -> None:
+    """Off the label the failure is forgotten: back at status-10 it reports anew."""
+    entry = FakeEntry("1533", 1533)
+    fakes.lookups.extend(
+        [
+            BranchLookupError("timeline unavailable"),
+            BranchLookup("not_found"),
+            BranchLookupError("timeline unavailable"),
+            BranchLookup("not_found"),
+        ]
+    )
+    failed = ["1533 PR check failed: timeline unavailable"]
+    assert check([entry]) == failed
+    assert not check([entry], reads={1533: read(IMPLEMENTING)})
+    assert not entry.pr.failing
+    assert not check([entry])  # success: no unmatched "works again"
+    assert check([entry]) == failed
+    assert check([entry]) == ["1533 PR check works again"]
 
 
 def test_constructor_rate_limit_raises(fakes: Fakes) -> None:
