@@ -9,15 +9,9 @@ name FIFO).
 from __future__ import annotations
 
 import importlib
-import sys
-from pathlib import Path
 from typing import Any
 
 import pytest
-
-_TOOL_DIR = Path(__file__).resolve().parents[3] / "tools" / "mlflow"
-if str(_TOOL_DIR) not in sys.path:
-    sys.path.insert(0, str(_TOOL_DIR))
 
 _mlflow_trace = importlib.import_module("_mlflow_trace")
 
