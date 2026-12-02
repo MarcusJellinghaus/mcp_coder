@@ -10,7 +10,7 @@ stay thin and never drift apart.
 import csv
 import json
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 
 def mcp_server(tool_name: str) -> str:
@@ -121,14 +121,6 @@ def analyze_followup(
         "next_tool": next_tool,
         "eventually_succeeded": eventually_succeeded,
     }
-
-
-def load_json(path: Path) -> dict[str, Any] | None:
-    """Load a JSON file, returning None on any error."""
-    try:
-        return cast(dict[str, Any], json.loads(path.read_text(encoding="utf-8")))
-    except (OSError, json.JSONDecodeError, ValueError):
-        return None
 
 
 CSV_COLUMNS = [

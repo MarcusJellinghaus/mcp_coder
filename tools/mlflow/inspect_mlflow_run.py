@@ -129,8 +129,8 @@ def print_tool_trace(  # pylint: disable=too-many-positional-arguments
 
         if mtype == "user":
             # Check for tool results
-            tr = msg.get("tool_use_result")
-            if tr:
+            if "tool_use_result" in msg:
+                tr = msg["tool_use_result"]
                 if isinstance(tr, dict):
                     content_str = str(tr.get("content", ""))
                     structured = tr.get("structuredContent")

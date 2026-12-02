@@ -89,6 +89,21 @@ def test_tool_trace_step_shows_calls(
     assert "  tool_trace: found" in out
 
 
+def test_tool_trace_empty_string_result_shown(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    db = make_db(tmp_path)
+    art = tmp_path / "art"
+    trace = [{"name": "write", "args": {"file_path": "b.py"}, "result": ""}]
+    write_step(art / "conversation_data", 0, {"tool_trace": trace})
+    add_run(db, "run-empty-result", art.as_uri())
+
+    out = _run_main(monkeypatch, capsys, db, "run-empty-result")
+
+    assert "CALL: write | file=b.py" in out
+    assert "RESULT: " in out
+
+
 def test_prompt_without_conversation(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
