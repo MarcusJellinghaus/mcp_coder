@@ -25,9 +25,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 1: Neutral merge helpers in `merge.py` — see [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation: `test_merge_helpers.py` first, then `check_ci_on_sha` / `pr_head_sha` / `run_alert_gate` / `squash_merge` / `AlertGateResult` in `merge.py`, `_check_alert_gate` as mapper, `run_auto_merge` uses helpers, `PRFeedback` shim export
-- [ ] Quality checks (pylint, pytest, mypy, lint-imports, tach, format, file size) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: `test_merge_helpers.py` first, then `check_ci_on_sha` / `pr_head_sha` / `run_alert_gate` / `squash_merge` / `AlertGateResult` in `merge.py`, `_check_alert_gate` as mapper, `run_auto_merge` uses helpers, `PRFeedback` shim export
+- [x] Quality checks (pylint, pytest, mypy, lint-imports, tach, format, file size) — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: `mcp-coder gh-tool merge-pr` command — see [step_2.md](./steps/step_2.md)
 

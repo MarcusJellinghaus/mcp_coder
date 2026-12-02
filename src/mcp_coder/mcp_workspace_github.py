@@ -70,6 +70,7 @@ from mcp_workspace.github_operations.issues.linked_branches_mixin import Closing
 from mcp_workspace.github_operations.pr_types import (
     ChangesRequestedData,
     ConversationCommentData,
+    PRFeedback,
     ReviewThreadData,
 )
 
@@ -107,6 +108,7 @@ __all__: list[str] = [
     "OpenPullRequest",
     "ChangesRequestedData",
     "ConversationCommentData",
+    "PRFeedback",
     "ReviewThreadData",
     # Trust
     "get_trusted_commenters",
