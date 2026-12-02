@@ -43,9 +43,9 @@ See [step_2.md](./steps/step_2.md)
 
 See [step_3.md](./steps/step_3.md)
 
-- [ ] Implementation (new `watch_list_mode.md`: results, notes, exit codes tables; `--since` and `--watch-only` paragraphs)
-- [ ] Quality checks (format, pytest, pylint, mypy) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (new `watch_list_mode.md`: results, notes, exit codes tables; `--since` and `--watch-only` paragraphs)
+- [x] Quality checks (format, pytest, pylint, mypy) — fix all issues
+- [x] Commit message prepared
 
 ### Step 4: `/epic_run` skill (`SKILL.md`) and its tests
 
