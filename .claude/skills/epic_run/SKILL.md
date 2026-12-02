@@ -8,6 +8,7 @@ allowed-tools:
   - TaskStop
   - "Bash(git rebase *)"
   - mcp__mcp-workspace__github_issue_set_status
+  - "Bash(mcp-coder gh-tool merge-pr *)"
 ---
 
 # Epic Run
@@ -22,7 +23,7 @@ Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in th
 
 1. Read the epic and its sub-issues; build and show the status table ("Status table").
 2. The active sub-issue is the first unfinished one in order ("Series and dependencies"). A sub-issue is finished when it is closed, or open at `status-99:merged`.
-3. Active sub-issue at a human step → you run it ("Per sub-issue"), or stop where "Stops that need the user" says so. At a bot step or `status-10` → start the watcher ("Watching"); while it runs, analyse the next sub-issue early.
+3. Active sub-issue at a human step → you run it ("Per sub-issue"), or stop where "Stops that need the user" says so. At a bot step or `status-10` → start the watcher ("Watching"); at `status-10` also run `merge-pr` ("Merging"). While the watcher runs, analyse the next sub-issue early.
 4. On each event: rebuild the table, act, restart the watcher if the list isn't empty. After a merge, the next sub-issue becomes active; all finished → "End".
 5. Start and resume are the same: the table comes from GitHub; the first watcher start uses `--watch-only` (`watch_list_mode.md`).
 
@@ -44,7 +45,7 @@ Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in th
     - `status-17f-tasks` → follow `/implementation_finalise`, commit through `commit-pusher`, set `status-17:code-review-bot`. The `commit-pusher` launch prompt names the exact file paths `/implementation_finalise` changed (from `git status`) and the commit message.
 - **Approvals:** only 01→02 or 01→01b, and 01b→02, through `issue-approver`. 04→05 and 07→08 are the user's.
 - **Branches:**
-  - Switch to an issue's branch whenever a linked branch exists and the step's skill works on the current branch, including failure labels and `status-17f-tasks` (`github_issue_view(include_linked_branches=True)`, `git fetch`, `git_branch(name)`). Never create one.
+  - Switch to an issue's branch whenever a linked branch exists, else the open PR's head branch ("PR lookup"), and the step's skill works on the current branch, including failure labels and `status-17f-tasks` (`github_issue_view(include_linked_branches=True)`, `git fetch`, `git_branch(name)`). Never create one.
   - Delete the local issue branch from `main` after each step (`git_branch_delete`). If it refuses, leave the branch and mention it.
   - Never rebase or force-push a branch whose issue is at a bot label.
   - Between steps, delete only the untracked `pr_info/` files your own steps wrote. Any other untracked file is a stop.
@@ -52,6 +53,7 @@ Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in th
   - Update the base branch the merge went into: `git` `fetch` (MCP tool), then `git rebase origin/<base>` while on it with no local commits.
   - Restart the watcher after updating or returning to `main`.
   - Continue with the next sub-issue. Another repo's merge needs no local update.
+- **PR lookup** (open PR): GitHub removes the linked branch once a PR is open → `github_search("<N> is:pull-request is:open")`, then `github_pr_view` per candidate, keeping a head branch matching `(^|/)<N>[-_]` (`github_search` rows don't show the head branch). A PR whose title and body don't contain N isn't found — accepted.
 - **Merged-PR lookup** (closed predecessor):
   - `github_search("<N> is:pull-request is:merged")`, then `github_pr_view` each candidate. Match the head branch `<N>-…` or the body naming the issue. An untrusted PR author's body is withheld → match by head branch `<N>-…` only.
   - While the branch exists: `github_search("head:<branch> is:pull-request")`.
@@ -59,11 +61,27 @@ Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in th
 - **Resume:** an open `status-01` or `status-01b` sub-issue with a `## Decisions` section, whose dependencies aren't merged, counts as analysed early.
 - **End:** all sub-issues finished (closed, or open at `status-99:merged`) → report, offer to close the epic, delete the run folder.
 
+## Merging
+
+- **When:** `mcp-coder gh-tool merge-pr <N>` on the first `status-10` sighting of an issue in the session; again only after the issue was seen at another label and came back to `status-10`.
+  - Not on every `PR created` line: the watcher repeats it on each restart.
+  - Never while a `merge-pr` run for that issue is still running.
+  - At most 3 runs per issue per session, then a stop.
+- **How:** run it in the background (worst case about 18 min: CI wait, code-scanning wait, mergeable-state poll).
+  - Read the result from the line starting with `merged PR #` or `refused: `; the output also holds log lines such as "Merge refused (405)…".
+  - Watcher restarts (`TaskStop` of watcher and Monitor) never stop a running `merge-pr` task.
+- **Merged** → confirm with `github_pr_view`, set `status-99:merged` without a `from_status` guard (open or closed issue; PR-health may have relabelled it meanwhile), then "After a merge". A merge is handled once: any later watcher `done` for that entry is ignored.
+- **Refused `dirty` / `ci-failed`** → one line to the user: waiting for the coordinator to move it to a fix bot. The watcher keeps going; when the issue is back at `status-10`, `merge-pr` runs again.
+- **Any other refusal, or exit 2** → a stop: report the token. `alerts`, `threads` and `changes-requested` need a human anyway (PR-health moves trusted ones to `status-91`).
+- Only this repo: the command works on the local repository.
+
 ## Stops that need the user
 
 - **Analysis** raises a scope or design question.
 - **Plan / code review labels** (`status-04`, `status-07`): report and ask the user to review and approve themselves (e.g. an `/approve` comment on the issue, or their own session). Don't run the review supervisors. The re-read picks up the new label, or the user says "continue".
-- **Merge:** the user merges. Say "PR #N for #X is ready to merge".
+- **Merge:**
+  - The user merges only children in other repos, and when the installed `mcp-coder` has no `merge-pr` (its output says `invalid choice: 'merge-pr'`; match that text, not the exit code). Say "PR #N for #X is ready to merge".
+  - A `merge-pr` stop as in "Merging": a refusal other than `dirty` / `ci-failed`, exit 2, a 4th run.
 - **A failure that isn't transient** (failure label, `RESULT: problem`): diagnose, then ask.
 - **`stuck`:** the bot label disagrees with its builds → report it with the label and the reason from the `RESULT:` line, suggest checking the coordinator job and the step's last build; the user says "continue" after checking.
 - **Waiting pickup label:** a pickup label without a build prints `waiting: …` and does not hold the watch, so the watch can end `idle`. The same pickup label ending `idle` twice in a row (from your own re-read; `RESULT: idle` names no label) → report it with the last `waiting:` line instead of restarting. The coordinator never dispatches an issue whose body is untrusted → name that cause when it applies.
@@ -76,12 +94,12 @@ Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in th
 ## Status table
 
 - Columns: issue | state | status label | branch / PR.
-- Show it at start and after each event, rebuilt from GitHub each time: `github_issue_view(include_comments=False, include_linked_branches=True)` per open sub-issue; the PR lookup only from `status-10` on.
+- Show it at start and after each event, rebuilt from GitHub each time: `github_issue_view(include_comments=False, include_linked_branches=True)` per open sub-issue; from `status-10` on, the "branch / PR" column comes from "PR lookup" instead of the linked branch.
 - An open `status-99:merged` sub-issue is shown as finished and needs no step.
 - Check the predecessor (closed → merged?) only when the next sub-issue is about to start, and on resume. An open predecessor at `status-99:merged` passes too.
 - **Event:**
   - a watcher `RESULT:`, a finished step, a user message, or the follower's `<entry> PR created` line;
-  - for the `PR created` line: look up the PR (linked branch from `github_issue_view(include_linked_branches=True)` → `github_search("head:<branch> is:pull-request")` → `github_pr_view` for the PR number and base branch) and send the ready-to-merge message, once per issue per session;
+  - for the `PR created` line: look up the PR for the table ("PR lookup"); no ready-to-merge message (merging follows "Merging");
   - all other Monitor lines: one short line, no tool calls.
 
 ## Watching
@@ -92,6 +110,7 @@ Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in th
 - An event while a question is open: handle it, then show the question again.
 - Run folder: `.scratch/jenkins_watch_epic<epic>_<start date>/`; the date doesn't roll over. Delete it at the epic's end or when the user stops the run.
 - One watcher at a time: `TaskStop` the watcher task and its Monitor before a restart and before deleting the run folder.
+- A watcher restart never stops a running `merge-pr` task.
 - Restart the watcher and re-arm its Monitor only from `main`.
 
 ## Trusted authors
@@ -110,7 +129,8 @@ Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in th
 
 - The flow's workflow status changes: the 01→02 or 01→01b approval and 01b→02 once no questions remain, the step skills' promotions, `status-17:code-review-bot` after `status-17f-tasks`.
 - The first retry label after a transient failure.
-- `status-99:merged` on a sub-issue still open after a confirmed merge (`watch_list_mode.md`).
+- The squash-merge by `merge-pr` ("Merging").
+- `status-99:merged` — after a watcher-reported merge while the issue is open (`from_status` guard, `watch_list_mode.md`); after the session's own `merge-pr` merge, open or closed, without a guard.
 - The analysis's issue edits.
 - Updating the base branch.
 - The journal.

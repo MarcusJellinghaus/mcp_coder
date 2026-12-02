@@ -37,9 +37,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 3: `/epic_run` merges through `merge-pr` — see [step_3.md](./steps/step_3.md)
 
-- [ ] Implementation: `.claude/skills/epic_run/SKILL.md` (allowed-tools, Merging section, PR lookup, stops, status table, watching, writes) and `watch_list_mode.md` `done … merged` row
-- [ ] Quality checks (pylint, pytest, mypy) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: `.claude/skills/epic_run/SKILL.md` (allowed-tools, Merging section, PR lookup, stops, status table, watching, writes) and `watch_list_mode.md` `done … merged` row
+- [x] Quality checks (pylint, pytest, mypy) — fix all issues
+- [x] Commit message prepared
 
 ### Step 4: Docs — `merge-pr` next to auto-merge — see [step_4.md](./steps/step_4.md)
 
