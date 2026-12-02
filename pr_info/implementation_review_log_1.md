@@ -25,3 +25,23 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-02
+
+**Findings**:
+
+`.claude/skills/epic_run/SKILL.md:15` — medium — The skill has no start or main-loop flow. Plan step 4's ALGORITHM says the skill should describe one: build the status table, take the first open sub-issue as the active one, run it if it's at a human step or start the watcher if it's at a bot step or `status-10`, and on resume start the watcher with `--watch-only`. The issue's "Skill style" also asks for "the general flow (which sub-issue is next, who does each step, when to watch, when to ask, how to resume)". At the moment the manager has to piece the entry point together from scattered bullets across sections.
+`.claude/skills/epic_run/watch_list_mode.md:18` — low — The `your-turn` action says "Run that step" with no exception. `SKILL.md`:34 makes `status-04` / `status-07` and failure labels stops, so the row should point to `SKILL.md` "Per sub-issue" / "Stops that need the user" so it doesn't contradict them.
+
+**Decisions**:
+
+tasks
+
+- Add a short start / main-loop flow section near the top of .claude/skills/epic_run/SKILL.md (around line 15), as plan step 4's ALGORITHM and the issue's "Skill style" ask. It covers: (1) build the status table; (2) take the first open sub-issue as the active one; (3) if that sub-issue is at a human step, run the step; if it is at a bot step or status-10, start the watcher; (4) on resume, start the watcher with --watch-only. Name who does each step, when to watch and when to ask, and point to the existing detail sections rather than repeating them.
+- In .claude/skills/epic_run/watch_list_mode.md:18, change the `your-turn` action from a plain "Run that step" to point to the SKILL.md "Per sub-issue" and "Stops that need the user" sections. Then status-04, status-07 and failure labels stay stops and the two files no longer contradict each other.
+
+**Changes**:
+
+applied
+applied
+applied
