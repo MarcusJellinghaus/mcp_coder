@@ -49,9 +49,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 5: `extract_mlflow_tool_calls.py` on the shared reader — [step_5.md](./steps/step_5.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks (pylint, pytest, mypy, ruff, format) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks (pylint, pytest, mypy, ruff, format) — fix all issues
+- [x] Commit message prepared
 
 ### Step 6: Permission harvest (`_source_mlflow.py`) on the shared reader — [step_6.md](./steps/step_6.md)
 
