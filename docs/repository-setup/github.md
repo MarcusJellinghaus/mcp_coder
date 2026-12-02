@@ -401,7 +401,7 @@ A maintainer accepts an issue by editing its body, which makes them the last edi
 - A machine or Jenkins token user that differs from the maintainer breaks this flow: list the maintainer in `trusted_commenters`.
 - Collaborator status of the editor does not help.
 - **Jenkins token user**: the `create-plan` job runs with its own credentials, so its trust verdict can differ from the coordinator's.
-- **Bots and machine authors** (`github-actions[bot]`, dependabot) at a `bot_pickup` status are no longer dispatched unless listed in `trusted_commenters`. This is a behaviour change.
+- **Bots and machine authors** (`github-actions[bot]`, `dependabot[bot]`) at a `bot_pickup` status are no longer dispatched unless listed in `trusted_commenters`. This is a behaviour change.
 
 ### Limitations
 
