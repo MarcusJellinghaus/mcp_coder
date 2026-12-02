@@ -27,9 +27,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 See [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation (supervisor `SKILL.md` log path, `# Run <n>`, log kept; `.claude/CLAUDE.md` scratchpad line)
-- [ ] Quality checks (format, pytest, pylint, mypy) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (supervisor `SKILL.md` log path, `# Run <n>`, log kept; `.claude/CLAUDE.md` scratchpad line)
+- [x] Quality checks (format, pytest, pylint, mypy) — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: `--repo owner/repo` for issue analysis and issue update
 
