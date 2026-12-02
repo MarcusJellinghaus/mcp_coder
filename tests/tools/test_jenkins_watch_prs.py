@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import importlib
 from collections import deque
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any, Self
 
 import pytest
@@ -19,9 +21,21 @@ from mcp_coder.mcp_workspace_github import (
     IssueData,
 )
 from mcp_coder.workflow_utils.rate_limit import as_rate_limit
+from tests.tools.test_jenkins_watch import FakeClock, client_listing
+from tests.tools.test_jenkins_watch_list import (
+    A_NAME,
+    B_NAME,
+    FakeReads,
+    a,
+    pair,
+    result_line,
+    run,
+)
+from tests.tools.test_jenkins_watch_list import issue as listed_issue
 
 watch_prs = importlib.import_module("jenkins_watch_prs")
 watch_labels = importlib.import_module("jenkins_watch_labels")
+watch_issues = importlib.import_module("jenkins_watch_issues")
 PrState = watch_prs.PrState
 IssueRead = watch_labels.IssueRead
 
@@ -400,3 +414,148 @@ def test_pr_decision() -> None:
     busy: tuple[str | None, str] = (None, IMPLEMENTING)
     assert watch_prs.pr_decision(LABELS, [IMPLEMENTING], busy, state) == busy
     assert watch_prs.pr_decision(LABELS, [PR_CREATED], keep, PrState()) == keep
+
+
+# Watch-level tests: list mode with a faked Repo.prs.
+
+
+class FakeCheck:
+    """Repo.prs stand-in: records the entry names it gets, then runs ``act``."""
+
+    def __init__(self, act: Callable[[list[Any]], list[str]]) -> None:
+        self.act = act
+        self.got: list[list[str]] = []
+
+    def __call__(
+        self, entries: list[Any], reads: dict[int, Any], labels: Any, now: float
+    ) -> list[str]:
+        """Record the entries and return what ``act`` returns."""
+        del reads, labels, now
+        self.got.append([e.name for e in entries])
+        return self.act(entries)
+
+
+def sets(result: str, detail: str) -> Callable[[list[Any]], list[str]]:
+    """An act that stores the verdict on every entry it gets."""
+
+    def act(entries: list[Any]) -> list[str]:
+        for entry in entries:
+            entry.pr.verdict = (result, detail)
+        return []
+
+    return act
+
+
+def pr_repo(reads: FakeReads, fake: FakeCheck, *entries: Any) -> Any:
+    """A list-mode repo whose PR check is ``fake``."""
+    return watch_issues.Repo("owner/repo", reads, None, list(entries), prs=fake)
+
+
+def created(clock: FakeClock, number: int = 1490, closed: bool = False) -> FakeReads:
+    """Reads that show the issue at status-10 forever."""
+    return FakeReads(clock, [{number: listed_issue(PR_CREATED, closed=closed)}])
+
+
+def test_watch_merged_pr_is_done(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A merged-PR verdict ends a status-10 entry with done."""
+    clock = FakeClock()
+    entry_a, _ = pair()
+    fake = FakeCheck(sets("done", "merged #7 into main"))
+    repos = [pr_repo(created(clock), fake, entry_a)]
+    assert run(client_listing([]), tmp_path, clock, [entry_a], repos) == "done"
+    assert fake.got == [[A_NAME]]
+    assert result_line(capsys.readouterr().out).startswith(
+        f"RESULT: done {A_NAME} merged #7 into main"
+    )
+
+
+def test_watch_no_open_pr_is_your_turn_without_next(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A your-turn verdict prints its detail and no next: line."""
+    clock = FakeClock()
+    entry_a, _ = pair()
+    fake = FakeCheck(sets("your-turn", f"{PR_CREATED} (no open PR)"))
+    repos = [pr_repo(created(clock), fake, entry_a)]
+    assert run(client_listing([]), tmp_path, clock, [entry_a], repos) == "your-turn"
+    out = capsys.readouterr().out
+    assert "next:" not in out
+    assert result_line(out).startswith(
+        f"RESULT: your-turn {A_NAME} {PR_CREATED} (no open PR)"
+    )
+
+
+def test_watch_prints_pr_check_lines_and_goes_on(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The returned lines are printed; the watch goes on to the next read."""
+    clock = FakeClock()
+    entry_a, _ = pair()
+    calls: list[float] = []
+
+    def act(entries: list[Any]) -> list[str]:
+        calls.append(clock.now)
+        if len(calls) == 1:
+            return [f"{A_NAME} PR check failed: boom"]
+        return sets("done", "merged #7 into main")(entries)
+
+    repos = [pr_repo(created(clock), FakeCheck(act), entry_a)]
+    assert run(client_listing([]), tmp_path, clock, [entry_a], repos) == "done"
+    assert calls == [0, 120]
+    out = capsys.readouterr().out
+    assert out.count(f"{A_NAME} PR check failed: boom") == 1
+    assert result_line(out).startswith(f"RESULT: done {A_NAME} merged #7 into main")
+
+
+def test_watch_rate_limit_fails_the_repo_read(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """GitHubReadError from the PR check takes the GitHub check failed path."""
+    clock = FakeClock()
+    entry_a, _ = pair()
+
+    def act(_entries: list[Any]) -> list[str]:
+        raise watch_labels.GitHubReadError("rate limit")
+
+    repos = [pr_repo(created(clock), FakeCheck(act), entry_a)]
+    result = run(client_listing([]), tmp_path, clock, [entry_a], repos, idle=5)
+    assert result == "idle"
+    out = capsys.readouterr().out
+    assert out.count("owner/repo GitHub check failed: rate limit") == 1
+    assert entry_a.last_read is None
+
+
+def test_watch_entry_with_running_build_is_not_checked(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """An entry whose own build runs is not passed to the PR check."""
+    clock = FakeClock()
+    entry_a, entry_b = pair()
+    reads = FakeReads(
+        clock,
+        [{1490: listed_issue(PR_CREATED), 12: listed_issue(PR_CREATED)}],
+    )
+    fake = FakeCheck(sets("done", "merged #7 into main"))
+    client = client_listing([a(1, "running")])
+    repos = [pr_repo(reads, fake, entry_a, entry_b)]
+    assert run(client, tmp_path, clock, [entry_a, entry_b], repos) == "done"
+    assert fake.got == [[B_NAME]]
+    assert result_line(capsys.readouterr().out).startswith(
+        f"RESULT: done {B_NAME} merged #7 into main"
+    )
+
+
+def test_watch_closed_issue_wins_over_verdict(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A stored verdict does not replace closed."""
+    clock = FakeClock()
+    entry_a, _ = pair()
+    fake = FakeCheck(sets("your-turn", f"{PR_CREATED} (no open PR)"))
+    repos = [pr_repo(created(clock, closed=True), fake, entry_a)]
+    assert run(client_listing([]), tmp_path, clock, [entry_a], repos) == "done"
+    assert result_line(capsys.readouterr().out).startswith(
+        f"RESULT: done {A_NAME} closed"
+    )

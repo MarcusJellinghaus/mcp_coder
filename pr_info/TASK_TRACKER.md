@@ -37,9 +37,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 3: Connect the PR check to list mode (`Entry`, `Repo`, `read_repo`, `check_labels`, docs) ([step_3.md](./steps/step_3.md))
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks (pylint, pytest, mypy, `check_file_size(max_lines=750)`) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks (pylint, pytest, mypy, `check_file_size(max_lines=750)`) — fix all issues
+- [x] Commit message prepared
 
 ### Step 4: `/epic_run` handles the PR results (skill text) ([step_4.md](./steps/step_4.md))
 

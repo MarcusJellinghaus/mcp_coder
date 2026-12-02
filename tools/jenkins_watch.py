@@ -27,7 +27,9 @@ or owner/repo#N, comma-separated; duplicates count once. An entry without a
 (without a GitHub token not at all: dropped, or exit 2 if no entry is left); an
 issue not in the issue cache by its build logs only (no section: not watched).
 List only bot-step or status-10 issues: a human step returns your-turn at once;
-status-10 (PR created) never times out. The watch ends at the first entry's
+status-10 (PR created) never times out but ends at its PR: merged -> "done merged
+#<pr> into <base>"; closed, not found or ambiguous -> your-turn; a failed PR read
+prints "<entry> PR check failed" / "works again". The watch ends at the first entry's
 result; restart it with the remaining entries and --since <listed>.
 
 --since (all builds or --issues, not --issue) looks back once instead of the
@@ -37,7 +39,7 @@ are reported when they finish.
 
 The last line is the result:
     RESULT: your-turn <label>  the next step is a human's
-    RESULT: done <label>       a merged label, or "closed"
+    RESULT: done <label>       a merged label, "closed", or a merged PR (--issues)
     RESULT: stuck <label>      a bot label unchanged for 10 min (follow-up: your-turn)
     RESULT: problem            a build ended failure, unstable or aborted
     RESULT: stalled            a running build's log did not grow for --stall minutes
@@ -84,11 +86,6 @@ from pathlib import Path
 
 # Sibling scripts in tools/; resolved at runtime via sys.path[0].
 import jenkins_watch_output  # type: ignore[import-not-found]  # pylint: disable=import-error
-from jenkins_watch_output import (  # type: ignore[import-not-found]  # pylint: disable=import-error
-    Options,
-    describe,
-    list_line,
-)
 from jenkins_watch_issues import (  # type: ignore[import-not-found]  # pylint: disable=import-error
     LIST_READ_MINUTES,
     Entry,
@@ -121,6 +118,14 @@ from jenkins_watch_labels import (  # type: ignore[import-not-found]  # pylint: 
     load_labels,
     next_commands,
     timeout_result,
+)
+from jenkins_watch_output import (  # type: ignore[import-not-found]  # pylint: disable=import-error
+    Options,
+    describe,
+    list_line,
+)
+from jenkins_watch_prs import (  # type: ignore[import-not-found]  # pylint: disable=import-error
+    pr_decision,
 )
 from jenkins_watch_since import (  # type: ignore[import-not-found]  # pylint: disable=import-error
     LOOK_BACK_LIMIT,
@@ -274,6 +279,8 @@ def watch(
         repo.next_read = now() + read_minutes * 60
         try:
             reads = repo.read()
+            fresh = [e for e in repo.entries if e not in skip and not e.missing]
+            notes = repo.prs(fresh, reads, labels, now()) if repo.prs else []
         except GitHubReadError as e:
             if repo.ok:
                 say(
@@ -285,6 +292,8 @@ def watch(
         if not repo.ok:
             say(f"{tag(repo.name)}GitHub check works again")
         repo.ok = True
+        for note in notes:
+            say(note)
         for entry in repo.entries:
             if entry in skip or entry.missing:
                 continue
@@ -317,9 +326,9 @@ def watch(
             say(f"{tag(entry.name)}label: {','.join(status) or 'none'}")
             if any(labels.workflow.get(s, {}).get("bots_follow_up") for s in status):
                 say(f"{tag(entry.name)}PR created")
-        return finish(
-            decide(labels, status, closed, ignored), status, ignored, entry=entry
-        )
+        decision = decide(labels, status, closed, ignored)
+        decision = pr_decision(labels, status, decision, entry.pr)
+        return finish(decision, status, ignored, entry=entry)
 
     def on_finished(
         owner: Entry | None, pairs: list[tuple[BuildInfo, str | None]]
