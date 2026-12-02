@@ -22,3 +22,20 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-02
+
+**Findings**:
+
+tools/jenkins_watch_prs.py:162 — low — Once `read_open` is set (the remembered PR is missing from the open-PR snapshot but GitHub still reports it `open`), later reads return `None` and never call `get_pull_request` again. If that PR merges before it shows up in the snapshot again, the merge is never seen, so the watch waits forever. The issue requires the watch to end for every PR state except a lasting failed read. Clearing `read_open` after `FOLLOW_UP_SECONDS` would allow a re-read and still avoid fetching on every read. No test covers a merge that happens after the open-but-missing read.
+
+**Decisions**:
+
+tasks
+
+- tools/jenkins_watch_prs.py:162 — `read_open` is currently set permanently. Make it expire: clear it (or store a timestamp) once `FOLLOW_UP_SECONDS` have passed, then call `get_pull_request` again for a remembered PR that is still missing from the open-PR snapshot. A PR that merges while missing from the snapshot must still end the watch. Within the interval the PR must still be read only once. Add a test: the first read reports `open` and returns `None`, the next read within the interval makes no fetch, and after the interval the PR is re-read, reported merged, and the watch ends.
+
+**Changes**:
+
+applied
+applied
