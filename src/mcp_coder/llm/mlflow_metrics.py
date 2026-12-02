@@ -5,7 +5,7 @@ focusing on measurable, actionable data like duration, cost, and token usage.
 """
 
 import logging
-from typing import Any
+from typing import Any, TypeGuard
 
 logger = logging.getLogger(__name__)
 
@@ -18,7 +18,7 @@ __all__ = [
 ]
 
 
-def _is_number(value: Any) -> bool:
+def _is_number(value: Any) -> TypeGuard[int | float]:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
@@ -55,7 +55,7 @@ def read_cost(response_data: dict[str, Any]) -> float | None:
     if not isinstance(raw_response, dict):
         return None
     cost = raw_response.get("cost_usd")
-    if isinstance(cost, bool) or not isinstance(cost, (int, float)):
+    if not _is_number(cost):
         return None
     return float(cost)
 

@@ -183,14 +183,15 @@ def _print_conversation(artifact_uri: str) -> None:
         return
     print("\n    Conversation:")
     print(f"      Steps: {len(records)}")
-    prompt = records[0]["prompt"] or "missing"
-    safe_print(f"      Prompt (step 0): {_truncate(prompt, 100)}")
+    first = records[0]
+    prompt = first["prompt"] or "missing"
+    safe_print(f"      Prompt (step {first['step']}): {_truncate(prompt, 100)}")
     response = records[-1]["response"] or "no response recorded"
     safe_print(f"      Response (last step): {_truncate(response, 150)}")
     for rec in records:
         safe_print(f"      step {rec['step']}: {step_activity(rec)}")
-    if not any(rec["source"] for rec in records):
-        for rec in records:
+    for rec in records:
+        if rec["source"] is None:
             print(f"      step {rec['step']} sources:")
             for line in format_sources(rec):
                 safe_print(f"      {line}")

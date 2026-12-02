@@ -112,6 +112,40 @@ def test_steps_without_source_list_missing(
     assert "  tool_trace: missing" in out
 
 
+def test_prompt_label_names_first_step_present(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    db = make_db(tmp_path)
+    conv = tmp_path / "art" / "conversation_data"
+    write_step(conv, 2, {"tool_trace": _trace("Read")}, prompt="later prompt")
+    add_run(db, "run-no-step0", (tmp_path / "art").as_uri())
+
+    out = _run_main(monkeypatch, capsys, db)
+
+    assert "Prompt (step 2): later prompt" in out
+    assert "Prompt (step 0)" not in out
+
+
+def test_empty_step_lists_sources_when_other_step_found(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    db = make_db(tmp_path)
+    conv = tmp_path / "art" / "conversation_data"
+    write_step(conv, 0, {"tool_trace": _trace("Read")})
+    write_step(conv, 1, {})
+    add_run(db, "run-mixed", (tmp_path / "art").as_uri())
+
+    out = _run_main(monkeypatch, capsys, db)
+
+    assert "step 0: tool_trace: 1 tool call" in out
+    assert "step 1: no source found" in out
+    assert "step 0 sources:" not in out
+    empty_step = out[out.index("step 1 sources:") :]
+    assert "  messages: missing" in empty_step
+    assert "  stream_file: missing" in empty_step
+    assert "  tool_trace: missing" in empty_step
+
+
 @pytest.mark.parametrize(
     ("uri_kind", "expected"),
     [
