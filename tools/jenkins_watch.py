@@ -76,17 +76,19 @@ Usage:
 
 import argparse
 import logging
-import re
 import sys
 import time
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
 from datetime import UTC, datetime
-from datetime import time as clock_time
 from pathlib import Path
 
 # Sibling scripts in tools/; resolved at runtime via sys.path[0].
 import jenkins_watch_output  # type: ignore[import-not-found]  # pylint: disable=import-error
+from jenkins_watch_output import (  # type: ignore[import-not-found]  # pylint: disable=import-error
+    Options,
+    describe,
+    list_line,
+)
 from jenkins_watch_issues import (  # type: ignore[import-not-found]  # pylint: disable=import-error
     LIST_READ_MINUTES,
     Entry,
@@ -144,39 +146,9 @@ COORDINATOR_IDLE_MINUTES = 10
 GITHUB_READ_MINUTES = 5
 
 
-@dataclass(frozen=True)
-class Options:
-    """What to watch and for how long. Interval in seconds, the others in minutes."""
-
-    job: str | None
-    pattern: re.Pattern[str] | None
-    limit: int
-    interval: float
-    idle: float
-    stall: float
-    report: float
-    log_dir: Path
-    watch_only: bool = False
-    issue: int | None = None
-    # --since: minutes back, or a local clock time; None skips the look-back.
-    since: float | clock_time | None = None
-
-
 def say(message: str) -> None:
     """Print a timestamped line; flushed so a background run's output file stays current."""
     print(f"[{datetime.now():%H:%M:%S}] {message}", flush=True)
-
-
-def describe(build: BuildInfo) -> str:
-    """Return a one-line summary of a build."""
-    return f"{build.status:<8} #{build.number}  {build.display_name}"
-
-
-def list_line(build: BuildInfo) -> str:
-    """Return a build's line for --list: start time, duration, summary."""
-    started = build.timestamp.astimezone()
-    duration = f"{build.duration_ms / 60_000:.0f} min" if build.duration_ms else ""
-    return f"{started:%Y-%m-%d %H:%M}  {duration:>7}  {describe(build)}"
 
 
 def watch(

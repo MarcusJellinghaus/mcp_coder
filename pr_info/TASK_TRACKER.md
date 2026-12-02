@@ -25,9 +25,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 1: Free lines in `jenkins_watch.py` — move `Options` / `describe` / `list_line` to `jenkins_watch_output.py` ([step_1.md](./steps/step_1.md))
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks (pylint, pytest, mypy, `check_file_size(max_lines=750)`) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks (pylint, pytest, mypy, `check_file_size(max_lines=750)`) — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: PR check helper `tools/jenkins_watch_prs.py` with unit tests ([step_2.md](./steps/step_2.md))
 

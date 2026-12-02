@@ -5,16 +5,21 @@ is also written to FILE, the indented log-scan lines included. FILE is created
 exclusively: an existing file exits 2, so two runs never share a file and a
 restart never replays an old RESULT: line. Missing parent folders are created.
 tools/jenkins_watch_follow.py reads the file and prints its event lines.
-Also holds positive_float(), the watcher's argparse type for its timings.
-Stdlib only, like the follower.
+Also holds positive_float() (the watcher's argparse type for its timings),
+Options and the build summary lines describe() / list_line().
 """
 
 import argparse
+import re
 import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass
+from datetime import time as clock_time
 from pathlib import Path
 from typing import TextIO, cast
+
+from mcp_coder.utils.jenkins_operations import BuildInfo
 
 
 def positive_float(value: str) -> float:
@@ -36,6 +41,36 @@ def positive_float(value: str) -> float:
     if number <= 0:
         raise argparse.ArgumentTypeError(f"must be positive, got {value}")
     return number
+
+
+@dataclass(frozen=True)
+class Options:
+    """What to watch and for how long. Interval in seconds, the others in minutes."""
+
+    job: str | None
+    pattern: re.Pattern[str] | None
+    limit: int
+    interval: float
+    idle: float
+    stall: float
+    report: float
+    log_dir: Path
+    watch_only: bool = False
+    issue: int | None = None
+    # --since: minutes back, or a local clock time; None skips the look-back.
+    since: float | clock_time | None = None
+
+
+def describe(build: BuildInfo) -> str:
+    """Return a one-line summary of a build."""
+    return f"{build.status:<8} #{build.number}  {build.display_name}"
+
+
+def list_line(build: BuildInfo) -> str:
+    """Return a build's line for --list: start time, duration, summary."""
+    started = build.timestamp.astimezone()
+    duration = f"{build.duration_ms / 60_000:.0f} min" if build.duration_ms else ""
+    return f"{started:%Y-%m-%d %H:%M}  {duration:>7}  {describe(build)}"
 
 
 class Tee:
