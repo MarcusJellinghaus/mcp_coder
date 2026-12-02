@@ -35,9 +35,9 @@ See [step_1.md](./steps/step_1.md)
 
 See [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation (`issue_analyse_supervisor`, `issue_analyse`, `issue_update`, `issue-updater` agent, `docs/repository-setup/README.md`)
-- [ ] Quality checks (format, pytest, pylint, mypy) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (`issue_analyse_supervisor`, `issue_analyse`, `issue_update`, `issue-updater` agent, `docs/repository-setup/README.md`)
+- [x] Quality checks (format, pytest, pylint, mypy) — fix all issues
+- [x] Commit message prepared
 
 ### Step 3: `.claude/skills/epic_run/watch_list_mode.md`
 
