@@ -32,3 +32,26 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-02
+
+**Findings**:
+
+pr_info/steps/step_3.md:26 — medium — "Restart it with the remaining entries" comes from the watcher docstring, but it conflicts with step 4's rule that the watch list is rebuilt from the status table on every event. Under strict order the list usually holds one entry. Read literally, "remaining entries" is then empty, so the watcher is not restarted after the manager sets a retry label or hands the issue back to the bots. Fix: restart with the list rebuilt from the status table (open sub-issues at a bot step or `status-10`), which includes the entry just acted on.
+pr_info/steps/step_4.md:94 — low — "Commit through `commit-pusher`" does not say what the launch prompt must hold. The agent's scope check needs the exact files (those `/implementation_finalise` changed, per `git status`) and a commit message; without them it stops and reports. Name both.
+pr_info/steps/step_4.md:114 — low — The merged-PR lookup leaves out the issue's rule for an untrusted PR, whose body `github_pr_view` withholds: match by head branch `<N>-…` only.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_3.md:26, replace 'restart it with the remaining entries' with: restart the watcher with the watch list rebuilt from the status table (open sub-issues at a bot step or `status-10`), including the entry just acted on, so it matches step 4's rebuild-on-every-event rule.
+- In pr_info/steps/step_4.md:94, state what the `commit-pusher` launch prompt must contain: the exact file paths `/implementation_finalise` changed (taken from `git status`) and the commit message.
+- In pr_info/steps/step_4.md:114, add the issue's rule for the merged-PR lookup when the PR author is untrusted and `github_pr_view` withholds the body: match the PR by head branch `<N>-…` only.
+
+**Changes**:
+
+applied
+applied
+applied
+applied
