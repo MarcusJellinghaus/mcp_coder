@@ -28,3 +28,20 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-02
+
+**Findings**:
+
+`pr_info/steps/step_5.md:35` — medium — The `extract_run` / `extract_unique` algorithm never handles the `problem` that `read_run_steps` returns (`artifact directory missing`, `unsupported artifact URI (<scheme>)`, `no conversation artifacts`). In `extract_run`, `records` is `[]` in that case, so a run whose artifacts are missing prints "No tool calls found." without a reason. That is the silent-empty result the issue forbids. `extract_unique` uses `run_problems` but the step never says where it is filled. Fix: in `extract_run`, print the problem and return. In `extract_unique`, append it to `run_problems`. Add a step-5 test for `--run` on a run with a missing artifact directory that asserts the problem line is printed.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_5.md (around line 35), update the `extract_run` / `extract_unique` algorithm to handle the `problem` value that `read_run_steps` returns. In `extract_run`, when `problem` is set, print it (for example `Conversation: {problem}`) and return before reaching the 'No tool calls found.' path. In `extract_unique`, say explicitly that the per-run `problem` is appended to `run_problems`, and that `run_problems` is printed when nothing is found. Add a step-5 test for `--run` on a run whose artifact directory is missing, and assert that the problem line is printed instead of a bare 'No tool calls found.'.
+
+**Changes**:
+
+applied
+applied
