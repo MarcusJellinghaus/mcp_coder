@@ -116,8 +116,9 @@ StreamEvent = dict[str, object]
   ``"auth"`` for a logged-out / expired-credential CLI, ``"result_error"`` for an
   ``is_error`` result on exit 0) lets consumers translate the failure without
   string-matching the message
-- {"type": "done", "usage": {...}, "result": "..."} — stream complete with optional
-  usage stats and the final result text
+- {"type": "done", "usage": {...}, "result": "...", "cost_usd": float | None} —
+  stream complete with optional usage stats and the final result text;
+  ``cost_usd`` is copied into ``raw_response["cost_usd"]`` when numeric
 - {"type": "raw_line", "line": "..."} — raw NDJSON line passthrough (json-raw mode)
 - {"type": "stream_file", "path": "..."} — announces the NDJSON stream log path
 - {"type": "system", "data": {...}} — the Claude CLI init/system message dict
@@ -157,6 +158,7 @@ class ResponseAssembler:
         self._system: object | None = None
         self._saw_assistant_text: bool = False
         self._result_text: str | None = None
+        self._cost_usd: float | None = None
 
     def add(self, event: StreamEvent) -> None:
         """Process a single stream event, accumulating text and metadata."""
@@ -183,6 +185,9 @@ class ResponseAssembler:
             result_text = event.get("result")
             if isinstance(result_text, str):
                 self._result_text = result_text
+            cost = event.get("cost_usd")
+            if isinstance(cost, (int, float)) and not isinstance(cost, bool):
+                self._cost_usd = float(cost)
         elif event_type == "stream_file":
             path = event.get("path")
             if isinstance(path, str):
@@ -217,6 +222,8 @@ class ResponseAssembler:
             raw_response["system"] = self._system
         if self._usage:
             raw_response["usage"] = self._usage
+        if self._cost_usd is not None:
+            raw_response["cost_usd"] = self._cost_usd
         if self._tool_trace:
             raw_response["tool_trace"] = list(self._tool_trace)
         if self._error is not None:

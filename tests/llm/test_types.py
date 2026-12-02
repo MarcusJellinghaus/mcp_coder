@@ -129,6 +129,40 @@ def test_response_assembler_done_event() -> None:
     }
 
 
+def test_response_assembler_cost_usd_number() -> None:
+    """A numeric cost_usd on the done event lands in raw_response."""
+    assembler = ResponseAssembler(provider="claude")
+    assembler.add({"type": "done", "cost_usd": 0.25})
+    result = assembler.result()
+    assert result["raw_response"]["cost_usd"] == 0.25
+
+
+def test_response_assembler_cost_usd_none() -> None:
+    """A None cost_usd leaves the key out of raw_response."""
+    assembler = ResponseAssembler(provider="claude")
+    assembler.add({"type": "done", "cost_usd": None})
+    result = assembler.result()
+    assert "cost_usd" not in result["raw_response"]
+
+
+def test_response_assembler_cost_usd_bool_ignored() -> None:
+    """A bool cost_usd is not treated as a number."""
+    assembler = ResponseAssembler(provider="claude")
+    assembler.add({"type": "done", "cost_usd": True})
+    result = assembler.result()
+    assert "cost_usd" not in result["raw_response"]
+
+
+def test_response_assembler_cost_usd_int() -> None:
+    """An int cost_usd is stored as a float."""
+    assembler = ResponseAssembler(provider="claude")
+    assembler.add({"type": "done", "cost_usd": 1})
+    result = assembler.result()
+    cost = result["raw_response"]["cost_usd"]
+    assert cost == 1.0
+    assert isinstance(cost, float)
+
+
 def test_response_assembler_error_event() -> None:
     """Feed error event, verify error in raw_response."""
     assembler = ResponseAssembler(provider="claude")
