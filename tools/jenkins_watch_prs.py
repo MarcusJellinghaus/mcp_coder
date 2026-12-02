@@ -4,7 +4,8 @@ Each repo read also checks the PR of every entry at a ``bots_follow_up`` status
 label (status-10:pr-created), which otherwise never ends the watch. The route is
 the coordinator's: ``BranchLookupCache.lookup(issue)`` gives the issue's branch,
 ``PullRequestCache.find_pr(branch)`` its open PR. Once a PR is remembered, its
-branch is checked directly; a PR gone from the open list is read once.
+branch is checked directly; a PR gone from the open list is read once per
+FOLLOW_UP_SECONDS while it stays gone.
 
 Results, stored on the entry as a verdict that replaces a keep-watching decision:
 
@@ -62,7 +63,9 @@ class PrState:
     pending: tuple[str, float] | None = None  # (NO_PR | AMBIGUOUS, first seen)
     verdict: tuple[str, str] | None = None  # (result, detail) for check_labels
     failing: bool = False  # "PR check failed" printed, not yet recovered
-    read_open: bool = False  # read once since it left the open list: still open
+    # When the PR, gone from the open list, was last read still open; re-read
+    # after FOLLOW_UP_SECONDS so a merge while it stays gone still ends the watch.
+    read_open: float | None = None
 
 
 class Watched(Protocol):
@@ -154,10 +157,10 @@ def _verdict(  # pylint: disable=too-many-arguments,too-many-positional-argument
         pr = prs.find_pr(state.branch)
         if pr and pr["number"] == state.number:
             state.pending = None
-            state.read_open = False
+            state.read_open = None
             return None
-        if state.read_open:
-            return None  # read once since it left the open list
+        if state.read_open is not None and now - state.read_open < FOLLOW_UP_SECONDS:
+            return None  # read once per interval while it is gone from the open list
         data = manager.get_pull_request(state.number)
         if not data:
             raise RuntimeError(f"PR #{state.number} not readable")
@@ -165,7 +168,7 @@ def _verdict(  # pylint: disable=too-many-arguments,too-many-positional-argument
             return "done", f"merged #{state.number} into {data['base_branch']}"
         if data["state"] == "closed":
             return "your-turn", f"{label} (PR #{state.number} closed)"
-        state.read_open = True
+        state.read_open = now
         return None
     issue = create_empty_issue_data()
     issue["number"] = entry.issue

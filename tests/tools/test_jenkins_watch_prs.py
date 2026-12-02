@@ -229,14 +229,35 @@ def test_remembered_branch_has_another_pr(fakes: Fakes) -> None:
 
 
 def test_open_pr_missing_from_snapshot_is_read_once(fakes: Fakes) -> None:
-    """Still open but not in the open list: one PR read, none on later reads."""
+    """Still open but not in the open list: one PR read within the interval."""
     entry = remembered()
     fakes.finds.extend([None, None, None])
     fakes.pulls.append({"merged": False, "state": "open", "base_branch": "main"})
-    for now in (0.0, 120.0, 240.0):
+    for now in (0.0, 30.0, 59.0):
         assert not check([entry], now=now)
     assert fakes.pulled == [7]
     assert entry.pr.verdict is None
+
+
+def test_open_pr_missing_from_snapshot_merges_later(fakes: Fakes) -> None:
+    """A PR gone from the open list is re-read after the interval; a merge is done."""
+    entry = remembered()
+    fakes.finds.extend([None, None, None])
+    fakes.pulls.extend(
+        [
+            {"merged": False, "state": "open", "base_branch": "main"},
+            {"merged": True, "state": "closed", "base_branch": "feature-x"},
+        ]
+    )
+    assert not check([entry], now=0.0)
+    assert entry.pr.verdict is None
+    assert not check([entry], now=30.0)
+    assert fakes.pulled == [7]
+    assert not check([entry], now=60.0)
+    assert fakes.pulled == [7, 7]
+    assert entry.pr.verdict == ("done", "merged #7 into feature-x")
+    decision = watch_prs.pr_decision(LABELS, [PR_CREATED], (None, ""), entry.pr)
+    assert decision == ("done", "merged #7 into feature-x")
 
 
 def test_open_pr_back_in_snapshot_is_read_again_after_leaving(fakes: Fakes) -> None:
