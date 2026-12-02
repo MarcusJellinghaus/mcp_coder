@@ -73,9 +73,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 9: `get_latest_mlflow_db_entries.py` on the shared reader; README — [step_9.md](./steps/step_9.md)
 
-- [ ] Implementation (tests + production code + README)
-- [ ] Quality checks (pylint, pytest, mypy, ruff, format) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code + README)
+- [x] Quality checks (pylint, pytest, mypy, ruff, format) — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 
