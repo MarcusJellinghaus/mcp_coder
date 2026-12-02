@@ -119,7 +119,7 @@ from jenkins_watch_labels import (  # type: ignore[import-not-found]  # pylint: 
     next_commands,
     timeout_result,
 )
-from jenkins_watch_output import (  # type: ignore[import-not-found]  # pylint: disable=import-error
+from jenkins_watch_output import (  # pylint: disable=import-error
     Options,
     describe,
     list_line,
