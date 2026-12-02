@@ -23,6 +23,31 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: Free lines in `jenkins_watch.py` — move `Options` / `describe` / `list_line` to `jenkins_watch_output.py` ([step_1.md](./steps/step_1.md))
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks (pylint, pytest, mypy, `check_file_size(max_lines=750)`) — fix all issues
+- [ ] Commit message prepared
+
+### Step 2: PR check helper `tools/jenkins_watch_prs.py` with unit tests ([step_2.md](./steps/step_2.md))
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks (pylint, pytest, mypy) — fix all issues
+- [ ] Commit message prepared
+
+### Step 3: Connect the PR check to list mode (`Entry`, `Repo`, `read_repo`, `check_labels`, docs) ([step_3.md](./steps/step_3.md))
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks (pylint, pytest, mypy, `check_file_size(max_lines=750)`) — fix all issues
+- [ ] Commit message prepared
+
+### Step 4: `/epic_run` handles the PR results (skill text) ([step_4.md](./steps/step_4.md))
+
+- [ ] Implementation (skill text changes)
+- [ ] Quality checks (deployed-neutral / deployed-paths tests, fast unit tests) — fix all issues
+- [ ] Commit message prepared
 
 ## Pull Request
+
+- [ ] PR review — review the full branch diff against the base branch
+- [ ] PR summary prepared
