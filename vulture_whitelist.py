@@ -304,6 +304,10 @@ _._dirty_status
 _._mock_commit
 _._mock_generate
 
+# workflow_steps/test_merge_helpers.py - Fixture registered under alias
+# name="gate", never requested by function name
+_._gate
+
 # workflow_steps/test_rebase_branch_moved.py - Only activated via @pytest.mark.usefixtures string
 _.base_is_main
 

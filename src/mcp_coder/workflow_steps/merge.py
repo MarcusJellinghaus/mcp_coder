@@ -24,6 +24,8 @@ from mcp_coder.mcp_workspace_github import (
     GithubException,
     IssueBranchManager,
     MergeResult,
+    PRFeedback,
+    PullRequestData,
     PullRequestManager,
 )
 from mcp_coder.utils.log_utils import OUTPUT
@@ -55,13 +57,18 @@ from mcp_coder.workflow_utils.rate_limit import as_rate_limit, log_rate_limit_st
 logger = logging.getLogger(__name__)
 
 __all__ = [
+    "AlertGateResult",
     "MergeOutcome",
     "MergeReason",
+    "check_ci_on_sha",
     "finish_auto_merge",
     "finish_merge_outcome",
     "is_real_green",
+    "pr_head_sha",
     "resolve_merge_issue_number",
+    "run_alert_gate",
     "run_auto_merge",
+    "squash_merge",
 ]
 
 MergeReason = Literal[
@@ -73,6 +80,8 @@ MergeReason = Literal[
     "behind",
     "merge_failed",
 ]
+CiVerdict = Literal["green", "failed", "soft"]
+AlertVerdict = Literal["clear", "alerts", "check_failed", "rate_limited"]
 
 
 @dataclass(frozen=True)
@@ -96,6 +105,24 @@ class MergeOutcome:
     rate_limit_reset: datetime | None = field(default=None, compare=False)
 
 
+@dataclass(frozen=True)
+class AlertGateResult:
+    """Verdict of the alert gate; each caller maps it to its own result.
+
+    Attributes:
+        verdict: ``clear``, ``alerts``, ``check_failed`` or ``rate_limited``.
+        detail: Why the alert check failed, for ``check_failed``.
+        feedback: The ``get_pr_feedback`` result, when it was read.
+        rate_limit_reset: When the GitHub rate limit resets, if known, for
+            ``rate_limited``.
+    """
+
+    verdict: AlertVerdict
+    detail: str | None = None
+    feedback: PRFeedback | None = None
+    rate_limit_reset: datetime | None = None
+
+
 def is_real_green(
     ci_status: CIStatusData | None, ci_ok: bool, expected_sha: str | None
 ) -> bool:
@@ -115,6 +142,26 @@ def is_real_green(
         and expected_sha is not None
         and ci_status.get("run", {}).get("commit_sha") == expected_sha
     )
+
+
+def check_ci_on_sha(target: Target, branch: str, sha: str | None) -> CiVerdict:
+    """Wait for CI on ``branch`` and judge the run on ``sha``. Logs nothing.
+
+    Args:
+        target: Project directory or GitHub repo URL.
+        branch: Branch whose CI runs are polled.
+        sha: Commit that must have been checked.
+
+    Returns:
+        ``failed`` for a finished, failed run; ``green`` for a passed run on
+        exactly ``sha``; ``soft`` otherwise (no run, or not on ``sha``).
+    """
+    status, ok = _poll_for_ci_completion(
+        CIResultsManager(**manager_kwargs(target)), branch, expected_sha=sha
+    )
+    if status is not None and not ok:
+        return "failed"
+    return "green" if is_real_green(status, ok, sha) else "soft"
 
 
 def resolve_merge_issue_number(project_dir: Path, branch: str) -> int | None:
@@ -151,7 +198,7 @@ def resolve_merge_issue_number(project_dir: Path, branch: str) -> int | None:
     return number
 
 
-def _pr_head_sha(target: Target, branch: str) -> str | None:
+def pr_head_sha(target: Target, branch: str) -> str | None:
     """Re-read the branch's PR and return its head SHA.
 
     Args:
@@ -293,6 +340,65 @@ def _alert_check_failed(reason: str, *, url_mode: bool = False) -> MergeOutcome:
     )
 
 
+def run_alert_gate(target: Target, pr_number: int, sha: str) -> AlertGateResult:
+    """Wait for CodeQL on ``sha``, then read the PR's code-scanning alerts.
+
+    A rate limit or a 401/403 ``GithubException`` raised here propagates to
+    the caller; a rate limit reported in the alerts section is logged here.
+
+    Args:
+        target: Project directory or GitHub repo URL.
+        pr_number: Number of the PR.
+        sha: Commit about to be merged.
+
+    Returns:
+        ``clear`` to merge; ``alerts`` for an open alert; ``check_failed``
+        with the reason; ``rate_limited`` for a rate limit on the alerts read.
+    """
+    try:
+        reason = _wait_for_code_scanning(target, pr_number, sha)
+        if reason is not None:
+            return AlertGateResult("check_failed", reason)
+        # No include_alerts keyword: an unknown one on an old mcp-workspace would
+        # be swallowed by its error handler into clean-looking feedback.
+        feedback = PullRequestManager(**manager_kwargs(target)).get_pr_feedback(
+            pr_number
+        )
+    except Exception as exc:  # pylint: disable=broad-exception-caught
+        status_code = exc.status if isinstance(exc, GithubException) else None
+        if as_rate_limit(exc) is not None or status_code in (401, 403):
+            raise
+        return AlertGateResult("check_failed", exception_summary(exc))
+
+    unavailable = feedback["unavailable"].get("alerts")
+    if unavailable is not None:
+        rate_limit = as_rate_limit(unavailable)
+        if rate_limit is None:
+            return AlertGateResult(
+                "check_failed", exception_summary(unavailable), feedback
+            )
+        log_rate_limit_stop(rate_limit)
+        return AlertGateResult(
+            "rate_limited", None, feedback, rate_limit_reset=rate_limit.reset_at
+        )
+    if feedback["alerts"]:
+        logger.log(
+            OUTPUT,
+            "Auto-merge: %d open code-scanning alert(s) on PR #%d — not merging",
+            len(feedback["alerts"]),
+            pr_number,
+        )
+        return AlertGateResult("alerts", None, feedback)
+    skipped = feedback["skipped"].get("alerts")
+    if skipped is not None:
+        logger.warning(
+            "alerts not checked (status %s); the token may lack "
+            "`Code scanning alerts: Read`, or code scanning is not enabled",
+            getattr(skipped, "status", None),
+        )
+    return AlertGateResult("clear", None, feedback)
+
+
 def _check_alert_gate(target: Target, pr_number: int, sha: str) -> MergeOutcome | None:
     """Refuse the merge on an open code-scanning alert or a failed alert check.
 
@@ -308,49 +414,41 @@ def _check_alert_gate(target: Target, pr_number: int, sha: str) -> MergeOutcome 
     Returns:
         The outcome that blocks the merge, or None to merge.
     """
-    url_mode = isinstance(target, str)
-    try:
-        reason = _wait_for_code_scanning(target, pr_number, sha)
-        if reason is not None:
-            return _alert_check_failed(reason, url_mode=url_mode)
-        # No include_alerts keyword: an unknown one on an old mcp-workspace would
-        # be swallowed by its error handler into clean-looking feedback.
-        feedback = PullRequestManager(**manager_kwargs(target)).get_pr_feedback(
-            pr_number
+    gate = run_alert_gate(target, pr_number, sha)
+    if gate.verdict == "check_failed":
+        return _alert_check_failed(
+            gate.detail or "unknown", url_mode=isinstance(target, str)
         )
-    except Exception as exc:  # pylint: disable=broad-exception-caught
-        status_code = exc.status if isinstance(exc, GithubException) else None
-        if as_rate_limit(exc) is not None or status_code in (401, 403):
-            raise
-        return _alert_check_failed(exception_summary(exc), url_mode=url_mode)
-
-    unavailable = feedback["unavailable"].get("alerts")
-    if unavailable is not None:
-        rate_limit = as_rate_limit(unavailable)
-        if rate_limit is None:
-            return _alert_check_failed(
-                exception_summary(unavailable), url_mode=url_mode
-            )
-        log_rate_limit_stop(rate_limit)
-        return MergeOutcome(
-            "pr_created", reason="rate_limited", rate_limit_reset=rate_limit.reset_at
-        )
-    if feedback["alerts"]:
-        logger.log(
-            OUTPUT,
-            "Auto-merge: %d open code-scanning alert(s) on PR #%d — not merging",
-            len(feedback["alerts"]),
-            pr_number,
-        )
+    if gate.verdict == "alerts":
         return MergeOutcome("pr_created", reason="alerts_open")
-    skipped = feedback["skipped"].get("alerts")
-    if skipped is not None:
-        logger.warning(
-            "alerts not checked (status %s); the token may lack "
-            "`Code scanning alerts: Read`, or code scanning is not enabled",
-            getattr(skipped, "status", None),
+    if gate.verdict == "rate_limited":
+        return MergeOutcome(
+            "pr_created", reason="rate_limited", rate_limit_reset=gate.rate_limit_reset
         )
     return None
+
+
+def squash_merge(target: Target, pr: PullRequestData, sha: str) -> MergeResult:
+    """Squash-merge ``pr`` with the SHA guard and log the attempt.
+
+    Args:
+        target: Project directory or GitHub repo URL.
+        pr: The PR to merge.
+        sha: Commit the PR head must still be at.
+
+    Returns:
+        The library's merge result, unchanged.
+    """
+    logger.log(OUTPUT, "Auto-merge: squash-merging PR #%d at %s", pr["number"], sha)
+    result = PullRequestManager(**manager_kwargs(target)).merge_pull_request(
+        pr["number"],
+        "squash",
+        sha=sha,
+        commit_title=f"{pr['title']} (#{pr['number']})",
+    )
+    if result["outcome"] == "merged":
+        logger.log(OUTPUT, "Auto-merge: PR #%d merged", pr["number"])
+    return result
 
 
 def run_auto_merge(  # pylint: disable=too-many-return-statements
@@ -409,20 +507,16 @@ def run_auto_merge(  # pylint: disable=too-many-return-statements
             # is never reached.
             if sha is None and isinstance(target, Path):
                 sha = get_latest_commit_sha(target)
-                status, ok = _poll_for_ci_completion(
-                    CIResultsManager(**manager_kwargs(target)),
-                    branch,
-                    expected_sha=sha,
-                )
-                if status is not None and not ok:
+                verdict = check_ci_on_sha(target, branch, sha)
+                if verdict == "failed":
                     logger.log(OUTPUT, "Auto-merge: CI failed on %s", sha)
                     return MergeOutcome("failing_ci")
-                if not is_real_green(status, ok, sha):
+                if verdict == "soft":
                     logger.warning(
                         "Auto-merge skipped: no passed CI run for %s (soft pass)", sha
                     )
                     return MergeOutcome("pr_created")
-            if sha is None or _pr_head_sha(target, branch) != sha:
+            if sha is None or pr_head_sha(target, branch) != sha:
                 logger.warning(
                     "Auto-merge skipped: PR head no longer matches verified %s", sha
                 )
@@ -432,17 +526,8 @@ def run_auto_merge(  # pylint: disable=too-many-return-statements
             if blocked is not None:
                 return blocked
 
-            logger.log(
-                OUTPUT, "Auto-merge: squash-merging PR #%d at %s", pr["number"], sha
-            )
-            result = PullRequestManager(**manager_kwargs(target)).merge_pull_request(
-                pr["number"],
-                "squash",
-                sha=sha,
-                commit_title=f"{pr['title']} (#{pr['number']})",
-            )
+            result = squash_merge(target, pr, sha)
             if result["outcome"] == "merged":
-                logger.log(OUTPUT, "Auto-merge: PR #%d merged", pr["number"])
                 return MergeOutcome("merged")
             if result["outcome"] == "error" and result["status"] == 429:
                 logger.warning("Auto-merge stopped: GitHub returned 429")
