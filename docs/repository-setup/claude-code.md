@@ -81,6 +81,7 @@ Skills provide structured workflows for common tasks. Run `mcp-coder init` to de
 |---------|---------|
 | `/discuss` | Step-by-step discussion of open questions and suggestions |
 | `/jenkins_watch` | Follow an issue's (or all) Jenkins builds until something needs a look, then analyse it |
+| `/epic_run` | Work through an epic's sub-issues in one session: analysis, human steps, Jenkins watching; you review and merge |
 
 ## Knowledge Base & Agents
 
@@ -91,11 +92,11 @@ Supporting files referenced by skills. Deployed automatically by `mcp-coder init
 - `.claude/knowledge_base/software_engineering_principles.md` — Used by code review skills
 - `.claude/knowledge_base/python.md` — Python-specific knowledge for code review (see [python.md](python.md)) — deployed only with the `mcp-tools-py` toolkit
 - `.claude/agents/` — agents launched by the supervisor skills (wiring and permissions: [agent-permissions.md](agent-permissions.md)):
-  - `issue-analyst.md` — analyses the issue (`/issue_analyse_supervisor`)
-  - `issue-updater.md`, `issue-approver.md` — edit and approve the issue (`/issue_analyse_supervisor`)
+  - `issue-analyst.md` — analyses the issue (`/issue_analyse_supervisor`, `/epic_run`)
+  - `issue-updater.md`, `issue-approver.md` — edit and approve the issue (`/issue_analyse_supervisor`, `/epic_run`)
   - `plan-engineer.md` — reviews and updates the plan (`/plan_review_supervisor`)
   - `code-engineer.md` — reviews and fixes the code, reports branch status (`/implementation_review_supervisor`)
-  - `commit-pusher.md` — commits and pushes (`/plan_review_supervisor`, `/implementation_review_supervisor`)
+  - `commit-pusher.md` — commits and pushes (`/plan_review_supervisor`, `/implementation_review_supervisor`, `/epic_run`)
 
 ## `.mcp.json` - MCP Server Configuration
 

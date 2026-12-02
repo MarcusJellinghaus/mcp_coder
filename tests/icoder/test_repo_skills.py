@@ -19,6 +19,7 @@ STATUS_SKILLS = [
     "implementation_approve",
     "implement_direct",
     "pr_comment_triage",
+    "epic_run",
 ]
 
 
@@ -38,6 +39,11 @@ def test_all_repo_skills_load(repo_skills: dict[str, ClaudeSkill]) -> None:
 def test_pr_comment_triage_is_user_only(repo_skills: dict[str, ClaudeSkill]) -> None:
     """``pr_comment_triage`` carries write grants, so it must be user-only."""
     assert repo_skills["pr_comment_triage"].disable_model_invocation is True
+
+
+def test_epic_run_is_user_only(repo_skills: dict[str, ClaudeSkill]) -> None:
+    """``epic_run`` writes statuses and runs rebases, so it must be user-only."""
+    assert repo_skills["epic_run"].disable_model_invocation is True
 
 
 @pytest.mark.parametrize("forbidden", ["set-status", "remote get-url"])

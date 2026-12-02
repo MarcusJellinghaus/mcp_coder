@@ -16,12 +16,12 @@ instructions and none of the gating below applies. Baseline: Claude Code 2.1.317
 
 | Agent | Launched by | Extra tools | Hook | Write limit | `skills:` |
 |---|---|---|---|---|---|
-| `issue-analyst` | `issue_analyse_supervisor` | `save_file`, `delete_this_file`, `delete_directory` | none (all allow-listed) | none — `.scratch/` by instruction | `issue_analyse` |
+| `issue-analyst` | `issue_analyse_supervisor`, `epic_run` | `save_file`, `delete_this_file`, `delete_directory` | none (all allow-listed) | none — `.scratch/` by instruction | `issue_analyse` |
 | `plan-engineer` | `plan_review_supervisor` | file write tools | none | none — `pr_info/`, `.scratch/`, named requirement files by instruction | `plan_review`, `plan_update` |
 | `code-engineer` | `implementation_review_supervisor` | file write tools, `check_branch_status` | none | none — `.mcp-file-access` guards settings | `implementation_review`, `check_branch_status` |
-| `commit-pusher` | plan / implementation review supervisors | `git_commit`, `git_push` | inline allow | none | – (reads `commit_push/SKILL.md`) |
-| `issue-updater` | `issue_analyse_supervisor` | `github_issue_edit`, file tools | inline allow | none — `.scratch/` by instruction | – (reads `issue_update/SKILL.md`) |
-| `issue-approver` | `issue_analyse_supervisor` | `github_issue_set_status` | inline allow | none | – (reads `issue_approve/SKILL.md`) |
+| `commit-pusher` | plan / implementation review supervisors, `epic_run` | `git_commit`, `git_push` | inline allow | none | – (reads `commit_push/SKILL.md`) |
+| `issue-updater` | `issue_analyse_supervisor`, `epic_run` | `github_issue_edit`, file tools | inline allow | none — `.scratch/` by instruction | – (reads `issue_update/SKILL.md`) |
+| `issue-approver` | `issue_analyse_supervisor`, `epic_run` | `github_issue_set_status` | inline allow | none | – (reads `issue_approve/SKILL.md`) |
 
 Extra tools = beyond the MCP read tools and mcp-tools-py. Inline allow = the one-line
 frontmatter `PreToolUse` hook below, matcher = the agent's GitHub / git write tools. Enforcing

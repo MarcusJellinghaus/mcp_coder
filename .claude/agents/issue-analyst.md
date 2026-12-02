@@ -1,6 +1,6 @@
 ---
 name: issue-analyst
-description: Analyses a GitHub issue against the codebase and reports findings. Launched by the issue-analysis supervisor skill, once per round.
+description: Analyses a GitHub issue against the codebase and reports findings. Launched by the issue-analysis supervisor skill (also from /epic_run), once per round.
 tools:
   - mcp__mcp-workspace__read_file
   - mcp__mcp-workspace__list_directory
