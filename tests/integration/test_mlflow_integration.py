@@ -260,12 +260,7 @@ class TestMLflowWithRealInstallation:
             "version": "1.0",
             "timestamp": "2024-01-01T00:00:00Z",
             "provider": "claude",
-            "raw_response": {
-                "session_info": {
-                    "model": "claude-3-sonnet",
-                    "usage": {"input_tokens": 10, "output_tokens": 20},
-                }
-            },
+            "raw_response": {"usage": {"input_tokens": 10, "output_tokens": 20}},
         }
 
         metadata = {

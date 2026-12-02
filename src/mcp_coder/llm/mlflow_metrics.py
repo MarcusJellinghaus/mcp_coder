@@ -13,7 +13,51 @@ __all__ = [
     "ConversationMetrics",
     "extract_performance_metrics",
     "get_error_metrics",
+    "read_cost",
+    "read_usage",
 ]
+
+
+def _is_number(value: Any) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def read_usage(response_data: dict[str, Any]) -> dict[str, float]:
+    """Read numeric token counts from ``raw_response["usage"]``.
+
+    Args:
+        response_data: LLM response data.
+
+    Returns:
+        Each numeric, non-bool usage value as a float, keyed by its usage key;
+        an empty dict when ``raw_response`` or its ``usage`` is absent or empty.
+    """
+    raw_response = response_data.get("raw_response")
+    if not isinstance(raw_response, dict):
+        return {}
+    usage = raw_response.get("usage")
+    if not isinstance(usage, dict):
+        return {}
+    return {str(key): float(value) for key, value in usage.items() if _is_number(value)}
+
+
+def read_cost(response_data: dict[str, Any]) -> float | None:
+    """Read the cost from ``raw_response["cost_usd"]``.
+
+    Args:
+        response_data: LLM response data.
+
+    Returns:
+        The cost as a float when it is an int or float and not a bool,
+        otherwise None.
+    """
+    raw_response = response_data.get("raw_response")
+    if not isinstance(raw_response, dict):
+        return None
+    cost = raw_response.get("cost_usd")
+    if isinstance(cost, bool) or not isinstance(cost, (int, float)):
+        return None
+    return float(cost)
 
 
 class ConversationMetrics:
@@ -24,18 +68,29 @@ class ConversationMetrics:
     ) -> dict[str, float]:
         """Extract performance-related metrics from response data.
 
+        Token usage comes from ``raw_response["usage"]`` and cost from
+        ``raw_response["cost_usd"]``. A metric is present only when all its
+        inputs are present and each denominator is > 0; missing inputs never
+        produce zeros.
+
         Args:
             response_data: LLM response data
 
         Returns:
-            Dictionary of performance metrics including:
-            - Duration (seconds, minutes)
-            - Cost (USD)
-            - Token usage (input, output, total)
-            - Cost efficiency (tokens per dollar, cost per thousand tokens)
-            - Cache hit ratio
+            Dictionary of performance metrics, each key only when computable:
+            - duration_seconds, duration_minutes (from top-level duration_ms)
+            - cost_usd
+            - input_tokens, output_tokens, cache_tokens (cache_read_input_tokens)
+            - total_tokens = input_tokens + output_tokens
+            - output_input_ratio = output_tokens / input_tokens
+            - tokens_per_dollar, cost_per_thousand_tokens (based on total_tokens)
+            - cache_hit_ratio = cache_read / (input + cache_read + cache_creation,
+              the last only when present)
+
+            Claude's ``input_tokens`` excludes cache tokens, so total_tokens and
+            the ratios count only non-cached input.
         """
-        metrics = {}
+        metrics: dict[str, float] = {}
 
         try:
             # Basic timing metrics
@@ -44,55 +99,38 @@ class ConversationMetrics:
                 metrics["duration_seconds"] = duration / 1000
                 metrics["duration_minutes"] = duration / 60000
 
-            # Cost metrics
-            if "cost_usd" in response_data:
-                cost = float(response_data["cost_usd"])
+            usage = read_usage(response_data)
+            cost = read_cost(response_data)
+            if cost is not None:
                 metrics["cost_usd"] = cost
 
-                # Cost efficiency (tokens per dollar, if available)
-                raw_response = response_data.get("raw_response", {})
-                if isinstance(raw_response, dict):
-                    session_info = raw_response.get("session_info", {})
-                    if isinstance(session_info, dict):
-                        usage = session_info.get("usage", {})
-                        if isinstance(usage, dict):
-                            total_tokens = usage.get("input_tokens", 0) + usage.get(
-                                "output_tokens", 0
-                            )
-                            if cost > 0 and total_tokens > 0:
-                                metrics["tokens_per_dollar"] = total_tokens / cost
-                                metrics["cost_per_thousand_tokens"] = (
-                                    cost / total_tokens
-                                ) * 1000
+            input_tokens = usage.get("input_tokens")
+            output_tokens = usage.get("output_tokens")
+            cache_read = usage.get("cache_read_input_tokens")
+            if input_tokens is not None:
+                metrics["input_tokens"] = input_tokens
+            if output_tokens is not None:
+                metrics["output_tokens"] = output_tokens
+            if cache_read is not None:
+                metrics["cache_tokens"] = cache_read
 
-            # Token usage metrics
-            raw_response = response_data.get("raw_response", {})
-            if isinstance(raw_response, dict):
-                session_info = raw_response.get("session_info", {})
-                if isinstance(session_info, dict):
-                    usage = session_info.get("usage", {})
-                    if isinstance(usage, dict):
-                        metrics["input_tokens"] = float(usage.get("input_tokens", 0))
-                        metrics["output_tokens"] = float(usage.get("output_tokens", 0))
-                        metrics["total_tokens"] = (
-                            metrics["input_tokens"] + metrics["output_tokens"]
-                        )
+            if input_tokens is not None and output_tokens is not None:
+                total_tokens = input_tokens + output_tokens
+                metrics["total_tokens"] = total_tokens
+                if input_tokens > 0:
+                    metrics["output_input_ratio"] = output_tokens / input_tokens
+                if cost is not None and cost > 0 and total_tokens > 0:
+                    metrics["tokens_per_dollar"] = total_tokens / cost
+                    metrics["cost_per_thousand_tokens"] = (cost / total_tokens) * 1000
 
-                        # Token efficiency
-                        if metrics["input_tokens"] > 0:
-                            metrics["output_input_ratio"] = (
-                                metrics["output_tokens"] / metrics["input_tokens"]
-                            )
-
-                        # Cache usage
-                        cache_tokens = usage.get("cache_read_input_tokens", 0)
-                        if cache_tokens > 0:
-                            metrics["cache_tokens"] = float(cache_tokens)
-                            metrics["cache_hit_ratio"] = (
-                                cache_tokens / metrics["input_tokens"]
-                                if metrics["input_tokens"] > 0
-                                else 0
-                            )
+            if input_tokens is not None and cache_read is not None:
+                denominator = (
+                    input_tokens
+                    + cache_read
+                    + usage.get("cache_creation_input_tokens", 0.0)
+                )
+                if denominator > 0:
+                    metrics["cache_hit_ratio"] = cache_read / denominator
 
         except Exception as e:  # pylint: disable=broad-exception-caught  # mlflow graceful-degradation — optional dependency
             logger.warning(f"Failed to extract performance metrics: {e}")

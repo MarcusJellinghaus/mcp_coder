@@ -14,6 +14,7 @@ from typing import Any
 
 from ..config import MLflowConfig
 from ..utils import load_mlflow_config
+from .mlflow_metrics import read_cost, read_usage
 
 try:
     from .mlflow_metrics import ConversationMetrics
@@ -416,7 +417,6 @@ class MLflowLogger:
 
         try:
             step = self.current_step()
-            session_info = response_data.get("raw_response", {}).get("session_info", {})
 
             self._log_step_params_and_artifacts(step, prompt, response_data, metadata)
 
@@ -426,16 +426,13 @@ class MLflowLogger:
             }
             if "duration_ms" in response_data:
                 numeric_metrics["duration_ms"] = float(response_data["duration_ms"])
-            if "cost_usd" in response_data:
-                numeric_metrics["cost_usd"] = float(response_data["cost_usd"])
+            cost = read_cost(response_data)
+            if cost is not None:
+                numeric_metrics["cost_usd"] = cost
 
             # Usage metrics
-            if isinstance(session_info, dict):
-                usage = session_info.get("usage", {})
-                if isinstance(usage, dict):
-                    for key, value in usage.items():
-                        if isinstance(value, (int, float)):
-                            numeric_metrics[f"usage_{key}"] = float(value)
+            for key, value in read_usage(response_data).items():
+                numeric_metrics[f"usage_{key}"] = value
 
             # Performance metrics
             if ConversationMetrics is not None:
