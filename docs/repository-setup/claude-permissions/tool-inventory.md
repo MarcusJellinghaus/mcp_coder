@@ -123,16 +123,16 @@ Write = publishes off-machine.
 | `gh issue view/create/edit/comment`, `gh pr create` | `github_issue_*`, `github_pr_create` | all skills, agents, CLAUDE.md |
 | `git commit`, `git push`, `git push --force-with-lease`, `git checkout -b` / `git branch` | `git_commit`, `git_push`, `git_push_force`, `git_branch` | commit_push, rebase, pr_comment_triage, commit-pusher, CLAUDE.md |
 | `git remote get-url *` | `git` `ls_remote` `--get-url origin` | rebase |
-| `mcp-coder gh-tool set-status *` | `github_issue_set_status` | approve skills, pr_comment_triage, implement_direct, issue-approver, CLAUDE.md |
+| `mcp-coder gh-tool set-status *` | `github_issue_set_status` | approve skills, pr_comment_triage, implement_direct, epic_run, issue-approver, CLAUDE.md |
 | `/approve` comment for cross-repo issues | `github_issue_set_status` with `reference_name` (the Action only swaps the label + posts a confirmation) | issue_approve, issue-approver |
 
-**Bash only as last resort.** Bash pre-approved by this repo: the L rows above (6 entries in `settings.local.json`) and the turn-scoped `rebase` / `implement_direct` / `jenkins_watch` skill grants below. Any other Bash call prompts unless a user (U) pattern matches. Per-item decision (MCP tool or narrow Bash): [#1434](https://github.com/MarcusJellinghaus/mcp_coder/issues/1434).
+**Bash only as last resort.** Bash pre-approved by this repo: the L rows above (6 entries in `settings.local.json`) and the turn-scoped `rebase` / `implement_direct` / `jenkins_watch` / `epic_run` skill grants below. Any other Bash call prompts unless a user (U) pattern matches. Per-item decision (MCP tool or narrow Bash): [#1434](https://github.com/MarcusJellinghaus/mcp_coder/issues/1434).
 
 | Bash left | Why | Pre-approved by |
 |---|---|---|
-| `git rebase/add/rm/restore/stash/checkout --ours/--theirs` | rebase conflict handling, no MCP tool (upstream: mcp-workspace #263) | `rebase` skill |
+| `git rebase/add/rm/restore/stash/checkout --ours/--theirs` | rebase conflict handling, no MCP tool (upstream: mcp-workspace #263) | `rebase` skill; `epic_run` skill (`git rebase` only) |
 | `git push --force-with-lease` | fallback when `git_push_force` refuses (no reflog, fresh clone) | `rebase` skill |
 | `tools/jenkins_builds.sh`, `jenkins_download_log.sh`, `jenkins_download_logs.sh` | Jenkins read, no MCP tool | `settings.local.json` |
-| `tools/jenkins_watch.sh` | Jenkins read, GitHub issue reads via the shared issue cache, no MCP tool; writes only its `.scratch/` run folder and the shared issue cache | `settings.local.json`, `jenkins_watch` skill |
-| `tools/jenkins_watch_follow.sh` | Follows the watcher's `--output` file for the Monitor tool; stdlib only; writes only a `<file>.cursor` next to the file it follows | `settings.local.json`, `jenkins_watch` skill |
+| `tools/jenkins_watch.sh` | Jenkins read, GitHub issue reads via the shared issue cache, no MCP tool; writes only its `.scratch/` run folder and the shared issue cache | `settings.local.json`, `jenkins_watch` and `epic_run` skills |
+| `tools/jenkins_watch_follow.sh` | Follows the watcher's `--output` file for the Monitor tool; stdlib only; writes only a `<file>.cursor` next to the file it follows | `settings.local.json`, `jenkins_watch` and `epic_run` skills |
 | `mcp-coder gh-tool checkout-issue-branch` | `implement_direct` branch checkout, no MCP tool | `settings.local.json`, `implement_direct` skill — the only pre-approved `gh-tool` subcommand; define-labels / issue-stats prompt (human CLI actions) |

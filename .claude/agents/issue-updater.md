@@ -1,6 +1,6 @@
 ---
 name: issue-updater
-description: Updates a GitHub issue with refined content. Launched by the issue-analysis supervisor skill after the content has been agreed.
+description: Updates a GitHub issue with refined content. Launched by the issue-analysis supervisor skill (also from /epic_run) after the content has been agreed.
 tools:
   - mcp__mcp-workspace__github_issue_view
   - mcp__mcp-workspace__github_issue_edit

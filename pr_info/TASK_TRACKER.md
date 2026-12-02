@@ -59,9 +59,9 @@ See [step_4.md](./steps/step_4.md)
 
 See [step_5.md](./steps/step_5.md)
 
-- [ ] Implementation (agent `description:` lines, `agent-permissions.md`, `claude-code.md`, `README.md`, cheat sheet, `development-process.md`, `tool-inventory.md`, `internal.md`)
-- [ ] Quality checks (format, pytest, pylint, mypy) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (agent `description:` lines, `agent-permissions.md`, `claude-code.md`, `README.md`, cheat sheet, `development-process.md`, `tool-inventory.md`, `internal.md`)
+- [x] Quality checks (format, pytest, pylint, mypy) — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 
