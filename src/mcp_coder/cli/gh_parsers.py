@@ -170,6 +170,27 @@ Exit codes:
         help="Only update if current status matches this label (precondition guard)",
     )
 
+    # gh-tool merge-pr command
+    merge_pr_parser = gh_tool_subparsers.add_parser(
+        "merge-pr",
+        help=COMMAND_DESCRIPTIONS["gh-tool merge-pr"],
+        description="Squash-merge an issue's open PR through the GitHub API if no "
+        "showstopper blocks it; otherwise refuse. Writes nothing else.",
+        formatter_class=WideHelpFormatter,
+        epilog="""Exit codes:
+  0  Merged - "merged PR #N into <base>" printed to stdout
+  1  Refused - "refused: <token>" printed to stdout
+  2  Error (invalid project dir, no repository or GitHub token, auth error,
+     rate limit, branch listing failed, unexpected exception)
+
+Refusal tokens:
+  no-pr, several-prs, draft, threads, changes-requested, review-read-failed,
+  ci-failed, ci-not-green, alerts, alerts-unavailable, dirty, behind,
+  not-mergeable:<state>, head-moved, merge-refused:<status>""",
+    )
+    merge_pr_parser.add_argument("issue_number", type=int, help="GitHub issue number")
+    add_project_dir_arg(merge_pr_parser)
+
 
 def add_git_tool_parsers(subparsers: Any) -> None:
     """Add git-tool command parsers."""

@@ -261,6 +261,10 @@ def _handle_gh_tool_command(args: argparse.Namespace) -> int:
             )
 
             return execute_set_status(args)
+        elif args.gh_tool_subcommand == "merge-pr":
+            from .commands.merge_pr import execute_merge_pr
+
+            return execute_merge_pr(args)
         elif args.gh_tool_subcommand == "checkout-issue-branch":
             return execute_checkout_issue_branch(args)
         return 1  # unreachable: argparse validates subcommand choices
@@ -269,7 +273,7 @@ def _handle_gh_tool_command(args: argparse.Namespace) -> int:
         logger.error(
             "Please specify a gh-tool subcommand"
             " (e.g., 'get-base-branch', 'define-labels', 'issue-stats',"
-            " 'set-status', 'checkout-issue-branch')"
+            " 'set-status', 'merge-pr', 'checkout-issue-branch')"
         )
         logger.log(OUTPUT, "Try 'mcp-coder gh-tool --help' for more information.")
         return 1

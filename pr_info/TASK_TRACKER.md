@@ -31,9 +31,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: `mcp-coder gh-tool merge-pr` command — see [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation: `test_gh_tool_merge_pr.py` + `test_help.py` update first, then `cli/commands/merge_pr.py`, parser, catalog, `main.py` wiring, `docs/cli-reference.md`
-- [ ] Quality checks (pylint, pytest, mypy, lint-imports, tach, format, file size) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: `test_gh_tool_merge_pr.py` + `test_help.py` update first, then `cli/commands/merge_pr.py`, parser, catalog, `main.py` wiring, `docs/cli-reference.md`
+- [x] Quality checks (pylint, pytest, mypy, lint-imports, tach, format, file size) — fix all issues
+- [x] Commit message prepared
 
 ### Step 3: `/epic_run` merges through `merge-pr` — see [step_3.md](./steps/step_3.md)
 
