@@ -1,0 +1,499 @@
+"""Tests for the gh-tool merge-pr CLI command."""
+
+import argparse
+import logging
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+from unittest.mock import MagicMock, patch
+
+import pytest
+from requests.exceptions import RetryError
+
+from mcp_coder.cli.commands.merge_pr import execute_merge_pr
+from mcp_coder.mcp_workspace_github import GithubException
+from mcp_coder.workflow_steps.merge import AlertGateResult
+
+_MODULE = "mcp_coder.cli.commands.merge_pr"
+_PROJECT = Path("/test/project")
+_SHA = "a" * 40
+_OTHER_SHA = "b" * 40
+
+ALL_TOKENS = (
+    "no-pr",
+    "several-prs",
+    "draft",
+    "threads",
+    "changes-requested",
+    "review-read-failed",
+    "ci-failed",
+    "ci-not-green",
+    "alerts",
+    "alerts-unavailable",
+    "dirty",
+    "behind",
+    "not-mergeable:<state>",
+    "head-moved",
+    "merge-refused:<status>",
+)
+
+
+def _pr(
+    head_branch: str = "123-feature",
+    head_sha: str | None = _SHA,
+    draft: bool = False,
+    number: int = 7,
+) -> dict[str, Any]:
+    return {
+        "number": number,
+        "title": "Add feature",
+        "head_branch": head_branch,
+        "head_sha": head_sha,
+        "base_branch": "main",
+        "draft": draft,
+        "mergeable_state": "clean",
+    }
+
+
+def _feedback(
+    threads: list[dict[str, Any]] | None = None,
+    changes_requested: list[dict[str, Any]] | None = None,
+    unavailable: dict[str, Exception] | None = None,
+) -> dict[str, Any]:
+    return {
+        "unresolved_threads": threads or [],
+        "resolved_thread_count": 0,
+        "changes_requested": changes_requested or [],
+        "conversation_comments": [],
+        "alerts": [],
+        "unavailable": unavailable or {},
+        "skipped": {},
+    }
+
+
+def _remote(*branches: str, success: bool = True) -> dict[str, Any]:
+    return {
+        "success": success,
+        "error": None if success else "git ls-remote failed (exit 1)",
+        "returncode": 0 if success else 1,
+        "stderr": "" if success else "fatal: no remote",
+        "branches": list(branches),
+    }
+
+
+def _merge_result(
+    outcome: str = "merged", status: int | None = 200, message: str = "merged"
+) -> dict[str, Any]:
+    return {
+        "merged": outcome == "merged",
+        "outcome": outcome,
+        "sha": None,
+        "message": message,
+        "status": status,
+    }
+
+
+def _github_error(status: int) -> GithubException:
+    return GithubException(status, {"message": "nope"}, None)
+
+
+THREAD = {"path": "a.py", "line": 1, "author": "rev", "body": "fix"}
+CHANGES = {"author": "rev", "body": "no", "submitted_at": None}
+
+
+@dataclass
+class Mocks:
+    """Patched collaborators of merge-pr."""
+
+    resolve: MagicMock
+    remote: MagicMock
+    pr_cls: MagicMock
+    pr_manager: MagicMock
+    check_ci: MagicMock
+    gate: MagicMock
+    poll: MagicMock
+    head_sha: MagicMock
+    merge: MagicMock
+
+
+@pytest.fixture(name="mocks")
+def _mocks() -> Iterator[Mocks]:
+    pr_manager = MagicMock()
+    pr_manager.find_pull_request_by_head.side_effect = lambda branch: [
+        _pr(head_branch=branch)
+    ]
+    pr_manager.get_pr_feedback.return_value = _feedback()
+    with (
+        patch(f"{_MODULE}.resolve_project_dir", return_value=_PROJECT) as resolve,
+        patch(
+            f"{_MODULE}.list_remote_branches",
+            return_value=_remote("123-feature", "main"),
+        ) as remote,
+        patch(f"{_MODULE}.PullRequestManager", return_value=pr_manager) as pr_cls,
+        patch(f"{_MODULE}.check_ci_on_sha", return_value="green") as check_ci,
+        patch(
+            f"{_MODULE}.run_alert_gate",
+            return_value=AlertGateResult("clear", feedback=_feedback()),  # type: ignore[arg-type]
+        ) as gate,
+        patch(f"{_MODULE}._poll_mergeable_state", return_value="clean") as poll,
+        patch(f"{_MODULE}.pr_head_sha", return_value=_SHA) as head_sha,
+        patch(f"{_MODULE}.squash_merge", return_value=_merge_result()) as merge,
+    ):
+        yield Mocks(
+            resolve=resolve,
+            remote=remote,
+            pr_cls=pr_cls,
+            pr_manager=pr_manager,
+            check_ci=check_ci,
+            gate=gate,
+            poll=poll,
+            head_sha=head_sha,
+            merge=merge,
+        )
+
+
+def _args() -> argparse.Namespace:
+    return argparse.Namespace(issue_number=123, project_dir=None)
+
+
+def _run(capsys: pytest.CaptureFixture[str]) -> tuple[int, str]:
+    rc = execute_merge_pr(_args())
+    return rc, capsys.readouterr().out
+
+
+class TestHappyPath:
+    """A PR with nothing blocking it is merged."""
+
+    def test_merges(self, mocks: Mocks, capsys: pytest.CaptureFixture[str]) -> None:
+        rc, out = _run(capsys)
+
+        assert rc == 0
+        assert out == "merged PR #7 into main\n"
+        mocks.resolve.assert_called_once_with(None)
+        mocks.remote.assert_called_once_with(_PROJECT)
+        mocks.pr_manager.find_pull_request_by_head.assert_called_once_with(
+            "123-feature"
+        )
+        mocks.check_ci.assert_called_once_with(_PROJECT, "123-feature", _SHA)
+        mocks.gate.assert_called_once_with(_PROJECT, 7, _SHA)
+        mocks.poll.assert_called_once_with(_PROJECT, "123-feature")
+        mocks.head_sha.assert_called_once_with(_PROJECT, "123-feature")
+        mocks.merge.assert_called_once()
+        project_dir, pr, sha = mocks.merge.call_args.args
+        assert project_dir == _PROJECT
+        assert pr["number"] == 7
+        assert sha == _SHA
+
+    def test_early_feedback_read_has_no_include_alerts(self, mocks: Mocks) -> None:
+        execute_merge_pr(_args())
+
+        mocks.pr_manager.get_pr_feedback.assert_called_once_with(7)
+
+
+# --- mutations: each sets up one refusal --------------------------------------
+
+
+def _no_matching_branch(m: Mocks) -> None:
+    m.remote.return_value = _remote("456-other", "main")
+
+
+def _pr_without_head_sha(m: Mocks) -> None:
+    m.pr_manager.find_pull_request_by_head.side_effect = None
+    m.pr_manager.find_pull_request_by_head.return_value = [_pr(head_sha=None)]
+
+
+def _two_branches(m: Mocks) -> None:
+    m.remote.return_value = _remote("123-feature", "fix/123_other")
+
+
+def _draft(m: Mocks) -> None:
+    m.pr_manager.find_pull_request_by_head.side_effect = None
+    m.pr_manager.find_pull_request_by_head.return_value = [_pr(draft=True)]
+
+
+def _threads(m: Mocks) -> None:
+    m.pr_manager.get_pr_feedback.return_value = _feedback(threads=[THREAD])
+
+
+def _changes_requested(m: Mocks) -> None:
+    m.pr_manager.get_pr_feedback.return_value = _feedback(changes_requested=[CHANGES])
+
+
+def _review_read_failed(m: Mocks) -> None:
+    m.pr_manager.get_pr_feedback.return_value = _feedback(
+        unavailable={"threads": _github_error(500)}
+    )
+
+
+def _ci(verdict: str) -> Callable[[Mocks], None]:
+    def mutate(m: Mocks) -> None:
+        m.check_ci.return_value = verdict
+
+    return mutate
+
+
+def _gate(result: AlertGateResult) -> Callable[[Mocks], None]:
+    def mutate(m: Mocks) -> None:
+        m.gate.return_value = result
+
+    return mutate
+
+
+def _state(state: str | None) -> Callable[[Mocks], None]:
+    def mutate(m: Mocks) -> None:
+        m.poll.return_value = state
+
+    return mutate
+
+
+def _second_read_threads(m: Mocks) -> None:
+    m.gate.return_value = AlertGateResult(
+        "clear",
+        feedback=_feedback(threads=[THREAD]),  # type: ignore[arg-type]
+    )
+
+
+def _head_moved(m: Mocks) -> None:
+    m.head_sha.return_value = _OTHER_SHA
+
+
+def _merge(outcome: str, status: int | None) -> Callable[[Mocks], None]:
+    def mutate(m: Mocks) -> None:
+        m.merge.return_value = _merge_result(outcome, status, message="refused")
+
+    return mutate
+
+
+@pytest.mark.parametrize(
+    ("mutate", "expected", "merge_called"),
+    [
+        pytest.param(_no_matching_branch, "no-pr", False, id="no-pr"),
+        pytest.param(_pr_without_head_sha, "no-pr", False, id="no-pr-no-head-sha"),
+        pytest.param(_two_branches, "several-prs", False, id="several-prs"),
+        pytest.param(_draft, "draft", False, id="draft"),
+        pytest.param(_threads, "threads", False, id="threads"),
+        pytest.param(
+            _changes_requested, "changes-requested", False, id="changes-requested"
+        ),
+        pytest.param(
+            _review_read_failed, "review-read-failed", False, id="review-read-failed"
+        ),
+        pytest.param(_ci("failed"), "ci-failed", False, id="ci-failed"),
+        pytest.param(_ci("soft"), "ci-not-green", False, id="ci-not-green"),
+        pytest.param(
+            _gate(AlertGateResult("alerts", feedback=_feedback())),  # type: ignore[arg-type]
+            "alerts",
+            False,
+            id="alerts",
+        ),
+        pytest.param(
+            _gate(AlertGateResult("check_failed", "lookup failed")),
+            "alerts-unavailable",
+            False,
+            id="alerts-unavailable",
+        ),
+        pytest.param(_state("dirty"), "dirty", False, id="dirty"),
+        pytest.param(_state("behind"), "behind", False, id="behind"),
+        pytest.param(
+            _state("blocked"), "not-mergeable:blocked", False, id="not-mergeable"
+        ),
+        pytest.param(
+            _state(None), "not-mergeable:unknown", False, id="not-mergeable-unknown"
+        ),
+        pytest.param(_second_read_threads, "threads", False, id="second-read-threads"),
+        pytest.param(_head_moved, "head-moved", False, id="head-moved-recheck"),
+        pytest.param(_merge("refused", 409), "head-moved", True, id="head-moved-409"),
+        pytest.param(
+            _merge("refused", 405), "merge-refused:405", True, id="merge-refused-405"
+        ),
+        pytest.param(
+            _merge("error", None), "merge-refused:error", True, id="merge-refused-err"
+        ),
+    ],
+)
+def test_refusal(
+    mocks: Mocks,
+    capsys: pytest.CaptureFixture[str],
+    mutate: Callable[[Mocks], None],
+    expected: str,
+    merge_called: bool,
+) -> None:
+    """Each showstopper prints its token and exits 1."""
+    mutate(mocks)
+
+    rc, out = _run(capsys)
+
+    assert rc == 1
+    assert out == f"refused: {expected}\n"
+    assert mocks.merge.called is merge_called
+
+
+def _resolve_fails(m: Mocks) -> None:
+    m.resolve.side_effect = ValueError("bad project dir")
+
+
+def _no_token(m: Mocks) -> None:
+    m.pr_cls.side_effect = ValueError("no GitHub token")
+
+
+def _listing_fails(m: Mocks) -> None:
+    m.remote.return_value = _remote(success=False)
+
+
+def _auth_error(m: Mocks) -> None:
+    m.pr_manager.find_pull_request_by_head.side_effect = _github_error(401)
+
+
+def _rate_limit_in(section: str) -> Callable[[Mocks], None]:
+    def mutate(m: Mocks) -> None:
+        m.pr_manager.get_pr_feedback.return_value = _feedback(
+            unavailable={section: RetryError("retries exhausted")}
+        )
+
+    return mutate
+
+
+def _gate_rate_limited(m: Mocks) -> None:
+    m.gate.return_value = AlertGateResult("rate_limited", feedback=_feedback())  # type: ignore[arg-type]
+
+
+def _gate_raises(m: Mocks) -> None:
+    m.gate.side_effect = _github_error(429)
+
+
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        pytest.param(_resolve_fails, id="bad-project-dir"),
+        pytest.param(_no_token, id="no-token"),
+        pytest.param(_listing_fails, id="listing-fails"),
+        pytest.param(_auth_error, id="auth-401"),
+        pytest.param(_rate_limit_in("threads"), id="rate-limit-threads"),
+        pytest.param(_rate_limit_in("comments"), id="rate-limit-comments"),
+        pytest.param(_gate_rate_limited, id="gate-rate-limited"),
+        pytest.param(_gate_raises, id="gate-raises"),
+        pytest.param(_merge("error", 429), id="merge-429"),
+    ],
+)
+def test_error(
+    mocks: Mocks,
+    capsys: pytest.CaptureFixture[str],
+    mutate: Callable[[Mocks], None],
+) -> None:
+    """Errors exit 2 with nothing on stdout."""
+    mutate(mocks)
+
+    rc, out = _run(capsys)
+
+    assert rc == 2
+    assert out == ""
+
+
+class TestOrder:
+    """Later checks are skipped once an earlier one refuses."""
+
+    def test_draft_skips_ci(self, mocks: Mocks) -> None:
+        _draft(mocks)
+
+        execute_merge_pr(_args())
+
+        mocks.check_ci.assert_not_called()
+        mocks.pr_manager.get_pr_feedback.assert_not_called()
+
+    def test_ci_failed_skips_gate(self, mocks: Mocks) -> None:
+        _ci("failed")(mocks)
+
+        execute_merge_pr(_args())
+
+        mocks.gate.assert_not_called()
+
+    def test_alerts_unavailable_logs_detail(
+        self, mocks: Mocks, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        _gate(AlertGateResult("check_failed", "lookup failed"))(mocks)
+
+        with caplog.at_level(logging.WARNING):
+            execute_merge_pr(_args())
+
+        assert any("lookup failed" in message for message in caplog.messages)
+
+
+@pytest.mark.parametrize(
+    ("branch", "expected_rc"),
+    [
+        pytest.param("feature/123_x", 0, id="prefix-underscore"),
+        pytest.param("1234-x", 1, id="longer-number"),
+        pytest.param("x123-y", 1, id="number-inside-word"),
+    ],
+)
+def test_branch_pattern(mocks: Mocks, branch: str, expected_rc: int) -> None:
+    """Only branches named ``N-…`` or ``…/N_…`` belong to issue N."""
+    mocks.remote.return_value = _remote(branch)
+
+    assert execute_merge_pr(_args()) == expected_rc
+
+
+class TestGhToolMergePrIntegration:
+    """gh-tool merge-pr CLI integration."""
+
+    @staticmethod
+    def _merge_pr_parser() -> argparse.ArgumentParser:
+        from mcp_coder.cli.main import create_parser
+
+        parser = create_parser()
+        subparsers = [
+            action
+            for action in parser._actions
+            if isinstance(action, argparse._SubParsersAction)
+        ][0]
+        gh_tool_parser = subparsers.choices["gh-tool"]
+        gh_tool_subparsers = [
+            action
+            for action in gh_tool_parser._actions
+            if isinstance(action, argparse._SubParsersAction)
+        ][0]
+        merge_pr_parser: argparse.ArgumentParser = gh_tool_subparsers.choices[
+            "merge-pr"
+        ]
+        return merge_pr_parser
+
+    def test_command_exists(self) -> None:
+        from mcp_coder.cli.main import create_parser
+
+        args = create_parser().parse_args(["gh-tool", "merge-pr", "123"])
+
+        assert args.command == "gh-tool"
+        assert args.gh_tool_subcommand == "merge-pr"
+        assert args.issue_number == 123
+        assert args.project_dir is None
+
+    def test_project_dir(self) -> None:
+        from mcp_coder.cli.main import create_parser
+
+        args = create_parser().parse_args(
+            ["gh-tool", "merge-pr", "456", "--project-dir", "/my/project"]
+        )
+
+        assert args.issue_number == 456
+        assert args.project_dir == "/my/project"
+
+    def test_epilog_documents_contract(self) -> None:
+        epilog = self._merge_pr_parser().epilog
+
+        assert epilog is not None
+        for text in ("Exit codes:", "0  Merged", "1  Refused", "2  Error"):
+            assert text in epilog
+        assert "Refusal tokens:" in epilog
+        for token in ALL_TOKENS:
+            assert token in epilog, f"token missing from epilog: {token}"
+
+    def test_main_dispatches(self, mocks: Mocks) -> None:
+        from mcp_coder.cli.main import _handle_gh_tool_command
+
+        args = argparse.Namespace(
+            gh_tool_subcommand="merge-pr", issue_number=123, project_dir=None
+        )
+
+        assert _handle_gh_tool_command(args) == 0
+        mocks.merge.assert_called_once()
