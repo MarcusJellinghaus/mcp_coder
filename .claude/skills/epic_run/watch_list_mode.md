@@ -21,7 +21,7 @@ Per-entry results name the entries as passed: `RESULT: <name> <entries>[ <detail
 | `problem <entries>` | A build ended failure, unstable or aborted | Failure handling |
 | `stalled <entries>` | A running build's log stopped growing | Failure handling |
 | `unresolved <entries>` | The newest build in the `--since` window failed | Diagnose each named entry |
-| `unwatched <entries>` | No coordinator section and not in the issue cache | Stop and ask |
+| `unwatched <entries>` | Every entry has no coordinator section and is not in the issue cache (a single such entry gets the `not watched` note instead, see "Notes") | Stop and ask |
 | `jenkins-error` | Jenkins failed every poll for 5 min | Report; suggest `mcp-coder verify` |
 | `idle` | No build ran for `--idle` minutes | Re-read the entries' labels: a bot label → restart; otherwise act. A list of only `status-10` entries can still end `idle` (GitHub reads failing) → restart |
 | `heartbeat` | A build still runs, log growing | One line; restart |
