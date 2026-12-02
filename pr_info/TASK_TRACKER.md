@@ -23,6 +23,61 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: `ResponseAssembler` passes `cost_usd` through — [step_1.md](./steps/step_1.md)
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks (pylint, pytest, mypy, ruff, format) — fix all issues
+- [ ] Commit message prepared
+
+### Step 2: Usage/cost helpers and guarded token metrics; docs — [step_2.md](./steps/step_2.md)
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks (pylint, pytest incl. `mlflow_integration`, mypy, ruff, format) — fix all issues
+- [ ] Commit message prepared
+
+### Step 3: `_mlflow_trace.py` — shape detection, `tool_trace` → messages, pairing — [step_3.md](./steps/step_3.md)
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks (pylint, pytest, mypy, ruff, format) — fix all issues
+- [ ] Commit message prepared
+
+### Step 4: `_mlflow_reader.py` — DB, runs, steps, sources; test fixtures — [step_4.md](./steps/step_4.md)
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks (pylint, pytest, mypy, ruff, format) — fix all issues
+- [ ] Commit message prepared
+
+### Step 5: `extract_mlflow_tool_calls.py` on the shared reader — [step_5.md](./steps/step_5.md)
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks (pylint, pytest, mypy, ruff, format) — fix all issues
+- [ ] Commit message prepared
+
+### Step 6: Permission harvest (`_source_mlflow.py`) on the shared reader — [step_6.md](./steps/step_6.md)
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks (pylint, pytest, mypy, ruff, format) — fix all issues
+- [ ] Commit message prepared
+
+### Step 7: `inspect_mlflow_run.py` on the shared reader; tags in the header — [step_7.md](./steps/step_7.md)
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks (pylint, pytest, mypy, ruff, format) — fix all issues
+- [ ] Commit message prepared
+
+### Step 8: `search_mlflow_artifacts.py` on the shared reader — [step_8.md](./steps/step_8.md)
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks (pylint, pytest, mypy, ruff, format) — fix all issues
+- [ ] Commit message prepared
+
+### Step 9: `get_latest_mlflow_db_entries.py` on the shared reader; README — [step_9.md](./steps/step_9.md)
+
+- [ ] Implementation (tests + production code + README)
+- [ ] Quality checks (pylint, pytest, mypy, ruff, format) — fix all issues
+- [ ] Commit message prepared
 
 ## Pull Request
+
+- [ ] PR review: review the full branch diff against the base branch and address findings
+- [ ] PR summary prepared
