@@ -82,7 +82,8 @@ The auto-created template includes all sections with example values:
 token = "ghp_your_github_personal_access_token_here"
 # Extra logins whose PR/issue comments are trusted, besides repo
 # owners, members and collaborators (e.g. a CI machine user)
-# trusted_commenters = ["your-ci-bot"]
+# List GitHub App bots as "<slug>[bot]"; a bare name trusts a user account
+# trusted_commenters = ["your-ci-user"]
 # GitHub traffic log (read by mcp-workspace; opt-in, only `true` enables it)
 # traffic_log = true
 # traffic_log_dir = "~/.mcp_coder/logs/github_traffic"
@@ -151,7 +152,7 @@ GitHub authentication, comment-trust and traffic-log settings.
 | ------- | ------ | ------------- |
 | `token` | string | GitHub personal access token. Env override: `GITHUB_TOKEN` |
 | `test_repo_url` | string | Repository used by GitHub integration tests. Env override: `GITHUB_TEST_REPO_URL` |
-| `trusted_commenters` | list of strings | Extra logins whose PR/issue comments are trusted, besides repo owners, members and collaborators (e.g. a CI machine user). Also decides issue-body trust for authors and editors, including bots and machine users; see [Issue body trust](../repository-setup/github.md#issue-body-trust) and [mcp-workspace GitHub configuration](https://github.com/MarcusJellinghaus/mcp-workspace#github-configuration) |
+| `trusted_commenters` | list of strings | Extra logins whose PR/issue comments are trusted, besides repo owners, members and collaborators (e.g. a CI machine user). List GitHub App bots as `<slug>[bot]`, e.g. `github-advanced-security[bot]` for code scanning. A bare name such as `github-advanced-security` trusts a user account of that name. Matching is case-insensitive. Also decides issue-body trust for authors and editors, including bots and machine users; see [Issue body trust](../repository-setup/github.md#issue-body-trust) and [mcp-workspace GitHub configuration](https://github.com/MarcusJellinghaus/mcp-workspace#github-configuration) |
 | `traffic_log` | boolean | Opt-in log of GitHub API requests. Only boolean `true` enables it |
 | `traffic_log_dir` | string | Directory for the traffic log. Default: `~/.mcp_coder/logs/github_traffic/`. One file per day: `github_requests_YYYY-MM-DD.log` |
 
@@ -164,7 +165,7 @@ The traffic-log keys are read by mcp-workspace, not by mcp-coder, once per proce
 ```toml
 [github]
 token = "ghp_your_github_personal_access_token_here"
-trusted_commenters = ["your-ci-bot"]
+trusted_commenters = ["your-ci-user", "github-advanced-security[bot]"]
 # traffic_log = true
 # traffic_log_dir = "~/.mcp_coder/logs/github_traffic"
 ```

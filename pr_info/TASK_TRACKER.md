@@ -26,9 +26,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 ### Step 1: `trusted_commenters` login form in the config template and `config.md`
 See [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation (tests + production code): template comment line + placeholder rename in `user_config.py` and `config.md` template block; key table row; `[github]` TOML example
-- [ ] Quality checks (pylint, pytest, mypy) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code): template comment line + placeholder rename in `user_config.py` and `config.md` template block; key table row; `[github]` TOML example
+- [x] Quality checks (pylint, pytest, mypy) — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: `dependabot[bot]` login form in `docs/repository-setup/github.md`
 See [step_2.md](./steps/step_2.md)

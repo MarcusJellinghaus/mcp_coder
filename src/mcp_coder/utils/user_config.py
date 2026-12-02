@@ -299,7 +299,8 @@ def create_default_config() -> bool:
 token = "ghp_your_github_personal_access_token_here"
 # Extra logins whose PR/issue comments are trusted, besides repo
 # owners, members and collaborators (e.g. a CI machine user)
-# trusted_commenters = ["your-ci-bot"]
+# List GitHub App bots as "<slug>[bot]"; a bare name trusts a user account
+# trusted_commenters = ["your-ci-user"]
 # GitHub traffic log (read by mcp-workspace; opt-in, only `true` enables it)
 # traffic_log = true
 # traffic_log_dir = "~/.mcp_coder/logs/github_traffic"
