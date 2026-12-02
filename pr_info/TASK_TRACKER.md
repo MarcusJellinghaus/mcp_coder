@@ -51,9 +51,9 @@ See [step_3.md](./steps/step_3.md)
 
 See [step_4.md](./steps/step_4.md)
 
-- [ ] Implementation (tests first in `tests/icoder/test_repo_skills.py`, then `.claude/skills/epic_run/SKILL.md`)
-- [ ] Quality checks (format, pytest, pylint, mypy) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests first in `tests/icoder/test_repo_skills.py`, then `.claude/skills/epic_run/SKILL.md`)
+- [x] Quality checks (format, pytest, pylint, mypy) — fix all issues
+- [x] Commit message prepared
 
 ### Step 5: Launchers and docs name `/epic_run`
 
