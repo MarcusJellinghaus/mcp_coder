@@ -23,6 +23,21 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: `trusted_commenters` login form in the config template and `config.md`
+See [step_1.md](./steps/step_1.md)
+
+- [ ] Implementation (tests + production code): template comment line + placeholder rename in `user_config.py` and `config.md` template block; key table row; `[github]` TOML example
+- [ ] Quality checks (pylint, pytest, mypy) — fix all issues
+- [ ] Commit message prepared
+
+### Step 2: `dependabot[bot]` login form in `docs/repository-setup/github.md`
+See [step_2.md](./steps/step_2.md)
+
+- [ ] Implementation (tests + production code): "Bots and machine authors" bullet uses `` `dependabot[bot]` ``
+- [ ] Quality checks (pylint, pytest, mypy) — fix all issues
+- [ ] Commit message prepared
 
 ## Pull Request
+
+- [ ] PR review: review all changes against `pr_info/steps/summary.md`
+- [ ] PR summary prepared
