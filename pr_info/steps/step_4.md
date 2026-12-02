@@ -92,7 +92,9 @@ this order (they mirror the issue's runtime headings):
        - a transient failure (Jenkins agent offline, API 529, network timeout) → set the
          retry label once without asking; a second failure → ask;
        - `status-17f-tasks` → follow `/implementation_finalise`, commit through
-         `commit-pusher`, set `status-17:code-review-bot`.
+         `commit-pusher`, set `status-17:code-review-bot`. The `commit-pusher` launch prompt
+         names the exact file paths `/implementation_finalise` changed (from `git status`)
+         and the commit message.
    - **Approvals:** only 01→02, through `issue-approver`. 04→05 and 07→08 are the user's.
    - **Branches** (four bullets):
      - Switch to an issue's branch whenever a linked branch exists and the step's skill works
@@ -112,7 +114,8 @@ this order (they mirror the issue's runtime headings):
      - Continue with the next issue. Another repo's merge needs no local update.
    - **Merged-PR lookup** (closed predecessor):
      - `github_search("<N> is:pull-request is:merged")`, then `github_pr_view` each
-       candidate. Match the head branch `<N>-…` or the body naming the issue.
+       candidate. Match the head branch `<N>-…` or the body naming the issue. An untrusted
+       PR author's body is withheld → match by head branch `<N>-…` only.
      - While the branch exists: `github_search("head:<branch> is:pull-request")`.
      - Nothing found → ask once.
    - **Resume:** an open `status-01` issue with a `## Decisions` section, whose dependencies

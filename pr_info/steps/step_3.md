@@ -23,7 +23,9 @@ unchanged.
 
 1. **Watch list.** Open sub-issues at a bot step or at `status-10`.
    - Entries are `N` or `owner/repo#N`, comma-separated.
-   - The watch ends at the first entry's result; restart it with the remaining entries.
+   - The watch ends at the first entry's result. Restart the watcher with the watch list
+     rebuilt from the status table (open sub-issues at a bot step or `status-10`), including
+     the entry just acted on.
    - `status-10` never times out in list mode.
    - Empty list (only human steps): don't start the watcher. Only a user message or a
      restart of `/epic_run` triggers the re-read.
