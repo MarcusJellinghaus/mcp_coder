@@ -18,6 +18,14 @@ The bots review plans and code. Everything runs without asking except the "Stops
 
 Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in this folder for the list-mode rules; each step skill's `SKILL.md` for its procedure; `vscodeclaude.commands` in `src/mcp_coder/config/labels.json` in the mcp-coder repository for which skill a status runs (the watcher's `next:` line shows it too).
 
+## Flow
+
+1. Read the epic and its sub-issues; build and show the status table ("Status table").
+2. The active sub-issue is the first open one in order ("Series and dependencies").
+3. Active sub-issue at a human step → you run it ("Per sub-issue"), or stop where "Stops that need the user" says so. At a bot step or `status-10` → start the watcher ("Watching"); while it runs, analyse the next sub-issue early.
+4. On each event: rebuild the table, act, restart the watcher if the list isn't empty. After a merge, the next sub-issue becomes active; all closed → "End".
+5. Start and resume are the same: the table comes from GitHub; the first watcher start uses `--watch-only` (`watch_list_mode.md`).
+
 ## Series and dependencies
 
 - Read the epic's sub-issues with `github_subissue_list`, `max_results` above the default.

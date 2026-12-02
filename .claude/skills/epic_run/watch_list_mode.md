@@ -15,7 +15,7 @@ Per-entry results name the entries as passed: `RESULT: <name> <entries>[ <detail
 
 | `RESULT:` | Meaning | Action |
 |---|---|---|
-| `your-turn <entries>` | The next step is a human's | Run that step |
+| `your-turn <entries>` | The next step is a human's | As `SKILL.md` "Per sub-issue": run the step, or stop where "Stops that need the user" says so (`status-04`, `status-07`, failure labels) |
 | `done <entries>` | Closed, or a merged label | After-merge handling |
 | `stuck <entries>` | A bot label unchanged for 10 min | Stop (`SKILL.md`, "Stops that need the user") |
 | `problem <entries>` | A build ended failure, unstable or aborted | Failure handling |
