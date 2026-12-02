@@ -25,3 +25,24 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-03
+
+**Findings**:
+
+`tools/mlflow/_permission_common.py:126` — low — `load_json` is now dead code. Its only caller was `_source_mlflow.py`, and this PR moved that file onto `_mlflow_reader`. Remove it (Boy Scout: dead code the change itself created).
+`tools/mlflow/_mlflow_trace.py:113` — low — `_pop_open` should pair by `tool_use_id` only when both events carry one. If a result's `tool_use_id` matches no open call, it falls through to oldest-call-by-name and can pair with a call that has a different `tool_use_id`. It should only fall through when the candidate call has no `tool_use_id`. No producer emits `tool_use_id` today, which is why this is low.
+`tools/mlflow/inspect_mlflow_run.py:133` — low — `if tr:` treats a stored `""` result as no result. A langchain call whose result is `""` shows a CALL line but no RESULT line, so the trace looks like the call never got an answer. The issue says to keep `""` results as stored. Use `"tool_use_result" in msg` instead.
+
+**Decisions**:
+
+tasks
+
+- Remove the now-unused `load_json` function from tools/mlflow/_permission_common.py (around line 126), along with any imports only it used; confirm no remaining callers.
+- In tools/mlflow/inspect_mlflow_run.py around line 133, replace `if tr:` with a key-presence check (`"tool_use_result" in msg`) so a stored empty-string result still prints a RESULT line; add a test where a langchain tool call has result `""` and assert the RESULT line is shown.
+
+**Changes**:
+
+applied
+applied
+applied
