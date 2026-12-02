@@ -43,9 +43,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 4: Docs — `merge-pr` next to auto-merge — see [step_4.md](./steps/step_4.md)
 
-- [ ] Implementation: prose edits in the docs listed in step 4
-- [ ] Quality checks (pylint, pytest incl. `tests/docs/`, mypy, file size) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: prose edits in the docs listed in step 4
+- [x] Quality checks (pylint, pytest incl. `tests/docs/`, mypy, file size) — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 

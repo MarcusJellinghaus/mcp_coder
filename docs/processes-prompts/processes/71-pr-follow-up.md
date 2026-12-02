@@ -33,7 +33,7 @@ status-10:pr-created
   └─ review feedback  → status-91  (human, /pr_comment_triage) → status-10:pr-created
 ```
 
-**With [`auto_merge`](../../configuration/config.md#auto-merge)**, the green ends of `fix-conflict` and `fix-ci` squash-merge the PR instead of returning to `status-10`: merged → `status-99:merged`; refused or errored → `status-99f:merge-failed` (human, `/check_branch_status`). A merge-time rebase conflict → `status-74`; CI red on HEAD → `status-81`; a failed alert check → `status-99f`. An open code-scanning alert → `status-10`, which the coordinator escalates to `status-91`; after triage the PR needs a manual merge, unless a later `fix-conflict` or `fix-ci` run merges it.
+**With [`auto_merge`](../../configuration/config.md#auto-merge)**, the green ends of `fix-conflict` and `fix-ci` squash-merge the PR instead of returning to `status-10`: merged → `status-99:merged`; refused or errored → `status-99f:merge-failed` (human, `/check_branch_status`). A merge-time rebase conflict → `status-74`; CI red on HEAD → `status-81`; a failed alert check → `status-99f`. An open code-scanning alert → `status-10`, which the coordinator escalates to `status-91`; after triage the PR needs a manual merge or `/epic_run`'s [`gh-tool merge-pr`](../../cli-reference.md#gh-tool-merge-pr), unless a later `fix-conflict` or `fix-ci` run merges it.
 
 **Detection order at `status-10`:** conflict → CI → alerts → review comments. At most one acts per poll; the rest are re-checked next poll. Detection uses live GitHub data only (no local checkout) and is always active — there is no config flag.
 
