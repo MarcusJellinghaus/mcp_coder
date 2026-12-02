@@ -26,7 +26,9 @@ Precondition: `tools/mlflow/_mlflow_reader.py` exists (step 4). If it doesn't, w
 
 ```
 print_runs conversation block: records, problem = read_run_steps(run.artifact_uri)
-  problem -> print(f"    Conversation: {problem}")
+  problem -> print(f"    Conversation: {problem}"); skip the rest of the conversation block
+             (records is [] here: never reach len(records), records[0] or records[-1]),
+             then go on with params/metrics and the next run
   print(f"    Steps: {len(records)}"); Prompt (step 0): records[0]["prompt"] or "missing" (truncate 100)
   last = records[-1]; Response (last step): last["response"] or "no response recorded" (truncate 150)
   for rec: print(f"      step {rec['step']}: {step_activity(rec)}")
@@ -45,7 +47,7 @@ Output text only, e.g.:
 ## README — `tools/mlflow/README.md`
 
 - Inspect table:
-  - `get_latest_mlflow_db_entries.py` → "Show the most recent runs per run/experiment: step count, first prompt, last response, activity per step";
+  - `get_latest_mlflow_db_entries.py` → "List the most recent runs, optionally filtered with `--experiment`: step count, first prompt, last response, activity per step. For one run, use `inspect_mlflow_run.py`";
   - `inspect_mlflow_run.py` → "the single-run lookup (prefix; ambiguous or deleted-only prefixes are reported), all tags, per-step sources and tool trace".
 - New section "Where the tools read conversation data":
   - the source order `messages` → `stream_file` → `tool_trace`, and the five statuses;
@@ -67,6 +69,10 @@ Drive `main()` with `[script, "--db-path", db, "--limit", "5"]` and `capsys`.
 - Last step with a prompt but no conversation → `no response recorded`.
 - Legacy `conversation_data/conversation.json` → `Steps: 1` with its prompt.
 - A run whose steps have no source → the three `missing` source lines.
+- Multi-run listing where one run has a problem (parametrised: a missing artifact directory and an `s3://` artifact URI) and a second run has a `stream_file` step:
+  - `main()` doesn't raise;
+  - the problem run prints `Conversation: artifact directory missing` / `Conversation: unsupported artifact URI (s3)`;
+  - the other run's block (`Steps: 1`, `step 0: stream_file:`) is still printed.
 
 ## Commit message
 

@@ -11,7 +11,7 @@
 ## WHERE
 
 - `tools/mlflow/_mlflow_trace.py` — new, no imports from `src/`
-- `tests/tools/mlflow/test_mlflow_trace.py` — new. It puts `tools/mlflow` on `sys.path` the way `test_extract_permission_events.py` does, then `import _mlflow_trace`. Step 4 moves that into a conftest.
+- `tests/tools/mlflow/test_mlflow_trace.py` — new. It puts `tools/mlflow` on `sys.path` the way `test_extract_permission_events.py` does, then loads the module with `_mlflow_trace = importlib.import_module("_mlflow_trace")` (not a bare `import`, which strict mypy reports as `import-not-found`), as the existing tool tests do. Step 4 moves the `sys.path` insert into a conftest.
 
 ## WHAT
 

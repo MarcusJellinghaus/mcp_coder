@@ -13,7 +13,8 @@ Precondition: `tools/mlflow/_mlflow_trace.py` exists (step 3). If it doesn't, wr
 ## WHERE
 
 - `tools/mlflow/_mlflow_reader.py` — new. Imports `from _mlflow_trace import ...  # type: ignore[import-not-found]` and `from mcp_coder.utils.user_app_data import get_user_app_data_dir`.
-- `tests/tools/mlflow/conftest.py` — new: inserts `tools/mlflow` into `sys.path`. Remove the now-redundant `sys.path` lines from `test_mlflow_trace.py`.
+- `tests/tools/mlflow/conftest.py` — new: inserts `tools/mlflow` into `sys.path`. Remove the now-redundant `sys.path` lines from `test_mlflow_trace.py`; keep its `importlib.import_module("_mlflow_trace")`.
+- Tests load the reader with `importlib.import_module("_mlflow_reader")`, never a bare `import _mlflow_reader` / `import _mlflow_trace` (strict mypy reports `import-not-found`).
 - `tests/tools/mlflow/mlflow_fixtures.py` — new helper module, not a conftest.
 - `tests/tools/mlflow/test_mlflow_reader.py` — URIs, run lookup, NDJSON, steps.
 - `tests/tools/mlflow/test_mlflow_reader_sources.py` — source order, statuses, output helpers.
@@ -77,8 +78,11 @@ read_step sources (raw = conversation["response_data"]["raw_response"]):
      else: absent -> missing; relative -> missing("relative path, not resolved"); not on disk -> missing(path)
      else items = read_ndjson; shape claude -> found (+ init_message(raw["system"]) if not has_init); [] -> empty; else unsupported
   3 tool_trace: absent -> missing; found already -> also present; [] -> empty
-     else msgs, unpaired = trace_to_messages; msgs -> found(unpaired) else unsupported shape (unknown)
+     else msgs, unpaired = trace_to_messages; msgs or unpaired > 0 -> found(unpaired)
+          else unsupported shape (unknown)
 ```
+
+A `tool_trace` holding only unpaired `tool_result` events yields no messages but is `found`, with `N unpaired results` in the source line, never `unsupported shape (unknown)`.
 
 The legacy pre-#601 `conversation_data/conversation.json` is read with the same `_sources(raw, step=0)` helper, which `read_step` uses too.
 
@@ -138,6 +142,7 @@ def claude_messages() -> list[dict[str, Any]]   # init + tool_use + tool_result 
 - relative `stream_file` → `missing`, detail `relative path, not resolved`.
 - copilot NDJSON `stream_file` → `unsupported shape (copilot)`; empty file → `empty`.
 - `tool_trace` found with `unpaired` counted; `tool_trace` in both entry shapes.
+- `tool_trace` with only two unpaired `tool_result` events → `found`, `unpaired == 2`, `messages == []`; `format_sources` shows `tool_trace: found, 2 unpaired results`.
 - No sources at all → three `missing`, `messages == []`.
 - `format_sources` and `source_summary` text contain each status and count.
 
