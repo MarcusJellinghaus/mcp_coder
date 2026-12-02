@@ -34,7 +34,15 @@
   entries (`jenkins_watch_prs`).
 
 `tools/jenkins_watch.py`:
-- Add `pr_decision` to an existing sibling import, or a new short block.
+- Import `pr_decision` in a new sibling-import block, after the `jenkins_watch_labels`
+  import:
+  ```python
+  from jenkins_watch_prs import (  # type: ignore[import-not-found]  # pylint: disable=import-error
+      pr_decision,
+  )
+  ```
+  `jenkins_watch_issues` does not re-export `pr_decision`, so don't add it to that
+  import.
 - `read_repo`, inside the existing `try`, right after `reads = repo.read()`:
   ```python
   fresh = [e for e in repo.entries if e not in skip and not e.missing]
