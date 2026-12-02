@@ -38,7 +38,7 @@ For a complete overview of the process, see [development-process.md](development
 | `/check_branch_status [issue] [--repo owner/repo]` | Check CI, rebase need, tasks and labels for the current branch, another issue's branch, or a reference project's issue; recommends next steps |
 | `/implement_direct <issue>` | Implement a small issue directly; sets `status-07:code-review` |
 | `/jenkins_watch [issue] [repo] [--since <minutes\|HH:MM>]` | Follow an issue's (or all) Jenkins builds in the background, or find unresolved failures from a time window; each new build and status change reported in the chat; analyse when one fails, stalls, goes idle, or it's your turn / the issue is done |
-| `/epic_run <epic>` | Work through an epic's sub-issues in strict order: early analysis, human steps, Jenkins watching, follow-up after each merge; stops for reviews, merges and failures |
+| `/epic_run <epic>` | Work through an epic's sub-issues in strict order: early analysis, human steps, Jenkins watching, follow-up after each merge; merges through [`gh-tool merge-pr`](../cli-reference.md#gh-tool-merge-pr); stops for reviews, refused merges and failures |
 
 All commands except `/issue_analyse`, `/plan_review`, `/plan_update`, `/implementation_review`, `/check_branch_status` and `/jenkins_watch` are user-only (`disable-model-invocation`), including every command that changes status, commits or edits issues: type them yourself.
 
@@ -168,4 +168,4 @@ Once the conflict or CI problem is fixed by hand, hand the PR back with `mcp-cod
 | `status-84:pr-ci-failed` | Fix attempts exhausted, LLM timeout, MCP unavailable, formatter-config error, or branch moved (see the comment's Category line; branch moved: check the new commit on the branch, then set `status-10:pr-created`) |
 | `status-99f:merge-failed` | `auto_merge` could not merge: refused, error, failed rebase, or failed alert check (see the issue comment) |
 
-`status-99:merged` means `auto_merge` squash-merged the PR — nothing to do.
+`status-99:merged` means `auto_merge` squash-merged the PR, or `/epic_run` set it after [`gh-tool merge-pr`](../cli-reference.md#gh-tool-merge-pr) merged it — nothing to do.

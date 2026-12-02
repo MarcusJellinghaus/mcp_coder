@@ -306,7 +306,7 @@ After a PR is created (`status-10:pr-created`), the Jenkins coordinator checks i
 | `status-83:ci-fix-failed` | The CI-fix job crashed (crash watchdog) — needs a human |
 | `status-84:pr-ci-failed` | Fix attempts exhausted, LLM timeout / MCP unavailable, or branch moved during the CI fix (see the comment's Category line) — needs a human. Branch moved: check the new commit on the branch, then set `status-10:pr-created` |
 | `status-91:pr-review-comments` | Outstanding review feedback (unresolved thread, untriaged changes-requested review, new PR comment; ❌-first-line comments ignored; trusted authors on trusted-author PRs only) or open code-scanning alerts (trusted-author PRs only) — human triage via `/pr_comment_triage` |
-| `status-99:merged` | PR squash-merged by `auto_merge` (display-only) |
+| `status-99:merged` | PR squash-merged by `auto_merge`, or by `/epic_run` after [`gh-tool merge-pr`](../cli-reference.md#gh-tool-merge-pr) (display-only) |
 | `status-99f:merge-failed` | `auto_merge` could not merge (refused, error, failed rebase, failed alert check) — needs a human via `/check_branch_status` |
 
 Successful automated fixes return the issue to `status-10:pr-created`, or — with [`auto_merge`](../configuration/config.md#auto-merge) on — to `status-99` / `status-99f`. Like the other bot labels, `71`/`81` wait unprocessed if Jenkins is not configured for the repo.

@@ -87,7 +87,7 @@ Either way, the stage ends with `/plan_approve` or `/implementation_approve`.
 
 `/issue_analyse_supervisor` works the same way for the issue. It runs the analysis through the `issue-analyst` agent and escalates scope and requirements questions to you. Once no questions remain, it approves (→ 02; → 01b while the issue has an open native blocker, re-analysed after it merges) through the `issue-approver` agent; otherwise approve with `/issue_approve`.
 
-`/epic_run <epic>` runs an epic's sub-issues in one session, in sub-issue order, and stops for plan and code review approval, merges and failures (see the [cheat sheet](claude_cheat_sheet.md)).
+`/epic_run <epic>` runs an epic's sub-issues in one session, in sub-issue order, merges through [`gh-tool merge-pr`](../cli-reference.md#gh-tool-merge-pr), and stops for plan and code review approval, refused merges and failures (see the [cheat sheet](claude_cheat_sheet.md)).
 
 Full state machine incl. failure labels: [workflow matrix](https://htmlpreview.github.io/?https://github.com/MarcusJellinghaus/mcp_coder/blob/main/docs/processes-prompts/github_Issue_Workflow_Matrix.html).
 
@@ -101,7 +101,7 @@ Full state machine incl. failure labels: [workflow matrix](https://htmlpreview.g
 | Implementation | `status-05:plan-ready` | Automated (`implement`) | `/implementation_finalise`, `/commit_push`, `/check_branch_status` | [implementation](processes/05-implementation.md) |
 | Code review | `status-07:code-review` | Interactive LLM session | `/implementation_review_supervisor`, `/implementation_review`, `/discuss`, `/implementation_approve`, `/implementation_needs_rework`, `/implementation_new_tasks`, `/implementation_finalise`, `/commit_push` | [code-review](processes/07-code-review.md) |
 | PR creation | `status-08:ready-pr` | Automated (`create-pr`) | none | [pr-creation](processes/08-pr-creation.md) |
-| PR merge | `status-10:pr-created` | GitHub UI; automated with [`auto_merge`](../configuration/config.md#auto-merge) (→ `status-99`) | `/check_branch_status` | [pr-merge](processes/10-pr-merge.md) |
+| PR merge | `status-10:pr-created` | GitHub UI; automated with [`auto_merge`](../configuration/config.md#auto-merge) (→ `status-99`) or by `/epic_run` through [`gh-tool merge-pr`](../cli-reference.md#gh-tool-merge-pr) | `/check_branch_status` | [pr-merge](processes/10-pr-merge.md) |
 | PR follow-up | `status-71`, `status-81`, `status-91` | Automated (71, 81); interactive LLM session (91) | `/pr_comment_triage`, `/check_branch_status`, `/rebase` | [pr-follow-up](processes/71-pr-follow-up.md) |
 | Automated plan review | `status-14` (with `auto_review_plan`) | Automated (`review-plan`) | `/check_branch_status` | [automated-plan-review](processes/14-automated-plan-review.md) |
 | Automated code review | `status-17` (with `auto_review_implementation`) | Automated (`review-implementation`) | `/check_branch_status`, `/implementation_finalise` | [automated-code-review](processes/17-automated-code-review.md) |
