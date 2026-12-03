@@ -49,9 +49,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 5: vscodeclaude starts/restarts no session for natively blocked issues ([step_5.md](./steps/step_5.md))
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks (pylint, pytest, mypy, lint-imports) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks (pylint, pytest, mypy, lint-imports) — fix all issues
+- [x] Commit message prepared
 
 ### Step 6: vscodeclaude assessment records `blocked_label` / `dependency_blocked` ([step_6.md](./steps/step_6.md))
 

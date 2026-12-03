@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -8,7 +9,7 @@ from mcp_coder.workflows.vscodeclaude.session_restart import (
     BranchPrepResult,
     restart_closed_sessions,
 )
-from tests.github_factories import make_issue_data
+from tests.github_factories import BLOCKER_CASES, make_issue_data
 from tests.workflows.vscodeclaude.conftest import make_assessment, patch_branch_cache
 
 
@@ -346,6 +347,80 @@ class TestRestartClosedSessionsIssueStatus:
         # Session SHOULD be restarted - eligible status, open issue
         assert len(result) == 1
         assert result[0]["vscode_pid"] == 9999
+
+    @pytest.mark.parametrize(("extra_labels", "fields", "reason"), BLOCKER_CASES)
+    def test_restart_closed_sessions_skips_ignore_label_or_open_native_blocker(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        extra_labels: list[str],
+        fields: dict[str, Any],
+        reason: str | None,
+    ) -> None:
+        """The restart loop skips an issue with an ignore label or open native blocker.
+
+        A RESTART assessment is paired on purpose with a blocked cached issue: this
+        stands for the individual-fetch path, where the loop reads issue data the
+        assessment did not see.
+        """
+        sessions_file = tmp_path / "sessions.json"
+        monkeypatch.setattr(
+            "mcp_coder.workflows.vscodeclaude.sessions.get_sessions_file_path",
+            lambda: sessions_file,
+        )
+        monkeypatch.setattr(
+            "mcp_coder.workflows.vscodeclaude.session_restart._get_configured_repos",
+            lambda: {"owner/repo"},
+        )
+        monkeypatch.setattr(
+            "mcp_coder.workflows.vscodeclaude.session_restart.regenerate_session_files",
+            lambda session, issue: tmp_path / "script.bat",
+        )
+        monkeypatch.setattr(
+            "mcp_coder.workflows.vscodeclaude.session_restart.launch_vscode",
+            lambda *_args: 9999,
+        )
+        monkeypatch.setattr(
+            "mcp_coder.workflows.vscodeclaude.session_restart._prepare_restart_branch",
+            lambda *args, **kwargs: BranchPrepResult(True, None, None),
+        )
+        patch_branch_cache(
+            monkeypatch, "mcp_coder.workflows.vscodeclaude.session_restart"
+        )
+
+        working_folder = tmp_path / "repo_101"
+        working_folder.mkdir()
+        workspace_file = tmp_path / "repo_101.code-workspace"
+        workspace_file.write_text("{}")
+
+        session = {
+            "folder": str(working_folder),
+            "repo": "owner/repo",
+            "issue_number": 101,
+            "status": "status-04:plan-review",
+            "vscode_pid": 1234,
+            "started_at": "2024-01-22T10:30:00Z",
+            "is_intervention": False,
+        }
+        store = {"sessions": [session], "last_updated": "2024-01-22T10:30:00Z"}
+        sessions_file.write_text(json.dumps(store))
+
+        cached_issue = make_issue_data(
+            number=101,
+            labels=["status-04:plan-review", *extra_labels],
+            url="",
+            **fields,
+        )
+        cached_issues: dict[str, dict[int, IssueData]] = {
+            "owner/repo": {101: cached_issue}
+        }
+
+        result = restart_closed_sessions(
+            assessments={str(working_folder): make_assessment(str(working_folder))},
+            cached_issues_by_repo=cached_issues,
+        )
+
+        assert len(result) == (0 if reason else 1)
 
     def test_restart_closed_sessions_eligible_to_eligible_transition(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
