@@ -85,6 +85,23 @@ class TestGetStaleSessions:
 
         assert result == []
 
+    def test_skips_hold_sessions(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """HOLD keeps the session as is — cleanup ignores it."""
+        folder = tmp_path / "hold_folder"
+        folder.mkdir()
+        session = _session(folder)
+        sessions_file = tmp_path / "sessions.json"
+        _patch_sessions_file(monkeypatch, sessions_file, [session])
+
+        assessment = _assessment(
+            folder, action=SessionAction.HOLD, reason="blocked by dependency"
+        )
+        result = get_stale_sessions({str(folder): assessment})
+
+        assert result == []
+
     def test_skips_sessions_without_assessment(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:

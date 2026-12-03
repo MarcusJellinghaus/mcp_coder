@@ -39,8 +39,9 @@ def get_stale_sessions(
     closed/stale/blocked/unassigned/ineligible classification and the next action
     were decided once in ``assess_session`` (R1). Active sessions are skipped here
     (``a.verdict.active`` covers both ``KEEP_ACTIVE`` and zombie
-    ``INVESTIGATE_ZOMBIE`` — both stay tracked), and ``RESTART`` sessions are left
-    for the restart path. What remains is the cleanup action space:
+    ``INVESTIGATE_ZOMBIE`` — both stay tracked), ``RESTART`` sessions are left
+    for the restart path, and ``HOLD`` sessions (blocked by an open dependency)
+    are kept as they are. What remains is the cleanup action space:
     ``DELETE`` / ``REMOVE_MISSING`` / ``SKIP``.
 
     Args:
@@ -60,8 +61,8 @@ def get_stale_sessions(
         # Skip active (KEEP_ACTIVE + zombie INVESTIGATE_ZOMBIE both stay tracked).
         if assessment.verdict.active:
             continue
-        # RESTART is the restart path's job, not cleanup's.
-        if assessment.decision.action == SessionAction.RESTART:
+        # RESTART is the restart path's job; HOLD keeps the session untouched.
+        if assessment.decision.action in (SessionAction.RESTART, SessionAction.HOLD):
             continue
         stale_sessions.append((session, assessment))
 
@@ -203,6 +204,8 @@ def cleanup_stale_sessions(
     - ``SKIP``: report ``a.decision.reason`` (dirty / unverified non-empty /
       not yet confirmed inactive / no window). A guard-converted ``RESTART``
       lands here too, so every inactive session not acted on is reported.
+    - ``HOLD``: never reaches cleanup (filtered in ``get_stale_sessions``); the
+      session is kept silently until its native blocker closes.
 
     Retry logic: on non-dry-run, retries ``.to_be_deleted`` entries first,
     consuming the assessment map (live folders are spared, never deleted).

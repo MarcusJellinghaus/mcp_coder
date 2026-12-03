@@ -44,6 +44,9 @@ class SessionAction(StrEnum):
     REMOVE_MISSING = "remove_missing"
     INVESTIGATE_ZOMBIE = "investigate_zombie"
     SKIP = "skip"
+    HOLD = (
+        "hold"  # eligible but blocked by an open native dependency: kept, not restarted
+    )
 
 
 @dataclass(frozen=True)

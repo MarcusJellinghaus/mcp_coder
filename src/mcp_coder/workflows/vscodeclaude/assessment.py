@@ -23,7 +23,7 @@ from ...mcp_workspace_github import (
     RepoIdentifier,
     get_all_cached_issues,
 )
-from ...workflow_utils.issue_helpers import has_open_blocker
+from ...workflow_utils.issue_helpers import BLOCKED_BY_DEPENDENCY, has_open_blocker
 from ...workflow_utils.rate_limit import raise_if_rate_limited
 from .audit import append_run, assessment_to_record
 from .config import get_github_username
@@ -221,6 +221,11 @@ def decide(
     DELETE or RESTART. DELETE is still produced only in
     :func:`_decide_unguarded`.
 
+    A RESTART that passes the guards becomes HOLD when the issue has an open
+    native blocker: the session is kept but not restarted until the blocker
+    closes. Every other decision is unchanged, so a natively blocked session
+    that is stale, closed, unassigned or label-blocked is still deleted.
+
     Returns:
         A frozen :class:`Decision` carrying the resolved :class:`SessionAction`,
         a human reason, and the ``destructive`` flag.
@@ -231,9 +236,13 @@ def decide(
     if decision.action not in (SessionAction.DELETE, SessionAction.RESTART):
         return decision
     reason = guard_reason(verdict, transition, decision.action)
-    if reason is None:
-        return decision
-    return Decision(action=SessionAction.SKIP, reason=reason, destructive=False)
+    if reason is not None:
+        return Decision(action=SessionAction.SKIP, reason=reason, destructive=False)
+    if decision.action == SessionAction.RESTART and issue_state.dependency_blocked:
+        return Decision(
+            action=SessionAction.HOLD, reason=BLOCKED_BY_DEPENDENCY, destructive=False
+        )
+    return decision
 
 
 def _decide_unguarded(
