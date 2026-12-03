@@ -15,7 +15,8 @@
 - `src/mcp_coder/workflows/vscodeclaude/cleanup.py` (`get_stale_sessions`, docstrings)
 - `tests/workflows/vscodeclaude/test_assessment_hold.py` (new; `decide()` tests only)
 - `tests/workflows/vscodeclaude/test_status_display.py` (`ACTION_DISPLAY` test)
-- `tests/workflows/vscodeclaude/test_cleanup.py` (cleanup tests)
+- `tests/workflows/vscodeclaude/test_cleanup_get_stale_sessions.py` (`get_stale_sessions` test)
+- `tests/workflows/vscodeclaude/test_cleanup.py` (`cleanup_stale_sessions` test)
 - `tests/workflows/vscodeclaude/test_session_restart_issue_status.py` (restart test)
 
 ## WHAT
@@ -68,7 +69,8 @@ destructive=False)`; audit `decision.action == "hold"`.
 ## TESTS (written first)
 
 Test files mirror the source modules: `decide()` tests in `test_assessment_hold.py`, the
-display test in `test_status_display.py`, cleanup tests in `test_cleanup.py`, the restart test in
+display test in `test_status_display.py`, the `get_stale_sessions` test in
+`test_cleanup_get_stale_sessions.py`, the `cleanup_stale_sessions` test in `test_cleanup.py`, the restart test in
 `test_session_restart_issue_status.py`.
 
 `decide()` (in `test_assessment_hold.py`; use the `tests.workflows.vscodeclaude.conftest`
@@ -94,9 +96,12 @@ Display (in `test_status_display.py`):
 7. `ACTION_DISPLAY[SessionAction.HOLD] == "Blocked (dependency)"`, and every `SessionAction`
    except SKIP has an `ACTION_DISPLAY` entry.
 
+Cleanup filter (in `test_cleanup_get_stale_sessions.py`, next to the existing RESTART-skip case,
+using the `_assessment`, `_patch_sessions_file`, `_session` helpers it already imports):
+8. `get_stale_sessions` with an inactive HOLD assessment returns `[]`.
+
 Cleanup (in `test_cleanup.py`, using its own `_assessment`, `_patch_sessions_file`, `_session`
 helpers):
-8. `get_stale_sessions` with an inactive HOLD assessment returns `[]`.
 9. `cleanup_stale_sessions(workspace_base, {folder: hold}, dry_run=True)` and `dry_run=False`:
    the folder still exists, nothing is printed with `[WARN]` (capsys), no WARNING record (caplog),
    and the result's `deleted` / `skipped` lists are empty.

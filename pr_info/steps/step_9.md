@@ -34,8 +34,12 @@
    - "Restart Behavior" table: the `Blocked = Yes` rows get Action `Delete (with --cleanup)`
      instead of `Skip`, and Indicator `→ Delete (with --cleanup)` instead of `Blocked (label)`;
      add a row `| Any | Any | Closed | Clean | Native | - | Hold | Blocked (dependency) |`.
-   - "Priority Order for Restart Decisions": replace item 3 with "Ignore label → → Delete (with
-     --cleanup); open native blocker → Blocked (dependency)".
+   - "Priority Order for Restart Decisions" (match the step 7 decision order):
+     - replace item 3 with "Ignore label → → Delete (with --cleanup)" (label case only);
+     - insert, as the last check before "Normal flow → → Restart", "Open native blocker →
+       Blocked (dependency); replaces only a Restart that already passed the guard". A stale,
+       closed or unassigned session is still deleted, and the guard's skip ("just went
+       inactive, confirming next run") still beats it.
 6. `.claude/CLAUDE.md` tool table: after the sub-issues row add
    `| Issue blocked-by links (add, remove) | `mcp__mcp-workspace__github_issue_blocked_by_add`, `github_issue_blocked_by_remove` |`.
 7. `docs/repository-setup/claude-permissions/tool-inventory.md`, section 1: after the

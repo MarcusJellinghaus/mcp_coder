@@ -102,8 +102,8 @@ implementer writes one line to `pr_info/.blocked.txt` and stops.
   `test_session_restart_issue_status.py` (step 5)
 - `tests/workflows/vscodeclaude/conftest.py`, `test_assessment_issue_facts.py`,
   `test_assessment_layers.py` (step 6)
-- `tests/workflows/vscodeclaude/test_status_display.py`, `test_cleanup.py`,
-  `test_session_restart_issue_status.py` (step 7)
+- `tests/workflows/vscodeclaude/test_status_display.py`, `test_cleanup_get_stale_sessions.py`,
+  `test_cleanup.py`, `test_session_restart_issue_status.py` (step 7)
 - `tests/tools/test_jenkins_watch_labels.py`, `test_jenkins_watch_labels_github.py`,
   `test_jenkins_watch_github.py` (step 8)
 
