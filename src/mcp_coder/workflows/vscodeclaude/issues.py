@@ -15,7 +15,11 @@ from ...mcp_workspace_github import (
     get_all_cached_issues,
 )
 from ...utils.user_config import get_cache_refresh_minutes, load_config
-from ...workflow_utils.issue_helpers import get_issue_status, lookup_branch
+from ...workflow_utils.issue_helpers import (
+    get_issue_status,
+    ignore_reason,
+    lookup_branch,
+)
 from ...workflow_utils.issue_trust import evaluate_body_trust
 from ...workflow_utils.rate_limit import raise_if_rate_limited
 from .config import (
@@ -155,7 +159,8 @@ def _is_issue_eligible(
 
     Returns:
         True if issue has exactly one human_action label, no ignore labels,
-        and is assigned to github_username. False otherwise.
+        no open native blocker, and is assigned to github_username.
+        False otherwise.
     """
     issue_labels = set(issue["labels"])
 
@@ -163,8 +168,8 @@ def _is_issue_eligible(
     if len(issue_labels & human_action_labels) != 1:
         return False
 
-    # Must not have any ignore label (compared ignoring case)
-    if get_matching_ignore_label(issue["labels"], ignore_labels_set):
+    # Must not have an ignore label (compared ignoring case) or open native blocker
+    if ignore_reason(issue, ignore_labels_set) is not None:
         return False
 
     # Must be assigned to github_username
@@ -184,7 +189,7 @@ def _filter_eligible_vscodeclaude_issues(
     - Open issues only (state == "open")
     - Exactly one human_action label
     - Assigned to github_username
-    - No ignore_labels
+    - No ignore_labels and no open native blocker
 
     Args:
         all_issues: Pre-fetched list of issues to filter
@@ -245,7 +250,7 @@ def get_eligible_vscodeclaude_issues(
     - Open issues only
     - Exactly one human_action label
     - Assigned to github_username
-    - No ignore_labels
+    - No ignore_labels and no open native blocker
 
     Args:
         issue_manager: IssueManager for GitHub API

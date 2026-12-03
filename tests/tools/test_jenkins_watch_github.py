@@ -34,8 +34,13 @@ def finished(number: int, status: str = "success") -> BuildInfo:
     return dataclasses.replace(build(number, status), duration_ms=60_000)
 
 
-def issue(*names: str, closed: bool = False, updated_at: datetime = NEWER) -> Any:
-    return IssueRead(list(names), closed, updated_at)
+def issue(
+    *names: str,
+    closed: bool = False,
+    updated_at: datetime = NEWER,
+    dependency_blocked: bool = False,
+) -> Any:
+    return IssueRead(list(names), closed, updated_at, dependency_blocked)
 
 
 class FakeGitHub:
@@ -178,6 +183,20 @@ def test_github_read_after_a_build_decides(
     assert run(client, tmp_path, clock, github) == expected.split()[0]
     assert clock.now == 60
     assert last_line(capsys.readouterr().out).endswith(f"RESULT: {expected}")
+
+
+def test_open_native_blocker_on_a_bot_pickup_label_is_your_turn(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    clock = FakeClock()
+    read = issue("status-02:awaiting-planning", dependency_blocked=True)
+    github = FakeGitHub(clock, [read])
+    client = ends_on("status-02:awaiting-planning")
+    assert run(client, tmp_path, clock, github) == "your-turn"
+    assert clock.now == 60
+    assert last_line(capsys.readouterr().out).endswith(
+        "RESULT: your-turn status-02:awaiting-planning (blocked by dependency)"
+    )
 
 
 @pytest.mark.parametrize(

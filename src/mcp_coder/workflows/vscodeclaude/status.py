@@ -24,6 +24,7 @@ ACTION_DISPLAY: dict[SessionAction, str] = {
     SessionAction.DELETE: "-> Delete (with --cleanup)",
     SessionAction.REMOVE_MISSING: "-> Remove",
     SessionAction.INVESTIGATE_ZOMBIE: "-> Investigate zombie",
+    SessionAction.HOLD: "Blocked (dependency)",
 }
 
 

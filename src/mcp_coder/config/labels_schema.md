@@ -61,6 +61,7 @@
 ## Ignore-label Fields
 
 Issues carrying an ignore label are skipped by mcp-coder. Names match ignoring case.
+Issues with an open native GitHub "blocked by" link are skipped the same way.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|

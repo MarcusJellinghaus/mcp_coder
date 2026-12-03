@@ -111,7 +111,7 @@ An issue whose body is untrusted opens a review-only session: a fixed prompt, an
 
 `status-10:pr-created` issues never get a session. `mcp-coder coordinator` on Jenkins checks each one's PR (live GitHub data, no local checkout needed), per repo, only while that repo's executor job has [capacity](repository-setup/jenkins.md#executor-capacity-gate). A busy job → no GitHub call for that repo; detection resumes on the next run with capacity. `vscodeclaude launch` does not run these checks.
 
-Selected: open issues with `status-10:pr-created`, any assignee, no `ignore_labels` label. The checks run in a fixed order and at most one acts per run — the rest are re-checked next run:
+Selected: open issues with `status-10:pr-created`, any assignee, no `ignore_labels` label and no open native blocker. The checks run in a fixed order and at most one acts per run — the rest are re-checked next run:
 
 1. **Merge conflict** → `status-71:merge-conflict` (Jenkins runs `fix-conflict`)
 2. **Failing CI** → `status-81:failing-ci` (Jenkins runs `fix-ci`)
@@ -148,6 +148,7 @@ Sessions can be in different states, shown in the `status` command:
 | Active | Running | Exists | Working normally | `(active)` |
 | Closed | Closed | Exists, Clean | VSCode closed, can restart | `-> Restart` |
 | Stale | Closed | Exists, Clean | Issue status changed | `-> Delete (with --cleanup)` |
+| Blocked (dependency) | Closed | Exists | Open native "blocked by" issue; restarts once the blocker closes | Blocked (dependency) |
 | Dirty | Closed | Has changes | Uncommitted work | `!! Manual` - commit or discard changes |
 | Orphaned | Closed | Missing | Folder deleted externally | `-> Remove` |
 
@@ -155,6 +156,7 @@ Sessions can be in different states, shown in the `status` command:
 - **Closed sessions** are automatically restarted when you run the main command
 - **Orphaned sessions** are automatically removed when you run the main command
 - **Stale sessions** require `--cleanup` flag to delete
+- **Natively blocked sessions** (open "blocked by" issue) are neither restarted nor deleted by `--cleanup`; a label-blocked, stale, closed or unassigned session is still deleted
 - **Dirty sessions** require manual intervention (commit or discard changes)
 - **Restart and delete wait one run**: a closed or stale session is restarted or deleted one `launch` run after it first goes inactive. On the first run it shows `!! just went inactive, confirming next run`, and cleanup prints a `Skipping` line for it
 - **Window closed, folder still referenced (Windows)**: VSCode's shared main process keeps the command line it was started with, so a session whose window is closed can still be referenced by it. Such a session shows `Closed (no_window)`. It is never deleted, only restarted if eligible. To clear it, close all VSCode windows

@@ -1,3 +1,4 @@
+from typing import Any
 from unittest.mock import Mock
 
 import pytest
@@ -5,11 +6,28 @@ import pytest
 from mcp_coder.mcp_workspace_github import RepoIdentifier
 from mcp_coder.workflows.vscodeclaude.issues import (
     _filter_eligible_vscodeclaude_issues,
+    _is_issue_eligible,
     get_cached_eligible_vscodeclaude_issues,
     get_eligible_vscodeclaude_issues,
     get_human_action_labels,
 )
-from tests.github_factories import make_issue_data
+from tests.github_factories import BLOCKER_CASES, make_issue_data
+
+
+@pytest.mark.parametrize(("extra_labels", "fields", "reason"), BLOCKER_CASES)
+def test_is_issue_eligible_false_for_ignore_label_or_open_native_blocker(
+    extra_labels: list[str], fields: dict[str, Any], reason: str | None
+) -> None:
+    """An ignore label or an open native blocker makes the issue ineligible."""
+    issue = make_issue_data(
+        labels=["status-01:created", *extra_labels],
+        assignees=["testuser"],
+        **fields,
+    )
+
+    eligible = _is_issue_eligible(issue, {"status-01:created"}, {"blocked"}, "testuser")
+
+    assert eligible is (reason is None)
 
 
 class TestIssueSelection:

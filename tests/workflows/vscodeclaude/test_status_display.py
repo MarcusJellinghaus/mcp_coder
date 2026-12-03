@@ -8,6 +8,7 @@ import pytest
 
 from mcp_coder.mcp_workspace_github import IssueData, create_empty_issue_data
 from mcp_coder.workflows.vscodeclaude.status import (
+    ACTION_DISPLAY,
     check_folder_dirty,
     display_status_table,
     get_issue_current_status,
@@ -16,9 +17,16 @@ from mcp_coder.workflows.vscodeclaude.status import (
     is_session_stale,
 )
 from mcp_coder.workflows.vscodeclaude.types import (
+    SessionAction,
     VSCodeClaudeSession,
 )
 from tests.github_factories import make_issue_data
+
+
+def test_action_display_covers_every_non_skip_action() -> None:
+    """The status table indexes ACTION_DISPLAY directly; SKIP renders its reason."""
+    assert ACTION_DISPLAY[SessionAction.HOLD] == "Blocked (dependency)"
+    assert set(ACTION_DISPLAY) == set(SessionAction) - {SessionAction.SKIP}
 
 
 class TestStatusDisplay:

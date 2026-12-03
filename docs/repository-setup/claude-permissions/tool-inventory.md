@@ -21,6 +21,7 @@ Part 2 of 3 · [How Claude permissions work](how-it-works.md) · [Design concept
 | GitHub issues | github_issue_view, github_issue_list, github_search, github_label_list | L | ✓ | github_issue_create, github_issue_comment | S | ✓ |
 | | | | | github_issue_edit, github_issue_set_status | S, H | ✓ |
 | GitHub sub-issues | github_subissue_list | L | ✓ | github_subissue_add, github_subissue_remove | – | ✓ |
+| GitHub blocked-by links | — | | | github_issue_blocked_by_add, github_issue_blocked_by_remove | – | ✓ |
 | GitHub PRs | github_pr_view | L | ✓ | github_pr_create | – | ✓ |
 | | | | | github_review_comment_reply, github_review_thread_resolve | S | ✓ |
 

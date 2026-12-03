@@ -23,6 +23,7 @@ from ....utils.jenkins_operations.diagnostics import job_url_path
 from ....utils.jenkins_operations.models import BuildInfo
 from ....utils.log_utils import OUTPUT
 from ....utils.user_config import get_config_file_path, get_config_values
+from ....workflow_utils.issue_helpers import ignore_reason
 from ....workflow_utils.rate_limit import as_rate_limit
 from .command_templates import PRIORITY_ORDER, WORKFLOW_TEMPLATES
 from .workflow_constants import WORKFLOW_MAPPING
@@ -231,8 +232,9 @@ def _filter_eligible_issues(issues: list[IssueData]) -> list[IssueData]:
         if bot_pickup_count != 1:
             continue
 
-        # Skip if has any ignore label (compared ignoring case)
-        if any(label.lower() in ignore for label in issue["labels"]):
+        # Skip if it has an ignore label (compared ignoring case)
+        # or an open native blocker
+        if ignore_reason(issue, ignore) is not None:
             continue
 
         # Issue is eligible
@@ -286,8 +288,9 @@ def get_eligible_issues(
         if bot_pickup_count != 1:
             continue
 
-        # Skip if has any ignore label (compared ignoring case)
-        if any(label.lower() in ignore for label in issue["labels"]):
+        # Skip if it has an ignore label (compared ignoring case)
+        # or an open native blocker
+        if ignore_reason(issue, ignore) is not None:
             continue
 
         # Issue is eligible

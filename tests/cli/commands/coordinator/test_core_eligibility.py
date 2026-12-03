@@ -1,3 +1,4 @@
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -8,7 +9,14 @@ from mcp_coder.cli.commands.coordinator import (
     get_eligible_issues,
 )
 from mcp_coder.cli.commands.coordinator.core import stage_index
-from tests.github_factories import make_issue_data
+from tests.github_factories import BLOCKER_CASES, make_issue_data
+
+_BLOCKER_LABELS_CONFIG = {
+    "workflow_labels": [
+        {"name": "status-02:awaiting-planning", "category": "bot_pickup"},
+    ],
+    "ignore_labels": [{"name": "blocked"}],
+}
 
 
 class TestStageIndex:
@@ -77,6 +85,26 @@ class TestFilterEligibleIssues:
         result = _filter_eligible_issues(issues)
 
         assert [issue["number"] for issue in result] == [2]
+
+    @pytest.mark.parametrize(("extra_labels", "fields", "reason"), BLOCKER_CASES)
+    @patch("mcp_coder.cli.commands.coordinator.core.load_labels_config")
+    def test_skips_ignore_label_or_open_native_blocker(
+        self,
+        mock_load_config: MagicMock,
+        extra_labels: list[str],
+        fields: dict[str, Any],
+        reason: str | None,
+    ) -> None:
+        """An ignore label or an open native blocker excludes the issue."""
+        mock_load_config.return_value = _BLOCKER_LABELS_CONFIG
+        issue = make_issue_data(
+            number=1, labels=["status-02:awaiting-planning", *extra_labels], **fields
+        )
+
+        result = _filter_eligible_issues([issue])
+
+        expected = [] if reason is not None else [1]
+        assert [i["number"] for i in result] == expected
 
 
 class TestGetEligibleIssues:
@@ -159,3 +187,31 @@ class TestGetEligibleIssues:
         result = get_eligible_issues(mock_issue_manager)
 
         assert [issue["number"] for issue in result] == [2]
+
+    @pytest.mark.parametrize(("extra_labels", "fields", "reason"), BLOCKER_CASES)
+    @patch("mcp_coder.cli.commands.coordinator.core.IssueManager")
+    @patch("mcp_coder.cli.commands.coordinator.core.load_labels_config")
+    def test_skips_ignore_label_or_open_native_blocker(
+        self,
+        mock_load_config: MagicMock,
+        mock_issue_manager_class: MagicMock,
+        extra_labels: list[str],
+        fields: dict[str, Any],
+        reason: str | None,
+    ) -> None:
+        """An ignore label or an open native blocker excludes the issue."""
+        mock_load_config.return_value = _BLOCKER_LABELS_CONFIG
+        mock_issue_manager = MagicMock()
+        mock_issue_manager_class.return_value = mock_issue_manager
+        mock_issue_manager.list_issues.return_value = [
+            make_issue_data(
+                number=1,
+                labels=["status-02:awaiting-planning", *extra_labels],
+                **fields,
+            )
+        ]
+
+        result = get_eligible_issues(mock_issue_manager)
+
+        expected = [] if reason is not None else [1]
+        assert [i["number"] for i in result] == expected

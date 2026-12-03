@@ -219,6 +219,36 @@ class TestCleanup:
             in capsys.readouterr().out
         )
 
+    @pytest.mark.parametrize("dry_run", [True, False])
+    def test_cleanup_stale_sessions_leaves_hold_alone(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+        caplog: pytest.LogCaptureFixture,
+        dry_run: bool,
+    ) -> None:
+        """A HOLD session is kept, not reported as skipped, and raises no warning."""
+        folder = tmp_path / "hold_folder"
+        folder.mkdir()
+        session = _session(folder, issue_number=654)
+        sessions_file = tmp_path / "sessions.json"
+        _patch_sessions_file(monkeypatch, sessions_file, [session])
+        hold = _assessment(
+            folder, action=SessionAction.HOLD, reason="blocked by dependency"
+        )
+
+        result = cleanup_stale_sessions(
+            workspace_base=str(tmp_path),
+            assessments={str(folder): hold},
+            dry_run=dry_run,
+        )
+
+        assert folder.exists()
+        assert result == {"deleted": [], "skipped": []}
+        assert "[WARN]" not in capsys.readouterr().out
+        assert not [r for r in caplog.records if r.levelname == "WARNING"]
+
     def test_cleanup_stale_sessions_deletes_clean(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:

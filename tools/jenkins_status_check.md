@@ -16,7 +16,7 @@ The workflow, labels and steps are in [`development-process.md`](../docs/process
 
 - One Jenkins job, `Windows-Agents/Executor`, runs every step for every repo. Display name: `<repo> - #<issue> - <step> - #<build>`.
 - Each step sets the issue's `status-*` label; the coordinator dispatches the next step from it.
-- The coordinator skips issues with an `ignore_labels` label (`blocked`, `wait`, `Overview`; `src/mcp_coder/config/labels.json`).
+- The coordinator skips issues with an `ignore_labels` label (`blocked`, `wait`, `Overview`; `src/mcp_coder/config/labels.json`) or an open native "blocked by" link.
 
 | Build status | Meaning |
 |---|---|

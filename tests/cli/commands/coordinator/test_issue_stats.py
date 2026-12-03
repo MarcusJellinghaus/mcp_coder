@@ -22,7 +22,7 @@ from mcp_coder.cli.commands.coordinator.issue_stats import (
     validate_issue_labels,
 )
 from mcp_coder.mcp_workspace_github import IssueData
-from tests.github_factories import make_issue_data
+from tests.github_factories import BLOCKER_CASES, make_issue_data
 
 
 # Test fixtures
@@ -570,3 +570,23 @@ def test_filter_ignored_issues_matches_ignoring_case() -> None:
     filtered = filter_ignored_issues(issues, ["blocked"])
 
     assert [issue["number"] for issue in filtered] == [2]
+
+
+@pytest.mark.parametrize(("extra_labels", "fields", "reason"), BLOCKER_CASES)
+def test_filter_ignored_issues_drops_ignore_label_or_open_native_blocker(
+    extra_labels: list[str], fields: dict[str, Any], reason: str | None
+) -> None:
+    """An issue with an ignore label or an open native blocker is dropped."""
+    issue = make_issue_data(labels=["status-01:created", *extra_labels], **fields)
+
+    filtered = filter_ignored_issues([issue], ["blocked"])
+
+    assert filtered == ([] if reason is not None else [issue])
+
+
+def test_filter_ignored_issues_drops_native_blocker_with_empty_label_list() -> None:
+    """Open native blockers are filtered even when no ignore label is configured."""
+    native_blocked = make_issue_data(labels=["status-01:created"], blocked_by_open=1)
+    free = make_issue_data(number=2, labels=["status-01:created"])
+
+    assert filter_ignored_issues([native_blocked, free], []) == [free]

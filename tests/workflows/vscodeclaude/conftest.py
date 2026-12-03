@@ -210,6 +210,8 @@ def make_issue_facts(
     is_unassigned: bool = False,
     is_ineligible: bool = False,
     stale_target: str | None = None,
+    blocked_label: str | None = None,
+    dependency_blocked: bool = False,
 ) -> IssueFacts:
     """Build IssueFacts with everything off (i.e. eligible) by default."""
     return IssueFacts(
@@ -219,6 +221,8 @@ def make_issue_facts(
         is_unassigned=is_unassigned,
         is_ineligible=is_ineligible,
         stale_target=stale_target,
+        blocked_label=blocked_label,
+        dependency_blocked=dependency_blocked,
     )
 
 

@@ -27,7 +27,7 @@ from ...mcp_workspace_github import (
     update_issue_labels_in_cache,
 )
 from ...utils.log_utils import OUTPUT
-from ...workflow_utils.issue_helpers import is_marked, lookup_branch
+from ...workflow_utils.issue_helpers import ignore_reason, is_marked, lookup_branch
 from ...workflow_utils.label_transitions import update_workflow_label
 from ...workflow_utils.rate_limit import raise_if_rate_limited
 
@@ -350,9 +350,9 @@ def check_pr_health(
 
     Never raises, except ``GitHubRateLimitError``, which propagates.
 
-    Selected are open issues carrying the ``status-10:pr-created`` label and
-    no ``ignore_labels`` label (compared ignoring case), regardless of
-    assignee and of other ``status-*`` labels.
+    Selected are open issues carrying the ``status-10:pr-created`` label, no
+    ``ignore_labels`` label (compared ignoring case) and no open native
+    blocker, regardless of assignee and of other ``status-*`` labels.
 
     Checks run in a fixed order — merge conflict, failing CI, alerts, review
     comments — and stop at the first hit, so each issue gets at most one
@@ -375,7 +375,7 @@ def check_pr_health(
             for issue in all_cached_issues
             if issue["state"] == "open"
             and PR_CREATED_LABEL in issue["labels"]
-            and not any(label.lower() in ignore for label in issue["labels"])
+            and ignore_reason(issue, ignore) is None
         ]
         if not pr_issues:
             return

@@ -16,12 +16,15 @@ from ...mcp_workspace_github import (
     get_all_cached_issues,
 )
 from ...utils.user_config import get_cache_refresh_minutes
-from ...workflow_utils.issue_helpers import get_issue_status, lookup_branch
+from ...workflow_utils.issue_helpers import (
+    get_issue_status,
+    ignore_reason,
+    lookup_branch,
+)
 from ...workflow_utils.rate_limit import raise_if_rate_limited
 from .config import _get_configured_repos
 from .issues import (
     get_ignore_labels,
-    get_matching_ignore_label,
     is_status_eligible_for_session,
     status_requires_linked_branch,
 )
@@ -215,6 +218,8 @@ def restart_closed_sessions(
     - ``decision.action`` is ``RESTART`` -> proceed with the branch-verify +
       relaunch flow below.
     - ``SKIP`` / ``DELETE`` -> skip (cleanup owns deletion).
+    - ``HOLD`` -> skip (open native blocker: the session is kept, neither
+      restarted nor cleaned up).
 
     The launch-time git checks inside the restart flow (``No branch`` /
     ``Multi-branch`` / ``Dirty``) stay local: the assessment only decides whether a
@@ -293,7 +298,8 @@ def restart_closed_sessions(
                 )
                 continue
 
-            # Only RESTART candidates proceed; SKIP / DELETE are cleanup's job.
+            # Only RESTART candidates proceed; SKIP / DELETE are cleanup's job,
+            # HOLD is kept as is (not restarted, not cleaned up).
             if assessment.decision.action != SessionAction.RESTART:
                 continue
 
@@ -372,15 +378,13 @@ def restart_closed_sessions(
                     )
                     continue
 
-                # Check if issue has ignore label (blocked/wait)
-                blocked_label = get_matching_ignore_label(
-                    issue["labels"], ignore_labels
-                )
-                if blocked_label:
+                # Check if issue has an ignore label (blocked/wait) or an open native blocker
+                blocked_reason = ignore_reason(issue, ignore_labels)
+                if blocked_reason:
                     logger.info(
-                        "Skipping blocked session for issue #%d (label: %s)",
+                        "Skipping blocked session for issue #%d (%s)",
                         issue_number,
-                        blocked_label,
+                        blocked_reason,
                     )
                     continue
 

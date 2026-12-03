@@ -47,6 +47,12 @@ fields of a label (`default`, `promotable`, `failure`, categories, timeouts), se
 Issues with any of these labels (in any case, e.g. `Blocked`) are not processed by the
 coordinator, PR-health checks, issue-stats or vscodeclaude.
 
+An issue with an open native GitHub "blocked by" link is skipped the same way; the skip ends by
+itself when the blocker closes, also across repos. A just-added link can be missed for a while
+(issue-cache search lag), while a label change is seen at once, so the `blocked` label stays the
+reliable guard. vscodeclaude keeps an existing session for a natively blocked issue
+(`Blocked (dependency)`) instead of deleting it.
+
 `define-labels` creates the missing ones. It never updates or deletes an existing ignore
 label; a difference in color, description or name case is logged at INFO.
 

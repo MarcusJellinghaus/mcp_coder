@@ -386,6 +386,30 @@ class IssueRead:
     names: list[str]  # all labels on the issue
     closed: bool
     updated_at: datetime | None  # timezone-aware UTC
+    dependency_blocked: bool = False  # an open native "blocked by" issue
+
+
+# Pseudo-name added to an issue's ignore labels for an open native blocker.
+DEPENDENCY_BLOCKED = "blocked by dependency"
+
+
+def ignored_names(labels: Labels, read: IssueRead | None) -> list[str]:
+    """Return the issue's ignore labels, plus DEPENDENCY_BLOCKED for an open native blocker.
+
+    The rule is inlined, not imported from mcp_coder: the watcher runs on the
+    tool env's mcp-coder, which may predate the shared helper.
+
+    Args:
+        labels: Result of load_labels
+        read: Result of GitHubCheck.read, None without one
+
+    Returns:
+        The matching label names as written on the issue, then the pseudo-name
+    """
+    if read is None:
+        return []
+    names = ignore_labels(labels, read.names)
+    return names + [DEPENDENCY_BLOCKED] if read.dependency_blocked else names
 
 
 def _parse_time(value: str | None) -> datetime | None:
@@ -454,6 +478,8 @@ def read_issues(
                     list(raw["labels"]),
                     raw["state"] == "closed",
                     _parse_time(raw["updated_at"]),
+                    # .get(): cache entries from older tool envs lack the key.
+                    (raw.get("blocked_by_open") or 0) > 0,
                 )
             )
     except (KeyError, ValueError, TypeError) as e:

@@ -14,12 +14,13 @@ and the GitHub read). Run it with the project venv, as jenkins_watch.sh does.
 Label rule (labels.json), on the log label merged with a GitHub read of the
 issue (--issue with --repo every 5 min; --issues for every entry every 2 min,
 one issue-cache read per repo; per entry, not while that entry's own build
-runs): closed -> done; ignore label -> your-turn; a merged label -> done;
-several status labels -> your-turn; bot_pickup / bot_busy and bots_follow_up
-labels keep watching; anything else -> your-turn, after a "next: <commands>"
-line. While a label is known, the quiet limit is COORDINATOR_IDLE_MINUTES (10)
-instead of --idle; an executor build waiting for an agent restarts it.
-Watching all builds, only a failure label in a build's log ends the watch.
+runs): closed -> done; ignore label or open native blocker -> your-turn; a
+merged label -> done; several status labels -> your-turn; bot_pickup /
+bot_busy and bots_follow_up labels keep watching; anything else -> your-turn,
+after a "next: <commands>" line. While a label is known, the quiet limit is
+COORDINATOR_IDLE_MINUTES (10) instead of --idle; an executor build waiting for
+an agent restarts it. Watching all builds, only a failure label in a build's
+log ends the watch.
 
 --issues takes entries N (this repo: --repo's section, else the git remote)
 or owner/repo#N, comma-separated; duplicates count once. An entry without a
@@ -113,7 +114,7 @@ from jenkins_watch_labels import (  # type: ignore[import-not-found]  # pylint: 
     current_status,
     decide,
     github_setup,
-    ignore_labels,
+    ignored_names,
     inspect_log,
     load_labels,
     next_commands,
@@ -313,7 +314,7 @@ def watch(
         read = entry.last_read
         status = current_status(entry.log_label, entry.log_end, read)
         closed = bool(read and read.closed)
-        ignored = ignore_labels(labels, read.names) if read else []
+        ignored = ignored_names(labels, read)
         if status is None and not (closed or ignored):
             return None  # no label known
         if status == [] and entry.empty_reads < 2 and not (closed or ignored):

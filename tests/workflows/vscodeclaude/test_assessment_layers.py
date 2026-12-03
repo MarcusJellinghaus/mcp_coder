@@ -8,11 +8,14 @@ the full git-status safety matrix and is the ONLY place a destructive DELETE
 can be produced.
 """
 
+from dataclasses import replace
+
 import pytest
 
 from mcp_coder.workflows.vscodeclaude.assessment import (
     CONFIRMING_REASON,
     NO_WINDOW_REASON,
+    _ineligibility_reasons,
     assess_issue_state,
     assess_liveness,
     assess_session,
@@ -35,6 +38,7 @@ from tests.workflows.vscodeclaude.conftest import (
     make_eligible_state,
     make_inactive,
     make_issue_facts,
+    make_sample_assessment,
     make_session,
     make_signals,
     make_stale_state,
@@ -191,6 +195,23 @@ class TestAssessIssueState:
             assess_issue_state(make_issue_facts(is_ineligible=True)).is_eligible
             is False
         )
+
+    def test_dependency_blocked_stays_eligible(self) -> None:
+        """An open native blocker alone does not make the issue ineligible."""
+        state = assess_issue_state(make_issue_facts(dependency_blocked=True))
+        assert state.is_eligible is True
+        assert state.dependency_blocked is True
+
+    def test_blocked_label_names_the_label_in_the_reason(self) -> None:
+        state = assess_issue_state(
+            make_issue_facts(is_blocked=True, blocked_label="wait")
+        )
+        assert state.blocked_label == "wait"
+        assert _ineligibility_reasons(state) == "blocked (label: wait)"
+
+    def test_blocked_without_label_keeps_plain_reason(self) -> None:
+        state = assess_issue_state(make_issue_facts(is_blocked=True))
+        assert _ineligibility_reasons(state) == "blocked"
 
 
 class TestAssessTransition:
@@ -494,3 +515,16 @@ class TestSerializer:
         text = assessment.to_explain()
         assert "title" in text
         assert SessionAction.KEEP_ACTIVE.value in text
+
+    def test_flatten_and_explain_show_blocker_fields(self) -> None:
+        sample = make_sample_assessment()
+        assessment = replace(
+            sample,
+            issue_state=replace(
+                sample.issue_state, dependency_blocked=True, blocked_label="wait"
+            ),
+        )
+        issue_state = assessment._flatten()["issue_state"]
+        assert issue_state["dependency_blocked"] is True
+        assert issue_state["blocked_label"] == "wait"
+        assert "dependency_blocked: True" in assessment.to_explain()

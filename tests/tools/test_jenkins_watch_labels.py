@@ -383,6 +383,28 @@ def test_ignore_labels_match_case_insensitively(name: str) -> None:
     assert labels.ignore_labels(LABELS, ["bug", name]) == [name]
 
 
+def test_ignored_names_without_a_read_is_empty() -> None:
+    assert labels.ignored_names(LABELS, None) == []
+
+
+@pytest.mark.parametrize(
+    ("extra", "flag", "expected"),
+    [
+        (["blocked"], False, ["blocked"]),
+        ([], True, ["blocked by dependency"]),
+        (["blocked"], True, ["blocked", "blocked by dependency"]),
+        ([], False, []),
+    ],
+)
+def test_ignored_names_adds_an_open_native_blocker(
+    extra: list[str], flag: bool, expected: list[str]
+) -> None:
+    read = labels.IssueRead(
+        ["status-02:awaiting-planning", *extra], False, None, dependency_blocked=flag
+    )
+    assert labels.ignored_names(LABELS, read) == expected
+
+
 def test_status_labels_keeps_only_status_labels() -> None:
     assert labels.status_labels(["bug", "status-07:code-review"]) == [
         "status-07:code-review"
