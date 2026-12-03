@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Inspect a single MLflow run's conversation in detail.
+"""Inspect a single MLflow run's conversation in detail: the single-run lookup.
 
-Shows the full tool call trace for a specific run, useful for debugging
-why a step failed or understanding what Claude did during implementation.
+Shows the run header (params, metrics, tags), then per step the prompt, the
+message sources that were checked and the full tool call trace. Useful for
+debugging why a step failed or understanding what Claude did during
+implementation.
 
 Usage:
     python tools/mlflow/inspect_mlflow_run.py <run_id>
@@ -13,123 +15,69 @@ Usage:
 
 import argparse
 import json
-import re
 import sqlite3
-import urllib.parse
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
-from mcp_coder.utils.user_app_data import get_user_app_data_dir
-
-
-def get_mlflow_db_path() -> Path:
-    """Get the MLflow database path from config or default location."""
-    config_path = get_user_app_data_dir("mcp_coder") / "config.toml"
-    if config_path.exists():
-        config_text = config_path.read_text()
-        match = re.search(r'tracking_uri\s*=\s*"sqlite:///([^"]+)"', config_text)
-        if match:
-            db_path = match.group(1)
-            if db_path.startswith("~/"):
-                db_path = str(Path.home() / db_path[2:])
-            return Path(db_path)
-    return Path.home() / "mlflow_data" / "mlflow.db"
+from _mlflow_reader import (  # type: ignore[import-not-found]
+    find_run,
+    format_sources,
+    get_mlflow_db_path,
+    read_run_steps,
+)
 
 
 def format_timestamp(timestamp_ms: int) -> str:
-    """Format timestamp from milliseconds."""
+    """Format timestamp from milliseconds.
+
+    Args:
+        timestamp_ms: Epoch time in milliseconds.
+
+    Returns:
+        Local time as ``YYYY-mm-dd HH:MM:SS``.
+    """
     return datetime.fromtimestamp(timestamp_ms / 1000).strftime("%Y-%m-%d %H:%M:%S")
 
 
-def get_run_info(conn: sqlite3.Connection, run_id: str) -> dict[str, Any] | None:
-    """Get run metadata from database."""
-    cursor = conn.cursor()
-    # Support partial run IDs
-    cursor.execute(
-        """
-        SELECT r.run_uuid, r.name, r.start_time, r.end_time,
-               r.artifact_uri, r.status, e.name
-        FROM runs r
-        JOIN experiments e ON r.experiment_id = e.experiment_id
-        WHERE r.run_uuid LIKE ?
-        """,
-        (run_id + "%",),
-    )
-    row = cursor.fetchone()
-    if not row:
-        return None
+def get_run_tags(conn: sqlite3.Connection, run_id: str) -> dict[str, str]:
+    """Get all tags of a run.
 
-    # Get params
-    pcursor = conn.cursor()
-    pcursor.execute("SELECT key, value FROM params WHERE run_uuid = ?", (row[0],))
-    params = {r[0]: r[1] for r in pcursor.fetchall()}
+    Args:
+        conn: An open MLflow DB connection.
+        run_id: The full run id.
 
-    # Get metrics
-    mcursor = conn.cursor()
-    mcursor.execute("SELECT key, value FROM metrics WHERE run_uuid = ?", (row[0],))
-    metrics = {r[0]: float(r[1]) for r in mcursor.fetchall()}
-
-    return {
-        "run_id": row[0],
-        "name": row[1],
-        "start_time": format_timestamp(row[2]) if row[2] else "N/A",
-        "end_time": format_timestamp(row[3]) if row[3] else "N/A",
-        "artifact_uri": row[4],
-        "status": row[5],
-        "experiment_name": row[6],
-        "params": params,
-        "metrics": metrics,
-    }
+    Returns:
+        Tag key to value.
+    """
+    cursor = conn.execute("SELECT key, value FROM tags WHERE run_uuid = ?", (run_id,))
+    return {str(r[0]): str(r[1]) for r in cursor.fetchall()}
 
 
-def get_artifact_base(artifact_uri: str) -> Path | None:
-    """Parse artifact URI to local path."""
-    artifact_path_str = urllib.parse.urlparse(artifact_uri).path
-    if artifact_path_str.startswith("/") and ":" in artifact_path_str:
-        artifact_path_str = artifact_path_str[1:]
-    p = Path(artifact_path_str)
-    return p if p.exists() else None
+def get_run_info(
+    conn: sqlite3.Connection, run_id: str
+) -> tuple[dict[str, Any] | None, str | None]:
+    """Get run metadata, params, metrics and tags.
 
+    Args:
+        conn: An open MLflow DB connection.
+        run_id: A full run id or a prefix of one.
 
-def load_step(base: Path, step_num: int) -> dict[str, Any] | None:
-    """Load a single step's data."""
-    conv_dir = base / "conversation_data"
-    conv_file = conv_dir / f"step_{step_num}_conversation.json"
-    prompt_file = conv_dir / f"step_{step_num}_prompt.txt"
-    params_file = conv_dir / f"step_{step_num}_all_params.json"
-
-    if not conv_file.exists():
-        return None
-
-    result: dict[str, Any] = {"step": step_num}
-    try:
-        with open(conv_file, encoding="utf-8") as f:
-            result["conversation"] = json.load(f)
-    except json.JSONDecodeError:
-        return None
-
-    if prompt_file.exists():
-        result["prompt"] = prompt_file.read_text(encoding="utf-8")
-    if params_file.exists():
-        with open(params_file, encoding="utf-8") as f:
-            result["params"] = json.load(f)
-
-    return result
-
-
-def list_steps(base: Path) -> list[int]:
-    """List available step numbers."""
-    conv_dir = base / "conversation_data"
-    if not conv_dir.exists():
-        return []
-    steps = []
-    for f in conv_dir.glob("step_*_conversation.json"):
-        try:
-            steps.append(int(f.name.split("_")[1]))
-        except (ValueError, IndexError):
-            continue
-    return sorted(steps)
+    Returns:
+        ``(run, None)``, or ``(None, problem)`` when the prefix is ambiguous,
+        matches only deleted runs or matches nothing.
+    """
+    found, problem = find_run(conn, run_id)
+    if found is None:
+        return None, cast(str | None, problem)
+    run = dict(cast(dict[str, Any], found))
+    uuid = str(run["run_id"])
+    params = conn.execute("SELECT key, value FROM params WHERE run_uuid = ?", (uuid,))
+    run["params"] = {str(r[0]): str(r[1]) for r in params.fetchall()}
+    metrics = conn.execute("SELECT key, value FROM metrics WHERE run_uuid = ?", (uuid,))
+    run["metrics"] = {str(r[0]): float(r[1]) for r in metrics.fetchall()}
+    run["tags"] = get_run_tags(conn, uuid)
+    return run, None
 
 
 def safe_print(text: str) -> None:
@@ -140,23 +88,27 @@ def safe_print(text: str) -> None:
         print(text.encode("ascii", "replace").decode("ascii"))
 
 
-def print_tool_trace(
-    step_data: dict[str, Any],
+def print_tool_trace(  # pylint: disable=too-many-positional-arguments
+    messages: list[dict[str, Any]],
+    response: str | None,
     filter_text: str | None = None,
     show_content: bool = False,
     content_limit: int = 500,
 ) -> None:
-    """Print the tool call trace for a step."""
-    conv = step_data.get("conversation", {})
-    resp = conv.get("response_data", {})
-    raw = resp.get("raw_response", {})
-    messages = raw.get("messages", [])
+    """Print the tool call trace for a step.
 
+    Args:
+        messages: The step's Claude-style messages, whichever source they
+            came from.
+        response: The step's response text, printed when there are no
+            messages.
+        filter_text: Only show entries containing this text.
+        show_content: Show full tool inputs and results.
+        content_limit: Max chars for content display.
+    """
     if not messages:
-        # Try simpler format
-        text = resp.get("text", "")
-        if text:
-            safe_print(f"  Response: {text[:content_limit]}")
+        if response:
+            safe_print(f"  Response: {response[:content_limit]}")
         else:
             print("  (no message data available)")
         return
@@ -177,8 +129,8 @@ def print_tool_trace(
 
         if mtype == "user":
             # Check for tool results
-            tr = msg.get("tool_use_result")
-            if tr:
+            if "tool_use_result" in msg:
+                tr = msg["tool_use_result"]
                 if isinstance(tr, dict):
                     content_str = str(tr.get("content", ""))
                     structured = tr.get("structuredContent")
@@ -281,6 +233,75 @@ def print_tool_trace(
     )
 
 
+def _fmt_time(value: int | None) -> str:
+    return format_timestamp(value) if value else "N/A"
+
+
+def _print_header(run: dict[str, Any]) -> None:
+    """Print run id, name, status, times, params, metrics and tags.
+
+    Args:
+        run: The run from ``get_run_info``.
+    """
+    print("=" * 80)
+    print(f"Run: {run['run_id']}")
+    print(f"Name: {run['name']}")
+    print(f"Experiment: {run['experiment_name']}")
+    print(f"Status: {run['status']}")
+    print(f"Time: {_fmt_time(run['start_time'])} -> {_fmt_time(run['end_time'])}")
+    if run["params"]:
+        print("Params:")
+        for k, v in sorted(run["params"].items()):
+            print(f"  {k}: {v}")
+    if run["metrics"]:
+        print("Metrics:")
+        for k, v in sorted(run["metrics"].items()):
+            print(f"  {k}: {v:.2f}")
+    if run["tags"]:
+        print("Tags:")
+        for k, v in sorted(run["tags"].items()):
+            safe_print(f"  {k}: {v}")
+    print("=" * 80)
+
+
+def _print_step(rec: dict[str, Any], args: argparse.Namespace) -> None:
+    """Print one step: prompt, checked sources and tool trace.
+
+    A step without a readable conversation stops after the sources, which
+    already name the conversation problem.
+
+    Args:
+        rec: The step record from ``read_run_steps``.
+        args: The parsed command line.
+    """
+    print(f"\n{'─' * 40} Step {rec['step']} {'─' * 40}")
+
+    prompt = rec["prompt"]
+    if prompt is None:
+        print("Prompt: missing")
+    else:
+        preview = prompt[:2000] if args.show_content else prompt[:500]
+        safe_print(f"Prompt: {preview}")
+        if len(prompt) > len(preview):
+            print(f"  ... ({len(prompt)} chars total)")
+
+    print("Sources:")
+    for line in format_sources(rec):
+        safe_print(line)
+
+    if rec["conversation_error"] or args.prompt_only:
+        return
+
+    print("\nTool Trace:")
+    print_tool_trace(
+        rec["messages"],
+        rec["response"],
+        filter_text=args.filter,
+        show_content=args.show_content,
+        content_limit=args.content_limit,
+    )
+
+
 def main() -> None:
     """Main entry point."""
     parser = argparse.ArgumentParser(
@@ -325,69 +346,29 @@ def main() -> None:
 
     conn = sqlite3.connect(db_path)
     try:
-        run = get_run_info(conn, args.run_id)
-        if not run:
-            print(f"Error: No run found matching '{args.run_id}'")
+        run, err = get_run_info(conn, args.run_id)
+        if run is None:
+            print(f"Error: {err}")
             return
-
-        # Print run header
-        print("=" * 80)
-        print(f"Run: {run['run_id']}")
-        print(f"Name: {run['name']}")
-        print(f"Experiment: {run['experiment_name']}")
-        print(f"Status: {run['status']}")
-        print(f"Time: {run['start_time']} -> {run['end_time']}")
-        if run["params"]:
-            print("Params:")
-            for k, v in sorted(run["params"].items()):
-                print(f"  {k}: {v}")
-        if run["metrics"]:
-            print("Metrics:")
-            for k, v in sorted(run["metrics"].items()):
-                print(f"  {k}: {v:.2f}")
-        print("=" * 80)
-
-        base = get_artifact_base(run["artifact_uri"])
-        if not base:
-            print(f"\nArtifact directory not found: {run['artifact_uri']}")
-            return
-
-        steps = list_steps(base)
-        if not steps:
-            print("\nNo conversation steps found in artifacts.")
-            return
-
-        if args.step is not None:
-            steps = [args.step] if args.step in steps else []
-            if not steps:
-                print(f"\nStep {args.step} not found. Available: {list_steps(base)}")
-                return
-
-        for step_num in steps:
-            step_data = load_step(base, step_num)
-            if not step_data:
-                continue
-
-            print(f"\n{'─' * 40} Step {step_num} {'─' * 40}")
-
-            prompt = step_data.get("prompt", "")
-            if prompt:
-                preview = prompt[:500] if not args.show_content else prompt[:2000]
-                safe_print(f"Prompt: {preview}")
-                if len(prompt) > len(preview):
-                    print(f"  ... ({len(prompt)} chars total)")
-
-            if not args.prompt_only:
-                print("\nTool Trace:")
-                print_tool_trace(
-                    step_data,
-                    filter_text=args.filter,
-                    show_content=args.show_content,
-                    content_limit=args.content_limit,
-                )
-
+        _print_header(run)
     finally:
         conn.close()
+
+    found, problem = read_run_steps(str(run["artifact_uri"]))
+    if problem:
+        print(f"\n{problem} ({run['artifact_uri']})")
+        return
+    records = cast(list[dict[str, Any]], found)
+
+    if args.step is not None:
+        available = [rec["step"] for rec in records]
+        records = [rec for rec in records if rec["step"] == args.step]
+        if not records:
+            print(f"\nStep {args.step} not found. Available: {available}")
+            return
+
+    for rec in records:
+        _print_step(rec, args)
 
 
 if __name__ == "__main__":

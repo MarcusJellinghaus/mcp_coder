@@ -14,12 +14,7 @@ from typing import Any
 
 from ..config import MLflowConfig
 from ..utils import load_mlflow_config
-
-try:
-    from .mlflow_metrics import ConversationMetrics
-except ImportError:
-    ConversationMetrics = None  # type: ignore
-
+from .mlflow_metrics import ConversationMetrics, read_cost, read_usage
 
 logger = logging.getLogger(__name__)
 
@@ -416,7 +411,6 @@ class MLflowLogger:
 
         try:
             step = self.current_step()
-            session_info = response_data.get("raw_response", {}).get("session_info", {})
 
             self._log_step_params_and_artifacts(step, prompt, response_data, metadata)
 
@@ -426,27 +420,23 @@ class MLflowLogger:
             }
             if "duration_ms" in response_data:
                 numeric_metrics["duration_ms"] = float(response_data["duration_ms"])
-            if "cost_usd" in response_data:
-                numeric_metrics["cost_usd"] = float(response_data["cost_usd"])
+            cost = read_cost(response_data)
+            if cost is not None:
+                numeric_metrics["cost_usd"] = cost
 
             # Usage metrics
-            if isinstance(session_info, dict):
-                usage = session_info.get("usage", {})
-                if isinstance(usage, dict):
-                    for key, value in usage.items():
-                        if isinstance(value, (int, float)):
-                            numeric_metrics[f"usage_{key}"] = float(value)
+            for key, value in read_usage(response_data).items():
+                numeric_metrics[f"usage_{key}"] = value
 
             # Performance metrics
-            if ConversationMetrics is not None:
-                try:
-                    metrics_calculator = ConversationMetrics()
-                    perf_metrics = metrics_calculator.extract_performance_metrics(
-                        response_data
-                    )
-                    numeric_metrics.update(perf_metrics)
-                except Exception as e:  # pylint: disable=broad-exception-caught  # mlflow graceful-degradation — optional dependency
-                    logger.debug(f"Failed to calculate performance metrics: {e}")
+            try:
+                metrics_calculator = ConversationMetrics()
+                perf_metrics = metrics_calculator.extract_performance_metrics(
+                    response_data
+                )
+                numeric_metrics.update(perf_metrics)
+            except Exception as e:  # pylint: disable=broad-exception-caught  # mlflow graceful-degradation — optional dependency
+                logger.debug(f"Failed to calculate performance metrics: {e}")
 
             self.log_metrics(numeric_metrics, step=step)
             self._advance_step()
@@ -473,15 +463,14 @@ class MLflowLogger:
                 error_metrics["error_duration_ms"] = float(duration_ms)
 
             # Advanced error metrics if available
-            if ConversationMetrics is not None:
-                try:
-                    metrics_calculator = ConversationMetrics()
-                    advanced_error_metrics = metrics_calculator.get_error_metrics(
-                        error, duration_ms
-                    )
-                    error_metrics.update(advanced_error_metrics)
-                except Exception as e:  # pylint: disable=broad-exception-caught  # mlflow graceful-degradation — optional dependency
-                    logger.debug(f"Failed to calculate advanced error metrics: {e}")
+            try:
+                metrics_calculator = ConversationMetrics()
+                advanced_error_metrics = metrics_calculator.get_error_metrics(
+                    error, duration_ms
+                )
+                error_metrics.update(advanced_error_metrics)
+            except Exception as e:  # pylint: disable=broad-exception-caught  # mlflow graceful-degradation — optional dependency
+                logger.debug(f"Failed to calculate advanced error metrics: {e}")
 
             self.log_metrics(error_metrics, step=self.current_step())
             self._advance_step()

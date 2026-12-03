@@ -256,11 +256,9 @@ class TestMLflowLogger:
                 response_data = {
                     "provider": "claude",
                     "duration_ms": 1500,
-                    "cost_usd": 0.01,
                     "raw_response": {
-                        "session_info": {
-                            "usage": {"input_tokens": 10, "output_tokens": 50}
-                        }
+                        "cost_usd": 0.01,
+                        "usage": {"input_tokens": 10, "output_tokens": 50},
                     },
                 }
                 metadata = {"model": "claude-3", "working_directory": "/tmp"}
@@ -286,6 +284,10 @@ class TestMLflowLogger:
                             assert "prompt_length" in metrics
                             assert "duration_ms" in metrics
                             assert "cost_usd" in metrics
+                            assert "usage_input_tokens" in metrics
+                            assert "usage_output_tokens" in metrics
+                            assert "input_tokens" in metrics
+                            assert "total_tokens" in metrics
                             assert call_args[1]["step"] == 0
 
                             # 3 artifacts: all_params, prompt, conversation
@@ -299,6 +301,31 @@ class TestMLflowLogger:
 
                             # Step advanced to 1
                             assert logger.current_step() == 1
+
+    def test_log_conversation_empty_raw_response_no_usage_or_cost(self) -> None:
+        """An empty raw_response yields no usage_* and no cost_usd metrics."""
+        mock_mlflow = MagicMock()
+
+        with patch.dict("sys.modules", {"mlflow": mock_mlflow}):
+            with patch(
+                "mcp_coder.llm.mlflow_logger.is_mlflow_available", return_value=True
+            ):
+                logger = MLflowLogger(self.config)
+                logger.active_run_id = "test-run"
+
+                response_data = {"provider": "claude", "raw_response": {}}
+
+                with patch.object(logger, "log_params"):
+                    with patch.object(logger, "log_metrics") as mock_metrics:
+                        with patch.object(logger, "log_artifact"):
+                            logger.log_conversation("Hi", response_data, {})
+
+                metrics = mock_metrics.call_args[0][0]
+                assert "cost_usd" not in metrics
+                assert not [k for k in metrics if k.startswith("usage_")]
+                assert "input_tokens" not in metrics
+                assert "total_tokens" not in metrics
+                assert metrics["prompt_length"] == 2.0
 
     def test_log_conversation_step1_skips_params(self) -> None:
         """Test log_conversation at step 1 skips params, uses step_1_ prefixes."""

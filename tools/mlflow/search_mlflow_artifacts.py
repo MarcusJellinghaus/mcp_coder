@@ -14,26 +14,15 @@ import argparse
 import json
 import re
 import sqlite3
-import urllib.parse
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
-from mcp_coder.utils.user_app_data import get_user_app_data_dir
-
-
-def get_mlflow_db_path() -> Path:
-    """Get the MLflow database path from config or default location."""
-    config_path = get_user_app_data_dir("mcp_coder") / "config.toml"
-    if config_path.exists():
-        config_text = config_path.read_text()
-        match = re.search(r'tracking_uri\s*=\s*"sqlite:///([^"]+)"', config_text)
-        if match:
-            db_path = match.group(1)
-            if db_path.startswith("~/"):
-                db_path = str(Path.home() / db_path[2:])
-            return Path(db_path)
-    return Path.home() / "mlflow_data" / "mlflow.db"
+from _mlflow_reader import (  # type: ignore[import-not-found]
+    get_mlflow_db_path,
+    read_run_steps,
+    source_summary,
+)
 
 
 def format_timestamp(timestamp_ms: int) -> str:
@@ -98,84 +87,28 @@ def get_all_runs(
     return runs
 
 
-def get_artifact_base(artifact_uri: str) -> Path | None:
-    """Parse artifact URI to local path."""
-    artifact_path_str = urllib.parse.urlparse(artifact_uri).path
-    if artifact_path_str.startswith("/") and ":" in artifact_path_str:
-        artifact_path_str = artifact_path_str[1:]
-    p = Path(artifact_path_str)
-    return p if p.exists() else None
-
-
-def load_step_conversations(artifact_uri: str) -> list[dict[str, Any]]:
-    """Load all step conversation files from a run's artifacts."""
-    base = get_artifact_base(artifact_uri)
-    if not base:
-        return []
-
-    conv_dir = base / "conversation_data"
-    if not conv_dir.exists():
-        return []
-
-    steps = []
-    # Try step_N pattern first
-    for step_file in sorted(conv_dir.glob("step_*_conversation.json")):
-        try:
-            with open(step_file, encoding="utf-8") as f:
-                data = json.load(f)
-            # Also load the prompt file
-            step_num = step_file.name.split("_")[1]
-            prompt_file = conv_dir / f"step_{step_num}_prompt.txt"
-            prompt_text = ""
-            if prompt_file.exists():
-                prompt_text = prompt_file.read_text(encoding="utf-8")
-            steps.append(
-                {"step": int(step_num), "conversation": data, "prompt": prompt_text}
-            )
-        except (json.JSONDecodeError, ValueError):
-            continue
-
-    # Try legacy conversation.json
-    if not steps:
-        legacy = conv_dir / "conversation.json"
-        if legacy.exists():
-            try:
-                with open(legacy, encoding="utf-8") as f:
-                    data = json.load(f)
-                steps.append(
-                    {
-                        "step": 0,
-                        "conversation": data,
-                        "prompt": data.get("prompt", ""),
-                    }
-                )
-            except json.JSONDecodeError:
-                pass
-
-    return steps
-
-
 def extract_searchable_text(step: dict[str, Any], field: str) -> list[dict[str, str]]:
-    """Extract searchable text blocks from a step conversation."""
+    """Extract searchable text blocks from a step record.
+
+    Args:
+        step: A ``StepRecord`` from the shared reader.
+        field: ``all``, ``prompt``, ``response``, ``tools`` or ``results``.
+
+    Returns:
+        ``{"field", "text"}`` entries for the requested field.
+    """
     results = []
-    conv = step.get("conversation", {})
-    prompt = step.get("prompt", "")
+    prompt = step["prompt"] or ""
 
     if field in ("all", "prompt") and prompt:
         results.append({"field": "prompt", "text": prompt})
 
-    resp = conv.get("response_data", {})
-
     if field in ("all", "response"):
-        text = resp.get("text", "")
+        text = step["response"] or ""
         if text:
             results.append({"field": "response", "text": text})
 
-    # Extract from raw_response messages
-    raw = resp.get("raw_response", {})
-    messages = raw.get("messages", [])
-
-    for msg in messages:
+    for msg in step["messages"]:
         content = msg.get("message", {}).get("content", [])
 
         if isinstance(content, list):
@@ -214,13 +147,31 @@ def search_runs(
     query: str,
     field: str = "all",
     case_sensitive: bool = False,
-) -> list[dict[str, Any]]:
-    """Search across all runs for matching text."""
+) -> tuple[list[dict[str, Any]], list[str]]:
+    """Search across all runs for matching text.
+
+    Args:
+        runs: Runs from ``get_all_runs``.
+        query: Text or regex to search for.
+        field: Which field to search.
+        case_sensitive: Match case.
+
+    Returns:
+        The runs with matches, and the source summary lines over every
+        scanned step and every run that yielded no steps.
+    """
     matches = []
     flags = 0 if case_sensitive else re.IGNORECASE
+    records_all: list[dict[str, Any]] = []
+    problems: list[str] = []
 
     for run in runs:
-        steps = load_step_conversations(run["artifact_uri"])
+        found, problem = read_run_steps(run["artifact_uri"])
+        if problem:
+            problems.append(cast(str, problem))
+            continue
+        steps = cast(list[dict[str, Any]], found)
+        records_all.extend(steps)
         run_matches = []
 
         for step in steps:
@@ -254,7 +205,7 @@ def search_runs(
                 }
             )
 
-    return matches
+    return matches, cast(list[str], source_summary(records_all, problems))
 
 
 def safe_print(text: str) -> None:
@@ -316,7 +267,9 @@ def main() -> None:
     try:
         runs = get_all_runs(conn, args.limit, args.branch, args.working_dir)
         print(f"Scanning {len(runs)} runs...")
-        matches = search_runs(runs, args.query, args.field, args.case_sensitive)
+        matches, summary = search_runs(
+            runs, args.query, args.field, args.case_sensitive
+        )
 
         print(f"Found {len(matches)} runs with matches.\n")
         print("=" * 80)
@@ -336,6 +289,10 @@ def main() -> None:
                 safe_print(f"    [step {m['step']}] {m['field']}:")
                 safe_print(f"      {m['context']}")
             print("-" * 80)
+
+        print()
+        for line in summary:
+            safe_print(line)
 
     finally:
         conn.close()

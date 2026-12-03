@@ -156,19 +156,26 @@ To stop the MLflow UI server, press `Ctrl+C` in the terminal where MLflow is run
 
 ### What Gets Logged
 
-**Metrics:**
-- Duration: Conversation duration in milliseconds and seconds
-- Tokens: Input tokens, output tokens, total tokens, and cache hit ratio
-- Cost: Cost in USD and cost efficiency (tokens per dollar)
+Each LLM call is one step `N` of the run (`0`, `1`, ...).
+
+**Metrics** (logged per step; a metric is left out when its inputs are missing, never logged as zero):
+- `prompt_length`
+- `cost_usd`, when the provider reports a cost
+- `usage_<key>` for each numeric key of the provider's token usage
+- `input_tokens`, `output_tokens`, `cache_tokens` — each only when the provider reports it
+- `total_tokens`, `output_input_ratio`, `cache_hit_ratio`, `tokens_per_dollar`, `cost_per_thousand_tokens` — only when all their inputs are present
+
+Claude's `input_tokens` excludes cache tokens, so `total_tokens` is `input_tokens + output_tokens` without cached input.
 
 **Parameters:**
-- Model, provider, and LLM method used
-- Working directory and git branch name
-- Prompt length and step name (if applicable)
+- Step 0 logs `model`, `provider` and `working_directory` as run parameters
+- `branch_name`, `step_name` and `prompt_length` go to `step_N_all_params.json`
 
-**Artifacts:**
-- Full conversation JSON with complete request/response data
-- Prompt text file
+**Artifacts** (under `conversation_data/`):
+- `step_N_prompt.txt` — the prompt text
+- `step_N_conversation.json` — full request/response data
+- `step_N_all_params.json` — all parameters of the step
+- `step_N_tool_trace.json` — tool calls and results, when the step emitted tool events
 
 **Learn more about MLflow**:
 - [MLflow Tracking Documentation](https://mlflow.org/docs/latest/tracking/)
@@ -227,9 +234,9 @@ DEBUG:mcp_coder.llm.mlflow_logger:MLflow is not installed
 
 4. In the MLflow UI, you should see:
    - New runs in the "mcp-coder-conversations" experiment
-   - Metrics: `duration_ms`, `cost_usd`, `usage_input_tokens`, `usage_output_tokens`
-   - Parameters: `model`, `provider`, `branch_name`, `working_directory`
-   - Artifacts: Click on a run → "Artifacts" tab → `prompt.txt`, `conversation.json`
+   - Metrics: `prompt_length`, `cost_usd`, `usage_input_tokens`, `usage_output_tokens`
+   - Parameters: `model`, `provider`, `working_directory`
+   - Artifacts: Click on a run → "Artifacts" tab → `conversation_data/` → `step_0_prompt.txt`, `step_0_conversation.json`, `step_0_all_params.json`
 
 ### Test Session Continuation
 

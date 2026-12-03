@@ -19,34 +19,17 @@ Examples:
 """
 
 import argparse
-import json
 import sqlite3
-import urllib.parse
+from collections import Counter
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from mcp_coder.utils.user_app_data import get_user_app_data_dir
-
-
-def get_mlflow_db_path() -> Path:
-    """Get the MLflow database path from config or default location."""
-    config_path = get_user_app_data_dir("mcp_coder") / "config.toml"
-
-    if config_path.exists():
-        import re
-
-        config_text = config_path.read_text()
-        match = re.search(r'tracking_uri\s*=\s*"sqlite:///([^"]+)"', config_text)
-        if match:
-            db_path = match.group(1)
-            # Expand ~ if present
-            if db_path.startswith("~/"):
-                db_path = str(Path.home() / db_path[2:])
-            return Path(db_path)
-
-    # Default location
-    return Path.home() / "mlflow_data" / "mlflow.db"
+from _mlflow_reader import (  # type: ignore[import-not-found]
+    format_sources,
+    get_mlflow_db_path,
+    read_run_steps,
+)
 
 
 def format_timestamp(timestamp_ms: int) -> str:
@@ -149,72 +132,69 @@ def get_run_metrics(conn: sqlite3.Connection, run_id: str) -> dict[str, float]:
     return {row[0]: float(row[1]) for row in cursor.fetchall()}
 
 
-def get_conversation_data(artifact_uri: str) -> dict[str, Any] | None:
-    """Get conversation data from artifacts.
+def _truncate(text: str, limit: int) -> str:
+    return text[:limit] + "..." if len(text) > limit else text
+
+
+def _count_tool_uses(messages: list[dict[str, Any]]) -> int:
+    count = 0
+    for msg in messages:
+        message = msg.get("message")
+        content = message.get("content") if isinstance(message, dict) else None
+        if isinstance(content, list):
+            count += sum(
+                1
+                for block in content
+                if isinstance(block, dict) and block.get("type") == "tool_use"
+            )
+    return count
+
+
+def step_activity(record: dict[str, Any]) -> str:
+    """Summarise one step's activity in a single line.
 
     Args:
-        artifact_uri: The artifact URI from the MLflow run
+        record: A step record from ``read_run_steps``.
 
     Returns:
-        Conversation data dict or None if not found
+        ``"<source>: <type> <count>, ..."`` for message sources,
+        ``"tool_trace: N tool calls"`` for a tool trace, else the
+        conversation error or ``"no source found"``.
     """
-    try:
-        # Parse artifact URI to get local path
-        artifact_path_str = urllib.parse.urlparse(artifact_uri).path
-        # On Windows, urlparse may include leading slash like /C:/...
-        if artifact_path_str.startswith("/") and ":" in artifact_path_str:
-            artifact_path_str = artifact_path_str[1:]  # Remove leading slash
-
-        conversation_file = (
-            Path(artifact_path_str) / "conversation_data" / "conversation.json"
-        )
-
-        if not conversation_file.exists():
-            return None
-
-        with open(conversation_file, encoding="utf-8") as f:
-            data: dict[str, Any] | None = json.load(f)
-        return data
-
-    except Exception:
-        return None
+    source = record.get("source")
+    messages: list[dict[str, Any]] = record.get("messages") or []
+    if source == "tool_trace":
+        count = _count_tool_uses(messages)
+        noun = "tool call" if count == 1 else "tool calls"
+        return f"tool_trace: {count} {noun}"
+    if source is not None:
+        counts = Counter(str(msg.get("type", "unknown")) for msg in messages)
+        parts = ", ".join(f"{kind} {n}" for kind, n in sorted(counts.items()))
+        return f"{source}: {parts or 'no messages'}"
+    error = record.get("conversation_error")
+    return str(error) if error else "no source found"
 
 
-def analyze_conversation(conversation_data: dict[str, Any]) -> dict[str, Any]:
-    """Analyze conversation data and extract key information.
-
-    Args:
-        conversation_data: The conversation data from conversation.json
-
-    Returns:
-        Analysis dict with first/last messages, message counts, etc.
-    """
-    analysis = {
-        "prompt": conversation_data.get("prompt", "N/A"),
-        "response_text": "N/A",
-        "message_counts": {},
-        "total_messages": 0,
-    }
-
-    # Get response text
-    response_data = conversation_data.get("response_data", {})
-    analysis["response_text"] = response_data.get("text", "N/A")
-
-    # Try to get detailed message breakdown from raw_response
-    raw_response = response_data.get("raw_response", {})
-    messages = raw_response.get("messages", [])
-
-    if messages:
-        # Count messages by role
-        counts: dict[str, int] = {}
-        for msg in messages:
-            role = msg.get("role", "unknown")
-            counts[role] = counts.get(role, 0) + 1
-
-        analysis["message_counts"] = counts
-        analysis["total_messages"] = len(messages)
-
-    return analysis
+def _print_conversation(artifact_uri: str) -> None:
+    """Print the conversation block of one run from its step records."""
+    records, problem = read_run_steps(artifact_uri)
+    if problem:
+        print(f"\n    Conversation: {problem}")
+        return
+    print("\n    Conversation:")
+    print(f"      Steps: {len(records)}")
+    first = records[0]
+    prompt = first["prompt"] or "missing"
+    safe_print(f"      Prompt (step {first['step']}): {_truncate(prompt, 100)}")
+    response = records[-1]["response"] or "no response recorded"
+    safe_print(f"      Response (last step): {_truncate(response, 150)}")
+    for rec in records:
+        safe_print(f"      step {rec['step']}: {step_activity(rec)}")
+    for rec in records:
+        if rec["source"] is None:
+            print(f"      step {rec['step']} sources:")
+            for line in format_sources(rec):
+                safe_print(f"      {line}")
 
 
 def print_experiments(experiments: list[dict[str, Any]]) -> None:
@@ -265,31 +245,7 @@ def print_runs(runs: list[dict[str, Any]], show_conversation: bool = True) -> No
 
         # Show conversation details
         if show_conversation:
-            conversation_data = get_conversation_data(run["artifact_uri"])
-            if conversation_data:
-                analysis = analyze_conversation(conversation_data)
-
-                print("\n    Conversation:")
-
-                # Show prompt (first message)
-                prompt = analysis["prompt"]
-                if len(prompt) > 100:
-                    prompt = prompt[:100] + "..."
-                safe_print(f"      Prompt: {prompt}")
-
-                # Show response preview (last message)
-                response = analysis["response_text"]
-                if len(response) > 150:
-                    response = response[:150] + "..."
-                safe_print(f"      Response: {response}")
-
-                # Show message counts
-                if analysis["total_messages"] > 0:
-                    print(f"      Messages: {analysis['total_messages']} total")
-                    for role, count in sorted(analysis["message_counts"].items()):
-                        print(f"        - {role}: {count}")
-            else:
-                print("\n    Conversation: [No artifact data available]")
+            _print_conversation(run["artifact_uri"])
 
         if run["params"]:
             print(f"\n    Parameters ({len(run['params'])}):")

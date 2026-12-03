@@ -390,6 +390,7 @@ def ask_claude_code_cli(
         - events: List of every StreamEvent seen during the run
         - stream_file: Path to the NDJSON log file
         - usage: Token usage statistics (when present)
+        - cost_usd: Total cost in USD (when the result message reports one)
 
     Raises:
         ValueError: If input validation fails

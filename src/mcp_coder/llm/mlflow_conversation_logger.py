@@ -65,7 +65,7 @@ def mlflow_conversation(
                 mlflow_logger.log_conversation(
                     prompt, result["response_data"], metadata or {}
                 )
-                # Log tool trace artifact if present (LangChain agent mode)
+                # Log tool trace artifact if present (any provider that emits tool events)
                 tool_trace = (
                     result["response_data"].get("raw_response", {}).get("tool_trace")
                 )

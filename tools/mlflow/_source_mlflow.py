@@ -4,51 +4,36 @@ mcp-coder runs Claude Code headless with a restricted MCP tool set and no human,
 so every call to a non-allow-listed tool is auto-denied and recorded as a
 ``permission_denials`` entry in the run's result message. This reader harvests
 one event per denial. Native ``Bash`` is never exposed to these runs.
+
+Steps are read through ``_mlflow_reader``. Denials come from the ``result``
+message, which only the ``messages`` source (runs logged before #1014) and the
+``stream_file`` NDJSON carry. ``tool_trace`` has neither ``permission_denials``
+nor native tool-use ids, so steps found only there yield no events; the source
+summary printed after the scan shows how many steps that affects.
 """
 
 import argparse
 import json
-import re
 import sqlite3
-import urllib.parse
 from collections import Counter
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from _mlflow_reader import (  # type: ignore[import-not-found]
+    get_mlflow_db_path,
+    read_run_steps,
+    source_summary,
+)
 from _permission_common import (  # type: ignore[import-not-found]
     analyze_followup,
     bash_verb,
-    load_json,
     mcp_server,
     result_text,
     tool_category,
 )
 
-from mcp_coder.utils.user_app_data import get_user_app_data_dir
-
-
-def get_mlflow_db_path() -> Path:
-    """Get the MLflow database path from config or default location."""
-    config_path = get_user_app_data_dir("mcp_coder") / "config.toml"
-    if config_path.exists():
-        config_text = config_path.read_text(encoding="utf-8")
-        match = re.search(r'tracking_uri\s*=\s*"sqlite:///([^"]+)"', config_text)
-        if match:
-            db_path = match.group(1)
-            if db_path.startswith("~/"):
-                db_path = str(Path.home() / db_path[2:])
-            return Path(db_path)
-    return Path.home() / "mlflow_data" / "mlflow.db"
-
-
-def get_artifact_base(artifact_uri: str) -> Path | None:
-    """Parse artifact URI to local path."""
-    artifact_path_str = urllib.parse.urlparse(artifact_uri).path
-    if artifact_path_str.startswith("/") and ":" in artifact_path_str:
-        artifact_path_str = artifact_path_str[1:]
-    p = Path(artifact_path_str)
-    return p if p.exists() else None
+_DENIAL_SOURCES = ("messages", "stream_file")
 
 
 def get_runs(conn: sqlite3.Connection, limit: int | None) -> list[dict[str, Any]]:
@@ -117,15 +102,26 @@ def index_step(msgs: list[dict[str, Any]]) -> dict[str, Any]:
     return {"init": init, "result": result, "calls": calls, "results": results}
 
 
-def extract_run_events(run: dict[str, Any]) -> list[dict[str, Any]]:
-    """Extract all permission-denial events from one headless run's steps."""
-    base = get_artifact_base(run["artifact_uri"])
-    if not base:
-        return []
-    conv_dir = base / "conversation_data"
-    if not conv_dir.exists():
-        return []
+def _first_line(text: str | None) -> str:
+    """Return the first non-blank line of ``text``, stripped, at most 120 chars."""
+    for line in (text or "").splitlines():
+        if line.strip():
+            return line.strip()[:120]
+    return ""
 
+
+def extract_run_events(
+    run: dict[str, Any], records: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Extract all permission-denial events from one headless run's steps.
+
+    Args:
+        run: The run row from ``get_runs``.
+        records: The run's step records from ``read_run_steps``.
+
+    Returns:
+        One event per ``permission_denials`` entry, in step order.
+    """
     start_ms = run["start_time"]
     start_dt = datetime.fromtimestamp(start_ms / 1000) if start_ms else None
     date_str = start_dt.strftime("%Y-%m-%d") if start_dt else ""
@@ -134,40 +130,22 @@ def extract_run_events(run: dict[str, Any]) -> list[dict[str, Any]]:
     start_iso = start_dt.isoformat() if start_dt else ""
 
     events: list[dict[str, Any]] = []
-    for conv_file in sorted(conv_dir.glob("step_*_conversation.json")):
-        try:
-            step = int(conv_file.name.split("_")[1])
-        except (ValueError, IndexError):
-            step = -1
-
-        conv = load_json(conv_file)
-        if not conv:
+    for rec in records:
+        if rec["source"] not in _DENIAL_SOURCES:
             continue
-        msgs = conv.get("response_data", {}).get("raw_response", {}).get("messages", [])
-        if not msgs:
-            continue
+        step = rec["step"]
 
-        idx = index_step(msgs)
+        idx = index_step(rec["messages"])
         init, result = idx["init"], idx["result"]
         denials = result.get("permission_denials") or []
         if not denials:
             continue
 
-        params = load_json(conv_dir / f"step_{step}_all_params.json") or {}
+        params = rec["params"]
         db_params = run["db_params"]
         tools_available = set(init.get("tools", []))
         usage = result.get("usage") or {}
-
-        workflow_prompt = ""
-        prompt_file = conv_dir / f"step_{step}_prompt.txt"
-        if prompt_file.exists():
-            try:
-                for line in prompt_file.read_text(encoding="utf-8").splitlines():
-                    if line.strip():
-                        workflow_prompt = line.strip()[:120]
-                        break
-            except OSError:
-                pass
+        workflow_prompt = _first_line(rec["prompt"])
 
         denial_counts: dict[str, int] = {}
         for d in denials:
@@ -248,23 +226,40 @@ def extract_run_events(run: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def collect_headless(args: argparse.Namespace) -> list[dict[str, Any]]:
-    """Scan the MLflow DB + artifacts and return denial events."""
-    db_path = Path(args.db_path) if args.db_path else get_mlflow_db_path()
+    """Scan the MLflow DB + artifacts and return denial events.
+
+    Prints a source summary over all scanned steps and runs afterwards.
+
+    Args:
+        args: Parsed CLI args (``db_path``, ``limit``).
+
+    Returns:
+        All denial events.
+    """
+    db_path: Path = Path(args.db_path) if args.db_path else get_mlflow_db_path()
     if not db_path.exists():
         print(f"Error: MLflow database not found at {db_path}")
         return []
     print(f"Database: {db_path}")
     conn = sqlite3.connect(db_path)
+    events: list[dict[str, Any]] = []
+    all_records: list[dict[str, Any]] = []
+    run_problems: list[str] = []
     try:
         runs = get_runs(conn, args.limit)
         print(f"Scanning {len(runs)} runs...")
-        events: list[dict[str, Any]] = []
         for i, run in enumerate(runs, 1):
-            events.extend(extract_run_events(run))
+            records, problem = read_run_steps(run["artifact_uri"])
+            if problem:
+                run_problems.append(problem)
+            else:
+                all_records.extend(records)
+                events.extend(extract_run_events(run, records))
             if i % 200 == 0:
                 print(f"  ...{i}/{len(runs)} runs, {len(events)} events so far")
     finally:
         conn.close()
+    print("\n".join(source_summary(all_records, run_problems)))
     return events
 
 

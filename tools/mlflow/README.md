@@ -72,9 +72,41 @@ call would be the clean prospective source.
 | Script | Purpose |
 |--------|---------|
 | `get_recent_mlflow_runs.py` | List recent runs (newest first). |
-| `get_latest_mlflow_db_entries.py` | Dump the most recent raw DB entries for a run/experiment. |
-| `inspect_mlflow_run.py` | Inspect one run's steps, tool calls and results (`--step`, `--filter`, `--show-content`). |
+| `get_latest_mlflow_db_entries.py` | List the most recent runs, optionally filtered with `--experiment`: step count, first prompt, last response, activity per step. For one run, use `inspect_mlflow_run.py`. |
+| `inspect_mlflow_run.py` | The single-run lookup (prefix; ambiguous or deleted-only prefixes are reported), all tags, per-step sources and tool trace (`--step`, `--filter`, `--show-content`). |
 | `search_mlflow_artifacts.py` | Full-text search across artifacts by field (prompt / tools / ...). |
+
+## Where the tools read conversation data
+
+Each step's messages come from the first of these sources that holds them:
+
+1. `raw_response["messages"]` — runs logged before #1014.
+2. `raw_response["stream_file"]` — the NDJSON stream Claude Code wrote.
+3. `raw_response["tool_trace"]` — tool calls and results, turned into
+   `tool_use` / `tool_result` messages.
+
+Every source checked gets one status, so an empty result says why it is empty:
+`found`, `also present` (exists, but an earlier source was used), `missing`,
+`empty` or `unsupported shape (<kind>)`. Single-run commands print the statuses
+per step; multi-run scans print one summary of counts.
+
+- `stream_file` exists only on the machine that ran the session. A relative
+  path is not resolved; it is reported as `missing`.
+- Unsupported shapes: langchain-serialised `messages` and Copilot JSONL.
+- Copilot workflow runs show no tool activity.
+- langchain's blocking `tool_trace` is cumulative over a resumed session: step
+  N repeats the calls of earlier steps. It is shown as stored, without
+  de-duplication.
+- Empty (`""`) langchain tool results are kept as stored.
+- Tool calls without a result are written with `"tool_result": null`
+  (`extract_mlflow_tool_calls.py`).
+
+### Failed steps
+
+A step with a prompt but no conversation artifact is reported
+(`conversation artifact missing (step failed?)`). Not every failed step leaves
+a trace: a streaming `mcp-coder prompt` that raises, or a killed process, can
+leave nothing behind.
 
 ## Datasets
 
