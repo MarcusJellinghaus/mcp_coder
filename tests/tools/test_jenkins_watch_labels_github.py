@@ -249,6 +249,22 @@ def test_read_issues_reads_several_issues_in_one_call(
     )
 
 
+@pytest.mark.parametrize(
+    ("fields", "expected"),
+    [
+        ({}, False),
+        ({"blocked_by_open": None}, False),
+        ({"blocked_by_open": 0}, False),
+        ({"blocked_by_open": 2}, True),
+    ],
+)
+def test_read_issues_dependency_blocked(
+    fake_cache: dict[str, Any], fields: dict[str, Any], expected: bool
+) -> None:
+    fake_cache["issues"] = [_issue(**fields)]
+    assert _read_issues([43])[43].dependency_blocked is expected
+
+
 def test_read_issues_missing_issue_is_none(fake_cache: dict[str, Any]) -> None:
     result = _read_issues([44, 43])
     assert list(result) == [44, 43]
