@@ -47,8 +47,8 @@ Status Table Indicators:
 - !! Dirty: Repo has uncommitted changes, can't switch branch
 - !! Git error: Git operation failed
 - → Needs branch: Eligible issue at status-04/07 needs linked branch
-- Blocked (label): Issue has ignore label
-- → Delete (with --cleanup): Session is stale
+- Blocked (dependency): Open native blocker; kept, not restarted
+- → Delete (with --cleanup): Session is stale or label-blocked (ignore label)
 - → Restart: Normal restart needed
 - → Create and start: New session can be created
 
@@ -81,7 +81,7 @@ Intervention Sessions:
 | 01 | Any | Running | Any | No | - | No action | (active) |
 | 01 | Any | Closed | Clean | No | Success | Restart, stay on branch | → Restart |
 | 01 | Any | Closed | Dirty | No | Success | Skip | !! Dirty |
-| 01 | Any | Closed | Clean | Yes | - | Skip | Blocked (label) |
+| 01 | Any | Closed | Clean | Yes | - | Delete (with --cleanup) | → Delete (with --cleanup) |
 | 01 | Any | Closed | Clean | No | Failed | Skip | !! Git error |
 | 04 | No linked | Closed | Clean | No | Success | Skip | !! No branch |
 | 04 | Multiple | Closed | Clean | No | Success | Skip | !! Multi-branch |
@@ -89,21 +89,29 @@ Intervention Sessions:
 | 04 | Has linked | Closed | Dirty | No | Success | Skip | !! Dirty |
 | 04 | Has linked | Closed | Clean | No | Failed | Skip | !! Git error |
 | 04 | Has linked | Closed | Clean | No | Success | Checkout + pull + restart | → Restart |
-| 04 | Has linked | Closed | Clean | Yes | - | Skip | Blocked (label) |
+| 04 | Has linked | Closed | Clean | Yes | - | Delete (with --cleanup) | → Delete (with --cleanup) |
 | 07 | No linked | Closed | Clean | No | Success | Skip | !! No branch |
 | 07 | Multiple | Closed | Clean | No | Success | Skip | !! Multi-branch |
 | 07 | Has linked | Running | Any | No | - | No action | (active) |
 | 07 | Has linked | Closed | Dirty | No | Success | Skip | !! Dirty |
 | 07 | Has linked | Closed | Clean | No | Failed | Skip | !! Git error |
 | 07 | Has linked | Closed | Clean | No | Success | Checkout + pull + restart | → Restart |
-| 07 | Has linked | Closed | Clean | Yes | - | Skip | Blocked (label) |
+| 07 | Has linked | Closed | Clean | Yes | - | Delete (with --cleanup) | → Delete (with --cleanup) |
+| Any | Any | Closed | Clean | Native | - | Hold | Blocked (dependency) |
+
+Blocked = Yes means an ignore label; Native means an open native "blocked by"
+issue and no other reason to delete the session.
 
 **Priority Order for Restart Decisions:**
 1. VSCode running → (active)
 2. Skip reason (no branch/dirty/git error/multi-branch) → !! indicators
-3. Blocked label → Blocked (label)
+3. Ignore label → → Delete (with --cleanup)
 4. Stale (status changed to ineligible) → → Delete (with --cleanup)
-5. Normal flow → → Restart
+5. Open native blocker → Blocked (dependency); replaces only a Restart that
+   already passed the guard. A stale, closed or unassigned session is still
+   deleted, and the guard's skip ("just went inactive, confirming next run")
+   still beats it.
+6. Normal flow → → Restart
 
 ### Status Display (No Existing Session)
 

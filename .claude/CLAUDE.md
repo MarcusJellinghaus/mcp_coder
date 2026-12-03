@@ -64,6 +64,7 @@ If you can't name the gap, use the MCP tool. Exempt: the approved commands under
 | Comment on GitHub issue | `mcp__mcp-workspace__github_issue_comment` |
 | Set issue workflow status | `mcp__mcp-workspace__github_issue_set_status` |
 | Sub-issues (list, link, unlink) | `mcp__mcp-workspace__github_subissue_list`, `github_subissue_add`, `github_subissue_remove` |
+| Issue blocked-by links (add, remove) | `mcp__mcp-workspace__github_issue_blocked_by_add`, `github_issue_blocked_by_remove` |
 | Create GitHub PR | `mcp__mcp-workspace__github_pr_create` |
 | Reply to / resolve PR review comment | `mcp__mcp-workspace__github_review_comment_reply`, `github_review_thread_resolve` |
 | List GitHub labels | `mcp__mcp-workspace__github_label_list` |
