@@ -218,6 +218,8 @@ def restart_closed_sessions(
     - ``decision.action`` is ``RESTART`` -> proceed with the branch-verify +
       relaunch flow below.
     - ``SKIP`` / ``DELETE`` -> skip (cleanup owns deletion).
+    - ``HOLD`` -> skip (open native blocker: the session is kept, neither
+      restarted nor cleaned up).
 
     The launch-time git checks inside the restart flow (``No branch`` /
     ``Multi-branch`` / ``Dirty``) stay local: the assessment only decides whether a
@@ -296,7 +298,8 @@ def restart_closed_sessions(
                 )
                 continue
 
-            # Only RESTART candidates proceed; SKIP / DELETE are cleanup's job.
+            # Only RESTART candidates proceed; SKIP / DELETE are cleanup's job,
+            # HOLD is kept as is (not restarted, not cleaned up).
             if assessment.decision.action != SessionAction.RESTART:
                 continue
 
