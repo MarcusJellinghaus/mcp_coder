@@ -19,3 +19,23 @@ tasks
 applied
 applied
 applied
+
+## Round 2 — 2026-12-03
+
+**Findings**:
+
+pr_info/steps/step_9.md:37 — medium — The plan puts "open native blocker → Blocked (dependency)" at item 3 of the `__init__.py` "Priority Order for Restart Decisions", above item 4 (Stale → Delete). That reverses the order the plan implements in step 7. A stale, closed or unassigned session that is also natively blocked is DELETED, and the guard's SKIP also beats HOLD. Change item 3 to the label case only (→ Delete (with --cleanup)). Add the native blocker as the last check before "Normal flow → Restart", stating that it replaces only a RESTART that passed the guard.
+pr_info/steps/step_7.md:79 — low — Test 8 (`get_stale_sessions` skips HOLD) is planned for `test_cleanup.py`. The `get_stale_sessions` tests already live in `tests/workflows/vscodeclaude/test_cleanup_get_stale_sessions.py`, next to the RESTART-skip case at line 82. Put the HOLD case there, so all of that function's filter rules stay in one file.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_9.md (around line 37), make the planned `__init__.py` 'Priority Order for Restart Decisions' match the step 7 decision order. Limit item 3 to the blocked-label case (→ Delete (with --cleanup)). Move the open native blocker → Blocked (dependency) case to the last check before 'Normal flow → Restart', and say that it replaces only a RESTART that already passed the guard. Stale, closed and unassigned sessions are deleted, and the guard's SKIP still beats HOLD.
+- In pr_info/steps/step_7.md (around line 79), put test 8 (`get_stale_sessions` skips HOLD) in `tests/workflows/vscodeclaude/test_cleanup_get_stale_sessions.py`, next to the existing RESTART-skip case, instead of `test_cleanup.py`.
+
+**Changes**:
+
+applied
+applied
+applied
