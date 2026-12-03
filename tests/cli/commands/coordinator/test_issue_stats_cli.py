@@ -6,11 +6,17 @@ Tests cover:
 """
 
 import argparse
+import logging
 from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
+
+from mcp_coder.mcp_workspace_github import IssueData
+from tests.github_factories import make_issue_data
+
+ISSUE_STATS = "mcp_coder.cli.commands.coordinator.issue_stats"
 
 
 class TestParseArguments:
@@ -293,3 +299,89 @@ class TestExecuteCoordinatorIssueStats:
             mock_display.assert_called_once()
             call_kwargs = mock_display.call_args
             assert call_kwargs[1]["show_details"] is True
+
+    @staticmethod
+    def _run(
+        tmp_path: Path, labels_config: dict[str, Any], issues: list[IssueData]
+    ) -> int:
+        """Run execute_coordinator_issue_stats with mocked repo, config and issues."""
+        from mcp_coder.cli.commands.coordinator.issue_stats import (
+            execute_coordinator_issue_stats,
+        )
+
+        (tmp_path / ".git").mkdir()
+        args = argparse.Namespace(
+            project_dir=str(tmp_path), filter="all", details=False
+        )
+
+        with (
+            patch(f"{ISSUE_STATS}.get_repository_identifier") as mock_get_id,
+            patch(f"{ISSUE_STATS}.get_labels_config_path") as mock_config_path,
+            patch(f"{ISSUE_STATS}.load_labels_config") as mock_load_config,
+            patch(f"{ISSUE_STATS}.IssueManager") as mock_issue_manager,
+            patch(f"{ISSUE_STATS}.display_statistics"),
+        ):
+            mock_get_id.return_value = MagicMock(
+                https_url="https://github.com/owner/repo"
+            )
+            mock_config_path.return_value = Path("/fake/labels.json")
+            mock_load_config.return_value = labels_config
+            mock_issue_manager.return_value.list_issues.return_value = issues
+
+            return execute_coordinator_issue_stats(args)
+
+    def test_logs_label_and_native_blocker_counts(
+        self,
+        tmp_path: Path,
+        test_labels_config: dict[str, Any],
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        """An issue with both a label and a native blocker counts under labels."""
+        issues = [
+            make_issue_data(number=1, labels=["status-01:created", "on hold"]),
+            make_issue_data(number=2, labels=["status-01:created"], blocked_by_open=1),
+            make_issue_data(
+                number=3, labels=["status-01:created", "wontfix"], blocked_by_open=2
+            ),
+            make_issue_data(number=4, labels=["status-01:created"]),
+        ]
+
+        with caplog.at_level(logging.INFO, logger=ISSUE_STATS):
+            assert self._run(tmp_path, test_labels_config, issues) == 0
+
+        assert (
+            "Filtered to 1 issues (ignored 2 with labels: ['on hold', 'wontfix'], "
+            "1 blocked by dependency)"
+        ) in caplog.text
+
+    def test_logs_native_blocker_count_without_ignore_labels(
+        self,
+        tmp_path: Path,
+        test_labels_config: dict[str, Any],
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        """The filter line is logged when only native blockers were filtered."""
+        config = {**test_labels_config, "ignore_labels": []}
+        issues = [
+            make_issue_data(number=1, labels=["status-01:created"], blocked_by_open=1)
+        ]
+
+        with caplog.at_level(logging.INFO, logger=ISSUE_STATS):
+            assert self._run(tmp_path, config, issues) == 0
+
+        assert "ignored 0 with labels: [], 1 blocked by dependency" in caplog.text
+
+    def test_no_filter_line_without_ignore_labels_or_blockers(
+        self,
+        tmp_path: Path,
+        test_labels_config: dict[str, Any],
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        """Nothing to filter and no ignore labels configured: no filter line."""
+        config = {**test_labels_config, "ignore_labels": []}
+        issues = [make_issue_data(number=1, labels=["status-01:created"])]
+
+        with caplog.at_level(logging.INFO, logger=ISSUE_STATS):
+            assert self._run(tmp_path, config, issues) == 0
+
+        assert "Filtered to" not in caplog.text

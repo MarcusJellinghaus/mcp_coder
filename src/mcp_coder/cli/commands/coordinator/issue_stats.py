@@ -19,6 +19,7 @@ from ....config.label_config import (
     load_labels_config,
 )
 from ....mcp_workspace_github import IssueData, IssueManager
+from ....workflow_utils.issue_helpers import BLOCKED_BY_DEPENDENCY, ignore_reason
 from ....workflows.utils import resolve_project_dir
 
 logger = logging.getLogger(__name__)
@@ -52,24 +53,17 @@ def validate_issue_labels(
 def filter_ignored_issues(
     issues: list[IssueData], ignore_labels: list[str]
 ) -> list[IssueData]:
-    """Filter out issues that have any of the ignored labels.
+    """Filter out issues with an ignored label or an open native blocker.
 
     Args:
         issues: List of IssueData dictionaries
         ignore_labels: List of label names to ignore, compared ignoring case
 
     Returns:
-        Filtered list of issues without any ignored labels
+        Filtered list of issues without any ignored label and without an
+        open native blocker
     """
-    if not ignore_labels:
-        return issues
-
-    ignore_set = {label.lower() for label in ignore_labels}
-    return [
-        issue
-        for issue in issues
-        if not any(label.lower() in ignore_set for label in issue["labels"])
-    ]
+    return [issue for issue in issues if ignore_reason(issue, ignore_labels) is None]
 
 
 def group_issues_by_category(
@@ -322,10 +316,16 @@ def execute_coordinator_issue_stats(args: argparse.Namespace) -> int:
 
         # Filter ignored issues
         filtered_issues = filter_ignored_issues(issues, ignore_labels)
-        if ignore_labels:
+        native = sum(
+            ignore_reason(issue, ignore_labels) == BLOCKED_BY_DEPENDENCY
+            for issue in issues
+        )
+        if ignore_labels or native:
+            labelled = len(issues) - len(filtered_issues) - native
             logger.info(
                 f"Filtered to {len(filtered_issues)} issues "
-                f"(ignored {len(issues) - len(filtered_issues)} with labels: {ignore_labels})"
+                f"(ignored {labelled} with labels: {ignore_labels}, "
+                f"{native} blocked by dependency)"
             )
 
         # Group issues by category
