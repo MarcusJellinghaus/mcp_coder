@@ -23,6 +23,7 @@ from ...mcp_workspace_github import (
     RepoIdentifier,
     get_all_cached_issues,
 )
+from ...workflow_utils.issue_helpers import has_open_blocker
 from ...workflow_utils.rate_limit import raise_if_rate_limited
 from .audit import append_run, assessment_to_record
 from .config import get_github_username
@@ -63,6 +64,8 @@ class IssueFacts:
     is_unassigned: bool
     is_ineligible: bool
     stale_target: str | None = None  # e.g. "status-05:bot-pickup" for the reason
+    blocked_label: str | None = None  # matching ignore label, as written on the issue
+    dependency_blocked: bool = False  # open native "blocked by" issue
 
 
 def assess_liveness(signals: DetectionSignals) -> LivenessVerdict:
@@ -105,7 +108,8 @@ def assess_issue_state(issue_facts: IssueFacts) -> IssueState:
 
     Eligible means none of the disqualifiers (closed/stale/blocked/unassigned/
     ineligible) are set, i.e. the issue is a candidate for keep/restart rather
-    than a destruction candidate.
+    than a destruction candidate. ``dependency_blocked`` is carried through but
+    does not affect eligibility: a natively blocked session is kept, not deleted.
 
     Returns:
         A frozen :class:`IssueState` with the per-flag classification and the
@@ -125,6 +129,8 @@ def assess_issue_state(issue_facts: IssueFacts) -> IssueState:
         is_unassigned=issue_facts.is_unassigned,
         is_eligible=is_eligible,
         stale_target=issue_facts.stale_target,
+        blocked_label=issue_facts.blocked_label,
+        dependency_blocked=issue_facts.dependency_blocked,
     )
 
 
@@ -148,8 +154,8 @@ def _ineligibility_reasons(issue_state: IssueState) -> str:
     """Join the reasons an issue is ineligible into one human/audit string.
 
     Returns:
-        Comma-separated reason string (e.g. ``"stale, blocked"``), defaulting
-        to ``"ineligible"`` when no specific reason applies.
+        Comma-separated reason string (e.g. ``"stale, blocked (label: wait)"``),
+        defaulting to ``"ineligible"`` when no specific reason applies.
     """
     reasons: list[str] = []
     if issue_state.is_stale:
@@ -160,7 +166,10 @@ def _ineligibility_reasons(issue_state: IssueState) -> str:
     if not issue_state.is_open:
         reasons.append("closed")
     if issue_state.is_blocked:
-        reasons.append("blocked")
+        if issue_state.blocked_label:
+            reasons.append(f"blocked (label: {issue_state.blocked_label})")
+        else:
+            reasons.append("blocked")
     if issue_state.is_unassigned:
         reasons.append("unassigned")
     if not reasons:
@@ -614,14 +623,19 @@ def _issue_facts(
     is_blocked = False
     is_ineligible = False
     is_unassigned = False
+    blocked_label: str | None = None
+    dependency_blocked = False
     status_labels: list[str] = []
 
     if issue is not None:
         # Issue is closed?
         is_closed = issue["state"] == "closed"
         # Has a blocked/ignore label?
-        if get_matching_ignore_label(issue["labels"], ignore_labels):
-            is_blocked = True
+        blocked_label = get_matching_ignore_label(issue["labels"], ignore_labels)
+        is_blocked = blocked_label is not None
+        # Kept out of the is_unassigned / is_stale guards below on purpose, so a
+        # natively blocked session that is stale or unassigned is still deleted.
+        dependency_blocked = has_open_blocker(issue)
         # Current status eligible for a session?
         status_labels = [lbl for lbl in issue["labels"] if lbl.startswith("status-")]
         if status_labels:
@@ -661,4 +675,6 @@ def _issue_facts(
         is_unassigned=is_unassigned,
         is_ineligible=is_ineligible,
         stale_target=stale_target,
+        blocked_label=blocked_label,
+        dependency_blocked=dependency_blocked,
     )

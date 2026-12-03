@@ -55,9 +55,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 6: vscodeclaude assessment records `blocked_label` / `dependency_blocked` ([step_6.md](./steps/step_6.md))
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks (pylint, pytest, mypy, lint-imports, file size) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks (pylint, pytest, mypy, lint-imports, file size) — fix all issues
+- [x] Commit message prepared
 
 ### Step 7: vscodeclaude `SessionAction.HOLD` (decide, display, cleanup) ([step_7.md](./steps/step_7.md))
 

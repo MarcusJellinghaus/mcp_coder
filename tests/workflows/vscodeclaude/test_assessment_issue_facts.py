@@ -6,7 +6,10 @@ ineligible never reach ``is_session_stale``) and the individual-issue API
 fallback when the issue is missing from the cache.
 """
 
+from typing import Any
 from unittest.mock import patch
+
+import pytest
 
 from mcp_coder.mcp_workspace_github import IssueData
 from mcp_coder.workflows.vscodeclaude.assessment import (
@@ -16,7 +19,7 @@ from mcp_coder.workflows.vscodeclaude.assessment import (
 from mcp_coder.workflows.vscodeclaude.assessment import (
     _issue_facts as _produce_issue_facts,
 )
-from tests.github_factories import make_issue_data
+from tests.github_factories import BLOCKER_CASES, make_issue_data
 from tests.workflows.vscodeclaude.conftest import make_session
 
 _STALE = "mcp_coder.workflows.vscodeclaude.assessment.is_session_stale"
@@ -233,3 +236,85 @@ class TestIssueFacts:
         state = assess_issue_state(facts)
         assert state.is_open is True
         assert state.is_eligible is True
+
+
+class TestIssueFactsBlockers:
+    """Label blockers and open native blockers are recorded separately.
+
+    The native flag never short-circuits the staleness or assignment checks, so a
+    natively blocked session that is stale or unassigned is still a destruction
+    candidate.
+    """
+
+    @pytest.mark.parametrize(("extra_labels", "fields", "reason"), BLOCKER_CASES)
+    @patch(_STALE, return_value=False)
+    def test_records_blocked_label_and_dependency_blocked(
+        self,
+        mock_stale: object,
+        extra_labels: list[str],
+        fields: dict[str, Any],
+        reason: str | None,
+    ) -> None:
+        """The label sets is_blocked/blocked_label; the native field sets the flag."""
+        issue = make_issue_data(
+            number=42,
+            labels=["status-07:code-review", *extra_labels],
+            assignees=["testuser"],
+            url="",
+            **fields,
+        )
+        facts = _produce_issue_facts(
+            make_session(),
+            issue,
+            github_username="testuser",
+            ignore_labels={"blocked"},
+            cached_for_stale_check={42: issue},
+        )
+        assert facts.is_blocked is bool(extra_labels)
+        assert facts.blocked_label == ("blocked" if extra_labels else None)
+        assert facts.dependency_blocked is ((fields.get("blocked_by_open") or 0) > 0)
+
+    @patch(_STALE, return_value=True)
+    def test_native_blocker_does_not_short_circuit_stale(
+        self, mock_stale: object
+    ) -> None:
+        """A natively blocked issue still reaches is_session_stale."""
+        issue = make_issue_data(
+            number=42,
+            labels=["status-07:code-review"],
+            assignees=["testuser"],
+            url="",
+            blocked_by_open=1,
+        )
+        facts = _produce_issue_facts(
+            make_session(),
+            issue,
+            github_username="testuser",
+            ignore_labels={"blocked"},
+            cached_for_stale_check={42: issue},
+        )
+        mock_stale.assert_called_once()  # type: ignore[attr-defined]
+        assert facts.is_stale is True
+        assert facts.dependency_blocked is True
+
+    @patch(_STALE, return_value=False)
+    def test_native_blocker_does_not_short_circuit_unassigned(
+        self, mock_stale: object
+    ) -> None:
+        """A natively blocked issue without the user assigned is unassigned."""
+        issue = make_issue_data(
+            number=42,
+            labels=["status-07:code-review"],
+            assignees=[],
+            url="",
+            blocked_by_open=1,
+        )
+        facts = _produce_issue_facts(
+            make_session(),
+            issue,
+            github_username="testuser",
+            ignore_labels={"blocked"},
+            cached_for_stale_check={42: issue},
+        )
+        assert facts.is_unassigned is True
+        assert facts.dependency_blocked is True

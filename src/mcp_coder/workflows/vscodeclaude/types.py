@@ -80,6 +80,8 @@ class IssueState:
     is_unassigned: bool
     is_eligible: bool
     stale_target: str | None = None
+    blocked_label: str | None = None  # matching ignore label, as written on the issue
+    dependency_blocked: bool = False  # open native "blocked by" issue
 
 
 @dataclass(frozen=True)
@@ -154,6 +156,8 @@ class SessionAssessment:
                 "is_unassigned": self.issue_state.is_unassigned,
                 "is_eligible": self.issue_state.is_eligible,
                 "stale_target": self.issue_state.stale_target,
+                "blocked_label": self.issue_state.blocked_label,
+                "dependency_blocked": self.issue_state.dependency_blocked,
             },
             "transition": {
                 "flipped_to_inactive": self.transition.flipped_to_inactive,
