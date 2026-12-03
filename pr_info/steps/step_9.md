@@ -31,8 +31,9 @@
    - "Status Table Indicators": replace `- Blocked (label): Issue has ignore label` with
      `- Blocked (dependency): Open native blocker; kept, not restarted` and note that a
      label-blocked session shows `→ Delete (with --cleanup)`.
-   - "Restart Behavior" table: the `Blocked = Yes` rows show `→ Delete (with --cleanup)`, not
-     `Blocked (label)`; add a row `| Any | Any | Closed | Clean | Native | - | Hold | Blocked (dependency) |`.
+   - "Restart Behavior" table: the `Blocked = Yes` rows get Action `Delete (with --cleanup)`
+     instead of `Skip`, and Indicator `→ Delete (with --cleanup)` instead of `Blocked (label)`;
+     add a row `| Any | Any | Closed | Clean | Native | - | Hold | Blocked (dependency) |`.
    - "Priority Order for Restart Decisions": replace item 3 with "Ignore label → → Delete (with
      --cleanup); open native blocker → Blocked (dependency)".
 6. `.claude/CLAUDE.md` tool table: after the sub-issues row add

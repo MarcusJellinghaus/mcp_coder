@@ -13,7 +13,10 @@
 - `src/mcp_coder/workflows/vscodeclaude/assessment.py` (`decide`)
 - `src/mcp_coder/workflows/vscodeclaude/status.py` (`ACTION_DISPLAY`)
 - `src/mcp_coder/workflows/vscodeclaude/cleanup.py` (`get_stale_sessions`, docstrings)
-- `tests/workflows/vscodeclaude/test_assessment_hold.py` (new)
+- `tests/workflows/vscodeclaude/test_assessment_hold.py` (new; `decide()` tests only)
+- `tests/workflows/vscodeclaude/test_status_display.py` (`ACTION_DISPLAY` test)
+- `tests/workflows/vscodeclaude/test_cleanup.py` (cleanup tests)
+- `tests/workflows/vscodeclaude/test_session_restart_issue_status.py` (restart test)
 
 ## WHAT
 
@@ -62,13 +65,15 @@ return decision
 HOLD decision: `Decision(action=SessionAction.HOLD, reason="blocked by dependency",
 destructive=False)`; audit `decision.action == "hold"`.
 
-## TESTS (written first, in `test_assessment_hold.py`)
+## TESTS (written first)
 
-Use the `tests.workflows.vscodeclaude.conftest` helpers (`make_inactive`, `make_active`,
-`make_issue_facts`, `assess_issue_state`, `NO_FLIP`, `make_transition`) and, for cleanup, the
-`_assessment`, `_patch_sessions_file`, `_session` helpers from `test_cleanup.py`.
+Test files mirror the source modules: `decide()` tests in `test_assessment_hold.py`, the
+display test in `test_status_display.py`, cleanup tests in `test_cleanup.py`, the restart test in
+`test_session_restart_issue_status.py`.
 
-`decide()`:
+`decide()` (in `test_assessment_hold.py`; use the `tests.workflows.vscodeclaude.conftest`
+helpers `make_inactive`, `make_active`, `make_issue_facts`, `assess_issue_state`, `NO_FLIP`,
+`make_transition`; no imports from `test_cleanup.py`):
 1. Inactive, clean, eligible, `dependency_blocked=True`, `NO_FLIP` → HOLD, reason
    `"blocked by dependency"`, not destructive.
 2. Same with `make_transition(None)` and `make_transition(True)` → SKIP with `CONFIRMING_REASON`
@@ -85,17 +90,21 @@ Use the `tests.workflows.vscodeclaude.conftest` helpers (`make_inactive`, `make_
    Expected action: DELETE when `extra_labels`, else HOLD when `reason` is
    `BLOCKED_BY_DEPENDENCY`, else RESTART.
 
-Display / cleanup / restart:
+Display (in `test_status_display.py`):
 7. `ACTION_DISPLAY[SessionAction.HOLD] == "Blocked (dependency)"`, and every `SessionAction`
    except SKIP has an `ACTION_DISPLAY` entry.
+
+Cleanup (in `test_cleanup.py`, using its own `_assessment`, `_patch_sessions_file`, `_session`
+helpers):
 8. `get_stale_sessions` with an inactive HOLD assessment returns `[]`.
 9. `cleanup_stale_sessions(workspace_base, {folder: hold}, dry_run=True)` and `dry_run=False`:
    the folder still exists, nothing is printed with `[WARN]` (capsys), no WARNING record (caplog),
    and the result's `deleted` / `skipped` lists are empty.
+
+Restart (in `test_session_restart_issue_status.py`, reusing that file's setup):
 10. `restart_closed_sessions` with a HOLD assessment (`make_assessment(folder,
     action=SessionAction.HOLD)`) and an eligible cached issue returns `[]`, so a HOLD session never
-    reaches the `restarted` list that the session limit counts. Reuse the setup of
-    `test_session_restart_issue_status.py`.
+    reaches the `restarted` list that the session limit counts.
 
 ## Commit message
 
