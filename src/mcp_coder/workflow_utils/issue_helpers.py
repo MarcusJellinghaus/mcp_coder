@@ -1,6 +1,11 @@
-"""Issue helpers shared by workflows: status label, comment marker, linked branch."""
+"""Issue helpers shared by workflows.
+
+Topics: status label, ignore reason (ignore labels and open native blockers),
+comment marker, linked branch.
+"""
 
 import logging
+from collections.abc import Iterable
 
 from mcp_coder.mcp_workspace_github import (
     BranchLookupCache,
@@ -11,7 +16,17 @@ from mcp_coder.mcp_workspace_github import (
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["get_issue_status", "is_marked", "lookup_branch"]
+__all__ = [
+    "BLOCKED_BY_DEPENDENCY",
+    "get_issue_status",
+    "has_open_blocker",
+    "ignore_reason",
+    "is_marked",
+    "lookup_branch",
+]
+
+BLOCKED_BY_DEPENDENCY = "blocked by dependency"
+"""Ignore reason for an issue with an open native "blocked by" link."""
 
 
 def get_issue_status(issue: IssueData) -> str:
@@ -27,6 +42,43 @@ def get_issue_status(issue: IssueData) -> str:
         if label.startswith("status-"):
             return label
     return ""
+
+
+def has_open_blocker(issue: IssueData) -> bool:
+    """Return True if the issue has at least one open native blocker.
+
+    ``blocked_by_open`` may be missing or None (unknown); both mean not blocked,
+    so the field is read with ``.get()``.
+
+    Args:
+        issue: Issue data dict
+
+    Returns:
+        True if ``blocked_by_open`` is greater than zero
+    """
+    return (issue.get("blocked_by_open") or 0) > 0
+
+
+def ignore_reason(issue: IssueData, ignore_labels: Iterable[str]) -> str | None:
+    """Return why the issue is ignored, or None if it is not.
+
+    A matching ignore label wins over an open native blocker.
+
+    Args:
+        issue: Issue data dict
+        ignore_labels: Configured ignore label names, matched ignoring case
+
+    Returns:
+        The matching label as written on the issue, else
+        ``BLOCKED_BY_DEPENDENCY`` for an open native blocker, else None
+    """
+    ignore = {name.lower() for name in ignore_labels}
+    for label in issue["labels"]:
+        if label.lower() in ignore:
+            return label
+    if has_open_blocker(issue):
+        return BLOCKED_BY_DEPENDENCY
+    return None
 
 
 def is_marked(body: str, marker: str = "❌") -> bool:

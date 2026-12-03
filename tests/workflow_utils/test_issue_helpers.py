@@ -1,6 +1,7 @@
 """Tests for shared issue helpers."""
 
 import logging
+from typing import Any
 from unittest.mock import Mock
 
 import pytest
@@ -12,13 +13,60 @@ from mcp_coder.mcp_workspace_github import (
     GitHubRateLimitError,
 )
 from mcp_coder.workflow_utils.issue_helpers import (
+    BLOCKED_BY_DEPENDENCY,
     get_issue_status,
+    has_open_blocker,
+    ignore_reason,
     is_marked,
     lookup_branch,
 )
-from tests.github_factories import make_issue_data
+from tests.github_factories import BLOCKER_CASES, make_issue_data
 
 ISSUE_HELPERS = "mcp_coder.workflow_utils.issue_helpers"
+
+
+def test_make_issue_data_accepts_blocked_by_open() -> None:
+    """The installed mcp-workspace declares IssueData.blocked_by_open."""
+    issue = make_issue_data(blocked_by_open=0)
+    assert issue.get("blocked_by_open") == 0
+
+
+class TestBlockerHelpers:
+    """Tests for has_open_blocker() and ignore_reason()."""
+
+    @pytest.mark.parametrize(("extra_labels", "fields", "reason"), BLOCKER_CASES)
+    def test_ignore_reason(
+        self, extra_labels: list[str], fields: dict[str, Any], reason: str | None
+    ) -> None:
+        issue = make_issue_data(labels=["status-01:created", *extra_labels], **fields)
+        assert ignore_reason(issue, ["blocked"]) == reason
+
+    @pytest.mark.parametrize(("extra_labels", "fields", "reason"), BLOCKER_CASES)
+    def test_has_open_blocker(
+        self, extra_labels: list[str], fields: dict[str, Any], reason: str | None
+    ) -> None:
+        del reason
+        issue = make_issue_data(labels=["status-01:created", *extra_labels], **fields)
+        expected = (fields.get("blocked_by_open") or 0) > 0
+        assert has_open_blocker(issue) is expected
+
+    @pytest.mark.parametrize(
+        ("label", "ignore_labels"),
+        [("Blocked", ["blocked"]), ("wait", ["Wait"])],
+    )
+    def test_ignore_reason_ignores_case(
+        self, label: str, ignore_labels: list[str]
+    ) -> None:
+        issue = make_issue_data(labels=["status-01:created", label])
+        assert ignore_reason(issue, ignore_labels) == label
+
+    def test_ignore_reason_accepts_set(self) -> None:
+        issue = make_issue_data(labels=["blocked"])
+        assert ignore_reason(issue, {"blocked"}) == "blocked"
+
+    def test_ignore_reason_empty_labels_native_blocker(self) -> None:
+        issue = make_issue_data(labels=["status-01:created"], blocked_by_open=1)
+        assert ignore_reason(issue, []) == BLOCKED_BY_DEPENDENCY
 
 
 class TestIssueStatus:
