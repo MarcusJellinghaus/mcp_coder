@@ -219,7 +219,9 @@ def _handle_check_command(args: argparse.Namespace) -> int:
     """
     if hasattr(args, "check_subcommand") and args.check_subcommand:
         if args.check_subcommand == "branch-status":
-            from .commands.check_branch_status import execute_check_branch_status
+            from .commands.check_branch_status import (  # noqa: PLC0415  # startup
+                execute_check_branch_status,
+            )
 
             return execute_check_branch_status(args)
         elif args.check_subcommand == "file-size":
@@ -248,7 +250,9 @@ def _handle_gh_tool_command(args: argparse.Namespace) -> int:
         elif args.gh_tool_subcommand == "issue-stats":
             return execute_coordinator_issue_stats(args)
         elif args.gh_tool_subcommand == "set-status":
-            from .commands.set_status import execute_set_status
+            from .commands.set_status import (  # noqa: PLC0415  # startup
+                execute_set_status,
+            )
 
             return execute_set_status(args)
         elif args.gh_tool_subcommand == "checkout-issue-branch":

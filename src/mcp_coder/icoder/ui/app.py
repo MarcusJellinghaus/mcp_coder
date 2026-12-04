@@ -121,7 +121,9 @@ class ICoderApp(StreamViewApp):
 
     def on_mount(self) -> None:
         """Display startup info and focus input area."""
-        from mcp_coder.icoder.ui.startup import render_startup_banner
+        from mcp_coder.icoder.ui.startup import (  # noqa: PLC0415  # import cycle
+            render_startup_banner,
+        )
 
         render_startup_banner(self)
         self._apply_prompt_border()
@@ -208,7 +210,9 @@ class ICoderApp(StreamViewApp):
           5. Re-render the live runtime banner from the current
              ``runtime_info``.
         """
-        from mcp_coder.icoder.ui.replay import replay_log
+        from mcp_coder.icoder.ui.replay import (  # noqa: PLC0415  # import cycle
+            replay_log,
+        )
 
         output = self.query_one(OutputLog)
         output.clear()

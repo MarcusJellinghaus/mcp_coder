@@ -433,7 +433,9 @@ class OutputLog(RichLog):
                 self._pending_single = None
             # Local import: detail_modal imports this module (ContentUnit),
             # so a top-level import would be circular.
-            from mcp_coder.icoder.ui.widgets.detail_modal import DetailModal
+            from mcp_coder.icoder.ui.widgets.detail_modal import (  # noqa: PLC0415  # import cycle
+                DetailModal,
+            )
 
             self.app.push_screen(DetailModal(unit))
             if self._on_unit_event is not None:

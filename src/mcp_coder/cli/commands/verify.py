@@ -431,7 +431,9 @@ def _run_verify(args: argparse.Namespace, out: SectionBuilder) -> int:
         # Close before the slow verify_langchain call so the section streams.
         out.close()
         check_models = getattr(args, "check_models", False)
-        from ...llm.providers.langchain.verification import verify_langchain
+        from ...llm.providers.langchain.verification import (  # noqa: PLC0415  # provider loading
+            verify_langchain,
+        )
 
         langchain_result = verify_langchain(
             check_models=check_models,
@@ -487,7 +489,9 @@ def _run_verify(args: argparse.Namespace, out: SectionBuilder) -> int:
 
         # Run LangChain MCP health check
         try:
-            from ...llm.providers.langchain.verification import verify_mcp_servers
+            from ...llm.providers.langchain.verification import (  # noqa: PLC0415  # provider loading
+                verify_mcp_servers,
+            )
 
             lc_logger = logging.getLogger("langchain_mcp_adapters")
             log_filter = _DropUnexpandedWarnings()
@@ -503,7 +507,9 @@ def _run_verify(args: argparse.Namespace, out: SectionBuilder) -> int:
         lc_for_completeness = active_provider == "claude"
         claude_for_completeness = active_provider != "claude"
 
-        from ...llm.providers.langchain._product import BASE_EXTRA
+        from ...llm.providers.langchain._product import (  # noqa: PLC0415  # provider loading
+            BASE_EXTRA,
+        )
 
         skipped_rows: list[Line] = [
             Row(
@@ -626,7 +632,7 @@ def _run_verify(args: argparse.Namespace, out: SectionBuilder) -> int:
             # Only classify connection-related exceptions
             if isinstance(exc, (OSError, ConnectionError)):
                 try:
-                    from ...llm.providers.langchain._exceptions import (
+                    from ...llm.providers.langchain._exceptions import (  # noqa: PLC0415  # provider loading
                         classify_connection_error,
                         format_diagnostics,
                     )

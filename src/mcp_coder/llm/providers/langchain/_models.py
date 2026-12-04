@@ -61,7 +61,7 @@ def _check_ollama_daemon(
         ``install_hint`` when the ``ollama`` client is not installed.
     """
     try:
-        import ollama  # pylint: disable=import-outside-toplevel,import-error
+        import ollama  # pylint: disable=import-error
     except ImportError as exc:
         return {
             "ok": False,
@@ -135,7 +135,7 @@ def check_ollama_tool_capability(
         return {"ok": False, "value": "no model configured"}
 
     try:
-        import ollama  # pylint: disable=import-outside-toplevel,import-error
+        import ollama  # pylint: disable=import-error
     except ImportError as exc:
         return {
             "ok": False,
@@ -230,7 +230,7 @@ def list_openai_models(api_key: str | None, base_url: str | None = None) -> list
         ImportError: If openai is not installed.
     """  # Also raises LLMAuthError / LLMConnectionError via helpers.
     try:
-        import openai  # pylint: disable=import-outside-toplevel
+        import openai
     except ImportError as exc:
         raise ImportError(
             "openai is required to list OpenAI models.\n"
@@ -267,7 +267,7 @@ def list_anthropic_models(api_key: str | None) -> list[str]:
         ImportError: If anthropic is not installed.
     """  # Also raises LLMAuthError / LLMConnectionError via helpers.
     try:
-        import anthropic  # pylint: disable=import-outside-toplevel
+        import anthropic
     except ImportError as exc:
         raise ImportError(
             "anthropic is required to list Anthropic models.\n"
@@ -308,7 +308,7 @@ def list_ollama_models(
         ImportError: If the ``ollama`` Python client is not installed.
     """  # Also raises LLMConnectionError via helpers.
     try:
-        import ollama  # pylint: disable=import-outside-toplevel,import-error
+        import ollama  # pylint: disable=import-error
     except ImportError as exc:
         raise ImportError(
             "ollama is required to list Ollama models.\n"

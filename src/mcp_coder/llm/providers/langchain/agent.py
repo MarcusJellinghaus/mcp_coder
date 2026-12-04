@@ -134,7 +134,7 @@ def _is_node_cancelled(exc: BaseException) -> bool:
         including when langgraph is absent or too old to define it.
     """
     try:
-        from langgraph.errors import (  # pylint: disable=import-outside-toplevel
+        from langgraph.errors import (
             NodeCancelledError,
         )
     except ImportError:

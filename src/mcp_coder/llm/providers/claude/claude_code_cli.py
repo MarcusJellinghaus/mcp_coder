@@ -422,7 +422,7 @@ def ask_claude_code_cli(
     # Lazy (function-local) import to avoid the claude_code_cli <->
     # claude_code_cli_streaming circular import: the streaming module imports
     # helpers from this module at load time.
-    from .claude_code_cli_streaming import (  # pylint: disable=cyclic-import
+    from .claude_code_cli_streaming import (  # noqa: PLC0415  # import cycle  # pylint: disable=cyclic-import
         ask_claude_code_cli_stream,
     )
 

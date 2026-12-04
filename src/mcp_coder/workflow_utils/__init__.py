@@ -3,10 +3,10 @@
 This package provides tools for managing development workflows, including
 task tracking, project status monitoring, and automation helpers.
 
-Note: commit_operations is imported lazily to avoid circular imports.
-      The utils module imports branch_status, which imports task_tracker.
-      If we eagerly import commit_operations here, it triggers LLM imports
-      that create a circular dependency through utils.subprocess_runner.
+Note: the commit_operations and label_transitions names are resolved lazily
+      (PEP 562 ``__getattr__``) so importing this package doesn't load
+      commit_operations (and with it the LLM stack) or label_transitions
+      at startup.
 """
 
 from typing import TYPE_CHECKING, Any
@@ -66,10 +66,13 @@ __all__ = [
 
 
 def __getattr__(name: str) -> Any:
-    """Lazy import for commit_operations to avoid circular imports.
+    """Resolve commit_operations and label_transitions names on first access.
+
+    Keeps importing this package from loading commit_operations (LLM stack)
+    and label_transitions at startup.
 
     Returns:
-        The requested attribute from commit_operations.
+        The requested attribute from commit_operations or label_transitions.
 
     Raises:
         AttributeError: If the attribute is not found in this module.
@@ -79,11 +82,13 @@ def __getattr__(name: str) -> Any:
         "parse_llm_commit_response",
         "strip_claude_footers",
     ):
-        from . import commit_operations
+        from . import commit_operations  # noqa: PLC0415  # startup
 
         return getattr(commit_operations, name)
     if name == "update_workflow_label":
-        from .label_transitions import update_workflow_label
+        from .label_transitions import (  # noqa: PLC0415  # startup
+            update_workflow_label,
+        )
 
         return update_workflow_label
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

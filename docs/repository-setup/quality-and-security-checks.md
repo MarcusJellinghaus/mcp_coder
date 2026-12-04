@@ -59,8 +59,9 @@ or redundant with earlier gates. Every check runs at least once before merge (#1
 ## Lint
 
 ruff, with rule groups chosen in #1164–#1172 (`TRY` rejected, #1172), plus `D` (Google
-convention), `PLW1510`, `PLE2502` and `I` (#1175). Gotcha: `explicit-preview-rules = true`, so
-preview rules fire only when selected by exact code; a bare `DOC` prefix enforces nothing.
+convention), `PLW1510`, `PLE2502`, `PLC0415` (function-local imports need a `noqa` reason)
+and `I` (#1175). Gotcha: `explicit-preview-rules = true`, so preview rules fire only when
+selected by exact code; a bare `DOC` prefix enforces nothing.
 CI job `ruff`. See [`pyproject.toml`](../../pyproject.toml) `[tool.ruff.lint]`.
 
 ## Formatting

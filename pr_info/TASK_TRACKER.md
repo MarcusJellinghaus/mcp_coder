@@ -43,9 +43,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 4: Enforce PLC0415 with documented reasons — [step_4.md](./steps/step_4.md)
 
-- [ ] Implementation: enable PLC0415 + per-file ignores, noqa reasons, remove import-outside-toplevel comments, fix workflow_utils docstrings, docs, acceptance searches
-- [ ] Quality checks (format, ruff, pylint, mypy, pytest, lint-imports, tach, file size) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: enable PLC0415 + per-file ignores, noqa reasons, remove import-outside-toplevel comments, fix workflow_utils docstrings, docs, acceptance searches
+- [x] Quality checks (format, ruff, pylint, mypy, pytest, lint-imports, tach, file size) — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 

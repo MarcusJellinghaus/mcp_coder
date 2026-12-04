@@ -196,7 +196,7 @@ def _print_environment_section(out: SectionBuilder) -> None:
     # Lazy, like the test-prompt failure branch in verify.py: _exceptions keeps
     # its httpx / openai / anthropic / google.genai imports behind try/except
     # ImportError, so this is safe without the langchain extras installed.
-    from ...llm.providers.langchain._exceptions import (  # pylint: disable=import-outside-toplevel
+    from ...llm.providers.langchain._exceptions import (  # noqa: PLC0415  # provider loading
         _proxy_configured,
     )
 
@@ -358,9 +358,13 @@ def _print_langchain_readiness_warning(
             ``"warning"`` marker for the emitted row.
         out: Builder the row and its hint are added to.
     """
-    from ...llm.providers.langchain._config_source import _load_langchain_config
-    from ...llm.providers.langchain._product import BACKEND_EXTRAS
-    from ...llm.providers.langchain._provider_checks import (
+    from ...llm.providers.langchain._config_source import (  # noqa: PLC0415  # provider loading
+        _load_langchain_config,
+    )
+    from ...llm.providers.langchain._product import (  # noqa: PLC0415  # provider loading
+        BACKEND_EXTRAS,
+    )
+    from ...llm.providers.langchain._provider_checks import (  # noqa: PLC0415  # provider loading
         _BACKEND_PACKAGES,
         _check_package_installed,
     )

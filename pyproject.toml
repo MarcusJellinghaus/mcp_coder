@@ -369,6 +369,9 @@ select = [
     "PLW1510",
     # PLE2502 bidirectional-unicode: covers bandit B613 (trojansource), which has no S port.
     "PLE2502",
+    # PLC0415 import-outside-top-level: a function-local import in src/ needs
+    # `# noqa: PLC0415  # <reason>` (optional extra, provider loading, import cycle, startup).
+    "PLC0415",
     "UP",
     "I",
 ]
@@ -383,14 +386,17 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 # tests: assert is the pytest idiom (S101); S105/S106/S108 fire on fake
 # credentials and "/tmp/..." literals used as test data, never opened.
-"tests/**/*.py" = ["D", "DOC", "SIM117", "S101", "S105", "S106", "S108"]
+"tests/**/*.py" = ["D", "DOC", "SIM117", "S101", "S105", "S106", "S108", "PLC0415"]
 "src/mcp_coder/llm/serialization.py" = ["DOC502"]
 "src/mcp_coder/utils/user_config.py" = ["DOC502"]
 "src/mcp_coder/llm/providers/claude/claude_code_cli.py" = ["DOC502"]
 "src/mcp_coder/workflow_steps/ci.py" = ["DOC502"]
 # tools/: low-priority helper scripts that may move to an MCP server or be deleted;
 # Returns sections are not required there.
-"tools/**" = ["DOC201"]
+"tools/**" = ["DOC201", "PLC0415"]
+# Optional extras (langchain, mlflow) are imported lazily by design.
+"src/mcp_coder/llm/providers/langchain/**" = ["PLC0415"]
+"src/mcp_coder/llm/mlflow_*.py" = ["PLC0415"]
 # safe_delete_folder.py calls handle.exe / cmd by name on purpose (resolved via PATH).
 "tools/safe_delete_folder.py" = ["S607"]
 
