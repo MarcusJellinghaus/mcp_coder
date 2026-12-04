@@ -241,7 +241,8 @@ def add_check_parsers(subparsers: Any) -> None:
         "--max-lines",
         type=int,
         default=None,
-        help="Maximum lines per file (default: 600)",
+        help="Maximum lines per file; 600 when omitted, except that "
+        "--update-allowlist requires an explicit value",
     )
     file_size_mode = file_size_parser.add_mutually_exclusive_group()
     file_size_mode.add_argument(

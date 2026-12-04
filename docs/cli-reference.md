@@ -545,7 +545,7 @@ mcp-coder check file-size [OPTIONS]
 
 - `--max-lines` sets the limit (default 600; CI uses 750).
 - `--allowlist-file` names the allowlist (default `.large-files-allowlist`): one path per line relative to the project directory, forward slashes; `#` starts a comment, also inline.
-- Exit codes: 0 pass, 1 violations, 2 unreadable allowlist.
+- Exit codes: 0 pass, 1 violations, 2 when the allowlist cannot be read, `--update-allowlist` is given without `--max-lines`, the allowlist path lies outside the project, or the allowlist cannot be written.
 - `--update-allowlist` rewrites the allowlist in place. It requires `--max-lines`, and the allowlist must be inside the project. It keeps the leading comment block, writes entries sorted, adds new violations and drops entries for files under the limit, missing files, directories, paths outside the project and non-canonical spellings (`./x`, wrong case). Gitignored or unreadable files are kept. Comments between entries and inline comments are not preserved. It prints the changes, or that the file is up to date, and creates the file only when there is something to allowlist. A path containing `#` cannot be allowlisted; it gets a warning.
 - `--show-allowlisted` lists every entry with its line count and marks the removable ones. It always exits 0; pass `--max-lines 750` to match CI.
 

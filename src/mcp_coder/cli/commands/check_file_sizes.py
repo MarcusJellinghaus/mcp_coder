@@ -20,6 +20,8 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_MAX_LINES = 600
 
+_BOM = chr(0xFEFF)  # UTF-8 byte order mark, decoded
+
 _DEFAULT_HEADER = (
     "# Large files allowlist - files allowed to exceed the line limit\n"
     "# update with: mcp-coder check file-size --update-allowlist --max-lines <N>\n"
@@ -93,7 +95,7 @@ def _update_allowlist(
         error.
     """
     current = (text or "").replace("\r\n", "\n").replace("\r", "\n")
-    old = {e.removeprefix("﻿") for e in load_allowlist(allowlist_path)} - {""}
+    old = {e.removeprefix(_BOM) for e in load_allowlist(allowlist_path)} - {""}
 
     result = check_file_sizes(project_dir, max_lines, old)
     stale = set(result.stale_entries)
@@ -114,7 +116,7 @@ def _update_allowlist(
         return 0
 
     header = (
-        _DEFAULT_HEADER if text is None else _split_header(current.removeprefix("﻿"))
+        _DEFAULT_HEADER if text is None else _split_header(current.removeprefix(_BOM))
     )
     computed = header + "".join(f"{entry}\n" for entry in sorted(new))
     if computed == current:
