@@ -27,9 +27,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 See [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation (tests + production code): add `DISABLE_AUTOUPDATER_DEFAULT`; `env.py` and `session_setup.py` import the constants; local `MCP_TIMEOUT_MS` copy deleted
-- [ ] Quality checks (pytest, pylint, mypy, tach, lint-imports, format) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code): add `DISABLE_AUTOUPDATER_DEFAULT`; `env.py` and `session_setup.py` import the constants; local `MCP_TIMEOUT_MS` copy deleted
+- [x] Quality checks (pytest, pylint, mypy, tach, lint-imports, format) — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: Templates use the constants; `MCP_TIMEOUT` export only in test-command templates; docs
 
