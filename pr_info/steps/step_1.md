@@ -11,7 +11,9 @@ Read `pr_info/steps/summary.md` first.
 
 ## Precondition
 
-Record the current pytest pass count (unit-marker filter from CLAUDE.md, `-n auto`).
+Record the current pytest pass count (unit-marker filter from CLAUDE.md, `-n auto`):
+add a line `Baseline pass count: N` under "Checks per step" in `pr_info/steps/summary.md`.
+Steps 2–4 compare their pass count with that line.
 If the baseline run fails, write one line to `pr_info/.blocked.txt` and stop.
 
 ## WHERE / WHAT
@@ -83,7 +85,8 @@ None — no return values or data structures change.
 ## Checks
 
 `run_format_code`, `run_ruff_check`, `run_pylint_check`, `run_mypy_check`,
-`run_pytest_check` (unit markers, `-n auto`; same pass count as the baseline),
+`run_pytest_check` (unit markers, `-n auto`; same pass count as the
+`Baseline pass count` line in `summary.md`),
 `run_lint_imports_check`, `run_tach_check`, `check_file_size`.
 
 ## Commit

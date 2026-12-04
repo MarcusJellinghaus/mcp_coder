@@ -85,7 +85,8 @@ must be repointed.
 ## Checks
 
 `run_format_code`, `run_ruff_check`, `run_pylint_check`, `run_mypy_check`,
-`run_pytest_check` (unit markers, `-n auto`; same pass count as the baseline),
+`run_pytest_check` (unit markers, `-n auto`; same pass count as the
+`Baseline pass count` line in `summary.md`),
 `run_lint_imports_check`, `run_tach_check`, `check_file_size`.
 
 ## Commit

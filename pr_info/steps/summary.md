@@ -108,5 +108,8 @@ No files are created or deleted.
 
 `run_format_code`, `run_ruff_check`, `run_pylint_check`, `run_mypy_check`,
 `run_pytest_check` (`-n auto`, unit-marker filter from CLAUDE.md),
-`run_lint_imports_check`, `run_tach_check`. Record the pytest pass count before step 1;
-it must be identical after every step.
+`run_lint_imports_check`, `run_tach_check`. Step 1 records the pytest pass count before
+its changes in the `Baseline pass count` line below; every step's pass count must equal it.
+
+<!-- Step 1 adds here: Baseline pass count: N -->
+
