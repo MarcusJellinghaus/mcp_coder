@@ -22,3 +22,20 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-04
+
+**Findings**:
+
+`pr_info/steps/step_3.md:9` — low — Step 3 only changes the "Set by" column of two rows in `environments.md`. That is too small for its own commit, and it describes the template change made in step 2. Until step 3 lands, the step-2 commit leaves `environments.md` still saying `command_templates.py` sets `MCP_TIMEOUT` for every template. The planning principles say to merge tiny or intertwined steps, so fold the doc edit and the acceptance greps into step 2.
+
+**Decisions**:
+
+tasks
+
+- Merge pr_info/steps/step_3.md into pr_info/steps/step_2.md so the template change and its doc update land in one commit: move the `environments.md` "Set by" edits for the two rows and the acceptance greps into step 2, delete step_3.md, renumber any later step files, and update cross-references in the remaining steps and in the plan summary.
+
+**Changes**:
+
+applied
+applied
