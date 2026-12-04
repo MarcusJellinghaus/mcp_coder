@@ -22,3 +22,20 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-04
+
+**Findings**:
+
+`pr_info/steps/step_1.md:118` — low — The "Done when" check "No `INSTALL_HINT` … left in `src/`" also matches the unrelated `_INSTALL_HINT` in `src/mcp_coder/cli/commands/verify_jenkins.py` (line 34), which stays in place. An implementer who greps for it may delete that constant or think the step is unfinished. Narrow the check to the `_product.INSTALL_HINT` / `OLLAMA_INSTALL_HINT` imports in `llm/providers/langchain/`.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_1.md:118, narrow the "Done when" check so it only covers the `_product.INSTALL_HINT` / `OLLAMA_INSTALL_HINT` imports under `src/mcp_coder/llm/providers/langchain/`. The current wording also matches the unrelated `_INSTALL_HINT` in `src/mcp_coder/cli/commands/verify_jenkins.py`, which must stay. Say explicitly that this constant is out of scope.
+
+**Changes**:
+
+applied
+applied
