@@ -23,6 +23,7 @@ from ._mcp_tools import (
     _load_mcp_server_config,
 )
 from ._messages import assemble_messages, serialize_messages
+from ._product import BASE_EXTRA
 from ._usage import _extract_usage, _sum_usage
 
 if TYPE_CHECKING:
@@ -58,10 +59,9 @@ def _check_agent_dependencies() -> None:
     except ImportError:
         missing.append("langgraph")
     if missing:
-        packages = " ".join(missing)
         raise ImportError(
             f"Agent mode requires additional packages: {', '.join(missing)}.\n"
-            f"Install with: pip install {packages}"
+            f'Install with: pip install "{BASE_EXTRA}"'
         )
     _assert_tool_interceptors_supported()
 
@@ -108,7 +108,7 @@ def _assert_tool_interceptors_supported() -> None:
     raise ImportError(
         "Permission enforcement requires langchain-mcp-adapters>=0.3.0 "
         "(the installed version does not support tool_interceptors). "
-        "Upgrade with: pip install 'langchain-mcp-adapters>=0.3.0'"
+        f'Upgrade with: pip install --upgrade "{BASE_EXTRA}"'
     )
 
 

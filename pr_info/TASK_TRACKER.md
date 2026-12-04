@@ -26,9 +26,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 ### Step 1: Extra specs in `_product.py`; correct hints across the langchain package
 See [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks (pylint, mypy, pytest, lint-imports, vulture) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks (pylint, mypy, pytest, lint-imports, vulture) — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: `verify` output — readiness, mlflow, python and adapters hints; deduplicated INSTALL INSTRUCTIONS
 See [step_2.md](./steps/step_2.md)

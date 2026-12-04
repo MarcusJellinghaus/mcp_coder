@@ -304,7 +304,9 @@ class TestBackendImportErrors:
 
         try:
             sys.modules["langchain_openai"] = None  # type: ignore[assignment]
-            with pytest.raises(ImportError, match="pip install"):
+            with pytest.raises(
+                ImportError, match=r'pip install "mcp-coder\[langchain-openai\]"'
+            ):
                 import importlib
 
                 importlib.import_module(
@@ -333,7 +335,9 @@ class TestBackendImportErrors:
 
         try:
             sys.modules["langchain_anthropic"] = None  # type: ignore[assignment]
-            with pytest.raises(ImportError, match="pip install"):
+            with pytest.raises(
+                ImportError, match=r'pip install "mcp-coder\[langchain-anthropic\]"'
+            ):
                 import importlib
 
                 importlib.import_module(
@@ -362,7 +366,9 @@ class TestBackendImportErrors:
 
         try:
             sys.modules["langchain_google_genai"] = None  # type: ignore[assignment]
-            with pytest.raises(ImportError, match="pip install"):
+            with pytest.raises(
+                ImportError, match=r'pip install "mcp-coder\[langchain-gemini\]"'
+            ):
                 import importlib
 
                 importlib.import_module(
@@ -377,7 +383,7 @@ class TestBackendImportErrors:
                 sys.modules[mod] = val
 
     def test_openai_import_error_message_mentions_langchain(self) -> None:
-        """OpenAI ImportError message references mcp-coder[langchain] extra."""
+        """OpenAI ImportError message references mcp-coder[langchain-openai] extra."""
         modules_to_remove = [
             k
             for k in sys.modules
@@ -391,7 +397,7 @@ class TestBackendImportErrors:
 
         try:
             sys.modules["langchain_openai"] = None  # type: ignore[assignment]
-            with pytest.raises(ImportError, match=r"mcp-coder\[langchain\]"):
+            with pytest.raises(ImportError, match=r"mcp-coder\[langchain-openai\]"):
                 import importlib
 
                 importlib.import_module(

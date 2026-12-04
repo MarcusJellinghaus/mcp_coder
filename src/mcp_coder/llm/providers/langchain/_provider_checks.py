@@ -29,7 +29,7 @@ from ._config_diagnostics import (
     validate,
 )
 from ._exceptions import LLMAuthError, LLMConnectionError
-from ._product import CONFIG_SECTION, PRODUCT_NAME
+from ._product import BACKEND_EXTRAS, BASE_EXTRA, CONFIG_SECTION, PRODUCT_NAME
 
 _BACKEND_PACKAGES: dict[str, str] = {
     "openai": "langchain_openai",
@@ -336,6 +336,9 @@ def check_provider(
         api_key_overridden=key_overridden,
     )
 
+    # An unknown or misspelt backend has no extra of its own -> base extra.
+    extra = BACKEND_EXTRAS.get(backend or "", BASE_EXTRA)
+
     # langchain-core package check
     lc_core_installed = _check_package_installed("langchain_core")
     result["langchain_core"] = {
@@ -343,7 +346,7 @@ def check_provider(
         "value": "installed" if lc_core_installed else "not installed",
     }
     if not lc_core_installed:
-        result["langchain_core"]["install_hint"] = "pip install langchain-core"
+        result["langchain_core"]["install_hint"] = f'pip install "{extra}"'
 
     # Backend package check
     backend_pkg = _BACKEND_PACKAGES.get(backend or "")
@@ -360,7 +363,7 @@ def check_provider(
             ),
         }
         if not pkg_installed:
-            result["backend_package"]["install_hint"] = f"pip install {display_name}"
+            result["backend_package"]["install_hint"] = f'pip install "{extra}"'
     else:
         result["backend_package"] = {
             "ok": False,

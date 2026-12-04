@@ -14,6 +14,7 @@ from typing import Any
 from . import _provider_checks
 from ._config_source import _load_langchain_config
 from ._mcp_tools import _load_mcp_server_config
+from ._product import BASE_EXTRA
 
 # Rows that come after the MCP rows in verify_langchain()'s output.
 _PROBE_KEYS = (
@@ -43,14 +44,14 @@ def _check_mcp_adapter_packages() -> dict[str, dict[str, Any]]:
         ),
     }
     if not mcp_ok:
-        mcp_entry["install_hint"] = "pip install langchain-mcp-adapters"
+        mcp_entry["install_hint"] = f'pip install "{BASE_EXTRA}"'
 
     lg_entry: dict[str, Any] = {
         "ok": lg_ok,
         "value": "langgraph installed" if lg_ok else "langgraph not installed",
     }
     if not lg_ok:
-        lg_entry["install_hint"] = "pip install langgraph"
+        lg_entry["install_hint"] = f'pip install "{BASE_EXTRA}"'
 
     return {
         "mcp_adapters": mcp_entry,

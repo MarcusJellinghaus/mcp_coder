@@ -3,6 +3,8 @@
 import tomllib
 from pathlib import Path
 
+from mcp_coder.llm.providers.langchain import _provider_checks
+from mcp_coder.llm.providers.langchain._product import BACKEND_EXTRAS, BASE_EXTRA
 from mcp_coder.utils.pyproject_config import get_leftover_check_type_hints
 
 
@@ -41,3 +43,21 @@ def test_pyproject_typecheck_extra_exists() -> None:
     assert "mcp-coder[types]" in typecheck, (
         f"typecheck extra must reference [types] stubs group, got: {typecheck}"
     )
+
+
+def test_install_hint_extras_exist() -> None:
+    """Every extra named in an install hint is declared in pyproject.toml."""
+    pyproject_path = Path(__file__).parent.parent / "pyproject.toml"
+    with open(pyproject_path, "rb") as f:
+        config = tomllib.load(f)
+
+    declared = set(config["project"]["optional-dependencies"])
+    for spec in [*BACKEND_EXTRAS.values(), BASE_EXTRA]:
+        assert spec.startswith("mcp-coder[") and spec.endswith("]"), spec
+        name = spec.removeprefix("mcp-coder[").removesuffix("]")
+        assert name in declared, f"{spec} names an undeclared extra"
+
+
+def test_backend_extras_match_backend_packages() -> None:
+    """Every backend with a package check has an extra, and vice versa."""
+    assert set(BACKEND_EXTRAS) == set(_provider_checks._BACKEND_PACKAGES)
