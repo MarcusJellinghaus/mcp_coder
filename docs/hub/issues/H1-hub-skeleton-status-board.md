@@ -1,0 +1,151 @@
+<!--
+title: Hub skeleton and status board (mcp-coder hub)
+repo: MarcusJellinghaus/mcp_coder
+labels: [enhancement, vscodeclaude]
+step: H1
+depends_on: [G2]
+blocks: [F1, F2, F3, F4, F5, F6, F7, F8, F14, T1]
+-->
+
+**Blocked by** {{G2}}. Part of epic {{EPIC}} (step H1).
+
+## Purpose
+
+`vscodeclaude status` is a one-shot table refreshed by a `.bat` loop. After this issue, `mcp-coder hub` opens one PySide6 window that lists every active issue of all configured repos, refreshes itself without blocking, and says per row what happens next and why. It replaces `vscodeclaude status` for day-to-day use.
+
+This is the epic's bottleneck: it defines the extension points every Wave 2 step plugs into. The interfaces below are the contract; F-steps are written against them.
+
+## Scope
+
+### Packaging, CLI, contracts
+
+- `pyproject.toml`: extra `hub = ["PySide6>=6.6"]`; `pytest-qt` in `test`; `hub` added to `dev`. Marker `hub_ui_integration` in `[tool.pytest.ini_options] markers`, added to the fast-run exclusion in `.claude/CLAUDE.md` and `.github/workflows/ci.yml` (plus a CI job that runs it with `QT_QPA_PLATFORM=offscreen`). mypy override for `PySide6.*` if stubs are missing.
+- `cli/commands/hub.py` → `execute_hub(args)`; parser `add_hub_parser` next to `add_icoder_parser` in `cli/interactive_parsers.py`; entry in `cli/command_catalog.py` and `cli/main.py`. The command imports `mcp_coder.hub.ui` lazily (`# noqa: PLC0415  # optional extra`, as `cli/main.py` does for startup imports); `ImportError` for `PySide6` → exit 1 with `Install with: pip install "mcp-coder[hub]"` (format of `llm/providers/langchain/_product.py`).
+- `.importlinter`: layers line becomes `mcp_coder.cli | mcp_coder.icoder | mcp_coder.hub`, with `ignore_imports` for `mcp_coder.cli.commands.hub -> mcp_coder.hub.**` (icoder pattern). New forbidden contracts: `mcp_coder.hub.core` → `PySide6`, `mcp_coder.hub.ui`, `textual`; `mcp_coder` → `PySide6` except `mcp_coder.hub.ui.**`. Add `mcp_coder.hub` to `toolkits_isolation` sources and `tests.hub` to `test_module_independence`.
+- `tach.toml`: module `mcp_coder.hub` (presentation) depending on `workflows`, `workflow_utils`, `utils`, `config`, `mcp_workspace_github`; `mcp_coder.cli` and `tests` gain `mcp_coder.hub`.
+
+### Core model (`hub/core/model.py`, no Qt)
+
+```python
+IssueKey = tuple[str, int]                    # (repo_full_name, number)
+
+@dataclass(frozen=True)
+class Fact(Generic[T]):                        # one source's knowledge of one issue
+    value: T | None
+    fetched_at: datetime | None
+    error: str | None = None                   # set → UI greys cells reading it (N-01)
+
+@dataclass(frozen=True)
+class RowFacts:
+    key: IssueKey
+    repo_name: str                             # [coordinator.repos.<name>]
+    parts: Mapping[str, Fact[Any]]             # keyed by FactSource.name
+
+class Attention(IntEnum): NONE = 0; YELLOW = 1; RED = 2; DARK_RED = 3
+
+@dataclass(frozen=True)
+class RowView:                                 # what front-ends render
+    key: IssueKey; repo_name: str; title: str; url: str
+    status: StatusInfo | None                  # label, short ("01"), name, color, description, category
+    kind: Literal["bot", "human", "unassigned", "none"]
+    attention: Attention
+    next_action: str; why: tuple[str, ...]     # R-15 tooltip lines
+    inline_action: str | None                  # action id for the one inline button
+    cells: Mapping[str, Any]                   # per-feature values, keyed by contributor name
+    stale: frozenset[str]                      # source names whose fact is old or failed
+
+@dataclass(frozen=True)
+class HubSnapshot:
+    rows: tuple[RowView, ...]; footer: tuple[FooterItem, ...]
+    repos: Mapping[str, RepoState]             # last_fetched, error, paused
+    sources: Mapping[str, SourceState]         # last_ok, last_error, next_due, running
+    taken_at: datetime
+```
+
+### Extension points
+
+| Point | Module | Interface | H1 registers |
+|---|---|---|---|
+| Fact sources | `hub/core/sources/__init__.py` (`SOURCES`) | `FactSource` protocol: `name`, `cost: Literal["github", "local"]`, `interval: timedelta`, `enabled(settings) -> bool`, `poll(ctx: PollContext) -> SourceResult`. `PollContext` = repos, settings, current snapshot, `full: bool`. `SourceResult` = `facts: dict[IssueKey, Any]`, `rows: set[IssueKey] \| None` (only sources that define rows), `global_facts: dict[str, Any]` (footer data), `repo_fetched: dict[str, datetime]`. Sources are read-only: they never change GitHub, Jenkins or the file system. | `issue_cache`, `sessions` |
+| Cycles | `hub/core/cycles/__init__.py` (`CYCLES`) | `Cycle` protocol: `name`, `interval: timedelta`, `enabled_for(repo, settings) -> bool`, `run(ctx: CycleContext) -> CycleResult`. Timed jobs with side effects (launch, dispatch); the engine runs each on a worker, never twice at once, and stops scheduling new runs on `stop()`. `CycleResult(log_lines, refresh: tuple[source names], label_writes)`. | none (F1, F4 register) |
+| Row assessment | `hub/core/assess/__init__.py` (`CONTRIBUTORS`) | `RowContributor` protocol: `name`, `order: int`, `contribute(facts: RowFacts, ctx: AssessContext, draft: RowDraft) -> None`. Pure; `assess_row()` applies them by `order`; attention is the max, `why` lines append. `AssessContext` holds label config and settings, built once per snapshot. | `status` (100), `next_action` (300) |
+| Columns | `hub/ui/columns/__init__.py` (`COLUMNS`) | `ColumnSpec(id, header, order, width, text: RowView → str, sort_key, background → hex \| None, tooltip → str \| None, double_click: action id \| None, filter_values: RowView → Iterable[str] \| None)`. Qt-free callables. | Issue, Title, Repo, Status, Next Action |
+| Actions | `hub/core/actions/__init__.py` (`ACTIONS`) | `Action(id, label, order, scope: "row" \| "global", applies(row \| None, snapshot) -> bool, run(ctx, row) -> ActionResult, inline: bool, confirm: str \| None)`. `run` executes on a worker thread; `ActionResult(ok, message, refresh: tuple[source names])`. | `refresh`, `full_refresh`, `open_config`, `run_verify` |
+| Grouping | `hub/core/groups.py` (`GROUPER`) | `Grouper` protocol: `group(rows: Sequence[RowView], snapshot) -> list[GroupNode]`; `GroupNode(key, label, row: RowView \| None, children: list[RowView], summary: str \| None)`. One level deep. Sorting applies within each group and among top-level nodes. | `FlatGrouper` (every row top-level); F5 replaces it |
+| Repo settings | `hub/core/settings_ui.py` (`REPO_SETTINGS`) | `RepoSetting(id, label, order, kind: "toggle" \| "readonly" \| "link" \| "button", key: hub.json path \| None, value: (repo, settings) -> Any, action id \| None)`. H1 builds the repo settings dialog shell (one row per configured repo) from the list. | none (F1 adds Show / Launch interactive / `auto_merge`, F4 Launch bot, F12 extras) |
+| Footer | `hub/core/footer/__init__.py` (`SEGMENTS`) | `FooterSegment(id, order, render(snapshot) -> FooterItem \| None)`; `FooterItem(text, tooltip, attention)`. | `last_fetch`, `engine_state` |
+| Poll interval | `hub/core/engine.py` | `IntervalPolicy` protocol: `interval_for(source, snapshot) -> timedelta \| None` (`None` = paused). Default returns `source.interval`. | default policy |
+| Settings | `hub/core/settings.py` | `SettingsStore.get(key, default)` / `update(key, fn)`; each feature owns one top-level key of `hub.json`; unknown keys survive a save. | `filters`, `table`, `window`, `repos`, `log` |
+
+A feature registers by adding its module and one entry to the list; `order` fixes position, so parallel steps don't conflict.
+
+### Engine (`hub/core/engine.py`)
+
+- `HubEngine(sources, cycles, contributors, grouper, actions, segments, settings, on_snapshot, interval_policy, executor=None, clock=...)`; `start()`, `stop()`, `refresh(source=None, full=False) -> Future`, `run_action(action_id, key=None) -> Future[ActionResult]`, `snapshot` property.
+- One scheduler thread submits due sources and cycles to a `ThreadPoolExecutor` (≈4 workers); neither runs twice at once. Each result is merged under a lock, every row is re-assessed, and the new `HubSnapshot` goes to `on_snapshot` (D-18). Failures set `Fact.error` / `SourceState.last_error`; old facts stay.
+- `GitHubRateLimitError` (via `workflow_utils.rate_limit.as_rate_limit`) from a `github` source pauses all `github` sources until `reset_at` (5 min if unknown) and logs `log_rate_limit_stop` once.
+
+### Sources and assessment
+
+- **`issue_cache`** (GitHub, default 3 min, D-08): per repo with any toggle on, G2's moved cache builder (today `_build_cached_issues_by_repo` in `cli/commands/coordinator/commands_vscodeclaude.py`) with session issue numbers as `additional_issues`; `full=True` → `force_refresh=True`; last fetch from `get_issue_cache_last_checked`. One failing repo marks only its rows stale. Rows: open issues past status 01, status-01 issues assigned to me (`get_authenticated_username`), and every tracked session's issue (closed ones included, so cleanup stays visible). Also runs the launch preview per repo: `build_eligible_issues_with_branch_check` and `find_untrusted_launch_keys` (`workflows/vscodeclaude/issues.py`).
+- **`sessions`** (local, 10 s): `load_sessions()` + `build_assessments(sessions, cached_issues_by_repo)` from the current snapshot's issue facts. Read-only: never `apply_assessments`.
+- **`status` contributor**: `StatusInfo` from `labels.json` via `load_labels_config(get_labels_config_path())` (colour, description, category); `kind` from category (`bot_pickup` / `bot_busy` → bot, `human_action` → human; no assignee past 01 → unassigned).
+- **`next_action` contributor**: session rows from `SessionAssessment.decision` (hub wording table next to `ACTION_DISPLAY` in `vscodeclaude/status.py`; `SKIP` shows its reason); no-session rows as `display_status_table` does (Create and start / Needs branch / untrusted: review-only / awaiting merge); bot rows "bot: waiting" / "bot: running". `why` = `SessionAssessment.to_explain()` lines plus Folder, Git and VS Code state (D-03).
+- `visible_rows(snapshot, filters)` in core applies Show bot / human / unassigned.
+
+### UI (`hub/ui/`)
+
+- `adapter.py`: `QtSnapshotBridge(QObject)` with `snapshot_ready = Signal(object)`; `on_snapshot` emits it (queued to the UI thread).
+- `main_window.py`: filter checkboxes; Refresh button and menu (Refresh, Full refresh with confirmation, Open config, Run verify); tree (`QAbstractItemModel`, one level, fed by `GROUPER`; `QSortFilterProxyModel` over `COLUMNS` sorts within groups); a generic row context menu listing applicable `ACTIONS` (F7 adds the double-click mechanism); repo settings dialog from `REPO_SETTINGS` (menu "Repos…"); footer from `SEGMENTS`. Stale cells are greyed. The proxy is the one F8 later extends with column filters.
+- Sort column/order, column widths and geometry saved to `hub.json` on change / close.
+
+### Settings, logging, instance
+
+- `hub.json` = `get_user_app_data_dir("mcp_coder") / "hub.json"` (`utils/user_app_data` shim), atomic write. `repos.<name>.show` defaults to on (toggle registered by F1).
+- Log file `<app data>/logs/hub.log`: `RotatingFileHandler` (5 MB × 3) added by `execute_hub`; upstream `setup_logging` only writes a plain `FileHandler`.
+- Single instance (N-05): `hub/core/instance.py` holds an OS file lock on `<app data>/hub.lock` (`msvcrt` / `fcntl`); a second start exits 1 with "hub already running". Bringing the first window forward (`QLocalServer`) only if cheap.
+- **Open config**: opens `get_config_file_path()` with the OS default app. **Run verify**: `[sys.executable, "-m", "mcp_coder", "verify"]` through `utils.subprocess_runner.execute_command` on a worker; output shown in a read-only dialog (the hub may not import `cli`).
+
+### Proposed plan steps
+
+1. Packaging, contracts, empty `hub` packages, `mcp-coder hub` with install hint, marker and CI.
+2. Core model, settings store, the extension-point protocols (sources, cycles, contributors, grouping, columns, actions, repo settings, footer) and empty registries, `assess_row`, `FlatGrouper`, `visible_rows`. Table tests.
+3. Engine: scheduler, executor, callback, action futures, error and rate-limit pause. Tests with fake sources and clock.
+4. `issue_cache` and `sessions` sources, `status` / `next_action` contributors, refresh actions, footer segments.
+5. UI: window, one-level tree model, columns, filters, persistence, menus, context menu, repo settings dialog shell; pytest-qt smoke tests.
+6. Log file, single instance, Open config / Run verify, docs (`docs/cli-reference.md`, `docs/coordinator-vscodeclaude.md`).
+
+## Requirements covered
+
+- R-01, R-02, R-03 — active issues of shown repos; Show bot / human / unassigned.
+- R-10 (Issue, Title, Repo, Status, Next Action), R-11 — status number, name, colour, description tooltip.
+- R-14 — sort, filters, widths, geometry remembered. R-15 — why-tooltip. R-16 — last fetch per repo.
+- R-66 — Open config, Run verify. R-70, R-73 — shared cache, regular poll, incremental and full refresh. R-80 — log file.
+- N-01, N-03, N-04, N-05, N-06 — engine and contracts.
+
+## Out of scope
+
+Launching and the dialog's toggles (F1), Jenkins (F2), PR column and attention colours (F3), bot dispatch (F4), work-group grouper and held markers (F5), log view (F6), row actions and double-click mechanism (F7), column filters (F8), rate-limit budget (F14). H1 provides the empty extension points they plug into (cycles, grouping, repo settings).
+
+## Acceptance criteria
+
+- [ ] `mcp-coder hub` without PySide6 exits 1 with the install hint; with `mcp-coder[hub]` it opens the window.
+- [ ] `lint-imports` and `tach check` pass with the new contracts; a `PySide6` import in `hub.core` breaks them.
+- [ ] Every row `vscodeclaude status` shows appears with the same next action; Folder / Git / VS Code are in the tooltip.
+- [ ] Status cells carry the `labels.json` colour and description; filters hide bot / human / unassigned rows.
+- [ ] The UI stays responsive while a source hangs or fails; the failing repo's rows grey out, the footer names the error.
+- [ ] Refresh and Full refresh work; last fetch per repo is shown.
+- [ ] Sort, filters, column widths and geometry survive a restart (`hub.json`).
+- [ ] A second `mcp-coder hub` does not start a second engine.
+- [ ] `hub.log` rotates; Open config and Run verify work.
+- [ ] `hub.core` has unit tests without a display; `hub_ui_integration` smoke tests: window opens, a snapshot renders, an action is sent.
+
+## Decisions
+
+- Applied: D-03 (columns), D-08 (intervals in code), D-10 (extra), D-14 (`hub.json`), D-18 (threads + callback), D-90 (PySide6, UI-free core), D-94 (reuse).
+- To settle in analysis: issue-cache poll default; whether `get_authenticated_username` is cached per process (else pass it in); hub wording for each `SessionAction`; bring-to-front for the second instance.
+
+## Dependencies / references
+
+- Read first: docs/hub/requirements.md (§6, §7), docs/hub/architecture.md (§2 contracts, §3 core model and extension points, §4 runtime, §5 persistence, §6 logging, §7 packaging, §8 testing).
+- Epic {{EPIC}}; depends on {{G2}}; blocks {{F1}}, {{F2}}, {{F3}}, {{F4}}, {{F5}}, {{F6}}, {{F7}}, {{F8}}, {{F14}}.
