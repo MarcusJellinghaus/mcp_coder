@@ -72,9 +72,9 @@ Do not use `move_module` (rope does not rewrite the relevant imports here).
 
 Find the files: `mcp__mcp-workspace__search_files(pattern="utils\.jenkins_operations")`.
 
-In every hit **except** `tach.toml` (its hits are in sections deleted in part E) and the
-historical files (`docs/architecture/dependencies/pydeps_graph.*`,
-`docs/tests/performance_data/*`), run:
+In every hit **except** `tach.toml` (its hits are in sections deleted in part D7), the
+plan files under `pr_info/`, and the historical files
+(`docs/architecture/dependencies/pydeps_graph.*`, `docs/tests/performance_data/*`), run:
 
 ```
 edit_file(file, old_string="utils.jenkins_operations", new_string="jenkins_operations", replace_all=True)
@@ -158,7 +158,7 @@ This covers, correctly:
 ## E. Leftover grep
 
 `mcp__mcp-workspace__search_files(pattern="utils[./]jenkins_operations|from mcp_coder\.utils import .*(Jenkins|JobStatus|QueueSummary)")`
-must return hits only in `docs/architecture/dependencies/pydeps_graph.dot`,
+must return hits only in `pr_info/` (the plan files), `docs/architecture/dependencies/pydeps_graph.dot`,
 `docs/architecture/dependencies/pydeps_graph.html` and `docs/tests/performance_data/*`.
 Fix any other hit (it would be a patch target that resolves but replaces nothing, or a
 stale import).
@@ -167,7 +167,8 @@ stale import).
 
 1. `mcp__mcp-tools-py__run_format_code`
 2. `mcp__mcp-tools-py__run_lint_imports_check`, `run_tach_check`, `run_ruff_check`,
-   `run_pylint_check`, `run_mypy_check`, `run_vulture_check` — all pass.
+   `run_pylint_check`, `run_mypy_check`, `run_vulture_check`, and
+   `mcp__mcp-workspace__check_file_size` — all pass.
 3. Fast unit tests:
    `run_pytest_check(extra_args=["-n", "auto", "-m", "not git_integration and not claude_cli_integration and not copilot_cli_integration and not install_integration and not jenkins_integration and not langchain_integration and not llm_integration and not setup_integration and not textual_integration"])` — pass.
 4. `run_pytest_check(extra_args=["--collect-only", "-q", "-n", "0"])`: total equals the
