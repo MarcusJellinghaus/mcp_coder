@@ -14,16 +14,46 @@ project publishes.
 |---|---|---|
 | `python` | `mcp-tools-py` — the Python toolkit, its MCP server and checkers (black, isort, ruff, pylint, mypy, pytest, …) | Python repos: needed for `toolkit = "mcp-tools-py"`; included in `dev` |
 | `types` | mypy type-stub packages | Local dev (PROJECT venv), for mypy type resolution |
+| `typecheck` | mypy + `[types]` stubs | The CI mypy job installs it; `dev` does not include it |
 | `test`  | pytest plugins (`pytest-asyncio`, `pytest-xdist`, textual-snapshot) | Local test runs |
 | `mlflow` | MLflow conversation logging + analytics | Enabling MLflow integration |
 | `tui`    | `textual-dev` dev tooling | Hacking on the iCoder TUI |
-| `langchain-base` | langchain-core + MCP adapters + langgraph + httpx + truststore — **shared runtime** | Rarely installed directly; a building block for the per-provider extras |
+| `langchain-base` | langchain-core + MCP adapters + langgraph + httpx — **shared runtime** | Rarely installed directly; a building block for the per-provider extras |
 | `langchain-openai` | `[langchain-base]` + OpenAI wrapper (`tiktoken` transitive) | Using OpenAI via LangChain |
 | `langchain-gemini` | `[langchain-base]` + Google GenAI wrapper (`grpcio`, `protobuf` transitive — heavy native wheels) | Using Gemini via LangChain |
 | `langchain-anthropic` | `[langchain-base]` + Anthropic wrapper (pure Python, small) | Using Anthropic via LangChain without OpenAI/Google dependencies |
 | `langchain-ollama` | `[langchain-base]` + Ollama wrapper | Using Ollama via LangChain |
 | `langchain` | Meta: all four `[langchain-*]` providers | Full LangChain install (identical to historical `[langchain]`) |
-| `dev` | All of the above (except per-provider langchain splits) + lint/type tooling | Full local development setup |
+| `dev` | `[types,test,langchain,mlflow,tui,python]` (`langchain` = all four providers) + lint/architecture tooling | Full local development setup |
+
+## Import patterns
+
+A missing extra must never break import or the default path. Code that touches
+an optional library uses one of these patterns:
+
+1. **Shared modules** (imported on every run): import the optional library
+   lazily inside the function, or go through an availability helper
+   (`is_mlflow_available`, `_check_agent_dependencies`).
+2. **Provider backend modules**, imported only on the optional path: a
+   module-level `try`/`except ImportError` that re-raises `ImportError` with
+   the install hint, e.g.
+   `Install with: pip install "mcp-coder[langchain-<backend>]"`.
+3. **Type hints only:** import under `if TYPE_CHECKING:`.
+4. **Quiet fallback** (`try`/`except ImportError` without re-raise): only
+   where degraded behaviour is intended. Probes of vendor SDKs belong at the
+   point of use, resolved lazily — not as module-level imports, which slow
+   down startup.
+
+Install hints name the most specific extra, never a raw PyPI package or the
+generic `[langchain]` meta extra. The LangChain specs live in
+`llm/providers/langchain/_product.py` (`BACKEND_EXTRAS`, `BASE_EXTRA`); the
+mlflow and python hints use literals in `llm/mlflow_verify.py` and
+`cli/commands/verify_sections.py`. `tests/test_pyproject_config.py` checks
+every spec against `pyproject.toml`.
+
+import-linter keeps the langchain-family libraries (`langchain*`,
+`langgraph`, `openai`, `anthropic`, `google`, `ollama`, …) inside
+`mcp_coder.llm.providers.langchain`; no other package may import them.
 
 ## Naming note — `[langchain-gemini]` wraps `langchain-google-genai`
 

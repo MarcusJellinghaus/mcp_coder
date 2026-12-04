@@ -54,9 +54,9 @@ See [step_4.md](./steps/step_4.md)
 ### Step 5: Docs — import patterns, stale lines, `python.md`
 See [step_5.md](./steps/step_5.md)
 
-- [ ] Implementation (documentation changes)
-- [ ] Quality checks (pytest, pylint, mypy, lint-imports, vulture, deptry) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (documentation changes)
+- [x] Quality checks (pytest, pylint, mypy, lint-imports, vulture, deptry) — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 
