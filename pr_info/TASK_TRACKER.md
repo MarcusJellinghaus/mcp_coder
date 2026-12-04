@@ -25,9 +25,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 1: Widen `strip_claude_footers` — [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation: parametrized helper tests + `test_strip_footers_case_insensitive`, then `_CLAUDE_LINE` / `_TRAILER_LIKE` regexes and trailing-region algorithm in `workflow_utils/commit_operations.py`
-- [ ] Quality checks (pylint, pytest, mypy) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: parametrized helper tests + `test_strip_footers_case_insensitive`, then `_CLAUDE_LINE` / `_TRAILER_LIKE` regexes and trailing-region algorithm in `workflow_utils/commit_operations.py`
+- [x] Quality checks (pylint, pytest, mypy) — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: Strip prepared commit messages — [step_2.md](./steps/step_2.md)
 
