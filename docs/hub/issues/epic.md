@@ -91,7 +91,7 @@ Design (read before analysing any sub-issue):
 
 | Step | Issue | Repo | Depends on | Delivers |
 |---|---|---|---|---|
-| T1 | | mcp_coder | H1 | **Task-list progress** (placeholder): total and open checkbox tasks from the body of task-list issues such as #544. Details follow after discussion. |
+| T1 | | mcp_coder | H1 | **Task-list progress:** Tasks column (hidden by default) with open / total checkbox tasks for every issue whose body has at least one checkbox. |
 
 ## Requirement coverage
 

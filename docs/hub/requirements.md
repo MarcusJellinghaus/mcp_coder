@@ -43,7 +43,7 @@ The hub is not a GitHub client and not a config editor.
 
 - **Phase 1** — every requirement below. The hub runs next to today's CLI commands; both use the same logic. Released as one, once all its steps have landed (each step is its own PR on `main`).
 - **Phase 2** — removals only: `mcp-coder vscodeclaude launch` / `status` and the `.bat` loop, possibly the scheduled `mcp-coder coordinator --all` job, and the `Overview` label.
-- **Phase 3** — task-list progress (R-110); details follow after discussion.
+- **Phase 3** — task-list progress (R-110).
 
 The steps are in [implementation-plan.md](implementation-plan.md).
 
@@ -62,7 +62,7 @@ The steps are in [implementation-plan.md](implementation-plan.md).
 - **R-11** Status column shows number and name (`01: created`), coloured with the label colour from `labels.json`; the label description is the tooltip.
 - **R-12** Tree grouped by work group, one level deep. Standalone issues sit alongside. Repo is a column, not a grouping, so a cross-repo chain is never split.
 - **R-13** Epic rows show progress ("3 of 10 done"), only when the issue has sub-issues (`sub_issues_total > 0`). An epic-flagged issue without sub-issues is shown as an ordinary issue: no group, no progress.
-- **R-14** Click a column header to sort (within work groups). Sort, filters, column widths and window geometry are remembered between runs.
+- **R-14** Click a column header to sort (within work groups). Right-click the header to show or hide columns; a column can be hidden by default. Sort, filters, visible columns, column widths and window geometry are remembered between runs.
 - **R-15** Next Action tooltip explains why the row is listed and why it got this action (e.g. "folder still exists, VS Code closed, label changed since launch"), from the same signals as `vscodeclaude status --explain`.
 - **R-16** Shows when issues were last fetched, per repo.
 
@@ -142,7 +142,7 @@ The steps are in [implementation-plan.md](implementation-plan.md).
 
 ### Phase 3
 
-- **R-110** Task-list issues (e.g. the general chore list #544): show total and open checkbox tasks from the issue body. Details follow after discussion.
+- **R-110** Tasks column, hidden by default (R-14): for every issue with at least one checkbox (`- [ ]` / `- [x]`) in its body, open and total tasks (e.g. "5 open / 12"); empty otherwise. Counted from the cached body, no extra GitHub call. Useful for task-list issues such as the general chore list #544.
 
 ## 7. Non-functional requirements
 

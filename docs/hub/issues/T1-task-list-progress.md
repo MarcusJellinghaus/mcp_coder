@@ -1,5 +1,5 @@
 <!--
-title: Hub: task-list progress for checklist issues
+title: Hub: Tasks column with open / total checkbox tasks
 repo: MarcusJellinghaus/mcp_coder
 labels: [enhancement]
 step: T1
@@ -9,33 +9,38 @@ blocks: []
 
 **Blocked by** {{H1}}. Part of epic {{EPIC}} (step T1, Phase 3).
 
-Placeholder: details follow after discussion.
-
 ## Purpose
 
-Some issues are task lists rather than work items, e.g. the general chore list #544: their body holds checkbox tasks (`- [ ]` / `- [x]`), not sub-issues. After this issue the hub shows how many tasks such an issue has and how many are still open.
+Some issues are task lists rather than work items, e.g. the general chore list #544: their progress is in checkboxes in the body, not in sub-issues. After this issue the hub can show, for any issue, how many checkbox tasks are open out of the total.
 
 ## Scope
 
-- To be defined after discussion. Starting point: a pure parser counting `- [ ]` and `- [x]` items in the cached issue body, a row-assessment contributor that adds "N open of M tasks", following H1's extension points.
+- Pure parser in `hub/core` (`count_tasks(body) -> TaskCount(open, total) | None`): counts GitHub task-list items `- [ ]`, `- [x]`, `- [X]` (also `*` / `+` bullets, indented items); ignores checkboxes inside fenced code blocks. `None` when the body has none.
+- Row-assessment contributor adding the count to `RowView`, from the cached `body` field: no extra GitHub call.
+- `ColumnSpec` "Tasks" with `default_visible=False` (shown via the header's column chooser, R-14); text `5 open / 12`, `done / 12` when none are open, empty without checkboxes; sorts by open count.
+- Tooltip: the first few open task lines.
 
 ## Requirements covered
 
-- R-110 — task-list issues show total and open checkbox tasks from the issue body.
+- R-110 — Tasks column, hidden by default, open / total checkbox tasks for every issue with at least one checkbox.
 
 ## Out of scope
 
 - Epic progress from sub-issues (F5).
+- Ticking tasks from the hub (GitHub does that).
 
 ## Acceptance criteria
 
-- To be defined after discussion.
+- [ ] Parser unit tests: plain, nested and mixed-bullet lists, upper-case `X`, code fences, bodies without checkboxes, empty body.
+- [ ] Tasks column is hidden on first start, can be shown from the header menu, and its visibility is remembered (`hub.json`).
+- [ ] Count updates when the issue cache refreshes a changed body.
+- [ ] No GitHub calls added.
 
 ## Decisions
 
-- Open, to discuss: which issues count as task lists (label, epic-flagged issues without sub-issues, any body with checkboxes); where the count shows (column, tooltip, progress like epics).
+- D-21: all issues with at least one checkbox, shown in a column hidden by default; no label needed. Rejected: a `tasklist` label flag (label upkeep), only-once-ticked (hides fresh chore lists).
 
 ## Dependencies / references
 
-- Read first: docs/hub/requirements.md (R-110, R-13), docs/hub/architecture.md (§3 Extension points).
-- Epic {{EPIC}}; depends on {{H1}}.
+- Read first: docs/hub/requirements.md (R-14, R-110), docs/hub/architecture.md (§3 Extension points).
+- Epic {{EPIC}}; depends on {{H1}} (column chooser and `default_visible` on `ColumnSpec`).
