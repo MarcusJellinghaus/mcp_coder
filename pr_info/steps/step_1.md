@@ -77,11 +77,11 @@ the test, verified by `run_lint_imports_check`.
 
 Replace with (keep the second paragraph about quality tools unchanged):
 
-> Git and the `mcp_workspace` package are reached only through the shims
+> Git and the `mcp_workspace` git/GitHub operations are reached only through the shims
 > `mcp_coder.mcp_workspace_git` and `mcp_coder.mcp_workspace_github`. The
 > `mcp_workspace_isolation` contract in [`.importlinter`](../../.importlinter) forbids
-> importing `mcp_workspace` anywhere else; its `ignore_imports` lists the allowed
-> importers. import-linter folds external subpackages into the top-level package, so it
+> importing `mcp_workspace` outside the modules in its `ignore_imports`, which holds the
+> full list of allowed importers. import-linter folds external subpackages into the top-level package, so it
 > cannot stop an allowed importer from using another part of `mcp_workspace` (e.g. the
 > git shim importing `github_operations`); the shims are small and review covers that.
 > import-linter cannot see subprocess calls, so the `git` rule in `RULES` in

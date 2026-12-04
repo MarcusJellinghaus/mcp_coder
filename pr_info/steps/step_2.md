@@ -73,8 +73,10 @@ passes.
 - Its last sentence → "… so the `git` and `gh` rules in `RULES` in
   [`tools/check_forbidden_calls.py`](../../tools/check_forbidden_calls.py) guard literal
   argv lists."
-- First sentence → "Git, GitHub and the `mcp_workspace` package are reached only through
-  the shims …".
+- First sentence → "Git, GitHub and the `mcp_workspace` git/GitHub operations are reached
+  only through the shims `mcp_coder.mcp_workspace_git` and
+  `mcp_coder.mcp_workspace_github`." (the next sentence, pointing to `ignore_imports` for
+  the full list of allowed importers, stays as step 1 wrote it).
 
 ### 4. `docs/repository-setup/quality-and-security-checks.md`, `forbidden-calls` bullet
 
