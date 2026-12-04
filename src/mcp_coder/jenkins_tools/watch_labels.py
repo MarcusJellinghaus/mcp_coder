@@ -1,4 +1,4 @@
-"""Helpers for tools/jenkins_watch.py, in three parts.
+"""Helpers for the watcher, in three parts.
 
 Log scan: save a build's console log and scan its command section (between the
 Executor's "command execution ===" and "archive after execution ===" lines)
@@ -29,7 +29,13 @@ from mcp_coder.config.label_config import (
     load_labels_config,
 )
 from mcp_coder.jenkins_operations import BuildInfo, JenkinsClient, JenkinsError
-from mcp_coder.jenkins_operations.executor import find_waiting_build
+from mcp_coder.jenkins_operations.executor import (
+    LABEL_SEPARATOR,
+    SECTION_END_MARKER,
+    SECTION_START_MARKER,
+    find_waiting_build,
+)
+from mcp_coder.jenkins_operations.log_files import save_log
 from mcp_coder.mcp_workspace_github import (
     IssueManager,
     RepoIdentifier,
@@ -52,10 +58,12 @@ _TS = r"(?:\[[0-9][0-9:.TZ+-]*\] ?)?"
 IGNORED = re.compile(rf"^{_TS}\[Text Finder\]")
 # The Executor script echoes these around the mcp-coder command. Anchored, so the
 # echoed script source ("echo command execution ...") does not match.
-SECTION_START = re.compile(rf"^{_TS}command execution\s+=+\s*$")
-SECTION_END = re.compile(rf"^{_TS}archive after execution\s+=+\s*$")
-# Executor display name: "<repo> - #<issue> - <step> - #<build>".
-BUILD_NAME = re.compile(r" - #(?P<issue>\d+) - (?P<step>.+) - #\d+$")
+SECTION_START = re.compile(rf"^{_TS}{re.escape(SECTION_START_MARKER)}\s+=+\s*$")
+SECTION_END = re.compile(rf"^{_TS}{re.escape(SECTION_END_MARKER)}\s+=+\s*$")
+# Executor display name: "<repo> - #<issue> - <step> - #<build>". The separator
+# is interpolated literally: it has no special meaning in a regex.
+_SEP = LABEL_SEPARATOR
+BUILD_NAME = re.compile(rf"{_SEP}#(?P<issue>\d+){_SEP}(?P<step>.+){_SEP}#\d+$")
 
 # Checked in this order, first match wins: decisions before warnings, because the
 # review handoff logs its banner and its reason at WARNING level. Each level has
@@ -90,7 +98,7 @@ class LogMatch:
     text: str
 
 
-def log_filename(number: int, display_name: str, saved_at: datetime) -> str:
+def watch_log_filename(number: int, display_name: str, saved_at: datetime) -> str:
     """Return the file name for a saved console log.
 
     The save time keeps a running build's earlier snapshots.
@@ -208,12 +216,13 @@ def inspect_log(
         (saved, label): saved is False if the log could not be downloaded or
         saved; label is the label the last label change ends on, None without one
     """
-    target = log_dir / log_filename(number, display_name, saved_at or datetime.now())
+    target = log_dir / watch_log_filename(
+        number, display_name, saved_at or datetime.now()
+    )
     try:
         text = client.get_console_output(job_path, number)
         log_dir.mkdir(parents=True, exist_ok=True)
-        # newline="": the log already has CRLF; text mode would write CR CR LF on Windows.
-        target.write_text(text, encoding="utf-8", newline="")
+        save_log(target, text)
     except (JenkinsError, OSError) as e:
         print(f"  log download failed: {e}", flush=True)
         return False, None

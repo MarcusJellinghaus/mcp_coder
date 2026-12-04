@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import dataclasses
-import importlib
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -12,6 +11,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from mcp_coder.jenkins_operations import BuildInfo
+from mcp_coder.jenkins_tools import watch_issues, watch_labels
 from tests.tools.test_jenkins_watch import (
     FakeClock,
     build,
@@ -20,8 +20,6 @@ from tests.tools.test_jenkins_watch import (
     label_log,
 )
 
-watch_issues = importlib.import_module("jenkins_watch_issues")
-watch_labels = importlib.import_module("jenkins_watch_labels")
 Entry = watch_issues.Entry
 Repo = watch_issues.Repo
 WatchList = watch_issues.WatchList

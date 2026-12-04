@@ -75,9 +75,9 @@ See [step_7.md](./steps/step_7.md)
 ### Step 8: Watcher helper modules into `jenkins_tools`
 See [step_8.md](./steps/step_8.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks (pylint, pytest, mypy, ruff, lint-imports, tach, vulture, file size) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks (pylint, pytest, mypy, ruff, lint-imports, tach, vulture, file size) — fix all issues
+- [x] Commit message prepared
 
 ### Step 9: Watch loop and `watch_cli` (`main`, `run`); watcher launcher
 See [step_9.md](./steps/step_9.md)

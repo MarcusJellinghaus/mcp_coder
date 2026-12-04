@@ -598,6 +598,21 @@ _.fixture_patterns
 # @pytest.fixture(name="fakes") and injected by pytest.
 _.fixture_fakes
 
+# TEMPORARY (removed in step 9): watcher helpers whose only caller is tools/jenkins_watch.py
+# src/mcp_coder/jenkins_tools/watch_issues.py
+_.LIST_READ_MINUTES
+_.empty_reads
+_.next_read
+_.owners
+_.missing_note
+_.unwatched
+_.entries_in
+# src/mcp_coder/jenkins_tools/watch_output.py
+_.tee_output
+# src/mcp_coder/jenkins_tools/watch_since.py
+_.build_name
+_.configured_executor_job
+
 # tests/workflows/implement/test_core_failure_routing.py - autouse fixture
 # stubbing the final check pass so the round-cap tests never run real checks.
 _._stub_final_check_pass

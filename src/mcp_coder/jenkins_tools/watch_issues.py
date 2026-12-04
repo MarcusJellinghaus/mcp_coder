@@ -1,4 +1,4 @@
-"""List mode of tools/jenkins_watch.py --issues: the watched entries and their repos.
+"""List mode of the watcher's --issues: the watched entries and their repos.
 
 An entry is ``N`` (an issue of this repo: --repo's section, else the origin
 remote) or ``owner/repo#N``. Each entry maps to a [coordinator.repos.*]
@@ -7,9 +7,9 @@ and ssh URLs; the section name is the entry's build display-name prefix. An
 entry without a section is watched through its GitHub labels only.
 
 Entries of one GitHub repo share one ``Repo``: one issue-cache read covers all
-of them. Each read also checks the PR of the status-10 entries (jenkins_watch_prs).
+of them. Each read also checks the PR of the status-10 entries (watch_prs).
 Also holds the build helpers every watch mode uses (issue_pattern,
-changed_builds). Never import jenkins_watch here: that import would be circular.
+changed_builds). Never import watch here: that import would be circular.
 """
 
 import functools
@@ -20,23 +20,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, NamedTuple
 
-# Sibling scripts in tools/; resolved at runtime via sys.path[0].
-from jenkins_watch_labels import (  # type: ignore[import-not-found]  # pylint: disable=import-error
-    GitHubCheck,
-    IssueRead,
-    Labels,
-    read_issues,
-)
-from jenkins_watch_prs import (  # type: ignore[import-not-found]  # pylint: disable=import-error
-    PrState,
-    check_prs,
-)
-from jenkins_watch_since import (  # type: ignore[import-not-found]  # pylint: disable=import-error
-    GROUP_NAME,
-)
-
 from mcp_coder.jenkins_operations import BuildInfo, JenkinsClient
-from mcp_coder.jenkins_operations.executor import find_waiting_build
+from mcp_coder.jenkins_operations.executor import LABEL_SEPARATOR, find_waiting_build
 from mcp_coder.mcp_workspace_git import get_repository_identifier
 from mcp_coder.mcp_workspace_github import (
     RepoIdentifier,
@@ -44,6 +29,10 @@ from mcp_coder.mcp_workspace_github import (
     set_traffic_log_context,
 )
 from mcp_coder.utils.user_config import load_config
+
+from .watch_labels import GitHubCheck, IssueRead, Labels, read_issues
+from .watch_prs import PrState, check_prs
+from .watch_since import GROUP_NAME
 
 LIST_READ_MINUTES = 2  # list mode's GitHub read interval (single mode keeps 5)
 
@@ -111,7 +100,15 @@ def named(hit: Iterable[Entry]) -> str:
 def owners(
     builds: list[BuildInfo], owner_of: Callable[[BuildInfo], Entry | None]
 ) -> dict[Entry | None, list[BuildInfo]]:
-    """Group builds by owner (None: no watched entry), keeping their order."""
+    """Group builds by owner (None: no watched entry), keeping their order.
+
+    Args:
+        builds: The builds to group
+        owner_of: Build -> its entry, None when not watched
+
+    Returns:
+        Owner -> its builds, owners in first-seen order
+    """
     grouped: dict[Entry | None, list[BuildInfo]] = {}
     for build in builds:
         grouped.setdefault(owner_of(build), []).append(build)
@@ -154,7 +151,15 @@ def _repo_sections() -> dict[str, Any]:
 
 
 def _section(name: str, raw: Any) -> _Section | None:
-    """Parse one section; None when it is no table or has no parseable repo_url."""
+    """Parse one [coordinator.repos.<name>] section.
+
+    Args:
+        name: The section name
+        raw: The section's value in the user config
+
+    Returns:
+        The section; None when it is no table or has no parseable repo_url
+    """
     if not isinstance(raw, dict):
         return None
     url = raw.get("repo_url")
@@ -300,7 +305,15 @@ def setup_issues(
 
 
 def _repo(group: _Group, job: str | None) -> Repo:
-    """Create the Repo of one group: its read and its executor-queue check."""
+    """Create the Repo of one group: its read and its executor-queue check.
+
+    Args:
+        group: The group's entries and section
+        job: --job, else the configured executor job; None when unknown
+
+    Returns:
+        The Repo
+    """
     url = group.section.url if group.section else group.repo_id.https_url
     issues = [entry.issue for entry in group.entries]
     executor = (group.section.job if group.section else None) or job
@@ -326,7 +339,8 @@ def issue_pattern(issue: int, repo: str | None) -> re.Pattern[str]:
         The compiled pattern
     """
     prefix = f"^{re.escape(repo)}" if repo else ""
-    return re.compile(f"{prefix} - #{issue} - ")
+    # The separator is interpolated literally: the pattern is printed.
+    return re.compile(f"{prefix}{LABEL_SEPARATOR}#{issue}{LABEL_SEPARATOR}")
 
 
 def combined_pattern(entries: list[Entry]) -> re.Pattern[str] | None:
@@ -339,13 +353,13 @@ def combined_pattern(entries: list[Entry]) -> re.Pattern[str] | None:
         ``^(?:<prefix> - #<issue>|...) - ``; None when no entry has a prefix
     """
     alternatives = [
-        f"{re.escape(entry.prefix)} - #{entry.issue}"
+        f"{re.escape(entry.prefix)}{LABEL_SEPARATOR}#{entry.issue}"
         for entry in entries
         if entry.prefix is not None
     ]
     if not alternatives:
         return None
-    return re.compile(rf"^(?:{'|'.join(alternatives)}) - ")
+    return re.compile(rf"^(?:{'|'.join(alternatives)}){LABEL_SEPARATOR}")
 
 
 def entry_of(build: BuildInfo, entries: list[Entry]) -> Entry | None:

@@ -1,4 +1,4 @@
-"""Look-back for tools/jenkins_watch.py --since: unresolved failures of the last N minutes.
+"""Look-back for the watcher's --since: unresolved failures of the last N minutes.
 
 Groups the listed Executor builds by repo and issue, keeps the builds that ran in
 the window, and reports each issue whose newest build ended badly (a problem
@@ -6,8 +6,8 @@ status) or whose newest labelled log ended on a ``failure: true`` label.
 
 Pure: it works on builds the caller already listed, downloads logs through an
 injected callable, takes the time as an argument and prints nothing. The watcher
-prints the returned lines through its say(). Never import jenkins_watch here:
-that import would be circular.
+prints the returned lines through its say(). Never import watch here: that
+import would be circular.
 
 Also holds the watcher's command-line and build-lookup helpers.
 """
@@ -16,8 +16,11 @@ import re
 from collections.abc import Callable, Mapping
 from datetime import datetime, time, timedelta
 
-# Sibling scripts in tools/; resolved at runtime via sys.path[0].
-from jenkins_watch_labels import (  # type: ignore[import-not-found]  # pylint: disable=import-error
+from mcp_coder.jenkins_operations import BuildInfo, JenkinsClient, JenkinsError
+from mcp_coder.jenkins_operations.executor import LABEL_SEPARATOR
+from mcp_coder.utils.repo_config import configured_executor_jobs
+
+from .watch_labels import (
     Labels,
     build_end,
     command_section,
@@ -25,15 +28,12 @@ from jenkins_watch_labels import (  # type: ignore[import-not-found]  # pylint: 
     new_label,
     scan_log,
 )
-from jenkins_watch_output import (  # type: ignore[import-not-found]  # pylint: disable=import-error
-    positive_float,
-)
+from .watch_output import positive_float
 
-from mcp_coder.jenkins_operations import BuildInfo, JenkinsClient, JenkinsError
-from mcp_coder.utils.repo_config import configured_executor_jobs
-
-# Executor display name: "<repo> - #<issue> - <step> - #<build>".
-GROUP_NAME = re.compile(r"^(?P<repo>.+?) - #(?P<issue>\d+) - .+ - #\d+$")
+# Executor display name: "<repo> - #<issue> - <step> - #<build>". The separator
+# is interpolated literally: it has no special meaning in a regex.
+_SEP = LABEL_SEPARATOR
+GROUP_NAME = re.compile(rf"^(?P<repo>.+?){_SEP}#(?P<issue>\d+){_SEP}.+{_SEP}#\d+$")
 # One listing; above 100 builds the client switches to the slow allBuilds query.
 LOOK_BACK_LIMIT = 100
 # A build that started this long before the window may still end inside it.

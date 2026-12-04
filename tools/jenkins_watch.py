@@ -8,8 +8,9 @@ once, else the label rule below applies (both skipped with --watch-only). Then
 polls the newest builds and prints new builds and status changes. A running
 build is fine while its console log grows (checked every few minutes). Each
 finished, stalled or reported build's log is saved and its command section
-scanned (see tools/jenkins_watch_labels.py, which also holds the label rule
-and the GitHub read). Run it with the project venv, as jenkins_watch.sh does.
+scanned (see mcp_coder.jenkins_tools.watch_labels, which also holds the label
+rule and the GitHub read). Run it with the project venv, as jenkins_watch.sh
+does.
 
 Label rule (labels.json), on the log label merged with a GitHub read of the
 issue (--issue with --repo every 5 min; --issues for every entry every 2 min,
@@ -85,9 +86,10 @@ from collections.abc import Callable, Iterable
 from datetime import UTC, datetime
 from pathlib import Path
 
-# Sibling scripts in tools/; resolved at runtime via sys.path[0].
-import jenkins_watch_output  # type: ignore[import-not-found]  # pylint: disable=import-error
-from jenkins_watch_issues import (  # type: ignore[import-not-found]  # pylint: disable=import-error
+from mcp_coder.jenkins_operations import BuildInfo, JenkinsClient, JenkinsError
+from mcp_coder.jenkins_tools import watch_output
+from mcp_coder.jenkins_tools.builds import make_client
+from mcp_coder.jenkins_tools.watch_issues import (
     LIST_READ_MINUTES,
     Entry,
     Repo,
@@ -106,7 +108,7 @@ from jenkins_watch_issues import (  # type: ignore[import-not-found]  # pylint: 
     tag,
     unwatched,
 )
-from jenkins_watch_labels import (  # type: ignore[import-not-found]  # pylint: disable=import-error
+from mcp_coder.jenkins_tools.watch_labels import (
     GitHubCheck,
     GitHubReadError,
     Labels,
@@ -120,24 +122,15 @@ from jenkins_watch_labels import (  # type: ignore[import-not-found]  # pylint: 
     next_commands,
     timeout_result,
 )
-from jenkins_watch_output import (  # pylint: disable=import-error
-    Options,
-    describe,
-    list_line,
-)
-from jenkins_watch_prs import (  # type: ignore[import-not-found]  # pylint: disable=import-error
-    pr_decision,
-)
-from jenkins_watch_since import (  # type: ignore[import-not-found]  # pylint: disable=import-error
+from mcp_coder.jenkins_tools.watch_output import Options, describe, list_line
+from mcp_coder.jenkins_tools.watch_prs import pr_decision
+from mcp_coder.jenkins_tools.watch_since import (
     LOOK_BACK_LIMIT,
     build_name,
     configured_executor_job,
     look_back,
     since_arg,
 )
-
-from mcp_coder.jenkins_operations import BuildInfo, JenkinsClient, JenkinsError
-from mcp_coder.jenkins_tools.builds import make_client
 
 PROBLEM_STATUSES = frozenset({"failure", "unstable", "aborted"})
 # Give up after Jenkins failed every poll for this long, whatever the interval.
@@ -589,26 +582,26 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--interval",
-        type=jenkins_watch_output.positive_float,
+        type=watch_output.positive_float,
         default=15,
         help="seconds between build listings (default: 15); a running build's log "
         f"is checked every {LOG_CHECK_MINUTES} min",
     )
     parser.add_argument(
         "--idle",
-        type=jenkins_watch_output.positive_float,
+        type=watch_output.positive_float,
         default=20,
         help="minutes (default: 20)",
     )
     parser.add_argument(
         "--stall",
-        type=jenkins_watch_output.positive_float,
+        type=watch_output.positive_float,
         default=60,
         help="minutes without new log output before a running build counts as stalled (default: 60)",
     )
     parser.add_argument(
         "--report",
-        type=jenkins_watch_output.positive_float,
+        type=watch_output.positive_float,
         default=120,
         help="minutes after which a still running build is reported (default: 120)",
     )
@@ -667,7 +660,7 @@ def main(argv: list[str] | None = None) -> int:
             parser.error(str(e))
         pattern = combined_pattern(watch_list.entries)
 
-    with jenkins_watch_output.tee_output(args, parser):
+    with watch_output.tee_output(args, parser):
         client = make_client()
         if client is None:
             return 3

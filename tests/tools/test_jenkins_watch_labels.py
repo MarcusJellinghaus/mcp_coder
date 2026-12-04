@@ -1,13 +1,10 @@
-"""Unit tests for tools/jenkins_watch_labels.py: log scan and label rule.
+"""Unit tests for mcp_coder.jenkins_tools.watch_labels: log scan and label rule.
 
-The GitHub read is tested in test_jenkins_watch_labels_github.py, which imports
-``labels`` from here.
+The GitHub read is tested in test_jenkins_watch_labels_github.py.
 """
 
 from __future__ import annotations
 
-import importlib
-import sys
 from datetime import datetime
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -15,12 +12,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from mcp_coder.jenkins_operations import JenkinsError
-
-_TOOL_DIR = Path(__file__).resolve().parents[2] / "tools"
-if str(_TOOL_DIR) not in sys.path:
-    sys.path.insert(0, str(_TOOL_DIR))
-
-labels = importlib.import_module("jenkins_watch_labels")
+from mcp_coder.jenkins_tools import watch_labels as labels
 
 FAILING_LOG = "2026-11-26 18:04:00 - ERROR - LLM timed out\nFinished: FAILURE"
 
@@ -146,7 +138,28 @@ def test_inspect_scans_everything_without_a_command_section(
     ],
 )
 def test_log_filename(display_name: str, expected: str) -> None:
-    assert labels.log_filename(3174, display_name, SAVED_AT) == expected
+    assert labels.watch_log_filename(3174, display_name, SAVED_AT) == expected
+
+
+def test_build_name_pattern_is_unchanged() -> None:
+    assert labels.BUILD_NAME.pattern == r" - #(?P<issue>\d+) - (?P<step>.+) - #\d+$"
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "command execution  =====================================",
+        "[10:00:00] command execution ===",
+        "archive after execution  ===================",
+    ],
+)
+def test_section_markers_match_marker_lines(line: str) -> None:
+    assert labels.SECTION_START.match(line) or labels.SECTION_END.match(line)
+
+
+def test_section_markers_skip_the_echoed_script_source() -> None:
+    line = "echo command execution  ====================================="
+    assert labels.SECTION_START.match(line) is None
 
 
 LONG_ERROR = (

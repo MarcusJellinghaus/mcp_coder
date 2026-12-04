@@ -1,4 +1,4 @@
-"""PR check for tools/jenkins_watch.py list mode (--issues); --issue never uses it.
+"""PR check for the watcher's list mode (--issues); --issue never uses it.
 
 Each repo read also checks the PR of every entry at a ``bots_follow_up`` status
 label (status-10:pr-created), which otherwise never ends the watch. The route is
@@ -20,8 +20,8 @@ Results, stored on the entry as a verdict that replaces a keep-watching decision
 A failed PR read (not a rate limit) prints ``<entry> PR check failed: <error>``
 once and ``<entry> PR check works again`` on recovery; it is retried every read
 and leaves the remembered state alone. A rate limit raises GitHubReadError, so the
-whole repo read fails. Never import jenkins_watch or jenkins_watch_issues here:
-jenkins_watch_issues imports this module.
+whole repo read fails. Never import watch or watch_issues here: watch_issues
+imports this module.
 """
 
 import re
@@ -29,14 +29,6 @@ from collections.abc import Mapping, Sequence
 from contextlib import suppress
 from dataclasses import dataclass
 from typing import Protocol
-
-# Sibling scripts in tools/; resolved at runtime via sys.path[0].
-from jenkins_watch_labels import (  # type: ignore[import-not-found]  # pylint: disable=import-error
-    GitHubReadError,
-    IssueRead,
-    Labels,
-    status_labels,
-)
 
 from mcp_coder.mcp_workspace_github import (
     BranchLookupCache,
@@ -46,6 +38,8 @@ from mcp_coder.mcp_workspace_github import (
     create_empty_issue_data,
 )
 from mcp_coder.workflow_utils.rate_limit import as_rate_limit
+
+from .watch_labels import GitHubReadError, IssueRead, Labels, status_labels
 
 # mcp-workspace's DUPLICATE_PROTECTION_SECONDS (mcp_workspace/constants.py): an open-PR
 # snapshot younger than this is reused, so two reads this far apart see a fresh one.
@@ -69,7 +63,7 @@ class PrState:
 
 
 class Watched(Protocol):
-    """The Entry fields the check uses (avoids importing jenkins_watch_issues)."""
+    """The Entry fields the check uses (avoids importing watch_issues)."""
 
     name: str
     issue: int

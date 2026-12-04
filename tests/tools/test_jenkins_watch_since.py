@@ -1,4 +1,4 @@
-"""Unit tests for tools/jenkins_watch_since.py (builds, clock and downloads faked)."""
+"""Unit tests for mcp_coder.jenkins_tools.watch_since (builds, clock and downloads faked)."""
 
 from __future__ import annotations
 
@@ -14,13 +14,13 @@ from unittest.mock import MagicMock
 import pytest
 
 from mcp_coder.jenkins_operations import BuildInfo, JenkinsError
+from mcp_coder.jenkins_tools import watch_labels as jenkins_watch_labels
+from mcp_coder.jenkins_tools import watch_since as jenkins_watch_since
 
 _TOOL_DIR = Path(__file__).resolve().parents[2] / "tools"
 if str(_TOOL_DIR) not in sys.path:
     sys.path.insert(0, str(_TOOL_DIR))
 
-jenkins_watch_since = importlib.import_module("jenkins_watch_since")
-jenkins_watch_labels = importlib.import_module("jenkins_watch_labels")
 jenkins_watch = importlib.import_module("jenkins_watch")
 
 NOW = datetime(2026, 11, 30, 15, 0, tzinfo=UTC)
@@ -573,6 +573,13 @@ def test_build_finishing_during_the_listing_is_found_after_a_restart(
         "unresolved"
     )
     assert f"unresolved mcp_coder #43: {JOB} #10 failure" in capsys.readouterr().out
+
+
+def test_group_name_pattern_is_unchanged() -> None:
+    assert (
+        jenkins_watch_since.GROUP_NAME.pattern
+        == r"^(?P<repo>.+?) - #(?P<issue>\d+) - .+ - #\d+$"
+    )
 
 
 # look_back(names=...): finding lines name the entry as the caller passed it.
