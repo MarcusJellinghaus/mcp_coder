@@ -23,6 +23,31 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: Move reason-less function-local imports to module level — [step_1.md](./steps/step_1.md)
+
+- [ ] Implementation: record baseline pass count in summary.md, repoint the 2 tests, move the listed imports
+- [ ] Quality checks (format, ruff, pylint, mypy, pytest, lint-imports, tach, file size) — fix all issues
+- [ ] Commit message prepared
+
+### Step 2: CLI and vscodeclaude — import at module level, patch where names are looked up — [step_2.md](./steps/step_2.md)
+
+- [ ] Implementation: repoint test patch targets, move the imports, delete false circular-import comments, run final search
+- [ ] Quality checks (format, ruff, pylint, mypy, pytest, lint-imports, tach, file size) — fix all issues
+- [ ] Commit message prepared
+
+### Step 3: icoder, llm, workflow_utils — import at module level, patch where names are looked up — [step_3.md](./steps/step_3.md)
+
+- [ ] Implementation: repoint test patch targets, move the imports, delete false circular-import comments, run final search
+- [ ] Quality checks (format, ruff, pylint, mypy, pytest incl. textual_integration, lint-imports, tach, file size) — fix all issues
+- [ ] Commit message prepared
+
+### Step 4: Enforce PLC0415 with documented reasons — [step_4.md](./steps/step_4.md)
+
+- [ ] Implementation: enable PLC0415 + per-file ignores, noqa reasons, remove import-outside-toplevel comments, fix workflow_utils docstrings, docs, acceptance searches
+- [ ] Quality checks (format, ruff, pylint, mypy, pytest, lint-imports, tach, file size) — fix all issues
+- [ ] Commit message prepared
 
 ## Pull Request
+
+- [ ] PR review: review the full branch diff against the plan
+- [ ] PR summary prepared
