@@ -358,7 +358,7 @@ def _print_langchain_readiness_warning(
             ``"warning"`` marker for the emitted row.
         out: Builder the row and its hint are added to.
     """
-    from ...llm.providers.langchain import _load_langchain_config
+    from ...llm.providers.langchain._config_source import _load_langchain_config
     from ...llm.providers.langchain._product import BACKEND_EXTRAS
     from ...llm.providers.langchain._provider_checks import (
         _BACKEND_PACKAGES,

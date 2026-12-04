@@ -27,6 +27,7 @@ from tests.llm.providers.langchain.test_langchain_agent_streaming import (
 )
 
 _MOD_LC = "mcp_coder.llm.providers.langchain"
+_AGENT_MODE = f"{_MOD_LC}._agent_mode"
 _AGENT_MOD_PATH = "mcp_coder.llm.providers.langchain.agent"
 _STORAGE_MOD_PATH = "mcp_coder.llm.storage.session_storage"
 
@@ -268,7 +269,7 @@ class TestRunAgentStreamHistory:
         done = [e for e in result if e["type"] == "done"][-1]
         assert "session_id" not in done
 
-        from mcp_coder.llm.providers.langchain import _resolve_session_id
+        from mcp_coder.llm.providers.langchain._entry import _resolve_session_id
 
         next_sid = _resolve_session_id(cast(str | None, done.get("session_id")))
         uuid.UUID(next_sid)
@@ -325,12 +326,12 @@ class TestAskAgentStreamBoundary:
         }
 
         with (
-            patch(f"{_MOD_LC}.load_langchain_history", return_value=[]),
-            patch(f"{_MOD_LC}._create_chat_model", return_value=MagicMock()),
+            patch(f"{_AGENT_MODE}.load_langchain_history", return_value=[]),
+            patch(f"{_AGENT_MODE}._create_chat_model", return_value=MagicMock()),
             patch(f"{_AGENT_MOD_PATH}._check_agent_dependencies"),
             patch(f"{_AGENT_MOD_PATH}.run_agent_stream", _fake_run_agent_stream),
         ):
-            from mcp_coder.llm.providers.langchain import _ask_agent_stream
+            from mcp_coder.llm.providers.langchain._agent_mode import _ask_agent_stream
 
             result = list(
                 _ask_agent_stream(

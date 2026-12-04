@@ -1,7 +1,7 @@
 """Shared 404 / model-not-found diagnostics for the LangChain provider.
 
 These helpers de-duplicate the previously copy-pasted 404 handling across
-``_ask_text`` and ``_ask_text_stream`` in the package ``__init__``: the
+``_ask_text`` and ``_ask_text_stream`` in ``_text``: the
 detection predicate (:func:`_is_404_error`) and the user-facing hint
 (:func:`_format_404_hint`) each now live in one place.
 """

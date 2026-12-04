@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 _MOD_LC = "mcp_coder.llm.providers.langchain"
+_AGENT_MODE = f"{_MOD_LC}._agent_mode"
 _MOD_AGENT = "mcp_coder.llm.providers.langchain.agent"
 
 
@@ -31,18 +32,17 @@ class TestAgentStreamInactivityTimeout:
         empty_queue: queue.Queue[object] = queue.Queue()
 
         with (
-            patch(f"{_MOD_LC}.load_langchain_history", return_value=[]),
-            patch(f"{_MOD_LC}.store_langchain_history"),
-            patch(f"{_MOD_LC}._create_chat_model", return_value=mock_model),
+            patch(f"{_AGENT_MODE}.load_langchain_history", return_value=[]),
+            patch(f"{_AGENT_MODE}._create_chat_model", return_value=mock_model),
             patch(f"{_MOD_AGENT}._check_agent_dependencies"),
-            patch(f"{_MOD_LC}.queue.Queue", return_value=empty_queue),
-            patch(f"{_MOD_LC}.threading.Thread") as mock_thread_cls,
+            patch(f"{_AGENT_MODE}.queue.Queue", return_value=empty_queue),
+            patch(f"{_AGENT_MODE}.threading.Thread") as mock_thread_cls,
         ):
             # Make the thread start() a no-op (no async agent runs)
             mock_thread = MagicMock()
             mock_thread_cls.return_value = mock_thread
 
-            from mcp_coder.llm.providers.langchain import _ask_agent_stream
+            from mcp_coder.llm.providers.langchain._agent_mode import _ask_agent_stream
 
             with pytest.raises(
                 TimeoutError,

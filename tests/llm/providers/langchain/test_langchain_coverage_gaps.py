@@ -40,16 +40,18 @@ class TestAskTextEmptyHistory:
 
         with (
             patch(
-                "mcp_coder.llm.providers.langchain._load_langchain_config",
+                "mcp_coder.llm.providers.langchain._entry._load_langchain_config",
                 return_value=self._make_config(),
             ),
             patch(
-                "mcp_coder.llm.providers.langchain.load_langchain_history",
+                "mcp_coder.llm.providers.langchain._text.load_langchain_history",
                 return_value=[],
             ),
-            patch("mcp_coder.llm.providers.langchain.store_langchain_history") as store,
             patch(
-                "mcp_coder.llm.providers.langchain._create_chat_model",
+                "mcp_coder.llm.providers.langchain._text.store_langchain_history"
+            ) as store,
+            patch(
+                "mcp_coder.llm.providers.langchain._text._create_chat_model",
                 return_value=mock_model,
             ),
         ):
@@ -197,7 +199,7 @@ class TestEnvVarsForwarding:
 
         with (
             patch(
-                "mcp_coder.llm.providers.langchain._load_langchain_config",
+                "mcp_coder.llm.providers.langchain._entry._load_langchain_config",
                 return_value=self._make_config(),
             ),
             patch(
@@ -208,14 +210,13 @@ class TestEnvVarsForwarding:
                 mock_run_agent,
             ),
             patch(
-                "mcp_coder.llm.providers.langchain._create_chat_model",
+                "mcp_coder.llm.providers.langchain._agent_mode._create_chat_model",
                 return_value=MagicMock(),
             ),
             patch(
-                "mcp_coder.llm.providers.langchain.load_langchain_history",
+                "mcp_coder.llm.providers.langchain._agent_mode.load_langchain_history",
                 return_value=[],
             ),
-            patch("mcp_coder.llm.providers.langchain.store_langchain_history"),
         ):
             from mcp_coder.llm.providers.langchain import ask_langchain
 
@@ -243,7 +244,7 @@ class TestEnvVarsForwarding:
 
         with (
             patch(
-                "mcp_coder.llm.providers.langchain._load_langchain_config",
+                "mcp_coder.llm.providers.langchain._entry._load_langchain_config",
                 return_value=self._make_config(),
             ),
             patch(
@@ -254,14 +255,13 @@ class TestEnvVarsForwarding:
                 mock_run_agent,
             ),
             patch(
-                "mcp_coder.llm.providers.langchain._create_chat_model",
+                "mcp_coder.llm.providers.langchain._agent_mode._create_chat_model",
                 return_value=MagicMock(),
             ),
             patch(
-                "mcp_coder.llm.providers.langchain.load_langchain_history",
+                "mcp_coder.llm.providers.langchain._agent_mode.load_langchain_history",
                 return_value=[],
             ),
-            patch("mcp_coder.llm.providers.langchain.store_langchain_history"),
         ):
             from mcp_coder.llm.providers.langchain import ask_langchain
 

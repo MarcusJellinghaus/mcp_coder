@@ -20,7 +20,7 @@ from pathlib import Path
 
 import pytest
 
-from mcp_coder.llm.providers.langchain import _load_langchain_config
+from mcp_coder.llm.providers.langchain._config_source import _load_langchain_config
 
 pytestmark = pytest.mark.langchain_integration
 

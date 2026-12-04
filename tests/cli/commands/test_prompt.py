@@ -167,7 +167,7 @@ class TestExecutePrompt:
         captured = capsys.readouterr()
         assert "Adding error handling." in captured.out
 
-    @patch("mcp_coder.llm.providers.langchain._load_langchain_config")
+    @patch("mcp_coder.llm.providers.langchain._entry._load_langchain_config")
     @patch("mcp_coder.cli.commands.prompt.mlflow_conversation")
     @patch("mcp_coder.cli.commands.prompt.resolve_mcp_config_path")
     @patch("mcp_coder.cli.commands.prompt.resolve_llm_method")

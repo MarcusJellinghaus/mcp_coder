@@ -15,6 +15,7 @@ import pytest
 
 _PROVIDER_MOD = "mcp_coder.llm.providers.langchain"
 _MODELS_MOD = f"{_PROVIDER_MOD}._models"
+_AGENT_MODE = f"{_PROVIDER_MOD}._agent_mode"
 
 
 def _make_config(backend: str = "ollama", model: str = "foo") -> dict[str, str | None]:
@@ -45,11 +46,10 @@ class TestAskAgentOllamaPreflight:
             patch(f"{_MODELS_MOD}.check_ollama_tool_capability", mock_check),
             patch(f"{_PROVIDER_MOD}.agent._check_agent_dependencies"),
             patch(f"{_PROVIDER_MOD}.agent.run_agent", mock_run_agent),
-            patch(f"{_PROVIDER_MOD}._create_chat_model", return_value=MagicMock()),
-            patch(f"{_PROVIDER_MOD}.load_langchain_history", return_value=[]),
-            patch(f"{_PROVIDER_MOD}.store_langchain_history"),
+            patch(f"{_AGENT_MODE}._create_chat_model", return_value=MagicMock()),
+            patch(f"{_AGENT_MODE}.load_langchain_history", return_value=[]),
         ):
-            from mcp_coder.llm.providers.langchain import _ask_agent
+            from mcp_coder.llm.providers.langchain._agent_mode import _ask_agent
 
             with pytest.raises(ValueError, match="does not advertise"):
                 _ask_agent(
@@ -78,11 +78,10 @@ class TestAskAgentOllamaPreflight:
             patch(f"{_MODELS_MOD}.check_ollama_tool_capability", mock_check),
             patch(f"{_PROVIDER_MOD}.agent._check_agent_dependencies"),
             patch(f"{_PROVIDER_MOD}.agent.run_agent", mock_run_agent),
-            patch(f"{_PROVIDER_MOD}._create_chat_model", return_value=MagicMock()),
-            patch(f"{_PROVIDER_MOD}.load_langchain_history", return_value=[]),
-            patch(f"{_PROVIDER_MOD}.store_langchain_history"),
+            patch(f"{_AGENT_MODE}._create_chat_model", return_value=MagicMock()),
+            patch(f"{_AGENT_MODE}.load_langchain_history", return_value=[]),
         ):
-            from mcp_coder.llm.providers.langchain import _ask_agent
+            from mcp_coder.llm.providers.langchain._agent_mode import _ask_agent
 
             result = _ask_agent(
                 question="x",
@@ -104,11 +103,10 @@ class TestAskAgentOllamaPreflight:
             patch(f"{_MODELS_MOD}.check_ollama_tool_capability", mock_check),
             patch(f"{_PROVIDER_MOD}.agent._check_agent_dependencies"),
             patch(f"{_PROVIDER_MOD}.agent.run_agent", mock_run_agent),
-            patch(f"{_PROVIDER_MOD}._create_chat_model", return_value=MagicMock()),
-            patch(f"{_PROVIDER_MOD}.load_langchain_history", return_value=[]),
-            patch(f"{_PROVIDER_MOD}.store_langchain_history"),
+            patch(f"{_AGENT_MODE}._create_chat_model", return_value=MagicMock()),
+            patch(f"{_AGENT_MODE}.load_langchain_history", return_value=[]),
         ):
-            from mcp_coder.llm.providers.langchain import _ask_agent
+            from mcp_coder.llm.providers.langchain._agent_mode import _ask_agent
 
             with pytest.raises(ImportError, match="langchain-ollama"):
                 _ask_agent(
@@ -136,11 +134,10 @@ class TestAskAgentOllamaPreflight:
             patch(f"{_MODELS_MOD}.check_ollama_tool_capability", mock_check),
             patch(f"{_PROVIDER_MOD}.agent._check_agent_dependencies"),
             patch(f"{_PROVIDER_MOD}.agent.run_agent", mock_run_agent),
-            patch(f"{_PROVIDER_MOD}._create_chat_model", return_value=MagicMock()),
-            patch(f"{_PROVIDER_MOD}.load_langchain_history", return_value=[]),
-            patch(f"{_PROVIDER_MOD}.store_langchain_history"),
+            patch(f"{_AGENT_MODE}._create_chat_model", return_value=MagicMock()),
+            patch(f"{_AGENT_MODE}.load_langchain_history", return_value=[]),
         ):
-            from mcp_coder.llm.providers.langchain import _ask_agent
+            from mcp_coder.llm.providers.langchain._agent_mode import _ask_agent
 
             _ask_agent(
                 question="x",
@@ -168,11 +165,11 @@ class TestAskAgentStreamOllamaPreflight:
             patch(f"{_MODELS_MOD}.check_ollama_tool_capability", mock_check),
             patch(f"{_PROVIDER_MOD}.agent._check_agent_dependencies"),
             patch(f"{_PROVIDER_MOD}.agent.run_agent_stream"),
-            patch(f"{_PROVIDER_MOD}._create_chat_model", return_value=MagicMock()),
-            patch(f"{_PROVIDER_MOD}.load_langchain_history", return_value=[]),
-            patch(f"{_PROVIDER_MOD}.threading.Thread", mock_thread_cls),
+            patch(f"{_AGENT_MODE}._create_chat_model", return_value=MagicMock()),
+            patch(f"{_AGENT_MODE}.load_langchain_history", return_value=[]),
+            patch(f"{_AGENT_MODE}.threading.Thread", mock_thread_cls),
         ):
-            from mcp_coder.llm.providers.langchain import _ask_agent_stream
+            from mcp_coder.llm.providers.langchain._agent_mode import _ask_agent_stream
 
             gen = _ask_agent_stream(
                 question="x",
@@ -199,10 +196,10 @@ class TestAskAgentStreamOllamaPreflight:
             patch(f"{_MODELS_MOD}.check_ollama_tool_capability", mock_check),
             patch(f"{_PROVIDER_MOD}.agent._check_agent_dependencies"),
             patch(f"{_PROVIDER_MOD}.agent.run_agent_stream", _empty_stream),
-            patch(f"{_PROVIDER_MOD}._create_chat_model", return_value=MagicMock()),
-            patch(f"{_PROVIDER_MOD}.load_langchain_history", return_value=[]),
+            patch(f"{_AGENT_MODE}._create_chat_model", return_value=MagicMock()),
+            patch(f"{_AGENT_MODE}.load_langchain_history", return_value=[]),
         ):
-            from mcp_coder.llm.providers.langchain import _ask_agent_stream
+            from mcp_coder.llm.providers.langchain._agent_mode import _ask_agent_stream
 
             gen = _ask_agent_stream(
                 question="x",
@@ -227,10 +224,10 @@ class TestAskAgentStreamOllamaPreflight:
             patch(f"{_MODELS_MOD}.check_ollama_tool_capability", mock_check),
             patch(f"{_PROVIDER_MOD}.agent._check_agent_dependencies"),
             patch(f"{_PROVIDER_MOD}.agent.run_agent_stream", _empty_stream),
-            patch(f"{_PROVIDER_MOD}._create_chat_model", return_value=MagicMock()),
-            patch(f"{_PROVIDER_MOD}.load_langchain_history", return_value=[]),
+            patch(f"{_AGENT_MODE}._create_chat_model", return_value=MagicMock()),
+            patch(f"{_AGENT_MODE}.load_langchain_history", return_value=[]),
         ):
-            from mcp_coder.llm.providers.langchain import _ask_agent_stream
+            from mcp_coder.llm.providers.langchain._agent_mode import _ask_agent_stream
 
             gen = _ask_agent_stream(
                 question="x",

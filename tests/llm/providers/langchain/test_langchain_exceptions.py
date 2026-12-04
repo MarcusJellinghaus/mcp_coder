@@ -9,7 +9,6 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from mcp_coder.llm.providers.langchain import _handle_provider_error
 from mcp_coder.llm.providers.langchain._exceptions import (
     ANTHROPIC_AUTH_ERRORS,
     CONNECTION_ERRORS,
@@ -22,6 +21,7 @@ from mcp_coder.llm.providers.langchain._exceptions import (
     raise_auth_error,
     raise_connection_error,
 )
+from mcp_coder.llm.providers.langchain._setup import _handle_provider_error
 
 
 class TestLLMConnectionError:

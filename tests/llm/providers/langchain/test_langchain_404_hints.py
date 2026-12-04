@@ -10,6 +10,8 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 _MOD_LC = "mcp_coder.llm.providers.langchain"
+_TEXT = f"{_MOD_LC}._text"
+_ENTRY = f"{_MOD_LC}._entry"
 _SUGGEST = f"{_MOD_LC}._errors_404._get_model_suggestions"
 
 
@@ -43,15 +45,15 @@ class TestAskTextModelNotFound:
         mock_model.invoke.side_effect = Exception(error_message)
         with (
             patch(
-                f"{_MOD_LC}._load_langchain_config",
+                f"{_ENTRY}._load_langchain_config",
                 return_value=self._make_config(),
             ),
             patch(
-                f"{_MOD_LC}.load_langchain_history",
+                f"{_TEXT}.load_langchain_history",
                 return_value=[],
             ),
             patch(
-                f"{_MOD_LC}._create_chat_model",
+                f"{_TEXT}._create_chat_model",
                 return_value=mock_model,
             ),
             patch(
@@ -72,15 +74,15 @@ class TestAskTextModelNotFound:
         mock_model.invoke.side_effect = Exception("404 not_found_error")
         with (
             patch(
-                f"{_MOD_LC}._load_langchain_config",
+                f"{_ENTRY}._load_langchain_config",
                 return_value=self._make_config(),
             ),
             patch(
-                f"{_MOD_LC}.load_langchain_history",
+                f"{_TEXT}.load_langchain_history",
                 return_value=[],
             ),
             patch(
-                f"{_MOD_LC}._create_chat_model",
+                f"{_TEXT}._create_chat_model",
                 return_value=mock_model,
             ),
             patch(
@@ -99,15 +101,15 @@ class TestAskTextModelNotFound:
         mock_model.invoke.side_effect = RuntimeError("network timeout")
         with (
             patch(
-                f"{_MOD_LC}._load_langchain_config",
+                f"{_ENTRY}._load_langchain_config",
                 return_value=self._make_config(),
             ),
             patch(
-                f"{_MOD_LC}.load_langchain_history",
+                f"{_TEXT}.load_langchain_history",
                 return_value=[],
             ),
             patch(
-                f"{_MOD_LC}._create_chat_model",
+                f"{_TEXT}._create_chat_model",
                 return_value=mock_model,
             ),
         ):
@@ -137,15 +139,15 @@ class TestAskTextModelNotFound:
         mock_model.invoke.side_effect = Exception("Error code: 404 - Not Found")
         with (
             patch(
-                f"{_MOD_LC}._load_langchain_config",
+                f"{_ENTRY}._load_langchain_config",
                 return_value=self._make_base_url_config(),
             ),
             patch(
-                f"{_MOD_LC}.load_langchain_history",
+                f"{_TEXT}.load_langchain_history",
                 return_value=[],
             ),
             patch(
-                f"{_MOD_LC}._create_chat_model",
+                f"{_TEXT}._create_chat_model",
                 return_value=mock_model,
             ),
             patch(f"{_MOD_LC}._models.list_openai_models") as mock_list,
@@ -165,15 +167,15 @@ class TestAskTextModelNotFound:
         mock_model.invoke.side_effect = Exception("Error code: 404 - Not Found")
         with (
             patch(
-                f"{_MOD_LC}._load_langchain_config",
+                f"{_ENTRY}._load_langchain_config",
                 return_value=self._make_base_url_config(base_url=None),
             ),
             patch(
-                f"{_MOD_LC}.load_langchain_history",
+                f"{_TEXT}.load_langchain_history",
                 return_value=[],
             ),
             patch(
-                f"{_MOD_LC}._create_chat_model",
+                f"{_TEXT}._create_chat_model",
                 return_value=mock_model,
             ),
             patch(
@@ -197,15 +199,15 @@ class TestAskTextModelNotFound:
         mock_model.invoke.side_effect = Exception("Error code: 404 - Not Found")
         with (
             patch(
-                f"{_MOD_LC}._load_langchain_config",
+                f"{_ENTRY}._load_langchain_config",
                 return_value=self._make_base_url_config(backend="ollama"),
             ),
             patch(
-                f"{_MOD_LC}.load_langchain_history",
+                f"{_TEXT}.load_langchain_history",
                 return_value=[],
             ),
             patch(
-                f"{_MOD_LC}._create_chat_model",
+                f"{_TEXT}._create_chat_model",
                 return_value=mock_model,
             ),
             patch(
@@ -236,13 +238,13 @@ class TestIs404Error:
     )
     def test_detects_404_variants(self, message: str) -> None:
         """404-style messages are detected as True."""
-        from mcp_coder.llm.providers.langchain import _is_404_error
+        from mcp_coder.llm.providers.langchain._errors_404 import _is_404_error
 
         assert _is_404_error(Exception(message)) is True
 
     def test_non_404_returns_false(self) -> None:
         """A non-404 exception is not detected."""
-        from mcp_coder.llm.providers.langchain import _is_404_error
+        from mcp_coder.llm.providers.langchain._errors_404 import _is_404_error
 
         assert _is_404_error(Exception("boom")) is False
 
@@ -272,12 +274,12 @@ class TestAskTextStream404Hint:
 
         with (
             patch(
-                f"{_MOD_LC}._load_langchain_config",
+                f"{_ENTRY}._load_langchain_config",
                 return_value=_make_base_url_config(),
             ),
-            patch(f"{_MOD_LC}.load_langchain_history", return_value=[]),
-            patch(f"{_MOD_LC}.store_langchain_history"),
-            patch(f"{_MOD_LC}._create_chat_model", return_value=mock_model),
+            patch(f"{_TEXT}.load_langchain_history", return_value=[]),
+            patch(f"{_TEXT}.store_langchain_history"),
+            patch(f"{_TEXT}._create_chat_model", return_value=mock_model),
             patch(f"{_MOD_LC}._models.list_openai_models") as mock_list,
         ):
             from mcp_coder.llm.providers.langchain import ask_langchain_stream
@@ -300,12 +302,12 @@ class TestAskTextStream404Hint:
 
         with (
             patch(
-                f"{_MOD_LC}._load_langchain_config",
+                f"{_ENTRY}._load_langchain_config",
                 return_value=_make_base_url_config(base_url=None),
             ),
-            patch(f"{_MOD_LC}.load_langchain_history", return_value=[]),
-            patch(f"{_MOD_LC}.store_langchain_history"),
-            patch(f"{_MOD_LC}._create_chat_model", return_value=mock_model),
+            patch(f"{_TEXT}.load_langchain_history", return_value=[]),
+            patch(f"{_TEXT}.store_langchain_history"),
+            patch(f"{_TEXT}._create_chat_model", return_value=mock_model),
             patch(
                 _SUGGEST,
                 return_value="",
@@ -330,12 +332,12 @@ class TestAskTextStream404Hint:
 
         with (
             patch(
-                f"{_MOD_LC}._load_langchain_config",
+                f"{_ENTRY}._load_langchain_config",
                 return_value=_make_base_url_config(backend="ollama"),
             ),
-            patch(f"{_MOD_LC}.load_langchain_history", return_value=[]),
-            patch(f"{_MOD_LC}.store_langchain_history"),
-            patch(f"{_MOD_LC}._create_chat_model", return_value=mock_model),
+            patch(f"{_TEXT}.load_langchain_history", return_value=[]),
+            patch(f"{_TEXT}.store_langchain_history"),
+            patch(f"{_TEXT}._create_chat_model", return_value=mock_model),
             patch(
                 _SUGGEST,
                 return_value="\n\nAvailable models:\n  - llama3",

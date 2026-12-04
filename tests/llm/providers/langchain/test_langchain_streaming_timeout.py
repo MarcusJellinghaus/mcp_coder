@@ -7,6 +7,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 _MOD_LC = "mcp_coder.llm.providers.langchain"
+_TEXT = f"{_MOD_LC}._text"
 
 
 def _make_config(backend: str = "openai") -> dict[str, str | None]:
@@ -43,11 +44,11 @@ class TestTextStreamInactivityTimeout:
         mock_model.stream.side_effect = _slow_stream
 
         with (
-            patch(f"{_MOD_LC}.load_langchain_history", return_value=[]),
-            patch(f"{_MOD_LC}.store_langchain_history"),
-            patch(f"{_MOD_LC}._create_chat_model", return_value=mock_model),
+            patch(f"{_TEXT}.load_langchain_history", return_value=[]),
+            patch(f"{_TEXT}.store_langchain_history"),
+            patch(f"{_TEXT}._create_chat_model", return_value=mock_model),
         ):
-            from mcp_coder.llm.providers.langchain import _ask_text_stream
+            from mcp_coder.llm.providers.langchain._text import _ask_text_stream
 
             with pytest.raises(
                 TimeoutError,
@@ -70,11 +71,11 @@ class TestTextStreamInactivityTimeout:
         mock_model.stream.return_value = iter(chunks)
 
         with (
-            patch(f"{_MOD_LC}.load_langchain_history", return_value=[]),
-            patch(f"{_MOD_LC}.store_langchain_history"),
-            patch(f"{_MOD_LC}._create_chat_model", return_value=mock_model),
+            patch(f"{_TEXT}.load_langchain_history", return_value=[]),
+            patch(f"{_TEXT}.store_langchain_history"),
+            patch(f"{_TEXT}._create_chat_model", return_value=mock_model),
         ):
-            from mcp_coder.llm.providers.langchain import _ask_text_stream
+            from mcp_coder.llm.providers.langchain._text import _ask_text_stream
 
             events = list(
                 _ask_text_stream(

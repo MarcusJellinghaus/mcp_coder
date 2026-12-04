@@ -3,6 +3,9 @@
 from unittest.mock import AsyncMock, MagicMock, patch
 
 _MOD = "mcp_coder.llm.providers.langchain"
+_TEXT = f"{_MOD}._text"
+_AGENT_MODE = f"{_MOD}._agent_mode"
+_ENTRY = f"{_MOD}._entry"
 
 
 # ---------------------------------------------------------------------------
@@ -17,7 +20,7 @@ class TestBuildSystemMessages:
         """Both prompts are merged into a single SystemMessage."""
         from langchain_core.messages import SystemMessage
 
-        from mcp_coder.llm.providers.langchain import _build_system_messages
+        from mcp_coder.llm.providers.langchain._setup import _build_system_messages
 
         msgs = _build_system_messages("system instructions", "project context")
         assert len(msgs) == 1
@@ -26,7 +29,7 @@ class TestBuildSystemMessages:
 
     def test_system_only(self) -> None:
         """Only system_prompt produces 1 SystemMessage."""
-        from mcp_coder.llm.providers.langchain import _build_system_messages
+        from mcp_coder.llm.providers.langchain._setup import _build_system_messages
 
         msgs = _build_system_messages("system only", None)
         assert len(msgs) == 1
@@ -34,7 +37,7 @@ class TestBuildSystemMessages:
 
     def test_project_only(self) -> None:
         """Only project_prompt produces 1 SystemMessage."""
-        from mcp_coder.llm.providers.langchain import _build_system_messages
+        from mcp_coder.llm.providers.langchain._setup import _build_system_messages
 
         msgs = _build_system_messages(None, "project only")
         assert len(msgs) == 1
@@ -42,14 +45,14 @@ class TestBuildSystemMessages:
 
     def test_none_produces_empty_list(self) -> None:
         """No prompts produce an empty list."""
-        from mcp_coder.llm.providers.langchain import _build_system_messages
+        from mcp_coder.llm.providers.langchain._setup import _build_system_messages
 
         msgs = _build_system_messages(None, None)
         assert msgs == []
 
     def test_empty_strings_produce_empty_list(self) -> None:
         """Empty strings are falsy and produce no messages."""
-        from mcp_coder.llm.providers.langchain import _build_system_messages
+        from mcp_coder.llm.providers.langchain._setup import _build_system_messages
 
         msgs = _build_system_messages("", "")
         assert msgs == []
@@ -85,12 +88,12 @@ class TestAskTextPrependsSystemMessages:
 
         with (
             patch(
-                f"{_MOD}._load_langchain_config",
+                f"{_ENTRY}._load_langchain_config",
                 return_value=self._make_config(),
             ),
-            patch(f"{_MOD}.load_langchain_history", return_value=[]),
-            patch(f"{_MOD}.store_langchain_history"),
-            patch(f"{_MOD}._create_chat_model", return_value=mock_model),
+            patch(f"{_TEXT}.load_langchain_history", return_value=[]),
+            patch(f"{_TEXT}.store_langchain_history"),
+            patch(f"{_TEXT}._create_chat_model", return_value=mock_model),
         ):
             from mcp_coder.llm.providers.langchain import ask_langchain
 
@@ -118,12 +121,12 @@ class TestAskTextPrependsSystemMessages:
 
         with (
             patch(
-                f"{_MOD}._load_langchain_config",
+                f"{_ENTRY}._load_langchain_config",
                 return_value=self._make_config(),
             ),
-            patch(f"{_MOD}.load_langchain_history", return_value=[]),
-            patch(f"{_MOD}.store_langchain_history"),
-            patch(f"{_MOD}._create_chat_model", return_value=mock_model),
+            patch(f"{_TEXT}.load_langchain_history", return_value=[]),
+            patch(f"{_TEXT}.store_langchain_history"),
+            patch(f"{_TEXT}._create_chat_model", return_value=mock_model),
         ):
             from mcp_coder.llm.providers.langchain import ask_langchain
 
@@ -160,12 +163,12 @@ class TestAskTextStreamPrependsSystemMessages:
 
         with (
             patch(
-                f"{_MOD}._load_langchain_config",
+                f"{_ENTRY}._load_langchain_config",
                 return_value=self._make_config(),
             ),
-            patch(f"{_MOD}.load_langchain_history", return_value=[]),
-            patch(f"{_MOD}.store_langchain_history"),
-            patch(f"{_MOD}._create_chat_model", return_value=mock_model),
+            patch(f"{_TEXT}.load_langchain_history", return_value=[]),
+            patch(f"{_TEXT}.store_langchain_history"),
+            patch(f"{_TEXT}._create_chat_model", return_value=mock_model),
         ):
             from mcp_coder.llm.providers.langchain import ask_langchain_stream
 
@@ -200,12 +203,11 @@ class TestAskLangchainPassesSystemMessages:
         """In agent mode, system_messages are passed to run_agent."""
         with (
             patch(
-                f"{_MOD}._load_langchain_config",
+                f"{_ENTRY}._load_langchain_config",
                 return_value=self._make_config(),
             ),
-            patch(f"{_MOD}.load_langchain_history", return_value=[]),
-            patch(f"{_MOD}.store_langchain_history"),
-            patch(f"{_MOD}._create_chat_model", return_value=MagicMock()),
+            patch(f"{_AGENT_MODE}.load_langchain_history", return_value=[]),
+            patch(f"{_AGENT_MODE}._create_chat_model", return_value=MagicMock()),
             patch(f"{_MOD}.agent._check_agent_dependencies"),
             patch(
                 f"{_MOD}.agent.run_agent",

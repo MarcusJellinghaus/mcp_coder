@@ -122,7 +122,7 @@ class TestOpenAIContract:
 
     def test_keyless_base_url_config_fails_with_the_contract_message(self) -> None:
         """_create_chat_model raises the contract error, never the SDK's."""
-        from mcp_coder.llm.providers.langchain import _create_chat_model
+        from mcp_coder.llm.providers.langchain._setup import _create_chat_model
 
         cfg = _config(
             backend="openai", model="gpt-4o", base_url="https://relay.example.com/v1"
@@ -214,7 +214,7 @@ class TestAzureContract:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """_create_chat_model does not raise for that same config."""
-        from mcp_coder.llm.providers.langchain import _create_chat_model
+        from mcp_coder.llm.providers.langchain._setup import _create_chat_model
 
         monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
         cfg = _config(
@@ -273,7 +273,7 @@ class TestAzureContract:
 
     def test_create_chat_model_raises_the_contract_message(self) -> None:
         """The missing-base_url case surfaces as the contract ValueError."""
-        from mcp_coder.llm.providers.langchain import _create_chat_model
+        from mcp_coder.llm.providers.langchain._setup import _create_chat_model
 
         cfg = _config(
             backend="openai", model="dep", api_key="k", api_version="2024-02-01"
@@ -404,7 +404,7 @@ class TestUnsupportedBackend:
 
     def test_create_chat_model_keeps_the_existing_wording(self) -> None:
         """_create_chat_model still raises 'Unsupported langchain backend'."""
-        from mcp_coder.llm.providers.langchain import _create_chat_model
+        from mcp_coder.llm.providers.langchain._setup import _create_chat_model
 
         with pytest.raises(ValueError, match="Unsupported langchain backend"):
             _create_chat_model(_config(backend="azure", model="m"))

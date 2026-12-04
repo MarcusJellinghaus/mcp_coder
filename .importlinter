@@ -287,7 +287,6 @@ forbidden_modules =
     langchain_anthropic
     langchain_ollama
 ignore_imports =
-    mcp_coder.llm.providers.langchain -> langchain_core
     mcp_coder.llm.providers.langchain.** -> langchain_core
     mcp_coder.llm.providers.langchain.** -> langchain_openai
     mcp_coder.llm.providers.langchain.** -> langchain_google_genai
@@ -384,6 +383,9 @@ forbidden_modules =
     mcp_coder.llm.providers.langchain.permission_bridge
     mcp_coder.llm.providers.langchain.verification
     mcp_coder.llm.providers.langchain._config_source
+    mcp_coder.llm.providers.langchain._text
+    mcp_coder.llm.providers.langchain._agent_mode
+    mcp_coder.llm.providers.langchain._entry
     langchain_mcp_adapters
     langgraph
 ignore_imports =

@@ -43,6 +43,9 @@ if TYPE_CHECKING:
     from mcp_coder.llm.providers.langchain.approval_bridge import ApprovalBridge
 
 _MOD_LC = "mcp_coder.llm.providers.langchain"
+_TEXT = f"{_MOD_LC}._text"
+_AGENT_MODE = f"{_MOD_LC}._agent_mode"
+_ENTRY = f"{_MOD_LC}._entry"
 _MOD_AGENT = "mcp_coder.llm.providers.langchain.agent"
 
 #: The inactivity timeout every agent-branch turn below is given. It is an
@@ -175,10 +178,9 @@ def _patched(script: _Script, overall: float = 3600.0) -> Iterator[None]:
         return script()
 
     with (
-        patch(f"{_MOD_LC}.load_langchain_history", return_value=[]),
-        patch(f"{_MOD_LC}.store_langchain_history"),
-        patch(f"{_MOD_LC}._create_chat_model", return_value=MagicMock()),
-        patch(f"{_MOD_LC}._AGENT_OVERALL_TIMEOUT", overall),
+        patch(f"{_AGENT_MODE}.load_langchain_history", return_value=[]),
+        patch(f"{_AGENT_MODE}._create_chat_model", return_value=MagicMock()),
+        patch(f"{_AGENT_MODE}._AGENT_OVERALL_TIMEOUT", overall),
         patch(f"{_MOD_AGENT}._check_agent_dependencies"),
         patch(f"{_MOD_AGENT}.run_agent_stream", _fake_run_agent_stream),
     ):
@@ -196,7 +198,7 @@ def _turn(bridge: _FakeBridge | None) -> Generator[StreamEvent, None, None]:
         with the wider ``Iterator``, and two tests need ``close()`` to reach the
         ``GeneratorExit`` path.
     """
-    from mcp_coder.llm.providers.langchain import _ask_agent_stream
+    from mcp_coder.llm.providers.langchain._agent_mode import _ask_agent_stream
 
     return cast(
         Generator[StreamEvent, None, None],
@@ -267,7 +269,7 @@ def test_sub_inactivity_pause_is_excluded_from_the_overall_cap() -> None:
         bridge.close_approval()
         yield {"type": "done", "session_id": "s1"}
 
-    from mcp_coder.llm.providers.langchain import _ask_agent_stream
+    from mcp_coder.llm.providers.langchain._agent_mode import _ask_agent_stream
 
     with _patched(_script, overall=0.9):
         events = list(
@@ -493,10 +495,10 @@ def test_text_branch_ignores_the_bridge() -> None:
     mock_model.stream.return_value = iter([chunk])
 
     with (
-        patch(f"{_MOD_LC}._load_langchain_config", return_value=_make_config()),
-        patch(f"{_MOD_LC}.load_langchain_history", return_value=[]),
-        patch(f"{_MOD_LC}.store_langchain_history"),
-        patch(f"{_MOD_LC}._create_chat_model", return_value=mock_model),
+        patch(f"{_ENTRY}._load_langchain_config", return_value=_make_config()),
+        patch(f"{_TEXT}.load_langchain_history", return_value=[]),
+        patch(f"{_TEXT}.store_langchain_history"),
+        patch(f"{_TEXT}._create_chat_model", return_value=mock_model),
     ):
         from mcp_coder.llm.providers.langchain import ask_langchain_stream
 
