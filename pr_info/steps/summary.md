@@ -73,6 +73,8 @@ contain no implementation). No new production module.
 - `docs/processes-prompts/refactoring-guide.md`
 - `docs/repository-setup/repo.md`
 - `.large-files-allowlist` — new header, drop `docs/cli-reference.md` if ≤ 750 lines
+- `.importlinter` — add `mcp_coder.checks.file_sizes -> mcp_workspace` to the `mcp_workspace_isolation`
+  contract (#1350 landed first, so #419 adds the entry)
 
 ### Created
 
@@ -80,8 +82,7 @@ contain no implementation). No new production module.
 
 ### Not changed
 
-- mcp-workspace; `.importlinter` (#1350 has not landed; whichever of #1350/#419 lands second adds
-  `mcp_coder.checks.file_sizes -> mcp_workspace` to its contract).
+- mcp-workspace
 
 ## Steps
 
