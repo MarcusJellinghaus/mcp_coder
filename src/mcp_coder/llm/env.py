@@ -9,7 +9,7 @@ import os
 import sys
 from pathlib import Path
 
-from mcp_coder.llm.claude_settings import MCP_TIMEOUT_MS
+from mcp_coder.llm.claude_settings import DISABLE_AUTOUPDATER_DEFAULT, MCP_TIMEOUT_MS
 from mcp_coder.utils.mcp_verification import get_bin_dir
 
 logger = logging.getLogger(__name__)
@@ -73,8 +73,9 @@ def prepare_llm_environment(project_dir: Path) -> dict[str, str]:
         Scripts (Windows) or bin (POSIX) subdirectory. A pre-set
         MCP_CODER_VENV_PATH is preserved (honoring a launcher-provided value);
         otherwise it is derived from the tool env. DISABLE_AUTOUPDATER defaults
-        to "1" and MCP_TIMEOUT to "30000", each preserving any value already set
-        in the parent environment.
+        to ``DISABLE_AUTOUPDATER_DEFAULT`` and MCP_TIMEOUT to
+        ``MCP_TIMEOUT_MS`` (both from ``claude_settings``), each preserving any
+        value already set in the parent environment.
     """
     logger.debug("Preparing LLM environment for project: %s", project_dir)
 
@@ -102,7 +103,9 @@ def prepare_llm_environment(project_dir: Path) -> dict[str, str]:
         "MCP_CODER_VENV_PATH": venv_path,
     }
 
-    env_vars["DISABLE_AUTOUPDATER"] = os.environ.get("DISABLE_AUTOUPDATER", "1")
+    env_vars["DISABLE_AUTOUPDATER"] = os.environ.get(
+        "DISABLE_AUTOUPDATER", DISABLE_AUTOUPDATER_DEFAULT
+    )
     env_vars["MCP_TIMEOUT"] = os.environ.get("MCP_TIMEOUT", MCP_TIMEOUT_MS)
 
     logger.debug(

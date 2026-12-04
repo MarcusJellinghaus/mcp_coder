@@ -26,9 +26,11 @@ from mcp_coder.cli.commands.coordinator import (
     REVIEW_IMPLEMENTATION_COMMAND_WINDOWS,
     REVIEW_PLAN_COMMAND_TEMPLATE,
     REVIEW_PLAN_COMMAND_WINDOWS,
+    TEST_COMMAND_TEMPLATES,
     WORKFLOW_MAPPING,
     WORKFLOW_TEMPLATES,
 )
+from mcp_coder.llm.claude_settings import MCP_TIMEOUT_MS
 
 
 class TestCommandTemplates:
@@ -493,12 +495,21 @@ class TestReviewTemplateVerbs:
 class TestFixConflictTemplateLlmArgs:
     """The fix-conflict templates set up the LLM rebase fallback."""
 
-    def test_templates_pass_mcp_config_and_timeout(self) -> None:
-        """Both templates pass --mcp-config and set MCP_TIMEOUT."""
+    def test_only_test_commands_export_mcp_timeout(self) -> None:
+        """Only the test-command templates export MCP_TIMEOUT.
+
+        Fix-conflict templates still pass --mcp-config; no workflow template sets
+        MCP_TIMEOUT, so prepare_llm_environment supplies it for their LLM runs.
+        """
+        export = f"MCP_TIMEOUT={MCP_TIMEOUT_MS}"
         for template in (FIX_CONFLICT_COMMAND_TEMPLATE, FIX_CONFLICT_COMMAND_WINDOWS):
             assert "fix-conflict" in template
             assert "--mcp-config .mcp.json" in template
-            assert "MCP_TIMEOUT=30000" in template
+        for linux, windows in WORKFLOW_TEMPLATES.values():
+            assert "MCP_TIMEOUT" not in linux
+            assert "MCP_TIMEOUT" not in windows
+        for template in TEST_COMMAND_TEMPLATES.values():
+            assert export in template
 
     def test_linux_template_logs_claude_version(self) -> None:
         """The Linux template logs the Claude CLI version."""

@@ -15,12 +15,9 @@ import sys
 import traceback
 from pathlib import Path
 
+from ...llm.claude_settings import MCP_TIMEOUT_MS
 from ...utils.executable import venv_python
 from .types import SessionSpec, read_session_spec
-
-# MCP tool timeout (ms) forwarded to subprocesses. See
-# src/mcp_coder/llm/claude_settings.py for the canonical value.
-MCP_TIMEOUT_MS = "30000"
 
 
 def _venv_bin_dir(venv_root: Path) -> Path:

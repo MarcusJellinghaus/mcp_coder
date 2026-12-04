@@ -22,6 +22,7 @@ from mcp_coder.cli.commands.coordinator import (
     REVIEW_PLAN_COMMAND_TEMPLATE,
     REVIEW_PLAN_COMMAND_WINDOWS,
 )
+from mcp_coder.llm.claude_settings import DISABLE_AUTOUPDATER_DEFAULT
 
 SETUP_LINE = "if ! mcp-coder setup --project-dir /workspace/repo; then"
 VENV_LINE = (
@@ -319,9 +320,11 @@ def test_windows_workflow_prints_tool_versions(template: str) -> None:
     """Windows workflows print Claude Code and mcp-coder versions before the command."""
     lines = _stripped_lines(template)
     command_index = _anchor_index(lines, "mcp-coder --log-level ")
-    timeout_index = lines.index("set MCP_TIMEOUT=30000")
+    autoupdater_index = lines.index(
+        f"set DISABLE_AUTOUPDATER={DISABLE_AUTOUPDATER_DEFAULT}"
+    )
     for line in WIN_VERSION_LINES:
-        assert timeout_index < lines.index(line) < command_index
+        assert autoupdater_index < lines.index(line) < command_index
 
 
 LINUX_WORKFLOWS = [
