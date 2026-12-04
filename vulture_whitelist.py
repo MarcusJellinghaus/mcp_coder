@@ -594,24 +594,9 @@ _.fixture_client
 # @pytest.fixture(name="patterns") and injected by pytest.
 _.fixture_patterns
 
-# tests/tools/test_jenkins_watch_issues.py - fixture registered via
+# tests/jenkins_tools/test_watch_issues.py - fixture registered via
 # @pytest.fixture(name="fakes") and injected by pytest.
 _.fixture_fakes
-
-# TEMPORARY (removed in step 9): watcher helpers whose only caller is tools/jenkins_watch.py
-# src/mcp_coder/jenkins_tools/watch_issues.py
-_.LIST_READ_MINUTES
-_.empty_reads
-_.next_read
-_.owners
-_.missing_note
-_.unwatched
-_.entries_in
-# src/mcp_coder/jenkins_tools/watch_output.py
-_.tee_output
-# src/mcp_coder/jenkins_tools/watch_since.py
-_.build_name
-_.configured_executor_job
 
 # tests/workflows/implement/test_core_failure_routing.py - autouse fixture
 # stubbing the final check pass so the round-cap tests never run real checks.
@@ -665,7 +650,7 @@ _.fixture_repo_skills
 _.fixture_repo_agents
 _.fixture_allow_list
 
-# tests/tools/test_jenkins_watch_labels_github.py - fixtures registered via
+# tests/jenkins_tools/test_watch_labels_github.py - fixtures registered via
 # @pytest.fixture(name="fake_cache") and name="fake_setup", injected by pytest.
 _.fixture_fake_cache
 _.fixture_fake_setup

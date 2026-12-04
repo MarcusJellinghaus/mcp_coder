@@ -10,7 +10,7 @@ import pytest
 
 from mcp_coder.jenkins_tools import watch_issues
 from mcp_coder.mcp_workspace_github import RepoIdentifier
-from tests.tools.test_jenkins_watch import build
+from tests.jenkins_tools.test_watch import build
 
 Entry = watch_issues.Entry
 

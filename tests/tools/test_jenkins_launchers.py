@@ -52,3 +52,15 @@ def test_classify_launcher_passes_patterns_file(
     default_patterns = recorded["default_patterns"]
     assert default_patterns.name == "jenkins_issue_patterns.toml"
     assert default_patterns.is_file()
+
+
+def test_watch_launcher_calls_run(monkeypatch: pytest.MonkeyPatch) -> None:
+    def fake_run() -> None:
+        raise SystemExit(4)
+
+    monkeypatch.setattr(
+        importlib.import_module("mcp_coder.jenkins_tools.watch_cli"), "run", fake_run
+    )
+    with pytest.raises(SystemExit) as exc_info:
+        runpy.run_path(str(TOOLS_DIR / "jenkins_watch.py"), run_name="__main__")
+    assert exc_info.value.code == 4

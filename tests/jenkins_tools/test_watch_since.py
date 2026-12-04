@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
-import importlib
 import re
-import sys
 from datetime import UTC, datetime, time, timedelta
 from pathlib import Path
 from typing import Any
@@ -14,19 +12,13 @@ from unittest.mock import MagicMock
 import pytest
 
 from mcp_coder.jenkins_operations import BuildInfo, JenkinsError
-from mcp_coder.jenkins_tools import watch_labels as jenkins_watch_labels
-from mcp_coder.jenkins_tools import watch_since as jenkins_watch_since
-
-_TOOL_DIR = Path(__file__).resolve().parents[2] / "tools"
-if str(_TOOL_DIR) not in sys.path:
-    sys.path.insert(0, str(_TOOL_DIR))
-
-jenkins_watch = importlib.import_module("jenkins_watch")
+from mcp_coder.jenkins_tools import watch as jenkins_watch
+from mcp_coder.jenkins_tools import watch_labels, watch_output, watch_since
 
 NOW = datetime(2026, 11, 30, 15, 0, tzinfo=UTC)
 JOB = "Windows-Agents/Executor"
 PROBLEMS = frozenset({"failure", "unstable", "aborted"})
-LABELS = jenkins_watch_labels.load_labels()
+LABELS = watch_labels.load_labels()
 FAILURE_LABEL = next(n for n, e in LABELS.workflow.items() if e.get("failure"))
 OTHER_LABEL = "status-07:code-review"
 
@@ -97,7 +89,7 @@ def run(
 ) -> tuple[list[str], int]:
     lines: list[str]
     found: int
-    lines, found = jenkins_watch_since.look_back(
+    lines, found = watch_since.look_back(
         builds, since, utc_now, download or FakeDownload(), LABELS, PROBLEMS
     )
     return lines, found
@@ -370,7 +362,7 @@ def run_watch(  # pylint: disable=too-many-arguments
     clock: WatchClock | None = None,
 ) -> str:
     clock = clock or WatchClock()
-    options = jenkins_watch.Options(
+    options = watch_output.Options(
         job=JOB,
         pattern=None,
         limit=limit,
@@ -568,7 +560,7 @@ def test_build_finishing_during_the_listing_is_found_after_a_restart(
     # Ended 10 s after the first listing was asked for, i.e. during that call.
     finished = dataclasses.replace(b(10, "failure", started=10), duration_ms=610_000)
     restart = listing_client([finished])
-    since = jenkins_watch_since.since_arg(match[1])
+    since = watch_since.since_arg(match[1])
     assert run_watch(restart, tmp_path, since=since, clock=WatchClock(600)) == (
         "unresolved"
     )
@@ -577,7 +569,7 @@ def test_build_finishing_during_the_listing_is_found_after_a_restart(
 
 def test_group_name_pattern_is_unchanged() -> None:
     assert (
-        jenkins_watch_since.GROUP_NAME.pattern
+        watch_since.GROUP_NAME.pattern
         == r"^(?P<repo>.+?) - #(?P<issue>\d+) - .+ - #\d+$"
     )
 
@@ -590,7 +582,7 @@ def run_named(
 ) -> tuple[list[str], int]:
     lines: list[str]
     found: int
-    lines, found = jenkins_watch_since.look_back(
+    lines, found = watch_since.look_back(
         builds, 120, NOW, FakeDownload(), LABELS, PROBLEMS, names=names
     )
     return lines, found

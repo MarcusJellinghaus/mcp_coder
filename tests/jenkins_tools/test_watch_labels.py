@@ -1,6 +1,6 @@
 """Unit tests for mcp_coder.jenkins_tools.watch_labels: log scan and label rule.
 
-The GitHub read is tested in test_jenkins_watch_labels_github.py.
+The GitHub read is tested in test_watch_labels_github.py.
 """
 
 from __future__ import annotations

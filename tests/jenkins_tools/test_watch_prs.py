@@ -20,8 +20,8 @@ from mcp_coder.mcp_workspace_github import (
     IssueData,
 )
 from mcp_coder.workflow_utils.rate_limit import as_rate_limit
-from tests.tools.test_jenkins_watch import FakeClock, client_listing
-from tests.tools.test_jenkins_watch_list import (
+from tests.jenkins_tools.test_watch import FakeClock, client_listing
+from tests.jenkins_tools.test_watch_list import (
     A_NAME,
     B_NAME,
     FakeReads,
@@ -30,7 +30,7 @@ from tests.tools.test_jenkins_watch_list import (
     result_line,
     run,
 )
-from tests.tools.test_jenkins_watch_list import issue as listed_issue
+from tests.jenkins_tools.test_watch_list import issue as listed_issue
 
 PrState = watch_prs.PrState
 IssueRead = watch_labels.IssueRead
