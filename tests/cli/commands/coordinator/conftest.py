@@ -66,9 +66,11 @@ def _no_pr_health() -> Iterator[MagicMock]:
     """Keep coordinator runs from running real PR-health checks.
 
     Yields:
-        The patched ``check_pr_health`` in the coordinator commands module.
+        The patched ``check_pr_health`` in the coordinator commands module,
+        returning no escalations.
     """
     with patch(
-        "mcp_coder.cli.commands.coordinator.commands.check_pr_health"
+        "mcp_coder.cli.commands.coordinator.commands.check_pr_health",
+        return_value={},
     ) as mock_pr_health:
         yield mock_pr_health

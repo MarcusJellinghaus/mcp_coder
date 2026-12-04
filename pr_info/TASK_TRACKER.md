@@ -31,9 +31,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: Dispatch PR-health escalations in the same coordinator run — [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation: conftest `_no_pr_health` returns `{}`, `TestSameRunDispatch` tests + `_apply_escalations` and re-filter in `_collect_work`, docstring, docs sentences in `jenkins.md` / `coordinator-vscodeclaude.md`
-- [ ] Quality checks (pylint, mypy, ruff, lint-imports, pytest) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: conftest `_no_pr_health` returns `{}`, `TestSameRunDispatch` tests + `_apply_escalations` and re-filter in `_collect_work`, docstring, docs sentences in `jenkins.md` / `coordinator-vscodeclaude.md`
+- [x] Quality checks (pylint, mypy, ruff, lint-imports, pytest) — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 

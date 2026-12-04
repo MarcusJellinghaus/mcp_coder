@@ -5,6 +5,7 @@ labels. Use --dry-run to trigger Jenkins integration tests instead.
 """
 
 import argparse
+import copy
 import logging
 from time import sleep  # module-level name so tests patch commands.sleep only
 from typing import NamedTuple
@@ -41,7 +42,7 @@ from ....workflow_utils.rate_limit import (
     log_rate_limit_stop,
     raise_if_rate_limited,
 )
-from ....workflows.pr_health import check_pr_health
+from ....workflows.pr_health import PR_CREATED_LABEL, check_pr_health
 from ...utils import log_command_startup
 from .command_templates import TEST_COMMAND_TEMPLATES
 from .core import (
@@ -265,6 +266,36 @@ def _log_multiple_status_labels(repo_name: str, issues: list[IssueData]) -> None
             )
 
 
+def _apply_escalations(
+    issues: list[IssueData], escalated: dict[int, str]
+) -> list[IssueData]:
+    """Return the issues with each PR-health escalation applied as a label swap.
+
+    Mirrors update_issue_labels_in_cache(old=status-10, new=target): escalated
+    issues are shallow copies with a new labels list; other labels are kept.
+    The input dicts and their labels lists are never mutated: they are shared
+    with the issue cache.
+
+    Args:
+        issues: Cached issues of the repository.
+        escalated: Issue number -> target label, as returned by check_pr_health.
+
+    Returns:
+        The issues in the same order; only escalated entries are new dicts.
+    """
+    result: list[IssueData] = []
+    for issue in issues:
+        target = escalated.get(issue["number"])
+        if target is None:
+            result.append(issue)
+            continue
+        swapped = copy.copy(issue)
+        labels = [label for label in issue["labels"] if label != PR_CREATED_LABEL]
+        swapped["labels"] = labels if target in labels else [*labels, target]
+        result.append(swapped)
+    return result
+
+
 def _collect_work(
     repo_names: list[str],
     force_refresh: bool,
@@ -279,8 +310,10 @@ def _collect_work(
 
     For each repo with capacity and a working issue cache, the multi-status-label
     check and PR-health run on the full cached issue list (not only the eligible
-    issues). A cache failure falls back to a direct fetch of the eligible issues
-    and skips both.
+    issues). Issues escalated by PR-health are re-filtered with their new label
+    (status-10 swapped for the target, as in the issue cache), so ``status-71`` /
+    ``status-81`` escalations are dispatched in the same run. A cache failure
+    falls back to a direct fetch of the eligible issues and skips both.
 
     An invalid repo config (ValueError) and a rate limit during a fetch or
     from PR-health propagate to the caller's handlers.
@@ -364,7 +397,10 @@ def _collect_work(
             # Only with a working cache; errors here must not trigger the fallback.
             # Label check first, so a rate limit in PR-health cannot swallow it.
             _log_multiple_status_labels(repo_name, all_issues)
-            check_pr_health(repo_name, validated_config, all_issues)
+            if escalated := check_pr_health(repo_name, validated_config, all_issues):
+                eligible_issues = _filter_eligible_issues(
+                    _apply_escalations(all_issues, escalated)
+                )
 
         logger.info(f"Found {len(eligible_issues)} eligible issues")
 
