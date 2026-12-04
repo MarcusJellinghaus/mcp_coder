@@ -30,3 +30,25 @@ def test_launcher_exits_with_main_return_code(
     with pytest.raises(SystemExit) as exc_info:
         runpy.run_path(str(TOOLS_DIR / script), run_name="__main__")
     assert exc_info.value.code == 7
+
+
+def test_classify_launcher_passes_patterns_file(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    recorded: dict[str, Any] = {}
+
+    def fake_main(*_args: Any, **kwargs: Any) -> int:
+        recorded.update(kwargs)
+        return 7
+
+    monkeypatch.setattr(
+        importlib.import_module("mcp_coder.jenkins_tools.classify_logs"),
+        "main",
+        fake_main,
+    )
+    with pytest.raises(SystemExit) as exc_info:
+        runpy.run_path(str(TOOLS_DIR / "jenkins_classify_logs.py"), run_name="__main__")
+    assert exc_info.value.code == 7
+    default_patterns = recorded["default_patterns"]
+    assert default_patterns.name == "jenkins_issue_patterns.toml"
+    assert default_patterns.is_file()
