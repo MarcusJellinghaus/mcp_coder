@@ -133,6 +133,20 @@ class TestAskLangchain:
             with pytest.raises(ValueError, match="backend"):
                 ask_langchain("question")
 
+    def test_stream_raises_on_first_next_when_backend_not_configured(self) -> None:
+        """ask_langchain_stream raises the same error, lazily, on the first next()."""
+        with patch(
+            "mcp_coder.llm.providers.langchain._entry._load_langchain_config",
+            return_value={**self._make_config(), "backend": None},
+        ):
+            from mcp_coder.llm.providers.langchain import ask_langchain_stream
+
+            gen = ask_langchain_stream("question")
+            with pytest.raises(
+                ValueError, match="llm.langchain.backend not configured"
+            ):
+                next(gen)
+
     def test_history_is_updated_and_stored(
         self, skip_langchain_history_guard: None
     ) -> None:

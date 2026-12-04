@@ -16,6 +16,28 @@ from ._text import _ask_text, _ask_text_stream
 from .approval_bridge import ApprovalBridge
 
 
+def _require_backend(config: dict[str, str | None]) -> str:
+    """Return the configured backend name.
+
+    Args:
+        config: LangChain configuration dict.
+
+    Returns:
+        ``config["backend"]``.
+
+    Raises:
+        ValueError: If no backend is configured.
+    """
+    backend = config["backend"]
+    if not backend:
+        raise ValueError(
+            "llm.langchain.backend not configured. "
+            "Set [llm.langchain] backend in config.toml "
+            "or MCP_CODER_LLM_LANGCHAIN_BACKEND env var."
+        )
+    return backend
+
+
 def _resolve_session_id(session_id: str | None) -> str:
     """Return the session id to use, validating an explicitly requested one.
 
@@ -61,16 +83,9 @@ def ask_langchain(
     Raises:
         ValueError: If the langchain backend is not configured, or if
             *session_id* was supplied but has no history file.
-    """
+    """  # noqa: DOC502 - raised by _require_backend / _resolve_session_id
     config = _load_langchain_config()
-    backend = config["backend"]
-
-    if not backend:
-        raise ValueError(
-            "llm.langchain.backend not configured. "
-            "Set [llm.langchain] backend in config.toml "
-            "or MCP_CODER_LLM_LANGCHAIN_BACKEND env var."
-        )
+    backend = _require_backend(config)
 
     sid = _resolve_session_id(session_id)
     sys_msgs = _build_system_messages(system_prompt, project_prompt)
@@ -128,16 +143,9 @@ def ask_langchain_stream(
     Raises:
         ValueError: If the langchain backend is not configured, or if
             *session_id* was supplied but has no history file.
-    """
+    """  # noqa: DOC502 - raised by _require_backend / _resolve_session_id
     config = _load_langchain_config()
-    backend = config["backend"]
-
-    if not backend:
-        raise ValueError(
-            "llm.langchain.backend not configured. "
-            "Set [llm.langchain] backend in config.toml "
-            "or MCP_CODER_LLM_LANGCHAIN_BACKEND env var."
-        )
+    backend = _require_backend(config)
 
     sid = _resolve_session_id(session_id)
     sys_msgs = _build_system_messages(system_prompt, project_prompt)

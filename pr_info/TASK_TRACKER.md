@@ -47,9 +47,9 @@ See [step_3.md](./steps/step_3.md)
 ### Step 4: Merge the duplicated backend check into `_require_backend`
 See [step_4.md](./steps/step_4.md)
 
-- [ ] Implementation: add test `test_stream_raises_on_first_next_when_backend_not_configured`, add `_require_backend` to `_entry.py` and use it in both entry points
-- [ ] Quality checks (format, pylint, pytest, mypy, ruff, lint-imports, vulture, file size) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: add test `test_stream_raises_on_first_next_when_backend_not_configured`, add `_require_backend` to `_entry.py` and use it in both entry points
+- [x] Quality checks (format, pylint, pytest, mypy, ruff, lint-imports, vulture, file size) — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 
