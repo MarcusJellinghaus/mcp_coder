@@ -16,3 +16,17 @@ tasks
 
 applied
 applied
+
+## Round 2 — 2026-12-04
+
+**Findings**:
+
+`tests/llm/providers/langchain/test_langchain_resolve_target.py:409` — low — `TestImportCycle` now also resets the parent package's `langchain` attribute in its `finally` block. Neither the issue's extra allowed edits nor the refactoring principles' allowed edits list this, so it should be named in the commit message or PR description. It looks needed for test isolation, so keep the code.
+
+**Decisions**:
+
+dismiss
+
+**Changes**:
+
+dismiss
