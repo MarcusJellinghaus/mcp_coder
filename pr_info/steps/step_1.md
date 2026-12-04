@@ -49,7 +49,8 @@ if not message: return ""
 lines = message.replace("\r\n", "\n").split("\n")
 start = len(lines); while start and lines[start-1].strip() is blank / _CLAUDE_LINE / _TRAILER_LIKE: start -= 1
 out = lines[:start]
-for line in lines[start:]: skip if _CLAUDE_LINE matches stripped line, or blank and out[-1] blank; else append (line if non-blank else "")
+for line in lines[start:]: skip if _CLAUDE_LINE matches stripped line, or (line blank and out and not out[-1].strip()); else append (line if non-blank else "")
+# `out` is empty when the region starts at index 0 (e.g. whitespace-only input, or a blank first line followed by trailers): never read out[-1] then
 pop trailing blank lines from out; return "\n".join(out)
 ```
 

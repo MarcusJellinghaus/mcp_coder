@@ -65,6 +65,7 @@ probe (22 cases, all passing) before this plan was written.
 | `src/mcp_coder/workflow_steps/pr_description.py` | modify: strip body in `parse_pr_summary` |
 | `tests/workflow_steps/test_pr_description.py` | modify: 2 tests |
 | `src/mcp_coder/prompts/prompts.md` | modify: rule in 3 prompts |
+| `tests/prompts/test_workflow_prompt_text.py` | modify: 1 parametrized test (rule present in 3 prompts) |
 
 No files are created or deleted.
 

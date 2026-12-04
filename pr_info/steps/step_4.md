@@ -5,14 +5,17 @@ See `pr_info/steps/summary.md` for context. Independent of steps 1–3.
 ## LLM prompt
 
 > Read `pr_info/steps/summary.md` and this file (`pr_info/steps/step_4.md`).
-> Implement step 4 only. Add the rule below to the Implementation, CI Fix and
-> Finalisation prompts in `src/mcp_coder/prompts/prompts.md`, at the positions
-> given. Change nothing else in the file. Run pytest (the prompt and
-> finalisation tests must pass), pylint and mypy, and fix all issues.
+> Implement step 4 only, test first. Add the test to
+> `tests/prompts/test_workflow_prompt_text.py`, then add the rule below to the
+> Implementation, CI Fix and Finalisation prompts in
+> `src/mcp_coder/prompts/prompts.md`, at the positions given. Change nothing
+> else in that file. Run pytest (the prompt and finalisation tests must pass),
+> pylint and mypy, and fix all issues.
 
 ## WHERE
 
-`src/mcp_coder/prompts/prompts.md`
+- `src/mcp_coder/prompts/prompts.md`
+- `tests/prompts/test_workflow_prompt_text.py`
 
 ## WHAT
 
@@ -43,8 +46,31 @@ None (text only).
 
 None.
 
-## Tests
+## Tests (write first)
 
-No new tests. `tests/workflows/implement/test_finalisation.py`
-(`test_empty_slot_removes_line`, `test_slot_value_inserted`) and the existing
-prompt tests must still pass.
+Add one parametrized test to `tests/prompts/test_workflow_prompt_text.py`,
+using its `_load` helper:
+
+```python
+@pytest.mark.parametrize(
+    "prompt_name",
+    [
+        "Implementation Prompt Template using task tracker",
+        "CI Fix Prompt",
+        "Finalisation Prompt",
+    ],
+)
+def test_commit_file_prompt_forbids_footers(prompt_name: str) -> None:
+    """Prompts that write the commit-message file forbid footers and trailers."""
+    assert _NO_FOOTERS_RULE in _load(prompt_name)
+```
+
+`_NO_FOOTERS_RULE` is a module-level constant holding the rule text from WHAT.
+The test fails before the prompt edit and passes after it.
+
+## Acceptance criteria
+
+- `test_commit_file_prompt_forbids_footers` passes for all three prompts.
+- `tests/workflows/implement/test_finalisation.py`
+  (`test_empty_slot_removes_line`, `test_slot_value_inserted`) and the other
+  prompt tests still pass.
