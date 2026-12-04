@@ -71,30 +71,6 @@ def test_quality_tool_argv_is_hit(tool: str, template: str, line: int) -> None:
     assert hits[0].startswith(f"src/mcp_coder/x.py:{line}: [quality-tools]")
 
 
-def test_git_operations_import_excluded_in_shim() -> None:
-    text = "from mcp_workspace.git_operations.core import X\n"
-    assert find_violations("src/mcp_coder/mcp_workspace_git.py", text) == []
-
-
-def test_git_operations_import_elsewhere_is_hit() -> None:
-    text = "from mcp_workspace.git_operations.core import X\n"
-    hits = find_violations("src/mcp_coder/other.py", text)
-    assert len(hits) == 1
-    assert "[workspace-git-direct-import]" in hits[0]
-
-
-def test_github_operations_import_excluded_in_shim() -> None:
-    text = "from mcp_workspace.github_operations.pr_manager import X\n"
-    assert find_violations("src/mcp_coder/mcp_workspace_github.py", text) == []
-
-
-def test_github_operations_import_elsewhere_is_hit() -> None:
-    text = "from mcp_workspace.github_operations.pr_manager import X\n"
-    hits = find_violations("src/mcp_coder/other.py", text)
-    assert len(hits) == 1
-    assert "[workspace-github-direct-import]" in hits[0]
-
-
 def test_path_outside_src_is_not_scanned() -> None:
     assert find_violations("tests/test_x.py", 'run(["git", "init"])\n') == []
 

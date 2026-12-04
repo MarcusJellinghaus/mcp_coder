@@ -26,9 +26,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 ### Step 1: `mcp_workspace_isolation` contract replaces the script's import rules
 See [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation: add `mcp_workspace_isolation` contract to `.importlinter`, remove the two `workspace-*-direct-import` rules and `Rule.exclude` from `tools/check_forbidden_calls.py`, delete the four import tests, update `enforcement.md` and `quality-and-security-checks.md`
-- [ ] Quality checks (lint-imports, pytest, pylint, mypy, ruff, format) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: add `mcp_workspace_isolation` contract to `.importlinter`, remove the two `workspace-*-direct-import` rules and `Rule.exclude` from `tools/check_forbidden_calls.py`, delete the four import tests, update `enforcement.md` and `quality-and-security-checks.md`
+- [x] Quality checks (lint-imports, pytest, pylint, mypy, ruff, format) — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: `gh` argv rule in `check_forbidden_calls.py`
 See [step_2.md](./steps/step_2.md)
