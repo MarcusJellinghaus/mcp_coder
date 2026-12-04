@@ -23,6 +23,42 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: Extra specs in `_product.py`; correct hints across the langchain package
+See [step_1.md](./steps/step_1.md)
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks (pylint, mypy, pytest, lint-imports, vulture) — fix all issues
+- [ ] Commit message prepared
+
+### Step 2: `verify` output — readiness, mlflow, python and adapters hints; deduplicated INSTALL INSTRUCTIONS
+See [step_2.md](./steps/step_2.md)
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks (pylint, mypy, pytest, lint-imports, vulture) — fix all issues
+- [ ] Commit message prepared
+
+### Step 3: Remove the truststore `ImportError` guards
+See [step_3.md](./steps/step_3.md)
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks (pylint, mypy, pytest, lint-imports, vulture) — fix all issues
+- [ ] Commit message prepared
+
+### Step 4: import-linter — pin `langchain_ollama`, `ollama`, `google`
+See [step_4.md](./steps/step_4.md)
+
+- [ ] Implementation (`.importlinter` config change)
+- [ ] Quality checks (lint-imports, pylint, mypy, pytest) — fix all issues
+- [ ] Commit message prepared
+
+### Step 5: Docs — import patterns, stale lines, `python.md`
+See [step_5.md](./steps/step_5.md)
+
+- [ ] Implementation (documentation changes)
+- [ ] Quality checks (pytest, pylint, mypy, lint-imports, vulture, deptry) — fix all issues
+- [ ] Commit message prepared
 
 ## Pull Request
+
+- [ ] PR review: review the full branch diff against the base branch and address findings
+- [ ] PR summary prepared (title + description)
