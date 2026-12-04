@@ -6,6 +6,7 @@ issues, mirroring the Jenkins-path handlers in ``commands.py``.
 
 import argparse
 import logging
+from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
@@ -93,8 +94,6 @@ def _build_cached_issues_by_repo(
     Returns:
         Tuple of (cached_issues_by_repo, failed_repos)
     """
-    from collections import defaultdict
-
     cached_issues_by_repo: dict[str, dict[int, IssueData]] = {}
     failed_repos: set[str] = set()
 

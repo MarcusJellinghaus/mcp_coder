@@ -13,6 +13,7 @@ from typing import Any
 
 from textual.app import ComposeResult
 from textual.binding import Binding
+from textual.color import Color
 from textual.containers import Horizontal
 from textual.css.query import NoMatches
 from textual.widgets import Static
@@ -260,8 +261,6 @@ class ICoderApp(StreamViewApp):
 
     def _apply_prompt_border(self) -> None:
         """Apply current prompt color as InputArea border."""
-        from textual.color import Color
-
         color = Color.parse(self._core.prompt_color)
         self.query_one(InputArea).styles.border = ("round", color)
 

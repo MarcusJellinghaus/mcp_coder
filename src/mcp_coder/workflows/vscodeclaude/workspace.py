@@ -5,6 +5,7 @@ Handles git operations, folder creation, and file generation.
 
 import json
 import logging
+import os
 import platform
 import shutil
 import stat
@@ -37,7 +38,17 @@ from ...utils.text_io import write_repo_text
 from ...workflow_utils.issue_helpers import is_marked
 from .config import get_vscodeclaude_config, sanitize_folder_name
 from .helpers import load_to_be_deleted
-from .templates import STATUS_FILE_NAME
+from .templates import (
+    GITIGNORE_ENTRY,
+    INTERVENTION_LINE,
+    LAUNCHER_POSIX,
+    LAUNCHER_WINDOWS,
+    STATUS_FILE_NAME,
+    STATUS_FILE_TEMPLATE,
+    STATUS_NOTE_TEMPLATE,
+    TASKS_JSON_TEMPLATE,
+    UNTRUSTED_STATUS_FILE_TEMPLATE,
+)
 from .types import DEFAULT_PROMPT_TIMEOUT, SessionSpec, write_session_spec
 
 logger = logging.getLogger(__name__)
@@ -121,8 +132,6 @@ def _remove_readonly(
         PermissionError: If file cannot be deleted even after clearing read-only flag,
             with a helpful message about closing applications that may have the file open.
     """
-    import os
-
     exc_type, exc_value, _ = excinfo
     logger.debug(
         "rmtree error on '%s': %s(%s)",
@@ -397,8 +406,6 @@ def update_gitignore(folder_path: Path) -> list[str]:
 
     Append-only by design: existing content is never rewritten.
     """
-    from .templates import GITIGNORE_ENTRY
-
     gitignore_path = folder_path / ".gitignore"
 
     # Read existing content
@@ -534,8 +541,6 @@ def create_startup_script(
             be auto-discovered from the running mcp-coder install.
         ValueError: If commands config is not a list of strings.
     """
-    from .templates import LAUNCHER_POSIX, LAUNCHER_WINDOWS
-
     is_windows = platform.system() == "Windows"
     mcp_config_filename = _MCP_CONFIG_FILES.get(platform.system(), ".mcp.json")
 
@@ -611,8 +616,6 @@ def create_vscode_task(folder_path: Path, script_path: Path) -> None:
         folder_path: Working folder path
         script_path: Path to startup script
     """
-    from .templates import TASKS_JSON_TEMPLATE
-
     # Create .vscode directory
     vscode_dir = folder_path / ".vscode"
     vscode_dir.mkdir(parents=True, exist_ok=True)
@@ -696,13 +699,6 @@ def create_status_file(
         untrusted_body: If True, use the untrusted template (no title, no
             branch). Default False.
     """
-    from .templates import (
-        INTERVENTION_LINE,
-        STATUS_FILE_TEMPLATE,
-        STATUS_NOTE_TEMPLATE,
-        UNTRUSTED_STATUS_FILE_TEMPLATE,
-    )
-
     # Get emoji for status from config
     config = get_vscodeclaude_config(status)
     status_emoji = config["emoji"] if config else "📋"

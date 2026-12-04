@@ -9,6 +9,7 @@ Workflow labels always come from the bundled ``mcp_coder/config/labels.json``:
 """
 
 import json
+from importlib import resources
 from importlib.resources.abc import Traversable
 from pathlib import Path
 from typing import Any, TypedDict
@@ -154,8 +155,6 @@ def get_ignore_label_names(labels_config: dict[str, Any]) -> list[str]:
 
 def get_labels_config_path() -> Traversable:
     """Return the bundled labels.json (mcp_coder/config/labels.json)."""
-    from importlib import resources
-
     return resources.files("mcp_coder.config") / "labels.json"
 
 

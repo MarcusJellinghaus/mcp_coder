@@ -25,9 +25,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 1: Move reason-less function-local imports to module level — [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation: record baseline pass count in summary.md, repoint the 2 tests, move the listed imports
-- [ ] Quality checks (format, ruff, pylint, mypy, pytest, lint-imports, tach, file size) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: record baseline pass count in summary.md, repoint the 2 tests, move the listed imports
+- [x] Quality checks (format, ruff, pylint, mypy, pytest, lint-imports, tach, file size) — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: CLI and vscodeclaude — import at module level, patch where names are looked up — [step_2.md](./steps/step_2.md)
 

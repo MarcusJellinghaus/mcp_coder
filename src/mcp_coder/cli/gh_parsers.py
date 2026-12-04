@@ -8,6 +8,7 @@ from __future__ import annotations
 from typing import Any
 
 from .command_catalog import COMMAND_DESCRIPTIONS
+from .commands.set_status import build_set_status_epilog
 from .parsers import WideHelpFormatter
 from .shared_args import add_project_dir_arg
 
@@ -138,8 +139,6 @@ Exit codes:
     add_project_dir_arg(checkout_branch_parser)
 
     # gh-tool set-status command
-    from .commands.set_status import build_set_status_epilog
-
     set_status_parser = gh_tool_subparsers.add_parser(
         "set-status",
         help=COMMAND_DESCRIPTIONS["gh-tool set-status"],

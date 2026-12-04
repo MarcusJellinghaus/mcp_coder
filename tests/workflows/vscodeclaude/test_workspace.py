@@ -426,7 +426,7 @@ class TestWorkspaceSetup:
     ) -> None:
         """tasks.json has LF-only bytes even if the template contains CRLF."""
         monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.templates.TASKS_JSON_TEMPLATE",
+            "mcp_coder.workflows.vscodeclaude.workspace.TASKS_JSON_TEMPLATE",
             '{{\r\n  "command": "{script_path}"\r\n}}\r\n',
         )
         script_path = tmp_path / ".vscodeclaude_start.bat"

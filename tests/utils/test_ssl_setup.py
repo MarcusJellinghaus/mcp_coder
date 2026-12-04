@@ -33,14 +33,14 @@ class TestEnsureTruststore:
     def test_calls_inject_into_ssl(self) -> None:
         """inject_into_ssl() is called on the first activation."""
         mock_truststore = MagicMock()
-        with patch.dict("sys.modules", {"truststore": mock_truststore}):
+        with patch("mcp_coder.utils.ssl_setup.truststore", mock_truststore):
             ensure_truststore()
         mock_truststore.inject_into_ssl.assert_called_once()
 
     def test_idempotent_only_calls_once(self) -> None:
         """Calling ensure_truststore() twice only calls inject_into_ssl() once."""
         mock_truststore = MagicMock()
-        with patch.dict("sys.modules", {"truststore": mock_truststore}):
+        with patch("mcp_coder.utils.ssl_setup.truststore", mock_truststore):
             ensure_truststore()
             ensure_truststore()
         mock_truststore.inject_into_ssl.assert_called_once()
@@ -51,7 +51,7 @@ class TestEnsureTruststore:
         """First call logs a debug message mentioning truststore."""
         mock_truststore = MagicMock()
         with (
-            patch.dict("sys.modules", {"truststore": mock_truststore}),
+            patch("mcp_coder.utils.ssl_setup.truststore", mock_truststore),
             caplog.at_level(logging.DEBUG, logger="mcp_coder.utils.ssl_setup"),
         ):
             ensure_truststore()
@@ -63,7 +63,7 @@ class TestEnsureTruststore:
         """Second call does not produce a debug log."""
         mock_truststore = MagicMock()
         with (
-            patch.dict("sys.modules", {"truststore": mock_truststore}),
+            patch("mcp_coder.utils.ssl_setup.truststore", mock_truststore),
             caplog.at_level(logging.DEBUG, logger="mcp_coder.utils.ssl_setup"),
         ):
             ensure_truststore()

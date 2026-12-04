@@ -111,5 +111,5 @@ No files are created or deleted.
 `run_lint_imports_check`, `run_tach_check`. Step 1 records the pytest pass count before
 its changes in the `Baseline pass count` line below; every step's pass count must equal it.
 
-<!-- Step 1 adds here: Baseline pass count: N -->
+Baseline pass count: 9298
 
