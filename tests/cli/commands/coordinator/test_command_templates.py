@@ -30,7 +30,17 @@ from mcp_coder.cli.commands.coordinator import (
     WORKFLOW_MAPPING,
     WORKFLOW_TEMPLATES,
 )
+from mcp_coder.jenkins_operations.executor import (
+    SECTION_END_MARKER,
+    SECTION_START_MARKER,
+)
 from mcp_coder.llm.claude_settings import MCP_TIMEOUT_MS
+
+
+def test_windows_template_echoes_section_markers() -> None:
+    """The Windows template echoes both Executor section markers literally."""
+    assert f"echo {SECTION_START_MARKER}  =====" in IMPLEMENT_COMMAND_WINDOWS
+    assert f"echo {SECTION_END_MARKER} =====" in IMPLEMENT_COMMAND_WINDOWS
 
 
 class TestCommandTemplates:

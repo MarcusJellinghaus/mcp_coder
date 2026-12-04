@@ -1,4 +1,4 @@
-"""Tests for find_waiting_build, the executor capacity signal."""
+"""Tests for the Executor job conventions and find_waiting_build."""
 
 import logging
 from datetime import UTC, datetime, timedelta
@@ -6,13 +6,37 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from mcp_coder.cli.commands.coordinator.core import find_waiting_build
 from mcp_coder.jenkins_operations.client import JenkinsError
+from mcp_coder.jenkins_operations.executor import (
+    build_jenkins_label,
+    find_waiting_build,
+    is_unnamed,
+)
 from mcp_coder.jenkins_operations.models import BuildInfo
 from mcp_coder.utils.log_utils import OUTPUT
 
 JOB_PATH = "Windows-Agents/Executor"
-LOGGER_NAME = "mcp_coder.cli.commands.coordinator.core"
+LOGGER_NAME = "mcp_coder.jenkins_operations.executor"
+
+
+def test_build_jenkins_label() -> None:
+    assert (
+        build_jenkins_label("mcp_coder", "#12", "implement")
+        == "mcp_coder - #12 - implement"
+    )
+
+
+@pytest.mark.parametrize(
+    ("display_name", "number", "expected"),
+    [
+        ("", 5, True),
+        ("#5", 5, True),
+        ("#4", 5, False),
+        ("x - #1 - plan - #5", 5, False),
+    ],
+)
+def test_is_unnamed(display_name: str, number: int, expected: bool) -> None:
+    assert is_unnamed(display_name, number) is expected
 
 
 def _build(number: int, display_name: str, minutes_ago: float) -> BuildInfo:

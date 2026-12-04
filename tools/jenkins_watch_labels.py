@@ -23,16 +23,14 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from mcp_coder.cli.commands.coordinator.core import (
-    find_waiting_build,
-    load_repo_config,
-)
+from mcp_coder.cli.commands.coordinator.core import load_repo_config
 from mcp_coder.config.label_config import (
     get_ignore_label_names,
     get_labels_config_path,
     load_labels_config,
 )
 from mcp_coder.jenkins_operations import BuildInfo, JenkinsClient, JenkinsError
+from mcp_coder.jenkins_operations.executor import find_waiting_build
 from mcp_coder.mcp_workspace_github import (
     IssueManager,
     RepoIdentifier,

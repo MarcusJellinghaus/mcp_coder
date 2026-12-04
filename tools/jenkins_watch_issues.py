@@ -35,8 +35,8 @@ from jenkins_watch_since import (  # type: ignore[import-not-found]  # pylint: d
     GROUP_NAME,
 )
 
-from mcp_coder.cli.commands.coordinator.core import find_waiting_build
 from mcp_coder.jenkins_operations import BuildInfo, JenkinsClient
+from mcp_coder.jenkins_operations.executor import find_waiting_build
 from mcp_coder.mcp_workspace_git import get_repository_identifier
 from mcp_coder.mcp_workspace_github import (
     RepoIdentifier,

@@ -26,9 +26,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 ### Step 1: `jenkins_operations/executor.py` — Executor conventions and `find_waiting_build`
 See [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks (pylint, pytest, mypy, ruff, lint-imports, tach, vulture, file size) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks (pylint, pytest, mypy, ruff, lint-imports, tach, vulture, file size) — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: Credentials function and client factory; clear message for blank credentials
 See [step_2.md](./steps/step_2.md)

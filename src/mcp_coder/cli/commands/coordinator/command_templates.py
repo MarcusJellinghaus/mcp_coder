@@ -10,6 +10,10 @@ All templates support format string placeholders:
 - {branch_name}: Git branch name (for implement and create-pr workflows)
 """
 
+from mcp_coder.jenkins_operations.executor import (
+    SECTION_END_MARKER,
+    SECTION_START_MARKER,
+)
 from mcp_coder.llm.claude_settings import DISABLE_AUTOUPDATER_DEFAULT, MCP_TIMEOUT_MS
 
 # Only the test-command scripts call `claude` with MCP servers directly
@@ -298,14 +302,14 @@ call claude.exe --version
 where mcp-coder
 call mcp-coder --version
 
-echo command execution  =====================================
+echo {SECTION_START_MARKER}  =====================================
 mcp-coder --log-level {{log_level}} {command} --project-dir %WORKSPACE%\repo --mcp-config .mcp.json
 set RC=%ERRORLEVEL%
 echo RC=%RC%
 
 {watchdog}
 
-echo archive after execution =======================================
+echo {SECTION_END_MARKER} =======================================
 if exist .mcp-coder dir /s .mcp-coder
 dir logs
 
