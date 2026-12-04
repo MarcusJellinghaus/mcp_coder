@@ -10,15 +10,23 @@ All templates support format string placeholders:
 - {branch_name}: Git branch name (for implement and create-pr workflows)
 """
 
+from mcp_coder.llm.claude_settings import DISABLE_AUTOUPDATER_DEFAULT, MCP_TIMEOUT_MS
+
+# Only the test-command scripts call `claude` with MCP servers directly
+# (`mcp list`, `-p`), so only they export MCP_TIMEOUT. Every LLM run mcp-coder
+# launches gets it from prepare_llm_environment (llm/env.py), where a value
+# already set on the agent wins.
 # Default test command for coordinator integration tests
 # This comprehensive script verifies the complete environment setup
-DEFAULT_TEST_COMMAND: str = """# Tool verification
+DEFAULT_TEST_COMMAND: str = (
+    """# Tool verification
 which mcp-coder && mcp-coder --version
 which mcp-workspace && mcp-workspace --help
 mcp-coder verify
-export DISABLE_AUTOUPDATER=1
-export MCP_TIMEOUT=30000
-# Environment setup
+"""
+    f"export DISABLE_AUTOUPDATER={DISABLE_AUTOUPDATER_DEFAULT}\n"
+    f"export MCP_TIMEOUT={MCP_TIMEOUT_MS}\n"
+    """# Environment setup
 export MCP_CODER_PROJECT_DIR='/workspace/repo'
 export MCP_CODER_VENV_DIR='/workspace/.venv'
 # Claude CLI verification
@@ -35,10 +43,12 @@ echo "archive after execution ======================================="
 ls -la .mcp-coder/create_plan_sessions
 ls -la logs
 """
+)
 
 # Windows equivalent of DEFAULT_TEST_COMMAND
 # Note: Using raw string (r""") for cleaner Windows path handling
-DEFAULT_TEST_COMMAND_WINDOWS: str = r"""@echo ON
+DEFAULT_TEST_COMMAND_WINDOWS: str = (
+    r"""@echo ON
 
 echo current WORKSPACE directory===================================
 cd %WORKSPACE%
@@ -72,9 +82,10 @@ mcp-coder --version
 where mcp-workspace
 mcp-workspace --version
 
-set DISABLE_AUTOUPDATER=1
-set MCP_TIMEOUT=30000
-
+"""
+    f"set DISABLE_AUTOUPDATER={DISABLE_AUTOUPDATER_DEFAULT}\n"
+    f"set MCP_TIMEOUT={MCP_TIMEOUT_MS}\n"
+    r"""
 echo llm verification =====================================
 mcp-coder verify --project-dir %WORKSPACE%\repo
 claude --mcp-config .mcp.json --strict-mcp-config mcp list 
@@ -88,6 +99,7 @@ echo archive after execution =======================================
 dir .mcp-coder\create_plan_sessions
 dir logs
 """
+)
 
 # Template selection mapping for execute_coordinator_test
 TEST_COMMAND_TEMPLATES: dict[str, str] = {
@@ -167,8 +179,7 @@ def _linux_setup_template(
         "exit 1\n"
         "fi\n"
         "if [ -x .venv/bin/python ]; then export VIRTUAL_ENV=/workspace/repo/.venv; fi\n"
-        "export DISABLE_AUTOUPDATER=1\n"
-        "export MCP_TIMEOUT=30000\n"
+        f"export DISABLE_AUTOUPDATER={DISABLE_AUTOUPDATER_DEFAULT}\n"
         "which mcp-coder && mcp-coder --version\n"
         "which claude && claude --version\n"
         f"mcp-coder --log-level {{log_level}} {command} "
@@ -198,11 +209,12 @@ IMPLEMENT_COMMAND_TEMPLATE: str = _linux_setup_template(
     "implement", "status-06f:implementing-failed", "status-06:implementing"
 )
 
-CREATE_PR_COMMAND_TEMPLATE: str = """git checkout {branch_name}
+CREATE_PR_COMMAND_TEMPLATE: str = (
+    """git checkout {branch_name}
 git pull
-export DISABLE_AUTOUPDATER=1
-export MCP_TIMEOUT=30000
-which mcp-coder && mcp-coder --version
+"""
+    f"export DISABLE_AUTOUPDATER={DISABLE_AUTOUPDATER_DEFAULT}\n"
+    """which mcp-coder && mcp-coder --version
 which claude && claude --version
 mcp-coder --log-level {log_level} create-pr --project-dir /workspace/repo --mcp-config .mcp.json
 RC=$?
@@ -216,6 +228,7 @@ ls -la logs || true
 
 exit $RC
 """
+)
 
 REVIEW_PLAN_COMMAND_TEMPLATE: str = _linux_setup_template(
     "review-plan", "status-14f:plan-review-failed", "status-14i:plan-reviewing"
@@ -277,8 +290,7 @@ exit /b 1
 )
 if exist "%WORKSPACE%\repo\.venv\Scripts\python.exe" set "VIRTUAL_ENV=%WORKSPACE%\repo\.venv"
 
-set DISABLE_AUTOUPDATER=1
-set MCP_TIMEOUT=30000
+set DISABLE_AUTOUPDATER={DISABLE_AUTOUPDATER_DEFAULT}
 
 echo tool versions =====================================
 where claude.exe
