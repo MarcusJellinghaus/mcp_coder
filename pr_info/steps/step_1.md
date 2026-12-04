@@ -94,7 +94,10 @@ if backend_pkg and not pkg_installed:
   - `test_backend_extras_match_backend_packages`:
     `set(BACKEND_EXTRAS) == set(_provider_checks._BACKEND_PACKAGES)`.
 - `test_langchain_coverage_gaps.py`: the three backend import-error tests match the backend's
-  extra, e.g. `match=r'pip install "mcp-coder\[langchain-openai\]"'`.
+  extra, e.g. `match=r'pip install "mcp-coder\[langchain-openai\]"'`. Also update
+  `test_openai_import_error_message_mentions_langchain`: change its regex from
+  `r"mcp-coder\[langchain\]"` to `r"mcp-coder\[langchain-openai\]"` (the old pattern cannot match
+  the new hint).
 - `test_langchain_verification.py` (`TestInstallHints`): expected hints become
   `'pip install "mcp-coder[langchain-openai]"'` (langchain_core and backend_package with backend
   `openai`) and `'pip install "mcp-coder[langchain-base]"'` (mcp_adapters, langgraph). Add

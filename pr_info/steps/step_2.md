@@ -102,6 +102,11 @@ return "  pip install " + " ".join(specs)
   assert `'-> pip install "mcp-coder[python]"'` in the output.
 - `tests/cli/commands/test_verify_integration.py` (~line 459): expect
   `'-> pip install "mcp-coder[langchain-anthropic]" (needed for --llm-method langchain)'`.
+  In `test_langchain_backend_warn_when_unrecognized_backend_claude_active`, replace
+  `assert "-> pip install" not in output` with
+  `assert "needed for --llm-method langchain" not in output`: the ENVIRONMENT `mcp-tools-py` row and
+  the skipped MCP server rows now also print `-> pip install "…"` hints, so the broad check would
+  depend on what is installed in the test environment.
 - `tests/cli/commands/test_verify_mcp_orchestration.py`
   `test_mcp_import_error_shows_info_message`: also assert
   `'pip install "mcp-coder[langchain-base]"'` in the output.

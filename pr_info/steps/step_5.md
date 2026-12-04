@@ -32,8 +32,10 @@ New section `## Import patterns` (short, one bullet or short paragraph each):
    `try`/`except ImportError` that re-raises `ImportError` with the install hint
    (`Install with: pip install "mcp-coder[langchain-<backend>]"`).
 3. **Type hints only:** import under `if TYPE_CHECKING:`.
-4. **Quiet fallback** (module-level `try`/`except` without re-raise) only where degraded behaviour
-   is intended — e.g. `_exceptions.py`'s vendor SDK error tuples, which become empty.
+4. **Quiet fallback** (`try`/`except ImportError` without re-raise) only where degraded behaviour
+   is intended. Describe it generically — do not cite `_exceptions.py`'s module-level vendor SDK
+   imports as the model (they are slow at startup and will become lazy); state that such vendor
+   probes should be resolved lazily, at the point of use.
 
 Also state, briefly:
 - install hints name the most specific extra; the specs live in
