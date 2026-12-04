@@ -30,7 +30,7 @@ from jenkins_watch_output import (  # type: ignore[import-not-found]  # pylint: 
 )
 
 from mcp_coder.jenkins_operations import BuildInfo, JenkinsClient, JenkinsError
-from mcp_coder.utils.user_config import load_config
+from mcp_coder.utils.repo_config import configured_executor_jobs
 
 # Executor display name: "<repo> - #<issue> - <step> - #<build>".
 GROUP_NAME = re.compile(r"^(?P<repo>.+?) - #(?P<issue>\d+) - .+ - #\d+$")
@@ -233,8 +233,10 @@ def build_name(client: JenkinsClient, job: str, number: int) -> str:
 
 
 def configured_executor_job() -> str | None:
-    """Return the executor_job_path shared by all coordinator repos, else None."""
-    repos = load_config().get("coordinator", {}).get("repos", {})
-    paths = {r.get("executor_job_path") for r in repos.values() if isinstance(r, dict)}
-    jobs = sorted(p for p in paths if isinstance(p, str) and p.strip())
+    """Return the executor_job_path shared by all coordinator repos.
+
+    Returns:
+        The one configured job path; None when none or several are configured
+    """
+    jobs = configured_executor_jobs()
     return jobs[0] if len(jobs) == 1 else None

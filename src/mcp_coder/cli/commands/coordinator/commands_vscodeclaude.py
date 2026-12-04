@@ -18,6 +18,7 @@ from ....mcp_workspace_github import (
     get_all_cached_issues,
 )
 from ....utils.log_utils import OUTPUT
+from ....utils.repo_config import load_repo_config
 from ....utils.user_config import (
     create_default_config,
     get_cache_refresh_minutes,
@@ -44,7 +45,6 @@ from ....workflows.vscodeclaude import (
     restart_closed_sessions,
 )
 from ...utils import log_command_startup
-from .core import load_repo_config
 
 __all__ = [
     "execute_coordinator_vscodeclaude",

@@ -1,7 +1,7 @@
 """Core business logic for coordinator package.
 
 This module contains:
-- Configuration management functions
+- Stage ordering of issues
 - Issue filtering functions (direct fetch, and a filter for cached issue lists)
 - Workflow dispatch function
 """
@@ -20,117 +20,12 @@ from ....mcp_workspace_github import (
     RepoIdentifier,
 )
 from ....utils.log_utils import OUTPUT
-from ....utils.user_config import get_config_file_path, get_config_values
 from ....workflow_utils.issue_helpers import ignore_reason
 from ....workflow_utils.rate_limit import as_rate_limit
 from .command_templates import PRIORITY_ORDER, WORKFLOW_TEMPLATES
 from .workflow_constants import WORKFLOW_MAPPING
 
 logger = logging.getLogger(__name__)
-
-
-def load_repo_config(repo_name: str) -> dict[str, str | bool | int | list[str] | None]:
-    """Load repository configuration from config file.
-
-    Args:
-        repo_name: Name of repository to load (e.g., "mcp_coder")
-
-    Returns:
-        Dictionary with repo_url, executor_job_path, github_credentials_id, executor_os
-        Values may be None except executor_os which defaults to "linux" (normalized to lowercase)
-        and update_issue_labels / post_issue_comments, which default to True unless
-        the section sets them to false.
-    """
-    section = f"coordinator.repos.{repo_name}"
-
-    # Batch fetch all config values in single disk read
-    config = get_config_values(
-        [
-            (section, "repo_url", None),
-            (section, "executor_job_path", None),
-            (section, "github_credentials_id", None),
-            (section, "executor_os", None),
-            (section, "update_issue_labels", None),
-            (section, "post_issue_comments", None),
-        ]
-    )
-
-    repo_url = config[(section, "repo_url")]
-    executor_job_path = config[(section, "executor_job_path")]
-    github_credentials_id = config[(section, "github_credentials_id")]
-
-    # Load executor_os with default and normalize to lowercase
-    raw_executor_os = config[(section, "executor_os")]
-    if isinstance(raw_executor_os, str):
-        executor_os = raw_executor_os.lower()  # Normalize to lowercase
-    else:
-        executor_os = "linux"  # Default
-
-    # Always return dict with field values (may be None except executor_os and bool flags)
-    return {
-        "repo_url": repo_url,
-        "executor_job_path": executor_job_path,
-        "github_credentials_id": github_credentials_id,
-        "executor_os": executor_os,
-        "update_issue_labels": config[(section, "update_issue_labels")] is not False,
-        "post_issue_comments": config[(section, "post_issue_comments")] is not False,
-    }
-
-
-def validate_repo_config(
-    repo_name: str, config: dict[str, str | bool | int | list[str] | None]
-) -> None:
-    """Validate repository configuration has all required fields.
-
-    Args:
-        repo_name: Name of repository being validated
-        config: Repository configuration dict with possibly None values
-
-    Raises:
-        ValueError: If any required fields are missing or invalid with detailed error message
-    """
-    required_fields = ["repo_url", "executor_job_path", "github_credentials_id"]
-    missing_fields = []
-
-    for field in required_fields:
-        if field not in config or not config[field]:
-            missing_fields.append(field)
-
-    if missing_fields:
-        config_path = get_config_file_path()
-        section_name = f"coordinator.repos.{repo_name}"
-
-        # Build concise one-line error message for each missing field
-        if len(missing_fields) == 1:
-            field = missing_fields[0]
-            error_msg = (
-                f"Config file: {config_path} - "
-                f"section [{section_name}] - "
-                f"value for field '{field}' missing"
-            )
-        else:
-            # Multiple missing fields
-            fields_str = "', '".join(missing_fields)
-            error_msg = (
-                f"Config file: {config_path} - "
-                f"section [{section_name}] - "
-                f"values for fields '{fields_str}' missing"
-            )
-
-        raise ValueError(error_msg)
-
-    # Validate executor_os field (already normalized to lowercase by load_repo_config)
-    executor_os = config.get("executor_os", "linux")
-    if executor_os not in ["windows", "linux"]:
-        config_path = get_config_file_path()
-        section_name = f"coordinator.repos.{repo_name}"
-        error_msg = (
-            f"Config file: {config_path} - "
-            f"section [{section_name}] - "
-            f"value for field 'executor_os' invalid: got '{executor_os}'. "
-            f"Must be 'windows' or 'linux' (case-insensitive)"
-        )
-        raise ValueError(error_msg)
 
 
 def stage_index(issue: IssueData) -> int:

@@ -23,7 +23,6 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from mcp_coder.cli.commands.coordinator.core import load_repo_config
 from mcp_coder.config.label_config import (
     get_ignore_label_names,
     get_labels_config_path,
@@ -39,6 +38,7 @@ from mcp_coder.mcp_workspace_github import (
     get_issue_cache_last_checked,
     set_traffic_log_context,
 )
+from mcp_coder.utils.repo_config import load_repo_config
 from mcp_coder.utils.user_config import get_cache_refresh_minutes
 
 MAX_PRINTED_MATCHES = 25

@@ -27,6 +27,7 @@ from ....mcp_workspace_github import (
     update_issue_labels_in_cache,
 )
 from ....utils.log_utils import OUTPUT
+from ....utils.repo_config import load_repo_config, validate_repo_config
 from ....utils.user_config import (
     create_default_config,
     get_cache_refresh_minutes,
@@ -48,9 +49,7 @@ from .core import (
     _filter_eligible_issues,
     dispatch_workflow,
     get_eligible_issues,
-    load_repo_config,
     stage_index,
-    validate_repo_config,
 )
 from .workflow_constants import WORKFLOW_MAPPING
 

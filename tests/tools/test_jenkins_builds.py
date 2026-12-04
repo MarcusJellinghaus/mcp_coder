@@ -153,7 +153,7 @@ def test_default_job_from_config(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     config = _repos("W/Executor", "W/Executor")
-    monkeypatch.setattr(jenkins_builds, "load_config", lambda: config)
+    monkeypatch.setattr("mcp_coder.utils.repo_config.load_config", lambda: config)
     assert jenkins_builds.main([]) == 0
     assert client.get_recent_builds.call_args.kwargs["path"] == "W/Executor"
     assert "W/Executor" in capsys.readouterr().err
@@ -165,7 +165,7 @@ def test_several_configured_jobs_list_whole_server(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     config = _repos("W/Executor", "T/Other")
-    monkeypatch.setattr(jenkins_builds, "load_config", lambda: config)
+    monkeypatch.setattr("mcp_coder.utils.repo_config.load_config", lambda: config)
     assert jenkins_builds.main([]) == 0
     assert client.get_recent_builds.call_args.kwargs["path"] is None
     assert "T/Other, W/Executor" in capsys.readouterr().err
@@ -175,7 +175,7 @@ def test_explicit_job_and_all_jobs_ignore_config(
     client: MagicMock, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     config = _repos("W/Executor")
-    monkeypatch.setattr(jenkins_builds, "load_config", lambda: config)
+    monkeypatch.setattr("mcp_coder.utils.repo_config.load_config", lambda: config)
     assert jenkins_builds.main(["--job", "A/B"]) == 0
     assert client.get_recent_builds.call_args.kwargs["path"] == "A/B"
     assert jenkins_builds.main(["--all-jobs"]) == 0

@@ -36,8 +36,6 @@ from .core import (
     _filter_eligible_issues,
     dispatch_workflow,
     get_eligible_issues,
-    load_repo_config,
-    validate_repo_config,
 )
 from .workflow_constants import WORKFLOW_MAPPING
 
@@ -52,8 +50,6 @@ __all__ = [
     "DispatchResult",
     "dispatch_workflow",
     "get_eligible_issues",
-    "load_repo_config",
-    "validate_repo_config",
     # Constants and templates
     "DEFAULT_TEST_COMMAND",
     "DEFAULT_TEST_COMMAND_WINDOWS",

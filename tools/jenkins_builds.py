@@ -16,7 +16,7 @@ import sys
 from mcp_coder.jenkins_operations import BuildInfo, JenkinsClient, JenkinsError
 from mcp_coder.jenkins_operations.builds import VALID_STATUSES, validate_statuses
 from mcp_coder.jenkins_operations.client import create_jenkins_client
-from mcp_coder.utils.user_config import load_config
+from mcp_coder.utils.repo_config import configured_executor_jobs
 
 
 def parse_statuses(value: str) -> list[str]:
@@ -129,21 +129,6 @@ def add_selection_args(
             "scans up to max(limit, 100) builds per job (default: all builds)"
         ),
     )
-
-
-def configured_executor_jobs() -> list[str]:
-    """Return the distinct executor_job_path values of all coordinator repos.
-
-    Returns:
-        Sorted job paths; [] when none are configured
-    """
-    repos = load_config().get("coordinator", {}).get("repos", {})
-    paths = {
-        repo.get("executor_job_path")
-        for repo in repos.values()
-        if isinstance(repo, dict)
-    }
-    return sorted(p for p in paths if isinstance(p, str) and p.strip())
 
 
 def resolve_job(args: argparse.Namespace) -> str | None:
