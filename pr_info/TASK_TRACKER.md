@@ -31,9 +31,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: Raw allowlist read (exit 2), `--max-lines` default `None`, `--show-allowlisted` — [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation: precondition probe (directory read raises `OSError` on Windows); `_args` helper and tests for show mode, `max_lines=None`, unreadable allowlist; `parsers.py` exclusive group, `_read_allowlist_text`, show mode in handler
-- [ ] Quality checks (pylint, mypy, pytest, tach, lint-imports) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: precondition probe (directory read raises `OSError` on Windows); `_args` helper and tests for show mode, `max_lines=None`, unreadable allowlist; `parsers.py` exclusive group, `_read_allowlist_text`, show mode in handler
+- [x] Quality checks (pylint, mypy, pytest, tach, lint-imports) — fix all issues
+- [x] Commit message prepared
 
 ### Step 3: `--update-allowlist` — [step_3.md](./steps/step_3.md)
 
