@@ -147,9 +147,9 @@ See [`pyproject.toml`](../../pyproject.toml) `[tool.pytest.ini_options]`.
 - `no-url-deps` ([`check_no_url_deps.py`](../../tools/check_no_url_deps.py)): no direct URL
   dependencies in `[project]` dependencies or extras; PyPI rejects them.
 - `forbidden-calls` ([`check_forbidden_calls.py`](../../tools/check_forbidden_calls.py)):
-  text scan of `src/` for literal `["git", …]` argv lists and literal argv lists that run
-  a Python quality tool (`["pytest", …]`, `"-m", "pytest"`, `"run", "pytest"`). Why:
-  [`enforcement.md`](../architecture/enforcement.md#shim-boundary).
+  text scan of `src/` for literal `["git", …]` / `["gh", …]` argv lists and literal argv
+  lists that run a Python quality tool (`["pytest", …]`, `"-m", "pytest"`,
+  `"run", "pytest"`). Why: [`enforcement.md`](../architecture/enforcement.md#shim-boundary).
 
 ## Repo settings
 

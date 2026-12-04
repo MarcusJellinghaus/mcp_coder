@@ -50,17 +50,25 @@ _QUALITY_TOOL_ARGVS = (
 )
 
 
-def test_git_argv_single_line() -> None:
-    hits = find_violations("src/mcp_coder/x.py", 'execute_command(["git", "status"])\n')
+@pytest.mark.parametrize("cmd", ["git", "gh"])
+def test_argv_single_line(cmd: str) -> None:
+    hits = find_violations(
+        "src/mcp_coder/x.py", f'execute_command(["{cmd}", "status"])\n'
+    )
     assert len(hits) == 1
-    assert hits[0].startswith("src/mcp_coder/x.py:1: [git]")
+    assert hits[0].startswith(f"src/mcp_coder/x.py:1: [{cmd}]")
 
 
-def test_git_argv_multi_line_reports_bracket_line() -> None:
-    text = 'import os\n\ncmd = [\n    "git",\n    "fetch",\n]\n'
+@pytest.mark.parametrize("cmd", ["git", "gh"])
+def test_argv_multi_line_reports_bracket_line(cmd: str) -> None:
+    text = f'import os\n\ncmd = [\n    "{cmd}",\n    "fetch",\n]\n'
     hits = find_violations("src/mcp_coder/x.py", text)
     assert len(hits) == 1
-    assert hits[0].startswith("src/mcp_coder/x.py:3: [git]")
+    assert hits[0].startswith(f"src/mcp_coder/x.py:3: [{cmd}]")
+
+
+def test_gh_prefix_is_not_hit() -> None:
+    assert find_violations("src/mcp_coder/x.py", 'cmd = ["github", "x"]\n') == []
 
 
 @pytest.mark.parametrize("tool", _QUALITY_TOOLS)

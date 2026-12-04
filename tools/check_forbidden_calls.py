@@ -1,9 +1,11 @@
-"""Fail if ``src/`` runs git or quality tools as a subprocess.
+"""Fail if ``src/`` runs git, gh or quality tools as a subprocess.
 
 Rules (no allowlist):
 
 - ``git``: an argv list starting with ``"git"`` (``["git", ...]``, also split
   across lines). Use ``mcp_coder.mcp_workspace_git`` instead.
+- ``gh``: an argv list starting with ``"gh"``, also split across lines. Use
+  ``mcp_coder.mcp_workspace_github`` instead.
 - ``quality-tools``: an argv with a Python quality tool (pytest, pylint, mypy,
   ruff, vulture, bandit, lint-imports, tach, deptry) as ``["<tool>"``,
   ``"-m", "<tool>"`` or ``"run", "<tool>"``, also split across lines. Use the
@@ -19,7 +21,7 @@ non-argv text such as ``x = ["mypy", "pylint"]``, ``cfg["mypy"]`` or
 ``Literal["pytest", "mypy"]``. Nothing in ``src/`` does today; narrow the
 pattern if later work needs such text.
 
-Out of scope: tests, shell text in ``command_templates.py``, ``gh`` calls,
+Out of scope: tests, shell text in ``command_templates.py``,
 and scripts under ``tools/``.
 """
 
@@ -48,6 +50,12 @@ RULES: tuple[Rule, ...] = (
         (re.compile(r'\[\s*"git"'),),
         ("src",),
         "use `mcp_coder.mcp_workspace_git`",
+    ),
+    Rule(
+        "gh",
+        (re.compile(r'\[\s*"gh"'),),
+        ("src",),
+        "use `mcp_coder.mcp_workspace_github`",
     ),
     Rule(
         "quality-tools",

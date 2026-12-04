@@ -33,9 +33,9 @@ See [step_1.md](./steps/step_1.md)
 ### Step 2: `gh` argv rule in `check_forbidden_calls.py`
 See [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation: parametrize `git` argv tests over `git`/`gh` and add clean case (tests first), add `gh` rule and docstring updates to `tools/check_forbidden_calls.py`, update `enforcement.md` and `quality-and-security-checks.md`
-- [ ] Quality checks (pytest, forbidden-calls script, pylint, mypy, ruff, lint-imports, format) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: parametrize `git` argv tests over `git`/`gh` and add clean case (tests first), add `gh` rule and docstring updates to `tools/check_forbidden_calls.py`, update `enforcement.md` and `quality-and-security-checks.md`
+- [x] Quality checks (pytest, forbidden-calls script, pylint, mypy, ruff, lint-imports, format) — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 
