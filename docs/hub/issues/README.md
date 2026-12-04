@@ -63,19 +63,20 @@ Step IDs: `G` groundwork, `MW` mcp-workspace (delivering items `W-n` of [mcp-wor
 | Step | File | Repo | Depends on | Blocks |
 |---|---|---|---|---|
 | Epic | [epic.md](epic.md) | mcp_coder | — | — |
-| G1 | [G1-coordinator-to-workflows.md](G1-coordinator-to-workflows.md) | mcp_coder | — | F2, F4 |
+| G0 | [G0-architecture-contracts.md](G0-architecture-contracts.md) | mcp_coder | — | G1, H1 |
+| G1 | [G1-coordinator-to-workflows.md](G1-coordinator-to-workflows.md) | mcp_coder | G0 | F2, F4 |
 | G2 | [G2-vscodeclaude-orchestration-to-workflows.md](G2-vscodeclaude-orchestration-to-workflows.md) | mcp_coder | — | H1 |
 | G3 | [G3-pr-health-read-only-assess.md](G3-pr-health-read-only-assess.md) | mcp_coder | — | F3 |
 | G4 | [G4-epic-label.md](G4-epic-label.md) | mcp_coder | — | F5, P3 |
 | G5 | [G5-jenkins-operations-hub-data.md](G5-jenkins-operations-hub-data.md) | mcp_coder | — | F2 |
 | MW1 | [MW1-issue-cache-links-and-single-refresh.md](MW1-issue-cache-links-and-single-refresh.md) | mcp-workspace | — | F5, F7 |
 | MW2 | [MW2-cache-file-lock.md](MW2-cache-file-lock.md) | mcp-workspace | — | F4 |
-| MW3 | [MW3-rate-limit-budget-and-label-timeline.md](MW3-rate-limit-budget-and-label-timeline.md) | mcp-workspace | — | F10, F14 |
+| MW3 | [MW3-rate-limit-budget-and-label-timeline.md](MW3-rate-limit-budget-and-label-timeline.md) | mcp-workspace | — | F3, F10, F14 |
 | S1 | [S1-pre-discussed-status.md](S1-pre-discussed-status.md) | mcp_coder | — | F13 |
-| H1 | [H1-hub-skeleton-status-board.md](H1-hub-skeleton-status-board.md) | mcp_coder | G2 | F1–F8, F14, T1 |
+| H1 | [H1-hub-skeleton-status-board.md](H1-hub-skeleton-status-board.md) | mcp_coder | G0, G2 | F1–F8, F14, T1 |
 | F1 | [F1-launch-interactive.md](F1-launch-interactive.md) | mcp_coder | H1 | F12, P1 |
 | F2 | [F2-jenkins.md](F2-jenkins.md) | mcp_coder | H1, G1, G5 | F10 |
-| F3 | [F3-pr-column-attention.md](F3-pr-column-attention.md) | mcp_coder | H1, G3 | F9, F11 |
+| F3 | [F3-pr-column-attention.md](F3-pr-column-attention.md) | mcp_coder | H1, G3, MW3 | F9, F11 |
 | F4 | [F4-launch-bot.md](F4-launch-bot.md) | mcp_coder | H1, G1, MW2 | P2 |
 | F5 | [F5-work-groups.md](F5-work-groups.md) | mcp_coder | H1, G4, MW1 | F13 |
 | F6 | [F6-log-view.md](F6-log-view.md) | mcp_coder | H1 | — |

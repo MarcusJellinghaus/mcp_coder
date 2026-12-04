@@ -1,10 +1,10 @@
 <!--
-title: Rate-limit budget readout and label timeline for issue history
+title: Rate-limit budget readout, label timeline and PR approval state
 repo: MarcusJellinghaus/mcp-workspace
 labels: [enhancement, github]
 step: MW3
 depends_on: []
-blocks: [F14, F10]
+blocks: [F14, F10, F3]
 -->
 
 **Blocked by** nothing. Part of epic {{EPIC}} (step MW3).
@@ -40,9 +40,16 @@ Checked in the code: `EventsMixin.get_issue_events(n, event_type=None)` (`issues
 - Cost: it GETs the issue first (`_get_issue_checked`, the transfer guard), then pages through the events at PyGithub's default 30 per page. A bot-heavy issue has many label swaps. Build the list as `list_dependencies` does (`PaginatedList` with `per_page` 100), so most issues need two requests.
 - Not cached: it is fetched only when the history view opens (R-52).
 
+### C. PR approval state (W-6)
+
+- `fetch_review_data` (`github_operations/_pr_feedback_sources.py`) already fetches `latestOpinionatedReviews(first: 100) { nodes { state ... } }` (lines 309-311), but `_parse_changes_requested` keeps only `CHANGES_REQUESTED` nodes (line 187), and `PRFeedback` (`pr_types.py:83-92`) has no approval field.
+- Add a sibling parser for `APPROVED` nodes and a field such as `approved_by: list[str]` on `PRFeedback`. Same response, no extra request. Optionally add `reviewDecision` to the `pullRequest { }` block (line 298) as one more scalar.
+- Used by mcp-coder's read-only PR-health check (`PrHealth.approved`, step G3) and the hub's PR column (F3).
+
 ## Requirements covered
 
 - **W-4**: rate-limit budget. Feeds R-109 and N-02 (F14).
+- **W-6**: PR approval state. Feeds R-41 "approved" (G3, F3).
 - **W-5**: label timeline. Feeds R-52 (F10).
 
 ## Out of scope

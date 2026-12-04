@@ -3,11 +3,11 @@ title: Hub skeleton and status board (mcp-coder hub)
 repo: MarcusJellinghaus/mcp_coder
 labels: [enhancement, vscodeclaude]
 step: H1
-depends_on: [G2]
+depends_on: [G0, G2]
 blocks: [F1, F2, F3, F4, F5, F6, F7, F8, F14, T1]
 -->
 
-**Blocked by** {{G2}}. Part of epic {{EPIC}} (step H1).
+**Blocked by** {{G0}}, {{G2}}. Part of epic {{EPIC}} (step H1).
 
 ## Purpose
 
@@ -21,8 +21,7 @@ This is the epic's bottleneck: it defines the extension points every Wave 2 step
 
 - `pyproject.toml`: extra `hub = ["PySide6>=6.6"]`; `pytest-qt` in `test`; `hub` added to `dev`. Marker `hub_ui_integration` in `[tool.pytest.ini_options] markers`, added to the fast-run exclusion in `.claude/CLAUDE.md` and `.github/workflows/ci.yml` (plus a CI job that runs it with `QT_QPA_PLATFORM=offscreen`). mypy override for `PySide6.*` if stubs are missing.
 - `cli/commands/hub.py` → `execute_hub(args)`; parser `add_hub_parser` next to `add_icoder_parser` in `cli/interactive_parsers.py`; entry in `cli/command_catalog.py` and `cli/main.py`. The command imports `mcp_coder.hub.ui` lazily (`# noqa: PLC0415  # optional extra`, as `cli/main.py` does for startup imports); `ImportError` for `PySide6` → exit 1 with `Install with: pip install "mcp-coder[hub]"` (format of `llm/providers/langchain/_product.py`).
-- `.importlinter`: layers line becomes `mcp_coder.cli | mcp_coder.icoder | mcp_coder.hub`, with `ignore_imports` for `mcp_coder.cli.commands.hub -> mcp_coder.hub.**` (icoder pattern). New forbidden contracts: `mcp_coder.hub.core` → `PySide6`, `mcp_coder.hub.ui`, `textual`; `mcp_coder` → `PySide6` except `mcp_coder.hub.ui.**`. Add `mcp_coder.hub` to `toolkits_isolation` sources and `tests.hub` to `test_module_independence`.
-- `tach.toml`: module `mcp_coder.hub` (presentation) depending on `workflows`, `workflow_utils`, `utils`, `config`, `mcp_workspace_github`; `mcp_coder.cli` and `tests` gain `mcp_coder.hub`.
+- Contracts, packages and `tach.toml` come from {{G0}}. H1 adds only the two `ignore_imports` lines G0 can't (an unmatched ignore fails the contract), in the commit that adds the imports: `mcp_coder.cli.commands.hub -> mcp_coder.hub.ui` in `layered_architecture` (icoder pattern) and `mcp_coder.hub.ui.** -> PySide6` in `pyside6_library_isolation`.
 
 ### Core model (`hub/core/model.py`, no Qt)
 
@@ -108,7 +107,7 @@ A feature registers by adding its module and one entry to the list; `order` fixe
 
 ### Proposed plan steps
 
-1. Packaging, contracts, empty `hub` packages, `mcp-coder hub` with install hint, marker and CI.
+1. Packaging, the two `ignore_imports` lines, `mcp-coder hub` with install hint, marker and CI.
 2. Core model, settings store, the extension-point protocols (sources, cycles, contributors, grouping, columns, actions, repo settings, footer) and empty registries, `assess_row`, `FlatGrouper`, `visible_rows`. Table tests.
 3. Engine: scheduler, executor, callback, action futures, error and rate-limit pause. Tests with fake sources and clock.
 4. `issue_cache` and `sessions` sources, `status` / `next_action` contributors, refresh actions, footer segments.
@@ -121,7 +120,7 @@ A feature registers by adding its module and one entry to the list; `order` fixe
 - R-10 (Issue, Title, Repo, Status, Next Action), R-11 — status number, name, colour, description tooltip.
 - R-14 — sort, filters, visible columns (header right-click column chooser; `ColumnSpec.default_visible`), widths, geometry remembered. R-15 — why-tooltip. R-16 — last fetch per repo.
 - R-66 — Open config, Run verify. R-70, R-73 — shared cache, regular poll, incremental and full refresh. R-80 — log file.
-- N-01, N-03, N-04, N-05, N-06 — engine and contracts.
+- N-01, N-03, N-04, N-05, N-06 — engine, extra, single instance (N-03 contracts from {{G0}}).
 
 ## Out of scope
 
@@ -130,7 +129,7 @@ Launching and the dialog's toggles (F1), Jenkins (F2), PR column and attention c
 ## Acceptance criteria
 
 - [ ] `mcp-coder hub` without PySide6 exits 1 with the install hint; with `mcp-coder[hub]` it opens the window.
-- [ ] `lint-imports` and `tach check` pass with the new contracts; a `PySide6` import in `hub.core` breaks them.
+- [ ] `lint-imports` and `tach check` pass with {{G0}}'s contracts plus the two `ignore_imports` lines; no other contract change.
 - [ ] Every row `vscodeclaude status` shows appears with the same next action; Folder / Git / VS Code are in the tooltip.
 - [ ] Status cells carry the `labels.json` colour and description; filters hide bot / human / unassigned rows.
 - [ ] The UI stays responsive while a source hangs or fails; the failing repo's rows grey out, the footer names the error.
@@ -148,4 +147,4 @@ Launching and the dialog's toggles (F1), Jenkins (F2), PR column and attention c
 ## Dependencies / references
 
 - Read first: docs/hub/requirements.md (§6, §7), docs/hub/architecture.md (§2 contracts, §3 core model and extension points, §4 runtime, §5 persistence, §6 logging, §7 packaging, §8 testing).
-- Epic {{EPIC}}; depends on {{G2}}; blocks {{F1}}, {{F2}}, {{F3}}, {{F4}}, {{F5}}, {{F6}}, {{F7}}, {{F8}}, {{F14}}.
+- Epic {{EPIC}}; depends on {{G0}} (packages, contracts), {{G2}}; blocks {{F1}}, {{F2}}, {{F3}}, {{F4}}, {{F5}}, {{F6}}, {{F7}}, {{F8}}, {{F14}}.

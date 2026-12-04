@@ -27,33 +27,34 @@ Design (read before analysing any sub-issue):
 
 ## Built for parallel work
 
-- **Wave 0** has no dependencies: groundwork in mcp_coder, mcp-workspace changes and the pre-discussed label run side by side.
+- **Wave 0** has no dependencies except G1 → G0: groundwork in mcp_coder, mcp-workspace changes and the pre-discussed label run side by side. G0 puts the hub's architecture rules in place before any hub code.
 - **H1** (hub skeleton) is the one bottleneck. It defines the extension points: fact sources, cycles, row-assessment contributors, column specs, grouping hook, action registry, settings contributions, footer segments.
 - **Wave 2** steps each add their own modules plus one registration line → up to nine issues in parallel.
-- Shared files: `labels.json` (G4, S1), `pyproject.toml` (H1 only), hub registration lists (one line per feature step), `hub.json` (one top-level key per feature), `tests/cli/commands/coordinator/conftest.py` (G1, G2; each owns its fixtures).
+- Shared files: `labels.json` (G4, S1), `pyproject.toml` (H1 only), `.importlinter` / `tach.toml` (G0; H1 adds two `ignore_imports` lines), hub registration lists (one line per feature step), `hub.json` (one top-level key per feature), `tests/cli/commands/coordinator/conftest.py` (G1, G2; each owns its fixtures).
 - mcp-workspace is installed unpinned from GitHub: no version bump. MW1 bumps the cache schema; the hub machine and the Jenkins agents update mcp-workspace together.
 
 ## Implementation order
 
-### Wave 0 — start now, all in parallel
+### Wave 0 — start now, in parallel (G1 merges after G0)
 
 | Step | Issue | Repo | Depends on | Delivers |
 |---|---|---|---|---|
-| G1 | | mcp_coder | — | Coordinator logic (`core`, `commands`, `command_templates`, `workflow_constants`) moved from `cli/commands/coordinator/` to `workflows/coordinator`; `workflows → jenkins_operations` allowed. No behaviour change. |
+| G0 | | mcp_coder | — | **Architecture rules from day one**: empty `hub` / `hub.core` / `hub.ui` packages, `cli \| icoder \| hub` layer row, UI-free `hub.core`, `PySide6` isolation, tach module `mcp_coder.hub`, `workflows → jenkins_operations`. |
+| G1 | | mcp_coder | G0 | Coordinator logic (`core`, `commands`, `command_templates`, `workflow_constants`) moved from `cli/commands/coordinator/` to `workflows/coordinator`. No behaviour change. |
 | G2 | | mcp_coder | — | vscodeclaude cache building and launch orchestration moved into `workflows/vscodeclaude`. No behaviour change. |
 | G3 | | mcp_coder | — | `pr_health`: read-only `assess_pr()` returning `PrHealth` (incl. approved, untrusted feedback); `first_hit_only` for the coordinator; escalation built on it. No behaviour change. |
 | G4 | | mcp_coder | — | `Epic` label with `"epic": true`, also on `Overview` (D-20: epic display only with sub-issues); loader exposes ignore-label metadata; `gh-tool define-labels` creates it. |
 | G5 | | mcp_coder | — | `jenkins_operations`: executor / queue summary, multi-job running-and-recent query, new console-log cache, label-from-log parser moved down with `LABEL_CHANGE` relocated. |
 | MW1 | | mcp-workspace | — | W-1 links in the issue cache (blocked-by refs, sub-issues of parents) and W-3 refresh one issue. |
 | MW2 | | mcp-workspace | — | W-2 lock around reload-merge-save of the cache files. |
-| MW3 | | mcp-workspace | — | W-4 rate-limit budget and W-5 label timeline (mostly a check). |
+| MW3 | | mcp-workspace | — | W-4 rate-limit budget, W-5 label timeline (mostly a check), W-6 PR approval state. |
 | S1 | | mcp_coder | — | Pre-discussed status, part 1: label (D-09), a sibling of `/issue_approve`, coordinator and vscodeclaude treat it as waiting on a human. |
 
 ### Wave 1 — the bottleneck
 
 | Step | Issue | Repo | Depends on | Delivers |
 |---|---|---|---|---|
-| H1 | | mcp_coder | G2 | **Hub skeleton and status board**: `mcp-coder hub`, `hub` extra, import contracts, engine, snapshot, all extension points, tree model with grouping hook, repo settings dialog shell, generic context menu, `hub.json`, table, filters, refresh, Open config / Run verify, rotating log file, single instance. Replaces `vscodeclaude status`. |
+| H1 | | mcp_coder | G0, G2 | **Hub skeleton and status board**: `mcp-coder hub`, `hub` extra, engine, snapshot, all extension points, tree model with grouping hook, repo settings dialog shell, generic context menu, `hub.json`, table, filters, refresh, Open config / Run verify, rotating log file, single instance. Replaces `vscodeclaude status`. |
 
 ### Wave 2 — after H1, all in parallel
 
@@ -61,7 +62,7 @@ Design (read before analysing any sub-issue):
 |---|---|---|---|---|
 | F1 | | mcp_coder | H1 | **Launch interactive**: cycle, toggles registered in the settings dialog, force-delete folder, IDE / assistant setting. The `.bat` loop can go. |
 | F2 | | mcp_coder | H1, G1, G5 | **Jenkins**: column (console on double-click), mismatch warning (D-05), footer, refresh on build finish. |
-| F3 | | mcp_coder | H1, G3 | **PRs and attention**: PR column (PR on double-click) incl. approved / auto-merge pending / merged / merge failed, attention colours. |
+| F3 | | mcp_coder | H1, G3, MW3 | **PRs and attention**: PR column (PR on double-click) incl. approved / auto-merge pending / merged / merge failed, attention colours. |
 | F4 | | mcp_coder | H1, G1, MW2 | **Launch bot**: coordinator cycle in the hub, Launch bot registered in the settings dialog, shared dispatch lock. The scheduled job becomes optional. |
 | F5 | | mcp_coder | H1, G4, MW1 | **Work groups**: grouper for the epic / blocked-by tree, hold marker with reasons, epic progress, next in epic, priority sort. |
 | F6 | | mcp_coder | H1 | **Log view**. |
@@ -116,7 +117,8 @@ Design (read before analysing any sub-issue):
 | R-108 | F8 |
 | R-109, N-02 | F14 (MW3) |
 | R-110 | T1 |
-| N-01, N-03..N-06 | H1, kept by every step |
+| N-03 | G0 (contracts), H1, kept by every step |
+| N-01, N-04..N-06 | H1, kept by every step |
 
 ## Open decisions per step
 

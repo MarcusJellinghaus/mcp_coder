@@ -6,7 +6,7 @@ Status: draft. Becomes three issues in [mcp-workspace](https://github.com/Marcus
 |---|---|
 | MW1 | W-1 links in the cache, W-3 refresh one issue |
 | MW2 | W-2 cross-process lock |
-| MW3 | W-4 rate-limit budget, W-5 label timeline (mostly a check) |
+| MW3 | W-4 rate-limit budget, W-5 label timeline (mostly a check), W-6 PR approval state |
 
 ## What exists
 
@@ -17,7 +17,7 @@ Paths are in `src/mcp_workspace/github_operations/`.
 - **Edges, per issue**: `IssueManager.list_dependencies(repo, n, "blocked_by" | "blocking")` returns `DependencyRef(repo_full_name, number, state)`, one REST call per issue and kind, cross-repo. `list_sub_issues(parent)` is one call per parent. PyGithub's `Issue` exposes `parent_issue_url`; mcp-workspace doesn't read it yet.
 - **REST, not GraphQL**, by choice (mcp-workspace #294): PyGithub types the REST endpoints, not the GraphQL ones.
 - **Link changes don't move `updated_at`** (live test in mcp-workspace #431): adding or removing a dependency link, or closing a blocker, leaves the blocked issue's `updated_at` unchanged, so the incremental `since` refresh misses them. The cache therefore re-reads every open cached issue with an open blocker on each incremental refresh, plus the issues an `is:blocked` search reports (`issues/cache_dependencies.py`). Blockers are not re-read, so a blocker's `blocking` side goes stale.
-- **PRs**: `PullRequestCache` (open PRs, plus mergeable state, CI, code-scanning alerts and review feedback per PR, keyed on the issue's `updated_at`), `BranchLookupCache` (issue → branch). No PR review approval data.
+- **PRs**: `PullRequestCache` (open PRs, plus mergeable state, CI, code-scanning alerts and review feedback per PR, keyed on the issue's `updated_at`), `BranchLookupCache` (issue → branch). No PR review approval data: `PRFeedback` has no approval field, and the review parser drops every node except `CHANGES_REQUESTED`, although the query already fetches `latestOpinionatedReviews` with their state.
 - **Label writes into the cache**: `update_issue_labels_in_cache`, `set_issue_labels_in_cache`.
 - **Writes are atomic** (temp file + `os.replace`), but there is **no cross-process lock**: last writer wins. `get_all_cached_issues` loads the file, makes network calls, then saves.
 - **Label events**: `get_issue_events(n, event_type)` returns `labeled` / `unlabeled` events with time and actor.
@@ -64,6 +64,10 @@ Keep `remaining`, `limit` and `reset_at` from the last REST and GraphQL response
 
 `get_issue_events` already returns `labeled` / `unlabeled` events with time and actor. Remaining gaps: a filter for both event types in one call, an extra issue GET per call, and the 30-per-page default. Fetched only when the history view opens.
 
+### W-6 PR approval state (R-41)
+
+`fetch_review_data` already fetches `latestOpinionatedReviews { nodes { state } }`, but `_parse_changes_requested` keeps only `CHANGES_REQUESTED` nodes (`_pr_feedback_sources.py:187`) and `PRFeedback` has no approval field (`pr_types.py:83-92`). Collect the `APPROVED` nodes in a sibling parser and add e.g. `approved_by: list[str]` to `PRFeedback`. No extra request. Optionally add `reviewDecision` to the same `pullRequest { }` block.
+
 ## Not needed in mcp-workspace
 
 - Combining several repos and inverting blocked-by links: stays in mcp-coder, which knows the configured repos.
@@ -73,4 +77,4 @@ Keep `remaining`, `limit` and `reset_at` from the last REST and GraphQL response
 
 ## Order
 
-All three steps are part of Phase 1 and can run in parallel. MW1 before the hub's work groups (F5) and quick refresh (F7); MW2 before the hub's Launch bot (F4); MW3 before the rate-limit footer (F14) and the history view (F10).
+All three steps are part of Phase 1 and can run in parallel. MW1 before the hub's work groups (F5) and quick refresh (F7); MW2 before the hub's Launch bot (F4); MW3 (W-4, W-5, W-6) before the rate-limit footer (F14), the history view (F10) and the PR column's "approved" state (F3).

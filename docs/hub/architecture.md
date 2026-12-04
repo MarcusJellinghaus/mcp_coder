@@ -48,13 +48,13 @@ flowchart TD
 | `jenkins_operations` | infrastructure | Adds an executor/queue summary, a multi-job "running and recent builds" query, a console-log cache (new; nothing caches logs today) and the label-from-log parser with the `LABEL_CHANGE` pattern relocated from `workflow_utils/label_transitions.py`. |
 | mcp-workspace | external, via shim | Issue cache, PR cache, dependency and sub-issue data; gaps in [mcp-workspace-improvements.md](mcp-workspace-improvements.md). |
 
-Contracts to add:
+Added by G0, before any hub code (with empty `hub`, `hub.core`, `hub.ui` packages, since import-linter rejects contracts on modules that don't exist):
 
-- `.importlinter` layers: `mcp_coder.cli | mcp_coder.icoder | mcp_coder.hub`.
-- `tach.toml`: `mcp_coder.workflows` may depend on `mcp_coder.jenkins_operations` (coordinator logic after the move).
-- Forbidden: `mcp_coder.hub.core` → `PySide6`, `mcp_coder.hub.ui`, `textual`.
+- `.importlinter` layers: `mcp_coder.cli | mcp_coder.icoder | mcp_coder.hub` (independent siblings).
+- `tach.toml`: module `mcp_coder.hub` (presentation); `mcp_coder.workflows` may depend on `mcp_coder.jenkins_operations` (coordinator logic after the move).
+- Forbidden: `mcp_coder.hub.core` → `PySide6`, `textual`, `mcp_coder.hub.ui`, `mcp_coder.cli`.
 - Forbidden: everything except `mcp_coder.hub.ui` → `PySide6` (same pattern as the other library-isolation contracts).
-- `cli.commands.hub` → `hub.ui` as a function-local import, following the `# noqa: PLC0415` startup imports in `cli/main.py`.
+- `cli.commands.hub` → `hub.ui` as a function-local import, following the `# noqa: PLC0415` startup imports in `cli/main.py`. H1 adds its `ignore_imports` line and `hub.ui.** -> PySide6` together with the imports: an ignore line that matches nothing fails the contract.
 - The hub never imports `cli`. Run verify (R-66) starts `python -m mcp_coder verify` as a subprocess.
 
 ## 3. Core model

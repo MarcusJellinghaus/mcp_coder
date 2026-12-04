@@ -3,11 +3,11 @@ title: Move coordinator logic from cli into workflows/coordinator
 repo: MarcusJellinghaus/mcp_coder
 labels: [refactor, Coordinate, Workflows]
 step: G1
-depends_on: []
+depends_on: [G0]
 blocks: [F2, F4]
 -->
 
-**Blocked by** nothing. Part of epic {{EPIC}} (step G1).
+**Blocked by** {{G0}}. Part of epic {{EPIC}} (step G1).
 
 ## Purpose
 
@@ -33,9 +33,7 @@ New package `src/mcp_coder/workflows/coordinator/`. Use `git mv` / `move_symbol`
 
 **`cli/commands/coordinator/__init__.py`:** exports only the `execute_*` handlers and `format_job_output`. Drop the re-exported constants and business logic; callers import from `workflows.coordinator`.
 
-**Architecture config:**
-- `tach.toml`: add `{ path = "mcp_coder.jenkins_operations" }` to the `mcp_coder.workflows` module's `depends_on` (today only `cli` and `jenkins_tools` may import it; `core.py` uses `JenkinsClient`, `job_url_path`, `build_jenkins_label`, `find_waiting_build`).
-- `.importlinter`: no change. `layered_architecture` already puts `workflows` above `jenkins_operations` and below `cli`.
+**Architecture config:** none. {{G0}} lets `mcp_coder.workflows` depend on `mcp_coder.jenkins_operations` in `tach.toml` (`core.py` uses `JenkinsClient`, `job_url_path`, `build_jenkins_label`, `find_waiting_build`); `layered_architecture` already puts `workflows` above `jenkins_operations` and below `cli`. G1 creates `workflows/coordinator/` itself; both tools count it as part of `mcp_coder.workflows`.
 
 **Tests** (move with `move_file`; keep test names):
 - To `tests/workflows/coordinator/`: `test_core_dispatch.py`, `test_core_eligibility.py`, `test_command_templates.py`, `test_command_templates_setup.py`, `test_command_templates_windows_cmd.py`. Retarget imports and `patch("…coordinator.core.X")` strings; `test_command_templates.py` reads `inspect.getsource(command_templates)` — new import path.
@@ -82,4 +80,4 @@ New package `src/mcp_coder/workflows/coordinator/`. Use `git mv` / `move_symbol`
 ## Dependencies / references
 
 - Read first: docs/hub/requirements.md, docs/hub/architecture.md (§2 Where things go, §4 Launch toggles, §10 Risks).
-- Epic {{EPIC}}; depends on nothing; blocks {{F2}} (`WORKFLOW_MAPPING` outside `cli`), {{F4}}.
+- Epic {{EPIC}}; depends on {{G0}} (tach line); blocks {{F2}} (`WORKFLOW_MAPPING` outside `cli`), {{F4}}.

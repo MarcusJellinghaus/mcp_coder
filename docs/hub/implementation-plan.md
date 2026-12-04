@@ -20,12 +20,13 @@ Trigger: brainstorm of 2026-12-04; supersedes #772. Design: [requirements.md](re
 
 ## Built for parallel work
 
-- **Wave 0** has no dependencies: groundwork in mcp_coder, mcp-workspace changes and the pre-discussed label run side by side.
+- **Wave 0** has no dependencies except G1 → G0: groundwork in mcp_coder, mcp-workspace changes and the pre-discussed label run side by side. G0 puts the hub's architecture rules in place first, so every hub step is checked from its first commit.
 - **H1** (hub skeleton) is the one bottleneck. It defines the extension points (architecture §3): fact sources, cycles, row-assessment contributors, column specs, grouping hook, action registry, settings contributions, footer segments.
 - **Wave 2** steps each add their own modules plus one registration line, so up to nine issues can be implemented at the same time.
 - Shared files and who touches them:
   - `labels.json`: G4, S1.
   - `pyproject.toml`: H1 only.
+  - `.importlinter`, `tach.toml`: G0; H1 adds two `ignore_imports` lines.
   - Hub registration lists: one line per feature step.
   - `hub.json`: each feature owns its own top-level key.
   - `tests/cli/commands/coordinator/conftest.py`: G1 and G2, each owning its own fixtures (listed in both issues).
@@ -33,17 +34,18 @@ Trigger: brainstorm of 2026-12-04; supersedes #772. Design: [requirements.md](re
 
 ```mermaid
 flowchart LR
-    subgraph Wave0["Wave 0 — no dependencies"]
-        G1 & G2 & G3 & G4 & G5 & MW1 & MW2 & MW3 & S1
+    subgraph Wave0["Wave 0 — start now"]
+        G0 & G1 & G2 & G3 & G4 & G5 & MW1 & MW2 & MW3 & S1
     end
-    G2 --> H1
+    G0 --> G1
+    G0 & G2 --> H1
     subgraph Wave2["Wave 2 — after H1"]
         F1 & F2 & F3 & F4 & F5 & F6 & F7 & F8 & F14
     end
     H1 --> F1 & F2 & F3 & F4 & F5 & F6 & F7 & F8 & F14
     G1 --> F2 & F4
     MW2 --> F4
-    G3 --> F3
+    G3 & MW3 --> F3
     G5 --> F2
     G4 & MW1 --> F5
     MW1 --> F7
@@ -70,25 +72,26 @@ flowchart LR
 
 ## Implementation order
 
-### Wave 0 — start now, all in parallel
+### Wave 0 — start now, in parallel (G1 merges after G0)
 
 | Step | Issue | Repo | Depends on | Delivers |
 |---|---|---|---|---|
-| G1 | — | mcp_coder | — | Coordinator logic moved from `cli/commands/coordinator/` (`core.py`, `commands.py`, `command_templates.py`, `workflow_constants.py`) to `workflows/coordinator`; `workflows → jenkins_operations` allowed in `tach.toml`; CLI is a thin wrapper. No behaviour change. |
+| G0 | — | mcp_coder | — | **Architecture rules from day one.** Empty `hub`, `hub.core`, `hub.ui` packages with role docstrings; `.importlinter`: `cli \| icoder \| hub` layer row, `hub.core` UI-free contract, `PySide6` isolation; `tach.toml`: `mcp_coder.hub` module, `workflows → jenkins_operations`; architecture docs. |
+| G1 | — | mcp_coder | G0 | Coordinator logic moved from `cli/commands/coordinator/` (`core.py`, `commands.py`, `command_templates.py`, `workflow_constants.py`) to `workflows/coordinator`; CLI is a thin wrapper. No behaviour change. |
 | G2 | — | mcp_coder | — | vscodeclaude cache building and launch orchestration moved from `cli/commands/coordinator/commands_vscodeclaude.py` into `workflows/vscodeclaude`. No behaviour change. |
 | G3 | — | mcp_coder | — | `pr_health`: read-only `assess_pr()` returning a `PrHealth` (conflict, CI, alerts, feedback incl. untrusted, approved, mergeable); `first_hit_only` keeps today's call count for the coordinator; escalation built on it. No behaviour change. |
 | G4 | — | mcp_coder | — | `Epic` label with `"epic": true`, also on `Overview` (D-20: epic display only with sub-issues); loader exposes ignore-label metadata (name, colour, description, epic); `gh-tool define-labels` creates it. Usable for new epics at once. |
 | G5 | — | mcp_coder | — | `jenkins_operations`: executor / queue summary, one multi-job query for running and recent builds, a new console-log cache (job + build number), label-from-log parser moved down from `jenkins_tools` with the `LABEL_CHANGE` pattern relocated. Jenkins watch keeps working on top. |
 | MW1 | — | mcp-workspace | — | W-1 links in the issue cache (blocked-by / blocking refs, sub-issues of parents) and W-3 refresh one issue. `issue_view` and `gh-tool issue-stats` can show the refs. |
 | MW2 | — | mcp-workspace | — | W-2 file lock around reload-merge-save of the cache files. Removes "last writer wins" for today's CLI too. |
-| MW3 | — | mcp-workspace | — | W-4 rate-limit budget and W-5 label timeline (mostly a check: `get_issue_events` already returns label events). |
+| MW3 | — | mcp-workspace | — | W-4 rate-limit budget, W-5 label timeline (mostly a check: `get_issue_events` already returns label events), W-6 PR approval state from the review query that already runs. |
 | S1 | — | mcp_coder | — | Pre-discussed status, part 1: label (D-09), a sibling of `/issue_approve` to set it, coordinator and vscodeclaude treat it as waiting on a human. Usable in epics before the hub exists. |
 
 ### Wave 1 — the bottleneck
 
 | Step | Issue | Repo | Depends on | Delivers |
 |---|---|---|---|---|
-| H1 | — | mcp_coder | G2 | **Hub skeleton and status board.** `mcp-coder hub`, `hub` extra, import contracts, `hub.core` engine (threads + callback), snapshot, all extension points, `hub.json`, issue-cache source, one-level tree model with grouping hook (default: no groups), repo settings dialog shell, generic context menu, flat table (Issue, Title, Repo, Status coloured with tooltip, Next Action with why-tooltip), Show bot / human / unassigned filters, sort remembered, last-fetch time, manual and full refresh, Open config / Run verify (subprocess), rotating log file, single instance. Replaces `vscodeclaude status`. |
+| H1 | — | mcp_coder | G0, G2 | **Hub skeleton and status board.** `mcp-coder hub`, `hub` extra, `hub.core` engine (threads + callback), snapshot, all extension points, `hub.json`, issue-cache source, one-level tree model with grouping hook (default: no groups), repo settings dialog shell, generic context menu, flat table (Issue, Title, Repo, Status coloured with tooltip, Next Action with why-tooltip), Show bot / human / unassigned filters, sort remembered, last-fetch time, manual and full refresh, Open config / Run verify (subprocess), rotating log file, single instance. Replaces `vscodeclaude status`. |
 
 ### Wave 2 — after H1, all in parallel
 
@@ -96,7 +99,7 @@ flowchart LR
 |---|---|---|---|---|
 | F1 | — | mcp_coder | H1 | **Launch interactive.** Launch + cleanup cycle, global toggle and per-repo Show / Launch interactive registered in the settings dialog, read-only `auto_merge`, force-delete folder, IDE / assistant setting (global, per-repo override), one log line per launch. The `.bat` loop can go. |
 | F2 | — | mcp_coder | H1, G1, G5 | **Jenkins.** Jenkins column (`#412 · 23 min`, console on double-click), mismatch warning (D-05, needs `WORKFLOW_MAPPING` from G1), footer (executors, queue, CPU), refresh of an issue when its build finishes (`get_all_cached_issues(additional_issues=[n])` now, MW1's `refresh_issue_in_cache` later). Jenkins no longer needs to be open. |
-| F3 | — | mcp_coder | H1, G3 | **PRs and attention.** PR column (PR on double-click) with flags and states incl. approved, auto-merge pending, merged, merge failed; attention colours yellow / red / dark red. |
+| F3 | — | mcp_coder | H1, G3, MW3 | **PRs and attention.** PR column (PR on double-click) with flags and states incl. approved, auto-merge pending, merged, merge failed; attention colours yellow / red / dark red. |
 | F4 | — | mcp_coder | H1, G1, MW2 | **Launch bot.** Coordinator cycle in the hub, global toggle and per-repo Launch bot registered in the settings dialog, dispatch lock taken by the hub and by `mcp-coder coordinator`, one log line per dispatch, written labels go straight to the cache. The scheduled job becomes optional. |
 | F5 | — | mcp_coder | H1, G4, MW1 | **Work groups.** Grouper for the tree by epic and blocked-by chain across repos, hold marker with reasons from `ignore_labels` and links, blocked-by / blocking tooltip (blocking derived by inverting blocked-by across repos), epic progress, next in epic, priority sort (D-12), filtered members (D-04). |
 | F6 | — | mcp_coder | H1 | **Log view.** Recent lines, level filter, copy, open log file, runtime level change. |
@@ -154,7 +157,8 @@ flowchart LR
 | R-108 | F8 |
 | R-109, N-02 | F14 (MW3) |
 | R-110 | T1 |
-| N-01, N-03, N-04, N-05, N-06 | H1 (contracts and engine), kept by every step |
+| N-03 | G0 (contracts), H1 (engine), kept by every step |
+| N-01, N-04, N-05, N-06 | H1, kept by every step |
 
 ## Open decisions per step
 

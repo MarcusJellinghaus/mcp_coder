@@ -17,7 +17,7 @@ The hub's Jenkins column and footer (F2) poll Jenkins every few seconds and must
 
 **1. Executor / queue summary** (`jenkins_operations/client.py`, `models.py`)
 - `JenkinsClient.get_executor_summary()` → busy executors, total executors, queue length. Extend the unused `QueueSummary` model (`running`, `queued`) or replace it with e.g. `ExecutorSummary(busy, total, queued)`.
-- Target one request. Whether busy/total executors (`/computer`) and the queue (`/queue`) fit one `tree=` query is checked in analysis; fallback is two small requests in one method.
+- Two small requests in one method: `/computer/api/json?tree=busyExecutors,totalExecutors` and `/queue/api/json?tree=items[id]`, through the existing `get_info` / `jenkins_open` pattern (`client.py:610, 646`). No known single endpoint returns both. Fill the existing, so far unused `QueueSummary` model (`models.py:73-109`) or extend it with executor counts.
 
 **2. Running and recent builds in one query** (`client.py`, `builds.py`)
 - `get_recent_builds()` already lists all jobs under a path in one `tree=` request (`build_tree_query()`, `flatten_builds()`, `select_builds()`), but its `limit` window applies before the status filter, so a long-running build can fall out (see the comment in `executor.find_waiting_build()`).
@@ -68,7 +68,7 @@ The hub's Jenkins column and footer (F2) poll Jenkins every few seconds and must
 
 - D-16 (decided): Jenkins updates by polling.
 - D-08 (decided): Jenkins poll interval fixed in code (F2 sets it).
-- To settle in analysis: module names; where `LABEL_CHANGE` lives; cache location and cleanup; one vs. two requests for the summary.
+- To settle in analysis: module names; where `LABEL_CHANGE` lives; cache location and cleanup.
 
 ## Dependencies / references
 

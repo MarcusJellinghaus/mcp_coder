@@ -19,7 +19,7 @@ Split `checks.py` (≈490 lines) in two:
 
 **`workflows/pr_health/assess.py` (new, read-only):**
 - `PrHealth` (frozen dataclass): issue number, branch, PR number (or none), `mergeable_state`, merge conflict, CI run status and conclusion (CI failed / running), `author_trusted`, open alerts (with `final`), trusted feedback found, `untrusted_feedback` (logins and items; today only a WARNING line), `approved` (latest review state per reviewer is APPROVED and none requests changes), and the checks that failed with a non-rate-limit error.
-- `approved` needs PR review data, which `PullRequestCache` doesn't hold today: read the PR's reviews with the existing feedback fetch (`get_pr_feedback` already reads reviews for changes-requested) and keep the result in the same `feedback` slot, so no extra GitHub read. Only filled with `first_hit_only=False` (the coordinator never needs it).
+- `approved` needs PR review data that mcp-workspace doesn't return today (verified: `PRFeedback` has no approval field, `pr_types.py:83-92`; `_parse_changes_requested` drops non-`CHANGES_REQUESTED` review nodes, `_pr_feedback_sources.py:187`). The query `fetch_review_data` already sends fetches `latestOpinionatedReviews { nodes { state } }`, so APPROVED nodes are in the response: {{MW3}} (W-6) adds them to `PRFeedback` at no extra request. `approved` is `None` (unknown) until MW3 lands, then filled from the same `feedback` slot. Only filled with `first_hit_only=False` (the coordinator never needs it).
 - `assess_pr(issue, *, branch_cache, pr_cache, ci_manager, trusted, review_label_name, created_label_name, first_hit_only) -> PrHealth | None` (`None` = no branch resolved, today's "skip").
 - Moved here without their `_escalate` calls: `_resolve_pr_target`, `_review_comments_watermark`, and the detection parts of `_check_merge_conflict`, `_check_ci`, `_check_alerts`, `_check_review_comments`. Each still swallows non-rate-limit errors with today's warning line and re-raises `GitHubRateLimitError`.
 - `escalation_target(health) -> str | None`: the label internal id, in today's fixed order merge conflict → failing CI → alerts → review feedback.
@@ -71,7 +71,7 @@ Split `checks.py` (≈490 lines) in two:
 
 - D-94: existing rules are called, not rewritten.
 - The hub calls `first_hit_only=False` only when a PR's cache slot expires, not on every poll (architecture §4); the coordinator keeps `first_hit_only=True`.
-- Open, settle in analysis: `first_hit_only` flag vs. two entry points; exact `PrHealth` field names; whether `get_pr_feedback`'s review read gives the approval state directly or needs a small mcp-workspace addition.
+- Open, settle in analysis: `first_hit_only` flag vs. two entry points; exact `PrHealth` field names. Approval state: settled, comes from MW3's W-6.
 
 ## Dependencies / references
 

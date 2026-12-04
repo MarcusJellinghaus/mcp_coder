@@ -3,11 +3,11 @@ title: Hub: PR column and attention colours
 repo: MarcusJellinghaus/mcp_coder
 labels: [enhancement, github pull request]
 step: F3
-depends_on: [H1, G3]
+depends_on: [H1, G3, MW3]
 blocks: [F9, F11]
 -->
 
-**Blocked by** {{H1}}, {{G3}}. Part of epic {{EPIC}} (step F3).
+**Blocked by** {{H1}}, {{G3}}, {{MW3}} (approval state, W-6). Part of epic {{EPIC}} (step F3).
 
 ## Purpose
 

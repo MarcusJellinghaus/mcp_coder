@@ -21,7 +21,7 @@ After this issue, `get_all_cached_issues()` returns blocker / blocking refs and 
 
 On `MarcusJellinghaus/mcpy_coder_integration_test`, as #431 did for dependency links:
 - Add / remove a sub-issue link, close a child: does the parent's or the child's `updated_at` move? Does the parent's `sub_issues_summary` (`total`, `completed`) update at once?
-- Does the issue **list** payload carry `sub_issues_summary` and `parent_issue_url` per issue? PyGithub's `Issue` has `parent_issue_url`; check whether the list payload fills it.
+- Does the issue **list** payload carry `sub_issues_summary` and `parent_issue_url` per issue? PyGithub's `Issue` parses `parent_issue_url` and `sub_issues_summary` when present (verified: `Issue.py:849-850, 869-871`); check whether the list payload fills them.
 - Add a blocked-by link: does the **blocker's** `blocking_total` update at once? (#431 showed the blocked side only.)
 
 ### 2. `IssueData` (`issues/types.py`)
