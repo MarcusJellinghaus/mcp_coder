@@ -155,7 +155,7 @@ def test_execute_icoder_passes_skill_frames_to_app_core(
     (tmp_path / "logs").mkdir()
     captured_app_core = _patch_all_icoder_deps(monkeypatch, tmp_path)
     monkeypatch.setattr(
-        "mcp_coder.icoder.skills.load_skills",
+        "mcp_coder.cli.commands.icoder.load_skills",
         lambda _: [
             ClaudeSkill(name="my_skill", description="d", prompt_template="body")
         ],
@@ -211,7 +211,7 @@ def test_execute_icoder_build_frame_enforce_flag_is_langchain_only(
             lambda _: (provider, None),
         )
         monkeypatch.setattr(
-            "mcp_coder.icoder.skills.load_skills",
+            "mcp_coder.cli.commands.icoder.load_skills",
             lambda _: [ClaudeSkill(name="s", description="d", prompt_template="b")],
         )
 
@@ -277,7 +277,7 @@ def test_execute_icoder_malformed_tools_block_blocks_regardless_of_provider(
         ),
     )
     monkeypatch.setattr(
-        "mcp_coder.icoder.skills.load_skills",
+        "mcp_coder.cli.commands.icoder.load_skills",
         lambda _: [malformed],
     )
 
@@ -414,11 +414,11 @@ def test_execute_icoder_creates_registry_with_skills(
         lambda *a, **_kw: None,
     )
     monkeypatch.setattr(
-        "mcp_coder.icoder.skills.load_skills",
+        "mcp_coder.cli.commands.icoder.load_skills",
         lambda _: [],
     )
     monkeypatch.setattr(
-        "mcp_coder.icoder.skills.register_skill_commands",
+        "mcp_coder.cli.commands.icoder.register_skill_commands",
         fake_register,
     )
 
@@ -467,11 +467,11 @@ def test_execute_icoder_passes_format_tools_to_app(
         lambda *a, **_kw: None,
     )
     monkeypatch.setattr(
-        "mcp_coder.icoder.skills.load_skills",
+        "mcp_coder.cli.commands.icoder.load_skills",
         lambda _: [],
     )
     monkeypatch.setattr(
-        "mcp_coder.icoder.skills.register_skill_commands",
+        "mcp_coder.cli.commands.icoder.register_skill_commands",
         lambda registry, skills, provider, **kwargs: [],
     )
 

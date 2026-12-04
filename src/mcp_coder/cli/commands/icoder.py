@@ -5,13 +5,25 @@ import logging
 from importlib.metadata import PackageNotFoundError
 from pathlib import Path
 
-from ...icoder.core.event_log import emit_session_start, read_session_id_from_log
+from ...icoder.core.app_core import AppCore
+from ...icoder.core.command_registry import create_default_registry
+from ...icoder.core.commands.color import register_color
+from ...icoder.core.commands.display import register_display
+from ...icoder.core.commands.info import register_info
+from ...icoder.core.event_log import (
+    EventLog,
+    emit_session_start,
+    read_session_id_from_log,
+)
 from ...icoder.core.log_inventory import list_icoder_logs
 from ...icoder.env_setup import setup_icoder_environment
 from ...icoder.permissions import load_permission_config
 from ...icoder.permissions.approval import ApprovalEngine
 from ...icoder.permissions.gateway import LangchainEnforcementGateway
 from ...icoder.permissions.skill_frame import build_frame
+from ...icoder.services.llm_service import RealLLMService
+from ...icoder.skills import load_skills, register_skill_commands
+from ...icoder.ui.app import ICoderApp
 from ...icoder.ui.widgets.session_picker import run_startup_picker
 from ...llm.providers.langchain._mcp_tools import (  # noqa: PLC2701
     _load_mcp_server_config,
@@ -162,12 +174,6 @@ def execute_icoder(args: argparse.Namespace) -> int:
         session_id = resume_session_id
 
         # Create registry and load skills
-        from ...icoder.core.command_registry import create_default_registry
-        from ...icoder.core.commands.color import register_color
-        from ...icoder.core.commands.display import register_display
-        from ...icoder.core.commands.info import register_info
-        from ...icoder.skills import load_skills, register_skill_commands
-
         registry = create_default_registry()
         skills = load_skills(project_dir)
         # Build the {skill_name: SkillFrame} snapshot unconditionally, for
@@ -200,9 +206,6 @@ def execute_icoder(args: argparse.Namespace) -> int:
         )
 
         # Create core components
-        from ...icoder.core.event_log import EventLog
-        from ...icoder.services.llm_service import RealLLMService
-
         llm_service = RealLLMService(
             provider=provider,
             session_id=session_id,
@@ -215,9 +218,6 @@ def execute_icoder(args: argparse.Namespace) -> int:
             gateway=gateway,
             approval_bridge=approval_engine,
         )
-
-        from ...icoder.core.app_core import AppCore
-        from ...icoder.ui.app import ICoderApp
 
         try:
             with EventLog(logs_dir=project_dir / "logs") as event_log:

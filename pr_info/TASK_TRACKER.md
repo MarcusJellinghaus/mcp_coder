@@ -37,9 +37,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 3: icoder, llm, workflow_utils — import at module level, patch where names are looked up — [step_3.md](./steps/step_3.md)
 
-- [ ] Implementation: repoint test patch targets, move the imports, delete false circular-import comments, run final search
-- [ ] Quality checks (format, ruff, pylint, mypy, pytest incl. textual_integration, lint-imports, tach, file size) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: repoint test patch targets, move the imports, delete false circular-import comments, run final search
+- [x] Quality checks (format, ruff, pylint, mypy, pytest incl. textual_integration, lint-imports, tach, file size) — fix all issues
+- [x] Commit message prepared
 
 ### Step 4: Enforce PLC0415 with documented reasons — [step_4.md](./steps/step_4.md)
 

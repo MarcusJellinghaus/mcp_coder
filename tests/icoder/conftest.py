@@ -117,11 +117,11 @@ def patch_icoder_deps(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
         lambda _project_dir: PermissionConfig(),
     )
     monkeypatch.setattr(
-        "mcp_coder.icoder.skills.load_skills",
+        "mcp_coder.cli.commands.icoder.load_skills",
         lambda _: [],
     )
     monkeypatch.setattr(
-        "mcp_coder.icoder.skills.register_skill_commands",
+        "mcp_coder.cli.commands.icoder.register_skill_commands",
         lambda registry, skills, provider, **kwargs: [],
     )
 
@@ -162,11 +162,11 @@ def _patch_all_icoder_deps(
         lambda _project_dir: PermissionConfig(),
     )
     monkeypatch.setattr(
-        "mcp_coder.icoder.skills.load_skills",
+        "mcp_coder.cli.commands.icoder.load_skills",
         lambda _: [],
     )
     monkeypatch.setattr(
-        "mcp_coder.icoder.skills.register_skill_commands",
+        "mcp_coder.cli.commands.icoder.register_skill_commands",
         lambda registry, skills, provider, **kwargs: [],
     )
     return captured_app_core

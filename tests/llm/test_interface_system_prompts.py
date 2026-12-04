@@ -8,7 +8,7 @@ from tests.llm.test_interface import PROJECT_DIR
 class TestPromptLlmInjectPrompts:
     """Tests for the inject_prompts switch in prompt_llm and prompt_llm_stream."""
 
-    @patch("mcp_coder.prompts.prompt_loader.load_prompts")
+    @patch("mcp_coder.llm.interface.load_prompts")
     @patch("mcp_coder.llm.interface.ask_claude_code_cli")
     def test_prompt_llm_no_inject_prompts_loads_nothing(
         self,
@@ -43,7 +43,7 @@ class TestPromptLlmInjectPrompts:
             bash_grants=None,
         )
 
-    @patch("mcp_coder.prompts.prompt_loader.load_prompts")
+    @patch("mcp_coder.llm.interface.load_prompts")
     @patch("mcp_coder.llm.interface.ask_claude_code_cli")
     def test_prompt_llm_project_dir_loads_prompts(
         self,
@@ -97,7 +97,7 @@ class TestPromptLlmInjectPrompts:
         )
         assert result["text"] == "Response with prompts"
 
-    @patch("mcp_coder.prompts.prompt_loader.load_prompts")
+    @patch("mcp_coder.llm.interface.load_prompts")
     @patch(
         "mcp_coder.llm.providers.claude.claude_code_cli_streaming.ask_claude_code_cli_stream"
     )
@@ -152,7 +152,7 @@ class TestPromptLlmInjectPrompts:
         )
         assert len(events) == 2
 
-    @patch("mcp_coder.prompts.prompt_loader.load_prompts")
+    @patch("mcp_coder.llm.interface.load_prompts")
     @patch("mcp_coder.llm.providers.langchain.ask_langchain")
     def test_prompt_llm_langchain_project_dir_loads_prompts(
         self,
@@ -242,9 +242,9 @@ class TestBuildClaudeSystemPrompts:
         assert append is None
         assert replace == expected
 
-    @patch("mcp_coder.prompts.prompt_loader.is_claude_md", return_value=True)
+    @patch("mcp_coder.llm.interface.is_claude_md", return_value=True)
     @patch(
-        "mcp_coder.prompts.prompt_loader.get_project_prompt_path",
+        "mcp_coder.llm.interface.get_project_prompt_path",
         return_value=Path("/fake/dir/CLAUDE.md"),
     )
     def test_skips_project_prompt_when_claude_md(

@@ -6,6 +6,11 @@ from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from mcp_coder.prompts.prompt_loader import (
+    get_project_prompt_path,
+    is_claude_md,
+    load_prompts,
+)
 from mcp_coder.utils.prompt_slots import fill_prompt, resolve_prompt_slots
 from mcp_coder.utils.subprocess_runner import TimeoutExpired
 
@@ -77,11 +82,6 @@ def _build_claude_system_prompts(
     Returns:
         (append_system_prompt, system_prompt_replace) — one will be set, the other None.
     """
-    from mcp_coder.prompts.prompt_loader import (  # noqa: PLC0415
-        get_project_prompt_path,
-        is_claude_md,
-    )
-
     parts: list[str] = []
     if system_prompt:
         parts.append(f"## System Prompt\n\n{system_prompt}")
@@ -201,8 +201,6 @@ def prompt_llm(
     project_prompt: str | None = None
     prompts_config = None
     if inject_prompts:
-        from mcp_coder.prompts.prompt_loader import load_prompts  # noqa: PLC0415
-
         system_prompt, project_prompt, prompts_config = load_prompts(project_path)
         system_prompt, project_prompt = _fill_injected_prompts(
             system_prompt, project_prompt, project_path, provider, bash_grants
@@ -404,8 +402,6 @@ def prompt_llm_stream(
     project_prompt: str | None = None
     prompts_config = None
     if inject_prompts:
-        from mcp_coder.prompts.prompt_loader import load_prompts  # noqa: PLC0415
-
         system_prompt, project_prompt, prompts_config = load_prompts(project_path)
         system_prompt, project_prompt = _fill_injected_prompts(
             system_prompt, project_prompt, project_path, provider, bash_grants

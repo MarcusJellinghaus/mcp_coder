@@ -102,7 +102,7 @@ class TestPromptLlmCopilotRouting:
 class TestCopilotSystemPromptHandling:
     """Tests for system prompt handling in copilot provider."""
 
-    @patch("mcp_coder.prompts.prompt_loader.load_prompts")
+    @patch("mcp_coder.llm.interface.load_prompts")
     @patch("mcp_coder.llm.providers.copilot.ask_copilot_cli")
     def test_copilot_system_prompt_passed_on_new_session(
         self,
@@ -143,7 +143,7 @@ class TestCopilotSystemPromptHandling:
         _, kwargs = call_kwargs
         assert kwargs["system_prompt"] == "system prompt content"
 
-    @patch("mcp_coder.prompts.prompt_loader.load_prompts")
+    @patch("mcp_coder.llm.interface.load_prompts")
     @patch("mcp_coder.llm.providers.copilot.ask_copilot_cli")
     def test_copilot_system_prompt_skipped_on_resume(
         self,
@@ -185,7 +185,7 @@ class TestCopilotSystemPromptHandling:
         _, kwargs = call_kwargs
         assert kwargs["system_prompt"] is None
 
-    @patch("mcp_coder.prompts.prompt_loader.load_prompts")
+    @patch("mcp_coder.llm.interface.load_prompts")
     @patch("mcp_coder.llm.providers.copilot.ask_copilot_cli")
     def test_copilot_project_prompt_always_skipped(
         self,
