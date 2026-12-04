@@ -1,7 +1,16 @@
+import pytest
+
 from mcp_coder.workflow_utils.commit_operations import (
     parse_llm_commit_response,
     strip_claude_footers,
 )
+
+CO = "Co-Authored-By: Claude <noreply@anthropic.com>"
+OPUS = "Co-Authored-By: Claude Opus 4.5 <noreply@anthropic.com>"
+SESS = "Claude-Session: https://claude.ai/code/session_abc"
+URL = "https://claude.ai/code/session_abc"
+BOT = "🤖 Generated with [Claude Code](https://claude.com/claude-code)"
+HUMAN = "Co-Authored-By: Jane <jane@x.org>"
 
 
 class TestStripClaudeFooters:
@@ -150,20 +159,102 @@ More content"""
         result = strip_claude_footers(message)
         assert result == expected
 
-    def test_strip_footers_case_sensitive(self) -> None:
-        """Test that footer matching is case sensitive."""
+    def test_strip_footers_case_insensitive(self) -> None:
+        """Test that footer matching ignores case."""
         message = """feat: case test
 
 co-authored-by: claude <noreply@anthropic.com>
 🤖 generated with [claude code](https://claude.com/claude-code)"""
 
-        # Robot emoji line is removed (starts with 🤖), but co-authored line remains (wrong case)
-        expected = """feat: case test
-
-co-authored-by: claude <noreply@anthropic.com>"""
+        expected = "feat: case test"
 
         result = strip_claude_footers(message)
         assert result == expected
+
+    @pytest.mark.parametrize(
+        ("message", "expected"),
+        [
+            pytest.param(f"feat: x\n\n{OPUS}", "feat: x", id="model-named co-author"),
+            pytest.param(f"feat: x\n\n{SESS}", "feat: x", id="claude-session"),
+            pytest.param(
+                f"feat: x\n\n{OPUS}\n{SESS}", "feat: x", id="co-author then session"
+            ),
+            pytest.param(
+                f"feat: x\n\n{SESS}\n{OPUS}", "feat: x", id="session then co-author"
+            ),
+            pytest.param(
+                f"feat: x\n\n{OPUS}\n{HUMAN}",
+                f"feat: x\n\n{HUMAN}",
+                id="claude then human",
+            ),
+            pytest.param(
+                f"feat: x\n\n{HUMAN}\n{OPUS}",
+                f"feat: x\n\n{HUMAN}",
+                id="human then claude",
+            ),
+            pytest.param(f"feat: x\n\n{OPUS.lower()}", "feat: x", id="lowercase"),
+            pytest.param(
+                f"feat: x\n\nbody\n\n{BOT}\n\n{CO}",
+                "feat: x\n\nbody",
+                id="standard footer",
+            ),
+            pytest.param(
+                f"## Summary\n- a\n\n{BOT}\n\n{URL}",
+                "## Summary\n- a",
+                id="pr footer with bare url",
+            ),
+            pytest.param(
+                f"feat: x\n\nbody\n{CO}", "feat: x\n\nbody", id="glued to prose"
+            ),
+            pytest.param(
+                f"feat: x\r\n\r\nbody\r\n\r\n{CO}\r\n", "feat: x\n\nbody", id="crlf"
+            ),
+            pytest.param(f"{CO}\n{SESS}", "", id="only trailers"),
+            pytest.param("Claude-Session:", "", id="empty session key"),
+            pytest.param(
+                "feat: x\n\nNote: keep",
+                "feat: x\n\nNote: keep",
+                id="non-claude note kept",
+            ),
+            pytest.param(
+                "feat: x\n\nCloses: #1", "feat: x\n\nCloses: #1", id="closes-colon kept"
+            ),
+            pytest.param("feat: x", "feat: x", id="one-line subject kept"),
+            pytest.param(
+                "feat: x\n\nKey: v\nprose line",
+                "feat: x\n\nKey: v\nprose line",
+                id="trailer-like mid body kept",
+            ),
+            pytest.param(
+                f"## H\n| a | b |\n- item\n\n{CO}",
+                "## H\n| a | b |\n- item",
+                id="markdown before footer",
+            ),
+            pytest.param(
+                f"feat: x\n\n{CO} extra",
+                f"feat: x\n\n{CO} extra",
+                id="text after > kept",
+            ),
+            pytest.param(
+                f"feat: x\n\n{CO}\nCloses #12",
+                f"feat: x\n\n{CO}\nCloses #12",
+                id="claude above closes-without-colon kept",
+            ),
+            pytest.param(
+                f"feat: x\n\nbody\n\n{CO}\n\n\nCloses: #1\n\n",
+                "feat: x\n\nbody\n\nCloses: #1",
+                id="blank runs collapsed",
+            ),
+            pytest.param(
+                f"feat: x\n\nbody\n\n{BOT}\n\n\n{HUMAN}",
+                f"feat: x\n\nbody\n\n{HUMAN}",
+                id="blank runs collapsed around human",
+            ),
+        ],
+    )
+    def test_strip_footers_cases(self, message: str, expected: str) -> None:
+        """Claude lines are dropped from the trailing region; other lines stay."""
+        assert strip_claude_footers(message) == expected
 
     # Content preservation tests
     def test_preserve_legitimate_content(self) -> None:

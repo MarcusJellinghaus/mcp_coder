@@ -18,7 +18,10 @@ from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.utils.prompt_slots import fill_prompt, resolve_prompt_slots
 from mcp_coder.utils.toolkit_runner import bash_grants_of, llm_permissions
 from mcp_coder.workflow_steps.commit import format_best_effort, push_changes
-from mcp_coder.workflow_utils.commit_operations import generate_commit_message_with_llm
+from mcp_coder.workflow_utils.commit_operations import (
+    generate_commit_message_with_llm,
+    strip_claude_footers,
+)
 from mcp_coder.workflow_utils.task_tracker import (
     TaskTrackerFileNotFoundError,
     has_incomplete_work,
@@ -140,7 +143,9 @@ def run_finalisation(
 
     # Level 1: Read from file
     if commit_msg_path.exists():
-        commit_message = commit_msg_path.read_text(encoding="utf-8").strip()
+        commit_message = strip_claude_footers(
+            commit_msg_path.read_text(encoding="utf-8").strip()
+        )
         # Always delete file after reading (even if empty)
         commit_msg_path.unlink()
         if commit_message:

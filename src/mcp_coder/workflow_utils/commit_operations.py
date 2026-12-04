@@ -4,6 +4,7 @@ This module provides functions for generating commit messages using LLM services
 """
 
 import logging
+import re
 from pathlib import Path
 
 from mcp_coder.mcp_workspace_git import get_git_diff_for_commit, stage_all_changes
@@ -24,41 +25,73 @@ LLM_COMMIT_TIMEOUT_SECONDS = 120  # 2 minutes of silence for commit message gene
 logger = logging.getLogger(__name__)
 
 
-def strip_claude_footers(message: str) -> str:
-    """Remove Claude Code footer lines from commit message.
+_CLAUDE_LINE = re.compile(
+    r"^(?:🤖"
+    r"|co-authored-by:\s*claude[^<]*<noreply@anthropic\.com>$"
+    r"|claude-session:(?:\s|$)"
+    r"|https://claude\.ai/code/session_\S*$)",
+    re.IGNORECASE,
+)
+_TRAILER_LIKE = re.compile(r"^[^\s:]+:(?:\s|$)")
 
-    Removes lines starting with 🤖 (robot emoji) and exact matches for
-    'Co-Authored-By: Claude <noreply@anthropic.com>' from the end of the message.
-    Also cleans up trailing blank lines.
+
+def _is_region_line(stripped: str) -> bool:
+    """Return True if a stripped line may belong to the trailing region."""
+    return (
+        not stripped
+        or _CLAUDE_LINE.match(stripped) is not None
+        or _TRAILER_LIKE.match(stripped) is not None
+    )
+
+
+def strip_claude_footers(message: str) -> str:
+    """Remove Claude footer and trailer lines from a commit message or PR body.
+
+    Claude lines (matched case-insensitively, after stripping whitespace):
+
+    - any line starting with 🤖;
+    - ``Co-Authored-By: Claude[ <model>] <noreply@anthropic.com>``;
+    - ``Claude-Session:`` with or without a value;
+    - a bare ``https://claude.ai/code/session_...`` URL.
+
+    Only the trailing region is cleaned: the longest run of lines at the end of
+    the message made of blank lines, Claude lines and trailer-like lines
+    (``Key: value`` with a key without spaces). Claude lines inside that region
+    are dropped and runs of blank lines are collapsed to one. Lines above the
+    region and non-Claude lines inside it are kept as written. CRLF line
+    endings are normalised to LF and trailing blank lines are removed.
 
     Args:
-        message: The commit message to clean
+        message: The commit message or PR body to clean
 
     Returns:
-        Cleaned commit message with Claude footers removed
+        The cleaned message, or "" if it held only trailers and blank lines
     """
     if not message:
         return ""
 
-    # Split message into lines
-    lines = message.split("\n")
+    lines = message.replace("\r\n", "\n").split("\n")
 
-    # Work backwards from the end, removing footers and empty lines
-    while lines:
-        last_line = lines[-1].strip()
+    start = len(lines)
+    while start and _is_region_line(lines[start - 1].strip()):
+        start -= 1
 
-        # Check if line is a footer pattern or empty
-        if (
-            last_line.startswith("🤖")
-            or last_line == "Co-Authored-By: Claude <noreply@anthropic.com>"
-            or last_line == ""
-        ):
-            lines.pop()
+    out = lines[:start]
+    for line in lines[start:]:
+        stripped = line.strip()
+        if _CLAUDE_LINE.match(stripped):
+            continue
+        if not stripped:
+            if out and not out[-1].strip():
+                continue
+            out.append("")
         else:
-            break
+            out.append(line)
 
-    # Join lines back together
-    return "\n".join(lines)
+    while out and not out[-1].strip():
+        out.pop()
+
+    return "\n".join(out)
 
 
 def generate_commit_message_with_llm(  # pylint: disable=too-many-statements

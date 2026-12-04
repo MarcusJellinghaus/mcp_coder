@@ -22,6 +22,7 @@ from mcp_coder.utils.toolkit_runner import load_toolkit, run_binding, verify_too
 from mcp_coder.workflow_utils.commit_operations import (
     generate_commit_message_with_llm,
     parse_llm_commit_response,
+    strip_claude_footers,
 )
 
 from .constants import COMMIT_MESSAGE_FILE
@@ -247,8 +248,11 @@ def commit_changes(
             commit_msg_path.unlink()
             if file_content:
                 # Parse the commit message
-                commit_message, _ = parse_llm_commit_response(file_content)
-                logger.info("Using prepared commit message from file")
+                commit_message = strip_claude_footers(
+                    parse_llm_commit_response(file_content)[0]
+                )
+                if commit_message:
+                    logger.info("Using prepared commit message from file")
 
         # Checked after the message file is deleted: it would read as dirty
         if _tree_is_clean(project_dir):
