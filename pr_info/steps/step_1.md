@@ -115,6 +115,8 @@ if backend_pkg and not pkg_installed:
 
 ## Done when
 
-- No `INSTALL_HINT` / `OLLAMA_INSTALL_HINT` left in `src/` or `tests/`.
+- `_product.py` no longer defines `INSTALL_HINT` / `OLLAMA_INSTALL_HINT`, and nothing under
+  `src/mcp_coder/llm/providers/langchain/` or `tests/` imports them. Out of scope: the unrelated
+  `_INSTALL_HINT` in `src/mcp_coder/cli/commands/verify_jenkins.py` stays unchanged.
 - No `pip install <raw-package>` left in the langchain package.
 - All checks pass; one commit.
