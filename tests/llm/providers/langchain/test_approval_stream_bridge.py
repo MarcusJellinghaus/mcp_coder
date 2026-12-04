@@ -43,6 +43,7 @@ if TYPE_CHECKING:
     from mcp_coder.llm.providers.langchain.approval_bridge import ApprovalBridge
 
 _MOD_LC = "mcp_coder.llm.providers.langchain"
+_TEXT = f"{_MOD_LC}._text"
 _MOD_AGENT = "mcp_coder.llm.providers.langchain.agent"
 
 #: The inactivity timeout every agent-branch turn below is given. It is an
@@ -176,7 +177,6 @@ def _patched(script: _Script, overall: float = 3600.0) -> Iterator[None]:
 
     with (
         patch(f"{_MOD_LC}.load_langchain_history", return_value=[]),
-        patch(f"{_MOD_LC}.store_langchain_history"),
         patch(f"{_MOD_LC}._create_chat_model", return_value=MagicMock()),
         patch(f"{_MOD_LC}._AGENT_OVERALL_TIMEOUT", overall),
         patch(f"{_MOD_AGENT}._check_agent_dependencies"),
@@ -494,9 +494,9 @@ def test_text_branch_ignores_the_bridge() -> None:
 
     with (
         patch(f"{_MOD_LC}._load_langchain_config", return_value=_make_config()),
-        patch(f"{_MOD_LC}.load_langchain_history", return_value=[]),
-        patch(f"{_MOD_LC}.store_langchain_history"),
-        patch(f"{_MOD_LC}._create_chat_model", return_value=mock_model),
+        patch(f"{_TEXT}.load_langchain_history", return_value=[]),
+        patch(f"{_TEXT}.store_langchain_history"),
+        patch(f"{_TEXT}._create_chat_model", return_value=mock_model),
     ):
         from mcp_coder.llm.providers.langchain import ask_langchain_stream
 

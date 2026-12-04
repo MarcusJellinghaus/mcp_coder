@@ -18,6 +18,7 @@ from unittest.mock import MagicMock, patch
 from tests.llm.providers.langchain.conftest import async_events, graph_events
 
 _MOD = "mcp_coder.llm.providers.langchain"
+_TEXT = f"{_MOD}._text"
 _AGENT_MOD = "mcp_coder.llm.providers.langchain.agent"
 _STORAGE_MOD = "mcp_coder.llm.storage.session_storage"
 
@@ -126,9 +127,9 @@ class TestTextPathMultiTurn:
 
         with (
             patch(f"{_MOD}._load_langchain_config", return_value=_make_config()),
-            patch(f"{_MOD}.load_langchain_history", side_effect=store.load),
-            patch(f"{_MOD}.store_langchain_history", side_effect=store.store),
-            patch(f"{_MOD}._create_chat_model", return_value=mock_model),
+            patch(f"{_TEXT}.load_langchain_history", side_effect=store.load),
+            patch(f"{_TEXT}.store_langchain_history", side_effect=store.store),
+            patch(f"{_TEXT}._create_chat_model", return_value=mock_model),
         ):
             from mcp_coder.llm.providers.langchain import ask_langchain_stream
 
@@ -276,9 +277,9 @@ class TestSingleSystemProviderRejection:
 
         with (
             patch(f"{_MOD}._load_langchain_config", return_value=_make_config()),
-            patch(f"{_MOD}.load_langchain_history", side_effect=store.load),
-            patch(f"{_MOD}.store_langchain_history", side_effect=store.store),
-            patch(f"{_MOD}._create_chat_model", return_value=mock_model),
+            patch(f"{_TEXT}.load_langchain_history", side_effect=store.load),
+            patch(f"{_TEXT}.store_langchain_history", side_effect=store.store),
+            patch(f"{_TEXT}._create_chat_model", return_value=mock_model),
         ):
             from mcp_coder.llm.providers.langchain import ask_langchain_stream
 

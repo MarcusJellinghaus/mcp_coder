@@ -47,7 +47,6 @@ class TestAskAgentOllamaPreflight:
             patch(f"{_PROVIDER_MOD}.agent.run_agent", mock_run_agent),
             patch(f"{_PROVIDER_MOD}._create_chat_model", return_value=MagicMock()),
             patch(f"{_PROVIDER_MOD}.load_langchain_history", return_value=[]),
-            patch(f"{_PROVIDER_MOD}.store_langchain_history"),
         ):
             from mcp_coder.llm.providers.langchain import _ask_agent
 
@@ -80,7 +79,6 @@ class TestAskAgentOllamaPreflight:
             patch(f"{_PROVIDER_MOD}.agent.run_agent", mock_run_agent),
             patch(f"{_PROVIDER_MOD}._create_chat_model", return_value=MagicMock()),
             patch(f"{_PROVIDER_MOD}.load_langchain_history", return_value=[]),
-            patch(f"{_PROVIDER_MOD}.store_langchain_history"),
         ):
             from mcp_coder.llm.providers.langchain import _ask_agent
 
@@ -106,7 +104,6 @@ class TestAskAgentOllamaPreflight:
             patch(f"{_PROVIDER_MOD}.agent.run_agent", mock_run_agent),
             patch(f"{_PROVIDER_MOD}._create_chat_model", return_value=MagicMock()),
             patch(f"{_PROVIDER_MOD}.load_langchain_history", return_value=[]),
-            patch(f"{_PROVIDER_MOD}.store_langchain_history"),
         ):
             from mcp_coder.llm.providers.langchain import _ask_agent
 
@@ -138,7 +135,6 @@ class TestAskAgentOllamaPreflight:
             patch(f"{_PROVIDER_MOD}.agent.run_agent", mock_run_agent),
             patch(f"{_PROVIDER_MOD}._create_chat_model", return_value=MagicMock()),
             patch(f"{_PROVIDER_MOD}.load_langchain_history", return_value=[]),
-            patch(f"{_PROVIDER_MOD}.store_langchain_history"),
         ):
             from mcp_coder.llm.providers.langchain import _ask_agent
 

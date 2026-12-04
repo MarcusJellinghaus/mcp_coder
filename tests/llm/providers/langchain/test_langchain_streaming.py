@@ -10,6 +10,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 _MOD_LC = "mcp_coder.llm.providers.langchain"
+_TEXT = f"{_MOD_LC}._text"
 
 
 class _RaisingAsyncIter:
@@ -55,9 +56,9 @@ class TestAskLangchainStreamTextYieldsDeltas:
 
         with (
             patch(f"{_MOD_LC}._load_langchain_config", return_value=_make_config()),
-            patch(f"{_MOD_LC}.load_langchain_history", return_value=[]),
-            patch(f"{_MOD_LC}.store_langchain_history"),
-            patch(f"{_MOD_LC}._create_chat_model", return_value=mock_model),
+            patch(f"{_TEXT}.load_langchain_history", return_value=[]),
+            patch(f"{_TEXT}.store_langchain_history"),
+            patch(f"{_TEXT}._create_chat_model", return_value=mock_model),
         ):
             from mcp_coder.llm.providers.langchain import ask_langchain_stream
 
@@ -80,9 +81,9 @@ class TestAskLangchainStreamTextYieldsRawLines:
 
         with (
             patch(f"{_MOD_LC}._load_langchain_config", return_value=_make_config()),
-            patch(f"{_MOD_LC}.load_langchain_history", return_value=[]),
-            patch(f"{_MOD_LC}.store_langchain_history"),
-            patch(f"{_MOD_LC}._create_chat_model", return_value=mock_model),
+            patch(f"{_TEXT}.load_langchain_history", return_value=[]),
+            patch(f"{_TEXT}.store_langchain_history"),
+            patch(f"{_TEXT}._create_chat_model", return_value=mock_model),
         ):
             from mcp_coder.llm.providers.langchain import ask_langchain_stream
 
@@ -104,9 +105,9 @@ class TestAskLangchainStreamTextYieldsDone:
 
         with (
             patch(f"{_MOD_LC}._load_langchain_config", return_value=_make_config()),
-            patch(f"{_MOD_LC}.load_langchain_history", return_value=[]),
-            patch(f"{_MOD_LC}.store_langchain_history"),
-            patch(f"{_MOD_LC}._create_chat_model", return_value=mock_model),
+            patch(f"{_TEXT}.load_langchain_history", return_value=[]),
+            patch(f"{_TEXT}.store_langchain_history"),
+            patch(f"{_TEXT}._create_chat_model", return_value=mock_model),
         ):
             from mcp_coder.llm.providers.langchain import ask_langchain_stream
 
@@ -129,9 +130,9 @@ class TestAskLangchainStreamTextStoresHistory:
 
         with (
             patch(f"{_MOD_LC}._load_langchain_config", return_value=_make_config()),
-            patch(f"{_MOD_LC}.load_langchain_history", return_value=[]),
-            patch(f"{_MOD_LC}.store_langchain_history", store_mock),
-            patch(f"{_MOD_LC}._create_chat_model", return_value=mock_model),
+            patch(f"{_TEXT}.load_langchain_history", return_value=[]),
+            patch(f"{_TEXT}.store_langchain_history", store_mock),
+            patch(f"{_TEXT}._create_chat_model", return_value=mock_model),
         ):
             from mcp_coder.llm.providers.langchain import ask_langchain_stream
 
@@ -431,9 +432,9 @@ class TestAskLangchainStreamRoutesToText:
 
         with (
             patch(f"{_MOD_LC}._load_langchain_config", return_value=_make_config()),
-            patch(f"{_MOD_LC}.load_langchain_history", return_value=[]),
-            patch(f"{_MOD_LC}.store_langchain_history"),
-            patch(f"{_MOD_LC}._create_chat_model", return_value=mock_model),
+            patch(f"{_TEXT}.load_langchain_history", return_value=[]),
+            patch(f"{_TEXT}.store_langchain_history"),
+            patch(f"{_TEXT}._create_chat_model", return_value=mock_model),
         ):
             from mcp_coder.llm.providers.langchain import ask_langchain_stream
 
@@ -452,9 +453,9 @@ class TestAskLangchainStreamErrorHandling:
 
         with (
             patch(f"{_MOD_LC}._load_langchain_config", return_value=_make_config()),
-            patch(f"{_MOD_LC}.load_langchain_history", return_value=[]),
-            patch(f"{_MOD_LC}.store_langchain_history"),
-            patch(f"{_MOD_LC}._create_chat_model", return_value=mock_model),
+            patch(f"{_TEXT}.load_langchain_history", return_value=[]),
+            patch(f"{_TEXT}.store_langchain_history"),
+            patch(f"{_TEXT}._create_chat_model", return_value=mock_model),
         ):
             from mcp_coder.llm.providers.langchain import ask_langchain_stream
 
@@ -533,9 +534,9 @@ class TestAskLangchainStreamToolsPassthrough:
 
         with (
             patch(f"{_MOD_LC}._load_langchain_config", return_value=_make_config()),
-            patch(f"{_MOD_LC}.load_langchain_history", return_value=[]),
-            patch(f"{_MOD_LC}.store_langchain_history"),
-            patch(f"{_MOD_LC}._create_chat_model", return_value=mock_model),
+            patch(f"{_TEXT}.load_langchain_history", return_value=[]),
+            patch(f"{_TEXT}.store_langchain_history"),
+            patch(f"{_TEXT}._create_chat_model", return_value=mock_model),
         ):
             from mcp_coder.llm.providers.langchain import ask_langchain_stream
 
@@ -585,9 +586,9 @@ class TestAskLangchainStreamTextUsage:
 
         with (
             patch(f"{_MOD_LC}._load_langchain_config", return_value=_make_config()),
-            patch(f"{_MOD_LC}.load_langchain_history", return_value=[]),
-            patch(f"{_MOD_LC}.store_langchain_history"),
-            patch(f"{_MOD_LC}._create_chat_model", return_value=mock_model),
+            patch(f"{_TEXT}.load_langchain_history", return_value=[]),
+            patch(f"{_TEXT}.store_langchain_history"),
+            patch(f"{_TEXT}._create_chat_model", return_value=mock_model),
         ):
             from mcp_coder.llm.providers.langchain import ask_langchain_stream
 
@@ -610,9 +611,9 @@ class TestAskLangchainStreamTextUsage:
 
         with (
             patch(f"{_MOD_LC}._load_langchain_config", return_value=_make_config()),
-            patch(f"{_MOD_LC}.load_langchain_history", return_value=[]),
-            patch(f"{_MOD_LC}.store_langchain_history"),
-            patch(f"{_MOD_LC}._create_chat_model", return_value=mock_model),
+            patch(f"{_TEXT}.load_langchain_history", return_value=[]),
+            patch(f"{_TEXT}.store_langchain_history"),
+            patch(f"{_TEXT}._create_chat_model", return_value=mock_model),
         ):
             from mcp_coder.llm.providers.langchain import ask_langchain_stream
 
@@ -641,9 +642,9 @@ class TestAskLangchainStreamTextUsage:
 
         with (
             patch(f"{_MOD_LC}._load_langchain_config", return_value=_make_config()),
-            patch(f"{_MOD_LC}.load_langchain_history", return_value=[]),
-            patch(f"{_MOD_LC}.store_langchain_history"),
-            patch(f"{_MOD_LC}._create_chat_model", return_value=mock_model),
+            patch(f"{_TEXT}.load_langchain_history", return_value=[]),
+            patch(f"{_TEXT}.store_langchain_history"),
+            patch(f"{_TEXT}._create_chat_model", return_value=mock_model),
         ):
             from mcp_coder.llm.providers.langchain import ask_langchain_stream
 
@@ -684,9 +685,9 @@ class TestAskTextStreamUsageFlowsToRawResponse:
 
         with (
             patch(f"{_MOD_LC}._load_langchain_config", return_value=_make_config()),
-            patch(f"{_MOD_LC}.load_langchain_history", return_value=[]),
-            patch(f"{_MOD_LC}.store_langchain_history"),
-            patch(f"{_MOD_LC}._create_chat_model", return_value=mock_model),
+            patch(f"{_TEXT}.load_langchain_history", return_value=[]),
+            patch(f"{_TEXT}.store_langchain_history"),
+            patch(f"{_TEXT}._create_chat_model", return_value=mock_model),
         ):
             from mcp_coder.llm.providers.langchain import ask_langchain_stream
 

@@ -28,6 +28,7 @@ _MOD = "mcp_coder.llm.providers.langchain"
 #: Names *consumed* by the moved setup helpers resolve through ``_setup``'s
 #: globals, so patching them on the package would silently no-op.
 _SETUP = f"{_MOD}._setup"
+_TEXT = f"{_MOD}._text"
 
 #: What the stub client reports; deliberately not any config value.
 _DIALED = "https://relay.internal/v1"
@@ -201,9 +202,9 @@ class TestProviderPathsNameTheDialedHost:
         """_ask_text reads the URL off the model it just constructed."""
         with (
             patch(f"{_MOD}._load_langchain_config", return_value=_make_config()),
-            patch(f"{_MOD}.load_langchain_history", return_value=[]),
-            patch(f"{_MOD}.store_langchain_history"),
-            patch(f"{_MOD}._create_chat_model", return_value=_StubChatModel()),
+            patch(f"{_TEXT}.load_langchain_history", return_value=[]),
+            patch(f"{_TEXT}.store_langchain_history"),
+            patch(f"{_TEXT}._create_chat_model", return_value=_StubChatModel()),
         ):
             from mcp_coder.llm.providers.langchain import ask_langchain
 
@@ -215,9 +216,9 @@ class TestProviderPathsNameTheDialedHost:
         """_ask_text_stream does the same on the streaming path."""
         with (
             patch(f"{_MOD}._load_langchain_config", return_value=_make_config()),
-            patch(f"{_MOD}.load_langchain_history", return_value=[]),
-            patch(f"{_MOD}.store_langchain_history"),
-            patch(f"{_MOD}._create_chat_model", return_value=_StubChatModel()),
+            patch(f"{_TEXT}.load_langchain_history", return_value=[]),
+            patch(f"{_TEXT}.store_langchain_history"),
+            patch(f"{_TEXT}._create_chat_model", return_value=_StubChatModel()),
         ):
             from mcp_coder.llm.providers.langchain import ask_langchain_stream
 
@@ -230,7 +231,6 @@ class TestProviderPathsNameTheDialedHost:
         with (
             patch(f"{_MOD}._load_langchain_config", return_value=_make_config()),
             patch(f"{_MOD}.load_langchain_history", return_value=[]),
-            patch(f"{_MOD}.store_langchain_history"),
             patch(f"{_MOD}._create_chat_model", return_value=_StubChatModel()),
             patch(f"{_MOD}.agent._check_agent_dependencies"),
             patch(
@@ -254,7 +254,6 @@ class TestProviderPathsNameTheDialedHost:
         with (
             patch(f"{_MOD}._load_langchain_config", return_value=_make_config()),
             patch(f"{_MOD}.load_langchain_history", return_value=[]),
-            patch(f"{_MOD}.store_langchain_history"),
             patch(f"{_MOD}._create_chat_model", return_value=_StubChatModel()),
             patch(f"{_MOD}.agent._check_agent_dependencies"),
             patch(f"{_MOD}.agent.run_agent_stream", _raising_stream),
@@ -271,9 +270,9 @@ class TestProviderPathsNameTheDialedHost:
         model.invoke.side_effect = ConnectionError("Connection refused")
         with (
             patch(f"{_MOD}._load_langchain_config", return_value=_make_config()),
-            patch(f"{_MOD}.load_langchain_history", return_value=[]),
-            patch(f"{_MOD}.store_langchain_history"),
-            patch(f"{_MOD}._create_chat_model", return_value=model),
+            patch(f"{_TEXT}.load_langchain_history", return_value=[]),
+            patch(f"{_TEXT}.store_langchain_history"),
+            patch(f"{_TEXT}._create_chat_model", return_value=model),
         ):
             from mcp_coder.llm.providers.langchain import ask_langchain
 

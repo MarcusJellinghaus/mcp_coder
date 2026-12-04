@@ -10,6 +10,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 _MOD_LC = "mcp_coder.llm.providers.langchain"
+_TEXT = f"{_MOD_LC}._text"
 _SUGGEST = f"{_MOD_LC}._errors_404._get_model_suggestions"
 
 
@@ -47,11 +48,11 @@ class TestAskTextModelNotFound:
                 return_value=self._make_config(),
             ),
             patch(
-                f"{_MOD_LC}.load_langchain_history",
+                f"{_TEXT}.load_langchain_history",
                 return_value=[],
             ),
             patch(
-                f"{_MOD_LC}._create_chat_model",
+                f"{_TEXT}._create_chat_model",
                 return_value=mock_model,
             ),
             patch(
@@ -76,11 +77,11 @@ class TestAskTextModelNotFound:
                 return_value=self._make_config(),
             ),
             patch(
-                f"{_MOD_LC}.load_langchain_history",
+                f"{_TEXT}.load_langchain_history",
                 return_value=[],
             ),
             patch(
-                f"{_MOD_LC}._create_chat_model",
+                f"{_TEXT}._create_chat_model",
                 return_value=mock_model,
             ),
             patch(
@@ -103,11 +104,11 @@ class TestAskTextModelNotFound:
                 return_value=self._make_config(),
             ),
             patch(
-                f"{_MOD_LC}.load_langchain_history",
+                f"{_TEXT}.load_langchain_history",
                 return_value=[],
             ),
             patch(
-                f"{_MOD_LC}._create_chat_model",
+                f"{_TEXT}._create_chat_model",
                 return_value=mock_model,
             ),
         ):
@@ -141,11 +142,11 @@ class TestAskTextModelNotFound:
                 return_value=self._make_base_url_config(),
             ),
             patch(
-                f"{_MOD_LC}.load_langchain_history",
+                f"{_TEXT}.load_langchain_history",
                 return_value=[],
             ),
             patch(
-                f"{_MOD_LC}._create_chat_model",
+                f"{_TEXT}._create_chat_model",
                 return_value=mock_model,
             ),
             patch(f"{_MOD_LC}._models.list_openai_models") as mock_list,
@@ -169,11 +170,11 @@ class TestAskTextModelNotFound:
                 return_value=self._make_base_url_config(base_url=None),
             ),
             patch(
-                f"{_MOD_LC}.load_langchain_history",
+                f"{_TEXT}.load_langchain_history",
                 return_value=[],
             ),
             patch(
-                f"{_MOD_LC}._create_chat_model",
+                f"{_TEXT}._create_chat_model",
                 return_value=mock_model,
             ),
             patch(
@@ -201,11 +202,11 @@ class TestAskTextModelNotFound:
                 return_value=self._make_base_url_config(backend="ollama"),
             ),
             patch(
-                f"{_MOD_LC}.load_langchain_history",
+                f"{_TEXT}.load_langchain_history",
                 return_value=[],
             ),
             patch(
-                f"{_MOD_LC}._create_chat_model",
+                f"{_TEXT}._create_chat_model",
                 return_value=mock_model,
             ),
             patch(
@@ -275,9 +276,9 @@ class TestAskTextStream404Hint:
                 f"{_MOD_LC}._load_langchain_config",
                 return_value=_make_base_url_config(),
             ),
-            patch(f"{_MOD_LC}.load_langchain_history", return_value=[]),
-            patch(f"{_MOD_LC}.store_langchain_history"),
-            patch(f"{_MOD_LC}._create_chat_model", return_value=mock_model),
+            patch(f"{_TEXT}.load_langchain_history", return_value=[]),
+            patch(f"{_TEXT}.store_langchain_history"),
+            patch(f"{_TEXT}._create_chat_model", return_value=mock_model),
             patch(f"{_MOD_LC}._models.list_openai_models") as mock_list,
         ):
             from mcp_coder.llm.providers.langchain import ask_langchain_stream
@@ -303,9 +304,9 @@ class TestAskTextStream404Hint:
                 f"{_MOD_LC}._load_langchain_config",
                 return_value=_make_base_url_config(base_url=None),
             ),
-            patch(f"{_MOD_LC}.load_langchain_history", return_value=[]),
-            patch(f"{_MOD_LC}.store_langchain_history"),
-            patch(f"{_MOD_LC}._create_chat_model", return_value=mock_model),
+            patch(f"{_TEXT}.load_langchain_history", return_value=[]),
+            patch(f"{_TEXT}.store_langchain_history"),
+            patch(f"{_TEXT}._create_chat_model", return_value=mock_model),
             patch(
                 _SUGGEST,
                 return_value="",
@@ -333,9 +334,9 @@ class TestAskTextStream404Hint:
                 f"{_MOD_LC}._load_langchain_config",
                 return_value=_make_base_url_config(backend="ollama"),
             ),
-            patch(f"{_MOD_LC}.load_langchain_history", return_value=[]),
-            patch(f"{_MOD_LC}.store_langchain_history"),
-            patch(f"{_MOD_LC}._create_chat_model", return_value=mock_model),
+            patch(f"{_TEXT}.load_langchain_history", return_value=[]),
+            patch(f"{_TEXT}.store_langchain_history"),
+            patch(f"{_TEXT}._create_chat_model", return_value=mock_model),
             patch(
                 _SUGGEST,
                 return_value="\n\nAvailable models:\n  - llama3",

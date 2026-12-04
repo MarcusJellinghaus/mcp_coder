@@ -26,9 +26,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 ### Step 1: Move the text path to `_text.py`
 See [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation: repoint text-mode test patches to `._text`, delete dead agent-path `store_langchain_history` patches, move `_ask_text` / `_ask_text_stream` to `_text.py`, update `__init__` imports, `.importlinter`, `_errors_404.py` docstring; move-check probe sets identical
-- [ ] Quality checks (format, pylint, pytest, mypy, ruff, lint-imports, tach, vulture, file size) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: repoint text-mode test patches to `._text`, delete dead agent-path `store_langchain_history` patches, move `_ask_text` / `_ask_text_stream` to `_text.py`, update `__init__` imports, `.importlinter`, `_errors_404.py` docstring; move-check probe sets identical
+- [x] Quality checks (format, pylint, pytest, mypy, ruff, lint-imports, tach, vulture, file size) — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: Move the agent path to `_agent_mode.py`
 See [step_2.md](./steps/step_2.md)

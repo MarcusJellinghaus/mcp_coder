@@ -3,6 +3,7 @@
 from unittest.mock import AsyncMock, MagicMock, patch
 
 _MOD = "mcp_coder.llm.providers.langchain"
+_TEXT = f"{_MOD}._text"
 
 
 # ---------------------------------------------------------------------------
@@ -88,9 +89,9 @@ class TestAskTextPrependsSystemMessages:
                 f"{_MOD}._load_langchain_config",
                 return_value=self._make_config(),
             ),
-            patch(f"{_MOD}.load_langchain_history", return_value=[]),
-            patch(f"{_MOD}.store_langchain_history"),
-            patch(f"{_MOD}._create_chat_model", return_value=mock_model),
+            patch(f"{_TEXT}.load_langchain_history", return_value=[]),
+            patch(f"{_TEXT}.store_langchain_history"),
+            patch(f"{_TEXT}._create_chat_model", return_value=mock_model),
         ):
             from mcp_coder.llm.providers.langchain import ask_langchain
 
@@ -121,9 +122,9 @@ class TestAskTextPrependsSystemMessages:
                 f"{_MOD}._load_langchain_config",
                 return_value=self._make_config(),
             ),
-            patch(f"{_MOD}.load_langchain_history", return_value=[]),
-            patch(f"{_MOD}.store_langchain_history"),
-            patch(f"{_MOD}._create_chat_model", return_value=mock_model),
+            patch(f"{_TEXT}.load_langchain_history", return_value=[]),
+            patch(f"{_TEXT}.store_langchain_history"),
+            patch(f"{_TEXT}._create_chat_model", return_value=mock_model),
         ):
             from mcp_coder.llm.providers.langchain import ask_langchain
 
@@ -163,9 +164,9 @@ class TestAskTextStreamPrependsSystemMessages:
                 f"{_MOD}._load_langchain_config",
                 return_value=self._make_config(),
             ),
-            patch(f"{_MOD}.load_langchain_history", return_value=[]),
-            patch(f"{_MOD}.store_langchain_history"),
-            patch(f"{_MOD}._create_chat_model", return_value=mock_model),
+            patch(f"{_TEXT}.load_langchain_history", return_value=[]),
+            patch(f"{_TEXT}.store_langchain_history"),
+            patch(f"{_TEXT}._create_chat_model", return_value=mock_model),
         ):
             from mcp_coder.llm.providers.langchain import ask_langchain_stream
 
@@ -204,7 +205,6 @@ class TestAskLangchainPassesSystemMessages:
                 return_value=self._make_config(),
             ),
             patch(f"{_MOD}.load_langchain_history", return_value=[]),
-            patch(f"{_MOD}.store_langchain_history"),
             patch(f"{_MOD}._create_chat_model", return_value=MagicMock()),
             patch(f"{_MOD}.agent._check_agent_dependencies"),
             patch(

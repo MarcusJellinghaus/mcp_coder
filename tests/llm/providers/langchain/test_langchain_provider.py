@@ -35,12 +35,12 @@ class TestAskLangchain:
                 return_value=self._make_config(),
             ),
             patch(
-                "mcp_coder.llm.providers.langchain.load_langchain_history",
+                "mcp_coder.llm.providers.langchain._text.load_langchain_history",
                 return_value=[],
             ),
-            patch("mcp_coder.llm.providers.langchain.store_langchain_history"),
+            patch("mcp_coder.llm.providers.langchain._text.store_langchain_history"),
             patch(
-                "mcp_coder.llm.providers.langchain._create_chat_model",
+                "mcp_coder.llm.providers.langchain._text._create_chat_model",
                 return_value=self._mock_chat_model("Hello!"),
             ),
         ):
@@ -59,12 +59,12 @@ class TestAskLangchain:
                 return_value=self._make_config(),
             ),
             patch(
-                "mcp_coder.llm.providers.langchain.load_langchain_history",
+                "mcp_coder.llm.providers.langchain._text.load_langchain_history",
                 return_value=[],
             ),
-            patch("mcp_coder.llm.providers.langchain.store_langchain_history"),
+            patch("mcp_coder.llm.providers.langchain._text.store_langchain_history"),
             patch(
-                "mcp_coder.llm.providers.langchain._create_chat_model",
+                "mcp_coder.llm.providers.langchain._text._create_chat_model",
                 return_value=self._mock_chat_model("ok"),
             ),
         ):
@@ -85,12 +85,12 @@ class TestAskLangchain:
                 return_value=self._make_config(),
             ),
             patch(
-                "mcp_coder.llm.providers.langchain.load_langchain_history",
+                "mcp_coder.llm.providers.langchain._text.load_langchain_history",
                 return_value=[],
             ),
-            patch("mcp_coder.llm.providers.langchain.store_langchain_history"),
+            patch("mcp_coder.llm.providers.langchain._text.store_langchain_history"),
             patch(
-                "mcp_coder.llm.providers.langchain._create_chat_model",
+                "mcp_coder.llm.providers.langchain._text._create_chat_model",
                 return_value=self._mock_chat_model("ok"),
             ),
         ):
@@ -107,7 +107,7 @@ class TestAskLangchain:
                 return_value={**self._make_config(), "backend": "unknown_llm"},
             ),
             patch(
-                "mcp_coder.llm.providers.langchain.load_langchain_history",
+                "mcp_coder.llm.providers.langchain._text.load_langchain_history",
                 return_value=[],
             ),
         ):
@@ -124,7 +124,7 @@ class TestAskLangchain:
                 return_value={**self._make_config(), "backend": None},
             ),
             patch(
-                "mcp_coder.llm.providers.langchain.load_langchain_history",
+                "mcp_coder.llm.providers.langchain._text.load_langchain_history",
                 return_value=[],
             ),
         ):
@@ -148,15 +148,15 @@ class TestAskLangchain:
                 return_value=self._make_config(),
             ),
             patch(
-                "mcp_coder.llm.providers.langchain.load_langchain_history",
+                "mcp_coder.llm.providers.langchain._text.load_langchain_history",
                 return_value=prior_history,
             ),
             patch(
-                "mcp_coder.llm.providers.langchain.store_langchain_history",
+                "mcp_coder.llm.providers.langchain._text.store_langchain_history",
                 store_mock,
             ),
             patch(
-                "mcp_coder.llm.providers.langchain._create_chat_model",
+                "mcp_coder.llm.providers.langchain._text._create_chat_model",
                 return_value=self._mock_chat_model("answer"),
             ),
         ):
@@ -284,6 +284,7 @@ _MOD = "mcp_coder.llm.providers.langchain"
 #: Names *consumed* by the moved setup helpers resolve through ``_setup``'s
 #: globals, so patching them on the package would silently no-op.
 _SETUP = f"{_MOD}._setup"
+_TEXT = f"{_MOD}._text"
 
 
 # ---------------------------------------------------------------------------
@@ -315,9 +316,9 @@ class TestAskTextConnectionError:
                 f"{_MOD}._load_langchain_config",
                 return_value=self._make_config(),
             ),
-            patch(f"{_MOD}.load_langchain_history", return_value=[]),
-            patch(f"{_MOD}.store_langchain_history"),
-            patch(f"{_MOD}._create_chat_model", return_value=mock_model),
+            patch(f"{_TEXT}.load_langchain_history", return_value=[]),
+            patch(f"{_TEXT}.store_langchain_history"),
+            patch(f"{_TEXT}._create_chat_model", return_value=mock_model),
         ):
             from mcp_coder.llm.providers.langchain import ask_langchain
 
@@ -335,9 +336,9 @@ class TestAskTextConnectionError:
                 f"{_MOD}._load_langchain_config",
                 return_value=self._make_config("openai"),
             ),
-            patch(f"{_MOD}.load_langchain_history", return_value=[]),
-            patch(f"{_MOD}.store_langchain_history"),
-            patch(f"{_MOD}._create_chat_model", return_value=mock_model),
+            patch(f"{_TEXT}.load_langchain_history", return_value=[]),
+            patch(f"{_TEXT}.store_langchain_history"),
+            patch(f"{_TEXT}._create_chat_model", return_value=mock_model),
         ):
             from mcp_coder.llm.providers.langchain import ask_langchain
 
@@ -370,9 +371,9 @@ class TestAskTextAuthError:
                 f"{_MOD}._load_langchain_config",
                 return_value=self._make_config("openai"),
             ),
-            patch(f"{_MOD}.load_langchain_history", return_value=[]),
-            patch(f"{_MOD}.store_langchain_history"),
-            patch(f"{_MOD}._create_chat_model", return_value=mock_model),
+            patch(f"{_TEXT}.load_langchain_history", return_value=[]),
+            patch(f"{_TEXT}.store_langchain_history"),
+            patch(f"{_TEXT}._create_chat_model", return_value=mock_model),
             patch(f"{_SETUP}.OPENAI_AUTH_ERRORS", (_FakeAuthError,)),
         ):
             from mcp_coder.llm.providers.langchain import ask_langchain
@@ -391,9 +392,9 @@ class TestAskTextAuthError:
                 f"{_MOD}._load_langchain_config",
                 return_value=self._make_config("openai"),
             ),
-            patch(f"{_MOD}.load_langchain_history", return_value=[]),
-            patch(f"{_MOD}.store_langchain_history"),
-            patch(f"{_MOD}._create_chat_model", return_value=mock_model),
+            patch(f"{_TEXT}.load_langchain_history", return_value=[]),
+            patch(f"{_TEXT}.store_langchain_history"),
+            patch(f"{_TEXT}._create_chat_model", return_value=mock_model),
             patch(f"{_SETUP}.OPENAI_AUTH_ERRORS", (_FakeAuthError,)),
         ):
             from mcp_coder.llm.providers.langchain import ask_langchain
@@ -431,7 +432,6 @@ class TestAskAgentConnectionError:
                 return_value=self._make_config(),
             ),
             patch(f"{_MOD}.load_langchain_history", return_value=[]),
-            patch(f"{_MOD}.store_langchain_history"),
             patch(f"{_MOD}._create_chat_model", return_value=MagicMock()),
             patch(f"{_MOD}.agent._check_agent_dependencies"),
             patch(
@@ -453,7 +453,6 @@ class TestAskAgentConnectionError:
                 return_value=self._make_config(),
             ),
             patch(f"{_MOD}.load_langchain_history", return_value=[]),
-            patch(f"{_MOD}.store_langchain_history"),
             patch(f"{_MOD}._create_chat_model", return_value=MagicMock()),
             patch(f"{_MOD}.agent._check_agent_dependencies"),
             patch(
@@ -491,7 +490,6 @@ class TestAskAgentAuthError:
                 return_value=self._make_config("openai"),
             ),
             patch(f"{_MOD}.load_langchain_history", return_value=[]),
-            patch(f"{_MOD}.store_langchain_history"),
             patch(f"{_MOD}._create_chat_model", return_value=MagicMock()),
             patch(f"{_MOD}.agent._check_agent_dependencies"),
             patch(
