@@ -23,6 +23,9 @@ _COMMANDS = "mcp_coder.cli.commands.coordinator.commands"
 PLAN_READY = "status-05:plan-ready"
 READY_PR = "status-08:ready-pr"
 PR_CREATED = "status-10:pr-created"
+MERGE_CONFLICT = "status-71:merge-conflict"
+FAILING_CI = "status-81:failing-ci"
+REVIEW_COMMENTS = "status-91:pr-review-comments"
 
 
 def _repo_config(name: str) -> dict[str, str]:
@@ -102,7 +105,7 @@ def env(_no_pr_health: MagicMock) -> Iterator[_Env]:
         patch(
             f"{_COMMANDS}.dispatch_workflow", return_value=DispatchResult.STARTED
         ) as dispatch,
-        patch(f"{_COMMANDS}.update_issue_labels_in_cache"),
+        patch(f"{_COMMANDS}.update_issue_labels_in_cache") as cache_update,
     ):
         jenkins = jenkins_cls.return_value
         state = _Env(
@@ -111,6 +114,7 @@ def env(_no_pr_health: MagicMock) -> Iterator[_Env]:
                 "get_cached": get_cached,
                 "get_eligible": get_eligible,
                 "dispatch": dispatch,
+                "cache_update": cache_update,
             }
         )
 
@@ -207,6 +211,71 @@ class TestPrHealthInCollectWork:
         assert result == 0
         assert env["get_eligible"].call_count == 2
         env["pr_health"].assert_not_called()
+
+
+def _set_escalations(env: _Env, escalations: dict[str, dict[int, str]]) -> None:
+    env["pr_health"].side_effect = lambda repo_name, *_: escalations.get(repo_name, {})
+
+
+class TestSameRunDispatch:
+    """PR-health escalations are re-filtered and dispatched in the same run."""
+
+    def test_escalated_issues_dispatched_in_same_run(self, env: _Env) -> None:
+        env.issues["repo_a"] = [
+            make_issue_data(number=1, labels=[PR_CREATED]),
+            make_issue_data(number=2, labels=[PR_CREATED]),
+        ]
+        _set_escalations(env, {"repo_a": {1: MERGE_CONFLICT, 2: FAILING_CI}})
+
+        result = execute_coordinator_run(_args())
+
+        assert result == 0
+        dispatched = [c.kwargs["issue"] for c in env["dispatch"].call_args_list]
+        assert [issue["number"] for issue in dispatched] == [2, 1]
+        assert [issue["labels"] for issue in dispatched] == [
+            [FAILING_CI],
+            [MERGE_CONFLICT],
+        ]
+        cache_updates = [c.kwargs for c in env["cache_update"].call_args_list]
+        assert {
+            "issue_number": 2,
+            "old_label": FAILING_CI,
+            "new_label": "status-82:fixing-ci",
+        }.items() <= cache_updates[0].items()
+        assert {
+            "issue_number": 1,
+            "old_label": MERGE_CONFLICT,
+            "new_label": "status-72:fixing-merge-conflict",
+        }.items() <= cache_updates[1].items()
+        assert [issue["labels"] for issue in env.issues["repo_a"]] == [
+            [PR_CREATED],
+            [PR_CREATED],
+        ]
+
+    def test_ready_pr_escalated_to_bot_pickup_not_dispatched(self, env: _Env) -> None:
+        env.issues["repo_a"] = [
+            make_issue_data(number=7, labels=[READY_PR, PR_CREATED]),
+        ]
+        _set_escalations(env, {"repo_a": {7: MERGE_CONFLICT}})
+
+        result = execute_coordinator_run(_args())
+
+        assert result == 0
+        env["dispatch"].assert_not_called()
+
+    def test_ready_pr_escalated_to_review_still_dispatched(self, env: _Env) -> None:
+        env.issues["repo_a"] = [
+            make_issue_data(number=7, labels=[READY_PR, PR_CREATED]),
+        ]
+        _set_escalations(env, {"repo_a": {7: REVIEW_COMMENTS}})
+
+        result = execute_coordinator_run(_args())
+
+        assert result == 0
+        env["dispatch"].assert_called_once()
+        kwargs = env["dispatch"].call_args.kwargs
+        assert kwargs["issue"]["number"] == 7
+        assert kwargs["workflow_name"] == "create-pr"
 
 
 def _error_messages(caplog: pytest.LogCaptureFixture) -> list[str]:

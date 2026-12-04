@@ -113,8 +113,8 @@ An issue whose body is untrusted opens a review-only session: a fixed prompt, an
 
 Selected: open issues with `status-10:pr-created`, any assignee, no `ignore_labels` label and no open native blocker. The checks run in a fixed order and at most one acts per run — the rest are re-checked next run:
 
-1. **Merge conflict** → `status-71:merge-conflict` (Jenkins runs `fix-conflict`)
-2. **Failing CI** → `status-81:failing-ci` (Jenkins runs `fix-ci`)
+1. **Merge conflict** → `status-71:merge-conflict` (Jenkins runs `fix-conflict` in the same run)
+2. **Failing CI** → `status-81:failing-ci` (Jenkins runs `fix-ci` in the same run)
 3. **Open code-scanning alerts** → `status-91:pr-review-comments`. Alerts count only once every CI run on the PR head has completed, and only on a PR whose author is trusted; alerts have no author of their own. A skipped alert query (403/404, e.g. no code scanning on the repo) escalates nothing and prints nothing.
 4. **New review feedback** (unresolved thread, or a changes-requested review / PR comment newer than the last triage; comments whose first line contains ❌ are ignored) → `status-91:pr-review-comments`. Only items from trusted authors (`OWNER`, `MEMBER`, `COLLABORATOR`, or `[github] trusted_commenters`) on a PR whose author is trusted count. Untrusted feedback never escalates: the coordinator prints one line per issue (`untrusted PR feedback from @a — review manually`) and writes nothing to GitHub.
 

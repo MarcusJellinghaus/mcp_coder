@@ -67,6 +67,7 @@ class TestCheckReviewCommentsTrust:
                 REVIEW_LABEL,
                 CREATED_LABEL,
                 trusted,
+                escalated={},
             )
         return result, pr_cache
 

@@ -506,6 +506,7 @@ class TestCheckCi:
             issue_manager,
             "test-repo",
             "status-81:failing-ci",
+            escalated={},
         )
 
     def test_returns_true_when_ci_failed(self, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -636,6 +637,7 @@ class TestPrHealthOutput:
                 issue_manager,
                 "test-repo",
                 "status-71:merge-conflict",
+                escalated={},
             )
 
         assert result is True

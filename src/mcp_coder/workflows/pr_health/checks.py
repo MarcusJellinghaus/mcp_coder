@@ -70,8 +70,14 @@ def _escalate(
     to_label_id: str,
     to_label_name: str,
     repo_name: str,
+    *,
+    escalated: dict[int, str],
 ) -> None:
-    """Set the escalation label; on success, update the issue cache and log once."""
+    """Set the escalation label; on success, update the issue cache and log once.
+
+    A successful label update is also recorded in ``escalated`` (issue
+    number → ``to_label_name``).
+    """
     if update_workflow_label(
         issue_manager,
         "pr_created",
@@ -84,6 +90,7 @@ def _escalate(
             old_label=PR_CREATED_LABEL,
             new_label=to_label_name,
         )
+        escalated[issue["number"]] = to_label_name
         logger.log(
             OUTPUT, "PR-health: %s #%d → %s", repo_name, issue["number"], to_label_name
         )
@@ -124,6 +131,8 @@ def _check_merge_conflict(
     issue_manager: IssueManager,
     repo_name: str,
     target_label_name: str,
+    *,
+    escalated: dict[int, str],
 ) -> bool:
     """Escalate a status-10 PR to status-71 if GitHub reports it as "dirty".
 
@@ -137,7 +146,12 @@ def _check_merge_conflict(
     try:
         if pr_cache.mergeable_state(pr, issue) == "dirty":
             _escalate(
-                issue, issue_manager, "merge_conflict", target_label_name, repo_name
+                issue,
+                issue_manager,
+                "merge_conflict",
+                target_label_name,
+                repo_name,
+                escalated=escalated,
             )
             return True
         return False
@@ -160,6 +174,8 @@ def _check_ci(
     issue_manager: IssueManager,
     repo_name: str,
     target_label_name: str,
+    *,
+    escalated: dict[int, str],
 ) -> bool:
     """Escalate a status-10 PR to status-81 if its latest CI run failed.
 
@@ -181,7 +197,14 @@ def _check_ci(
         )
         run = status.get("run", {})
         if run.get("status") == "completed" and run.get("conclusion") != "success":
-            _escalate(issue, issue_manager, "failing_ci", target_label_name, repo_name)
+            _escalate(
+                issue,
+                issue_manager,
+                "failing_ci",
+                target_label_name,
+                repo_name,
+                escalated=escalated,
+            )
             return True
         return False
     except Exception as exc:  # pylint: disable=broad-exception-caught  # non-blocking by design
@@ -202,6 +225,8 @@ def _check_alerts(
     repo_name: str,
     target_label_name: str,
     trusted: frozenset[str],
+    *,
+    escalated: dict[int, str],
 ) -> bool:
     """Escalate a status-10 PR to status-91 on open code-scanning alerts.
 
@@ -224,7 +249,12 @@ def _check_alerts(
         if not (result["final"] and result["alerts"]):
             return False
         _escalate(
-            issue, issue_manager, "pr_review_comments", target_label_name, repo_name
+            issue,
+            issue_manager,
+            "pr_review_comments",
+            target_label_name,
+            repo_name,
+            escalated=escalated,
         )
         return True
     except Exception as exc:  # pylint: disable=broad-exception-caught  # non-blocking by design
@@ -246,6 +276,8 @@ def _check_review_comments(
     review_label_name: str,
     created_label_name: str,
     trusted: frozenset[str],
+    *,
+    escalated: dict[int, str],
 ) -> bool:
     """Escalate a status-10 PR to status-91 on outstanding review feedback.
 
@@ -283,7 +315,12 @@ def _check_review_comments(
         threads = feedback["unresolved_threads"]
         if any(ok(t["author"], t["author_association"]) for t in threads):
             _escalate(
-                issue, issue_manager, "pr_review_comments", review_label_name, repo_name
+                issue,
+                issue_manager,
+                "pr_review_comments",
+                review_label_name,
+                repo_name,
+                escalated=escalated,
             )
             return True
 
@@ -311,7 +348,12 @@ def _check_review_comments(
         ]
         if any(ok(login, assoc) for login, assoc, _ in new):
             _escalate(
-                issue, issue_manager, "pr_review_comments", review_label_name, repo_name
+                issue,
+                issue_manager,
+                "pr_review_comments",
+                review_label_name,
+                repo_name,
+                escalated=escalated,
             )
             return True
 
@@ -345,7 +387,7 @@ def check_pr_health(
     repo_name: str,
     repo_config: dict[str, str],
     all_cached_issues: list[IssueData],
-) -> None:
+) -> dict[int, str]:
     """Run PR-health checks on the repo's status-10 issues.
 
     Never raises, except ``GitHubRateLimitError``, which propagates.
@@ -366,6 +408,12 @@ def check_pr_health(
         repo_name: Repository config name, used only in the log lines.
         repo_config: Repository config dict containing at minimum ``repo_url``.
         all_cached_issues: All cached issues for the repo.
+
+    Returns:
+        Issue number → target label name (e.g. ``{518:
+        "status-71:merge-conflict"}``) for every escalation whose label
+        update succeeded; ``{}`` when nothing was escalated, there are no
+        status-10 issues, or setup failed.
     """
     try:
         labels_config = load_labels_config(get_labels_config_path())
@@ -378,7 +426,7 @@ def check_pr_health(
             and ignore_reason(issue, ignore) is None
         ]
         if not pr_issues:
-            return
+            return {}
         repo_url = RepoIdentifier.from_repo_url(repo_config["repo_url"]).https_url
         issue_manager = IssueManager(repo_url=repo_url)
         ci_manager = CIResultsManager(repo_url=repo_url)
@@ -389,8 +437,9 @@ def check_pr_health(
     except Exception as exc:  # pylint: disable=broad-exception-caught  # non-blocking by design
         raise_if_rate_limited(exc)
         logger.warning("PR-health: skipping repo %s: %s", repo_name, exc)
-        return
+        return {}
 
+    escalated: dict[int, str] = {}
     try:
         for issue in pr_issues:
             branch, pr = _resolve_pr_target(issue, branch_cache, pr_cache)
@@ -406,6 +455,7 @@ def check_pr_health(
                         issue_manager,
                         repo_name,
                         label_names["merge_conflict"],
+                        escalated=escalated,
                     )
                 )
                 or _check_ci(
@@ -417,6 +467,7 @@ def check_pr_health(
                     issue_manager,
                     repo_name,
                     label_names["failing_ci"],
+                    escalated=escalated,
                 )
                 or (
                     pr is not None
@@ -428,6 +479,7 @@ def check_pr_health(
                         repo_name,
                         label_names["pr_review_comments"],
                         trusted,
+                        escalated=escalated,
                     )
                 )
                 or (
@@ -441,6 +493,7 @@ def check_pr_health(
                         label_names["pr_review_comments"],
                         label_names["pr_created"],
                         trusted,
+                        escalated=escalated,
                     )
                 )
             )
@@ -451,3 +504,4 @@ def check_pr_health(
             pr_cache.save()
         finally:
             branch_cache.save()
+    return escalated

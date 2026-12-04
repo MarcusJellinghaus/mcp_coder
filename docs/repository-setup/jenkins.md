@@ -200,7 +200,8 @@ whose executor job is busy at run start are not fetched from GitHub at all, also
 
 [PR-health](../coordinator-vscodeclaude.md#pr-health-checks-for-status-10pr-created) (`status-10` →
 `status-71` / `81` / `91`) runs per repo inside the capacity gate, before dispatch. A busy repo still
-gets no GitHub call; its PRs are checked on the next run with capacity.
+gets no GitHub call; its PRs are checked on the next run with capacity. `status-71` / `status-81`
+escalations are dispatched in the same run.
 
 The agent's mcp-coder config needs:
 
