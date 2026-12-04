@@ -4,7 +4,7 @@
 Writes one UTF-8 file per selected build to the output directory, named after
 the build's display name when it set one, plus an ``index.csv`` listing the
 builds. Prints the written log paths. All Jenkins logic lives in
-``mcp_coder.utils.jenkins_operations``; this script only parses arguments,
+``mcp_coder.jenkins_operations``; this script only parses arguments,
 writes files and sets the exit code.
 
 Usage:
@@ -23,8 +23,8 @@ from jenkins_builds import (  # type: ignore[import-not-found]  # pylint: disabl
     resolve_job,
 )
 
-from mcp_coder.utils.jenkins_operations import BuildInfo, JenkinsError
-from mcp_coder.utils.jenkins_operations.builds import log_filename
+from mcp_coder.jenkins_operations import BuildInfo, JenkinsError
+from mcp_coder.jenkins_operations.builds import log_filename
 
 DEFAULT_STATUS = "failure,aborted,unstable"
 INDEX_FILENAME = "index.csv"

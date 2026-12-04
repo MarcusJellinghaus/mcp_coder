@@ -36,13 +36,13 @@ from jenkins_watch_since import (  # type: ignore[import-not-found]  # pylint: d
 )
 
 from mcp_coder.cli.commands.coordinator.core import find_waiting_build
+from mcp_coder.jenkins_operations import BuildInfo, JenkinsClient
 from mcp_coder.mcp_workspace_git import get_repository_identifier
 from mcp_coder.mcp_workspace_github import (
     RepoIdentifier,
     get_github_token,
     set_traffic_log_context,
 )
-from mcp_coder.utils.jenkins_operations import BuildInfo, JenkinsClient
 from mcp_coder.utils.user_config import load_config
 
 LIST_READ_MINUTES = 2  # list mode's GitHub read interval (single mode keeps 5)

@@ -19,7 +19,7 @@ from datetime import time as clock_time
 from pathlib import Path
 from typing import TextIO, cast
 
-from mcp_coder.utils.jenkins_operations import BuildInfo
+from mcp_coder.jenkins_operations import BuildInfo
 
 
 def positive_float(value: str) -> float:

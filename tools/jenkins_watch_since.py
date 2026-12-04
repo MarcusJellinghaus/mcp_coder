@@ -30,8 +30,8 @@ from jenkins_watch_output import (  # type: ignore[import-not-found]  # pylint: 
     positive_float,
 )
 
-from mcp_coder.utils.jenkins_operations import BuildInfo, JenkinsClient, JenkinsError
-from mcp_coder.utils.jenkins_operations.client import get_jenkins_config
+from mcp_coder.jenkins_operations import BuildInfo, JenkinsClient, JenkinsError
+from mcp_coder.jenkins_operations.client import get_jenkins_config
 from mcp_coder.utils.user_config import load_config
 
 # Executor display name: "<repo> - #<issue> - <step> - #<build>".

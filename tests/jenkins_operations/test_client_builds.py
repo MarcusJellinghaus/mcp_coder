@@ -13,8 +13,8 @@ import requests
 from jenkins import JenkinsException, NotFoundException, TimeoutException
 from requests import Request
 
-from mcp_coder.utils.jenkins_operations.builds import build_tree_query
-from mcp_coder.utils.jenkins_operations.client import JenkinsClient, JenkinsError
+from mcp_coder.jenkins_operations.builds import build_tree_query
+from mcp_coder.jenkins_operations.client import JenkinsClient, JenkinsError
 
 from .conftest import (
     BASE_URL,
@@ -24,7 +24,7 @@ from .conftest import (
     _response,
 )
 
-_JENKINS = "mcp_coder.utils.jenkins_operations.client.Jenkins"
+_JENKINS = "mcp_coder.jenkins_operations.client.Jenkins"
 
 
 def _build(

@@ -7,11 +7,11 @@ import pytest
 import requests
 from jenkins import NotFoundException, TimeoutException
 
-from mcp_coder.utils.jenkins_operations.client import JenkinsClient, JenkinsError
+from mcp_coder.jenkins_operations.client import JenkinsClient, JenkinsError
 
 from .conftest import BASE_URL, _mock_jenkins, _response
 
-_JENKINS = "mcp_coder.utils.jenkins_operations.client.Jenkins"
+_JENKINS = "mcp_coder.jenkins_operations.client.Jenkins"
 _JOB_URL = f"{BASE_URL}/job/A/job/Executor/"
 
 

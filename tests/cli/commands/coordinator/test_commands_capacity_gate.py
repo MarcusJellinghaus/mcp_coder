@@ -15,14 +15,14 @@ from mcp_coder.cli.commands.coordinator.commands import (
     _recheck_after_delay,
     _Repo,
 )
+from mcp_coder.jenkins_operations.client import JenkinsError
+from mcp_coder.jenkins_operations.models import BuildInfo
 from mcp_coder.mcp_workspace_github import (
     BodyTrust,
     BodyTrustResult,
     IssueData,
     RepoIdentifier,
 )
-from mcp_coder.utils.jenkins_operations.client import JenkinsError
-from mcp_coder.utils.jenkins_operations.models import BuildInfo
 from tests.github_factories import make_issue_data
 
 _COMMANDS = "mcp_coder.cli.commands.coordinator.commands"

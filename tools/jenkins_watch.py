@@ -137,7 +137,7 @@ from jenkins_watch_since import (  # type: ignore[import-not-found]  # pylint: d
     since_arg,
 )
 
-from mcp_coder.utils.jenkins_operations import BuildInfo, JenkinsClient, JenkinsError
+from mcp_coder.jenkins_operations import BuildInfo, JenkinsClient, JenkinsError
 
 PROBLEM_STATUSES = frozenset({"failure", "unstable", "aborted"})
 # Give up after Jenkins failed every poll for this long, whatever the interval.

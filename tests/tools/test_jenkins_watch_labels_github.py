@@ -11,7 +11,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from mcp_coder.utils.jenkins_operations import BuildInfo
+from mcp_coder.jenkins_operations import BuildInfo
 from tests.tools.test_jenkins_watch_labels import labels
 
 NOW = datetime(2026, 11, 30, 12, 0, tzinfo=UTC)

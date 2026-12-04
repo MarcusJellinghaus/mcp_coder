@@ -12,7 +12,7 @@ import pytest
 from jenkins import JenkinsException, NotFoundException
 from requests.exceptions import HTTPError
 
-from mcp_coder.utils.jenkins_operations.client import (
+from mcp_coder.jenkins_operations.client import (
     JenkinsClient,
     JenkinsError,
     _http_error_hint,
@@ -43,7 +43,7 @@ class TestStartJobHttpErrorMessages:
             (409, "Conflict", " (job may be disabled, already queued, or running)"),
         ],
     )
-    @patch("mcp_coder.utils.jenkins_operations.client.Jenkins")
+    @patch("mcp_coder.jenkins_operations.client.Jenkins")
     def test_start_job_http_error_clean_message(
         self,
         mock_jenkins_class: MagicMock,
@@ -75,7 +75,7 @@ class TestStartJobHttpErrorMessages:
         assert "buildWithParameters" not in str(exc_info.value)
         assert "https://jenkins" not in str(exc_info.value)
 
-    @patch("mcp_coder.utils.jenkins_operations.client.Jenkins")
+    @patch("mcp_coder.jenkins_operations.client.Jenkins")
     def test_start_job_http_error_no_response(
         self, mock_jenkins_class: MagicMock
     ) -> None:
@@ -122,7 +122,7 @@ class TestJenkinsExceptionMessages:
     library, so these - not HTTPError - are what the handlers actually see.
     """
 
-    @patch("mcp_coder.utils.jenkins_operations.client.Jenkins")
+    @patch("mcp_coder.jenkins_operations.client.Jenkins")
     def test_start_job_403_message_contains_no_html(
         self, mock_jenkins_class: MagicMock
     ) -> None:
@@ -151,7 +151,7 @@ class TestJenkinsExceptionMessages:
             assert marker not in message
         assert len(message.splitlines()) <= 3
 
-    @patch("mcp_coder.utils.jenkins_operations.client.Jenkins")
+    @patch("mcp_coder.jenkins_operations.client.Jenkins")
     def test_start_job_403_names_failing_endpoint_and_permission(
         self, mock_jenkins_class: MagicMock
     ) -> None:
@@ -182,7 +182,7 @@ class TestJenkinsExceptionMessages:
         assert "not authorized" in message
         assert "docs/repository-setup/jenkins.md" in message
 
-    @patch("mcp_coder.utils.jenkins_operations.client.Jenkins")
+    @patch("mcp_coder.jenkins_operations.client.Jenkins")
     def test_start_job_403_breaks_exception_chain(
         self, mock_jenkins_class: MagicMock
     ) -> None:
@@ -212,7 +212,7 @@ class TestJenkinsExceptionMessages:
         assert isinstance(excinfo.value.__context__, JenkinsException)
         assert excinfo.value.__suppress_context__ is True
 
-    @patch("mcp_coder.utils.jenkins_operations.client.Jenkins")
+    @patch("mcp_coder.jenkins_operations.client.Jenkins")
     def test_start_job_404_names_deepest_readable_ancestor(
         self, mock_jenkins_class: MagicMock
     ) -> None:
@@ -244,7 +244,7 @@ class TestJenkinsExceptionMessages:
         assert "Job/Read" in message
         assert "Check both" in message
 
-    @patch("mcp_coder.utils.jenkins_operations.client.Jenkins")
+    @patch("mcp_coder.jenkins_operations.client.Jenkins")
     def test_start_job_403_on_build_reports_original_cause(
         self, mock_jenkins_class: MagicMock
     ) -> None:
@@ -283,7 +283,7 @@ class TestJenkinsExceptionMessages:
         assert "could not be determined" not in message
         assert "<html" not in message
 
-    @patch("mcp_coder.utils.jenkins_operations.client.Jenkins")
+    @patch("mcp_coder.jenkins_operations.client.Jenkins")
     def test_start_job_500_has_no_html_and_no_probe(
         self, mock_jenkins_class: MagicMock
     ) -> None:
@@ -307,7 +307,7 @@ class TestJenkinsExceptionMessages:
         assert "<p" not in message
         mock_client._session.get.assert_not_called()
 
-    @patch("mcp_coder.utils.jenkins_operations.client.Jenkins")
+    @patch("mcp_coder.jenkins_operations.client.Jenkins")
     def test_start_job_500_does_not_claim_authentication_failure(
         self, mock_jenkins_class: MagicMock
     ) -> None:
@@ -335,7 +335,7 @@ class TestJenkinsExceptionMessages:
         assert "authentication failed" not in message.lower()
         assert "500 Internal Server Error" in message
 
-    @patch("mcp_coder.utils.jenkins_operations.client.Jenkins")
+    @patch("mcp_coder.jenkins_operations.client.Jenkins")
     def test_get_job_status_500_does_not_claim_authentication_failure(
         self, mock_jenkins_class: MagicMock
     ) -> None:
@@ -357,7 +357,7 @@ class TestJenkinsExceptionMessages:
         assert "authentication failed" not in message.lower()
         assert "500 Internal Server Error" in message
 
-    @patch("mcp_coder.utils.jenkins_operations.client.Jenkins")
+    @patch("mcp_coder.jenkins_operations.client.Jenkins")
     def test_get_job_status_404_reports_queue_item(
         self, mock_jenkins_class: MagicMock
     ) -> None:
@@ -393,7 +393,7 @@ class TestJenkinsExceptionMessages:
             "Requested item could not be found"
         )
 
-    @patch("mcp_coder.utils.jenkins_operations.client.Jenkins")
+    @patch("mcp_coder.jenkins_operations.client.Jenkins")
     def test_get_job_status_build_404_with_readable_job_blames_the_build(
         self, mock_jenkins_class: MagicMock
     ) -> None:
@@ -428,7 +428,7 @@ class TestJenkinsExceptionMessages:
         assert "queue item" not in message
         assert "Job/Read" not in message
 
-    @patch("mcp_coder.utils.jenkins_operations.client.Jenkins")
+    @patch("mcp_coder.jenkins_operations.client.Jenkins")
     def test_get_job_status_build_404_with_unreadable_job_walks_ancestors(
         self, mock_jenkins_class: MagicMock
     ) -> None:
@@ -459,7 +459,7 @@ class TestJenkinsExceptionMessages:
         assert "queue item" not in message
         assert "build #42" not in message
 
-    @patch("mcp_coder.utils.jenkins_operations.client.Jenkins")
+    @patch("mcp_coder.jenkins_operations.client.Jenkins")
     def test_raw_body_logged_only_at_debug(
         self, mock_jenkins_class: MagicMock, caplog: pytest.LogCaptureFixture
     ) -> None:
@@ -503,7 +503,7 @@ class TestJenkinsExceptionMessages:
             if "<!DOCTYPE html" in record.getMessage()
         ]
 
-    @patch("mcp_coder.utils.jenkins_operations.client.Jenkins")
+    @patch("mcp_coder.jenkins_operations.client.Jenkins")
     def test_probe_failure_does_not_mask_original_error(
         self, mock_jenkins_class: MagicMock
     ) -> None:

@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from mcp_coder.utils.jenkins_operations.builds import (
+from mcp_coder.jenkins_operations.builds import (
     BUILDS_CAP,
     MAX_DEPTH,
     VALID_STATUSES,
@@ -18,7 +18,7 @@ from mcp_coder.utils.jenkins_operations.builds import (
     split_job_path,
     validate_statuses,
 )
-from mcp_coder.utils.jenkins_operations.models import BuildInfo
+from mcp_coder.jenkins_operations.models import BuildInfo
 
 BASE = "https://jenkins.example.com"
 

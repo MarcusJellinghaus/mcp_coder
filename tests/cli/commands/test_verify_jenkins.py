@@ -22,7 +22,7 @@ from requests import Session
 from mcp_coder.cli.commands.verify import execute_verify
 from mcp_coder.cli.commands.verify_formatting import _format_section
 from mcp_coder.cli.commands.verify_jenkins import verify_jenkins
-from mcp_coder.utils.jenkins_operations.diagnostics import ProbeResult
+from mcp_coder.jenkins_operations.diagnostics import ProbeResult
 from mcp_coder.utils.verify_render import STATUS_SYMBOLS
 
 from .conftest import (
@@ -37,7 +37,7 @@ from .conftest import (
 )
 
 _JENKINS = "mcp_coder.cli.commands.verify_jenkins"
-_DIAGNOSTICS = "mcp_coder.utils.jenkins_operations.diagnostics"
+_DIAGNOSTICS = "mcp_coder.jenkins_operations.diagnostics"
 
 _BASE_URL = "https://jenkins:8080"
 _DOCS = "docs/repository-setup/jenkins.md"

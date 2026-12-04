@@ -2,7 +2,7 @@
 """List recent Jenkins builds across all jobs.
 
 Prints time, status, folder, job, build number and display name for the
-newest builds. All Jenkins logic lives in ``mcp_coder.utils.jenkins_operations``;
+newest builds. All Jenkins logic lives in ``mcp_coder.jenkins_operations``;
 this script only parses arguments, formats output and sets the exit code.
 
 Usage:
@@ -13,9 +13,9 @@ import argparse
 import re
 import sys
 
-from mcp_coder.utils.jenkins_operations import BuildInfo, JenkinsClient, JenkinsError
-from mcp_coder.utils.jenkins_operations.builds import VALID_STATUSES, validate_statuses
-from mcp_coder.utils.jenkins_operations.client import get_jenkins_config
+from mcp_coder.jenkins_operations import BuildInfo, JenkinsClient, JenkinsError
+from mcp_coder.jenkins_operations.builds import VALID_STATUSES, validate_statuses
+from mcp_coder.jenkins_operations.client import get_jenkins_config
 from mcp_coder.utils.user_config import load_config
 
 

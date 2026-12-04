@@ -10,7 +10,7 @@ from .integration_fixtures import jenkins_test_setup as jenkins_test_setup
 
 # Add src directory to Python path to ensure jenkins_operations module can be imported
 # This is needed when the package editable install hasn't picked up new modules yet
-project_root = Path(__file__).parent.parent.parent.parent
+project_root = Path(__file__).parent.parent.parent
 src_dir = project_root / "src"
 
 if str(src_dir) not in sys.path:

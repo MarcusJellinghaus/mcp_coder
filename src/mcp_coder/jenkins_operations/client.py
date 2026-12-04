@@ -18,7 +18,7 @@ Limitations:
     - Queue items may expire if queried long after job completion
 
 Example:
-    >>> from mcp_coder.utils.jenkins_operations import JenkinsClient
+    >>> from mcp_coder.jenkins_operations import JenkinsClient
     >>> client = JenkinsClient("http://jenkins:8080", "user", "token")
     >>> queue_id = client.start_job("my-job", {"PARAM": "value"})
     >>> status = client.get_job_status(queue_id)
@@ -35,8 +35,8 @@ from jenkins import Jenkins, JenkinsException, NotFoundException
 from requests import Request, Session
 from requests.exceptions import HTTPError
 
-from ..log_utils import log_function_call
-from ..user_config import get_config_values
+from ..utils.log_utils import log_function_call
+from ..utils.user_config import get_config_values
 from .builds import (
     BUILDS_CAP,
     build_tree_query,

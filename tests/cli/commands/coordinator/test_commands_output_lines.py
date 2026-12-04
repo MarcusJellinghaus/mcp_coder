@@ -15,8 +15,8 @@ from mcp_coder.cli.commands.coordinator import (
 )
 from mcp_coder.cli.commands.coordinator.core import find_waiting_build
 from mcp_coder.cli.main import main
+from mcp_coder.jenkins_operations.models import BuildInfo
 from mcp_coder.mcp_workspace_github import IssueData
-from mcp_coder.utils.jenkins_operations.models import BuildInfo
 from mcp_coder.utils.log_utils import OUTPUT
 from tests.github_factories import make_issue_data
 

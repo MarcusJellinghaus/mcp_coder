@@ -14,12 +14,12 @@ from jenkins import JenkinsException
 from requests import Session
 from requests.auth import HTTPBasicAuth
 
-from mcp_coder.utils.jenkins_operations.client import (
+from mcp_coder.jenkins_operations.client import (
     JenkinsClient,
     JenkinsError,
     get_jenkins_config,
 )
-from mcp_coder.utils.jenkins_operations.models import JobStatus
+from mcp_coder.jenkins_operations.models import JobStatus
 
 from .conftest import (
     BASE_URL,
@@ -49,7 +49,7 @@ class TestGetJenkinsConfig:
         assert config["username"] == "env-user"
         assert config["api_token"] == "env-token"
 
-    @patch("mcp_coder.utils.jenkins_operations.client.get_config_values")
+    @patch("mcp_coder.jenkins_operations.client.get_config_values")
     def test_config_from_config_file(
         self, mock_get_config: MagicMock, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -109,7 +109,7 @@ class TestGetJenkinsConfig:
         assert config["username"] == "env-user"
         assert config["api_token"] == "config-token"
 
-    @patch("mcp_coder.utils.jenkins_operations.client.get_config_values")
+    @patch("mcp_coder.jenkins_operations.client.get_config_values")
     def test_config_missing_returns_none(
         self, mock_get_config: MagicMock, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -138,7 +138,7 @@ class TestGetJenkinsConfig:
 class TestJenkinsClientInit:
     """Tests for JenkinsClient initialization."""
 
-    @patch("mcp_coder.utils.jenkins_operations.client.Jenkins")
+    @patch("mcp_coder.jenkins_operations.client.Jenkins")
     def test_init_success(self, mock_jenkins_class: MagicMock) -> None:
         """Test successful initialization."""
         # Setup
@@ -154,7 +154,7 @@ class TestJenkinsClientInit:
         )
         assert client._client == mock_client
 
-    @patch("mcp_coder.utils.jenkins_operations.client.Jenkins")
+    @patch("mcp_coder.jenkins_operations.client.Jenkins")
     def test_init_missing_server_url(self, mock_jenkins_class: MagicMock) -> None:
         """Test initialization fails with missing server_url."""
         # Execute & Verify
@@ -164,7 +164,7 @@ class TestJenkinsClientInit:
         with pytest.raises(ValueError, match="server_url is required"):
             JenkinsClient("", "user", "token")
 
-    @patch("mcp_coder.utils.jenkins_operations.client.Jenkins")
+    @patch("mcp_coder.jenkins_operations.client.Jenkins")
     def test_init_missing_username(self, mock_jenkins_class: MagicMock) -> None:
         """Test initialization fails with missing username."""
         # Execute & Verify
@@ -174,7 +174,7 @@ class TestJenkinsClientInit:
         with pytest.raises(ValueError, match="username is required"):
             JenkinsClient("http://jenkins:8080", "", "token")
 
-    @patch("mcp_coder.utils.jenkins_operations.client.Jenkins")
+    @patch("mcp_coder.jenkins_operations.client.Jenkins")
     def test_init_missing_api_token(self, mock_jenkins_class: MagicMock) -> None:
         """Test initialization fails with missing api_token."""
         # Execute & Verify
@@ -184,7 +184,7 @@ class TestJenkinsClientInit:
         with pytest.raises(ValueError, match="api_token is required"):
             JenkinsClient("http://jenkins:8080", "user", "")
 
-    @patch("mcp_coder.utils.jenkins_operations.client.Jenkins")
+    @patch("mcp_coder.jenkins_operations.client.Jenkins")
     def test_init_empty_string_values(self, mock_jenkins_class: MagicMock) -> None:
         """Test initialization fails with empty strings."""
         # Execute & Verify - empty server_url
@@ -265,7 +265,7 @@ class TestJenkinsClientHttpAccess:
 class TestJenkinsClientStartJob:
     """Tests for JenkinsClient.start_job method."""
 
-    @patch("mcp_coder.utils.jenkins_operations.client.Jenkins")
+    @patch("mcp_coder.jenkins_operations.client.Jenkins")
     def test_start_job_success(self, mock_jenkins_class: MagicMock) -> None:
         """Test successful job start returns queue ID."""
         # Setup
@@ -284,7 +284,7 @@ class TestJenkinsClientStartJob:
             "test-job", parameters={}, token=None
         )
 
-    @patch("mcp_coder.utils.jenkins_operations.client.Jenkins")
+    @patch("mcp_coder.jenkins_operations.client.Jenkins")
     def test_start_job_with_params(self, mock_jenkins_class: MagicMock) -> None:
         """Test starting job with parameters."""
         # Setup
@@ -304,7 +304,7 @@ class TestJenkinsClientStartJob:
             "test-job", parameters=params, token=None
         )
 
-    @patch("mcp_coder.utils.jenkins_operations.client.Jenkins")
+    @patch("mcp_coder.jenkins_operations.client.Jenkins")
     def test_start_job_folder_path(self, mock_jenkins_class: MagicMock) -> None:
         """Test starting job with folder path."""
         # Setup
@@ -323,7 +323,7 @@ class TestJenkinsClientStartJob:
             "folder/subfolder/job-name", parameters={}, token=None
         )
 
-    @patch("mcp_coder.utils.jenkins_operations.client.Jenkins")
+    @patch("mcp_coder.jenkins_operations.client.Jenkins")
     def test_start_job_invalid_params_type(self, mock_jenkins_class: MagicMock) -> None:
         """Test starting job with invalid params type raises ValueError."""
         # Setup
@@ -339,7 +339,7 @@ class TestJenkinsClientStartJob:
         with pytest.raises(ValueError, match="params must be a dict"):
             client.start_job("test-job", ["list", "not", "dict"])  # pyright: ignore
 
-    @patch("mcp_coder.utils.jenkins_operations.client.Jenkins")
+    @patch("mcp_coder.jenkins_operations.client.Jenkins")
     def test_start_job_jenkins_error(self, mock_jenkins_class: MagicMock) -> None:
         """Test JenkinsException is wrapped as JenkinsError, without the HTML.
 
@@ -372,7 +372,7 @@ class TestJenkinsClientStartJob:
         assert FIXTURE_ERROR in message
         assert "<" not in message
 
-    @patch("mcp_coder.utils.jenkins_operations.client.Jenkins")
+    @patch("mcp_coder.jenkins_operations.client.Jenkins")
     def test_start_job_generic_error(self, mock_jenkins_class: MagicMock) -> None:
         """Test generic exceptions are wrapped as JenkinsError."""
         # Setup
@@ -390,7 +390,7 @@ class TestJenkinsClientStartJob:
 class TestJenkinsClientGetJobStatus:
     """Tests for JenkinsClient.get_job_status method."""
 
-    @patch("mcp_coder.utils.jenkins_operations.client.Jenkins")
+    @patch("mcp_coder.jenkins_operations.client.Jenkins")
     def test_get_job_status_queued(self, mock_jenkins_class: MagicMock) -> None:
         """Test job status when queued."""
         # Setup
@@ -415,7 +415,7 @@ class TestJenkinsClientGetJobStatus:
         assert status.duration_ms is None
         assert status.url is None
 
-    @patch("mcp_coder.utils.jenkins_operations.client.Jenkins")
+    @patch("mcp_coder.jenkins_operations.client.Jenkins")
     def test_get_job_status_running(self, mock_jenkins_class: MagicMock) -> None:
         """Test job status when running."""
         # Setup
@@ -446,7 +446,7 @@ class TestJenkinsClientGetJobStatus:
         assert status.duration_ms is None
         assert status.url == "http://jenkins:8080/job/test/42/"
 
-    @patch("mcp_coder.utils.jenkins_operations.client.Jenkins")
+    @patch("mcp_coder.jenkins_operations.client.Jenkins")
     def test_get_job_status_build_url_on_other_host(
         self, mock_jenkins_class: MagicMock
     ) -> None:
@@ -471,7 +471,7 @@ class TestJenkinsClientGetJobStatus:
         mock_client.get_build_info.assert_called_once_with("Tests/simple test", 3131)
         assert status.status == "SUCCESS"
 
-    @patch("mcp_coder.utils.jenkins_operations.client.Jenkins")
+    @patch("mcp_coder.jenkins_operations.client.Jenkins")
     def test_get_job_status_success(self, mock_jenkins_class: MagicMock) -> None:
         """Test job status when completed successfully."""
         # Setup
@@ -502,7 +502,7 @@ class TestJenkinsClientGetJobStatus:
         assert status.duration_ms == 12340
         assert status.url == "http://jenkins:8080/job/test/42/"
 
-    @patch("mcp_coder.utils.jenkins_operations.client.Jenkins")
+    @patch("mcp_coder.jenkins_operations.client.Jenkins")
     def test_get_job_status_failure(self, mock_jenkins_class: MagicMock) -> None:
         """Test job status when failed."""
         # Setup
@@ -533,7 +533,7 @@ class TestJenkinsClientGetJobStatus:
         assert status.duration_ms == 5678
         assert status.url == "http://jenkins:8080/job/test/42/"
 
-    @patch("mcp_coder.utils.jenkins_operations.client.Jenkins")
+    @patch("mcp_coder.jenkins_operations.client.Jenkins")
     def test_get_job_status_aborted(self, mock_jenkins_class: MagicMock) -> None:
         """Test job status when aborted."""
         # Setup
@@ -564,7 +564,7 @@ class TestJenkinsClientGetJobStatus:
         assert status.duration_ms == 3000
         assert status.url == "http://jenkins:8080/job/test/42/"
 
-    @patch("mcp_coder.utils.jenkins_operations.client.Jenkins")
+    @patch("mcp_coder.jenkins_operations.client.Jenkins")
     def test_get_job_status_error(self, mock_jenkins_class: MagicMock) -> None:
         """Test errors are wrapped as JenkinsError."""
         # Setup
