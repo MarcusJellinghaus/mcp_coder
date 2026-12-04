@@ -23,6 +23,31 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: Shim `checks.file_sizes`, remove `--generate-allowlist`, delete `list_files` wrapper — [step_1.md](./steps/step_1.md)
+
+- [ ] Implementation: shim-contract test + CLI test updates; `checks/file_sizes.py` shim, `checks/__init__.py`, `mcp_workspace.py` (delete `list_files`), `tach.toml`, `parsers.py`, CLI handler, `docs/cli-reference.md` flag removal
+- [ ] Quality checks (pylint, mypy, pytest, tach, lint-imports) — fix all issues
+- [ ] Commit message prepared
+
+### Step 2: Raw allowlist read (exit 2), `--max-lines` default `None`, `--show-allowlisted` — [step_2.md](./steps/step_2.md)
+
+- [ ] Implementation: precondition probe (directory read raises `OSError` on Windows); `_args` helper and tests for show mode, `max_lines=None`, unreadable allowlist; `parsers.py` exclusive group, `_read_allowlist_text`, show mode in handler
+- [ ] Quality checks (pylint, mypy, pytest, tach, lint-imports) — fix all issues
+- [ ] Commit message prepared
+
+### Step 3: `--update-allowlist` — [step_3.md](./steps/step_3.md)
+
+- [ ] Implementation: precondition probe (`resolve()` casing, `.gitignore` without git repo); parsing tests and new `tests/cli/commands/test_check_file_sizes_update.py`; `--update-allowlist` in parser, `_split_header`, `_keep_unscanned`, `_update_allowlist` in handler
+- [ ] Quality checks (pylint, mypy, pytest, tach, lint-imports) — fix all issues
+- [ ] Commit message prepared
+
+### Step 4: Docs and this repo's `.large-files-allowlist` — [step_4.md](./steps/step_4.md)
+
+- [ ] Implementation: `docs/cli-reference.md`, `quality-and-security-checks.md`, `tool-inventory.md`, `refactoring-guide.md`, `repo.md`, `.large-files-allowlist`
+- [ ] Quality checks (pytest incl. `tests/docs/test_cli_reference.py`, `check_file_size` with `max_lines=750` and `show_allowlisted`) — fix all issues
+- [ ] Commit message prepared
 
 ## Pull Request
+
+- [ ] PR review: review full branch diff against base, address findings
+- [ ] PR summary prepared
