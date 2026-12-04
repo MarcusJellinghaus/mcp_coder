@@ -398,14 +398,20 @@ class TestImportCycle:
         for name in saved:
             del sys.modules[name]
         try:
-            package = importlib.import_module(_PACKAGE)
-            assert package.dialed_url is not None
+            text_module = importlib.import_module(f"{_PACKAGE}._text")
+            assert text_module.dialed_url is not None
         finally:
             for name in [
                 n for n in list(sys.modules) if n == _PACKAGE or n.startswith(prefix)
             ]:
                 del sys.modules[name]
             sys.modules.update(saved)
+            # The fresh import rebinds the parent package's ``langchain``
+            # attribute; left pointing at the throwaway package, dotted
+            # ``monkeypatch.setattr`` targets resolve against it and miss
+            # submodules such as ``agent``.
+            parent, _, child = _PACKAGE.rpartition(".")
+            setattr(sys.modules[parent], child, saved[_PACKAGE])
 
 
 class TestAsyncCloseIsAwaited:

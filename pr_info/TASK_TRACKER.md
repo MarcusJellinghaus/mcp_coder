@@ -33,9 +33,9 @@ See [step_1.md](./steps/step_1.md)
 ### Step 2: Move the agent path to `_agent_mode.py`
 See [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation: repoint agent-mode test patches to `._agent_mode`, update live store guard and `TestImportCycle`, move `_AGENT_OVERALL_TIMEOUT`, `_ask_agent`, `_INTERNAL_DONE_KEYS`, `_strip_internal_done_keys`, `_ask_agent_stream` to `_agent_mode.py`, update `__init__` imports, `.importlinter`, docstrings (`_config_diagnostics.py`, `_messages.py`, `_usage.py`); move-check probe sets identical
-- [ ] Quality checks (format, pylint, pytest, mypy, ruff, lint-imports, tach, vulture, file size) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: repoint agent-mode test patches to `._agent_mode`, update live store guard and `TestImportCycle`, move `_AGENT_OVERALL_TIMEOUT`, `_ask_agent`, `_INTERNAL_DONE_KEYS`, `_strip_internal_done_keys`, `_ask_agent_stream` to `_agent_mode.py`, update `__init__` imports, `.importlinter`, docstrings (`_config_diagnostics.py`, `_messages.py`, `_usage.py`); move-check probe sets identical
+- [x] Quality checks (format, pylint, pytest, mypy, ruff, lint-imports, tach, vulture, file size) — fix all issues
+- [x] Commit message prepared
 
 ### Step 3: Move the entry points to `_entry.py`; reduce `__init__` to the public API
 See [step_3.md](./steps/step_3.md)

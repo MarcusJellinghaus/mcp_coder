@@ -285,6 +285,7 @@ _MOD = "mcp_coder.llm.providers.langchain"
 #: globals, so patching them on the package would silently no-op.
 _SETUP = f"{_MOD}._setup"
 _TEXT = f"{_MOD}._text"
+_AGENT_MODE = f"{_MOD}._agent_mode"
 
 
 # ---------------------------------------------------------------------------
@@ -431,8 +432,8 @@ class TestAskAgentConnectionError:
                 f"{_MOD}._load_langchain_config",
                 return_value=self._make_config(),
             ),
-            patch(f"{_MOD}.load_langchain_history", return_value=[]),
-            patch(f"{_MOD}._create_chat_model", return_value=MagicMock()),
+            patch(f"{_AGENT_MODE}.load_langchain_history", return_value=[]),
+            patch(f"{_AGENT_MODE}._create_chat_model", return_value=MagicMock()),
             patch(f"{_MOD}.agent._check_agent_dependencies"),
             patch(
                 f"{_MOD}.agent.run_agent",
@@ -452,8 +453,8 @@ class TestAskAgentConnectionError:
                 f"{_MOD}._load_langchain_config",
                 return_value=self._make_config(),
             ),
-            patch(f"{_MOD}.load_langchain_history", return_value=[]),
-            patch(f"{_MOD}._create_chat_model", return_value=MagicMock()),
+            patch(f"{_AGENT_MODE}.load_langchain_history", return_value=[]),
+            patch(f"{_AGENT_MODE}._create_chat_model", return_value=MagicMock()),
             patch(f"{_MOD}.agent._check_agent_dependencies"),
             patch(
                 f"{_MOD}.agent.run_agent",
@@ -489,8 +490,8 @@ class TestAskAgentAuthError:
                 f"{_MOD}._load_langchain_config",
                 return_value=self._make_config("openai"),
             ),
-            patch(f"{_MOD}.load_langchain_history", return_value=[]),
-            patch(f"{_MOD}._create_chat_model", return_value=MagicMock()),
+            patch(f"{_AGENT_MODE}.load_langchain_history", return_value=[]),
+            patch(f"{_AGENT_MODE}._create_chat_model", return_value=MagicMock()),
             patch(f"{_MOD}.agent._check_agent_dependencies"),
             patch(
                 f"{_MOD}.agent.run_agent",

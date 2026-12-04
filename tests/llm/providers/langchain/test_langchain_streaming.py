@@ -11,6 +11,7 @@ import pytest
 
 _MOD_LC = "mcp_coder.llm.providers.langchain"
 _TEXT = f"{_MOD_LC}._text"
+_AGENT_MODE = f"{_MOD_LC}._agent_mode"
 
 
 class _RaisingAsyncIter:
@@ -172,8 +173,8 @@ def _patch_ask_agent_stream(
     def _cm() -> Generator[None, None, None]:
         with (
             patch(f"{_MOD_LC}._load_langchain_config", return_value=_make_config()),
-            patch(f"{_MOD_LC}.load_langchain_history", return_value=[]),
-            patch(f"{_MOD_LC}._create_chat_model", return_value=MagicMock()),
+            patch(f"{_AGENT_MODE}.load_langchain_history", return_value=[]),
+            patch(f"{_AGENT_MODE}._create_chat_model", return_value=MagicMock()),
             patch(
                 f"{_MOD_LC}.agent._check_agent_dependencies",
             ),
@@ -275,8 +276,8 @@ class TestAskLangchainStreamAgentReal:
 
         with (
             patch(f"{_MOD_LC}._load_langchain_config", return_value=_make_config()),
-            patch(f"{_MOD_LC}.load_langchain_history", return_value=[]),
-            patch(f"{_MOD_LC}._create_chat_model", return_value=MagicMock()),
+            patch(f"{_AGENT_MODE}.load_langchain_history", return_value=[]),
+            patch(f"{_AGENT_MODE}._create_chat_model", return_value=MagicMock()),
             patch(f"{_MOD_LC}.agent._check_agent_dependencies"),
             patch(
                 f"{_MOD_LC}.agent.run_agent_stream",
@@ -317,8 +318,8 @@ class TestAskLangchainStreamAgentAuthError:
                 f"{_MOD_LC}._load_langchain_config",
                 return_value=_make_config("anthropic"),
             ),
-            patch(f"{_MOD_LC}.load_langchain_history", return_value=[]),
-            patch(f"{_MOD_LC}._create_chat_model", return_value=MagicMock()),
+            patch(f"{_AGENT_MODE}.load_langchain_history", return_value=[]),
+            patch(f"{_AGENT_MODE}._create_chat_model", return_value=MagicMock()),
             patch(f"{_MOD_LC}.agent._check_agent_dependencies"),
             patch(
                 f"{_MOD_LC}.agent.run_agent_stream",
@@ -345,8 +346,8 @@ class TestAskLangchainStreamAgentTimeouts:
 
         with (
             patch(f"{_MOD_LC}._load_langchain_config", return_value=_make_config()),
-            patch(f"{_MOD_LC}.load_langchain_history", return_value=[]),
-            patch(f"{_MOD_LC}._create_chat_model", return_value=MagicMock()),
+            patch(f"{_AGENT_MODE}.load_langchain_history", return_value=[]),
+            patch(f"{_AGENT_MODE}._create_chat_model", return_value=MagicMock()),
             patch(f"{_MOD_LC}.agent._check_agent_dependencies"),
             patch(
                 f"{_MOD_LC}.agent.run_agent_stream",
@@ -369,14 +370,14 @@ class TestAskLangchainStreamAgentTimeouts:
 
         with (
             patch(f"{_MOD_LC}._load_langchain_config", return_value=_make_config()),
-            patch(f"{_MOD_LC}.load_langchain_history", return_value=[]),
-            patch(f"{_MOD_LC}._create_chat_model", return_value=MagicMock()),
+            patch(f"{_AGENT_MODE}.load_langchain_history", return_value=[]),
+            patch(f"{_AGENT_MODE}._create_chat_model", return_value=MagicMock()),
             patch(f"{_MOD_LC}.agent._check_agent_dependencies"),
             patch(
                 f"{_MOD_LC}.agent.run_agent_stream",
                 side_effect=_slow_stream,
             ),
-            patch(f"{_MOD_LC}._AGENT_OVERALL_TIMEOUT", 0.5),
+            patch(f"{_AGENT_MODE}._AGENT_OVERALL_TIMEOUT", 0.5),
         ):
             from mcp_coder.llm.providers.langchain import ask_langchain_stream
 
@@ -401,8 +402,8 @@ class TestAskLangchainStreamAgentTimeouts:
 
         with (
             patch(f"{_MOD_LC}._load_langchain_config", return_value=_make_config()),
-            patch(f"{_MOD_LC}.load_langchain_history", return_value=[]),
-            patch(f"{_MOD_LC}._create_chat_model", return_value=MagicMock()),
+            patch(f"{_AGENT_MODE}.load_langchain_history", return_value=[]),
+            patch(f"{_AGENT_MODE}._create_chat_model", return_value=MagicMock()),
             patch(f"{_MOD_LC}.agent._check_agent_dependencies"),
             patch(
                 f"{_MOD_LC}.agent.run_agent_stream",
@@ -481,8 +482,8 @@ class TestAskLangchainStreamToolsPassthrough:
 
         with (
             patch(f"{_MOD_LC}._load_langchain_config", return_value=_make_config()),
-            patch(f"{_MOD_LC}.load_langchain_history", return_value=[]),
-            patch(f"{_MOD_LC}._create_chat_model", return_value=MagicMock()),
+            patch(f"{_AGENT_MODE}.load_langchain_history", return_value=[]),
+            patch(f"{_AGENT_MODE}._create_chat_model", return_value=MagicMock()),
             patch(f"{_MOD_LC}.agent._check_agent_dependencies"),
             patch(
                 f"{_MOD_LC}.agent.run_agent_stream",
@@ -512,8 +513,8 @@ class TestAskLangchainStreamToolsPassthrough:
 
         with (
             patch(f"{_MOD_LC}._load_langchain_config", return_value=_make_config()),
-            patch(f"{_MOD_LC}.load_langchain_history", return_value=[]),
-            patch(f"{_MOD_LC}._create_chat_model", return_value=MagicMock()),
+            patch(f"{_AGENT_MODE}.load_langchain_history", return_value=[]),
+            patch(f"{_AGENT_MODE}._create_chat_model", return_value=MagicMock()),
             patch(f"{_MOD_LC}.agent._check_agent_dependencies"),
             patch(
                 f"{_MOD_LC}.agent.run_agent_stream",

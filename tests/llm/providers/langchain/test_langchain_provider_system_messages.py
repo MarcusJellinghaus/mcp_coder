@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 _MOD = "mcp_coder.llm.providers.langchain"
 _TEXT = f"{_MOD}._text"
+_AGENT_MODE = f"{_MOD}._agent_mode"
 
 
 # ---------------------------------------------------------------------------
@@ -204,8 +205,8 @@ class TestAskLangchainPassesSystemMessages:
                 f"{_MOD}._load_langchain_config",
                 return_value=self._make_config(),
             ),
-            patch(f"{_MOD}.load_langchain_history", return_value=[]),
-            patch(f"{_MOD}._create_chat_model", return_value=MagicMock()),
+            patch(f"{_AGENT_MODE}.load_langchain_history", return_value=[]),
+            patch(f"{_AGENT_MODE}._create_chat_model", return_value=MagicMock()),
             patch(f"{_MOD}.agent._check_agent_dependencies"),
             patch(
                 f"{_MOD}.agent.run_agent",

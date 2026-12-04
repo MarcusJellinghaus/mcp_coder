@@ -15,7 +15,7 @@ locally constructed client rather than computing it from config, because the
 SDKs resolve their own environment variables and a config-derived answer is
 simply wrong whenever one of those is exported.
 
-Import direction matters. The package ``__init__`` imports :func:`dialed_url`
+Import direction matters. ``_text`` and ``_agent_mode`` import :func:`dialed_url`
 and ``_setup`` imports :func:`validate` at module level, so nothing here may
 import either of them at module level — ``_setup`` only lazily, inside
 :func:`resolve_target`. Module-level imports stay limited to stdlib and the

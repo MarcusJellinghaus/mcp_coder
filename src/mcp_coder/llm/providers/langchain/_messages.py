@@ -1,12 +1,12 @@
 """Shared message assembly/serialization helpers for the LangChain provider.
 
 This module is deliberately *neutral*: it imports nothing from its own package.
-``langchain/__init__.py`` lazy-imports ``.agent`` to break an import cycle, so
-helpers used by both modules cannot live in ``__init__.py`` — they live here
-instead, where neither side can reintroduce the cycle.
+``_agent_mode.py`` lazy-imports ``.agent`` to break an import cycle, so the
+helpers used by ``_text`` and ``agent`` cannot live in ``_agent_mode.py`` — they
+live here instead, where neither side can reintroduce the cycle.
 
 All ``langchain_core`` imports are deferred inside the functions (matching the
-style in ``__init__.py`` / ``agent.py``) so importing the package still works
+style in ``_text.py`` / ``agent.py``) so importing the package still works
 when langchain is not installed.
 """
 

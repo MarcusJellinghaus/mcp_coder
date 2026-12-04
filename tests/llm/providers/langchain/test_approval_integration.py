@@ -72,6 +72,7 @@ from tests.llm.providers.langchain.approval_harness import (
 )
 
 _MOD_LC = "mcp_coder.llm.providers.langchain"
+_AGENT_MODE = f"{_MOD_LC}._agent_mode"
 _MOD_AGENT = "mcp_coder.llm.providers.langchain.agent"
 
 #: The MCP server name both tools below claim to come from. With ``TOOL_NAME``
@@ -317,8 +318,8 @@ def _patched_provider(model: Any) -> Iterator[None]:
     """
     assert Path.home() != _REAL_HOME, "Path.home() is not redirected to tmp_path"
     with (
-        patch(f"{_MOD_LC}.load_langchain_history", return_value=[]),
-        patch(f"{_MOD_LC}._create_chat_model", return_value=model),
+        patch(f"{_AGENT_MODE}.load_langchain_history", return_value=[]),
+        patch(f"{_AGENT_MODE}._create_chat_model", return_value=model),
         patch(f"{_MOD_AGENT}._check_agent_dependencies"),
     ):
         yield
@@ -417,7 +418,7 @@ def _run_gated_turn(
     """
     require_real_langchain("langchain_core", "langgraph")
 
-    from mcp_coder.llm.providers.langchain import _ask_agent_stream
+    from mcp_coder.llm.providers.langchain._agent_mode import _ask_agent_stream
 
     engine = ApprovalEngine()
     gateway = _make_gateway(engine)
@@ -611,7 +612,7 @@ def test_generator_close_still_stops_a_turn_with_no_approval_pending(
     """
     require_real_langchain("langchain_core", "langgraph")
 
-    from mcp_coder.llm.providers.langchain import _ask_agent_stream
+    from mcp_coder.llm.providers.langchain._agent_mode import _ask_agent_stream
 
     engine = ApprovalEngine()
     gateway = _make_gateway(engine)
