@@ -1,9 +1,8 @@
-"""Unit tests for tools/jenkins_watch.py's list mode (--issues; client, reads and clock faked)."""
+"""Unit tests for the watcher's list mode (--issues; client, reads and clock faked)."""
 
 from __future__ import annotations
 
 import dataclasses
-import importlib
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -12,16 +11,15 @@ from unittest.mock import MagicMock
 import pytest
 
 from mcp_coder.jenkins_operations import BuildInfo
-from tests.tools.test_jenkins_watch import (
+from mcp_coder.jenkins_tools import watch as jenkins_watch
+from mcp_coder.jenkins_tools import watch_cli, watch_issues, watch_labels, watch_output
+from tests.jenkins_tools.test_watch import (
     FakeClock,
     build,
     client_listing,
-    jenkins_watch,
     label_log,
 )
 
-watch_issues = importlib.import_module("jenkins_watch_issues")
-watch_labels = importlib.import_module("jenkins_watch_labels")
 Entry = watch_issues.Entry
 Repo = watch_issues.Repo
 WatchList = watch_issues.WatchList
@@ -99,7 +97,7 @@ def run(
     stall: float = 600,
     since: float | None = None,
 ) -> str:
-    options = jenkins_watch.Options(
+    options = watch_output.Options(
         job="Windows-Agents/Executor",
         pattern=watch_issues.combined_pattern(entries),
         limit=30,
@@ -514,10 +512,10 @@ def fake_main(
         return result
 
     github_setup = MagicMock(return_value=(None, None))
-    monkeypatch.setattr(jenkins_watch, "make_client", MagicMock)
-    monkeypatch.setattr(jenkins_watch, "setup_issues", setup)
-    monkeypatch.setattr(jenkins_watch, "github_setup", github_setup)
-    monkeypatch.setattr(jenkins_watch, "watch", fake_watch)
+    monkeypatch.setattr(watch_cli, "make_client", MagicMock)
+    monkeypatch.setattr(watch_cli, "setup_issues", setup)
+    monkeypatch.setattr(watch_cli, "github_setup", github_setup)
+    monkeypatch.setattr(watch_cli, "watch", fake_watch)
     return setup, seen, github_setup
 
 
@@ -534,7 +532,7 @@ def test_issues_with_issue_list_or_inspect_exits_2(
 ) -> None:
     setup, seen, _ = fake_main(monkeypatch)
     with pytest.raises(SystemExit) as exc_info:
-        jenkins_watch.main([*argv, "--job", "A/Executor"])
+        watch_cli.main([*argv, "--job", "A/Executor"])
     assert exc_info.value.code == 2
     assert not setup.calls
     assert not seen
@@ -544,9 +542,7 @@ def test_repo_with_issues_is_passed_to_setup_issues(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     setup, seen, _ = fake_main(monkeypatch)
-    assert (
-        jenkins_watch.main(["--repo", "x", "--issues", "1", "--job", "A/Executor"]) == 0
-    )
+    assert watch_cli.main(["--repo", "x", "--issues", "1", "--job", "A/Executor"]) == 0
     assert setup.calls == [("1", "x", "A/Executor", Path.cwd())]
     assert len(seen) == 1
 
@@ -555,12 +551,12 @@ def test_setup_issues_error_exits_2_before_the_client(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     make_client = MagicMock()
-    monkeypatch.setattr(jenkins_watch, "make_client", make_client)
+    monkeypatch.setattr(watch_cli, "make_client", make_client)
     monkeypatch.setattr(
-        jenkins_watch, "setup_issues", FakeSetup(error="--issues: no issue given")
+        watch_cli, "setup_issues", FakeSetup(error="--issues: no issue given")
     )
     with pytest.raises(SystemExit) as exc_info:
-        jenkins_watch.main(["--issues", ",", "--job", "A/Executor"])
+        watch_cli.main(["--issues", ",", "--job", "A/Executor"])
     assert exc_info.value.code == 2
     make_client.assert_not_called()
     assert "--issues: no issue given" in capsys.readouterr().err
@@ -568,7 +564,7 @@ def test_setup_issues_error_exits_2_before_the_client(
 
 def test_since_help_mentions_issues(capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.raises(SystemExit):
-        jenkins_watch.main(["--help"])
+        watch_cli.main(["--help"])
     help_text = " ".join(capsys.readouterr().out.split())
     assert "all builds or --issues: first report" in help_text
 
@@ -578,7 +574,7 @@ def test_issues_with_since_runs_the_list_watch(
 ) -> None:
     setup, seen, github_setup = fake_main(monkeypatch)
     argv = ["--issues", "1490", "--since", "30", "--job", "A/Executor"]
-    assert jenkins_watch.main(argv) == 0
+    assert watch_cli.main(argv) == 0
     options, kwargs = seen[0]
     assert options.since == 30
     assert options.issue is None
@@ -595,7 +591,7 @@ def test_notes_are_printed_before_the_watch_and_copied_to_output(
     fake_main(monkeypatch)
     output = tmp_path / "watch_list.out"
     argv = ["--issues", "1490", "--job", "A/Executor", "--output", str(output)]
-    assert jenkins_watch.main(argv) == 0
+    assert watch_cli.main(argv) == 0
     lines = output.read_text(encoding="utf-8").splitlines()
     assert lines == capsys.readouterr().out.splitlines()
     assert lines[0].endswith(f"] {NOTE}")
@@ -604,4 +600,4 @@ def test_notes_are_printed_before_the_watch_and_copied_to_output(
 
 def test_jenkins_error_with_issues_exits_3(monkeypatch: pytest.MonkeyPatch) -> None:
     fake_main(monkeypatch, result="jenkins-error")
-    assert jenkins_watch.main(["--issues", "1490", "--job", "A/Executor"]) == 3
+    assert watch_cli.main(["--issues", "1490", "--job", "A/Executor"]) == 3

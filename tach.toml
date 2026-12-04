@@ -168,6 +168,21 @@ depends_on = [
 ]
 
 [[modules]]
+path = "mcp_coder.jenkins_tools"
+layer = "application"
+# Jenkins command-line front-ends (build listing, log download, classifier,
+# watcher) launched by tools/jenkins_*.py. Jenkins API logic stays in
+# jenkins_operations; the watcher reads GitHub labels via workflow_utils.
+depends_on = [
+    { path = "mcp_coder.jenkins_operations" },
+    { path = "mcp_coder.workflow_utils" },
+    { path = "mcp_coder.utils" },
+    { path = "mcp_coder.config" },
+    { path = "mcp_coder.mcp_workspace_git" },
+    { path = "mcp_coder.mcp_workspace_github" },
+]
+
+[[modules]]
 path = "mcp_coder.toolkits"
 layer = "tools"
 # Toolkits shipped with mcp-coder (command). Reached by core only through the
@@ -404,6 +419,7 @@ depends_on = [
     { path = "mcp_coder.prompt_manager" },
     { path = "mcp_coder.utils" },
     { path = "mcp_coder.jenkins_operations" },
+    { path = "mcp_coder.jenkins_tools" },
     { path = "mcp_coder.config" },
     { path = "mcp_coder.constants" },
     { path = "mcp_coder.mcp_workspace" },

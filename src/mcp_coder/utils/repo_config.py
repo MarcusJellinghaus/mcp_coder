@@ -1,9 +1,10 @@
-"""Per-repo boolean config flag resolution.
+"""Readers of the ``[coordinator.repos.*]`` config sections.
 
-Provides ``get_repo_flag``: a ``utils``-level primitive that maps a project's
-git remote to its ``[coordinator.repos.*]`` config section and reads a typed
-boolean flag. Kept separate from ``user_config`` so that module stays a pure
-schema reader, free of the ``mcp_workspace_git`` dependency this lookup pulls in.
+Provides the per-repo section reader (``load_repo_config``), its validation
+(``validate_repo_config``), the distinct executor jobs of all repos
+(``configured_executor_jobs``) and per-repo boolean flags (``get_repo_flag``).
+Kept separate from ``user_config`` so that module stays a pure schema reader,
+free of the ``mcp_workspace_git`` dependency ``get_repo_flag`` pulls in.
 """
 
 import logging
@@ -11,11 +12,138 @@ from pathlib import Path
 
 from mcp_coder.mcp_workspace_git import get_repository_identifier
 
-from .user_config import find_repo_section_by_url, get_config_values
+from .user_config import (
+    find_repo_section_by_url,
+    get_config_file_path,
+    get_config_values,
+    load_config,
+)
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["get_repo_flag"]
+__all__ = [
+    "configured_executor_jobs",
+    "get_repo_flag",
+    "load_repo_config",
+    "validate_repo_config",
+]
+
+
+def load_repo_config(repo_name: str) -> dict[str, str | bool | int | list[str] | None]:
+    """Load repository configuration from config file.
+
+    Args:
+        repo_name: Name of repository to load (e.g., "mcp_coder")
+
+    Returns:
+        Dictionary with repo_url, executor_job_path, github_credentials_id, executor_os
+        Values may be None except executor_os which defaults to "linux" (normalized to lowercase)
+        and update_issue_labels / post_issue_comments, which default to True unless
+        the section sets them to false.
+    """
+    section = f"coordinator.repos.{repo_name}"
+
+    # Batch fetch all config values in single disk read
+    config = get_config_values(
+        [
+            (section, "repo_url", None),
+            (section, "executor_job_path", None),
+            (section, "github_credentials_id", None),
+            (section, "executor_os", None),
+            (section, "update_issue_labels", None),
+            (section, "post_issue_comments", None),
+        ]
+    )
+
+    repo_url = config[(section, "repo_url")]
+    executor_job_path = config[(section, "executor_job_path")]
+    github_credentials_id = config[(section, "github_credentials_id")]
+
+    # Load executor_os with default and normalize to lowercase
+    raw_executor_os = config[(section, "executor_os")]
+    if isinstance(raw_executor_os, str):
+        executor_os = raw_executor_os.lower()  # Normalize to lowercase
+    else:
+        executor_os = "linux"  # Default
+
+    # Always return dict with field values (may be None except executor_os and bool flags)
+    return {
+        "repo_url": repo_url,
+        "executor_job_path": executor_job_path,
+        "github_credentials_id": github_credentials_id,
+        "executor_os": executor_os,
+        "update_issue_labels": config[(section, "update_issue_labels")] is not False,
+        "post_issue_comments": config[(section, "post_issue_comments")] is not False,
+    }
+
+
+def validate_repo_config(
+    repo_name: str, config: dict[str, str | bool | int | list[str] | None]
+) -> None:
+    """Validate repository configuration has all required fields.
+
+    Args:
+        repo_name: Name of repository being validated
+        config: Repository configuration dict with possibly None values
+
+    Raises:
+        ValueError: If any required fields are missing or invalid with detailed error message
+    """
+    required_fields = ["repo_url", "executor_job_path", "github_credentials_id"]
+    missing_fields = []
+
+    for field in required_fields:
+        if field not in config or not config[field]:
+            missing_fields.append(field)
+
+    if missing_fields:
+        config_path = get_config_file_path()
+        section_name = f"coordinator.repos.{repo_name}"
+
+        # Build concise one-line error message for each missing field
+        if len(missing_fields) == 1:
+            field = missing_fields[0]
+            error_msg = (
+                f"Config file: {config_path} - "
+                f"section [{section_name}] - "
+                f"value for field '{field}' missing"
+            )
+        else:
+            # Multiple missing fields
+            fields_str = "', '".join(missing_fields)
+            error_msg = (
+                f"Config file: {config_path} - "
+                f"section [{section_name}] - "
+                f"values for fields '{fields_str}' missing"
+            )
+
+        raise ValueError(error_msg)
+
+    # Validate executor_os field (already normalized to lowercase by load_repo_config)
+    executor_os = config.get("executor_os", "linux")
+    if executor_os not in ["windows", "linux"]:
+        config_path = get_config_file_path()
+        section_name = f"coordinator.repos.{repo_name}"
+        error_msg = (
+            f"Config file: {config_path} - "
+            f"section [{section_name}] - "
+            f"value for field 'executor_os' invalid: got '{executor_os}'. "
+            f"Must be 'windows' or 'linux' (case-insensitive)"
+        )
+        raise ValueError(error_msg)
+
+
+def configured_executor_jobs() -> list[str]:
+    """Return the distinct executor_job_path values of all coordinator repos.
+
+    Returns:
+        Sorted distinct non-blank job paths; [] when none are configured.
+    """
+    repos = load_config().get("coordinator", {}).get("repos", {})
+    if not isinstance(repos, dict):
+        return []
+    paths = {r.get("executor_job_path") for r in repos.values() if isinstance(r, dict)}
+    return sorted(p for p in paths if isinstance(p, str) and p.strip())
 
 
 def get_repo_flag(project_dir: Path, key: str, default: bool = False) -> bool:

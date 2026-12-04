@@ -13,6 +13,7 @@ from collections.abc import Collection, Iterable
 from datetime import UTC, datetime
 from typing import Any
 
+from .executor import is_unnamed
 from .models import BuildInfo
 
 VALID_STATUSES: tuple[str, ...] = (
@@ -171,6 +172,6 @@ def log_filename(job_path: str, number: int, display_name: str = "") -> str:
     Returns:
         Filename like "A_B_job_5.txt" or "proj - #12 - implement - #5.txt"
     """
-    if display_name and display_name != f"#{number}":
+    if not is_unnamed(display_name, number):
         return _INVALID_FILENAME_CHARS.sub("_", display_name) + ".txt"
     return _INVALID_FILENAME_CHARS.sub("_", job_path) + f"_{number}.txt"

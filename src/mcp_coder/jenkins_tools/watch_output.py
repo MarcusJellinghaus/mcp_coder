@@ -1,4 +1,4 @@
-"""The --output option of tools/jenkins_watch.py: copy stdout to a file.
+"""The --output option of the watcher: copy stdout to a file.
 
 With --output FILE (watch mode only), every line the watcher prints to stdout
 is also written to FILE, the indented log-scan lines included. FILE is created
@@ -62,12 +62,26 @@ class Options:
 
 
 def describe(build: BuildInfo) -> str:
-    """Return a one-line summary of a build."""
+    """Return a one-line summary of a build.
+
+    Args:
+        build: The build
+
+    Returns:
+        Status, number and display name
+    """
     return f"{build.status:<8} #{build.number}  {build.display_name}"
 
 
 def list_line(build: BuildInfo) -> str:
-    """Return a build's line for --list: start time, duration, summary."""
+    """Return a build's line for --list: start time, duration, summary.
+
+    Args:
+        build: The build
+
+    Returns:
+        The line
+    """
     started = build.timestamp.astimezone()
     duration = f"{build.duration_ms / 60_000:.0f} min" if build.duration_ms else ""
     return f"{started:%Y-%m-%d %H:%M}  {duration:>7}  {describe(build)}"
@@ -81,7 +95,14 @@ class Tee:
         self.copy = copy
 
     def write(self, text: str) -> int:
-        """Write to the copy, then to the stream; return the stream's count."""
+        """Write to the copy, then to the stream.
+
+        Args:
+            text: Text to write
+
+        Returns:
+            The stream's character count
+        """
         self.copy.write(text)
         return self.stream.write(text)
 

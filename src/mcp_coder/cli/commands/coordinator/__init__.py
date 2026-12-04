@@ -36,9 +36,6 @@ from .core import (
     _filter_eligible_issues,
     dispatch_workflow,
     get_eligible_issues,
-    get_jenkins_credentials,
-    load_repo_config,
-    validate_repo_config,
 )
 from .workflow_constants import WORKFLOW_MAPPING
 
@@ -53,9 +50,6 @@ __all__ = [
     "DispatchResult",
     "dispatch_workflow",
     "get_eligible_issues",
-    "load_repo_config",
-    "validate_repo_config",
-    "get_jenkins_credentials",
     # Constants and templates
     "DEFAULT_TEST_COMMAND",
     "DEFAULT_TEST_COMMAND_WINDOWS",

@@ -1,18 +1,17 @@
-"""Unit tests for tools/jenkins_watch_issues.py (config, git, GitHub and Jenkins faked)."""
+"""Unit tests for mcp_coder.jenkins_tools.watch_issues (config, git, GitHub and Jenkins faked)."""
 
 from __future__ import annotations
 
-import importlib
 from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
 
+from mcp_coder.jenkins_tools import watch_issues
 from mcp_coder.mcp_workspace_github import RepoIdentifier
-from tests.tools.test_jenkins_watch import build
+from tests.jenkins_tools.test_watch import build
 
-watch_issues = importlib.import_module("jenkins_watch_issues")
 Entry = watch_issues.Entry
 
 SECTIONS: dict[str, Any] = {
@@ -280,6 +279,28 @@ def test_combined_pattern_is_an_anchored_alternation() -> None:
     assert not pattern.search("other - #14901 - implement - #5")
     assert not pattern.search("axb - #1 - implement - #5")
     assert not pattern.search("x other - #1490 - implement - #5")
+
+
+@pytest.mark.parametrize(
+    ("repo", "expected"),
+    [("repo", "^repo - #43 - "), (None, " - #43 - "), ("a.b", r"^a\.b - #43 - ")],
+)
+def test_issue_pattern_text_is_unchanged(repo: str | None, expected: str) -> None:
+    assert watch_issues.issue_pattern(43, repo).pattern == expected
+
+
+def test_changed_builds_reports_new_builds_and_status_changes() -> None:
+    before = [build(1, "running"), build(2, "success")]
+    after = [build(3, "running"), build(1, "failure"), build(2, "success")]
+    changed = watch_issues.changed_builds(before, after)
+    assert [b.number for b in changed] == [3, 1]
+
+
+def test_renamed_build_is_not_a_change() -> None:
+    changed = watch_issues.changed_builds(
+        [build(1, "running", "#1")], [build(1, "running")]
+    )
+    assert changed == []
 
 
 def test_combined_pattern_is_none_without_prefixes() -> None:

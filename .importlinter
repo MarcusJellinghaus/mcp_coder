@@ -35,7 +35,7 @@ layers =
     mcp_coder.cli | mcp_coder.icoder
     mcp_coder.workflows
     mcp_coder.workflow_steps
-    mcp_coder.services | mcp_coder.checks
+    mcp_coder.services | mcp_coder.checks | mcp_coder.jenkins_tools
     mcp_coder.workflow_utils
     mcp_coder.llm | mcp_coder.prompt_manager
     mcp_coder.prompt_sources | mcp_coder.prompt_parsing
@@ -168,6 +168,7 @@ source_modules =
     mcp_coder.workflow_steps
     mcp_coder.services
     mcp_coder.checks
+    mcp_coder.jenkins_tools
     mcp_coder.workflow_utils
     mcp_coder.llm
     mcp_coder.prompt_manager

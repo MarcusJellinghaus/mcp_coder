@@ -1,20 +1,18 @@
 """Core business logic for coordinator package.
 
 This module contains:
-- Configuration management functions
+- Stage ordering of issues
 - Issue filtering functions (direct fetch, and a filter for cached issue lists)
-- Executor capacity check (find_waiting_build)
 - Workflow dispatch function
 """
 
 import logging
-from datetime import UTC, datetime, timedelta
 from enum import Enum
 
 from ....config.label_config import get_ignore_label_names, load_labels_config
 from ....jenkins_operations.client import JenkinsClient
 from ....jenkins_operations.diagnostics import job_url_path
-from ....jenkins_operations.models import BuildInfo
+from ....jenkins_operations.executor import build_jenkins_label
 from ....mcp_workspace_github import (
     IssueBranchManager,
     IssueData,
@@ -22,164 +20,12 @@ from ....mcp_workspace_github import (
     RepoIdentifier,
 )
 from ....utils.log_utils import OUTPUT
-from ....utils.user_config import get_config_file_path, get_config_values
 from ....workflow_utils.issue_helpers import ignore_reason
 from ....workflow_utils.rate_limit import as_rate_limit
 from .command_templates import PRIORITY_ORDER, WORKFLOW_TEMPLATES
 from .workflow_constants import WORKFLOW_MAPPING
 
 logger = logging.getLogger(__name__)
-
-
-def load_repo_config(repo_name: str) -> dict[str, str | bool | int | list[str] | None]:
-    """Load repository configuration from config file.
-
-    Args:
-        repo_name: Name of repository to load (e.g., "mcp_coder")
-
-    Returns:
-        Dictionary with repo_url, executor_job_path, github_credentials_id, executor_os
-        Values may be None except executor_os which defaults to "linux" (normalized to lowercase)
-        and update_issue_labels / post_issue_comments, which default to True unless
-        the section sets them to false.
-    """
-    section = f"coordinator.repos.{repo_name}"
-
-    # Batch fetch all config values in single disk read
-    config = get_config_values(
-        [
-            (section, "repo_url", None),
-            (section, "executor_job_path", None),
-            (section, "github_credentials_id", None),
-            (section, "executor_os", None),
-            (section, "update_issue_labels", None),
-            (section, "post_issue_comments", None),
-        ]
-    )
-
-    repo_url = config[(section, "repo_url")]
-    executor_job_path = config[(section, "executor_job_path")]
-    github_credentials_id = config[(section, "github_credentials_id")]
-
-    # Load executor_os with default and normalize to lowercase
-    raw_executor_os = config[(section, "executor_os")]
-    if isinstance(raw_executor_os, str):
-        executor_os = raw_executor_os.lower()  # Normalize to lowercase
-    else:
-        executor_os = "linux"  # Default
-
-    # Always return dict with field values (may be None except executor_os and bool flags)
-    return {
-        "repo_url": repo_url,
-        "executor_job_path": executor_job_path,
-        "github_credentials_id": github_credentials_id,
-        "executor_os": executor_os,
-        "update_issue_labels": config[(section, "update_issue_labels")] is not False,
-        "post_issue_comments": config[(section, "post_issue_comments")] is not False,
-    }
-
-
-def validate_repo_config(
-    repo_name: str, config: dict[str, str | bool | int | list[str] | None]
-) -> None:
-    """Validate repository configuration has all required fields.
-
-    Args:
-        repo_name: Name of repository being validated
-        config: Repository configuration dict with possibly None values
-
-    Raises:
-        ValueError: If any required fields are missing or invalid with detailed error message
-    """
-    required_fields = ["repo_url", "executor_job_path", "github_credentials_id"]
-    missing_fields = []
-
-    for field in required_fields:
-        if field not in config or not config[field]:
-            missing_fields.append(field)
-
-    if missing_fields:
-        config_path = get_config_file_path()
-        section_name = f"coordinator.repos.{repo_name}"
-
-        # Build concise one-line error message for each missing field
-        if len(missing_fields) == 1:
-            field = missing_fields[0]
-            error_msg = (
-                f"Config file: {config_path} - "
-                f"section [{section_name}] - "
-                f"value for field '{field}' missing"
-            )
-        else:
-            # Multiple missing fields
-            fields_str = "', '".join(missing_fields)
-            error_msg = (
-                f"Config file: {config_path} - "
-                f"section [{section_name}] - "
-                f"values for fields '{fields_str}' missing"
-            )
-
-        raise ValueError(error_msg)
-
-    # Validate executor_os field (already normalized to lowercase by load_repo_config)
-    executor_os = config.get("executor_os", "linux")
-    if executor_os not in ["windows", "linux"]:
-        config_path = get_config_file_path()
-        section_name = f"coordinator.repos.{repo_name}"
-        error_msg = (
-            f"Config file: {config_path} - "
-            f"section [{section_name}] - "
-            f"value for field 'executor_os' invalid: got '{executor_os}'. "
-            f"Must be 'windows' or 'linux' (case-insensitive)"
-        )
-        raise ValueError(error_msg)
-
-
-def get_jenkins_credentials() -> tuple[str, str, str]:
-    """Get Jenkins credentials from environment or config file.
-
-    Priority: Environment variables > Config file
-
-    Returns:
-        Tuple of (server_url, username, api_token)
-
-    Raises:
-        ValueError: If any required credential is missing
-    """
-    # Batch fetch all Jenkins credentials in single disk read
-    config = get_config_values(
-        [
-            ("jenkins", "server_url", None),
-            ("jenkins", "username", None),
-            ("jenkins", "api_token", None),
-        ]
-    )
-    server_url = config[("jenkins", "server_url")]
-    username = config[("jenkins", "username")]
-    api_token = config[("jenkins", "api_token")]
-
-    # Check for missing credentials
-    missing = []
-    if not server_url:
-        missing.append("server_url")
-    if not username:
-        missing.append("username")
-    if not api_token:
-        missing.append("api_token")
-
-    if missing:
-        raise ValueError(
-            f"Jenkins configuration incomplete. Missing: {', '.join(missing)}\n"
-            f"Set via environment variables (JENKINS_URL, JENKINS_USER, JENKINS_TOKEN) "
-            f"or config file [jenkins] section"
-        )
-
-    # Type narrowing: if we reach here, all values are non-None strings
-    assert isinstance(server_url, str)  # noqa: S101
-    assert isinstance(username, str)  # noqa: S101
-    assert isinstance(api_token, str)  # noqa: S101
-
-    return (server_url, username, api_token)
 
 
 def stage_index(issue: IssueData) -> int:
@@ -299,71 +145,6 @@ def get_eligible_issues(
     logger.debug(f"Filtered to {len(eligible_issues)} eligible issues")
 
     return eligible_issues
-
-
-def build_jenkins_label(repo_name: str, identifier: str, action: str) -> str:
-    """Build the Jenkins job LABEL parameter.
-
-    Returns:
-        Formatted label string.
-    """
-    return f"{repo_name} - {identifier} - {action}"
-
-
-UNNAMED_WARNING_AFTER = timedelta(minutes=60)
-
-
-def find_waiting_build(
-    jenkins_client: JenkinsClient, job_path: str
-) -> BuildInfo | None:
-    """Return a running build of the executor job that is still waiting for an agent.
-
-    The signal is the display name: the Executor pipeline sets currentBuild.displayName
-    from LABEL right after it gets its agent executor (top-level ``agent`` in the
-    Executor job's pipeline script), so a running build still named ``#<number>`` is
-    waiting. If the pipeline ever renames before agent allocation, this check silently
-    stops blocking. See docs/repository-setup/jenkins.md.
-
-    Args:
-        jenkins_client: Jenkins client used to list the job's running builds.
-        job_path: Full path of the executor job, e.g. "Windows-Agents/Executor".
-
-    Returns:
-        The oldest waiting build, or None when the job has capacity.
-
-    Raises:
-        JenkinsError: If the build list cannot be read.
-    """  # noqa: DOC502 - raised by get_recent_builds, part of this contract
-    # Default limit (100) on purpose: the limit applies before the status
-    # filter, so a small one could miss a long-running unnamed build.
-    builds = jenkins_client.get_recent_builds(path=job_path, statuses=["running"])
-    waiting = [b for b in builds if b.display_name in ("", f"#{b.number}")]
-
-    now = datetime.now(UTC)
-    for build in waiting:
-        age = now - build.timestamp
-        if age > UNNAMED_WARNING_AFTER:
-            logger.warning(
-                "Executor job '%s': build #%d still unnamed after %d min: "
-                "waiting for an agent, or a manual build without LABEL (%s)",
-                job_path,
-                build.number,
-                int(age.total_seconds() // 60),
-                build.url,
-            )
-
-    if not waiting:
-        return None
-
-    oldest = waiting[-1]  # builds are listed newest first
-    logger.log(
-        OUTPUT,
-        "Executor job '%s' busy: build #%d is waiting for an agent (%s)",
-        job_path,
-        oldest.number,
-        oldest.url,
-    )
-    return oldest
 
 
 class DispatchResult(Enum):

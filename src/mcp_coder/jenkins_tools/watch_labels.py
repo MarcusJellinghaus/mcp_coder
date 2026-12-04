@@ -1,4 +1,4 @@
-"""Helpers for tools/jenkins_watch.py, in three parts.
+"""Helpers for the watcher, in three parts.
 
 Log scan: save a build's console log and scan its command section (between the
 Executor's "command execution ===" and "archive after execution ===" lines)
@@ -23,16 +23,19 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from mcp_coder.cli.commands.coordinator.core import (
-    find_waiting_build,
-    load_repo_config,
-)
 from mcp_coder.config.label_config import (
     get_ignore_label_names,
     get_labels_config_path,
     load_labels_config,
 )
 from mcp_coder.jenkins_operations import BuildInfo, JenkinsClient, JenkinsError
+from mcp_coder.jenkins_operations.executor import (
+    LABEL_SEPARATOR,
+    SECTION_END_MARKER,
+    SECTION_START_MARKER,
+    find_waiting_build,
+)
+from mcp_coder.jenkins_operations.log_files import save_log
 from mcp_coder.mcp_workspace_github import (
     IssueManager,
     RepoIdentifier,
@@ -41,7 +44,10 @@ from mcp_coder.mcp_workspace_github import (
     get_issue_cache_last_checked,
     set_traffic_log_context,
 )
+from mcp_coder.utils.repo_config import load_repo_config
 from mcp_coder.utils.user_config import get_cache_refresh_minutes
+from mcp_coder.workflow_utils.issue_helpers import ignore_reasons
+from mcp_coder.workflow_utils.label_transitions import LABEL_CHANGE
 
 MAX_PRINTED_MATCHES = 25
 # Warnings can be long and are rarely the cause; errors and decisions print in full.
@@ -52,15 +58,12 @@ _TS = r"(?:\[[0-9][0-9:.TZ+-]*\] ?)?"
 IGNORED = re.compile(rf"^{_TS}\[Text Finder\]")
 # The Executor script echoes these around the mcp-coder command. Anchored, so the
 # echoed script source ("echo command execution ...") does not match.
-SECTION_START = re.compile(rf"^{_TS}command execution\s+=+\s*$")
-SECTION_END = re.compile(rf"^{_TS}archive after execution\s+=+\s*$")
-# Executor display name: "<repo> - #<issue> - <step> - #<build>".
-BUILD_NAME = re.compile(r" - #(?P<issue>\d+) - (?P<step>.+) - #\d+$")
-
-# Label changes: mcp-coder's label_transitions, and its set-status command.
-LABEL_CHANGE = re.compile(
-    r"Successfully updated issue #\d+ label: (?P<change>.+)$|Updated issue #\d+ to (?P<status>\S+)"
-)
+SECTION_START = re.compile(rf"^{_TS}{re.escape(SECTION_START_MARKER)}\s+=+\s*$")
+SECTION_END = re.compile(rf"^{_TS}{re.escape(SECTION_END_MARKER)}\s+=+\s*$")
+# Executor display name: "<repo> - #<issue> - <step> - #<build>". The separator
+# is interpolated literally: it has no special meaning in a regex.
+_SEP = LABEL_SEPARATOR
+BUILD_NAME = re.compile(rf"{_SEP}#(?P<issue>\d+){_SEP}(?P<step>.+){_SEP}#\d+$")
 
 # Checked in this order, first match wins: decisions before warnings, because the
 # review handoff logs its banner and its reason at WARNING level. Each level has
@@ -78,8 +81,8 @@ LOG_PATTERNS = (
         "decision",
         re.compile(
             r"Blocked marker found:|REVIEW HANDED OFF| - Reason: "
-            rf"|^{_TS}WARNING: Reason: |Successfully updated issue #\d+ label:"
-            rf"|Updated issue #\d+ to |Skipped set-status|Workflow failed|^{_TS}Finished: "
+            rf"|^{_TS}WARNING: Reason: |{LABEL_CHANGE.pattern}"
+            rf"|Skipped set-status|Workflow failed|^{_TS}Finished: "
         ),
     ),
     ("warning", re.compile(rf" - WARNING - |^{_TS}WARNING: ")),
@@ -95,7 +98,7 @@ class LogMatch:
     text: str
 
 
-def log_filename(number: int, display_name: str, saved_at: datetime) -> str:
+def watch_log_filename(number: int, display_name: str, saved_at: datetime) -> str:
     """Return the file name for a saved console log.
 
     The save time keeps a running build's earlier snapshots.
@@ -213,12 +216,13 @@ def inspect_log(
         (saved, label): saved is False if the log could not be downloaded or
         saved; label is the label the last label change ends on, None without one
     """
-    target = log_dir / log_filename(number, display_name, saved_at or datetime.now())
+    target = log_dir / watch_log_filename(
+        number, display_name, saved_at or datetime.now()
+    )
     try:
         text = client.get_console_output(job_path, number)
         log_dir.mkdir(parents=True, exist_ok=True)
-        # newline="": the log already has CRLF; text mode would write CR CR LF on Windows.
-        target.write_text(text, encoding="utf-8", newline="")
+        save_log(target, text)
     except (JenkinsError, OSError) as e:
         print(f"  log download failed: {e}", flush=True)
         return False, None
@@ -280,19 +284,6 @@ def status_labels(names: list[str]) -> list[str]:
         The names starting with "status-", in the given order
     """
     return [name for name in names if name.startswith("status-")]
-
-
-def ignore_labels(labels: Labels, names: list[str]) -> list[str]:
-    """Return the ignore labels among an issue's labels, matched case-insensitively.
-
-    Args:
-        labels: Result of load_labels
-        names: Label names on the issue
-
-    Returns:
-        The matching names as written on the issue
-    """
-    return [name for name in names if name.lower() in labels.ignore]
 
 
 def decide(
@@ -389,15 +380,11 @@ class IssueRead:
     dependency_blocked: bool = False  # an open native "blocked by" issue
 
 
-# Pseudo-name added to an issue's ignore labels for an open native blocker.
-DEPENDENCY_BLOCKED = "blocked by dependency"
-
-
 def ignored_names(labels: Labels, read: IssueRead | None) -> list[str]:
-    """Return the issue's ignore labels, plus DEPENDENCY_BLOCKED for an open native blocker.
+    """Return the issue's ignore labels, plus BLOCKED_BY_DEPENDENCY for an open native blocker.
 
-    The rule is inlined, not imported from mcp_coder: the watcher runs on the
-    tool env's mcp-coder, which may predate the shared helper.
+    The rule is workflow_utils.issue_helpers.ignore_reasons, shared with the
+    coordinator.
 
     Args:
         labels: Result of load_labels
@@ -408,8 +395,7 @@ def ignored_names(labels: Labels, read: IssueRead | None) -> list[str]:
     """
     if read is None:
         return []
-    names = ignore_labels(labels, read.names)
-    return names + [DEPENDENCY_BLOCKED] if read.dependency_blocked else names
+    return ignore_reasons(read.names, read.dependency_blocked, labels.ignore)
 
 
 def _parse_time(value: str | None) -> datetime | None:

@@ -1,4 +1,4 @@
-"""Unit tests for the GitHub read in tools/jenkins_watch_labels.py.
+"""Unit tests for the GitHub read in mcp_coder.jenkins_tools.watch_labels.
 
 Every GitHub, config and Jenkins access is faked.
 """
@@ -12,7 +12,8 @@ from unittest.mock import MagicMock
 import pytest
 
 from mcp_coder.jenkins_operations import BuildInfo
-from tests.tools.test_jenkins_watch_labels import labels
+from mcp_coder.jenkins_tools import watch_labels as labels
+from mcp_coder.mcp_workspace_github import RepoIdentifier
 
 NOW = datetime(2026, 11, 30, 12, 0, tzinfo=UTC)
 REPO_URL = "https://github.com/owner/repo"
@@ -44,6 +45,7 @@ def fixture_fake_cache(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
             raise error
         return list(state["issues"])
 
+    state["get_all"] = get_all
     monkeypatch.setattr(labels, "IssueManager", lambda repo_url: MagicMock())
     monkeypatch.setattr(labels, "get_all_cached_issues", get_all)
     monkeypatch.setattr(
@@ -54,7 +56,7 @@ def fixture_fake_cache(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
 
 
 def _check() -> Any:
-    repo_id = labels.RepoIdentifier.from_repo_url(REPO_URL)
+    repo_id = RepoIdentifier.from_repo_url(REPO_URL)
     return labels.GitHubCheck(43, REPO_URL, repo_id, JOB, utcnow=lambda: NOW)
 
 
@@ -157,7 +159,7 @@ def test_github_setup_returns_a_check(fake_setup: dict[str, Any]) -> None:
     check, note = labels.github_setup(43, "mcp_coder")
     assert note is None
     assert (check.issue, check.repo_url, check.executor_job) == (43, REPO_URL, JOB)
-    assert check.repo_id == labels.RepoIdentifier.from_repo_url(REPO_URL)
+    assert check.repo_id == RepoIdentifier.from_repo_url(REPO_URL)
     assert fake_setup["context"] == ["jenkins_watch"]
 
 
@@ -215,7 +217,7 @@ def test_current_status(
 
 
 def _read_issues(issues: list[int]) -> Any:
-    repo_id = labels.RepoIdentifier.from_repo_url(REPO_URL)
+    repo_id = RepoIdentifier.from_repo_url(REPO_URL)
     return labels.read_issues(repo_id, REPO_URL, issues, utcnow=lambda: NOW)
 
 
@@ -227,7 +229,7 @@ def test_read_issues_reads_several_issues_in_one_call(
         _issue(),
         _issue(number=44, state="closed", labels=["status-10:pr-created"]),
     ]
-    get_all = labels.get_all_cached_issues
+    get_all = fake_cache["get_all"]
 
     def counting(repo_id: Any, manager: Any, **kwargs: Any) -> Any:
         calls.append(kwargs)

@@ -1,8 +1,7 @@
-"""Unit tests for tools/jenkins_watch_prs.py (branch and PR caches faked)."""
+"""Unit tests for mcp_coder.jenkins_tools.watch_prs (branch and PR caches faked)."""
 
 from __future__ import annotations
 
-import importlib
 from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -12,7 +11,7 @@ from typing import Any, Self
 
 import pytest
 
-import tests.tools.test_jenkins_watch  # noqa: F401  # puts tools/ on sys.path
+from mcp_coder.jenkins_tools import watch_issues, watch_labels, watch_prs
 from mcp_coder.mcp_workspace_github import (
     BranchLookup,
     BranchLookupError,
@@ -21,8 +20,8 @@ from mcp_coder.mcp_workspace_github import (
     IssueData,
 )
 from mcp_coder.workflow_utils.rate_limit import as_rate_limit
-from tests.tools.test_jenkins_watch import FakeClock, client_listing
-from tests.tools.test_jenkins_watch_list import (
+from tests.jenkins_tools.test_watch import FakeClock, client_listing
+from tests.jenkins_tools.test_watch_list import (
     A_NAME,
     B_NAME,
     FakeReads,
@@ -31,11 +30,8 @@ from tests.tools.test_jenkins_watch_list import (
     result_line,
     run,
 )
-from tests.tools.test_jenkins_watch_list import issue as listed_issue
+from tests.jenkins_tools.test_watch_list import issue as listed_issue
 
-watch_prs = importlib.import_module("jenkins_watch_prs")
-watch_labels = importlib.import_module("jenkins_watch_labels")
-watch_issues = importlib.import_module("jenkins_watch_issues")
 PrState = watch_prs.PrState
 IssueRead = watch_labels.IssueRead
 
@@ -81,7 +77,7 @@ def _answer(queue: deque[Any]) -> Any:
 
 @pytest.fixture(name="fakes")
 def fixture_fakes(monkeypatch: pytest.MonkeyPatch) -> Fakes:
-    """Replace the caches and managers in jenkins_watch_prs with recording fakes."""
+    """Replace the caches and managers in watch_prs with recording fakes."""
     fakes = Fakes()
 
     class FakeBranches:

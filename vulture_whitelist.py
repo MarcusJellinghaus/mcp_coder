@@ -586,15 +586,15 @@ _._no_allowlist
 # get_trusted_commenters so tests never read the user's trusted_commenters config.
 _._empty_allowlist
 
-# tests/tools/conftest.py - fixture registered via @pytest.fixture(name="client")
+# tests/jenkins_tools/conftest.py - fixture registered via @pytest.fixture(name="client")
 # and injected by pytest, so vulture sees no call site.
 _.fixture_client
 
-# tests/tools/test_jenkins_classify_logs.py - fixture registered via
+# tests/jenkins_tools/test_classify_logs.py - fixture registered via
 # @pytest.fixture(name="patterns") and injected by pytest.
 _.fixture_patterns
 
-# tests/tools/test_jenkins_watch_issues.py - fixture registered via
+# tests/jenkins_tools/test_watch_issues.py - fixture registered via
 # @pytest.fixture(name="fakes") and injected by pytest.
 _.fixture_fakes
 
@@ -650,7 +650,7 @@ _.fixture_repo_skills
 _.fixture_repo_agents
 _.fixture_allow_list
 
-# tests/tools/test_jenkins_watch_labels_github.py - fixtures registered via
+# tests/jenkins_tools/test_watch_labels_github.py - fixtures registered via
 # @pytest.fixture(name="fake_cache") and name="fake_setup", injected by pytest.
 _.fixture_fake_cache
 _.fixture_fake_setup

@@ -1,26 +1,25 @@
-"""Unit tests for tools/jenkins_watch.py's GitHub check (check, client and clock faked)."""
+"""Unit tests for the watcher's GitHub check (check, client and clock faked)."""
 
 from __future__ import annotations
 
 import dataclasses
-import importlib
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from unittest.mock import MagicMock
 
 import pytest
 
 from mcp_coder.jenkins_operations import BuildInfo
-from tests.tools.test_jenkins_watch import (
+from mcp_coder.jenkins_tools import watch as jenkins_watch
+from mcp_coder.jenkins_tools import watch_labels, watch_output
+from tests.jenkins_tools.test_watch import (
     FakeClock,
     build,
     client_listing,
-    jenkins_watch,
     label_log,
 )
 
-watch_labels = importlib.import_module("jenkins_watch_labels")
 IssueRead = watch_labels.IssueRead
 GitHubReadError = watch_labels.GitHubReadError
 
@@ -74,7 +73,7 @@ def run(
     idle: float = 20,
     watch_only: bool = False,
 ) -> str:
-    options = jenkins_watch.Options(
+    options = watch_output.Options(
         job="Windows-Agents/Executor",
         pattern=None,
         limit=30,
@@ -88,7 +87,11 @@ def run(
     )
     return str(
         jenkins_watch.watch(
-            client, options, sleep=clock.sleep, now=clock.time, github=github
+            client,
+            options,
+            sleep=clock.sleep,
+            now=clock.time,
+            github=cast(watch_labels.GitHubCheck, github),
         )
     )
 

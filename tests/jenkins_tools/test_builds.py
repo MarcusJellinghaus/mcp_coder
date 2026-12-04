@@ -1,26 +1,19 @@
-"""Unit tests for tools/jenkins_builds.py (JenkinsClient mocked)."""
+"""Unit tests for mcp_coder.jenkins_tools.builds (JenkinsClient mocked)."""
 
 from __future__ import annotations
 
 import argparse
-import importlib
-import sys
 from dataclasses import replace
 from datetime import UTC, datetime
-from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
 
 from mcp_coder.jenkins_operations import BuildInfo, JenkinsError
+from mcp_coder.jenkins_operations import client as client_module
 from mcp_coder.jenkins_operations.builds import VALID_STATUSES
-from tests.tools.conftest import _FULL_CONFIG
-
-_TOOL_DIR = Path(__file__).resolve().parents[2] / "tools"
-if str(_TOOL_DIR) not in sys.path:
-    sys.path.insert(0, str(_TOOL_DIR))
-
-jenkins_builds = importlib.import_module("jenkins_builds")
+from mcp_coder.jenkins_tools import builds as jenkins_builds
+from tests.jenkins_tools.conftest import _FULL_CONFIG
 
 
 def _build(job_path: str, number: int, status: str, ts: datetime) -> BuildInfo:
@@ -152,7 +145,7 @@ def test_default_job_from_config(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     config = _repos("W/Executor", "W/Executor")
-    monkeypatch.setattr(jenkins_builds, "load_config", lambda: config)
+    monkeypatch.setattr("mcp_coder.utils.repo_config.load_config", lambda: config)
     assert jenkins_builds.main([]) == 0
     assert client.get_recent_builds.call_args.kwargs["path"] == "W/Executor"
     assert "W/Executor" in capsys.readouterr().err
@@ -164,7 +157,7 @@ def test_several_configured_jobs_list_whole_server(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     config = _repos("W/Executor", "T/Other")
-    monkeypatch.setattr(jenkins_builds, "load_config", lambda: config)
+    monkeypatch.setattr("mcp_coder.utils.repo_config.load_config", lambda: config)
     assert jenkins_builds.main([]) == 0
     assert client.get_recent_builds.call_args.kwargs["path"] is None
     assert "T/Other, W/Executor" in capsys.readouterr().err
@@ -174,7 +167,7 @@ def test_explicit_job_and_all_jobs_ignore_config(
     client: MagicMock, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     config = _repos("W/Executor")
-    monkeypatch.setattr(jenkins_builds, "load_config", lambda: config)
+    monkeypatch.setattr("mcp_coder.utils.repo_config.load_config", lambda: config)
     assert jenkins_builds.main(["--job", "A/B"]) == 0
     assert client.get_recent_builds.call_args.kwargs["path"] == "A/B"
     assert jenkins_builds.main(["--all-jobs"]) == 0
@@ -212,14 +205,48 @@ def test_main_missing_token(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setattr(
-        jenkins_builds,
+        client_module,
         "get_jenkins_config",
         lambda: {**_FULL_CONFIG, "api_token": None},
     )
     client_cls = MagicMock()
-    monkeypatch.setattr(jenkins_builds, "JenkinsClient", client_cls)
+    monkeypatch.setattr(client_module, "JenkinsClient", client_cls)
     assert jenkins_builds.main([]) == 1
     err = capsys.readouterr().err
     assert "JENKINS_TOKEN" in err
     assert "JENKINS_URL" not in err
     client_cls.assert_not_called()
+
+
+def test_main_blank_token(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(
+        client_module,
+        "get_jenkins_config",
+        lambda: {**_FULL_CONFIG, "api_token": "  "},
+    )
+    client_cls = MagicMock()
+    monkeypatch.setattr(client_module, "JenkinsClient", client_cls)
+    assert jenkins_builds.main([]) == 1
+    err = capsys.readouterr().err
+    assert "Jenkins not configured" in err
+    assert "JENKINS_TOKEN" in err
+    assert "Traceback" not in err
+    client_cls.assert_not_called()
+
+
+def test_main_malformed_url(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(
+        client_module,
+        "get_jenkins_config",
+        lambda: {**_FULL_CONFIG, "server_url": "not a url"},
+    )
+    client_cls = MagicMock(side_effect=ValueError("Invalid Jenkins URL: not a url"))
+    monkeypatch.setattr(client_module, "JenkinsClient", client_cls)
+    assert jenkins_builds.main([]) == 1
+    err = capsys.readouterr().err
+    assert "Invalid Jenkins URL" in err
+    assert "Traceback" not in err
