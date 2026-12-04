@@ -164,6 +164,73 @@ def get_jenkins_config() -> dict[str, str | None]:
     }
 
 
+# Setting key -> the environment variable that overrides it.
+_ENV_NAMES = {
+    "server_url": "JENKINS_URL",
+    "username": "JENKINS_USER",
+    "api_token": "JENKINS_TOKEN",  # nosec B105 - a variable name, not a secret
+}
+
+
+class JenkinsCredentialsError(ValueError):
+    """Jenkins settings missing; ``missing`` names the setting keys."""
+
+    def __init__(self, missing: list[str]) -> None:
+        """Build the error from the missing setting keys.
+
+        Args:
+            missing: Setting keys (``server_url``, ``username``, ``api_token``)
+                that are absent or blank, in that order.
+        """
+        self.missing = missing
+        super().__init__(
+            f"Jenkins configuration incomplete. Missing: {', '.join(missing)}\n"
+            "Set via environment variables (JENKINS_URL, JENKINS_USER, JENKINS_TOKEN) "
+            "or config file [jenkins] section"
+        )
+
+
+def get_jenkins_credentials() -> tuple[str, str, str]:
+    """Get Jenkins credentials from environment or config file.
+
+    Priority: Environment variables > Config file. Values are stripped; absent,
+    empty and whitespace-only values count as missing.
+
+    Returns:
+        Tuple of (server_url, username, api_token).
+
+    Raises:
+        JenkinsCredentialsError: If any credential is missing.
+    """
+    config = get_jenkins_config()
+    values = {key: (config.get(key) or "").strip() for key in _ENV_NAMES}
+    missing = [key for key, value in values.items() if not value]
+    if missing:
+        raise JenkinsCredentialsError(missing)
+    return values["server_url"], values["username"], values["api_token"]
+
+
+def create_jenkins_client() -> "JenkinsClient":
+    """Create a JenkinsClient from the configured credentials.
+
+    Returns:
+        The client.
+
+    Raises:
+        ValueError: If credentials are missing (message names the environment
+            variables), or if JenkinsClient rejects them.
+    """
+    try:
+        server_url, username, api_token = get_jenkins_credentials()
+    except JenkinsCredentialsError as e:
+        names = ", ".join(_ENV_NAMES[key] for key in e.missing)
+        raise ValueError(
+            f"Jenkins not configured: missing {names}. "
+            "Set the environment variables or ~/.mcp_coder/config.toml [jenkins]."
+        ) from None
+    return JenkinsClient(server_url, username, api_token)
+
+
 class JenkinsClient:
     """Jenkins job automation client.
 

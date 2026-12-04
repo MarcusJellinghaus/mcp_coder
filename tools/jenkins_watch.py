@@ -87,6 +87,9 @@ from pathlib import Path
 
 # Sibling scripts in tools/; resolved at runtime via sys.path[0].
 import jenkins_watch_output  # type: ignore[import-not-found]  # pylint: disable=import-error
+from jenkins_builds import (  # type: ignore[import-not-found]  # pylint: disable=import-error
+    make_client,
+)
 from jenkins_watch_issues import (  # type: ignore[import-not-found]  # pylint: disable=import-error
     LIST_READ_MINUTES,
     Entry,
@@ -133,7 +136,6 @@ from jenkins_watch_since import (  # type: ignore[import-not-found]  # pylint: d
     build_name,
     configured_executor_job,
     look_back,
-    make_client,
     since_arg,
 )
 

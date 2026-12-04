@@ -133,53 +133,6 @@ def validate_repo_config(
         raise ValueError(error_msg)
 
 
-def get_jenkins_credentials() -> tuple[str, str, str]:
-    """Get Jenkins credentials from environment or config file.
-
-    Priority: Environment variables > Config file
-
-    Returns:
-        Tuple of (server_url, username, api_token)
-
-    Raises:
-        ValueError: If any required credential is missing
-    """
-    # Batch fetch all Jenkins credentials in single disk read
-    config = get_config_values(
-        [
-            ("jenkins", "server_url", None),
-            ("jenkins", "username", None),
-            ("jenkins", "api_token", None),
-        ]
-    )
-    server_url = config[("jenkins", "server_url")]
-    username = config[("jenkins", "username")]
-    api_token = config[("jenkins", "api_token")]
-
-    # Check for missing credentials
-    missing = []
-    if not server_url:
-        missing.append("server_url")
-    if not username:
-        missing.append("username")
-    if not api_token:
-        missing.append("api_token")
-
-    if missing:
-        raise ValueError(
-            f"Jenkins configuration incomplete. Missing: {', '.join(missing)}\n"
-            f"Set via environment variables (JENKINS_URL, JENKINS_USER, JENKINS_TOKEN) "
-            f"or config file [jenkins] section"
-        )
-
-    # Type narrowing: if we reach here, all values are non-None strings
-    assert isinstance(server_url, str)  # noqa: S101
-    assert isinstance(username, str)  # noqa: S101
-    assert isinstance(api_token, str)  # noqa: S101
-
-    return (server_url, username, api_token)
-
-
 def stage_index(issue: IssueData) -> int:
     """Position of the issue's stage in PRIORITY_ORDER; lower is dispatched first.
 

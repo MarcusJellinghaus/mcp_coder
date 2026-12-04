@@ -1,7 +1,7 @@
 """Tests for coordinator core.py functions.
 
 This module contains tests for:
-- Configuration management functions (load_repo_config, validate_repo_config, get_jenkins_credentials)
+- Configuration management functions (load_repo_config, validate_repo_config)
 """
 
 from unittest.mock import MagicMock, patch
@@ -9,7 +9,6 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from mcp_coder.cli.commands.coordinator import (
-    get_jenkins_credentials,
     load_repo_config,
     validate_repo_config,
 )
@@ -270,49 +269,3 @@ class TestValidateRepoConfig:
 
             # Execute & Verify - Should not raise
             validate_repo_config("test_repo", config)
-
-
-class TestGetJenkinsCredentials:
-    """Tests for get_jenkins_credentials function."""
-
-    def test_get_jenkins_credentials_from_env(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Test loading credentials from environment variables."""
-        # Setup
-        monkeypatch.setenv("JENKINS_URL", "https://jenkins.example.com")
-        monkeypatch.setenv("JENKINS_USER", "testuser")
-        monkeypatch.setenv("JENKINS_TOKEN", "testtoken123")
-
-        # Execute
-        server_url, username, api_token = get_jenkins_credentials()
-
-        # Verify
-        assert server_url == "https://jenkins.example.com"
-        assert username == "testuser"
-        assert api_token == "testtoken123"
-
-    @patch("mcp_coder.cli.commands.coordinator.core.get_config_values")
-    def test_get_jenkins_credentials_from_config(
-        self, mock_get_config: MagicMock, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Test loading credentials from config file."""
-        # Setup - clear any env vars
-        monkeypatch.delenv("JENKINS_URL", raising=False)
-        monkeypatch.delenv("JENKINS_USER", raising=False)
-        monkeypatch.delenv("JENKINS_TOKEN", raising=False)
-
-        # Setup - return batch config values dict
-        mock_get_config.return_value = {
-            ("jenkins", "server_url"): "https://jenkins.config.com",
-            ("jenkins", "username"): "configuser",
-            ("jenkins", "api_token"): "configtoken456",
-        }
-
-        # Execute
-        server_url, username, api_token = get_jenkins_credentials()
-
-        # Verify
-        assert server_url == "https://jenkins.config.com"
-        assert username == "configuser"
-        assert api_token == "configtoken456"

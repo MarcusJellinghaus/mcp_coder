@@ -18,7 +18,7 @@ repo file-size limit.
 import logging
 from typing import Any
 
-from ...jenkins_operations.client import JenkinsClient, get_jenkins_config
+from ...jenkins_operations.client import JenkinsClient, get_jenkins_credentials
 from ...jenkins_operations.diagnostics import (
     DOCS_POINTER,
     diagnose_403,
@@ -34,23 +34,6 @@ logger = logging.getLogger(__name__)
 _INSTALL_HINT = DOCS_POINTER.removeprefix("See ")
 
 _NOT_CHECKED: dict[str, Any] = {"ok": None, "value": "not checked"}
-
-
-def _configured(value: Any) -> str:
-    """Normalise one credential field to "" when it is not really configured.
-
-    Blank-but-present values are what ``JenkinsClient.__init__`` rejects with
-    ValueError. Screening them here means any later construction failure is a
-    genuine malformed-URL problem worth reporting, not a missing field the
-    CONFIG section already covers.
-
-    Args:
-        value: Raw credential value from the config resolver.
-
-    Returns:
-        The stripped string, or "" when the field is absent or blank.
-    """
-    return value.strip() if isinstance(value, str) else ""
 
 
 def _unusable_server_result(server_url: str, exc: Exception) -> dict[str, Any]:
@@ -216,7 +199,7 @@ def _build_jobs_result(
 def verify_jenkins() -> tuple[dict[str, Any], dict[str, Any]]:
     """Probe Jenkins connectivity/permissions and per-repo Job/Read access.
 
-    Credentials come from ``get_jenkins_config()`` rather than
+    Credentials come from ``get_jenkins_credentials()`` rather than
     ``load_config()``: only the former applies the ``JENKINS_URL`` /
     ``JENKINS_USER`` / ``JENKINS_TOKEN`` env overrides, so it is the same
     resolution the coordinator dispatches with. The repo list comes from
@@ -233,16 +216,11 @@ def verify_jenkins() -> tuple[dict[str, Any], dict[str, Any]]:
         unusable server_url comes back as a failed ``server`` row.
     """
     try:
-        credentials = get_jenkins_config()
+        server_url, username, api_token = get_jenkins_credentials()
     except ValueError:
-        # Malformed TOML - the CONFIG section already reports it.
-        logger.debug("Skipping Jenkins verification: config could not be read")
-        return {}, {}
-
-    server_url = _configured(credentials.get("server_url"))
-    username = _configured(credentials.get("username"))
-    api_token = _configured(credentials.get("api_token"))
-    if not (server_url and username and api_token):
+        # Malformed TOML, or a credential absent or blank - the CONFIG section
+        # already reports both.
+        logger.debug("Skipping Jenkins verification: credentials not usable")
         return {}, {}
 
     try:

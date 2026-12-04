@@ -15,7 +15,7 @@ import sys
 
 from mcp_coder.jenkins_operations import BuildInfo, JenkinsClient, JenkinsError
 from mcp_coder.jenkins_operations.builds import VALID_STATUSES, validate_statuses
-from mcp_coder.jenkins_operations.client import get_jenkins_config
+from mcp_coder.jenkins_operations.client import create_jenkins_client
 from mcp_coder.utils.user_config import load_config
 
 
@@ -177,25 +177,13 @@ def make_client() -> JenkinsClient | None:
     """Create a JenkinsClient from the configuration.
 
     Returns:
-        Client, or None after printing the missing settings to stderr
+        Client, or None after printing why it could not be created to stderr
     """
-    config = get_jenkins_config()
-    names = {
-        "server_url": "JENKINS_URL",
-        "username": "JENKINS_USER",
-        "api_token": "JENKINS_TOKEN",
-    }
-    missing = [env for key, env in names.items() if config.get(key) is None]
-    if missing:
-        print(
-            f"Jenkins not configured: missing {', '.join(missing)}. "
-            "Set the environment variables or ~/.mcp_coder/config.toml [jenkins].",
-            file=sys.stderr,
-        )
+    try:
+        return create_jenkins_client()
+    except ValueError as e:
+        print(e, file=sys.stderr)
         return None
-    return JenkinsClient(
-        str(config["server_url"]), str(config["username"]), str(config["api_token"])
-    )
 
 
 def format_table(builds: list[BuildInfo]) -> str:

@@ -9,7 +9,11 @@ import logging
 from time import sleep  # module-level name so tests patch commands.sleep only
 from typing import NamedTuple
 
-from ....jenkins_operations.client import JenkinsClient, JenkinsError
+from ....jenkins_operations.client import (
+    JenkinsClient,
+    JenkinsError,
+    get_jenkins_credentials,
+)
 from ....jenkins_operations.executor import build_jenkins_label, find_waiting_build
 from ....mcp_workspace_github import (
     BodyTrust,
@@ -44,7 +48,6 @@ from .core import (
     _filter_eligible_issues,
     dispatch_workflow,
     get_eligible_issues,
-    get_jenkins_credentials,
     load_repo_config,
     stage_index,
     validate_repo_config,

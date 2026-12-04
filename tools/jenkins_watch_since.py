@@ -9,11 +9,10 @@ injected callable, takes the time as an argument and prints nothing. The watcher
 prints the returned lines through its say(). Never import jenkins_watch here:
 that import would be circular.
 
-Also holds the watcher's command-line and client-setup helpers.
+Also holds the watcher's command-line and build-lookup helpers.
 """
 
 import re
-import sys
 from collections.abc import Callable, Mapping
 from datetime import datetime, time, timedelta
 
@@ -31,7 +30,6 @@ from jenkins_watch_output import (  # type: ignore[import-not-found]  # pylint: 
 )
 
 from mcp_coder.jenkins_operations import BuildInfo, JenkinsClient, JenkinsError
-from mcp_coder.jenkins_operations.client import get_jenkins_config
 from mcp_coder.utils.user_config import load_config
 
 # Executor display name: "<repo> - #<issue> - <step> - #<build>".
@@ -240,20 +238,3 @@ def configured_executor_job() -> str | None:
     paths = {r.get("executor_job_path") for r in repos.values() if isinstance(r, dict)}
     jobs = sorted(p for p in paths if isinstance(p, str) and p.strip())
     return jobs[0] if len(jobs) == 1 else None
-
-
-def make_client() -> JenkinsClient | None:
-    """Create a JenkinsClient from the configuration, or print what is missing."""
-    config = get_jenkins_config()
-    names = {
-        "server_url": "JENKINS_URL",
-        "username": "JENKINS_USER",
-        "api_token": "JENKINS_TOKEN",
-    }
-    missing = [env for key, env in names.items() if config.get(key) is None]
-    if missing:
-        print(f"Jenkins not configured: missing {', '.join(missing)}.", file=sys.stderr)
-        return None
-    return JenkinsClient(
-        str(config["server_url"]), str(config["username"]), str(config["api_token"])
-    )

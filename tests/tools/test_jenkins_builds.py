@@ -13,6 +13,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from mcp_coder.jenkins_operations import BuildInfo, JenkinsError
+from mcp_coder.jenkins_operations import client as client_module
 from mcp_coder.jenkins_operations.builds import VALID_STATUSES
 from tests.tools.conftest import _FULL_CONFIG
 
@@ -212,14 +213,48 @@ def test_main_missing_token(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setattr(
-        jenkins_builds,
+        client_module,
         "get_jenkins_config",
         lambda: {**_FULL_CONFIG, "api_token": None},
     )
     client_cls = MagicMock()
-    monkeypatch.setattr(jenkins_builds, "JenkinsClient", client_cls)
+    monkeypatch.setattr(client_module, "JenkinsClient", client_cls)
     assert jenkins_builds.main([]) == 1
     err = capsys.readouterr().err
     assert "JENKINS_TOKEN" in err
     assert "JENKINS_URL" not in err
     client_cls.assert_not_called()
+
+
+def test_main_blank_token(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(
+        client_module,
+        "get_jenkins_config",
+        lambda: {**_FULL_CONFIG, "api_token": "  "},
+    )
+    client_cls = MagicMock()
+    monkeypatch.setattr(client_module, "JenkinsClient", client_cls)
+    assert jenkins_builds.main([]) == 1
+    err = capsys.readouterr().err
+    assert "Jenkins not configured" in err
+    assert "JENKINS_TOKEN" in err
+    assert "Traceback" not in err
+    client_cls.assert_not_called()
+
+
+def test_main_malformed_url(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(
+        client_module,
+        "get_jenkins_config",
+        lambda: {**_FULL_CONFIG, "server_url": "not a url"},
+    )
+    client_cls = MagicMock(side_effect=ValueError("Invalid Jenkins URL: not a url"))
+    monkeypatch.setattr(client_module, "JenkinsClient", client_cls)
+    assert jenkins_builds.main([]) == 1
+    err = capsys.readouterr().err
+    assert "Invalid Jenkins URL" in err
+    assert "Traceback" not in err

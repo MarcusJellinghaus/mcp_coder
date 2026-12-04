@@ -15,6 +15,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from mcp_coder.jenkins_operations import BuildInfo, JenkinsError
+from mcp_coder.jenkins_operations import client as client_module
 
 _TOOL_DIR = Path(__file__).resolve().parents[2] / "tools"
 if str(_TOOL_DIR) not in sys.path:
@@ -606,6 +607,23 @@ def test_inspect_without_job_exits_2(monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(SystemExit) as exc_info:
         jenkins_watch.main(["--inspect", "7"])
     assert exc_info.value.code == 2
+
+
+def test_blank_token_exits_3(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(
+        client_module,
+        "get_jenkins_config",
+        lambda: {"server_url": "https://j", "username": "u", "api_token": "  "},
+    )
+    client_cls = MagicMock()
+    monkeypatch.setattr(client_module, "JenkinsClient", client_cls)
+    assert jenkins_watch.main(["--job", "A/Executor"]) == 3
+    err = capsys.readouterr().err
+    assert "Jenkins not configured" in err
+    assert "JENKINS_TOKEN" in err
+    client_cls.assert_not_called()
 
 
 def test_output_copies_stdout_to_a_new_file(

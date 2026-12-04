@@ -10,6 +10,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from mcp_coder.jenkins_operations import JenkinsError
+from mcp_coder.jenkins_operations import client as client_module
 from tests.tools.conftest import _FULL_CONFIG
 
 _TOOL_DIR = Path(__file__).resolve().parents[2] / "tools"
@@ -72,16 +73,38 @@ def test_missing_config_returns_1(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     monkeypatch.setattr(
-        jenkins_builds,
+        client_module,
         "get_jenkins_config",
         lambda: {**_FULL_CONFIG, "username": None},
     )
     client_cls = MagicMock()
-    monkeypatch.setattr(jenkins_builds, "JenkinsClient", client_cls)
+    monkeypatch.setattr(client_module, "JenkinsClient", client_cls)
     target = tmp_path / "log.txt"
     assert jenkins_download_log.main(["A/B/job", "5", str(target)]) == 1
     assert "JENKINS_USER" in capsys.readouterr().err
     client_cls.assert_not_called()
+
+
+def test_blank_token_returns_1(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(
+        client_module,
+        "get_jenkins_config",
+        lambda: {**_FULL_CONFIG, "api_token": "  "},
+    )
+    client_cls = MagicMock()
+    monkeypatch.setattr(client_module, "JenkinsClient", client_cls)
+    target = tmp_path / "log.txt"
+    assert jenkins_download_log.main(["A/B/job", "5", str(target)]) == 1
+    err = capsys.readouterr().err
+    assert "Jenkins not configured" in err
+    assert "JENKINS_TOKEN" in err
+    assert "Traceback" not in err
+    client_cls.assert_not_called()
+    assert not target.exists()
 
 
 @pytest.mark.parametrize("number", ["0", "abc"])
