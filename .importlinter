@@ -417,8 +417,8 @@ forbidden_modules =
 # -----------------------------------------------------------------------------
 # The 'truststore' package is used in two roles:
 #   - mcp_coder.utils.ssl_setup: process-wide inject_into_ssl() at CLI entry
-#   - mcp_coder.llm.providers.langchain._http / _exceptions: explicit
-#     SSLContext() per-client and a diagnostic probe (neither is an injector)
+#   - mcp_coder.llm.providers.langchain._http: builds an explicit
+#     SSLContext() per client (not an injector)
 # Both are permitted; all other modules are forbidden.
 # -----------------------------------------------------------------------------
 [importlinter:contract:truststore_isolation]

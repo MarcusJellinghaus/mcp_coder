@@ -1,8 +1,8 @@
 """Shared httpx client factory with explicit truststore-backed SSL context.
 
 Builds sync and async httpx clients that deterministically use the OS
-certificate store (via truststore) when available, eliminating dependency
-on global monkey-patching and initialization order.
+certificate store (via truststore), eliminating dependency on global
+monkey-patching and initialization order.
 
 Both clients automatically respect HTTPS_PROXY / HTTP_PROXY environment
 variables (httpx native behaviour).
@@ -18,22 +18,16 @@ logger = logging.getLogger(__name__)
 
 
 def create_ssl_context() -> ssl.SSLContext:
-    """Create an SSL context using truststore if available, else default.
+    """Create an SSL context backed by truststore.
 
     Returns:
-        An ``ssl.SSLContext`` backed by the OS certificate store when
-        *truststore* is installed, otherwise Python's default context.
+        An ``ssl.SSLContext`` backed by the OS certificate store.
     """
-    try:
-        import truststore  # pylint: disable=import-outside-toplevel
+    import truststore  # pylint: disable=import-outside-toplevel
 
-        ctx: ssl.SSLContext = truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-        logger.debug("SSL context: truststore (OS certificate store)")
-        return ctx
-    except ImportError:
-        ctx = ssl.create_default_context()
-        logger.debug("SSL context: default (certifi/system)")
-        return ctx
+    ctx: ssl.SSLContext = truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    logger.debug("SSL context: truststore (OS certificate store)")
+    return ctx
 
 
 def _log_proxy_status() -> bool:
@@ -60,7 +54,7 @@ def create_http_client() -> "httpx.Client":  # type: ignore[name-defined]  # noq
 
     Returns:
         An ``httpx.Client`` whose *verify* parameter is the truststore-backed
-        (or default) SSL context.
+        SSL context.
     """
     import httpx  # pylint: disable=import-outside-toplevel
 
@@ -74,7 +68,7 @@ def create_async_http_client() -> "httpx.AsyncClient":  # type: ignore[name-defi
 
     Returns:
         An ``httpx.AsyncClient`` whose *verify* parameter is the
-        truststore-backed (or default) SSL context.
+        truststore-backed SSL context.
     """
     import httpx  # pylint: disable=import-outside-toplevel
 

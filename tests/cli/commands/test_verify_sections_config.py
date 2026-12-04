@@ -236,14 +236,13 @@ class TestProviderEnvVarVisibility:
 class TestTlsProxySummaryRow:
     """Step 17: a one-line TLS/proxy summary inside the ENVIRONMENT section.
 
-    ``_http.py`` already picks truststore-vs-certifi and notices a proxy, but
+    ``_http.py`` already builds a truststore context and notices a proxy, but
     only logs it at DEBUG — invisible on a normal ``verify`` run, which is
     precisely when a corporate-proxy user needs it. Informational only: no
     status symbol, no exit-code impact, and never the proxy URL itself.
     """
 
     _LABEL = "TLS / proxy"
-    _EXC = "mcp_coder.llm.providers.langchain._exceptions"
     _PROXY_VARS = ("HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy")
 
     def _clear_proxy(self, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -258,22 +257,10 @@ class TestTlsProxySummaryRow:
     def test_truststore_available_names_truststore(
         self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """TDD 1: truststore importable → the row names truststore."""
+        """TDD 1: truststore is a core dependency → the row names truststore."""
         self._clear_proxy(monkeypatch)
-        monkeypatch.setattr(f"{self._EXC}._truststore_available", lambda: True)
 
         assert "SSL context: truststore (OS certificate store)" in self._row(capsys)
-
-    def test_truststore_missing_names_default_context(
-        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        """TDD 2: no truststore → the row names the default context."""
-        self._clear_proxy(monkeypatch)
-        monkeypatch.setattr(f"{self._EXC}._truststore_available", lambda: False)
-
-        row = self._row(capsys)
-        assert "SSL context: default (certifi/system)" in row
-        assert "truststore" not in row
 
     @pytest.mark.parametrize("var", _PROXY_VARS)
     def test_proxy_reported_without_leaking_the_url(
@@ -318,13 +305,15 @@ class TestTlsProxySummaryRow:
     def test_row_uses_the_real_predicates(
         self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """The reported context source is whatever ``create_ssl_context`` branches on."""
-        from mcp_coder.llm.providers.langchain._exceptions import _truststore_available
+        """The reported context source is the one ``create_ssl_context`` builds."""
+        import truststore
+
+        from mcp_coder.llm.providers.langchain._http import create_ssl_context
 
         self._clear_proxy(monkeypatch)
-        expected = "truststore" if _truststore_available() else "default"
 
-        assert f"SSL context: {expected}" in self._row(capsys)
+        assert "SSL context: truststore" in self._row(capsys)
+        assert isinstance(create_ssl_context(), truststore.SSLContext)
 
     def test_row_is_exit_code_neutral(
         self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]

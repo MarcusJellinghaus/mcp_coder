@@ -221,35 +221,12 @@ class TestFormatDiagnostics:
         assert "HTTPS_PROXY" in result
 
     def test_truststore_available(self) -> None:
-        """Truststore active shown when truststore is importable."""
+        """Truststore is a core dependency, so it is always reported active."""
         exc = OSError("fail")
         import os
 
         with patch.dict("os.environ", {}, clear=False):
             for v in _PROXY_VARS:
                 os.environ.pop(v, None)
-            with patch(
-                "mcp_coder.llm.providers.langchain._exceptions._truststore_available",
-                return_value=True,
-            ):
-                result = format_diagnostics(exc)
+            result = format_diagnostics(exc)
         assert "Truststore active: True" in result
-
-    def test_truststore_not_available_omits_install_hint(self) -> None:
-        """When truststore is absent, the status line is shown but the
-        duplicate install hint is omitted (it lives in raise_connection_error,
-        gated on SSL classification)."""
-        exc = OSError("fail")
-        import os
-
-        with patch.dict("os.environ", {}, clear=False):
-            for v in _PROXY_VARS:
-                os.environ.pop(v, None)
-            with patch(
-                "mcp_coder.llm.providers.langchain._exceptions._truststore_available",
-                return_value=False,
-            ):
-                result = format_diagnostics(exc)
-        assert "Truststore active: False" in result
-        assert "pip install" not in result
-        assert "Install truststore" not in result

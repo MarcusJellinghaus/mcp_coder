@@ -40,9 +40,9 @@ See [step_2.md](./steps/step_2.md)
 ### Step 3: Remove the truststore `ImportError` guards
 See [step_3.md](./steps/step_3.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks (pylint, mypy, pytest, lint-imports, vulture) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks (pylint, mypy, pytest, lint-imports, vulture) — fix all issues
+- [x] Commit message prepared
 
 ### Step 4: import-linter — pin `langchain_ollama`, `ollama`, `google`
 See [step_4.md](./steps/step_4.md)

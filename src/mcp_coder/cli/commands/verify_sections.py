@@ -198,7 +198,6 @@ def _print_environment_section(out: SectionBuilder) -> None:
     # ImportError, so this is safe without the langchain extras installed.
     from ...llm.providers.langchain._exceptions import (  # pylint: disable=import-outside-toplevel
         _proxy_configured,
-        _truststore_available,
     )
 
     out.open("ENVIRONMENT")
@@ -211,16 +210,15 @@ def _print_environment_section(out: SectionBuilder) -> None:
     out.add(Row("Virtualenv", "", virtualenv))
     pythonpath = os.environ.get("PYTHONPATH") or "(not set)"
     out.add(Row("PYTHONPATH", "", pythonpath))
-    # _truststore_available() is exactly what create_ssl_context branches on,
-    # so the source reported here is the one the HTTP client will really use.
-    ssl_source = (
-        "truststore (OS certificate store)"
-        if _truststore_available()
-        else "default (certifi/system)"
-    )
     # Boolean only: the proxy URL may embed credentials.
     proxy = "configured (HTTPS_PROXY/HTTP_PROXY)" if _proxy_configured() else "none"
-    out.add(Row("TLS / proxy", "", f"SSL context: {ssl_source}; proxy: {proxy}"))
+    out.add(
+        Row(
+            "TLS / proxy",
+            "",
+            f"SSL context: truststore (OS certificate store); proxy: {proxy}",
+        )
+    )
     out.add("")
     for pkg in _ENVIRONMENT_PACKAGES:
         try:
