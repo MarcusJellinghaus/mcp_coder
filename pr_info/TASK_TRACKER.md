@@ -23,6 +23,23 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: Single source in `claude_settings`, used by `env.py` and `session_setup.py`
+
+See [step_1.md](./steps/step_1.md)
+
+- [ ] Implementation (tests + production code): add `DISABLE_AUTOUPDATER_DEFAULT`; `env.py` and `session_setup.py` import the constants; local `MCP_TIMEOUT_MS` copy deleted
+- [ ] Quality checks (pytest, pylint, mypy, tach, lint-imports, format) — fix all issues
+- [ ] Commit message prepared
+
+### Step 2: Templates use the constants; `MCP_TIMEOUT` export only in test-command templates; docs
+
+See [step_2.md](./steps/step_2.md)
+
+- [ ] Implementation (tests + production code): render baseline probe, update tests, `command_templates.py` uses constants, probe re-run and cleanup, `docs/environments/environments.md`, acceptance greps
+- [ ] Quality checks (pytest, pylint, mypy, tach, lint-imports, format) — fix all issues
+- [ ] Commit message prepared
 
 ## Pull Request
+
+- [ ] PR review: review the full branch diff against the base branch
+- [ ] PR summary prepared
