@@ -44,8 +44,9 @@ On a multi-line import the comment goes on the **first** line (`from x import ( 
 | Step | Content | Commit |
 |---|---|---|
 | 1 | Move the imports that have no reason to be local; repoint 2 tests | `refactor: move reason-less function-local imports to module level` |
-| 2 | Move the imports that were local only for test patching; repoint their tests | `refactor: import at module level and patch where names are looked up` |
-| 3 | Enable `PLC0415`, per-file ignores, `noqa` + reason on what stays, drop `import-outside-toplevel`, docs | `chore(ruff): enforce PLC0415 with documented reasons` |
+| 2 | CLI and vscodeclaude: move the test-patching imports (`commands_vscodeclaude`, `cli.main`, `cli.utils`, `create_plan`, `fix_conflict`, `rebase`); repoint their tests | `refactor(cli): import at module level and patch where names are looked up` |
+| 3 | icoder, llm, workflow_utils: move the test-patching imports (`cli.commands.icoder`, `icoder.env_setup`, `llm.interface`, `commit_operations`); repoint their tests | `refactor(icoder,llm): import at module level and patch where names are looked up` |
+| 4 | Enable `PLC0415`, per-file ignores, `noqa` + reason on what stays, drop `import-outside-toplevel`, docs | `chore(ruff): enforce PLC0415 with documented reasons` |
 
 ## Files modified
 
@@ -67,25 +68,27 @@ On a multi-line import the comment goes on the **first** line (`from x import ( 
 - `src/mcp_coder/cli/commands/coordinator/commands_vscodeclaude.py`
 - `src/mcp_coder/cli/main.py` (`ensure_truststore` only)
 - `src/mcp_coder/cli/utils.py`
-- `src/mcp_coder/cli/commands/icoder.py`
 - `src/mcp_coder/cli/commands/create_plan.py`
 - `src/mcp_coder/cli/commands/fix_conflict.py`
 - `src/mcp_coder/cli/commands/rebase.py`
-- `src/mcp_coder/icoder/env_setup.py`
-- `src/mcp_coder/llm/interface.py` (the 3 `prompt_loader` imports)
-- `src/mcp_coder/workflow_utils/commit_operations.py`
 - tests: `tests/cli/commands/coordinator/conftest.py`, `test_vscodeclaude_trust.py`,
   `test_vscodeclaude_cli.py`, `test_vscodeclaude_rate_limit.py`;
   `tests/workflows/vscodeclaude/test_explain.py`, `test_active_set_invariant.py`;
   `tests/cli/test_main.py`, `tests/cli/test_utils.py`;
-  `tests/cli/commands/test_create_plan.py`, `test_fix_conflict.py`, `test_rebase.py`;
-  `tests/icoder/conftest.py`, `test_cli_icoder.py`, `test_cli_icoder_resume.py`,
+  `tests/cli/commands/test_create_plan.py`, `test_fix_conflict.py`, `test_rebase.py`
+
+### Step 3
+- `src/mcp_coder/cli/commands/icoder.py`
+- `src/mcp_coder/icoder/env_setup.py`
+- `src/mcp_coder/llm/interface.py` (the 3 `prompt_loader` imports)
+- `src/mcp_coder/workflow_utils/commit_operations.py`
+- tests: `tests/icoder/conftest.py`, `test_cli_icoder.py`, `test_cli_icoder_resume.py`,
   `test_icoder_permission_wiring.py`, `test_env_setup.py`;
   `tests/llm/test_interface_copilot.py`, `test_interface_prompt_slots.py`,
   `test_interface_system_prompts.py`;
   `tests/workflow_utils/test_commit_operations.py`, `test_commit_operations_default_args.py`
 
-### Step 3
+### Step 4
 - `pyproject.toml`
 - `src/mcp_coder/cli/commands/verify.py`, `src/mcp_coder/cli/commands/verify_sections.py`
 - `src/mcp_coder/cli/main.py`

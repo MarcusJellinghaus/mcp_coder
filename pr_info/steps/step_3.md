@@ -1,124 +1,89 @@
-# Step 3 — Enforce PLC0415 with documented reasons
+# Step 3 — icoder, llm, workflow_utils: import at module level, patch where names are looked up
 
-Read `pr_info/steps/summary.md` first (reason table and comment format).
+Read `pr_info/steps/summary.md` first.
 
 ## LLM prompt
 
 > Implement step 3 of `pr_info/steps/summary.md` as described in `pr_info/steps/step_3.md`.
-> Select `PLC0415` in ruff with the listed per-file ignores, put
-> `# noqa: PLC0415  # <reason>` on every remaining hit ruff reports in `src/`, remove all
-> `import-outside-toplevel` pylint comments, fix the `workflow_utils/__init__.py`
-> docstrings, add the two doc lines, run all checks and the acceptance searches, and make
-> exactly one commit.
-
-## Tests first
-
-No new tests. The "test" is ruff itself: after the `pyproject.toml` edit,
-`run_ruff_check(target_directories=["src", "tests", "tools"])` reports the hits that
-still need a reason. Work until it passes.
+> Repoint the listed test patch targets first (they fail before the move), then move the
+> imports to module level, delete the false "avoid circular import" comments, run all
+> checks, and make exactly one commit. Finish with the search in "Final search": no test
+> may still target a moved name's old defining-module path.
 
 ## WHERE / WHAT
 
-### 1. `pyproject.toml`
+Rule for every row: delete the function-local import, add it at module level, and change
+each patch target from `<defining module>.<name>` to `<importing module>.<name>`.
 
-In `[tool.ruff.lint] select`, after `"PLE2502"`:
+| Importing module (new patch prefix) | Name(s) moved | Old patch prefix | Test files to repoint |
+|---|---|---|---|
+| `mcp_coder.cli.commands.icoder` | all 9 local imports: `create_default_registry`, `register_color`, `register_display`, `register_info`, `load_skills`, `register_skill_commands`, `EventLog` (merge into the existing `event_log` import), `RealLLMService`, `AppCore`, `ICoderApp` | `mcp_coder.icoder.skills.` (only skills are patched) | `tests/icoder/conftest.py`, `test_cli_icoder.py`, `test_cli_icoder_resume.py`, `test_icoder_permission_wiring.py` |
+| `mcp_coder.icoder.env_setup` | `execute_command` (from `mcp_coder.utils.subprocess_runner`), `prompt_llm` (from `mcp_coder.llm.interface`), the 4 `claude_mcp_guard` names | `mcp_coder.llm.interface.` (only `prompt_llm` is patched) | `tests/icoder/test_env_setup.py` (`monkeypatch.setattr` strings) |
+| `mcp_coder.llm.interface` | `load_prompts`, `is_claude_md`, `get_project_prompt_path` (one top-level `from mcp_coder.prompts.prompt_loader import ...`; 3 local sites incl. their `# noqa: PLC0415`) | `mcp_coder.prompts.prompt_loader.` | `tests/llm/test_interface_copilot.py`, `test_interface_prompt_slots.py`, `test_interface_system_prompts.py` |
+| `mcp_coder.workflow_utils.commit_operations` | `get_prompt` (from `..prompt_manager`) | `mcp_coder.prompt_manager.` | `tests/workflow_utils/test_commit_operations.py`, `test_commit_operations_default_args.py` |
 
-```toml
-    # PLC0415 import-outside-top-level: a function-local import in src/ needs
-    # `# noqa: PLC0415  # <reason>` (optional extra, provider loading, import cycle, startup).
-    "PLC0415",
-```
+Tests that patch `ICoderApp.run` / `RealLLMService.__init__` as class attributes need no
+change. Leave the `llm/interface.py` provider imports (`providers.langchain`,
+`providers.copilot`, `claude_code_cli_streaming`) local — step 4 labels them.
 
-In `[tool.ruff.lint.per-file-ignores]`:
-- add `"PLC0415"` to the `"tests/**/*.py"` list and to the `"tools/**"` list;
-- add, with a one-line comment (optional extras are imported lazily by design):
-  ```toml
-  "src/mcp_coder/llm/providers/langchain/**" = ["PLC0415"]
-  "src/mcp_coder/llm/mlflow_*.py" = ["PLC0415"]
-  ```
+## Tests first (TDD)
 
-### 2. `noqa` + reason on every remaining hit
+Repoint the patch targets in the files above. Run the affected test files: the new
+targets fail with `AttributeError` (the name isn't on the importing module yet). Then
+move the imports; the same tests pass.
 
-Format: `# noqa: PLC0415  # <reason>` (two spaces before each `#`), on the **first** line
-of the import statement. Use ruff's output as the list; expected sites:
+## HOW
 
-| File | Imports | Reason |
-|---|---|---|
-| `cli/commands/verify.py` | `verify_langchain`, `verify_mcp_servers`, `BASE_EXTRA` (`_product`), `classify_connection_error`/`format_diagnostics` (`_exceptions`) | `provider loading` |
-| `cli/commands/verify_sections.py` | `_proxy_configured` (`_exceptions`; replace its `# pylint: disable=import-outside-toplevel`), `_load_langchain_config`, `BACKEND_EXTRAS`, `_BACKEND_PACKAGES`/`_check_package_installed` | `provider loading` |
-| `llm/interface.py` | the 5 remaining provider imports (`providers.langchain` ×2, `providers.copilot` ×2, `claude_code_cli_streaming`) — they already have `# noqa: PLC0415`; append the reason. Reorder `# lazy import  # noqa: PLC0415` to `# noqa: PLC0415  # provider loading` | `provider loading` |
-| `cli/main.py` | `execute_check_branch_status`, `execute_set_status` | `startup` |
-| `workflow_utils/__init__.py` | `from . import commit_operations`, `from .label_transitions import update_workflow_label` in `__getattr__` | `startup` |
-| `icoder/core/command_registry.py` | 4 `register_*` imports (leave the existing `# Import here to avoid circular imports` comment as is) | `import cycle` |
-| `icoder/ui/app.py` | `render_startup_banner`, `replay_log` | `import cycle` |
-| `icoder/ui/widgets/output_log.py` | `DetailModal` | `import cycle` |
-| `llm/providers/claude/claude_code_cli.py` | `claude_code_cli_streaming` import: first line becomes `from .claude_code_cli_streaming import (  # noqa: PLC0415  # import cycle  # pylint: disable=cyclic-import` — keep the `cyclic-import` disable | `import cycle` |
-
-If ruff reports a hit not in this table, give it the matching reason from the summary's
-reason table; if none of the four reasons fits, write one line naming the site to
-`pr_info/.blocked.txt` and stop.
-
-### 3. Remove `import-outside-toplevel` pylint comments
-
-- Delete `# pylint: disable=import-outside-toplevel` on `langchain/agent.py`,
-  `langchain/_http.py` (3), `langchain/_models.py` (`openai`, `anthropic`), and the
-  `verify_sections.py` site (replaced in 2.).
-- Where combined (`import-outside-toplevel,import-error` in `_models.py` ×3,
-  `_preflight.py` ×1) keep `# pylint: disable=import-error`.
-- Leave every `# pylint: disable=cyclic-import` unchanged (`claude_code_cli.py`,
-  `langchain/_config_diagnostics.py`).
-
-### 4. `workflow_utils/__init__.py` docstrings
-
-The module docstring's "Note: commit_operations is imported lazily to avoid circular
-imports ..." and the `__getattr__` docstring ("to avoid circular imports") are false.
-Reword both: the names are resolved lazily so importing the package doesn't load
-`commit_operations` (LLM stack) and `label_transitions` at startup.
-
-### 5. Docs
-
-- `.claude/knowledge_base/python.md`, Conventions, right after the
-  "Conditional imports only for declared optional extras" bullet, one bullet, generic
-  (the file is deployed to other repos; no `docs/` links):
-  ```markdown
-  - **Function-local imports need a reason** (repos selecting ruff `PLC0415`): import at module level; otherwise mark the import's first line `# noqa: PLC0415  # <reason>` with one of `optional extra`, `provider loading`, `import cycle`, `startup`. Don't import inside a function just so tests can patch the defining module — patch the name where it is looked up.
-  ```
-- `docs/repository-setup/quality-and-security-checks.md` (Ruff section, ~line 62):
-  add `PLC0415` to the list of selected rules, e.g. "`PLW1510`, `PLE2502`, `PLC0415`
-  (function-local imports need a `noqa` reason) and `I`".
+- `icoder/env_setup.py` and `commit_operations.py`: the import leaves a `try` block; keep
+  the `try` around the calls unchanged.
+- Delete the comments that justify the old local imports with a circular import
+  (e.g. `# Import here to avoid circular import during module initialization` in
+  `commit_operations.py`). Comments at the moved sites only; leave others.
+- Add the imports, then `run_ruff_fix(select=["I"])`, then `run_format_code`.
 
 ## ALGORITHM
 
 ```
-edit pyproject.toml (select + per-file ignores)
-hits = run_ruff_check(select=["PLC0415"], target_directories=["src"])
-for hit in hits: add "# noqa: PLC0415  # <reason>" on the import's first line
-remove import-outside-toplevel comments (keep import-error / cyclic-import)
-fix workflow_utils docstrings; add doc lines; run_format_code; run checks + searches
+for each row:
+    replace old patch prefix with importing-module prefix in listed test files
+    delete local import(s) in the importing module (+ their comment)
+    add one top-level import (merge with an existing same-module import)
+run_ruff_fix(select=["I"]); run_format_code; run checks
+run the final search
 ```
 
 ## DATA
 
-None.
+None — no return values or data structures change.
 
-## Acceptance searches (all must hold)
+## Final search
 
-- `run_ruff_check(target_directories=["src", "tests", "tools"])` passes.
-- `search_files(pattern="noqa: PLC0415", glob="src/**/*.py")`: every hit matches
-  `noqa: PLC0415  # (optional extra|provider loading|import cycle|startup)`.
-- `search_files(pattern="import-outside-toplevel")` over the repo: no hits in `src/`,
-  `tests/`, `tools/`.
-- `search_files(pattern="cyclic-import", glob="src/**/*.py")`: the same 2 hits as before.
-- Run the formatter after adding the comments, then re-check that no `noqa` landed on a
-  closing `)` line (the formatter may re-wrap long first lines; if it moves the comment,
-  shorten the line rather than accept the moved comment).
+For each name moved in this step (`load_skills`, `register_skill_commands`,
+`prompt_llm`, `load_prompts`, `is_claude_md`, `get_project_prompt_path`, `get_prompt`,
+plus the other names listed in the table), search `tests/` for the old
+defining-module path, covering:
+- literal targets (`"mcp_coder.icoder.skills.load_skills"`),
+- targets split over two string lines (`"...skills."` followed by the name),
+- prefix-built targets (`f"{PREFIX}.name"` where `PREFIX` is the old module).
+
+Hits that patch the name **in a different importing module** are correct and stay.
+Any remaining hit on an old defining-module path for a moved name must be repointed.
+
+## Guards
+
+- If a moved import raises an import-time error (real cycle) in
+  `tests/test_module_imports.py` or pytest collection, write one line naming the import
+  to `pr_info/.blocked.txt` and stop.
+- Repointed lines may wrap; run `check_file_size` (limit 750). If a file exceeds it,
+  write one line to `pr_info/.blocked.txt` and stop.
 
 ## Checks
 
 `run_format_code`, `run_ruff_check`, `run_pylint_check`, `run_mypy_check`,
 `run_pytest_check` (unit markers, `-n auto`; same pass count as the baseline),
-`run_lint_imports_check`, `run_tach_check`, `check_file_size`.
+`run_pytest_check(markers=["textual_integration"], extra_args=["-n", "auto"])` for the
+icoder app, `run_lint_imports_check`, `run_tach_check`, `check_file_size`.
 
 ## Commit
 
-`chore(ruff): enforce PLC0415 with documented reasons`
+`refactor(icoder,llm): import at module level and patch where names are looked up`

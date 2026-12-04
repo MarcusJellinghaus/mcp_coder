@@ -7,7 +7,7 @@ Read `pr_info/steps/summary.md` first.
 > Implement step 1 of `pr_info/steps/summary.md` as described in `pr_info/steps/step_1.md`.
 > Move only the imports listed here, repoint the two listed tests first (they must fail
 > before the move and pass after it), run all checks, and make exactly one commit.
-> Do not touch any other function-local import; steps 2 and 3 handle them.
+> Do not touch any other function-local import; steps 2–4 handle them.
 
 ## Precondition
 
@@ -28,7 +28,7 @@ imports. No function signatures change.
 | `src/mcp_coder/workflows/vscodeclaude/issues.py` | `from ...config.label_config import get_labels_config_path` | (line ~40) |
 | `src/mcp_coder/workflows/vscodeclaude/workspace.py` | `import os`; `from .templates import GITIGNORE_ENTRY, LAUNCHER_POSIX, LAUNCHER_WINDOWS, TASKS_JSON_TEMPLATE, ...` (all names of the 4 local `.templates` imports, merged into one) | lines ~124, ~400, ~537, ~614, ~699 |
 | `src/mcp_coder/workflows/vscodeclaude/session_setup.py` | `from .templates import (...)` incl. `UNTRUSTED_REVIEW_PROMPT` (both local imports merged) | lines ~202, ~311 |
-| `src/mcp_coder/icoder/ui/app.py` | `from textual.color import Color` | (line ~263) — leave the `startup` / `replay` imports (real cycles, step 3) |
+| `src/mcp_coder/icoder/ui/app.py` | `from textual.color import Color` | (line ~263) — leave the `startup` / `replay` imports (real cycles, step 4) |
 | `src/mcp_coder/cli/gh_parsers.py` | `build_set_status_epilog` import | (line ~141, inside the set-status parser builder) |
 | `src/mcp_coder/utils/ssl_setup.py` | `import truststore` | `ensure_truststore` — the `# pylint: disable=import-outside-toplevel` comment disappears with the line |
 
