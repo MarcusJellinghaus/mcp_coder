@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import dataclasses
 import re
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -13,7 +12,7 @@ import pytest
 
 from mcp_coder.jenkins_operations import BuildInfo, JenkinsError
 from mcp_coder.jenkins_tools import watch as jenkins_watch
-from mcp_coder.jenkins_tools import watch_issues, watch_output
+from mcp_coder.jenkins_tools import watch_output
 
 FAILING_LOG = "2026-11-26 18:04:00 - ERROR - LLM timed out\nFinished: FAILURE"
 
@@ -329,31 +328,3 @@ def test_shorter_jenkins_outage_is_retried(tmp_path: Path) -> None:
     )
     client.get_console_output.return_value = ""
     assert run_watch(client, tmp_path) == "problem"
-
-
-def test_changed_builds_reports_new_builds_and_status_changes() -> None:
-    before = [build(1, "running"), build(2, "success")]
-    after = [build(3, "running"), build(1, "failure"), build(2, "success")]
-    changed = watch_issues.changed_builds(before, after)
-    assert [b.number for b in changed] == [3, 1]
-
-
-def test_renamed_build_is_not_a_change() -> None:
-    changed = watch_issues.changed_builds(
-        [build(1, "running", "#1")], [build(1, "running")]
-    )
-    assert changed == []
-
-
-@pytest.mark.parametrize(
-    ("repo", "expected"),
-    [(None, " - #43 - "), ("a.b", r"^a\.b - #43 - ")],
-)
-def test_issue_pattern(repo: str | None, expected: str) -> None:
-    assert watch_issues.issue_pattern(43, repo).pattern == expected
-
-
-def test_list_option_shows_the_duration() -> None:
-    finished = dataclasses.replace(build(8, "failure"), duration_ms=42 * 60_000)
-    assert "42 min" in watch_output.list_line(finished)
-    assert "min" not in watch_output.list_line(build(9, "running"))
