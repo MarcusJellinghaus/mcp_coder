@@ -25,9 +25,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 1: `check_pr_health` returns its successful escalations — [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation: tests in `test_checks_escalations.py` + `escalated` accumulator in `_escalate` / `_check_*`, `check_pr_health` returns `dict[int, str]`, export `PR_CREATED_LABEL`, adapt direct helper calls in tests
-- [ ] Quality checks (pylint, mypy, ruff, pytest) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: tests in `test_checks_escalations.py` + `escalated` accumulator in `_escalate` / `_check_*`, `check_pr_health` returns `dict[int, str]`, export `PR_CREATED_LABEL`, adapt direct helper calls in tests
+- [x] Quality checks (pylint, mypy, ruff, pytest) — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: Dispatch PR-health escalations in the same coordinator run — [step_2.md](./steps/step_2.md)
 

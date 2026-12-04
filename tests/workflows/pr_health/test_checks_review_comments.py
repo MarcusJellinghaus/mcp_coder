@@ -130,6 +130,7 @@ class TestCheckReviewComments:
             REVIEW_LABEL,
             CREATED_LABEL,
             trusted,
+            escalated={},
         )
 
     def test_unresolved_thread_escalates(self, monkeypatch: pytest.MonkeyPatch) -> None:
