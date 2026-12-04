@@ -31,9 +31,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: Strip prepared commit messages — [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation: tests in `test_commit.py` and `test_finalisation.py`, then apply `strip_claude_footers` in `commit_changes` and `run_finalisation`
-- [ ] Quality checks (pylint, pytest, mypy) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: tests in `test_commit.py` and `test_finalisation.py`, then apply `strip_claude_footers` in `commit_changes` and `run_finalisation`
+- [x] Quality checks (pylint, pytest, mypy) — fix all issues
+- [x] Commit message prepared
 
 ### Step 3: Strip PR bodies — [step_3.md](./steps/step_3.md)
 

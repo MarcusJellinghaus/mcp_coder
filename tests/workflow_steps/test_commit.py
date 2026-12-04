@@ -357,6 +357,55 @@ class TestCommitChanges:
 
     @patch("mcp_coder.workflow_steps.commit.commit_all_changes")
     @patch("mcp_coder.workflow_steps.commit.generate_commit_message_with_llm")
+    def test_commit_changes_strips_trailers_from_file(
+        self, mock_generate_message: MagicMock, mock_commit: MagicMock, tmp_path: Path
+    ) -> None:
+        """Claude trailers in the prepared file never reach the commit."""
+        pr_info = tmp_path / "pr_info"
+        pr_info.mkdir()
+        (pr_info / ".commit_message.txt").write_text(
+            "feat: prepared\n\nBody.\n\n"
+            "Co-Authored-By: Claude Opus 4.5 <noreply@anthropic.com>\n"
+            "Claude-Session: https://claude.ai/code/session_abc"
+        )
+        mock_commit.return_value = {
+            "success": True,
+            "commit_hash": "abc123",
+            "error": None,
+        }
+
+        result = commit_changes(tmp_path)
+
+        assert result is True
+        mock_generate_message.assert_not_called()
+        mock_commit.assert_called_once_with("feat: prepared\n\nBody.", tmp_path)
+
+    @patch("mcp_coder.workflow_steps.commit.commit_all_changes")
+    @patch("mcp_coder.workflow_steps.commit.generate_commit_message_with_llm")
+    def test_commit_changes_all_trailer_file_falls_back_to_llm(
+        self, mock_generate_message: MagicMock, mock_commit: MagicMock, tmp_path: Path
+    ) -> None:
+        """A prepared file holding only Claude trailers falls back to the LLM."""
+        pr_info = tmp_path / "pr_info"
+        pr_info.mkdir()
+        (pr_info / ".commit_message.txt").write_text(
+            "Co-Authored-By: Claude <noreply@anthropic.com>"
+        )
+        mock_generate_message.return_value = (True, "feat: llm message", None)
+        mock_commit.return_value = {
+            "success": True,
+            "commit_hash": "abc123",
+            "error": None,
+        }
+
+        result = commit_changes(tmp_path)
+
+        assert result is True
+        mock_generate_message.assert_called_once()
+        mock_commit.assert_called_once_with("feat: llm message", tmp_path)
+
+    @patch("mcp_coder.workflow_steps.commit.commit_all_changes")
+    @patch("mcp_coder.workflow_steps.commit.generate_commit_message_with_llm")
     def test_commit_changes_falls_back_to_llm_when_no_file(
         self, mock_generate_message: MagicMock, mock_commit: MagicMock, tmp_path: Path
     ) -> None:
