@@ -19,3 +19,20 @@ tasks
 
 applied
 applied
+
+## Round 2 — 2026-12-04
+
+**Findings**:
+
+pr_info/steps/step_1.md:60 — low — After step 1 deletes the two import rules, none of the remaining rules uses `Rule.exclude`: `git`, `quality-tools` and the new `gh` rule all pass `()`. The `rel_path in rule.exclude` branch in `_applies` is then dead code that this change creates, and no test covers it. Under the knowledge base's "remove dead code you just created" rule, drop the `exclude` field and that check in step 1, and drop the `()` argument from the `gh` rule in step_2.md:52–58.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_1.md around line 60, extend step 1 to also remove the `exclude` field from `Rule` and the `rel_path in rule.exclude` check in `_applies`, since no remaining rule uses it once the two import rules are deleted. Update the existing `git` and `quality-tools` rule definitions so they no longer pass `()`. In pr_info/steps/step_2.md lines 52–58, drop the `()` exclude argument from the new `gh` rule.
+
+**Changes**:
+
+applied
+applied
