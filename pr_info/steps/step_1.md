@@ -58,6 +58,11 @@ reference the script.
 - `RULES`: delete the `Rule("workspace-git-direct-import", …)` and
   `Rule("workspace-github-direct-import", …)` entries. `RULES` keeps `git` and
   `quality-tools`. No function signatures change.
+- `Rule`: remove the `exclude` field (and its mention in the class docstring:
+  "A forbidden pattern and the roots it applies to."). No remaining rule uses it.
+  Drop the `()` exclude argument from the `git` and `quality-tools` rule definitions.
+- `_applies`: remove the `if rel_path in rule.exclude: return False` check; it becomes
+  `return any(rel_path.startswith(f"{root}/") for root in rule.paths)`.
 - Module docstring:
   - Summary line → `Fail if ``src/`` runs git or quality tools as a subprocess.`
   - `Rules (no allowlist beyond each shim importing its own upstream package):` →

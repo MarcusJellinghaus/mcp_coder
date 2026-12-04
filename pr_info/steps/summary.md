@@ -34,7 +34,7 @@ the script's argv rules cover `git` and the quality tools, but not `gh`.
 | File | Change |
 |---|---|
 | `.importlinter` | Replace the two "MCP Workspace Git/GitHub Operations Isolation" comment blocks with the `mcp_workspace_isolation` contract (step 1) |
-| `tools/check_forbidden_calls.py` | Remove the two import rules + docstring bullets (step 1); add `gh` rule + docstring bullet, drop `gh` from "out of scope" (step 2) |
+| `tools/check_forbidden_calls.py` | Remove the two import rules + docstring bullets, and the now-unused `Rule.exclude` field (step 1); add `gh` rule + docstring bullet, drop `gh` from "out of scope" (step 2) |
 | `tests/tools/test_check_forbidden_calls.py` | Delete the four `*_import_*` tests (step 1); parametrize the two `git` argv tests over `git`/`gh`, add a clean case (step 2) |
 | `docs/architecture/enforcement.md` | "Shim boundary" paragraph: contract guards the package, script guards argv (step 1); name `gh` (step 2) |
 | `docs/repository-setup/quality-and-security-checks.md` | `forbidden-calls` bullet: drop import rules (step 1); add `gh` (step 2) |

@@ -55,7 +55,6 @@ passes.
       "gh",
       (re.compile(r'\[\s*"gh"'),),
       ("src",),
-      (),
       "use `mcp_coder.mcp_workspace_github`",
   ),
   ```
