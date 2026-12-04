@@ -19,3 +19,20 @@ tasks
 applied
 applied
 applied
+
+## Round 2 — 2026-12-04
+
+**Findings**:
+
+`pr_info/steps/step_3.md:99` — low — The pseudocode `e.removeprefix("﻿")` (and `current.removeprefix("﻿")` at line 104) puts U+FEFF in the quotes as an invisible character. An implementer who copies it can end up with `removeprefix("")`, which does nothing. Write it as `"\ufeff"`, as `summary.md:36` already does by naming U+FEFF. Test 2 would catch the mistake, but only after a failed run.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_3.md at lines 99 and 104, replace the invisible U+FEFF character inside the removeprefix quotes with the explicit escape "\ufeff" (e.removeprefix("\ufeff") and current.removeprefix("\ufeff")). An implementer who copies the pseudocode then cannot end up with an empty prefix.
+
+**Changes**:
+
+applied
+applied
