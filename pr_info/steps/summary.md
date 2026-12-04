@@ -49,7 +49,7 @@ read them from there.
 | `docs/environments/environments.md` | "Set by" column of the two rows |
 
 No files are created in `src/` or `tests/`. A temporary render probe lives in
-`.scratch/` during step 3 and is deleted at the end of that step.
+`.scratch/` during step 2 and is deleted at the end of that step.
 
 Unchanged on purpose: `tests/llm/test_env.py` and
 `tests/workflows/vscodeclaude/test_session_setup_env.py` keep the literals
@@ -65,7 +65,6 @@ DISABLE_AUTOUPDATER` order in `DEFAULT_TEST_COMMAND_WINDOWS`, and
 
 ## Steps
 
-1. `step_1.md` — `DISABLE_AUTOUPDATER_DEFAULT` in `claude_settings.py`, used by `env.py`.
-2. `step_2.md` — `session_setup.py` imports `MCP_TIMEOUT_MS`.
-3. `step_3.md` — `command_templates.py` uses the constants; `MCP_TIMEOUT` export only in test-command templates; tests; render comparison.
-4. `step_4.md` — `docs/environments/environments.md`; acceptance greps.
+1. `step_1.md` — single source in `claude_settings.py` (`DISABLE_AUTOUPDATER_DEFAULT` added), used by `env.py` and `session_setup.py` (local `MCP_TIMEOUT_MS` copy deleted).
+2. `step_2.md` — `command_templates.py` uses the constants; `MCP_TIMEOUT` export only in test-command templates; tests; render comparison.
+3. `step_3.md` — `docs/environments/environments.md`; acceptance greps.
