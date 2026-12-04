@@ -198,6 +198,22 @@ def test_label_change_is_the_last_one_in_the_log(
     assert labels.label_change(labels.scan_log(log)) == expected
 
 
+@pytest.mark.parametrize(
+    "message",
+    [
+        # Emitters' printf format strings, verbatim.
+        # label_transitions.update_workflow_label
+        "Successfully updated issue #%s label: %s → %s"  # noqa: UP031
+        % (43, "status-06:implementing", "status-07:code-review"),
+        # cli/commands/set_status.py
+        "Updated issue #%s to %s" % (43, "status-10:pr-created"),  # noqa: UP031
+    ],
+)
+def test_scan_log_classifies_both_label_emitters_as_decisions(message: str) -> None:
+    line = "2026-11-26 18:04:00 - OUTPUT - " + message
+    assert [m.kind for m in labels.scan_log(line)] == ["decision"]
+
+
 def test_inspect_prints_the_label_change(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

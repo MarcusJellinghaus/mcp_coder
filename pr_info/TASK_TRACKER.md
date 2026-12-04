@@ -47,9 +47,9 @@ See [step_3.md](./steps/step_3.md)
 ### Step 4: `workflow_utils` — `LABEL_CHANGE` log-line pattern
 See [step_4.md](./steps/step_4.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks (pylint, pytest, mypy, ruff, lint-imports, tach, vulture, file size) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks (pylint, pytest, mypy, ruff, lint-imports, tach, vulture, file size) — fix all issues
+- [x] Commit message prepared
 
 ### Step 5: `workflow_utils` — `ignore_reasons` for the watcher's ignore rule
 See [step_5.md](./steps/step_5.md)

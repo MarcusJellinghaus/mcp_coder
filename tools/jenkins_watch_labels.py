@@ -40,6 +40,7 @@ from mcp_coder.mcp_workspace_github import (
 )
 from mcp_coder.utils.repo_config import load_repo_config
 from mcp_coder.utils.user_config import get_cache_refresh_minutes
+from mcp_coder.workflow_utils.label_transitions import LABEL_CHANGE
 
 MAX_PRINTED_MATCHES = 25
 # Warnings can be long and are rarely the cause; errors and decisions print in full.
@@ -54,11 +55,6 @@ SECTION_START = re.compile(rf"^{_TS}command execution\s+=+\s*$")
 SECTION_END = re.compile(rf"^{_TS}archive after execution\s+=+\s*$")
 # Executor display name: "<repo> - #<issue> - <step> - #<build>".
 BUILD_NAME = re.compile(r" - #(?P<issue>\d+) - (?P<step>.+) - #\d+$")
-
-# Label changes: mcp-coder's label_transitions, and its set-status command.
-LABEL_CHANGE = re.compile(
-    r"Successfully updated issue #\d+ label: (?P<change>.+)$|Updated issue #\d+ to (?P<status>\S+)"
-)
 
 # Checked in this order, first match wins: decisions before warnings, because the
 # review handoff logs its banner and its reason at WARNING level. Each level has
@@ -76,8 +72,8 @@ LOG_PATTERNS = (
         "decision",
         re.compile(
             r"Blocked marker found:|REVIEW HANDED OFF| - Reason: "
-            rf"|^{_TS}WARNING: Reason: |Successfully updated issue #\d+ label:"
-            rf"|Updated issue #\d+ to |Skipped set-status|Workflow failed|^{_TS}Finished: "
+            rf"|^{_TS}WARNING: Reason: |{LABEL_CHANGE.pattern}"
+            rf"|Skipped set-status|Workflow failed|^{_TS}Finished: "
         ),
     ),
     ("warning", re.compile(rf" - WARNING - |^{_TS}WARNING: ")),
