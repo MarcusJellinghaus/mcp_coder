@@ -1,4 +1,4 @@
-# Step 2 — Templates use the constants; `MCP_TIMEOUT` export only in test-command templates
+# Step 2 — Templates use the constants; `MCP_TIMEOUT` export only in test-command templates; docs
 
 ## LLM prompt
 
@@ -20,6 +20,7 @@ If it shows changes, write one line to `pr_info/.blocked.txt` and stop.
 - `src/mcp_coder/cli/commands/coordinator/command_templates.py`
 - `tests/cli/commands/coordinator/test_command_templates.py`
 - `tests/cli/commands/coordinator/test_command_templates_setup.py`
+- `docs/environments/environments.md` (env var table, rows `DISABLE_AUTOUPDATER` and `MCP_TIMEOUT`)
 - Temporary: `.scratch/test_probe_issue299_render.py`, `.scratch/issue299_render/` (deleted at the end of this step, never committed)
 
 ## A — Render baseline (before editing)
@@ -166,9 +167,30 @@ keep their shapes and keys.
 2. Delete `.scratch/test_probe_issue299_render.py` (`delete_this_file`) and
    `.scratch/issue299_render/` (`delete_directory(..., recursive=True)`).
 
+## E — Docs: `docs/environments/environments.md`
+
+Change only the "Set by" column (4th column) of two rows in the env var table:
+
+- `DISABLE_AUTOUPDATER`:
+  `` `llm/env.py` (default `DISABLE_AUTOUPDATER_DEFAULT` from `llm/claude_settings.py`), `command_templates.py`, batch launchers ``
+- `MCP_TIMEOUT`:
+  `` `llm/env.py` (default `MCP_TIMEOUT_MS` from `llm/claude_settings.py`), the test-command templates in `command_templates.py`, `vscodeclaude/session_setup.py`, batch launchers ``
+
+## F — Acceptance greps
+
+Use `mcp__mcp-workspace__search_files` with `glob="src/**/*.py"`:
+
+1. `pattern="30000"` → exactly one match, in `src/mcp_coder/llm/claude_settings.py`.
+2. `pattern="DISABLE_AUTOUPDATER=1"` → no match.
+3. `pattern="\"DISABLE_AUTOUPDATER\", \"1\""` → no match.
+4. `pattern="DISABLE_AUTOUPDATER_DEFAULT\s*(:\s*str\s*)?="` → exactly one match, in `claude_settings.py`.
+
+If any grep fails, write one line to `pr_info/.blocked.txt` naming the failing
+grep and stop.
+
 ## Checks
 
 - `mcp__mcp-tools-py__run_pytest_check(extra_args=["-n", "auto", "tests/cli/commands/coordinator"])`
 - Fast unit test suite, pylint, mypy, `run_tach_check`, `run_lint_imports_check`
-- `run_format_code`, then commit (paths: the three files under WHERE, not `.scratch/`):
+- `run_format_code`, then commit (paths: the four files under WHERE, not `.scratch/`):
   `refactor(coordinator): take Claude env defaults from claude_settings; export MCP_TIMEOUT only in test commands`

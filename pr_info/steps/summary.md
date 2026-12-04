@@ -66,5 +66,4 @@ DISABLE_AUTOUPDATER` order in `DEFAULT_TEST_COMMAND_WINDOWS`, and
 ## Steps
 
 1. `step_1.md` — single source in `claude_settings.py` (`DISABLE_AUTOUPDATER_DEFAULT` added), used by `env.py` and `session_setup.py` (local `MCP_TIMEOUT_MS` copy deleted).
-2. `step_2.md` — `command_templates.py` uses the constants; `MCP_TIMEOUT` export only in test-command templates; tests; render comparison.
-3. `step_3.md` — `docs/environments/environments.md`; acceptance greps.
+2. `step_2.md` — `command_templates.py` uses the constants; `MCP_TIMEOUT` export only in test-command templates; tests; render comparison; `docs/environments/environments.md`; acceptance greps.
