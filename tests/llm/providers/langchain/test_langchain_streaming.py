@@ -12,6 +12,7 @@ import pytest
 _MOD_LC = "mcp_coder.llm.providers.langchain"
 _TEXT = f"{_MOD_LC}._text"
 _AGENT_MODE = f"{_MOD_LC}._agent_mode"
+_ENTRY = f"{_MOD_LC}._entry"
 
 
 class _RaisingAsyncIter:
@@ -56,7 +57,7 @@ class TestAskLangchainStreamTextYieldsDeltas:
         mock_model.stream.return_value = iter(chunks)
 
         with (
-            patch(f"{_MOD_LC}._load_langchain_config", return_value=_make_config()),
+            patch(f"{_ENTRY}._load_langchain_config", return_value=_make_config()),
             patch(f"{_TEXT}.load_langchain_history", return_value=[]),
             patch(f"{_TEXT}.store_langchain_history"),
             patch(f"{_TEXT}._create_chat_model", return_value=mock_model),
@@ -81,7 +82,7 @@ class TestAskLangchainStreamTextYieldsRawLines:
         mock_model.stream.return_value = iter(chunks)
 
         with (
-            patch(f"{_MOD_LC}._load_langchain_config", return_value=_make_config()),
+            patch(f"{_ENTRY}._load_langchain_config", return_value=_make_config()),
             patch(f"{_TEXT}.load_langchain_history", return_value=[]),
             patch(f"{_TEXT}.store_langchain_history"),
             patch(f"{_TEXT}._create_chat_model", return_value=mock_model),
@@ -105,7 +106,7 @@ class TestAskLangchainStreamTextYieldsDone:
         mock_model.stream.return_value = iter([_mock_chunk("x")])
 
         with (
-            patch(f"{_MOD_LC}._load_langchain_config", return_value=_make_config()),
+            patch(f"{_ENTRY}._load_langchain_config", return_value=_make_config()),
             patch(f"{_TEXT}.load_langchain_history", return_value=[]),
             patch(f"{_TEXT}.store_langchain_history"),
             patch(f"{_TEXT}._create_chat_model", return_value=mock_model),
@@ -130,7 +131,7 @@ class TestAskLangchainStreamTextStoresHistory:
         store_mock = MagicMock()
 
         with (
-            patch(f"{_MOD_LC}._load_langchain_config", return_value=_make_config()),
+            patch(f"{_ENTRY}._load_langchain_config", return_value=_make_config()),
             patch(f"{_TEXT}.load_langchain_history", return_value=[]),
             patch(f"{_TEXT}.store_langchain_history", store_mock),
             patch(f"{_TEXT}._create_chat_model", return_value=mock_model),
@@ -172,7 +173,7 @@ def _patch_ask_agent_stream(
     @contextmanager
     def _cm() -> Generator[None, None, None]:
         with (
-            patch(f"{_MOD_LC}._load_langchain_config", return_value=_make_config()),
+            patch(f"{_ENTRY}._load_langchain_config", return_value=_make_config()),
             patch(f"{_AGENT_MODE}.load_langchain_history", return_value=[]),
             patch(f"{_AGENT_MODE}._create_chat_model", return_value=MagicMock()),
             patch(
@@ -275,7 +276,7 @@ class TestAskLangchainStreamAgentReal:
             return _RaisingAsyncIter(RuntimeError("agent boom"))
 
         with (
-            patch(f"{_MOD_LC}._load_langchain_config", return_value=_make_config()),
+            patch(f"{_ENTRY}._load_langchain_config", return_value=_make_config()),
             patch(f"{_AGENT_MODE}.load_langchain_history", return_value=[]),
             patch(f"{_AGENT_MODE}._create_chat_model", return_value=MagicMock()),
             patch(f"{_MOD_LC}.agent._check_agent_dependencies"),
@@ -315,7 +316,7 @@ class TestAskLangchainStreamAgentAuthError:
 
         with (
             patch(
-                f"{_MOD_LC}._load_langchain_config",
+                f"{_ENTRY}._load_langchain_config",
                 return_value=_make_config("anthropic"),
             ),
             patch(f"{_AGENT_MODE}.load_langchain_history", return_value=[]),
@@ -345,7 +346,7 @@ class TestAskLangchainStreamAgentTimeouts:
             yield {}  # pragma: no cover  # pylint: disable=unreachable
 
         with (
-            patch(f"{_MOD_LC}._load_langchain_config", return_value=_make_config()),
+            patch(f"{_ENTRY}._load_langchain_config", return_value=_make_config()),
             patch(f"{_AGENT_MODE}.load_langchain_history", return_value=[]),
             patch(f"{_AGENT_MODE}._create_chat_model", return_value=MagicMock()),
             patch(f"{_MOD_LC}.agent._check_agent_dependencies"),
@@ -369,7 +370,7 @@ class TestAskLangchainStreamAgentTimeouts:
                 yield {"type": "text_delta", "text": f"chunk{i}"}
 
         with (
-            patch(f"{_MOD_LC}._load_langchain_config", return_value=_make_config()),
+            patch(f"{_ENTRY}._load_langchain_config", return_value=_make_config()),
             patch(f"{_AGENT_MODE}.load_langchain_history", return_value=[]),
             patch(f"{_AGENT_MODE}._create_chat_model", return_value=MagicMock()),
             patch(f"{_MOD_LC}.agent._check_agent_dependencies"),
@@ -401,7 +402,7 @@ class TestAskLangchainStreamAgentTimeouts:
                 await asyncio.sleep(0.05)
 
         with (
-            patch(f"{_MOD_LC}._load_langchain_config", return_value=_make_config()),
+            patch(f"{_ENTRY}._load_langchain_config", return_value=_make_config()),
             patch(f"{_AGENT_MODE}.load_langchain_history", return_value=[]),
             patch(f"{_AGENT_MODE}._create_chat_model", return_value=MagicMock()),
             patch(f"{_MOD_LC}.agent._check_agent_dependencies"),
@@ -432,7 +433,7 @@ class TestAskLangchainStreamRoutesToText:
         mock_model.stream.return_value = iter([_mock_chunk("hi")])
 
         with (
-            patch(f"{_MOD_LC}._load_langchain_config", return_value=_make_config()),
+            patch(f"{_ENTRY}._load_langchain_config", return_value=_make_config()),
             patch(f"{_TEXT}.load_langchain_history", return_value=[]),
             patch(f"{_TEXT}.store_langchain_history"),
             patch(f"{_TEXT}._create_chat_model", return_value=mock_model),
@@ -453,7 +454,7 @@ class TestAskLangchainStreamErrorHandling:
         mock_model.stream.side_effect = RuntimeError("boom")
 
         with (
-            patch(f"{_MOD_LC}._load_langchain_config", return_value=_make_config()),
+            patch(f"{_ENTRY}._load_langchain_config", return_value=_make_config()),
             patch(f"{_TEXT}.load_langchain_history", return_value=[]),
             patch(f"{_TEXT}.store_langchain_history"),
             patch(f"{_TEXT}._create_chat_model", return_value=mock_model),
@@ -481,7 +482,7 @@ class TestAskLangchainStreamToolsPassthrough:
         mock_tool.name = "my_tool"
 
         with (
-            patch(f"{_MOD_LC}._load_langchain_config", return_value=_make_config()),
+            patch(f"{_ENTRY}._load_langchain_config", return_value=_make_config()),
             patch(f"{_AGENT_MODE}.load_langchain_history", return_value=[]),
             patch(f"{_AGENT_MODE}._create_chat_model", return_value=MagicMock()),
             patch(f"{_MOD_LC}.agent._check_agent_dependencies"),
@@ -512,7 +513,7 @@ class TestAskLangchainStreamToolsPassthrough:
             yield {"type": "done", "session_id": "s1"}
 
         with (
-            patch(f"{_MOD_LC}._load_langchain_config", return_value=_make_config()),
+            patch(f"{_ENTRY}._load_langchain_config", return_value=_make_config()),
             patch(f"{_AGENT_MODE}.load_langchain_history", return_value=[]),
             patch(f"{_AGENT_MODE}._create_chat_model", return_value=MagicMock()),
             patch(f"{_MOD_LC}.agent._check_agent_dependencies"),
@@ -534,7 +535,7 @@ class TestAskLangchainStreamToolsPassthrough:
         mock_model.stream.return_value = iter([_mock_chunk("hi")])
 
         with (
-            patch(f"{_MOD_LC}._load_langchain_config", return_value=_make_config()),
+            patch(f"{_ENTRY}._load_langchain_config", return_value=_make_config()),
             patch(f"{_TEXT}.load_langchain_history", return_value=[]),
             patch(f"{_TEXT}.store_langchain_history"),
             patch(f"{_TEXT}._create_chat_model", return_value=mock_model),
@@ -586,7 +587,7 @@ class TestAskLangchainStreamTextUsage:
         mock_model.stream.return_value = iter(chunks)
 
         with (
-            patch(f"{_MOD_LC}._load_langchain_config", return_value=_make_config()),
+            patch(f"{_ENTRY}._load_langchain_config", return_value=_make_config()),
             patch(f"{_TEXT}.load_langchain_history", return_value=[]),
             patch(f"{_TEXT}.store_langchain_history"),
             patch(f"{_TEXT}._create_chat_model", return_value=mock_model),
@@ -611,7 +612,7 @@ class TestAskLangchainStreamTextUsage:
         mock_model.stream.return_value = iter(chunks)
 
         with (
-            patch(f"{_MOD_LC}._load_langchain_config", return_value=_make_config()),
+            patch(f"{_ENTRY}._load_langchain_config", return_value=_make_config()),
             patch(f"{_TEXT}.load_langchain_history", return_value=[]),
             patch(f"{_TEXT}.store_langchain_history"),
             patch(f"{_TEXT}._create_chat_model", return_value=mock_model),
@@ -642,7 +643,7 @@ class TestAskLangchainStreamTextUsage:
         mock_model.stream.return_value = iter(chunks)
 
         with (
-            patch(f"{_MOD_LC}._load_langchain_config", return_value=_make_config()),
+            patch(f"{_ENTRY}._load_langchain_config", return_value=_make_config()),
             patch(f"{_TEXT}.load_langchain_history", return_value=[]),
             patch(f"{_TEXT}.store_langchain_history"),
             patch(f"{_TEXT}._create_chat_model", return_value=mock_model),
@@ -685,7 +686,7 @@ class TestAskTextStreamUsageFlowsToRawResponse:
         mock_model.stream.return_value = iter(chunks)
 
         with (
-            patch(f"{_MOD_LC}._load_langchain_config", return_value=_make_config()),
+            patch(f"{_ENTRY}._load_langchain_config", return_value=_make_config()),
             patch(f"{_TEXT}.load_langchain_history", return_value=[]),
             patch(f"{_TEXT}.store_langchain_history"),
             patch(f"{_TEXT}._create_chat_model", return_value=mock_model),

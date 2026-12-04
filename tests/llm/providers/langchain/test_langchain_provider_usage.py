@@ -4,6 +4,7 @@ from unittest.mock import MagicMock, patch
 
 _MOD = "mcp_coder.llm.providers.langchain"
 _TEXT = f"{_MOD}._text"
+_ENTRY = f"{_MOD}._entry"
 
 
 # ---------------------------------------------------------------------------
@@ -145,7 +146,7 @@ class TestAskTextIncludesUsage:
 
         with (
             patch(
-                f"{_MOD}._load_langchain_config",
+                f"{_ENTRY}._load_langchain_config",
                 return_value=self._make_config(),
             ),
             patch(f"{_TEXT}.load_langchain_history", return_value=[]),

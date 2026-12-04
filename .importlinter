@@ -385,6 +385,7 @@ forbidden_modules =
     mcp_coder.llm.providers.langchain._config_source
     mcp_coder.llm.providers.langchain._text
     mcp_coder.llm.providers.langchain._agent_mode
+    mcp_coder.llm.providers.langchain._entry
     langchain_mcp_adapters
     langgraph
 ignore_imports =

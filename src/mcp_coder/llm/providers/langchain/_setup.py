@@ -2,8 +2,8 @@
 
 Turns user config into a ready ``BaseChatModel`` and system messages, and maps
 backend exceptions to ``LLMAuthError`` / ``LLMConnectionError``. Every call
-site lives outside this module (the package ``__init__``, which re-exports
-these names, and ``_config_diagnostics``).
+site lives outside this module (``_entry``, ``_text``, ``_agent_mode`` and
+``_config_diagnostics``).
 """
 
 from __future__ import annotations

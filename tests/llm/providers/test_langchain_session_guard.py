@@ -16,11 +16,8 @@ from unittest.mock import patch
 
 import pytest
 
-from mcp_coder.llm.providers.langchain import (
-    _resolve_session_id,
-    ask_langchain,
-    ask_langchain_stream,
-)
+from mcp_coder.llm.providers.langchain import ask_langchain, ask_langchain_stream
+from mcp_coder.llm.providers.langchain._entry import _resolve_session_id
 from mcp_coder.llm.storage.session_storage import store_langchain_history
 
 _CONFIG: dict[str, str | None] = {
@@ -54,7 +51,7 @@ def configured_backend() -> Generator[None, None, None]:
     first and the guard tests would pass for the wrong reason.
     """
     with patch(
-        "mcp_coder.llm.providers.langchain._load_langchain_config",
+        "mcp_coder.llm.providers.langchain._entry._load_langchain_config",
         return_value=dict(_CONFIG),
     ):
         yield

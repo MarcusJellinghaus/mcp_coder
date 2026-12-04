@@ -269,7 +269,7 @@ class TestRunAgentStreamHistory:
         done = [e for e in result if e["type"] == "done"][-1]
         assert "session_id" not in done
 
-        from mcp_coder.llm.providers.langchain import _resolve_session_id
+        from mcp_coder.llm.providers.langchain._entry import _resolve_session_id
 
         next_sid = _resolve_session_id(cast(str | None, done.get("session_id")))
         uuid.UUID(next_sid)

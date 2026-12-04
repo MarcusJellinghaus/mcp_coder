@@ -15,7 +15,7 @@ from mcp_coder.llm.providers.langchain._config_diagnostics import ResolvedTarget
 
 _LC_VERIFY = "mcp_coder.llm.providers.langchain.verification"
 _PROVIDER_CHECKS = "mcp_coder.llm.providers.langchain._provider_checks"
-_LC_CONFIG = "mcp_coder.llm.providers.langchain"
+_LC_CONFIG = "mcp_coder.llm.providers.langchain._config_source"
 _VERIFY = "mcp_coder.cli.commands.verify"
 
 # ---------------------------------------------------------------------------

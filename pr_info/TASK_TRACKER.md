@@ -40,9 +40,9 @@ See [step_2.md](./steps/step_2.md)
 ### Step 3: Move the entry points to `_entry.py`; reduce `__init__` to the public API
 See [step_3.md](./steps/step_3.md)
 
-- [ ] Implementation: repoint entry patches to `._entry` and `_LC_CONFIG` to `._config_source`, move test private-name imports to defining modules, move `_resolve_session_id`, `ask_langchain`, `ask_langchain_stream` to `_entry.py`, reduce `__init__` to import + `__all__`, update `verify_sections.py`, `.importlinter`, `_setup.py` docstring; move-check probe sets identical
-- [ ] Quality checks (format, pylint, pytest, mypy, ruff, lint-imports, tach, vulture, file size) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: repoint entry patches to `._entry` and `_LC_CONFIG` to `._config_source`, move test private-name imports to defining modules, move `_resolve_session_id`, `ask_langchain`, `ask_langchain_stream` to `_entry.py`, reduce `__init__` to import + `__all__`, update `verify_sections.py`, `.importlinter`, `_setup.py` docstring; move-check probe sets identical
+- [x] Quality checks (format, pylint, pytest, mypy, ruff, lint-imports, tach, vulture, file size) — fix all issues
+- [x] Commit message prepared
 
 ### Step 4: Merge the duplicated backend check into `_require_backend`
 See [step_4.md](./steps/step_4.md)

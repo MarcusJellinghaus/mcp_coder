@@ -40,7 +40,7 @@ class TestAskTextEmptyHistory:
 
         with (
             patch(
-                "mcp_coder.llm.providers.langchain._load_langchain_config",
+                "mcp_coder.llm.providers.langchain._entry._load_langchain_config",
                 return_value=self._make_config(),
             ),
             patch(
@@ -199,7 +199,7 @@ class TestEnvVarsForwarding:
 
         with (
             patch(
-                "mcp_coder.llm.providers.langchain._load_langchain_config",
+                "mcp_coder.llm.providers.langchain._entry._load_langchain_config",
                 return_value=self._make_config(),
             ),
             patch(
@@ -244,7 +244,7 @@ class TestEnvVarsForwarding:
 
         with (
             patch(
-                "mcp_coder.llm.providers.langchain._load_langchain_config",
+                "mcp_coder.llm.providers.langchain._entry._load_langchain_config",
                 return_value=self._make_config(),
             ),
             patch(

@@ -34,7 +34,7 @@ class TestAskLangchainAgentMode:
         )
         with (
             patch(
-                "mcp_coder.llm.providers.langchain._load_langchain_config",
+                "mcp_coder.llm.providers.langchain._entry._load_langchain_config",
                 return_value=_make_config(),
             ),
             patch(
@@ -76,7 +76,7 @@ class TestAskLangchainAgentMode:
         )
         with (
             patch(
-                "mcp_coder.llm.providers.langchain._load_langchain_config",
+                "mcp_coder.llm.providers.langchain._entry._load_langchain_config",
                 return_value=_make_config(),
             ),
             patch(
@@ -111,7 +111,7 @@ class TestAskLangchainAgentMode:
         mock_model.invoke.return_value = mock_ai_msg
         with (
             patch(
-                "mcp_coder.llm.providers.langchain._load_langchain_config",
+                "mcp_coder.llm.providers.langchain._entry._load_langchain_config",
                 return_value=_make_config(),
             ),
             patch(
@@ -133,7 +133,7 @@ class TestAskLangchainAgentMode:
         """Agent mode raises ImportError if langchain-mcp-adapters not installed."""
         with (
             patch(
-                "mcp_coder.llm.providers.langchain._load_langchain_config",
+                "mcp_coder.llm.providers.langchain._entry._load_langchain_config",
                 return_value=_make_config(),
             ),
             patch(
@@ -176,7 +176,7 @@ class TestAskLangchainAgentMode:
         store_mock = MagicMock()
         with (
             patch(
-                "mcp_coder.llm.providers.langchain._load_langchain_config",
+                "mcp_coder.llm.providers.langchain._entry._load_langchain_config",
                 return_value=_make_config(),
             ),
             patch(
@@ -221,7 +221,7 @@ class TestAskLangchainAgentMode:
         )
         with (
             patch(
-                "mcp_coder.llm.providers.langchain._load_langchain_config",
+                "mcp_coder.llm.providers.langchain._entry._load_langchain_config",
                 return_value=_make_config(),
             ),
             patch(
@@ -261,7 +261,7 @@ class TestAskLangchainAgentMode:
         mock_model.invoke.return_value = mock_ai_msg
         with (
             patch(
-                "mcp_coder.llm.providers.langchain._load_langchain_config",
+                "mcp_coder.llm.providers.langchain._entry._load_langchain_config",
                 return_value=_make_config("gemini"),
             ),
             patch(

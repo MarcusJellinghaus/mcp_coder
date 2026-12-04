@@ -11,6 +11,7 @@ import pytest
 
 _MOD_LC = "mcp_coder.llm.providers.langchain"
 _TEXT = f"{_MOD_LC}._text"
+_ENTRY = f"{_MOD_LC}._entry"
 _SUGGEST = f"{_MOD_LC}._errors_404._get_model_suggestions"
 
 
@@ -44,7 +45,7 @@ class TestAskTextModelNotFound:
         mock_model.invoke.side_effect = Exception(error_message)
         with (
             patch(
-                f"{_MOD_LC}._load_langchain_config",
+                f"{_ENTRY}._load_langchain_config",
                 return_value=self._make_config(),
             ),
             patch(
@@ -73,7 +74,7 @@ class TestAskTextModelNotFound:
         mock_model.invoke.side_effect = Exception("404 not_found_error")
         with (
             patch(
-                f"{_MOD_LC}._load_langchain_config",
+                f"{_ENTRY}._load_langchain_config",
                 return_value=self._make_config(),
             ),
             patch(
@@ -100,7 +101,7 @@ class TestAskTextModelNotFound:
         mock_model.invoke.side_effect = RuntimeError("network timeout")
         with (
             patch(
-                f"{_MOD_LC}._load_langchain_config",
+                f"{_ENTRY}._load_langchain_config",
                 return_value=self._make_config(),
             ),
             patch(
@@ -138,7 +139,7 @@ class TestAskTextModelNotFound:
         mock_model.invoke.side_effect = Exception("Error code: 404 - Not Found")
         with (
             patch(
-                f"{_MOD_LC}._load_langchain_config",
+                f"{_ENTRY}._load_langchain_config",
                 return_value=self._make_base_url_config(),
             ),
             patch(
@@ -166,7 +167,7 @@ class TestAskTextModelNotFound:
         mock_model.invoke.side_effect = Exception("Error code: 404 - Not Found")
         with (
             patch(
-                f"{_MOD_LC}._load_langchain_config",
+                f"{_ENTRY}._load_langchain_config",
                 return_value=self._make_base_url_config(base_url=None),
             ),
             patch(
@@ -198,7 +199,7 @@ class TestAskTextModelNotFound:
         mock_model.invoke.side_effect = Exception("Error code: 404 - Not Found")
         with (
             patch(
-                f"{_MOD_LC}._load_langchain_config",
+                f"{_ENTRY}._load_langchain_config",
                 return_value=self._make_base_url_config(backend="ollama"),
             ),
             patch(
@@ -237,13 +238,13 @@ class TestIs404Error:
     )
     def test_detects_404_variants(self, message: str) -> None:
         """404-style messages are detected as True."""
-        from mcp_coder.llm.providers.langchain import _is_404_error
+        from mcp_coder.llm.providers.langchain._errors_404 import _is_404_error
 
         assert _is_404_error(Exception(message)) is True
 
     def test_non_404_returns_false(self) -> None:
         """A non-404 exception is not detected."""
-        from mcp_coder.llm.providers.langchain import _is_404_error
+        from mcp_coder.llm.providers.langchain._errors_404 import _is_404_error
 
         assert _is_404_error(Exception("boom")) is False
 
@@ -273,7 +274,7 @@ class TestAskTextStream404Hint:
 
         with (
             patch(
-                f"{_MOD_LC}._load_langchain_config",
+                f"{_ENTRY}._load_langchain_config",
                 return_value=_make_base_url_config(),
             ),
             patch(f"{_TEXT}.load_langchain_history", return_value=[]),
@@ -301,7 +302,7 @@ class TestAskTextStream404Hint:
 
         with (
             patch(
-                f"{_MOD_LC}._load_langchain_config",
+                f"{_ENTRY}._load_langchain_config",
                 return_value=_make_base_url_config(base_url=None),
             ),
             patch(f"{_TEXT}.load_langchain_history", return_value=[]),
@@ -331,7 +332,7 @@ class TestAskTextStream404Hint:
 
         with (
             patch(
-                f"{_MOD_LC}._load_langchain_config",
+                f"{_ENTRY}._load_langchain_config",
                 return_value=_make_base_url_config(backend="ollama"),
             ),
             patch(f"{_TEXT}.load_langchain_history", return_value=[]),

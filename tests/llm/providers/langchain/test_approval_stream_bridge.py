@@ -45,6 +45,7 @@ if TYPE_CHECKING:
 _MOD_LC = "mcp_coder.llm.providers.langchain"
 _TEXT = f"{_MOD_LC}._text"
 _AGENT_MODE = f"{_MOD_LC}._agent_mode"
+_ENTRY = f"{_MOD_LC}._entry"
 _MOD_AGENT = "mcp_coder.llm.providers.langchain.agent"
 
 #: The inactivity timeout every agent-branch turn below is given. It is an
@@ -494,7 +495,7 @@ def test_text_branch_ignores_the_bridge() -> None:
     mock_model.stream.return_value = iter([chunk])
 
     with (
-        patch(f"{_MOD_LC}._load_langchain_config", return_value=_make_config()),
+        patch(f"{_ENTRY}._load_langchain_config", return_value=_make_config()),
         patch(f"{_TEXT}.load_langchain_history", return_value=[]),
         patch(f"{_TEXT}.store_langchain_history"),
         patch(f"{_TEXT}._create_chat_model", return_value=mock_model),
