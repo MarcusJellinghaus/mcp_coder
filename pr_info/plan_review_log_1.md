@@ -16,3 +16,20 @@ tasks
 
 applied
 applied
+
+## Round 2 — 2026-12-04
+
+**Findings**:
+
+`pr_info/steps/step_1.md:14` — medium — Step 1 records the baseline pytest pass count, but no step says where to write it down. Steps 2–4 run as separate one-commit sessions and must show "same pass count as the baseline", which the issue's acceptance criterion ("Same test count") also requires. Without a stored number, that check can't be done. Fix: write the count to a fixed place in step 1 (e.g. a line in `pr_info/steps/summary.md` under "Checks per step", or the step 1 commit message), and have `summary.md:88-89` and the Checks sections of steps 2–4 point there.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_1.md, tell step 1 to write the baseline pytest pass count to a fixed spot: a 'Baseline pass count: N' line under 'Checks per step' in pr_info/steps/summary.md. Then point summary.md:88-89 and the Checks sections of steps 2-4 at that line so each step compares its pass count with it.
+
+**Changes**:
+
+applied
+applied
