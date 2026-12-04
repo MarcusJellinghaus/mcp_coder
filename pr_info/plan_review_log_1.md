@@ -20,3 +20,26 @@ tasks
 applied
 applied
 applied
+
+## Round 2 — 2026-12-04
+
+**Findings**:
+
+`pr_info/steps/step_8.md:29` — medium — Step 8 moves `configured_executor_job` into `src/mcp_coder/jenkins_tools/watch_since.py`. Until step 9, its only caller is `tools/jenkins_watch.py`, and vulture doesn't scan `tools/`. The only test reference is the string in `monkeypatch.setattr(jenkins_watch, "configured_executor_job", ...)` (`tests/tools/test_jenkins_watch.py:603`), which vulture doesn't count as a use. So step 8's vulture check reports an unused function and the step isn't green. Fix: either add a temporary `vulture_whitelist.py` entry in step 8 and remove it in step 9, or check the other watcher-only helpers too and say how step 8 stays green.
+`pr_info/steps/step_9.md:90` — low — "the 19 `make_client` patches" is wrong for `test_watch_cli.py`. `tests/tools/test_jenkins_watch.py` has 17; the other 2 are in `test_jenkins_watch_list.py`, and those stay in `test_watch_list.py`. Fix the count, because the refactoring rules' "nothing silently lost" check relies on it.
+`pr_info/steps/step_2.md:59` — low — `make_client` catches every `ValueError` from `create_jenkins_client()`, and that also covers errors raised while `JenkinsClient(url, user, token)` is built (a malformed server URL). Today those are tracebacks; with this change they print a message and exit 1 (watcher: 3). The issue's list of intended behaviour changes doesn't include this. Catch only `ValueError`s raised for missing settings, or name the change as intended.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_8.md (around line 29), keep step 8 green under vulture. Add a temporary vulture_whitelist.py entry for configured_executor_job, and for any other watcher-only helper moved in step 8 whose only caller is still under tools/. Then add a matching instruction to pr_info/steps/step_9.md to remove those entries once the callers move into src.
+- In pr_info/steps/step_9.md (around line 90), replace 'the 19 make_client patches' with the correct split: 17 patches from tests/tools/test_jenkins_watch.py go to test_watch_cli.py, and 2 from test_jenkins_watch_list.py stay in test_watch_list.py.
+- In pr_info/steps/step_2.md (around line 59), state as an intended behaviour change that make_client's ValueError catch also covers errors raised while JenkinsClient(url, user, token) is built, such as a malformed server URL. Those used to be tracebacks; they now print a message and exit 1 (watcher: 3). Add a test for the malformed-URL case.
+
+**Changes**:
+
+applied
+applied
+applied
+applied
