@@ -37,9 +37,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 3: Strip PR bodies — [step_3.md](./steps/step_3.md)
 
-- [ ] Implementation: `TestParsePrSummaryFooters` tests, then apply `strip_claude_footers` to the body in `parse_pr_summary`
-- [ ] Quality checks (pylint, pytest, mypy, lint-imports) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: `TestParsePrSummaryFooters` tests, then apply `strip_claude_footers` to the body in `parse_pr_summary`
+- [x] Quality checks (pylint, pytest, mypy, lint-imports) — fix all issues
+- [x] Commit message prepared
 
 ### Step 4: Forbid footers in the commit-file prompts — [step_4.md](./steps/step_4.md)
 

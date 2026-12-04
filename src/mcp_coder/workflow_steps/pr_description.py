@@ -12,6 +12,7 @@ from mcp_coder.mcp_workspace_github import PullRequestManager
 from mcp_coder.prompt_manager import get_prompt_with_substitutions
 from mcp_coder.utils.git_utils import get_branch_name_for_logging
 from mcp_coder.workflow_utils.base_branch import detect_base_branch
+from mcp_coder.workflow_utils.commit_operations import strip_claude_footers
 
 logger = logging.getLogger(__name__)
 
@@ -116,6 +117,10 @@ def parse_pr_summary(llm_response: str) -> tuple[str, str]:
     if not body_content:
         logger.warning("No BODY: found, using full response as body")
         body_content = content
+
+    # Stripped after the "no BODY" branch so an all-trailer body falls back
+    # to "Pull Request" instead of the unstripped full response.
+    body_content = strip_claude_footers(body_content)
 
     # Final fallbacks
     title = title_match or "Pull Request"

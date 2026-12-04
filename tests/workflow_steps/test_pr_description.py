@@ -12,6 +12,7 @@ from mcp_coder.prompt_manager import get_prompt
 from mcp_coder.workflow_steps.pr_description import (
     closing_issue_numbers,
     get_pr_diff,
+    parse_pr_summary,
     refresh_pr_description,
 )
 
@@ -33,6 +34,34 @@ class TestClosingIssueNumbers:
     def test_closing_issue_numbers(self, body: str, expected: list[int]) -> None:
         """Returns sorted, de-duplicated numbers of closed issues."""
         assert closing_issue_numbers(body) == expected
+
+
+class TestParsePrSummaryFooters:
+    """Test that parse_pr_summary strips Claude footers from the body."""
+
+    def test_strips_pr_footer_from_body(self) -> None:
+        """Trailing Claude lines are removed from the body; the title is kept."""
+        response = (
+            "TITLE: feat(x): t\nBODY:\n## Summary\nDone.\n\n"
+            "🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n"
+            "https://claude.ai/code/session_abc"
+        )
+
+        title, body = parse_pr_summary(response)
+
+        assert body == "## Summary\nDone."
+        assert title == "feat(x): t"
+
+    def test_all_trailer_body_falls_back(self) -> None:
+        """A body made only of Claude lines falls back to "Pull Request"."""
+        response = (
+            "TITLE: feat(x): t\nBODY:\nCo-Authored-By: Claude <noreply@anthropic.com>"
+        )
+
+        title, body = parse_pr_summary(response)
+
+        assert body == "Pull Request"
+        assert title == "feat(x): t"
 
 
 class TestGetPrDiff:
