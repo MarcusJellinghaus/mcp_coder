@@ -69,10 +69,24 @@ Local sessions      ─┘      build, PR, links)                 next action, r
 
 - **RowFacts** gathers what is known about one issue; each part carries its own timestamp, so the UI can grey stale cells (N-01).
 - **assess_row()** is pure, like `vscodeclaude/assessment.py`: attention level (R-45..R-47), next action, the "why" lines (R-15), mismatch warnings (R-31). It reuses the vscodeclaude `IssueFacts` / `decide` rules for session actions and `labels.json` categories for bot/human.
-- **Work groups** are built from the dependency and sub-issue edges (connected components across repos), then sorted by the priority rules (R-23).
-- **HubSnapshot** also holds the footer (executors, queue, CPU), per-repo last fetch, and the rate-limit budget.
+- **Held** (R-20, R-21) comes from `ignore_labels` in `labels.json` plus open native blockers, as `ignore_reasons()` in `workflow_utils/issue_helpers.py` does today; the row carries each reason with the label's colour and description.
+- **Work groups** are built from the dependency and sub-issue edges (connected components across repos), then sorted by the priority rules (R-23). Epics are issues with a label flagged `"epic": true` in `labels.json`, or any issue with sub-issues.
+- **HubSnapshot** also holds the footer (executors, queue, CPU, rate-limit budget) and the per-repo last fetch.
 
 Front-ends never compute decisions. A Textual UI would render the same `HubSnapshot`.
+
+### Extension points (for parallel work)
+
+The hub skeleton step defines four extension points; each later feature adds files plus one registration line, so several feature issues can be implemented in parallel without merge conflicts.
+
+| Extension point | Where | A feature adds |
+|---|---|---|
+| `FactSource` protocol | `hub/core/sources/` | One poller module per source (issue cache, Jenkins, PR health, sessions, CPU): interval, fetch, the facts it fills in. |
+| Row-assessment contributors | `hub/core/assess/` | One contributor module per feature (attention, mismatch, blocking, next action); `assess_row()` composes them in a fixed order. |
+| Column specs | `hub/ui/columns/` | One module per column: header, cell text, colour, tooltip, double-click action. |
+| Action registry | `hub/core/actions/` | Context-menu entries and the candidate for the one inline button, each with an "applies to this row" check. |
+
+The footer is built the same way: each feature contributes a segment (executors, queue, CPU, rate-limit budget).
 
 ## 4. Runtime
 
@@ -88,7 +102,7 @@ Front-ends never compute decisions. A Textual UI would render the same `HubSnaps
 |---|---|---|---|
 | Issue cache per repo | `cache_refresh_minutes` for full, a few minutes incremental (D-08) | GitHub | Reuses `get_all_cached_issues`; incremental fetch already exists. |
 | One issue | on demand (R-71) | GitHub, 1 call | Double-click Status, or its build finished. |
-| Dependency / sub-issue edges | with the issue poll, only for issues whose counts are non-zero or changed | GitHub | Needs mcp-workspace W-1. |
+| Dependency / sub-issue edges | with the issue poll | GitHub | mcp-workspace W-1: blocker / blocking lists only for issues with non-zero counts, re-checked on each incremental refresh (link changes don't move `updated_at`); sub-issues listed once per epic. |
 | Jenkins builds | 5–10 s | local | One tree query for all jobs: running and recent builds, result, duration. |
 | Jenkins executors / queue | with the builds poll | local | Footer. |
 | Console logs | once per finished build | local | Cached by job + build number; shared with Jenkins watch. Parse the `a → b` label line to learn the new status without GitHub. |
@@ -106,8 +120,10 @@ Labels the hub writes itself (dispatch, merge) go straight into the cache with `
 
 ### Concurrency with the CLI
 
-- **Dispatch lock** (D-01): a lock file in the user app data folder, held for the duration of a coordinator cycle by both `mcp-coder coordinator run` and the hub. A cycle that can't get the lock skips and logs it. This prevents double dispatch.
-- **Issue cache files** have no cross-process lock today (last writer wins). Hub and CLI writing at the same time can lose a label update; fixed by W-2 in mcp-workspace. Until then the hub tolerates it: the next poll corrects the cache.
+Bot work runs in one of three modes (R-63): hub only; scheduled `coordinator run` only (hub closed or Launch bot off); both.
+
+- **Dispatch lock**: a lock file in the user app data folder, held for the duration of a coordinator cycle by both `mcp-coder coordinator run` and the hub. A cycle that can't get the lock skips and logs it. This prevents double dispatch when both run.
+- **Issue cache files** have no cross-process lock today (last writer wins), and the hub, the CLI and Jenkins jobs all write them. mcp-workspace W-2 adds a file lock; it is part of Phase 1.
 - **Single instance** (N-05): a second lock file; a second `mcp-coder hub` brings the first window to the front or exits with a message.
 
 ## 5. Persistence
@@ -142,16 +158,19 @@ Labels the hub writes itself (dispatch, merge) go straight into the cache with `
 
 ## 9. Phase 2
 
-- Remove `coordinator vscodeclaude` / `vscodeclaude status` and the `.bat` loop once the hub covers them.
-- Coordinator: keep `mcp-coder coordinator run` as the headless path, or replace it with `mcp-coder hub --headless` running the same engine without a UI (D-01). Either way the logic is in `workflows/coordinator`.
-- Remove the `Overview` label once every repo uses `Epic`.
+Removals only:
+
+- `coordinator vscodeclaude` / `vscodeclaude status` and the `.bat` loop.
+- Possibly the `coordinator run` CLI, once the hub's Launch bot carries all bot work. The logic stays in `workflows/coordinator`.
+- The `Overview` label, once every repo uses `Epic`.
 
 ## 10. Risks
 
 | Risk | Mitigation |
 |---|---|
-| GitHub rate limit with many repos and edge fetches | Edges only for issues with non-zero counts; Jenkins carries the fast polling; show the budget in the footer (W-4). |
-| Moving coordinator logic out of `cli` breaks the scheduled job | Step 0 is a pure move with existing tests; the CLI keeps its behaviour. |
-| Two writers on the cache files | Dispatch lock now, file lock in mcp-workspace (W-2). |
-| PR-health checks write labels as they go | Split read-only assessment from escalation before the PR column (step 0c). |
+| GitHub rate limit with many repos and edge fetches | Edges only for issues with non-zero counts; Jenkins carries the fast polling; budget in the footer, polls stretch when low (W-4, R-109). |
+| Moving coordinator logic out of `cli` breaks the scheduled job | The move is a pure refactor with existing tests; the CLI keeps its behaviour. |
+| Several writers on the cache files | Dispatch lock for dispatch; file lock in mcp-workspace (W-2). |
+| PR-health checks write labels as they go | Read-only assessment split from escalation before the PR column. |
+| Parallel feature issues conflict in shared files | Extension points (§3): features add modules plus one registration line. |
 | Qt event loop vs. blocking library calls | All library calls on worker threads; the core has no Qt dependency to misuse. |

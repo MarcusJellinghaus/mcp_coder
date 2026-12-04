@@ -41,10 +41,10 @@ The hub is not a GitHub client and not a config editor.
 
 ## 5. Phases
 
-- **Phase 1** — the hub runs next to today's CLI commands; both use the same logic.
-- **Phase 2** — retire `coordinator vscodeclaude`, the `.bat` loop and (depending on D-01) the scheduled `coordinator run` job; remove the `Overview` label.
+- **Phase 1** — every requirement below. The hub runs next to today's CLI commands; both use the same logic. Released as one, once all its steps have landed (each step is its own PR on `main`).
+- **Phase 2** — removals only: `coordinator vscodeclaude` and the `.bat` loop, possibly the `coordinator run` CLI, and the `Overview` label.
 
-The order of work inside Phase 1 is in [implementation-plan.md](implementation-plan.md).
+The steps are in [implementation-plan.md](implementation-plan.md).
 
 ## 6. Functional requirements
 
@@ -67,8 +67,8 @@ The order of work inside Phase 1 is in [implementation-plan.md](implementation-p
 
 ### Blocking and priority
 
-- **R-20** Source of truth for blocking: GitHub native "blocked by" links (D-13).
-- **R-21** Blocked issues get no session and no bot run. The row shows a blocked marker; tooltip lists "blocked by" and "blocking" issues.
+- **R-20** An issue is held if it carries a label from `ignore_labels` in `labels.json` or has an open native "blocked by" link. Adding or removing a hold reason is a `labels.json` edit plus `gh-tool define-labels`; no code change. `blocked` and `wait` stay as they are.
+- **R-21** Held issues get no session and no bot run. The row shows a held marker; the tooltip gives each reason from data: the label's name, colour and description from `ignore_labels`, or "blocked by #N (repo)". It also lists the issues this one blocks.
 - **R-22** Epic order comes from "blocked by"; no separate order field. Sub-issues without open blockers may run in parallel. "Next in epic" = unblocked and not started; highlighted.
 - **R-23** Priority for what needs me: waiting on me (human status) → failure statuses → blocking others → next in epic. Multi-level priority: D-12.
 
@@ -102,7 +102,7 @@ The order of work inside Phase 1 is in [implementation-plan.md](implementation-p
 - **R-60** Repo settings dialog: one row per configured repo, checkboxes Show, Launch interactive, Launch bot. All off = paused, no polling. Remembered between runs.
 - **R-61** Global toggles **Launch interactive** and **Launch bot**, next to the filters.
 - **R-62** Launch interactive: starts interactive sessions and cleans up unused folders (today's `vscodeclaude launch`). Can be paused.
-- **R-63** Launch bot: does the coordinator's job (poll issues, start Jenkins jobs, check PRs). Must never dispatch an issue twice when a coordinator job also runs (D-01).
+- **R-63** Launch bot: does the coordinator's job (poll issues, start Jenkins jobs, check PRs). Three modes: hub only; scheduled `coordinator run` only (hub closed or Launch bot off); both. A dispatch lock shared with `coordinator run` stops an issue being dispatched twice.
 - **R-64** The dialog shows the repo's `auto_merge` setting read-only.
 - **R-65** Force-delete a session folder (from #772), with confirmation.
 - **R-66** Menu items "Open config" and "Run verify".
@@ -124,7 +124,20 @@ The order of work inside Phase 1 is in [implementation-plan.md](implementation-p
 
 ### Labels
 
-- **R-90** New label `Epic`, treated like `Overview` (ignore label, epic grouping). `Overview` stays until Phase 2.
+- **R-90** New label `Epic`, an ignore label like `Overview`. Entries in `labels.json` carry `"epic": true` (`Epic`, and `Overview` until Phase 2); the hub finds epics by that flag, and treats any issue with sub-issues as a parent too.
+
+### Background use and extras
+
+- **R-100** Favourites: never-closed issues (e.g. per-repo structure-update issues) marked by a label, always listed. Kept small.
+- **R-101** Repo settings dialog: link to the repo on GitHub.
+- **R-102** Chore issues per repo, found by a configurable label.
+- **R-103** "Verify" per repo: runs `mcp-coder verify` for that repo.
+- **R-104** "Open session" per repo without an issue, in a standard folder or a new one.
+- **R-105** Tray icon and desktop notification when a row turns red or dark red, so the hub can run minimised.
+- **R-106** Pre-discussed status between 01 and 02 (name: D-09): a label, a sibling of `/issue_approve` that sets it, and hub handling: waiting while blocked, a session reopens to finish the discussion once the blocker merges.
+- **R-107** IDE and assistant per session: a global setting with a per-repo override.
+- **R-108** Per-column Excel-like filters (custom header).
+- **R-109** GitHub rate-limit budget in the footer; poll intervals stretch when it runs low.
 
 ## 7. Non-functional requirements
 
@@ -139,12 +152,3 @@ The order of work inside Phase 1 is in [implementation-plan.md](implementation-p
 
 - Browsing, editing and assigning issues (GitHub does that).
 - Editing `config.toml`.
-- Per-column Excel-like filters (back burner).
-
-## 9. Later
-
-- Favourites for never-closed issues (e.g. per-repo structure-update issues), maybe via a label (D-11).
-- Per repo in the settings dialog: GitHub link, chore issues by a configurable label, "Verify" for that repo, "Open session" without an issue.
-- Desktop notifications or tray icon when a row turns red (D-07).
-- Pre-discussed status between 01 and 02 (D-09).
-- Choice of IDE / assistant per session (D-06).
