@@ -44,7 +44,9 @@ file content and stdout/stderr:
 12. `max_lines=None` → exit 2, stderr mentions `--max-lines`, file untouched.
 13. `allowlist_file="../outside.txt"` → exit 2, nothing written.
 14. Write error: `patch("mcp_coder.cli.commands.check_file_sizes.write_repo_text", side_effect=OSError("disk"))` → exit 2, stderr message.
-15. `#` in path: big `src/a#b.py` → stderr warning naming it, not written; a second run reports up to date.
+15. `#` in path: existing allowlist with a header only (`# header\n`), big `src/a#b.py` → stderr
+    warning naming it, not written, file unchanged; a second run reports up to date. (Without an
+    existing file the handler prints "no allowlist is needed" instead.)
 16. Windows only (`pytest.mark.skipif(sys.platform != "win32")`): entry `SRC/big.py` for `src/big.py` → dropped and re-added as `src/big.py`.
 
 ### Implementation (`check_file_sizes.py`)

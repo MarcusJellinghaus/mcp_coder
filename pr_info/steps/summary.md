@@ -50,8 +50,9 @@ contain no implementation). No new production module.
 
 ### Decisions taken where the issue was silent
 
-- A new violation containing `#` is warned about on stderr and **not** written (it "cannot be
-  allowlisted"; writing it would make every update rewrite the file).
+- A new violation containing `#` is warned about on stderr and **not** written: such a path
+  cannot be allowlisted. Written, `load_allowlist` would cut it to a stale prefix; the next
+  update would rebuild the same text and report "up to date", yet the check would still fail.
 - Update mode prints only the change report, not the check report.
 
 ## Files
