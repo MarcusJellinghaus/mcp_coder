@@ -23,6 +23,13 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: Move `utils/jenkins_operations` to top-level `mcp_coder/jenkins_operations` — [step_1.md](./steps/step_1.md)
+
+- [ ] Implementation (record baseline test count, move package and tests, mechanical import replacement, hand edits incl. `.importlinter` / `tach.toml`, leftover grep)
+- [ ] Quality checks (format, lint-imports, tach, ruff, pylint, mypy, vulture, file size, pytest, collected test count equals baseline) — fix all issues
+- [ ] Commit message prepared
 
 ## Pull Request
+
+- [ ] PR review: review the full branch diff against the base branch and address findings
+- [ ] PR summary prepared
