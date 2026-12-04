@@ -87,8 +87,10 @@ def run() -> None:
   alias to limit churn); no `sys.path` insertion; helpers (`build`, `FakeClock`,
   `client_listing`, ...) stay here and the other moved tests import them from
   `tests.jenkins_tools.test_watch` / `tests.jenkins_tools.test_watch_list`.
-- `test_watch_cli.py`: every test that calls `main` — the 19 `make_client` patches and
-  the `watch` / `github_setup` / `configured_executor_job` patches target `watch_cli`;
+- `test_watch_cli.py`: every test that calls `main` — the 17 `make_client` patches from
+  `tests/tools/test_jenkins_watch.py` (the other 2 are in `test_jenkins_watch_list.py` and
+  stay in `test_watch_list.py`, see below) and the `watch` / `github_setup` /
+  `configured_executor_job` patches target `watch_cli`;
   `jenkins_watch.main(...)` → `watch_cli.main(...)`; `jenkins_watch.say` stays on `watch`.
   The blank-credential test from step 2 moves here.
 - `test_watch_list.py`: its 2 `make_client` patches and the `setup_issues` /
@@ -106,6 +108,10 @@ def run() -> None:
   → `tests/jenkins_tools/test_watch_labels_github.py`,
   `tests/tools/test_jenkins_classify_logs.py` → `tests/jenkins_tools/test_classify_logs.py`
   (if not done in step 7).
+- `vulture_whitelist.py`: delete the step-8 block marked
+  `# TEMPORARY (removed in step 9): watcher helpers whose only caller is tools/jenkins_watch.py`
+  (`configured_executor_job` and the other entries in it). `watch_cli.py` / `watch.py` in
+  `src` now call them, and vulture must pass without those entries.
 
 ## Final check (part of this step)
 

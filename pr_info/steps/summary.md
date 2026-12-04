@@ -50,6 +50,8 @@ install), so `src` changes take effect without a release.
     `Jenkins not configured: missing JENKINS_TOKEN. Set the environment variables or ~/.mcp_coder/config.toml [jenkins].`
     The coordinator keeps `Jenkins configuration incomplete. Missing: …`
     (documented in `docs/configuration/config.md`).
+  - A `ValueError` while building `JenkinsClient` (e.g. a malformed server URL) is printed
+    instead of a traceback: builds/download exit 1, the watcher exits 3 (step 2).
   - Downloaded logs are written byte-exact (`newline=""`): no `\r\r\n` on Windows, lone `\r` kept.
 - `run()` in `watch_cli` does what the watcher's `__main__` block did, in order:
   `sys.stdout.reconfigure(encoding="utf-8", errors="replace")`, `logging.disable(logging.ERROR)`,

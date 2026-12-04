@@ -58,6 +58,11 @@ def make_client() -> JenkinsClient | None: ...
 - Tools: `tools/jenkins_builds.make_client` becomes
   `try: return create_jenkins_client()` / `except ValueError as e: print(e, file=sys.stderr); return None`;
   drop its `get_jenkins_config` / `JenkinsClient` usage.
+  **Intended behaviour change:** the `except ValueError` also covers a `ValueError` raised
+  while `create_jenkins_client` builds `JenkinsClient(url, user, token)`, e.g. for a
+  malformed server URL. That used to be a traceback; now the tool prints the error text
+  to stderr and exits 1 (watcher: 3). Only `ValueError` is caught: a `TypeError` (python-jenkins'
+  rejection of a scheme-less URL) still propagates as before.
   Delete `make_client` from `tools/jenkins_watch_since.py` (and its now-unused imports);
   `tools/jenkins_watch.py` imports `make_client` from the sibling `jenkins_builds`
   (same sibling-import comment/ignores as the download tools). The watcher already
@@ -107,6 +112,10 @@ create_jenkins_client:
   the missing-setting tests patch the same two `client` attributes; add a blank-value case
   (`"api_token": "  "`) → exit 1, stderr contains `Jenkins not configured` and `JENKINS_TOKEN`,
   no traceback, client class not called.
+- `test_jenkins_builds.py`: malformed-URL case — `get_jenkins_config` patched to a full
+  config with `server_url` set to `"not a url"`, and `mcp_coder.jenkins_operations.client.JenkinsClient`
+  patched with `side_effect=ValueError("Invalid Jenkins URL: not a url")` → `main([])`
+  returns 1, stderr contains `Invalid Jenkins URL`, no traceback.
 - `test_jenkins_watch.py`: new test — real `make_client`, `get_jenkins_config` patched to a
   blank token, `main(["--job", "A/Executor"])` returns 3 and stderr contains
   `Jenkins not configured`.

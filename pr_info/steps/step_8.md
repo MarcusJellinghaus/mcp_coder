@@ -15,7 +15,8 @@ update the tests first, then the code. Run the summary's checks, then commit.
   `tools/jenkins_watch_since.py` → `watch_since.py`,
   `tools/jenkins_watch_issues.py` → `watch_issues.py`
 - Modified: `tools/jenkins_watch.py` (imports from `mcp_coder.jenkins_tools.watch_*`),
-  `docs/repository-setup/internal.md` (watcher row names the helper modules)
+  `docs/repository-setup/internal.md` (watcher row names the helper modules),
+  `vulture_whitelist.py` (temporary entries, see HOW)
 - Tests (stay in `tests/tools` until step 9, imports only):
   `test_jenkins_watch*.py` except `test_jenkins_watch_follow.py`
 
@@ -48,6 +49,14 @@ update the tests first, then the code. Run the summary's checks, then commit.
 - `tools/jenkins_watch.py`: import the helpers from `mcp_coder.jenkins_tools.watch_*`;
   `jenkins_watch_output.positive_float` → `watch_output.positive_float`.
 - Add `Returns:` sections where `DOC201` asks.
+- Vulture (keeps this step green): until step 9 the watch loop and `main` stay in
+  `tools/jenkins_watch.py`, which vulture does not scan, and a
+  `monkeypatch.setattr(..., "<name>", ...)` string is no use for vulture. Add a temporary
+  `vulture_whitelist.py` entry for `configured_executor_job` (its only caller is
+  `tools/jenkins_watch.py`; the test at `tests/tools/test_jenkins_watch.py:603` only
+  patches it by string) and for every other helper moved in this step that vulture
+  reports because its only caller is still under `tools/`. Group them under one comment:
+  `# TEMPORARY (removed in step 9): watcher helpers whose only caller is tools/jenkins_watch.py`.
 - `internal.md` watcher row: helper modules named as
   `mcp_coder.jenkins_tools.watch_issues` / `watch_labels` / `watch_prs` / `watch_since` / `watch_output`.
 
