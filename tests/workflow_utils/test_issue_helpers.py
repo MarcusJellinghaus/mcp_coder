@@ -17,6 +17,7 @@ from mcp_coder.workflow_utils.issue_helpers import (
     get_issue_status,
     has_open_blocker,
     ignore_reason,
+    ignore_reasons,
     is_marked,
     lookup_branch,
 )
@@ -67,6 +68,30 @@ class TestBlockerHelpers:
     def test_ignore_reason_empty_labels_native_blocker(self) -> None:
         issue = make_issue_data(labels=["status-01:created"], blocked_by_open=1)
         assert ignore_reason(issue, []) == BLOCKED_BY_DEPENDENCY
+
+
+class TestIgnoreReasons:
+    """Tests for ignore_reasons()."""
+
+    def test_keeps_issue_order_and_spelling_blocker_last(self) -> None:
+        reasons = ignore_reasons(
+            ["Wait", "bug", "Overview"], True, ["overview", "wait"]
+        )
+        assert reasons == ["Wait", "Overview", BLOCKED_BY_DEPENDENCY]
+
+    def test_matches_case_insensitively(self) -> None:
+        assert ignore_reasons(["bug", "Overview"], True, ["overview"]) == [
+            "Overview",
+            "blocked by dependency",
+        ]
+        assert ignore_reasons(["overview"], False, ["OVERVIEW"]) == ["overview"]
+
+    def test_empty_without_match_or_blocker(self) -> None:
+        assert ignore_reasons(["bug"], False, ["overview"]) == []
+        assert ignore_reasons([], False, []) == []
+
+    def test_blocker_alone(self) -> None:
+        assert ignore_reasons([], True, []) == [BLOCKED_BY_DEPENDENCY]
 
 
 class TestIssueStatus:

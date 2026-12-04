@@ -1,6 +1,6 @@
 """Issue helpers shared by workflows.
 
-Topics: status label, ignore reason (ignore labels and open native blockers),
+Topics: status label, ignore reasons (ignore labels and open native blockers),
 comment marker, linked branch.
 """
 
@@ -21,6 +21,7 @@ __all__ = [
     "get_issue_status",
     "has_open_blocker",
     "ignore_reason",
+    "ignore_reasons",
     "is_marked",
     "lookup_branch",
 ]
@@ -72,13 +73,29 @@ def ignore_reason(issue: IssueData, ignore_labels: Iterable[str]) -> str | None:
         The matching label as written on the issue, else
         ``BLOCKED_BY_DEPENDENCY`` for an open native blocker, else None
     """
+    reasons = ignore_reasons(issue["labels"], has_open_blocker(issue), ignore_labels)
+    return reasons[0] if reasons else None
+
+
+def ignore_reasons(
+    label_names: Iterable[str], blocked: bool, ignore_labels: Iterable[str]
+) -> list[str]:
+    """Return every reason an issue is ignored; empty if it is not.
+
+    Args:
+        label_names: Label names on the issue
+        blocked: Whether the issue has an open native blocker
+        ignore_labels: Configured ignore label names, matched ignoring case
+
+    Returns:
+        The matching labels as written on the issue, in issue order, then
+        ``BLOCKED_BY_DEPENDENCY`` for an open native blocker
+    """
     ignore = {name.lower() for name in ignore_labels}
-    for label in issue["labels"]:
-        if label.lower() in ignore:
-            return label
-    if has_open_blocker(issue):
-        return BLOCKED_BY_DEPENDENCY
-    return None
+    reasons = [name for name in label_names if name.lower() in ignore]
+    if blocked:
+        reasons.append(BLOCKED_BY_DEPENDENCY)
+    return reasons
 
 
 def is_marked(body: str, marker: str = "❌") -> bool:

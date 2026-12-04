@@ -395,8 +395,9 @@ def test_decide_ignore_label_is_your_turn() -> None:
 
 
 @pytest.mark.parametrize("name", ["blocked", "Blocked"])
-def test_ignore_labels_match_case_insensitively(name: str) -> None:
-    assert labels.ignore_labels(LABELS, ["bug", name]) == [name]
+def test_ignored_names_match_case_insensitively(name: str) -> None:
+    read = labels.IssueRead(["bug", name], False, None)
+    assert labels.ignored_names(LABELS, read) == [name]
 
 
 def test_ignored_names_without_a_read_is_empty() -> None:

@@ -40,6 +40,7 @@ from mcp_coder.mcp_workspace_github import (
 )
 from mcp_coder.utils.repo_config import load_repo_config
 from mcp_coder.utils.user_config import get_cache_refresh_minutes
+from mcp_coder.workflow_utils.issue_helpers import ignore_reasons
 from mcp_coder.workflow_utils.label_transitions import LABEL_CHANGE
 
 MAX_PRINTED_MATCHES = 25
@@ -276,19 +277,6 @@ def status_labels(names: list[str]) -> list[str]:
     return [name for name in names if name.startswith("status-")]
 
 
-def ignore_labels(labels: Labels, names: list[str]) -> list[str]:
-    """Return the ignore labels among an issue's labels, matched case-insensitively.
-
-    Args:
-        labels: Result of load_labels
-        names: Label names on the issue
-
-    Returns:
-        The matching names as written on the issue
-    """
-    return [name for name in names if name.lower() in labels.ignore]
-
-
 def decide(
     labels: Labels,
     status: list[str],
@@ -383,15 +371,11 @@ class IssueRead:
     dependency_blocked: bool = False  # an open native "blocked by" issue
 
 
-# Pseudo-name added to an issue's ignore labels for an open native blocker.
-DEPENDENCY_BLOCKED = "blocked by dependency"
-
-
 def ignored_names(labels: Labels, read: IssueRead | None) -> list[str]:
-    """Return the issue's ignore labels, plus DEPENDENCY_BLOCKED for an open native blocker.
+    """Return the issue's ignore labels, plus BLOCKED_BY_DEPENDENCY for an open native blocker.
 
-    The rule is inlined, not imported from mcp_coder: the watcher runs on the
-    tool env's mcp-coder, which may predate the shared helper.
+    The rule is workflow_utils.issue_helpers.ignore_reasons, shared with the
+    coordinator.
 
     Args:
         labels: Result of load_labels
@@ -402,8 +386,7 @@ def ignored_names(labels: Labels, read: IssueRead | None) -> list[str]:
     """
     if read is None:
         return []
-    names = ignore_labels(labels, read.names)
-    return names + [DEPENDENCY_BLOCKED] if read.dependency_blocked else names
+    return ignore_reasons(read.names, read.dependency_blocked, labels.ignore)
 
 
 def _parse_time(value: str | None) -> datetime | None:
