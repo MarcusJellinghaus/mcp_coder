@@ -120,7 +120,7 @@ mcp-coder check file-size --max-lines 750
 mcp__mcp-workspace__check_file_size
 ```
 
-Verifies all tracked Python files are under the line threshold. If split files were previously in `.large-files-allowlist`, remove those entries — a split isn't complete until the file is under 750 **and** off the allowlist. Stale entries are reported automatically.
+Verifies all tracked Python files are under the line threshold. If split files were previously in `.large-files-allowlist`, run `mcp-coder check file-size --update-allowlist --max-lines 750` to drop their entries — a split isn't complete until the file is under 750 **and** off the allowlist. Stale entries are reported automatically.
 
 #### Import Linter
 
@@ -224,7 +224,7 @@ Before merging a refactoring PR:
 - [ ] `tach check` passes
 - [ ] All unit tests pass
 - [ ] File size check passes (`mcp-coder check file-size --max-lines 750` or `mcp__mcp-workspace__check_file_size`)
-- [ ] `.large-files-allowlist` updated (remove entries for split files)
+- [ ] `.large-files-allowlist` updated (`mcp-coder check file-size --update-allowlist --max-lines 750`)
 - [ ] `.importlinter` updated if modules were split (sub-layers)
 - [ ] Compact diff is short — otherwise split into more PRs (each step still leaves the code working and the tests passing)
 

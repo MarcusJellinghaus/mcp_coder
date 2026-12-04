@@ -21,6 +21,8 @@ Generic, language-agnostic repo-level files and conventions.
 **Tool: mcp-coder file size check**
 ```bash
 mcp-coder check file-size --max-lines 750
+# rewrite the allowlist: add new violations, drop entries no longer needed
+mcp-coder check file-size --update-allowlist --max-lines 750
 ```
 - **Example config:** See `.large-files-allowlist` in this repository
 

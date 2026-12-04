@@ -93,9 +93,10 @@ pylint `R0401` and tach run on the PR. See
 ## File size
 
 Small files suit an LLM's limited context window. CI job `file-size` runs
-`mcp-coder check file-size --max-lines 750 --allowlist-file .large-files-allowlist`. Locally
-`check_file_size` is equivalent: it applies `.large-files-allowlist`, and `.mcp.json` sets
-`--file-size-limit 750`. See [`repo.md`](repo.md#file-size-management). Why:
+`mcp-coder check file-size --max-lines 750 --allowlist-file .large-files-allowlist`. The CLI
+and the `check_file_size` MCP tool are the same implementation (mcp-workspace): both apply
+`.large-files-allowlist`, and `.mcp.json` sets `--file-size-limit 750`. Update the allowlist with
+`mcp-coder check file-size --update-allowlist --max-lines 750`. See [`repo.md`](repo.md#file-size-management). Why:
 [`enforcement.md`](../architecture/enforcement.md).
 
 ## Dependencies
