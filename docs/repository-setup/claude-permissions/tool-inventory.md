@@ -112,7 +112,7 @@ Write = publishes off-machine.
 | `python -m pytest:*` | U | arbitrary code | `run_pytest_check` | ✓ |
 | `./tools/lint_imports.sh`, `tach_check.sh`, `vulture_check.sh` | U | — | not in this repo → delete? | ✓ |
 | `./tools/format_all.sh`, `pycycle_check.sh` | U | — | not in this repo → delete? | ✓ |
-| `mcp-coder check file-size:*` | U | read | `check_file_size` | ✓ |
+| `mcp-coder check file-size:*` | U | write (`--update-allowlist`) | `check_file_size` (cannot update the allowlist) | ✓ partly |
 | `mcp-coder gh-tool get-base-branch` | U | read | `get_base_branch` | ✓ |
 | `mcp-coder gh-tool checkout-issue-branch:*` | L | branch checkout (`implement_direct`) | none (other subcommands: `set-status` → `github_issue_set_status`, `get-base-branch` → `get_base_branch`; not allow-listed) | ✗ |
 | `tools/jenkins_*.sh:*` | L | Jenkins read | none | ✗ |

@@ -240,19 +240,27 @@ def add_check_parsers(subparsers: Any) -> None:
     file_size_parser.add_argument(
         "--max-lines",
         type=int,
-        default=600,
-        help="Maximum lines per file (default: 600)",
+        default=None,
+        help="Maximum lines per file; 600 when omitted, except that "
+        "--update-allowlist requires an explicit value",
+    )
+    file_size_mode = file_size_parser.add_mutually_exclusive_group()
+    file_size_mode.add_argument(
+        "--show-allowlisted",
+        action="store_true",
+        help="List every allowlist entry with its line count; marks removable entries",
+    )
+    file_size_mode.add_argument(
+        "--update-allowlist",
+        action="store_true",
+        help="Rewrite the allowlist in place: add violations, drop removable "
+        "entries, keep the header (requires --max-lines)",
     )
     file_size_parser.add_argument(
         "--allowlist-file",
         type=str,
         default=".large-files-allowlist",
         help="Path to allowlist file (default: .large-files-allowlist)",
-    )
-    file_size_parser.add_argument(
-        "--generate-allowlist",
-        action="store_true",
-        help="Output violating paths for piping to allowlist",
     )
     add_project_dir_arg(file_size_parser)
 

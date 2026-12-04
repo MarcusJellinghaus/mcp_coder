@@ -149,7 +149,6 @@ path = "mcp_coder.checks"
 layer = "application"
 # High-level check modules backing CLI subcommands. Reusable by cli and workflows.
 depends_on = [
-    { path = "mcp_coder.mcp_workspace" }, # MCP workspace file utilities
     { path = "mcp_coder.mcp_workspace_git" }, # Git operations shim
     { path = "mcp_coder.mcp_workspace_github" }, # GitHub operations shim
     { path = "mcp_coder.workflow_utils" },
@@ -303,7 +302,7 @@ depends_on = []
 [[modules]]
 path = "mcp_coder.mcp_workspace"
 layer = "foundation"
-# MCP workspace file utilities (list_files, etc.).
+# MCP workspace gitignore, file access and verify-section re-exports.
 # Wraps external mcp_workspace package. No internal dependencies.
 depends_on = []
 

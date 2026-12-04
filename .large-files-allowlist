@@ -1,10 +1,8 @@
 # Large files allowlist - files exceeding 750 lines
 # These files are grandfathered in; reduce over time per #353
-# generate with mcp-coder check file-size --generate-allowlist --max-lines 750
-# sort for better comparability
+# update with: mcp-coder check file-size --update-allowlist --max-lines 750
 
 
-docs/cli-reference.md
 docs/configuration/config.md
 docs/processes-prompts/github_Issue_Workflow_Matrix.html
 tools/safe_delete_folder.py
