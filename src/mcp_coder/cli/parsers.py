@@ -249,11 +249,6 @@ def add_check_parsers(subparsers: Any) -> None:
         default=".large-files-allowlist",
         help="Path to allowlist file (default: .large-files-allowlist)",
     )
-    file_size_parser.add_argument(
-        "--generate-allowlist",
-        action="store_true",
-        help="Output violating paths for piping to allowlist",
-    )
     add_project_dir_arg(file_size_parser)
 
 

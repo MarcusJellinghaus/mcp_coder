@@ -4,12 +4,7 @@ import argparse
 import logging
 from pathlib import Path
 
-from mcp_coder.checks.file_sizes import (
-    check_file_sizes,
-    load_allowlist,
-    render_allowlist,
-    render_output,
-)
+from mcp_coder.checks.file_sizes import check_file_sizes, load_allowlist, render_output
 
 logger = logging.getLogger(__name__)
 
@@ -34,16 +29,6 @@ def execute_check_file_sizes(args: argparse.Namespace) -> int:
     allowlist_path = project_dir / args.allowlist_file
     allowlist = load_allowlist(allowlist_path)
 
-    # Run check
     result = check_file_sizes(project_dir, args.max_lines, allowlist)
-
-    # Output results
-    if args.generate_allowlist:
-        output = render_allowlist(result.violations)
-        if output:
-            print(output)
-        return 1 if result.violations else 0
-
-    output = render_output(result, args.max_lines)
-    print(output)
+    print(render_output(result, args.max_lines))
     return 0 if result.passed else 1

@@ -543,11 +543,10 @@ Scan a project and report files that exceed the maximum line count. Binary files
 mcp-coder check file-size [OPTIONS]
 ```
 
-`--max-lines` sets the limit (default 600). `--allowlist-file` names the allowlist (default `.large-files-allowlist`): one path per line relative to the project directory, `#` starts a comment. `--generate-allowlist` prints the violating paths for piping into the allowlist, which makes gradual adoption easy: allow today's large files, enforce the limit on new ones.
+`--max-lines` sets the limit (default 600). `--allowlist-file` names the allowlist (default `.large-files-allowlist`): one path per line relative to the project directory, `#` starts a comment.
 
 ```bash
 mcp-coder check file-size --max-lines 400
-mcp-coder check file-size --generate-allowlist > .large-files-allowlist
 ```
 
 ---

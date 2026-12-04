@@ -42,6 +42,10 @@ _.delete_linked_branch
 _.verify_github
 _.CheckResult
 
+# checks/file_sizes.py - shim re-exports of mcp_workspace.checks.file_sizes
+_.count_lines
+_.render_allowlisted
+
 # =============================================================================
 # API COMPLETENESS - IssueEventType Enum Values
 # =============================================================================

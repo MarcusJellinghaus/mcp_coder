@@ -25,9 +25,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 1: Shim `checks.file_sizes`, remove `--generate-allowlist`, delete `list_files` wrapper — [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation: shim-contract test + CLI test updates; `checks/file_sizes.py` shim, `checks/__init__.py`, `mcp_workspace.py` (delete `list_files`), `tach.toml`, `parsers.py`, CLI handler, `docs/cli-reference.md` flag removal
-- [ ] Quality checks (pylint, mypy, pytest, tach, lint-imports) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: shim-contract test + CLI test updates; `checks/file_sizes.py` shim, `checks/__init__.py`, `mcp_workspace.py` (delete `list_files`), `tach.toml`, `parsers.py`, CLI handler, `docs/cli-reference.md` flag removal
+- [x] Quality checks (pylint, mypy, pytest, tach, lint-imports) — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: Raw allowlist read (exit 2), `--max-lines` default `None`, `--show-allowlisted` — [step_2.md](./steps/step_2.md)
 

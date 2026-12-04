@@ -35,7 +35,6 @@ class TestCheckFileSizesCommand:
             project_dir=str(tmp_path),
             max_lines=600,
             allowlist_file=".large-files-allowlist",
-            generate_allowlist=False,
         )
 
         # Execute
@@ -58,7 +57,7 @@ class TestCheckFileSizesCommand:
         mock_load.return_value = set()
         mock_check.return_value = CheckResult(
             passed=False,
-            violations=[FileMetrics(path=Path("src/big_file.py"), line_count=800)],
+            violations=[FileMetrics(path="src/big_file.py", line_count=800)],
             total_files_checked=10,
             allowlisted_count=0,
             stale_entries=[],
@@ -69,7 +68,6 @@ class TestCheckFileSizesCommand:
             project_dir=str(tmp_path),
             max_lines=600,
             allowlist_file=".large-files-allowlist",
-            generate_allowlist=False,
         )
 
         # Execute
@@ -78,81 +76,6 @@ class TestCheckFileSizesCommand:
         # Verify
         assert result == 1
         mock_check.assert_called_once()
-
-    @patch("mcp_coder.cli.commands.check_file_sizes.check_file_sizes")
-    @patch("mcp_coder.cli.commands.check_file_sizes.load_allowlist")
-    def test_generate_allowlist_outputs_paths(
-        self,
-        mock_load: MagicMock,
-        mock_check: MagicMock,
-        tmp_path: Path,
-        capsys: pytest.CaptureFixture[str],
-    ) -> None:
-        """Test --generate-allowlist outputs violation paths."""
-        from mcp_coder.cli.commands.check_file_sizes import execute_check_file_sizes
-
-        # Setup mocks
-        mock_load.return_value = set()
-        violations = [
-            FileMetrics(path=Path("src/big_file.py"), line_count=800),
-            FileMetrics(path=Path("src/another_big.py"), line_count=700),
-        ]
-        mock_check.return_value = CheckResult(
-            passed=False,
-            violations=violations,
-            total_files_checked=10,
-            allowlisted_count=0,
-            stale_entries=[],
-        )
-
-        # Create args namespace
-        args = argparse.Namespace(
-            project_dir=str(tmp_path),
-            max_lines=600,
-            allowlist_file=".large-files-allowlist",
-            generate_allowlist=True,
-        )
-
-        # Execute
-        result = execute_check_file_sizes(args)
-
-        # Verify
-        assert result == 1  # Violations exist, so return 1
-        captured = capsys.readouterr()
-        assert "src/big_file.py" in captured.out
-        assert "src/another_big.py" in captured.out
-
-    @patch("mcp_coder.cli.commands.check_file_sizes.check_file_sizes")
-    @patch("mcp_coder.cli.commands.check_file_sizes.load_allowlist")
-    def test_generate_allowlist_returns_zero_when_no_violations(
-        self, mock_load: MagicMock, mock_check: MagicMock, tmp_path: Path
-    ) -> None:
-        """Test --generate-allowlist returns 0 when no violations."""
-        from mcp_coder.cli.commands.check_file_sizes import execute_check_file_sizes
-
-        # Setup mocks
-        mock_load.return_value = set()
-        mock_check.return_value = CheckResult(
-            passed=True,
-            violations=[],
-            total_files_checked=10,
-            allowlisted_count=0,
-            stale_entries=[],
-        )
-
-        # Create args namespace
-        args = argparse.Namespace(
-            project_dir=str(tmp_path),
-            max_lines=600,
-            allowlist_file=".large-files-allowlist",
-            generate_allowlist=True,
-        )
-
-        # Execute
-        result = execute_check_file_sizes(args)
-
-        # Verify
-        assert result == 0
 
     @patch("mcp_coder.cli.commands.check_file_sizes.check_file_sizes")
     @patch("mcp_coder.cli.commands.check_file_sizes.load_allowlist")
@@ -177,7 +100,6 @@ class TestCheckFileSizesCommand:
             project_dir=None,
             max_lines=600,
             allowlist_file=".large-files-allowlist",
-            generate_allowlist=False,
         )
 
         # Execute
@@ -212,7 +134,6 @@ class TestCheckFileSizesCommand:
             project_dir=str(tmp_path),
             max_lines=1000,
             allowlist_file=".large-files-allowlist",
-            generate_allowlist=False,
         )
 
         # Execute
@@ -246,7 +167,6 @@ class TestCheckFileSizesCommand:
             project_dir=str(tmp_path),
             max_lines=600,
             allowlist_file=".large-files-allowlist",
-            generate_allowlist=False,
         )
 
         # Execute
@@ -311,19 +231,6 @@ class TestCheckFileSizesIntegration:
         assert call_args.allowlist_file == "my-allowlist.txt"
 
     @patch("mcp_coder.cli.main.execute_check_file_sizes")
-    @patch("sys.argv", ["mcp-coder", "check", "file-size", "--generate-allowlist"])
-    def test_generate_allowlist_flag_parsing(self, mock_execute: MagicMock) -> None:
-        """Test that --generate-allowlist flag is parsed correctly."""
-        from mcp_coder.cli.main import main
-
-        mock_execute.return_value = 0
-
-        main()
-
-        call_args = mock_execute.call_args[0][0]
-        assert call_args.generate_allowlist is True
-
-    @patch("mcp_coder.cli.main.execute_check_file_sizes")
     @patch(
         "sys.argv",
         ["mcp-coder", "check", "file-size", "--project-dir", "/some/path"],
@@ -352,7 +259,6 @@ class TestCheckFileSizesIntegration:
         call_args = mock_execute.call_args[0][0]
         assert call_args.max_lines == 600
         assert call_args.allowlist_file == ".large-files-allowlist"
-        assert call_args.generate_allowlist is False
         assert call_args.project_dir is None
 
 
@@ -378,7 +284,6 @@ class TestCheckFileSizesEndToEnd:
             project_dir=str(tmp_path),
             max_lines=600,
             allowlist_file=".large-files-allowlist",
-            generate_allowlist=False,
         )
 
         result = execute_check_file_sizes(args)
@@ -403,7 +308,6 @@ class TestCheckFileSizesEndToEnd:
             project_dir=str(tmp_path),
             max_lines=100,
             allowlist_file=".large-files-allowlist",
-            generate_allowlist=False,
         )
 
         result = execute_check_file_sizes(args)
@@ -432,7 +336,6 @@ class TestCheckFileSizesEndToEnd:
             project_dir=str(tmp_path),
             max_lines=100,
             allowlist_file=".large-files-allowlist",
-            generate_allowlist=False,
         )
 
         result = execute_check_file_sizes(args)
@@ -441,36 +344,6 @@ class TestCheckFileSizesEndToEnd:
         captured = capsys.readouterr()
         # Output should mention allowlisted file
         assert "allowlist" in captured.out.lower() or "PASSED" in captured.out
-
-    def test_generate_allowlist_outputs_violation_paths(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        """Test that --generate-allowlist outputs paths of violating files."""
-        from mcp_coder.cli.commands.check_file_sizes import execute_check_file_sizes
-
-        # Create multiple large files
-        src_dir = tmp_path / "src"
-        src_dir.mkdir()
-        (src_dir / "big1.py").write_text("# Line\n" * 150)
-        (src_dir / "big2.py").write_text("# Line\n" * 200)
-        (src_dir / "small.py").write_text("# Line\n" * 50)  # Under limit
-
-        args = argparse.Namespace(
-            project_dir=str(tmp_path),
-            max_lines=100,
-            allowlist_file=".large-files-allowlist",
-            generate_allowlist=True,
-        )
-
-        result = execute_check_file_sizes(args)
-
-        assert result == 1  # Violations exist
-        captured = capsys.readouterr()
-        # Should output paths in allowlist format
-        assert "big1.py" in captured.out
-        assert "big2.py" in captured.out
-        # Small file should NOT be in output (it's under limit)
-        assert "small.py" not in captured.out
 
     def test_custom_max_lines_threshold(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
@@ -489,7 +362,6 @@ class TestCheckFileSizesEndToEnd:
             project_dir=str(tmp_path),
             max_lines=100,
             allowlist_file=".large-files-allowlist",
-            generate_allowlist=False,
         )
         result_pass = execute_check_file_sizes(args_pass)
         assert result_pass == 0
@@ -499,7 +371,6 @@ class TestCheckFileSizesEndToEnd:
             project_dir=str(tmp_path),
             max_lines=50,
             allowlist_file=".large-files-allowlist",
-            generate_allowlist=False,
         )
         result_fail = execute_check_file_sizes(args_fail)
         assert result_fail == 1
@@ -545,7 +416,6 @@ class TestCheckFileSizesEndToEnd:
             project_dir=str(tmp_path),
             max_lines=600,
             allowlist_file=".large-files-allowlist",
-            generate_allowlist=False,
         )
 
         result = execute_check_file_sizes(args)
@@ -572,7 +442,6 @@ class TestCheckFileSizesEndToEnd:
             project_dir=str(tmp_path),
             max_lines=100,
             allowlist_file=".large-files-allowlist",
-            generate_allowlist=False,
         )
 
         result = execute_check_file_sizes(args)
@@ -600,7 +469,6 @@ class TestCheckFileSizesEndToEnd:
             project_dir=str(tmp_path),
             max_lines=100,
             allowlist_file=".large-files-allowlist",
-            generate_allowlist=False,
         )
 
         result = execute_check_file_sizes(args)
@@ -627,7 +495,6 @@ class TestCheckFileSizesEndToEnd:
             project_dir=str(tmp_path),
             max_lines=100,
             allowlist_file=".large-files-allowlist",
-            generate_allowlist=False,
         )
 
         result = execute_check_file_sizes(args)
@@ -637,27 +504,50 @@ class TestCheckFileSizesEndToEnd:
         # Output should show the line count (150)
         assert "150" in captured.out
 
-    def test_generate_allowlist_with_no_violations(
+    def test_pass_output_uses_upstream_wording(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """Test --generate-allowlist with no violations produces no output."""
+        """The pass report is rendered by the shared upstream implementation."""
         from mcp_coder.cli.commands.check_file_sizes import execute_check_file_sizes
 
-        # Create only small files
         src_dir = tmp_path / "src"
         src_dir.mkdir()
-        (src_dir / "small.py").write_text("# Small\n" * 10)
+        (src_dir / "small.py").write_text("# Small file\n" * 50)
+
+        args = argparse.Namespace(
+            project_dir=str(tmp_path),
+            max_lines=600,
+            allowlist_file=".large-files-allowlist",
+        )
+
+        result = execute_check_file_sizes(args)
+
+        assert result == 0
+        out = capsys.readouterr().out
+        assert "File size check passed: all" in out
+        assert "within 600 lines" in out
+
+    def test_stale_entries_reported_on_failure(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Stale allowlist entries are listed alongside violations."""
+        from mcp_coder.cli.commands.check_file_sizes import execute_check_file_sizes
+
+        src_dir = tmp_path / "src"
+        src_dir.mkdir()
+        (src_dir / "large.py").write_text("# Line\n" * 150)
+        (tmp_path / ".large-files-allowlist").write_text("src/gone.py\n")
 
         args = argparse.Namespace(
             project_dir=str(tmp_path),
             max_lines=100,
             allowlist_file=".large-files-allowlist",
-            generate_allowlist=True,
         )
 
         result = execute_check_file_sizes(args)
 
-        assert result == 0  # No violations
-        captured = capsys.readouterr()
-        # Output should be empty or minimal (no paths to allowlist)
-        assert "small.py" not in captured.out
+        assert result == 1
+        out = capsys.readouterr().out
+        assert "src/large.py: 150 lines" in out
+        assert "Stale allowlist entries (1):" in out
+        assert "src/gone.py" in out
