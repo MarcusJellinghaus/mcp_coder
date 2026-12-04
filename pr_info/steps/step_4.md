@@ -8,7 +8,8 @@ only. TDD: tests first, then code. Run the summary's checks, then commit.
 ## WHERE
 
 - Modified: `src/mcp_coder/workflow_utils/label_transitions.py`, `tools/jenkins_watch_labels.py`
-- Tests: new `tests/workflow_utils/test_label_change_pattern.py`
+- Tests: extend `tests/workflow_utils/test_label_transitions.py` (the module that defines
+  the pattern) and `tests/tools/test_jenkins_watch_labels.py`
 
 ## WHAT
 
@@ -52,14 +53,23 @@ decision = re.compile(
 
 ## Tests (first)
 
-`tests/workflow_utils/test_label_change_pattern.py`:
+`tests/workflow_utils/test_label_transitions.py` (add a `LABEL_CHANGE` test class; no new
+test file):
 - build sample lines with the emitters' format strings
   (`"Successfully updated issue #%s label: %s → %s" % (43, "a", "b")`,
   `"Updated issue #%s to %s" % (43, "status-10:pr-created")`), with and without a
   `2026-11-26 18:04:00 - OUTPUT - ` style prefix → groups as in DATA;
 - unrelated lines (`"Skipped set-status"`) don't match.
-The existing watcher tests (`tests/tools/test_jenkins_watch_labels.py`, `scan_log` /
-`label_change`) must pass unchanged.
+
+`tests/tools/test_jenkins_watch_labels.py` (new `scan_log` test): the `decision` regex
+now needs text after `label: ` and a non-space token after `to `, so check that both
+emitter lines are still classified as `decision`. Build each line from the emitter's
+format string exactly as written today — `"Successfully updated issue #%s label: %s → %s"`
+(`label_transitions.update_workflow_label`) and `"Updated issue #%s to %s"`
+(`cli/commands/set_status.py`) — with a `2026-11-26 18:04:00 - OUTPUT - ` prefix, and
+assert `[m.kind for m in labels.scan_log(line)] == ["decision"]` for each.
+
+The existing watcher tests (`scan_log` / `label_change`) must pass unchanged.
 
 ## Commit
 

@@ -74,7 +74,6 @@ raises `ValueError("Jenkins not configured: …")`. The tools' single `make_clie
 - `tests/jenkins_operations/test_executor.py` (moved from `tests/cli/commands/coordinator/test_core_capacity.py`)
 - `tests/jenkins_operations/test_client_credentials.py`
 - `tests/jenkins_operations/test_log_files.py`
-- `tests/workflow_utils/test_label_change_pattern.py`
 - `tests/jenkins_tools/__init__.py`, `conftest.py`, `test_builds.py`, `test_download_logs.py`,
   `test_download_log.py`, `test_classify_logs.py`, `test_watch.py`, `test_watch_cli.py`,
   `test_watch_github.py`, `test_watch_issues.py`, `test_watch_labels.py`,
@@ -93,7 +92,8 @@ raises `ValueError("Jenkins not configured: …")`. The tools' single `make_clie
   `jenkins_classify_logs.py`, `jenkins_watch.py` (become launchers)
 - `tach.toml`, `.importlinter`, `vulture_whitelist.py`, `docs/repository-setup/internal.md`
 - `tests/tools/conftest.py`, `tests/utils/test_repo_config.py`,
-  `tests/workflow_utils/test_issue_helpers.py`, `tests/cli/commands/test_verify_jenkins.py`,
+  `tests/workflow_utils/test_issue_helpers.py`, `tests/workflow_utils/test_label_transitions.py`,
+  `tests/cli/commands/test_verify_jenkins.py`,
   `tests/cli/commands/coordinator/test_commands_output_lines.py`
 
 ### Deleted
