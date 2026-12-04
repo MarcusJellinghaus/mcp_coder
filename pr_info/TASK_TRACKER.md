@@ -43,9 +43,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 4: Forbid footers in the commit-file prompts — [step_4.md](./steps/step_4.md)
 
-- [ ] Implementation: `test_commit_file_prompt_forbids_footers`, then add the "no footers" rule to the Implementation, CI Fix and Finalisation prompts in `prompts.md`
-- [ ] Quality checks (pylint, pytest, mypy) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: `test_commit_file_prompt_forbids_footers`, then add the "no footers" rule to the Implementation, CI Fix and Finalisation prompts in `prompts.md`
+- [x] Quality checks (pylint, pytest, mypy) — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 
