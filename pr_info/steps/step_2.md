@@ -11,7 +11,7 @@
 ## WHERE
 
 - New: `src/mcp_coder/llm/providers/langchain/_agent_mode.py`
-- Modified: `__init__.py`, `_config_diagnostics.py` (docstring), `_messages.py` (docstring), `.importlinter`
+- Modified: `__init__.py`, `_config_diagnostics.py` (docstring), `_messages.py` (docstring), `_usage.py` (docstring), `.importlinter`
 - Tests: agent-mode patches of names the agent path looks up; the live store guard; `TestImportCycle` in `test_langchain_resolve_target.py`.
 
 ## WHAT
@@ -53,9 +53,10 @@ def _ask_agent_stream(question: str, config: dict[str, str | None], session_id: 
 
 `.importlinter`: `langchain_model_layer` → `forbidden_modules`: add `mcp_coder.llm.providers.langchain._agent_mode` after `._text`.
 
-Docstrings (stale names only):
+Docstrings (stale names only, plus the intended `_messages.py` wording fix below):
 - `_config_diagnostics.py` line 18: "The package ``__init__`` imports :func:`dialed_url`" → "``_text`` and ``_agent_mode`` import :func:`dialed_url`".
-- `_messages.py`: "``langchain/__init__.py`` lazy-imports ``.agent``" → "``_agent_mode.py`` lazy-imports ``.agent``"; "cannot live in ``__init__.py``" → "cannot live in ``_agent_mode.py``"; "(matching the style in ``__init__.py`` / ``agent.py``)" → "(matching the style in ``_text.py`` / ``agent.py``)".
+- `_messages.py`: lines 4–6 become "``_agent_mode.py`` lazy-imports ``.agent`` to break an import cycle, so the helpers used by ``_text`` and ``agent`` cannot live in ``_agent_mode.py`` — they live here instead, where neither side can reintroduce the cycle."; "(matching the style in ``__init__.py`` / ``agent.py``)" → "(matching the style in ``_text.py`` / ``agent.py``)". This wording fix is intended, not just a name swap: after the move, `assemble_messages` / `serialize_messages` are used by `_text` and `agent`, not by `_agent_mode`, so "both modules" would no longer be accurate.
+- `_usage.py` (cycle reason, deferred from step 1): "lives outside ``__init__.py``" → "lives outside ``_agent_mode.py``"; "between ``langchain/__init__.py`` and ``agent.py``" → "between ``langchain/_agent_mode.py`` and ``agent.py``". Same mapping as the `_messages.py` cycle wording: `_agent_mode` is the module that lazy-imports `.agent`, and `_text` does not import `.agent`.
 
 ## ALGORITHM
 

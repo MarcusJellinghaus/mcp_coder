@@ -11,7 +11,7 @@
 ## WHERE
 
 - New: `src/mcp_coder/llm/providers/langchain/_text.py`
-- Modified: `src/mcp_coder/llm/providers/langchain/__init__.py`, `_errors_404.py` (docstring), `_usage.py` (docstring), `.importlinter`
+- Modified: `src/mcp_coder/llm/providers/langchain/__init__.py`, `_errors_404.py` (docstring), `.importlinter`
 - Tests: every text-mode test that patches a name the text path looks up; agent-path `store_langchain_history` patches (delete).
 
 ## WHAT
@@ -46,7 +46,7 @@ def _ask_text_stream(question: str, config: dict[str, str | None], backend: str 
 
 Docstrings (stale names only):
 - `_errors_404.py`: "in the package ``__init__``" → "in ``_text``".
-- `_usage.py`: both `__init__.py` mentions → `_text.py`.
+- `_usage.py`: unchanged in this step. Both of its `__init__.py` mentions give the cycle reason (the module that lazy-imports ``.agent``), which still holds for `__init__.py` until step 2 moves the agent path.
 
 ## ALGORITHM
 
