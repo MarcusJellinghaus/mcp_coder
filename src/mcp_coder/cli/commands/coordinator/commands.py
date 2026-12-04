@@ -9,6 +9,7 @@ import logging
 from time import sleep  # module-level name so tests patch commands.sleep only
 from typing import NamedTuple
 
+from ....jenkins_operations.client import JenkinsClient, JenkinsError
 from ....mcp_workspace_github import (
     BodyTrust,
     BodyTrustResult,
@@ -20,7 +21,6 @@ from ....mcp_workspace_github import (
     get_all_cached_issues,
     update_issue_labels_in_cache,
 )
-from ....utils.jenkins_operations.client import JenkinsClient, JenkinsError
 from ....utils.log_utils import OUTPUT
 from ....utils.user_config import (
     create_default_config,

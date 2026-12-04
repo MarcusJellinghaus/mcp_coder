@@ -41,6 +41,7 @@ layers =
     mcp_coder.prompt_sources | mcp_coder.prompt_parsing
     mcp_coder.prompts
     mcp_coder.install
+    mcp_coder.jenkins_operations
     mcp_coder.utils
     mcp_coder.mcp_workspace_git | mcp_coder.mcp_workspace_github
     mcp_coder.config | mcp_coder.constants
@@ -98,7 +99,7 @@ ignore_imports =
 name = Jenkins Operations Independence
 type = forbidden
 source_modules =
-    mcp_coder.utils.jenkins_operations
+    mcp_coder.jenkins_operations
 forbidden_modules =
     mcp_coder.mcp_workspace_git
     mcp_coder.mcp_workspace_github
@@ -166,6 +167,7 @@ source_modules =
     mcp_coder.prompt_parsing
     mcp_coder.prompts
     mcp_coder.install
+    mcp_coder.jenkins_operations
     mcp_coder.utils
     mcp_coder.mcp_workspace
     mcp_coder.mcp_workspace_git
@@ -254,7 +256,7 @@ source_modules =
 forbidden_modules =
     jenkins
 ignore_imports =
-    mcp_coder.utils.jenkins_operations.** -> jenkins
+    mcp_coder.jenkins_operations.** -> jenkins
 
 # -----------------------------------------------------------------------------
 # Contract: LangChain Library Isolation
@@ -466,7 +468,7 @@ forbidden_modules =
 # -----------------------------------------------------------------------------
 # Contract: Requests Library Isolation
 # -----------------------------------------------------------------------------
-# The 'requests' library should only be used in github_operations and jenkins_operations.
+# The 'requests' library should only be used in jenkins_operations.
 # -----------------------------------------------------------------------------
 [importlinter:contract:requests_library_isolation]
 name = Requests Library Isolation
@@ -476,7 +478,7 @@ source_modules =
 forbidden_modules =
     requests
 ignore_imports =
-    mcp_coder.utils.jenkins_operations.** -> requests
+    mcp_coder.jenkins_operations.** -> requests
 
 # -----------------------------------------------------------------------------
 # Contract: Textual Library Isolation

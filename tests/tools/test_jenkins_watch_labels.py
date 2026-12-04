@@ -14,7 +14,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from mcp_coder.utils.jenkins_operations import JenkinsError
+from mcp_coder.jenkins_operations import JenkinsError
 
 _TOOL_DIR = Path(__file__).resolve().parents[2] / "tools"
 if str(_TOOL_DIR) not in sys.path:

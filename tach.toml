@@ -64,6 +64,7 @@ depends_on = [
     { path = "mcp_coder.prompts" },       # CLAUDE.md candidate locations for context reporting
     { path = "mcp_coder.install" },       # `mcp-coder install` implementation
     { path = "mcp_coder.utils" },         # General utilities
+    { path = "mcp_coder.jenkins_operations" }, # Jenkins client for coordinator / verify
     { path = "mcp_coder.config" },        # Configuration management
     { path = "mcp_coder.constants" },     # Shared constants
     { path = "mcp_coder.mcp_workspace" }, # File listing and gitignore shim
@@ -265,9 +266,17 @@ depends_on = [
     { path = "mcp_coder.constants" }, # Shared constants
 ]
 
-# Note: Utils submodule boundaries (git/github/jenkins independence) are
-# enforced by import-linter via forbidden contracts, not tach.
-# Tach's depends_on model doesn't work well with __init__.py re-exports.
+[[modules]]
+path = "mcp_coder.jenkins_operations"
+layer = "infrastructure"
+# Jenkins CI/CD integration: job start/status, queue, builds, diagnostics.
+# Independent of git/github; uses utils only for logging and user config.
+depends_on = [
+    { path = "mcp_coder.utils" },     # log_utils, user_config
+]
+
+# Note: Jenkins independence from git/github is enforced by import-linter
+# (jenkins_independence contract on mcp_coder.jenkins_operations), not tach.
 
 [[modules]]
 path = "mcp_coder.mcp_workspace_github"
@@ -346,73 +355,6 @@ depends_on = [
 # =============================================================================
 
 # -----------------------------------------------------------------------------
-# REFACTORING: Split utils into separate top-level modules
-# -----------------------------------------------------------------------------
-# Current: mcp_coder.utils contains github_operations, 
-#          jenkins_operations as submodules plus generic utilities.
-#
-# Proposed: Move to top-level modules for clearer architecture:
-#   - mcp_coder.git (from utils/git_operations)
-#   - mcp_coder.github (from utils/github_operations)  
-#   - mcp_coder.jenkins (from utils/jenkins_operations)
-#   - mcp_coder.utils (keep generic utilities: subprocess_runner, log_utils, etc.)
-#
-# Benefits:
-#   - Clearer dependency hierarchy (github depends on git, not circular)
-#   - Better testability (mock external services independently)
-#   - Cleaner imports (from mcp_coder.github import IssueManager)
-#   - Enforces that github can depend on git, but not vice versa
-#
-# Dependencies after refactoring:
-#   - utils: foundation utilities (subprocess_runner, log_utils, user_config)
-#   - git: depends on utils (for subprocess execution)
-#   - github: depends on utils AND git (needs git branch info)
-#   - jenkins: depends on utils (for config and logging)
-#
-# Files to update when refactoring:
-#   - src/mcp_coder/__init__.py (update re-exports)
-#   - src/mcp_coder/utils/__init__.py (remove git/github/jenkins exports)
-#   - All files importing from utils.git_operations, utils.github_operations, etc.
-#   - See: grep -r "from.*utils.git_operations" src/
-#   - See: grep -r "from.*utils.github_operations" src/
-#   - See: grep -r "from.*utils.jenkins_operations" src/
-# -----------------------------------------------------------------------------
-
-# [[modules]]
-# path = "mcp_coder.git"
-# layer = "infrastructure"
-# # Git operations: branch management, commits, diffs, remotes, staging.
-# # Core version control infrastructure used by github module and workflows.
-# depends_on = [
-#     { path = "mcp_coder.utils" },     # subprocess_runner for git commands
-#     { path = "mcp_coder.config" },    # Git configuration
-#     { path = "mcp_coder.constants" }, # Git-related constants
-# ]
-
-# [[modules]]
-# path = "mcp_coder.github"
-# layer = "infrastructure"
-# # GitHub API operations: issues, PRs, labels, CI status.
-# # External service integration that depends on git for branch info.
-# depends_on = [
-#     { path = "mcp_coder.git" },       # Branch validation, issue number extraction
-#     { path = "mcp_coder.utils" },     # log_utils, user_config
-#     { path = "mcp_coder.config" },    # GitHub API configuration
-#     { path = "mcp_coder.constants" }, # GitHub-related constants
-# ]
-
-# [[modules]]
-# path = "mcp_coder.jenkins"
-# layer = "infrastructure"
-# # Jenkins CI/CD operations: job status, queue management.
-# # External service integration, independent of git/github.
-# depends_on = [
-#     { path = "mcp_coder.utils" },     # log_utils, user_config
-#     { path = "mcp_coder.config" },    # Jenkins configuration
-#     { path = "mcp_coder.constants" }, # Jenkins-related constants
-# ]
-
-# -----------------------------------------------------------------------------
 # RULE: LLM providers should only depend on LLM types (not utils)
 # -----------------------------------------------------------------------------
 # Why: Provider implementations should be isolated from infrastructure.
@@ -428,26 +370,6 @@ depends_on = [
 #     { path = "mcp_coder.llm.types" },
 #     { path = "mcp_coder.config" },
 #     { path = "mcp_coder.constants" },
-# ]
-
-# -----------------------------------------------------------------------------
-# RULE: Workflows should not directly import from utils.git_operations
-# -----------------------------------------------------------------------------
-# Why: Workflows should use a higher-level abstraction rather than
-#      reaching into infrastructure details.
-# Violations: workflows/implement imports git_operations directly
-# Fix: Create application-level git service in workflow_utils
-# Status: Needs architectural discussion
-# -----------------------------------------------------------------------------
-# [[modules]]
-# path = "mcp_coder.workflows"
-# layer = "application"
-# strict_depends_on = [
-#     { path = "mcp_coder.workflow_utils" },
-#     { path = "mcp_coder.llm" },
-#     { path = "mcp_coder.formatters" },
-#     { path = "mcp_coder.prompt_manager" },
-#     # Intentionally NOT including mcp_coder.utils directly
 # ]
 
 
@@ -482,6 +404,7 @@ depends_on = [
     { path = "mcp_coder.llm" },
     { path = "mcp_coder.prompt_manager" },
     { path = "mcp_coder.utils" },
+    { path = "mcp_coder.jenkins_operations" },
     { path = "mcp_coder.config" },
     { path = "mcp_coder.constants" },
     { path = "mcp_coder.mcp_workspace" },

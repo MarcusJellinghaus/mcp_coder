@@ -3,7 +3,7 @@
 
 Writes the log as UTF-8 to the given file, creating missing parent directories
 and overwriting an existing file, then prints the file path. All Jenkins logic
-lives in ``mcp_coder.utils.jenkins_operations``; this script only parses
+lives in ``mcp_coder.jenkins_operations``; this script only parses
 arguments, writes the file and sets the exit code.
 
 Usage:
@@ -20,7 +20,7 @@ from jenkins_builds import (  # type: ignore[import-not-found]  # pylint: disabl
     positive_int,
 )
 
-from mcp_coder.utils.jenkins_operations import JenkinsError
+from mcp_coder.jenkins_operations import JenkinsError
 
 
 def main(argv: list[str] | None = None) -> int:

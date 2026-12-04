@@ -7,8 +7,8 @@ from unittest.mock import MagicMock
 import pytest
 
 from mcp_coder.cli.commands.coordinator.core import find_waiting_build
-from mcp_coder.utils.jenkins_operations.client import JenkinsError
-from mcp_coder.utils.jenkins_operations.models import BuildInfo
+from mcp_coder.jenkins_operations.client import JenkinsError
+from mcp_coder.jenkins_operations.models import BuildInfo
 from mcp_coder.utils.log_utils import OUTPUT
 
 JOB_PATH = "Windows-Agents/Executor"

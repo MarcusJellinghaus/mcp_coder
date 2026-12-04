@@ -11,7 +11,7 @@ from unittest.mock import MagicMock, Mock
 import pytest
 from requests import RequestException, Session
 
-from mcp_coder.utils.jenkins_operations.diagnostics import (
+from mcp_coder.jenkins_operations.diagnostics import (
     _MAX_ERROR_LEN,
     DOCS_POINTER,
     diagnose_403,

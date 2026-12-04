@@ -10,12 +10,12 @@ from unittest.mock import MagicMock, call, patch
 import pytest
 
 from mcp_coder.cli.commands.coordinator import DispatchResult, execute_coordinator_run
+from mcp_coder.jenkins_operations.models import BuildInfo
 from mcp_coder.mcp_workspace_github import (
     GitHubRateLimitError,
     IssueData,
     RepoIdentifier,
 )
-from mcp_coder.utils.jenkins_operations.models import BuildInfo
 from tests.github_factories import make_issue_data
 
 _COMMANDS = "mcp_coder.cli.commands.coordinator.commands"

@@ -7,10 +7,10 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from tests.utils.jenkins_operations.integration_fixtures import (
+from tests.jenkins_operations.integration_fixtures import (
     jenkins_client as jenkins_client,
 )
-from tests.utils.jenkins_operations.integration_fixtures import (
+from tests.jenkins_operations.integration_fixtures import (
     jenkins_test_setup as jenkins_test_setup,
 )
 

@@ -11,7 +11,7 @@ Main Components:
     JenkinsError: Exception for all Jenkins operations
 
 Example:
-    >>> from mcp_coder.utils import JenkinsClient, JobStatus
+    >>> from mcp_coder.jenkins_operations import JenkinsClient, JobStatus
     >>> client = JenkinsClient("http://jenkins:8080", "user", "token")
     >>> queue_id = client.start_job("my-job", {"PARAM": "value"})
     >>> status = client.get_job_status(queue_id)

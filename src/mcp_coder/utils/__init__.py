@@ -26,12 +26,6 @@ from .mlflow_config_loader import load_mlflow_config
 from .folder_deletion import DeletionFailureReason, DeletionResult, safe_delete_folder
 
 from ..mcp_workspace_github import PullRequestManager
-from .jenkins_operations import (
-    JenkinsClient,
-    JenkinsError,
-    JobStatus,
-    QueueSummary,
-)
 
 __all__ = [
     # Logging utilities
@@ -51,11 +45,6 @@ __all__ = [
     "execute_subprocess",
     # GitHub operations
     "PullRequestManager",
-    # Jenkins operations
-    "JenkinsClient",
-    "JenkinsError",
-    "JobStatus",
-    "QueueSummary",
     # Folder deletion
     "DeletionFailureReason",
     "DeletionResult",

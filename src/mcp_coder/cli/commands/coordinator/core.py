@@ -12,15 +12,15 @@ from datetime import UTC, datetime, timedelta
 from enum import Enum
 
 from ....config.label_config import get_ignore_label_names, load_labels_config
+from ....jenkins_operations.client import JenkinsClient
+from ....jenkins_operations.diagnostics import job_url_path
+from ....jenkins_operations.models import BuildInfo
 from ....mcp_workspace_github import (
     IssueBranchManager,
     IssueData,
     IssueManager,
     RepoIdentifier,
 )
-from ....utils.jenkins_operations.client import JenkinsClient
-from ....utils.jenkins_operations.diagnostics import job_url_path
-from ....utils.jenkins_operations.models import BuildInfo
 from ....utils.log_utils import OUTPUT
 from ....utils.user_config import get_config_file_path, get_config_values
 from ....workflow_utils.issue_helpers import ignore_reason

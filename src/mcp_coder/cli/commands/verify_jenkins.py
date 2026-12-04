@@ -18,8 +18,8 @@ repo file-size limit.
 import logging
 from typing import Any
 
-from ...utils.jenkins_operations.client import JenkinsClient, get_jenkins_config
-from ...utils.jenkins_operations.diagnostics import (
+from ...jenkins_operations.client import JenkinsClient, get_jenkins_config
+from ...jenkins_operations.diagnostics import (
     DOCS_POINTER,
     diagnose_403,
     diagnose_404,

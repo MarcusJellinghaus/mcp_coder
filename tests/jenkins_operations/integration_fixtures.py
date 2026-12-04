@@ -10,7 +10,7 @@ from typing import Any, cast
 
 import pytest
 
-from mcp_coder.utils.jenkins_operations.client import JenkinsClient
+from mcp_coder.jenkins_operations.client import JenkinsClient
 
 
 @pytest.fixture

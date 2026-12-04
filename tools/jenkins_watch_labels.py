@@ -32,6 +32,7 @@ from mcp_coder.config.label_config import (
     get_labels_config_path,
     load_labels_config,
 )
+from mcp_coder.jenkins_operations import BuildInfo, JenkinsClient, JenkinsError
 from mcp_coder.mcp_workspace_github import (
     IssueManager,
     RepoIdentifier,
@@ -40,7 +41,6 @@ from mcp_coder.mcp_workspace_github import (
     get_issue_cache_last_checked,
     set_traffic_log_context,
 )
-from mcp_coder.utils.jenkins_operations import BuildInfo, JenkinsClient, JenkinsError
 from mcp_coder.utils.user_config import get_cache_refresh_minutes
 
 MAX_PRINTED_MATCHES = 25

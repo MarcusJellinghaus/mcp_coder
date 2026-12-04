@@ -1,6 +1,6 @@
 """Tests for Jenkins operation models."""
 
-from mcp_coder.utils.jenkins_operations.models import JobStatus, QueueSummary
+from mcp_coder.jenkins_operations.models import JobStatus, QueueSummary
 
 
 class TestJobStatus:
