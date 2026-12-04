@@ -1,7 +1,7 @@
 """Usage extraction and summing helpers for the LangChain provider.
 
-This module lives outside ``_agent_mode.py`` to avoid circular-import risk between
-``langchain/_agent_mode.py`` and ``agent.py``.
+This is a separate module because its consumers are ``_text.py`` and
+``agent.py``.
 """
 
 from __future__ import annotations
