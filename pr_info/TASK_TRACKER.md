@@ -47,9 +47,9 @@ See [step_3.md](./steps/step_3.md)
 ### Step 4: import-linter — pin `langchain_ollama`, `ollama`, `google`
 See [step_4.md](./steps/step_4.md)
 
-- [ ] Implementation (`.importlinter` config change)
-- [ ] Quality checks (lint-imports, pylint, mypy, pytest) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (`.importlinter` config change)
+- [x] Quality checks (lint-imports, pylint, mypy, pytest) — fix all issues
+- [x] Commit message prepared
 
 ### Step 5: Docs — import patterns, stale lines, `python.md`
 See [step_5.md](./steps/step_5.md)
