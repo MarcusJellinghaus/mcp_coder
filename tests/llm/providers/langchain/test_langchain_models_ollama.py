@@ -137,7 +137,7 @@ class TestListOllamaModels:
     def test_import_error_when_sdk_not_installed(self) -> None:
         """list_ollama_models raises ImportError when ollama SDK missing."""
         with patch.dict(sys.modules, {"ollama": None}):
-            with pytest.raises(ImportError):
+            with pytest.raises(ImportError, match=r"mcp-coder\[langchain-ollama\]"):
                 list_ollama_models(api_key=None)
 
     def test_passes_auth_header_when_api_key_set(
@@ -293,9 +293,25 @@ class TestCheckOllamaDaemon:
         _, kwargs = mock_ollama.Client.call_args
         assert kwargs.get("headers") == {"Authorization": "Bearer my-token"}
 
+    def test_install_hint_when_sdk_not_installed(self) -> None:
+        """Missing ollama client -> row names the langchain-ollama extra."""
+        with patch.dict(sys.modules, {"ollama": None}):
+            row = _check_ollama_daemon(api_key=None, base_url=None)
+        assert row["ok"] is False
+        assert row["install_hint"] == 'pip install "mcp-coder[langchain-ollama]"'
+
 
 class TestCheckOllamaToolCapability:
     """Tests for check_ollama_tool_capability helper."""
+
+    def test_install_hint_when_sdk_not_installed(self) -> None:
+        """Missing ollama client -> row names the langchain-ollama extra."""
+        with patch.dict(sys.modules, {"ollama": None}):
+            row = check_ollama_tool_capability(
+                model="llama3", api_key=None, base_url=None
+            )
+        assert row["ok"] is False
+        assert row["install_hint"] == 'pip install "mcp-coder[langchain-ollama]"'
 
     def test_returns_ok_when_tools_in_capabilities(
         self, monkeypatch: pytest.MonkeyPatch

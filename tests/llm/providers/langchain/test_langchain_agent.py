@@ -47,6 +47,7 @@ class TestCheckAgentDependencies:
             with pytest.raises(ImportError, match="langchain-mcp-adapters") as exc_info:
                 _check_agent_dependencies()
             assert "langgraph" in str(exc_info.value)
+            assert 'pip install "mcp-coder[langchain-base]"' in str(exc_info.value)
 
     def test_raises_when_one_missing(self) -> None:
         """Single package missing -> ImportError listing that package."""

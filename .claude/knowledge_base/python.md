@@ -14,7 +14,7 @@ For repos with the `mcp-tools-py` toolkit. Skills and agents name steps by purpo
 
 - **f-strings are preferred.**
 - **Use type hint syntax appropriate for the project's minimum supported Python version.**
-- **Avoid conditional imports.** If a dependency is missing, stop and escalate to the user rather than working around it.
+- **Conditional imports only for declared optional extras.** A dependency the project declares as an optional extra gets a guarded import (inside the function, or `try`/`except ImportError`) that raises with an install hint naming the extra. For anything else, don't add conditional imports: if a dependency is missing, stop and escalate to the user rather than working around it.
 - **Tests for optional resources should skip, not fake.** When a test depends on something that may not be available (an optional SDK, a database, an API, a CLI tool), use `pytest.importorskip` or `pytest.mark.skipif` to skip transparently. Don't mock the resource just to make the test run everywhere — skipping is honest and avoids false confidence.
 - **Test layout:** tests for `src/foo/bar.py` go in `tests/foo/test_bar.py`.
 - **Config names:** the dependency manifest is `pyproject.toml` (dependencies, extras, `[tool.*]` check config such as mypy overrides); architecture-check config is `.importlinter` and `tach.toml`. Apply requirement changes during planning so implementation starts in the updated Python environment.

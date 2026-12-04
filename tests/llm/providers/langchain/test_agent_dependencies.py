@@ -53,8 +53,11 @@ def test_check_agent_dependencies_passes_with_supported_adapter() -> None:
 def test_assert_interceptors_rejects_missing_support() -> None:
     """A converter lacking ``tool_interceptors`` -> clear ImportError."""
     with patch(_CONVERT_TARGET, _stub_without_interceptors):
-        with pytest.raises(ImportError, match="langchain-mcp-adapters>=0.3.0"):
+        with pytest.raises(
+            ImportError, match="langchain-mcp-adapters>=0.3.0"
+        ) as exc_info:
             _assert_tool_interceptors_supported()
+    assert 'pip install --upgrade "mcp-coder[langchain-base]"' in str(exc_info.value)
 
 
 def test_assert_interceptors_accepts_supported_support() -> None:

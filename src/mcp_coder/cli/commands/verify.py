@@ -45,7 +45,7 @@ from ...utils.mcp_verification import (
 )
 from ...utils.text_io import write_repo_text
 from ...utils.user_config import verify_config
-from ...utils.verify_render import STATUS_SYMBOLS, Line, Row, SectionBuilder
+from ...utils.verify_render import STATUS_SYMBOLS, Line, Row, SectionBuilder, hint_row
 from ..utils import (
     find_context_claude_md,
     is_outside_project_dir,
@@ -503,6 +503,17 @@ def _run_verify(args: argparse.Namespace, out: SectionBuilder) -> int:
         lc_for_completeness = active_provider == "claude"
         claude_for_completeness = active_provider != "claude"
 
+        from ...llm.providers.langchain._product import BASE_EXTRA
+
+        skipped_rows: list[Line] = [
+            Row(
+                "",
+                symbols["warning"],
+                "server health check skipped (langchain-mcp-adapters not installed)",
+            ),
+            hint_row(f'-> pip install "{BASE_EXTRA}"'),
+        ]
+
         if active_provider == "claude":
             # Claude MCP section first (primary)
             if claude_mcp is not None:
@@ -522,17 +533,7 @@ def _run_verify(args: argparse.Namespace, out: SectionBuilder) -> int:
                     )
                 )
             else:
-                out.section(
-                    "MCP SERVERS (via langchain-mcp-adapters)",
-                    [
-                        Row(
-                            "",
-                            symbols["warning"],
-                            "server health check skipped"
-                            " (langchain-mcp-adapters not installed)",
-                        )
-                    ],
-                )
+                out.section("MCP SERVERS (via langchain-mcp-adapters)", skipped_rows)
         else:
             # LangChain MCP section first (primary)
             if mcp_result is not None:
@@ -545,17 +546,7 @@ def _run_verify(args: argparse.Namespace, out: SectionBuilder) -> int:
                     )
                 )
             else:
-                out.section(
-                    "MCP SERVERS (via langchain-mcp-adapters)",
-                    [
-                        Row(
-                            "",
-                            symbols["warning"],
-                            "server health check skipped"
-                            " (langchain-mcp-adapters not installed)",
-                        )
-                    ],
-                )
+                out.section("MCP SERVERS (via langchain-mcp-adapters)", skipped_rows)
             # Claude MCP section second (for completeness)
             if claude_mcp is not None:
                 out.section(
@@ -663,14 +654,9 @@ def _run_verify(args: argparse.Namespace, out: SectionBuilder) -> int:
     if active_provider == "claude":
         all_hints.extend(verify_exit_code._collect_install_hints(claude_result))
 
-    if all_hints:
-        pip_packages = " ".join(
-            h.replace("pip install ", "")
-            for h in all_hints
-            if h.startswith("pip install")
-        )
-        if pip_packages:
-            out.section("INSTALL INSTRUCTIONS", [f"  pip install {pip_packages}"])
+    line = verify_exit_code._install_instructions(all_hints)
+    if line:
+        out.section("INSTALL INSTRUCTIONS", [line])
 
     # 6. Compute and return exit code
     exit_code = verify_exit_code._compute_exit_code(

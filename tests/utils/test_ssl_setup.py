@@ -1,7 +1,7 @@
 """Tests for mcp_coder.utils.ssl_setup.
 
-Tests ensure_truststore() idempotent helper for optional
-OS certificate store integration.
+Tests ensure_truststore() idempotent helper for OS certificate
+store integration.
 """
 
 import logging
@@ -30,20 +30,12 @@ def _reset_injected() -> Generator[None, None, None]:
 class TestEnsureTruststore:
     """Tests for ensure_truststore() helper."""
 
-    def test_calls_inject_when_truststore_available(self) -> None:
-        """When truststore is installed, inject_into_ssl() is called."""
+    def test_calls_inject_into_ssl(self) -> None:
+        """inject_into_ssl() is called on the first activation."""
         mock_truststore = MagicMock()
         with patch.dict("sys.modules", {"truststore": mock_truststore}):
             ensure_truststore()
         mock_truststore.inject_into_ssl.assert_called_once()
-
-    def test_noop_when_truststore_not_installed(self) -> None:
-        """When truststore is not installed, no crash occurs."""
-        # Setting sys.modules entry to None causes import to raise ImportError
-        with patch.dict("sys.modules", {"truststore": None}):
-            ensure_truststore()  # Should not raise
-        # _injected should remain False
-        assert ssl_setup._injected is False
 
     def test_idempotent_only_calls_once(self) -> None:
         """Calling ensure_truststore() twice only calls inject_into_ssl() once."""

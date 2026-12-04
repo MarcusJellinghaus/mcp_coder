@@ -456,8 +456,8 @@ class TestVerifyEndToEnd:
             in output
         )
         assert (
-            "-> pip install langchain-anthropic (needed for --llm-method langchain)"
-            in output
+            '-> pip install "mcp-coder[langchain-anthropic]"'
+            " (needed for --llm-method langchain)" in output
         )
 
     @patch(f"{_PROVIDER_CHECKS}._check_package_installed", return_value=True)
@@ -546,7 +546,7 @@ class TestVerifyEndToEnd:
         assert "uses Claude CLI" in output
         assert "[WARN]" in output
         assert "not a recognized langchain backend" in output
-        assert "-> pip install" not in output
+        assert "needed for --llm-method langchain" not in output
 
 
 _MOCK_LLM_RESPONSE: dict[str, Any] = {

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 
-from ._product import OLLAMA_INSTALL_HINT
+from ._product import BACKEND_EXTRAS
 
 
 def _ollama_preflight(config: dict[str, str | None]) -> None:
@@ -32,7 +32,8 @@ def _ollama_preflight(config: dict[str, str | None]) -> None:
         del ollama
     except ImportError as exc:
         raise ImportError(
-            f"ollama is required for the Ollama backend.\n{OLLAMA_INSTALL_HINT}"
+            "ollama is required for the Ollama backend.\n"
+            f'Install with: pip install "{BACKEND_EXTRAS["ollama"]}"'
         ) from exc
 
     from ._models import check_ollama_tool_capability

@@ -367,6 +367,7 @@ class TestEnvironmentSection:
             "mcp-tools-py", "[WARN]", "not installed (optional)", indent=2
         )
         assert optional in out
+        assert '-> pip install "mcp-coder[python]"' in out
         assert _format_row("mcp-workspace", "[ERR]", "not installed", indent=2) in out
 
     def test_virtualenv_none_when_not_in_venv(

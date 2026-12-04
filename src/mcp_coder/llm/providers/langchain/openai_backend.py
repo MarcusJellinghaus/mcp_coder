@@ -9,7 +9,7 @@ from __future__ import annotations
 import os
 
 from ._http import close_http_clients, create_async_http_client, create_http_client
-from ._product import INSTALL_HINT
+from ._product import BACKEND_EXTRAS
 
 # pylint: disable=import-error
 try:
@@ -17,7 +17,8 @@ try:
     from pydantic import SecretStr
 except ImportError as exc:
     raise ImportError(
-        f"LangChain OpenAI backend requires extra dependencies.\n{INSTALL_HINT}"
+        "LangChain OpenAI backend requires extra dependencies.\n"
+        f'Install with: pip install "{BACKEND_EXTRAS["openai"]}"'
     ) from exc
 
 

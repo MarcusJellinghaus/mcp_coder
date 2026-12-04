@@ -268,8 +268,9 @@ ignore_imports =
 # -----------------------------------------------------------------------------
 # Contract: LangChain Library Isolation
 # -----------------------------------------------------------------------------
-# langchain_core, langchain_openai, langchain_google_genai are optional
-# dependencies. Only the langchain provider package may import them.
+# langchain_core, langchain_openai, langchain_google_genai, langchain_anthropic
+# and langchain_ollama are optional dependencies. Only the langchain provider
+# package may import them.
 # Same pattern as claude_sdk_isolation.
 # -----------------------------------------------------------------------------
 [importlinter:contract:langchain_library_isolation]
@@ -282,19 +283,25 @@ forbidden_modules =
     langchain_openai
     langchain_google_genai
     langchain_anthropic
+    langchain_ollama
 ignore_imports =
     mcp_coder.llm.providers.langchain -> langchain_core
     mcp_coder.llm.providers.langchain.** -> langchain_core
     mcp_coder.llm.providers.langchain.** -> langchain_openai
     mcp_coder.llm.providers.langchain.** -> langchain_google_genai
     mcp_coder.llm.providers.langchain.** -> langchain_anthropic
+    mcp_coder.llm.providers.langchain.** -> langchain_ollama
 
 # -----------------------------------------------------------------------------
 # Contract: LangChain Vendor SDK Isolation
 # -----------------------------------------------------------------------------
-# The raw vendor SDKs (openai, google.genai, anthropic) are transitive
+# The raw vendor SDKs (openai, anthropic, ollama, google.genai) are transitive
 # dependencies of the langchain extras. Only the langchain provider package
-# may import them (for model-listing on NOT_FOUND errors in _models.py).
+# may import them: model-listing on NOT_FOUND errors in _models.py, the ollama
+# probes in _models.py / _preflight.py, and the vendor error probes in
+# _exceptions.py. import-linter rejects an external subpackage such as
+# google.genai as a forbidden module and folds it into its top-level package,
+# so the contract forbids google.
 # Same boundary as the LangChain wrapper libraries above.
 # -----------------------------------------------------------------------------
 [importlinter:contract:langchain_vendor_sdk_isolation]
@@ -305,9 +312,13 @@ source_modules =
 forbidden_modules =
     openai
     anthropic
+    ollama
+    google
 ignore_imports =
     mcp_coder.llm.providers.langchain.** -> openai
     mcp_coder.llm.providers.langchain.** -> anthropic
+    mcp_coder.llm.providers.langchain.** -> ollama
+    mcp_coder.llm.providers.langchain.** -> google
 
 # -----------------------------------------------------------------------------
 # Contract: LangChain Transitive Dependencies Isolation
@@ -417,8 +428,8 @@ forbidden_modules =
 # -----------------------------------------------------------------------------
 # The 'truststore' package is used in two roles:
 #   - mcp_coder.utils.ssl_setup: process-wide inject_into_ssl() at CLI entry
-#   - mcp_coder.llm.providers.langchain._http / _exceptions: explicit
-#     SSLContext() per-client and a diagnostic probe (neither is an injector)
+#   - mcp_coder.llm.providers.langchain._http: builds an explicit
+#     SSLContext() per client (not an injector)
 # Both are permitted; all other modules are forbidden.
 # -----------------------------------------------------------------------------
 [importlinter:contract:truststore_isolation]
@@ -534,6 +545,7 @@ forbidden_modules =
     langchain_openai
     langchain_google_genai
     langchain_anthropic
+    langchain_ollama
 
 # -----------------------------------------------------------------------------
 # Contract: iCoder Permissions Core Purity

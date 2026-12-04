@@ -166,6 +166,7 @@ class TestVerifyMcpAllProviders:
         output = capsys.readouterr().out
         assert "server health check skipped" in output
         assert "langchain-mcp-adapters not installed" in output
+        assert 'pip install "mcp-coder[langchain-base]"' in output
         assert result == 0  # informational only for claude
 
     def test_mcp_section_header_includes_library_name(self) -> None:

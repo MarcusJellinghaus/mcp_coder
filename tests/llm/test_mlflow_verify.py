@@ -23,6 +23,7 @@ class TestVerifyMlflowNotInstalled:
             result = verify_mlflow()
         assert result["installed"]["ok"] is False
         assert result["installed"]["value"] == "not installed"
+        assert result["installed"]["install_hint"] == 'pip install "mcp-coder[mlflow]"'
         assert result["overall_ok"] is True  # informational, not a failure
 
 

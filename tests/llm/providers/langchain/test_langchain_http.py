@@ -26,8 +26,8 @@ _PROXY_VARS = ("HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy")
 class TestCreateSslContext:
     """Tests for create_ssl_context()."""
 
-    def test_returns_truststore_context_when_available(self) -> None:
-        """When truststore is installed, SSLContext is built via truststore."""
+    def test_returns_truststore_context(self) -> None:
+        """The SSLContext is built via truststore."""
         mock_truststore = MagicMock()
         mock_ctx = MagicMock(spec=ssl.SSLContext)
         mock_truststore.SSLContext.return_value = mock_ctx
@@ -38,22 +38,10 @@ class TestCreateSslContext:
         mock_truststore.SSLContext.assert_called_once_with(ssl.PROTOCOL_TLS_CLIENT)
         assert result is mock_ctx
 
-    def test_returns_default_context_when_truststore_missing(self) -> None:
-        """When truststore is absent, ssl.create_default_context() is used."""
-        mock_ctx = MagicMock(spec=ssl.SSLContext)
-        with (
-            patch.dict("sys.modules", {"truststore": None}),
-            patch("ssl.create_default_context", return_value=mock_ctx) as mock_default,
-        ):
-            result = create_ssl_context()
-
-        mock_default.assert_called_once()
-        assert result is mock_ctx
-
     def test_logs_truststore_context_type(
         self, caplog: pytest.LogCaptureFixture
     ) -> None:
-        """Debug log mentions 'truststore' when truststore is available."""
+        """Debug log names truststore as the context source."""
         mock_truststore = MagicMock()
         with (
             patch.dict("sys.modules", {"truststore": mock_truststore}),
@@ -62,16 +50,6 @@ class TestCreateSslContext:
             create_ssl_context()
 
         assert any("truststore" in r.message for r in caplog.records)
-
-    def test_logs_default_context_type(self, caplog: pytest.LogCaptureFixture) -> None:
-        """Debug log mentions 'default' when truststore is absent."""
-        with (
-            patch.dict("sys.modules", {"truststore": None}),
-            caplog.at_level(logging.DEBUG, logger=_LOGGER_NAME),
-        ):
-            create_ssl_context()
-
-        assert any("default" in r.message for r in caplog.records)
 
 
 class TestCreateHttpClient:

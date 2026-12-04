@@ -229,22 +229,12 @@ def _proxy_configured() -> bool:
     )
 
 
-def _truststore_available() -> bool:
-    """Return ``True`` if the *truststore* package can be imported."""
-    try:
-        import truststore  # pylint: disable=import-outside-toplevel
-
-        del truststore
-        return True
-    except ImportError:
-        return False
-
-
 def format_diagnostics(exc: Exception) -> str:
     """Build a diagnostic block for a connection failure.
 
-    Includes the error classification, proxy status, and truststore
-    availability to help users self-diagnose corporate proxy / SSL issues.
+    Includes the error classification, proxy status, and truststore status
+    (always active: it is a core dependency) to help users self-diagnose
+    corporate proxy / SSL issues.
 
     Args:
         exc: The connection-related exception.
@@ -254,11 +244,10 @@ def format_diagnostics(exc: Exception) -> str:
     """
     category = classify_connection_error(exc)
     proxy = _proxy_configured()
-    truststore_active = _truststore_available()
     lines = [
         f"Error category : {category}",
         f"Proxy configured: {proxy}",
-        f"Truststore active: {truststore_active}",
+        "Truststore active: True",
     ]
     if not proxy:
         lines.append("Hint: If behind a corporate proxy, set HTTPS_PROXY / HTTP_PROXY.")

@@ -155,3 +155,23 @@ def _collect_install_hints(result: dict[str, Any]) -> list[str]:
         if isinstance(entry, dict) and not entry.get("ok") and "install_hint" in entry:
             hints.append(entry["install_hint"])
     return hints
+
+
+def _install_instructions(hints: list[str]) -> str | None:
+    """Return the INSTALL INSTRUCTIONS line for the pip hints, or None if there are none.
+
+    Specs from hints starting with ``pip install`` are joined into one
+    command, each named once in first-seen order; other hints are ignored.
+
+    Args:
+        hints: Install hint strings, e.g. from ``_collect_install_hints``.
+
+    Returns:
+        The indented ``pip install ...`` line, or None when no hint is a pip hint.
+    """
+    specs = dict.fromkeys(
+        h.removeprefix("pip install ") for h in hints if h.startswith("pip install")
+    )
+    if not specs:
+        return None
+    return "  pip install " + " ".join(specs)

@@ -22,7 +22,7 @@ from ._exceptions import (
     raise_connection_error,
 )
 from ._http import create_http_client
-from ._product import INSTALL_HINT
+from ._product import BACKEND_EXTRAS
 
 
 def _resolve_ollama_host(base_url: str | None) -> str | None:
@@ -57,7 +57,8 @@ def _check_ollama_daemon(
 
     Returns:
         Verify-style dict with ``ok: bool`` and ``value: str`` describing the
-        outcome (reachable / auth required / not reachable).
+        outcome (reachable / auth required / not reachable), plus
+        ``install_hint`` when the ``ollama`` client is not installed.
     """
     try:
         import ollama  # pylint: disable=import-outside-toplevel,import-error
@@ -65,6 +66,7 @@ def _check_ollama_daemon(
         return {
             "ok": False,
             "value": f"ollama Python client not installed: {exc}",
+            "install_hint": f'pip install "{BACKEND_EXTRAS["ollama"]}"',
         }
 
     host = _resolve_ollama_host(base_url) or "http://localhost:11434"
@@ -126,7 +128,8 @@ def check_ollama_tool_capability(
 
     Returns:
         Verify-style dict with ``ok: bool`` and ``value: str`` describing
-        whether the model supports tool calling.
+        whether the model supports tool calling, plus ``install_hint`` when
+        the ``ollama`` client is not installed.
     """
     if not model:
         return {"ok": False, "value": "no model configured"}
@@ -137,6 +140,7 @@ def check_ollama_tool_capability(
         return {
             "ok": False,
             "value": f"ollama Python client not installed: {exc}",
+            "install_hint": f'pip install "{BACKEND_EXTRAS["ollama"]}"',
         }
 
     host = _resolve_ollama_host(base_url) or "http://localhost:11434"
@@ -188,13 +192,14 @@ def list_gemini_models(api_key: str | None) -> list[str]:
         List of model name strings available for the given key.
 
     Raises:
-        ImportError: If google-genai is not installed (part of mcp-coder[langchain]).
+        ImportError: If google-genai is not installed.
     """  # Also raises LLMAuthError / LLMConnectionError via helpers.
     try:
         import google.genai as genai  # pylint: disable=import-error
     except ImportError as exc:
         raise ImportError(
-            f"google-genai is required to list Gemini models.\n{INSTALL_HINT}"
+            "google-genai is required to list Gemini models.\n"
+            f'Install with: pip install "{BACKEND_EXTRAS["gemini"]}"'
         ) from exc
     try:
         client = genai.Client(api_key=api_key)
@@ -222,13 +227,14 @@ def list_openai_models(api_key: str | None, base_url: str | None = None) -> list
         Sorted list of model ID strings.
 
     Raises:
-        ImportError: If openai is not installed (part of mcp-coder[langchain]).
+        ImportError: If openai is not installed.
     """  # Also raises LLMAuthError / LLMConnectionError via helpers.
     try:
         import openai  # pylint: disable=import-outside-toplevel
     except ImportError as exc:
         raise ImportError(
-            f"openai is required to list OpenAI models.\n{INSTALL_HINT}"
+            "openai is required to list OpenAI models.\n"
+            f'Install with: pip install "{BACKEND_EXTRAS["openai"]}"'
         ) from exc
     try:
         client = openai.OpenAI(
@@ -258,13 +264,14 @@ def list_anthropic_models(api_key: str | None) -> list[str]:
         Sorted list of model ID strings.
 
     Raises:
-        ImportError: If anthropic is not installed (part of mcp-coder[langchain]).
+        ImportError: If anthropic is not installed.
     """  # Also raises LLMAuthError / LLMConnectionError via helpers.
     try:
         import anthropic  # pylint: disable=import-outside-toplevel
     except ImportError as exc:
         raise ImportError(
-            f"anthropic is required to list Anthropic models.\n{INSTALL_HINT}"
+            "anthropic is required to list Anthropic models.\n"
+            f'Install with: pip install "{BACKEND_EXTRAS["anthropic"]}"'
         ) from exc
     try:
         client = anthropic.Anthropic(
@@ -304,7 +311,8 @@ def list_ollama_models(
         import ollama  # pylint: disable=import-outside-toplevel,import-error
     except ImportError as exc:
         raise ImportError(
-            f"ollama is required to list Ollama models.\n{INSTALL_HINT}"
+            "ollama is required to list Ollama models.\n"
+            f'Install with: pip install "{BACKEND_EXTRAS["ollama"]}"'
         ) from exc
     host = _resolve_ollama_host(base_url)
     headers = {"Authorization": f"Bearer {api_key}"} if api_key else None

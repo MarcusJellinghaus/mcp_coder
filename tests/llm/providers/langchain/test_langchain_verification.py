@@ -331,7 +331,34 @@ class TestInstallHints:
         with patch.dict("os.environ", {}, clear=True):
             result = verify_langchain()
         assert result["langchain_core"]["ok"] is False
-        assert result["langchain_core"]["install_hint"] == "pip install langchain-core"
+        assert (
+            result["langchain_core"]["install_hint"]
+            == 'pip install "mcp-coder[langchain-openai]"'
+        )
+
+    @patch(f"{_PROVIDER_CHECKS}._check_package_installed")
+    @patch("mcp_coder.llm.providers.langchain.verification._load_langchain_config")
+    def test_langchain_core_hint_falls_back_to_base_for_unknown_backend(
+        self, mock_config: MagicMock, mock_pkg: MagicMock
+    ) -> None:
+        """An unknown backend gets the base extra in the langchain-core hint."""
+        mock_config.return_value = {
+            "provider": "langchain",
+            "backend": "opnai",
+            "model": "gpt-4o",
+            "api_key": None,
+            "base_url": None,
+            "api_version": None,
+        }
+        # langchain_core missing, mcp_adapters ok, langgraph ok (no backend package)
+        mock_pkg.side_effect = [False, True, True]
+        with patch.dict("os.environ", {}, clear=True):
+            result = verify_langchain()
+        assert result["langchain_core"]["ok"] is False
+        assert (
+            result["langchain_core"]["install_hint"]
+            == 'pip install "mcp-coder[langchain-base]"'
+        )
 
     @patch(f"{_PROVIDER_CHECKS}._check_package_installed")
     @patch("mcp_coder.llm.providers.langchain.verification._load_langchain_config")
@@ -353,7 +380,8 @@ class TestInstallHints:
             result = verify_langchain()
         assert result["backend_package"]["ok"] is False
         assert (
-            result["backend_package"]["install_hint"] == "pip install langchain-openai"
+            result["backend_package"]["install_hint"]
+            == 'pip install "mcp-coder[langchain-openai]"'
         )
 
     @patch(f"{_PROVIDER_CHECKS}._check_package_installed")
@@ -365,7 +393,7 @@ class TestInstallHints:
         assert result["mcp_adapters"]["ok"] is False
         assert (
             result["mcp_adapters"]["install_hint"]
-            == "pip install langchain-mcp-adapters"
+            == 'pip install "mcp-coder[langchain-base]"'
         )
 
     @patch(f"{_PROVIDER_CHECKS}._check_package_installed")
@@ -375,7 +403,10 @@ class TestInstallHints:
         mock_pkg.side_effect = [True, False]
         result = _check_mcp_adapter_packages()
         assert result["langgraph"]["ok"] is False
-        assert result["langgraph"]["install_hint"] == "pip install langgraph"
+        assert (
+            result["langgraph"]["install_hint"]
+            == 'pip install "mcp-coder[langchain-base]"'
+        )
 
     @patch(f"{_PROVIDER_CHECKS}._check_package_installed")
     @patch("mcp_coder.llm.providers.langchain.verification._load_langchain_config")
