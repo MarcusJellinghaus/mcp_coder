@@ -17,6 +17,9 @@ from ..utils import load_mlflow_config
 from .mlflow_db_utils import TrackingStats, query_sqlite_tracking
 from .mlflow_logger import is_mlflow_available  # one-way sibling import, no cycle
 
+# Literal, not from the langchain package: this module must not depend on it.
+_MLFLOW_EXTRA = "mcp-coder[mlflow]"
+
 
 def _check_tracking_uri(uri: str) -> dict[str, Any]:
     """Validate tracking URI format and check URI-specific reachability.
@@ -154,7 +157,11 @@ def verify_mlflow(since: datetime | None = None) -> dict[str, Any]:
 
     # 1. Check installation
     if not is_mlflow_available():
-        result["installed"] = {"ok": False, "value": "not installed"}
+        result["installed"] = {
+            "ok": False,
+            "value": "not installed",
+            "install_hint": f'pip install "{_MLFLOW_EXTRA}"',
+        }
         result["overall_ok"] = True  # informational, not a failure
         return result
 

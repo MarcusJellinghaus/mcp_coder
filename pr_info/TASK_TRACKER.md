@@ -33,9 +33,9 @@ See [step_1.md](./steps/step_1.md)
 ### Step 2: `verify` output — readiness, mlflow, python and adapters hints; deduplicated INSTALL INSTRUCTIONS
 See [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks (pylint, mypy, pytest, lint-imports, vulture) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks (pylint, mypy, pytest, lint-imports, vulture) — fix all issues
+- [x] Commit message prepared
 
 ### Step 3: Remove the truststore `ImportError` guards
 See [step_3.md](./steps/step_3.md)

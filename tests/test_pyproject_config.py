@@ -3,6 +3,8 @@
 import tomllib
 from pathlib import Path
 
+from mcp_coder.cli.commands.verify_sections import _PYTHON_EXTRA
+from mcp_coder.llm.mlflow_verify import _MLFLOW_EXTRA
 from mcp_coder.llm.providers.langchain import _provider_checks
 from mcp_coder.llm.providers.langchain._product import BACKEND_EXTRAS, BASE_EXTRA
 from mcp_coder.utils.pyproject_config import get_leftover_check_type_hints
@@ -52,7 +54,7 @@ def test_install_hint_extras_exist() -> None:
         config = tomllib.load(f)
 
     declared = set(config["project"]["optional-dependencies"])
-    for spec in [*BACKEND_EXTRAS.values(), BASE_EXTRA]:
+    for spec in [*BACKEND_EXTRAS.values(), BASE_EXTRA, _MLFLOW_EXTRA, _PYTHON_EXTRA]:
         assert spec.startswith("mcp-coder[") and spec.endswith("]"), spec
         name = spec.removeprefix("mcp-coder[").removesuffix("]")
         assert name in declared, f"{spec} names an undeclared extra"

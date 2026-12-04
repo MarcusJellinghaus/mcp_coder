@@ -34,6 +34,8 @@ _ENVIRONMENT_PACKAGES: tuple[str, ...] = (
 )
 # Packages behind an extra: missing is a warning, not an error
 _OPTIONAL_PACKAGES: frozenset[str] = frozenset({"mcp-tools-py"})
+# The extra that installs the optional packages above
+_PYTHON_EXTRA = "mcp-coder[python]"
 
 # Retired MCP_CODER_* environment variables mapped to their replacement.
 # Unknown-key detection scans config *sections*, so a still-exported retired
@@ -227,6 +229,7 @@ def _print_environment_section(out: SectionBuilder) -> None:
         except PackageNotFoundError:
             if pkg in _OPTIONAL_PACKAGES:
                 out.add(Row(pkg, STATUS_SYMBOLS["warning"], "not installed (optional)"))
+                out.add(hint_row(f'-> pip install "{_PYTHON_EXTRA}"'))
             else:
                 out.add(Row(pkg, STATUS_SYMBOLS["failure"], "not installed"))
     out.close()
@@ -358,6 +361,7 @@ def _print_langchain_readiness_warning(
         out: Builder the row and its hint are added to.
     """
     from ...llm.providers.langchain import _load_langchain_config
+    from ...llm.providers.langchain._product import BACKEND_EXTRAS
     from ...llm.providers.langchain._provider_checks import (
         _BACKEND_PACKAGES,
         _check_package_installed,
@@ -376,7 +380,10 @@ def _print_langchain_readiness_warning(
     else:  # known backend, module missing
         display = pkg.replace("_", "-")
         msg = f"backend '{backend}' configured but {display} not installed"
-        hint = f"pip install {display} (needed for --llm-method langchain)"
+        hint = (
+            f'pip install "{BACKEND_EXTRAS[backend]}"'
+            " (needed for --llm-method langchain)"
+        )
     out.add(Row("Langchain backend", symbols["warning"], msg))
     if hint:
         out.add(hint_row(f"-> {hint}"))
