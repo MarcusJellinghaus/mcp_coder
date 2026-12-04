@@ -284,7 +284,7 @@ def test_icoder_skill_refs_resolve_off_langchain(
             tools_block=SkillToolsBlock(base=None, use="reader"),
         ),
     ]
-    monkeypatch.setattr("mcp_coder.icoder.skills.load_skills", lambda _: skills)
+    monkeypatch.setattr("mcp_coder.cli.commands.icoder.load_skills", lambda _: skills)
     reasons: dict[str, str | None] = {}
 
     def fake_register(
@@ -297,7 +297,7 @@ def test_icoder_skill_refs_resolve_off_langchain(
         return []
 
     monkeypatch.setattr(
-        "mcp_coder.icoder.skills.register_skill_commands", fake_register
+        "mcp_coder.cli.commands.icoder.register_skill_commands", fake_register
     )
 
     result = execute_icoder(make_icoder_args(tmp_path))

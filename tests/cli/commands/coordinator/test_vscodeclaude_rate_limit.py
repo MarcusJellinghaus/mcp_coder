@@ -212,13 +212,13 @@ def status_mocks(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
         monkeypatch.setattr(f"{_MOD}.{name}", mock)
     mocks.branch_check = MagicMock(return_value=([], set()))
     monkeypatch.setattr(
-        "mcp_coder.workflows.vscodeclaude.issues."
+        "mcp_coder.cli.commands.coordinator.commands_vscodeclaude."
         "build_eligible_issues_with_branch_check",
         mocks.branch_check,
     )
     mocks.display_status_table = MagicMock()
     monkeypatch.setattr(
-        "mcp_coder.workflows.vscodeclaude.status.display_status_table",
+        "mcp_coder.cli.commands.coordinator.commands_vscodeclaude.display_status_table",
         mocks.display_status_table,
     )
     return mocks

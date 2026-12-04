@@ -113,10 +113,18 @@ def create_default_registry() -> CommandRegistry:
         CommandRegistry with help, clear, and quit commands.
     """
     # Import here to avoid circular imports
-    from mcp_coder.icoder.core.commands.clear import register_clear
-    from mcp_coder.icoder.core.commands.help import register_help
-    from mcp_coder.icoder.core.commands.load import register_load
-    from mcp_coder.icoder.core.commands.quit import register_quit
+    from mcp_coder.icoder.core.commands.clear import (  # noqa: PLC0415  # import cycle
+        register_clear,
+    )
+    from mcp_coder.icoder.core.commands.help import (  # noqa: PLC0415  # import cycle
+        register_help,
+    )
+    from mcp_coder.icoder.core.commands.load import (  # noqa: PLC0415  # import cycle
+        register_load,
+    )
+    from mcp_coder.icoder.core.commands.quit import (  # noqa: PLC0415  # import cycle
+        register_quit,
+    )
 
     registry = CommandRegistry()
     register_help(registry)

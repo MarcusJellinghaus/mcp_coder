@@ -4,7 +4,11 @@ import logging
 import re
 from typing import Any
 
-from ...config.label_config import get_ignore_label_names, load_labels_config
+from ...config.label_config import (
+    get_ignore_label_names,
+    get_labels_config_path,
+    load_labels_config,
+)
 from ...mcp_workspace_github import (
     BodyTrust,
     BranchLookupCache,
@@ -37,8 +41,6 @@ def _load_labels_config() -> dict[str, Any]:
     Returns:
         Labels config dict with workflow_labels and ignore_labels
     """
-    from ...config.label_config import get_labels_config_path
-
     result: dict[str, Any] = load_labels_config(get_labels_config_path())
     return result
 

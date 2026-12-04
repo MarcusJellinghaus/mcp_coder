@@ -14,6 +14,7 @@ import argparse
 import logging
 
 from ...utils.log_utils import OUTPUT
+from ...workflows.rebase import run_rebase_workflow
 from ...workflows.rebase_permissions import rebase_settings_file
 from ...workflows.utils import resolve_project_dir
 from ..utils import (
@@ -82,9 +83,6 @@ def execute_rebase(args: argparse.Namespace) -> int:
             args.mcp_config, project_dir=args.project_dir
         )
         explicit_settings = _resolve_rebase_settings(args.settings, args.project_dir)
-
-        # Import here to avoid circular dependency during module load
-        from ...workflows.rebase import run_rebase_workflow
 
         with rebase_settings_file(
             project_dir, "rebase", explicit_settings

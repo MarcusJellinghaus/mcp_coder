@@ -17,6 +17,12 @@ from pathlib import Path
 
 from ...llm.claude_settings import MCP_TIMEOUT_MS
 from ...utils.executable import venv_python
+from .templates import (
+    BANNER_TEMPLATE,
+    INTERVENTION_WARNING,
+    UNTRUSTED_BANNER_TEMPLATE,
+    UNTRUSTED_REVIEW_PROMPT,
+)
 from .types import SessionSpec, read_session_spec
 
 
@@ -199,12 +205,6 @@ def render_banner(spec: SessionSpec) -> str:
     Returns:
         The banner text ready to print to the UTF-8-forced terminal.
     """
-    from .templates import (
-        BANNER_TEMPLATE,
-        INTERVENTION_WARNING,
-        UNTRUSTED_BANNER_TEMPLATE,
-    )
-
     if spec.untrusted_body:
         banner = UNTRUSTED_BANNER_TEMPLATE.format(
             emoji=spec.emoji,
@@ -308,8 +308,6 @@ def orchestrate(spec: SessionSpec, cwd: Path, env: dict[str, str]) -> None:
         return
 
     if spec.untrusted_body:
-        from .templates import UNTRUSTED_REVIEW_PROMPT
-
         subprocess.run(
             build_claude_argv(spec, prompt=UNTRUSTED_REVIEW_PROMPT),
             env=env,

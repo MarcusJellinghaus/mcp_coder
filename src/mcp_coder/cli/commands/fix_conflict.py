@@ -11,6 +11,7 @@ import logging
 
 from ...utils.crash_logging import enable_crash_logging
 from ...utils.log_utils import OUTPUT
+from ...workflows.fix_conflict.core import run_fix_conflict_workflow
 from ...workflows.utils import resolve_project_dir
 from ..utils import (
     log_command_startup,
@@ -53,9 +54,6 @@ def execute_fix_conflict(args: argparse.Namespace) -> int:
             if args.settings
             else None
         )
-
-        # Import here to avoid circular dependency during module load
-        from ...workflows.fix_conflict.core import run_fix_conflict_workflow
 
         return run_fix_conflict_workflow(
             project_dir, provider, mcp_config, settings, auto_merge=auto_merge

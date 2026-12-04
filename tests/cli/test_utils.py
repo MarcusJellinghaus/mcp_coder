@@ -19,10 +19,10 @@ class TestLogCommandStartup:
     """Test cases for log_command_startup function."""
 
     @patch(
-        "mcp_coder.mcp_workspace_git.get_current_branch_name",
+        "mcp_coder.cli.utils.get_current_branch_name",
         return_value="feat/my-branch",
     )
-    @patch("mcp_coder.__version__", new="1.2.3")
+    @patch("mcp_coder.cli.utils.__version__", new="1.2.3")
     def test_happy_path_with_project_dir(
         self,
         mock_branch: MagicMock,
@@ -38,7 +38,7 @@ class TestLogCommandStartup:
         assert "project:" in caplog.text
         assert "myproject" in caplog.text
 
-    @patch("mcp_coder.__version__", new="0.9.0")
+    @patch("mcp_coder.cli.utils.__version__", new="0.9.0")
     def test_no_project_dir(
         self,
         caplog: pytest.LogCaptureFixture,
@@ -52,10 +52,10 @@ class TestLogCommandStartup:
         assert "project" not in caplog.text
 
     @patch(
-        "mcp_coder.mcp_workspace_git.get_current_branch_name",
+        "mcp_coder.cli.utils.get_current_branch_name",
         return_value=None,
     )
-    @patch("mcp_coder.__version__", new="2.0.0")
+    @patch("mcp_coder.cli.utils.__version__", new="2.0.0")
     def test_unknown_branch(
         self,
         mock_branch: MagicMock,
@@ -69,10 +69,10 @@ class TestLogCommandStartup:
         assert "mcp-coder v2.0.0" in caplog.text
 
     @patch(
-        "mcp_coder.mcp_workspace_git.get_current_branch_name",
+        "mcp_coder.cli.utils.get_current_branch_name",
         side_effect=OSError("git not found"),
     )
-    @patch("mcp_coder.__version__", new="3.0.0")
+    @patch("mcp_coder.cli.utils.__version__", new="3.0.0")
     def test_branch_query_exception_falls_back(
         self,
         mock_branch: MagicMock,

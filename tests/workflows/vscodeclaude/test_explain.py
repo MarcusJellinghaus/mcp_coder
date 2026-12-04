@@ -152,10 +152,13 @@ class TestExplainIsWriteFree:
         display_mock = Mock()
         branch_check_mock = Mock(return_value=([], set()))
         monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.status.display_status_table", display_mock
+            "mcp_coder.cli.commands.coordinator.commands_vscodeclaude."
+            "display_status_table",
+            display_mock,
         )
         monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.issues.build_eligible_issues_with_branch_check",
+            "mcp_coder.cli.commands.coordinator.commands_vscodeclaude."
+            "build_eligible_issues_with_branch_check",
             branch_check_mock,
         )
 
@@ -196,10 +199,13 @@ class TestExplainIsWriteFree:
 
         display_mock = Mock()
         monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.status.display_status_table", display_mock
+            "mcp_coder.cli.commands.coordinator.commands_vscodeclaude."
+            "display_status_table",
+            display_mock,
         )
         monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.issues.build_eligible_issues_with_branch_check",
+            "mcp_coder.cli.commands.coordinator.commands_vscodeclaude."
+            "build_eligible_issues_with_branch_check",
             lambda repo_names, cached_issues_by_repo=None: ([], set()),
         )
 

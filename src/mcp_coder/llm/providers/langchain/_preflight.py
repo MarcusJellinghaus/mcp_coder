@@ -27,7 +27,7 @@ def _ollama_preflight(config: dict[str, str | None]) -> None:
     if config.get("backend") != "ollama":
         return
     try:
-        import ollama  # pylint: disable=import-outside-toplevel,import-error
+        import ollama  # pylint: disable=import-error
 
         del ollama
     except ImportError as exc:

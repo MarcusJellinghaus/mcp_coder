@@ -106,11 +106,11 @@ def test_continue_session_from_real_jsonl_passes_resume_log_path(
         lambda *a, **_kw: None,
     )
     monkeypatch.setattr(
-        "mcp_coder.icoder.skills.load_skills",
+        "mcp_coder.cli.commands.icoder.load_skills",
         lambda _: [],
     )
     monkeypatch.setattr(
-        "mcp_coder.icoder.skills.register_skill_commands",
+        "mcp_coder.cli.commands.icoder.register_skill_commands",
         lambda registry, skills, provider, **kwargs: [],
     )
 
@@ -157,11 +157,11 @@ def test_continue_session_no_prior_logs_logs_message_and_runs_fresh(
         lambda *a, **_kw: None,
     )
     monkeypatch.setattr(
-        "mcp_coder.icoder.skills.load_skills",
+        "mcp_coder.cli.commands.icoder.load_skills",
         lambda _: [],
     )
     monkeypatch.setattr(
-        "mcp_coder.icoder.skills.register_skill_commands",
+        "mcp_coder.cli.commands.icoder.register_skill_commands",
         lambda registry, skills, provider, **kwargs: [],
     )
 
@@ -230,11 +230,11 @@ def test_continue_session_with_prior_logs_invokes_picker(
         lambda *a, **_kw: None,
     )
     monkeypatch.setattr(
-        "mcp_coder.icoder.skills.load_skills",
+        "mcp_coder.cli.commands.icoder.load_skills",
         lambda _: [],
     )
     monkeypatch.setattr(
-        "mcp_coder.icoder.skills.register_skill_commands",
+        "mcp_coder.cli.commands.icoder.register_skill_commands",
         lambda registry, skills, provider, **kwargs: [],
     )
 
@@ -294,11 +294,11 @@ def test_continue_session_picker_escape_runs_fresh(
         lambda *a, **_kw: None,
     )
     monkeypatch.setattr(
-        "mcp_coder.icoder.skills.load_skills",
+        "mcp_coder.cli.commands.icoder.load_skills",
         lambda _: [],
     )
     monkeypatch.setattr(
-        "mcp_coder.icoder.skills.register_skill_commands",
+        "mcp_coder.cli.commands.icoder.register_skill_commands",
         lambda registry, skills, provider, **kwargs: [],
     )
 

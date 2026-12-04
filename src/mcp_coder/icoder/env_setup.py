@@ -17,8 +17,15 @@ from pathlib import Path
 from typing import Any, cast
 
 from mcp_coder.llm.env import prepare_llm_environment
+from mcp_coder.llm.interface import prompt_llm
 from mcp_coder.llm.providers.claude.claude_executable_finder import (
     find_claude_executable,
+)
+from mcp_coder.llm.providers.claude.claude_mcp_guard import (
+    MCP_NEEDS_AUTH_STATUS,
+    find_exposed_mcp_tools,
+    find_fatal_mcp_servers,
+    find_unavailable_mcp_servers,
 )
 from mcp_coder.utils.mcp_verification import (
     ClaudeMCPStatus,
@@ -27,6 +34,7 @@ from mcp_coder.utils.mcp_verification import (
     required_mcp_servers,
     verify_mcp_servers,
 )
+from mcp_coder.utils.subprocess_runner import execute_command
 
 logger = logging.getLogger(__name__)
 
@@ -68,8 +76,6 @@ def _get_claude_code_version() -> str:
         Version string from ``claude --version``, or ``"unknown"`` on failure.
     """
     try:
-        from mcp_coder.utils.subprocess_runner import execute_command
-
         claude_path = find_claude_executable(return_none_if_not_found=True)
         if claude_path is None:
             return "unknown"
@@ -106,14 +112,6 @@ def _probe_exposed_mcp_tools(
     if provider != "claude":
         return (None, None)
     try:
-        from mcp_coder.llm.interface import prompt_llm
-        from mcp_coder.llm.providers.claude.claude_mcp_guard import (
-            MCP_NEEDS_AUTH_STATUS,
-            find_exposed_mcp_tools,
-            find_fatal_mcp_servers,
-            find_unavailable_mcp_servers,
-        )
-
         resp = prompt_llm(
             "Reply with OK",
             provider="claude",

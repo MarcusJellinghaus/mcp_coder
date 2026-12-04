@@ -156,9 +156,10 @@ class TestBuildOnceInvariant:
         sessions = _build_sessions(tmp_path, count=4)
         build_mock, apply_mock = _patch_common(monkeypatch, sessions, tmp_path)
 
-        # Stub status-only collaborators (imported lazily inside the function)
+        # Stub status-only collaborators
         monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.issues.build_eligible_issues_with_branch_check",
+            "mcp_coder.cli.commands.coordinator.commands_vscodeclaude."
+            "build_eligible_issues_with_branch_check",
             lambda repo_names, cached_issues_by_repo=None: ([], set()),
         )
 
@@ -168,7 +169,8 @@ class TestBuildOnceInvariant:
             captured.update(kwargs)
 
         monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.status.display_status_table",
+            "mcp_coder.cli.commands.coordinator.commands_vscodeclaude."
+            "display_status_table",
             _fake_display,
         )
 

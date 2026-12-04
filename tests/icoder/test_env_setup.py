@@ -126,7 +126,7 @@ def _mock_externals(
         assembler.add({"type": "done", "session_id": "s1", "usage": {}})
         return dict(assembler.result())
 
-    monkeypatch.setattr("mcp_coder.llm.interface.prompt_llm", _fake_prompt_llm)
+    monkeypatch.setattr("mcp_coder.icoder.env_setup.prompt_llm", _fake_prompt_llm)
 
 
 def _make_prompt_llm_with_servers(
@@ -299,7 +299,7 @@ class TestProbeExposedMcpTools:
         def _raise(*_a: object, **_kw: object) -> object:
             raise RuntimeError("boom")
 
-        monkeypatch.setattr("mcp_coder.llm.interface.prompt_llm", _raise)
+        monkeypatch.setattr("mcp_coder.icoder.env_setup.prompt_llm", _raise)
         project_dir = tmp_path / "project"
         project_dir.mkdir()
 
@@ -313,7 +313,7 @@ class TestProbeExposedMcpTools:
     ) -> None:
         """Only non-connected servers are needs-auth → status 'connected'."""
         monkeypatch.setattr(
-            "mcp_coder.llm.interface.prompt_llm",
+            "mcp_coder.icoder.env_setup.prompt_llm",
             _make_prompt_llm_with_servers(
                 [
                     {"name": "srv", "status": "connected"},
@@ -333,7 +333,7 @@ class TestProbeExposedMcpTools:
     ) -> None:
         """needs-auth + one pending server → status 'pending'."""
         monkeypatch.setattr(
-            "mcp_coder.llm.interface.prompt_llm",
+            "mcp_coder.icoder.env_setup.prompt_llm",
             _make_prompt_llm_with_servers(
                 [
                     {"name": "srv", "status": "pending"},
@@ -353,7 +353,7 @@ class TestProbeExposedMcpTools:
     ) -> None:
         """needs-auth + one failed server → status 'fatal'."""
         monkeypatch.setattr(
-            "mcp_coder.llm.interface.prompt_llm",
+            "mcp_coder.icoder.env_setup.prompt_llm",
             _make_prompt_llm_with_servers(
                 [
                     {"name": "srv", "status": "failed"},
@@ -376,7 +376,7 @@ class TestProbeExposedMcpTools:
     ) -> None:
         """needs-auth connectors are listed in an INFO log message."""
         monkeypatch.setattr(
-            "mcp_coder.llm.interface.prompt_llm",
+            "mcp_coder.icoder.env_setup.prompt_llm",
             _make_prompt_llm_with_servers(
                 [
                     {"name": "srv", "status": "connected"},

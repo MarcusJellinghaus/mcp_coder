@@ -6,6 +6,7 @@ issues, mirroring the Jenkins-path handlers in ``commands.py``.
 
 import argparse
 import logging
+from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
@@ -44,6 +45,11 @@ from ....workflows.vscodeclaude import (
     render_explain,
     restart_closed_sessions,
 )
+from ....workflows.vscodeclaude.issues import (
+    build_eligible_issues_with_branch_check,
+    find_untrusted_launch_keys,
+)
+from ....workflows.vscodeclaude.status import display_status_table
 from ...utils import log_command_startup
 
 __all__ = [
@@ -93,8 +99,6 @@ def _build_cached_issues_by_repo(
     Returns:
         Tuple of (cached_issues_by_repo, failed_repos)
     """
-    from collections import defaultdict
-
     cached_issues_by_repo: dict[str, dict[int, IssueData]] = {}
     failed_repos: set[str] = set()
 
@@ -455,12 +459,6 @@ def execute_coordinator_vscodeclaude_status(args: argparse.Namespace) -> int:
     Returns:
         Exit code (0 success)
     """
-    from ....workflows.vscodeclaude.issues import (
-        build_eligible_issues_with_branch_check,
-        find_untrusted_launch_keys,
-    )
-    from ....workflows.vscodeclaude.status import display_status_table
-
     # Load sessions first (needed for cache building)
     store = load_sessions()
     sessions = store["sessions"]

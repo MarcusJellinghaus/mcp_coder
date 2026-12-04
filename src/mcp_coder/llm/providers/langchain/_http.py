@@ -23,7 +23,7 @@ def create_ssl_context() -> ssl.SSLContext:
     Returns:
         An ``ssl.SSLContext`` backed by the OS certificate store.
     """
-    import truststore  # pylint: disable=import-outside-toplevel
+    import truststore
 
     ctx: ssl.SSLContext = truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     logger.debug("SSL context: truststore (OS certificate store)")
@@ -56,7 +56,7 @@ def create_http_client() -> "httpx.Client":  # type: ignore[name-defined]  # noq
         An ``httpx.Client`` whose *verify* parameter is the truststore-backed
         SSL context.
     """
-    import httpx  # pylint: disable=import-outside-toplevel
+    import httpx
 
     ctx = create_ssl_context()
     _log_proxy_status()
@@ -70,7 +70,7 @@ def create_async_http_client() -> "httpx.AsyncClient":  # type: ignore[name-defi
         An ``httpx.AsyncClient`` whose *verify* parameter is the
         truststore-backed SSL context.
     """
-    import httpx  # pylint: disable=import-outside-toplevel
+    import httpx
 
     ctx = create_ssl_context()
     _log_proxy_status()

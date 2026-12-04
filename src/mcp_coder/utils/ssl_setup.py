@@ -7,6 +7,8 @@ not sufficient.
 
 import logging
 
+import truststore
+
 logger = logging.getLogger(__name__)
 
 _injected: bool = False
@@ -20,8 +22,6 @@ def ensure_truststore() -> None:
     global _injected  # noqa: PLW0603  # pylint: disable=global-statement
     if _injected:
         return
-    import truststore  # pylint: disable=import-outside-toplevel
-
     truststore.inject_into_ssl()
     _injected = True
     logger.debug("truststore activated: using OS certificate store")

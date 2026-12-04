@@ -9,7 +9,11 @@ This module contains:
 import logging
 from enum import Enum
 
-from ....config.label_config import get_ignore_label_names, load_labels_config
+from ....config.label_config import (
+    get_ignore_label_names,
+    get_labels_config_path,
+    load_labels_config,
+)
 from ....jenkins_operations.client import JenkinsClient
 from ....jenkins_operations.diagnostics import job_url_path
 from ....jenkins_operations.executor import build_jenkins_label
@@ -50,8 +54,6 @@ def _filter_eligible_issues(issues: list[IssueData]) -> list[IssueData]:
         Eligible issues in input order; the coordinator sorts globally.
     """
     # Load label configuration
-    from ....config.label_config import get_labels_config_path
-
     labels_config = load_labels_config(get_labels_config_path())
 
     # Extract bot_pickup labels and ignore_labels
@@ -105,8 +107,6 @@ def get_eligible_issues(
 
     """
     # Load label configuration
-    from ....config.label_config import get_labels_config_path
-
     labels_config = load_labels_config(get_labels_config_path())
 
     # Extract bot_pickup labels (labels with category="bot_pickup")

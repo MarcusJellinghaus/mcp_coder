@@ -84,7 +84,7 @@ def _sent_prompt(mock_ask: MagicMock) -> str:
 class TestPromptLlmFillsInjectedPrompts:
     """prompt_llm fills slots in the injected prompts."""
 
-    @patch("mcp_coder.prompts.prompt_loader.load_prompts")
+    @patch("mcp_coder.llm.interface.load_prompts")
     @patch("mcp_coder.llm.interface.ask_claude_code_cli")
     def test_slot_free_custom_prompts_unchanged(
         self,
