@@ -143,18 +143,19 @@ def status_mocks(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     mocks.eligible = [("owner/repo", {"number": 42})]
     mocks.without_branch = {("owner/repo", 5)}
     monkeypatch.setattr(
-        "mcp_coder.workflows.vscodeclaude.issues."
+        "mcp_coder.cli.commands.coordinator.commands_vscodeclaude."
         "build_eligible_issues_with_branch_check",
         MagicMock(return_value=(mocks.eligible, mocks.without_branch)),
     )
     mocks.finder = MagicMock(return_value={("owner/repo", 42)})
     monkeypatch.setattr(
-        "mcp_coder.workflows.vscodeclaude.issues.find_untrusted_launch_keys",
+        "mcp_coder.cli.commands.coordinator.commands_vscodeclaude."
+        "find_untrusted_launch_keys",
         mocks.finder,
     )
     mocks.display_status_table = MagicMock()
     monkeypatch.setattr(
-        "mcp_coder.workflows.vscodeclaude.status.display_status_table",
+        "mcp_coder.cli.commands.coordinator.commands_vscodeclaude.display_status_table",
         mocks.display_status_table,
     )
     return mocks

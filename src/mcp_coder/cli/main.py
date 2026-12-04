@@ -15,6 +15,7 @@ faulthandler.enable(file=sys.stderr, all_threads=True)
 from .. import __version__
 from ..mcp_workspace_github import set_traffic_log_context
 from ..utils.log_utils import OUTPUT, setup_logging
+from ..utils.ssl_setup import ensure_truststore
 from .commands.check_file_sizes import execute_check_file_sizes
 from .commands.commit import execute_commit_auto
 from .commands.coordinator import (
@@ -328,9 +329,6 @@ def main() -> int:
     # Dispatched sub-commands read args.log_level: they need the resolved level.
     args.log_level = log_level
     setup_logging(log_level)
-
-    from ..utils.ssl_setup import ensure_truststore
-
     ensure_truststore()
 
     try:

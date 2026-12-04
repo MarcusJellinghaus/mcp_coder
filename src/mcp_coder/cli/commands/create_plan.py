@@ -9,6 +9,7 @@ import logging
 
 from ...utils.crash_logging import enable_crash_logging
 from ...utils.log_utils import OUTPUT
+from ...workflows.create_plan import run_create_plan_workflow
 from ...workflows.utils import resolve_project_dir
 from ..utils import (
     log_command_startup,
@@ -62,9 +63,6 @@ def execute_create_plan(args: argparse.Namespace) -> int:
         update_issue_labels, post_issue_comments = resolve_issue_interaction_flags(
             args, project_dir
         )
-
-        # Import here to avoid circular dependency during module load
-        from ...workflows.create_plan import run_create_plan_workflow
 
         # Run the create-plan workflow
         return run_create_plan_workflow(

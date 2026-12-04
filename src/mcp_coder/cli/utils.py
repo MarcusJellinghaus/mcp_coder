@@ -9,8 +9,12 @@ import logging
 import os
 from pathlib import Path
 
-from mcp_coder.mcp_workspace_git import get_repository_identifier
+from mcp_coder.mcp_workspace_git import (
+    get_current_branch_name,
+    get_repository_identifier,
+)
 
+from .. import __version__
 from ..llm.session import parse_llm_method
 from ..llm.types import SUPPORTED_PROVIDERS
 from ..prompts.prompt_loader import claude_md_paths
@@ -47,11 +51,7 @@ def log_command_startup(command_name: str, project_dir: Path | None = None) -> N
         command_name: CLI command name (e.g. 'implement', 'create-pr')
         project_dir: Resolved project directory path (None for multi-repo commands)
     """
-    from .. import __version__
-
     if project_dir is not None:
-        from mcp_coder.mcp_workspace_git import get_current_branch_name
-
         try:
             branch = get_current_branch_name(project_dir) or "(unknown)"
         except Exception:

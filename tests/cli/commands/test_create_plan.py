@@ -24,7 +24,7 @@ class TestExecuteCreatePlan:
         args.post_issue_comments = None  # Add post_issue_comments attribute
         return args
 
-    @patch("mcp_coder.workflows.create_plan.run_create_plan_workflow")
+    @patch("mcp_coder.cli.commands.create_plan.run_create_plan_workflow")
     @patch("mcp_coder.cli.commands.create_plan.resolve_issue_interaction_flags")
     @patch("mcp_coder.cli.commands.create_plan.parse_llm_method_from_args")
     @patch("mcp_coder.cli.commands.create_plan.resolve_llm_method")
@@ -70,7 +70,9 @@ class TestExecuteCreatePlan:
             False,
         )
 
-    @patch("mcp_coder.workflows.create_plan.run_create_plan_workflow", return_value=1)
+    @patch(
+        "mcp_coder.cli.commands.create_plan.run_create_plan_workflow", return_value=1
+    )
     @patch(
         "mcp_coder.cli.commands.create_plan.resolve_issue_interaction_flags",
         return_value=(False, False),
@@ -105,7 +107,7 @@ class TestExecuteCreatePlan:
         assert result == 1
 
     @patch("mcp_coder.cli.commands.create_plan.enable_crash_logging")
-    @patch("mcp_coder.workflows.create_plan.run_create_plan_workflow")
+    @patch("mcp_coder.cli.commands.create_plan.run_create_plan_workflow")
     @patch("mcp_coder.cli.commands.create_plan.resolve_issue_interaction_flags")
     @patch("mcp_coder.cli.commands.create_plan.parse_llm_method_from_args")
     @patch("mcp_coder.cli.commands.create_plan.resolve_llm_method")
@@ -142,7 +144,7 @@ class TestCreatePlanClaudeCwd:
     @patch("mcp_coder.cli.commands.create_plan.resolve_issue_interaction_flags")
     @patch("mcp_coder.cli.commands.create_plan.resolve_claude_cwd")
     @patch("mcp_coder.cli.commands.create_plan.resolve_project_dir")
-    @patch("mcp_coder.workflows.create_plan.run_create_plan_workflow")
+    @patch("mcp_coder.cli.commands.create_plan.run_create_plan_workflow")
     @patch("mcp_coder.cli.commands.create_plan.resolve_llm_method")
     @patch("mcp_coder.cli.commands.create_plan.parse_llm_method_from_args")
     def test_claude_cwd_is_project_dir(

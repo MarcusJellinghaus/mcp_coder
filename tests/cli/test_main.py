@@ -308,7 +308,7 @@ class TestMain:
         """main() activates truststore once before dispatching the command."""
         with (
             patch("mcp_coder.cli.main.execute_verify", return_value=0),
-            patch("mcp_coder.utils.ssl_setup.ensure_truststore") as mock_ts,
+            patch("mcp_coder.cli.main.ensure_truststore") as mock_ts,
             patch("sys.argv", ["mcp-coder", "verify"]),
         ):
             rc = main()
@@ -352,7 +352,7 @@ class TestTrafficLogContext:
                 "mcp_coder.cli.main.execute_coordinator_vscodeclaude_status",
                 parent.execute,
             ),
-            patch("mcp_coder.utils.ssl_setup.ensure_truststore"),
+            patch("mcp_coder.cli.main.ensure_truststore"),
             patch("sys.argv", ["mcp-coder", "vscodeclaude", "status"]),
         ):
             rc = main()

@@ -62,7 +62,7 @@ class TestExecuteRebase:
         return_value=["mcp__mcp-tools-py__run_pylint_check"],
     )
     @patch(
-        "mcp_coder.workflows.rebase.run_rebase_workflow",
+        "mcp_coder.cli.commands.rebase.run_rebase_workflow",
         return_value=RebaseRunResult(2, "force-push rejected", push_rejected=True),
     )
     @patch("mcp_coder.cli.commands.rebase.resolve_mcp_config_path")
@@ -111,7 +111,7 @@ class TestExecuteRebase:
         assert not settings_path.exists()
 
     @patch(
-        "mcp_coder.workflows.rebase.run_rebase_workflow",
+        "mcp_coder.cli.commands.rebase.run_rebase_workflow",
         return_value=RebaseRunResult(0, "success"),
     )
     @patch(

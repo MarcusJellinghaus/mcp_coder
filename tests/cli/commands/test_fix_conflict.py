@@ -46,7 +46,7 @@ def _llm_resolvers() -> Iterator[MagicMock]:
 class TestExecuteFixConflict:
     """Tests for execute_fix_conflict."""
 
-    @patch("mcp_coder.workflows.fix_conflict.core.run_fix_conflict_workflow")
+    @patch(f"{_CLI}.run_fix_conflict_workflow")
     @patch(f"{_CLI}.enable_crash_logging")
     @patch(f"{_CLI}.log_command_startup")
     @patch(f"{_CLI}.resolve_project_dir")
@@ -76,7 +76,7 @@ class TestExecuteFixConflict:
             tmp_path, "claude", "/abs/.mcp.json", None, auto_merge=False
         )
 
-    @patch("mcp_coder.workflows.fix_conflict.core.run_fix_conflict_workflow")
+    @patch(f"{_CLI}.run_fix_conflict_workflow")
     @patch(f"{_CLI}.resolve_claude_settings_path", return_value="/abs/x.json")
     @patch(f"{_CLI}.enable_crash_logging")
     @patch(f"{_CLI}.log_command_startup")
@@ -105,7 +105,7 @@ class TestExecuteFixConflict:
         )
 
     @pytest.mark.parametrize("auto_merge", [True, False])
-    @patch("mcp_coder.workflows.fix_conflict.core.run_fix_conflict_workflow")
+    @patch(f"{_CLI}.run_fix_conflict_workflow")
     @patch("mcp_coder.cli.commands.fix_conflict.enable_crash_logging")
     @patch("mcp_coder.cli.commands.fix_conflict.log_command_startup")
     @patch("mcp_coder.cli.commands.fix_conflict.resolve_project_dir")
@@ -136,7 +136,7 @@ class TestExecuteFixConflict:
             project_dir, "claude", "/abs/.mcp.json", None, auto_merge=auto_merge
         )
 
-    @patch("mcp_coder.workflows.fix_conflict.core.run_fix_conflict_workflow")
+    @patch(f"{_CLI}.run_fix_conflict_workflow")
     @patch("mcp_coder.cli.commands.fix_conflict.enable_crash_logging")
     @patch("mcp_coder.cli.commands.fix_conflict.log_command_startup")
     @patch("mcp_coder.cli.commands.fix_conflict.resolve_project_dir")
@@ -171,7 +171,7 @@ class TestExecuteFixConflict:
         assert result == 1
         assert "Directory does not exist" in caplog.text
 
-    @patch("mcp_coder.workflows.fix_conflict.core.run_fix_conflict_workflow")
+    @patch(f"{_CLI}.run_fix_conflict_workflow")
     @patch("mcp_coder.cli.commands.fix_conflict.enable_crash_logging")
     @patch("mcp_coder.cli.commands.fix_conflict.log_command_startup")
     @patch("mcp_coder.cli.commands.fix_conflict.resolve_project_dir")
@@ -193,7 +193,7 @@ class TestExecuteFixConflict:
         assert result == 1
         assert "Operation cancelled by user." in caplog.text
 
-    @patch("mcp_coder.workflows.fix_conflict.core.run_fix_conflict_workflow")
+    @patch(f"{_CLI}.run_fix_conflict_workflow")
     @patch("mcp_coder.cli.commands.fix_conflict.enable_crash_logging")
     @patch("mcp_coder.cli.commands.fix_conflict.log_command_startup")
     @patch("mcp_coder.cli.commands.fix_conflict.resolve_project_dir")
