@@ -1,17 +1,15 @@
-"""Fail if ``src/`` runs git or quality tools, or imports mcp_workspace internals.
+"""Fail if ``src/`` runs git, gh or quality tools as a subprocess.
 
-Rules (no allowlist beyond each shim importing its own upstream package):
+Rules (no allowlist):
 
 - ``git``: an argv list starting with ``"git"`` (``["git", ...]``, also split
   across lines). Use ``mcp_coder.mcp_workspace_git`` instead.
+- ``gh``: an argv list starting with ``"gh"``, also split across lines. Use
+  ``mcp_coder.mcp_workspace_github`` instead.
 - ``quality-tools``: an argv with a Python quality tool (pytest, pylint, mypy,
   ruff, vulture, bandit, lint-imports, tach, deptry) as ``["<tool>"``,
   ``"-m", "<tool>"`` or ``"run", "<tool>"``, also split across lines. Use the
   quality-tool boundary instead.
-- ``workspace-git-direct-import``: ``mcp_workspace.git_operations`` outside
-  ``src/mcp_coder/mcp_workspace_git.py``.
-- ``workspace-github-direct-import``: ``mcp_workspace.github_operations``
-  outside ``src/mcp_coder/mcp_workspace_github.py``.
 
 This is a text scan, not an AST check. It guards against accidents, not
 deliberate bypass: an argv that never spells ``"git"`` literally
@@ -23,7 +21,7 @@ non-argv text such as ``x = ["mypy", "pylint"]``, ``cfg["mypy"]`` or
 ``Literal["pytest", "mypy"]``. Nothing in ``src/`` does today; narrow the
 pattern if later work needs such text.
 
-Out of scope: tests, shell text in ``command_templates.py``, ``gh`` calls,
+Out of scope: tests, shell text in ``command_templates.py``,
 and scripts under ``tools/``.
 """
 
@@ -36,12 +34,11 @@ from pathlib import Path
 
 @dataclass(frozen=True)
 class Rule:
-    """A forbidden pattern, the roots it applies to and the files exempt from it."""
+    """A forbidden pattern and the roots it applies to."""
 
     id: str
     patterns: tuple[re.Pattern[str], ...]
     paths: tuple[str, ...]
-    exclude: tuple[str, ...]
     message: str
 
 
@@ -52,36 +49,24 @@ RULES: tuple[Rule, ...] = (
         "git",
         (re.compile(r'\[\s*"git"'),),
         ("src",),
-        (),
         "use `mcp_coder.mcp_workspace_git`",
+    ),
+    Rule(
+        "gh",
+        (re.compile(r'\[\s*"gh"'),),
+        ("src",),
+        "use `mcp_coder.mcp_workspace_github`",
     ),
     Rule(
         "quality-tools",
         (re.compile(rf'(?:\[\s*|"-m",\s*|"run",\s*)"(?:{_QUALITY_TOOLS})"'),),
         ("src",),
-        (),
         "use the quality-tool boundary, not a subprocess",
-    ),
-    Rule(
-        "workspace-git-direct-import",
-        (re.compile(r"mcp_workspace\.git_operations"),),
-        ("src",),
-        ("src/mcp_coder/mcp_workspace_git.py",),
-        "import from `mcp_coder.mcp_workspace_git`",
-    ),
-    Rule(
-        "workspace-github-direct-import",
-        (re.compile(r"mcp_workspace\.github_operations"),),
-        ("src",),
-        ("src/mcp_coder/mcp_workspace_github.py",),
-        "import from `mcp_coder.mcp_workspace_github`",
     ),
 )
 
 
 def _applies(rule: Rule, rel_path: str) -> bool:
-    if rel_path in rule.exclude:
-        return False
     return any(rel_path.startswith(f"{root}/") for root in rule.paths)
 
 

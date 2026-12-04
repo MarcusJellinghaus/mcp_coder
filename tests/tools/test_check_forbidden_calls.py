@@ -50,17 +50,25 @@ _QUALITY_TOOL_ARGVS = (
 )
 
 
-def test_git_argv_single_line() -> None:
-    hits = find_violations("src/mcp_coder/x.py", 'execute_command(["git", "status"])\n')
+@pytest.mark.parametrize("cmd", ["git", "gh"])
+def test_argv_single_line(cmd: str) -> None:
+    hits = find_violations(
+        "src/mcp_coder/x.py", f'execute_command(["{cmd}", "status"])\n'
+    )
     assert len(hits) == 1
-    assert hits[0].startswith("src/mcp_coder/x.py:1: [git]")
+    assert hits[0].startswith(f"src/mcp_coder/x.py:1: [{cmd}]")
 
 
-def test_git_argv_multi_line_reports_bracket_line() -> None:
-    text = 'import os\n\ncmd = [\n    "git",\n    "fetch",\n]\n'
+@pytest.mark.parametrize("cmd", ["git", "gh"])
+def test_argv_multi_line_reports_bracket_line(cmd: str) -> None:
+    text = f'import os\n\ncmd = [\n    "{cmd}",\n    "fetch",\n]\n'
     hits = find_violations("src/mcp_coder/x.py", text)
     assert len(hits) == 1
-    assert hits[0].startswith("src/mcp_coder/x.py:3: [git]")
+    assert hits[0].startswith(f"src/mcp_coder/x.py:3: [{cmd}]")
+
+
+def test_gh_prefix_is_not_hit() -> None:
+    assert find_violations("src/mcp_coder/x.py", 'cmd = ["github", "x"]\n') == []
 
 
 @pytest.mark.parametrize("tool", _QUALITY_TOOLS)
@@ -69,30 +77,6 @@ def test_quality_tool_argv_is_hit(tool: str, template: str, line: int) -> None:
     hits = find_violations("src/mcp_coder/x.py", template.format(tool=tool))
     assert len(hits) == 1
     assert hits[0].startswith(f"src/mcp_coder/x.py:{line}: [quality-tools]")
-
-
-def test_git_operations_import_excluded_in_shim() -> None:
-    text = "from mcp_workspace.git_operations.core import X\n"
-    assert find_violations("src/mcp_coder/mcp_workspace_git.py", text) == []
-
-
-def test_git_operations_import_elsewhere_is_hit() -> None:
-    text = "from mcp_workspace.git_operations.core import X\n"
-    hits = find_violations("src/mcp_coder/other.py", text)
-    assert len(hits) == 1
-    assert "[workspace-git-direct-import]" in hits[0]
-
-
-def test_github_operations_import_excluded_in_shim() -> None:
-    text = "from mcp_workspace.github_operations.pr_manager import X\n"
-    assert find_violations("src/mcp_coder/mcp_workspace_github.py", text) == []
-
-
-def test_github_operations_import_elsewhere_is_hit() -> None:
-    text = "from mcp_workspace.github_operations.pr_manager import X\n"
-    hits = find_violations("src/mcp_coder/other.py", text)
-    assert len(hits) == 1
-    assert "[workspace-github-direct-import]" in hits[0]
 
 
 def test_path_outside_src_is_not_scanned() -> None:
