@@ -96,12 +96,12 @@ return canonical and path.is_file() and (is_path_gitignored(entry, project_dir) 
 `_update_allowlist`:
 ```
 current = normalise line endings of (text or "")          # BOM kept
-old = {e.removeprefix("﻿") for e in load_allowlist(allowlist_path)} - {""}
+old = {e.removeprefix("\ufeff") for e in load_allowlist(allowlist_path)} - {""}
 result = check_file_sizes(project_dir, max_lines, old); stale = set(result.stale_entries)
 kept = (old - stale) | {e for e in stale if _keep_unscanned(e, project_dir)}
 for p in violation paths containing "#": warn on stderr;  new = kept | other violation paths
 if text is None and not new: print no-allowlist-needed; return 0
-header = _DEFAULT_HEADER if text is None else _split_header(current.removeprefix("﻿"))
+header = _DEFAULT_HEADER if text is None else _split_header(current.removeprefix("\ufeff"))
 computed = header + "".join(f"{e}\n" for e in sorted(new))
 if computed == current: print up to date; return 0
 write_repo_text(allowlist_path, computed)   # (OSError, UnicodeEncodeError) -> stderr, return 2
