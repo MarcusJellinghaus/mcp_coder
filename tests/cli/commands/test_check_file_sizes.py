@@ -16,6 +16,7 @@ def _args(project_dir: Path | None, **overrides: object) -> argparse.Namespace:
         "max_lines": 600,
         "allowlist_file": ".large-files-allowlist",
         "show_allowlisted": False,
+        "update_allowlist": False,
     }
     values.update(overrides)
     return argparse.Namespace(**values)
@@ -233,8 +234,45 @@ class TestCheckFileSizesIntegration:
         call_args = mock_execute.call_args[0][0]
         assert call_args.max_lines is None
         assert call_args.show_allowlisted is False
+        assert call_args.update_allowlist is False
         assert call_args.allowlist_file == ".large-files-allowlist"
         assert call_args.project_dir is None
+
+    @patch("mcp_coder.cli.main.execute_check_file_sizes")
+    @patch(
+        "sys.argv",
+        ["mcp-coder", "check", "file-size", "--update-allowlist", "--max-lines", "750"],
+    )
+    def test_update_allowlist_argument_parsing(self, mock_execute: MagicMock) -> None:
+        """Test that --update-allowlist is parsed as a flag."""
+        from mcp_coder.cli.main import main
+
+        mock_execute.return_value = 0
+
+        main()
+
+        call_args = mock_execute.call_args[0][0]
+        assert call_args.update_allowlist is True
+        assert call_args.max_lines == 750
+
+    @patch(
+        "sys.argv",
+        [
+            "mcp-coder",
+            "check",
+            "file-size",
+            "--update-allowlist",
+            "--show-allowlisted",
+        ],
+    )
+    def test_update_and_show_are_mutually_exclusive(self) -> None:
+        """--update-allowlist and --show-allowlisted cannot be combined."""
+        from mcp_coder.cli.main import main
+
+        with pytest.raises(SystemExit) as exc_info:
+            main()
+
+        assert exc_info.value.code == 2
 
 
 class TestCheckFileSizesEndToEnd:

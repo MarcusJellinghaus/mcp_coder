@@ -37,9 +37,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 3: `--update-allowlist` — [step_3.md](./steps/step_3.md)
 
-- [ ] Implementation: precondition probe (`resolve()` casing, `.gitignore` without git repo); parsing tests and new `tests/cli/commands/test_check_file_sizes_update.py`; `--update-allowlist` in parser, `_split_header`, `_keep_unscanned`, `_update_allowlist` in handler
-- [ ] Quality checks (pylint, mypy, pytest, tach, lint-imports) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: precondition probe (`resolve()` casing, `.gitignore` without git repo); parsing tests and new `tests/cli/commands/test_check_file_sizes_update.py`; `--update-allowlist` in parser, `_split_header`, `_keep_unscanned`, `_update_allowlist` in handler
+- [x] Quality checks (pylint, mypy, pytest, tach, lint-imports) — fix all issues
+- [x] Commit message prepared
 
 ### Step 4: Docs and this repo's `.large-files-allowlist` — [step_4.md](./steps/step_4.md)
 

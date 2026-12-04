@@ -249,6 +249,12 @@ def add_check_parsers(subparsers: Any) -> None:
         action="store_true",
         help="List every allowlist entry with its line count; marks removable entries",
     )
+    file_size_mode.add_argument(
+        "--update-allowlist",
+        action="store_true",
+        help="Rewrite the allowlist in place: add violations, drop removable "
+        "entries, keep the header (requires --max-lines)",
+    )
     file_size_parser.add_argument(
         "--allowlist-file",
         type=str,
