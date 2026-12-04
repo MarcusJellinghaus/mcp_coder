@@ -586,7 +586,7 @@ _._no_allowlist
 # get_trusted_commenters so tests never read the user's trusted_commenters config.
 _._empty_allowlist
 
-# tests/tools/conftest.py - fixture registered via @pytest.fixture(name="client")
+# tests/jenkins_tools/conftest.py - fixture registered via @pytest.fixture(name="client")
 # and injected by pytest, so vulture sees no call site.
 _.fixture_client
 

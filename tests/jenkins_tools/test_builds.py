@@ -1,13 +1,10 @@
-"""Unit tests for tools/jenkins_builds.py (JenkinsClient mocked)."""
+"""Unit tests for mcp_coder.jenkins_tools.builds (JenkinsClient mocked)."""
 
 from __future__ import annotations
 
 import argparse
-import importlib
-import sys
 from dataclasses import replace
 from datetime import UTC, datetime
-from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
@@ -15,13 +12,8 @@ import pytest
 from mcp_coder.jenkins_operations import BuildInfo, JenkinsError
 from mcp_coder.jenkins_operations import client as client_module
 from mcp_coder.jenkins_operations.builds import VALID_STATUSES
-from tests.tools.conftest import _FULL_CONFIG
-
-_TOOL_DIR = Path(__file__).resolve().parents[2] / "tools"
-if str(_TOOL_DIR) not in sys.path:
-    sys.path.insert(0, str(_TOOL_DIR))
-
-jenkins_builds = importlib.import_module("jenkins_builds")
+from mcp_coder.jenkins_tools import builds as jenkins_builds
+from tests.jenkins_tools.conftest import _FULL_CONFIG
 
 
 def _build(job_path: str, number: int, status: str, ts: datetime) -> BuildInfo:

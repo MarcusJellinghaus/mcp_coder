@@ -1,0 +1,32 @@
+"""Tests for the tools/jenkins_*.py launchers that delegate to mcp_coder.jenkins_tools."""
+
+from __future__ import annotations
+
+import importlib
+import runpy
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+TOOLS_DIR = Path(__file__).resolve().parents[2] / "tools"
+
+
+@pytest.mark.parametrize(
+    ("script", "module"),
+    [
+        ("jenkins_builds.py", "mcp_coder.jenkins_tools.builds"),
+        ("jenkins_download_logs.py", "mcp_coder.jenkins_tools.download_logs"),
+        ("jenkins_download_log.py", "mcp_coder.jenkins_tools.download_log"),
+    ],
+)
+def test_launcher_exits_with_main_return_code(
+    script: str, module: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fake_main(*_args: Any, **_kwargs: Any) -> int:
+        return 7
+
+    monkeypatch.setattr(importlib.import_module(module), "main", fake_main)
+    with pytest.raises(SystemExit) as exc_info:
+        runpy.run_path(str(TOOLS_DIR / script), run_name="__main__")
+    assert exc_info.value.code == 7

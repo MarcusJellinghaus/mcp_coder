@@ -87,9 +87,6 @@ from pathlib import Path
 
 # Sibling scripts in tools/; resolved at runtime via sys.path[0].
 import jenkins_watch_output  # type: ignore[import-not-found]  # pylint: disable=import-error
-from jenkins_builds import (  # type: ignore[import-not-found]  # pylint: disable=import-error
-    make_client,
-)
 from jenkins_watch_issues import (  # type: ignore[import-not-found]  # pylint: disable=import-error
     LIST_READ_MINUTES,
     Entry,
@@ -140,6 +137,7 @@ from jenkins_watch_since import (  # type: ignore[import-not-found]  # pylint: d
 )
 
 from mcp_coder.jenkins_operations import BuildInfo, JenkinsClient, JenkinsError
+from mcp_coder.jenkins_tools.builds import make_client
 
 PROBLEM_STATUSES = frozenset({"failure", "unstable", "aborted"})
 # Give up after Jenkins failed every poll for this long, whatever the interval.

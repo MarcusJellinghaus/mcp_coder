@@ -1,10 +1,8 @@
-"""Tests for tools/jenkins_download_logs.py (unit tests mock JenkinsClient)."""
+"""Tests for mcp_coder.jenkins_tools.download_logs (unit tests mock JenkinsClient)."""
 
 from __future__ import annotations
 
 import csv
-import importlib
-import sys
 from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -14,14 +12,8 @@ import pytest
 from mcp_coder.jenkins_operations import BuildInfo, JenkinsClient, JenkinsError
 from mcp_coder.jenkins_operations import client as client_module
 from mcp_coder.jenkins_operations.builds import VALID_STATUSES
-from tests.tools.conftest import _FULL_CONFIG
-
-_TOOL_DIR = Path(__file__).resolve().parents[2] / "tools"
-if str(_TOOL_DIR) not in sys.path:
-    sys.path.insert(0, str(_TOOL_DIR))
-
-jenkins_builds = importlib.import_module("jenkins_builds")
-jenkins_download_logs = importlib.import_module("jenkins_download_logs")
+from mcp_coder.jenkins_tools import download_logs as jenkins_download_logs
+from tests.jenkins_tools.conftest import _FULL_CONFIG
 
 
 def _build(job_path: str, number: int, display_name: str = "") -> BuildInfo:
@@ -70,6 +62,13 @@ def test_writes_one_file_per_build(
     assert second.read_text(encoding="utf-8") == "log top #7"
     lines = capsys.readouterr().out.strip().splitlines()
     assert lines == [str(first), str(second)]
+
+
+def test_log_written_byte_exact(client: MagicMock, tmp_path: Path) -> None:
+    client.get_recent_builds.return_value = [_build("A/B/job", 5)]
+    client.get_console_output.return_value = "a\r\nb\rc\n"
+    assert jenkins_download_logs.main(["--outdir", str(tmp_path)]) == 0
+    assert (tmp_path / "A_B_job_5.txt").read_bytes() == b"a\r\nb\rc\n"
 
 
 def test_display_name_used_as_filename(client: MagicMock, tmp_path: Path) -> None:

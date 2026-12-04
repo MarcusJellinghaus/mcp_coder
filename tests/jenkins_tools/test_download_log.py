@@ -1,9 +1,7 @@
-"""Unit tests for tools/jenkins_download_log.py (JenkinsClient mocked)."""
+"""Unit tests for mcp_coder.jenkins_tools.download_log (JenkinsClient mocked)."""
 
 from __future__ import annotations
 
-import importlib
-import sys
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -11,14 +9,8 @@ import pytest
 
 from mcp_coder.jenkins_operations import JenkinsError
 from mcp_coder.jenkins_operations import client as client_module
-from tests.tools.conftest import _FULL_CONFIG
-
-_TOOL_DIR = Path(__file__).resolve().parents[2] / "tools"
-if str(_TOOL_DIR) not in sys.path:
-    sys.path.insert(0, str(_TOOL_DIR))
-
-jenkins_builds = importlib.import_module("jenkins_builds")
-jenkins_download_log = importlib.import_module("jenkins_download_log")
+from mcp_coder.jenkins_tools import download_log as jenkins_download_log
+from tests.jenkins_tools.conftest import _FULL_CONFIG
 
 
 def test_writes_log_and_prints_path(
@@ -30,6 +22,13 @@ def test_writes_log_and_prints_path(
     client.get_console_output.assert_called_once_with("A/B/job", 5)
     assert target.read_text(encoding="utf-8") == "log ✓"
     assert capsys.readouterr().out.strip() == str(target)
+
+
+def test_log_written_byte_exact(client: MagicMock, tmp_path: Path) -> None:
+    target = tmp_path / "log.txt"
+    client.get_console_output.return_value = "a\r\nb\rc\n"
+    assert jenkins_download_log.main(["A/B/job", "5", str(target)]) == 0
+    assert target.read_bytes() == b"a\r\nb\rc\n"
 
 
 def test_creates_missing_parent_dirs(client: MagicMock, tmp_path: Path) -> None:
