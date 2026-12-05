@@ -1,0 +1,48 @@
+"""Shared fixtures for coordinator workflow tests."""
+
+from collections.abc import Iterator
+from unittest.mock import MagicMock, patch
+
+import pytest
+
+from mcp_coder.mcp_workspace_github import BodyTrust, BodyTrustResult
+
+
+@pytest.fixture(autouse=True)
+def _trusted_issue_bodies() -> Iterator[MagicMock]:
+    """Treat every issue body as trusted unless a test patches otherwise.
+
+    Yields:
+        The patched ``evaluate_body_trust`` in the coordinator cycle module.
+    """
+    with patch(
+        "mcp_coder.workflows.coordinator.cycle.evaluate_body_trust",
+        return_value=BodyTrustResult(status=BodyTrust.TRUSTED, reason=""),
+    ) as mock_trust:
+        yield mock_trust
+
+
+@pytest.fixture(autouse=True)
+def _no_dispatch_sleep() -> Iterator[MagicMock]:
+    """Keep the delay between dispatches from sleeping.
+
+    Yields:
+        The patched ``sleep`` in the coordinator cycle module.
+    """
+    with patch("mcp_coder.workflows.coordinator.cycle.sleep") as mock_sleep:
+        yield mock_sleep
+
+
+@pytest.fixture(autouse=True)
+def _no_pr_health() -> Iterator[MagicMock]:
+    """Keep dispatch cycles from running real PR-health checks.
+
+    Yields:
+        The patched ``check_pr_health`` in the coordinator cycle module,
+        returning no escalations.
+    """
+    with patch(
+        "mcp_coder.workflows.coordinator.cycle.check_pr_health",
+        return_value={},
+    ) as mock_pr_health:
+        yield mock_pr_health

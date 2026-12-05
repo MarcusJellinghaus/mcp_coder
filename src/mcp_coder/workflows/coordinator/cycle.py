@@ -6,8 +6,9 @@ stage and config order, and dispatches them through the Jenkins executor jobs.
 
 import copy
 import logging
+import threading
 from time import sleep  # module-level name so tests patch cycle.sleep only
-from typing import NamedTuple
+from typing import Literal, NamedTuple
 
 from ...jenkins_operations.client import JenkinsClient
 from ...jenkins_operations.executor import find_waiting_build
@@ -281,27 +282,62 @@ def _collect_work(
     return work
 
 
+def _wait(delay: int, stop: threading.Event | None) -> bool:
+    """Wait ``delay`` seconds, or until ``stop`` is set.
+
+    Without a stop event this goes through the module-level ``sleep`` (with one
+    argument), the patch point of the tests.
+
+    Args:
+        delay: Seconds to wait.
+        stop: Event that ends the wait early, or None.
+
+    Returns:
+        True if ``stop`` is set.
+    """
+    if stop is None:
+        sleep(delay)
+        return False
+    return stop.wait(delay)
+
+
 def _recheck_after_delay(
-    jenkins_client: JenkinsClient, pending: _Repo, delay: int, blocked: set[str]
+    jenkins_client: JenkinsClient,
+    pending: _Repo,
+    delay: int,
+    blocked: set[str],
+    stop: threading.Event | None = None,
 ) -> None:
-    """Sleep ``delay`` seconds, then re-check the job that got the last build.
+    """Wait ``delay`` seconds, then re-check the job that got the last build.
 
     Adds ``pending.job_url`` to ``blocked`` when that job still has a waiting
     build. The delay must exceed the Jenkins quiet period: a build in its quiet
     period is a queue item, not a build, and so invisible to the check.
+    Returns without the check when ``stop`` is set during the wait.
 
     Args:
         jenkins_client: Client for the capacity check.
         pending: Repo whose executor job got the last started build.
         delay: Seconds to wait before the check.
         blocked: Job URLs without capacity; updated in place.
+        stop: Event that ends the wait and skips the check, or None.
 
     Raises:
         JenkinsError: If the build list cannot be read.
     """  # noqa: DOC502 - raised by find_waiting_build
-    sleep(delay)
+    if _wait(delay, stop):
+        return
     if find_waiting_build(jenkins_client, pending.job_path):
         blocked.add(pending.job_url)
+
+
+class DispatchRecord(NamedTuple):
+    """One dispatch_workflow return, for the hub's per-dispatch log line."""
+
+    kind: Literal["dispatch"]
+    repo: str  # repository full name, owner/repo
+    issue: int  # issue number
+    result: DispatchResult
 
 
 class DispatchCycleResult(NamedTuple):
@@ -309,6 +345,16 @@ class DispatchCycleResult(NamedTuple):
 
     started: int  # workflows started
     failed: bool  # fail-fast stop: label swap rate-limited, or a dispatch raised
+    stopped: bool = False  # cycle ended early by the stop event
+
+
+def _stop_requested(stop: threading.Event | None) -> bool:
+    """Tell whether ``stop`` is given and set.
+
+    Returns:
+        True if the cycle must end now.
+    """
+    return stop is not None and stop.is_set()
 
 
 def run_dispatch_cycle(
@@ -318,6 +364,8 @@ def run_dispatch_cycle(
     force_refresh: bool,
     log_level: str,
     delay: int,
+    stop: threading.Event | None = None,
+    records: list[DispatchRecord] | None = None,
 ) -> DispatchCycleResult:
     """Collect the eligible issues of repo_names, then dispatch them in stage order.
 
@@ -325,15 +373,22 @@ def run_dispatch_cycle(
     JenkinsError / ValueError propagate from collection, the re-check and the
     trust gate. Raised inside a dispatch they end the cycle with failed=True.
 
+    ``stop`` is checked before each work item and after each wait; collection
+    and a dispatch in progress are not interrupted.
+
     Args:
         repo_names: Repository names from the config, in config order.
         jenkins_client: Client for the capacity checks and the job starts.
         force_refresh: Bypass the issue cache.
         log_level: Log level passed to the dispatched workflows.
         delay: Seconds to wait after a started build before the next attempt.
+        stop: Event that ends the cycle early, or None.
+        records: Caller-owned sink; one DispatchRecord is appended per
+            dispatch_workflow return, in dispatch order.
 
     Returns:
-        The number of started workflows and whether the cycle stopped fail-fast.
+        The number of started workflows, whether the cycle stopped fail-fast
+        and whether it ended early by ``stop``.
     """
     # Step 4: Collect the eligible issues of all repos, then sort globally
     # (stable: keeps fetch order on ties)
@@ -347,8 +402,12 @@ def run_dispatch_cycle(
     skipped: dict[str, list[tuple[int, BodyTrustResult]]] = {}
     pending: _Repo | None = None
     started = 0
+    stopped = False
     try:
         for issue, repo in work:
+            if _stop_requested(stop):
+                stopped = True
+                break
             if repo.job_url in blocked:
                 continue
 
@@ -369,8 +428,11 @@ def run_dispatch_cycle(
             # last dispatch. Outside the dispatch try: a gate error is not an
             # issue failure.
             if pending is not None:
-                _recheck_after_delay(jenkins_client, pending, delay, blocked)
+                _recheck_after_delay(jenkins_client, pending, delay, blocked, stop)
                 pending = None
+                if _stop_requested(stop):
+                    stopped = True
+                    break
                 if repo.job_url in blocked:
                     continue
 
@@ -401,6 +463,15 @@ def run_dispatch_cycle(
                     branch_manager=repo.branch_manager,
                     log_level=log_level,
                 )
+                if records is not None:
+                    records.append(
+                        DispatchRecord(
+                            "dispatch",
+                            repo.repo_identifier.full_name,
+                            issue["number"],
+                            result,
+                        )
+                    )
                 if result is DispatchResult.STARTED_LABEL_RATE_LIMITED:
                     # Job started, label swap hit a rate limit
                     return DispatchCycleResult(started=started, failed=True)
@@ -430,4 +501,4 @@ def run_dispatch_cycle(
     finally:
         _log_skipped_issues(skipped)
 
-    return DispatchCycleResult(started=started, failed=False)
+    return DispatchCycleResult(started=started, failed=False, stopped=stopped)

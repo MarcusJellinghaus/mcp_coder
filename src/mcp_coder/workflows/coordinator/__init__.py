@@ -22,12 +22,13 @@ from .command_templates import (
     WORKFLOW_TEMPLATES,
 )
 from .core import DispatchResult, dispatch_workflow, get_eligible_issues, stage_index
-from .cycle import DispatchCycleResult, run_dispatch_cycle
+from .cycle import DispatchCycleResult, DispatchRecord, run_dispatch_cycle
 from .workflow_constants import WORKFLOW_MAPPING
 
 __all__ = [
     # Business logic
     "DispatchCycleResult",
+    "DispatchRecord",
     "run_dispatch_cycle",
     "DispatchResult",
     "dispatch_workflow",
