@@ -51,9 +51,9 @@ See [step_3.md](./steps/step_3.md)
 
 See [step_4.md](./steps/step_4.md)
 
-- [ ] Implementation (tests + production code): `test_issue_approve_skill_table.py`, `issue_approve/SKILL.md` table + rules + report, `issue_analyse_supervisor/SKILL.md` note
-- [ ] Quality checks — fix all issues (format, pylint, mypy, fast pytest)
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code): `test_issue_approve_skill_table.py`, `issue_approve/SKILL.md` table + rules + report, `issue_analyse_supervisor/SKILL.md` note
+- [x] Quality checks — fix all issues (format, pylint, mypy, fast pytest)
+- [x] Commit message prepared
 
 ### Step 5: Process docs, `epic_run` skill, D-09 comment text
 
