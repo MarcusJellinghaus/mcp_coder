@@ -44,7 +44,7 @@ Design (read before analysing any sub-issue):
 | G2 | | mcp_coder | — | vscodeclaude cache building, launch, status and intervention orchestration moved into `workflows/vscodeclaude`; `run_launch_cycle` accepts pre-built cached issues and an enabled-repo set, returns per-issue outcomes; `build_assessments` gets `fetch_missing`; `execute_*` thin (D-24). No behaviour change. |
 | G3 | | mcp_coder | — | `pr_health`: read-only `assess_pr()` returning `PrHealth` (incl. approved, untrusted feedback); `first_hit_only` for the coordinator; escalation built on it. No behaviour change. |
 | G4 | | mcp_coder | — | `Epic` label with `"epic": true`, also on `Overview` (D-20: epic display only with sub-issues); loader exposes ignore-label metadata; `gh-tool define-labels` creates it. |
-| G5 | | mcp_coder | — | `jenkins_operations`: executor / queue summary, multi-job running-and-recent query, new console-log cache, label-from-log parser moved down with `LABEL_CHANGE` relocated, build-name helpers (`GROUP_NAME`, `issue_pattern`, `changed_builds`, `list_line`) moved down, argparse-free. |
+| G5 | | mcp_coder | — | `jenkins_operations`: executor / queue summary (with each queue item's `LABEL`), multi-job running-and-recent query, new console-log cache, label-from-log parser moved down with `LABEL_CHANGE` relocated, build-name helpers (`GROUP_NAME`, `issue_pattern`, `changed_builds`, `list_line`) moved down, argparse-free. |
 | MW1 | | mcp-workspace | — | W-1 links in the issue cache (blocked-by refs, sub-issues of parents; blocking derived in the hub, D-17) and W-3 refresh one issue. |
 | MW2 | | mcp-workspace | — | W-2 lock around reload-merge-save of the cache files; public `file_lock` helper also used for mcp_coder's dispatch and single-instance locks (D-29). |
 | MW3 | | mcp-workspace | — | W-4 rate-limit budget, W-5 label timeline (mostly a check), W-6 PR approval state. |
@@ -61,7 +61,7 @@ Design (read before analysing any sub-issue):
 | Step | Issue | Repo | Depends on | Delivers |
 |---|---|---|---|---|
 | F1 | | mcp_coder | H1 | **Launch interactive**: cycle, toggles registered in the settings dialog, force-delete folder, open session action, IDE / assistant lookup table (no setting yet, D-06). The `.bat` loop can go. |
-| F2 | | mcp_coder | H1, G1, G5, MW1 | **Jenkins**: column (console on double-click), mismatch warning (D-05), footer, refresh on build finish (`refresh_issue_in_cache`). |
+| F2 | | mcp_coder | H1, G1, G5, MW1 | **Jenkins**: column (console on double-click), mismatch warning (D-05: shared rule function in `jenkins_operations`, also used by Jenkins watch), footer, refresh on build finish (`refresh_issue_in_cache`). |
 | F3 | | mcp_coder | H1, G3, MW3 | **PRs and attention**: PR column (PR on double-click) incl. approved / auto-merge pending / merged / merge failed, attention colours from a `labels.json` `attention` field plus code rules (D-22). |
 | F4 | | mcp_coder | H1, G1, MW2, S1 | **Launch bot**: coordinator cycle in the hub, Launch bot registered in the settings dialog, shared dispatch lock, dispatch gate parks a natively blocked `status-02` issue at `status-01b` (D-23). The scheduled job becomes optional. |
 | F5 | | mcp_coder | H1, G4, MW1 | **Work groups**: grouper for the epic / blocked-by tree, hold marker with reasons, epic progress, next in epic, priority sort, view modes Active groups and Next tasks in groups (D-04). |
@@ -126,7 +126,6 @@ Design (read before analysing any sub-issue):
 
 | Decision | Settled in the analysis of |
 |---|---|
-| D-05 mismatch rules | F2 |
 | D-09 placement of `status-01b` so `/approve` never promotes 01 to it (list position vs `promotes_to` / `promotable`) | S1 |
 | D-12 priority levels | F5 |
 | D-19 local folder per repo for Verify and sessions without an issue | F12 |

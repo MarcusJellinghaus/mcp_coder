@@ -28,7 +28,7 @@ flowchart TD
         MG["workflow_steps/merge: auto-merge"]
     end
     subgraph I["Infrastructure"]
-        JO["jenkins_operations: client, builds, executors, queue, console-log cache, label-from-log parser"]
+        JO["jenkins_operations: client, builds, executors, queue, console-log cache, label-from-log parser, label / Jenkins rules"]
         GH["mcp_workspace_github shim: issue cache, PR cache, dependencies"]
     end
     CORE --> CO & VS & PH & JT & MG
@@ -45,8 +45,8 @@ flowchart TD
 | `workflows/coordinator` (new) | orchestration | Today's `cli/commands/coordinator/` logic (`core.py`, `commands.py`, `command_templates.py`, `workflow_constants.py`, the logic half of `issue_stats.py`) without argparse: eligibility, dispatch order, Jenkins capacity, escalations, `WORKFLOW_MAPPING`. |
 | `workflows/vscodeclaude` | orchestration | Already holds the detect → assess → decide pipeline; also takes the launch / cache orchestration now in `cli/commands/coordinator/commands_vscodeclaude.py`. |
 | `workflows/pr_health` | orchestration | Split: a read-only `assess_pr(...) -> PrHealth` (no label writes) and today's `check_pr_health` built on it. |
-| `jenkins_tools` | orchestration (tach `application`) | Jenkins watch CLI logic; uses the parser and log cache from `jenkins_operations`. |
-| `jenkins_operations` | infrastructure | Adds an executor/queue summary, a multi-job "running and recent builds" query, a console-log cache (new; nothing caches logs today), the label-from-log parser with the `LABEL_CHANGE` pattern relocated from `workflow_utils/label_transitions.py`, and the build-name helpers the hub needs (`GROUP_NAME`, `issue_pattern`, `changed_builds`, `list_line`), so the hub never imports an `argparse`-reaching `jenkins_tools` module. |
+| `jenkins_tools` | orchestration (tach `application`) | Jenkins watch CLI logic; uses the parser, log cache and label / Jenkins rule function from `jenkins_operations`. |
+| `jenkins_operations` | infrastructure | Adds an executor/queue summary, a multi-job "running and recent builds" query, a console-log cache (new; nothing caches logs today), the label-from-log parser with the `LABEL_CHANGE` pattern relocated from `workflow_utils/label_transitions.py`, and the build-name helpers the hub needs (`GROUP_NAME`, `issue_pattern`, `changed_builds`, `list_line`), so the hub never imports an `argparse`-reaching `jenkins_tools` module (G5). F2 adds the pure label / Jenkins rule function (D-05, M1–M3) shared by the hub's mismatch contributor and Jenkins watch. |
 | mcp-workspace | external, via shim | Issue cache, PR cache, dependency and sub-issue data; gaps in [mcp-workspace-improvements.md](mcp-workspace-improvements.md). |
 
 Added by G0, before any hub code (with empty `hub`, `hub.core`, `hub.ui` packages, since import-linter rejects contracts on modules that don't exist):

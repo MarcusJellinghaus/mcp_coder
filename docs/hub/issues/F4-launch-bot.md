@@ -30,7 +30,6 @@ Today's `execute_coordinator_run` (`cli/commands/coordinator/commands.py`), whic
 - `hub/core/cycles/launch_bot.py`: H1 `Cycle` (`toggle="bot"`, default 1 min — the scheduled job's `cron('* * * * *')` in AutoRunner's `mcpCoderCoordinatorWindows.groovy`; D-08 defaults in code). The engine runs it once per interval with all enabled repos (D-28: global Launch bot on, no `--no-launch`, repo Show and Launch bot on), and never two at once. One call to G1's `run_dispatch_cycle(repo_names=ctx.repos, …, stop=ctx.stop)`, so the global dispatch order and the shared executor capacity hold across repos, as with `coordinator --all`. `--no-launch` (D-26) empties the set for this run, toggle shown off, `hub.json` unchanged.
 - Uses G1's `stop` event and `DispatchCycleResult.dispatches` (one record per dispatch) for the log lines.
 - Stop: toggle off or hub close sets the stop event; a dispatch in progress (`start_job` → label write) always completes.
-- Correct the comment on `COORDINATOR_IDLE_MINUTES` in `jenkins_tools/watch.py`: it is the stuck-label grace, not the coordinator's dispatch interval (the job runs every minute).
 - Rate limit: the cycle ends as today; the next cycle waits until `reset_at`.
 - After a cycle: the engine re-reads the issue cache files (no GitHub call), so dispatched labels and escalations show at once.
 - Log: one line per dispatch (R-83), e.g. `bot: mcp_coder #518 implement → started` / `→ not started (no linked branch)` / `→ failed: <error>`; one line per skipped cycle.

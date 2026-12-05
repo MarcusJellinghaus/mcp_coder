@@ -145,10 +145,10 @@ JENKINS: PartKey[JenkinsPart] = PartKey("jenkins")
 
 | Field | Type | Set / cleared | Read by |
 |---|---|---|---|
-| `status_first_seen_at` | `datetime` | engine, when the resolved status changes; at hub start = start time for every status present | F2 M2 grace |
+| `status_first_seen_at` | `datetime` | engine, when the resolved status changes; at hub start = start time for every status present | F2 M1 / M2 grace (3 min, D-05) |
 | `pending_label` | `PendingLabel(label, build: BuildKey, set_at) \| None` | set when a build of the issue finishes with a log label (F2); cleared when an issue read newer than `set_at` arrives (quick refresh or poll) or a hub label write lands | `status` contributor (overlay) |
-| `refreshed_at` | `datetime \| None` | quick refresh completed (F2, F7) | F2 M3 |
-| `last_build` | `BuildInfo \| None` | newest build seen for the issue; kept after it leaves the Jenkins window | Jenkins column, F2 M1 |
+| `refreshed_at` | `datetime \| None` | quick refresh completed (F2, F7) | F2 M1 / M3 (issue read after the build end) |
+| `last_build` | `BuildInfo \| None` | newest build seen for the issue; kept after it leaves the Jenkins window | Jenkins column, F2 M1 reason line, M3 |
 | `busy` | `str \| None` | pending row action (`refreshing…`, `merging…`); cleared when the action's future completes | `RowView.busy`; repeat clicks ignored (F7) |
 
 Notifications (F11) compare the new snapshot with the previous one; no extra memory.
@@ -203,7 +203,6 @@ Polled per shown repo: incremental (default 3 min, D-08), full (`cache_refresh_m
 | `internal_id`, `name`, `description`, `color` | `str` | code rules by id; Status cell text, tooltip, background (`color` never decides attention, D-22) |
 | `category` | `"human_action" \| "bot_pickup" \| "bot_busy"` | `category` filter, mismatch |
 | `failure` | `bool`, default `False` | priority rank 2 |
-| `stale_timeout_minutes` | `int`, on every `bot_busy` label (verified) | the one "stuck" rule (F2 M1) |
 | `vscodeclaude.commands` | `list[str]`, optional (absent on `merged`, verified) | session-eligible = non-empty; priority rank 1 |
 | `vscodeclaude.requires_branch` | `bool` | "Needs branch" |
 | `attention` | `"yellow" \| "red" \| "dark_red" \| None` (planned: F3) | attention contributor |
@@ -270,12 +269,13 @@ Source: one tree query per poll (5–10 s) for every running build plus the newe
 | `BuildInfo` | `job_path`, `number`, `status` (`VALID_STATUSES`), `timestamp`, `duration_ms` (`None` while running), `url`, `display_name` (verified) + `label: str \| None` (planned: G5) | Jenkins | tooltip | R-30 |
 | `repo_name`, `issue`, `step` | `str`, `int`, `str` | parsed from `label`, else from `display_name` (`GROUP_NAME`, G5); `repo_name` → `RepoRef` via the registry | build → row | R-30 |
 | `waiting` | `bool` | running and `is_unnamed(display_name, number)` (verified) | Jenkins cell `#412 · waiting`; footer | R-30, R-32 |
+| `queued` | `bool` | a queue item's `LABEL` names the issue (planned: G5 `ExecutorSummary.queued_labels`) | mismatch (counts as running) | R-31 |
 | `newest` | `BuildInfo \| None` | newest build of the issue in this poll, else `RowMemory.last_build` | Jenkins cell; double-click → `open_console` | R-30 |
 | `newest_finished_of_step` | `BuildInfo \| None` | newest finished build whose step = `dispatch.workflow` of the resolved status | mismatch | R-31 |
 | `log_label` | `str \| None` | G5 `log_label(text)` on the cached console log of a finished build | tooltip; sets `RowMemory.pending_label` | R-33, R-71 |
-| `mismatch` | dark red reason | F2 rules M1–M3 | why line | R-31, R-47 |
+| `mismatch` | dark red reason, or a wait line for `bot_pickup` | F2 rules M1–M3 (D-05) through the shared rule function in `jenkins_operations`; none while Jenkins is unreachable | why line | R-31, R-47 |
 
-Footer: `ExecutorSummary(busy, total, queued)` (G5), `cpu_percent` (psutil, F2), `jenkins_error_since`.
+Footer: `ExecutorSummary(busy, total, queued, queued_labels)` (G5), `cpu_percent` (psutil, F2), `jenkins_error_since`.
 
 ### 4.8 Sessions (`SessionPart`)
 
@@ -398,7 +398,7 @@ GitHub is the arbiter for issue facts; there are several writers by nature. **Th
 | sessions | sessions file unreadable → `Fact.error` (strict loader, G2) | `()` | a failed read never turns rows into "Create and start" |
 | session issue facts | issue missing from the cache with `fetch_missing=False` → `IssueFacts` unknown (G2) | — | `decide` never restarts or deletes on unknown facts (G2) |
 | `rate_limit` | `{}` before any call | — | footer "unknown" (F14) |
-| `status_first_seen_at` | — | — | set to hub start for labels present at start; grace restarts after a restart |
+| `status_first_seen_at` | — | — | set to hub start for labels present at start, so a busy label gets the 3 min grace at start-up (no false dark red) |
 
 ### 5.4 Timestamps
 
@@ -429,7 +429,7 @@ No fetched or derived data, no poll timestamps, no notification state, no sessio
 |---|---|---|
 | status | `status-*` label; `VSCodeClaudeSession.status` (label at launch); `BuildInfo.status`; `SourceState`, `RepoState` | `status` = resolved status label; `launch_label`; `build_status`; `*State` for engine bookkeeping |
 | blocked / held | label `blocked`; `blocked_by` links; `IssueState.is_blocked` (ignore label only); `SessionAction.HOLD` (native blocker) | `held` = any hold reason; `blocked_by` only for links; never `is_blocked` in hub code |
-| stale | `RowView.stale` (fact age); `IssueState.is_stale` (label moved since launch); `stale_timeout_minutes` (stuck bot label) | `stale` only for fact age; "stuck" for the bot-label rule |
+| stale | `RowView.stale` (fact age); `IssueState.is_stale` (label moved since launch); `stale_timeout_minutes` (label age, `gh-tool define-labels` only) | `stale` only for fact age; "stuck" for F2's M1 (D-05) |
 | epic | `epic: true` label flag; any issue with sub-issues; group kind | `epic_label`, `is_parent`, `GroupKind.EPIC` |
 | repo | section name; `owner/repo` | `repo_name` vs. `repo_full_name` |
 | IssueFacts | vscodeclaude assessment input | the hub never names a type `IssueFacts` |
