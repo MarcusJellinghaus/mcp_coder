@@ -6,6 +6,7 @@ the issue cache; ``checks.py`` turns the verdicts into label changes.
 """
 
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from typing import TypeAlias
 
@@ -40,6 +41,10 @@ class PrHealth:
     check is then named in ``lookup_error``). ``False`` / an empty tuple =
     checked and clean. ``ci_status == "none"`` = checked, no CI runs;
     ``mergeable_state == "unknown"`` = checked, GitHub has no answer yet.
+
+    ``approved`` is filled only in full mode (``first_hit_only=False``) for a
+    trusted PR author, and only when mcp-workspace reports ``approvals``; a
+    ``feedback`` cache slot written before that stays ``None`` for up to 6 h.
     """
 
     issue_number: int
@@ -58,6 +63,7 @@ class PrHealth:
     alerts_final: bool | None = None
     trusted_feedback: bool | None = None
     untrusted_feedback: tuple[FeedbackItem, ...] | None = None
+    approved: bool | None = None
     lookup_error: tuple[str, ...] = ()
 
     @property
@@ -115,14 +121,16 @@ def assess_pr(
     trusted: frozenset[str],
     review_label_name: str,
     created_label_name: str,
+    first_hit_only: bool,
     log_level: int = logging.WARNING,
 ) -> PrHealth:
     """Assess the PR health of one issue without writing anything.
 
-    Checks run in the order of ``escalation_target`` and stop at the first
-    hit; the fields of skipped checks stay None. Without an open PR only CI
-    is checked (live, for the branch). Alerts and review feedback are checked
-    only on a PR whose author is trusted.
+    Checks run in the order of ``escalation_target``. With ``first_hit_only``
+    they stop at the first hit and the fields of skipped checks stay None;
+    without it every check that applies runs and ``approved`` is filled too.
+    Without an open PR only CI is checked (live, for the branch). Alerts and
+    review feedback are checked only on a PR whose author is trusted.
 
     Never raises, except ``GitHubRateLimitError`` and a branch-lookup error
     outside ``(BranchLookupError, ValueError, GithubException)``, which
@@ -149,17 +157,17 @@ def assess_pr(
             base_branch=pr["base_branch"],
         )
         health = _check_merge_conflict(health, issue, pr, pr_cache, log_level)
-        if escalation_target(health):
+        if first_hit_only and escalation_target(health):
             return health
     health = _check_ci(health, issue, branch, pr, pr_cache, ci_manager, log_level)
-    if escalation_target(health) or pr is None:
+    if pr is None or (first_hit_only and escalation_target(health)):
         return health
     author_trusted = is_trusted_author(pr["user"], pr["author_association"], trusted)
     health = replace(health, author_trusted=author_trusted)
     if not author_trusted:
         return health
     health = _check_alerts(health, issue, pr, pr_cache, log_level)
-    if escalation_target(health):
+    if first_hit_only and escalation_target(health):
         return health
     return _check_review_comments(
         health,
@@ -169,6 +177,7 @@ def assess_pr(
         review_label_name,
         created_label_name,
         trusted,
+        first_hit_only,
         log_level,
     )
 
@@ -363,6 +372,7 @@ def _check_review_comments(
     review_label_name: str,
     created_label_name: str,
     trusted: frozenset[str],
+    first_hit_only: bool,
     log_level: int,
 ) -> PrHealth:
     """Record outstanding review feedback, split by trusted and untrusted author.
@@ -372,32 +382,36 @@ def _check_review_comments(
     Changes-requested reviews and conversation comments count only if newer
     than the last status-91 → status-10 relabel; comments whose first line
     carries ❌ (automated mcp-coder notes) never count. Untrusted items that
-    would otherwise count go to ``untrusted_feedback``. A trusted thread
-    ends the check early, without ``untrusted_feedback``. A non-empty
-    ``unavailable`` section records ``"feedback"`` in ``lookup_error``; the
-    check goes on with the partial data.
+    would otherwise count go to ``untrusted_feedback``. With
+    ``first_hit_only`` a trusted thread ends the check early, without
+    ``untrusted_feedback``; without it the check runs to the end and also
+    fills ``approved``. A non-empty ``unavailable`` section records
+    ``"feedback"`` in ``lookup_error``; the check goes on with the partial
+    data.
 
     Never raises, except ``GitHubRateLimitError``: any other failure is
     logged and swallowed so one bad issue can't block the rest of the batch
     this poll.
 
     Returns:
-        ``health`` with ``trusted_feedback`` (and, unless a trusted thread
-        was found, ``untrusted_feedback``) set, or with ``"review_comments"``
-        in ``lookup_error`` on an error.
+        ``health`` with ``trusted_feedback`` (and, unless the check ended at
+        a trusted thread, ``untrusted_feedback``) set, or with
+        ``"review_comments"`` in ``lookup_error`` on an error.
     """
     try:
 
+        def trusted_login(login: str | None, association: str | None) -> bool:
+            return is_trusted_author(login, association, trusted)
+
         def ok(item: FeedbackItem) -> bool:
-            return is_trusted_author(
-                item["author"], item["author_association"], trusted
-            )
+            return trusted_login(item["author"], item["author_association"])
 
         feedback = pr_cache.feedback(pr, issue)
         if feedback["unavailable"]:
             health = replace(health, lookup_error=(*health.lookup_error, "feedback"))
         threads = feedback["unresolved_threads"]
-        if any(ok(t) for t in threads):
+        trusted_thread = any(ok(t) for t in threads)
+        if trusted_thread and first_hit_only:
             return replace(health, trusted_feedback=True)
 
         dated: list[tuple[FeedbackItem, str | None]] = []
@@ -425,10 +439,45 @@ def _check_review_comments(
         untrusted.extend(item for item in new if not ok(item))
         return replace(
             health,
-            trusted_feedback=any(ok(item) for item in new),
+            trusted_feedback=trusted_thread or any(ok(item) for item in new),
             untrusted_feedback=tuple(untrusted),
+            approved=(
+                None
+                if first_hit_only
+                else _approved(
+                    feedback.get("approvals"),
+                    feedback["changes_requested"],
+                    "threads" in feedback["unavailable"],
+                    trusted_login,
+                )
+            ),
         )
     except Exception as exc:  # pylint: disable=broad-exception-caught  # non-blocking by design
         return _failed(
             health, "review_comments", "check review comments", issue, exc, log_level
         )
+
+
+def _approved(
+    approvals: object,
+    changes_requested: list[ChangesRequestedData],
+    reviews_unavailable: bool,
+    ok: Callable[[str | None, str | None], bool],
+) -> bool | None:
+    """Decide whether trusted reviewers approved the PR.
+
+    A standing changes-requested review by a trusted author blocks the
+    approval regardless of the comment watermark: GitHub keeps it in force
+    until it is dismissed or superseded.
+
+    Returns:
+        True if a trusted reviewer's latest review is an approval and no
+        trusted changes-requested review stands; False otherwise; None when
+        the review data could not be fetched or ``approvals`` is missing
+        (older mcp-workspace or a cache slot written before it).
+    """
+    if reviews_unavailable or not isinstance(approvals, list):
+        return None
+    if any(ok(r["author"], r["author_association"]) for r in changes_requested):
+        return False
+    return any(ok(a["author"], a["author_association"]) for a in approvals)

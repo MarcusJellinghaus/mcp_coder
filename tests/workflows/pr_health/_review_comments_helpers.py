@@ -166,13 +166,14 @@ def _assess(
     trusted: frozenset[str] = frozenset(),
     issue: IssueData | None = None,
     errors: dict[str, Exception] | None = None,
+    first_hit_only: bool = True,
 ) -> tuple[PrHealth, MagicMock]:
     """Run ``assess_pr`` against a clean ``PullRequestCache`` mock.
 
     The PR (default: ``PR``) is mergeable, CI is green and there are no
     final alerts; ``feedback`` (default: empty) and ``events`` feed the
     review-comments check. ``errors`` maps a ``pr_cache`` method name to the
-    exception it raises.
+    exception it raises. ``first_hit_only`` is passed through to ``assess_pr``.
 
     Returns:
         ``(health, pr_cache)``.
@@ -202,5 +203,6 @@ def _assess(
         trusted=trusted,
         review_label_name=REVIEW_LABEL,
         created_label_name=CREATED_LABEL,
+        first_hit_only=first_hit_only,
     )
     return health, pr_cache

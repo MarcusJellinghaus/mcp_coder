@@ -80,6 +80,7 @@ def _call(
         trusted=frozenset(),
         review_label_name=REVIEW_LABEL,
         created_label_name=CREATED_LABEL,
+        first_hit_only=True,
         **kwargs,
     )
 

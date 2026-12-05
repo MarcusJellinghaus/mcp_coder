@@ -161,6 +161,7 @@ def check_pr_health(
                 trusted=trusted,
                 review_label_name=label_names["pr_review_comments"],
                 created_label_name=label_names["pr_created"],
+                first_hit_only=True,
             )
             if health.branch is None:
                 continue
