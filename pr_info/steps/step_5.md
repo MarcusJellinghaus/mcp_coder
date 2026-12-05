@@ -93,7 +93,9 @@ Records:
 - `test_records_kept_when_later_dispatch_raises_rate_limit`: the second dispatch raises `GitHubRateLimitError`. `pytest.raises` it, and `records` holds only the first record (the raising dispatch adds none).
 - `test_records_kept_when_dispatch_raises_jenkins_error`: the second dispatch raises `JenkinsError`. The result has `failed=True`, and `records` holds the first record.
 - `test_label_rate_limited_dispatch_is_recorded`: STARTED_LABEL_RATE_LIMITED gives `failed=True` and one record with that result.
-- `test_untrusted_issue_gets_no_record`: `_trusted_issue_bodies.return_value` is UNTRUSTED. `records == []`.
+- `test_skipped_issue_gets_no_record`, parametrized over both skip reasons. `records == []` and `dispatch_workflow` is not called in both cases:
+  - untrusted author: `_trusted_issue_bodies.return_value` is UNTRUSTED.
+  - no workflow label: `get_all_cached_issues` returns an open issue whose labels hold no `WORKFLOW_MAPPING` key. `_filter_eligible_issues` would drop that issue during collection, so patch `f"{_CYCLE}._filter_eligible_issues"` to return it unchanged; it then reaches the loop's "has no workflow label, skipping" branch.
 
 Stop (a pre-set `Event`, `delay=0`, or a patched `_wait`; never a real 15 s wait):
 - `test_stop_set_before_loop_dispatches_nothing`: a pre-set `Event` gives `stopped=True`, `started == 0`, and `dispatch_workflow` not called.

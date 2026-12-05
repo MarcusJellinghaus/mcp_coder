@@ -58,7 +58,7 @@ No new functions. Signatures of the moved symbols are unchanged: `stage_index`, 
      - `_filter_eligible_issues` is not exported by the package: import it from `mcp_coder.workflows.coordinator.core`.
      - The function-local `from mcp_coder.cli.commands.coordinator import command_templates` (`test_command_templates.py` ~line 347) becomes `from mcp_coder.workflows.coordinator import command_templates`.
      - `caplog.set_level(..., logger="mcp_coder.cli.commands.coordinator.core")` → `"mcp_coder.workflows.coordinator.core"`; `logger="mcp_coder.cli.commands.coordinator"` → `"mcp_coder.workflows.coordinator"`.
-   - In the CLI tests: `DispatchResult` and `DEFAULT_TEST_COMMAND` now come from `mcp_coder.workflows.coordinator`. `execute_coordinator_*` and `format_job_output` stay imported from `mcp_coder.cli.commands.coordinator`.
+   - In the CLI tests: `DispatchResult` and `DEFAULT_TEST_COMMAND` now come from `mcp_coder.workflows.coordinator`, and so does `dispatch_workflow` (`test_commands_output_lines.py:13`). `execute_coordinator_*` and `format_job_output` stay imported from `mcp_coder.cli.commands.coordinator`.
    - All `commands.X` patch strings are unchanged in this step: `commands.py` still imports and uses every patched name.
 10. Docs:
     - `docs/configuration/config.md` ~line 991: `cli/commands/coordinator/command_templates.py` → `workflows/coordinator/command_templates.py`.
