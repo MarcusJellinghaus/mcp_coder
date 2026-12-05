@@ -62,14 +62,10 @@ in `hub.core`.
 
 1. **`layered_architecture`**: replace the top row `mcp_coder.cli | mcp_coder.icoder` with
    `mcp_coder.cli | mcp_coder.icoder | mcp_coder.hub`.
-   Insert these comment lines directly above `ignore_imports =` in that contract:
+   Insert this one comment line directly above `ignore_imports =` in that contract:
 
    ```ini
-   # H1b (hub window) adds `mcp_coder.cli.commands.hub -> mcp_coder.hub.**`
-   # with the first import: execute_hub builds HubOptions from hub.core and
-   # calls hub.ui.run_hub, the hub.ui import function-local
-   # (`# noqa: PLC0415  # optional extra`). Not earlier: an ignore line that
-   # matches no import fails the contract.
+   # H1b adds `mcp_coder.cli.commands.hub -> mcp_coder.hub.**` with the first import.
    ```
 
 2. **New contract after `layered_architecture`** (before the "External Service Integrations Independence" block):
@@ -78,12 +74,8 @@ in `hub.core`.
    # -----------------------------------------------------------------------------
    # Contract: No argparse in Logic
    # -----------------------------------------------------------------------------
-   # Argument parsing stays in cli. Each cli execute_* resolves args to plain
-   # values and makes one call below cli (thin CLI, D-24; see
-   # cli/commands/implement.py). Indirect imports and `if TYPE_CHECKING:`
-   # imports count (tach ignores the latter, so only this contract catches
-   # them). Most jenkins_tools modules reach argparse, so workflows and hub
-   # can't import them. cli, install and jenkins_tools are not covered.
+   # Argument parsing stays in cli; execute_* passes plain values down (D-24,
+   # cli/commands/implement.py). Indirect and TYPE_CHECKING imports count.
    # -----------------------------------------------------------------------------
    [importlinter:contract:argparse_free_logic]
    name = No argparse in Logic
@@ -97,17 +89,15 @@ in `hub.core`.
 
 3. **`toolkits_isolation`**: add `mcp_coder.hub` to `source_modules`, directly after `mcp_coder.icoder`.
 
-4. **New contracts directly after `textual_library_isolation`**:
+4. **New contracts directly after `textual_library_isolation`** (one shared comment header for both):
 
    ```ini
    # -----------------------------------------------------------------------------
-   # Contract: PySide6 Library Isolation
+   # Contracts: PySide6 Library Isolation, Hub Core UI-Free
    # -----------------------------------------------------------------------------
-   # PySide6 (optional `hub` extra) may be imported only by hub.ui, so the CLI
-   # install stays light. No ignore_imports yet: an ignore line that matches no
-   # import fails the contract. H1b (hub window) adds the line(s) for PySide6
-   # imports in mcp_coder.hub.ui and below with the first import
-   # (`mcp_coder.hub.ui.**` does not match the package itself).
+   # PySide6 (optional `hub` extra) only in hub.ui; H1b adds the ignore line(s)
+   # with the first import. hub.core stays UI-free so a Textual hub.tui can share
+   # it; partly redundant, kept if textual_library_isolation is widened.
    # -----------------------------------------------------------------------------
    [importlinter:contract:pyside6_library_isolation]
    name = PySide6 Library Isolation
@@ -117,14 +107,6 @@ in `hub.core`.
    forbidden_modules =
        PySide6
 
-   # -----------------------------------------------------------------------------
-   # Contract: Hub Core UI-Free
-   # -----------------------------------------------------------------------------
-   # hub.core holds every hub decision and is tested without a display, so
-   # another front-end (e.g. a Textual hub.tui) can run on the same core.
-   # Partly redundant with the library contracts and the layers; it keeps the
-   # rule when textual_library_isolation is widened for such a front-end.
-   # -----------------------------------------------------------------------------
    [importlinter:contract:hub_core_ui_free]
    name = Hub Core UI-Free
    type = forbidden
@@ -187,7 +169,9 @@ run lint-imports + tach  -> both pass       (else: one line to pr_info/.blocked.
 for each row in the probe table:
     apply the temporary edit; run lint-imports (+ tach where listed)
     assert every listed contract / check fails  (else: one line to pr_info/.blocked.txt, stop)
-    revert the edit; confirm with git diff that the file matches the step's version
+    revert the edit; confirm the file matches the step's version:
+        new (untracked) file, e.g. hub/core/__init__.py -> read_file, compare with its docstring in WHAT
+        tracked file (workflows/__init__.py, cli/utils.py) -> git diff shows no change
 ```
 
 Probe table — apply one row at a time, revert before the next. Never commit a probe.
@@ -203,7 +187,7 @@ Probe table — apply one row at a time, revert before the next. Never commit a 
 | `from mcp_coder import hub` in `src/mcp_coder/cli/utils.py` | `layered_architecture` |
 | `from mcp_coder import icoder` in `hub/core/__init__.py` | `layered_architecture`, `tach check` |
 
-Tools: `mcp__mcp-tools-py__run_lint_imports_check`, `mcp__mcp-tools-py__run_tach_check`. Edit and revert with `mcp__mcp-workspace__edit_file`; check with `mcp__mcp-workspace__git` (`diff`).
+Tools: `mcp__mcp-tools-py__run_lint_imports_check`, `mcp__mcp-tools-py__run_tach_check`. Edit and revert with `mcp__mcp-workspace__edit_file`. Check the revert of a new file with `mcp__mcp-workspace__read_file` (`git diff` shows nothing for untracked files); check a tracked file with `mcp__mcp-workspace__git` (`diff`).
 
 ## DATA
 
@@ -211,8 +195,9 @@ No runtime data. Result: three docstring-only packages, one empty test package, 
 
 ## Checks before the commit
 
-1. `git status`/`git diff`: only the eight files in WHERE changed; no probe import left.
+1. `git status`/`git diff`: only the eight files in WHERE changed; no probe import left (read the four new files with `read_file`: docstring only / empty).
 2. `mcp__mcp-tools-py__run_lint_imports_check`, `mcp__mcp-tools-py__run_tach_check` pass.
+   `mcp__mcp-workspace__check_file_size(max_lines=750)` passes: `.importlinter` is 704 lines before the step and the step adds 44 (≈748). Don't lengthen the comment blocks above; if it still exceeds 750, shorten comments rather than allowlisting.
 3. `mcp__mcp-tools-py__run_pylint_check`, `mcp__mcp-tools-py__run_mypy_check`, `mcp__mcp-tools-py__run_vulture_check`, `mcp__mcp-tools-py__run_deptry_check`, `mcp__mcp-tools-py__run_ruff_check` pass.
 4. `mcp__mcp-tools-py__run_pytest_check` with `extra_args=["-n", "auto", "-m", "not git_integration and not claude_cli_integration and not copilot_cli_integration and not install_integration and not jenkins_integration and not langchain_integration and not llm_integration and not setup_integration and not textual_integration"]` passes.
 5. `mcp__mcp-tools-py__run_format_code`, then commit the eight files:
