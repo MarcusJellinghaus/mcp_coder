@@ -168,10 +168,7 @@ flowchart LR
 
 ## Open decisions per step
 
-| Decision | Settled in the analysis of |
-|---|---|
-| D-12 priority levels | F5 |
-| D-19 local folder per repo for Verify and sessions without an issue | F12 |
+None: every decision is settled ([open-decisions.md](open-decisions.md)).
 
 ## Branching
 

@@ -61,7 +61,7 @@ classDiagram
 | Issue → PR | 0..1 open | branch lookup → open PR with head `<owner>:<branch>` (verified) | ambiguous branch → no PR; closed / merged PRs are not listed (verified `get_pulls(state="open")`) |
 | Issue → builds | 0..n | build parameter `LABEL` `<repo> - #<n> - <step>` (planned: G5), display name as fallback (verified `GROUP_NAME`) | test builds (`<repo> - <branch> - test`) map to no issue |
 | Issue → sessions | 0..n, normally 0..1 | vscodeclaude launch | 2+ → dark red reason (verified: `get_session_for_issue` logs an error and returns `None`) |
-| Repo → no-issue sessions | 0..n | F12 (R-104) | repo-level facts, never rows |
+| Repo → no-issue sessions | 0..n, in the one repo folder (D-19) | F12 (R-104) | repo-level facts, never rows |
 | Group → rows | 1 – 1..n | connected component of the `LinkIndex` (F5) | — |
 | Row → issue | 1 – 1 | a row is an issue plus its derived view | — |
 
@@ -168,9 +168,11 @@ Notifications (F11) compare the new snapshot with the previous one; no extra mem
 | `update_issue_labels`, `post_issue_comments` | `bool`, unset = on (`is not False`, verified `repo_config.py`) | config.toml | merge honours them (F9) | R-42 |
 | `show`, `interactive`, `bot` | `bool`, default on / off / off | `hub.json` `repos.<name>` (H1; entries F1, F4) | dialog checkboxes; Show off = no polling, no rows | R-60 |
 | `chore_label` | `str`, default `chores` | `hub.json`, F12's key | repo dialog | R-102 |
+| `local_path` | `Path \| None` | config.toml `[coordinator.repos.<name>]`, optional (planned: F12) | repo folder when set; validated (exists, git, `origin` = `repo_url`), else an error, no fallback | R-103, R-104 |
+| repo folder | `Path` | `local_path`, else derived `<workspace_base>/<sanitize_folder_name(repo short name)>` (planned: F12, D-19) | Verify `--project-dir`; no-issue session folder | R-103, R-104 |
 | `last_fetched` | `datetime \| None` | issue cache `last_checked` via `get_issue_cache_last_checked` (verified); moved by any process's poll | footer per repo; staleness of the repo's issue facts | R-16 |
 | `fetch_error` | `str \| None` | last poll exception (`RepoState.error`, H1) | greyed rows, footer | N-01 |
-| no-issue sessions | `tuple[VSCodeClaudeSession, ...]` | sessions file, if F12 records them there | repo dialog "Open session" (F12) | R-104 |
+| no-issue sessions | `tuple[VSCodeClaudeSession, ...]` | sessions file with `issue_number = None`, only if F12 records them (recommended: not recorded) | repo dialog "Open session" (F12) | R-104 |
 
 ### 4.2 Issue (`IssueData`, verified)
 

@@ -42,9 +42,9 @@ The flat table doesn't show which issues belong together, why an issue doesn't m
 
 - `hold.py`: reasons from `workflow_utils.issue_helpers.ignore_reasons(labels, has_open_blocker, ignore_labels)`. Each label reason carries name, colour and description from G4's metadata; `BLOCKED_BY_DEPENDENCY` is replaced by one line per open blocker, "blocked by #N (owner/repo)". Tooltip also lists "blocks #M, #K". Row shows a held marker (`RowView.held`); held rows get no next action from other contributors (R-21).
 - `epic.py`: progress "3 of 10 done" from `sub_issues_completed` / `sub_issues_total` on epic rows, only when `sub_issues_total > 0`. **Next in epic**: open sub-issue without open blockers and not started (status `01` or no status label), priority rank 4; several may qualify (parallel, R-22). `RowView.next_to_pick` from `links.next_to_pick`. A sleeping next-in-epic issue (status 01, unassigned) is a row only in the Groups and All scopes; in Next tasks in groups it stands out while the rest of its group is greyed, because it is the answer to "what next".
-- `priority.py`: sort key (R-23, D-12 proposal below).
+- `priority.py`: sort key (R-23, D-12 below).
 
-### Priority (D-12, proposal: global rules only)
+### Priority (D-12, decided: global rules only)
 
 | Rank | Rows |
 |---|---|
@@ -97,7 +97,7 @@ Filters hide, highlight greys: H1's filter stage drops rows failing the Show fil
 ## Decisions
 
 - D-04 (decided): view modes as two dimensions (scope, highlight); filters hide, highlight greys. F5 adds the Groups scope, `next_to_pick` and the two group modes.
-- D-12 (open): recommend global rules, as above.
+- D-12 (decided): global rules, as above.
 - D-13, D-92: hold reasons and epics come from `labels.json` data.
 - D-20 (decided): `Epic` and `Overview` both flagged; epic display only with sub-issues.
 

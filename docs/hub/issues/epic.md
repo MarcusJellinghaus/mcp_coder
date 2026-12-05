@@ -124,10 +124,7 @@ Design (read before analysing any sub-issue):
 
 ## Open decisions per step
 
-| Decision | Settled in the analysis of |
-|---|---|
-| D-12 priority levels | F5 |
-| D-19 local folder per repo for Verify and sessions without an issue | F12 |
+None: every decision is settled (`docs/hub/open-decisions.md`).
 
 ## Branching
 
