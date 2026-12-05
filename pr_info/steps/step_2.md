@@ -74,6 +74,7 @@ def execute_coordinator_issue_stats(args: argparse.Namespace) -> int: ...  # sam
 ## Tests (retarget only)
 
 - `test_issue_stats.py`: `move_file` to `tests/workflows/coordinator/`. Import from `mcp_coder.workflows.coordinator.issue_stats`.
+  - Extra allowed edit (the file is one directory shallower after the move): in the `test_labels_config` fixture, change `Path(__file__).parent.parent.parent.parent / "workflows" / "config" / "test_labels.json"` to `Path(__file__).parent.parent / "config" / "test_labels.json"`. Both resolve to `tests/workflows/config/test_labels.json`.
 - `test_issue_stats_cli.py`:
   - Keep `ISSUE_STATS = "mcp_coder.cli.commands.coordinator.issue_stats"` for the CLI handler import.
   - Add `ISSUE_STATS_LOGIC = "mcp_coder.workflows.coordinator.issue_stats"`.

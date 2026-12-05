@@ -77,5 +77,5 @@ Unchanged.
 - Run the checks listed in `summary.md`.
 - The test count equals the count before the step. The moved test files keep their names and module-level markers.
 - `tests/workflows/coordinator/` needs no conftest: the cli conftest fixtures patch only `commands` / `commands_vscodeclaude` names that the moved tests don't use.
-- Search `src` and `tests` for `cli.commands.coordinator.core`, `cli.commands.coordinator.command_templates`, `cli.commands.coordinator.workflow_constants`, `DUPLICATE_PROTECTION_SECONDS` in `.py` files. Expect no matches.
+- Search `src` and `tests` for `cli.commands.coordinator.core`, `cli.commands.coordinator.command_templates`, `cli.commands.coordinator.workflow_constants`, `DUPLICATE_PROTECTION_SECONDS` in `.py` files. Expect no matches, except the comment in `src/mcp_coder/jenkins_tools/watch_prs.py` (~line 44): it refers to mcp-workspace's own constant and must not be edited.
 - Commit message: `refactor(coordinator): move templates, workflow constants and core to workflows/coordinator`.
