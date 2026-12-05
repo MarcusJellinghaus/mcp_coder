@@ -30,8 +30,7 @@ def _no_untrusted_launch_keys() -> Iterator[MagicMock]:
         The patched ``find_untrusted_launch_keys``, returning an empty set.
     """
     with patch(
-        "mcp_coder.cli.commands.coordinator.commands_vscodeclaude."
-        "find_untrusted_launch_keys",
+        "mcp_coder.workflows.vscodeclaude.cycle.find_untrusted_launch_keys",
         return_value=set(),
     ) as mock_finder:
         yield mock_finder

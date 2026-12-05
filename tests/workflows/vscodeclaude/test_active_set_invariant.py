@@ -71,7 +71,7 @@ def _patch_common(
         }
     )
     monkeypatch.setattr(
-        "mcp_coder.cli.commands.coordinator.commands_vscodeclaude.build_assessments",
+        "mcp_coder.workflows.vscodeclaude.cycle.build_assessments",
         build_mock,
     )
 
@@ -79,13 +79,17 @@ def _patch_common(
     # touching disk.
     apply_mock = Mock()
     monkeypatch.setattr(
-        "mcp_coder.cli.commands.coordinator.commands_vscodeclaude.apply_assessments",
+        "mcp_coder.workflows.vscodeclaude.cycle.apply_assessments",
         apply_mock,
     )
 
     # Stub out load_sessions to return our fixture sessions
     monkeypatch.setattr(
         "mcp_coder.cli.commands.coordinator.commands_vscodeclaude.load_sessions",
+        lambda: {"sessions": sessions, "last_updated": ""},
+    )
+    monkeypatch.setattr(
+        "mcp_coder.workflows.vscodeclaude.cycle.load_sessions",
         lambda: {"sessions": sessions, "last_updated": ""},
     )
 
@@ -104,7 +108,7 @@ def _patch_common(
     )
     # Avoid cache builds that hit GitHub
     monkeypatch.setattr(
-        "mcp_coder.cli.commands.coordinator.commands_vscodeclaude._build_cached_issues_by_repo",
+        "mcp_coder.workflows.vscodeclaude.cycle.build_cached_issues_by_repo",
         lambda repo_names, sessions=None: ({}, set()),
     )
 
@@ -123,15 +127,15 @@ class TestBuildOnceInvariant:
 
         # Stub launch-only collaborators
         monkeypatch.setattr(
-            "mcp_coder.cli.commands.coordinator.commands_vscodeclaude.cleanup_stale_sessions",
+            "mcp_coder.workflows.vscodeclaude.cycle.cleanup_stale_sessions",
             Mock(),
         )
         monkeypatch.setattr(
-            "mcp_coder.cli.commands.coordinator.commands_vscodeclaude.restart_closed_sessions",
+            "mcp_coder.workflows.vscodeclaude.cycle.restart_closed_sessions",
             Mock(return_value=[]),
         )
         monkeypatch.setattr(
-            "mcp_coder.cli.commands.coordinator.commands_vscodeclaude.process_eligible_issues",
+            "mcp_coder.workflows.vscodeclaude.cycle.process_eligible_issues",
             Mock(return_value=[]),
         )
 
@@ -158,7 +162,7 @@ class TestBuildOnceInvariant:
 
         # Stub status-only collaborators
         monkeypatch.setattr(
-            "mcp_coder.cli.commands.coordinator.commands_vscodeclaude."
+            "mcp_coder.workflows.vscodeclaude.cycle."
             "build_eligible_issues_with_branch_check",
             lambda repo_names, cached_issues_by_repo=None: ([], set()),
         )

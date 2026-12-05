@@ -14,6 +14,8 @@ from mcp_coder.cli.commands.coordinator.commands_vscodeclaude import (
 from mcp_coder.mcp_workspace_github import GithubException, GitHubRateLimitError
 
 _MOD = "mcp_coder.cli.commands.coordinator.commands_vscodeclaude"
+_CYCLE = "mcp_coder.workflows.vscodeclaude.cycle"
+_INTERV = "mcp_coder.workflows.vscodeclaude.intervention"
 _STOP_LINE = "GitHub rate limit hit"
 
 
@@ -38,11 +40,13 @@ def intervention_mocks(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     }
     branch_manager = MagicMock()
     branch_manager.get_branch_with_pr_fallback.return_value = "feature-branch"
-    mocks = SimpleNamespace(
+    cli_mocks = SimpleNamespace(
         create_default_config=MagicMock(return_value=False),
         load_vscodeclaude_config=MagicMock(
             return_value={"workspace_base": "/tmp", "max_sessions": 5}
         ),
+    )
+    interv_mocks = SimpleNamespace(
         load_repo_config=MagicMock(
             return_value={"repo_url": "https://github.com/owner/repo.git"}
         ),
@@ -51,8 +55,11 @@ def intervention_mocks(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
         load_repo_vscodeclaude_config=MagicMock(return_value={}),
         prepare_and_launch_session=MagicMock(return_value={"issue_number": 42}),
     )
-    for name, mock in vars(mocks).items():
+    for name, mock in vars(cli_mocks).items():
         monkeypatch.setattr(f"{_MOD}.{name}", mock)
+    for name, mock in vars(interv_mocks).items():
+        monkeypatch.setattr(f"{_INTERV}.{name}", mock)
+    mocks = SimpleNamespace(**vars(cli_mocks), **vars(interv_mocks))
     mocks.issue_manager = issue_manager
     return mocks
 
@@ -125,7 +132,7 @@ class TestInterventionTrust:
 def status_mocks(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     """Patch every collaborator of the status command with a MagicMock."""
     sessions = [{"repo": "owner/repo", "issue_number": 7}]
-    mocks = SimpleNamespace(
+    cli_mocks = SimpleNamespace(
         load_sessions=MagicMock(
             return_value={"sessions": sessions, "last_updated": ""}
         ),
@@ -133,24 +140,28 @@ def status_mocks(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
         load_vscodeclaude_config=MagicMock(
             return_value={"workspace_base": "/tmp", "max_sessions": 5}
         ),
-        _build_cached_issues_by_repo=MagicMock(return_value=({}, set())),
-        build_assessments=MagicMock(return_value={}),
         render_explain=MagicMock(return_value="EXPLAIN TEXT"),
     )
-    for name, mock in vars(mocks).items():
+    cycle_mocks = SimpleNamespace(
+        build_cached_issues_by_repo=MagicMock(return_value=({}, set())),
+        build_assessments=MagicMock(return_value={}),
+    )
+    for name, mock in vars(cli_mocks).items():
         monkeypatch.setattr(f"{_MOD}.{name}", mock)
+    for name, mock in vars(cycle_mocks).items():
+        monkeypatch.setattr(f"{_CYCLE}.{name}", mock)
+    mocks = SimpleNamespace(**vars(cli_mocks), **vars(cycle_mocks))
     mocks.sessions = sessions
     mocks.eligible = [("owner/repo", {"number": 42})]
     mocks.without_branch = {("owner/repo", 5)}
     monkeypatch.setattr(
-        "mcp_coder.cli.commands.coordinator.commands_vscodeclaude."
+        "mcp_coder.workflows.vscodeclaude.cycle."
         "build_eligible_issues_with_branch_check",
         MagicMock(return_value=(mocks.eligible, mocks.without_branch)),
     )
     mocks.finder = MagicMock(return_value={("owner/repo", 42)})
     monkeypatch.setattr(
-        "mcp_coder.cli.commands.coordinator.commands_vscodeclaude."
-        "find_untrusted_launch_keys",
+        "mcp_coder.workflows.vscodeclaude.cycle.find_untrusted_launch_keys",
         mocks.finder,
     )
     mocks.display_status_table = MagicMock()

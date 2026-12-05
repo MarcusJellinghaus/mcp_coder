@@ -4,7 +4,7 @@ import json
 from dataclasses import asdict, dataclass, fields
 from enum import StrEnum
 from pathlib import Path
-from typing import Any, NotRequired, TypedDict
+from typing import Any, NamedTuple, NotRequired, TypedDict
 
 
 class VSCodeClaudeSession(TypedDict):
@@ -224,6 +224,17 @@ class RepoVSCodeClaudeConfig(TypedDict, total=False):
     setup_commands_windows: list[str]
     setup_commands_linux: list[str]
     setup_commands_macos: list[str]
+
+
+class LaunchCycleResult(NamedTuple):
+    """Data of one launch cycle; the summary lines are already logged."""
+
+    restarted: list[VSCodeClaudeSession]
+    started: list[VSCodeClaudeSession]
+    current_count: int  # active + restarted + started
+    max_sessions: int
+    active_folders: list[str]  # folders whose assessment is active
+    no_repos_configured: bool = False
 
 
 # Default max sessions

@@ -278,7 +278,17 @@ from .config import (
     get_github_username,
     load_repo_vscodeclaude_config,
     load_vscodeclaude_config,
+    repo_full_name_from_url,
     sanitize_folder_name,
+)
+
+# Launch cycle and status data
+from .cycle import (
+    StatusData,
+    build_cached_issues_by_repo,
+    collect_status,
+    rate_limit_or_raise,
+    run_launch_cycle,
 )
 
 # Detection (Windows / IO boundary)
@@ -300,6 +310,9 @@ from .helpers import (
     remove_from_to_be_deleted,
     truncate_title,
 )
+
+# Intervention
+from .intervention import run_intervention
 
 # Issue filtering
 from .issues import (
@@ -351,6 +364,7 @@ from .types import (
     Decision,
     DetectionSignals,
     IssueState,
+    LaunchCycleResult,
     LivenessRule,
     LivenessVerdict,
     RepoVSCodeClaudeConfig,
@@ -431,6 +445,16 @@ __all__ = [
     "load_repo_vscodeclaude_config",
     "get_github_username",
     "sanitize_folder_name",
+    "repo_full_name_from_url",
+    # Launch cycle and status data
+    "LaunchCycleResult",
+    "StatusData",
+    "build_cached_issues_by_repo",
+    "collect_status",
+    "rate_limit_or_raise",
+    "run_launch_cycle",
+    # Intervention
+    "run_intervention",
     # Issue filtering
     "get_human_action_labels",
     "get_eligible_vscodeclaude_issues",

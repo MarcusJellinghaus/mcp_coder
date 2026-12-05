@@ -8,13 +8,13 @@ from unittest.mock import MagicMock
 import pytest
 
 from mcp_coder.cli.commands.coordinator.commands_vscodeclaude import (
-    _build_cached_issues_by_repo,
     execute_coordinator_vscodeclaude,
     execute_coordinator_vscodeclaude_status,
 )
 from mcp_coder.mcp_workspace_github import GithubException, GitHubRateLimitError
 
 _MOD = "mcp_coder.cli.commands.coordinator.commands_vscodeclaude"
+_CYCLE = "mcp_coder.workflows.vscodeclaude.cycle"
 _STOP_LINE = "GitHub rate limit hit"
 
 
@@ -43,7 +43,7 @@ def _assessment(active: bool) -> SimpleNamespace:
 @pytest.fixture
 def launch_mocks(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     """Patch every collaborator of the launch command with a MagicMock."""
-    mocks = SimpleNamespace(
+    cli_mocks = SimpleNamespace(
         create_default_config=MagicMock(return_value=False),
         load_vscodeclaude_config=MagicMock(
             return_value={"workspace_base": "/tmp", "max_sessions": 5}
@@ -51,8 +51,10 @@ def launch_mocks(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
         load_config=MagicMock(
             return_value={"coordinator": {"repos": {"repo1": {}, "repo2": {}}}}
         ),
+    )
+    cycle_mocks = SimpleNamespace(
         load_sessions=MagicMock(return_value={"sessions": [], "last_updated": ""}),
-        _build_cached_issues_by_repo=MagicMock(
+        build_cached_issues_by_repo=MagicMock(
             return_value=(
                 {"owner/repo1": {1: MagicMock()}, "owner/repo2": {2: MagicMock()}},
                 set(),
@@ -67,9 +69,11 @@ def launch_mocks(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
         ),
         process_eligible_issues=MagicMock(return_value=[]),
     )
-    for name, mock in vars(mocks).items():
+    for name, mock in vars(cli_mocks).items():
         monkeypatch.setattr(f"{_MOD}.{name}", mock)
-    return mocks
+    for name, mock in vars(cycle_mocks).items():
+        monkeypatch.setattr(f"{_CYCLE}.{name}", mock)
+    return SimpleNamespace(**vars(cli_mocks), **vars(cycle_mocks))
 
 
 def _launch_args() -> argparse.Namespace:
@@ -93,7 +97,7 @@ class TestLaunchRateLimit:
     def test_cache_build_limit_runs_offline_and_stops(
         self, launch_mocks: SimpleNamespace, caplog: pytest.LogCaptureFixture
     ) -> None:
-        launch_mocks._build_cached_issues_by_repo.side_effect = GitHubRateLimitError(
+        launch_mocks.build_cached_issues_by_repo.side_effect = GitHubRateLimitError(
             "limited"
         )
 
@@ -188,7 +192,7 @@ class TestLaunchRateLimit:
             execute_coordinator_vscodeclaude(_launch_args())
 
     def test_other_cache_error_is_reraised(self, launch_mocks: SimpleNamespace) -> None:
-        launch_mocks._build_cached_issues_by_repo.side_effect = RuntimeError("boom")
+        launch_mocks.build_cached_issues_by_repo.side_effect = RuntimeError("boom")
 
         with pytest.raises(RuntimeError, match="boom"):
             execute_coordinator_vscodeclaude(_launch_args())
@@ -198,21 +202,26 @@ class TestLaunchRateLimit:
 @pytest.fixture
 def status_mocks(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     """Patch every collaborator of the status command with a MagicMock."""
-    mocks = SimpleNamespace(
+    cli_mocks = SimpleNamespace(
         load_sessions=MagicMock(return_value={"sessions": [], "last_updated": ""}),
         load_config=MagicMock(return_value={"coordinator": {"repos": {"repo1": {}}}}),
         load_vscodeclaude_config=MagicMock(
             return_value={"workspace_base": "/tmp", "max_sessions": 5}
         ),
-        _build_cached_issues_by_repo=MagicMock(return_value=({}, set())),
-        build_assessments=MagicMock(return_value={}),
         render_explain=MagicMock(return_value="EXPLAIN TEXT"),
     )
-    for name, mock in vars(mocks).items():
+    cycle_mocks = SimpleNamespace(
+        build_cached_issues_by_repo=MagicMock(return_value=({}, set())),
+        build_assessments=MagicMock(return_value={}),
+    )
+    for name, mock in vars(cli_mocks).items():
         monkeypatch.setattr(f"{_MOD}.{name}", mock)
+    for name, mock in vars(cycle_mocks).items():
+        monkeypatch.setattr(f"{_CYCLE}.{name}", mock)
+    mocks = SimpleNamespace(**vars(cli_mocks), **vars(cycle_mocks))
     mocks.branch_check = MagicMock(return_value=([], set()))
     monkeypatch.setattr(
-        "mcp_coder.cli.commands.coordinator.commands_vscodeclaude."
+        "mcp_coder.workflows.vscodeclaude.cycle."
         "build_eligible_issues_with_branch_check",
         mocks.branch_check,
     )
@@ -230,7 +239,7 @@ class TestStatusRateLimit:
     def test_cache_limit_prints_only_stop_line(
         self, status_mocks: SimpleNamespace, caplog: pytest.LogCaptureFixture
     ) -> None:
-        status_mocks._build_cached_issues_by_repo.side_effect = GitHubRateLimitError(
+        status_mocks.build_cached_issues_by_repo.side_effect = GitHubRateLimitError(
             "limited"
         )
 
@@ -279,40 +288,3 @@ class TestStatusRateLimit:
             execute_coordinator_vscodeclaude_status(
                 argparse.Namespace(repo=None, explain=False)
             )
-
-
-class TestBuildCachedIssuesRateLimit:
-    """_build_cached_issues_by_repo stops on the first rate limit."""
-
-    def test_limit_propagates_and_skips_next_repo(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setattr(
-            f"{_MOD}.load_repo_config",
-            lambda name: {"repo_url": f"https://github.com/owner/{name}"},
-        )
-        monkeypatch.setattr(f"{_MOD}.IssueManager", MagicMock())
-        get_all = MagicMock(side_effect=_rest_rate_limit())
-        monkeypatch.setattr(f"{_MOD}.get_all_cached_issues", get_all)
-
-        with pytest.raises(GitHubRateLimitError):
-            _build_cached_issues_by_repo(["repo1", "repo2"])
-
-        assert get_all.call_count == 1
-
-    def test_other_error_is_swallowed_per_repo(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setattr(
-            f"{_MOD}.load_repo_config",
-            lambda name: {"repo_url": f"https://github.com/owner/{name}"},
-        )
-        monkeypatch.setattr(f"{_MOD}.IssueManager", MagicMock())
-        get_all = MagicMock(side_effect=RuntimeError("boom"))
-        monkeypatch.setattr(f"{_MOD}.get_all_cached_issues", get_all)
-
-        cached, failed = _build_cached_issues_by_repo(["repo1", "repo2"])
-
-        assert cached == {}
-        assert failed == {"owner/repo1", "owner/repo2"}
-        assert get_all.call_count == 2

@@ -27,9 +27,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 See [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks (format, pylint, mypy, pytest, ruff, vulture, lint-imports, tach, file size) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks (format, pylint, mypy, pytest, ruff, vulture, lint-imports, tach, file size) — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: Extract `status_rows` / `StatusRow` from `display_status_table`
 
