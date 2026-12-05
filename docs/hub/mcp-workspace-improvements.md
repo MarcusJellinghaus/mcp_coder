@@ -51,7 +51,7 @@ The hub (including its Launch bot), the CLI (`mcp-coder coordinator`) and Jenkin
 
 - A lock around every save, with a short timeout; never held across network calls.
 - `get_all_cached_issues` reloads the file and merges under the lock before saving: keys this call fetched take its version, every other key keeps the disk version (label writes and single-issue refreshes made in between survive).
-- Lock helper: extract the msvcrt / fcntl lock in `traffic_log.py` into a public, stdlib-only `file_lock(path, timeout)`; mcp-coder-utils has none and `filelock` is not a dependency. mcp-coder uses the same helper, through its `mcp_workspace` shim, for its dispatch lock (F4) and single-instance lock (H1) (D-29), so it takes a non-blocking mode (`timeout=0`) and may be held for a whole cycle there.
+- Lock helper: extract the msvcrt / fcntl lock in `traffic_log.py` into a public, stdlib-only `file_lock(path, timeout)`; mcp-coder-utils has none and `filelock` is not a dependency. mcp-coder uses the same helper, through its `mcp_workspace` shim, for its dispatch lock (G6) and single-instance lock (H1b) (D-29), so it takes a non-blocking mode (`timeout=0`) and may be held for a whole cycle there.
 
 ### W-3 Refresh one issue in the cache (R-71)
 
@@ -78,4 +78,4 @@ Keep `remaining`, `limit` and `reset_at` from the last REST and GraphQL response
 
 ## Order
 
-All three steps are part of Phase 1 and can run in parallel. MW1 before the hub's build-finished refresh (F2), work groups (F5) and quick refresh (F7); MW2 before the hub skeleton (H1, single-instance lock) and Launch bot (F4); MW3 (W-4, W-5, W-6) before the rate-limit footer (F14), the history view (F10) and the PR column's "approved" state (F3).
+All three steps are part of Phase 1 and can run in parallel. MW1 before the hub's build-finished refresh (F2), work groups (F5) and quick refresh (F7); MW2 before the hub window (H1b, single-instance lock) and the coordinator's dispatch lock (G6, used by the Launch bot F4); MW3 (W-4, W-5, W-6) before the rate-limit footer (F14), the history view (F10) and the PR column's "approved" state (F3).

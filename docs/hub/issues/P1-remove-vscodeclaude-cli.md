@@ -3,15 +3,15 @@ title: Remove the vscodeclaude launch / status CLI and retire the .bat loop
 repo: MarcusJellinghaus/mcp_coder
 labels: [refactor, vscodeclaude, CLI, documentation]
 step: P1
-depends_on: [F1]
+depends_on: [F1, H1b]
 blocks: []
 -->
 
-**Blocked by** {{F1}}. Part of epic {{EPIC}} (step P1, Phase 2).
+**Blocked by** {{F1}}, {{H1b}}. Part of epic {{EPIC}} (step P1, Phase 2).
 
 ## Purpose
 
-Once the hub launches and cleans up interactive sessions (F1) and shows their status (H1), `mcp-coder vscodeclaude launch` / `status` and the local `.bat` loop that calls them in a cycle are dead weight. After this issue there is one way to run interactive sessions: the hub. The orchestration code stays; only the CLI front-end and its docs go.
+Once the hub launches and cleans up interactive sessions (F1) and shows their status (H1a, H1b), `mcp-coder vscodeclaude launch` / `status` and the local `.bat` loop that calls them in a cycle are dead weight. After this issue there is one way to run interactive sessions: the hub. The orchestration code stays; only the CLI front-end and its docs go.
 
 ## Scope
 
@@ -22,7 +22,7 @@ The commands are `mcp-coder vscodeclaude launch` and `mcp-coder vscodeclaude sta
 - `src/mcp_coder/cli/main.py`: imports of `execute_coordinator_vscodeclaude*`, `add_vscodeclaude_parsers(subparsers)`, `_handle_vscodeclaude_command`, the `args.command == "vscodeclaude"` route.
 - `src/mcp_coder/cli/command_catalog.py`: `"vscodeclaude launch"` / `"vscodeclaude status"` in `COMMAND_DESCRIPTIONS` and in the interactive category list.
 - `src/mcp_coder/cli/commands/coordinator/commands_vscodeclaude.py` and its exports in `cli/commands/coordinator/__init__.py`.
-- `workflows/vscodeclaude/status.py` `display_status_table` and its re-export in `workflows/vscodeclaude/__init__.py`, if nothing but the status CLI uses it after H1. Keep the `--explain` signals if the hub's why-tooltip (R-15) uses them.
+- `workflows/vscodeclaude/status.py` `display_status_table` and its re-export in `workflows/vscodeclaude/__init__.py`, if nothing but the status CLI uses it after H1a. Keep the `--explain` signals if the hub's why-tooltip (R-15) uses them.
 
 **Keep**: `workflows/vscodeclaude` (detect, assess, launch, cleanup, sessions file), the `[vscodeclaude]` config section, `.vscodeclaude_start.bat/.sh` and `.vscodeclaude_status.txt` (per-session files — not the `.bat` loop), `update_gitignore` used by `mcp-coder init`.
 
@@ -62,4 +62,4 @@ The commands are `mcp-coder vscodeclaude launch` and `mcp-coder vscodeclaude sta
 ## Dependencies / references
 
 - Read first: `docs/hub/requirements.md` (§5 Phases), `docs/hub/architecture.md` (§9 Phase 2), `docs/hub/open-decisions.md` (D-15, D-93).
-- Epic {{EPIC}}; depends on {{F1}} (Launch interactive in the hub); G2 moved the orchestration out of `cli`.
+- Epic {{EPIC}}; depends on {{F1}} (Launch interactive in the hub), {{H1b}} (the window that replaces `vscodeclaude status`); G2 moved the orchestration out of `cli`.

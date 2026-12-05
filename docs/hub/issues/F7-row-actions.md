@@ -3,11 +3,11 @@ title: Hub: double-click actions, open issue and quick refresh
 repo: MarcusJellinghaus/mcp_coder
 labels: [enhancement]
 step: F7
-depends_on: [H1, MW1]
+depends_on: [H1a, MW1]
 blocks: []
 -->
 
-**Blocked by** {{H1}}, {{MW1}} (mcp-workspace). Part of epic {{EPIC}} (step F7).
+**Blocked by** {{H1a}}, {{MW1}} (mcp-workspace). Part of epic {{EPIC}} (step F7).
 
 ## Purpose
 
@@ -15,7 +15,7 @@ Opening an issue or getting its current status means leaving the hub or waiting 
 
 ## Scope
 
-The context menu itself is H1's: it lists every registered action that applies to the row (H1's action registry). Other steps register their actions there: `open_console` (F2), `open_pr` (F3), `open_session` / `delete_session_folder` (F1), merge (F9), history (F10). The double-click dispatch is H1's too (it runs `ColumnSpec.double_click`). F7 adds two actions and sets the Issue and Status cells' double-click ids.
+The context menu itself is H1b's: it lists every registered action that applies to the row (H1a's action registry). Other steps register their actions there: `open_console` (F2), `open_pr` (F3), `open_session` / `delete_session_folder` (F1), merge (F9), history (F10). The double-click dispatch is H1b's too (it runs `ColumnSpec.double_click`). F7 adds two actions and sets the Issue and Status cells' double-click ids.
 
 ### Actions — `hub/core/actions/`
 
@@ -29,7 +29,7 @@ The context menu itself is H1's: it lists every registered action that applies t
 
 ### Double-click ids
 
-H1's column specs carry a double-click action id; H1's view runs it through the registry when it applies.
+H1a's column specs carry a double-click action id; H1b's view runs it through the registry when it applies.
 
 | Cell | Action | Owner |
 |---|---|---|
@@ -39,7 +39,7 @@ H1's column specs carry a double-click action id; H1's view runs it through the 
 | PR | `open_pr` | F3 |
 | other | none | — |
 
-F7 sets the ids on H1's Issue and Status column specs (one line each); no change in `hub/ui`.
+F7 sets the ids on H1a's Issue and Status column specs (one line each); no change in `hub/ui`.
 
 ## Requirements covered
 
@@ -48,25 +48,25 @@ F7 sets the ids on H1's Issue and Status column specs (one line each); no change
 
 ## Out of scope
 
-- The context menu (H1); the console and PR actions themselves (F2, F3); merge (F9); history view (F10); open session (F1).
-- Full and incremental refresh of all issues (H1); build-finished refresh (F2).
+- The context menu (H1b); the console and PR actions themselves (F2, F3); merge (F9); history view (F10); open session (F1).
+- Full and incremental refresh of all issues (H1a); build-finished refresh (F2).
 
 ## Acceptance criteria
 
-- [ ] Right-click on a row with only H1 + F7 merged shows: open issue, refresh.
+- [ ] Right-click on a row with only H1a, H1b and F7 merged shows: open issue, refresh.
 - [ ] Double-click on Issue opens the issue; on Status refreshes it; on Jenkins / PR runs the owning step's action when registered, else nothing.
 - [ ] Quick refresh makes one `refresh_issue_in_cache` call, updates the cache file and the row, and never blocks the UI thread.
 - [ ] Repeated double-clicks during a pending refresh start no second call.
 - [ ] A failed refresh keeps the old row, shows the error in the tooltip, logs one WARNING.
 - [ ] `hub.core` action tests run without a display.
-- [ ] One `hub_ui_integration` test: double-click on the Issue and Status cells of a scripted snapshot runs `open_issue` / `refresh_issue` through the fake action runner (H1 fixtures).
+- [ ] One `hub_ui_integration` test: double-click on the Issue and Status cells of a scripted snapshot runs `open_issue` / `refresh_issue` through the fake action runner (H1b fixtures).
 
 ## Decisions
 
-- No open decision. Console and PR double-click belong to F2 / F3 (R-30, R-40); the context menu and double-click dispatch are H1's (D-97); F7 owns the Issue and Status cells' actions.
+- No open decision. Console and PR double-click belong to F2 / F3 (R-30, R-40); the context menu and double-click dispatch are H1b's (D-97); F7 owns the Issue and Status cells' actions.
 
 ## Dependencies / references
 
 - Read first: docs/hub/requirements.md (Actions, Refresh), docs/hub/architecture.md (§3 Extension points, §4 Threads), docs/hub/mcp-workspace-improvements.md (W-3).
 - Code: `mcp_workspace_github.py` shim, `icoder/ui/app.py` (`on_branch_info_bar_refresh_issue` / `_refresh_issue_work`) with `icoder/services/branch_info_service.py` (`begin_issue_fetch` / `end_issue_fetch`): the existing one-pending-refresh-on-a-worker pattern.
-- Epic {{EPIC}}; depends on {{H1}}, {{MW1}} (mcp-workspace).
+- Epic {{EPIC}}; depends on {{H1a}}, {{MW1}} (mcp-workspace); its `hub_ui_integration` test uses {{H1b}}'s fixtures.

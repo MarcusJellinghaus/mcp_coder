@@ -17,7 +17,7 @@ Goal: Jenkins never needs to be opened. Its summary lives in the hub; the consol
 | Active issue | Open, and either past status 01, or at status 01 and assigned to me. |
 | Sleeping issue | Open, at status 01 and unassigned. Shown only in the group and All view modes (R-05). |
 | Bot issue / human issue | Classified by the status label's `category` in `labels.json`: `bot_pickup` and `bot_busy` → bot; `human_action` → human. |
-| Unassigned issue | Past status 01 but with no assignee, e.g. driven by the Epic Runner. Shown on request, never acted on. |
+| Unassigned issue | Past status 01 but with no assignee, e.g. driven by the Epic Runner. Shown on request; never gets an interactive session (as vscodeclaude today); bot dispatch is unchanged (the coordinator ignores assignees). |
 | Work group | Issues connected by sub-issue links (an epic) or native "blocked by" links, across repos. |
 | Epic | Parent issue with sub-issues, labelled `Epic` (today `Overview`, see R-90). |
 
@@ -55,7 +55,7 @@ The steps are in [implementation-plan.md](implementation-plan.md).
 
 - **R-01** Lists active issues of all repos whose Show toggle is on (R-60), plus closed issues that still have a session folder, until cleanup removes it (view mode Active, R-05).
 - **R-02** Checkboxes **Show bot** and **Show human**. Issues waiting for the coordinator (`bot_pickup`) count as bot.
-- **R-03** Checkbox **Show unassigned**: issues past status 01 without an assignee. Shown, never acted on.
+- **R-03** Checkbox **Show unassigned**: issues past status 01 without an assignee. Shown; no interactive session is started for them; bot dispatch treats them as today.
 - **R-04** Filters (R-02, R-03, R-108) hide non-matching rows, also members of a work group; a group disappears when no member passes. Rows are greyed only by the view mode (R-05, D-04).
 - **R-05** One toolbar list of view modes, last choice remembered (D-04):
   - **Active**: the active issues (R-01), normal colours.

@@ -22,7 +22,7 @@ Today: Jenkins job built from AutoRunner `jenkins-jobs/vars/mcpCoderCoordinatorW
 - Keep `mcp-coder coordinator` as a manual / debugging command (logic in `workflows/coordinator` since G1), or remove the CLI too (D-01, D-93 allow it). Recommended: keep it; it is a thin wrapper and the fallback when the hub is down.
 - Frees the executor and venv slot the coordinator holds every minute.
 
-**Option B — keep the job as the fallback.** It runs bot work while the hub is closed or Launch bot is off; with both running, F4's dispatch lock prevents double dispatch (R-63 "both" mode) — provided the Jenkins agent and the hub run as the same Windows user (D-29, checked in F4). The job dispatches every configured repo, whatever the hub's per-repo Launch bot toggles say (D-28).
+**Option B — keep the job as the fallback.** It runs bot work while the hub is closed or Launch bot is off; with both running, G6's dispatch lock prevents double dispatch (R-63 "both" mode) — provided the Jenkins agent and the hub run as the same Windows user (D-29, checked in G6). The job dispatches every configured repo, whatever the hub's per-repo Launch bot toggles say (D-28).
 - Jenkins' fit is the one-shot cycle, and `mcp-coder coordinator --all` already is that cycle — logic in `workflows/coordinator` since G1, the same code as the hub's Launch bot. No code change.
 
 **Not an option — `mcp-coder hub --headless`** (D-27): a forever-running process fits Jenkins badly (holds an executor forever, unbounded console log, killed by a timeout, abort or agent restart with nothing to restart it); outside Jenkins it needs a service or Task Scheduler entry, i.e. new infrastructure. `--headless --once` would duplicate `coordinator --all`.

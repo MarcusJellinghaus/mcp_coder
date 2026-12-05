@@ -3,11 +3,11 @@ title: Hub: Tasks column with open / total checkbox tasks
 repo: MarcusJellinghaus/mcp_coder
 labels: [enhancement]
 step: T1
-depends_on: [H1]
+depends_on: [H1a]
 blocks: []
 -->
 
-**Blocked by** {{H1}}. Part of epic {{EPIC}} (step T1, Phase 3).
+**Blocked by** {{H1a}}. Part of epic {{EPIC}} (step T1, Phase 3).
 
 ## Purpose
 
@@ -17,7 +17,7 @@ Some issues are task lists rather than work items, e.g. the general chore list #
 
 - Pure parser in `hub/core` (`count_tasks(body) -> TaskCount(open, total) | None`): counts GitHub task-list items `- [ ]`, `- [x]`, `- [X]` (also `*` / `+` bullets, indented items); ignores checkboxes inside fenced code blocks. `None` when the body has none.
 - Row-assessment contributor adding the count to `RowView`, from the cached `body` field: no extra GitHub call.
-- `ColumnSpec` "Tasks" in `hub/core/columns/tasks.py` (pure, H1's registry) with `default_visible=False` (shown via the header's column chooser, R-14); text `5 open / 12`, `done / 12` when none are open, empty without checkboxes; sorts by open count.
+- `ColumnSpec` "Tasks" in `hub/core/columns/tasks.py` (pure, H1a's registry) with `default_visible=False` (shown via the header's column chooser, R-14); text `5 open / 12`, `done / 12` when none are open, empty without checkboxes; sorts by open count.
 - Tooltip: the first few open task lines.
 
 ## Requirements covered
@@ -35,7 +35,7 @@ Some issues are task lists rather than work items, e.g. the general chore list #
 - [ ] Tasks column is hidden on first start, can be shown from the header menu, and its visibility is remembered (`hub.json`).
 - [ ] Count updates when the issue cache refreshes a changed body.
 - [ ] No GitHub calls added.
-- [ ] Tasks column text / sort key / tooltip tested as pure functions; one `hub_ui_integration` test: the column is hidden by default and shown from the header menu on a scripted snapshot (H1 fixtures).
+- [ ] Tasks column text / sort key / tooltip tested as pure functions; one `hub_ui_integration` test: the column is hidden by default and shown from the header menu on a scripted snapshot (H1b fixtures).
 
 ## Decisions
 
@@ -44,4 +44,4 @@ Some issues are task lists rather than work items, e.g. the general chore list #
 ## Dependencies / references
 
 - Read first: docs/hub/requirements.md (R-14, R-110), docs/hub/architecture.md (§3 Extension points).
-- Epic {{EPIC}}; depends on {{H1}} (column chooser and `default_visible` on `ColumnSpec`).
+- Epic {{EPIC}}; depends on {{H1a}} (`default_visible` on `ColumnSpec`); the column chooser and the UI test fixtures are {{H1b}}'s.

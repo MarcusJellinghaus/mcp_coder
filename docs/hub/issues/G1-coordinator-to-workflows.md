@@ -4,7 +4,7 @@ repo: MarcusJellinghaus/mcp_coder
 labels: [refactor, Coordinate, Workflows]
 step: G1
 depends_on: [G0]
-blocks: [F2, F4]
+blocks: [F2, G6]
 -->
 
 **Blocked by** {{G0}}. Part of epic {{EPIC}} (step G1).
@@ -53,7 +53,7 @@ New package `src/mcp_coder/workflows/coordinator/`. Use `git mv` / `move_symbol`
 
 ## Out of scope
 
-- Dispatch lock around the cycle → {{F4}}.
+- Dispatch lock around the cycle and the park-at-01b gate → {{G6}}; the hub's Launch bot → {{F4}}.
 - vscodeclaude orchestration and `commands_vscodeclaude.py` → {{G2}}.
 - Changes to `check_pr_health` → {{G3}} (G1 only moves its call site; the signature stays).
 
@@ -79,4 +79,4 @@ New package `src/mcp_coder/workflows/coordinator/`. Use `git mv` / `move_symbol`
 ## Dependencies / references
 
 - Read first: docs/hub/requirements.md, docs/hub/architecture.md (§2 Where things go, §4 Launch toggles, §10 Risks).
-- Epic {{EPIC}}; depends on {{G0}} (tach line); blocks {{F2}} (`WORKFLOW_MAPPING` outside `cli`), {{F4}}.
+- Epic {{EPIC}}; depends on {{G0}} (tach line); blocks {{F2}} (`WORKFLOW_MAPPING` outside `cli`), {{G6}} (and {{F4}} through it).

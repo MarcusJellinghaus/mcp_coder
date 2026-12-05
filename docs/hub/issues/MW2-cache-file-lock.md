@@ -4,7 +4,7 @@ repo: MarcusJellinghaus/mcp-workspace
 labels: [enhancement, github]
 step: MW2
 depends_on: []
-blocks: [H1, F4]
+blocks: [H1b, G6]
 -->
 
 **Blocked by** nothing. Part of epic {{EPIC}} (step MW2).
@@ -35,7 +35,7 @@ Several processes write the cache files in `<user app data>/mcp_coder/coordinato
   - mcp-coder-utils has no lock helper, and `filelock` is not a dependency.
   - mcp-workspace already has one: `traffic_log._try_lock` / `_unlock` (`msvcrt.locking` on Windows, `fcntl.flock` elsewhere, non-blocking with retries).
   - Extract it into a stdlib-only module, e.g. `mcp_workspace/utils/file_lock.py`, with a context manager `file_lock(path, timeout)`. `traffic_log` reuses it; it must stay stdlib-only.
-  - Public API: mcp-coder uses the same helper, through its `mcp_workspace` shim, for its dispatch lock (F4, held for a whole coordinator cycle) and single-instance lock (H1) (D-29). So it supports a non-blocking acquire (`timeout=0` → raises or returns "not acquired" at once) and is not limited to cache saves; "never across network calls" is a rule for the cache sites, not for the helper.
+  - Public API: mcp-coder uses the same helper, through its `mcp_workspace` shim, for its dispatch lock (G6, held for a whole coordinator cycle) and single-instance lock (H1b) (D-29). So it supports a non-blocking acquire (`timeout=0` → raises or returns "not acquired" at once) and is not limited to cache saves; "never across network calls" is a rule for the cache sites, not for the helper.
   - Alternative: add `filelock`. Settle in analysis.
 - **Sidecar lock file** `<cache file>.lock`: locking the data file itself conflicts with `os.replace` on Windows. OS locks are released when a process dies, so there are no stale-lock PIDs to clean up.
 - **Threads:** the hub calls from worker threads. The lock must exclude other threads of the same process too: a per-path `threading.Lock` in front of the OS lock.
@@ -61,7 +61,7 @@ Several processes write the cache files in `<user app data>/mcp_coder/coordinato
 
 ## Out of scope
 
-- Dispatch lock and single-instance lock themselves: mcp_coder F4 and H1 (architecture, Concurrency); they use this helper.
+- Dispatch lock and single-instance lock themselves: mcp_coder G6 and H1b (architecture, Concurrency); they use this helper.
 - Schema or content changes to the caches: MW1.
 
 ## Acceptance criteria
@@ -87,4 +87,4 @@ Several processes write the cache files in `<user app data>/mcp_coder/coordinato
 
 - Read first (mcp_coder repo): `docs/hub/mcp-workspace-improvements.md` (W-2), `docs/hub/architecture.md` (Concurrency, Risks).
 - Code: `caching/_store.py`, `issues/cache.py` (`get_all_cached_issues`, `_save_fetched_issues`), `issues/cache_labels.py`, `caching/pull_requests.py` (`save`), `caching/branches.py`, `traffic_log.py` (`_try_lock`, `_unlock`).
-- Epic {{EPIC}}. Blocks {{H1}} (single-instance lock) and {{F4}} (dispatch lock). Pairs with {{MW1}} (`refresh_issue_in_cache`).
+- Epic {{EPIC}}. Blocks {{H1b}} (single-instance lock) and {{G6}} (dispatch lock). Pairs with {{MW1}} (`refresh_issue_in_cache`).

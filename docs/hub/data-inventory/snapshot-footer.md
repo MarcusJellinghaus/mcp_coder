@@ -11,7 +11,8 @@ Checked against code on 2026-12-05 (branch `docs/hub-design`; mcp-workspace `ori
   - a dispatch-lock holder ("bot cycle skipped: lock held by coordinator") — F4 only logs it;
   - the last cycle run per toggle (time, result). Without it the footer can't answer "is Launch bot actually running?".
 - `psutil.cpu_percent(interval=None)` returns a meaningless `0.0` on its first call, so the first reading has to be discarded (psutil documentation; not probed here).
-- **Folded:** sessions N / max and last interactive cycle (F1 footer); last bot cycle and lock holder (F4 footer); `RepoState.error` replaced by staleness from `last_checked` (H1, data-model §4.11).
+- **Folded:** sessions N / max and last interactive cycle (F1 footer); last bot cycle and lock holder (F4 footer, holder from G6's `DispatchCycleResult`); `RepoState.error` replaced by staleness from `last_checked` (H1, data-model §4.11); the waiting build named in the executor tooltip (F2); rate-limit budget incl. GraphQL (MW3, F14).
+- **Closed (not needed):** psutil's first-call `0.0` (F2 implementation detail).
 
 | Field | Meaning | Type | Origin | Produced today by | Used today by | Stored / cached | Written by | Refresh & cost | Hub use | Shown as / actions | Status | Relevance | Notes / risks |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|

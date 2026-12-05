@@ -8,6 +8,8 @@ Reality check against code on 2026-12-05. Paths: `mw:` = mcp-workspace `src/mcp_
 - `blocking_total` is read by no mcp_coder code (only the MCP `github_issue_view` text, mcp-workspace `src/mcp_workspace/toolset/_github_common.py:300`) and goes stale; the hub inverts `blocked_by` instead (D-17).
 - Deriving `parent` from `sub_issues` works only when the parent is cached in a shown repo: a child whose epic lives in an unshown or unconfigured repo gets no group. MW1's live test on `parent_issue_url` in the list payload decides this.
 - Cost today per incremental poll: 1 `GET /issues/{n}` per open blocked issue (every poll, `mw:issues/cache_dependencies.py:89`) + 1 search. MW1 adds `list_dependencies` only when counts changed, and possibly one sub-issue listing per open parent per poll.
+- **Folded:** refs, sub-issue fields and the `_rawData` summary helper (MW1); blocking by inversion, `blocking_total` unused (D-17, F5, data-model §4.5); `parent` from the list payload or derived from `sub_issues`, decided by MW1's live test (a child whose epic sits in an unshown repo then gets no group — accepted).
+- **Closed (not needed):** `blocking_total`, `percent_completed` (drop candidates).
 
 | Field | Meaning | Type | Origin | Produced today by | Used today by | Stored / cached | Written by | Refresh & cost | Hub use | Shown as / actions | Status | Relevance | Notes / risks |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|

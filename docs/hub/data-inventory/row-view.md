@@ -8,7 +8,8 @@ Checked against code on 2026-12-05 (branch `docs/hub-design`). `RowView` is hub-
 - **"kind" is not a `RowView` field** in data-model.md; it is split into `category` (bot / human) and `assignment`. `status-10` is a `human_action` label with `bots_follow_up: true` (`labels.json:102`): PR-health escalates it, yet Show bot / human files it as human. data-model.md never mentions `bots_follow_up`.
 - **Skip reasons the hub could reuse:** the coordinator's `_log_skipped_issues` (`commands.py:222`) logs why an eligible bot issue was not dispatched (body trust templates, `_SKIPPED_TEMPLATES` :208). These are log lines only today; the bot row's why line needs them as data (F4's `DispatchCycleResult`).
 - **Dead code:** `get_next_action` (`status.py:222`) and `check_folder_dirty` (`status.py:206`) have no production caller, only tests.
-- **Folded:** next action from `display_status_table`'s rules through G2's `status_rows` (H1); held rows with a session keep their decision (F5).
+- **Folded:** next action from `display_status_table`'s rules through G2's `status_rows` (H1); held rows with a session keep their decision (F5); attention producers (F3 label field and contributor, F2 mismatch, H1a anomalies; H1b renders the tint); skip reasons as data through `DispatchCycleResult` (G1, F4 log lines).
+- **Closed (not needed):** a `kind` field (`category` + `assignment` cover it); `bots_follow_up` for Show bot / human (status-10 stays human, see status-label.md); dead helpers `get_next_action` / `check_folder_dirty` (not hub inputs; P1 may remove them).
 
 | Field | Meaning | Type | Origin | Produced today by | Used today by | Stored / cached | Written by | Refresh & cost | Hub use | Shown as / actions | Status | Relevance | Notes / risks |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|

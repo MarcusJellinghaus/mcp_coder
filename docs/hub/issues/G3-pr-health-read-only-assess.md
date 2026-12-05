@@ -18,9 +18,9 @@ blocks: [F3]
 Split `checks.py` (≈490 lines) in two:
 
 **`workflows/pr_health/assess.py` (new, read-only):**
-- `PrHealth` (frozen dataclass): issue number, branch, PR number (or none), `draft` and `base_branch` (from `OpenPullRequest`), `mergeable_state`, merge conflict, CI run status and conclusion (CI failed / running), `author_trusted`, open alerts (with `final`), trusted feedback found, `untrusted_feedback` (logins and items; today only a WARNING line), `approved` (latest review state per reviewer is APPROVED and none requests changes), and the checks that failed with a non-rate-limit error.
+- `PrHealth` (frozen dataclass): issue number, branch, PR number (or none), `draft` and `base_branch` (from `OpenPullRequest`), `mergeable_state`, merge conflict, CI run status and conclusion (CI failed / running), `author_trusted`, open alerts (with `final`), trusted feedback found, `untrusted_feedback` (logins and items; today only a WARNING line), `approved` (latest review state per reviewer is APPROVED and none requests changes), `branch_status` (`found` / `not_found` / `ambiguous`, from `BranchLookup.status`, which `lookup_branch` drops today), and `lookup_error`: the checks that failed with a non-rate-limit error, including `CIStatusData.lookup_failed` on the no-PR CI path (today read as "no CI").
 - `approved` needs PR review data that mcp-workspace doesn't return today (verified: `PRFeedback` has no approval field, `pr_types.py:83-92`; `_parse_changes_requested` drops non-`CHANGES_REQUESTED` review nodes, `_pr_feedback_sources.py:187`). The query `fetch_review_data` already sends fetches `latestOpinionatedReviews { nodes { state } }`, so APPROVED nodes are in the response: {{MW3}} (W-6) adds them to `PRFeedback` at no extra request. `approved` is `None` (unknown) until MW3 lands, then filled from the same `feedback` slot. Only filled with `first_hit_only=False` (the coordinator never needs it).
-- `assess_pr(issue, *, branch_cache, pr_cache, ci_manager, trusted, review_label_name, created_label_name, first_hit_only) -> PrHealth | None` (`None` = no branch resolved, today's "skip").
+- `assess_pr(issue, *, branch_cache, pr_cache, ci_manager, trusted, review_label_name, created_label_name, first_hit_only) -> PrHealth` (no branch resolved → `branch` `None` with its `branch_status`, nothing else checked; `check_pr_health` skips it as today). `_resolve_pr_target` reads `BranchLookupCache.lookup` directly so the status survives; `lookup_branch` stays for its other callers.
 - Moved here without their `_escalate` calls: `_resolve_pr_target`, `_review_comments_watermark`, and the detection parts of `_check_merge_conflict`, `_check_ci`, `_check_alerts`, `_check_review_comments`. Each still swallows non-rate-limit errors with today's warning line and re-raises `GitHubRateLimitError`.
 - `escalation_target(health) -> str | None`: the label internal id, in today's fixed order merge conflict → failing CI → alerts → review feedback.
 - Takes no `IssueManager`; imports neither `update_workflow_label` nor `update_issue_labels_in_cache`.
@@ -60,7 +60,7 @@ Split `checks.py` (≈490 lines) in two:
 - [ ] `assess_pr` writes no labels and no cache entries; `assess.py` has no `IssueManager` parameter and imports no label-writing function.
 - [ ] `check_pr_health(repo_name, repo_config, all_cached_issues) -> dict[int, str]` unchanged in signature, return value, label writes, cache writes, log lines and GitHub calls per poll.
 - [ ] End-to-end `check_pr_health` tests pass with patch-target changes only.
-- [ ] `assess_pr(first_hit_only=False)` reports all findings of one PR.
+- [ ] `assess_pr(first_hit_only=False)` reports all findings of one PR, including `branch_status` and a failed CI lookup in `lookup_error` (no longer read as "no CI").
 - [ ] Both modules under 600 lines; pylint, mypy, pytest, tach, lint-imports, vulture pass.
 
 ## Decisions

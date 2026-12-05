@@ -38,4 +38,6 @@ Cells not verified in code are marked "(?)".
 | Runtime | [snapshot-footer.md](snapshot-footer.md) | 20 |
 | Runtime | [hub-memory-and-settings.md](hub-memory-and-settings.md) | 27 |
 
-Each file starts with its own summary. Findings folded into the data model or the steps (review round 2) are listed in a "Folded" line at the end of the summary; the rest are still open.
+Each file starts with its own summary. Findings folded into the data model or the steps (review rounds 2 and 3) are listed in a "Folded" line at the end of the summary; findings closed as not needed in a "Closed" line. Every finding now has one of the two.
+
+The tables predate the split of H1 (review round 3): a row that says `H1` means **H1a** (hub core: model, fields, rules, sources, settings schema) for data and rules, and **H1b** (hub window: rendering, `hub.json` `table` / `window`, log file, single instance, CLI flags) for display. The dispatch gate and the dispatch lock that rows assign to F4 are **G6**'s.
