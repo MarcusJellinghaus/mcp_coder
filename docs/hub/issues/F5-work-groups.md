@@ -35,7 +35,7 @@ The flat table doesn't show which issues belong together, why an issue doesn't m
 - The grouper maps the rows of the current scope onto the `LinkIndex` components; it computes no graph itself. In view mode Active an epic that is not a row becomes a label-only header (`GroupNode.row = None`, title and progress in `label` / `summary`). `GroupNode.key` = the component's `GroupKey`.
 - Group header: the epic (any issue with `sub_issues_total > 0`, with or without an `epic: true` label); for a chain without an epic, the chain head (blocks others, not blocked). An epic-flagged issue without sub-issues (`sub_issues_total == 0`, e.g. `Overview` tracking lists like #544) is an ordinary row: no group, no progress (D-20). Several epics in one component: the highest-priority one is the header, the others are members with their own progress. The header can change between snapshots; the key does not.
 - One level deep (R-12). Standalone issues are groups of one, rendered as plain rows.
-- Registered as H1a's `GROUPER` (`WorkGroupGrouper` replaces `FlatGrouper`, one line); H1b's one-level tree model renders it and greys `dimmed` rows, so `hub/ui` needs no change.
+- Registered as H1a's `GROUPER` (`WorkGroupGrouper` replaces `FlatGrouper`, one line); H1b's tree model (groups one level deep) renders it and greys `dimmed` rows, so `hub/ui` needs no change.
 - An epic's own `Epic` / `Overview` label is an ignore label but not a hold reason for its header row: the hold contributor skips `epic: true` labels on rows that head a group.
 
 ### Contributors (`hub/core/assess/`)
@@ -92,7 +92,7 @@ Filters hide, highlight greys: H1a's filter stage drops rows failing the Show fi
 - [ ] A filter hides a member → member absent, the rest of the group stays; hides all → group gone. No row is greyed by a filter.
 - [ ] Adding `"epic": true` to another ignore label in `labels.json` makes its issues epics without code change.
 - [ ] An `Overview` / `Epic` issue without sub-issues shows as an ordinary row: no group, no progress.
-- [ ] One `hub_ui_integration` test: a scripted snapshot with a group renders as a two-level tree, in Next tasks in groups with dimmed rows and an undimmed next-to-pick row (H1b fixtures, `QAbstractItemModelTester`).
+- [ ] One `hub_ui_integration` test: a scripted snapshot with a group renders as a tree with groups one level deep, in Next tasks in groups with dimmed rows and an undimmed next-to-pick row (H1b fixtures, `QAbstractItemModelTester`).
 
 ## Decisions
 

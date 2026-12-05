@@ -41,7 +41,7 @@ Today: Jenkins job built from AutoRunner `jenkins-jobs/vars/mcpCoderCoordinatorW
 
 ## Out of scope
 
-- The Launch bot cycle and dispatch lock: F4.
+- The Launch bot cycle: F4; the dispatch lock: G6.
 - vscodeclaude CLI: P1. `Overview` label: P3.
 
 ## Acceptance criteria
@@ -59,4 +59,4 @@ Today: Jenkins job built from AutoRunner `jenkins-jobs/vars/mcpCoderCoordinatorW
 
 - Read first: `docs/hub/requirements.md` (R-63), `docs/hub/architecture.md` (§4 Concurrency with the CLI, §9 Phase 2), `docs/hub/open-decisions.md` (D-01, D-15, D-27, D-93), `docs/repository-setup/jenkins.md`.
 - Reference project AutoRunner: `jenkins-jobs/vars/mcpCoderCoordinatorWindows.groovy`.
-- Epic {{EPIC}}; depends on {{F4}} (Launch bot, dispatch lock).
+- Epic {{EPIC}}; depends on {{F4}} (Launch bot; G6's dispatch lock through it).

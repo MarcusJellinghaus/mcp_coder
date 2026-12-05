@@ -7,7 +7,7 @@ depends_on: [F2, MW3, H1b]
 blocks: []
 -->
 
-**Blocked by** {{F2}}, {{MW3}}, {{H1b}} (detail view). Part of epic {{EPIC}} (step F10).
+**Blocked by** {{F2}}, {{MW3}}, {{H1b}} (window, context menu, UI fixtures). Part of epic {{EPIC}} (step F10).
 
 ## Purpose
 
@@ -54,4 +54,4 @@ blocks: []
 
 - Read first: `docs/hub/requirements.md` (R-52), `docs/hub/architecture.md` (§3 Extension points: action registry), `docs/hub/mcp-workspace-improvements.md` (W-5).
 - Code: `src/mcp_coder/jenkins_tools/watch_cli.py` (`--list`, reference only), `issue_pattern` and `list_line` in their G5 home (`jenkins_operations`), `jenkins_operations/client.py` (`get_recent_builds`), `jenkins_operations/models.py` (`BuildInfo`); mcp-workspace `github_operations/issues/events_mixin.py`.
-- Epic {{EPIC}}; depends on {{F2}} (Jenkins client in the hub), {{MW3}} (label events), {{H1b}} (detail view in the window).
+- Epic {{EPIC}}; depends on {{F2}} (Jenkins client in the hub), {{MW3}} (label events), {{H1b}} (window, context menu, UI fixtures).

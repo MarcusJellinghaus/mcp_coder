@@ -34,12 +34,12 @@ H1b renders and sends actions; every decision is {{H1a}}'s. It runs in Wave 2 ne
 - **Rendering of core fields**: stale cells greyed; `dimmed` rows greyed (nothing else greys a row); `RowView.attention` → row background tint, three fixed colours, legend in the Next Action header tooltip (levels come from {{H1a}}'s anomaly reasons, F2 and F3).
 - **Qt-side registries** `hub/ui/extensions/__init__.py` (`DOCKS`, `UI_EXTENSIONS`): `DockSpec(id, title, order, factory(window, bridge) -> QWidget, default_visible)` (a View menu entry per dock); `UiExtension(id, install(window, bridge, app))` for window-level add-ons. H1b registers none (F6 log dock, F8 filter header, F11 tray).
 - **Incremental model updates**: a new snapshot is diffed against the model by `GroupKey` / `IssueKey` → `beginInsertRows` / `beginRemoveRows` for added / removed nodes, `dataChanged` for changed rows; no `beginResetModel` per snapshot (selection, scroll and expansion survive).
-- View mode, sort column / order, visible columns, column widths and geometry saved to `hub.json` (keys `table`, `window`) on change / close.
+- Sort column / order, visible columns and column widths (key `table`) and geometry (key `window`) saved to `hub.json` on change / close; the view mode through {{H1a}}'s `set_view_mode` (key `view_mode`).
 
 ### Logging, instance, config, verify
 
 - Log file `<app data>/logs/hub.log`: `RotatingFileHandler` (5 MB × 3), registered in {{H1a}}'s `LOG_HANDLERS`; upstream `setup_logging` only writes a plain `FileHandler`.
-- Single instance (N-05): `hub/core/instance.py` holds `<app data>/hub.lock` through MW2's `file_lock` (non-blocking; released when the process dies, D-29), taken by `build_engine`; a second start exits 1 with "hub already running". Bringing the first window forward (`QLocalServer`) only if cheap.
+- Single instance (N-05): `hub/core/instance.py` holds `<app data>/hub.lock` through MW2's `file_lock` (non-blocking; released when the process dies, D-29), taken by `build_engine` only when called with `single_instance=True` (opt-in, default off; `run_hub` passes `True`, {{H1a}}'s probe and the tests don't); a second start exits 1 with "hub already running". Bringing the first window forward (`QLocalServer`) only if cheap.
 - **Open config** (action `open_config`, menu entry): opens `get_config_file_path()` with the OS default app; {{H1a}} rebuilds the repo registry on mtime change. **Run verify** (action `run_verify`): `[sys.executable, "-m", "mcp_coder", "verify"]` through `utils.subprocess_runner.execute_command` on a worker; output in a read-only dialog (the hub may not import `cli`).
 
 ### Testing (architecture §8)
