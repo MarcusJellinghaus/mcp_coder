@@ -15,7 +15,7 @@ from ....jenkins_operations.client import (
     JenkinsError,
     get_jenkins_credentials,
 )
-from ....jenkins_operations.executor import build_jenkins_label, find_waiting_build
+from ....jenkins_operations.executor import find_waiting_build
 from ....mcp_workspace_github import (
     BodyTrust,
     BodyTrustResult,
@@ -42,7 +42,6 @@ from ....workflow_utils.rate_limit import (
     log_rate_limit_stop,
     raise_if_rate_limited,
 )
-from ....workflows.coordinator.command_templates import TEST_COMMAND_TEMPLATES
 from ....workflows.coordinator.core import (
     DispatchResult,
     _filter_eligible_issues,
@@ -50,6 +49,7 @@ from ....workflows.coordinator.core import (
     get_eligible_issues,
     stage_index,
 )
+from ....workflows.coordinator.dry_run import start_test_job
 from ....workflows.coordinator.workflow_constants import WORKFLOW_MAPPING
 from ....workflows.pr_health import PR_CREATED_LABEL, check_pr_health
 from ...utils import log_command_startup
@@ -111,59 +111,10 @@ def execute_coordinator_test(args: argparse.Namespace) -> int:
             )
             return 1  # Exit to let user configure
 
-        # Load and validate repository config
-        repo_config = load_repo_config(args.repo_name)
-        validate_repo_config(args.repo_name, repo_config)
-
-        # Type narrowing: validate_repo_config raises if any fields are None
-        # Assert to help mypy understand the values are str after validation
-        assert isinstance(repo_config["repo_url"], str)  # noqa: S101
-        assert isinstance(repo_config["executor_job_path"], str)  # noqa: S101
-        assert isinstance(repo_config["github_credentials_id"], str)  # noqa: S101
-        validated_config: dict[str, str] = {
-            "repo_url": repo_config["repo_url"],
-            "executor_job_path": repo_config["executor_job_path"],
-            "github_credentials_id": repo_config["github_credentials_id"],
-        }
-
-        # Get Jenkins credentials
-        server_url, username, api_token = get_jenkins_credentials()
-
-        # Create Jenkins client
-        client = JenkinsClient(server_url, username, api_token)
-
-        # Select template based on OS using dictionary mapping
-        # executor_os is guaranteed to be non-None and one of {"windows", "linux"} after validation
-        assert isinstance(repo_config["executor_os"], str)  # noqa: S101
-        executor_os: str = repo_config["executor_os"]
-        test_command = TEST_COMMAND_TEMPLATES[executor_os].format(
-            log_level=args.log_level
-        )
-
-        # Build job parameters
-        params = {
-            "REPO_URL": validated_config["repo_url"],
-            "BRANCH_NAME": args.branch_name,
-            "COMMAND": test_command,  # OS-aware selection
-            "GITHUB_CREDENTIALS_ID": validated_config["github_credentials_id"],
-            "LABEL": build_jenkins_label(args.repo_name, args.branch_name, "test"),
-        }
-
-        # Start job (API token in Basic Auth bypasses CSRF)
-        queue_id = client.start_job(validated_config["executor_job_path"], params)
-
-        # Try to get job URL (may not be available immediately)
-        try:
-            status = client.get_job_status(queue_id)
-            job_url = status.url
-        except Exception as e:  # pylint: disable=broad-exception-caught  # TODO: narrow per sub-workflow error types
-            logger.debug(f"Could not get job status: {e}")
-            job_url = None
+        job = start_test_job(args.repo_name, args.branch_name, args.log_level)
 
         # Format and print output
-        output = format_job_output(
-            validated_config["executor_job_path"], queue_id, job_url
-        )
+        output = format_job_output(job.job_path, job.queue_id, job.url)
         logger.log(OUTPUT, "%s", output)
 
         return 0

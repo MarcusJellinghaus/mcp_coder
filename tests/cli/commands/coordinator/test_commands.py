@@ -25,6 +25,7 @@ from mcp_coder.workflows.coordinator import DEFAULT_TEST_COMMAND, DispatchResult
 from tests.github_factories import make_issue_data
 
 COMMANDS_LOGGER = "mcp_coder.cli.commands.coordinator.commands"
+_DRY_RUN = "mcp_coder.workflows.coordinator.dry_run"
 EXECUTOR_JOB_URL = "https://jenkins.example.com/job/MCP_Coder/job/executor-test/"
 
 # A realistic step-4 diagnosis: the remedy text is the payload the operator needs,
@@ -66,9 +67,9 @@ class TestFormatJobOutput:
 class TestExecuteCoordinatorTest:
     """Tests for execute_coordinator_test command function."""
 
-    @patch("mcp_coder.cli.commands.coordinator.commands.JenkinsClient")
-    @patch("mcp_coder.cli.commands.coordinator.commands.get_jenkins_credentials")
-    @patch("mcp_coder.cli.commands.coordinator.commands.load_repo_config")
+    @patch(f"{_DRY_RUN}.JenkinsClient")
+    @patch(f"{_DRY_RUN}.get_jenkins_credentials")
+    @patch(f"{_DRY_RUN}.load_repo_config")
     @patch("mcp_coder.cli.commands.coordinator.commands.create_default_config")
     def test_execute_coordinator_test_success(
         self,
@@ -139,9 +140,9 @@ class TestExecuteCoordinatorTest:
         assert "Job triggered: MCP/test-job - test - queue: 12345" in caplog.text
         assert "https://jenkins:8080/queue/item/12345/" in caplog.text
 
-    @patch("mcp_coder.cli.commands.coordinator.commands.JenkinsClient")
-    @patch("mcp_coder.cli.commands.coordinator.commands.get_jenkins_credentials")
-    @patch("mcp_coder.cli.commands.coordinator.commands.load_repo_config")
+    @patch(f"{_DRY_RUN}.JenkinsClient")
+    @patch(f"{_DRY_RUN}.get_jenkins_credentials")
+    @patch(f"{_DRY_RUN}.load_repo_config")
     @patch("mcp_coder.cli.commands.coordinator.commands.create_default_config")
     def test_coordinator_test_error_logged_without_traceback(
         self,
