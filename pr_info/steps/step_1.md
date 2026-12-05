@@ -67,8 +67,9 @@ Stays in `jenkins_tools`: `inspect_log`, `MAX_*`, `KEEP_WATCHING`, `Labels`,
   imports and `import re` if they become unused. In the module docstring,
   replace only the stale names.
 - `jenkins_tools/watch_since.py`: `build_end` from `jenkins_operations.builds`,
-  `log_label` from `jenkins_operations.console_log`. Remove `_SEP`,
-  `GROUP_NAME` and the `LABEL_SEPARATOR` import. The call `_log_label(log)`
+  `log_label` from `jenkins_operations.console_log`, `GROUP_NAME` from
+  `jenkins_operations.executor` (`look_back` still uses it). Remove the
+  `_SEP` and `GROUP_NAME` definitions and the `LABEL_SEPARATOR` import. The call `_log_label(log)`
   becomes `log_label(log)`. Keep `Labels` from `.watch_labels`.
 - `jenkins_tools/watch_issues.py`: `GROUP_NAME` from `jenkins_operations.executor`,
   `IssueRead` from `jenkins_operations.console_log`. Remove `issue_pattern`
