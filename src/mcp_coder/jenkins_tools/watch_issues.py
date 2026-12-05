@@ -8,8 +8,8 @@ entry without a section is watched through its GitHub labels only.
 
 Entries of one GitHub repo share one ``Repo``: one issue-cache read covers all
 of them. Each read also checks the PR of the status-10 entries (watch_prs).
-Also holds the build helpers every watch mode uses (issue_pattern,
-changed_builds). Never import watch here: that import would be circular.
+Also holds the build helpers every watch mode uses (combined_pattern,
+entry_of). Never import watch here: that import would be circular.
 """
 
 import functools
@@ -21,7 +21,12 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 from mcp_coder.jenkins_operations import BuildInfo, JenkinsClient
-from mcp_coder.jenkins_operations.executor import LABEL_SEPARATOR, find_waiting_build
+from mcp_coder.jenkins_operations.console_log import IssueRead
+from mcp_coder.jenkins_operations.executor import (
+    GROUP_NAME,
+    LABEL_SEPARATOR,
+    find_waiting_build,
+)
 from mcp_coder.mcp_workspace_git import get_repository_identifier
 from mcp_coder.mcp_workspace_github import (
     RepoIdentifier,
@@ -30,9 +35,8 @@ from mcp_coder.mcp_workspace_github import (
 )
 from mcp_coder.utils.user_config import load_config
 
-from .watch_labels import GitHubCheck, IssueRead, Labels, read_issues
+from .watch_labels import GitHubCheck, Labels, read_issues
 from .watch_prs import PrState, check_prs
-from .watch_since import GROUP_NAME
 
 LIST_READ_MINUTES = 2  # list mode's GitHub read interval (single mode keeps 5)
 
@@ -326,23 +330,6 @@ def _repo(group: _Group, job: str | None) -> Repo:
     )
 
 
-def issue_pattern(issue: int, repo: str | None) -> re.Pattern[str]:
-    """Return the display-name regex for one issue (--issue).
-
-    Executor builds are named ``<repo> - #<issue> - <step> - #<build>``.
-
-    Args:
-        issue: Issue number
-        repo: Repository name as in the display name, or None for any repo
-
-    Returns:
-        The compiled pattern
-    """
-    prefix = f"^{re.escape(repo)}" if repo else ""
-    # The separator is interpolated literally: the pattern is printed.
-    return re.compile(f"{prefix}{LABEL_SEPARATOR}#{issue}{LABEL_SEPARATOR}")
-
-
 def combined_pattern(entries: list[Entry]) -> re.Pattern[str] | None:
     """Return the display-name pattern of all entries with a prefix.
 
@@ -379,24 +366,6 @@ def entry_of(build: BuildInfo, entries: list[Entry]) -> Entry | None:
     return next(
         (e for e in entries if e.prefix == match["repo"] and e.issue == issue), None
     )
-
-
-def changed_builds(
-    previous: list[BuildInfo], current: list[BuildInfo]
-) -> list[BuildInfo]:
-    """Return the builds that are new or changed status.
-
-    Keyed on job and number: the display name changes once a build gets an agent.
-
-    Args:
-        previous: Builds of the last poll
-        current: Builds of this poll
-
-    Returns:
-        Changed builds, in the order of ``current``
-    """
-    status_before = {(b.job_path, b.number): b.status for b in previous}
-    return [b for b in current if status_before.get((b.job_path, b.number)) != b.status]
 
 
 def found_names(lines: list[str], found: int) -> list[str]:

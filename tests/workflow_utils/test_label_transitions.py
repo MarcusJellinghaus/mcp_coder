@@ -19,7 +19,6 @@ from mcp_coder.mcp_workspace_github import (
     IssueManager,
 )
 from mcp_coder.workflow_utils.label_transitions import (
-    LABEL_CHANGE,
     update_workflow_label,
 )
 
@@ -85,45 +84,6 @@ def _mock_git_repo() -> Any:
         return_value=True,
     ):
         yield
-
-
-LOG_PREFIXES = ["", "2026-11-26 18:04:00 - OUTPUT - "]
-
-
-class TestLabelChangePattern:
-    """LABEL_CHANGE matches the lines both label emitters log.
-
-    Sample lines use the emitters' printf format strings verbatim (UP031 noqa).
-    """
-
-    @pytest.mark.parametrize("prefix", LOG_PREFIXES)
-    def test_matches_update_workflow_label_line(self, prefix: str) -> None:
-        line = prefix + "Successfully updated issue #%s label: %s → %s" % (  # noqa: UP031
-            43,
-            "status-06:implementing",
-            "status-07:code-review",
-        )
-        found = LABEL_CHANGE.search(line)
-        assert found is not None
-        assert found["change"] == "status-06:implementing → status-07:code-review"
-        assert found["status"] is None
-
-    @pytest.mark.parametrize("prefix", LOG_PREFIXES)
-    def test_matches_set_status_line(self, prefix: str) -> None:
-        line = prefix + "Updated issue #%s to %s" % (  # noqa: UP031
-            43,
-            "status-10:pr-created",
-        )
-        found = LABEL_CHANGE.search(line)
-        assert found is not None
-        assert found["status"] == "status-10:pr-created"
-        assert found["change"] is None
-
-    @pytest.mark.parametrize(
-        "line", ["Skipped set-status", "Finished: SUCCESS", "Updated issue #43"]
-    )
-    def test_ignores_unrelated_lines(self, line: str) -> None:
-        assert LABEL_CHANGE.search(line) is None
 
 
 class TestLabelTransitions:

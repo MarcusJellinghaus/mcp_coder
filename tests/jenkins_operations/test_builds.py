@@ -1,7 +1,7 @@
 """Tests for the pure build functions in jenkins_operations.builds (no mocks)."""
 
 import re
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -10,7 +10,9 @@ from mcp_coder.jenkins_operations.builds import (
     BUILDS_CAP,
     MAX_DEPTH,
     VALID_STATUSES,
+    build_end,
     build_tree_query,
+    changed_builds,
     flatten_builds,
     log_filename,
     map_status,
@@ -19,6 +21,7 @@ from mcp_coder.jenkins_operations.builds import (
     validate_statuses,
 )
 from mcp_coder.jenkins_operations.models import BuildInfo
+from tests.jenkins_operations.build_helpers import NOW, watch_build
 
 BASE = "https://jenkins.example.com"
 
@@ -372,3 +375,26 @@ class TestLogFilename:
 
     def test_default_display_name_ignored(self) -> None:
         assert log_filename("A/exec", 9, "#9") == "A_exec_9.txt"
+
+
+def test_build_end() -> None:
+    assert build_end(watch_build(1, duration_ms=90_000)) == NOW + timedelta(seconds=90)
+    assert build_end(watch_build(1)) is None
+
+
+def test_changed_builds_reports_new_builds_and_status_changes() -> None:
+    before = [watch_build(1, "running"), watch_build(2, "success")]
+    after = [
+        watch_build(3, "running"),
+        watch_build(1, "failure"),
+        watch_build(2, "success"),
+    ]
+    changed = changed_builds(before, after)
+    assert [b.number for b in changed] == [3, 1]
+
+
+def test_renamed_build_is_not_a_change() -> None:
+    changed = changed_builds(
+        [watch_build(1, "running", "#1")], [watch_build(1, "running")]
+    )
+    assert changed == []

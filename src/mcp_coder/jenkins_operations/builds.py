@@ -10,7 +10,7 @@ MAX_DEPTH (counting folders and multibranch projects) are not reported.
 
 import re
 from collections.abc import Collection, Iterable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from .executor import is_unnamed
@@ -175,3 +175,35 @@ def log_filename(job_path: str, number: int, display_name: str = "") -> str:
     if not is_unnamed(display_name, number):
         return _INVALID_FILENAME_CHARS.sub("_", display_name) + ".txt"
     return _INVALID_FILENAME_CHARS.sub("_", job_path) + f"_{number}.txt"
+
+
+def changed_builds(
+    previous: list[BuildInfo], current: list[BuildInfo]
+) -> list[BuildInfo]:
+    """Return the builds that are new or changed status.
+
+    Keyed on job and number: the display name changes once a build gets an agent.
+
+    Args:
+        previous: Builds of the last poll
+        current: Builds of this poll
+
+    Returns:
+        Changed builds, in the order of ``current``
+    """
+    status_before = {(b.job_path, b.number): b.status for b in previous}
+    return [b for b in current if status_before.get((b.job_path, b.number)) != b.status]
+
+
+def build_end(build: BuildInfo) -> datetime | None:
+    """Return when a build finished.
+
+    Args:
+        build: A finished build
+
+    Returns:
+        Start plus duration; None without a duration
+    """
+    if build.duration_ms is None:
+        return None
+    return build.timestamp + timedelta(milliseconds=build.duration_ms)

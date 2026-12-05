@@ -1,0 +1,316 @@
+"""Unit tests for mcp_coder.jenkins_operations.console_log: log scan and status merge."""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta
+from typing import Any
+
+import pytest
+
+from mcp_coder.jenkins_operations import console_log as labels
+from mcp_coder.jenkins_operations.builds import build_end
+from mcp_coder.jenkins_operations.console_log import LABEL_CHANGE, IssueRead
+from tests.jenkins_operations.build_helpers import NOW, watch_build
+
+# Shape of an Executor log: the script source echoes the markers, then they run.
+EXECUTOR_LOG = "\r\n".join(
+    [
+        "echo command execution  =====================================",  # 1
+        "echo archive after execution =======================================",  # 2
+        "2026-11-26 18:00:00 - ERROR - before the section",  # 3
+        "C:\\env>echo command execution  ===================================== ",  # 4
+        "",  # 5
+        "command execution  =====================================",  # 6
+        "2026-11-26 18:04:00 - ERROR - LLM timed out",  # 7
+        "C:\\env>echo archive after execution ======================================= ",  # 8
+        "",  # 9
+        "archive after execution =======================================",  # 10
+        "2026-11-26 18:04:00 - ERROR - LLM timed out",  # 11: Text Finder echo
+        "Finished: FAILURE",  # 12
+    ]
+)
+
+SAVED_AT = datetime(2026, 11, 26, 19, 4, 8)
+
+
+def test_scan_log_finds_errors_warnings_and_deciding_lines() -> None:
+    log = "\n".join(
+        [
+            "2026-11-26 18:03:00 - INFO - starting",
+            "2026-11-26 18:03:01 - WARNING - format_code is ignored",
+            "Traceback (most recent call last):",
+            "2026-11-26 18:04:00 - ERROR - LLM timed out",
+            "Successfully updated issue #43 label: status-04:plan-review",
+            "Finished: SUCCESS",
+        ]
+    )
+    assert [(m.kind, m.line_number) for m in labels.scan_log(log)] == [
+        ("warning", 2),
+        ("error", 3),
+        ("error", 4),
+        ("decision", 5),
+        ("decision", 6),
+    ]
+
+
+def test_scan_log_ignores_ordinary_lines() -> None:
+    assert labels.scan_log("- INFO - all good\nno error here") == []
+
+
+def test_scan_log_ignores_jenkins_text_finder_lines() -> None:
+    log = (
+        "[Text Finder] Finished searching for pattern ' - ERROR - ' in console output."
+    )
+    assert labels.scan_log(log) == []
+
+
+def test_command_section_uses_the_run_time_markers() -> None:
+    assert labels.command_section(EXECUTOR_LOG) == (6, 10)
+
+
+def test_command_section_runs_to_the_end_without_an_end_marker() -> None:
+    log = "start\ncommand execution  =====\nstill running"
+    assert labels.command_section(log) == (2, 3)
+
+
+def test_command_section_is_none_without_a_start_marker() -> None:
+    assert labels.command_section("Finished: FAILURE") is None
+
+
+def test_scan_log_limits_to_a_line_range() -> None:
+    matches = labels.scan_log(EXECUTOR_LOG, first=6, last=10)
+    assert [m.line_number for m in matches] == [7]
+
+
+@pytest.mark.parametrize(
+    ("display_name", "expected"),
+    [
+        (
+            "claude-mode-gate - #43 - implement - #3174",
+            "jenkins_log_43_implement_3174_2026-11-26_19-04-08.txt",
+        ),
+        (
+            "mcp_coder - #1419 - review-plan - #3174",
+            "jenkins_log_1419_review-plan_3174_2026-11-26_19-04-08.txt",
+        ),
+        ("#3174", "jenkins_log_3174_2026-11-26_19-04-08.txt"),
+        ("", "jenkins_log_3174_2026-11-26_19-04-08.txt"),
+    ],
+)
+def test_log_filename(display_name: str, expected: str) -> None:
+    assert labels.watch_log_filename(3174, display_name, SAVED_AT) == expected
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "command execution  =====================================",
+        "[10:00:00] command execution ===",
+        "archive after execution  ===================",
+    ],
+)
+def test_section_markers_match_marker_lines(line: str) -> None:
+    assert labels.SECTION_START.match(line) or labels.SECTION_END.match(line)
+
+
+def test_section_markers_skip_the_echoed_script_source() -> None:
+    line = "echo command execution  ====================================="
+    assert labels.SECTION_START.match(line) is None
+
+
+def test_handoff_lines_are_decisions_not_warnings() -> None:
+    log = "\n".join(
+        [
+            "2026-11-26 18:30:00 - mcp_coder.workflows.review.handoff - WARNING - REVIEW HANDED OFF",
+            "2026-11-26 18:30:00 - mcp_coder.workflows.review.handoff - WARNING - Reason: rounds cap",
+        ]
+    )
+    assert [m.kind for m in labels.scan_log(log)] == ["decision", "decision"]
+
+
+@pytest.mark.parametrize(
+    ("log", "expected"),
+    [
+        (
+            "x - INFO - Successfully updated issue #43 label: status-05:plan-ready → status-06:implementing\n"
+            "x - INFO - Successfully updated issue #43 label: status-06:implementing → status-07:code-review",
+            "status-06:implementing → status-07:code-review",
+        ),
+        (
+            "Updated issue #43 to status-06f:implementing-failed",
+            "status-06f:implementing-failed",
+        ),
+        ("Finished: SUCCESS", None),
+    ],
+)
+def test_label_change_is_the_last_one_in_the_log(
+    log: str, expected: str | None
+) -> None:
+    assert labels.label_change(labels.scan_log(log)) == expected
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        # Emitters' printf format strings, verbatim.
+        # label_transitions.update_workflow_label
+        "Successfully updated issue #%s label: %s → %s"  # noqa: UP031
+        % (43, "status-06:implementing", "status-07:code-review"),
+        # cli/commands/set_status.py
+        "Updated issue #%s to %s" % (43, "status-10:pr-created"),  # noqa: UP031
+    ],
+)
+def test_scan_log_classifies_both_label_emitters_as_decisions(message: str) -> None:
+    line = "2026-11-26 18:04:00 - OUTPUT - " + message
+    assert [m.kind for m in labels.scan_log(line)] == ["decision"]
+
+
+@pytest.mark.parametrize(
+    ("change", "expected"),
+    [
+        (
+            "status-06:implementing → status-07:code-review",
+            "status-07:code-review",
+        ),
+        ("status-06f:implementing-failed", "status-06f:implementing-failed"),
+    ],
+)
+def test_new_label_is_the_label_the_change_ends_on(change: str, expected: str) -> None:
+    assert labels.new_label(change) == expected
+
+
+# Timestamper prefixes: none, the plugin's default time, and an ISO timestamp.
+TIMESTAMPS = ["", "[10:00:00] ", "[2026-11-29T10:00:00.123Z] "]
+INFO_LINE = "2026-11-29 10:00:00 - mcp_coder.workflows.review.core - "
+
+
+@pytest.mark.parametrize("prefix", TIMESTAMPS)
+@pytest.mark.parametrize(
+    ("line", "expected"),
+    [
+        ("WARNING: something", "warning"),
+        (f"{INFO_LINE}WARNING - something", "warning"),
+        ("WARNING: Reason: 5 rounds without converging", "decision"),
+        (f"{INFO_LINE}WARNING - Reason: 5 rounds without converging", "decision"),
+        ("ERROR: x", "error"),
+        ("CRITICAL: x", "error"),
+        (f"{INFO_LINE}ERROR - x", "error"),
+        (f"{INFO_LINE}CRITICAL - x", "error"),
+        ("Finished: SUCCESS", "decision"),
+    ],
+)
+def test_scan_log_reads_output_and_info_lines(
+    prefix: str, line: str, expected: str
+) -> None:
+    assert [m.kind for m in labels.scan_log(prefix + line)] == [expected]
+
+
+@pytest.mark.parametrize("prefix", TIMESTAMPS)
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Implement step 2/15: title",
+        "Rebase result: ok",
+        "check@standard: ok (20.3 s): all good",
+        "Code review round 2 verdict: 'tasks'",
+    ],
+)
+def test_scan_log_ignores_plain_output_lines(prefix: str, line: str) -> None:
+    assert labels.scan_log(prefix + line) == []
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "[Text Finder] Searching for pattern ' - ERROR - ' in console output.",
+        "[10:00:00] [Text Finder] Searching for pattern 'ERROR: ' in console output.",
+        "[2026-11-29T10:00:00.123Z] [Text Finder] Finished searching for 'WARNING: '",
+    ],
+)
+def test_scan_log_ignores_text_finder_lines_with_a_timestamp(line: str) -> None:
+    assert labels.scan_log(line) == []
+
+
+@pytest.mark.parametrize("prefix", TIMESTAMPS)
+def test_command_section_finds_timestamped_markers(prefix: str) -> None:
+    log = "\n".join(
+        [
+            f"{prefix}echo command execution  =====",
+            f"{prefix}command execution  =====",
+            f"{prefix}Implement step 1/2: title",
+            f"{prefix}archive after execution =====",
+            f"{prefix}Finished: SUCCESS",
+        ]
+    )
+    assert labels.command_section(log) == (2, 4)
+
+
+def test_status_labels_keeps_only_status_labels() -> None:
+    assert labels.status_labels(["bug", "status-07:code-review"]) == [
+        "status-07:code-review"
+    ]
+
+
+def _read(updated_at: datetime | None) -> Any:
+    return IssueRead(["bug", "status-07:code-review"], False, updated_at)
+
+
+LOG = "status-06:implementing"
+READ = ["status-07:code-review"]
+
+
+@pytest.mark.parametrize(
+    ("log_label", "log_end", "read", "expected"),
+    [
+        (LOG, NOW, None, [LOG]),
+        (None, NOW, None, None),
+        (None, NOW, _read(NOW), READ),
+        (LOG, build_end(watch_build(1, duration_ms=None)), _read(NOW), READ),
+        (LOG, NOW, _read(NOW + timedelta(seconds=1)), READ),
+        (LOG, NOW, _read(NOW - timedelta(seconds=1)), [LOG]),
+        (LOG, NOW, _read(None), [LOG]),
+    ],
+)
+def test_current_status(
+    log_label: str | None, log_end: datetime | None, read: Any, expected: Any
+) -> None:
+    assert labels.current_status(log_label, log_end, read) == expected
+
+
+LOG_PREFIXES = ["", "2026-11-26 18:04:00 - OUTPUT - "]
+
+
+class TestLabelChangePattern:
+    """LABEL_CHANGE matches the lines both label emitters log.
+
+    Sample lines use the emitters' printf format strings verbatim (UP031 noqa).
+    """
+
+    @pytest.mark.parametrize("prefix", LOG_PREFIXES)
+    def test_matches_update_workflow_label_line(self, prefix: str) -> None:
+        line = prefix + "Successfully updated issue #%s label: %s → %s" % (  # noqa: UP031
+            43,
+            "status-06:implementing",
+            "status-07:code-review",
+        )
+        found = LABEL_CHANGE.search(line)
+        assert found is not None
+        assert found["change"] == "status-06:implementing → status-07:code-review"
+        assert found["status"] is None
+
+    @pytest.mark.parametrize("prefix", LOG_PREFIXES)
+    def test_matches_set_status_line(self, prefix: str) -> None:
+        line = prefix + "Updated issue #%s to %s" % (  # noqa: UP031
+            43,
+            "status-10:pr-created",
+        )
+        found = LABEL_CHANGE.search(line)
+        assert found is not None
+        assert found["status"] == "status-10:pr-created"
+        assert found["change"] is None
+
+    @pytest.mark.parametrize(
+        "line", ["Skipped set-status", "Finished: SUCCESS", "Updated issue #43"]
+    )
+    def test_ignores_unrelated_lines(self, line: str) -> None:
+        assert LABEL_CHANGE.search(line) is None

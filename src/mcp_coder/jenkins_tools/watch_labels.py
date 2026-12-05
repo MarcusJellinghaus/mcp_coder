@@ -11,11 +11,11 @@ after the coordinator timeout, stuck.
 
 GitHub read: read issues' labels, state and update time through the shared
 issue cache (the repo from [coordinator.repos.<repo>]); one read covers
-several issues of a repo. Check whether an executor build waits for an agent,
-and merge the read with the log label.
+several issues of a repo. Check whether an executor build waits for an agent.
+The merge of the read with the log label is
+mcp_coder.jenkins_operations.console_log.current_status.
 """
 
-import re
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -28,13 +28,17 @@ from mcp_coder.config.label_config import (
     get_labels_config_path,
     load_labels_config,
 )
-from mcp_coder.jenkins_operations import BuildInfo, JenkinsClient, JenkinsError
-from mcp_coder.jenkins_operations.executor import (
-    LABEL_SEPARATOR,
-    SECTION_END_MARKER,
-    SECTION_START_MARKER,
-    find_waiting_build,
+from mcp_coder.jenkins_operations import JenkinsClient, JenkinsError
+from mcp_coder.jenkins_operations.console_log import (
+    LOG_PATTERNS,
+    IssueRead,
+    command_section,
+    label_change,
+    new_label,
+    scan_log,
+    watch_log_filename,
 )
+from mcp_coder.jenkins_operations.executor import find_waiting_build
 from mcp_coder.jenkins_operations.log_files import save_log
 from mcp_coder.mcp_workspace_github import (
     IssueManager,
@@ -47,151 +51,10 @@ from mcp_coder.mcp_workspace_github import (
 from mcp_coder.utils.repo_config import load_repo_config
 from mcp_coder.utils.user_config import get_cache_refresh_minutes
 from mcp_coder.workflow_utils.issue_helpers import ignore_reasons
-from mcp_coder.workflow_utils.label_transitions import LABEL_CHANGE
 
 MAX_PRINTED_MATCHES = 25
 # Warnings can be long and are rarely the cause; errors and decisions print in full.
 MAX_WARNING_WIDTH = 200
-# Optional Timestamper prefix, e.g. "[10:00:00] " or "[2026-11-29T10:00:00.123Z] ".
-_TS = r"(?:\[[0-9][0-9:.TZ+-]*\] ?)?"
-# Jenkins' Text Finder plugin quotes the patterns it searched for, " - ERROR - " included.
-IGNORED = re.compile(rf"^{_TS}\[Text Finder\]")
-# The Executor script echoes these around the mcp-coder command. Anchored, so the
-# echoed script source ("echo command execution ...") does not match.
-SECTION_START = re.compile(rf"^{_TS}{re.escape(SECTION_START_MARKER)}\s+=+\s*$")
-SECTION_END = re.compile(rf"^{_TS}{re.escape(SECTION_END_MARKER)}\s+=+\s*$")
-# Executor display name: "<repo> - #<issue> - <step> - #<build>". The separator
-# is interpolated literally: it has no special meaning in a regex.
-_SEP = LABEL_SEPARATOR
-BUILD_NAME = re.compile(rf"{_SEP}#(?P<issue>\d+){_SEP}(?P<step>.+){_SEP}#\d+$")
-
-# Checked in this order, first match wins: decisions before warnings, because the
-# review handoff logs its banner and its reason at WARNING level. Each level has
-# two formats: " - WARNING - " at --log-level INFO, "WARNING: " at the line start
-# at OUTPUT.
-LOG_PATTERNS = (
-    (
-        "error",
-        re.compile(
-            rf" - (ERROR|CRITICAL) - |^{_TS}(ERROR|CRITICAL):"
-            r"|Traceback \(most recent call last\)"
-        ),
-    ),
-    (
-        "decision",
-        re.compile(
-            r"Blocked marker found:|REVIEW HANDED OFF| - Reason: "
-            rf"|^{_TS}WARNING: Reason: |{LABEL_CHANGE.pattern}"
-            rf"|Skipped set-status|Workflow failed|^{_TS}Finished: "
-        ),
-    ),
-    ("warning", re.compile(rf" - WARNING - |^{_TS}WARNING: ")),
-)
-
-
-@dataclass(frozen=True)
-class LogMatch:
-    """One log line worth a look."""
-
-    kind: str
-    line_number: int
-    text: str
-
-
-def watch_log_filename(number: int, display_name: str, saved_at: datetime) -> str:
-    """Return the file name for a saved console log.
-
-    The save time keeps a running build's earlier snapshots.
-
-    Args:
-        number: Build number
-        display_name: Jenkins displayName; issue and step are taken from it
-        saved_at: When the log is saved
-
-    Returns:
-        E.g. "jenkins_log_43_implement_3174_2026-11-26_19-04-08.txt", or
-        "jenkins_log_3174_<time>.txt" for a build without an Executor name
-    """
-    match = BUILD_NAME.search(display_name)
-    issue_step = ""
-    if match:
-        step = re.sub(r"[^\w-]", "_", match["step"])
-        issue_step = f"{match['issue']}_{step}_"
-    return f"jenkins_log_{issue_step}{number}_{saved_at:%Y-%m-%d_%H-%M-%S}.txt"
-
-
-def command_section(log: str) -> tuple[int, int] | None:
-    """Return the lines of the mcp-coder command's output in an Executor log.
-
-    Args:
-        log: Console log text
-
-    Returns:
-        First and last line number (1-based, the markers included); the last is
-        the end of the log while the build runs or after a crash. None when the
-        command never started.
-    """
-    lines = log.splitlines()
-    start = next((i for i, text in enumerate(lines) if SECTION_START.match(text)), None)
-    if start is None:
-        return None
-    end = next(
-        (i for i in range(start + 1, len(lines)) if SECTION_END.match(lines[i])),
-        len(lines) - 1,
-    )
-    return start + 1, end + 1
-
-
-def scan_log(log: str, first: int = 1, last: int | None = None) -> list[LogMatch]:
-    """Find the errors, warnings and deciding lines in a console log.
-
-    Args:
-        log: Console log text
-        first: First line number to scan (1-based)
-        last: Last line number to scan, None for the end of the log
-
-    Returns:
-        Matches in log order; each line counts once, under its first kind
-    """
-    matches = []
-    for line_number, text in enumerate(log.splitlines(), start=1):
-        if line_number < first or (last is not None and line_number > last):
-            continue
-        if IGNORED.match(text):
-            continue
-        kind = next((k for k, regex in LOG_PATTERNS if regex.search(text)), None)
-        if kind is not None:
-            matches.append(LogMatch(kind, line_number, text))
-    return matches
-
-
-def label_change(matches: list[LogMatch]) -> str | None:
-    """Return the last label change among the scan's matches.
-
-    Args:
-        matches: Result of scan_log
-
-    Returns:
-        E.g. "status-06:implementing → status-07:code-review", or the new label
-        alone for set-status; None when the label did not change
-    """
-    for match in reversed(matches):
-        found = LABEL_CHANGE.search(match.text)
-        if found:
-            return found["change"] or found["status"]
-    return None
-
-
-def new_label(change: str) -> str:
-    """Return the label a change ends on: the part after " → ", or the bare label.
-
-    Args:
-        change: Result of label_change
-
-    Returns:
-        The new label
-    """
-    return change.split(" → ")[-1]
 
 
 def inspect_log(
@@ -272,18 +135,6 @@ def load_labels() -> Labels:
     workflow = {label["name"]: label for label in config["workflow_labels"]}
     ignore = {name.lower(): name for name in get_ignore_label_names(config)}
     return Labels(workflow, ignore)
-
-
-def status_labels(names: list[str]) -> list[str]:
-    """Return the workflow status labels among an issue's labels.
-
-    Args:
-        names: Label names on the issue
-
-    Returns:
-        The names starting with "status-", in the given order
-    """
-    return [name for name in names if name.startswith("status-")]
 
 
 def decide(
@@ -368,16 +219,6 @@ CACHE_FRESH_MINUTES = 2
 
 class GitHubReadError(Exception):
     """A GitHub read failed: exception, rate limit, stale cache or issue missing."""
-
-
-@dataclass(frozen=True)
-class IssueRead:
-    """The issue as one GitHub read saw it."""
-
-    names: list[str]  # all labels on the issue
-    closed: bool
-    updated_at: datetime | None  # timezone-aware UTC
-    dependency_blocked: bool = False  # an open native "blocked by" issue
 
 
 def ignored_names(labels: Labels, read: IssueRead | None) -> list[str]:
@@ -550,42 +391,3 @@ def github_setup(
         return None, "note: no GitHub token: no GitHub check, watching the logs only"
     set_traffic_log_context("jenkins_watch")
     return GitHubCheck(issue, url, repo_id, job), None
-
-
-def build_end(build: BuildInfo) -> datetime | None:
-    """Return when a build finished.
-
-    Args:
-        build: A finished build
-
-    Returns:
-        Start plus duration; None without a duration
-    """
-    if build.duration_ms is None:
-        return None
-    return build.timestamp + timedelta(milliseconds=build.duration_ms)
-
-
-def current_status(
-    log_label: str | None, log_end: datetime | None, read: IssueRead | None
-) -> list[str] | None:
-    """Merge the log's last label and the GitHub read into the issue's status labels.
-
-    The read wins unless the issue was last updated before the build ended:
-    then the cache may not have the build's label change yet.
-
-    Args:
-        log_label: Label the newest build's log ended on, None without one
-        log_end: When that build ended, None when unknown
-        read: Result of GitHubCheck.read, None without one
-
-    Returns:
-        The status labels; None when no label is known
-    """
-    if read is None:
-        return [log_label] if log_label else None
-    if log_label is None or log_end is None:
-        return status_labels(read.names)
-    if read.updated_at is not None and read.updated_at > log_end:
-        return status_labels(read.names)
-    return [log_label]

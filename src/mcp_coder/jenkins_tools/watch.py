@@ -7,9 +7,10 @@ once, else the label rule below applies (both skipped with --watch-only). Then
 polls the newest builds and prints new builds and status changes. A running
 build is fine while its console log grows (checked every few minutes). Each
 finished, stalled or reported build's log is saved and its command section
-scanned (see mcp_coder.jenkins_tools.watch_labels, which also holds the label
-rule and the GitHub read). The command line is in watch_cli; run it through
-tools/jenkins_watch.py with the project venv, as jenkins_watch.sh does.
+scanned (see mcp_coder.jenkins_operations.console_log; the label rule and the
+GitHub read are in mcp_coder.jenkins_tools.watch_labels). The command line is
+in watch_cli; run it through tools/jenkins_watch.py with the project venv, as
+jenkins_watch.sh does.
 
 Label rule (labels.json), on the log label merged with a GitHub read of the
 issue (--issue with --repo every 5 min; --issues for every entry every 2 min,
@@ -82,12 +83,13 @@ from collections.abc import Callable, Iterable
 from datetime import UTC, datetime
 
 from mcp_coder.jenkins_operations import BuildInfo, JenkinsClient, JenkinsError
+from mcp_coder.jenkins_operations.builds import build_end, changed_builds
+from mcp_coder.jenkins_operations.console_log import current_status
 from mcp_coder.jenkins_tools.watch_issues import (
     LIST_READ_MINUTES,
     Entry,
     Repo,
     WatchList,
-    changed_builds,
     entries_in,
     entry_of,
     found_names,
@@ -102,8 +104,6 @@ from mcp_coder.jenkins_tools.watch_labels import (
     GitHubCheck,
     GitHubReadError,
     Labels,
-    build_end,
-    current_status,
     decide,
     ignored_names,
     inspect_log,

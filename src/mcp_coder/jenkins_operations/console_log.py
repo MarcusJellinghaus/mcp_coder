@@ -1,0 +1,223 @@
+"""The label-from-log parser and the status merge of Jenkins watch.
+
+Scans a build's console log, mainly its command section (between the
+Executor's "command execution ===" and "archive after execution ===" lines),
+for errors, warnings and deciding lines, finds the last label change, and
+merges the label a log ended on with a GitHub read of the issue.
+"""
+
+import re
+from dataclasses import dataclass
+from datetime import datetime
+
+from .executor import BUILD_NAME, SECTION_END_MARKER, SECTION_START_MARKER
+
+# Matches the line update_workflow_label logs on success and the line
+# cli/commands/set_status.py logs. jenkins_watch parses saved logs with it:
+# change both emitters and this pattern together.
+LABEL_CHANGE = re.compile(
+    r"Successfully updated issue #\d+ label: (?P<change>.+)$"
+    r"|Updated issue #\d+ to (?P<status>\S+)"
+)
+
+# Optional Timestamper prefix, e.g. "[10:00:00] " or "[2026-11-29T10:00:00.123Z] ".
+_TS = r"(?:\[[0-9][0-9:.TZ+-]*\] ?)?"
+# Jenkins' Text Finder plugin quotes the patterns it searched for, " - ERROR - " included.
+IGNORED = re.compile(rf"^{_TS}\[Text Finder\]")
+# The Executor script echoes these around the mcp-coder command. Anchored, so the
+# echoed script source ("echo command execution ...") does not match.
+SECTION_START = re.compile(rf"^{_TS}{re.escape(SECTION_START_MARKER)}\s+=+\s*$")
+SECTION_END = re.compile(rf"^{_TS}{re.escape(SECTION_END_MARKER)}\s+=+\s*$")
+
+# Checked in this order, first match wins: decisions before warnings, because the
+# review handoff logs its banner and its reason at WARNING level. Each level has
+# two formats: " - WARNING - " at --log-level INFO, "WARNING: " at the line start
+# at OUTPUT.
+LOG_PATTERNS = (
+    (
+        "error",
+        re.compile(
+            rf" - (ERROR|CRITICAL) - |^{_TS}(ERROR|CRITICAL):"
+            r"|Traceback \(most recent call last\)"
+        ),
+    ),
+    (
+        "decision",
+        re.compile(
+            r"Blocked marker found:|REVIEW HANDED OFF| - Reason: "
+            rf"|^{_TS}WARNING: Reason: |{LABEL_CHANGE.pattern}"
+            rf"|Skipped set-status|Workflow failed|^{_TS}Finished: "
+        ),
+    ),
+    ("warning", re.compile(rf" - WARNING - |^{_TS}WARNING: ")),
+)
+
+
+@dataclass(frozen=True)
+class LogMatch:
+    """One log line worth a look."""
+
+    kind: str
+    line_number: int
+    text: str
+
+
+def watch_log_filename(number: int, display_name: str, saved_at: datetime) -> str:
+    """Return the file name for a saved console log.
+
+    The save time keeps a running build's earlier snapshots.
+
+    Args:
+        number: Build number
+        display_name: Jenkins displayName; issue and step are taken from it
+        saved_at: When the log is saved
+
+    Returns:
+        E.g. "jenkins_log_43_implement_3174_2026-11-26_19-04-08.txt", or
+        "jenkins_log_3174_<time>.txt" for a build without an Executor name
+    """
+    match = BUILD_NAME.search(display_name)
+    issue_step = ""
+    if match:
+        step = re.sub(r"[^\w-]", "_", match["step"])
+        issue_step = f"{match['issue']}_{step}_"
+    return f"jenkins_log_{issue_step}{number}_{saved_at:%Y-%m-%d_%H-%M-%S}.txt"
+
+
+def command_section(log: str) -> tuple[int, int] | None:
+    """Return the lines of the mcp-coder command's output in an Executor log.
+
+    Args:
+        log: Console log text
+
+    Returns:
+        First and last line number (1-based, the markers included); the last is
+        the end of the log while the build runs or after a crash. None when the
+        command never started.
+    """
+    lines = log.splitlines()
+    start = next((i for i, text in enumerate(lines) if SECTION_START.match(text)), None)
+    if start is None:
+        return None
+    end = next(
+        (i for i in range(start + 1, len(lines)) if SECTION_END.match(lines[i])),
+        len(lines) - 1,
+    )
+    return start + 1, end + 1
+
+
+def scan_log(log: str, first: int = 1, last: int | None = None) -> list[LogMatch]:
+    """Find the errors, warnings and deciding lines in a console log.
+
+    Args:
+        log: Console log text
+        first: First line number to scan (1-based)
+        last: Last line number to scan, None for the end of the log
+
+    Returns:
+        Matches in log order; each line counts once, under its first kind
+    """
+    matches = []
+    for line_number, text in enumerate(log.splitlines(), start=1):
+        if line_number < first or (last is not None and line_number > last):
+            continue
+        if IGNORED.match(text):
+            continue
+        kind = next((k for k, regex in LOG_PATTERNS if regex.search(text)), None)
+        if kind is not None:
+            matches.append(LogMatch(kind, line_number, text))
+    return matches
+
+
+def label_change(matches: list[LogMatch]) -> str | None:
+    """Return the last label change among the scan's matches.
+
+    Args:
+        matches: Result of scan_log
+
+    Returns:
+        E.g. "status-06:implementing → status-07:code-review", or the new label
+        alone for set-status; None when the label did not change
+    """
+    for match in reversed(matches):
+        found = LABEL_CHANGE.search(match.text)
+        if found:
+            return found["change"] or found["status"]
+    return None
+
+
+def new_label(change: str) -> str:
+    """Return the label a change ends on: the part after " → ", or the bare label.
+
+    Args:
+        change: Result of label_change
+
+    Returns:
+        The new label
+    """
+    return change.split(" → ")[-1]
+
+
+def log_label(text: str) -> str | None:
+    """Return the label a console log's last label change ends on.
+
+    Args:
+        text: Console log text
+
+    Returns:
+        The new label; None when the log changed no label
+    """
+    section: tuple[int, int] | None = command_section(text)
+    matches = scan_log(text, *section) if section else scan_log(text)
+    change: str | None = label_change(matches)
+    if not change:
+        return None
+    label: str = new_label(change)
+    return label
+
+
+@dataclass(frozen=True)
+class IssueRead:
+    """The issue as one GitHub read saw it."""
+
+    names: list[str]  # all labels on the issue
+    closed: bool
+    updated_at: datetime | None  # timezone-aware UTC
+    dependency_blocked: bool = False  # an open native "blocked by" issue
+
+
+def status_labels(names: list[str]) -> list[str]:
+    """Return the workflow status labels among an issue's labels.
+
+    Args:
+        names: Label names on the issue
+
+    Returns:
+        The names starting with "status-", in the given order
+    """
+    return [name for name in names if name.startswith("status-")]
+
+
+def current_status(
+    log_label: str | None, log_end: datetime | None, read: IssueRead | None
+) -> list[str] | None:
+    """Merge the log's last label and the GitHub read into the issue's status labels.
+
+    The read wins unless the issue was last updated before the build ended:
+    then the cache may not have the build's label change yet.
+
+    Args:
+        log_label: Label the newest build's log ended on, None without one
+        log_end: When that build ended, None when unknown
+        read: Result of GitHubCheck.read, None without one
+
+    Returns:
+        The status labels; None when no label is known
+    """
+    if read is None:
+        return [log_label] if log_label else None
+    if log_label is None or log_end is None:
+        return status_labels(read.names)
+    if read.updated_at is not None and read.updated_at > log_end:
+        return status_labels(read.names)
+    return [log_label]

@@ -6,6 +6,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from mcp_coder.jenkins_operations import executor
 from mcp_coder.jenkins_operations.client import JenkinsError
 from mcp_coder.jenkins_operations.executor import (
     build_jenkins_label,
@@ -156,3 +157,21 @@ def test_jenkins_error_propagates() -> None:
         find_waiting_build(client, JOB_PATH)
 
     assert exc_info.value is error
+
+
+def test_build_name_pattern_is_unchanged() -> None:
+    assert executor.BUILD_NAME.pattern == r" - #(?P<issue>\d+) - (?P<step>.+) - #\d+$"
+
+
+def test_group_name_pattern_is_unchanged() -> None:
+    assert (
+        executor.GROUP_NAME.pattern == r"^(?P<repo>.+?) - #(?P<issue>\d+) - .+ - #\d+$"
+    )
+
+
+@pytest.mark.parametrize(
+    ("repo", "expected"),
+    [("repo", "^repo - #43 - "), (None, " - #43 - "), ("a.b", r"^a\.b - #43 - ")],
+)
+def test_issue_pattern_text_is_unchanged(repo: str | None, expected: str) -> None:
+    assert executor.issue_pattern(43, repo).pattern == expected

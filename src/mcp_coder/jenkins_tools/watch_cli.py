@@ -10,12 +10,12 @@ import sys
 from pathlib import Path
 
 from mcp_coder.jenkins_operations import JenkinsError
+from mcp_coder.jenkins_operations.executor import issue_pattern
 from mcp_coder.jenkins_tools.builds import make_client
 from mcp_coder.jenkins_tools.watch import LOG_CHECK_MINUTES, say, watch
 from mcp_coder.jenkins_tools.watch_issues import (
     WatchList,
     combined_pattern,
-    issue_pattern,
     setup_issues,
 )
 from mcp_coder.jenkins_tools.watch_labels import github_setup, inspect_log

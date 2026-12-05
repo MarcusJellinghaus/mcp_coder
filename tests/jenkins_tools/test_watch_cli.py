@@ -16,8 +16,8 @@ from mcp_coder.jenkins_operations import JenkinsError
 from mcp_coder.jenkins_operations import client as client_module
 from mcp_coder.jenkins_tools import watch as jenkins_watch
 from mcp_coder.jenkins_tools import watch_cli
+from tests.jenkins_operations.test_console_log import EXECUTOR_LOG
 from tests.jenkins_tools.test_watch import build
-from tests.jenkins_tools.test_watch_labels import EXECUTOR_LOG
 
 
 def test_inspect_option_scans_one_build_and_exits(
