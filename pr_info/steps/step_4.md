@@ -64,7 +64,11 @@ Step 4 report table:
 
 ## HOW — `issue_analyse_supervisor/SKILL.md`
 
-In the bullet "**After approval the issue leaves analysis …**", after the `status-02` sentence, add: "If the issue had an open native blocker, approval sets `status-01b:analysed-awaiting-blocker` instead: it waits for the blocker and is re-analysed with `/issue_analyse_supervisor` once the blocker has merged, not planned." Also add "or 01b" wherever the bullet names the 02 target. The rest stays.
+Rewrite the bullet "**After approval the issue leaves analysis — do not touch the body again.**" so it no longer contradicts the 01b path:
+- Scope the no-edit rule to issues approved to `status-02`: "**After approval to `status-02` the issue leaves analysis — do not touch the body again.**" Keep the `status-02` → `status-03` sentence and the "no safe window / post a comment / tell the user" rule for 02.
+- Add: "If the issue had an open native blocker, approval sets `status-01b:analysed-awaiting-blocker` instead: it waits for the blocker and is not planned. Leave its body untouched only until its re-analysis session — `/issue_analyse_supervisor`, opened once the last open blocker has closed — which may rewrite the body and then approves it to `status-02`."
+
+The rest of the bullet stays.
 
 ## DATA
 

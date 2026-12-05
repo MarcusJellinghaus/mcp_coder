@@ -96,6 +96,7 @@ Accepted design cost (decision B, D-23): the blocker check exists in three place
 
 - No `${{` may appear in the generated `script:`.
 - CI never runs the Action's JavaScript; only the live check after merge exercises it.
+- The PR commits `.github/workflows/approve-command.yml` (step 3). The push token is assumed to have the `workflow` scope; if the push is rejected for a missing `workflow` scope, stop and report — no workaround.
 - `_get_status_priority()` (`workflows/vscodeclaude/issues.py`) stays unchanged: `01b` gives priority 0, like every suffixed label.
 - Defaults chosen in planning for the label: emoji `⏳`, `stage_short` `await-blocker`, GitHub colour `34d399`, `vscodeclaude.color` `green`.
 - Before every commit: `mcp__mcp-tools-py__run_format_code`; pylint, mypy and the fast pytest set must pass.

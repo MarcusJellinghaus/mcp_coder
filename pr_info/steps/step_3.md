@@ -182,3 +182,4 @@ def test_regenerate() -> None:
 
 - If the probe's `assert old in text` fails (the doc snippet already differs from the committed workflow), write one line to `pr_info/.blocked.txt` and stop.
 - Delete the probe (`delete_this_file`) afterwards. Then `TestGeneratedWorkflowsConsistency` must pass, and the regenerated files must have LF line endings.
+- This commit changes `.github/workflows/approve-command.yml`. GitHub rejects such a push unless the token has the `workflow` scope (assumed present). If the push is rejected for a missing `workflow` scope, stop and report — no workaround.
