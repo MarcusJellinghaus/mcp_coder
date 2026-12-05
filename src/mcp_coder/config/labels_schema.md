@@ -5,7 +5,7 @@
 ```json
 {
   "workflow_labels": [ ... ],
-  "ignore_labels": [{"name": ..., "color": ..., "description": ...}, ...]
+  "ignore_labels": [{"name": ..., "color": ..., "description": ..., "epic": ...}, ...]
 }
 ```
 
@@ -68,3 +68,4 @@ Issues with an open native GitHub "blocked by" link are skipped the same way.
 | `name` | string | yes | GitHub label name, unique ignoring case, ≤ 50 chars |
 | `color` | string | yes | Hex color without `#` |
 | `description` | string | yes | Human-readable description, ≤ 100 chars |
+| `epic` | bool | no | Marks an epic label (`Epic`, `Overview`). Does not change the hold. |

@@ -16,7 +16,7 @@ The workflow, labels and steps are in [`development-process.md`](../docs/process
 
 - One Jenkins job, `Windows-Agents/Executor`, runs every step for every repo. Display name: `<repo> - #<issue> - <step> - #<build>`.
 - Each step sets the issue's `status-*` label; the coordinator dispatches the next step from it.
-- The coordinator skips issues with an `ignore_labels` label (`blocked`, `wait`, `Overview`; `src/mcp_coder/config/labels.json`) or an open native "blocked by" link.
+- The coordinator skips issues with an `ignore_labels` label (`blocked`, `wait`, `Epic`, `Overview` (still accepted); `src/mcp_coder/config/labels.json`) or an open native "blocked by" link.
 
 | Build status | Meaning |
 |---|---|
@@ -34,7 +34,7 @@ If a Jenkins call fails, run `mcp-coder verify` (JENKINS sections) first.
 3. **Cross-check open issues** for the ones nothing has run for. Search each repo with one OR query, e.g. `github_search('is:open label:"status-02:awaiting-planning","status-05:plan-ready",...', reference_name=...)`. Label categories are in `labels.json`:
    - `bot_busy` (`03`, `06`, `09`, `14i`, `17i`, `72`, `82`) → a build must be running, otherwise the label is stuck
    - `bot_pickup` (`02`, `05`, `08`, `14`, `17`) → a build starts on the next poll, unless `blocked` / `wait` is set; then check the blocker
-   - `status-01`, Overview and human-action labels → not expected to run. `71` / `81` come from the coordinator's PR checks, not from a build
+   - `status-01`, `Epic` / `Overview` (still accepted) and human-action labels → not expected to run. `71` / `81` come from the coordinator's PR checks, not from a build
 4. **Find the cause** for every issue that needs action. Read the failure comment on the issue first (Category / Stage / Error). If that doesn't settle it, download the logs:
    - **One build:** `tools/jenkins_download_log.sh <job_path> <number> <output_file>`, e.g. `tools/jenkins_download_log.sh Windows-Agents/Executor 2935 .scratch/jenkins_logs_<issue or topic>_<date>/Executor_2935.txt` (the run folder; the tool creates it). From the failure comment's `Build` URL (`…/job/<a>/job/<b>/<n>/`): take the `/job/<name>` segments, URL-decode each once and join them with `/` → `<job_path>`; the trailing number → `<number>`. Same rule as `job_path_from_build_url` in `src/mcp_coder/jenkins_operations/diagnostics.py`; `get_console_output` re-encodes. Read the file directly with `read_file`; don't pass it to `jenkins_classify_logs.sh`, which only reads the `index.csv` written by `jenkins_download_logs.py`. The output path must be readable for MCP (e.g. not under `logs/`), because `read_file` refuses gitignored paths unless `.mcp-file-access` exposes them; `.scratch/` works (gitignored, exposed by its `read-write` rule); delete the run folder afterwards.
    - **Many builds:** `tools/jenkins_download_logs.sh --limit N --name-pattern ' - #\d+$' --outdir .scratch/jenkins_logs_<issue or topic>_<date>`, then `tools/jenkins_classify_logs.sh --logdir .scratch/jenkins_logs_<issue or topic>_<date>` (same run folder).

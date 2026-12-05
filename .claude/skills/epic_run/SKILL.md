@@ -32,7 +32,7 @@ Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in th
 - Strict sub-issue order: each sub-issue waits for the one before it.
 - Children in other repos aren't linked; the epic's text lists them as `owner/repo#N`. They come in the order the text lists all children; if it lists only the other-repo ones, they come after the linked sub-issues.
 - At most one sub-issue is with the bots at a time.
-- The epic carries the ignore label and is assigned to the user; sub-issues stay unassigned.
+- The epic carries the ignore label `Epic` (or `Overview`) and is assigned to the user; sub-issues stay unassigned.
 
 ## Per sub-issue
 

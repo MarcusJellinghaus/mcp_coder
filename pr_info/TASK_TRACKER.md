@@ -35,9 +35,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 [Details](./steps/step_2.md)
 
-- [ ] Implementation: `gh_parsers.py` epilog, `labels_schema.md`, `label-setup.md`, `cli-reference.md`, `github.md`, `jenkins_status_check.md`, `epic_run/SKILL.md`
-- [ ] Quality checks — fix all issues (format, pylint, mypy, pytest)
-- [ ] Commit message prepared
+- [x] Implementation: `gh_parsers.py` epilog, `labels_schema.md`, `label-setup.md`, `cli-reference.md`, `github.md`, `jenkins_status_check.md`, `epic_run/SKILL.md`
+- [x] Quality checks — fix all issues (format, pylint, mypy, pytest)
+- [x] Commit message prepared
 
 ## Pull Request
 
