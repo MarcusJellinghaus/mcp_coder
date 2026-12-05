@@ -95,7 +95,7 @@ flowchart LR
 
 | Step | Issue | Repo | Depends on | Delivers |
 |---|---|---|---|---|
-| H1 | — | mcp_coder | G0, G2, MW2 | **Hub skeleton and status board.** `mcp-coder hub` (thin: `execute_hub` builds `HubOptions`, one call to `hub.ui.run_hub`; wiring in `hub.core`, D-24; `--no-launch`, D-26), `hub` extra, `hub.core` engine (threads + callback), snapshot with every cached issue as context, all extension points (row selectors, Qt-free column specs, toolbar / menu / dock registries), core filter stage, `hub.json` with the toggle schema (D-28), issue-cache source, one-level tree model with grouping hook (default: no groups), repo settings dialog shell, context menu and inline action button, flat table (Issue, Title, Repo, Status coloured with tooltip, Next Action with why-tooltip), Show bot / human / unassigned filters, sort remembered, last-fetch time, manual and full refresh, Open config / Run verify (subprocess), rotating log file, single instance (MW2's `file_lock`), shared test fixtures. Replaces `vscodeclaude status`. |
+| H1 | — | mcp_coder | G0, G2, MW2 | **Hub skeleton and status board.** `mcp-coder hub` (thin: `execute_hub` builds `HubOptions`, one call to `hub.ui.run_hub`; wiring in `hub.core`, D-24; `--no-launch`, D-26), `hub` extra, `hub.core` engine (threads + callback), snapshot with every cached issue as context, all extension points (row selectors, view modes, Qt-free column specs, toolbar / menu / dock registries), view modes Active and All (scope + highlight, D-04), core highlight and filter stages (filters hide, highlight greys), incremental tree-model updates and a delegate-painted inline button (10,000-row scale test), `hub.json` with the toggle schema (D-28), issue-cache source, one-level tree model with grouping hook (default: no groups), repo settings dialog shell, context menu and inline action button, flat table (Issue, Title, Repo, Status coloured with tooltip, Next Action with why-tooltip), Show bot / human / unassigned filters, sort remembered, last-fetch time, manual and full refresh, Open config / Run verify (subprocess), rotating log file, single instance (MW2's `file_lock`), shared test fixtures. Replaces `vscodeclaude status`. |
 
 ### Wave 2 — after H1, all in parallel
 
@@ -105,7 +105,7 @@ flowchart LR
 | F2 | — | mcp_coder | H1, G1, G5, MW1 | **Jenkins.** Jenkins column (`#412 · 23 min`, console on double-click), mismatch warning (D-05, needs `WORKFLOW_MAPPING` from G1), footer (executors, queue, CPU), refresh of an issue when its build finishes (MW1's `refresh_issue_in_cache`). Jenkins no longer needs to be open. |
 | F3 | — | mcp_coder | H1, G3, MW3 | **PRs and attention.** PR column (PR on double-click) with flags and states incl. approved, auto-merge pending, merged, merge failed; attention colours yellow / red / dark red from a new `attention` field in `labels.json` plus code rules (D-22). |
 | F4 | — | mcp_coder | H1, G1, MW2, S1 | **Launch bot.** Coordinator cycle in the hub, global toggle and per-repo Launch bot registered in the settings dialog, dispatch lock taken by the hub and by `mcp-coder coordinator`, dispatch gate in the shared filter moves a natively blocked `status-02` issue to `status-01b` (D-23), one log line per dispatch, written labels go straight to the cache, honours `--no-launch`. The scheduled job becomes optional. |
-| F5 | — | mcp_coder | H1, G4, MW1 | **Work groups.** Grouper for the tree by epic and blocked-by chain across repos, hold marker with reasons from `ignore_labels` and links, blocked-by / blocking tooltip (blocking derived by inverting blocked-by across repos), epic progress, next in epic, priority sort (D-12), filtered members (D-04). |
+| F5 | — | mcp_coder | H1, G4, MW1 | **Work groups.** Grouper for the tree by epic and blocked-by chain across repos, hold marker with reasons from `ignore_labels` and links, blocked-by / blocking tooltip (blocking derived by inverting blocked-by across repos), epic progress, next in epic, priority sort (D-12), view modes Active groups and Next tasks in groups (Groups scope, next-to-pick highlight from the `LinkIndex`, D-04). |
 | F6 | — | mcp_coder | H1 | **Log view.** Recent lines, level filter, copy, open log file, runtime level change. |
 | F7 | — | mcp_coder | H1, MW1 | **Row actions.** Issue and Status cell double-click actions, open issue, quick refresh of one issue. |
 | F8 | — | mcp_coder | H1 | **Column filters.** Excel-like filter per column header. |
@@ -140,8 +140,8 @@ flowchart LR
 
 | Requirement | Step |
 |---|---|
-| R-01, R-02, R-03, R-10, R-11, R-14, R-15, R-16, R-66, R-70, R-73; R-50 (context menu from the action registry; each action comes with its step); R-51 (double-click dispatch) | H1 |
-| R-04, R-12, R-13, R-20, R-21, R-22, R-23 | F5 (grouping hook from H1) |
+| R-01, R-02, R-03, R-04, R-10, R-11, R-14, R-15, R-16, R-66, R-70, R-73; R-05 (view modes Active, All); R-50 (context menu from the action registry; each action comes with its step); R-51 (double-click dispatch) | H1 |
+| R-12, R-13, R-20, R-21, R-22, R-23; R-05 (view modes Active groups, Next tasks in groups) | F5 (grouping hook and view-mode mechanism from H1) |
 | R-30, R-31, R-32, R-33, R-74; R-51 (console); R-71 (build finished) | F2 (data layer G5) |
 | R-40, R-41, R-45, R-46, R-47; R-51 (PR) | F3 (data layer G3) |
 | R-42 | F9 |
@@ -170,7 +170,6 @@ flowchart LR
 
 | Decision | Settled in the analysis of |
 |---|---|
-| D-04 filtered members of a work group | F5 |
 | D-05 mismatch rules | F2 |
 | D-09 placement of `status-01b` so `/approve` never promotes 01 to it (list position vs `promotes_to` / `promotable`) | S1 |
 | D-12 priority levels | F5 |

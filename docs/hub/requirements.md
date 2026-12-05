@@ -15,7 +15,7 @@ Goal: Jenkins never needs to be opened. Its summary lives in the hub; the consol
 | Interactive session | A human works on an issue in an IDE with an assistant (VS Code + Claude Code today; iCoder or others later). Today's vscodeclaude sessions. |
 | Bot run | A Jenkins build started for an issue (today's coordinator dispatch). |
 | Active issue | Open, and either past status 01, or at status 01 and assigned to me. |
-| Sleeping issue | Open, at status 01 and unassigned. Not shown. |
+| Sleeping issue | Open, at status 01 and unassigned. Shown only in the group and All view modes (R-05). |
 | Bot issue / human issue | Classified by the status label's `category` in `labels.json`: `bot_pickup` and `bot_busy` → bot; `human_action` → human. |
 | Unassigned issue | Past status 01 but with no assignee, e.g. driven by the Epic Runner. Shown on request, never acted on. |
 | Work group | Issues connected by sub-issue links (an epic) or native "blocked by" links, across repos. |
@@ -53,10 +53,15 @@ The steps are in [implementation-plan.md](implementation-plan.md).
 
 ### Issue selection and filters
 
-- **R-01** Lists active issues of all repos whose Show toggle is on (R-60), plus closed issues that still have a session folder, until cleanup removes it.
+- **R-01** Lists active issues of all repos whose Show toggle is on (R-60), plus closed issues that still have a session folder, until cleanup removes it (view mode Active, R-05).
 - **R-02** Checkboxes **Show bot** and **Show human**. Issues waiting for the coordinator (`bot_pickup`) count as bot.
 - **R-03** Checkbox **Show unassigned**: issues past status 01 without an assignee. Shown, never acted on.
-- **R-04** Filters that hide part of a work group: see D-04.
+- **R-04** Filters (R-02, R-03, R-108) hide non-matching rows, also members of a work group; a group disappears when no member passes. Rows are greyed only by the view mode (R-05, D-04).
+- **R-05** One toolbar list of view modes, last choice remembered (D-04):
+  - **Active**: the active issues (R-01), normal colours.
+  - **Active groups**: active issues plus the rest of the epic or blocked-by chain around each, not-started members included; normal colours.
+  - **Next tasks in groups**: the same rows; issues startable now (not blocked, not started, next in their epic or chain) stand out, all others greyed.
+  - **All**: every open issue of the shown repos, normal colours.
 
 ### Main view
 
@@ -72,7 +77,7 @@ The steps are in [implementation-plan.md](implementation-plan.md).
 
 - **R-20** An issue is held if it carries a label from `ignore_labels` in `labels.json` or has an open native "blocked by" link. Adding or removing a hold reason is a `labels.json` edit plus `gh-tool define-labels`; no code change. `blocked` and `wait` stay as they are.
 - **R-21** Held issues get no session and no bot run. The row shows a held marker; the tooltip gives each reason from data: the label's name, colour and description from `ignore_labels`, or "blocked by #N (repo)". It also lists the issues this one blocks.
-- **R-22** Epic order comes from "blocked by"; no separate order field. Sub-issues without open blockers may run in parallel. "Next in epic" = unblocked and not started; highlighted.
+- **R-22** Epic order comes from "blocked by"; no separate order field. Sub-issues without open blockers may run in parallel. "Next in epic" = unblocked and not started; highlighted in view mode Next tasks in groups (R-05).
 - **R-23** Priority for what needs me: waiting on me (human status) → failure statuses → blocking others → next in epic. Multi-level priority: D-12.
 
 ### Jenkins

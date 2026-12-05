@@ -11,7 +11,7 @@ blocks: [F13]
 
 ## Purpose
 
-The flat table doesn't show which issues belong together, why an issue doesn't move, or what to start next. After this issue rows are grouped by epic and "blocked by" chain across repos, held issues say why, epics show "3 of 10 done", the next issue in an epic is highlighted, and the default order puts what needs me first.
+The flat table doesn't show which issues belong together, why an issue doesn't move, or what to start next. After this issue rows are grouped by epic and "blocked by" chain across repos, held issues say why, epics show "3 of 10 done", the view modes Active groups and Next tasks in groups show whole groups and what to start next, and the default order puts what needs me first.
 
 ## Scope
 
@@ -26,21 +26,22 @@ The flat table doesn't show which issues belong together, why an issue doesn't m
 ### Link index — `hub/core/links.py` (pure, H1's layer-2a slot)
 
 - Built once per publish **before** the row selectors, from `HubSnapshot.issues`: the graph of **open** cached issues of the shown repos. Edges: parent → child, blocker → blocked. Connected components across repos (union-find on `IssueKey`); refs into repos that aren't configured or shown stay refs (tooltip text only).
-- Also holds: the inverted `blocking` per issue (from the open issues' `blocked_by`), parents, epics (`sub_issues_total > 0`), next-in-epic, and a stable `GroupKey` per component: the epic when the component has exactly one, else its smallest open member key. The key changes only when membership changes.
+- Also holds: the inverted `blocking` per issue (from the open issues' `blocked_by`), parents, epics (`sub_issues_total > 0`), next-in-epic, `next_to_pick` (open, not started, no open blocker, not an epic header: next in its epic or chain; a standalone issue is a chain of one; data-model §4.9), and a stable `GroupKey` per component: the epic when the component has exactly one, else its smallest open member key. The key changes only when membership changes.
 
 ### Work groups — `hub/core/groups.py` (pure)
 
-- **Row selector** `hub/core/rows/epic_context.py` (H1's `ROW_SELECTORS`, one line): reads the `LinkIndex` and adds as context rows (`RowView.context`) the epic of every component that has a row (epics usually have no status label and no assignee, so H1's `active` selector misses them) and sleeping next-in-epic issues (status 01, unassigned). Context rows get no next action and no launch.
-- The grouper maps the rows (active plus context) onto the `LinkIndex` components; it computes no graph itself. `GroupNode.key` = the component's `GroupKey`.
+- **Row selector** `hub/core/rows/group_members.py` (H1's `ROW_SELECTORS`, one line, scope `groups`): reads the `LinkIndex` and picks every open member of each component that has an `active` row — the epic (usually no status label and no assignee, so `active` misses it) and not-started members included. They are context rows (`RowView.context`): no next action, no launch.
+- **View modes** `hub/core/view_modes.py` (H1's `VIEW_MODES`, two lines, D-04): Active groups (`groups` + `colours`), Next tasks in groups (`groups` + `next`). H1's highlight stage already dims rows outside `links.next_to_pick`; F5 only fills the set.
+- The grouper maps the rows of the current scope onto the `LinkIndex` components; it computes no graph itself. In view mode Active an epic that is not a row becomes a label-only header (`GroupNode.row = None`, title and progress in `label` / `summary`). `GroupNode.key` = the component's `GroupKey`.
 - Group header: the epic (any issue with `sub_issues_total > 0`, with or without an `epic: true` label); for a chain without an epic, the chain head (blocks others, not blocked). An epic-flagged issue without sub-issues (`sub_issues_total == 0`, e.g. `Overview` tracking lists like #544) is an ordinary row: no group, no progress (D-20). Several epics in one component: the highest-priority one is the header, the others are members with their own progress. The header can change between snapshots; the key does not.
 - One level deep (R-12). Standalone issues are groups of one, rendered as plain rows.
-- Registered as H1's `GROUPER` (`WorkGroupGrouper` replaces `FlatGrouper`, one line); H1's one-level tree model renders it and greys `context` / `filtered` rows, so `hub/ui` needs no change.
+- Registered as H1's `GROUPER` (`WorkGroupGrouper` replaces `FlatGrouper`, one line); H1's one-level tree model renders it and greys `dimmed` rows, so `hub/ui` needs no change.
 - An epic's own `Epic` / `Overview` label is an ignore label but not a hold reason for its header row: the hold contributor skips `epic: true` labels on rows that head a group.
 
 ### Contributors (`hub/core/assess/`)
 
 - `hold.py`: reasons from `workflow_utils.issue_helpers.ignore_reasons(labels, has_open_blocker, ignore_labels)`. Each label reason carries name, colour and description from G4's metadata; `BLOCKED_BY_DEPENDENCY` is replaced by one line per open blocker, "blocked by #N (owner/repo)". Tooltip also lists "blocks #M, #K". Row shows a held marker (`RowView.held`); held rows get no next action from other contributors (R-21).
-- `epic.py`: progress "3 of 10 done" from `sub_issues_completed` / `sub_issues_total` on epic rows, only when `sub_issues_total > 0`. **Next in epic**: open sub-issue without open blockers and not started (status `01` or no status label), `RowView.highlight`; several may qualify (parallel, R-22). A sleeping next-in-epic issue (status 01, unassigned, normally hidden) comes in through the `epic_context` selector and is shown greyed under its epic, because it is the answer to "what next".
+- `epic.py`: progress "3 of 10 done" from `sub_issues_completed` / `sub_issues_total` on epic rows, only when `sub_issues_total > 0`. **Next in epic**: open sub-issue without open blockers and not started (status `01` or no status label), priority rank 4; several may qualify (parallel, R-22). `RowView.next_to_pick` from `links.next_to_pick`. A sleeping next-in-epic issue (status 01, unassigned) is a row only in the Groups and All scopes; in Next tasks in groups it stands out while the rest of its group is greyed, because it is the answer to "what next".
 - `priority.py`: sort key (R-23, D-12 proposal below).
 
 ### Priority (D-12, proposal: global rules only)
@@ -55,42 +56,47 @@ The flat table doesn't show which issues belong together, why an issue doesn't m
 
 Ties: oldest `updated_at` first, then repo config order, then number. Groups sort by their best member; members sort within the group. A clicked column header (R-14) overrides the default sort within groups; "Sort: priority" restores it. Per-repo or per-group weights only when a real case needs them.
 
-### Filters vs. groups (D-04, proposal: (b) show greyed)
+### View modes and filters (D-04, decided)
 
-When Show bot / human / unassigned (and later F8's column filters) hide a member of a group that still has a visible member, the member stays, greyed and without actions; the group disappears only when no member passes. H1's core filter stage marks rows `filtered` instead of dropping them (Show filters and F8's column filters alike); the grouper reads that flag. F5 and F8 don't edit the same code.
+| Mode | Scope | Highlight |
+|---|---|---|
+| Active groups | Active + every open member of each active issue's group | Colours (nothing greyed) |
+| Next tasks in groups | same | Next: rows outside `next_to_pick` greyed |
+
+Filters hide, highlight greys: H1's filter stage drops rows failing the Show filters or F8's column filters before the grouper runs, so a filtered member is simply absent and a group with no passing member disappears. The grouper never sees a filter flag. F5 and F8 don't edit the same code.
 
 ## Requirements covered
 
-- R-04 Filters hiding part of a work group (D-04).
+- R-05 View modes Active groups and Next tasks in groups (D-04; Active and All are H1's).
 - R-12 Tree by work group, one level, across repos.
 - R-13 Epic progress.
 - R-20 Held from `ignore_labels` and open native blockers, data-driven.
 - R-21 Held marker and per-reason tooltip, incl. "blocks …".
-- R-22 Epic order from "blocked by"; next in epic highlighted.
+- R-22 Epic order from "blocked by"; next in epic highlighted (view mode Next tasks in groups).
 - R-23 Priority order (D-12).
 
 ## Out of scope
 
 - `status-01b:analysed-awaiting-blocker` rows ("waiting on #N", F13).
-- Per-column filters (F8; uses the greyed mechanism).
+- Per-column filters (F8; H1's filter stage hides the rows).
 - Adding or editing links (GitHub).
 
 ## Acceptance criteria
 
-- [ ] An epic with sub-issues in two repos is one group, header first, progress correct — also when the epic itself has no status label and no assignee (context row, no hold marker for its own `Epic` label).
+- [ ] An epic with sub-issues in two repos is one group, header first, progress correct — also when the epic itself has no status label and no assignee (context row in the Groups scope, label-only header in Active; no hold marker for its own `Epic` label).
 - [ ] A blocked-by chain without an epic is one group headed by its first unblocked issue.
 - [ ] A group's key stays the same across snapshots while its membership is unchanged, also when its header changes; a closed issue still in the cache neither joins two groups nor shows as "blocks #M".
 - [ ] A held row lists each reason with label colour / description or "blocked by #N (repo)", and what it blocks; no session, no bot run is proposed.
-- [ ] Next-in-epic rows are highlighted, also when the issue is otherwise sleeping.
+- [ ] The toolbar offers Active groups and Next tasks in groups next to H1's Active and All, without a change to H1 code. Active groups lists every open member of each active issue's group, not-started ones included, in normal colours. Next tasks in groups greys every row outside `next_to_pick`; a sleeping next-in-epic issue stands out.
 - [ ] Default order follows the priority table; table-driven tests for groups, hold reasons, next in epic and priority.
-- [ ] A filter hides a member → member greyed; hides all → group gone.
+- [ ] A filter hides a member → member absent, the rest of the group stays; hides all → group gone. No row is greyed by a filter.
 - [ ] Adding `"epic": true` to another ignore label in `labels.json` makes its issues epics without code change.
 - [ ] An `Overview` / `Epic` issue without sub-issues shows as an ordinary row: no group, no progress.
-- [ ] One `hub_ui_integration` test: a scripted snapshot with a group renders as a two-level tree with greyed context and filtered rows and a highlighted next-in-epic row (H1 fixtures, `QAbstractItemModelTester`).
+- [ ] One `hub_ui_integration` test: a scripted snapshot with a group renders as a two-level tree, in Next tasks in groups with dimmed rows and an undimmed next-to-pick row (H1 fixtures, `QAbstractItemModelTester`).
 
 ## Decisions
 
-- D-04 (open): recommend (b), as above.
+- D-04 (decided): view modes as two dimensions (scope, highlight); filters hide, highlight greys. F5 adds the Groups scope, `next_to_pick` and the two group modes.
 - D-12 (open): recommend global rules, as above.
 - D-13, D-92: hold reasons and epics come from `labels.json` data.
 - D-20 (decided): `Epic` and `Overview` both flagged; epic display only with sub-issues.

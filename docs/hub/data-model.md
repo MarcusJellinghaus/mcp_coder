@@ -75,12 +75,34 @@ classDiagram
 | 1 | Raw facts | `Fact[T]` per part per issue; `HubSnapshot.issues` | `hub/core/sources/*` | Read-only, typed per part (below), no interpretation beyond parsing. |
 | 1b | Reference data | repo registry, label catalogue, `me` (`get_authenticated_username()`, cached per process via `_cached_login`, verified), settings | `hub/core/repos.py`, `config/label_config.py`, `hub/core/settings.py` | Loaded at start / on change; in `AssessContext`. |
 | 1c | Row memory | `RowMemory` per issue (below) | `hub/core/memory.py` | Written only by the engine; read by contributors through `AssessContext`. |
-| 2a | Cross-row facts | `LinkIndex`: open-issue graph, inverted blocking, parents, components, epics, next-in-epic | `hub/core/links.py` (H1: type and pipeline slot, empty graph; F5: graph) | Pure function of layer 1 + 1b over all cached issues of the shown repos, computed **before** the row selectors. |
+| 2a | Cross-row facts | `LinkIndex`: open-issue graph, inverted blocking, parents, components, epics, next-in-epic, next-to-pick | `hub/core/links.py` (H1: type and pipeline slot, empty graph; F5: graph) | Pure function of layer 1 + 1b over all cached issues of the shown repos, computed **before** the row selectors. |
 | 2b | Per-row facts | resolved status, holds, PR flags, mismatch, attention, next action, priority, tasks | `hub/core/assess/*` contributors | Pure; one contributor per concern; attention = max; reasons append. |
 | 3 | View | `RowView`, `GroupNode`, column cells, footer items | `hub/core/model.py`, `columns/`, `footer/` | Pure functions of layer 2; front-end agnostic (N-03). |
 | 4 | UI | Qt roles, tint, greying, inline button | `hub/ui` | Renders the snapshot; never decides. |
 
-**Pipeline per publish:** merge source results → update `RowMemory` from them → `LinkIndex` → row selectors (read the `LinkIndex`) → `assess_row` per row → filter stage → grouper (maps rows onto `LinkIndex` components) → `HubSnapshot` → `on_snapshot`. After publish the engine records `status_first_seen_at` for changed statuses.
+**Pipeline per publish:** merge source results → update `RowMemory` from them → `LinkIndex` → row selectors of the view mode's scope (read the `LinkIndex`) → `assess_row` per row → highlight stage (sets `dimmed`) → filter stage (drops rows) → grouper (maps rows onto `LinkIndex` components) → `HubSnapshot` → `on_snapshot`. After publish the engine records `status_first_seen_at` for changed statuses. A filter or view-mode change re-runs from the row selectors, without a poll.
+
+**View modes** (D-04, R-05; `hub/core/view_modes.py`):
+
+```python
+Scope = Literal["active", "groups", "all"]          # which row selectors run
+Highlight = Literal["colours", "active", "next"]    # which rows are not dimmed
+
+@dataclass(frozen=True)
+class ViewMode:                                     # registry VIEW_MODES; toolbar list in `order`
+    id: str; label: str; order: int; scope: Scope; highlight: Highlight
+```
+
+| Mode | `scope` | `highlight` | Step |
+|---|---|---|---|
+| Active | `active` | `colours` | H1 |
+| Active groups | `groups` | `colours` | F5 |
+| Next tasks in groups | `groups` | `next` | F5 |
+| All | `all` | `colours` | H1 |
+
+Scopes: `active` = the `active` selector (+ favourites, F11); `groups` = `active` plus every open member of a `LinkIndex` component that has an active row (F5's selector; epics and not-started members included); `all` = every open cached issue of the shown repos (H1's `all_open`). Highlight → `dimmed`: `colours` none; `active` = `context`; `next` = `key not in links.next_to_pick`. An unknown saved `view_mode` (step not merged) falls back to `active`.
+
+**Cost rule.** Cheap contributors (status, holds, links, label attention, priority) run for every row of the scope. Expensive sources (PR health, Jenkins builds, sessions) cover only issues the `active` selector picks, in every mode. The issue cache already holds every open issue (verified mcp-workspace `cache.py`: full refresh lists `state="open"` without filters or limit), so All adds no GitHub calls.
 
 **Typed parts** (replaces H1's `parts: Mapping[str, Fact[Any]]`, `cells: Mapping[str, Any]`, `global_facts: dict[str, Any]`). A feature declares its keys in its own module, so no step edits a central dataclass (D-97):
 
@@ -275,10 +297,11 @@ All from the `LinkIndex` (F5); memory only.
 | `key` | `GroupKey` | §1 | — | R-12 |
 | `members` | `tuple[IssueKey, ...]` | connected component (union-find on parent and blocked-by edges between **open** cached issues of the shown repos, cross-repo) | children | R-12 |
 | `kind` | `Literal["epic", "chain", "single"]` | epic: a member has `sub_issues_total > 0` (with or without an `epic` label; an epic-flagged issue with total 0 is an ordinary issue, D-20); else chain if 2+ members; else single | group row | R-12, R-90 |
-| `header` | `IssueKey` | the epic (several: highest priority), else the chain head (blocks others, not blocked) | first row | R-12 |
+| `header` | `IssueKey` | the epic (several: highest priority), else the chain head (blocks others, not blocked) | first row; label-only (`GroupNode.row = None`) when the header issue is not in the scope (view mode Active) | R-12 |
 | `external_refs` | `tuple[IssueRefData, ...]` | refs into unconfigured or unshown repos | header tooltip | R-21 |
 | `progress` | `tuple[int, int] \| None` | `(sub_issues_completed, sub_issues_total)` of an epic header when total > 0 (GitHub semantics, unshown repos included) | "3 of 10 done" | R-13 |
-| `next_in_epic` | `frozenset[IssueKey]` | open sub-issues without open blockers and not started (status 01 or none) | highlight | R-22 |
+| `next_in_epic` | `frozenset[IssueKey]` | open sub-issues without open blockers and not started (status 01 or none) | priority rank 4 | R-22, R-23 |
+| `next_to_pick` | `frozenset[IssueKey]` | open, not started, no open blocker, not an epic header: next in its epic or chain (a standalone issue is a chain of one); superset of `next_in_epic` | Next highlight (`dimmed`) | R-05, R-22 |
 | `rank` | `int` | best member's priority rank | default order | R-23 |
 
 ### 4.10 Row view (`RowView`)
@@ -289,18 +312,18 @@ Built by `assess_row()` from `RowFacts` + `AssessContext`; memory only.
 |---|---|---|---|---|
 | `key`, `repo_name`, `title`, `url` | §4.1–4.2 | copied | Issue, Repo, Title | R-10 |
 | `selected_by` | `tuple[str, ...]` | names of the row selectors that picked the row | Next Action tooltip "listed because …" | R-15 |
-| `context` | `bool` | picked only by context selectors (F5, F11) | greyed, no next action | R-13, R-22, R-100 |
+| `context` | `bool` | not picked by the `active` selector (Groups / All scope or favourites only) | no next action; dimmed under highlight Active | R-05, R-13, R-100 |
 | `status` | `StatusInfo \| None` | §4.3 | Status column | R-11 |
 | `category`, `assignment` | §4.3, §4.2 | — | Show bot / human / unassigned | R-02, R-03 |
 | `attention` | `Attention` NONE / YELLOW / RED / DARK_RED | max over contributors: label `attention`, PR code rules (F3), anomalies (2+ or unknown status labels, 2+ sessions), mismatch (F2) | row tint | R-45..R-47 |
 | `attention_reasons` | `tuple[str, ...]` | one line per emitted level | tooltip | R-15 |
 | `held`, `hold_reasons` | §4.4 | — | marker, tooltip | R-20, R-21 |
-| `next_action`, `why`, `inline_action` | `str`, `tuple[str, ...]`, `str \| None` | session `decision` → hub wording; no session → launch preview; bot rows "bot: waiting" / "bot: running"; held / context / filtered → none; parked → "waiting on #N" (F13); `why` adds hold, PR, mismatch, launch-outcome lines | Next Action column, tooltip, button | R-15 |
+| `next_action`, `why`, `inline_action` | `str`, `tuple[str, ...]`, `str \| None` | session `decision` → hub wording; no session → launch preview; bot rows "bot: waiting" / "bot: running"; held / context → none; parked → "waiting on #N" (F13); `why` adds hold, PR, mismatch, launch-outcome lines | Next Action column, tooltip, button | R-15 |
 | `cells` | values under `CellKey[T]` (§3) | per contributor | Jenkins, PR, Tasks columns; `PINNED` | R-30, R-40, R-110, R-100 |
 | `priority` | `tuple` sort key | rank (F5), then oldest `updated_at`, repo order, number | default sort | R-23 |
 | `stale` | `frozenset[str]` part names | `Fact.error` set, or age > 3 × the source interval | greyed cells | N-01 |
-| `highlight` | `bool` | `key in next_in_epic` | emphasised | R-22 |
-| `filtered` | `bool` | filter stage | grouper decides (D-04) | R-02..R-04, R-108 |
+| `next_to_pick` | `bool` | `key in links.next_to_pick` | tooltip "next to pick" | R-22 |
+| `dimmed` | `bool` | highlight stage from the view mode (§3): `colours` → `False`; `active` → `context`; `next` → not `next_to_pick` | greyed row; nothing else greys a whole row (D-04); `stale` greys cells | R-04, R-05 |
 | `busy` | `str \| None` | `RowMemory.busy` | "refreshing…" | R-71, R-42 |
 
 ### 4.11 Snapshot and footer (`HubSnapshot`)
@@ -309,7 +332,9 @@ Built by `assess_row()` from `RowFacts` + `AssessContext`; memory only.
 |---|---|---|---|
 | `issues` | `Mapping[IssueKey, IssueData]` | every cached issue of the shown repos (closed ones: §2) | R-12 |
 | `links` | `LinkIndex` | layer 2a | R-12, R-21 |
-| `rows` | `tuple[RowView, ...]` | engine | R-10 |
+| `view_mode` | `ViewMode` | `hub.json` `view_mode` (§3) | R-05 |
+| `scope_rows` | `tuple[RowView, ...]` | rows of the view mode's scope before the filter stage; value lists of the column filters (F8) | R-108 |
+| `rows` | `tuple[RowView, ...]` | `scope_rows` that pass the Show and column filters | R-04, R-10 |
 | `groups` | `tuple[GroupNode, ...]` | grouper; the one tree every front-end renders | R-12 |
 | `repos` | `Mapping[RepoName, RepoState(last_fetched, error, paused)]` | issue cache, engine | R-16 |
 | `sources` | `Mapping[str, SourceState(last_ok, last_error, next_due, running)]` | engine | N-01 |
@@ -325,6 +350,7 @@ Written only by `SettingsStore` (H1); one owner per top-level key; unknown keys 
 |---|---|---|---|---|
 | `repos.<name>` | `{show, interactive, bot: bool}` | H1 (entries F1, F4) | `{true, false, false}` | R-60, D-28 |
 | `launch` | `{interactive, bot: bool}` | H1 (entries F1, F4) | `{false, false}` | R-61 |
+| `view_mode` | `str`, a `ViewMode.id` | H1 (modes F5 too) | `active`; unknown id → `active` | R-05 |
 | `filters` | `{show_bot, show_human, show_unassigned: bool}` | H1 | — | R-02, R-03 |
 | `column_filters` | `{<column id>: list[str]}` excluded values | H1 (UI F8) | `{}` | R-108 |
 | `table`, `window` | sort, widths, visible columns; geometry | H1 | `ColumnSpec.default_visible` | R-14 |

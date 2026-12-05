@@ -64,15 +64,16 @@ Added by G0, before any hub code (with empty `hub`, `hub.core`, `hub.ui` package
 The engine produces an immutable **snapshot**; front-ends render it. Front-ends talk back only through **actions**. Types, fields, keys and rules: [data-model.md](data-model.md) (the reference; this section only summarises).
 
 ```
-Sources ──> RowFacts (typed parts) ──> LinkIndex ──> row selectors ──> assess_row() ──> filter stage ──> grouper ──> HubSnapshot ──> UI
-                    RowMemory (engine-owned) ──────────────────────────────┘                                     (rows, groups, footer)
+Sources ──> RowFacts (typed parts) ──> LinkIndex ──> row selectors (scope) ──> assess_row() ──> highlight ──> filter stage ──> grouper ──> HubSnapshot ──> UI
+                    RowMemory (engine-owned) ──────────────────────────────────────┘                                                  (rows, groups, footer)
 ```
 
-- **Layers** (data model §3): stores → raw facts per issue (`Fact[T]`, typed parts declared by each feature module as `PartKey[T]`, so no step edits a central type) → reference data (repo registry, label catalogue, `me`) → `RowMemory` (engine-owned memory per issue: first-seen times, the pending-label overlay, last build, busy markers) → `LinkIndex` (2a: open-issue graph, inverted blocking, components, next-in-epic, computed before the row selectors) → per-row contributors (2b) → view (`RowView`, `GroupNode`, cells under `CellKey[T]`).
-- **Context and rows.** Every cached issue of the shown repos stays in the snapshot as context facts. Registered **row selectors** pick which become rows and record it in `RowView.selected_by` (R-15): H1's selects active issues and session issues; F5 adds epic headers and sleeping next-in-epic issues, F11 favourites. Rows picked only for context carry no next action. Closed cached issues are rows only with a session, and never nodes of the link graph.
+- **Layers** (data model §3): stores → raw facts per issue (`Fact[T]`, typed parts declared by each feature module as `PartKey[T]`, so no step edits a central type) → reference data (repo registry, label catalogue, `me`) → `RowMemory` (engine-owned memory per issue: first-seen times, the pending-label overlay, last build, busy markers) → `LinkIndex` (2a: open-issue graph, inverted blocking, components, next-in-epic, next-to-pick, computed before the row selectors) → per-row contributors (2b) → view (`RowView`, `GroupNode`, cells under `CellKey[T]`).
+- **Context and rows.** Every cached issue of the shown repos stays in the snapshot as context facts. Registered **row selectors** pick which become rows and record it in `RowView.selected_by` (R-15): H1's `active` selects active issues and session issues, H1's `all_open` every open issue (All scope); F5 adds the members of each active issue's work group (Groups scope), F11 favourites (every scope). Rows not picked by `active` are context rows: no next action. Closed cached issues are rows only with a session, and never nodes of the link graph.
+- **View modes** (D-04, R-05). One toolbar list (`VIEW_MODES`); a mode = **scope** (which selectors run: Active / Groups / All) + **highlight** (which rows stand out, the rest `dimmed`: Colours = none dimmed / Active = context rows dimmed / Next = rows outside `LinkIndex.next_to_pick` dimmed). A new mode is one registry entry. H1: Active, All; F5: Active groups, Next tasks in groups.
 - **One status owner.** H1's `status` contributor resolves the status once: the pending-label overlay (the label a just-finished build's log set, held until the quick refresh lands) else the cached `status-*` labels. Every later contributor reads that resolved status.
 - **assess_row()** is pure, like `vscodeclaude/assessment.py`: attention (label `attention` field plus code rules, D-22), next action, "why" lines, mismatch, holds (`ignore_labels` plus open native blockers). It reuses vscodeclaude's `decide` rules for session actions.
-- **Filters** run in the core after assessment and mark rows `filtered`, never drop them; the grouper decides how they show (D-04); the UI proxy only sorts.
+- **Filters hide, highlight greys** (D-04). The highlight stage sets `RowView.dimmed`; the filter stage then drops rows failing the Show or column filters, so the grouper and the UI never see them (a group with no passing member disappears). `HubSnapshot.scope_rows` keeps the pre-filter rows for F8's value lists. The UI proxy only sorts.
 - **Work groups**: the grouper maps rows onto the `LinkIndex` components; group keys are stable across snapshots. Epic rules: D-20.
 - **HubSnapshot** carries rows, the group tree, footer, per-repo last fetch and notifications. Front-ends never compute decisions; a Textual UI renders the same `HubSnapshot`.
 
@@ -83,7 +84,8 @@ The hub skeleton step (H1) defines these extension points; each later feature ad
 | Extension point | Where | A feature adds |
 |---|---|---|
 | `FactSource` protocol | `hub/core/sources/` | One read-only poller module per source (issue cache, Jenkins, PR health, sessions, CPU): interval, fetch, the facts it fills in. Sources never change GitHub, Jenkins or sessions; the only files they write are the shared caches they refresh. |
-| Row selectors | `hub/core/rows/` | Which cached issues become rows: H1 active issues and session issues; F5 epic headers and sleeping next-in-epic issues; F11 favourites. |
+| Row selectors | `hub/core/rows/` | Which cached issues become rows, per scope: H1 `active` (every scope) and `all_open` (All); F5 work-group members (Groups); F11 favourites (every scope). |
+| View modes | `hub/core/view_modes.py` | One `ViewMode(id, label, order, scope, highlight)` entry per toolbar mode: H1 Active, All; F5 Active groups, Next tasks in groups. |
 | Cycles | `hub/core/cycles/` | Timed jobs with side effects (Launch interactive, Launch bot): interval, the toggle they follow, run, log line. The engine runs each cycle once per interval with the set of enabled repos (D-28). Separate from sources so the snapshot stays a pure read. |
 | Row-assessment contributors | `hub/core/assess/` | One contributor module per feature (attention, mismatch, blocking, next action); `assess_row()` composes them in a fixed order. |
 | Grouping hook | `hub/core/groups.py` (default) | A grouper turns rows into a one-level tree. H1's default puts every row at the top level; F5 registers the work-group grouper. The UI table model is a tree from the start. |
@@ -118,6 +120,8 @@ The hub skeleton step (H1) defines these extension points; each later feature ad
 
 Labels the hub writes itself (dispatch, parking at `status-01b`, merge) go straight into the cache with `update_issue_labels_in_cache` (R-72).
 
+**Cost by scope** (D-04). The view mode never changes what is fetched from GitHub: the issue cache already holds every open issue (full refresh lists `state="open"` without label, assignee or count limits; verified mcp-workspace `cache.py` `_fetch_and_merge_issues`). Rule: cheap contributors (status, holds, links, label attention, priority) run for every row of the scope; expensive sources (PR health, Jenkins builds, sessions) cover only rows of the Active scope (`active` selector), whatever the mode. Sizing case: 10 repos × 1,000 open issues = 10,000 rows in All.
+
 ### Cycles: launch toggles
 
 - One toggle rule (D-28): a cycle covers a repo when its global toggle is on, the run has no `--no-launch`, and the repo's Show and its own per-repo toggle are on. The engine calls each cycle once per interval with that repo set.
@@ -141,7 +145,7 @@ Bot work runs in one of three modes (R-63): hub only; scheduled `mcp-coder coord
 | What | Where | Why |
 |---|---|---|
 | Repos, Jenkins, `auto_merge`, `workspace_base` | `config.toml` (unchanged, hand-edited) | Source of truth stays as today. |
-| Repo toggles, global toggles, filters, sort, column widths, geometry | `hub.json` in the user app data folder | The engine needs the toggles too (not only the UI), so not `QSettings`. One toggle schema (D-28): `repos.<name>` = `{show, interactive, bot}`, `launch` = `{interactive, bot}`; owned by H1, entries registered by F1 / F4. |
+| Repo toggles, global toggles, view mode, filters, sort, column widths, geometry | `hub.json` in the user app data folder | The engine needs the toggles too (not only the UI), so not `QSettings`. One toggle schema (D-28): `repos.<name>` = `{show, interactive, bot}`, `launch` = `{interactive, bot}`; owned by H1, entries registered by F1 / F4. |
 | Issue cache, PR cache, branch cache | mcp-workspace cache folder (unchanged) | Shared with CLI commands. |
 | vscodeclaude sessions | existing sessions file (unchanged) | Shared with CLI commands. |
 | Jenkins console logs | new log cache folder in the user app data folder | Shared with Jenkins watch. |
@@ -167,7 +171,7 @@ Bot work runs in one of three modes (R-63): hub only; scheduled `mcp-coder coord
 - `hub.core`: pytest, no display. Sources take injected fetch functions, so tests feed facts and check snapshots. `assess_row`, row selectors, filters, groupers, cycles' decisions and every column's text / colour / tooltip / sort key / filter values (pure functions in `hub/core/columns/`) are table-driven tests.
 - Front-end independence: one test drives the core with a minimal fake front end through the snapshot callback and `run_action` only.
 - Shared fixtures (`tests/hub/conftest.py`, H1): snapshot builder, fake engine that delivers scripted snapshots, fake action runner.
-- `hub.ui`: `pytest-qt`, marker `hub_ui_integration`, excluded from the fast run. H1: Qt's `QAbstractItemModelTester` over scripted snapshot sequences (rows added, removed, regrouped, filtered); one test that a snapshot emitted on a worker thread arrives on the UI thread (`qtbot.waitSignal`); smoke tests (window opens, a snapshot renders, an action is sent). Each feature step that adds a column, action, dialog or dock adds one `hub_ui_integration` test. No screenshot comparisons.
+- `hub.ui`: `pytest-qt`, marker `hub_ui_integration`, excluded from the fast run. H1: Qt's `QAbstractItemModelTester` over scripted snapshot sequences (rows added, removed, regrouped, dimmed); a 10,000-row generated snapshot within the time budget (H1); one test that a snapshot emitted on a worker thread arrives on the UI thread (`qtbot.waitSignal`); smoke tests (window opens, a snapshot renders, an action is sent). Each feature step that adds a column, action, dialog or dock adds one `hub_ui_integration` test. No screenshot comparisons.
 - Moved orchestration code keeps its existing tests; moves are pure refactors (no behaviour change).
 
 ## 9. Phase 2
@@ -189,4 +193,5 @@ Removals only:
 | Cache schema bump (W-1, v2 → v3) | An install still on the old mcp-workspace forces a full refresh on every poll; update the hub machine and the Jenkins agents together. |
 | PR-health checks write labels as they go | Read-only assessment split from escalation before the PR column. |
 | Parallel feature issues conflict in shared files | Extension points (§3), including toolbar, menu, dock and row-selector registries: features add modules plus one registration line; nobody edits the main window. |
+| 10,000 rows in view mode All freeze the UI | Expensive sources only for Active rows (§4); the tree model applies snapshots incrementally (insert / remove / `dataChanged` by key, no reset per snapshot); the inline button is painted by a delegate, not a widget per row; H1 tests 10,000 generated rows against a time budget. |
 | Qt event loop vs. blocking library calls | All library calls on worker threads; the core has no Qt dependency to misuse. |

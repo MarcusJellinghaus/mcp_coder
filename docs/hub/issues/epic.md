@@ -54,7 +54,7 @@ Design (read before analysing any sub-issue):
 
 | Step | Issue | Repo | Depends on | Delivers |
 |---|---|---|---|---|
-| H1 | | mcp_coder | G0, G2, MW2 | **Hub skeleton and status board**: `mcp-coder hub` (thin `execute_hub` → `hub.ui.run_hub(HubOptions)`, wiring in `hub.core`, D-24; `--no-launch`, D-26), `hub` extra, engine, snapshot with cached issues as context, all extension points (row selectors, Qt-free column specs, toolbar / menu / dock registries), core filter stage, tree model with grouping hook, repo settings dialog shell, context menu and inline button, `hub.json` toggle schema (D-28), table, filters, refresh, Open config / Run verify, rotating log file, single instance (`file_lock`), shared test fixtures. Replaces `vscodeclaude status`. |
+| H1 | | mcp_coder | G0, G2, MW2 | **Hub skeleton and status board**: `mcp-coder hub` (thin `execute_hub` → `hub.ui.run_hub(HubOptions)`, wiring in `hub.core`, D-24; `--no-launch`, D-26), `hub` extra, engine, snapshot with cached issues as context, all extension points (row selectors, view modes, Qt-free column specs, toolbar / menu / dock registries), view modes Active and All (D-04), core highlight and filter stages (filters hide, highlight greys), incremental tree-model updates (10,000-row scale test), tree model with grouping hook, repo settings dialog shell, context menu and inline button, `hub.json` toggle schema (D-28), table, filters, refresh, Open config / Run verify, rotating log file, single instance (`file_lock`), shared test fixtures. Replaces `vscodeclaude status`. |
 
 ### Wave 2 — after H1, all in parallel
 
@@ -64,7 +64,7 @@ Design (read before analysing any sub-issue):
 | F2 | | mcp_coder | H1, G1, G5, MW1 | **Jenkins**: column (console on double-click), mismatch warning (D-05), footer, refresh on build finish (`refresh_issue_in_cache`). |
 | F3 | | mcp_coder | H1, G3, MW3 | **PRs and attention**: PR column (PR on double-click) incl. approved / auto-merge pending / merged / merge failed, attention colours from a `labels.json` `attention` field plus code rules (D-22). |
 | F4 | | mcp_coder | H1, G1, MW2, S1 | **Launch bot**: coordinator cycle in the hub, Launch bot registered in the settings dialog, shared dispatch lock, dispatch gate parks a natively blocked `status-02` issue at `status-01b` (D-23). The scheduled job becomes optional. |
-| F5 | | mcp_coder | H1, G4, MW1 | **Work groups**: grouper for the epic / blocked-by tree, hold marker with reasons, epic progress, next in epic, priority sort. |
+| F5 | | mcp_coder | H1, G4, MW1 | **Work groups**: grouper for the epic / blocked-by tree, hold marker with reasons, epic progress, next in epic, priority sort, view modes Active groups and Next tasks in groups (D-04). |
 | F6 | | mcp_coder | H1 | **Log view**. |
 | F7 | | mcp_coder | H1, MW1 | **Row actions**: Issue and Status cell double-click actions, open issue, quick refresh. |
 | F8 | | mcp_coder | H1 | **Column filters**. |
@@ -99,8 +99,8 @@ Design (read before analysing any sub-issue):
 
 | Requirement | Step |
 |---|---|
-| R-01..R-03, R-10, R-11, R-14..R-16, R-66, R-70, R-73, R-80; R-50 (context menu; actions come with their steps); R-51 (double-click dispatch) | H1 |
-| R-04, R-12, R-13, R-20..R-23 | F5 |
+| R-01..R-04, R-10, R-11, R-14..R-16, R-66, R-70, R-73, R-80; R-05 (view modes Active, All); R-50 (context menu; actions come with their steps); R-51 (double-click dispatch) | H1 |
+| R-12, R-13, R-20..R-23; R-05 (view modes Active groups, Next tasks in groups) | F5 |
 | R-30..R-33, R-74; R-51 (console); R-71 (build finished) | F2 (G5) |
 | R-40, R-41, R-45..R-47; R-51 (PR) | F3 (G3) |
 | R-42 | F9 |
@@ -126,7 +126,6 @@ Design (read before analysing any sub-issue):
 
 | Decision | Settled in the analysis of |
 |---|---|
-| D-04 filtered members of a work group | F5 |
 | D-05 mismatch rules | F2 |
 | D-09 placement of `status-01b` so `/approve` never promotes 01 to it (list position vs `promotes_to` / `promotable`) | S1 |
 | D-12 priority levels | F5 |
