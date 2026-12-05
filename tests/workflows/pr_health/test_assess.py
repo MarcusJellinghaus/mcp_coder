@@ -505,16 +505,50 @@ class TestEscalationTarget:
         assert health.untrusted_logins is None
 
 
-def test_assess_writes_nothing(_no_cache_write: MagicMock) -> None:
-    """assess has no write path: no IssueManager, label update or cache write."""
-    for name in (
+def test_assess_writes_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
+    """assess has no write path: no IssueManager, label update or cache write.
+
+    The writers are patched in the assess namespace, where a module-level
+    import would be looked up, and the caches it is handed may only be read.
+    """
+    writers = (
         "IssueManager",
         "update_workflow_label",
         "update_issue_labels_in_cache",
-    ):
+    )
+    for name in writers:
         assert not hasattr(assess, name)
+    mocks = {name: MagicMock() for name in writers}
+    for name, mock in mocks.items():
+        monkeypatch.setattr(assess, name, mock, raising=False)
+    branch_cache = _found()
+    pr_cache = _pr_cache(_make_pr(1))
+    pr_cache.mergeable_state.return_value = "dirty"
+    pr_cache.feedback.return_value = _empty_pr_feedback(
+        unresolved_threads=[_thread()], conversation_comments=[_comment(None)]
+    )
 
-    health, _ = _assess(_empty_pr_feedback(unresolved_threads=[_thread()]))
+    health = assess_pr(
+        _make_issue(1),
+        branch_cache=branch_cache,
+        pr_cache=pr_cache,
+        ci_manager=MagicMock(),
+        trusted=frozenset(),
+        review_label_name=REVIEW_LABEL,
+        created_label_name=CREATED_LABEL,
+        first_hit_only=False,
+    )
 
-    assert escalation_target(health) == "pr_review_comments"
-    _no_cache_write.assert_not_called()
+    assert escalation_target(health) == "merge_conflict"
+    assert health.trusted_feedback is True
+    for mock in mocks.values():
+        mock.assert_not_called()
+    assert {call[0] for call in branch_cache.method_calls} == {"lookup"}
+    assert {call[0] for call in pr_cache.method_calls} == {
+        "find_pr",
+        "mergeable_state",
+        "ci_status",
+        "alerts",
+        "feedback",
+        "label_events",
+    }
