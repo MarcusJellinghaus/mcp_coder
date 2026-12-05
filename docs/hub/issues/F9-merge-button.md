@@ -3,11 +3,11 @@ title: Hub: Merge button on a green, mergeable PR
 repo: MarcusJellinghaus/mcp_coder
 labels: [enhancement, github pull request]
 step: F9
-depends_on: [F3, F7]
+depends_on: [F3]
 blocks: []
 -->
 
-**Blocked by** {{F3}}, {{F7}}. Part of epic {{EPIC}} (step F9).
+**Blocked by** {{F3}}. Part of epic {{EPIC}} (step F9).
 
 ## Purpose
 
@@ -15,7 +15,7 @@ A PR that is green and mergeable still needs a trip to GitHub to merge. After th
 
 ## Scope
 
-- **Action** `hub/core/actions/merge.py`, registered in the action registry (H1) as inline candidate and context-menu entry (F7). Applies only when F3's `PrHealth` says green and mergeable: CI passed on the PR head, no conflict, no open code-scanning alert, no unresolved feedback / changes requested. Hidden otherwise (clutter-free).
+- **Action** `hub/core/actions/merge.py`, registered in H1's action registry with `inline=True` (H1 renders it as the row's inline button and in the context menu) and `long_running=True`: `_check_alert_gate` can poll for CodeQL for minutes (`_wait_for_code_scanning` sleeps between attempts), so it runs on H1's separate single-thread executor and never starves the sources. Applies only when F3's `PrHealth` says green and mergeable: CI passed on the PR head, no conflict, no open code-scanning alert, no unresolved feedback / changes requested. Hidden otherwise (clutter-free).
 - **Reuse `workflow_steps/merge.py`**: `is_real_green`, `_check_alert_gate` (waits for CodeQL, refuses open alerts), the squash merge with `sha=` (HEAD SHA guard) and `MergeOutcome` → label ids `merged` / `merge_failed` / `pr_created`.
 - **Gap: merge.py assumes a local checkout.** `run_auto_merge(project_dir, branch, verified_sha=...)` builds `PullRequestManager(project_dir)` / `CIResultsManager(project_dir)`, calls `get_latest_commit_sha(project_dir)` when no `verified_sha` is given, and on `dirty` / `behind` rebases and pushes in `project_dir` (`_attempt_rebase_and_push`). `finish_auto_merge` → `apply_final_label(project_dir, ...)` → `IssueManager(project_dir=...)`. The hub has no checkout per repo. Refactor so the managers can be built from `repo_url` (the mcp-workspace managers already accept it) and the rebase retry is optional; the hub path passes the head SHA F3 saw green as `verified_sha` and skips the rebase (a `dirty` / `behind` PR is the coordinator's `status-71` path). create-pr, fix-ci and fix-conflict keep their behaviour and tests.
 - **HEAD guard in the hub**: before merging, re-read the PR head; if it differs from the SHA shown green → no merge, no label, row refreshes, message "PR changed since it was checked".
@@ -42,7 +42,8 @@ A PR that is green and mergeable still needs a trip to GitHub to merge. After th
 - [ ] An open code-scanning alert or a failed alert check blocks the merge, with the reason in the row tooltip and the log.
 - [ ] Success → `status-99:merged` on GitHub and in the cache in the same snapshot; failure → `status-99f:merge-failed` plus failure comment.
 - [ ] `merge.py` works without a local checkout for the hub path; create-pr / fix-ci / fix-conflict tests unchanged and green.
-- [ ] `hub.core` unit tests cover: applies / does not apply, head moved, each `MergeOutcome`, cache write.
+- [ ] `hub.core` unit tests cover: applies / does not apply, head moved, each `MergeOutcome`, cache write; a slow merge does not delay source polls (long-running executor).
+- [ ] One `hub_ui_integration` test: the Merge inline button and its confirmation on a scripted snapshot, run through the fake action runner (H1 fixtures).
 
 ## Decisions
 
@@ -53,4 +54,4 @@ A PR that is green and mergeable still needs a trip to GitHub to merge. After th
 
 - Read first: `docs/hub/requirements.md` (R-42, R-72), `docs/hub/architecture.md` (§3 Extension points: action registry; §4 Runtime).
 - Code: `src/mcp_coder/workflow_steps/merge.py`, `src/mcp_coder/workflow_utils/label_transitions.py` (`apply_final_label`), callers in `workflows/create_pr/post_creation.py`, `workflows/fix_ci/core.py`, `workflows/fix_conflict/core.py`.
-- Epic {{EPIC}}; depends on {{F3}} (PrHealth, PR column), {{F7}} (context menu, action wiring).
+- Epic {{EPIC}}; depends on {{F3}} (PrHealth, PR column). Context menu, inline button and long-running executor come from H1.

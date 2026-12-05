@@ -22,7 +22,7 @@ Today: Jenkins job built from AutoRunner `jenkins-jobs/vars/mcpCoderCoordinatorW
 - Keep `mcp-coder coordinator` as a manual / debugging command (logic in `workflows/coordinator` since G1), or remove the CLI too (D-01, D-93 allow it). Recommended: keep it; it is a thin wrapper and the fallback when the hub is down.
 - Frees the executor and venv slot the coordinator holds every minute.
 
-**Option B — keep the job as the fallback.** It runs bot work while the hub is closed or Launch bot is off; with both running, F4's dispatch lock prevents double dispatch (R-63 "both" mode).
+**Option B — keep the job as the fallback.** It runs bot work while the hub is closed or Launch bot is off; with both running, F4's dispatch lock prevents double dispatch (R-63 "both" mode) — provided the Jenkins agent and the hub run as the same Windows user (D-29, checked in F4). The job dispatches every configured repo, whatever the hub's per-repo Launch bot toggles say (D-28).
 - Jenkins' fit is the one-shot cycle, and `mcp-coder coordinator --all` already is that cycle — logic in `workflows/coordinator` since G1, the same code as the hub's Launch bot. No code change.
 
 **Not an option — `mcp-coder hub --headless`** (D-27): a forever-running process fits Jenkins badly (holds an executor forever, unbounded console log, killed by a timeout, abort or agent restart with nothing to restart it); outside Jenkins it needs a service or Task Scheduler entry, i.e. new infrastructure. `--headless --once` would duplicate `coordinator --all`.
@@ -48,7 +48,7 @@ Today: Jenkins job built from AutoRunner `jenkins-jobs/vars/mcpCoderCoordinatorW
 
 - [ ] Decision A / B recorded in this issue with the evidence above, and in `docs/hub/open-decisions.md`.
 - [ ] A: Coordinator job disabled, then removed; docs describe the hub as the bot runner and `mcp-coder coordinator` as manual fallback (or its removal); AutoRunner companion issue merged.
-- [ ] B: docs describe the job as the fallback for when the hub is closed and the dispatch lock that makes "both" safe; no new CLI mode.
+- [ ] B: docs describe the job as the fallback for when the hub is closed, the dispatch lock that makes "both" safe (same Windows user), and that hub per-repo toggles don't limit the job; no new CLI mode.
 - [ ] No double dispatch observed in the chosen setup.
 
 ## Decisions

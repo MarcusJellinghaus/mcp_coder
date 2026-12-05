@@ -15,11 +15,10 @@ The Show bot / human / unassigned checkboxes (H1) are coarse. After this issue e
 
 ## Scope
 
-- **Header** `hub/ui/filter_header.py`: `FilterHeaderView(QHeaderView)` paints a small filter icon in each section whose `ColumnSpec.filter_values` is set (H1); highlighted when the column is filtered. Click on the icon (not the label, which keeps sorting) opens the popup.
+- **Header** `hub/ui/filter_header.py`: `FilterHeaderView(QHeaderView)` paints a small filter icon in each section whose `ColumnSpec.filter_values` is set (H1); highlighted when the column is filtered. Click on the icon (not the label, which keeps sorting) opens the popup. Installed on the tree through H1's `UI_EXTENSIONS` (one line); no edit to `main_window.py`.
 - **Popup** `hub/ui/filter_popup.py`: search box, "(Select all)", one checkbox per distinct value of the current rows with its count, OK / Cancel / Clear. Values come from `ColumnSpec.filter_values(row)` (several values per row allowed, e.g. PR flags).
-- **Predicate** `hub/ui/columns/filtering.py` (Qt-free, unit-tested): `row_passes(row, column_filters, columns) -> bool`. A filter stores the *excluded* values per column, so values that appear later are shown by default.
-- **Proxy**: H1's `QSortFilterProxyModel` over its one-level tree model combines H1's `visible_rows` filters and `row_passes`, marking rows `filtered` rather than dropping them. Whatever grouper is registered (H1's flat one, later F5's work groups) reads that flag; how filtered members of a group show follows D-04 (decided in F5). F8 touches neither the grouper nor F5's code.
-- **Persistence**: `hub.json` key `column_filters` (`{column_id: [excluded values]}`); "Clear all filters" in the View menu and in the footer (segment "3 filters active", H1 footer registry) when any is set.
+- **Predicate and filter stage**: H1's core (`hub/core/filters.py`) already has `row_passes(row, column_filters, columns)` and applies it in the filter stage, marking rows `filtered` rather than dropping them; the grouper decides how they show (D-04, F5). A filter stores the *excluded* values per column, so values that appear later are shown by default. F8 adds only the UI that edits `column_filters` (through the engine's `set_filters`, which re-runs the filter stage without a poll) and the distinct-value listing for the popup (pure, `hub/core/filters.py`). F8 touches neither the grouper, the proxy, nor F5's code.
+- **Persistence**: H1's `hub.json` key `column_filters` (`{column_id: [excluded values]}`); "Clear all filters" as an H1 `MENU_ENTRIES` entry (View menu) and in the footer (segment "3 filters active", H1 footer registry) when any is set.
 - Columns added by F2 / F3 / F5 get filters by setting `filter_values` in their own `ColumnSpec`; no change here.
 
 ## Requirements covered
@@ -37,13 +36,13 @@ Show bot / human / unassigned (H1); how a filter hides members of a work group (
 - [ ] The popup lists the distinct values with counts, searches, selects all / none, and applies on OK.
 - [ ] Filtered columns are visibly marked; the footer shows the count; Clear all filters resets them.
 - [ ] Filters persist in `hub.json`; a value first seen after the filter was set is shown.
-- [ ] Unit tests for `row_passes`; a `hub_ui_integration` test sets a filter through the popup and checks the visible rows.
+- [ ] Unit tests for the distinct-value listing and the `set_filters` → filter stage path (`row_passes` itself is H1's); a `hub_ui_integration` test sets a filter through the popup and checks the visible rows.
 
 ## Decisions
 
 - Applied: D-14 (`hub.json`).
 - Open, settled in F5: D-04 (filtered members of a work group).
-- To settle in analysis: store excluded vs. included values (excluded recommended); filter icon painting vs. a button widget per section.
+- To settle in analysis: filter icon painting vs. a button widget per section. Excluded values are stored (H1's filter stage).
 
 ## Dependencies / references
 

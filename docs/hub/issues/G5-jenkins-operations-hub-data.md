@@ -24,7 +24,8 @@ The hub's Jenkins column and footer (F2) poll Jenkins every few seconds and must
 - Add a query that returns every running build plus the newest N finished builds for a set of job paths (each repo's `executor_job_path`), in one request: e.g. `get_builds_overview(paths, recent_limit) -> list[BuildInfo]`. Reuse the tree query and flattening; no new HTTP path.
 
 **3. Label-from-log parser moved down** (`jenkins_tools/watch_labels.py` → new `jenkins_operations/console_log.py`, name to settle)
-- Move: `LogMatch`, `LOG_PATTERNS`, `IGNORED`, `SECTION_START`, `SECTION_END`, `_TS`, `BUILD_NAME`, `command_section()`, `scan_log()`, `label_change()`, `new_label()`, `watch_log_filename()`.
+- Move: `LogMatch`, `LOG_PATTERNS`, `IGNORED`, `SECTION_START`, `SECTION_END`, `_TS`, `_SEP`, `BUILD_NAME`, `command_section()`, `scan_log()`, `label_change()`, `new_label()`, `watch_log_filename()`.
+- Also move the build-name helpers the hub needs (F2, F10), so the hub never imports a `jenkins_tools` module that reaches `argparse` (`watch_issues → watch_since → watch_output → argparse`; {{G0}}'s `argparse_free_logic` counts indirect imports): `GROUP_NAME` (`watch_since.py`), `issue_pattern()` and `changed_builds()` (`watch_issues.py`), `list_line()` (`watch_output.py`). Nothing moved may import `argparse`, `config`, `workflow_utils` or `mcp_workspace_github`; split a helper if it does. `jenkins_tools` re-imports them from their new home.
 - Move `_log_label()` from `jenkins_tools/watch_since.py` as public `log_label(text) -> str | None` (section → scan → last change → new label).
 - `LABEL_CHANGE` lives in `workflow_utils/label_transitions.py`, which `jenkins_operations` must not import (layer above; tach `depends_on` is `utils` only). Move the regex into `jenkins_operations` and re-export it from `label_transitions` (adds `workflow_utils → jenkins_operations` to tach), or put it in a module both may import. Keep the comment that ties it to its two emitters (`update_workflow_label()`, `cli/commands/set_status.py`).
 - Stays in `jenkins_tools`: `inspect_log()` (prints), `Labels`, `load_labels()`, `decide()`, `next_commands()`, `timeout_result()`, the GitHub read (`read_issues()`, `GitHubCheck`, `github_setup()`), `current_status()`, `build_end()`. They need `config`, `workflow_utils` or `mcp_workspace_github`.
@@ -39,7 +40,7 @@ The hub's Jenkins column and footer (F2) poll Jenkins every few seconds and must
 ## Contracts
 
 - `.importlinter` `jenkins_independence`: `jenkins_operations` must not import `mcp_workspace_git` / `mcp_workspace_github`. The moved parser and the cache are pure text / file code and keep that.
-- `tach.toml` `mcp_coder.jenkins_operations` depends on `mcp_coder.utils` only; nothing from `config` or `workflow_utils` may follow the move. Update the module comments in `tach.toml` (`jenkins_tools`: "Jenkins API logic stays in jenkins_operations") if the wording no longer fits.
+- `tach.toml` `mcp_coder.jenkins_operations` depends on `mcp_coder.utils` only; nothing from `config` or `workflow_utils` may follow the move. **Shared file:** {{G0}} also edits `tach.toml` (hub module, `workflows` entries); separate hunks, the second to merge rebases. Update the module comments in `tach.toml` (`jenkins_tools`: "Jenkins API logic stays in jenkins_operations") if the wording no longer fits.
 
 ## Requirements covered
 
@@ -59,7 +60,7 @@ The hub's Jenkins column and footer (F2) poll Jenkins every few seconds and must
 
 - [ ] `get_executor_summary()` returns busy, total and queued from as few requests as Jenkins allows (one if possible); unit tests with a mocked client.
 - [ ] The running+recent query returns every running build of the given jobs, however old, plus the newest N finished ones, from one request; unit tests on `flatten_builds`-style fixtures.
-- [ ] Parser functions and `log_label()` live in `jenkins_operations` with their tests; `jenkins_tools` imports them from there; no copy left behind.
+- [ ] Parser functions, `log_label()` and the build-name helpers (`GROUP_NAME`, `issue_pattern`, `changed_builds`, `list_line`) live in `jenkins_operations` with their tests; `jenkins_tools` imports them from there; no copy left behind; none of them reaches `argparse`.
 - [ ] A finished build's log is fetched from Jenkins once; a second read comes from the cache; a running build is never cached.
 - [ ] `tools/jenkins_watch.py` behaves as before: existing `tests/jenkins_tools/` tests pass unchanged except for import paths.
 - [ ] lint-imports (incl. `jenkins_independence`) and tach pass; pylint, mypy, pytest (fast set) pass.

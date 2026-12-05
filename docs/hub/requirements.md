@@ -104,10 +104,10 @@ Levels come from the status label's `attention` field in `labels.json`, plus rul
 
 ### Repos and toggles
 
-- **R-60** Repo settings dialog: one row per configured repo, checkboxes Show, Launch interactive, Launch bot. All off = paused, no polling. Remembered between runs.
+- **R-60** Repo settings dialog: one row per configured repo, checkboxes Show, Launch interactive, Launch bot. Show off = paused, no polling; the Launch toggles act only on shown repos (one rule for both, D-28). Remembered between runs.
 - **R-61** Global toggles **Launch interactive** and **Launch bot**, next to the filters.
 - **R-62** Launch interactive: starts interactive sessions and cleans up unused folders (today's `vscodeclaude launch`). Can be paused.
-- **R-63** Launch bot: does the coordinator's job (poll issues, start Jenkins jobs, check PRs). Three modes: hub only; scheduled `mcp-coder coordinator --all` only (hub closed or Launch bot off); both. A dispatch lock shared with `mcp-coder coordinator` stops an issue being dispatched twice.
+- **R-63** Launch bot: does the coordinator's job (poll issues, start Jenkins jobs, check PRs). Three modes: hub only; scheduled `mcp-coder coordinator --all` only (hub closed or Launch bot off); both. A dispatch lock shared with `mcp-coder coordinator` stops an issue being dispatched twice. In "both" mode the scheduled job dispatches every configured repo, whatever the hub's per-repo Launch bot toggles say.
 - **R-64** The dialog shows the repo's `auto_merge` setting read-only.
 - **R-65** Force-delete a session folder (from #772), with confirmation.
 - **R-66** Menu items "Open config" and "Run verify".
@@ -139,7 +139,7 @@ Levels come from the status label's `attention` field in `labels.json`, plus rul
 - **R-103** "Verify" per repo: runs `mcp-coder verify` for that repo.
 - **R-104** "Open session" per repo without an issue, in a standard folder or a new one.
 - **R-105** Tray icon and desktop notification when a row turns red or dark red, so the hub can run minimised.
-- **R-106** Analysed, awaiting blocker: status `status-01b:analysed-awaiting-blocker` between 01 and 02 (D-23; placement D-09). An issue analysed while held (R-20) is parked there instead of going to 02: by `/issue_approve` / `/issue_analyse_supervisor`, and by the dispatch filter for a held `status-02` issue. While held: no bot run, no session. When the last hold ends, a session re-runs `/issue_analyse_supervisor` against the merged code and approves to 02. The hub shows parked issues as "waiting on #N" with the hold reason.
+- **R-106** Analysed, awaiting blocker: status `status-01b:analysed-awaiting-blocker` between 01 and 02 (D-23; placement D-09). The status is about incoming code changes: an issue analysed while it has an open native "blocked by" link is parked there instead of going to 02, by `/issue_approve` / `/issue_analyse_supervisor`, and by the dispatch filter for a natively blocked `status-02` issue. An ignore label (`blocked`, `wait`, `Overview`, `Epic`) keeps today's meaning: skipped, never parked, no re-analysis. While blocked: no bot run, no session. When the last open blocker closes, a session re-runs `/issue_analyse_supervisor` against the merged code and approves to 02. The hub shows parked issues as "waiting on #N".
 - **R-108** Per-column Excel-like filters (custom header).
 - **R-109** GitHub rate-limit budget in the footer; poll intervals stretch when it runs low.
 

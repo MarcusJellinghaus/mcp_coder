@@ -22,13 +22,15 @@ New module `src/mcp_coder/workflows/vscodeclaude/orchestration.py` (name open, s
 | `_get_repo_full_name_from_url` | public helper, logic unchanged (RepoIdentifier first, string fallback, `""` on failure) |
 | `_build_cached_issues_by_repo(repo_names, sessions)` | public `build_cached_issues_by_repo(...)`; returns `(cached_issues_by_repo, failed_repos)` as today |
 | `_rate_limit_or_raise` | moves with its callers |
-| body of `execute_coordinator_vscodeclaude` after config load: load sessions, cache + `build_assessments` (offline fallback on rate limit), `cleanup_stale_sessions` (`dry_run = not cleanup`), `restart_closed_sessions`, `apply_assessments(write_audit=True)`, per-repo launch | `run_launch_cycle(repo_names, vscodeclaude_config, *, max_sessions, cleanup, repo_filter, skip_github_install) -> LaunchCycleResult` |
+| body of `execute_coordinator_vscodeclaude` after config load: load sessions, cache + `build_assessments` (offline fallback on rate limit), `cleanup_stale_sessions` (`dry_run = not cleanup`), `restart_closed_sessions`, `apply_assessments(write_audit=True)`, per-repo launch | `run_launch_cycle(repo_names, vscodeclaude_config, *, max_sessions, cleanup, repo_filter, skip_github_install, enabled_repos=None, cached_issues_by_repo=None) -> LaunchCycleResult` |
 | `_launch_for_repos(args, …)` | takes `repo_filter` and `skip_github_install` instead of `argparse.Namespace` |
 | `_log_started_sessions` | with the summary lines (see Decisions) |
 | status data in `execute_coordinator_vscodeclaude_status`: cache, `build_assessments`, `build_eligible_issues_with_branch_check`, `find_untrusted_launch_keys` | `collect_status(repo_names, sessions, *, repo_filter) -> StatusData` (assessments, cache, eligible issues, issues without branch, untrusted keys); the `--explain` path needs only the first two, so it keeps skipping the branch-check traversal |
 | `_handle_intervention_mode(args, …)` after the `--repo` check: repo config, issue and branch lookup, warning banner, `prepare_and_launch_session(is_intervention=True)` | `run_intervention(repo_name, issue_number, vscodeclaude_config, *, skip_github_install) -> int` (or a result the CLI maps) |
 
-- `LaunchCycleResult` carries what the CLI prints today: restarted sessions, started sessions, current count vs. `max_sessions`, active folders for the capacity line, the rate limit that stopped the cycle (if any), and whether no repos were configured.
+- `LaunchCycleResult` carries what the CLI prints today: restarted sessions, started sessions, current count vs. `max_sessions`, active folders for the capacity line, the rate limit that stopped the cycle (if any), and whether no repos were configured. It also carries `outcomes: list[LaunchOutcome]` (repo, issue, `started` / `restarted` / `deleted` / `skipped`, reason) for the hub's per-issue log lines and why-lines ({{F1}}).
+- Hub parameters ({{F1}}; the CLI passes `None` for both, no behaviour change): `cached_issues_by_repo` given → no cache build, the cycle uses it; `enabled_repos` given → cleanup, restart and launch touch only sessions and issues of those repos. `current_count` for `max_sessions` still counts the active sessions of **all** repos, so a disabled repo's sessions keep their share of the limit.
+- `build_assessments(sessions, cached_issues_by_repo, *, fetch_missing=True)` (`assessment.py`): with `fetch_missing=False`, a session issue missing from the cache gets unknown issue facts instead of `_fetch_issue_individually` (a GitHub call plus a cache write). The hub's `sessions` source ({{H1}}) uses `False`; the CLI keeps today's default.
 - Keep today's order inside the cycle: cleanup, restart and `apply_assessments` run before the "No repositories configured" check and before launching; a rate limit skips later GitHub phases but not the disk-only ones.
 - Export the new public names from `workflows/vscodeclaude/__init__.py`.
 
@@ -61,7 +63,7 @@ New module `src/mcp_coder/workflows/vscodeclaude/orchestration.py` (name open, s
 - Coordinator dispatch → {{G1}}.
 - Hub status board → {{H1}}; launch toggles and timer → {{F1}}.
 - `display_status_table` (prints; stays where it is until P1 removes `vscodeclaude status`).
-- Merging the two cache builders; changes to `process_eligible_issues`, `restart_closed_sessions`, `cleanup_stale_sessions`.
+- Merging the two cache builders; changes to `process_eligible_issues`, `restart_closed_sessions`, `cleanup_stale_sessions` beyond reporting their per-issue outcomes.
 
 ## Acceptance criteria
 
@@ -70,6 +72,7 @@ New module `src/mcp_coder/workflows/vscodeclaude/orchestration.py` (name open, s
 - [ ] `execute_coordinator_vscodeclaude` and `execute_coordinator_vscodeclaude_status` each resolve args and make one call (`run_launch_cycle`, `run_intervention` or `collect_status`); none calls GitHub, loops over sessions or launches anything itself (D-24).
 - [ ] `vscodeclaude launch`, `--cleanup`, `--intervene`, `vscodeclaude status` and `status --explain` print the same lines in the same order with the same exit codes, rate-limit paths included (existing tests pass with retargeted patches only).
 - [ ] `status` stays write-free: `collect_status` never calls `apply_assessments`.
+- [ ] Unit tests: `run_launch_cycle` with `cached_issues_by_repo` makes no cache call; with `enabled_repos` leaves other repos' sessions alone while counting them against `max_sessions`; `outcomes` lists each start, restart, delete and skip. `build_assessments(fetch_missing=False)` makes no GitHub call for a missing issue.
 - [ ] tach, lint-imports, pylint, mypy, pytest, vulture pass.
 
 ## Decisions

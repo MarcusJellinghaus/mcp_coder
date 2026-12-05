@@ -28,8 +28,8 @@ Split `checks.py` (≈490 lines) in two:
 **`workflows/pr_health/checks.py` (stays, escalation):**
 - Selection (open, `status-10:pr-created`, no `ignore_reason`), setup (`IssueManager`, `CIResultsManager`, `BranchLookupCache.load`, `PullRequestCache.load`, `get_trusted_commenters`, label lookups), `_escalate`, the save-in-`finally`, and `check_pr_health`.
 - Per issue: `assess_pr(..., first_hit_only=True)` → `escalation_target` → `_escalate` → the untrusted-author / untrusted-feedback WARNING lines from `PrHealth` data.
-- Extract the selection as a public `select_pr_issues(all_cached_issues, labels_config)` so {{F3}} picks the same issues.
-- `__init__.py` exports `PrHealth`, `assess_pr`, `escalation_target`, `select_pr_issues` next to `PR_CREATED_LABEL`, `check_pr_health`.
+- Selection stays private to `checks.py`: {{F3}} selects a wider set (every PR-range label, held issues included, display only), so the coordinator's selection is not shared.
+- `__init__.py` exports `PrHealth`, `assess_pr`, `escalation_target` next to `PR_CREATED_LABEL`, `check_pr_health`.
 
 **Same behaviour, made explicit:**
 - `first_hit_only=True` stops at the first hit, as today: no alerts, feedback or label-events calls once a conflict or failing CI is found. Same GitHub call count per poll.
@@ -70,7 +70,7 @@ Split `checks.py` (≈490 lines) in two:
 ## Decisions
 
 - D-94: existing rules are called, not rewritten.
-- The hub calls `first_hit_only=False` only when a PR's cache slot expires, not on every poll (architecture §4); the coordinator keeps `first_hit_only=True`.
+- The hub calls `first_hit_only=False`; final results come from the PR cache slots, non-final ones (CI running, mergeable unknown) are re-fetched on every call, so {{F3}} throttles those PRs (architecture §4). The coordinator keeps `first_hit_only=True`.
 - Open, settle in analysis: `first_hit_only` flag vs. two entry points; exact `PrHealth` field names. Approval state: settled, comes from MW3's W-6.
 
 ## Dependencies / references

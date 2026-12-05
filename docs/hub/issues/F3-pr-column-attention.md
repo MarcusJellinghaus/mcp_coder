@@ -15,7 +15,7 @@ PR state is only visible on GitHub, and nothing tells me which rows need me vers
 
 ## Scope
 
-- **Fact source** `hub/core/sources/pr_health.py` (`FactSource`): for open issues whose status label is in the PR range (internal ids `pr_created`, `merge_conflict`, `fixing_merge_conflict`, `merge_conflict_failed`, `pr_merge_conflict`, `failing_ci`, `fixing_ci`, `ci_fix_failed`, `pr_ci_failed`, `pr_review_comments`, `merge_failed`), call G3's read-only `assess_pr(...) -> PrHealth`. Held issues are assessed too (display only; `check_pr_health` skips them). Runs after each issue-cache poll; `PullRequestCache` / `BranchLookupCache` slots are keyed on the issue's `updated_at`, so unchanged issues cost no GitHub call. Load / save the caches once per poll, as `check_pr_health` does. Never writes labels.
+- **Fact source** `hub/core/sources/pr_health.py` (`FactSource`): for open issues whose status label is in the PR range (internal ids `pr_created`, `merge_conflict`, `fixing_merge_conflict`, `merge_conflict_failed`, `pr_merge_conflict`, `failing_ci`, `fixing_ci`, `ci_fix_failed`, `pr_ci_failed`, `pr_review_comments`, `merge_failed`), call G3's read-only `assess_pr(...) -> PrHealth`. Held issues are assessed too (display only; `check_pr_health` skips them, so the coordinator's private selection is not reused). Runs after each issue-cache poll. Cost (verified in `caching/pull_requests.py`): slot fingerprints are the issue's `updated_at` plus head SHA, PR `updated_at` or base tip; final results are kept up to 6 h, so a PR whose results are all final costs no call; non-final results (CI running, mergeable unknown) are never stored and re-fetched on every call; the open-PR list is re-fetched once older than 60 s. So the source re-assesses a PR with a non-final result at most every 2 min (constant), and keeps the last `PrHealth` in between. Load / save the caches once per poll, as `check_pr_health` does. Never writes labels.
 - **Label data** (D-22): new optional field `attention` (`"yellow"` / `"red"` / `"dark_red"`) on `workflow_labels` entries in `src/mcp_coder/config/labels.json`, filled with the initial data in the table below. A label without the field gives no attention from the label.
   - `config/label_config.py`: `load_labels_config()` checks only that `workflow_labels` exists, and `validate_labels_config()` never looks at unknown per-label keys, so the field already loads, but a mistyped value would pass silently. Add to `validate_labels_config()`: `attention`, when present, is one of the three values. Add an accessor, e.g. `get_label_attention(labels_config) -> dict[str, str]` (internal id → level).
   - `gh-tool define-labels` sends only name, colour and description (`define_labels.py`), so GitHub is unaffected.
@@ -23,7 +23,7 @@ PR state is only visible on GitHub, and nothing tells me which rows need me vers
   - Tests (`tests/config/test_label_config.py`): an invalid value is rejected; the bundled config gives every `"failure": true` label an `attention`.
   - **Shared files:** `labels.json` with G4 and S1; `label_config.py` and `labels_schema.md` with G4. Different entries; whoever merges second rebases.
 - **Contributor** `hub/core/assess/attention.py`: pure, from the status label's `attention` (`labels.json` via `load_labels_config`), `PrHealth`, and the other contributors' levels. The row's attention is the highest level any contributor emits (F2's mismatch emits dark red the same way); each level comes with its reason line (R-15).
-- **Column spec** `hub/ui/columns/pr.py`: `#518` plus flags; tooltip lists each flag with its source; double-click → `open_pr`. Empty until the issue has a PR.
+- **Column spec** `hub/core/columns/pr.py` (pure, H1's `ColumnSpec`): `#518` plus flags; tooltip lists each flag with its source; double-click → `open_pr`. Empty until the issue has a PR.
 - **Action** `hub/core/actions/open_pr.py`: opens the PR URL; applies when the row has a PR.
 - **Row colouring** in `hub/ui`: attention level → background tint of the row (three fixed colours, legend in the tooltip of the Next Action header). The core only emits the level. The Status cell keeps the label's GitHub hex `color` from `labels.json` (H1, R-11); hex colours never decide attention.
 
@@ -69,16 +69,17 @@ PR state is only visible on GitHub, and nothing tells me which rows need me vers
 
 - [ ] Rows from status 10 onward show their PR number; double-click opens the PR.
 - [ ] Each flag in the table appears with a tooltip line; no label is written by the hub.
-- [ ] Polling an unchanged issue makes no GitHub call (cache slot hit).
+- [ ] Polling an unchanged issue whose PR results are all final makes no GitHub call (cache slot hit); a PR with CI running is re-assessed at most every 2 min.
 - [ ] `labels.json` carries the initial `attention` values; `validate_labels_config()` rejects an unknown value; the bundled config validates.
 - [ ] Attention levels follow the mapping table; table-driven tests cover every row of it, including "highest level wins" across contributors; changing a label's `attention` in a test config changes the level without code changes.
 - [ ] A PR lookup failure greys the PR cell and keeps the last value, without blocking other rows.
-- [ ] `hub.core` parts tested without a display.
+- [ ] `hub.core` parts tested without a display, including the PR column's text / colour / tooltip / sort key.
+- [ ] One `hub_ui_integration` test: PR column, row tint and `open_pr` in the context menu on a scripted snapshot (H1 fixtures).
 
 ## Decisions
 
 - `approved` and `untrusted_feedback` are fields of G3's `PrHealth`; F3 adds only the states G3 doesn't assess: auto-merge pending, merged, merge failed (from config and labels).
-- The hub polls full `PrHealth` (`first_hit_only=False`) per PR cache-slot expiry, not every issue poll (architecture §4).
+- The hub polls full `PrHealth` (`first_hit_only=False`): final results from the cache slots, non-final ones throttled to every 2 min (architecture §4).
 - D-22 (decided): attention from the per-label `attention` field in `labels.json` plus the code rules above; not from hex colours or `vscodeclaude.color`.
 - Contract with H1: contributors emit (level, reason); the row takes the highest level. Check H1's `RowView` before starting.
 

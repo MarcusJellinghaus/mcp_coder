@@ -15,13 +15,13 @@ blocks: []
 
 ## Scope
 
-- **Action** "History" in the action registry (context menu from F7); opens a detail view in `hub.ui`. Data is fetched only when the view opens (R-52), on a worker thread; the view shows "loading…" and greys a part whose source failed (N-01).
+- **Action** "History" in H1's action registry (H1's context menu); opens a detail view in `hub.ui`. Data is fetched only when the view opens (R-52), on a worker thread; the view shows "loading…" and greys a part whose source failed (N-01).
 - **Pure core** `hub/core/history.py`: `build_history(label_events, builds) -> list[HistoryEntry]`, sorted by time.
   - Status changes: keep only `status-*` labels; pair the `unlabeled` and `labeled` events of one transition (same time ± a few seconds) into `from → to`, with actor.
   - Builds: step, build number, start, duration, result, console URL.
   - Table-driven tests, no network.
 - **GitHub source**: MW3 (W-5). mcp-workspace `IssueManager.get_issue_events(n, event_type)` already returns `EventData` (`event`, `label`, `created_at`, `actor`) for `labeled` / `unlabeled`; MW3 confirms it is one paginated call or adds `get_label_timeline(n)`. Use whichever MW3 delivers; one fetch per view open.
-- **Jenkins source**: the per-issue listing behind `tools/jenkins_watch.sh --list --issue N` (`jenkins_tools/watch_cli.py`): `JenkinsClient.get_recent_builds(limit, path=<executor job>, name_pattern=issue_pattern(issue, repo))`, with `issue_pattern` from `jenkins_tools/watch_issues.py` matching display names `<repo> - #<issue> - <step> - #<build>`. Step comes from the display name. Use the G5 / F2 client and job path (`executor_job_path` of the repo's `[coordinator.repos.*]` section).
+- **Jenkins source**: the per-issue listing behind `tools/jenkins_watch.sh --list --issue N` (`jenkins_tools/watch_cli.py`): `JenkinsClient.get_recent_builds(limit, path=<executor job>, name_pattern=issue_pattern(issue, repo))`, with `issue_pattern` (moved to `jenkins_operations` by G5; the hub must not import `jenkins_tools.watch_*`, which reach `argparse`) matching display names `<repo> - #<issue> - <step> - #<build>`. Step comes from the display name. Use the G5 / F2 client and job path (`executor_job_path` of the repo's `[coordinator.repos.*]` section).
   - Limit: with a name pattern, `get_recent_builds` scans up to `max(limit, 100)` builds per job; above 100 it switches to `allBuilds` (slow). The view states "builds of the last N" when the window is exhausted.
 - Console link opens in the browser; a finished build's cached console log (G5) is reused if present.
 
@@ -43,6 +43,7 @@ blocks: []
 - [ ] One GitHub call (paginated) and one Jenkins request per open; nothing is fetched while the view is closed.
 - [ ] A failing source greys its part with the error; the other part still shows.
 - [ ] `build_history` unit tests: pairing, issue with no builds, builds without label events, ordering.
+- [ ] One `hub_ui_integration` test: the History action opens the detail view with scripted history data (H1 fixtures).
 
 ## Decisions
 
@@ -52,5 +53,5 @@ blocks: []
 ## Dependencies / references
 
 - Read first: `docs/hub/requirements.md` (R-52), `docs/hub/architecture.md` (§3 Extension points: action registry), `docs/hub/mcp-workspace-improvements.md` (W-5).
-- Code: `src/mcp_coder/jenkins_tools/watch_cli.py` (`--list`), `jenkins_tools/watch_issues.py` (`issue_pattern`), `jenkins_tools/watch_output.py` (`list_line`), `jenkins_operations/client.py` (`get_recent_builds`), `jenkins_operations/models.py` (`BuildInfo`); mcp-workspace `github_operations/issues/events_mixin.py`.
+- Code: `src/mcp_coder/jenkins_tools/watch_cli.py` (`--list`, reference only), `issue_pattern` and `list_line` in their G5 home (`jenkins_operations`), `jenkins_operations/client.py` (`get_recent_builds`), `jenkins_operations/models.py` (`BuildInfo`); mcp-workspace `github_operations/issues/events_mixin.py`.
 - Epic {{EPIC}}; depends on {{F2}} (Jenkins client in the hub), {{MW3}} (label timeline).

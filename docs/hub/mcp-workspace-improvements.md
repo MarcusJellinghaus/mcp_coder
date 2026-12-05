@@ -31,15 +31,16 @@ Add to `IssueData` (all `NotRequired`, so old caches stay readable; schema versi
 
 | Field | Type | Meaning |
 |---|---|---|
-| `parent` | `IssueRef \| None` | Parent issue (`repo_full_name`, `number`). |
 | `sub_issues_total`, `sub_issues_completed` | `int` | From `sub_issues_summary`; drives "3 of 10 done". |
-| `blocked_by` | `list[IssueRef]` | Blocker refs with state. |
+| `sub_issues` | `list[IssueRef]` | On a parent: its children (`repo_full_name`, `number`, `state`), cross-repo kept as refs. |
+| `parent` | `IssueRef \| None` | On a child, only if the live test shows `parent_issue_url` in the list payload; otherwise the hub derives it from `sub_issues`. |
+| `blocked_by` | `list[IssueRef]` | Blocker refs with state. No `blocking` list: the hub inverts `blocked_by` (D-17). |
 
 Fetch strategy (REST):
 
 1. **Blocked-by lists** only for issues whose counts are non-zero, re-checked on each incremental refresh, alongside the existing blocked re-read (`updated_at` doesn't change with links).
 2. **Blocking side** is derived in mcp-coder by inverting `blocked_by` across all repos' caches; the hub has them all. This avoids stale `blocking` lists on blockers, which are never re-read. Rejected: an extra `is:blocking` search per refresh.
-3. **Parent / child**: parents are issues with `sub_issues_total > 0`; their sub-issues are listed once per parent, and each child gets `parent` from that listing. mcp-workspace needs no knowledge of mcp-coder's epic labels.
+3. **Parent / child**: parents are issues with `sub_issues_total > 0`; their sub-issues are listed once per parent into `sub_issues`. mcp-workspace needs no knowledge of mcp-coder's epic labels.
 4. Cross-repo refs are stored as refs only. The hub joins them across the per-repo caches.
 5. **Live test in MW1:** whether adding or removing a sub-issue link moves the parent's or child's `updated_at`, and whether `parent_issue_url` is filled in the list payload. If links don't move `updated_at`, sub-issue lists are re-checked on each incremental refresh like dependency lists.
 6. **Rollout:** an install still on schema v2 forces a full refresh on every poll once another install wrote v3; update the hub machine and Jenkins agents together.
@@ -50,11 +51,11 @@ The hub (including its Launch bot), the CLI (`mcp-coder coordinator`) and Jenkin
 
 - A lock around every save, with a short timeout; never held across network calls.
 - `get_all_cached_issues` reloads the file and merges under the lock before saving: keys this call fetched take its version, every other key keeps the disk version (label writes and single-issue refreshes made in between survive).
-- Lock helper: extract the msvcrt / fcntl lock in `traffic_log.py`; mcp-coder-utils has none and `filelock` is not a dependency.
+- Lock helper: extract the msvcrt / fcntl lock in `traffic_log.py` into a public, stdlib-only `file_lock(path, timeout)`; mcp-coder-utils has none and `filelock` is not a dependency. mcp-coder uses the same helper, through its `mcp_workspace` shim, for its dispatch lock (F4) and single-instance lock (H1) (D-29), so it takes a non-blocking mode (`timeout=0`) and may be held for a whole cycle there.
 
 ### W-3 Refresh one issue in the cache (R-71)
 
-`refresh_issue_in_cache(repo_identifier, issue_manager, number) -> IssueData`: one issue read (`get_issue` also resolves `base_branch`, so a few calls), written into the cache through the same locked helper, including W-1 fields when counts are non-zero. Used on double-click of the Status cell and when a build finishes.
+`refresh_issue_in_cache(repo_identifier, issue_manager, number) -> IssueData`: one issue read (`get_issue` also resolves `base_branch`, so a few calls), written into the cache through the same locked helper, including W-1 fields when counts are non-zero. Used on double-click of the Status cell (F7) and when a build finishes (F2). The only reliable one-issue refresh: `get_all_cached_issues(additional_issues=[n])` skips a cached issue younger than `cache_refresh_minutes`.
 
 ### W-4 Rate-limit budget
 
@@ -77,4 +78,4 @@ Keep `remaining`, `limit` and `reset_at` from the last REST and GraphQL response
 
 ## Order
 
-All three steps are part of Phase 1 and can run in parallel. MW1 before the hub's work groups (F5) and quick refresh (F7); MW2 before the hub's Launch bot (F4); MW3 (W-4, W-5, W-6) before the rate-limit footer (F14), the history view (F10) and the PR column's "approved" state (F3).
+All three steps are part of Phase 1 and can run in parallel. MW1 before the hub's build-finished refresh (F2), work groups (F5) and quick refresh (F7); MW2 before the hub skeleton (H1, single-instance lock) and Launch bot (F4); MW3 (W-4, W-5, W-6) before the rate-limit footer (F14), the history view (F10) and the PR column's "approved" state (F3).

@@ -15,7 +15,7 @@ Per-repo chores still need a terminal or a browser: opening the repo, finding it
 
 ## Scope
 
-All in F1's repo settings dialog, one row per configured repo (`[coordinator.repos.*]`). Each extra is an action module plus one registration line; per-repo settings go under F12's own key in `hub.json`.
+All in H1's repo settings dialog (entries registered in `REPO_SETTINGS`, next to F1's toggles), one row per configured repo (`[coordinator.repos.*]`). Each extra is an action module plus one registration line; per-repo settings go under F12's own key in `hub.json`.
 
 - **GitHub link** (R-101): opens the repo's `repo_url` in the browser.
 - **Chore issues** (R-102): a per-repo label, default `chores`, editable in the dialog (stored in `hub.json`). "Chores (N)" opens a list of open issues with that label: number, title, status; double-click opens the issue on GitHub. Data from the issue cache (labels are in `IssueData`), no extra GitHub call. Listing only: chores get no session or dispatch from the label.
@@ -47,6 +47,7 @@ All in F1's repo settings dialog, one row per configured repo (`[coordinator.rep
 - [ ] Open session (standard) reuses `<repo>_main`, pulls `main`, runs the repo's setup commands and opens the IDE / assistant from F1's table; Open session (new) creates the next free folder.
 - [ ] No-issue folders survive F1's cleanup cycle and do not count as issue sessions.
 - [ ] Issue sessions launched by vscodeclaude behave exactly as before (existing tests green).
+- [ ] One `hub_ui_integration` test: the repo dialog shows the four extras and the chores list opens, on scripted data (H1 fixtures).
 
 ## Decisions
 

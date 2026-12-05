@@ -69,21 +69,21 @@ Step IDs: `G` groundwork, `MW` mcp-workspace (delivering items `W-n` of [mcp-wor
 | G3 | [G3-pr-health-read-only-assess.md](G3-pr-health-read-only-assess.md) | mcp_coder | — | F3 |
 | G4 | [G4-epic-label.md](G4-epic-label.md) | mcp_coder | — | F5, P3 |
 | G5 | [G5-jenkins-operations-hub-data.md](G5-jenkins-operations-hub-data.md) | mcp_coder | — | F2 |
-| MW1 | [MW1-issue-cache-links-and-single-refresh.md](MW1-issue-cache-links-and-single-refresh.md) | mcp-workspace | — | F5, F7 |
-| MW2 | [MW2-cache-file-lock.md](MW2-cache-file-lock.md) | mcp-workspace | — | F4 |
+| MW1 | [MW1-issue-cache-links-and-single-refresh.md](MW1-issue-cache-links-and-single-refresh.md) | mcp-workspace | — | F2, F5, F7 |
+| MW2 | [MW2-cache-file-lock.md](MW2-cache-file-lock.md) | mcp-workspace | — | H1, F4 |
 | MW3 | [MW3-rate-limit-budget-and-label-timeline.md](MW3-rate-limit-budget-and-label-timeline.md) | mcp-workspace | — | F3, F10, F14 |
 | S1 | [S1-analysed-awaiting-blocker.md](S1-analysed-awaiting-blocker.md) | mcp_coder | — | F4, F13 |
-| H1 | [H1-hub-skeleton-status-board.md](H1-hub-skeleton-status-board.md) | mcp_coder | G0, G2 | F1–F8, F14, T1 |
+| H1 | [H1-hub-skeleton-status-board.md](H1-hub-skeleton-status-board.md) | mcp_coder | G0, G2, MW2 | F1–F8, F14, T1 |
 | F1 | [F1-launch-interactive.md](F1-launch-interactive.md) | mcp_coder | H1 | F12, F13, P1 |
-| F2 | [F2-jenkins.md](F2-jenkins.md) | mcp_coder | H1, G1, G5 | F10 |
+| F2 | [F2-jenkins.md](F2-jenkins.md) | mcp_coder | H1, G1, G5, MW1 | F10 |
 | F3 | [F3-pr-column-attention.md](F3-pr-column-attention.md) | mcp_coder | H1, G3, MW3 | F9, F11 |
 | F4 | [F4-launch-bot.md](F4-launch-bot.md) | mcp_coder | H1, G1, MW2, S1 | F13, P2 |
 | F5 | [F5-work-groups.md](F5-work-groups.md) | mcp_coder | H1, G4, MW1 | F13 |
 | F6 | [F6-log-view.md](F6-log-view.md) | mcp_coder | H1 | — |
-| F7 | [F7-row-actions.md](F7-row-actions.md) | mcp_coder | H1, MW1 | F9 |
+| F7 | [F7-row-actions.md](F7-row-actions.md) | mcp_coder | H1, MW1 | — |
 | F8 | [F8-column-filters.md](F8-column-filters.md) | mcp_coder | H1 | — |
 | F14 | [F14-rate-limit-budget.md](F14-rate-limit-budget.md) | mcp_coder | H1, MW3 | — |
-| F9 | [F9-merge-button.md](F9-merge-button.md) | mcp_coder | F3, F7 | — |
+| F9 | [F9-merge-button.md](F9-merge-button.md) | mcp_coder | F3 | — |
 | F10 | [F10-issue-history.md](F10-issue-history.md) | mcp_coder | F2, MW3 | — |
 | F11 | [F11-background-use.md](F11-background-use.md) | mcp_coder | F3 | — |
 | F12 | [F12-per-repo-extras.md](F12-per-repo-extras.md) | mcp_coder | F1 | — |
