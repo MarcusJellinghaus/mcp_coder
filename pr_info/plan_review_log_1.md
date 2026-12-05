@@ -25,3 +25,23 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-05
+
+**Findings**:
+
+pr_info/steps/step_10.md:14 — medium — `tests/workflows/vscodeclaude/test_cleanup.py` is already 613 lines. Step 8 (`step_8.md:16`) adds its SKIP-level test there, and step 10 adds about eight `tmp_path` outcome tests plus the two cleanup + restart REMOVE_MISSING tests to "test_cleanup.py / test_cleanup_retry.py". If they all go into `test_cleanup.py`, it passes the 750-line CI limit that every step must meet. Name a target file for the new cleanup outcome tests, e.g. a new `tests/workflows/vscodeclaude/test_cleanup_outcomes.py`.
+pr_info/steps/step_7.md:61 — medium — The cycle test checks the filtered map for restart and the full map for `apply_assessments`, but never checks that `cleanup_stale_sessions` gets the full, unfiltered assessment map when `enabled_repos` is set. The issue requires this: without it, a disabled repo's queued `.to_be_deleted` folder has no assessment, so `_retry_to_be_deleted` deletes it even while the session is live. Only the cleanup-level tests cover this, not the cycle's wiring. Add an assertion that cleanup's `assessments` argument holds the disabled repo's folders.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_10.md (near line 14), name a new target file for the cleanup outcome tests and the two cleanup + restart REMOVE_MISSING tests, e.g. `tests/workflows/vscodeclaude/test_cleanup_outcomes.py`, rather than "test_cleanup.py / test_cleanup_retry.py". `tests/workflows/vscodeclaude/test_cleanup.py` is already 613 lines and step 8 adds to it, so it must stay under the 750-line CI limit.
+- In pr_info/steps/step_7.md (near line 61), extend the planned cycle test: with `enabled_repos` set, assert that the `assessments` argument passed to `cleanup_stale_sessions` is the full, unfiltered map and includes the disabled repo's session folders.
+
+**Changes**:
+
+applied
+applied
+applied
