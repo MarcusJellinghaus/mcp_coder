@@ -7,16 +7,18 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from mcp_coder.cli.commands.coordinator import DispatchResult, execute_coordinator_run
+from mcp_coder.cli.commands.coordinator import execute_coordinator_run
 from mcp_coder.mcp_workspace_github import (
     BodyTrust,
     BodyTrustResult,
     GitHubRateLimitError,
     IssueData,
 )
+from mcp_coder.workflows.coordinator import DispatchResult
 from tests.github_factories import make_issue_data
 
 _COMMANDS = "mcp_coder.cli.commands.coordinator.commands"
+_CYCLE = "mcp_coder.workflows.coordinator.cycle"
 EXECUTOR_JOB_URL = "https://jenkins.example.com/job/MCP_Coder/job/executor-test/"
 
 TRUSTED = BodyTrustResult(status=BodyTrust.TRUSTED, reason="")
@@ -82,15 +84,15 @@ def mocks(_trusted_issue_bodies: MagicMock) -> Iterator[dict[str, MagicMock]]:
             return_value=("https://jenkins.example.com", "u", "t"),
         ),
         patch(f"{_COMMANDS}.JenkinsClient") as jenkins_cls,
-        patch(f"{_COMMANDS}.load_repo_config", return_value=repo_config),
-        patch(f"{_COMMANDS}.IssueManager") as issue_mgr_cls,
-        patch(f"{_COMMANDS}.IssueBranchManager"),
-        patch(f"{_COMMANDS}.get_all_cached_issues") as get_cached,
-        patch(f"{_COMMANDS}.get_eligible_issues") as get_eligible,
+        patch(f"{_CYCLE}.load_repo_config", return_value=repo_config),
+        patch(f"{_CYCLE}.IssueManager") as issue_mgr_cls,
+        patch(f"{_CYCLE}.IssueBranchManager"),
+        patch(f"{_CYCLE}.get_all_cached_issues") as get_cached,
+        patch(f"{_CYCLE}.get_eligible_issues") as get_eligible,
         patch(
-            f"{_COMMANDS}.dispatch_workflow", return_value=DispatchResult.STARTED
+            f"{_CYCLE}.dispatch_workflow", return_value=DispatchResult.STARTED
         ) as dispatch,
-        patch(f"{_COMMANDS}.update_issue_labels_in_cache") as update_cache,
+        patch(f"{_CYCLE}.update_issue_labels_in_cache") as update_cache,
     ):
         jenkins = jenkins_cls.return_value
         jenkins.get_job_url.return_value = EXECUTOR_JOB_URL

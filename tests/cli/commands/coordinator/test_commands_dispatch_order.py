@@ -8,17 +8,19 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from mcp_coder.cli.commands.coordinator import DispatchResult, execute_coordinator_run
-from mcp_coder.cli.commands.coordinator.commands import _collect_work
+from mcp_coder.cli.commands.coordinator import execute_coordinator_run
 from mcp_coder.mcp_workspace_github import (
     BodyTrust,
     BodyTrustResult,
     IssueData,
     RepoIdentifier,
 )
+from mcp_coder.workflows.coordinator import DispatchResult
+from mcp_coder.workflows.coordinator.cycle import _collect_work
 from tests.github_factories import make_issue_data
 
 _COMMANDS = "mcp_coder.cli.commands.coordinator.commands"
+_CYCLE = "mcp_coder.workflows.coordinator.cycle"
 
 TRUSTED = BodyTrustResult(status=BodyTrust.TRUSTED, reason="")
 UNTRUSTED = BodyTrustResult(status=BodyTrust.UNTRUSTED, reason="author not trusted")
@@ -94,15 +96,15 @@ def mocks(_trusted_issue_bodies: MagicMock) -> Iterator[_Mocks]:
             return_value=("https://jenkins.example.com", "u", "t"),
         ),
         patch(f"{_COMMANDS}.JenkinsClient") as jenkins_cls,
-        patch(f"{_COMMANDS}.load_repo_config", side_effect=_repo_config),
-        patch(f"{_COMMANDS}.validate_repo_config") as validate,
-        patch(f"{_COMMANDS}.get_cache_refresh_minutes", return_value=1440),
-        patch(f"{_COMMANDS}.IssueManager") as issue_mgr_cls,
-        patch(f"{_COMMANDS}.IssueBranchManager"),
-        patch(f"{_COMMANDS}.get_all_cached_issues") as get_cached,
-        patch(f"{_COMMANDS}.get_eligible_issues") as get_eligible,
-        patch(f"{_COMMANDS}.dispatch_workflow") as dispatch,
-        patch(f"{_COMMANDS}.update_issue_labels_in_cache") as update_cache,
+        patch(f"{_CYCLE}.load_repo_config", side_effect=_repo_config),
+        patch(f"{_CYCLE}.validate_repo_config") as validate,
+        patch(f"{_CYCLE}.get_cache_refresh_minutes", return_value=1440),
+        patch(f"{_CYCLE}.IssueManager") as issue_mgr_cls,
+        patch(f"{_CYCLE}.IssueBranchManager"),
+        patch(f"{_CYCLE}.get_all_cached_issues") as get_cached,
+        patch(f"{_CYCLE}.get_eligible_issues") as get_eligible,
+        patch(f"{_CYCLE}.dispatch_workflow") as dispatch,
+        patch(f"{_CYCLE}.update_issue_labels_in_cache") as update_cache,
     ):
         jenkins = jenkins_cls.return_value
         jenkins.get_job_url.side_effect = _job_url

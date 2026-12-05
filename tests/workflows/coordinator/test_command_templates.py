@@ -9,7 +9,12 @@ import re
 
 import pytest
 
-from mcp_coder.cli.commands.coordinator import (
+from mcp_coder.jenkins_operations.executor import (
+    SECTION_END_MARKER,
+    SECTION_START_MARKER,
+)
+from mcp_coder.llm.claude_settings import MCP_TIMEOUT_MS
+from mcp_coder.workflows.coordinator import (
     CREATE_PLAN_COMMAND_TEMPLATE,
     CREATE_PLAN_COMMAND_WINDOWS,
     CREATE_PR_COMMAND_TEMPLATE,
@@ -30,11 +35,6 @@ from mcp_coder.cli.commands.coordinator import (
     WORKFLOW_MAPPING,
     WORKFLOW_TEMPLATES,
 )
-from mcp_coder.jenkins_operations.executor import (
-    SECTION_END_MARKER,
-    SECTION_START_MARKER,
-)
-from mcp_coder.llm.claude_settings import MCP_TIMEOUT_MS
 
 
 def test_windows_template_echoes_section_markers() -> None:
@@ -344,7 +344,7 @@ class TestTemplateWatchdogLines:
         """The inline comment block is present in command_templates.py source."""
         import inspect
 
-        from mcp_coder.cli.commands.coordinator import command_templates
+        from mcp_coder.workflows.coordinator import command_templates
 
         source = inspect.getsource(command_templates)
         assert "Recovery matrix" in source

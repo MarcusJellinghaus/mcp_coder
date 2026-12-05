@@ -1,0 +1,278 @@
+"""Tests for the hub API of run_dispatch_cycle: the records sink and the stop event."""
+
+import threading
+from collections.abc import Iterator
+from typing import Any
+from unittest.mock import MagicMock, patch
+
+import pytest
+
+from mcp_coder.jenkins_operations.client import JenkinsError
+from mcp_coder.mcp_workspace_github import (
+    BodyTrust,
+    BodyTrustResult,
+    GitHubRateLimitError,
+    RepoIdentifier,
+)
+from mcp_coder.workflows.coordinator import DispatchRecord, DispatchResult
+from mcp_coder.workflows.coordinator.cycle import (
+    _recheck_after_delay,
+    _Repo,
+    _wait,
+    run_dispatch_cycle,
+)
+from tests.github_factories import make_issue_data
+
+_CYCLE = "mcp_coder.workflows.coordinator.cycle"
+
+PLAN_READY = "status-05:plan-ready"
+JOB_A = "Jobs/A"
+URL_A = "https://jenkins.example.com/job/Jobs/job/A/"
+REPO_A = "user/repo_a"
+
+UNTRUSTED = BodyTrustResult(status=BodyTrust.UNTRUSTED, reason="author not trusted")
+
+
+class _Env:
+    """Patched collaborators of run_dispatch_cycle for repo_a."""
+
+    def __init__(
+        self,
+        client: MagicMock,
+        get_cached: MagicMock,
+        dispatch: MagicMock,
+        update_cache: MagicMock,
+    ) -> None:
+        self.client = client
+        self.get_cached = get_cached
+        self.dispatch = dispatch
+        self.update_cache = update_cache
+
+    def set_issues(self, *numbers: int) -> None:
+        self.get_cached.return_value = [
+            make_issue_data(number=n, labels=[PLAN_READY]) for n in numbers
+        ]
+
+    def run(
+        self,
+        *,
+        stop: threading.Event | None = None,
+        records: list[DispatchRecord] | None = None,
+    ) -> Any:
+        return run_dispatch_cycle(
+            ["repo_a"],
+            self.client,
+            force_refresh=False,
+            log_level="INFO",
+            delay=0,
+            stop=stop,
+            records=records,
+        )
+
+
+@pytest.fixture
+def env() -> Iterator[_Env]:
+    """Patch the GitHub side of run_dispatch_cycle and fake the Jenkins client.
+
+    Yields:
+        The fake client and the patched callables.
+    """
+    with (
+        patch(
+            f"{_CYCLE}.load_repo_config",
+            return_value={
+                "repo_url": "https://github.com/user/repo_a.git",
+                "executor_job_path": JOB_A,
+                "github_credentials_id": "github-pat-123",
+                "executor_os": "linux",
+            },
+        ),
+        patch(f"{_CYCLE}.validate_repo_config"),
+        patch(f"{_CYCLE}.get_cache_refresh_minutes", return_value=1440),
+        patch(f"{_CYCLE}.IssueManager"),
+        patch(f"{_CYCLE}.IssueBranchManager"),
+        patch(f"{_CYCLE}.get_all_cached_issues") as get_cached,
+        patch(f"{_CYCLE}.dispatch_workflow") as dispatch,
+        patch(f"{_CYCLE}.update_issue_labels_in_cache") as update_cache,
+    ):
+        client = MagicMock()
+        client.get_job_url.return_value = URL_A
+        client.get_recent_builds.return_value = []
+        dispatch.return_value = DispatchResult.STARTED
+        state = _Env(client, get_cached, dispatch, update_cache)
+        state.set_issues(1)
+        yield state
+
+
+def _pending_repo() -> _Repo:
+    return _Repo(
+        config_index=0,
+        name="repo_a",
+        repo_identifier=RepoIdentifier.from_full_name(REPO_A),
+        config={},
+        issue_manager=MagicMock(),
+        branch_manager=MagicMock(),
+        job_url=URL_A,
+        job_path=JOB_A,
+    )
+
+
+class TestRecords:
+    """One DispatchRecord per dispatch_workflow return, in dispatch order."""
+
+    def test_records_one_per_dispatch_return(self, env: _Env) -> None:
+        env.set_issues(1, 2)
+        env.dispatch.side_effect = [
+            DispatchResult.STARTED,
+            DispatchResult.NOT_STARTED,
+        ]
+        records: list[DispatchRecord] = []
+
+        result = env.run(records=records)
+
+        assert result.failed is False
+        assert records == [
+            DispatchRecord("dispatch", REPO_A, 1, DispatchResult.STARTED),
+            DispatchRecord("dispatch", REPO_A, 2, DispatchResult.NOT_STARTED),
+        ]
+        assert [r.kind for r in records] == ["dispatch", "dispatch"]
+        assert [r.repo for r in records] == [REPO_A, REPO_A]
+        assert [r.issue for r in records] == [1, 2]
+        assert [r.result for r in records] == [
+            DispatchResult.STARTED,
+            DispatchResult.NOT_STARTED,
+        ]
+
+    def test_record_appended_before_cache_update(self, env: _Env) -> None:
+        records: list[DispatchRecord] = []
+        seen: list[int] = []
+        env.update_cache.side_effect = lambda *_a, **_k: seen.append(len(records))
+
+        env.run(records=records)
+
+        assert seen == [1]
+
+    def test_records_kept_when_later_dispatch_raises_rate_limit(
+        self, env: _Env
+    ) -> None:
+        env.set_issues(1, 2)
+        env.dispatch.side_effect = [
+            DispatchResult.STARTED,
+            GitHubRateLimitError("limited"),
+        ]
+        records: list[DispatchRecord] = []
+
+        with pytest.raises(GitHubRateLimitError):
+            env.run(records=records)
+
+        assert records == [
+            DispatchRecord("dispatch", REPO_A, 1, DispatchResult.STARTED)
+        ]
+
+    def test_records_kept_when_dispatch_raises_jenkins_error(self, env: _Env) -> None:
+        env.set_issues(1, 2)
+        env.dispatch.side_effect = [DispatchResult.STARTED, JenkinsError("down")]
+        records: list[DispatchRecord] = []
+
+        result = env.run(records=records)
+
+        assert result.failed is True
+        assert records == [
+            DispatchRecord("dispatch", REPO_A, 1, DispatchResult.STARTED)
+        ]
+
+    def test_label_rate_limited_dispatch_is_recorded(self, env: _Env) -> None:
+        env.dispatch.return_value = DispatchResult.STARTED_LABEL_RATE_LIMITED
+        records: list[DispatchRecord] = []
+
+        result = env.run(records=records)
+
+        assert result.failed is True
+        assert records == [
+            DispatchRecord(
+                "dispatch", REPO_A, 1, DispatchResult.STARTED_LABEL_RATE_LIMITED
+            )
+        ]
+
+    @pytest.mark.parametrize("reason", ["untrusted", "no_workflow_label"])
+    def test_skipped_issue_gets_no_record(
+        self, env: _Env, _trusted_issue_bodies: MagicMock, reason: str
+    ) -> None:
+        records: list[DispatchRecord] = []
+        if reason == "untrusted":
+            _trusted_issue_bodies.return_value = UNTRUSTED
+            env.run(records=records)
+        else:
+            env.get_cached.return_value = [make_issue_data(number=1, labels=["bug"])]
+            with patch(
+                f"{_CYCLE}._filter_eligible_issues", side_effect=lambda issues: issues
+            ):
+                env.run(records=records)
+
+        assert records == []
+        env.dispatch.assert_not_called()
+
+
+class TestStop:
+    """The stop event ends the cycle early and sets stopped."""
+
+    def test_stop_set_before_loop_dispatches_nothing(self, env: _Env) -> None:
+        stop = threading.Event()
+        stop.set()
+
+        result = env.run(stop=stop)
+
+        assert result.stopped is True
+        assert result.started == 0
+        env.dispatch.assert_not_called()
+
+    def test_recheck_skips_find_waiting_build_when_stopped(
+        self, _no_dispatch_sleep: MagicMock
+    ) -> None:
+        client = MagicMock()
+        blocked: set[str] = set()
+        stop = threading.Event()
+        stop.set()
+
+        _recheck_after_delay(client, _pending_repo(), 15, blocked, stop=stop)
+
+        client.get_recent_builds.assert_not_called()
+        _no_dispatch_sleep.assert_not_called()
+        assert blocked == set()
+
+    def test_stop_during_wait_skips_recheck_and_remaining_dispatches(
+        self, env: _Env
+    ) -> None:
+        env.set_issues(1, 2, 3)
+        stop = threading.Event()
+
+        with patch(f"{_CYCLE}._wait", side_effect=lambda d, s: (s.set(), True)[1]):
+            result = env.run(stop=stop)
+
+        assert env.dispatch.call_count == 1
+        assert env.client.get_recent_builds.call_count == 1
+        assert result.stopped is True
+        assert result.started == 1
+
+    def test_no_stop_leaves_stopped_false(self, env: _Env) -> None:
+        result = env.run(stop=None)
+
+        assert result.stopped is False
+        assert result.started == 1
+
+
+class TestWait:
+    """_wait sleeps without a stop event and waits on it otherwise."""
+
+    def test_wait_without_stop_sleeps(self, _no_dispatch_sleep: MagicMock) -> None:
+        assert _wait(15, None) is False
+        _no_dispatch_sleep.assert_called_once_with(15)
+
+    def test_wait_with_set_stop_returns_true_without_sleep(
+        self, _no_dispatch_sleep: MagicMock
+    ) -> None:
+        stop = threading.Event()
+        stop.set()
+
+        assert _wait(15, stop) is True
+        _no_dispatch_sleep.assert_not_called()

@@ -9,23 +9,23 @@ This module contains:
 import logging
 from enum import Enum
 
-from ....config.label_config import (
+from ...config.label_config import (
     get_ignore_label_names,
     get_labels_config_path,
     load_labels_config,
 )
-from ....jenkins_operations.client import JenkinsClient
-from ....jenkins_operations.diagnostics import job_url_path
-from ....jenkins_operations.executor import build_jenkins_label
-from ....mcp_workspace_github import (
+from ...jenkins_operations.client import JenkinsClient
+from ...jenkins_operations.diagnostics import job_url_path
+from ...jenkins_operations.executor import build_jenkins_label
+from ...mcp_workspace_github import (
     IssueBranchManager,
     IssueData,
     IssueManager,
     RepoIdentifier,
 )
-from ....utils.log_utils import OUTPUT
-from ....workflow_utils.issue_helpers import ignore_reason
-from ....workflow_utils.rate_limit import as_rate_limit
+from ...utils.log_utils import OUTPUT
+from ...workflow_utils.issue_helpers import ignore_reason
+from ...workflow_utils.rate_limit import as_rate_limit
 from .command_templates import PRIORITY_ORDER, WORKFLOW_TEMPLATES
 from .workflow_constants import WORKFLOW_MAPPING
 

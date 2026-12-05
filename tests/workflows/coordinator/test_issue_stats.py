@@ -13,7 +13,8 @@ from typing import Any, cast
 
 import pytest
 
-from mcp_coder.cli.commands.coordinator.issue_stats import (
+from mcp_coder.mcp_workspace_github import IssueData
+from mcp_coder.workflows.coordinator.issue_stats import (
     display_statistics,
     filter_ignored_issues,
     format_issue_line,
@@ -21,7 +22,6 @@ from mcp_coder.cli.commands.coordinator.issue_stats import (
     truncate_title,
     validate_issue_labels,
 )
-from mcp_coder.mcp_workspace_github import IssueData
 from tests.github_factories import BLOCKER_CASES, make_issue_data
 
 
@@ -29,12 +29,7 @@ from tests.github_factories import BLOCKER_CASES, make_issue_data
 @pytest.fixture
 def test_labels_config(tmp_path: Path) -> dict[str, Any]:
     """Load test labels configuration from fixture."""
-    config_path = (
-        Path(__file__).parent.parent.parent.parent
-        / "workflows"
-        / "config"
-        / "test_labels.json"
-    )
+    config_path = Path(__file__).parent.parent / "config" / "test_labels.json"
     with open(config_path, encoding="utf-8") as f:
         return cast(dict[str, Any], json.load(f))
 

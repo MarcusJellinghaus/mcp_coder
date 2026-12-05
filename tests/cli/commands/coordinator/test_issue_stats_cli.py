@@ -16,7 +16,7 @@ import pytest
 from mcp_coder.mcp_workspace_github import IssueData
 from tests.github_factories import make_issue_data
 
-ISSUE_STATS = "mcp_coder.cli.commands.coordinator.issue_stats"
+ISSUE_STATS_LOGIC = "mcp_coder.workflows.coordinator.issue_stats"
 
 
 class TestParseArguments:
@@ -162,16 +162,16 @@ class TestExecuteCoordinatorIssueStats:
         # Mock the dependencies
         with (
             patch(
-                "mcp_coder.cli.commands.coordinator.issue_stats.get_repository_identifier"
+                "mcp_coder.workflows.coordinator.issue_stats.get_repository_identifier"
             ) as mock_get_id,
             patch(
-                "mcp_coder.cli.commands.coordinator.issue_stats.get_labels_config_path"
+                "mcp_coder.workflows.coordinator.issue_stats.get_labels_config_path"
             ) as mock_config_path,
             patch(
-                "mcp_coder.cli.commands.coordinator.issue_stats.load_labels_config"
+                "mcp_coder.workflows.coordinator.issue_stats.load_labels_config"
             ) as mock_load_config,
             patch(
-                "mcp_coder.cli.commands.coordinator.issue_stats.IssueManager"
+                "mcp_coder.workflows.coordinator.issue_stats.IssueManager"
             ) as mock_issue_manager,
         ):
             mock_get_id.return_value = MagicMock(
@@ -222,19 +222,19 @@ class TestExecuteCoordinatorIssueStats:
 
         with (
             patch(
-                "mcp_coder.cli.commands.coordinator.issue_stats.get_repository_identifier"
+                "mcp_coder.workflows.coordinator.issue_stats.get_repository_identifier"
             ) as mock_get_id,
             patch(
-                "mcp_coder.cli.commands.coordinator.issue_stats.get_labels_config_path"
+                "mcp_coder.workflows.coordinator.issue_stats.get_labels_config_path"
             ) as mock_config_path,
             patch(
-                "mcp_coder.cli.commands.coordinator.issue_stats.load_labels_config"
+                "mcp_coder.workflows.coordinator.issue_stats.load_labels_config"
             ) as mock_load_config,
             patch(
-                "mcp_coder.cli.commands.coordinator.issue_stats.IssueManager"
+                "mcp_coder.workflows.coordinator.issue_stats.IssueManager"
             ) as mock_issue_manager,
             patch(
-                "mcp_coder.cli.commands.coordinator.issue_stats.display_statistics"
+                "mcp_coder.workflows.coordinator.issue_stats.display_statistics"
             ) as mock_display,
         ):
             mock_get_id.return_value = MagicMock(
@@ -271,19 +271,19 @@ class TestExecuteCoordinatorIssueStats:
 
         with (
             patch(
-                "mcp_coder.cli.commands.coordinator.issue_stats.get_repository_identifier"
+                "mcp_coder.workflows.coordinator.issue_stats.get_repository_identifier"
             ) as mock_get_id,
             patch(
-                "mcp_coder.cli.commands.coordinator.issue_stats.get_labels_config_path"
+                "mcp_coder.workflows.coordinator.issue_stats.get_labels_config_path"
             ) as mock_config_path,
             patch(
-                "mcp_coder.cli.commands.coordinator.issue_stats.load_labels_config"
+                "mcp_coder.workflows.coordinator.issue_stats.load_labels_config"
             ) as mock_load_config,
             patch(
-                "mcp_coder.cli.commands.coordinator.issue_stats.IssueManager"
+                "mcp_coder.workflows.coordinator.issue_stats.IssueManager"
             ) as mock_issue_manager,
             patch(
-                "mcp_coder.cli.commands.coordinator.issue_stats.display_statistics"
+                "mcp_coder.workflows.coordinator.issue_stats.display_statistics"
             ) as mock_display,
         ):
             mock_get_id.return_value = MagicMock(
@@ -315,11 +315,11 @@ class TestExecuteCoordinatorIssueStats:
         )
 
         with (
-            patch(f"{ISSUE_STATS}.get_repository_identifier") as mock_get_id,
-            patch(f"{ISSUE_STATS}.get_labels_config_path") as mock_config_path,
-            patch(f"{ISSUE_STATS}.load_labels_config") as mock_load_config,
-            patch(f"{ISSUE_STATS}.IssueManager") as mock_issue_manager,
-            patch(f"{ISSUE_STATS}.display_statistics"),
+            patch(f"{ISSUE_STATS_LOGIC}.get_repository_identifier") as mock_get_id,
+            patch(f"{ISSUE_STATS_LOGIC}.get_labels_config_path") as mock_config_path,
+            patch(f"{ISSUE_STATS_LOGIC}.load_labels_config") as mock_load_config,
+            patch(f"{ISSUE_STATS_LOGIC}.IssueManager") as mock_issue_manager,
+            patch(f"{ISSUE_STATS_LOGIC}.display_statistics"),
         ):
             mock_get_id.return_value = MagicMock(
                 https_url="https://github.com/owner/repo"
@@ -346,7 +346,7 @@ class TestExecuteCoordinatorIssueStats:
             make_issue_data(number=4, labels=["status-01:created"]),
         ]
 
-        with caplog.at_level(logging.INFO, logger=ISSUE_STATS):
+        with caplog.at_level(logging.INFO, logger=ISSUE_STATS_LOGIC):
             assert self._run(tmp_path, test_labels_config, issues) == 0
 
         assert (
@@ -366,7 +366,7 @@ class TestExecuteCoordinatorIssueStats:
             make_issue_data(number=1, labels=["status-01:created"], blocked_by_open=1)
         ]
 
-        with caplog.at_level(logging.INFO, logger=ISSUE_STATS):
+        with caplog.at_level(logging.INFO, logger=ISSUE_STATS_LOGIC):
             assert self._run(tmp_path, config, issues) == 0
 
         assert "ignored 0 with labels: [], 1 blocked by dependency" in caplog.text
@@ -381,7 +381,7 @@ class TestExecuteCoordinatorIssueStats:
         config = {**test_labels_config, "ignore_labels": []}
         issues = [make_issue_data(number=1, labels=["status-01:created"])]
 
-        with caplog.at_level(logging.INFO, logger=ISSUE_STATS):
+        with caplog.at_level(logging.INFO, logger=ISSUE_STATS_LOGIC):
             assert self._run(tmp_path, config, issues) == 0
 
         assert "Filtered to" not in caplog.text
