@@ -23,6 +23,15 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: Hub packages, import-linter / tach rules, docs, contract probes
+
+See [step_1.md](./steps/step_1.md)
+
+- [ ] Implementation: hub packages, `.importlinter` and `tach.toml` rules, docs, contract probes (each reverted)
+- [ ] Quality checks (lint-imports, tach, file size, pylint, mypy, vulture, deptry, ruff, pytest) — fix all issues
+- [ ] Commit message prepared in `pr_info/.commit_message.txt`
 
 ## Pull Request
+
+- [ ] PR review: review all changes against the summary and step files
+- [ ] PR summary prepared
