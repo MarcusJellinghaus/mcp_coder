@@ -199,17 +199,24 @@ def status_labels(names: list[str]) -> list[str]:
 
 
 def current_status(
-    log_label: str | None, log_end: datetime | None, read: IssueRead | None
+    log_label: str | None,
+    log_end: datetime | None,
+    read: IssueRead | None,
+    read_at: datetime | None = None,
 ) -> list[str] | None:
     """Merge the log's last label and the GitHub read into the issue's status labels.
 
-    The read wins unless the issue was last updated before the build ended:
-    then the cache may not have the build's label change yet.
+    The read wins when the issue was last updated after the build ended, or
+    when the read itself was taken after the build ended: either way it already
+    holds the build's label change. Otherwise the cache may not have that
+    change yet, and the log's label wins.
 
     Args:
         log_label: Label the newest build's log ended on, None without one
         log_end: When that build ended, None when unknown
         read: Result of GitHubCheck.read, None without one
+        read_at: When the issue was read (the caller's own read time, not
+            the issue cache's last_checked), None when unknown
 
     Returns:
         The status labels; None when no label is known
@@ -218,6 +225,6 @@ def current_status(
         return [log_label] if log_label else None
     if log_label is None or log_end is None:
         return status_labels(read.names)
-    if read.updated_at is not None and read.updated_at > log_end:
-        return status_labels(read.names)
-    return [log_label]
+    newer = read.updated_at is not None and read.updated_at > log_end
+    read_after = read_at is not None and read_at > log_end
+    return status_labels(read.names) if newer or read_after else [log_label]

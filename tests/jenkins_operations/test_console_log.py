@@ -277,6 +277,31 @@ def test_current_status(
     assert labels.current_status(log_label, log_end, read) == expected
 
 
+SECOND = timedelta(seconds=1)
+
+
+@pytest.mark.parametrize(
+    ("log_label", "log_end", "read", "read_at", "expected"),
+    [
+        (LOG, NOW, _read(NOW - SECOND), NOW + SECOND, READ),
+        (LOG, NOW, _read(NOW - SECOND), NOW - SECOND, [LOG]),
+        (LOG, NOW, _read(NOW - SECOND), NOW, [LOG]),
+        (LOG, NOW, _read(None), NOW + SECOND, READ),
+        (LOG, NOW, _read(NOW + SECOND), None, READ),
+        (LOG, NOW, None, NOW + SECOND, [LOG]),
+        (None, NOW, _read(NOW - SECOND), NOW - SECOND, READ),
+    ],
+)
+def test_current_status_with_read_time(
+    log_label: str | None,
+    log_end: datetime | None,
+    read: Any,
+    read_at: datetime | None,
+    expected: Any,
+) -> None:
+    assert labels.current_status(log_label, log_end, read, read_at=read_at) == expected
+
+
 LOG_PREFIXES = ["", "2026-11-26 18:04:00 - OUTPUT - "]
 
 
