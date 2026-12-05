@@ -18,6 +18,7 @@ from mcp_coder.workflows.coordinator import DispatchResult, dispatch_workflow
 from tests.github_factories import make_issue_data
 
 _COMMANDS = "mcp_coder.cli.commands.coordinator.commands"
+_CYCLE = "mcp_coder.workflows.coordinator.cycle"
 
 JOB = "Jobs/A"
 JOB_URL = "https://jenkins.example.com/job/Jobs/job/A/"
@@ -76,7 +77,7 @@ def run() -> Iterator[_Run]:
         ),
         patch(f"{_COMMANDS}.JenkinsClient") as jenkins_cls,
         patch(
-            f"{_COMMANDS}.load_repo_config",
+            f"{_CYCLE}.load_repo_config",
             return_value={
                 "repo_url": "https://github.com/user/repo_a.git",
                 "executor_job_path": JOB,
@@ -84,13 +85,13 @@ def run() -> Iterator[_Run]:
                 "executor_os": "linux",
             },
         ),
-        patch(f"{_COMMANDS}.validate_repo_config"),
-        patch(f"{_COMMANDS}.get_cache_refresh_minutes", return_value=1440),
-        patch(f"{_COMMANDS}.IssueManager"),
-        patch(f"{_COMMANDS}.IssueBranchManager"),
-        patch(f"{_COMMANDS}.get_all_cached_issues") as get_cached,
-        patch(f"{_COMMANDS}.dispatch_workflow") as dispatch,
-        patch(f"{_COMMANDS}.update_issue_labels_in_cache"),
+        patch(f"{_CYCLE}.validate_repo_config"),
+        patch(f"{_CYCLE}.get_cache_refresh_minutes", return_value=1440),
+        patch(f"{_CYCLE}.IssueManager"),
+        patch(f"{_CYCLE}.IssueBranchManager"),
+        patch(f"{_CYCLE}.get_all_cached_issues") as get_cached,
+        patch(f"{_CYCLE}.dispatch_workflow") as dispatch,
+        patch(f"{_CYCLE}.update_issue_labels_in_cache"),
     ):
         jenkins = jenkins_cls.return_value
         jenkins.get_job_url.return_value = JOB_URL

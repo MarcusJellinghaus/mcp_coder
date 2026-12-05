@@ -13,10 +13,10 @@ def _trusted_issue_bodies() -> Iterator[MagicMock]:
     """Treat every issue body as trusted unless a test patches otherwise.
 
     Yields:
-        The patched ``evaluate_body_trust`` in the coordinator commands module.
+        The patched ``evaluate_body_trust`` in the coordinator cycle module.
     """
     with patch(
-        "mcp_coder.cli.commands.coordinator.commands.evaluate_body_trust",
+        "mcp_coder.workflows.coordinator.cycle.evaluate_body_trust",
         return_value=BodyTrustResult(status=BodyTrust.TRUSTED, reason=""),
     ) as mock_trust:
         yield mock_trust
@@ -42,9 +42,9 @@ def _no_dispatch_sleep() -> Iterator[MagicMock]:
     """Keep the delay between dispatches from sleeping.
 
     Yields:
-        The patched ``sleep`` in the coordinator commands module.
+        The patched ``sleep`` in the coordinator cycle module.
     """
-    with patch("mcp_coder.cli.commands.coordinator.commands.sleep") as mock_sleep:
+    with patch("mcp_coder.workflows.coordinator.cycle.sleep") as mock_sleep:
         yield mock_sleep
 
 
@@ -67,11 +67,11 @@ def _no_pr_health() -> Iterator[MagicMock]:
     """Keep coordinator runs from running real PR-health checks.
 
     Yields:
-        The patched ``check_pr_health`` in the coordinator commands module,
+        The patched ``check_pr_health`` in the coordinator cycle module,
         returning no escalations.
     """
     with patch(
-        "mcp_coder.cli.commands.coordinator.commands.check_pr_health",
+        "mcp_coder.workflows.coordinator.cycle.check_pr_health",
         return_value={},
     ) as mock_pr_health:
         yield mock_pr_health

@@ -20,6 +20,7 @@ from mcp_coder.workflows.coordinator import DispatchResult
 from tests.github_factories import make_issue_data
 
 _COMMANDS = "mcp_coder.cli.commands.coordinator.commands"
+_CYCLE = "mcp_coder.workflows.coordinator.cycle"
 
 PLAN_READY = "status-05:plan-ready"
 READY_PR = "status-08:ready-pr"
@@ -96,17 +97,17 @@ def env(_no_pr_health: MagicMock) -> Iterator[_Env]:
             return_value=("https://jenkins.example.com", "u", "t"),
         ),
         patch(f"{_COMMANDS}.JenkinsClient") as jenkins_cls,
-        patch(f"{_COMMANDS}.load_repo_config", side_effect=_repo_config),
-        patch(f"{_COMMANDS}.validate_repo_config"),
-        patch(f"{_COMMANDS}.get_cache_refresh_minutes", return_value=1440),
-        patch(f"{_COMMANDS}.IssueManager"),
-        patch(f"{_COMMANDS}.IssueBranchManager"),
-        patch(f"{_COMMANDS}.get_all_cached_issues") as get_cached,
-        patch(f"{_COMMANDS}.get_eligible_issues", return_value=[]) as get_eligible,
+        patch(f"{_CYCLE}.load_repo_config", side_effect=_repo_config),
+        patch(f"{_CYCLE}.validate_repo_config"),
+        patch(f"{_CYCLE}.get_cache_refresh_minutes", return_value=1440),
+        patch(f"{_CYCLE}.IssueManager"),
+        patch(f"{_CYCLE}.IssueBranchManager"),
+        patch(f"{_CYCLE}.get_all_cached_issues") as get_cached,
+        patch(f"{_CYCLE}.get_eligible_issues", return_value=[]) as get_eligible,
         patch(
-            f"{_COMMANDS}.dispatch_workflow", return_value=DispatchResult.STARTED
+            f"{_CYCLE}.dispatch_workflow", return_value=DispatchResult.STARTED
         ) as dispatch,
-        patch(f"{_COMMANDS}.update_issue_labels_in_cache") as cache_update,
+        patch(f"{_CYCLE}.update_issue_labels_in_cache") as cache_update,
     ):
         jenkins = jenkins_cls.return_value
         state = _Env(
@@ -204,7 +205,7 @@ class TestPrHealthInCollectWork:
         env.issues["repo_a"] = [make_issue_data(number=1, labels=[PLAN_READY])]
 
         with patch(
-            f"{_COMMANDS}._filter_eligible_issues",
+            f"{_CYCLE}._filter_eligible_issues",
             side_effect=KeyError("workflow_labels"),
         ):
             result = execute_coordinator_run(_args())
@@ -283,7 +284,7 @@ def _error_messages(caplog: pytest.LogCaptureFixture) -> list[str]:
     return [
         r.getMessage()
         for r in caplog.records
-        if r.name == _COMMANDS and r.levelno == logging.ERROR
+        if r.name == _CYCLE and r.levelno == logging.ERROR
     ]
 
 
@@ -300,7 +301,7 @@ class TestMultipleStatusLabels:
             make_issue_data(number=8, labels=["bug", PR_CREATED, PLAN_READY]),
         ]
 
-        with caplog.at_level(logging.ERROR, logger=_COMMANDS):
+        with caplog.at_level(logging.ERROR, logger=_CYCLE):
             result = execute_coordinator_run(_args())
 
         assert result == 0
@@ -316,7 +317,7 @@ class TestMultipleStatusLabels:
             make_issue_data(number=7, labels=[PLAN_READY, PR_CREATED], state="closed"),
         ]
 
-        with caplog.at_level(logging.ERROR, logger=_COMMANDS):
+        with caplog.at_level(logging.ERROR, logger=_CYCLE):
             result = execute_coordinator_run(_args())
 
         assert result == 0
@@ -329,7 +330,7 @@ class TestMultipleStatusLabels:
             make_issue_data(number=7, labels=["bug", PR_CREATED, "enhancement"]),
         ]
 
-        with caplog.at_level(logging.ERROR, logger=_COMMANDS):
+        with caplog.at_level(logging.ERROR, logger=_CYCLE):
             result = execute_coordinator_run(_args())
 
         assert result == 0
@@ -343,7 +344,7 @@ class TestMultipleStatusLabels:
         ]
         env.busy.add("Jobs/repo_a")
 
-        with caplog.at_level(logging.ERROR, logger=_COMMANDS):
+        with caplog.at_level(logging.ERROR, logger=_CYCLE):
             result = execute_coordinator_run(_args())
 
         assert result == 0
@@ -357,7 +358,7 @@ class TestMultipleStatusLabels:
         ]
         env["get_cached"].side_effect = RuntimeError("cache broken")
 
-        with caplog.at_level(logging.ERROR, logger=_COMMANDS):
+        with caplog.at_level(logging.ERROR, logger=_CYCLE):
             result = execute_coordinator_run(_args())
 
         assert result == 0
@@ -371,7 +372,7 @@ class TestMultipleStatusLabels:
         ]
         env["pr_health"].side_effect = GitHubRateLimitError("limited")
 
-        with caplog.at_level(logging.ERROR, logger=_COMMANDS):
+        with caplog.at_level(logging.ERROR, logger=_CYCLE):
             result = execute_coordinator_run(_args())
 
         assert result == 0
@@ -387,7 +388,7 @@ class TestMultipleStatusLabels:
             make_issue_data(number=7, labels=[READY_PR, PR_CREATED]),
         ]
 
-        with caplog.at_level(logging.ERROR, logger=_COMMANDS):
+        with caplog.at_level(logging.ERROR, logger=_CYCLE):
             result = execute_coordinator_run(_args())
 
         assert result == 0

@@ -21,13 +21,13 @@ EXECUTOR_JOB_URL = "https://jenkins.example.com/job/MCP_Coder/job/executor-test/
 class TestCoordinatorRunCacheIntegration:
     """Integration tests for coordinator run with caching."""
 
-    @patch("mcp_coder.cli.commands.coordinator.commands.IssueManager")
-    @patch("mcp_coder.cli.commands.coordinator.commands.IssueBranchManager")
+    @patch("mcp_coder.workflows.coordinator.cycle.IssueManager")
+    @patch("mcp_coder.workflows.coordinator.cycle.IssueBranchManager")
     @patch("mcp_coder.cli.commands.coordinator.commands.JenkinsClient")
     @patch("mcp_coder.cli.commands.coordinator.commands.get_jenkins_credentials")
-    @patch("mcp_coder.cli.commands.coordinator.commands.load_repo_config")
-    @patch("mcp_coder.cli.commands.coordinator.commands.get_all_cached_issues")
-    @patch("mcp_coder.cli.commands.coordinator.commands.dispatch_workflow")
+    @patch("mcp_coder.workflows.coordinator.cycle.load_repo_config")
+    @patch("mcp_coder.workflows.coordinator.cycle.get_all_cached_issues")
+    @patch("mcp_coder.workflows.coordinator.cycle.dispatch_workflow")
     @patch("mcp_coder.cli.commands.coordinator.commands.create_default_config")
     def test_execute_coordinator_run_with_force_refresh(
         self,
@@ -104,13 +104,13 @@ class TestCoordinatorRunCacheIntegration:
         # Verify - dispatch_workflow was called for the issue
         mock_dispatch_workflow.assert_called_once()
 
-    @patch("mcp_coder.cli.commands.coordinator.commands.IssueManager")
-    @patch("mcp_coder.cli.commands.coordinator.commands.IssueBranchManager")
+    @patch("mcp_coder.workflows.coordinator.cycle.IssueManager")
+    @patch("mcp_coder.workflows.coordinator.cycle.IssueBranchManager")
     @patch("mcp_coder.cli.commands.coordinator.commands.JenkinsClient")
     @patch("mcp_coder.cli.commands.coordinator.commands.get_jenkins_credentials")
-    @patch("mcp_coder.cli.commands.coordinator.commands.load_repo_config")
-    @patch("mcp_coder.cli.commands.coordinator.commands.get_all_cached_issues")
-    @patch("mcp_coder.cli.commands.coordinator.commands.get_eligible_issues")
+    @patch("mcp_coder.workflows.coordinator.cycle.load_repo_config")
+    @patch("mcp_coder.workflows.coordinator.cycle.get_all_cached_issues")
+    @patch("mcp_coder.workflows.coordinator.cycle.get_eligible_issues")
     @patch("mcp_coder.cli.commands.coordinator.commands.create_default_config")
     def test_execute_coordinator_run_cache_fallback(
         self,
@@ -177,13 +177,13 @@ class TestCoordinatorRunCacheIntegration:
         # Verify - Warning was logged
         assert "Cache failed" in caplog.text or "using direct fetch" in caplog.text
 
-    @patch("mcp_coder.cli.commands.coordinator.commands.IssueManager")
-    @patch("mcp_coder.cli.commands.coordinator.commands.IssueBranchManager")
+    @patch("mcp_coder.workflows.coordinator.cycle.IssueManager")
+    @patch("mcp_coder.workflows.coordinator.cycle.IssueBranchManager")
     @patch("mcp_coder.cli.commands.coordinator.commands.JenkinsClient")
     @patch("mcp_coder.cli.commands.coordinator.commands.get_jenkins_credentials")
-    @patch("mcp_coder.cli.commands.coordinator.commands.load_repo_config")
-    @patch("mcp_coder.cli.commands.coordinator.commands.get_all_cached_issues")
-    @patch("mcp_coder.cli.commands.coordinator.commands.dispatch_workflow")
+    @patch("mcp_coder.workflows.coordinator.cycle.load_repo_config")
+    @patch("mcp_coder.workflows.coordinator.cycle.get_all_cached_issues")
+    @patch("mcp_coder.workflows.coordinator.cycle.dispatch_workflow")
     @patch("mcp_coder.cli.commands.coordinator.commands.create_default_config")
     def test_execute_coordinator_run_continues_processing_after_dispatch_failure(
         self,
@@ -277,14 +277,14 @@ class TestCoordinatorRunCacheIntegration:
 class TestCacheUpdateIntegration:
     """End-to-end tests for cache update integration in execute_coordinator_run."""
 
-    @patch("mcp_coder.cli.commands.coordinator.commands.update_issue_labels_in_cache")
-    @patch("mcp_coder.cli.commands.coordinator.commands.IssueManager")
-    @patch("mcp_coder.cli.commands.coordinator.commands.IssueBranchManager")
+    @patch("mcp_coder.workflows.coordinator.cycle.update_issue_labels_in_cache")
+    @patch("mcp_coder.workflows.coordinator.cycle.IssueManager")
+    @patch("mcp_coder.workflows.coordinator.cycle.IssueBranchManager")
     @patch("mcp_coder.cli.commands.coordinator.commands.JenkinsClient")
     @patch("mcp_coder.cli.commands.coordinator.commands.get_jenkins_credentials")
-    @patch("mcp_coder.cli.commands.coordinator.commands.load_repo_config")
-    @patch("mcp_coder.cli.commands.coordinator.commands.get_all_cached_issues")
-    @patch("mcp_coder.cli.commands.coordinator.commands.dispatch_workflow")
+    @patch("mcp_coder.workflows.coordinator.cycle.load_repo_config")
+    @patch("mcp_coder.workflows.coordinator.cycle.get_all_cached_issues")
+    @patch("mcp_coder.workflows.coordinator.cycle.dispatch_workflow")
     @patch("mcp_coder.cli.commands.coordinator.commands.create_default_config")
     def test_execute_coordinator_run_updates_cache_after_successful_dispatch(
         self,
@@ -365,14 +365,14 @@ class TestCacheUpdateIntegration:
             new_label="status-03:planning",
         )
 
-    @patch("mcp_coder.cli.commands.coordinator.commands.update_issue_labels_in_cache")
-    @patch("mcp_coder.cli.commands.coordinator.commands.IssueManager")
-    @patch("mcp_coder.cli.commands.coordinator.commands.IssueBranchManager")
+    @patch("mcp_coder.workflows.coordinator.cycle.update_issue_labels_in_cache")
+    @patch("mcp_coder.workflows.coordinator.cycle.IssueManager")
+    @patch("mcp_coder.workflows.coordinator.cycle.IssueBranchManager")
     @patch("mcp_coder.cli.commands.coordinator.commands.JenkinsClient")
     @patch("mcp_coder.cli.commands.coordinator.commands.get_jenkins_credentials")
-    @patch("mcp_coder.cli.commands.coordinator.commands.load_repo_config")
-    @patch("mcp_coder.cli.commands.coordinator.commands.get_all_cached_issues")
-    @patch("mcp_coder.cli.commands.coordinator.commands.dispatch_workflow")
+    @patch("mcp_coder.workflows.coordinator.cycle.load_repo_config")
+    @patch("mcp_coder.workflows.coordinator.cycle.get_all_cached_issues")
+    @patch("mcp_coder.workflows.coordinator.cycle.dispatch_workflow")
     @patch("mcp_coder.cli.commands.coordinator.commands.create_default_config")
     def test_cache_update_failure_does_not_break_dispatch(
         self,
@@ -458,14 +458,14 @@ class TestCacheUpdateIntegration:
         # Note: Cache update error is handled within _update_issue_labels_in_cache
         # itself and logged as warning, so no exception propagates to coordinator
 
-    @patch("mcp_coder.cli.commands.coordinator.commands.update_issue_labels_in_cache")
-    @patch("mcp_coder.cli.commands.coordinator.commands.IssueManager")
-    @patch("mcp_coder.cli.commands.coordinator.commands.IssueBranchManager")
+    @patch("mcp_coder.workflows.coordinator.cycle.update_issue_labels_in_cache")
+    @patch("mcp_coder.workflows.coordinator.cycle.IssueManager")
+    @patch("mcp_coder.workflows.coordinator.cycle.IssueBranchManager")
     @patch("mcp_coder.cli.commands.coordinator.commands.JenkinsClient")
     @patch("mcp_coder.cli.commands.coordinator.commands.get_jenkins_credentials")
-    @patch("mcp_coder.cli.commands.coordinator.commands.load_repo_config")
-    @patch("mcp_coder.cli.commands.coordinator.commands.get_all_cached_issues")
-    @patch("mcp_coder.cli.commands.coordinator.commands.dispatch_workflow")
+    @patch("mcp_coder.workflows.coordinator.cycle.load_repo_config")
+    @patch("mcp_coder.workflows.coordinator.cycle.get_all_cached_issues")
+    @patch("mcp_coder.workflows.coordinator.cycle.dispatch_workflow")
     @patch("mcp_coder.cli.commands.coordinator.commands.create_default_config")
     def test_multiple_dispatches_keep_cache_synchronized(
         self,

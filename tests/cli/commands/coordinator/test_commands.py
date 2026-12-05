@@ -25,6 +25,7 @@ from mcp_coder.workflows.coordinator import DEFAULT_TEST_COMMAND, DispatchResult
 from tests.github_factories import make_issue_data
 
 COMMANDS_LOGGER = "mcp_coder.cli.commands.coordinator.commands"
+CYCLE_LOGGER = "mcp_coder.workflows.coordinator.cycle"
 _DRY_RUN = "mcp_coder.workflows.coordinator.dry_run"
 EXECUTOR_JOB_URL = "https://jenkins.example.com/job/MCP_Coder/job/executor-test/"
 
@@ -187,14 +188,14 @@ class TestExecuteCoordinatorTest:
 class TestExecuteCoordinatorRun:
     """Tests for execute_coordinator_run function."""
 
-    @patch("mcp_coder.cli.commands.coordinator.commands.update_issue_labels_in_cache")
-    @patch("mcp_coder.cli.commands.coordinator.commands.IssueManager")
-    @patch("mcp_coder.cli.commands.coordinator.commands.IssueBranchManager")
+    @patch("mcp_coder.workflows.coordinator.cycle.update_issue_labels_in_cache")
+    @patch("mcp_coder.workflows.coordinator.cycle.IssueManager")
+    @patch("mcp_coder.workflows.coordinator.cycle.IssueBranchManager")
     @patch("mcp_coder.cli.commands.coordinator.commands.JenkinsClient")
     @patch("mcp_coder.cli.commands.coordinator.commands.get_jenkins_credentials")
-    @patch("mcp_coder.cli.commands.coordinator.commands.load_repo_config")
-    @patch("mcp_coder.cli.commands.coordinator.commands.get_all_cached_issues")
-    @patch("mcp_coder.cli.commands.coordinator.commands.dispatch_workflow")
+    @patch("mcp_coder.workflows.coordinator.cycle.load_repo_config")
+    @patch("mcp_coder.workflows.coordinator.cycle.get_all_cached_issues")
+    @patch("mcp_coder.workflows.coordinator.cycle.dispatch_workflow")
     @patch("mcp_coder.cli.commands.coordinator.commands.create_default_config")
     def test_execute_coordinator_run_single_repo_success(
         self,
@@ -292,13 +293,13 @@ class TestExecuteCoordinatorRun:
         assert mock_update_cache.call_count == 2
         assert all(c.args[0] is identifier for c in mock_update_cache.call_args_list)
 
-    @patch("mcp_coder.cli.commands.coordinator.commands.IssueManager")
-    @patch("mcp_coder.cli.commands.coordinator.commands.IssueBranchManager")
+    @patch("mcp_coder.workflows.coordinator.cycle.IssueManager")
+    @patch("mcp_coder.workflows.coordinator.cycle.IssueBranchManager")
     @patch("mcp_coder.cli.commands.coordinator.commands.JenkinsClient")
     @patch("mcp_coder.cli.commands.coordinator.commands.get_jenkins_credentials")
-    @patch("mcp_coder.cli.commands.coordinator.commands.load_repo_config")
-    @patch("mcp_coder.cli.commands.coordinator.commands.get_all_cached_issues")
-    @patch("mcp_coder.cli.commands.coordinator.commands.dispatch_workflow")
+    @patch("mcp_coder.workflows.coordinator.cycle.load_repo_config")
+    @patch("mcp_coder.workflows.coordinator.cycle.get_all_cached_issues")
+    @patch("mcp_coder.workflows.coordinator.cycle.dispatch_workflow")
     @patch("mcp_coder.cli.commands.coordinator.commands.create_default_config")
     def test_coordinator_run_error_logged_without_traceback(
         self,
@@ -356,7 +357,7 @@ class TestExecuteCoordinatorRun:
         assert result == 1
 
         # Verify - the remedy reached the log
-        records = [r for r in caplog.records if r.name == COMMANDS_LOGGER]
+        records = [r for r in caplog.records if r.name == CYCLE_LOGGER]
         assert any(JENKINS_DIAGNOSIS in r.getMessage() for r in records)
 
         # Verify - no record carries exc_info (asserting on caplog.text would pass
@@ -397,6 +398,7 @@ def _reset_lines(caplog: pytest.LogCaptureFixture) -> list[str]:
 
 
 _COMMANDS = "mcp_coder.cli.commands.coordinator.commands"
+_CYCLE = "mcp_coder.workflows.coordinator.cycle"
 
 
 class TestExecuteCoordinatorRunRateLimit:
@@ -426,14 +428,12 @@ class TestExecuteCoordinatorRunRateLimit:
                 return_value=("https://jenkins.example.com", "u", "t"),
             ),
             patch(f"{_COMMANDS}.JenkinsClient") as jenkins_cls,
-            patch(
-                f"{_COMMANDS}.load_repo_config", return_value=repo_config
-            ) as load_repo,
-            patch(f"{_COMMANDS}.IssueManager") as issue_mgr_cls,
-            patch(f"{_COMMANDS}.IssueBranchManager") as branch_mgr_cls,
-            patch(f"{_COMMANDS}.get_all_cached_issues") as get_cached,
-            patch(f"{_COMMANDS}.get_eligible_issues") as get_eligible,
-            patch(f"{_COMMANDS}.update_issue_labels_in_cache") as update_cache,
+            patch(f"{_CYCLE}.load_repo_config", return_value=repo_config) as load_repo,
+            patch(f"{_CYCLE}.IssueManager") as issue_mgr_cls,
+            patch(f"{_CYCLE}.IssueBranchManager") as branch_mgr_cls,
+            patch(f"{_CYCLE}.get_all_cached_issues") as get_cached,
+            patch(f"{_CYCLE}.get_eligible_issues") as get_eligible,
+            patch(f"{_CYCLE}.update_issue_labels_in_cache") as update_cache,
         ):
             jenkins = jenkins_cls.return_value
             jenkins.base_url = "https://jenkins.example.com"
