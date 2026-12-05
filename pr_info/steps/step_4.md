@@ -52,17 +52,31 @@ def parse_executors(computer: dict[str, Any]) -> tuple[int, int]: ...
 
 def parse_queue(queue: dict[str, Any]) -> tuple[int, tuple[str, ...]]: ...
     # (number of items with parameters, their LABEL values)
-```
 
-`client.py`:
-
-```python
 EXECUTORS_QUERY = "?tree=busyExecutors,totalExecutors"
 QUEUE_QUERY = "?tree=items[id,inQueueSince,actions[parameters[name,value]]]"
+```
 
+`client.py` (imports `EXECUTORS_QUERY`, `QUEUE_QUERY`, `parse_executors`,
+`parse_queue` from `.builds`):
+
+```python
 # No @log_function_call: the hub polls it every 10 s; the caller logs.
 def get_executor_summary(self) -> ExecutorSummary: ...
 ```
+
+## Line budget (`client.py`, limit 750)
+
+- Before step 3: 661 lines.
+- Step 3 adds about 45: imports and `_T` (~3), `_get_json` (~18, docstring
+  one summary line plus `Raises:`), `get_builds_overview` (~24, short
+  `Args`/`Returns`/`Raises` docstring, body ~8 lines). Target ≤ 706.
+- Step 4 adds about 20: import line (~2), `get_executor_summary` (~18,
+  short docstring, body = two `_get_json` calls and the `ExecutorSummary`).
+  Target ≤ 726 after step 4.
+- All query strings and JSON parsing stay in `builds.py`. If
+  `check_file_size` still reports `client.py` over 750, shorten the new
+  docstrings further; do not add an allowlist entry.
 
 ## HOW
 
@@ -115,7 +129,10 @@ parse_queue: queued, labels = 0, []
 - Two `get_info` calls:
   `call(item="computer", query=EXECUTORS_QUERY)` and
   `call(item="queue", query=QUEUE_QUERY)`. The result is a full `ExecutorSummary`.
-- `get_info` raising `JenkinsException` → `JenkinsError`, and no ERROR log record.
+- `get_info` raising `JenkinsException` → `JenkinsError`, and no ERROR log
+  record at all: with `caplog.set_level(logging.DEBUG)`,
+  `not any(r.levelno >= logging.ERROR for r in caplog.records)` (no logger
+  filter, as in step 3).
 
 ## Commit
 

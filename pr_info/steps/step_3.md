@@ -71,6 +71,8 @@ def get_builds_overview(self, paths: Iterable[str], recent_limit: int) -> list[B
     `raise JenkinsError(f"{context}: {e}") from e`.
 - `get_builds_overview` has no decorator; add a comment saying why (see summary).
 - `get_recent_builds` is not changed.
+- `client.py` is 661 of 750 lines: keep the new docstrings short and stay
+  within the budget in `step_4.md` (≤ 706 lines after this step).
 
 ## ALGORITHM
 
@@ -131,8 +133,10 @@ path. `BuildInfo.label` is a `str`, or `None` without a `LABEL` parameter.
   No partial result.
 - A malformed tree (build without `number`) → `JenkinsError`.
 - `recent_limit=-1` → `ValueError` before any request.
-- No ERROR is logged on failure (`caplog`: no record at ERROR level from
-  `mcp_coder.utils.log_utils`).
+- No ERROR is logged on failure: with `caplog.set_level(logging.DEBUG)`,
+  `not any(r.levelno >= logging.ERROR for r in caplog.records)`. No logger
+  filter: `log_function_call` would log through the decorated method's own
+  module logger (`mcp_coder.jenkins_operations.client`).
 
 ## Commit
 

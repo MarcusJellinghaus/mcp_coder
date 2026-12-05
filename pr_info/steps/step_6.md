@@ -84,17 +84,27 @@ def download(job_path, number):
 Reuse `build`, `client_listing`, `FakeClock` and `label_log` from
 `tests.jenkins_tools.test_watch`.
 
-- **Finished build read once:** listings `[build(1, "running")]` then
-  `[build(1, "success")]` and a `LogCache(tmp_path / "cache")`.
-  - Run `watch(..., log_cache=cache)` until it ends.
-  - `client.get_console_output` is called once for #1.
+- **Finished build read once:** a listing where #1 has already finished,
+  `[build(1, "success")]`, and a `LogCache(tmp_path / "cache")`. (A start
+  with `build(1, "running")` would not work: the start-up stall check,
+  `stalled_build(previous)`, fetches a running build's log.)
+  - Run `watch(..., log_cache=cache)` until it ends (`idle`).
+  - `client.get_console_output` is called exactly once, with
+    `("Windows-Agents/Executor", 1)`: the start check's inspection.
   - A second `cache.get("Windows-Agents/Executor", 1, True, fetch)` doesn't
-    call `fetch`.
+    call `fetch` and returns the same text.
 - **Running build never cached:** a heartbeat run (`report` small) with
   `build(1, "running")` → no file in the cache folder.
-- **Same output with and without a cache:** run the same scenario with
-  `log_cache=None` and with a cache. Captured stdout, with the `[HH:MM:SS]`
-  prefixes stripped, is equal. The `--log-dir` file bytes are equal.
+- **Same output with and without a cache:** run the same scenario twice,
+  with `log_cache=None` and with a cache, each with its own log dir
+  (`tmp_path / "plain"`, `tmp_path / "cached"`).
+  - Normalise captured stdout before comparing: strip the `[HH:MM:SS] `
+    line prefixes and replace the saved-log path of each `log:` line, e.g.
+    `re.sub(r"log: .*?jenkins_log_\S*?_\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d\.txt", "log: <file>", out)`
+    (the file name carries `datetime.now()`). The normalised outputs are equal.
+  - `--log-dir` files: `sorted(p.read_bytes() for p in dir.glob("jenkins_log_*.txt"))`
+    is equal for both dirs, and so is the number of files. File names are
+    not compared.
 - **look_back uses the cache:** `--since` scenario with one finished build
   carrying a failure label → the result is `unresolved`, and the log file
   is in the cache.

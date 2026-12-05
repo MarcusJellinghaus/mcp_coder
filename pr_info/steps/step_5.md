@@ -10,6 +10,7 @@
 
 - `src/mcp_coder/jenkins_operations/log_cache.py` (new)
 - `tests/jenkins_operations/test_log_cache.py` (new)
+- `tach.toml`: module comment of `mcp_coder.jenkins_operations`
 
 ## WHAT
 
@@ -42,6 +43,11 @@ def open_log_cache() -> LogCache:
   `jenkins_operations` depends on `utils` only).
 - `open_log_cache()` → `LogCache(get_user_app_data_dir("mcp_coder") / CACHE_DIR_NAME)`.
 - Nothing is created when the cache opens. The folder is created on the first write.
+- `tach.toml`, `[[modules]] path = "mcp_coder.jenkins_operations"`: change
+  the comment line "Independent of git/github; uses utils only for logging
+  and user config." to "Independent of git/github; uses utils only for
+  logging, user config and the user app data folder (log_cache)." No
+  `depends_on` change (`mcp_coder.utils` is already listed).
 - Module docstring:
   - running builds are never cached;
   - files are deleted only on open, after `MAX_AGE` (a long-running process
@@ -100,10 +106,11 @@ All tests use `LogCache(tmp_path / "logs")`.
   is called again.
 - **Write failure:** a root that is a file (`tmp_path / "f"` written first)
   → `get` still returns the text.
-- **Location:** `open_log_cache().root ==
-  get_user_app_data_dir("mcp_coder") / "jenkins_logs"`. Monkeypatch
-  `log_cache.get_user_app_data_dir` to return `tmp_path`, so nothing is
-  created in the real folder.
+- **Location:** monkeypatch `log_cache.get_user_app_data_dir` with a fake
+  that records its argument and returns `tmp_path`, so nothing touches the
+  real folder. Assert `open_log_cache().root == tmp_path / "jenkins_logs"`
+  (a literal path, not the patched function's return value) and that the
+  fake was called exactly once, with `"mcp_coder"`.
 
 ## Commit
 

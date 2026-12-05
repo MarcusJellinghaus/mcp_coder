@@ -40,8 +40,9 @@ Design rules (KISS):
   copies, no compatibility re-exports (`.claude/knowledge_base/refactoring_principles.md`).
 - New client methods are thin. A private `JenkinsClient._get_json(item, query,
   context, parse, job_path=None)` holds the request and error wrapping for the
-  three new requests. All JSON parsing is in pure functions in `builds.py`.
-  `get_recent_builds` stays untouched.
+  three new requests. All JSON parsing and the new query strings are in
+  `builds.py`. `get_recent_builds` stays untouched. `client.py` (661 of 750
+  lines) stays at ≤ 726 lines after step 4 (budget in `step_4.md`).
 - `get_builds_overview` and `get_executor_summary` have no `@log_function_call`.
   They raise `JenkinsError`, and the caller logs. The hub polls them every
   10 s, so a decorator would flood `hub.log` during a Jenkins outage.
@@ -68,7 +69,9 @@ Created:
 - `src/mcp_coder/jenkins_operations/console_log.py` (step 1)
 - `src/mcp_coder/jenkins_operations/log_cache.py` (step 5)
 - `tests/jenkins_operations/test_console_log.py` (step 1)
-- `tests/jenkins_operations/test_builds_watch.py` (step 1)
+- `tests/jenkins_operations/build_helpers.py` (step 1; shared `BuildInfo`
+  helper `watch_build`, so `tests/jenkins_operations/` imports no
+  `tests.jenkins_tools` module)
 - `tests/jenkins_operations/test_client_overview.py` (step 3)
 - `tests/jenkins_operations/test_client_executors.py` (step 4)
 - `tests/jenkins_operations/test_log_cache.py` (step 5)
@@ -87,9 +90,28 @@ Modified:
 - `src/mcp_coder/jenkins_tools/watch_since.py`, `watch_issues.py`, `watch_prs.py` (step 1)
 - `src/mcp_coder/workflow_utils/label_transitions.py`, `src/mcp_coder/cli/commands/set_status.py` (step 1, pointer comments / `__all__`)
 - `.importlinter` (step 1)
+- `tach.toml` (step 5): the `mcp_coder.jenkins_operations` module comment
+  also names `utils.user_app_data` (used by `log_cache`); no `depends_on` change
 - `tests/jenkins_operations/test_executor.py`, `test_builds.py`, `test_models.py`
 - `tests/jenkins_tools/conftest.py`, `test_watch_labels.py`, `test_watch_labels_github.py`, `test_watch_issues.py`, `test_watch_since.py`, `test_watch_github.py`, `test_watch_list.py`, `test_watch_prs.py`, `test_watch_cli.py`
 - `tests/workflow_utils/test_label_transitions.py`
+
+## Deviation from the acceptance criteria
+
+The issue says `tests/jenkins_tools/` changes only by the test moves /
+repoints, the autouse cache fixture in `conftest.py` and the `fake_watch`
+signature edits. This plan also adds one new file there,
+`tests/jenkins_tools/test_watch_log_cache.py` (step 6).
+
+Why: the criterion exists to show that Jenkins watch behaves as before,
+so no existing watch test may be edited. That still holds: no existing test
+body changes. The new file only adds tests of new behaviour: the watch reads
+a finished log once through the cache, never caches a running build, and
+gives identical output with and without a cache. These tests drive
+`jenkins_tools.watch.watch()` and `watch_cli.main()`, so by the
+test-layout rule they belong under `tests/jenkins_tools/`, not under
+`tests/jenkins_operations/`. Keeping them in a separate file leaves every
+existing `tests/jenkins_tools/` file within the allowed edits.
 
 ## Steps (one commit each)
 

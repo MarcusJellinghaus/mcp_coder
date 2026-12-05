@@ -6,8 +6,8 @@
 > This step is a pure move under `.claude/knowledge_base/refactoring_principles.md`:
 > move whole top-level statements unchanged. Change only imports, the
 > `_log_label` → `log_label` rename, test references to moved symbols, stale
-> names in docstrings, and the extra edits listed below. Don't change logic
-> or test bodies beyond that. Run all checks, then make exactly one commit.
+> names in docstrings, the build-helper swap in the moved tests (see Tests),
+> and the extra edits listed below. Don't change logic or test bodies beyond that. Run all checks, then make exactly one commit.
 
 ## Precondition
 
@@ -120,25 +120,49 @@ moved bodies keep `labels.X`.
     `test_status_labels_keeps_only_status_labels`;
   - constants: `EXECUTOR_LOG`, `SAVED_AT`, `TIMESTAMPS`, `INFO_LINE`.
 - From `tests/jenkins_tools/test_watch_labels_github.py`: `test_current_status`
-  with its helpers `_read`, `LOG`, `READ`, plus copies of `NOW`, `JOB` and
-  `_build`.
+  with its helpers `_read`, `LOG`, `READ`.
   - `_read` builds `IssueRead` (import it directly).
-  - The parametrize entry `labels.build_end(...)` becomes `build_end(...)`,
-    imported from `jenkins_operations.builds`.
+  - The parametrize entry `labels.build_end(_build(None))` becomes
+    `build_end(watch_build(1, duration_ms=None))`; `build_end` from
+    `mcp_coder.jenkins_operations.builds`, `NOW` and `watch_build` from
+    `tests.jenkins_operations.build_helpers` (below). No copy of `_build`.
 - From `tests/workflow_utils/test_label_transitions.py`: class
   `TestLabelChangePattern` and `LOG_PREFIXES`. Remove `LABEL_CHANGE` from
-  that file's import.
+  that file's import; `test_console_log.py` imports it from
+  `mcp_coder.jenkins_operations.console_log`.
 
-New `tests/jenkins_operations/test_builds_watch.py`. Import
-`from mcp_coder.jenkins_operations import builds` and
-`from tests.jenkins_tools.test_watch import build`.
+New test helper module `tests/jenkins_operations/build_helpers.py` (a plain
+module like `integration_fixtures.py`, no tests). It holds the one
+`BuildInfo` helper the moved tests share, so no test under
+`tests/jenkins_operations/` imports a `tests.jenkins_tools` module:
 
-- `test_build_end` (with copies of `NOW`, `JOB` and `_build`) from
-  `test_watch_labels_github.py`.
+```python
+NOW = datetime(2026, 11, 30, 12, 0, tzinfo=UTC)
+JOB = "Windows-Agents/Executor"
+
+def watch_build(
+    number: int, status: str = "success", name: str | None = None,
+    duration_ms: int | None = None,
+) -> BuildInfo:
+    """A BuildInfo of JOB started at NOW; name defaults to "repo - #43 - implement - #<number>"."""
+```
+
+Append to the existing `tests/jenkins_operations/test_builds.py` (no new
+test file; its `_build` raw-dict helper stays as it is, the moved tests use
+`watch_build`), importing `build_end`, `changed_builds` from
+`mcp_coder.jenkins_operations.builds` and `NOW`, `watch_build` from
+`tests.jenkins_operations.build_helpers`:
+
+- `test_build_end` from `test_watch_labels_github.py`:
+  `_build(90_000)` / `_build(None)` → `watch_build(1, duration_ms=90_000)` /
+  `watch_build(1)`.
 - `test_changed_builds_reports_new_builds_and_status_changes` and
-  `test_renamed_build_is_not_a_change` from `test_watch_issues.py`.
+  `test_renamed_build_is_not_a_change` from `test_watch_issues.py`:
+  `build(...)` → `watch_build(...)` (same arguments).
 - References `labels.build_end` and `watch_issues.changed_builds` become
-  `builds.build_end` and `builds.changed_builds`.
+  `build_end` and `changed_builds`.
+- These helper swaps are the only edits to the moved test bodies; the
+  assertions stay unchanged.
 
 Append to `tests/jenkins_operations/test_executor.py`, importing
 `from mcp_coder.jenkins_operations import executor`:
