@@ -27,7 +27,7 @@ A background tool is trusted only if it shows what it did. H1 writes `hub.log`; 
 
 ## Out of scope
 
-The log file and its rotation (H1); what is logged per launch (F1, F4); Jenkins console logs and session launch logs (stay where they are, F2 / F7 link to them).
+The log file and its rotation (H1); what is logged per launch (F1, F4); Jenkins console logs (stay where they are; F2 links to them) and session launch logs (stay where they are).
 
 ## Acceptance criteria
 

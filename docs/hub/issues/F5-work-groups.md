@@ -40,15 +40,15 @@ The flat table doesn't show which issues belong together, why an issue doesn't m
 
 ### Contributors (`hub/core/assess/`)
 
-- `hold.py`: reasons from `workflow_utils.issue_helpers.ignore_reasons(labels, has_open_blocker, ignore_labels)`. Each label reason carries name, colour and description from G4's metadata; `BLOCKED_BY_DEPENDENCY` is replaced by one line per open blocker, "blocked by #N (owner/repo)". Tooltip also lists "blocks #M, #K". Row shows a held marker (`RowView.held`); held rows get no next action from other contributors (R-21).
-- `epic.py`: progress "3 of 10 done" from `sub_issues_completed` / `sub_issues_total` on epic rows, only when `sub_issues_total > 0`. **Next in epic**: open sub-issue without open blockers and not started (status `01` or no status label), priority rank 4; several may qualify (parallel, R-22). `RowView.next_to_pick` from `links.next_to_pick`. A sleeping next-in-epic issue (status 01, unassigned) is a row only in the Groups and All scopes; in Next tasks in groups it stands out while the rest of its group is greyed, because it is the answer to "what next".
+- `hold.py`: reasons from `workflow_utils.issue_helpers.ignore_reasons(labels, has_open_blocker, ignore_labels)`. Each label reason carries name, colour and description from G4's metadata; `BLOCKED_BY_DEPENDENCY` is replaced by one line per open blocker, "blocked by #N (owner/repo)". Tooltip also lists "blocks #M, #K". Row shows a held marker (`RowView.held`) and the reasons only. A row with a session keeps the vscodeclaude decision as its next action (vscodeclaude cleans up a label-held session but keeps a natively blocked one); held rows without a session get no launch or bot action (R-21).
+- `epic.py`: progress "3 of 10 done" from `sub_issues_completed` / `sub_issues_total` on epic rows, only when `sub_issues_total > 0`. **Next in epic**: open sub-issue without open blockers and not started (the `default: true` label in `labels.json`, i.e. `status-01:created`, or no status label), priority rank 4; several may qualify (parallel, R-22). `RowView.next_to_pick` from `links.next_to_pick`. A sleeping next-in-epic issue (status 01, unassigned) is a row only in the Groups and All scopes; in Next tasks in groups it stands out while the rest of its group is greyed, because it is the answer to "what next".
 - `priority.py`: sort key (R-23, D-12 below).
 
 ### Priority (D-12, decided: global rules only)
 
 | Rank | Rows |
 |---|---|
-| 1 | Waiting on me: a status with `vscodeclaude.commands` (session-eligible) and without `failure`, not held. Not `human_action` alone: `status-10:pr-created` and `status-99:merged` are `human_action` but need no session |
+| 1 | Waiting on me: a status with `vscodeclaude.commands` (session-eligible) and without `failure`, assigned to me (`assignment == "me"`, as vscodeclaude only launches those), not held. Not `human_action` alone: `status-10:pr-created` and `status-99:merged` are `human_action` but need no session |
 | 2 | Failure statuses: `"failure": true` |
 | 3 | Blocking others: open issues that the inverted `blocked_by` refs of open issues show as blocking (more blocked first). Not `blocking_total`: it counts closed blocked issues and goes stale (blockers are never re-read, MW1) |
 | 4 | Next in epic |

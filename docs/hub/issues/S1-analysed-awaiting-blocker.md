@@ -21,7 +21,7 @@ Today such an issue is approved to `status-02` like any other; the coordinator s
 - `status-01b:analysed-awaiting-blocker` (D-23), an optional status between 01 and 02 (letter suffix as in `14i` / `03f`). Description ≤ 100 chars, e.g. "Analysed while blocked; re-analyse once the blocker has merged".
 - `category: human_action`: the coordinator only dispatches `bot_pickup` labels (`_filter_eligible_issues()` / `get_eligible_issues()` in `cli/commands/coordinator/core.py`, moved to `workflows/coordinator/` by G1 in parallel — use whichever path is on `main`), so it never picks this up; `issue-stats` lists it under "Human Action Required"; Jenkins watch (`watch_labels.decide()`) answers your-turn. No new category needed.
 - A `vscodeclaude` block with `commands: ["/issue_analyse_supervisor"]` (a block is required for `human_action` by `tests/workflows/vscodeclaude/test_types.py`, which also counts the `human_action` labels: 34 → 35). No `attention` field (F3, D-22): waiting is calm.
-- `workflows/vscodeclaude/issues.py` `_get_status_priority()` matches `status-(\d+):`; `01b` gives priority 0 (sorted last). Acceptable or adjust the regex.
+- `workflows/vscodeclaude/issues.py` `_get_status_priority()` matches `status-(\d+):`; `01b` gives priority 0 (sorted last), like every suffixed label today (`03f`, `14i`, …). Leave it unchanged: a new regex would reorder today's launches.
 - **Shared file:** G4 edits `ignore_labels`, F3 adds `attention` to existing entries. S1 touches every promotable entry (`promotable` → `promotes_to`), so F3's `attention` lines may sit next to S1's; whoever merges second rebases.
 
 **`/approve` targets in `labels.json` (D-09)**
@@ -65,7 +65,7 @@ B is chosen for now (D-23); a nicer design may replace it.
 
 - **A — gate only:** approval always sets 02; only the dispatch gate (F4) parks natively blocked issues at 01b. One rule in one tested place, covers every path to 02. Cost: the label is right only at the next cycle, and nothing parks without a bot driver (hub Launch bot or `mcp-coder coordinator`) running.
 - **C — transient `status-01a`:** approval sets 01a, a cycle resolves it to 01b or 02. Rejected for now: an extra transient label, and it misses issues blocked after approval.
-- **B (chosen):** the skills set 01b at once; the gate is the safety net. Known cost: the blocker rule lives in two places (skill prose and Python).
+- **B (chosen):** the skills set 01b at once; the gate is the safety net. Known cost: the blocker check lives in three places (skill prose, the Action's script, Python).
 
 ## Requirements covered
 
@@ -93,7 +93,6 @@ B is chosen for now (D-23); a nicer design may replace it.
 
 - **D-23 (decided, B for now):** skills set 01b when the issue has an open native blocker, F4's gate is the safety net; ignore labels never park; alternatives above, revisit allowed.
 - **D-09 (decided):** `promotes_to` / `promotes_to_when_blocked` on `labels.json` entries replace `promotable`; the `/approve` Action, the approve skills and F4's gate take their targets from them; list order no longer matters. Rejected: 01b elsewhere in the list without `/approve` support; Action always to 02 with only the gate parking.
-- To settle in analysis: `_get_status_priority()` regex.
 - D-13 (decided): held = ignore label or open native "blocked by"; only the blocker parks.
 
 ## Dependencies / references

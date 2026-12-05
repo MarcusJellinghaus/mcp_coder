@@ -40,18 +40,9 @@ New package `src/mcp_coder/workflows/coordinator/`. Use `git mv` / `move_symbol`
 
 **Architecture config:** none. {{G0}} lets `mcp_coder.workflows` depend on `mcp_coder.jenkins_operations` in `tach.toml` (`core.py` uses `JenkinsClient`, `job_url_path`, `build_jenkins_label`, `find_waiting_build`); `layered_architecture` already puts `workflows` above `jenkins_operations` and below `cli`. G1 creates `workflows/coordinator/` itself; both tools count it as part of `mcp_coder.workflows`.
 
-**Tests** (move with `move_file`; keep test names):
-- To `tests/workflows/coordinator/`: `test_core_dispatch.py`, `test_core_eligibility.py`, `test_command_templates.py`, `test_command_templates_setup.py`, `test_command_templates_windows_cmd.py`, `test_issue_stats.py` (pure helpers). `test_issue_stats_cli.py` stays; its `ISSUE_STATS` patch target splits into CLI and workflow modules (`get_repository_identifier`, `load_labels_config`, `IssueManager`, `display_statistics` move). Retarget imports and `patch("…coordinator.core.X")` strings; `test_command_templates.py` reads `inspect.getsource(command_templates)` — new import path.
-- Stay in `tests/cli/commands/coordinator/` (they drive `execute_coordinator_run`): `test_commands.py`, `test_commands_capacity_gate.py`, `test_commands_dispatch_order.py`, `test_commands_output_lines.py`, `test_commands_pr_health.py`, `test_commands_trust_gate.py`, `test_integration.py`. Retarget every patch of a name that moved to `cycle.py`; tests of private helpers (`_collect_work`, `_recheck_after_delay`, `_Repo`) may move to `tests/workflows/coordinator/`.
-- `tests/cli/commands/coordinator/conftest.py`: retarget `_trusted_issue_bodies` (`evaluate_body_trust`), `_no_dispatch_sleep` (`sleep`), `_no_pr_health` (`check_pr_health`) to `workflows.coordinator.cycle`; `_dispatch_delay` stays on `commands`. Tests moved to `tests/workflows/coordinator/` need the same autouse fixtures in a new `tests/workflows/coordinator/conftest.py` (`test_module_independence` forbids importing from `tests.cli`).
-- `caplog.set_level(..., logger="mcp_coder.cli.commands.coordinator[.core|.commands]")` and `COMMANDS_LOGGER` constants → new logger names.
-- `vulture_whitelist.py`: update the comments that name `workflow_constants.py` and the coordinator conftest; add entries for fixtures in the new conftest.
+**Tests:** move with `move_file`, keep test names; retarget patches, imports and logger names only; existing tests pass without assertion changes. Tests of pure helpers move to `tests/workflows/coordinator/` (with their own conftest: `test_module_independence` forbids importing from `tests.cli`); tests that drive `execute_coordinator_run` stay. The analysis lists the patch targets (watch for silent no-op patches on names `commands.py` still imports; one sleep patch point, `_wait`).
 
 **Docs:** `docs/configuration/config.md` (path of `DEFAULT_TEST_COMMAND`), `docs/architecture/architecture.md` (add `coordinator` to the `workflows` row).
-
-**Risks:**
-- *Silent no-op patches.* Any name `commands.py` still imports after the move (e.g. `load_config` for the repo list) keeps `patch("…commands.X")` working without reaching the moved code: a run test would read the real user config. Retarget every patch that steers `_collect_work` / `start_test_job` to the workflow module explicitly. Patches of names `commands.py` drops fail loudly with `AttributeError`.
-- `_recheck_after_delay` relies on a module-level `sleep` name so tests patch it in one place; keep one patch point in `cycle.py` (`_wait`), and retarget `_no_dispatch_sleep` to it.
 
 **Shared files with {{G2}} (parallel work):** G1 owns `__init__.py`, `core.py`, `commands.py`, `command_templates.py`, `workflow_constants.py`, `issue_stats.py` in `cli/commands/coordinator/` and the `test_commands*`, `test_core_*`, `test_command_templates*`, `test_issue_stats*`, `test_integration` tests. G2 owns `commands_vscodeclaude.py` and the `test_vscodeclaude_*` tests. Both edit `tests/cli/commands/coordinator/conftest.py` (G1: the four coordinator fixtures; G2: `_no_untrusted_launch_keys` only) and `vulture_whitelist.py` — separate hunks; the second to merge rebases.
 
@@ -75,7 +66,7 @@ New package `src/mcp_coder/workflows/coordinator/`. Use `git mv` / `move_symbol`
 - [ ] `execute_coordinator_run`, `execute_coordinator_test` and `execute_coordinator_issue_stats` each resolve args and make one call into `workflows/coordinator`; none calls GitHub or Jenkins APIs itself or loops over issues (D-24).
 - [ ] `mcp-coder coordinator test` and `coordinator issue-stats` print the same output with the same exit codes.
 - [ ] Same output lines in the same order and same exit codes for `mcp-coder coordinator` (existing CLI tests pass with retargeted patches only, no assertion changes).
-- [ ] No test patches a name in `cli.commands.coordinator.commands` that the moved code no longer reads from there (Risks under Scope).
+- [ ] No test patches a name in `cli.commands.coordinator.commands` that the moved code no longer reads from there (silent no-op patches, see Tests).
 - [ ] tach, lint-imports, pylint, mypy, pytest, vulture pass.
 
 ## Decisions

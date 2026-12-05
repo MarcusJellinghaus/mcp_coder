@@ -37,7 +37,7 @@ The hub is not a GitHub client and not a config editor.
 - **One inline action per row**, the one needed now. Everything else is in the row's context menu.
 - **Transparent.** Every row can explain why it is listed and why it got its next action.
 - **Live.** The view refreshes itself; the UI never blocks on network calls.
-- **Reuse.** Decision logic comes from the existing coordinator, vscodeclaude, PR-health, Jenkins-watch and merge code, not from rewrites.
+- **Reuse.** The hub is a front-end enhancement and consolidation of existing functionality. Decision logic comes from the existing coordinator, vscodeclaude, PR-health, Jenkins-watch and merge code, not from rewrites. Existing behaviour stays as it is; e.g. an interactive session starts exactly as today (the hub calls vscodeclaude's launch). Each issue names what it reuses and states only what is new; it changes existing behaviour only with a real reason, stated explicitly (D-94).
 
 ## 5. Phases
 
@@ -142,7 +142,7 @@ Levels come from the status label's `attention` field in `labels.json`, plus rul
 - **R-101** Repo settings dialog: link to the repo on GitHub.
 - **R-102** Chore issues per repo, found by a configurable label.
 - **R-103** "Verify" per repo: runs `mcp-coder verify` for that repo, in the repo's folder (D-19).
-- **R-104** "Open session" per repo without an issue, in the repo's folder (D-19): a hub-owned standard folder under `workspace_base`, or the user's own clone if `local_path` is configured.
+- **R-104** "Open session" per repo without an issue, in the repo's folder (D-19), through the existing session launch; the folder is the user's own clone if `local_path` is configured, else one under `workspace_base`.
 - **R-105** Tray icon and desktop notification when a row turns red or dark red, so the hub can run minimised.
 - **R-106** Analysed, awaiting blocker: status `status-01b:analysed-awaiting-blocker` between 01 and 02 (D-23; `/approve` targets D-09). The status is about incoming code changes: an issue analysed while it has an open native "blocked by" link is parked there instead of going to 02, by `/issue_approve` / `/issue_analyse_supervisor` and the `/approve` comment, and by the dispatch filter for a natively blocked `status-02` issue. An ignore label (`blocked`, `wait`, `Overview`, `Epic`) keeps today's meaning: skipped, never parked, no re-analysis. While blocked: no bot run, no session. When the last open blocker closes, a session re-runs `/issue_analyse_supervisor` against the merged code and approves to 02. The hub shows parked issues as "waiting on #N".
 - **R-108** Per-column Excel-like filters (custom header).
@@ -150,7 +150,7 @@ Levels come from the status label's `attention` field in `labels.json`, plus rul
 
 ### Phase 3
 
-- **R-107** IDE and assistant per session: a global setting with a per-repo override. Waits for a second IDE or assistant (e.g. iCoder, Copilot CLI); F1's lookup table prepares it (D-06).
+- **R-107** IDE and assistant per session: a global setting with a per-repo override. Waits for a second IDE or assistant (e.g. iCoder, Copilot CLI); the same step adds the IDE / assistant lookup table (D-06).
 - **R-110** Tasks column, hidden by default (R-14): for every issue with at least one checkbox (`- [ ]` / `- [x]`) in its body, open and total tasks (e.g. "5 open / 12"); empty otherwise. Counted from the cached body, no extra GitHub call. Useful for task-list issues such as the general chore list #544.
 
 ## 7. Non-functional requirements

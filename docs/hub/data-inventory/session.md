@@ -12,6 +12,7 @@ Checked against code on 2026-12-05 (branch `docs/hub-design`). All paths are und
   - the sessions-file `last_updated`;
   - a footer "sessions N / max_sessions": the CLI prints a capacity line, the hub has no equivalent.
 - **Cost risk:** the launch preview's `find_untrusted_launch_keys` makes one uncached GraphQL body-trust call per launchable issue on every issue poll (`body_trust.py`: "Nothing here is cached"). `build_eligible_issues_with_branch_check` re-reads `config.toml` once per repo inside its loop.
+- **Folded:** `.to_be_deleted` skip and row rules reused from `display_status_table` via G2's `status_rows` (H1); sessions N / max footer (F1); launch-preview cost noted (H1, data-model §4.8); no sessions-file lock, "run only one" (F1, G-14).
 - **Drop candidates:** the status file and the audit trail are not hub inputs. The dead helpers `get_next_action` and `check_folder_dirty` are listed in row-view.md. The audit ring of 50 runs covers only about 100 min once F1 runs every 2 min.
 
 | Field | Meaning | Type | Origin | Produced today by | Used today by | Stored / cached | Written by | Refresh & cost | Hub use | Shown as / actions | Status | Relevance | Notes / risks |

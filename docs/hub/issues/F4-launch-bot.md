@@ -15,15 +15,9 @@ Bot work runs only in the scheduled `mcp-coder coordinator --all` job. After thi
 
 ## Scope
 
-### The cycle (from G1's `workflows/coordinator`)
+### The cycle
 
-Today's `execute_coordinator_run` (`cli/commands/coordinator/commands.py`), which G1 moves out of `cli`:
-
-1. Repo list from `[coordinator.repos.*]`; `get_dispatch_delay_seconds()`; one `JenkinsClient`.
-2. `_collect_work`: per repo in config order — `load_repo_config` / `validate_repo_config`; capacity gate per executor job URL (`get_job_url`, `find_waiting_build`) before any GitHub call; `get_all_cached_issues(... cache_refresh_minutes)`; `_filter_eligible_issues` (exactly one `bot_pickup` label, no ignore label, no open blocker; natively blocked `status-02` → 01b, see the gate below); `_log_multiple_status_labels`; `check_pr_health` escalations re-filtered via `_apply_escalations` so 71 / 81 dispatch the same cycle.
-3. Global sort by `_dispatch_sort_key` (`stage_index` over `PRIORITY_ORDER`, then config order).
-4. Per item: skip busy jobs; label → `WORKFLOW_MAPPING`; `_recheck_after_delay` (sleeps the dispatch delay before the next attempt); `evaluate_body_trust` gate; `dispatch_workflow`; `update_issue_labels_in_cache(old, next_label)` (R-72); fail-fast on the first dispatch error.
-5. `_log_skipped_issues`; rate limit → `log_rate_limit_stop`, cycle ends.
+Reuse G1's `run_dispatch_cycle` (`workflows/coordinator`) unchanged: today's `mcp-coder coordinator` cycle (eligibility, capacity gate, PR-health escalations, dispatch order, trust gate, cache label writes, R-72). New in this step: the gate and the lock below.
 
 ### Hub side
 
@@ -33,12 +27,13 @@ Today's `execute_coordinator_run` (`cli/commands/coordinator/commands.py`), whic
 - Rate limit: the cycle ends as today; the next cycle waits until `reset_at`.
 - After a cycle: the engine re-reads the issue cache files (no GitHub call), so dispatched labels and escalations show at once.
 - Log: one line per dispatch (R-83), e.g. `bot: mcp_coder #518 implement → started` / `→ not started (no linked branch)` / `→ failed: <error>`; one line per skipped cycle.
+- Footer segment `hub/core/footer/launch_bot.py`: last cycle run (time, result) and, when skipped, the dispatch-lock holder ("lock held by coordinator").
 - Toggles in H1's schema (D-28): `launch.bot` (global, in H1's `TOOLBAR_TOGGLES`) and `repos.<name>.bot` (per repo, in H1's `REPO_SETTINGS`); off by default. No key of F4's own; F4 doesn't depend on F1.
 - **"Both" mode caveat** (R-63), shown in the Launch bot toggle's tooltip and in the docs: the scheduled `coordinator --all` job dispatches every configured repo; turning a repo's Launch bot off in the hub doesn't stop it.
 
 ### Dispatch gate: park natively blocked `status-02` issues (D-23)
 
-- Today `_filter_eligible_issues` / `get_eligible_issues` (`cli/commands/coordinator/core.py`, ~line 139; in `workflows/coordinator` after G1) skips any issue with `ignore_reason(issue, ignore) is not None`. Change for `status-02:awaiting-planning` with an **open native blocker** (`has_open_blocker`) only: it is moved to `status-01b:analysed-awaiting-blocker` (S1) with one INFO log line (`bot: mcp_coder #518 blocked by #517 → status-01b`) instead of being skipped. An ignore label (`blocked`, `wait`, `Overview`, `Epic`) keeps today's meaning: skipped, never parked — it says nothing about incoming code changes. Held issues at other `bot_pickup` labels are skipped as today. Both paths apply it: the cached filter and the direct-fetch fallback (`get_eligible_issues`).
+- **Behaviour change (stated; reason: D-23 safety net)** in `_filter_eligible_issues` / `get_eligible_issues` (`workflows/coordinator` after G1), which today skip every held issue. Change for `status-02:awaiting-planning` with an **open native blocker** (`has_open_blocker`) only: it is moved to `status-01b:analysed-awaiting-blocker` (S1) with one INFO log line (`bot: mcp_coder #518 blocked by #517 → status-01b`) instead of being skipped. An ignore label (`blocked`, `wait`, `Overview`, `Epic`) keeps today's meaning: skipped, never parked — it says nothing about incoming code changes. Held issues at other `bot_pickup` labels are skipped as today. Both paths apply it: the cached filter and the direct-fetch fallback (`get_eligible_issues`).
 - Lives in the shared filter, so the hub's Launch bot and `mcp-coder coordinator` both apply it. Runs under the dispatch lock; the written label goes straight into the cache (R-72).
 - Safety net next to S1's approval rule: catches issues blocked after approval and manual label changes, and approvals whose blocker check failed in the `/approve` Action.
 - Targets from `labels.json` (D-09), not hard-coded: an issue at some label's `promotes_to` with an open native blocker moves to that label's `promotes_to_when_blocked` (today 02 → 01b).
@@ -46,7 +41,7 @@ Today's `execute_coordinator_run` (`cli/commands/coordinator/commands.py`), whic
 
 ### Dispatch lock
 
-- `workflows/coordinator/dispatch_lock.py`: `get_user_app_data_dir("mcp_coder") / "coordinator_dispatch.lock"` (= `~/.mcp_coder/…`), held for one whole cycle through MW2's `file_lock` (non-blocking, via mcp_coder's `mcp_workspace` shim, D-29). Taken inside the cycle entry, so `mcp-coder coordinator` (thin CLI wrapper after G1) and the hub both take it without separate code.
+- `workflows/coordinator/dispatch_lock.py`: `get_user_app_data_dir("mcp_coder") / "coordinator_dispatch.lock"` (= `~/.mcp_coder/…`), held for one whole cycle through MW2's `file_lock` (non-blocking, via mcp_coder's `mcp_workspace` shim, D-29). Taken inside the cycle entry, so `mcp-coder coordinator` (thin CLI wrapper after G1) and the hub both take it without separate code (behaviour change for the CLI, stated; reason: no double dispatch in "both" mode, R-63).
 - Acquire non-blocking; held → skip the cycle with one INFO line naming the holder (owner `hub` / `coordinator`, pid and start time written into the lock file after acquiring, informational only). The OS releases the lock when a process dies: no PID or age-based takeover, so a live slow cycle is never robbed. Release in `finally`.
 - **Same Windows user** (architecture §4): the lock is shared only if the hub and the Jenkins agent running `coordinator --all` use the same `~/.mcp_coder`. Both log the absolute lock path at INFO when a cycle starts or skips; F4's acceptance checks they match. If they don't, "both" mode is unsafe: note it in `docs/repository-setup/jenkins.md` and use one mode only.
 - MW2's cache-file lock covers the cache writes of hub, CLI and Jenkins jobs; the dispatch lock only covers "who dispatches".

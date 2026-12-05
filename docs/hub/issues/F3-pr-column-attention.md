@@ -3,11 +3,11 @@ title: Hub: PR column and attention colours
 repo: MarcusJellinghaus/mcp_coder
 labels: [enhancement, github pull request]
 step: F3
-depends_on: [H1, G3, MW3]
+depends_on: [H1, G3]
 blocks: [F9, F11]
 -->
 
-**Blocked by** {{H1}}, {{G3}}, {{MW3}} (approval state, W-6). Part of epic {{EPIC}} (step F3).
+**Blocked by** {{H1}}, {{G3}}. Part of epic {{EPIC}} (step F3). {{MW3}} (W-6) is a soft dependency: `approved` stays `None` (no "approved" state) until it has merged.
 
 ## Purpose
 
@@ -37,7 +37,7 @@ PR state is only visible on GitHub, and nothing tells me which rows need me vers
 | review feedback / changes requested | `PrHealth` feedback (trusted unresolved threads, new changes-requested or comments after the watermark) |
 | untrusted feedback | `PrHealth.untrusted_feedback` (G3 turns today's WARNING in `_check_review_comments` into a field) |
 | approved | `PrHealth.approved` (G3 adds it from the PR's reviews) |
-| auto-merge pending | repo `auto_merge = true` in `config.toml` and CI running or green |
+| auto-merge pending | repo `auto_merge = true` in `config.toml` and a create-pr / fix-ci / fix-conflict build of the issue running (F2's Jenkins part; without it, no such state); those builds are the only place `run_auto_merge` runs |
 | merge failed | label `status-99f:merge-failed` |
 | merged | label `status-99:merged` (PR closed and no longer listed: state only, no number) |
 
@@ -87,4 +87,4 @@ PR state is only visible on GitHub, and nothing tells me which rows need me vers
 
 - Read first: docs/hub/requirements.md (Pull requests, Attention colours), docs/hub/architecture.md (§3 Core model and Extension points), docs/hub/open-decisions.md (D-22).
 - Code: `workflows/pr_health/checks.py` (`check_pr_health`, `_check_*` order and trust rules; G3 splits out `assess_pr`), `config/labels.json` (`category`, `failure`, new `attention`), `config/label_config.py` (`load_labels_config`, `validate_labels_config`), `config/labels_schema.md`, `workflow_steps/merge.py` (`is_real_green`).
-- Epic {{EPIC}}; depends on {{H1}}, {{G3}}; blocks {{F9}}, {{F11}}.
+- Epic {{EPIC}}; depends on {{H1}}, {{G3}} ({{MW3}} soft, for `approved`); blocks {{F9}}, {{F11}}.

@@ -18,7 +18,7 @@ blocks: [F3]
 Split `checks.py` (≈490 lines) in two:
 
 **`workflows/pr_health/assess.py` (new, read-only):**
-- `PrHealth` (frozen dataclass): issue number, branch, PR number (or none), `mergeable_state`, merge conflict, CI run status and conclusion (CI failed / running), `author_trusted`, open alerts (with `final`), trusted feedback found, `untrusted_feedback` (logins and items; today only a WARNING line), `approved` (latest review state per reviewer is APPROVED and none requests changes), and the checks that failed with a non-rate-limit error.
+- `PrHealth` (frozen dataclass): issue number, branch, PR number (or none), `draft` and `base_branch` (from `OpenPullRequest`), `mergeable_state`, merge conflict, CI run status and conclusion (CI failed / running), `author_trusted`, open alerts (with `final`), trusted feedback found, `untrusted_feedback` (logins and items; today only a WARNING line), `approved` (latest review state per reviewer is APPROVED and none requests changes), and the checks that failed with a non-rate-limit error.
 - `approved` needs PR review data that mcp-workspace doesn't return today (verified: `PRFeedback` has no approval field, `pr_types.py:83-92`; `_parse_changes_requested` drops non-`CHANGES_REQUESTED` review nodes, `_pr_feedback_sources.py:187`). The query `fetch_review_data` already sends fetches `latestOpinionatedReviews { nodes { state } }`, so APPROVED nodes are in the response: {{MW3}} (W-6) adds them to `PRFeedback` at no extra request. `approved` is `None` (unknown) until MW3 lands, then filled from the same `feedback` slot. Only filled with `first_hit_only=False` (the coordinator never needs it).
 - `assess_pr(issue, *, branch_cache, pr_cache, ci_manager, trusted, review_label_name, created_label_name, first_hit_only) -> PrHealth | None` (`None` = no branch resolved, today's "skip").
 - Moved here without their `_escalate` calls: `_resolve_pr_target`, `_review_comments_watermark`, and the detection parts of `_check_merge_conflict`, `_check_ci`, `_check_alerts`, `_check_review_comments`. Each still swallows non-rate-limit errors with today's warning line and re-raises `GitHubRateLimitError`.
@@ -37,11 +37,7 @@ Split `checks.py` (≈490 lines) in two:
 - Alerts and review feedback are checked only for a trusted PR author; the "untrusted PR author" WARNING comes once per issue, from the review-comments step, as today.
 - Log lines (`PR-health: <repo> #<n> → <label>`, "Failed to check …", untrusted warnings) keep their text, level and order.
 
-**Tests (`tests/workflows/pr_health/`):**
-- End-to-end `check_pr_health` tests stay and must pass unchanged: `test_checks_escalations.py`, `test_checks_selection.py`, `test_checks_pr_cache.py`, `test_checks_rate_limit.py`, `test_checks_warm_cache.py`, the `check_pr_health` cases in `test_checks.py` and `test_checks_alerts.py`. Only patch targets may change: `CHECKS = "mcp_coder.workflows.pr_health.checks"` stays right for names still used in `checks.py`; names read only by `assess.py` need an `ASSESS` target.
-- Unit tests of the private checks call them with `issue_manager` and `escalated` today: `_check_ci`, `_check_merge_conflict`, `_resolve_pr_target` (`test_checks.py`), `_check_review_comments`, `_review_comments_watermark` (`test_checks_review_comments.py`, `test_checks_review_comments_trust.py`), `_check_alerts` (`test_checks_alerts.py`). Rewrite them against `assess_pr` / the detection helpers (assert on `PrHealth` fields, and that no label is written); keep every case.
-- New: `assess_pr` with `first_hit_only=False` fills every field (conflict and failing CI and feedback on one PR); `escalation_target` table test.
-- `conftest.py` patches `checks.update_issue_labels_in_cache` — stays valid.
+**Tests (`tests/workflows/pr_health/`):** end-to-end `check_pr_health` tests pass with patch-target changes only; unit tests of the private `_check_*` helpers are rewritten against `assess_pr` (assert on `PrHealth` fields and that no label is written), keeping every case. New: `assess_pr(first_hit_only=False)` fills every field; `escalation_target` table test.
 
 **Architecture config:** none (same package, same imports).
 

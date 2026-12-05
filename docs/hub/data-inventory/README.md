@@ -38,4 +38,4 @@ Cells not verified in code are marked "(?)".
 | Runtime | [snapshot-footer.md](snapshot-footer.md) | 20 |
 | Runtime | [hub-memory-and-settings.md](hub-memory-and-settings.md) | 27 |
 
-Each file starts with its own summary. Findings across files are not yet folded into the data model or the steps.
+Each file starts with its own summary. Findings folded into the data model or the steps (review round 2) are listed in a "Folded" line at the end of the summary; the rest are still open.

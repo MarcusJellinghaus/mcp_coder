@@ -6,6 +6,7 @@ Reality check against code on 2026-12-05. Paths: `mw:` = mcp-workspace `src/mcp_
 - The hold **decision** exists and is shared by every bot: `ignore_reason` / `ignore_reasons` + `has_open_blocker` (`mc:workflow_utils/issue_helpers.py:48-98`), used by coordinator, vscodeclaude, PR-health, issue-stats and Jenkins watch. What is missing is the **explanation**: label colour / description accessors (G4) and per-blocker refs (MW1).
 - The `epic` flag has one rule left: "not a hold reason on a group header" (F5). Kind and header come from `sub_issues_total > 0`, not from the flag (data-model §4.9). Consequence: an `Overview` tracking issue without sub-issues (e.g. #544) is an ordinary row **and held** by its own label → never gets a next action; a favourite (F11) is the way to list it.
 - vscodeclaude splits holds in two: `IssueFacts.is_blocked` = ignore label only (session cleaned up), `dependency_blocked` = native blocker (session kept) (`mc:workflows/vscodeclaude/assessment.py:643-647`). The hub's single `held` must not hide that difference in the Next Action.
+- **Folded:** a held row with a session keeps the vscodeclaude decision as its next action (F5 `hold.py`, data-model §4.4).
 
 | Field | Meaning | Type | Origin | Produced today by | Used today by | Stored / cached | Written by | Refresh & cost | Hub use | Shown as / actions | Status | Relevance | Notes / risks |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|

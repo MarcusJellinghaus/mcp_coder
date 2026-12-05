@@ -7,6 +7,7 @@ Reality check against code on 2026-12-05 (mcp_coder `docs/hub-design`, mcp-works
 - **Per-issue freshness exists but is hidden:** the cache keeps a per-issue `cached_at` stamp (`mw:issues/_cache_io.py:55`), not returned by `get_all_cached_issues`. data-model uses the repo-wide `last_checked` for every issue.
 - `set_issue_labels_in_cache` (data-model §5.2) is not re-exported by the shim `mc:mcp_workspace_github.py:51-66`.
 - vscodeclaude blanks the title of untrusted-body issues (`mc:workflows/vscodeclaude/session_launch.py:284`); the hub's Title column has no such rule yet.
+- **Folded:** `base_branch` on the list path (data-model §4.2: not used; F9 takes the PR's own base).
 
 **Poll cost (per shown repo, `get_all_cached_issues`, `mw:issues/cache.py:419`):** incremental = 1 paginated `GET /repos/{o}/{r}/issues?state=all&since=cursor-5min` + 1 `GET /issues/{n}` per open cached issue with an open blocker + 1 search `is:blocked is:open` (search budget, first 100) + 1 GET per newly blocked hit. Full (every `cache_refresh_minutes`, default 1440) = 1 paginated `state=open`, clears closed entries. Calls within 60 s return the file unchanged (`DUPLICATE_PROTECTION_SECONDS`, mcp-workspace `src/mcp_workspace/constants.py:3`). Trust lookups only for a Base Branch section by an untrusted author.
 

@@ -7,6 +7,7 @@ Checked against code on 2026-12-05 (mcp_coder branch `docs/hub-design`, mcp-work
 - **Signals the code has but data-model.md leaves out:** `OpenPullRequest.draft`, `AlertsResult.skipped` (code scanning off, 403/404), `CIStatusData.lookup_failed` (the CI lookup failed without a PR, today read as "no CI"), the CI run `url`, and the branch lookup status (`found` / `not_found` / `ambiguous`). `merge_ready` should also exclude draft PRs and PRs whose `mergeable_state` is `behind` or `blocked`, because F9 skips the rebase.
 - **PR merged / closed** can be detected: `watch_prs._verdict` reads `get_pull_request(n)` for a remembered PR number. data-model.md says "merged from label only, no number". The hub could keep the last PR number in `RowMemory` (see hub-memory-and-settings.md).
 - **Not in the code yet:** `approved` (MW3 W-6 + G3) and `PrHealth` / `assess_pr` (G3). Today every PR check either writes a label or logs a WARNING.
+- **Folded:** auto-merge pending from a running create-pr / fix-ci / fix-conflict build (F3, data-model §4.6); `merge_ready` excludes draft and `behind` / `blocked`, `draft` and `base_branch` in `PrHealth`, merge base from the PR (G3, F9). Still open: `AlertsResult.skipped`, `CIStatusData.lookup_failed`, CI run `url`, branch lookup status, last PR number in `RowMemory`.
 
 | Field | Meaning | Type | Origin | Produced today by | Used today by | Stored / cached | Written by | Refresh & cost | Hub use | Shown as / actions | Status | Relevance | Notes / risks |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|

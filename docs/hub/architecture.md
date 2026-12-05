@@ -31,7 +31,7 @@ flowchart TD
         JO["jenkins_operations: client, builds, executors, queue, console-log cache, label-from-log parser, label / Jenkins rules"]
         GH["mcp_workspace_github shim: issue cache, PR cache, dependencies"]
     end
-    CORE --> CO & VS & PH & JT & MG
+    CORE --> CO & VS & PH & MG
     CO & VS & PH --> GH
     JT & CO --> JO
     CORE --> JO
@@ -45,8 +45,8 @@ flowchart TD
 | `workflows/coordinator` (new) | orchestration | Today's `cli/commands/coordinator/` logic (`core.py`, `commands.py`, `command_templates.py`, `workflow_constants.py`, the logic half of `issue_stats.py`) without argparse: eligibility, dispatch order, Jenkins capacity, escalations, `WORKFLOW_MAPPING`. |
 | `workflows/vscodeclaude` | orchestration | Already holds the detect → assess → decide pipeline; also takes the launch / cache orchestration now in `cli/commands/coordinator/commands_vscodeclaude.py`. |
 | `workflows/pr_health` | orchestration | Split: a read-only `assess_pr(...) -> PrHealth` (no label writes) and today's `check_pr_health` built on it. |
-| `jenkins_tools` | orchestration (tach `application`) | Jenkins watch CLI logic; uses the parser, log cache and label / Jenkins rule function from `jenkins_operations`. |
-| `jenkins_operations` | infrastructure | Adds an executor/queue summary, a multi-job "running and recent builds" query, a console-log cache (new; nothing caches logs today), the label-from-log parser with the `LABEL_CHANGE` pattern relocated from `workflow_utils/label_transitions.py`, and the build-name helpers the hub needs (`GROUP_NAME`, `issue_pattern`, `changed_builds`, `list_line`), so the hub never imports an `argparse`-reaching `jenkins_tools` module (G5). F2 adds the pure label / Jenkins rule function (D-05, M1–M3) shared by the hub's mismatch contributor and Jenkins watch. |
+| `jenkins_tools` | orchestration (tach `application`) | Jenkins watch CLI logic; uses the parser and log cache from `jenkins_operations` (G5), and the label / Jenkins rule function from F15 on. |
+| `jenkins_operations` | infrastructure | Adds an executor/queue summary, a multi-job "running and recent builds" query, a console-log cache (new; nothing caches logs today), the label-from-log parser with the `LABEL_CHANGE` pattern relocated from `workflow_utils/label_transitions.py`, Jenkins watch's pure `current_status` / `build_end`, and the build-name helpers the hub needs (`GROUP_NAME`, `issue_pattern`, `changed_builds`, `list_line`, one build-name parser), so the hub never imports an `argparse`-reaching `jenkins_tools` module (G5). F2 adds the pure label / Jenkins rule function (D-05, M1–M3) for the hub's mismatch contributor; F15 switches Jenkins watch to it. |
 | mcp-workspace | external, via shim | Issue cache, PR cache, dependency and sub-issue data; gaps in [mcp-workspace-improvements.md](mcp-workspace-improvements.md). |
 
 Added by G0, before any hub code (with empty `hub`, `hub.core`, `hub.ui` packages, since import-linter rejects contracts on modules that don't exist):
@@ -115,7 +115,7 @@ The hub skeleton step (H1) defines these extension points; each later feature ad
 | Jenkins executors / queue | with the builds poll | local | Footer. |
 | Console logs | once per finished build | local | Cached by job + build number; shared with Jenkins watch. Parse the `a → b` label line to learn the new status without GitHub. |
 | PR health | issues with a PR-range label, after each issue poll | GitHub | Reuses `PullRequestCache` / `BranchLookupCache`. Slot fingerprints are the issue's `updated_at` plus head SHA, PR `updated_at` or base tip; final results are kept up to 6 h, non-final ones (CI running, mergeable unknown) are never stored and re-fetched on every call; the open-PR list is re-fetched once older than 60 s. A complete `PrHealth` per PR costs more calls than the coordinator's first-hit check; the coordinator keeps `first_hit_only`, the hub throttles PRs with non-final results (F3). |
-| Local sessions | 5–10 s | local | vscodeclaude detection signals (window titles, pids, folders) and git status, assessed against the issue cache's facts (which include every session issue); no GitHub fallback (G2's `fetch_missing=False`). |
+| Local sessions | 5–10 s | local | vscodeclaude detection signals (window titles, pids, folders) and git status, assessed against the issue cache's facts (which include every session issue); no GitHub fallback (G2's `fetch_missing=False`). Rows and next actions from G2's `status_rows`, the same rules as `vscodeclaude status`. |
 | CPU | 2–5 s | local | `psutil`. |
 
 Labels the hub writes itself (dispatch, parking at `status-01b`, merge) go straight into the cache with `update_issue_labels_in_cache` (R-72).
@@ -139,6 +139,7 @@ Bot work runs in one of three modes (R-63): hub only; scheduled `mcp-coder coord
 - **"Both" mode caveat**: the scheduled job dispatches every configured repo; the hub's per-repo Launch bot toggle doesn't stop it.
 - **Issue cache files** have no cross-process lock today (last writer wins), and the hub, the CLI and Jenkins jobs all write them. `get_all_cached_issues` loads, fetches over the network, then saves, so a lock alone is not enough: mcp-workspace W-2 reloads and merges under the lock before saving. Part of Phase 1.
 - **Single instance** (N-05): `~/.mcp_coder/hub.lock` through the same helper; a second `mcp-coder hub` exits with a message.
+- **Sessions file**: no lock (unchanged). Run either the `.bat` loop or the hub's Launch interactive, not both; the hub shows a duplicate session for one issue as dark red.
 
 ## 5. Persistence
 

@@ -8,6 +8,7 @@ Reality check against code on 2026-12-05. Paths: `mw:` = mcp-workspace `src/mcp_
 - Missing from data-model: `default` (identifies status 01 for the sleeping rule) and `bots_follow_up` (only `status-10`; Jenkins watch keeps watching on it — a data-driven candidate for F3's PR range).
 - Rules keyed by **name**, not `internal_id`: `WORKFLOW_MAPPING`, `PRIORITY_ORDER`, `PR_CREATED_LABEL` — conflicts with "code rules by id" (data-model §1).
 - vscodeclaude's `_get_status_priority` regex `status-(\d+):` returns 0 for every suffixed label (`03f`, `06f-ci`, `14i`, `01b`…), so failure statuses sort last for launch (analytical, regex not run).
+- **Folded:** load once (data-model §4.3, H1 label catalogue); rules by name vs. id (data-model §1 `LabelId`); `default: true` for "not started" (F5, data-model §4.9); `_get_status_priority` left unchanged (S1).
 
 | Field | Meaning | Type | Origin | Produced today by | Used today by | Stored / cached | Written by | Refresh & cost | Hub use | Shown as / actions | Status | Relevance | Notes / risks |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|

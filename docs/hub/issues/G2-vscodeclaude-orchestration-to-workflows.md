@@ -33,6 +33,7 @@ New module `src/mcp_coder/workflows/vscodeclaude/orchestration.py` (name open, s
 - `build_assessments(sessions, cached_issues_by_repo, *, fetch_missing=True)` (`assessment.py`): with `fetch_missing=False`, a session issue missing from the cache gets **unknown** issue facts instead of `_fetch_issue_individually` (a GitHub call plus a cache write). Unknown is a third state, not today's all-clear default (which reads as eligible): `IssueFacts | None` (or an explicit `unknown` flag, settle in analysis), and `decide` returns `SKIP` with reason "issue facts unknown" — never restart, delete or keep-active on unknown facts. The hub's `sessions` source ({{H1}}) uses `False`; the CLI keeps today's default.
 - **Strict sessions loader** (`sessions.py`), for the hub's `sessions` source: `load_sessions_strict() -> VSCodeClaudeSessionStore` (name open) raises on an OS or JSON error instead of returning an empty store as `load_sessions` does (`save_sessions` writes non-atomically, so a read during a CLI write can fail). A missing file still means no sessions. `load_sessions` keeps its behaviour for the CLI. The hub groups the sessions per issue as a tuple, so two sessions for one issue stay visible ([data-model.md](../data-model.md) §4.8).
 - Keep today's order inside the cycle: cleanup, restart and `apply_assessments` run before the "No repositories configured" check and before launching; a rate limit skips later GitHub phases but not the disk-only ones.
+- **Row rules out of `display_status_table`** (`status.py`): extract the pure part into `status_rows(sessions, assessments, eligible_issues, issues_without_branch, untrusted_keys, to_be_deleted, *, repo_filter) -> list[StatusRow]` (which sessions and eligible issues are listed — skipping `.to_be_deleted` folders and closed issues without folder or live session — and each row's action: decided session action / Create and start / Needs branch / awaiting merge / untrusted review-only). `display_status_table` renders its result unchanged; the hub (H1) uses the same function.
 - Export the new public names from `workflows/vscodeclaude/__init__.py`.
 
 **Stays in `commands_vscodeclaude.py` — implement pattern (D-24, `cli/commands/implement.py`):** each `execute_*` only resolves args and config to plain values, makes one call into `workflows/vscodeclaude`, and maps the result to an exit code. That leaves: argparse handling, `log_command_startup`, `create_default_config`, `load_vscodeclaude_config`, `max_sessions` from `--max-sessions` or config, repo names from `load_config()`, the `--intervene requires --repo` check, exit-code mapping, and the `render_explain` / `display_status_table` calls on `collect_status`'s result. Nothing moved may import `argparse` ({{G0}}'s `argparse_free_logic`, D-25).
@@ -41,15 +42,7 @@ New module `src/mcp_coder/workflows/vscodeclaude/orchestration.py` (name open, s
 
 **Architecture config:** none. `workflows` may already import `mcp_workspace_github`, `utils` (`repo_config`, `user_config`), `workflow_utils` (`rate_limit`); `cli` may import `workflows`.
 
-**Tests:**
-- `tests/cli/commands/coordinator/test_vscodeclaude_cli.py`, `test_vscodeclaude_rate_limit.py`, `test_vscodeclaude_trust.py`: retarget patches of names now read by the workflow module (`process_eligible_issues`, `restart_closed_sessions`, `cleanup_stale_sessions`, `build_assessments`, `apply_assessments`, `_build_cached_issues_by_repo`, `load_sessions`, `load_repo_config`, `get_all_cached_issues`, `IssueManager`, `find_untrusted_launch_keys`, `build_eligible_issues_with_branch_check`). `_MOD` constants split into CLI and workflow targets.
-- Direct tests of the moved helpers (`_build_cached_issues_by_repo` in `test_vscodeclaude_rate_limit.py`, `_launch_for_repos`) move to `tests/workflows/vscodeclaude/test_orchestration*.py` and call the workflow functions without argparse.
-- `tests/workflows/vscodeclaude/test_active_set_invariant.py` and `test_explain.py` import and patch `cli.commands.coordinator.commands_vscodeclaude`: retarget; where they only test the cycle, call `run_launch_cycle` / `collect_status` directly.
-- `tests/cli/commands/coordinator/conftest.py`: retarget `_no_untrusted_launch_keys` to the module that calls `find_untrusted_launch_keys`. An autouse patch on a name the CLI module no longer imports raises `AttributeError` in every test of the folder, G1's included.
-
-**Risks:**
-- *Silent no-op patches.* The CLI keeps `load_sessions` (status) and `load_config`. A test that patches these on the CLI module to steer the launch cycle then patches the wrong module: the cycle reads the real sessions file / user config. Retarget each launch-path patch explicitly.
-- Output order: today "Restarted: …" lines are logged between restart and `apply_assessments`, the rate-limit stop line after it. Moving the logging must keep the order of `OUTPUT` lines.
+**Tests:** retarget patches only; existing tests pass without assertion changes; tests of moved helpers move to `tests/workflows/vscodeclaude/`. The analysis lists the patch targets (watch for silent no-op patches on names the CLI still imports, and the autouse `_no_untrusted_launch_keys` in the shared conftest). Keep the order of `OUTPUT` lines.
 
 **Shared files with {{G1}} (parallel work):** G2 owns `cli/commands/coordinator/commands_vscodeclaude.py`, `workflows/vscodeclaude/**`, `tests/cli/commands/coordinator/test_vscodeclaude_*.py`, `tests/workflows/vscodeclaude/**`. It does not touch `cli/commands/coordinator/__init__.py` (the `execute_coordinator_vscodeclaude*` names stay). Shared with G1: `tests/cli/commands/coordinator/conftest.py` (G2 edits `_no_untrusted_launch_keys` only) and `vulture_whitelist.py` — separate hunks; the second to merge rebases.
 
@@ -63,7 +56,7 @@ New module `src/mcp_coder/workflows/vscodeclaude/orchestration.py` (name open, s
 
 - Coordinator dispatch → {{G1}}.
 - Hub status board → {{H1}}; launch toggles and timer → {{F1}}.
-- `display_status_table` (prints; stays where it is until P1 removes `vscodeclaude status`).
+- `display_status_table`'s printing (stays where it is until P1 removes `vscodeclaude status`; only its row rules move into `status_rows`).
 - Merging the two cache builders; changes to `process_eligible_issues`, `restart_closed_sessions`, `cleanup_stale_sessions` beyond reporting their per-issue outcomes.
 
 ## Acceptance criteria
@@ -73,6 +66,7 @@ New module `src/mcp_coder/workflows/vscodeclaude/orchestration.py` (name open, s
 - [ ] `execute_coordinator_vscodeclaude` and `execute_coordinator_vscodeclaude_status` each resolve args and make one call (`run_launch_cycle`, `run_intervention` or `collect_status`); none calls GitHub, loops over sessions or launches anything itself (D-24).
 - [ ] `vscodeclaude launch`, `--cleanup`, `--intervene`, `vscodeclaude status` and `status --explain` print the same lines in the same order with the same exit codes, rate-limit paths included (existing tests pass with retargeted patches only).
 - [ ] `status` stays write-free: `collect_status` never calls `apply_assessments`.
+- [ ] `display_status_table` prints the rows `status_rows` returns; table output unchanged.
 - [ ] Unit tests: `run_launch_cycle` with `cached_issues_by_repo` makes no cache call; with `enabled_repos` leaves other repos' sessions alone while counting them against `max_sessions`; `outcomes` lists each start, restart, delete and skip. `build_assessments(fetch_missing=False)` makes no GitHub call for a missing issue, and its decision is `SKIP` ("issue facts unknown"), never restart or delete. The strict loader raises on a truncated or unreadable sessions file and returns an empty store only when the file is missing.
 - [ ] tach, lint-imports, pylint, mypy, pytest, vulture pass.
 

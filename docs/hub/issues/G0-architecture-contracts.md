@@ -39,7 +39,7 @@ Consequence: G0 creates the empty packages. `workflows/coordinator/` is not crea
 - `toolkits_isolation`: add `mcp_coder.hub` to `source_modules`. `test_module_independence`: add `tests.hub`.
 
 **`tach.toml`:**
-- `[[modules]] mcp_coder.hub`, layer `presentation`, `depends_on`: `workflows`, `workflow_steps` (merge), `workflow_utils`, `jenkins_tools`, `jenkins_operations`, `mcp_workspace_github`, `mcp_workspace` (MW2's `file_lock`, D-29), `utils`, `config`, `constants` (the arrows of architecture §2).
+- `[[modules]] mcp_coder.hub`, layer `presentation`, `depends_on`: `workflows`, `workflow_steps` (merge), `workflow_utils`, `jenkins_operations` (not `jenkins_tools`: G5 moves what the hub needs down, and its watch modules reach `argparse`), `mcp_workspace_github`, `mcp_workspace` (MW2's `file_lock`, D-29), `utils`, `config`, `constants` (the arrows of architecture §2).
 - `mcp_coder.cli` and `tests` gain `{ path = "mcp_coder.hub" }`.
 - `mcp_coder.workflows` gains `{ path = "mcp_coder.jenkins_operations" }` (taken over from {{G1}}: the coordinator's `core.py` uses `JenkinsClient`, `job_url_path`, `build_jenkins_label`, `find_waiting_build`) and `{ path = "mcp_coder.mcp_workspace" }` (F4's dispatch lock through MW2's `file_lock`).
 

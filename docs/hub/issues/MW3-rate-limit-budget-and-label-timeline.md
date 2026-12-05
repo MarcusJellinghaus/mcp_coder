@@ -4,7 +4,7 @@ repo: MarcusJellinghaus/mcp-workspace
 labels: [enhancement, github]
 step: MW3
 depends_on: []
-blocks: [F14, F10, F3]
+blocks: [F14, F10]
 -->
 
 **Blocked by** nothing. Part of epic {{EPIC}} (step MW3).
@@ -81,4 +81,4 @@ Checked in the code: `EventsMixin.get_issue_events(n, event_type=None)` (`issues
 
 - Read first (mcp_coder repo): `docs/hub/mcp-workspace-improvements.md` (W-4, W-5), `docs/hub/requirements.md` (R-52, R-109, N-02), `docs/hub/architecture.md` (Risks: rate limit).
 - Code: `_client.py` (`build_github_client`, `_install_traffic_log`, `_LoggingGithubRetry`), `traffic_log.py`, `caching/errors.py`, `issues/events_mixin.py`, `issues/manager.py` (`list_dependencies` as the `PaginatedList` pattern).
-- Epic {{EPIC}}. Blocks {{F14}}, {{F10}} and {{F3}} (approval state, W-6).
+- Epic {{EPIC}}. Blocks {{F14}} and {{F10}}; {{F3}} uses W-6 when present (soft dependency, approval state).

@@ -15,6 +15,7 @@ Checked against code on 2026-12-05 (branch `docs/hub-design`). No hub code exist
 
   Both are "harmless to lose" but need an owner.
 - **`hub.json` §4.12 misses F6's `log` key** (`{"level": "INFO"}`, R-82).
+- **Folded:** overlay cleared by `current_status`'s `updated_at` vs. build-end rule (F2, data-model `RowMemory`); source-internal memory owners named (data-model §3); `log` key added (data-model §4.12).
 - **Intervals are code constants (D-08), not settings.** The existing ones (`DUPLICATE_PROTECTION_SECONDS` 60 s, watch `LIST_READ_MINUTES` 2, coordinator cron 1 min, `get_dispatch_delay_seconds` 15 s) bound how fresh the hub can be. Two examples: an issue poll more often than 60 s reuses the PR snapshot; F4's cycle sleeps 15 s after each dispatch inside the cycle.
 
 | Field | Meaning | Type | Origin | Produced today by | Used today by | Stored / cached | Written by | Refresh & cost | Hub use | Shown as / actions | Status | Relevance | Notes / risks |

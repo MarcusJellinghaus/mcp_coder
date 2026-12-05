@@ -7,6 +7,7 @@ Reality check against code on 2026-12-05. Paths: `mw:` = mcp-workspace `src/mcp_
 - **Gap in the rank-1 rule** (F5 / data-model §4.9): "waiting on me" = session-eligible, not failure, not held — no assignment check. An unassigned or someone-else's issue at `status-04` ranks top, although R-03 says unassigned rows are never acted on and vscodeclaude only launches issues assigned to me (`mc:workflows/vscodeclaude/issues.py:178`). Add `assignment == "me"`.
 - `kind` and `header` come from `sub_issues_total > 0`; the `epic` label flag (G4) is not needed for grouping, only for the header hold exemption ([holds.md](holds.md)).
 - "Not started" (next in epic) should be resolved by the `default: true` label, not the `01` prefix.
+- **Folded:** rank 1 requires `assignment == "me"` (F5, D-12); "not started" by `default: true` (F5, data-model §4.9).
 
 | Field | Meaning | Type | Origin | Produced today by | Used today by | Stored / cached | Written by | Refresh & cost | Hub use | Shown as / actions | Status | Relevance | Notes / risks |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|

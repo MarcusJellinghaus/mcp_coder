@@ -23,10 +23,11 @@ Interactive sessions are started today by `mcp-coder vscodeclaude launch` in a `
 - **One log line per launch** (R-83), logger `mcp_coder.hub.launch`, INFO: `interactive <repo>#<n> <status>: started|restarted|deleted|skipped (<reason>)`.
 - **Toggles** (H1's schema, D-28): global Launch interactive in H1's `TOOLBAR_TOGGLES` (key `launch.interactive`); per repo in the dialog (`repos.<name>.interactive`). No key of F1's own.
 - **Repo settings entries** registered in H1's `REPO_SETTINGS` (H1 builds the dialog shell): Show (`repos.<name>.show`), Launch interactive (`repos.<name>.interactive`), `auto_merge` read-only (`load_repo_config(name)`). F4 registers Launch bot independently. Show off pauses the repo (R-60, H1).
-- **Open session** (R-50): row action `open_session` in `hub/core/actions/`: brings up an existing session's VS Code window, or starts / restarts the session for an eligible issue through the same `workflows/vscodeclaude` calls the cycle uses. Applies to rows with a session or a session-eligible status.
-- **IDE / assistant table** (D-06, prepares R-107): today `launch_vscode` (`session_launch.py`) hard-codes `code`, `build_claude_argv` (`session_setup.py`) hard-codes `claude`, the prompt argv passes `--llm-method claude` (`session_setup.py:156`), and detection hard-codes VS Code (`VSCODE_PROCESS_NAMES` and window-title matching in `detection.py`). Replace all of them with one lookup table in `workflows/vscodeclaude` keyed by IDE / assistant, defaulting to `vscode` / `claude`. No setting, no dialog entry, no `hub.json` keys: only these two work today, and a setting with one valid value is just UI. The setting (global with per-repo override) comes with the first second IDE or assistant (e.g. iCoder, Copilot CLI); the table makes it one small change.
-- **Force-delete folder** (R-65): row action `delete_session_folder` in `hub/core/actions/` (`confirm` text names folder and git status; dirty → "uncommitted changes will be lost"). Applies to rows with a session whose verdict is not active. Uses `delete_session_folder(session, workspace_base)` (`cleanup.py`), which already queues a locked folder in `.to_be_deleted`.
-- Docs: `docs/coordinator-vscodeclaude.md` describes the hub as the replacement for the `.bat` loop.
+- **Open session** (R-50): row action `open_session` in `hub/core/actions/`. Session exists → bring its VS Code window to the front (new; no such code today, mechanism settled in analysis). No session → G2's `run_intervention` (today's `--intervene` path), unchanged. Applies to rows with a session or a session-eligible status.
+- **Footer segment** `hub/core/footer/sessions.py`: "sessions N / max_sessions" (the CLI's capacity line) and the last cycle run (time, result).
+- **Force-delete folder** (R-65): row action `delete_session_folder` in `hub/core/actions/`, reusing `delete_session_folder(session, workspace_base)` (`cleanup.py`); new: the confirmation text (folder, git status; dirty → "uncommitted changes will be lost"). Applies to rows with a session whose verdict is not active.
+- Session launch itself is unchanged: no change to `workflows/vscodeclaude` beyond G2's move.
+- Docs: `docs/coordinator-vscodeclaude.md` describes the hub as the replacement for the `.bat` loop, and says to run only one of the two (the sessions file has no lock; the hub shows a duplicate session as dark red).
 
 ## Requirements covered
 
@@ -35,11 +36,10 @@ Interactive sessions are started today by `mcp-coder vscodeclaude launch` in a `
 - R-65 — force-delete with confirmation.
 - R-50 — open session (row action).
 - R-83 — one log line per launch (interactive part).
-- R-107 — prepared only: the lookup table; the setting itself is Phase 3 (D-06).
 
 ## Out of scope
 
-Launch bot toggle and cycle (F4); GitHub link, chore issues, Verify and "open session" per repo in the dialog (F12); removing the CLI command and `.bat` loop (P1); context-menu double-click mapping (F7); the IDE / assistant setting (R-107: Phase 3, once a second IDE or assistant works).
+Launch bot toggle and cycle (F4); GitHub link, chore issues, Verify and "open session" per repo in the dialog (F12); removing the CLI command and `.bat` loop (P1); context-menu double-click mapping (F7); the IDE / assistant lookup table and setting (R-107: Phase 3, D-06); a lock on the sessions file (run only one of `.bat` loop / Launch interactive).
 
 ## Acceptance criteria
 
@@ -48,18 +48,19 @@ Launch bot toggle and cycle (F4); GitHub link, chore issues, Verify and "open se
 - [ ] With `--no-launch` no session is started, restarted or deleted, whatever `hub.json` says; the saved toggles are unchanged after exit.
 - [ ] Each launch, restart, delete and skip writes exactly one `mcp_coder.hub.launch` line.
 - [ ] Repo dialog changes persist in `hub.json` (H1's `repos` / `launch` keys) and take effect without restart; Show off → no polling and no launch for that repo.
-- [ ] Open session brings up or starts the session of the row.
+- [ ] Open session brings an existing session's window to the front, or starts the session through `run_intervention`.
 - [ ] Force-delete asks for confirmation and removes folder, workspace file and session record; a locked folder ends in `.to_be_deleted` with a message.
-- [ ] `code`, `claude`, `--llm-method claude` and the VS Code detection names come from the lookup table (defaults `vscode` / `claude`); sessions launch and are detected as before from the hub and the CLI.
-- [ ] Unit tests: cycle with injected `run_launch_cycle` (repo set and cached issues passed through; outcomes become log lines and facts); lookup table defaults.
+- [ ] The footer shows sessions N / max_sessions and the last cycle run.
+- [ ] Sessions launch and are detected exactly as with `mcp-coder vscodeclaude launch` (no change in `workflows/vscodeclaude` beyond G2).
+- [ ] Unit tests: cycle with injected `run_launch_cycle` (repo set and cached issues passed through; outcomes become log lines and facts).
 - [ ] One `hub_ui_integration` test: the repo dialog shows F1's entries and the context menu shows `open_session` / `delete_session_folder` on a scripted snapshot (H1 fixtures).
 
 ## Decisions
 
-- Applied: D-06 (IDE / assistant: lookup table now, setting when a second option exists), D-08, D-14, D-26 (`--no-launch`), D-28 (one toggle rule and schema, one run per interval), D-94.
+- Applied: D-06 (IDE / assistant: nothing in F1; table and setting come together in Phase 3), D-08, D-14, D-26 (`--no-launch`), D-28 (one toggle rule and schema, one run per interval), D-94.
 - To settle in analysis: cycle interval default.
 
 ## Dependencies / references
 
-- Read first: docs/hub/requirements.md (R-60..R-65, R-83, R-107), docs/hub/architecture.md (§3 extension points, §4 launch toggles, §5 persistence), docs/hub/open-decisions.md (D-06).
+- Read first: docs/hub/requirements.md (R-60..R-65, R-83), docs/hub/architecture.md (§3 extension points, §4 launch toggles, §5 persistence), docs/hub/open-decisions.md (D-94).
 - Epic {{EPIC}}; depends on {{H1}} (and G2's move, via H1); blocks {{F12}}, {{F13}}, {{P1}}.
