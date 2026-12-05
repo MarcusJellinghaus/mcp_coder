@@ -305,7 +305,8 @@ depends_on = [
 path = "mcp_coder.jenkins_operations"
 layer = "infrastructure"
 # Jenkins CI/CD integration: job start/status, queue, builds, diagnostics.
-# Independent of git/github; uses utils only for logging and user config.
+# Independent of git/github; uses utils only for logging, user config and the
+# user app data folder (log_cache).
 depends_on = [
     { path = "mcp_coder.utils" },     # log_utils, user_config
 ]
