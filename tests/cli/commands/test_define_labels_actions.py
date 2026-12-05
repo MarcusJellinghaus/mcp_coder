@@ -36,7 +36,7 @@ def _generated_workflows() -> dict[str, str]:
     return {
         "label-new-issues.yml": generate_label_new_issues_yml("status-01:created"),
         "approve-command.yml": generate_approve_command_yml(
-            [("status-01:created", "status-02:awaiting-planning")]
+            [("status-01:created", "status-02:awaiting-planning", None)]
         ),
     }
 
@@ -44,44 +44,75 @@ def _generated_workflows() -> dict[str, str]:
 class TestBuildPromotions:
     """Test build_promotions() function."""
 
-    def test_builds_from_promotable_labels(self) -> None:
-        """Extracts (current, next) pairs from promotable: true labels."""
+    def test_builds_from_promotes_to_fields(self) -> None:
+        """Extracts (current, target, None) tuples from promotes_to fields."""
         config: dict[str, Any] = {
             "workflow_labels": [
-                {"name": "status-01:created", "promotable": True},
+                {
+                    "name": "status-01:created",
+                    "promotes_to": "status-02:awaiting-planning",
+                },
                 {"name": "status-02:awaiting-planning"},
                 {"name": "status-03:planning"},
-                {"name": "status-04:plan-review", "promotable": True},
+                {
+                    "name": "status-04:plan-review",
+                    "promotes_to": "status-05:plan-ready",
+                },
                 {"name": "status-05:plan-ready"},
                 {"name": "status-06:implementing"},
-                {"name": "status-07:code-review", "promotable": True},
+                {"name": "status-07:code-review", "promotes_to": "status-08:ready-pr"},
                 {"name": "status-08:ready-pr"},
             ]
         }
         result = build_promotions(config)
         assert result == [
-            ("status-01:created", "status-02:awaiting-planning"),
-            ("status-04:plan-review", "status-05:plan-ready"),
-            ("status-07:code-review", "status-08:ready-pr"),
+            ("status-01:created", "status-02:awaiting-planning", None),
+            ("status-04:plan-review", "status-05:plan-ready", None),
+            ("status-07:code-review", "status-08:ready-pr", None),
         ]
 
-    def test_empty_when_no_promotable(self) -> None:
-        """Returns empty list when no labels are promotable."""
+    def test_target_listed_before_source(self) -> None:
+        """The target is read from the field, not from list order."""
         config: dict[str, Any] = {
             "workflow_labels": [
-                {"name": "status-01:created"},
+                {"name": "status-02:awaiting-planning"},
+                {
+                    "name": "status-01:created",
+                    "promotes_to": "status-02:awaiting-planning",
+                },
+            ]
+        }
+        result = build_promotions(config)
+        assert result == [("status-01:created", "status-02:awaiting-planning", None)]
+
+    def test_carries_blocked_target(self) -> None:
+        """promotes_to_when_blocked is the third tuple element."""
+        config: dict[str, Any] = {
+            "workflow_labels": [
+                {
+                    "name": "status-01:created",
+                    "promotes_to": "status-02:awaiting-planning",
+                    "promotes_to_when_blocked": "status-01b:analysed-awaiting-blocker",
+                },
+                {"name": "status-01b:analysed-awaiting-blocker"},
                 {"name": "status-02:awaiting-planning"},
             ]
         }
         result = build_promotions(config)
-        assert result == []
+        assert result == [
+            (
+                "status-01:created",
+                "status-02:awaiting-planning",
+                "status-01b:analysed-awaiting-blocker",
+            )
+        ]
 
-    def test_last_label_promotable_ignored(self) -> None:
-        """Last label with promotable: true has no next, so it's skipped."""
+    def test_empty_when_no_promotes_to(self) -> None:
+        """Returns empty list when no label has promotes_to."""
         config: dict[str, Any] = {
             "workflow_labels": [
                 {"name": "status-01:created"},
-                {"name": "status-02:awaiting-planning", "promotable": True},
+                {"name": "status-02:awaiting-planning"},
             ]
         }
         result = build_promotions(config)
@@ -122,9 +153,9 @@ class TestGenerateApproveCommandYml:
 
     def test_contains_promotion_paths(self) -> None:
         """Generated YAML includes all promotion source/target pairs."""
-        promotions = [
-            ("status-01:created", "status-02:awaiting-planning"),
-            ("status-04:plan-review", "status-05:plan-ready"),
+        promotions: list[tuple[str, str, str | None]] = [
+            ("status-01:created", "status-02:awaiting-planning", None),
+            ("status-04:plan-review", "status-05:plan-ready", None),
         ]
         content = generate_approve_command_yml(promotions)
         assert "status-01:created" in content
@@ -134,8 +165,8 @@ class TestGenerateApproveCommandYml:
 
     def test_valid_yaml_structure(self) -> None:
         """Generated content is valid YAML with expected structure."""
-        promotions = [
-            ("status-01:created", "status-02:awaiting-planning"),
+        promotions: list[tuple[str, str, str | None]] = [
+            ("status-01:created", "status-02:awaiting-planning", None),
         ]
         content = generate_approve_command_yml(promotions)
         parsed = yaml.safe_load(content)
@@ -148,9 +179,9 @@ class TestGenerateApproveCommandYml:
         """Status list stays inside the script block with several promotions."""
         content = generate_approve_command_yml(
             [
-                ("status-01:created", "status-02:awaiting-planning"),
-                ("status-04:plan-review", "status-05:plan-ready"),
-                ("status-07:code-review", "status-08:ready-pr"),
+                ("status-01:created", "status-02:awaiting-planning", None),
+                ("status-04:plan-review", "status-05:plan-ready", None),
+                ("status-07:code-review", "status-08:ready-pr", None),
             ]
         )
         parsed = yaml.safe_load(content)
@@ -169,7 +200,7 @@ class TestGenerateApproveCommandYml:
     def test_job_gated_on_author_association(self) -> None:
         """Job runs only for OWNER/MEMBER/COLLABORATOR commenters."""
         content = generate_approve_command_yml(
-            [("status-01:created", "status-02:awaiting-planning")]
+            [("status-01:created", "status-02:awaiting-planning", None)]
         )
         parsed = yaml.safe_load(content)
         cond = parsed["jobs"]["handle-approve"]["if"]
@@ -179,7 +210,7 @@ class TestGenerateApproveCommandYml:
     def test_success_comment_separator(self) -> None:
         """Success comment separates the status line with a blank line."""
         content = generate_approve_command_yml(
-            [("status-01:created", "status-02:awaiting-planning")]
+            [("status-01:created", "status-02:awaiting-planning", None)]
         )
         assert "\\n\\nThe bot can now pick up" in content
 
@@ -207,13 +238,13 @@ class TestWriteGithubActions:
     """Test write_github_actions() function."""
 
     def _make_config(self) -> dict[str, Any]:
-        """Build a minimal config with default and promotable labels."""
+        """Build a minimal config with a default label that has promotes_to."""
         return {
             "workflow_labels": [
                 {
                     "name": "status-01:created",
                     "default": True,
-                    "promotable": True,
+                    "promotes_to": "status-02:awaiting-planning",
                 },
                 {"name": "status-02:awaiting-planning"},
             ]

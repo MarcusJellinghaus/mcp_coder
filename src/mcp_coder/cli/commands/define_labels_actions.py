@@ -8,6 +8,7 @@ import logging
 from pathlib import Path
 from typing import Any
 
+from mcp_coder.config.label_config import get_promotions
 from mcp_coder.utils.text_io import write_repo_text
 
 logger = logging.getLogger(__name__)
@@ -54,26 +55,26 @@ jobs:
 
 
 def generate_approve_command_yml(
-    promotions: list[tuple[str, str]],
+    promotions: list[tuple[str, str, str | None]],
 ) -> str:
     """Return the YAML content for approve-command.yml.
 
     Args:
-        promotions: List of (current_label, next_label) tuples
-                   derived from promotable: true labels.
+        promotions: (current_label, promotes_to, promotes_to_when_blocked)
+                   tuples from get_promotions().
 
     Returns:
         Complete YAML file content as string.
     """
     # Build the promotions object for the JavaScript
     promotion_lines = []
-    for current, target in promotions:
+    for current, target, _ in promotions:
         promotion_lines.append(f"              '{current}': '{target}',")
     promotions_block = "\n".join(promotion_lines)
 
     # Build the status list for the error message
     # Join with a JS "\n" escape: a real newline would break the YAML block
-    status_list = "\\n".join(f"- \\`{current}\\`" for current, _ in promotions)
+    status_list = "\\n".join(f"- \\`{current}\\`" for current, _, _ in promotions)
 
     return f"""name: Approve Command
 
@@ -160,24 +161,18 @@ jobs:
 """
 
 
-def build_promotions(labels_config: dict[str, Any]) -> list[tuple[str, str]]:
-    """Build promotion paths from promotable labels.
-
-    For each label with promotable: true, the promotion target
-    is the next label in the workflow_labels list.
+def build_promotions(
+    labels_config: dict[str, Any],
+) -> list[tuple[str, str, str | None]]:
+    """Build promotion paths from the promotes_to fields.
 
     Args:
         labels_config: Loaded labels config.
 
     Returns:
-        List of (source_label_name, target_label_name) tuples.
+        (source, promotes_to, promotes_to_when_blocked or None) tuples.
     """
-    promotions: list[tuple[str, str]] = []
-    labels = labels_config["workflow_labels"]
-    for i, label in enumerate(labels):
-        if label.get("promotable") and i + 1 < len(labels):
-            promotions.append((label["name"], labels[i + 1]["name"]))
-    return promotions
+    return get_promotions(labels_config)
 
 
 def write_github_actions(

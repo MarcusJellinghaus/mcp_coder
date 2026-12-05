@@ -76,13 +76,16 @@ def validate_labels_config(labels_config: dict[str, Any]) -> None:
 
     Checks:
     1. Exactly one label has "default": true
-    2. Each "promotable": true label has a next label in workflow_labels list
-    3. No promotable label's next target has "failure": true
-    4. Each label name is at most 50 characters (GitHub limit)
-    5. Each label description is at most 100 characters (GitHub limit)
-    6. Each ignore label has name, color and description
-    7. Each ignore-label name/description is within the GitHub limits above
-    8. Ignore-label names are unique, compared ignoring case
+    2. Each "promotes_to" / "promotes_to_when_blocked" names an existing
+       workflow label
+    3. No such target has "failure": true
+    4. "promotes_to_when_blocked" is only set together with "promotes_to"
+    5. Labels sharing a "promotes_to" share "promotes_to_when_blocked"
+    6. Each label name is at most 50 characters (GitHub limit)
+    7. Each label description is at most 100 characters (GitHub limit)
+    8. Each ignore label has name, color and description
+    9. Each ignore-label name/description is within the GitHub limits above
+    10. Ignore-label names are unique, compared ignoring case
 
     A missing ``ignore_labels`` key is valid.
 
@@ -98,20 +101,7 @@ def validate_labels_config(labels_config: dict[str, Any]) -> None:
             f"Expected exactly one label with 'default': true, found {len(defaults)}"
         )
 
-    # Check promotable constraints
-    for i, label in enumerate(labels):
-        if label.get("promotable"):
-            if i + 1 >= len(labels):
-                raise ValueError(
-                    f"Label '{label['internal_id']}' is promotable but has "
-                    f"no next label in the workflow_labels list"
-                )
-            next_label = labels[i + 1]
-            if next_label.get("failure"):
-                raise ValueError(
-                    f"Label '{label['internal_id']}' is promotable but its "
-                    f"next label '{next_label['internal_id']}' has failure: true"
-                )
+    _validate_promotions(labels)
 
     # Check GitHub length limits
     for label in labels:
@@ -129,6 +119,66 @@ def validate_labels_config(labels_config: dict[str, Any]) -> None:
             )
 
     _validate_ignore_labels(labels_config.get("ignore_labels", []))
+
+
+def _validate_promotions(labels: list[dict[str, Any]]) -> None:
+    """Check promotes_to / promotes_to_when_blocked on workflow labels.
+
+    Raises:
+        ValueError: If a target is unknown or a failure label,
+            promotes_to_when_blocked is set without promotes_to, or labels
+            sharing a promotes_to differ in promotes_to_when_blocked.
+    """
+    names = {label["name"]: label for label in labels}
+    # promotes_to -> (first label id with it, its promotes_to_when_blocked)
+    seen_targets: dict[str, tuple[str, str | None]] = {}
+    for label in labels:
+        label_id = label["internal_id"]
+        to = label.get("promotes_to")
+        blocked = label.get("promotes_to_when_blocked")
+        if blocked is not None and to is None:
+            raise ValueError(
+                f"Label '{label_id}': promotes_to_when_blocked requires promotes_to"
+            )
+        for field, target in (
+            ("promotes_to", to),
+            ("promotes_to_when_blocked", blocked),
+        ):
+            if target is None:
+                continue
+            if target not in names:
+                raise ValueError(
+                    f"Label '{label_id}': {field} '{target}' is not a workflow label"
+                )
+            if names[target].get("failure"):
+                raise ValueError(
+                    f"Label '{label_id}': {field} '{target}' is a failure label"
+                )
+        if to is None:
+            continue
+        first_id, first_blocked = seen_targets.setdefault(to, (label_id, blocked))
+        if first_blocked != blocked:
+            raise ValueError(
+                f"Labels '{first_id}' and '{label_id}' share promotes_to '{to}' "
+                f"but differ in promotes_to_when_blocked"
+            )
+
+
+def get_promotions(labels_config: dict[str, Any]) -> list[tuple[str, str, str | None]]:
+    """Return the /approve promotions of the workflow labels.
+
+    Args:
+        labels_config: Loaded label configuration.
+
+    Returns:
+        (current, promotes_to, promotes_to_when_blocked or None) for every
+        workflow label with promotes_to, in list order.
+    """
+    return [
+        (label["name"], label["promotes_to"], label.get("promotes_to_when_blocked"))
+        for label in labels_config["workflow_labels"]
+        if "promotes_to" in label
+    ]
 
 
 def _validate_ignore_labels(ignore_labels: list[dict[str, Any]]) -> None:

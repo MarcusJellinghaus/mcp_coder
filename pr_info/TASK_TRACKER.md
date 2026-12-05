@@ -27,9 +27,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 See [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation (tests + production code): `get_promotions()`, `_validate_promotions()`, `labels.json` / `labels_schema.md` fields, `build_promotions()` 3-tuples, docs + help text wording
-- [ ] Quality checks — fix all issues (format, pylint, mypy, fast pytest; `approve-command.yml` byte-identical)
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code): `get_promotions()`, `_validate_promotions()`, `labels.json` / `labels_schema.md` fields, `build_promotions()` 3-tuples, docs + help text wording
+- [x] Quality checks — fix all issues (format, pylint, mypy, fast pytest; `approve-command.yml` byte-identical)
+- [x] Commit message prepared
 
 ### Step 2: `status-01b:analysed-awaiting-blocker` label (no approval fields yet)
 

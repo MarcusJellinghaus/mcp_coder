@@ -18,6 +18,7 @@ from mcp_coder.config.label_config import (
     get_ignore_label_names,
     get_ignore_label_specs,
     get_labels_config_path,
+    get_promotions,
     ignore_labels_by_name,
     load_labels_config,
     validate_labels_config,
@@ -90,7 +91,7 @@ def test_load_labels_config_invalid_json(tmp_path: Path) -> None:
 
 
 VALID_CATEGORIES = {"human_action", "bot_pickup", "bot_busy"}
-DEPRECATED_FIELDS = {"initial_command", "followup_command"}
+DEPRECATED_FIELDS = {"initial_command", "followup_command", "promotable"}
 REQUIRED_LABEL_KEYS = {"internal_id", "name", "color", "description", "category"}
 REQUIRED_VSCODECLAUDE_KEYS = {"emoji", "display_name", "stage_short"}
 
@@ -179,7 +180,7 @@ def test_pr_review_comments_label_definition() -> None:
     assert label["name"] == "status-91:pr-review-comments"
     assert label["category"] == "human_action"
     assert "failure" not in label
-    assert "promotable" not in label
+    assert "promotes_to" not in label
     assert label["vscodeclaude"]["commands"] == ["/pr_comment_triage"]
     assert label["vscodeclaude"]["requires_branch"] is True
 
@@ -416,79 +417,51 @@ class TestValidateLabelsConfig:
         with pytest.raises(ValueError, match="exactly one.*default"):
             validate_labels_config(config)
 
-    def test_promotable_without_next_raises(self) -> None:
-        """Last label in list with promotable: true raises ValueError."""
-        config = {
-            "workflow_labels": [
+    @pytest.mark.parametrize(
+        ("fields", "message"),
+        [
+            ({"b": {"promotes_to": "x"}}, "not a workflow label"),
+            (
+                {"b": {"promotes_to": "c", "promotes_to_when_blocked": "x"}},
+                "not a workflow label",
+            ),
+            ({"b": {"promotes_to": "f"}}, "failure"),
+            (
+                {"b": {"promotes_to": "c", "promotes_to_when_blocked": "f"}},
+                "failure",
+            ),
+            ({"b": {"promotes_to_when_blocked": "c"}}, "requires promotes_to"),
+            (
                 {
-                    "internal_id": "a",
-                    "name": "a",
-                    "color": "000000",
-                    "description": "a",
-                    "category": "human_action",
-                    "default": True,
+                    "a": {"promotes_to": "c"},
+                    "b": {"promotes_to": "c", "promotes_to_when_blocked": "b"},
                 },
-                {
-                    "internal_id": "b",
-                    "name": "b",
-                    "color": "111111",
-                    "description": "b",
-                    "category": "human_action",
-                    "promotable": True,
-                },
-            ]
-        }
-        with pytest.raises(ValueError, match="no next label"):
-            validate_labels_config(config)
+                "differ",
+            ),
+        ],
+    )
+    def test_invalid_promotions_raise(
+        self, fields: dict[str, dict[str, str]], message: str
+    ) -> None:
+        """Bad promotes_to / promotes_to_when_blocked values raise ValueError."""
+        with pytest.raises(ValueError, match=message):
+            validate_labels_config(_promotion_config(fields))
 
-    def test_promotable_targeting_failure_raises(self) -> None:
-        """Promotable label whose next entry has failure: true raises ValueError."""
-        config = {
-            "workflow_labels": [
-                {
-                    "internal_id": "a",
-                    "name": "a",
-                    "color": "000000",
-                    "description": "a",
-                    "category": "human_action",
-                    "default": True,
-                    "promotable": True,
-                },
-                {
-                    "internal_id": "b",
-                    "name": "b",
-                    "color": "111111",
-                    "description": "b",
-                    "category": "human_action",
-                    "failure": True,
-                },
-            ]
-        }
-        with pytest.raises(ValueError, match="failure"):
-            validate_labels_config(config)
+    def test_promotion_to_own_label_passes(self) -> None:
+        """promotes_to_when_blocked may name the label it is set on."""
+        config = _promotion_config(
+            {
+                "a": {"promotes_to": "c", "promotes_to_when_blocked": "b"},
+                "b": {"promotes_to": "c", "promotes_to_when_blocked": "b"},
+            }
+        )
+        validate_labels_config(config)  # Should not raise
 
-    def test_valid_promotable_passes(self) -> None:
-        """Promotable label with valid non-failure next entry passes."""
-        config = {
-            "workflow_labels": [
-                {
-                    "internal_id": "a",
-                    "name": "a",
-                    "color": "000000",
-                    "description": "a",
-                    "category": "human_action",
-                    "default": True,
-                    "promotable": True,
-                },
-                {
-                    "internal_id": "b",
-                    "name": "b",
-                    "color": "111111",
-                    "description": "b",
-                    "category": "bot_pickup",
-                },
-            ]
-        }
+    def test_valid_promotion_passes(self) -> None:
+        """promotes_to and promotes_to_when_blocked naming valid labels pass."""
+        config = _promotion_config(
+            {"a": {"promotes_to": "b", "promotes_to_when_blocked": "c"}}
+        )
         validate_labels_config(config)  # Should not raise
 
     def test_config_without_new_fields_fails(self) -> None:
@@ -636,6 +609,58 @@ def _minimal_workflow_label() -> dict[str, Any]:
         "category": "human_action",
         "default": True,
     }
+
+
+def _promotion_config(fields: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    """Return a valid config of labels a (default), b, c, f (failure).
+
+    Args:
+        fields: Extra fields per label name, merged into that label.
+    """
+    labels: list[dict[str, Any]] = []
+    for name in ("a", "b", "c", "f"):
+        label: dict[str, Any] = {
+            "internal_id": name,
+            "name": name,
+            "color": "000000",
+            "description": name,
+            "category": "human_action",
+        }
+        if name == "a":
+            label["default"] = True
+        if name == "f":
+            label["failure"] = True
+        label.update(fields.get(name, {}))
+        labels.append(label)
+    return {"workflow_labels": labels}
+
+
+class TestGetPromotions:
+    """Tests for get_promotions()."""
+
+    def test_returns_tuples_in_list_order(self) -> None:
+        """Each label with promotes_to yields (current, to, when_blocked)."""
+        config = _promotion_config(
+            {
+                "a": {"promotes_to": "c", "promotes_to_when_blocked": "b"},
+                "b": {"promotes_to": "a"},
+            }
+        )
+        assert get_promotions(config) == [("a", "c", "b"), ("b", "a", None)]
+
+    def test_label_without_promotes_to_is_skipped(self) -> None:
+        """Labels without promotes_to produce no entry."""
+        config = _promotion_config({"c": {"promotes_to": "b"}})
+        assert get_promotions(config) == [("c", "b", None)]
+
+    def test_bundled_config(self) -> None:
+        """The bundled labels.json promotes 01, 04 and 07."""
+        config = load_labels_config(get_labels_config_path())
+        assert get_promotions(config) == [
+            ("status-01:created", "status-02:awaiting-planning", None),
+            ("status-04:plan-review", "status-05:plan-ready", None),
+            ("status-07:code-review", "status-08:ready-pr", None),
+        ]
 
 
 class TestGetIgnoreLabelNames:

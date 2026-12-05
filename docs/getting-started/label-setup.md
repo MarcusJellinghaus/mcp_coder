@@ -33,7 +33,7 @@ For the permissions the token needs, see [GitHub Token Configuration](../reposit
 ## Label Configuration
 
 The workflow labels come from the bundled `labels.json` that ships with mcp-coder. For the
-fields of a label (`default`, `promotable`, `failure`, categories, timeouts), see
+fields of a label (`default`, `promotes_to`, `failure`, categories, timeouts), see
 [`labels_schema.md`](../../src/mcp_coder/config/labels_schema.md).
 
 ## Ignore labels
@@ -125,7 +125,7 @@ To automate label management, set up these GitHub Actions in your repository.
 > ```bash
 > mcp-coder gh-tool define-labels --generate-github-actions
 > ```
-> This writes `label-new-issues.yml` and `approve-command.yml` to `.github/workflows/` based on the `default` and `promotable` fields in the bundled labels.
+> This writes `label-new-issues.yml` and `approve-command.yml` to `.github/workflows/` based on the `default` and `promotes_to` fields in the bundled labels.
 
 > Existing repositories: re-run `mcp-coder gh-tool define-labels --generate-github-actions` to pick up the `/approve` trust gate, `permissions: {}` and the pinned action.
 
