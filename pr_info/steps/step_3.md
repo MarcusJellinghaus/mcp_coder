@@ -18,6 +18,7 @@ If not, write one line to `pr_info/.blocked.txt` and stop.
 
 - `src/mcp_coder/workflows/pr_health/assess.py`
 - `docs/repository-setup/github.md` (lines naming `workflows/pr_health/checks.py`)
+- `docs/hub/data-inventory/pr.md` (lines 15 and 33)
 - Tests: `tests/workflows/pr_health/test_assess.py` (plus small additions in the other
   `test_assess*.py` files where a case fits better)
 
@@ -75,6 +76,9 @@ def _check_review_comments(health, issue, pr, pr_cache, review_label_name, creat
 - `check_pr_health` does not change (default `log_level` = WARNING).
 - Docs: `docs/repository-setup/github.md`, the Actions row and the Code scanning alerts row:
   `workflows/pr_health/checks.py` → `workflows/pr_health/assess.py`.
+- Docs: `docs/hub/data-inventory/pr.md` line 15 (`branch` row: pr_health `_resolve_pr_target`
+  (`checks.py:99`)) and line 33 (`trusted_feedback` row: filter in `_check_review_comments`
+  (`checks.py:270`)): point both functions to `assess.py` instead of `checks.py`.
 
 ## ALGORITHM
 
@@ -94,7 +98,8 @@ _check_merge_conflict: mergeable_state = pr_cache.mergeable_state(pr, issue) or 
 _check_ci: if pr is None and status.get("lookup_failed"): return replace(health, lookup_error=(*..., "ci"))   # no log line (coordinator output unchanged); CI fields stay None
            run = status.get("run") or {}; ci_status = run.get("status") or "none"; ci_conclusion = run.get("conclusion")
 assess_pr: when pr is set, also head_sha=pr["head_sha"]
-_check_review_comments: if feedback["unavailable"]: lookup_error += ("feedback",)   # evaluation continues with the partial data, as today
+_check_review_comments: right after feedback = pr_cache.feedback(...) returns, before the trusted-thread early return:
+           if feedback["unavailable"]: health = replace(health, lookup_error=(*..., "feedback"))   # so a first-hit result records it too; evaluation continues with the partial data, as today
 ```
 
 ## DATA

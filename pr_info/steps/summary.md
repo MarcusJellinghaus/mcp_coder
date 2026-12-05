@@ -118,6 +118,7 @@ class PrHealth:
 - `src/mcp_coder/workflow_utils/issue_helpers.py`
 - `src/mcp_coder/mcp_workspace_github.py` (re-export `AlertData`)
 - `docs/repository-setup/github.md`
+- `docs/hub/data-inventory/pr.md` (`_resolve_pr_target` / `_check_review_comments` → `assess.py`)
 - `tests/workflows/pr_health/test_checks.py`
 - `tests/workflows/pr_health/test_checks_alerts.py` (logger name)
 - `tests/workflows/pr_health/_review_comments_helpers.py` (`ASSESS`, `_assess` helper)
