@@ -273,6 +273,10 @@ _._stub_final_check
 # registered via @pytest.fixture(name="mocks"), never requested by function name
 _._mocks_fixture
 
+# workflow_steps/test_merge.py, test_merge_alerts.py and test_pr_description.py -
+# Fixture registered via @pytest.fixture(name="mocks"), never requested by function name
+_._mocks
+
 # create_pr/test_failure_handling.py, test_create_pr_integration.py and
 # create_pr/test_workflow.py - Autouse fixtures stubbing post-creation polling
 # and the open-PR lookup so phase A runs without GitHub
