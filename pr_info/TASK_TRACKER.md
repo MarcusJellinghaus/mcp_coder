@@ -23,6 +23,23 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: `IgnoreLabel`, accessors, `epic` validation, `Epic` label (TDD)
+
+[Details](./steps/step_1.md)
+
+- [ ] Implementation: tests first, then `IgnoreLabel`, `get_ignore_label_specs()`, `ignore_labels_by_name()`, `get_epic_label_names()`, `epic` validation in `label_config.py`; `Epic` entry and `"epic": true` on `Overview` in `labels.json`
+- [ ] Quality checks — fix all issues (format, pylint, mypy, pytest, lint-imports, tach, vulture)
+- [ ] Commit message prepared
+
+### Step 2: Help text and docs name `Epic`
+
+[Details](./steps/step_2.md)
+
+- [ ] Implementation: `gh_parsers.py` epilog, `labels_schema.md`, `label-setup.md`, `cli-reference.md`, `github.md`, `jenkins_status_check.md`, `epic_run/SKILL.md`
+- [ ] Quality checks — fix all issues (format, pylint, mypy, pytest)
+- [ ] Commit message prepared
 
 ## Pull Request
+
+- [ ] PR review: review the full branch diff against the base branch and address findings
+- [ ] PR summary prepared
