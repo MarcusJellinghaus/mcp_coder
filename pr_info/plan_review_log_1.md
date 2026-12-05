@@ -19,3 +19,23 @@ tasks
 applied
 applied
 applied
+
+## Round 2 — 2026-12-05
+
+**Findings**:
+
+pr_info/steps/step_3.md:97 — low — The spec doesn't say where in `_check_review_comments` the `"feedback"` entry is added to `lookup_error` (when `feedback["unavailable"]` is non-empty) relative to the trusted-thread early return. If it is added after that return, a first-hit result with a trusted thread and unavailable comments leaves `"feedback"` out of `lookup_error`. State that it is recorded right after `pr_cache.feedback(...)` returns, before the early return.
+pr_info/steps/step_3.md:76 — low — Only `docs/repository-setup/github.md` is updated. `docs/hub/data-inventory/pr.md:15` and `:33` still point the hub (#1574/F3) to `_resolve_pr_target (checks.py:99)` and `_check_review_comments (checks.py:270)`, and both functions move to `assess.py`. Add those two references to the docs edit.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_3.md (around line 97), say that `_check_review_comments` adds `"feedback"` to `lookup_error` (when `feedback["unavailable"]` is non-empty) right after `pr_cache.feedback(...)` returns. That must happen before the trusted-thread early return, so a first-hit result still records it.
+- In pr_info/steps/step_3.md (docs edit, around line 76), also update `docs/hub/data-inventory/pr.md` lines 15 and 33. They should point `_resolve_pr_target` and `_check_review_comments` to their new location in `assess.py` instead of `checks.py:99` / `checks.py:270`.
+
+**Changes**:
+
+applied
+applied
+applied
