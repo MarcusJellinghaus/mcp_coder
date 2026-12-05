@@ -6,6 +6,11 @@ from unittest.mock import Mock
 
 import pytest
 
+from mcp_coder.config.label_config import (
+    get_ignore_label_names,
+    get_labels_config_path,
+    load_labels_config,
+)
 from mcp_coder.mcp_workspace_github import (
     BranchLookup,
     BranchLookupError,
@@ -68,6 +73,12 @@ class TestBlockerHelpers:
     def test_ignore_reason_empty_labels_native_blocker(self) -> None:
         issue = make_issue_data(labels=["status-01:created"], blocked_by_open=1)
         assert ignore_reason(issue, []) == BLOCKED_BY_DEPENDENCY
+
+    def test_bundled_epic_label_holds_issue(self) -> None:
+        """The bundled Epic ignore label holds an issue that carries it."""
+        config = load_labels_config(get_labels_config_path())
+        issue = make_issue_data(labels=["Epic"])
+        assert ignore_reason(issue, get_ignore_label_names(config)) == "Epic"
 
 
 class TestIgnoreReasons:

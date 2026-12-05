@@ -27,9 +27,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 [Details](./steps/step_1.md)
 
-- [ ] Implementation: tests first, then `IgnoreLabel`, `get_ignore_label_specs()`, `ignore_labels_by_name()`, `get_epic_label_names()`, `epic` validation in `label_config.py`; `Epic` entry and `"epic": true` on `Overview` in `labels.json`
-- [ ] Quality checks — fix all issues (format, pylint, mypy, pytest, lint-imports, tach, vulture)
-- [ ] Commit message prepared
+- [x] Implementation: tests first, then `IgnoreLabel`, `get_ignore_label_specs()`, `ignore_labels_by_name()`, `get_epic_label_names()`, `epic` validation in `label_config.py`; `Epic` entry and `"epic": true` on `Overview` in `labels.json`
+- [x] Quality checks — fix all issues (format, pylint, mypy, pytest, lint-imports, tach, vulture)
+- [x] Commit message prepared
 
 ### Step 2: Help text and docs name `Epic`
 

@@ -622,7 +622,14 @@
     {
       "name": "Overview",
       "color": "d4c5f9",
-      "description": "Groups other issues; cannot be implemented by itself. Not processed by mcp-coder."
+      "description": "Groups other issues; cannot be implemented by itself. Not processed by mcp-coder.",
+      "epic": true
+    },
+    {
+      "name": "Epic",
+      "color": "d4c5f9",
+      "description": "Parent of sub-issues; cannot be implemented by itself. Not processed by mcp-coder.",
+      "epic": true
     },
     {
       "name": "blocked",

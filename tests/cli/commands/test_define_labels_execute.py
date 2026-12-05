@@ -15,6 +15,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from mcp_coder.cli.commands.define_labels import execute_define_labels
+from mcp_coder.config.label_config import get_labels_config_path, load_labels_config
 from tests.github_factories import make_issue_data
 
 
@@ -433,3 +434,44 @@ class TestExecuteDefineLabelsIgnoreLabels:
 
         assert result == 1
         mock_manager.create_label.assert_called_once_with("wait", "fbca04", "Parked")
+
+    @patch("mcp_coder.cli.commands.define_labels.LabelsManager")
+    @patch("mcp_coder.cli.commands.define_labels.resolve_project_dir")
+    def test_bundled_config_creates_missing_epic(
+        self,
+        mock_resolve_dir: MagicMock,
+        mock_manager_class: MagicMock,
+        tmp_path: Path,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """With the bundled labels.json, a repo lacking Epic gets it created."""
+        mock_resolve_dir.return_value = tmp_path
+        config = load_labels_config(get_labels_config_path())
+        existing = [
+            {
+                "name": label["name"],
+                "color": label["color"],
+                "description": label["description"],
+            }
+            for label in [*config["workflow_labels"], *config["ignore_labels"]]
+            if label["name"] != "Epic"
+        ]
+        epic = next(
+            label for label in config["ignore_labels"] if label["name"] == "Epic"
+        )
+        mock_manager = MagicMock()
+        mock_manager.get_labels.return_value = existing
+        mock_manager_class.return_value = mock_manager
+
+        result = execute_define_labels(_make_namespace(project_dir=str(tmp_path)))
+
+        assert result == 0
+        mock_manager.create_label.assert_called_once_with(
+            "Epic", "d4c5f9", epic["description"]
+        )
+        mock_manager.update_label.assert_not_called()
+        mock_manager.delete_label.assert_not_called()
+        assert (
+            "Ignore labels: Created=1, Unchanged=3, Differs=0"
+            in capsys.readouterr().out
+        )

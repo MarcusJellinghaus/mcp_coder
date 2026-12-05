@@ -9,6 +9,7 @@ Workflow labels always come from the bundled ``mcp_coder/config/labels.json``:
 """
 
 import json
+from dataclasses import dataclass
 from importlib import resources
 from importlib.resources.abc import Traversable
 from pathlib import Path
@@ -22,6 +23,16 @@ class LabelLookups(TypedDict):
     all_names: set[str]  # All workflow label names
     name_to_category: dict[str, str]  # label_name -> category
     name_to_id: dict[str, str]  # label_name -> internal_id
+
+
+@dataclass(frozen=True)
+class IgnoreLabel:
+    """One ignore_labels entry from labels.json."""
+
+    name: str
+    color: str
+    description: str
+    epic: bool = False
 
 
 def build_label_lookups(labels_config: dict[str, Any]) -> LabelLookups:
@@ -123,6 +134,8 @@ def validate_labels_config(labels_config: dict[str, Any]) -> None:
 def _validate_ignore_labels(ignore_labels: list[dict[str, Any]]) -> None:
     """Check ignore labels: required fields, GitHub limits, unique names.
 
+    ``epic``, when present, must be a bool.
+
     Raises:
         ValueError: If any ignore label is invalid.
     """
@@ -132,6 +145,8 @@ def _validate_ignore_labels(ignore_labels: list[dict[str, Any]]) -> None:
         missing = [k for k in ("name", "color", "description") if k not in label]
         if missing:
             raise ValueError(f"Ignore label {ref} is missing: {', '.join(missing)}")
+        if not isinstance(label.get("epic", False), bool):
+            raise ValueError(f"Ignore label {ref} epic must be true or false")
         name = label["name"]
         if len(name) > 50:
             raise ValueError(
@@ -151,6 +166,29 @@ def _validate_ignore_labels(ignore_labels: list[dict[str, Any]]) -> None:
 def get_ignore_label_names(labels_config: dict[str, Any]) -> list[str]:
     """Return ignore-label names in configured case; [] when the key is absent."""
     return [label["name"] for label in labels_config.get("ignore_labels", [])]
+
+
+def get_ignore_label_specs(labels_config: dict[str, Any]) -> list[IgnoreLabel]:
+    """Return ignore labels as IgnoreLabel objects in file order; [] when absent."""
+    return [
+        IgnoreLabel(
+            name=label["name"],
+            color=label["color"],
+            description=label["description"],
+            epic=label.get("epic", False),
+        )
+        for label in labels_config.get("ignore_labels", [])
+    ]
+
+
+def ignore_labels_by_name(labels_config: dict[str, Any]) -> dict[str, IgnoreLabel]:
+    """Return ignore labels keyed by lower-cased name; look up with ``label.lower()``."""
+    return {spec.name.lower(): spec for spec in get_ignore_label_specs(labels_config)}
+
+
+def get_epic_label_names(labels_config: dict[str, Any]) -> list[str]:
+    """Return names of ignore labels with ``"epic": true``, in file order."""
+    return [spec.name for spec in get_ignore_label_specs(labels_config) if spec.epic]
 
 
 def get_labels_config_path() -> Traversable:
