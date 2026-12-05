@@ -58,7 +58,7 @@ for folder_name in list(to_delete):
 
 Cycle (`test_cycle_hub.py`, collaborators mocked on `cycle`; `load_repo_config` maps `repo1` → `owner/repo1`, `repo2` → `owner/repo2`, `bad` → `{"repo_url": "nonsense"}`):
 
-- `enabled_repos=["repo1"]` → `process_eligible_issues` is called only for `repo1`. `cleanup_stale_sessions` gets `exclude_repos == {"owner/repo2"}`. Restart's assessment map has no `owner/repo2` folders. `apply_assessments` gets the full map.
+- `enabled_repos=["repo1"]` → `process_eligible_issues` is called only for `repo1`. `cleanup_stale_sessions` gets `exclude_repos == {"owner/repo2"}`, and its `assessments` argument is the full, unfiltered map, including the `owner/repo2` session folders (`_retry_to_be_deleted` needs them to spare a disabled repo's live queued folder). Restart's assessment map has no `owner/repo2` folders. `apply_assessments` gets the full map.
 - `max_sessions` counts the active `owner/repo2` sessions: with 1 active repo2 session and `max_sessions=1`, the at-capacity line is logged and `current_count == 1`.
 - A session of `owner/gone`, a repo not in `config.toml`, stays in restart's map and is not in `exclude_repos`.
 - `enabled_repos=["bad"]` → `bad` is not launched.

@@ -2,7 +2,7 @@
 
 ## LLM prompt
 
-> Read `pr_info/steps/summary.md` and issue #1564, then implement **Step 10** as described in `pr_info/steps/step_10.md`. Write the tests in `tests/workflows/vscodeclaude/test_cleanup.py` / `test_cleanup_retry.py` first, then add the `outcomes` keyword to `cleanup_stale_sessions` and `_retry_to_be_deleted`. The cleanup return value stays unchanged. Run all checks. One commit.
+> Read `pr_info/steps/summary.md` and issue #1564, then implement **Step 10** as described in `pr_info/steps/step_10.md`. Write the tests in the new `tests/workflows/vscodeclaude/test_cleanup_outcomes.py` first, then add the `outcomes` keyword to `cleanup_stale_sessions` and `_retry_to_be_deleted`. The cleanup return value stays unchanged. Run all checks. One commit.
 
 ## Goal
 
@@ -11,7 +11,7 @@ Cleanup records its actions into the caller-owned `outcomes` list (type from ste
 ## WHERE
 
 - `src/mcp_coder/workflows/vscodeclaude/cleanup.py`: `outcomes` keyword on `cleanup_stale_sessions` and `_retry_to_be_deleted`; `_retry_to_be_deleted` returns the folders it deleted
-- `tests/workflows/vscodeclaude/test_cleanup.py` / `test_cleanup_retry.py`
+- `tests/workflows/vscodeclaude/test_cleanup_outcomes.py`: new; holds every test of this step, including the two cleanup + restart REMOVE_MISSING tests (`test_cleanup.py` is already ~613 lines and step 8 adds to it, so it must stay under the 750-line limit)
 
 ## WHAT
 

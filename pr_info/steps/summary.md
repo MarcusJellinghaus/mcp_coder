@@ -38,6 +38,7 @@ KISS choices: one `exclude_repos` keyword on cleanup (covers stale pass and retr
 - `tests/workflows/vscodeclaude/test_cycle.py` — moved cache-builder tests, cycle result / rate-limit tests, `force_refresh`.
 - `tests/workflows/vscodeclaude/test_cycle_hub.py` — `cached_issues_by_repo`, `enabled_repos`, `log_level`.
 - `tests/workflows/vscodeclaude/test_cycle_outcomes.py` — outcomes sink wiring in the cycle (step 11).
+- `tests/workflows/vscodeclaude/test_cleanup_outcomes.py` — cleanup outcome emitters, retry dedupe, REMOVE_MISSING once across cleanup + restart (step 10).
 - `tests/workflows/vscodeclaude/test_intervention.py` — moved intervention test, rate-limit raise.
 - `tests/workflows/vscodeclaude/test_status_rows.py` — `status_rows`.
 - `tests/workflows/vscodeclaude/test_assessment_unknown.py` — unknown facts, `fetch_missing`, `decision_log_level`.
