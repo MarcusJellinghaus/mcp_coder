@@ -87,7 +87,7 @@ Keep the file's existing multi-line formatting (one key per line).
 - New class `TestIgnoreLabelSpecs` on an inline config
   (`Overview` with `"epic": True`, `blocked` without `epic`):
   - `get_ignore_label_specs()` returns `[IgnoreLabel("Overview", "d4c5f9", "d", True), IgnoreLabel("blocked", "d93f0b", "d")]`; `blocked.epic is False`.
-  - Frozen and hashable: assigning `spec.name` raises `dataclasses.FrozenInstanceError`; `hash(spec)` works.
+  - Frozen and hashable: `setattr(spec, "name", "x")` inside `pytest.raises(dataclasses.FrozenInstanceError)` (use `setattr`, not `spec.name = "x"`, which mypy rejects as a read-only property); `hash(spec)` works.
   - `ignore_labels_by_name()` keys are `{"overview", "blocked"}` and values are the specs.
   - Parametrized over the three accessors: a config without `ignore_labels` returns an empty result (`not accessor({"workflow_labels": []})`).
 
