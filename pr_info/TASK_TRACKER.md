@@ -27,9 +27,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 See [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation: hub packages, `.importlinter` and `tach.toml` rules, docs, contract probes (each reverted)
-- [ ] Quality checks (lint-imports, tach, file size, pylint, mypy, vulture, deptry, ruff, pytest) — fix all issues
-- [ ] Commit message prepared in `pr_info/.commit_message.txt`
+- [x] Implementation: hub packages, `.importlinter` and `tach.toml` rules, docs, contract probes (each reverted)
+- [x] Quality checks (lint-imports, tach, file size, pylint, mypy, vulture, deptry, ruff, pytest) — fix all issues
+- [x] Commit message prepared in `pr_info/.commit_message.txt`
 
 ## Pull Request
 

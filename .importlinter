@@ -32,7 +32,7 @@ include_external_packages = True
 name = Layered Architecture
 type = layers
 layers =
-    mcp_coder.cli | mcp_coder.icoder
+    mcp_coder.cli | mcp_coder.icoder | mcp_coder.hub
     mcp_coder.workflows
     mcp_coder.workflow_steps
     mcp_coder.services | mcp_coder.checks | mcp_coder.jenkins_tools
@@ -45,6 +45,7 @@ layers =
     mcp_coder.utils
     mcp_coder.mcp_workspace_git | mcp_coder.mcp_workspace_github
     mcp_coder.config | mcp_coder.constants
+# H1b adds `mcp_coder.cli.commands.hub -> mcp_coder.hub.**` with the first import.
 ignore_imports =
     mcp_coder.cli.commands.icoder -> mcp_coder.icoder.ui.app
     mcp_coder.cli.commands.icoder -> mcp_coder.icoder.services.llm_service
@@ -62,6 +63,21 @@ ignore_imports =
     mcp_coder.cli.commands.icoder -> mcp_coder.icoder.core.commands.color
     mcp_coder.cli.commands.icoder -> mcp_coder.icoder.core.commands.display
     mcp_coder.cli.commands.icoder -> mcp_coder.icoder.ui.widgets.session_picker
+
+# -----------------------------------------------------------------------------
+# Contract: No argparse in Logic
+# -----------------------------------------------------------------------------
+# Argument parsing stays in cli; execute_* passes plain values down (D-24,
+# cli/commands/implement.py). Indirect and TYPE_CHECKING imports count.
+# -----------------------------------------------------------------------------
+[importlinter:contract:argparse_free_logic]
+name = No argparse in Logic
+type = forbidden
+source_modules =
+    mcp_coder.workflows
+    mcp_coder.hub
+forbidden_modules =
+    argparse
 
 # -----------------------------------------------------------------------------
 # Contract: External Service Integrations Independence
@@ -164,6 +180,7 @@ type = forbidden
 source_modules =
     mcp_coder.cli
     mcp_coder.icoder
+    mcp_coder.hub
     mcp_coder.workflows
     mcp_coder.workflow_steps
     mcp_coder.services
@@ -519,6 +536,32 @@ ignore_imports =
     mcp_coder.icoder.ui.** -> textual
 
 # -----------------------------------------------------------------------------
+# Contracts: PySide6 Library Isolation, Hub Core UI-Free
+# -----------------------------------------------------------------------------
+# PySide6 (`hub` extra) only in hub.ui; H1b adds the ignore line(s) (`hub.ui.**`
+# misses `hub.ui` itself) with the first import. hub.core stays UI-free so a
+# Textual hub.tui can share it; partly redundant if textual isolation widens.
+# -----------------------------------------------------------------------------
+[importlinter:contract:pyside6_library_isolation]
+name = PySide6 Library Isolation
+type = forbidden
+source_modules =
+    mcp_coder
+forbidden_modules =
+    PySide6
+
+[importlinter:contract:hub_core_ui_free]
+name = Hub Core UI-Free
+type = forbidden
+source_modules =
+    mcp_coder.hub.core
+forbidden_modules =
+    PySide6
+    textual
+    mcp_coder.hub.ui
+    mcp_coder.cli
+
+# -----------------------------------------------------------------------------
 # Contract: iCoder Permissions Leaf Isolation
 # -----------------------------------------------------------------------------
 # The pure permission core must stay a leaf: it may not depend on the iCoder
@@ -623,6 +666,7 @@ modules =
     tests.workflow_utils
     tests.checks
     tests.icoder
+    tests.hub
     tests.prompts
     tests.install
     tests.toolkits
