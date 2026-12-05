@@ -5,7 +5,7 @@
 > Read `pr_info/steps/summary.md`, then implement `pr_info/steps/step_1.md` exactly.
 > Create the four package files, edit `.importlinter`, `tach.toml` and the two docs,
 > run the contract probes in the verification table (temporary edits, each reverted),
-> then run all checks. One commit at the end. Do not edit `pr_info/TASK_TRACKER.md`.
+> then run all checks. Do not commit: write the commit message to `pr_info/.commit_message.txt`.
 
 ## Preconditions
 
@@ -95,9 +95,9 @@ in `hub.core`.
    # -----------------------------------------------------------------------------
    # Contracts: PySide6 Library Isolation, Hub Core UI-Free
    # -----------------------------------------------------------------------------
-   # PySide6 (optional `hub` extra) only in hub.ui; H1b adds the ignore line(s)
-   # with the first import. hub.core stays UI-free so a Textual hub.tui can share
-   # it; partly redundant, kept if textual_library_isolation is widened.
+   # PySide6 (`hub` extra) only in hub.ui; H1b adds the ignore line(s) (`hub.ui.**`
+   # misses `hub.ui` itself) with the first import. hub.core stays UI-free so a
+   # Textual hub.tui can share it; partly redundant if textual isolation widens.
    # -----------------------------------------------------------------------------
    [importlinter:contract:pyside6_library_isolation]
    name = PySide6 Library Isolation
@@ -195,10 +195,11 @@ No runtime data. Result: three docstring-only packages, one empty test package, 
 
 ## Checks before the commit
 
-1. `git status`/`git diff`: only the eight files in WHERE changed; no probe import left (read the four new files with `read_file`: docstring only / empty).
+1. `git status`/`git diff`: outside `pr_info/`, only the eight files in WHERE changed (changes to `pr_info/TASK_TRACKER.md` and `pr_info/.commit_message.txt` are expected); no probe import left (read the four new files with `read_file`: docstring only / empty).
 2. `mcp__mcp-tools-py__run_lint_imports_check`, `mcp__mcp-tools-py__run_tach_check` pass.
    `mcp__mcp-workspace__check_file_size(max_lines=750)` passes: `.importlinter` is 704 lines before the step and the step adds 44 (≈748). Don't lengthen the comment blocks above; if it still exceeds 750, shorten comments rather than allowlisting.
 3. `mcp__mcp-tools-py__run_pylint_check`, `mcp__mcp-tools-py__run_mypy_check`, `mcp__mcp-tools-py__run_vulture_check`, `mcp__mcp-tools-py__run_deptry_check`, `mcp__mcp-tools-py__run_ruff_check` pass.
 4. `mcp__mcp-tools-py__run_pytest_check` with `extra_args=["-n", "auto", "-m", "not git_integration and not claude_cli_integration and not copilot_cli_integration and not install_integration and not jenkins_integration and not langchain_integration and not llm_integration and not setup_integration and not textual_integration"]` passes.
-5. `mcp__mcp-tools-py__run_format_code`, then commit the eight files:
-   `chore(architecture): add hub packages and import rules (#1562)`.
+5. `mcp__mcp-tools-py__run_format_code`, then write the commit message
+   `chore(architecture): add hub packages and import rules (#1562)` to `pr_info/.commit_message.txt`.
+   Do not commit; the implement workflow commits.
