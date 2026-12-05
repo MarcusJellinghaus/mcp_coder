@@ -1,5 +1,5 @@
 <!--
-title: Retire the scheduled coordinator job, or replace it with mcp-coder hub --headless
+title: Retire the scheduled coordinator job, or keep it as the fallback when the hub is closed
 repo: MarcusJellinghaus/mcp_coder
 labels: [refactor, Coordinate, Jenkins, documentation]
 step: P2
@@ -11,7 +11,7 @@ blocks: []
 
 ## Purpose
 
-After F4 the hub's Launch bot does the coordinator's job and shares a dispatch lock with it, so the Jenkins job that runs `mcp-coder coordinator --all` every minute is optional. This issue decides, from real use, whether bot work must also run while the hub is closed, and then either retires the job or replaces it with a headless hub.
+After F4 the hub's Launch bot does the coordinator's job and shares a dispatch lock with it, so the Jenkins job that runs `mcp-coder coordinator --all` every minute is optional. This issue decides, from real use, whether bot work must also run while the hub is closed, and then either retires the job or keeps it as that fallback. No new mode: no headless hub (D-27).
 
 ## Scope
 
@@ -22,14 +22,14 @@ Today: Jenkins job built from AutoRunner `jenkins-jobs/vars/mcpCoderCoordinatorW
 - Keep `mcp-coder coordinator` as a manual / debugging command (logic in `workflows/coordinator` since G1), or remove the CLI too (D-01, D-93 allow it). Recommended: keep it; it is a thin wrapper and the fallback when the hub is down.
 - Frees the executor and venv slot the coordinator holds every minute.
 
-**Option B — `mcp-coder hub --headless`.** The engine without UI (possible by N-03): same pollers, Launch bot cycle, dispatch lock and log file; reads toggles from `hub.json`.
-- B1 one cycle per call (`--headless --once`), scheduled by the existing Jenkins job instead of `coordinator --all` — little gain over today.
-- B2 long-running process started at login (Windows scheduled task), not on Jenkins (it would hold an executor forever). Needs single-instance handling with the windowed hub (N-05): one process owns Launch bot.
-- Adds a CLI flag, a no-Qt start path (must not import `hub.ui`), and docs.
+**Option B — keep the job as the fallback.** It runs bot work while the hub is closed or Launch bot is off; with both running, F4's dispatch lock prevents double dispatch (R-63 "both" mode).
+- Jenkins' fit is the one-shot cycle, and `mcp-coder coordinator --all` already is that cycle — logic in `workflows/coordinator` since G1, the same code as the hub's Launch bot. No code change.
+
+**Not an option — `mcp-coder hub --headless`** (D-27): a forever-running process fits Jenkins badly (holds an executor forever, unbounded console log, killed by a timeout, abort or agent restart with nothing to restart it); outside Jenkins it needs a service or Task Scheduler entry, i.e. new infrastructure. `--headless --once` would duplicate `coordinator --all`.
 
 **Decision input** (collect while F4 runs in "both" mode): how often bot work was needed while the hub was closed; double-dispatch-free operation under the shared lock; GitHub budget with both running (F14).
 
-**To change, either option**:
+**To change** (option A; for B only the docs that describe the modes):
 - mcp_coder docs: `docs/cli-reference.md` (`coordinator` section), `docs/coordinator-vscodeclaude.md` (coordinator / PR-health parts), `docs/repository-setup/jenkins.md` (capacity gate, side effects, run length, error lines — written around a coordinator build every minute), `docs/configuration/config.md` (`[coordinator]`: `cache_refresh_minutes`, `dispatch_delay_seconds`).
 - AutoRunner (companion issue there): `jenkins-jobs/vars/mcpCoderCoordinatorWindows.groovy`, `jenkins-jobs/README.md`, `jenkins-windows/README.md`, `jenkins-jobs/tests/test_library_resources.py`.
 - Jenkins UI: the Coordinator job.
@@ -46,17 +46,17 @@ Today: Jenkins job built from AutoRunner `jenkins-jobs/vars/mcpCoderCoordinatorW
 
 ## Acceptance criteria
 
-- [ ] Decision A / B1 / B2 recorded in this issue with the evidence above, and in `docs/hub/open-decisions.md`.
-- [ ] A: Coordinator job disabled, then removed; docs describe the hub as the bot runner and `mcp-coder coordinator` as manual fallback (or its removal).
-- [ ] B: `mcp-coder hub --headless` runs the bot cycle without PySide6 installed, honours the dispatch lock and single instance, logs like the hub; docs and job / scheduled-task setup updated.
-- [ ] No double dispatch observed in the chosen setup; AutoRunner companion issue merged.
+- [ ] Decision A / B recorded in this issue with the evidence above, and in `docs/hub/open-decisions.md`.
+- [ ] A: Coordinator job disabled, then removed; docs describe the hub as the bot runner and `mcp-coder coordinator` as manual fallback (or its removal); AutoRunner companion issue merged.
+- [ ] B: docs describe the job as the fallback for when the hub is closed and the dispatch lock that makes "both" safe; no new CLI mode.
+- [ ] No double dispatch observed in the chosen setup.
 
 ## Decisions
 
-- D-01 decided: three modes in Phase 1; the CLI may go in Phase 2. Open here: A vs. B — decide at the time, from usage.
+- D-01 decided: three modes in Phase 1; the CLI may go in Phase 2. D-27 decided: no headless hub. Open here: A vs. B — decide at the time, from usage.
 
 ## Dependencies / references
 
-- Read first: `docs/hub/requirements.md` (R-63), `docs/hub/architecture.md` (§4 Concurrency with the CLI, §9 Phase 2), `docs/hub/open-decisions.md` (D-01, D-15, D-93), `docs/repository-setup/jenkins.md`.
+- Read first: `docs/hub/requirements.md` (R-63), `docs/hub/architecture.md` (§4 Concurrency with the CLI, §9 Phase 2), `docs/hub/open-decisions.md` (D-01, D-15, D-27, D-93), `docs/repository-setup/jenkins.md`.
 - Reference project AutoRunner: `jenkins-jobs/vars/mcpCoderCoordinatorWindows.groovy`.
 - Epic {{EPIC}}; depends on {{F4}} (Launch bot, dispatch lock).

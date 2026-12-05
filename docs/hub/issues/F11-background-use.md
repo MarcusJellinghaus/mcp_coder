@@ -17,8 +17,9 @@ The hub should run minimised all day and call me only when something needs me. A
 
 - **Notifications in the core** (N-03): `hub/core/notify.py` compares each new snapshot's attention per issue with the previous one and emits `Notification(issue, level, reason)` for transitions into red or dark red (F3's attention levels). One notification per transition; no burst at start-up (one summary line instead). Delivered through the engine callback next to the snapshot.
 - **Tray** in `hub.ui`: `QSystemTrayIcon` with the count of red + dark-red rows (icon badge or tooltip), menu Show / Quit, click restores the window. `showMessage` for notifications; clicking one focuses that row. Closing the window minimises to tray (setting in `hub.json`, F11's own key). If `QSystemTrayIcon.isSystemTrayAvailable()` is false: no tray, close quits, notifications only in the log (N-06).
+- **`mcp-coder hub --minimized`** (D-26): start in the tray, window hidden, for this run only (not saved). Adds the flag to H1's `add_hub_parser` and `minimized: bool` to `HubOptions`; `execute_hub` only copies it (D-24), `hub.ui.run_hub` honours it. Without a system tray the hub starts normally (window shown) and logs one line.
 - **Favourites** (D-11): issues carrying the favourite label are always listed, regardless of status, assignee, Show filters or holds, in a "Favourites" group at the top. They are never acted on because of the label: no session, no dispatch, unless they are eligible on their own.
-  - Label source: entry in `labels.json` (recommended: a flagged entry, so `gh-tool define-labels` creates it in every repo, colour and description from data like `ignore_labels`), or a label name in `hub.json`. Settle in analysis; `labels.json` is also touched by G4 and S1.
+  - Label source: entry in `labels.json` (recommended: a flagged entry, so `gh-tool define-labels` creates it in every repo, colour and description from data like `ignore_labels`), or a label name in `hub.json`. Settle in analysis; `labels.json` is also touched by G4, S1 and F3.
   - Data from the issue cache (labels are already in `IssueData`); a favourite that is not in the open-issue cache is not fetched separately.
 - Log line per notification (issue, level, reason).
 
@@ -39,12 +40,14 @@ The hub should run minimised all day and call me only when something needs me. A
 - [ ] A row turning red or dark red gives exactly one desktop notification; a row staying red gives none; start-up gives at most one summary.
 - [ ] Clicking a notification or the tray icon brings the window to the front (focused on the row for a notification).
 - [ ] Close-to-tray works and is remembered; without a system tray the hub behaves as before.
+- [ ] `mcp-coder hub --minimized` starts with only the tray icon visible and the engine running; without a system tray it opens the window as usual. `hub.json` is not changed by the flag.
 - [ ] Issues with the favourite label are listed in a Favourites group even at status 01, unassigned or held, and get no session or bot run from the label.
 - [ ] `notify.py` unit tests: transitions in, out, unchanged, start-up, removed rows.
 
 ## Decisions
 
 - D-07 decided: tray icon and desktop notification on red / dark red.
+- D-26 decided: `--minimized` is a per-run flag; D-24: `execute_hub` stays one call.
 - D-11 decided: favourites by a label, kept small. Open here: label name and where it is defined (see Scope).
 - Count includes dark red and red only (recommended), or also "waiting on me" human rows. Settle in analysis.
 

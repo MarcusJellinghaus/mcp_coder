@@ -41,9 +41,11 @@ The hub is not a GitHub client and not a config editor.
 
 ## 5. Phases
 
-- **Phase 1** — every requirement below. The hub runs next to today's CLI commands; both use the same logic. Released as one, once all its steps have landed (each step is its own PR on `main`).
-- **Phase 2** — removals only: `mcp-coder vscodeclaude launch` / `status` and the `.bat` loop, possibly the scheduled `mcp-coder coordinator --all` job, and the `Overview` label.
-- **Phase 3** — task-list progress (R-110).
+- **Phase 1** — every requirement below except those listed under Phase 3. The hub runs next to today's CLI commands; both use the same logic. Released as one, once all its steps have landed (each step is its own PR on `main`).
+- **Phase 2** — clean-up after a successful rollout: removing `mcp-coder vscodeclaude launch` / `status` and the `.bat` loop, possibly the scheduled `mcp-coder coordinator --all` job, and the `Overview` label.
+- **Phase 3** — ideas for further features: IDE / assistant setting (R-107), task-list progress (R-110).
+
+Something goes into Phase 2 or 3 only once it is agreed (D-96).
 
 The steps are in [implementation-plan.md](implementation-plan.md).
 
@@ -87,6 +89,8 @@ The steps are in [implementation-plan.md](implementation-plan.md).
 - **R-42** Merge button, shown only when the PR is green and mergeable. Uses the existing auto-merge step (squash, HEAD SHA guard, code-scanning check, sets `status-99`).
 
 ### Attention colours
+
+Levels come from the status label's `attention` field in `labels.json`, plus rules in code for PR health, label combinations and mismatches (D-22).
 
 - **R-45** Yellow: a problem the automation handles itself (merge conflict → fix-conflict, failing CI → fix-ci).
 - **R-46** Red: needs me, and a known process covers it, so an interactive session opens (review comments → `/pr_comment_triage`).
@@ -135,13 +139,13 @@ The steps are in [implementation-plan.md](implementation-plan.md).
 - **R-103** "Verify" per repo: runs `mcp-coder verify` for that repo.
 - **R-104** "Open session" per repo without an issue, in a standard folder or a new one.
 - **R-105** Tray icon and desktop notification when a row turns red or dark red, so the hub can run minimised.
-- **R-106** Pre-discussed status between 01 and 02 (name: D-09): a label, a sibling of `/issue_approve` that sets it, and hub handling: waiting while blocked, a session reopens to finish the discussion once the blocker merges.
-- **R-107** IDE and assistant per session: a global setting with a per-repo override.
+- **R-106** Analysed, awaiting blocker: status `status-01b:analysed-awaiting-blocker` between 01 and 02 (D-23; placement D-09). An issue analysed while held (R-20) is parked there instead of going to 02: by `/issue_approve` / `/issue_analyse_supervisor`, and by the dispatch filter for a held `status-02` issue. While held: no bot run, no session. When the last hold ends, a session re-runs `/issue_analyse_supervisor` against the merged code and approves to 02. The hub shows parked issues as "waiting on #N" with the hold reason.
 - **R-108** Per-column Excel-like filters (custom header).
 - **R-109** GitHub rate-limit budget in the footer; poll intervals stretch when it runs low.
 
 ### Phase 3
 
+- **R-107** IDE and assistant per session: a global setting with a per-repo override. Waits for a second IDE or assistant (e.g. iCoder, Copilot CLI); F1's lookup table prepares it (D-06).
 - **R-110** Tasks column, hidden by default (R-14): for every issue with at least one checkbox (`- [ ]` / `- [x]`) in its body, open and total tasks (e.g. "5 open / 12"); empty otherwise. Counted from the cached body, no extra GitHub call. Useful for task-list issues such as the general chore list #544.
 
 ## 7. Non-functional requirements

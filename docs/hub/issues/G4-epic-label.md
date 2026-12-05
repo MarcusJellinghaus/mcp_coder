@@ -18,7 +18,7 @@ Epics are labelled `Overview` today, a name nobody uses for an epic. After this 
 - `src/mcp_coder/config/labels.json`, `ignore_labels`:
   - New entry `Epic` (colour and description to pick; description ≤ 100 chars, e.g. "Parent of sub-issues; cannot be implemented by itself. Not processed by mcp-coder."), `"epic": true`.
   - `Overview` gets `"epic": true`; its description may say "use Epic".
-  - **Shared file:** S1 also edits `labels.json` (`workflow_labels`). Different sections; whoever merges second rebases.
+  - **Shared file:** S1 and F3 also edit `labels.json` (`workflow_labels`); F3 also edits `label_config.py` and `labels_schema.md` (`attention` field). Different sections; whoever merges second rebases.
 - `src/mcp_coder/config/label_config.py`:
   - `_validate_ignore_labels()`: optional `epic` must be a bool when present.
   - New typed accessor for the full entries, e.g. `IgnoreLabel` (TypedDict or frozen dataclass: `name`, `color`, `description`, `epic`) and `get_ignore_label_specs(labels_config) -> list[IgnoreLabel]`. Do not name it `get_ignore_labels`: `workflows/vscodeclaude/issues.py` already has a `get_ignore_labels()` returning a lowercase name set.
@@ -68,4 +68,4 @@ Epics are labelled `Overview` today, a name nobody uses for an epic. After this 
 
 - Read first: docs/hub/requirements.md (R-20, R-21, R-90), docs/hub/architecture.md (§3 Core model: Held, Work groups), docs/hub/open-decisions.md (D-13, D-92).
 - Epic {{EPIC}}; depends on nothing; blocks {{F5}}, {{P3}}.
-- Shares `src/mcp_coder/config/labels.json` with {{S1}}.
+- Shares `src/mcp_coder/config/labels.json` with {{S1}} and {{F3}}.

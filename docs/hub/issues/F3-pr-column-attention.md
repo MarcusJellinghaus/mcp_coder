@@ -16,10 +16,16 @@ PR state is only visible on GitHub, and nothing tells me which rows need me vers
 ## Scope
 
 - **Fact source** `hub/core/sources/pr_health.py` (`FactSource`): for open issues whose status label is in the PR range (internal ids `pr_created`, `merge_conflict`, `fixing_merge_conflict`, `merge_conflict_failed`, `pr_merge_conflict`, `failing_ci`, `fixing_ci`, `ci_fix_failed`, `pr_ci_failed`, `pr_review_comments`, `merge_failed`), call G3's read-only `assess_pr(...) -> PrHealth`. Held issues are assessed too (display only; `check_pr_health` skips them). Runs after each issue-cache poll; `PullRequestCache` / `BranchLookupCache` slots are keyed on the issue's `updated_at`, so unchanged issues cost no GitHub call. Load / save the caches once per poll, as `check_pr_health` does. Never writes labels.
-- **Contributor** `hub/core/assess/attention.py`: pure, from status label (`labels.json` via `load_labels_config`), `PrHealth`, and the other contributors' levels. The row's attention is the highest level any contributor emits (F2's mismatch emits dark red the same way); each level comes with its reason line (R-15).
+- **Label data** (D-22): new optional field `attention` (`"yellow"` / `"red"` / `"dark_red"`) on `workflow_labels` entries in `src/mcp_coder/config/labels.json`, filled with the initial data in the table below. A label without the field gives no attention from the label.
+  - `config/label_config.py`: `load_labels_config()` checks only that `workflow_labels` exists, and `validate_labels_config()` never looks at unknown per-label keys, so the field already loads, but a mistyped value would pass silently. Add to `validate_labels_config()`: `attention`, when present, is one of the three values. Add an accessor, e.g. `get_label_attention(labels_config) -> dict[str, str]` (internal id → level).
+  - `gh-tool define-labels` sends only name, colour and description (`define_labels.py`), so GitHub is unaffected.
+  - `src/mcp_coder/config/labels_schema.md`: a row for `attention` in the workflow-label field table.
+  - Tests (`tests/config/test_label_config.py`): an invalid value is rejected; the bundled config gives every `"failure": true` label an `attention`.
+  - **Shared files:** `labels.json` with G4 and S1; `label_config.py` and `labels_schema.md` with G4. Different entries; whoever merges second rebases.
+- **Contributor** `hub/core/assess/attention.py`: pure, from the status label's `attention` (`labels.json` via `load_labels_config`), `PrHealth`, and the other contributors' levels. The row's attention is the highest level any contributor emits (F2's mismatch emits dark red the same way); each level comes with its reason line (R-15).
 - **Column spec** `hub/ui/columns/pr.py`: `#518` plus flags; tooltip lists each flag with its source; double-click → `open_pr`. Empty until the issue has a PR.
 - **Action** `hub/core/actions/open_pr.py`: opens the PR URL; applies when the row has a PR.
-- **Row colouring** in `hub/ui`: attention level → background tint of the row (three fixed colours, legend in the tooltip of the Next Action header). The core only emits the level.
+- **Row colouring** in `hub/ui`: attention level → background tint of the row (three fixed colours, legend in the tooltip of the Next Action header). The core only emits the level. The Status cell keeps the label's GitHub hex `color` from `labels.json` (H1, R-11); hex colours never decide attention.
 
 ### PR flags
 
@@ -35,22 +41,22 @@ PR state is only visible on GitHub, and nothing tells me which rows need me vers
 | merge failed | label `status-99f:merge-failed` |
 | merged | label `status-99:merged` (PR closed, so number only if seen earlier) |
 
-### Attention mapping (R-45..R-47)
+### Attention mapping (R-45..R-47, D-22)
 
-| Level | Condition |
-|---|---|
-| Yellow — automation handles it | Label internal id `merge_conflict`, `fixing_merge_conflict`, `failing_ci`, `fixing_ci` (71/72/81/82); or label `status-10` with `PrHealth` conflict or failing CI (the coordinator escalates on its next cycle). |
-| Red — needs me, a process covers it | Label `status-91:pr-review-comments` (`/pr_comment_triage`); or `status-10` with trusted feedback or alerts not yet escalated; or any label with `"failure": true` and `vscodeclaude.commands` (03f*, 06f*, 09f*, 14f*, 17f*, 73, 74, 83, 84), except `merge_failed`. |
-| Dark red — no process, I look | `status-99f:merge-failed`; more than one `status-*` label (rule of `_log_multiple_status_labels` / `watch_labels.status_labels`); a `status-*` label not in `labels.json`; untrusted PR author or feedback; F2's mismatch / stuck bot label. |
-| none | Everything else, including normal human steps (01, 04, 07, 10 green) — R-23 priority handles those. |
+"Label data" is the initial `attention` value in `labels.json`; "code" is a rule in the contributor.
 
-The yellow set is a constant of internal ids in the contributor; `labels.json` has no "attention" field, and none is added here (keeps G4 / S1 the only writers of that file).
+| Level | Label data (`attention`) | Code rules |
+|---|---|---|
+| Yellow — automation handles it | `merge_conflict`, `fixing_merge_conflict`, `failing_ci`, `fixing_ci` (71/72/81/82) | `status-10` with `PrHealth` conflict or failing CI (the coordinator escalates on its next cycle). |
+| Red — needs me, a process covers it | `pr_review_comments` (91, `/pr_comment_triage`); every `"failure": true` label (03f*, 06f*, 09f*, 14f*, 17f*, 73, 74, 83, 84) except `merge_failed` | `status-10` with trusted feedback or alerts not yet escalated. |
+| Dark red — no process, I look | `merge_failed` (99f) | More than one `status-*` label (rule of `_log_multiple_status_labels` / `watch_labels.status_labels`); a `status-*` label not in `labels.json`; untrusted PR author or feedback; F2's mismatch / stuck bot label. |
+| none | every other label (01, 01b, 02, 04, 07, 10, …) | Everything else, including normal human steps — R-23 priority handles those. |
 
 ## Requirements covered
 
 - R-40 PR column with the number; double-click opens it.
 - R-41 Flags (conflict, failing CI, alerts, review feedback, merge failed) and states (CI running, approved, auto-merge pending, merged), from the coordinator's PR-health checks.
-- R-45 Yellow, R-46 Red, R-47 Dark red, per the table above.
+- R-45 Yellow, R-46 Red, R-47 Dark red, per the table above: label data plus code rules.
 
 ## Out of scope
 
@@ -64,7 +70,8 @@ The yellow set is a constant of internal ids in the contributor; `labels.json` h
 - [ ] Rows from status 10 onward show their PR number; double-click opens the PR.
 - [ ] Each flag in the table appears with a tooltip line; no label is written by the hub.
 - [ ] Polling an unchanged issue makes no GitHub call (cache slot hit).
-- [ ] Attention levels follow the mapping table; table-driven tests cover every row of it, including "highest level wins" across contributors.
+- [ ] `labels.json` carries the initial `attention` values; `validate_labels_config()` rejects an unknown value; the bundled config validates.
+- [ ] Attention levels follow the mapping table; table-driven tests cover every row of it, including "highest level wins" across contributors; changing a label's `attention` in a test config changes the level without code changes.
 - [ ] A PR lookup failure greys the PR cell and keeps the last value, without blocking other rows.
 - [ ] `hub.core` parts tested without a display.
 
@@ -72,11 +79,11 @@ The yellow set is a constant of internal ids in the contributor; `labels.json` h
 
 - `approved` and `untrusted_feedback` are fields of G3's `PrHealth`; F3 adds only the states G3 doesn't assess: auto-merge pending, merged, merge failed (from config and labels).
 - The hub polls full `PrHealth` (`first_hit_only=False`) per PR cache-slot expiry, not every issue poll (architecture §4).
-- To settle in analysis: failure labels as red (session with `/check_branch_status` opens) vs. dark red. R-47 names only "merge failed" explicitly; proposal keeps the rest red.
+- D-22 (decided): attention from the per-label `attention` field in `labels.json` plus the code rules above; not from hex colours or `vscodeclaude.color`.
 - Contract with H1: contributors emit (level, reason); the row takes the highest level. Check H1's `RowView` before starting.
 
 ## Dependencies / references
 
-- Read first: docs/hub/requirements.md (Pull requests, Attention colours), docs/hub/architecture.md (§3 Core model and Extension points).
-- Code: `workflows/pr_health/checks.py` (`check_pr_health`, `_check_*` order and trust rules; G3 splits out `assess_pr`), `config/labels.json` (`category`, `failure`, `vscodeclaude.commands`), `config/label_config.py`, `workflow_steps/merge.py` (`is_real_green`).
+- Read first: docs/hub/requirements.md (Pull requests, Attention colours), docs/hub/architecture.md (§3 Core model and Extension points), docs/hub/open-decisions.md (D-22).
+- Code: `workflows/pr_health/checks.py` (`check_pr_health`, `_check_*` order and trust rules; G3 splits out `assess_pr`), `config/labels.json` (`category`, `failure`, new `attention`), `config/label_config.py` (`load_labels_config`, `validate_labels_config`), `config/labels_schema.md`, `workflow_steps/merge.py` (`is_real_green`).
 - Epic {{EPIC}}; depends on {{H1}}, {{G3}}; blocks {{F9}}, {{F11}}.

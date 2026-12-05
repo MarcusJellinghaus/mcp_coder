@@ -4,7 +4,8 @@ Status: draft. Requirements: [requirements.md](requirements.md) (`R-nn`, `N-nn`)
 
 ## 1. Goals that shape the design
 
-- **One engine, several front-ends.** The CLI commands, the PySide6 window and maybe a later Textual UI or `--headless` mode run the same logic (N-03).
+- **One engine, several front-ends.** The CLI commands, the PySide6 window and maybe a later Textual UI run the same logic (N-03). No headless hub: the one-shot bot cycle for Jenkins is `mcp-coder coordinator --all` (D-27).
+- **Thin CLI** (D-24, implement pattern: `execute_implement` → `run_implement_workflow`). Each `execute_*` resolves args to plain values or an options dataclass, makes one call below `cli` and maps the result to an exit code. Wiring and logic live in `workflows` or `hub.core`, never in `cli` (counter-example: `cli/commands/icoder.py`).
 - **Reuse before rewrite.** Coordinator dispatch, vscodeclaude assessment, PR-health, Jenkins watch and auto-merge already encode the rules; the hub calls them.
 - **Enforced boundaries.** The layering in [architecture.md](../architecture/architecture.md) and `.importlinter` / `tach.toml` applies; new contracts keep Qt out of the core.
 
@@ -40,8 +41,8 @@ flowchart TD
 |---|---|---|
 | `mcp_coder.hub.core` | presentation (sibling of `cli`, `icoder`) | Engine: schedules sources and cycles, merges facts into a snapshot, runs actions. No Qt, no Textual. |
 | `mcp_coder.hub.ui` | presentation | PySide6 window. Renders snapshots, sends actions. Only package allowed to import `PySide6`. |
-| `mcp_coder.cli.commands.hub` | presentation | `mcp-coder hub`: checks the extra, starts the UI. |
-| `workflows/coordinator` (new) | orchestration | Today's `cli/commands/coordinator/` logic (`core.py`, `commands.py`, `command_templates.py`, `workflow_constants.py`) without argparse: eligibility, dispatch order, Jenkins capacity, escalations, `WORKFLOW_MAPPING`. |
+| `mcp_coder.cli.commands.hub` | presentation | `mcp-coder hub`: `execute_hub(args)` builds `HubOptions` (`hub.core`) and makes one call, `hub.ui.run_hub(options) -> int` (lazy import; `ImportError` → install hint). No wiring (D-24). |
+| `workflows/coordinator` (new) | orchestration | Today's `cli/commands/coordinator/` logic (`core.py`, `commands.py`, `command_templates.py`, `workflow_constants.py`, the logic half of `issue_stats.py`) without argparse: eligibility, dispatch order, Jenkins capacity, escalations, `WORKFLOW_MAPPING`. |
 | `workflows/vscodeclaude` | orchestration | Already holds the detect → assess → decide pipeline; also takes the launch / cache orchestration now in `cli/commands/coordinator/commands_vscodeclaude.py`. |
 | `workflows/pr_health` | orchestration | Split: a read-only `assess_pr(...) -> PrHealth` (no label writes) and today's `check_pr_health` built on it. |
 | `jenkins_tools` | orchestration (tach `application`) | Jenkins watch CLI logic; uses the parser and log cache from `jenkins_operations`. |
@@ -54,6 +55,7 @@ Added by G0, before any hub code (with empty `hub`, `hub.core`, `hub.ui` package
 - `tach.toml`: module `mcp_coder.hub` (presentation); `mcp_coder.workflows` may depend on `mcp_coder.jenkins_operations` (coordinator logic after the move).
 - Forbidden: `mcp_coder.hub.core` → `PySide6`, `textual`, `mcp_coder.hub.ui`, `mcp_coder.cli`.
 - Forbidden: everything except `mcp_coder.hub.ui` → `PySide6` (same pattern as the other library-isolation contracts).
+- Forbidden: `mcp_coder.workflows`, `mcp_coder.hub` → `argparse` (D-25); holds today, keeps moved logic off `argparse.Namespace`.
 - `cli.commands.hub` → `hub.ui` as a function-local import, following the `# noqa: PLC0415` startup imports in `cli/main.py`. H1 adds its `ignore_imports` line and `hub.ui.** -> PySide6` together with the imports: an ignore line that matches nothing fails the contract.
 - The hub never imports `cli`. Run verify (R-66) starts `python -m mcp_coder verify` as a subprocess.
 
@@ -71,7 +73,7 @@ Local sessions      ─┘      build, PR, links)                 next action, r
 ```
 
 - **RowFacts** gathers what is known about one issue; each part carries its own timestamp, so the UI can grey stale cells (N-01).
-- **assess_row()** is pure, like `vscodeclaude/assessment.py`: attention level (R-45..R-47), next action, the "why" lines (R-15), mismatch warnings (R-31). It reuses the vscodeclaude `IssueFacts` / `decide` rules for session actions and `labels.json` categories for bot/human.
+- **assess_row()** is pure, like `vscodeclaude/assessment.py`: attention level (R-45..R-47; from the label's `attention` field in `labels.json` plus code rules, D-22), next action, the "why" lines (R-15), mismatch warnings (R-31). It reuses the vscodeclaude `IssueFacts` / `decide` rules for session actions and `labels.json` categories for bot/human.
 - **Held** (R-20, R-21) comes from `ignore_labels` in `labels.json` plus open native blockers, as `ignore_reasons()` in `workflow_utils/issue_helpers.py` does today; the row carries each reason with the label's colour and description.
 - **Work groups** are built by a grouper from the dependency and sub-issue edges (connected components across repos), then sorted by the priority rules (R-23). Epics are issues with a label flagged `"epic": true` in `labels.json` (`Epic` and `Overview`), or any issue with sub-issues. An epic-flagged issue without sub-issues (`sub_issues_total == 0`) is an ordinary row: no group, no progress (D-20). The "blocking" side of each link is derived by inverting the `blocked_by` refs across all repos' caches.
 - **HubSnapshot** also holds the footer (executors, queue, CPU, rate-limit budget) and the per-repo last fetch.
@@ -116,12 +118,12 @@ The hub skeleton step (H1) defines these extension points; each later feature ad
 | Local sessions | 5–10 s | local | vscodeclaude detection signals (window titles, pids, folders). |
 | CPU | 2–5 s | local | `psutil`. |
 
-Labels the hub writes itself (dispatch, merge) go straight into the cache with `update_issue_labels_in_cache` (R-72).
+Labels the hub writes itself (dispatch, parking at `status-01b`, merge) go straight into the cache with `update_issue_labels_in_cache` (R-72).
 
 ### Cycles: launch toggles
 
 - **Launch interactive** runs the vscodeclaude `launch` + `cleanup` cycle on a timer, per repo where the toggle is on. Same code as `mcp-coder vscodeclaude launch`.
-- **Launch bot** runs one coordinator cycle (`workflows/coordinator`) per interval, per repo where the toggle is on: eligible issues → Jenkins capacity → dispatch → PR-health escalations.
+- **Launch bot** runs one coordinator cycle (`workflows/coordinator`) per interval, per repo where the toggle is on: eligible issues (a held `status-02` issue is moved to `status-01b`, D-23) → Jenkins capacity → dispatch → PR-health escalations.
 - Both write one log line per launch (R-83).
 
 ### Concurrency with the CLI
@@ -156,6 +158,7 @@ Bot work runs in one of three modes (R-63): hub only; scheduled `mcp-coder coord
 - `psutil` is already a dependency (vscodeclaude detection).
 - mcp-workspace is installed unpinned from GitHub; changes there need no version bump in `pyproject.toml`.
 - Start: `mcp-coder hub`. Autostart at login is out of scope.
+- Flags only for "this run differs from saved settings" (D-26); persistent settings live in the dialog / `hub.json`. Global `--log-level` (H1); `--no-launch`: Launch interactive and Launch bot off for this run, not saved (H1 parses it into `HubOptions`, F1 and F4 honour it); `--minimized`: start in the tray (F11). No `--repo`, `--settings`, `--headless`.
 
 ## 8. Testing
 
@@ -168,7 +171,7 @@ Bot work runs in one of three modes (R-63): hub only; scheduled `mcp-coder coord
 Removals only:
 
 - `mcp-coder vscodeclaude launch` / `status` and the `.bat` loop.
-- Possibly the scheduled `mcp-coder coordinator --all` job, once the hub's Launch bot (or `mcp-coder hub --headless`) carries all bot work. The logic stays in `workflows/coordinator`.
+- Possibly the scheduled `mcp-coder coordinator --all` job, once the hub's Launch bot carries all bot work; otherwise it stays as the fallback for when the hub is closed. No new mode (D-27). The logic stays in `workflows/coordinator`.
 - The `Overview` label, once every repo uses `Epic`.
 
 ## 10. Risks

@@ -63,7 +63,7 @@ When Show bot / human / unassigned (and later F8's column filters) hide a member
 
 ## Out of scope
 
-- Pre-discussed status in groups (F13).
+- `status-01b:analysed-awaiting-blocker` rows ("waiting on #N", F13).
 - Per-column filters (F8; uses the greyed mechanism).
 - Adding or editing links (GitHub).
 

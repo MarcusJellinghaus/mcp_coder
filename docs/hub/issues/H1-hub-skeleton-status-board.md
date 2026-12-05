@@ -21,6 +21,9 @@ This is the epic's bottleneck: it defines the extension points every Wave 2 step
 
 - `pyproject.toml`: extra `hub = ["PySide6>=6.6"]`; `pytest-qt` in `test`; `hub` added to `dev`. Marker `hub_ui_integration` in `[tool.pytest.ini_options] markers`, added to the fast-run exclusion in `.claude/CLAUDE.md` and `.github/workflows/ci.yml` (plus a CI job that runs it with `QT_QPA_PLATFORM=offscreen`). mypy override for `PySide6.*` if stubs are missing.
 - `cli/commands/hub.py` → `execute_hub(args)`; parser `add_hub_parser` next to `add_icoder_parser` in `cli/interactive_parsers.py`; entry in `cli/command_catalog.py` and `cli/main.py`. The command imports `mcp_coder.hub.ui` lazily (`# noqa: PLC0415  # optional extra`, as `cli/main.py` does for startup imports); `ImportError` for `PySide6` → exit 1 with `Install with: pip install "mcp-coder[hub]"` (format of `llm/providers/langchain/_product.py`).
+- **Thin CLI, implement pattern** (D-24; reference `execute_implement` → `run_implement_workflow`, counter-example `cli/commands/icoder.py`): `execute_hub(args)` builds `HubOptions` and makes one call, `hub.ui.run_hub(options) -> int`, returning its exit code. No engine, source, settings or logging wiring in `cli`.
+- `HubOptions` (`hub/core/options.py`, frozen dataclass, plain fields): `no_launch: bool` (H1); F11 adds `minimized`. The global `--log-level` already exists on every command and is applied by `cli/main.py`; nothing hub-specific.
+- **Flags** (D-26): only "this run differs from saved settings". `--no-launch`: Launch interactive and Launch bot off for this run, not saved (view-only hub for debugging or a second machine); H1 parses it, {{F1}} and {{F4}} honour it. Not added: `--repo` (per-repo Show toggle), `--settings PATH` (tests inject the path), `--headless` (D-27).
 - Contracts, packages and `tach.toml` come from {{G0}}. H1 adds only the two `ignore_imports` lines G0 can't (an unmatched ignore fails the contract), in the commit that adds the imports: `mcp_coder.cli.commands.hub -> mcp_coder.hub.ui` in `layered_architecture` (icoder pattern) and `mcp_coder.hub.ui.** -> PySide6` in `pyside6_library_isolation`.
 
 ### Core model (`hub/core/model.py`, no Qt)
@@ -83,6 +86,7 @@ A feature registers by adding its module and one entry to the list; `order` fixe
 - `HubEngine(sources, cycles, contributors, grouper, actions, segments, settings, on_snapshot, interval_policy, executor=None, clock=...)`; `start()`, `stop()`, `refresh(source=None, full=False) -> Future`, `run_action(action_id, key=None) -> Future[ActionResult]`, `snapshot` property.
 - One scheduler thread submits due sources and cycles to a `ThreadPoolExecutor` (≈4 workers); neither runs twice at once. Each result is merged under a lock, every row is re-assessed, and the new `HubSnapshot` goes to `on_snapshot` (D-18). Failures set `Fact.error` / `SourceState.last_error`; old facts stay.
 - `GitHubRateLimitError` (via `workflow_utils.rate_limit.as_rate_limit`) from a `github` source pauses all `github` sources until `reset_at` (5 min if unknown) and logs `log_rate_limit_stop` once.
+- **Wiring lives in `hub.core`** (D-24): a factory `build_engine(options: HubOptions, on_snapshot, *, settings_path=None) -> HubEngine` (e.g. `hub/core/app.py`) takes the single-instance lock, adds the hub log handler, loads `hub.json`, and builds the engine from the registries. `options` reaches cycles through `CycleContext.options`, so F1 / F4 can honour `no_launch`. A Textual front end reuses the factory. `hub.ui.run_hub(options) -> int` only creates the `QApplication` and window around it, connects the Qt bridge, starts the engine and runs the event loop.
 
 ### Sources and assessment
 
@@ -101,15 +105,15 @@ A feature registers by adding its module and one entry to the list; `order` fixe
 ### Settings, logging, instance
 
 - `hub.json` = `get_user_app_data_dir("mcp_coder") / "hub.json"` (`utils/user_app_data` shim), atomic write. `repos.<name>.show` defaults to on (toggle registered by F1).
-- Log file `<app data>/logs/hub.log`: `RotatingFileHandler` (5 MB × 3) added by `execute_hub`; upstream `setup_logging` only writes a plain `FileHandler`.
+- Log file `<app data>/logs/hub.log`: `RotatingFileHandler` (5 MB × 3) added by `build_engine` (`hub.core`), not by `execute_hub`; upstream `setup_logging` only writes a plain `FileHandler`.
 - Single instance (N-05): `hub/core/instance.py` holds an OS file lock on `<app data>/hub.lock` (`msvcrt` / `fcntl`); a second start exits 1 with "hub already running". Bringing the first window forward (`QLocalServer`) only if cheap.
 - **Open config**: opens `get_config_file_path()` with the OS default app. **Run verify**: `[sys.executable, "-m", "mcp_coder", "verify"]` through `utils.subprocess_runner.execute_command` on a worker; output shown in a read-only dialog (the hub may not import `cli`).
 
 ### Proposed plan steps
 
-1. Packaging, the two `ignore_imports` lines, `mcp-coder hub` with install hint, marker and CI.
+1. Packaging, the two `ignore_imports` lines, `mcp-coder hub` with install hint and `--no-launch`, `HubOptions`, thin `execute_hub` (one call to `run_hub`), marker and CI.
 2. Core model, settings store, the extension-point protocols (sources, cycles, contributors, grouping, columns, actions, repo settings, footer) and empty registries, `assess_row`, `FlatGrouper`, `visible_rows`. Table tests.
-3. Engine: scheduler, executor, callback, action futures, error and rate-limit pause. Tests with fake sources and clock.
+3. Engine: scheduler, executor, callback, action futures, error and rate-limit pause; `build_engine` factory. Tests with fake sources and clock.
 4. `issue_cache` and `sessions` sources, `status` / `next_action` contributors, refresh actions, footer segments.
 5. UI: window, one-level tree model, columns, filters, persistence, menus, context menu, repo settings dialog shell; pytest-qt smoke tests.
 6. Log file, single instance, Open config / Run verify, docs (`docs/cli-reference.md`, `docs/coordinator-vscodeclaude.md`).
@@ -129,6 +133,8 @@ Launching and the dialog's toggles (F1), Jenkins (F2), PR column and attention c
 ## Acceptance criteria
 
 - [ ] `mcp-coder hub` without PySide6 exits 1 with the install hint; with `mcp-coder[hub]` it opens the window.
+- [ ] `execute_hub` contains no wiring: it builds `HubOptions` from `args` and makes one call, `run_hub(options)` (unit test with `run_hub` patched). Engine, sources, cycles, settings load, log handler and instance lock are set up in `hub.core` (`build_engine`).
+- [ ] `--no-launch` sets `HubOptions.no_launch`, reaches cycles via `CycleContext.options`, and writes nothing to `hub.json`.
 - [ ] `lint-imports` and `tach check` pass with {{G0}}'s contracts plus the two `ignore_imports` lines; no other contract change.
 - [ ] Every row `vscodeclaude status` shows appears with the same next action; Folder / Git / VS Code are in the tooltip.
 - [ ] Status cells carry the `labels.json` colour and description; filters hide bot / human / unassigned rows.
@@ -141,7 +147,7 @@ Launching and the dialog's toggles (F1), Jenkins (F2), PR column and attention c
 
 ## Decisions
 
-- Applied: D-03 (columns), D-08 (intervals in code), D-10 (extra), D-14 (`hub.json`), D-18 (threads + callback), D-90 (PySide6, UI-free core), D-94 (reuse).
+- Applied: D-03 (columns), D-08 (intervals in code), D-10 (extra), D-14 (`hub.json`), D-18 (threads + callback), D-24 (thin CLI), D-26 (flags), D-27 (no `--headless`), D-90 (PySide6, UI-free core), D-94 (reuse).
 - To settle in analysis: issue-cache poll default; whether `get_authenticated_username` is cached per process (else pass it in); hub wording for each `SessionAction`; bring-to-front for the second instance.
 
 ## Dependencies / references
