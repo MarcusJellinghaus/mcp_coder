@@ -6,6 +6,8 @@ An LLM working on this code sees only part of it and doesn't know the big pictur
 
 Dependencies flow downward only. Lower layers stay reusable and testable without the upper ones, and a change at the top cannot ripple down. The layer stack is drawn in [architecture.md](architecture.md#5-building-block-view). Ruleset: the `layered_architecture` contract in [`.importlinter`](../../.importlinter) and the layers in [`tach.toml`](../../tach.toml).
 
+`workflows` and `hub` never import `argparse` (`argparse_free_logic`); `cli` commands stay thin and pass plain values down, as `cli/commands/implement.py` does.
+
 ## Independence between sibling modules
 
 Modules on the same level don't import each other, so each can change or be tested alone. This comes from `|` siblings in the layers contract, forbidden contracts such as `jenkins_independence` in [`.importlinter`](../../.importlinter), and the `depends_on` lists in [`tach.toml`](../../tach.toml).
@@ -15,6 +17,8 @@ Inside a package, submodules import their siblings directly, never through the p
 ## Third-party wrappers
 
 One module owns each external library. An upgrade or a replacement then touches one place, and tests mock one place. The same applies to the `mcp_coder_utils` and `subprocess` shims: everything else imports through them. Ruleset: the forbidden contracts in [`.importlinter`](../../.importlinter).
+
+UI libraries live in one package each (`textual` in `icoder.ui`, `PySide6` in `hub.ui`); `hub.core` is pinned UI-free by its own contract (`hub_core_ui_free`).
 
 ## Shim boundary
 

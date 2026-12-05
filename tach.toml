@@ -71,6 +71,7 @@ depends_on = [
     { path = "mcp_coder.mcp_workspace_git" }, # Git operations shim
     { path = "mcp_coder.mcp_workspace_github" }, # GitHub operations shim
     { path = "mcp_coder.icoder" },       # Interactive TUI
+    { path = "mcp_coder.hub" },  # Hub window launcher
     { path = "mcp_coder.services" },     # Read-only data services (branch info, etc.)
 ]
 
@@ -83,6 +84,24 @@ depends_on = [
     { path = "mcp_coder.llm" },
     { path = "mcp_coder.prompts" },   # Prompt loading for info command
     { path = "mcp_coder.services" },  # Branch-info data layer
+]
+
+[[modules]]
+path = "mcp_coder.hub"
+layer = "presentation"
+# Hub window behind `mcp-coder hub`. Sibling of cli and icoder; never imports
+# cli. Lower-layer entries document docs/hub/architecture.md §2: tach lets a
+# module import any lower layer and enforces only the same-layer rule.
+depends_on = [
+    { path = "mcp_coder.workflows" },
+    { path = "mcp_coder.workflow_steps" },       # Auto-merge step
+    { path = "mcp_coder.workflow_utils" },
+    { path = "mcp_coder.jenkins_operations" },
+    { path = "mcp_coder.mcp_workspace_github" },
+    { path = "mcp_coder.mcp_workspace" },        # Shared file lock
+    { path = "mcp_coder.utils" },
+    { path = "mcp_coder.config" },
+    { path = "mcp_coder.constants" },
 ]
 
 # =============================================================================
@@ -109,6 +128,8 @@ depends_on = [
     { path = "mcp_coder.utils" },         # Git, GitHub operations
     { path = "mcp_coder.config" },        # Access configuration
     { path = "mcp_coder.constants" },     # Shared constants
+    { path = "mcp_coder.jenkins_operations" },  # Coordinator dispatch
+    { path = "mcp_coder.mcp_workspace" },  # Shared file lock (dispatch lock)
 ]
 
 [[modules]]
@@ -426,6 +447,7 @@ depends_on = [
     { path = "mcp_coder.mcp_workspace_git" },
     { path = "mcp_coder.mcp_workspace_github" },
     { path = "mcp_coder.icoder" },
+    { path = "mcp_coder.hub" },
     { path = "mcp_coder.prompts" },
     { path = "mcp_coder.services" },
     { path = "mcp_coder.install" },
