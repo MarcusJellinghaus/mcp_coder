@@ -5,7 +5,7 @@
 > Read `pr_info/steps/summary.md`, then implement `pr_info/steps/step_1.md` exactly.
 > Write the tests first (they fail), then the implementation (they pass).
 > Do not touch `define_labels.py` logic, `get_ignore_label_names()` or the numbered "Checks:" list in `validate_labels_config()`' docstring.
-> Run `run_format_code`, pylint, mypy and the fast pytest set (`-n auto`, CLAUDE.md markers); all must pass. One commit.
+> Run `run_format_code`, pylint, mypy, the fast pytest set (`-n auto`, CLAUDE.md markers), lint-imports (`run_lint_imports_check`), tach (`run_tach_check`) and vulture (`run_vulture_check`); all must pass. One commit.
 
 ## Precondition
 
