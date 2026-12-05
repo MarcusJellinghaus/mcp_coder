@@ -340,6 +340,7 @@ from .sessions import (
     get_session_for_issue,
     get_sessions_file_path,
     load_sessions,
+    load_sessions_strict,
     remove_session,
     save_sessions,
     update_session_pid,
@@ -432,6 +433,7 @@ __all__ = [
     # Session management
     "get_sessions_file_path",
     "load_sessions",
+    "load_sessions_strict",
     "save_sessions",
     "check_vscode_running",
     "clear_vscode_process_cache",

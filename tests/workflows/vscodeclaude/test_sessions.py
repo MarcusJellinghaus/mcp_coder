@@ -12,6 +12,7 @@ from mcp_coder.workflows.vscodeclaude.sessions import (
     get_session_for_issue,
     get_sessions_file_path,
     load_sessions,
+    load_sessions_strict,
     remove_session,
     save_sessions,
     update_session_pid,
@@ -481,3 +482,72 @@ class TestUpdateSessionStatus:
 
         updated_store = json.loads(sessions_file.read_text())
         assert updated_store["last_updated"] != "old-timestamp"
+
+
+class TestLoadSessionsStrict:
+    """load_sessions_strict raises on read or parse errors instead of hiding them."""
+
+    @pytest.fixture
+    def sessions_file(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+        """Point the sessions file at a tmp_path location."""
+        path = tmp_path / "sessions.json"
+        monkeypatch.setattr(
+            "mcp_coder.workflows.vscodeclaude.sessions.get_sessions_file_path",
+            lambda: path,
+        )
+        return path
+
+    def test_missing_file_returns_empty_store(self, sessions_file: Path) -> None:
+        """A missing file means no sessions, not an error."""
+        assert not sessions_file.exists()
+        empty: VSCodeClaudeSessionStore = {"sessions": [], "last_updated": ""}
+        assert load_sessions_strict() == empty
+
+    def test_truncated_json_raises(self, sessions_file: Path) -> None:
+        """A file cut off mid-write raises JSONDecodeError."""
+        sessions_file.write_text('{"sessions": [', encoding="utf-8")
+        with pytest.raises(json.JSONDecodeError):
+            load_sessions_strict()
+
+    def test_unreadable_file_raises(
+        self, sessions_file: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """An OS error while reading propagates."""
+        sessions_file.write_text(json.dumps({"sessions": []}), encoding="utf-8")
+
+        def _raise(*_args: object, **_kwargs: object) -> str:
+            raise OSError("locked")
+
+        monkeypatch.setattr(Path, "read_text", _raise)
+        with pytest.raises(OSError, match="locked"):
+            load_sessions_strict()
+
+    def test_fills_defaults_like_load_sessions(self, sessions_file: Path) -> None:
+        """Missing per-session fields get the same defaults as load_sessions."""
+        session = {
+            "folder": "/workspace/repo_123",
+            "repo": "owner/repo",
+            "issue_number": 123,
+            "status": "status-07:code-review",
+            "vscode_pid": 1234,
+            "started_at": "2024-01-22T10:30:00Z",
+            "is_intervention": False,
+        }
+        sessions_file.write_text(json.dumps({"sessions": [session]}), encoding="utf-8")
+
+        store = load_sessions_strict()
+
+        loaded = store["sessions"][0]
+        assert loaded["last_active"] is None
+        assert loaded["last_active_rule"] is None
+        assert loaded["vscode_pid_create_time"] is None
+        assert store["last_updated"] == ""
+        assert store == load_sessions()
+
+    def test_load_sessions_still_returns_empty_on_truncated_json(
+        self, sessions_file: Path
+    ) -> None:
+        """The lenient loader keeps returning an empty store on a parse error."""
+        sessions_file.write_text('{"sessions": [', encoding="utf-8")
+        empty: VSCodeClaudeSessionStore = {"sessions": [], "last_updated": ""}
+        assert load_sessions() == empty
