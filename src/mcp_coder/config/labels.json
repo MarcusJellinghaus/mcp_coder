@@ -17,6 +17,20 @@
       }
     },
     {
+      "internal_id": "analysed_awaiting_blocker",
+      "name": "status-01b:analysed-awaiting-blocker",
+      "color": "34d399",
+      "description": "Analysed while blocked; re-analyse once the blocker has merged",
+      "category": "human_action",
+      "vscodeclaude": {
+        "emoji": "⏳",
+        "display_name": "ANALYSED, AWAITING BLOCKER",
+        "stage_short": "await-blocker",
+        "commands": ["/issue_analyse_supervisor"],
+        "color": "green"
+      }
+    },
+    {
       "internal_id": "awaiting_planning",
       "name": "status-02:awaiting-planning",
       "color": "6ee7b7",

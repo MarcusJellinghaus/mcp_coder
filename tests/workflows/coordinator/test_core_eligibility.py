@@ -102,6 +102,24 @@ class TestFilterEligibleIssues:
         expected = [] if reason is not None else [1]
         assert [i["number"] for i in result] == expected
 
+    @pytest.mark.parametrize(
+        "fields",
+        [
+            pytest.param({}, id="no-blocker"),
+            pytest.param({"blocked_by_open": 1}, id="open-blocker"),
+            pytest.param({"blocked_by_open": 0}, id="blocker-closed"),
+        ],
+    )
+    def test_analysed_awaiting_blocker_never_dispatched(
+        self, fields: dict[str, Any]
+    ) -> None:
+        """The bundled 01b label is human_action, so no bot picks it up."""
+        issue = make_issue_data(
+            number=1, labels=["status-01b:analysed-awaiting-blocker"], **fields
+        )
+
+        assert not _filter_eligible_issues([issue])
+
 
 class TestGetEligibleIssues:
     """Tests for get_eligible_issues function."""

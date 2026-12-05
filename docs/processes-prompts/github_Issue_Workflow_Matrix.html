@@ -201,6 +201,7 @@
         
         /* Label colors */
         .status-created { --label-color: #10b981; }
+        .status-analysed-awaiting-blocker { --label-color: #34d399; }
         .status-plan-review { --label-color: #3b82f6; }
         .status-code-review { --label-color: #f59e0b; }
         .status-pr-created { --label-color: #8b5cf6; }
@@ -377,9 +378,20 @@
                 <div class="label-description">Fresh issue, may need refinement</div>
                 <div class="label-commands">
                     <div class="auto-command">&#x25b6; Auto: <code>/issue_analyse</code> → <code>/discuss</code></div>
-                    <div>&#x270b; Manual / exit: <code>/issue_analyse_supervisor</code> → 02, <code>/issue_update</code>, <code>/issue_approve</code> → 02</div>
+                    <div>&#x270b; Manual / exit: <code>/issue_analyse_supervisor</code> → 02 / 01b (open native blocker), <code>/issue_update</code>, <code>/issue_approve</code> → 02 / 01b (open native blocker)</div>
                 </div>
                 <div class="status-badge badge-human">Ready</div>
+            </div>
+
+            <div class="label-card highlight-blue status-analysed-awaiting-blocker">
+                <div class="step-number">01b</div>
+                <div class="label-name">status-01b:analysed-awaiting-blocker</div>
+                <div class="label-description">Analysed while blocked; re-analyse once the blocker has merged</div>
+                <div class="label-commands">
+                    <div class="auto-command">&#x25b6; Auto: <code>/issue_analyse_supervisor</code> (only once no open native blocker and no ignore label remain)</div>
+                    <div>&#x270b; Manual / exit: <code>/issue_analyse_supervisor</code> → 02 (or stays at 01b while still blocked)</div>
+                </div>
+                <div class="status-badge badge-human">Waiting</div>
             </div>
 
             <div class="label-card muted status-awaiting-planning">

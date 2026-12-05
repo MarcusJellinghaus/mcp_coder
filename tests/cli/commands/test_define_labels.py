@@ -62,9 +62,9 @@ class TestWorkflowLabelsFromConfig:
         # Load the actual config to test against
         labels_config = load_labels_config(labels_config_path)
 
-        # Verify we have exactly 48 labels
-        assert len(labels_config["workflow_labels"]) == 48, (
-            "Config should contain exactly 48 workflow labels"
+        # Verify we have exactly 49 labels
+        assert len(labels_config["workflow_labels"]) == 49, (
+            "Config should contain exactly 49 workflow labels"
         )
 
         # Verify each label has correct structure
@@ -103,6 +103,7 @@ class TestWorkflowLabelsFromConfig:
 
         expected_names = [
             "status-01:created",
+            "status-01b:analysed-awaiting-blocker",
             "status-02:awaiting-planning",
             "status-03:planning",
             "status-04:plan-review",

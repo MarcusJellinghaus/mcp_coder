@@ -197,6 +197,24 @@ def test_pr_review_comments_description_mentions_alerts() -> None:
     assert "code-scanning alerts" in label["description"]
 
 
+def test_analysed_awaiting_blocker_label_definition() -> None:
+    """status-01b is a calm human_action label that re-runs the analysis."""
+    config = load_labels_config(get_labels_config_path())
+    validate_labels_config(config)
+    label = next(
+        entry
+        for entry in config["workflow_labels"]
+        if entry["internal_id"] == "analysed_awaiting_blocker"
+    )
+    assert label["name"] == "status-01b:analysed-awaiting-blocker"
+    assert label["category"] == "human_action"
+    assert "failure" not in label
+    assert "attention" not in label
+    assert label["vscodeclaude"]["commands"] == ["/issue_analyse_supervisor"]
+    assert label["vscodeclaude"]["display_name"] == "ANALYSED, AWAITING BLOCKER"
+    assert len(label["description"]) <= 100
+
+
 ERROR_STATUS_IDS = [
     "planning_failed",
     "implementing_failed",
