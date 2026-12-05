@@ -42,8 +42,8 @@ def add_gh_tool_parsers(subparsers: Any) -> None:
         epilog="""Operations (always):
   - Validate labels config (default label, promotable targets)
   - Create, update, and delete status-* label definitions from config
-  - Create missing ignore labels (Overview, blocked, wait); existing ones
-    are never overwritten
+  - Create missing ignore labels (Overview, Epic, blocked, wait); existing
+    ones are never overwritten
 
 With --init:
   - Assign the default label to open issues without a status label

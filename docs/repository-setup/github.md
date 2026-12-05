@@ -201,7 +201,7 @@ mcp-coder gh-tool define-labels            # Create/update status labels, create
 **3. Verify in GitHub:**
 
 - Go to your repository → Issues → Labels
-- Confirm status labels and the ignore labels (`Overview`, `blocked`, `wait`) exist
+- Confirm status labels and the ignore labels (`Epic`, `Overview` (still accepted; use `Epic` for new epics), `blocked`, `wait`) exist
 
 ### Label Source
 
