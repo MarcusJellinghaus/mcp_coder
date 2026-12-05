@@ -506,7 +506,9 @@ def fake_main(
     setup = FakeSetup()
     seen: list[tuple[Any, Any]] = []
 
-    def fake_watch(_: object, options: Any, **kwargs: Any) -> str:
+    def fake_watch(
+        _: object, options: Any, log_cache: object = None, **kwargs: Any
+    ) -> str:
         seen.append((options, kwargs))
         jenkins_watch.say(f"RESULT: {result}")
         return result

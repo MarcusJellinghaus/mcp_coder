@@ -8,9 +8,10 @@ polls the newest builds and prints new builds and status changes. A running
 build is fine while its console log grows (checked every few minutes). Each
 finished, stalled or reported build's log is saved and its command section
 scanned (see mcp_coder.jenkins_operations.console_log; the label rule and the
-GitHub read are in mcp_coder.jenkins_tools.watch_labels). The command line is
-in watch_cli; run it through tools/jenkins_watch.py with the project venv, as
-jenkins_watch.sh does.
+GitHub read are in mcp_coder.jenkins_tools.watch_labels). Finished builds' logs
+are read through the shared console-log cache (~/.mcp_coder/jenkins_logs). The
+command line is in watch_cli; run it through tools/jenkins_watch.py with the
+project venv, as jenkins_watch.sh does.
 
 Label rule (labels.json), on the log label merged with a GitHub read of the
 issue (--issue with --repo every 5 min; --issues for every entry every 2 min,
@@ -85,6 +86,7 @@ from datetime import UTC, datetime
 from mcp_coder.jenkins_operations import BuildInfo, JenkinsClient, JenkinsError
 from mcp_coder.jenkins_operations.builds import build_end, changed_builds
 from mcp_coder.jenkins_operations.console_log import current_status
+from mcp_coder.jenkins_operations.log_cache import LogCache
 from mcp_coder.jenkins_tools.watch_issues import (
     LIST_READ_MINUTES,
     Entry,
@@ -141,6 +143,7 @@ def watch(
     github: GitHubCheck | None = None,
     utcnow: Callable[[], datetime] = lambda: datetime.now(UTC),
     issues: WatchList | None = None,
+    log_cache: LogCache | None = None,
 ) -> str:
     """Poll until a build ends badly, nothing runs for a while, or time runs out.
 
@@ -152,6 +155,8 @@ def watch(
         github: The issue's GitHub check; None to watch the logs only
         utcnow: Wall clock, timezone-aware, replaced in tests
         issues: --issues' entries and repos (list mode); None otherwise
+        log_cache: Cache for the logs of finished builds (by the latest
+            listing); None to download every log
 
     Returns:
         The result, also printed as the last line; see the module docstring
@@ -163,25 +168,45 @@ def watch(
     listed: datetime | None = None
     # List mode without any entry's display-name prefix: GitHub labels only.
     unlisted = issues is not None and options.pattern is None
+    # The newest listing, stored before poll() inspects its changed builds, so
+    # download() sees a build that just finished as finished.
+    latest: list[BuildInfo] = []
 
     def list_builds(
         limit: int | None = None,
     ) -> tuple[list[BuildInfo], datetime | None]:
         """Return the builds and when they were asked for (None: not listed)."""
+        nonlocal latest
         if unlisted:
             return [], None
         asked = utcnow()
         builds = client.get_recent_builds(
             limit=limit or options.limit, path=options.job, name_pattern=options.pattern
         )
+        latest = builds
         return builds, asked
+
+    def download(job_path: str, number: int) -> str:
+        """Return a build's console log; a finished build's goes through the cache."""
+        if log_cache is None:
+            return client.get_console_output(job_path, number)
+        finished = any(
+            b.job_path == job_path and b.number == number and b.status != "running"
+            for b in latest
+        )
+        return log_cache.get(job_path, number, finished, client.get_console_output)
 
     def running(builds: list[BuildInfo]) -> list[BuildInfo]:
         return [b for b in builds if b.status == "running"]
 
     def inspect(build: BuildInfo) -> str | None:
         saved_label: tuple[bool, str | None] = inspect_log(
-            client, build.job_path, build.number, options.log_dir, build.display_name
+            client,
+            build.job_path,
+            build.number,
+            options.log_dir,
+            build.display_name,
+            fetch=download,
         )
         return saved_label[1]
 
@@ -373,7 +398,7 @@ def watch(
             previous,
             options.since,
             utcnow(),
-            client.get_console_output,
+            download,
             labels,
             PROBLEM_STATUSES,
             {(e.prefix, str(e.issue)): e.name for e in entries if e.prefix},

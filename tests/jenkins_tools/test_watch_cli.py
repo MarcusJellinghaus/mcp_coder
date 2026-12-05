@@ -128,7 +128,7 @@ def test_github_note_is_printed_and_the_watch_runs_on_logs(
         setup_calls.append((issue, repo))
         return None, "note: no GitHub check, watching the logs only"
 
-    def fake_watch(*_: object, github: object = "missing") -> str:
+    def fake_watch(*_: object, github: object = "missing", **__: object) -> str:
         seen.append(github)
         return "idle"
 
@@ -145,7 +145,7 @@ def test_github_check_is_passed_to_the_watch(monkeypatch: pytest.MonkeyPatch) ->
     check = object()
     seen: list[object] = []
 
-    def fake_watch(*_: object, github: object = "missing") -> str:
+    def fake_watch(*_: object, github: object = "missing", **__: object) -> str:
         seen.append(github)
         return "idle"
 

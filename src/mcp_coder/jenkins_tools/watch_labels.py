@@ -64,6 +64,7 @@ def inspect_log(
     log_dir: Path,
     display_name: str = "",
     saved_at: datetime | None = None,
+    fetch: Callable[[str, int], str] | None = None,
 ) -> tuple[bool, str | None]:
     """Save a build's console log (so far, if it still runs) and print what the scan found.
 
@@ -74,6 +75,8 @@ def inspect_log(
         log_dir: Directory for the log file
         display_name: Jenkins displayName, for the file name
         saved_at: Save time for the file name; None for now
+        fetch: (job_path, number) -> console log, e.g. through a cache;
+            None for client.get_console_output
 
     Returns:
         (saved, label): saved is False if the log could not be downloaded or
@@ -83,7 +86,7 @@ def inspect_log(
         number, display_name, saved_at or datetime.now()
     )
     try:
-        text = client.get_console_output(job_path, number)
+        text = (fetch or client.get_console_output)(job_path, number)
         log_dir.mkdir(parents=True, exist_ok=True)
         save_log(target, text)
     except (JenkinsError, OSError) as e:
