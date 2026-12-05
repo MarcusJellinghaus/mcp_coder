@@ -31,9 +31,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: Split `issue_stats.py` — logic to `workflows/coordinator`, thin CLI handler — [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 3: `dry_run.py::start_test_job`; thin `execute_coordinator_test` — [step_3.md](./steps/step_3.md)
 
