@@ -672,10 +672,19 @@ class TestGetPromotions:
         assert get_promotions(config) == [("c", "b", None)]
 
     def test_bundled_config(self) -> None:
-        """The bundled labels.json promotes 01, 04 and 07."""
+        """The bundled labels.json promotes 01, 01b, 04 and 07."""
         config = load_labels_config(get_labels_config_path())
         assert get_promotions(config) == [
-            ("status-01:created", "status-02:awaiting-planning", None),
+            (
+                "status-01:created",
+                "status-02:awaiting-planning",
+                "status-01b:analysed-awaiting-blocker",
+            ),
+            (
+                "status-01b:analysed-awaiting-blocker",
+                "status-02:awaiting-planning",
+                "status-01b:analysed-awaiting-blocker",
+            ),
             ("status-04:plan-review", "status-05:plan-ready", None),
             ("status-07:code-review", "status-08:ready-pr", None),
         ]

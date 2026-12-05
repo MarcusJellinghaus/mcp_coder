@@ -43,9 +43,9 @@ See [step_2.md](./steps/step_2.md)
 
 See [step_3.md](./steps/step_3.md)
 
-- [ ] Implementation (tests + production code): plain-JS `_APPROVE_SCRIPT`, approval fields on 01 / 01b, regenerate workflow + doc snippets via scratch probe (probe deleted)
-- [ ] Quality checks — fix all issues (format, pylint, mypy, fast pytest; `TestGeneratedWorkflowsConsistency` passes, LF endings)
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code): plain-JS `_APPROVE_SCRIPT`, approval fields on 01 / 01b, regenerate workflow + doc snippets via scratch probe (probe deleted)
+- [x] Quality checks — fix all issues (format, pylint, mypy, fast pytest; `TestGeneratedWorkflowsConsistency` passes, LF endings)
+- [x] Commit message prepared
 
 ### Step 4: `/issue_approve` parks natively blocked issues; skill-table test; supervisor note
 

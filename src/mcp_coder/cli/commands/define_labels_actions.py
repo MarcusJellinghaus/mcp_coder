@@ -4,7 +4,9 @@ This module handles generating and writing GitHub Action workflow files
 (label-new-issues.yml and approve-command.yml) based on labels config.
 """
 
+import json
 import logging
+import textwrap
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +18,79 @@ logger = logging.getLogger(__name__)
 _GITHUB_SCRIPT_REF = (
     "actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0"
 )
+
+# Plain JavaScript for the /approve github-script step. __PROMOTIONS__ is
+# replaced with a one-line JSON object; raw string so JS escapes pass through.
+_APPROVE_SCRIPT = r"""const comment = context.payload.comment.body.trim();
+
+// Only process if comment is exactly /approve
+if (comment !== '/approve') {
+  return;
+}
+
+const { owner, repo } = context.repo;
+const issue = context.payload.issue;
+const labels = issue.labels.map(l => l.name);
+
+// current status -> { to: promotes_to, whenBlocked: promotes_to_when_blocked }
+const promotions = __PROMOTIONS__;
+
+const say = body => github.rest.issues.createComment({ owner, repo, issue_number: issue.number, body });
+
+const current = Object.keys(promotions).find(status => labels.includes(status));
+if (!current) {
+  const allowed = Object.keys(promotions).map(status => `- \`${status}\``).join('\n');
+  const statuses = labels.filter(l => l.startsWith('status-')).join(', ') || 'none';
+  await say(`⚠️ Cannot promote issue. The issue must have one of these statuses:\n${allowed}\n\nCurrent labels: ${statuses}`);
+  return;
+}
+
+const { to, whenBlocked } = promotions[current];
+let openBlockers = 0;
+if (whenBlocked) {
+  try {
+    const { data } = await github.rest.issues.get({ owner, repo, issue_number: issue.number });
+    // Open count includes blockers the token cannot read
+    openBlockers = data.issue_dependencies_summary?.blocked_by ?? 0;
+  } catch (error) {
+    core.warning(`Blocker check failed, promoting to ${to}: ${error.message}`);
+  }
+}
+
+let target = to;
+let blockers = '';
+if (openBlockers > 0) {
+  target = whenBlocked;
+  // The endpoint has no state filter; it lists only blockers the token can read
+  const { data: refs } = await github.request(
+    'GET /repos/{owner}/{repo}/issues/{issue_number}/dependencies/blocked_by',
+    { owner, repo, issue_number: issue.number, per_page: 100 }
+  ).catch(() => ({ data: [] }));
+  const here = `${owner}/${repo}`.toLowerCase();
+  const names = refs.filter(ref => ref.state === 'open').map(ref => {
+    const fullName = ref.repository_url.split('/repos/')[1];
+    return fullName.toLowerCase() === here ? `#${ref.number}` : `${fullName}#${ref.number}`;
+  });
+  blockers = names.length
+    ? `blocked by ${names.join(', ')}`
+    : `blocked by ${openBlockers} issue(s) the token cannot read`;
+}
+
+if (target === current) {
+  await say(`⏸️ Not promoted: \`${current}\` is still ${blockers}.`);
+  return;
+}
+
+await github.rest.issues.removeLabel({ owner, repo, issue_number: issue.number, name: current })
+  .catch(() => {}); // Ignore errors if label doesn't exist
+await github.rest.issues.addLabels({ owner, repo, issue_number: issue.number, labels: [target] });
+
+if (openBlockers > 0) {
+  await say(`⏸️ Parked at \`${target}\`: ${blockers}, re-analysis once it is merged.`);
+} else {
+  await say(`✅ Status promoted to \`${target}\` (from \`${current}\`).`);
+}
+"""
 
 
 def generate_label_new_issues_yml(default_label_name: str) -> str:
@@ -66,17 +141,15 @@ def generate_approve_command_yml(
     Returns:
         Complete YAML file content as string.
     """
-    # Build the promotions object for the JavaScript
-    promotion_lines = []
-    for current, target, _ in promotions:
-        promotion_lines.append(f"              '{current}': '{target}',")
-    promotions_block = "\n".join(promotion_lines)
+    promotions_json = json.dumps(
+        {
+            current: {"to": target, "whenBlocked": when_blocked}
+            for current, target, when_blocked in promotions
+        }
+    )
+    script = _APPROVE_SCRIPT.replace("__PROMOTIONS__", promotions_json)
 
-    # Build the status list for the error message
-    # Join with a JS "\n" escape: a real newline would break the YAML block
-    status_list = "\\n".join(f"- \\`{current}\\`" for current, _, _ in promotions)
-
-    return f"""name: Approve Command
+    header = f"""name: Approve Command
 
 on:
   issue_comment:
@@ -96,69 +169,8 @@ jobs:
         uses: {_GITHUB_SCRIPT_REF}
         with:
           script: |
-            const comment = context.payload.comment.body.trim();
-
-            // Only process if comment is exactly /approve
-            if (comment !== '/approve') {{
-              return;
-            }}
-
-            const issue = context.payload.issue;
-            const labels = issue.labels.map(l => l.name);
-
-            // Define the promotion paths: [current_status, next_status]
-            const promotions = {{
-{promotions_block}
-            }};
-
-            let promoted = false;
-            let oldStatus = null;
-            let newStatus = null;
-
-            // Check which status the issue currently has and promote it
-            for (const [currentStatus, nextStatus] of Object.entries(promotions)) {{
-              if (labels.includes(currentStatus)) {{
-                // Remove old status
-                await github.rest.issues.removeLabel({{
-                  owner: context.repo.owner,
-                  repo: context.repo.repo,
-                  issue_number: issue.number,
-                  name: currentStatus
-                }}).catch(() => {{}}); // Ignore errors if label doesn't exist
-
-                // Add new status
-                await github.rest.issues.addLabels({{
-                  owner: context.repo.owner,
-                  repo: context.repo.repo,
-                  issue_number: issue.number,
-                  labels: [nextStatus]
-                }});
-
-                oldStatus = currentStatus;
-                newStatus = nextStatus;
-                promoted = true;
-                break;
-              }}
-            }}
-
-            // Post confirmation comment
-            if (promoted) {{
-              await github.rest.issues.createComment({{
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                issue_number: issue.number,
-                body: `✅ Status promoted: \\`${{oldStatus}}\\` → \\`${{newStatus}}\\`\\n\\nThe bot can now pick up this issue for the next step.`
-              }});
-            }} else {{
-              // No matching status found
-              await github.rest.issues.createComment({{
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                issue_number: issue.number,
-                body: `⚠️ Cannot promote issue. The issue must have one of these statuses:\\n{status_list}\\n\\nCurrent labels: ${{labels.filter(l => l.startsWith('status-')).join(', ') || 'none'}}`
-              }});
-            }}
 """
+    return header + textwrap.indent(script, " " * 12)
 
 
 def build_promotions(

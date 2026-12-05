@@ -8,6 +8,7 @@
       "category": "human_action",
       "default": true,
       "promotes_to": "status-02:awaiting-planning",
+      "promotes_to_when_blocked": "status-01b:analysed-awaiting-blocker",
       "vscodeclaude": {
         "emoji": "📝",
         "display_name": "ISSUE ANALYSIS",
@@ -22,6 +23,8 @@
       "color": "34d399",
       "description": "Analysed while blocked; re-analyse once the blocker has merged",
       "category": "human_action",
+      "promotes_to": "status-02:awaiting-planning",
+      "promotes_to_when_blocked": "status-01b:analysed-awaiting-blocker",
       "vscodeclaude": {
         "emoji": "⏳",
         "display_name": "ANALYSED, AWAITING BLOCKER",

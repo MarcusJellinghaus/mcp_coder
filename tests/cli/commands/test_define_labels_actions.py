@@ -7,6 +7,7 @@ Tests cover:
 - write_github_actions() function
 """
 
+import json
 import logging
 import re
 from pathlib import Path
@@ -29,6 +30,41 @@ _DOC_FILES = ["docs/repository-setup/github.md", "docs/getting-started/label-set
 
 _USES_RE = re.compile(r"^\s*(?:- )?uses:")
 _PIN_RE = re.compile(r"^\s*(?:- )?uses: [\w.\-/]+@[0-9a-f]{40} # v\d")
+_PROMOTIONS_PREFIX = "const promotions = "
+
+_BLOCKED_PROMOTIONS: list[tuple[str, str, str | None]] = [
+    (
+        "status-01:created",
+        "status-02:awaiting-planning",
+        "status-01b:analysed-awaiting-blocker",
+    ),
+    (
+        "status-01b:analysed-awaiting-blocker",
+        "status-02:awaiting-planning",
+        "status-01b:analysed-awaiting-blocker",
+    ),
+    ("status-04:plan-review", "status-05:plan-ready", None),
+]
+
+
+def _script(content: str) -> str:
+    """Return the github-script source of the approve workflow."""
+    parsed = yaml.safe_load(content)
+    script: str = parsed["jobs"]["handle-approve"]["steps"][0]["with"]["script"]
+    return script
+
+
+def _promotions_object(content: str) -> dict[str, Any]:
+    """Return the JSON promotions object embedded in the approve script."""
+    line = next(
+        line
+        for line in _script(content).splitlines()
+        if line.startswith(_PROMOTIONS_PREFIX)
+    )
+    result: dict[str, Any] = json.loads(
+        line.removeprefix(_PROMOTIONS_PREFIX).removesuffix(";")
+    )
+    return result
 
 
 def _generated_workflows() -> dict[str, str]:
@@ -176,26 +212,61 @@ class TestGenerateApproveCommandYml:
         assert "handle-approve" in parsed["jobs"]
 
     def test_multiple_promotions_valid_yaml(self) -> None:
-        """Status list stays inside the script block with several promotions."""
-        content = generate_approve_command_yml(
-            [
-                ("status-01:created", "status-02:awaiting-planning", None),
-                ("status-04:plan-review", "status-05:plan-ready", None),
-                ("status-07:code-review", "status-08:ready-pr", None),
-            ]
-        )
+        """Every current status appears in the promotions object."""
+        promotions: list[tuple[str, str, str | None]] = [
+            ("status-01:created", "status-02:awaiting-planning", None),
+            ("status-04:plan-review", "status-05:plan-ready", None),
+            ("status-07:code-review", "status-08:ready-pr", None),
+        ]
+        content = generate_approve_command_yml(promotions)
         parsed = yaml.safe_load(content)
         assert parsed["name"] == "Approve Command"
-        assert (
-            "statuses:\\n- \\`status-01:created\\`\\n- \\`status-04:plan-review\\`"
-            in content
-        )
+        assert set(_promotions_object(content)) == {c for c, _, _ in promotions}
 
     def test_empty_promotions(self) -> None:
         """Works with empty promotions list."""
         content = generate_approve_command_yml([])
         parsed = yaml.safe_load(content)
         assert parsed is not None
+        assert not _promotions_object(content)
+
+    def test_promotions_object(self) -> None:
+        """The promotions object maps each current status to its targets."""
+        content = generate_approve_command_yml(_BLOCKED_PROMOTIONS)
+        assert _promotions_object(content) == {
+            c: {"to": t, "whenBlocked": b} for c, t, b in _BLOCKED_PROMOTIONS
+        }
+
+    @pytest.mark.parametrize(
+        "fragment",
+        [
+            "issue_dependencies_summary",
+            "dependencies/blocked_by",
+            "per_page: 100",
+            "state === 'open'",
+            "re-analysis once it is merged",
+            "is still",
+            "the token cannot read",
+            "Status promoted to",
+            "core.warning(",
+            "Cannot promote issue",
+        ],
+    )
+    def test_script_contains(self, fragment: str) -> None:
+        """The script carries the blocker check and every comment text."""
+        script = _script(generate_approve_command_yml(_BLOCKED_PROMOTIONS))
+        assert fragment in script
+
+    def test_script_has_no_expression_syntax(self) -> None:
+        """The script contains no GitHub expression syntax."""
+        script = _script(generate_approve_command_yml(_BLOCKED_PROMOTIONS))
+        assert "${{" not in script
+
+    def test_permissions(self) -> None:
+        """Workflow grants nothing; the job may write issues only."""
+        parsed = yaml.safe_load(generate_approve_command_yml(_BLOCKED_PROMOTIONS))
+        assert parsed["permissions"] == {}
+        assert parsed["jobs"]["handle-approve"]["permissions"] == {"issues": "write"}
 
     def test_job_gated_on_author_association(self) -> None:
         """Job runs only for OWNER/MEMBER/COLLABORATOR commenters."""
@@ -207,12 +278,13 @@ class TestGenerateApproveCommandYml:
         assert "github.event.comment.author_association" in cond
         assert 'fromJSON(\'["OWNER","MEMBER","COLLABORATOR"]\')' in cond
 
-    def test_success_comment_separator(self) -> None:
-        """Success comment separates the status line with a blank line."""
+    def test_generic_success_comment(self) -> None:
+        """Success comment names the target without a bot hint."""
         content = generate_approve_command_yml(
             [("status-01:created", "status-02:awaiting-planning", None)]
         )
-        assert "\\n\\nThe bot can now pick up" in content
+        assert "Status promoted to" in content
+        assert "The bot can now pick up" not in content
 
 
 class TestGeneratedWorkflowHardening:
