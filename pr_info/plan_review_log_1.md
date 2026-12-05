@@ -37,3 +37,20 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-05
+
+**Findings**:
+
+pr_info/steps/step_1.md:69 — medium — The plan removes `GROUP_NAME` from `jenkins_tools/watch_since.py` but never says to import it back. `look_back()` still calls `GROUP_NAME.match(build.display_name)` at `watch_since.py:141`, so after the edits as written `watch_since` has an undefined name and the pure-move commit breaks. Add `GROUP_NAME` from `mcp_coder.jenkins_operations.executor` to `watch_since`'s import list, next to `build_end` and `log_label`.
+
+**Decisions**:
+
+tasks
+
+- pr_info/steps/step_1.md:69 — Once GROUP_NAME moves out of jenkins_tools/watch_since.py, have the plan import it back from mcp_coder.jenkins_operations.executor, in watch_since's import list next to build_end and log_label. look_back() at watch_since.py:141 still calls GROUP_NAME.match(...).
+
+**Changes**:
+
+applied
+applied
