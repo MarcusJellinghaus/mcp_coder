@@ -17,6 +17,8 @@ from mcp_coder.jenkins_operations.builds import (
     log_filename,
     map_status,
     parameter_value,
+    parse_executors,
+    parse_queue,
     select_builds,
     select_overview,
     split_job_path,
@@ -407,6 +409,36 @@ class TestParameterValue:
 
     def test_non_string_value(self) -> None:
         assert parameter_value([_parameters_action(LABEL=True)], "LABEL") is None
+
+
+class TestParseExecutors:
+    """Tests for parse_executors."""
+
+    def test_busy_and_total(self) -> None:
+        assert parse_executors({"busyExecutors": 2, "totalExecutors": 4}) == (2, 4)
+
+    def test_missing_fields(self) -> None:
+        assert parse_executors({}) == (0, 0)
+
+
+class TestParseQueue:
+    """Tests for parse_queue."""
+
+    def test_counts_items_with_parameters(self) -> None:
+        queue = {
+            "items": [
+                {
+                    "id": 1,
+                    "actions": [_parameters_action(LABEL="r - #5 - implement")],
+                },
+                {"id": 2, "actions": [{}]},
+                {"id": 3, "actions": [_parameters_action(BRANCH="main")]},
+            ]
+        }
+        assert parse_queue(queue) == (2, ("r - #5 - implement",))
+
+    def test_empty(self) -> None:
+        assert parse_queue({}) == (0, ())
 
 
 class TestSelectOverview:

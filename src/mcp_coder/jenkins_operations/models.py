@@ -1,7 +1,7 @@
 """Data models for Jenkins job operations.
 
 This module provides dataclasses for representing Jenkins job status,
-queue information and recent builds (BuildInfo).
+executor and queue information (ExecutorSummary) and recent builds (BuildInfo).
 
 Example:
     >>> status = JobStatus(status="SUCCESS", build_number=42,
@@ -9,9 +9,8 @@ Example:
     >>> print(status)
     Job #42: SUCCESS (1234ms)
 
-    >>> summary = QueueSummary(running=3, queued=2)
-    >>> print(summary)
-    3 jobs running, 2 jobs queued
+    >>> ExecutorSummary(busy=2, total=4, queued=1, queued_labels=("r - #5 - implement",))
+    ExecutorSummary(busy=2, total=4, queued=1, queued_labels=('r - #5 - implement',))
 """
 
 from dataclasses import dataclass
@@ -70,43 +69,22 @@ class JobStatus:
         return self.status
 
 
-@dataclass
-class QueueSummary:
-    """Summary of Jenkins queue status.
+@dataclass(frozen=True)
+class ExecutorSummary:
+    """Executors and queue of the whole Jenkins server.
 
     Attributes:
-        running: Number of jobs currently running
-        queued: Number of jobs waiting in queue
-
-    Example:
-        >>> # Multiple jobs
-        >>> summary = QueueSummary(running=3, queued=2)
-        >>> print(summary)
-        3 jobs running, 2 jobs queued
-
-        >>> # Single job
-        >>> summary = QueueSummary(running=1, queued=0)
-        >>> print(summary)
-        1 job running, 0 jobs queued
-
-        >>> # Empty queue
-        >>> summary = QueueSummary(running=0, queued=0)
-        >>> print(summary)
-        0 jobs running, 0 jobs queued
+        busy: Busy executors
+        total: All executors
+        queued: Queue items with build parameters (a parameterless
+            PlaceholderTask of a build waiting for an agent is not counted)
+        queued_labels: The LABEL parameter of each counted item that has one
     """
 
-    running: int
+    busy: int
+    total: int
     queued: int
-
-    def __str__(self) -> str:
-        """Return human-readable queue summary.
-
-        Returns:
-            Formatted string representation of queue status
-        """
-        running_text = f"{self.running} job{'s' if self.running != 1 else ''} running"
-        queued_text = f"{self.queued} job{'s' if self.queued != 1 else ''} queued"
-        return f"{running_text}, {queued_text}"
+    queued_labels: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

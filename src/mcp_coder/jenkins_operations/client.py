@@ -39,8 +39,12 @@ from ..utils.log_utils import log_function_call
 from ..utils.user_config import get_config_values
 from .builds import (
     BUILDS_CAP,
+    EXECUTORS_QUERY,
+    QUEUE_QUERY,
     build_tree_query,
     flatten_builds,
+    parse_executors,
+    parse_queue,
     select_builds,
     select_overview,
     validate_statuses,
@@ -53,7 +57,7 @@ from .diagnostics import (
     job_path_from_build_url,
     job_url_path,
 )
-from .models import BuildInfo, JobStatus
+from .models import BuildInfo, ExecutorSummary, JobStatus
 
 # Setup logger
 logger = logging.getLogger(__name__)
@@ -636,6 +640,27 @@ class JenkinsClient:
             found = self._get_json(item, query, context, flatten_builds, path)
             result += select_overview(found, recent_limit)
         return result
+
+    # No @log_function_call: the hub polls this every 10 s; the caller logs.
+    def get_executor_summary(self) -> ExecutorSummary:
+        """Read busy/total executors and the parameterised queue items.
+
+        Returns:
+            The server-wide ExecutorSummary.
+
+        Raises:
+            JenkinsError: If either request fails.
+        """  # noqa: DOC502 - raised by _get_json, part of this contract
+        busy, total = self._get_json(
+            "computer",
+            EXECUTORS_QUERY,
+            "Failed to read Jenkins executors",
+            parse_executors,
+        )
+        queued, labels = self._get_json(
+            "queue", QUEUE_QUERY, "Failed to read the Jenkins queue", parse_queue
+        )
+        return ExecutorSummary(busy, total, queued, labels)
 
     # No @log_function_call: it logs ERROR with a traceback before re-raising, and a
     # wrong executor_job_path must end the coordinator run with one error line.

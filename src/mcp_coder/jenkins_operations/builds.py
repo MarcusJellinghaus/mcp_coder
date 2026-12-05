@@ -28,6 +28,9 @@ VALID_STATUSES: tuple[str, ...] = (
 MAX_DEPTH = 4
 BUILDS_CAP = 100  # Jenkins returns at most the newest 100 builds per job via `builds`
 
+EXECUTORS_QUERY = "?tree=busyExecutors,totalExecutors"
+QUEUE_QUERY = "?tree=items[id,inQueueSince,actions[parameters[name,value]]]"
+
 _BUILD_FIELDS = "number,building,result,timestamp,duration,url,displayName"
 _PARAMETERS = ",actions[parameters[name,value]]"
 _INVALID_FILENAME_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
@@ -100,6 +103,45 @@ def parameter_value(actions: Any, name: str) -> str | None:
                 value = param.get("value")
                 return value if isinstance(value, str) else None
     return None
+
+
+def parse_executors(computer: dict[str, Any]) -> tuple[int, int]:
+    """Read the executor counts from a ``computer`` response.
+
+    Args:
+        computer: JSON response of ``computer/api/json`` with EXECUTORS_QUERY
+
+    Returns:
+        Tuple of (busy, total) executors; a missing count is 0
+    """
+    busy = int(computer.get("busyExecutors") or 0)
+    total = int(computer.get("totalExecutors") or 0)
+    return busy, total
+
+
+def parse_queue(queue: dict[str, Any]) -> tuple[int, tuple[str, ...]]:
+    """Count the queue items that carry build parameters.
+
+    A parameterless item (the PlaceholderTask of a build waiting for an agent)
+    is not counted.
+
+    Args:
+        queue: JSON response of ``queue/api/json`` with QUEUE_QUERY
+
+    Returns:
+        Tuple of (counted items, LABEL values of those that have one)
+    """
+    queued = 0
+    labels: list[str] = []
+    for item in queue.get("items") or []:
+        actions = item.get("actions") or []
+        if not any(isinstance(a, dict) and a.get("parameters") for a in actions):
+            continue
+        queued += 1
+        label = parameter_value(actions, "LABEL")
+        if label:
+            labels.append(label)
+    return queued, tuple(labels)
 
 
 def flatten_builds(tree: dict[str, Any]) -> list[BuildInfo]:

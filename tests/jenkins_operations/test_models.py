@@ -1,6 +1,10 @@
 """Tests for Jenkins operation models."""
 
-from mcp_coder.jenkins_operations.models import JobStatus, QueueSummary
+import dataclasses
+
+import pytest
+
+from mcp_coder.jenkins_operations.models import ExecutorSummary, JobStatus
 
 
 class TestJobStatus:
@@ -81,36 +85,27 @@ class TestJobStatus:
         assert str(status) == "FAILURE"
 
 
-class TestQueueSummary:
-    """Tests for QueueSummary dataclass."""
+class TestExecutorSummary:
+    """Tests for ExecutorSummary dataclass."""
 
-    def test_queue_summary_creation(self) -> None:
-        """Test QueueSummary creation."""
-        summary = QueueSummary(running=3, queued=2)
+    def test_creation(self) -> None:
+        """All fields are stored as given."""
+        summary = ExecutorSummary(
+            busy=2, total=4, queued=1, queued_labels=("r - #5 - implement",)
+        )
 
-        assert summary.running == 3
-        assert summary.queued == 2
+        assert summary.busy == 2
+        assert summary.total == 4
+        assert summary.queued == 1
+        assert summary.queued_labels == ("r - #5 - implement",)
 
-    def test_queue_summary_str_multiple(self) -> None:
-        """Test __str__() with multiple jobs."""
-        summary = QueueSummary(running=3, queued=2)
+    def test_default_queued_labels(self) -> None:
+        """queued_labels defaults to an empty tuple."""
+        assert ExecutorSummary(busy=0, total=0, queued=0).queued_labels == ()
 
-        assert str(summary) == "3 jobs running, 2 jobs queued"
+    def test_frozen(self) -> None:
+        """Assigning a field raises FrozenInstanceError."""
+        summary = ExecutorSummary(busy=0, total=1, queued=0)
 
-    def test_queue_summary_str_singular(self) -> None:
-        """Test __str__() with single job."""
-        summary = QueueSummary(running=1, queued=0)
-
-        assert str(summary) == "1 job running, 0 jobs queued"
-
-    def test_queue_summary_str_empty(self) -> None:
-        """Test __str__() with zero jobs."""
-        summary = QueueSummary(running=0, queued=0)
-
-        assert str(summary) == "0 jobs running, 0 jobs queued"
-
-    def test_queue_summary_str_singular_queued(self) -> None:
-        """Test __str__() with single queued job."""
-        summary = QueueSummary(running=0, queued=1)
-
-        assert str(summary) == "0 jobs running, 1 job queued"
+        with pytest.raises(dataclasses.FrozenInstanceError):
+            summary.busy = 1  # type: ignore[misc]
