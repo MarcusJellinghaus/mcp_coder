@@ -6,44 +6,13 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from mcp_coder.mcp_workspace_github import (
-    BranchLookup,
-    BranchLookupError,
-    IssueData,
-    OpenPullRequest,
-)
+from mcp_coder.mcp_workspace_github import BranchLookup, IssueData, OpenPullRequest
 from mcp_coder.utils.log_utils import OUTPUT
-from mcp_coder.workflows.pr_health.checks import (
-    _check_ci,
-    _check_merge_conflict,
-    _resolve_pr_target,
-    check_pr_health,
-)
+from mcp_coder.workflows.pr_health.checks import check_pr_health
 from tests.github_factories import make_issue_data
 
 CHECKS = "mcp_coder.workflows.pr_health.checks"
-ISSUE_HELPERS = "mcp_coder.workflow_utils.issue_helpers"
 REPO_CONFIG = {"repo_url": "https://github.com/owner/repo"}
-
-MOCK_MERGE_CONFLICT_LABELS_CONFIG: dict[str, Any] = {
-    "workflow_labels": [
-        {
-            "internal_id": "pr_created",
-            "name": "status-10:pr-created",
-            "color": "8b5cf6",
-            "description": "Pull request created, awaiting approval/merge",
-            "category": "human_action",
-        },
-        {
-            "internal_id": "merge_conflict",
-            "name": "status-71:merge-conflict",
-            "color": "fda4af",
-            "description": "PR is no longer cleanly mergeable against its base",
-            "category": "bot_pickup",
-        },
-    ],
-    "ignore_labels": [],
-}
 
 MOCK_CI_LABELS_CONFIG: dict[str, Any] = {
     "workflow_labels": [
@@ -387,75 +356,6 @@ class TestCheckPrHealth:
         get_trusted.assert_called_once_with()
         assert pr_cache.feedback.call_count == 2
 
-
-class TestResolvePrTarget:
-    """Tests for _resolve_pr_target()."""
-
-    def test_branch_lookup_raises_returns_none_none(
-        self, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        """A branch-lookup exception yields (None, None) and a warning."""
-        branch_cache = MagicMock()
-        branch_cache.lookup.side_effect = BranchLookupError("boom")
-        pr_cache = MagicMock()
-
-        with caplog.at_level(logging.WARNING, logger=ISSUE_HELPERS):
-            result = _resolve_pr_target(_make_pr_issue(1), branch_cache, pr_cache)
-
-        assert result == (None, None)
-        assert any(r.levelno == logging.WARNING for r in caplog.records)
-        pr_cache.find_pr.assert_not_called()
-
-    def test_no_branch_returns_none_none(self) -> None:
-        """No resolvable branch yields (None, None) without a PR lookup."""
-        branch_cache = MagicMock()
-        branch_cache.lookup.return_value = BranchLookup("ambiguous")
-        pr_cache = MagicMock()
-
-        result = _resolve_pr_target(_make_pr_issue(2), branch_cache, pr_cache)
-
-        assert result == (None, None)
-        pr_cache.find_pr.assert_not_called()
-
-    def test_pr_lookup_raises_returns_branch_none(
-        self, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        """A PR-lookup exception yields (branch, None) and a warning."""
-        branch_cache = MagicMock()
-        branch_cache.lookup.return_value = BranchLookup("found", "3-fix")
-        pr_cache = MagicMock()
-        pr_cache.find_pr.side_effect = RuntimeError("boom")
-
-        with caplog.at_level(logging.WARNING, logger=CHECKS):
-            result = _resolve_pr_target(_make_pr_issue(3), branch_cache, pr_cache)
-
-        assert result == ("3-fix", None)
-        assert any(r.levelno == logging.WARNING for r in caplog.records)
-
-    def test_no_pr_returns_branch_none(self) -> None:
-        """No PR for the branch yields (branch, None)."""
-        branch_cache = MagicMock()
-        branch_cache.lookup.return_value = BranchLookup("found", "4-fix")
-        pr_cache = MagicMock()
-        pr_cache.find_pr.return_value = None
-
-        result = _resolve_pr_target(_make_pr_issue(4), branch_cache, pr_cache)
-
-        assert result == ("4-fix", None)
-
-    def test_pr_found_returns_branch_and_pr(self) -> None:
-        """A found PR yields (branch, pr)."""
-        branch_cache = MagicMock()
-        branch_cache.lookup.return_value = BranchLookup("found", "5-fix")
-        pr_cache = MagicMock()
-        pr = _make_pr(7)
-        pr_cache.find_pr.return_value = pr
-
-        result = _resolve_pr_target(_make_pr_issue(5), branch_cache, pr_cache)
-
-        assert result == ("5-fix", pr)
-        pr_cache.find_pr.assert_called_once_with("5-fix")
-
     def test_pr_lookup_raises_still_checks_ci_via_check_pr_health(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -468,98 +368,6 @@ class TestResolvePrTarget:
         ci_manager.get_latest_ci_status.assert_called_once_with("999-fix")
         pr_cache.feedback.assert_not_called()
         issue_manager.transition_issue_label.assert_not_called()
-
-
-class TestCheckCi:
-    """Tests for _check_ci()'s bool return value."""
-
-    def _mocks(
-        self, monkeypatch: pytest.MonkeyPatch, run_status: dict[str, Any]
-    ) -> tuple[MagicMock, MagicMock, MagicMock]:
-        ci_manager = MagicMock()
-        ci_manager.get_latest_ci_status.return_value = run_status
-        pr_cache = MagicMock()
-        pr_cache.ci_status.return_value = run_status
-        issue_manager = MagicMock()
-        issue_manager.project_dir = None
-        issue_manager.transition_issue_label.return_value = True
-        monkeypatch.setattr(
-            "mcp_coder.workflow_utils.label_transitions.load_labels_config",
-            lambda *a, **k: MOCK_CI_LABELS_CONFIG,
-        )
-        return ci_manager, pr_cache, issue_manager
-
-    def _call(
-        self,
-        ci_manager: MagicMock,
-        pr_cache: MagicMock,
-        issue_manager: MagicMock,
-        pr: OpenPullRequest | None = None,
-        issue: IssueData | None = None,
-    ) -> bool:
-        return _check_ci(
-            issue or _make_pr_issue(123),
-            "123-fix",
-            pr,
-            pr_cache,
-            ci_manager,
-            issue_manager,
-            "test-repo",
-            "status-81:failing-ci",
-            escalated={},
-        )
-
-    def test_returns_true_when_ci_failed(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """A failed CI run returns True."""
-        ci_manager, pr_cache, issue_manager = self._mocks(
-            monkeypatch,
-            {"run": {"status": "completed", "conclusion": "failure"}, "jobs": []},
-        )
-
-        assert self._call(ci_manager, pr_cache, issue_manager) is True
-        ci_manager.get_latest_ci_status.assert_called_once_with("123-fix")
-
-    def test_with_pr_uses_cache(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """With an open PR the status comes from the cache, not the live API."""
-        ci_manager, pr_cache, issue_manager = self._mocks(
-            monkeypatch,
-            {"run": {"status": "completed", "conclusion": "failure"}, "jobs": []},
-        )
-        pr = _make_pr(123)
-        issue = _make_pr_issue(123)
-
-        assert self._call(ci_manager, pr_cache, issue_manager, pr, issue) is True
-        pr_cache.ci_status.assert_called_once_with(pr, issue)
-        ci_manager.get_latest_ci_status.assert_not_called()
-
-    def test_returns_false_when_ci_successful(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """A successful CI run returns False."""
-        ci_manager, pr_cache, issue_manager = self._mocks(
-            monkeypatch,
-            {"run": {"status": "completed", "conclusion": "success"}, "jobs": []},
-        )
-
-        assert self._call(ci_manager, pr_cache, issue_manager) is False
-
-    def test_returns_false_when_ci_pending(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """A still-running CI run returns False."""
-        ci_manager, pr_cache, issue_manager = self._mocks(
-            monkeypatch,
-            {"run": {"status": "in_progress", "conclusion": None}, "jobs": []},
-        )
-
-        assert self._call(ci_manager, pr_cache, issue_manager) is False
-
-    def test_returns_false_on_exception(self) -> None:
-        """A CIResultsManager exception is swallowed and returns False."""
-        ci_manager = MagicMock()
-        ci_manager.get_latest_ci_status.side_effect = RuntimeError("boom")
-
-        assert self._call(ci_manager, MagicMock(), MagicMock()) is False
 
 
 class TestPrHealthOutput:
@@ -618,28 +426,14 @@ class TestPrHealthOutput:
     def test_failed_label_update_logs_no_output_line(
         self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
     ) -> None:
-        """A failed label update logs no OUTPUT line; the check still reports a hit."""
-        issue_manager = MagicMock()
-        issue_manager.project_dir = None
+        """A failed label update logs no OUTPUT line; the hit still ends the checks."""
+        issue_manager, _, _, pr_cache = _setup(monkeypatch)
         issue_manager.transition_issue_label.return_value = False
-        pr_cache = MagicMock()
         pr_cache.mergeable_state.return_value = "dirty"
-        monkeypatch.setattr(
-            "mcp_coder.workflow_utils.label_transitions.load_labels_config",
-            lambda *a, **k: MOCK_MERGE_CONFLICT_LABELS_CONFIG,
-        )
 
         with caplog.at_level(OUTPUT, logger=CHECKS):
-            result = _check_merge_conflict(
-                _make_pr_issue(999),
-                _make_pr(),
-                pr_cache,
-                issue_manager,
-                "test-repo",
-                "status-71:merge-conflict",
-                escalated={},
-            )
+            _run(_make_pr_issue(999))
 
-        assert result is True
         issue_manager.transition_issue_label.assert_called_once()
+        pr_cache.ci_status.assert_not_called()
         assert not self._output_records(caplog)

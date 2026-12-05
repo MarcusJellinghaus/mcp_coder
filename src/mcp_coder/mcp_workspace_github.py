@@ -68,6 +68,7 @@ from mcp_workspace.github_operations.issues.linked_branches_mixin import Closing
 
 # PR submodule (TypedDicts)
 from mcp_workspace.github_operations.pr_types import (
+    AlertData,
     ChangesRequestedData,
     ConversationCommentData,
     ReviewThreadData,
@@ -105,6 +106,7 @@ __all__: list[str] = [
     "MergeResult",
     "PullRequestCache",
     "OpenPullRequest",
+    "AlertData",
     "ChangesRequestedData",
     "ConversationCommentData",
     "ReviewThreadData",

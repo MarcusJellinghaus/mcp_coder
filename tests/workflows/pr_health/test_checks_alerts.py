@@ -1,4 +1,4 @@
-"""Tests for _check_alerts() and its place in the check_pr_health chain."""
+"""Tests for the alerts check and its place in the check_pr_health chain."""
 
 import logging
 from typing import Any
@@ -9,6 +9,7 @@ import pytest
 from mcp_coder.mcp_workspace_github import GitHubRateLimitError
 from mcp_coder.utils.log_utils import OUTPUT
 from tests.workflows.pr_health._review_comments_helpers import (
+    ASSESS,
     MOCK_REVIEW_LABELS_CONFIG,
     _warning_messages,
 )
@@ -176,7 +177,7 @@ class TestCheckAlertsErrors:
         issue_manager, pr_cache = _setup_alerts(monkeypatch)
         pr_cache.alerts.side_effect = error
 
-        with caplog.at_level(logging.WARNING, logger=CHECKS):
+        with caplog.at_level(logging.WARNING, logger=ASSESS):
             _run(_make_pr_issue(20))
 
         assert any(
