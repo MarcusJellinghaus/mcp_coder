@@ -39,7 +39,7 @@ blocks: [<step ids>]
 <decisions from docs/hub/open-decisions.md that apply; open ones to settle in analysis>
 
 ## Dependencies / references
-- Read first: docs/hub/requirements.md, docs/hub/architecture.md (sections …)
+- Read first: docs/hub/requirements.md, docs/hub/architecture.md (sections …), docs/hub/data-model.md (types and fields the step touches)
 - Epic {{EPIC}}; depends on …; blocks …
 ```
 

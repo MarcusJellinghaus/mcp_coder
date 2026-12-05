@@ -61,27 +61,20 @@ Added by G0, before any hub code (with empty `hub`, `hub.core`, `hub.ui` package
 
 ## 3. Core model
 
-The engine produces an immutable **snapshot**; front-ends render it. Front-ends talk back only through **actions**.
+The engine produces an immutable **snapshot**; front-ends render it. Front-ends talk back only through **actions**. Types, fields, keys and rules: [data-model.md](data-model.md) (the reference; this section only summarises).
 
 ```
-Sources (read-only)        Facts per issue                Assessment (pure)            Snapshot
-GitHub issue cache  ─┐
-Dependency edges    ─┤
-Jenkins builds      ─┼──>  RowFacts  ──>  assess_row()  ──>  RowView  ──>  grouper  ──>  HubSnapshot ──> UI
-PR health           ─┤     (issue, session signals,         (status, attention,                       (tree, footer,
-Local sessions      ─┘      build, PR, links)                 next action, reasons)                     freshness)
+Sources ──> RowFacts (typed parts) ──> LinkIndex ──> row selectors ──> assess_row() ──> filter stage ──> grouper ──> HubSnapshot ──> UI
+                    RowMemory (engine-owned) ──────────────────────────────┘                                     (rows, groups, footer)
 ```
 
-- **Context and rows.** Every cached issue of the shown repos stays in the snapshot as context facts. Registered **row selectors** pick which become rows: H1's selects active issues and session issues; F5 adds epic headers and sleeping next-in-epic issues, F11 favourites. Rows picked only for context carry no next action.
-- **RowFacts** gathers what is known about one issue; each part carries its own timestamp, so the UI can grey stale cells (N-01).
-- **Filters** run in the core, in one stage after assessment: Show bot / human / unassigned (H1) and the per-column filters (F8, excluded values from `hub.json`) mark rows `filtered`; they never drop them. The grouper decides how filtered rows show (D-04); the UI proxy only sorts.
-- **assess_row()** is pure, like `vscodeclaude/assessment.py`: attention level (R-45..R-47; from the label's `attention` field in `labels.json` plus code rules, D-22), next action, the "why" lines (R-15), mismatch warnings (R-31). It reuses the vscodeclaude `IssueFacts` / `decide` rules for session actions and `labels.json` categories for bot/human.
-- **Held** (R-20, R-21) comes from `ignore_labels` in `labels.json` plus open native blockers, as `ignore_reasons()` in `workflow_utils/issue_helpers.py` does today; the row carries each reason with the label's colour and description.
-- **Work groups** are built by a grouper from the dependency and sub-issue edges (connected components across repos), then sorted by the priority rules (R-23). Epics are issues with a label flagged `"epic": true` in `labels.json` (`Epic` and `Overview`), or any issue with sub-issues. An epic-flagged issue without sub-issues (`sub_issues_total == 0`) is an ordinary row: no group, no progress (D-20). The "blocking" side of each link is derived by inverting the `blocked_by` refs across all repos' caches.
-- **HubSnapshot** also holds the footer (executors, queue, CPU, rate-limit budget) and the per-repo last fetch.
-- Closed issues that still have a session folder stay listed, as in `vscodeclaude status`, until cleanup removes the folder.
-
-Front-ends never compute decisions. A Textual UI would render the same `HubSnapshot`.
+- **Layers** (data model §3): stores → raw facts per issue (`Fact[T]`, typed parts declared by each feature module as `PartKey[T]`, so no step edits a central type) → reference data (repo registry, label catalogue, `me`) → `RowMemory` (engine-owned memory per issue: first-seen times, the pending-label overlay, last build, busy markers) → `LinkIndex` (2a: open-issue graph, inverted blocking, components, next-in-epic, computed before the row selectors) → per-row contributors (2b) → view (`RowView`, `GroupNode`, cells under `CellKey[T]`).
+- **Context and rows.** Every cached issue of the shown repos stays in the snapshot as context facts. Registered **row selectors** pick which become rows and record it in `RowView.selected_by` (R-15): H1's selects active issues and session issues; F5 adds epic headers and sleeping next-in-epic issues, F11 favourites. Rows picked only for context carry no next action. Closed cached issues are rows only with a session, and never nodes of the link graph.
+- **One status owner.** H1's `status` contributor resolves the status once: the pending-label overlay (the label a just-finished build's log set, held until the quick refresh lands) else the cached `status-*` labels. Every later contributor reads that resolved status.
+- **assess_row()** is pure, like `vscodeclaude/assessment.py`: attention (label `attention` field plus code rules, D-22), next action, "why" lines, mismatch, holds (`ignore_labels` plus open native blockers). It reuses vscodeclaude's `decide` rules for session actions.
+- **Filters** run in the core after assessment and mark rows `filtered`, never drop them; the grouper decides how they show (D-04); the UI proxy only sorts.
+- **Work groups**: the grouper maps rows onto the `LinkIndex` components; group keys are stable across snapshots. Epic rules: D-20.
+- **HubSnapshot** carries rows, the group tree, footer, per-repo last fetch and notifications. Front-ends never compute decisions; a Textual UI renders the same `HubSnapshot`.
 
 ### Extension points (for parallel work)
 
@@ -116,7 +109,7 @@ The hub skeleton step (H1) defines these extension points; each later feature ad
 | Issue cache per repo | `cache_refresh_minutes` for full, a few minutes incremental (D-08) | GitHub | Reuses `get_all_cached_issues`; incremental fetch already exists. |
 | One issue | on demand (R-71) | GitHub, a few calls | Double-click Status (F7), or its build finished (F2): MW1's `refresh_issue_in_cache`. Not `get_all_cached_issues(additional_issues=[n])`: it skips a cached issue younger than `cache_refresh_minutes`, and its incremental read is skipped within 60 s of the last check. |
 | Dependency / sub-issue edges | with the issue poll | GitHub | mcp-workspace W-1: blocked-by lists only for issues with non-zero counts, re-checked on each incremental refresh (link changes don't move `updated_at`); sub-issues listed once per parent. |
-| Jenkins builds | 5–10 s | local | One tree query for all jobs: running and recent builds, result, duration. |
+| Jenkins builds | 5–10 s | local | One tree query for all jobs: running and recent builds, result, duration and the `LABEL` parameter (maps a build waiting for an agent to its issue). |
 | Jenkins executors / queue | with the builds poll | local | Footer. |
 | Console logs | once per finished build | local | Cached by job + build number; shared with Jenkins watch. Parse the `a → b` label line to learn the new status without GitHub. |
 | PR health | issues with a PR-range label, after each issue poll | GitHub | Reuses `PullRequestCache` / `BranchLookupCache`. Slot fingerprints are the issue's `updated_at` plus head SHA, PR `updated_at` or base tip; final results are kept up to 6 h, non-final ones (CI running, mergeable unknown) are never stored and re-fetched on every call; the open-PR list is re-fetched once older than 60 s. A complete `PrHealth` per PR costs more calls than the coordinator's first-hit check; the coordinator keeps `first_hit_only`, the hub throttles PRs with non-final results (F3). |

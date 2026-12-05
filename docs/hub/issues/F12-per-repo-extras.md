@@ -24,7 +24,7 @@ All in H1's repo settings dialog (entries registered in `REPO_SETTINGS`, next to
 - **Open session without an issue** (R-104): "Open session" with two choices — the standard folder (`<workspace_base>/<repo>_main`, reused, `git pull` on `main`) or a new one (`<repo>_main-2`…). IDE / assistant from F1's lookup table (defaults `vscode` / `claude`; D-06).
   - Reuse from `workflows/vscodeclaude/workspace.py`: `create_working_folder`, `setup_git_repo(folder, repo_url, None)`, `validate_setup_commands` / `run_setup_commands`, `update_gitignore`, `create_vscode_task`; `launch_vscode` from `session_launch.py`.
   - Gap: the session pipeline is issue-centric. `prepare_and_launch_session` takes `IssueData`; `get_working_folder_path`, `create_workspace_file` and `create_startup_script` require an issue number, title and status (window title, `SessionSpec`, status file, prompt). Add a no-issue variant (window title `[<repo> main]`, startup without a slash command, no status file) rather than faking an issue.
-  - Such folders are not issue sessions: cleanup (F1) must never delete them; they are not counted against `max_sessions`. Settle in analysis whether they are recorded in the sessions file with `issue_number = None` or kept out of it.
+  - Such folders are not issue sessions: cleanup (F1) must never delete them; they are not counted against `max_sessions`. In the hub they are **repo-level facts** (`RepoRef` side, [data-model.md](../data-model.md) §4.1), never rows and never under an `IssueKey`. Settle in analysis whether they are recorded in the sessions file with `issue_number = None` (then every reader keyed by issue skips them) or kept out of it.
 
 ## Requirements covered
 

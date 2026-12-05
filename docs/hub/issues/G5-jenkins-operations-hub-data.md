@@ -22,6 +22,7 @@ The hub's Jenkins column and footer (F2) poll Jenkins every few seconds and must
 **2. Running and recent builds in one query** (`client.py`, `builds.py`)
 - `get_recent_builds()` already lists all jobs under a path in one `tree=` request (`build_tree_query()`, `flatten_builds()`, `select_builds()`), but its `limit` window applies before the status filter, so a long-running build can fall out (see the comment in `executor.find_waiting_build()`).
 - Add a query that returns every running build plus the newest N finished builds for a set of job paths (each repo's `executor_job_path`), in one request: e.g. `get_builds_overview(paths, recent_limit) -> list[BuildInfo]`. Reuse the tree query and flattening; no new HTTP path.
+- **Build parameters in the same request:** add `actions[parameters[name,value]]` to the build fields of this query and parse the `LABEL` parameter into a new optional `BuildInfo.label: str | None` (`None` for builds without it, e.g. manual ones). Dispatch sets `LABEL` = `build_jenkins_label(repo_name, "#<n>", workflow)` when it queues the build (`coordinator/core.py`), so a running build that still waits for an agent — no display name yet (`is_unnamed`) — already maps to its issue. The hub (F2) maps builds by `label`, falling back to the display name. Verify in analysis on a real waiting build that the parameters action is present before the agent is allocated; if not, waiting builds show only in F2's footer. Other callers of `build_tree_query` keep today's fields.
 
 **3. Label-from-log parser moved down** (`jenkins_tools/watch_labels.py` → new `jenkins_operations/console_log.py`, name to settle)
 - Move: `LogMatch`, `LOG_PATTERNS`, `IGNORED`, `SECTION_START`, `SECTION_END`, `_TS`, `_SEP`, `BUILD_NAME`, `command_section()`, `scan_log()`, `label_change()`, `new_label()`, `watch_log_filename()`.
@@ -59,7 +60,7 @@ The hub's Jenkins column and footer (F2) poll Jenkins every few seconds and must
 ## Acceptance criteria
 
 - [ ] `get_executor_summary()` returns busy, total and queued from as few requests as Jenkins allows (one if possible); unit tests with a mocked client.
-- [ ] The running+recent query returns every running build of the given jobs, however old, plus the newest N finished ones, from one request; unit tests on `flatten_builds`-style fixtures.
+- [ ] The running+recent query returns every running build of the given jobs, however old, plus the newest N finished ones, from one request, each with `label` from its `LABEL` parameter (also an unnamed waiting build); unit tests on `flatten_builds`-style fixtures.
 - [ ] Parser functions, `log_label()` and the build-name helpers (`GROUP_NAME`, `issue_pattern`, `changed_builds`, `list_line`) live in `jenkins_operations` with their tests; `jenkins_tools` imports them from there; no copy left behind; none of them reaches `argparse`.
 - [ ] A finished build's log is fetched from Jenkins once; a second read comes from the cache; a running build is never cached.
 - [ ] `tools/jenkins_watch.py` behaves as before: existing `tests/jenkins_tools/` tests pass unchanged except for import paths.

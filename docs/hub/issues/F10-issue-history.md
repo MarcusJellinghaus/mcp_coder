@@ -16,7 +16,7 @@ blocks: []
 ## Scope
 
 - **Action** "History" in H1's action registry (H1's context menu); opens a detail view in `hub.ui`. Data is fetched only when the view opens (R-52), on a worker thread; the view shows "loading…" and greys a part whose source failed (N-01).
-- **Pure core** `hub/core/history.py`: `build_history(label_events, builds) -> list[HistoryEntry]`, sorted by time.
+- **Pure core** `hub/core/history.py`: `build_history(label_events, builds) -> list[HistoryEntry]`, sorted by time; `HistoryEntry` as in [data-model.md](../data-model.md) §4.13. History lives only in the view: never in `HubSnapshot`, `RowMemory` or a cache.
   - Status changes: keep only `status-*` labels; pair the `unlabeled` and `labeled` events of one transition (same time ± a few seconds) into `from → to`, with actor.
   - Builds: step, build number, start, duration, result, console URL.
   - Table-driven tests, no network.

@@ -29,60 +29,78 @@ This is the epic's bottleneck: it defines the extension points every Wave 2 step
 
 ### Core model (`hub/core/model.py`, no Qt)
 
+The types and their fields are specified in [data-model.md](../data-model.md) (§1 keys, §3 layers and typed parts, §4.10 `RowView`, §4.11 `HubSnapshot`); H1 implements them as written there. Summary:
+
 ```python
-IssueKey = tuple[str, int]                    # (repo_full_name, number)
+IssueKey = tuple[str, int]                     # (repo_full_name, number); canonical spelling from the repo registry
 
 @dataclass(frozen=True)
-class Fact(Generic[T]):                        # one source's knowledge of one issue
-    value: T | None
+class Fact(Generic[T]):                         # one source's knowledge of one issue
+    value: T | None                             # None without error = source found nothing
     fetched_at: datetime | None
-    error: str | None = None                   # set → UI greys cells reading it (N-01)
+    error: str | None = None                    # set → UI greys cells reading it (N-01)
+
+@dataclass(frozen=True)
+class PartKey(Generic[T]): name: str            # declared in the feature's source module, e.g. SESSIONS
+@dataclass(frozen=True)
+class CellKey(Generic[T]): name: str            # declared in the contributor's module, e.g. PINNED (F11)
 
 @dataclass(frozen=True)
 class RowFacts:
-    key: IssueKey
-    repo_name: str                             # [coordinator.repos.<name>]
-    parts: Mapping[str, Fact[Any]]             # keyed by FactSource.name
+    key: IssueKey; repo: RepoRef; issue: Fact[IssueData]
+    def get(self, key: PartKey[T]) -> Fact[T] | None: ...   # None = part does not apply
+
+@dataclass(frozen=True)
+class AssessContext:                            # built once per publish
+    labels: LabelCatalogue; settings: Settings; repos: RepoRegistry
+    me: str | None                              # get_authenticated_username(), cached per process
+    links: LinkIndex                            # data-model §3 layer 2a; H1 ships it with an empty graph, F5 fills it
+    memory: Mapping[IssueKey, RowMemory]        # engine-owned; pending_label, first-seen times, last build, busy
+    now: datetime
 
 class Attention(IntEnum): NONE = 0; YELLOW = 1; RED = 2; DARK_RED = 3
 
 @dataclass(frozen=True)
-class RowView:                                 # what front-ends render
+class RowView:                                  # what front-ends render; fields: data-model §4.10
     key: IssueKey; repo_name: str; title: str; url: str
-    status: StatusInfo | None                  # label, short ("01"), name, color, description, category
-    kind: Literal["bot", "human", "unassigned", "none"]
-    attention: Attention
-    next_action: str; why: tuple[str, ...]     # R-15 tooltip lines
-    inline_action: str | None                  # action id for the one inline button
-    cells: Mapping[str, Any]                   # per-feature values, keyed by contributor name
-    stale: frozenset[str]                      # source names whose fact is old or failed
-    context: bool                              # selected only for context (F5 epic header, F11 favourite): no next action
-    held: bool                                 # set by F5's hold contributor
-    highlight: bool                            # e.g. F5's next in epic
-    filtered: bool                             # set by the filter stage; the grouper decides how it shows
+    selected_by: tuple[str, ...]                # row selectors that picked the row (R-15 "listed because")
+    context: bool                               # picked only by context selectors: no next action
+    status: StatusInfo | None                   # resolved once by the status contributor (overlay or labels)
+    category: Literal["human_action", "bot_pickup", "bot_busy"] | None
+    assignment: Literal["me", "other", "none"]
+    attention: Attention; attention_reasons: tuple[str, ...]
+    held: bool; hold_reasons: tuple[HoldReason, ...]
+    next_action: str; why: tuple[str, ...]; inline_action: str | None
+    cells: CellMap                              # values under CellKey[T]; row.cell(PINNED) -> bool | None
+    priority: tuple[Any, ...]; stale: frozenset[str]
+    highlight: bool; filtered: bool; busy: str | None
 
 @dataclass(frozen=True)
-class HubSnapshot:
-    issues: Mapping[IssueKey, IssueData]       # every cached issue of the shown repos (context facts)
-    rows: tuple[RowView, ...]; footer: tuple[FooterItem, ...]
-    repos: Mapping[str, RepoState]             # last_fetched, error, paused
-    sources: Mapping[str, SourceState]         # last_ok, last_error, next_due, running
-    taken_at: datetime
+class HubSnapshot:                              # fields: data-model §4.11
+    issues: Mapping[IssueKey, IssueData]        # every cached issue of the shown repos (context facts)
+    links: LinkIndex
+    rows: tuple[RowView, ...]
+    groups: tuple[GroupNode, ...]               # the tree every front-end renders (grouper output)
+    footer: tuple[FooterItem, ...]
+    repos: Mapping[str, RepoState]; sources: Mapping[str, SourceState]
+    notifications: tuple[Notification, ...]; taken_at: datetime
 ```
+
+Pipeline per publish (data-model §3): merge source results → update `RowMemory` → `LinkIndex` → row selectors → `assess_row` → filter stage → grouper → `HubSnapshot`.
 
 ### Extension points
 
 | Point | Module | Interface | H1 registers |
 |---|---|---|---|
-| Fact sources | `hub/core/sources/__init__.py` (`SOURCES`) | `FactSource` protocol: `name`, `cost: Literal["github", "local"]`, `interval: timedelta`, `enabled(settings) -> bool`, `poll(ctx: PollContext) -> SourceResult`. `PollContext` = repos, settings, current snapshot, `full: bool`. `SourceResult` = `facts: dict[IssueKey, Any]`, `issues: dict[IssueKey, IssueData] \| None` (context facts; `issue_cache` only), `global_facts: dict[str, Any]` (footer data), `repo_fetched: dict[str, datetime]`. Sources never change GitHub, Jenkins or sessions; the only files they write are the shared caches they refresh. | `issue_cache`, `sessions` |
-| Row selectors | `hub/core/rows/__init__.py` (`ROW_SELECTORS`) | `RowSelector(name, order, select(snapshot_issues, ctx) -> dict[IssueKey, bool])`: which cached issues become rows; the bool marks context-only rows (`RowView.context`). A row picked by any non-context selector is a normal row. | `active` (open past status 01, status 01 assigned to me, every tracked session's issue incl. closed) |
+| Fact sources | `hub/core/sources/__init__.py` (`SOURCES`) | `FactSource` protocol: `name`, `cost: Literal["github", "local"]`, `interval: timedelta`, `enabled(settings) -> bool`, `poll(ctx: PollContext) -> SourceResult`. `PollContext` = repos, settings, current snapshot, `full: bool`. `SourceResult` = `facts: dict[IssueKey, Fact[T]]` under the source's own `PartKey[T]`, `issues: dict[IssueKey, IssueData] \| None` (context facts; `issue_cache` only), `global_facts` under footer `PartKey`s, `repo_fetched: dict[str, datetime]`. Sources never change GitHub, Jenkins or sessions; the only files they write are the shared caches they refresh. | `issue_cache`, `sessions` |
+| Row selectors | `hub/core/rows/__init__.py` (`ROW_SELECTORS`) | `RowSelector(name, order, select(snapshot_issues, ctx) -> dict[IssueKey, bool])`: which cached issues become rows; the bool marks context-only rows (`RowView.context`). A row picked by any non-context selector is a normal row. Selectors read `snapshot.links`; the names of the selectors that picked a row go into `RowView.selected_by`. | `active` (open past status 01, status 01 assigned to me, every tracked session's issue incl. closed) |
 | Cycles | `hub/core/cycles/__init__.py` (`CYCLES`) | `Cycle` protocol: `name`, `interval: timedelta`, `toggle: Literal["interactive", "bot"]`, `run(ctx: CycleContext) -> CycleResult`. `CycleContext` = enabled repos, options, settings, current snapshot, `stop: threading.Event`. The engine computes the enabled repo set by one rule (D-28: global `launch.<toggle>`, no `--no-launch`, `repos.<name>.show` and `repos.<name>.<toggle>`) and calls `run` once per interval with it; it skips the run when the set is empty, never runs a cycle twice at once, and sets `stop` on `stop()` or when the toggle goes off. `CycleResult(log_lines, refresh: tuple[source names], label_writes)`. | none (F1, F4 register) |
-| Row assessment | `hub/core/assess/__init__.py` (`CONTRIBUTORS`) | `RowContributor` protocol: `name`, `order: int`, `contribute(facts: RowFacts, ctx: AssessContext, draft: RowDraft) -> None`. Pure; `assess_row()` applies them by `order`; attention is the max, `why` lines append. `AssessContext` holds label config and settings, built once per snapshot. | `status` (100), `next_action` (300) |
+| Row assessment | `hub/core/assess/__init__.py` (`CONTRIBUTORS`) | `RowContributor` protocol: `name`, `order: int`, `contribute(facts: RowFacts, ctx: AssessContext, draft: RowDraft) -> None`. Pure; `assess_row()` applies them by `order`; attention is the max, `why` lines append. `AssessContext` as above (data-model §3), built once per snapshot. | `status` (100: resolves the status once, `RowMemory.pending_label` else cached labels; every later contributor reads the resolved status), `next_action` (300) |
 | Columns | `hub/core/columns/__init__.py` (`COLUMNS`) | `ColumnSpec(id, header, order, width, default_visible: bool, text: RowView → str, sort_key, background → hex \| None, tooltip → str \| None, double_click: action id \| None, filter_values: RowView → Iterable[str] \| None)`. Pure functions in `hub.core`, table-tested without a display; `hub.ui` only maps them to Qt roles. | Issue, Title, Repo, Status, Next Action |
 | Actions | `hub/core/actions/__init__.py` (`ACTIONS`) | `Action(id, label, order, scope: "row" \| "global", applies(row \| None, snapshot) -> bool, run(ctx, row) -> ActionResult, inline: bool, confirm: str \| None, long_running: bool = False)`. `run` executes on a worker thread; `long_running` actions (e.g. F9's merge, which can wait minutes for CodeQL) run on a separate single-thread executor so they never starve sources; `ActionResult(ok, message, refresh: tuple[source names])`. H1 renders the context menu (every applicable action, registry order) and the inline button (the applicable `inline` action with the lowest `order`) from this list. | `refresh`, `full_refresh`, `open_config`, `run_verify` |
 | Toolbar, menus | `hub/core/ui_registry.py` (`TOOLBAR_TOGGLES`, `MENU_ENTRIES`) | `ToolbarToggle(id, label, order, key: hub.json path)` — global checkboxes next to the filters; `MenuEntry(menu, id, label, order, action id)`. Qt-free; H1 renders them. | Show bot / human / unassigned toggles; Refresh, Full refresh, Open config, Run verify, Repos… entries |
 | Docks, UI extensions | `hub/ui/extensions/__init__.py` (`DOCKS`, `UI_EXTENSIONS`) | `DockSpec(id, title, order, factory(window, bridge) -> QWidget, default_visible)` (a View menu entry per dock); `UiExtension(id, install(window, bridge, app))` for window-level add-ons. Qt-side. | none (F6 log dock, F11 tray) |
-| Grouping | `hub/core/groups.py` (`GROUPER`) | `Grouper` protocol: `group(rows: Sequence[RowView], snapshot) -> list[GroupNode]`; `GroupNode(key, label, row: RowView \| None, children: list[RowView], summary: str \| None)`. One level deep. Sorting applies within each group and among top-level nodes. After any grouper, the engine lifts rows with `cells["pinned"]` (F11's favourites) into a top "Favourites" group. | `FlatGrouper` (every unfiltered row top-level; filtered rows left out); F5 replaces it |
+| Grouping | `hub/core/groups.py` (`GROUPER`) | `Grouper` protocol: `group(rows: Sequence[RowView], links: LinkIndex) -> list[GroupNode]`; `GroupNode(key: GroupKey, label, row: RowView \| None, children: list[RowView], summary: str \| None)` with a key stable across snapshots (data-model §1). One level deep; stored in `HubSnapshot.groups`. Sorting applies within each group and among top-level nodes. After any grouper, the engine lifts rows whose `PINNED` cell is set (F11's favourites) into a top "Favourites" group. | `FlatGrouper` (every unfiltered row top-level; filtered rows left out); F5 replaces it |
 | Repo settings | `hub/core/settings_ui.py` (`REPO_SETTINGS`) | `RepoSetting(id, label, order, kind: "toggle" \| "readonly" \| "link" \| "button", key: hub.json path \| None, value: (repo, settings) -> Any, action id \| None)`. H1 builds the repo settings dialog shell (one row per configured repo) from the list. | none (F1 adds Show / Launch interactive / `auto_merge`, F4 Launch bot, F12 extras) |
 | Footer | `hub/core/footer/__init__.py` (`SEGMENTS`) | `FooterSegment(id, order, render(snapshot) -> FooterItem \| None)`; `FooterItem(text, tooltip, attention)`. | `last_fetch`, `engine_state` |
 | Poll interval | `hub/core/engine.py` | `IntervalPolicy` protocol: `interval_for(source, snapshot) -> timedelta \| None` (`None` = paused). Default returns `source.interval`. | default policy |
@@ -101,8 +119,9 @@ A feature registers by adding its module and one entry to the list; `order` fixe
 
 - **`issue_cache`** (GitHub, default 3 min, D-08): per shown repo (`repos.<name>.show`; Show off = paused, D-28), G2's moved cache builder (today `_build_cached_issues_by_repo` in `cli/commands/coordinator/commands_vscodeclaude.py`) with session issue numbers as `additional_issues`; `full=True` → `force_refresh=True`; last fetch from `get_issue_cache_last_checked`. One failing repo marks only its rows stale. Returns every cached issue as context facts (`SourceResult.issues`). Also runs the launch preview per repo: `build_eligible_issues_with_branch_check` and `find_untrusted_launch_keys` (`workflows/vscodeclaude/issues.py`).
 - **`active` row selector**: open issues past status 01, status-01 issues assigned to me (`get_authenticated_username`), and every tracked session's issue (closed ones included, so cleanup stays visible).
-- **`sessions`** (local, 10 s): `load_sessions()` + `build_assessments(sessions, cached_issues_by_repo, fetch_missing=False)` (G2) from the current snapshot's issue facts, which include every session issue; a missing one gives unknown facts, never a GitHub call. Read-only: never `apply_assessments`.
-- **`status` contributor**: `StatusInfo` from `labels.json` via `load_labels_config(get_labels_config_path())` (colour, description, category); `kind` from category (`bot_pickup` / `bot_busy` → bot, `human_action` → human; no assignee past 01 → unassigned).
+- **Repo registry** `hub/core/repos.py` (data-model §1): one `RepoRef` per configured repo; every source maps section names and `owner/repo` through it.
+- **`sessions`** (local, 10 s): G2's strict sessions loader (raises on a read or parse error → `Fact.error`, never an empty store) + `build_assessments(sessions, cached_issues_by_repo, fetch_missing=False)` (G2) from the current snapshot's issue facts, which include every session issue; a missing one gives unknown facts, never a GitHub call. Part `SESSIONS: PartKey[tuple[SessionPart, ...]]`; 2+ sessions for one issue → dark red reason. Read-only: never `apply_assessments`.
+- **`status` contributor**: resolves the status once (data-model §4.3): `RowMemory.pending_label` if set, else the cached `status-*` labels; `StatusInfo` from `labels.json` via `load_labels_config(get_labels_config_path())` (colour, description, category); 2+ or unknown status labels → `None` plus a dark red reason. `category` and `assignment` (`me` / `other` / `none`) are separate fields; the Show bot / human / unassigned filters combine them.
 - **`next_action` contributor**: session rows from `SessionAssessment.decision` (hub wording table next to `ACTION_DISPLAY` in `vscodeclaude/status.py`; `SKIP` shows its reason); no-session rows as `display_status_table` does (Create and start / Needs branch / untrusted: review-only / awaiting merge); bot rows "bot: waiting" / "bot: running". `why` = `SessionAssessment.to_explain()` lines plus Folder, Git and VS Code state (D-03).
 - **Filter stage** `hub/core/filters.py` (pure): `mark_filtered(rows, filters, column_filters, columns)` sets `RowView.filtered` from Show bot / human / unassigned and from `row_passes(row, column_filters, columns)` (excluded values per column, `hub.json` `column_filters`, via `ColumnSpec.filter_values`; F8 adds the UI that edits them). Rows are never dropped here; the grouper decides (D-04).
 
@@ -117,7 +136,7 @@ A feature registers by adding its module and one entry to the list; `order` fixe
 - `hub.json` = `get_user_app_data_dir("mcp_coder") / "hub.json"` (`utils/user_app_data` shim), atomic write. Toggle schema as above; `repos.<name>.show` defaults to on (toggle entry registered by F1).
 - Log file `<app data>/logs/hub.log`: `RotatingFileHandler` (5 MB × 3) added by `build_engine` (`hub.core`), not by `execute_hub`; upstream `setup_logging` only writes a plain `FileHandler`.
 - Single instance (N-05): `hub/core/instance.py` holds `<app data>/hub.lock` through MW2's `file_lock` (non-blocking; released when the process dies, D-29); a second start exits 1 with "hub already running". Bringing the first window forward (`QLocalServer`) only if cheap.
-- **Open config**: opens `get_config_file_path()` with the OS default app. **Run verify**: `[sys.executable, "-m", "mcp_coder", "verify"]` through `utils.subprocess_runner.execute_command` on a worker; output shown in a read-only dialog (the hub may not import `cli`).
+- **Open config**: opens `get_config_file_path()` with the OS default app; the repo registry is rebuilt when the file's mtime changes (checked at each issue poll). **Run verify**: `[sys.executable, "-m", "mcp_coder", "verify"]` through `utils.subprocess_runner.execute_command` on a worker; output shown in a read-only dialog (the hub may not import `cli`).
 
 ### Testing (architecture §8)
 
@@ -151,6 +170,8 @@ Launching and the dialog's toggle entries (F1), Jenkins (F2), PR column and atte
 ## Acceptance criteria
 
 - [ ] `mcp-coder hub` without PySide6 exits 1 with the install hint; with `mcp-coder[hub]` it opens the window.
+- [ ] The core types (`IssueKey`, `Fact`, `PartKey` / `CellKey`, `RowFacts`, `AssessContext`, `RowMemory`, `RowView`, `GroupNode`, `HubSnapshot`) match [data-model.md](../data-model.md) field for field; any deviation is changed in data-model.md in the same PR. No `Mapping[str, Any]` payloads in `hub.core` signatures.
+- [ ] An unreadable sessions file greys the session cells; no row turns into "Create and start" because of it.
 - [ ] `execute_hub` contains no wiring: it builds `HubOptions` from `args` and makes one call, `run_hub(options)` (unit test with `run_hub` patched). Engine, sources, cycles, settings load, log handler and instance lock are set up in `hub.core` (`build_engine`).
 - [ ] `--no-launch` sets `HubOptions.no_launch`, empties every cycle's repo set, and writes nothing to `hub.json`.
 - [ ] A fake cycle registered in a test runs once per interval with exactly the repos the D-28 rule enables; a repo with Show off is not polled.
@@ -173,5 +194,5 @@ Launching and the dialog's toggle entries (F1), Jenkins (F2), PR column and atte
 
 ## Dependencies / references
 
-- Read first: docs/hub/requirements.md (§6, §7), docs/hub/architecture.md (§2 contracts, §3 core model and extension points, §4 runtime, §5 persistence, §6 logging, §7 packaging, §8 testing).
+- Read first: docs/hub/data-model.md (types and fields), docs/hub/requirements.md (§6, §7), docs/hub/architecture.md (§2 contracts, §3 core model and extension points, §4 runtime, §5 persistence, §6 logging, §7 packaging, §8 testing).
 - Epic {{EPIC}}; depends on {{G0}} (packages, contracts), {{G2}} (orchestration, `fetch_missing`), {{MW2}} (`file_lock`); blocks {{F1}}, {{F2}}, {{F3}}, {{F4}}, {{F5}}, {{F6}}, {{F7}}, {{F8}}, {{F14}}.

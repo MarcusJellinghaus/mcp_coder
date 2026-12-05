@@ -18,16 +18,21 @@ The flat table doesn't show which issues belong together, why an issue doesn't m
 ### Data
 
 - Links from MW1's cache fields on `IssueData`: `sub_issues_total`, `sub_issues_completed`, `sub_issues` (on parents), `parent` (on children, only if MW1's live test finds it in the list payload; else derived from `sub_issues`), `blocked_by` (refs: `repo_full_name`, `number`, `state`). No `blocking` list (D-17); `blocking_total` (count) already exists.
-- Read from H1's context facts (`HubSnapshot.issues`: every cached issue of the shown repos), not only from rows.
+- Read from H1's context facts (`HubSnapshot.issues`: every cached issue of the shown repos), not only from rows. The cache also holds closed issues (the incremental refresh lists `state="all"`; only the full refresh clears them): closed issues are never graph nodes nor inversion sources; they only resolve a ref's state.
+- Types and fields: [data-model.md](../data-model.md) §1 (`GroupKey`), §3 (`LinkIndex`), §4.4, §4.5, §4.9.
 - Epic labels: G4's loader exposes ignore-label metadata (name, colour, description, `epic`). MW1 lists sub-issues for every parent (`sub_issues_total > 0`) on its own, so no epic list is passed to mcp-workspace; the flag only decides which parents the hub shows as epics.
-- The blocking side ("blocks #M") is derived here by inverting the `blocked_by` refs of all repos' cached issues; mcp-workspace does not re-read blockers, so its own `blocking` data would go stale.
+- The blocking side ("blocks #M") is derived in the `LinkIndex` by inverting the `blocked_by` refs of the open cached issues of all shown repos (`blocking_total` is not used); mcp-workspace does not re-read blockers, so its own `blocking` data would go stale.
+
+### Link index — `hub/core/links.py` (pure, H1's layer-2a slot)
+
+- Built once per publish **before** the row selectors, from `HubSnapshot.issues`: the graph of **open** cached issues of the shown repos. Edges: parent → child, blocker → blocked. Connected components across repos (union-find on `IssueKey`); refs into repos that aren't configured or shown stay refs (tooltip text only).
+- Also holds: the inverted `blocking` per issue (from the open issues' `blocked_by`), parents, epics (`sub_issues_total > 0`), next-in-epic, and a stable `GroupKey` per component: the epic when the component has exactly one, else its smallest open member key. The key changes only when membership changes.
 
 ### Work groups — `hub/core/groups.py` (pure)
 
-- **Row selector** `hub/core/rows/epic_context.py` (H1's `ROW_SELECTORS`, one line): adds as context rows (`RowView.context`) the epic of every group that has a row (epics usually have no status label and no assignee, so H1's `active` selector misses them) and sleeping next-in-epic issues (status 01, unassigned). Context rows get no next action and no launch.
-- Nodes: the rows (active plus context) of all shown repos.
-- Edges: parent → child, blocker → blocked. Connected components across repos (union-find on `(repo_full_name, number)`); refs into repos that aren't configured stay refs (tooltip text only).
-- Group header: the epic (issue with an `epic: true` label, or any issue with `sub_issues_total > 0`); for a chain without an epic, the chain head (blocks others, not blocked). An epic-flagged issue without sub-issues (`sub_issues_total == 0`, e.g. `Overview` tracking lists like #544) is an ordinary row: no group, no progress (D-20). Several epics in one component: the highest-priority one is the header, the others are members with their own progress.
+- **Row selector** `hub/core/rows/epic_context.py` (H1's `ROW_SELECTORS`, one line): reads the `LinkIndex` and adds as context rows (`RowView.context`) the epic of every component that has a row (epics usually have no status label and no assignee, so H1's `active` selector misses them) and sleeping next-in-epic issues (status 01, unassigned). Context rows get no next action and no launch.
+- The grouper maps the rows (active plus context) onto the `LinkIndex` components; it computes no graph itself. `GroupNode.key` = the component's `GroupKey`.
+- Group header: the epic (any issue with `sub_issues_total > 0`, with or without an `epic: true` label); for a chain without an epic, the chain head (blocks others, not blocked). An epic-flagged issue without sub-issues (`sub_issues_total == 0`, e.g. `Overview` tracking lists like #544) is an ordinary row: no group, no progress (D-20). Several epics in one component: the highest-priority one is the header, the others are members with their own progress. The header can change between snapshots; the key does not.
 - One level deep (R-12). Standalone issues are groups of one, rendered as plain rows.
 - Registered as H1's `GROUPER` (`WorkGroupGrouper` replaces `FlatGrouper`, one line); H1's one-level tree model renders it and greys `context` / `filtered` rows, so `hub/ui` needs no change.
 - An epic's own `Epic` / `Overview` label is an ignore label but not a hold reason for its header row: the hold contributor skips `epic: true` labels on rows that head a group.
@@ -44,7 +49,7 @@ The flat table doesn't show which issues belong together, why an issue doesn't m
 |---|---|
 | 1 | Waiting on me: a status with `vscodeclaude.commands` (session-eligible) and without `failure`, not held. Not `human_action` alone: `status-10:pr-created` and `status-99:merged` are `human_action` but need no session |
 | 2 | Failure statuses: `"failure": true` |
-| 3 | Blocking others: open issues that the inverted `blocked_by` refs (or `blocking_total`) show as blocking (more blocked first) |
+| 3 | Blocking others: open issues that the inverted `blocked_by` refs of open issues show as blocking (more blocked first). Not `blocking_total`: it counts closed blocked issues and goes stale (blockers are never re-read, MW1) |
 | 4 | Next in epic |
 | 5 | Everything else (bot work, held) |
 
@@ -74,6 +79,7 @@ When Show bot / human / unassigned (and later F8's column filters) hide a member
 
 - [ ] An epic with sub-issues in two repos is one group, header first, progress correct — also when the epic itself has no status label and no assignee (context row, no hold marker for its own `Epic` label).
 - [ ] A blocked-by chain without an epic is one group headed by its first unblocked issue.
+- [ ] A group's key stays the same across snapshots while its membership is unchanged, also when its header changes; a closed issue still in the cache neither joins two groups nor shows as "blocks #M".
 - [ ] A held row lists each reason with label colour / description or "blocked by #N (repo)", and what it blocks; no session, no bot run is proposed.
 - [ ] Next-in-epic rows are highlighted, also when the issue is otherwise sleeping.
 - [ ] Default order follows the priority table; table-driven tests for groups, hold reasons, next in epic and priority.
