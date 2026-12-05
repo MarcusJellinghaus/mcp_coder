@@ -1,6 +1,6 @@
 # Summary — #1564: move vscodeclaude launch and status orchestration into `workflows/vscodeclaude`
 
-Part of epic #1561 (step G2). Read the issue (#1564) for the full requirement list; this plan implements it in 9 steps, one commit each.
+Part of epic #1561 (step G2). Read the issue (#1564) for the full requirement list; this plan implements it in 11 steps, one commit each.
 
 ## Goal
 
@@ -37,7 +37,7 @@ KISS choices: one `exclude_repos` keyword on cleanup (covers stale pass and retr
 - `src/mcp_coder/workflows/vscodeclaude/intervention.py` — `run_intervention`.
 - `tests/workflows/vscodeclaude/test_cycle.py` — moved cache-builder tests, cycle result / rate-limit tests, `force_refresh`.
 - `tests/workflows/vscodeclaude/test_cycle_hub.py` — `cached_issues_by_repo`, `enabled_repos`, `log_level`.
-- `tests/workflows/vscodeclaude/test_cycle_outcomes.py` — outcomes sink.
+- `tests/workflows/vscodeclaude/test_cycle_outcomes.py` — outcomes sink wiring in the cycle (step 11).
 - `tests/workflows/vscodeclaude/test_intervention.py` — moved intervention test, rate-limit raise.
 - `tests/workflows/vscodeclaude/test_status_rows.py` — `status_rows`.
 - `tests/workflows/vscodeclaude/test_assessment_unknown.py` — unknown facts, `fetch_missing`, `decision_log_level`.
@@ -72,7 +72,9 @@ Not touched: `cli/commands/coordinator/__init__.py`, `.importlinter`, `tach.toml
 6. `run_launch_cycle(cached_issues_by_repo=...)`.
 7. `run_launch_cycle(enabled_repos=...)` + `cleanup_stale_sessions(exclude_repos=...)`.
 8. `run_launch_cycle(log_level=...)`.
-9. `outcomes` sink + docs.
+9. `LaunchOutcome` / `record_outcome` + launch and restart emitters.
+10. Cleanup emitters + retry dedupe (`_retry_to_be_deleted` returns the deleted folders).
+11. `run_launch_cycle(outcomes=...)` wiring, HOLD outcomes + hub docs.
 
 ## Checks for every step
 

@@ -148,7 +148,7 @@ CLI `execute_coordinator_vscodeclaude_status`: `load_sessions`, `load_config` an
 - A rate limit in the cache build, in restart and in the launch phase each raises `GitHubRateLimitError`, and no record contains "GitHub rate limit hit". `apply_assessments` is still called. In the launch phase, "Started 1 new session(s):" is logged before the raise.
 - `collect_status(..., with_launch_preview=False)` calls neither the branch check nor `find_untrusted_launch_keys`.
 
-`test_intervention.py`:
+`test_intervention.py` (with its own local copy of `_rest_rate_limit()`, as in `test_cycle.py`; `test_module_independence` forbids importing it from `tests.cli`):
 
 - `prepare_and_launch_session` raising `_rest_rate_limit()` → `run_intervention` raises `GitHubRateLimitError`, and no stop line is logged.
 - A `RuntimeError` is re-raised unchanged.
