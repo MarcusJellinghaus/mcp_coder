@@ -21,7 +21,7 @@ PR state is only visible on GitHub, and nothing tells me which rows need me vers
   - `gh-tool define-labels` sends only name, colour and description (`define_labels.py`), so GitHub is unaffected.
   - `src/mcp_coder/config/labels_schema.md`: a row for `attention` in the workflow-label field table.
   - Tests (`tests/config/test_label_config.py`): an invalid value is rejected; the bundled config gives every `"failure": true` label an `attention`.
-  - **Shared files:** `labels.json` with G4 and S1; `label_config.py` and `labels_schema.md` with G4. Different entries; whoever merges second rebases.
+  - **Shared files:** `labels.json` with G4 and S1; `label_config.py` and `labels_schema.md` with G4 and S1 (`promotes_to`, D-09). Different entries; whoever merges second rebases.
 - **Contributor** `hub/core/assess/attention.py`: pure, from the status label's `attention` (`labels.json` via `load_labels_config`), `PrHealth`, and the other contributors' levels. The row's attention is the highest level any contributor emits (F2's mismatch emits dark red the same way); each level comes with its reason line (R-15).
 - **Column spec** `hub/core/columns/pr.py` (pure, H1's `ColumnSpec`): `#518` plus flags; tooltip lists each flag with its source; double-click → `open_pr`. Empty until the issue has a PR.
 - **Action** `hub/core/actions/open_pr.py`: opens the PR URL; applies when the row has a PR.

@@ -25,7 +25,7 @@ Trigger: brainstorm of 2026-12-04; supersedes #772. Design: [requirements.md](re
 - **Wave 2** steps each add their own modules plus one registration line (H1 owns the main window; toolbar, menu, dock, row-selector and column registries take the rest), so up to nine issues can be implemented at the same time.
 - Shared files and who touches them:
   - `labels.json`: G4, S1, F3 (`attention` field).
-  - `config/label_config.py`, `config/labels_schema.md`: G4, F3.
+  - `config/label_config.py`, `config/labels_schema.md`: G4, S1 (`promotes_to`, D-09), F3.
   - `pyproject.toml`: H1 only.
   - `cli/interactive_parsers.py` (`add_hub_parser`), `hub/core/options.py` (`HubOptions`): H1; F11 adds `--minimized`.
   - `.importlinter`, `tach.toml`: G0; G5 adds `workflow_utils → jenkins_operations` to `tach.toml` (separate hunk; second to merge rebases); H1 adds two `ignore_imports` lines.
@@ -89,7 +89,7 @@ flowchart LR
 | MW1 | — | mcp-workspace | — | W-1 links in the issue cache (blocked-by refs, sub-issues of parents; blocking derived in the hub, D-17) and W-3 refresh one issue. `issue_view` and `gh-tool issue-stats` can show the refs. |
 | MW2 | — | mcp-workspace | — | W-2 file lock around reload-merge-save of the cache files; the public `file_lock` helper mcp_coder also uses for its dispatch and single-instance locks (D-29). Removes "last writer wins" for today's CLI too. |
 | MW3 | — | mcp-workspace | — | W-4 rate-limit budget, W-5 label timeline (mostly a check: `get_issue_events` already returns label events), W-6 PR approval state from the review query that already runs. |
-| S1 | — | mcp_coder | — | **Analysed, awaiting blocker** (D-23): label `status-01b:analysed-awaiting-blocker` (`human_action`, `commands: ["/issue_analyse_supervisor"]`, placement D-09); `/issue_approve` and `/issue_analyse_supervisor` set it instead of 02 when the issue has an open native blocker (ignore labels keep today's meaning); once the last blocker closes, vscodeclaude opens a re-analysis session. Usable in epics before the hub exists. |
+| S1 | — | mcp_coder | — | **Analysed, awaiting blocker** (D-23): label `status-01b:analysed-awaiting-blocker` (`human_action`, `commands: ["/issue_analyse_supervisor"]`); `promotes_to` / `promotes_to_when_blocked` in `labels.json` replace `promotable` (D-09); `/issue_approve`, `/issue_analyse_supervisor` and the `/approve` Action set it instead of 02 when the issue has an open native blocker (ignore labels keep today's meaning); once the last blocker closes, vscodeclaude opens a re-analysis session. Usable in epics before the hub exists. |
 
 ### Wave 1 — the bottleneck
 
@@ -170,7 +170,6 @@ flowchart LR
 
 | Decision | Settled in the analysis of |
 |---|---|
-| D-09 placement of `status-01b` so `/approve` never promotes 01 to it (list position vs `promotes_to` / `promotable`) | S1 |
 | D-12 priority levels | F5 |
 | D-19 local folder per repo for Verify and sessions without an issue | F12 |
 

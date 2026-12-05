@@ -40,7 +40,8 @@ Today's `execute_coordinator_run` (`cli/commands/coordinator/commands.py`), whic
 
 - Today `_filter_eligible_issues` / `get_eligible_issues` (`cli/commands/coordinator/core.py`, ~line 139; in `workflows/coordinator` after G1) skips any issue with `ignore_reason(issue, ignore) is not None`. Change for `status-02:awaiting-planning` with an **open native blocker** (`has_open_blocker`) only: it is moved to `status-01b:analysed-awaiting-blocker` (S1) with one INFO log line (`bot: mcp_coder #518 blocked by #517 → status-01b`) instead of being skipped. An ignore label (`blocked`, `wait`, `Overview`, `Epic`) keeps today's meaning: skipped, never parked — it says nothing about incoming code changes. Held issues at other `bot_pickup` labels are skipped as today. Both paths apply it: the cached filter and the direct-fetch fallback (`get_eligible_issues`).
 - Lives in the shared filter, so the hub's Launch bot and `mcp-coder coordinator` both apply it. Runs under the dispatch lock; the written label goes straight into the cache (R-72).
-- Safety net next to S1's approval rule: catches issues blocked after approval and manual label changes.
+- Safety net next to S1's approval rule: catches issues blocked after approval and manual label changes, and approvals whose blocker check failed in the `/approve` Action.
+- Targets from `labels.json` (D-09), not hard-coded: an issue at some label's `promotes_to` with an open native blocker moves to that label's `promotes_to_when_blocked` (today 02 → 01b).
 - The filter is pure today; the write moves to the cycle (filter returns the issues to park, the cycle writes). A missing 01b label in a repo (`gh-tool define-labels` not run) → WARNING, issue skipped as today.
 
 ### Dispatch lock

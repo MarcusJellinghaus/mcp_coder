@@ -30,7 +30,7 @@ S1 parks an issue analysed while it has an open native blocker at `status-01b:an
 
 ## Out of scope
 
-- The label, its placement (D-09), approval setting 01b: S1.
+- The label, its `/approve` targets (D-09), approval setting 01b: S1.
 - The dispatch gate: F4.
 - Hold reasons, blocked-by tooltip and work-group tree: F5.
 - Notifications on the transition: F11 covers red rows only; a "needs me" notification for this case is not planned.
@@ -46,7 +46,7 @@ S1 parks an issue analysed while it has an open native blocker at `status-01b:an
 ## Decisions
 
 - D-23 (decided): design B; only open native blockers park; the reopen comes from existing vscodeclaude eligibility.
-- D-09 is settled in S1; this issue reads the label by its `internal_id`, not by name.
+- D-09 (decided): `/approve` targets in `labels.json` (`promotes_to`, `promotes_to_when_blocked`), done in S1; this issue reads the label by its `internal_id`, not by name.
 - D-13 decided: held = ignore label or open native blocker; reasons from data; only the blocker parks.
 
 ## Dependencies / references

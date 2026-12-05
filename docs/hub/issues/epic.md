@@ -30,7 +30,7 @@ Design (read before analysing any sub-issue):
 - **Wave 0** has no dependencies except G1 → G0: groundwork in mcp_coder, mcp-workspace changes and the analysed-awaiting-blocker status (S1) run side by side. G0 puts the hub's architecture rules in place before any hub code.
 - **H1** (hub skeleton) is the one bottleneck. It defines the extension points: fact sources, row selectors, cycles, row-assessment contributors, column specs, grouping hook, action registry, toolbar / menu / dock registries, settings contributions, footer segments.
 - **Wave 2** steps each add their own modules plus one registration line (H1 owns the main window) → up to nine issues in parallel.
-- Shared files: `labels.json` (G4, S1, F3), `label_config.py` / `labels_schema.md` (G4, F3), `pyproject.toml` (H1 only), `add_hub_parser` / `HubOptions` (H1; F11 adds `--minimized`), `.importlinter` / `tach.toml` (G0; G5 adds `workflow_utils → jenkins_operations`; H1 adds two `ignore_imports` lines), shims `mcp_workspace.py` (H1: `file_lock`) and `mcp_workspace_github.py` (F2 or F7: `refresh_issue_in_cache`; F14: `get_rate_limit_status`), `cli/commands/coordinator/core.py` (G1 moves it; S1 targets the path on `main`), hub registration lists (one line per feature step), `hub.json` (one top-level key per feature; toggle keys `repos` / `launch` are H1's, D-28), `tests/cli/commands/coordinator/conftest.py` (G1, G2; each owns its fixtures).
+- Shared files: `labels.json` (G4, S1, F3), `label_config.py` / `labels_schema.md` (G4, S1, F3), `pyproject.toml` (H1 only), `add_hub_parser` / `HubOptions` (H1; F11 adds `--minimized`), `.importlinter` / `tach.toml` (G0; G5 adds `workflow_utils → jenkins_operations`; H1 adds two `ignore_imports` lines), shims `mcp_workspace.py` (H1: `file_lock`) and `mcp_workspace_github.py` (F2 or F7: `refresh_issue_in_cache`; F14: `get_rate_limit_status`), `cli/commands/coordinator/core.py` (G1 moves it; S1 targets the path on `main`), hub registration lists (one line per feature step), `hub.json` (one top-level key per feature; toggle keys `repos` / `launch` are H1's, D-28), `tests/cli/commands/coordinator/conftest.py` (G1, G2; each owns its fixtures).
 - mcp-workspace is installed unpinned from GitHub: no version bump. MW1 bumps the cache schema; the hub machine and the Jenkins agents update mcp-workspace together.
 
 ## Implementation order
@@ -48,7 +48,7 @@ Design (read before analysing any sub-issue):
 | MW1 | | mcp-workspace | — | W-1 links in the issue cache (blocked-by refs, sub-issues of parents; blocking derived in the hub, D-17) and W-3 refresh one issue. |
 | MW2 | | mcp-workspace | — | W-2 lock around reload-merge-save of the cache files; public `file_lock` helper also used for mcp_coder's dispatch and single-instance locks (D-29). |
 | MW3 | | mcp-workspace | — | W-4 rate-limit budget, W-5 label timeline (mostly a check), W-6 PR approval state. |
-| S1 | | mcp_coder | — | **Analysed, awaiting blocker** (D-23): label `status-01b:analysed-awaiting-blocker` (placement D-09); `/issue_approve` and `/issue_analyse_supervisor` set it instead of 02 when the issue has an open native blocker (ignore labels keep today's meaning); a re-analysis session opens once the last blocker closes. |
+| S1 | | mcp_coder | — | **Analysed, awaiting blocker** (D-23): label `status-01b:analysed-awaiting-blocker`; `promotes_to` / `promotes_to_when_blocked` in `labels.json` replace `promotable` (D-09); `/issue_approve`, `/issue_analyse_supervisor` and the `/approve` Action set it instead of 02 when the issue has an open native blocker (ignore labels keep today's meaning); a re-analysis session opens once the last blocker closes. |
 
 ### Wave 1 — the bottleneck
 
@@ -126,7 +126,6 @@ Design (read before analysing any sub-issue):
 
 | Decision | Settled in the analysis of |
 |---|---|
-| D-09 placement of `status-01b` so `/approve` never promotes 01 to it (list position vs `promotes_to` / `promotable`) | S1 |
 | D-12 priority levels | F5 |
 | D-19 local folder per repo for Verify and sessions without an issue | F12 |
 
