@@ -28,8 +28,8 @@ Example:
 
 import logging
 import re
-from collections.abc import Collection
-from typing import Any, cast
+from collections.abc import Callable, Collection, Iterable
+from typing import Any, TypeVar, cast
 
 from jenkins import Jenkins, JenkinsException, NotFoundException
 from requests import Request, Session
@@ -42,6 +42,7 @@ from .builds import (
     build_tree_query,
     flatten_builds,
     select_builds,
+    select_overview,
     validate_statuses,
 )
 from .diagnostics import (
@@ -56,6 +57,8 @@ from .models import BuildInfo, JobStatus
 
 # Setup logger
 logger = logging.getLogger(__name__)
+
+_T = TypeVar("_T")
 
 # The literal message python-jenkins builds in jenkins_request() for 401/403/500
 # before it discards the response object: it captures the status and the reason
@@ -581,6 +584,58 @@ class JenkinsClient:
         except Exception as e:  # pylint: disable=broad-exception-caught  # TODO: narrow exception type
             raise JenkinsError(f"{context}: {e}") from e
         return select_builds(found, limit, statuses, name_pattern)
+
+    def _get_json(
+        self,
+        item: str,
+        query: str,
+        context: str,
+        parse: Callable[[dict[str, Any]], _T],
+        job_path: str | None = None,
+    ) -> _T:
+        """Request ``item`` with ``query`` and parse the JSON response.
+
+        Returns:
+            What ``parse`` returns for the response.
+
+        Raises:
+            JenkinsError: For any Jenkins, transport or parse failure.
+        """
+        try:
+            return parse(self._client.get_info(item=item, query=query))
+        except JenkinsException as e:
+            raise self._wrap_jenkins_error(e, context, job_path=job_path) from None
+        except Exception as e:  # pylint: disable=broad-exception-caught
+            raise JenkinsError(f"{context}: {e}") from e
+
+    # No @log_function_call: the hub polls this every 10 s; the caller logs.
+    def get_builds_overview(
+        self, paths: Iterable[str], recent_limit: int
+    ) -> list[BuildInfo]:
+        """List running builds (up to BUILDS_CAP) plus the newest finished, per job.
+
+        Args:
+            paths: Job paths, e.g. "A/Executor"; repeats are queried once.
+            recent_limit: Newest finished builds to keep per path.
+
+        Returns:
+            Builds with ``label``, by path in input order, newest first per path.
+
+        Raises:
+            ValueError: If ``recent_limit`` is negative, before any request.
+            JenkinsError: If any path fails; no partial result.
+        """  # noqa: DOC502 - raised by _get_json, part of this contract
+        if recent_limit < 0:
+            raise ValueError(f"recent_limit must be at least 0, got {recent_limit}")
+        query = build_tree_query(BUILDS_CAP, parameters=True)
+        result: list[BuildInfo] = []
+        for path in dict.fromkeys(paths):
+            # Unencoded on purpose: get_info applies quote() to item itself.
+            item = "/".join(f"job/{part}" for part in path.split("/") if part)
+            context = f"Failed to list builds under '{path}'"
+            found = self._get_json(item, query, context, flatten_builds, path)
+            result += select_overview(found, recent_limit)
+        return result
 
     # No @log_function_call: it logs ERROR with a traceback before re-raising, and a
     # wrong executor_job_path must end the coordinator run with one error line.

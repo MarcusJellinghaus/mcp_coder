@@ -123,6 +123,8 @@ class BuildInfo:
         duration_ms: Duration in milliseconds (None while running or unknown)
         url: Jenkins build URL
         display_name: Jenkins displayName ("#<number>" unless the build set one)
+        label: The ``LABEL`` build parameter; set only by the overview query,
+            None without one
     """
 
     job_path: str
@@ -134,3 +136,4 @@ class BuildInfo:
     duration_ms: int | None
     url: str
     display_name: str = ""
+    label: str | None = None
