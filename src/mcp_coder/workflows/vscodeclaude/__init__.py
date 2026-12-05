@@ -355,6 +355,7 @@ from .status import (
     get_next_action,
     is_issue_closed,
     is_session_stale,
+    status_rows,
 )
 
 # Types and constants
@@ -370,6 +371,7 @@ from .types import (
     RepoVSCodeClaudeConfig,
     SessionAction,
     SessionAssessment,
+    StatusRow,
     Transition,
     VSCodeClaudeConfig,
     VSCodeClaudeSession,
@@ -495,6 +497,8 @@ __all__ = [
     "get_folder_git_status",
     "get_next_action",
     "display_status_table",
+    "status_rows",
+    "StatusRow",
     # Cleanup
     "get_stale_sessions",
     "delete_session_folder",

@@ -4,7 +4,7 @@ import json
 from dataclasses import asdict, dataclass, fields
 from enum import StrEnum
 from pathlib import Path
-from typing import Any, NamedTuple, NotRequired, TypedDict
+from typing import Any, Literal, NamedTuple, NotRequired, TypedDict
 
 
 class VSCodeClaudeSession(TypedDict):
@@ -235,6 +235,23 @@ class LaunchCycleResult(NamedTuple):
     max_sessions: int
     active_folders: list[str]  # folders whose assessment is active
     no_repos_configured: bool = False
+
+
+# Action kinds of status rows for eligible issues that have no session.
+StatusRowKind = Literal["create", "create_untrusted", "needs_branch", "awaiting_merge"]
+
+
+class StatusRow(NamedTuple):
+    """One status-table row: issue key, folder, action kind and display texts."""
+
+    repo_full_name: str
+    number: int
+    folder: str | None  # session folder path; None for no-session rows
+    kind: SessionAction | StatusRowKind  # decided action for session rows
+    status: str  # Status column text
+    git: str  # Git column text ("-" without session)
+    vscode: str  # VSCode column text ("-" without session)
+    action: str  # Next Action column text
 
 
 # Default max sessions

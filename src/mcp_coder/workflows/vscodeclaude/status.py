@@ -11,7 +11,13 @@ from ...workflow_utils.issue_helpers import get_issue_status
 from ...workflow_utils.rate_limit import raise_if_rate_limited
 from .helpers import load_to_be_deleted
 from .issues import is_status_eligible_for_session, status_requires_linked_branch
-from .types import SessionAction, SessionAssessment, VSCodeClaudeSession
+from .types import (
+    SessionAction,
+    SessionAssessment,
+    StatusRow,
+    StatusRowKind,
+    VSCodeClaudeSession,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -310,14 +316,73 @@ def display_status_table(
     # Load soft-delete registry to filter out deleted sessions
     to_be_deleted = load_to_be_deleted(workspace_base)
 
-    # Build table rows
+    rows = status_rows(
+        sessions,
+        assessments,
+        eligible_issues,
+        issues_without_branch or set(),
+        untrusted_keys or set(),
+        to_be_deleted,
+        repo_filter=repo_filter,
+    )
+
     headers = ["Repo", "Issue", "Status", "Folder", "Git", "VSCode", "Next Action"]
-    rows: list[list[str]] = []
+    table = [
+        [
+            row.repo_full_name.split("/")[-1],
+            f"#{row.number}",
+            row.status,
+            Path(row.folder).name if row.folder else "-",
+            row.git,
+            row.vscode,
+            row.action,
+        ]
+        for row in rows
+    ]
+
+    # Print table
+    if table:
+        print(tabulate(table, headers=headers, tablefmt="simple"))
+    else:
+        print("No sessions or eligible issues found.")
+
+
+def status_rows(
+    sessions: list[VSCodeClaudeSession],
+    assessments: dict[str, SessionAssessment],
+    eligible_issues: list[tuple[str, IssueData]],
+    issues_without_branch: set[tuple[str, int]],
+    untrusted_keys: set[tuple[str, int]],
+    to_be_deleted: set[str],
+    *,
+    repo_filter: str | None,
+) -> list[StatusRow]:
+    """Decide which status rows are listed and what each row's action is.
+
+    No git or GitHub access and no writes. Session rows render their prebuilt
+    :class:`SessionAssessment`; eligible issues without a session follow.
+
+    Args:
+        sessions: Current sessions from JSON
+        assessments: Folder-path -> :class:`SessionAssessment` map. A session
+            without an assessment is not listed.
+        eligible_issues: Eligible issues (repo_full_name, issue)
+        issues_without_branch: Keys of issues that require but lack a linked
+            branch ("-> Needs branch")
+        untrusted_keys: Keys of launchable issues whose body is not trusted
+            ("-> Create and start" rows are marked review-only)
+        to_be_deleted: Folder names in the soft-delete registry; their
+            sessions are not listed
+        repo_filter: Optional short repo name filter
+
+    Returns:
+        Session rows first, then eligible issues without a session.
+    """
+    rows: list[StatusRow] = []
 
     # Track session issue keys to identify eligible issues not in sessions
     session_keys: set[tuple[str, int]] = set()
 
-    # Print session rows
     for session in sessions:
         folder_path = Path(session["folder"])
 
@@ -353,8 +418,6 @@ def display_status_table(
         if repo_filter and repo_short != repo_filter:
             continue
 
-        folder_name = folder_path.name
-        issue_num = f"#{session['issue_number']}"
         status = session["status"]
 
         # Status column: (Closed) prefix for closed issues, else show the current
@@ -386,17 +449,17 @@ def display_status_table(
         else:
             next_action = ACTION_DISPLAY[decided_action]
 
-        # Add row to table
         rows.append(
-            [
-                repo_short,
-                issue_num,
-                status,
-                folder_name,
-                git_status,
-                vscode_status,
-                next_action,
-            ]
+            StatusRow(
+                repo_full_name=repo_full,
+                number=session["issue_number"],
+                folder=session["folder"],
+                kind=decided_action,
+                status=status,
+                git=git_status,
+                vscode=vscode_status,
+                action=next_action,
+            )
         )
 
         session_keys.add((session["repo"], session["issue_number"]))
@@ -415,31 +478,37 @@ def display_status_table(
         if repo_filter and repo_short != repo_filter:
             continue
 
-        issue_num = f"#{issue['number']}"
+        key = (repo_name, issue["number"])
         status = get_issue_status(issue)
 
         # Check if issue needs branch but doesn't have one
         # Must check BOTH: status requires branch AND issue lacks one
         needs_branch = (
-            status_requires_linked_branch(status)
-            and issues_without_branch is not None
-            and (repo_name, issue["number"]) in issues_without_branch
+            status_requires_linked_branch(status) and key in issues_without_branch
         )
 
+        kind: StatusRowKind
         if needs_branch:
-            action = "-> Needs branch"
+            kind, action = "needs_branch", "-> Needs branch"
         elif not is_status_eligible_for_session(status):
-            action = "(awaiting merge)"
+            kind, action = "awaiting_merge", "(awaiting merge)"
+        elif key in untrusted_keys:
+            kind = "create_untrusted"
+            action = "-> Create and start (untrusted body: review-only)"
         else:
-            action = "-> Create and start"
-            if untrusted_keys and (repo_name, issue["number"]) in untrusted_keys:
-                action += " (untrusted body: review-only)"
+            kind, action = "create", "-> Create and start"
 
-        # Add row to table
-        rows.append([repo_short, issue_num, status, "-", "-", "-", action])
+        rows.append(
+            StatusRow(
+                repo_full_name=repo_name,
+                number=issue["number"],
+                folder=None,
+                kind=kind,
+                status=status,
+                git="-",
+                vscode="-",
+                action=action,
+            )
+        )
 
-    # Print table
-    if rows:
-        print(tabulate(rows, headers=headers, tablefmt="simple"))
-    else:
-        print("No sessions or eligible issues found.")
+    return rows
