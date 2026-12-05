@@ -988,7 +988,7 @@ if [ -f .venv/bin/activate ]; then source .venv/bin/activate; fi
 which mcp-coder && mcp-coder --version
 ```
 
-Source of truth: `DEFAULT_TEST_COMMAND` in `cli/commands/coordinator/command_templates.py` (the prompt is shortened here).
+Source of truth: `DEFAULT_TEST_COMMAND` in `workflows/coordinator/command_templates.py` (the prompt is shortened here).
 
 ### Customization
 

@@ -3,21 +3,21 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from mcp_coder.cli.commands.coordinator import (
+from mcp_coder.mcp_workspace_github import GithubException, IssueData
+from mcp_coder.workflows.coordinator import (
     WORKFLOW_MAPPING,
     DispatchResult,
     dispatch_workflow,
 )
-from mcp_coder.mcp_workspace_github import GithubException, IssueData
 from tests.github_factories import make_issue_data
 
 
 class TestDispatchWorkflow:
     """Tests for dispatch_workflow function."""
 
-    @patch("mcp_coder.cli.commands.coordinator.core.IssueBranchManager")
-    @patch("mcp_coder.cli.commands.coordinator.core.IssueManager")
-    @patch("mcp_coder.cli.commands.coordinator.core.JenkinsClient")
+    @patch("mcp_coder.workflows.coordinator.core.IssueBranchManager")
+    @patch("mcp_coder.workflows.coordinator.core.IssueManager")
+    @patch("mcp_coder.workflows.coordinator.core.JenkinsClient")
     def test_dispatch_workflow_create_plan(
         self,
         mock_jenkins_class: MagicMock,
@@ -111,7 +111,7 @@ class TestDispatchWorkflow:
         # No build URL yet - dispatch falls back to the pipeline URL
         mock_jenkins.get_job_status.return_value = MagicMock(status="queued", url=None)
 
-        caplog.set_level(logging.INFO, logger="mcp_coder.cli.commands.coordinator.core")
+        caplog.set_level(logging.INFO, logger="mcp_coder.workflows.coordinator.core")
 
         # Execute
         dispatch_workflow(
@@ -131,7 +131,7 @@ class TestDispatchWorkflow:
             in caplog.text
         )
 
-    @patch("mcp_coder.cli.commands.coordinator.core.RepoIdentifier")
+    @patch("mcp_coder.workflows.coordinator.core.RepoIdentifier")
     def test_dispatch_workflow_handles_missing_branch_gracefully(
         self, mock_repo_id_cls: MagicMock, caplog: pytest.LogCaptureFixture
     ) -> None:
@@ -169,7 +169,7 @@ class TestDispatchWorkflow:
         mock_branch_mgr.get_branch_with_pr_fallback.return_value = None
 
         # Set up logging capture
-        caplog.set_level(logging.ERROR, logger="mcp_coder.cli.commands.coordinator")
+        caplog.set_level(logging.ERROR, logger="mcp_coder.workflows.coordinator")
 
         # Execute - should complete gracefully without raising exception
         result = dispatch_workflow(
@@ -224,7 +224,7 @@ class TestDispatchWorkflow:
         mock_issue_mgr = MagicMock()
         mock_branch_mgr = MagicMock()
 
-        caplog.set_level(logging.ERROR, logger="mcp_coder.cli.commands.coordinator")
+        caplog.set_level(logging.ERROR, logger="mcp_coder.workflows.coordinator")
 
         result = dispatch_workflow(
             issue=issue,
@@ -244,7 +244,7 @@ class TestDispatchWorkflow:
         mock_issue_mgr.remove_labels.assert_not_called()
         mock_issue_mgr.add_labels.assert_not_called()
 
-    @patch("mcp_coder.cli.commands.coordinator.core.RepoIdentifier")
+    @patch("mcp_coder.workflows.coordinator.core.RepoIdentifier")
     def test_dispatch_workflow_preserves_existing_behavior_with_valid_branch(
         self, mock_repo_id_cls: MagicMock
     ) -> None:
@@ -458,7 +458,7 @@ class TestDispatchWorkflowSilentFallthroughGuard:
         list(WORKFLOW_MAPPING.items()),
         ids=[config["workflow"] for config in WORKFLOW_MAPPING.values()],
     )
-    @patch("mcp_coder.cli.commands.coordinator.core.RepoIdentifier")
+    @patch("mcp_coder.workflows.coordinator.core.RepoIdentifier")
     def test_each_workflow_dispatches_its_verb(
         self,
         mock_repo_id_cls: MagicMock,

@@ -10,11 +10,9 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from mcp_coder.cli.commands.coordinator import (
-    DispatchResult,
-    execute_coordinator_run,
-)
+from mcp_coder.cli.commands.coordinator import execute_coordinator_run
 from mcp_coder.mcp_workspace_github import RepoIdentifier
+from mcp_coder.workflows.coordinator import DispatchResult
 from tests.github_factories import make_issue_data
 
 EXECUTOR_JOB_URL = "https://jenkins.example.com/job/MCP_Coder/job/executor-test/"

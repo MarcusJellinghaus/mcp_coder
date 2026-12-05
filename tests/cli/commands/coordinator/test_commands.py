@@ -14,8 +14,6 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from mcp_coder.cli.commands.coordinator import (
-    DEFAULT_TEST_COMMAND,
-    DispatchResult,
     execute_coordinator_run,
     execute_coordinator_test,
     format_job_output,
@@ -23,6 +21,7 @@ from mcp_coder.cli.commands.coordinator import (
 from mcp_coder.jenkins_operations.client import JenkinsError
 from mcp_coder.jenkins_operations.models import JobStatus
 from mcp_coder.mcp_workspace_github import GithubException, GitHubRateLimitError
+from mcp_coder.workflows.coordinator import DEFAULT_TEST_COMMAND, DispatchResult
 from tests.github_factories import make_issue_data
 
 COMMANDS_LOGGER = "mcp_coder.cli.commands.coordinator.commands"

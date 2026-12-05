@@ -7,7 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from mcp_coder.cli.commands.coordinator import (
+from mcp_coder.utils.subprocess_runner import CommandOptions, execute_subprocess
+from mcp_coder.workflows.coordinator import (
     CREATE_PLAN_COMMAND_WINDOWS,
     CREATE_PR_COMMAND_WINDOWS,
     DEFAULT_TEST_COMMAND_WINDOWS,
@@ -17,7 +18,6 @@ from mcp_coder.cli.commands.coordinator import (
     REVIEW_IMPLEMENTATION_COMMAND_WINDOWS,
     REVIEW_PLAN_COMMAND_WINDOWS,
 )
-from mcp_coder.utils.subprocess_runner import CommandOptions, execute_subprocess
 
 pytestmark = pytest.mark.skipif(
     sys.platform != "win32", reason="runs the templates through cmd.exe"

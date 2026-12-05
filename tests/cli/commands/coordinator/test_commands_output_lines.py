@@ -8,16 +8,13 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from mcp_coder.cli.commands.coordinator import (
-    DispatchResult,
-    dispatch_workflow,
-    execute_coordinator_run,
-)
+from mcp_coder.cli.commands.coordinator import execute_coordinator_run
 from mcp_coder.cli.main import main
 from mcp_coder.jenkins_operations.executor import find_waiting_build
 from mcp_coder.jenkins_operations.models import BuildInfo
 from mcp_coder.mcp_workspace_github import IssueData
 from mcp_coder.utils.log_utils import OUTPUT
+from mcp_coder.workflows.coordinator import DispatchResult, dispatch_workflow
 from tests.github_factories import make_issue_data
 
 _COMMANDS = "mcp_coder.cli.commands.coordinator.commands"

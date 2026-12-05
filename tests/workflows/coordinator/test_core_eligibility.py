@@ -3,12 +3,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from mcp_coder.cli.commands.coordinator import (
-    PRIORITY_ORDER,
-    _filter_eligible_issues,
-    get_eligible_issues,
-)
-from mcp_coder.cli.commands.coordinator.core import stage_index
+from mcp_coder.workflows.coordinator import PRIORITY_ORDER, get_eligible_issues
+from mcp_coder.workflows.coordinator.core import _filter_eligible_issues, stage_index
 from tests.github_factories import BLOCKER_CASES, make_issue_data
 
 _BLOCKER_LABELS_CONFIG = {
@@ -46,7 +42,7 @@ class TestStageIndex:
 class TestFilterEligibleIssues:
     """_filter_eligible_issues keeps input order."""
 
-    @patch("mcp_coder.cli.commands.coordinator.core.load_labels_config")
+    @patch("mcp_coder.workflows.coordinator.core.load_labels_config")
     def test_keeps_input_order(self, mock_load_config: MagicMock) -> None:
         mock_load_config.return_value = {
             "workflow_labels": [
@@ -64,7 +60,7 @@ class TestFilterEligibleIssues:
 
         assert [issue["number"] for issue in result] == [1, 2]
 
-    @patch("mcp_coder.cli.commands.coordinator.core.load_labels_config")
+    @patch("mcp_coder.workflows.coordinator.core.load_labels_config")
     def test_ignore_label_matches_ignoring_case(
         self, mock_load_config: MagicMock
     ) -> None:
@@ -87,7 +83,7 @@ class TestFilterEligibleIssues:
         assert [issue["number"] for issue in result] == [2]
 
     @pytest.mark.parametrize(("extra_labels", "fields", "reason"), BLOCKER_CASES)
-    @patch("mcp_coder.cli.commands.coordinator.core.load_labels_config")
+    @patch("mcp_coder.workflows.coordinator.core.load_labels_config")
     def test_skips_ignore_label_or_open_native_blocker(
         self,
         mock_load_config: MagicMock,
@@ -110,8 +106,8 @@ class TestFilterEligibleIssues:
 class TestGetEligibleIssues:
     """Tests for get_eligible_issues function."""
 
-    @patch("mcp_coder.cli.commands.coordinator.core.IssueManager")
-    @patch("mcp_coder.cli.commands.coordinator.core.load_labels_config")
+    @patch("mcp_coder.workflows.coordinator.core.IssueManager")
+    @patch("mcp_coder.workflows.coordinator.core.load_labels_config")
     def test_get_eligible_issues_filters_by_bot_pickup_labels(
         self, mock_load_config: MagicMock, mock_issue_manager_class: MagicMock
     ) -> None:
@@ -165,7 +161,7 @@ class TestGetEligibleIssues:
             state="open", include_pull_requests=False
         )
 
-    @patch("mcp_coder.cli.commands.coordinator.core.load_labels_config")
+    @patch("mcp_coder.workflows.coordinator.core.load_labels_config")
     def test_ignore_label_matches_ignoring_case(
         self, mock_load_config: MagicMock
     ) -> None:
@@ -189,8 +185,8 @@ class TestGetEligibleIssues:
         assert [issue["number"] for issue in result] == [2]
 
     @pytest.mark.parametrize(("extra_labels", "fields", "reason"), BLOCKER_CASES)
-    @patch("mcp_coder.cli.commands.coordinator.core.IssueManager")
-    @patch("mcp_coder.cli.commands.coordinator.core.load_labels_config")
+    @patch("mcp_coder.workflows.coordinator.core.IssueManager")
+    @patch("mcp_coder.workflows.coordinator.core.load_labels_config")
     def test_skips_ignore_label_or_open_native_blocker(
         self,
         mock_load_config: MagicMock,

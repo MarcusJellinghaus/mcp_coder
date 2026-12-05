@@ -42,17 +42,17 @@ from ....workflow_utils.rate_limit import (
     log_rate_limit_stop,
     raise_if_rate_limited,
 )
-from ....workflows.pr_health import PR_CREATED_LABEL, check_pr_health
-from ...utils import log_command_startup
-from .command_templates import TEST_COMMAND_TEMPLATES
-from .core import (
+from ....workflows.coordinator.command_templates import TEST_COMMAND_TEMPLATES
+from ....workflows.coordinator.core import (
     DispatchResult,
     _filter_eligible_issues,
     dispatch_workflow,
     get_eligible_issues,
     stage_index,
 )
-from .workflow_constants import WORKFLOW_MAPPING
+from ....workflows.coordinator.workflow_constants import WORKFLOW_MAPPING
+from ....workflows.pr_health import PR_CREATED_LABEL, check_pr_health
+from ...utils import log_command_startup
 
 __all__ = [
     "execute_coordinator_test",

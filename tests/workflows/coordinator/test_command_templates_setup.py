@@ -4,7 +4,8 @@ import re
 
 import pytest
 
-from mcp_coder.cli.commands.coordinator import (
+from mcp_coder.llm.claude_settings import DISABLE_AUTOUPDATER_DEFAULT
+from mcp_coder.workflows.coordinator import (
     CREATE_PLAN_COMMAND_TEMPLATE,
     CREATE_PLAN_COMMAND_WINDOWS,
     CREATE_PR_COMMAND_TEMPLATE,
@@ -22,7 +23,6 @@ from mcp_coder.cli.commands.coordinator import (
     REVIEW_PLAN_COMMAND_TEMPLATE,
     REVIEW_PLAN_COMMAND_WINDOWS,
 )
-from mcp_coder.llm.claude_settings import DISABLE_AUTOUPDATER_DEFAULT
 
 SETUP_LINE = "if ! mcp-coder setup --project-dir /workspace/repo; then"
 VENV_LINE = (
