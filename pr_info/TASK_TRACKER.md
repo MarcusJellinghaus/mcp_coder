@@ -40,9 +40,9 @@ See [step_2.md](./steps/step_2.md)
 ### Step 3: Checked-state semantics — `lookup_error`, `branch_status`, `head_sha`, log level
 See [step_3.md](./steps/step_3.md)
 
-- [ ] Implementation (tests + production code + docs)
-- [ ] Quality checks (pylint, pytest, mypy) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code + docs)
+- [x] Quality checks (pylint, pytest, mypy) — fix all issues
+- [x] Commit message prepared
 
 ### Step 4: Full mode (`first_hit_only=False`) and `approved`
 See [step_4.md](./steps/step_4.md)

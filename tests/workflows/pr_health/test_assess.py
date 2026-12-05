@@ -1,7 +1,7 @@
 """Tests for the read-only PR-health assessment (assess.py)."""
 
 import logging
-from typing import Any
+from typing import Any, Literal
 from unittest.mock import MagicMock
 
 import pytest
@@ -10,6 +10,7 @@ from mcp_coder.mcp_workspace_github import (
     AlertData,
     BranchLookup,
     BranchLookupError,
+    GitHubRateLimitError,
     IssueData,
     OpenPullRequest,
 )
@@ -24,6 +25,7 @@ from tests.workflows.pr_health._review_comments_helpers import (
     CREATED_LABEL,
     REVIEW_LABEL,
     _assess,
+    _comment,
     _empty_pr_feedback,
     _make_issue,
     _thread,
@@ -68,6 +70,7 @@ def _call(
     branch_cache: MagicMock,
     pr_cache: MagicMock,
     ci_manager: MagicMock | None = None,
+    **kwargs: Any,
 ) -> PrHealth:
     return assess_pr(
         issue,
@@ -77,7 +80,12 @@ def _call(
         trusted=frozenset(),
         review_label_name=REVIEW_LABEL,
         created_label_name=CREATED_LABEL,
+        **kwargs,
     )
+
+
+def _found(number: int = 1) -> MagicMock:
+    return _branch_cache(BranchLookup("found", f"{number}-fix"))
 
 
 class TestResolvePrTarget:
@@ -94,19 +102,21 @@ class TestResolvePrTarget:
                 _make_issue(1), _branch_cache(BranchLookupError("boom")), pr_cache
             )
 
-        assert health == PrHealth(1)
+        assert health == PrHealth(1, lookup_error=("branch",))
+        assert health.branch_status is None
         assert any(r.levelno == logging.WARNING for r in caplog.records)
         pr_cache.find_pr.assert_not_called()
 
-    def test_ambiguous_branch_returns_no_branch(self) -> None:
+    @pytest.mark.parametrize("status", ["ambiguous", "not_found"])
+    def test_unresolved_branch_returns_no_branch(
+        self, status: Literal["ambiguous", "not_found"]
+    ) -> None:
         """No resolvable branch leaves branch None without a PR lookup."""
         pr_cache = _pr_cache()
 
-        health = _call(
-            _make_issue(2), _branch_cache(BranchLookup("ambiguous")), pr_cache
-        )
+        health = _call(_make_issue(2), _branch_cache(BranchLookup(status)), pr_cache)
 
-        assert health.branch is None
+        assert health == PrHealth(2, branch_status=status)
         pr_cache.find_pr.assert_not_called()
 
     def test_pr_lookup_raises_keeps_branch_and_checks_ci_live(
@@ -128,6 +138,8 @@ class TestResolvePrTarget:
 
         assert health.branch == "3-fix"
         assert health.pr_number is None
+        assert health.lookup_error == ("pr",)
+        assert health.ci_status == "none"
         assert any(
             r.levelno == logging.WARNING
             and "Failed to look up PR for issue #3" in r.getMessage()
@@ -154,7 +166,9 @@ class TestResolvePrTarget:
         )
 
         assert health.branch == "5-fix"
+        assert health.branch_status == "found"
         assert health.pr_number == 7
+        assert health.head_sha == "abc123"
         assert health.pr_author == "owner"
         assert health.draft is False
         assert health.base_branch == "main"
@@ -224,6 +238,203 @@ class TestCheckCi:
 
         assert health.ci_failed is None
         assert health.ci_status is None
+        assert health.lookup_error == ("ci",)
+
+    def test_no_runs_is_checked_none(self) -> None:
+        """No CI runs: ci_status "none", not failed, not running."""
+        health = _call(_make_issue(1), _found(), _pr_cache(_make_pr(1)))
+
+        assert health.ci_status == "none"
+        assert health.ci_failed is False
+        assert health.ci_running is False
+
+    def test_in_progress_run_is_running(self) -> None:
+        """A run that has not completed is running."""
+        pr_cache = _pr_cache(_make_pr(1))
+        pr_cache.ci_status.return_value = {
+            "run": {"status": "in_progress", "conclusion": None},
+            "jobs": [],
+        }
+
+        health = _call(_make_issue(1), _found(), pr_cache)
+
+        assert health.ci_running is True
+        assert health.ci_failed is False
+
+    def test_live_lookup_failed_records_ci_without_log(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """A failed no-PR CI lookup records "ci", logs nothing, CI stays None."""
+        ci_manager = MagicMock()
+        ci_manager.get_latest_ci_status.return_value = {
+            "run": {},
+            "jobs": [],
+            "lookup_failed": True,
+        }
+
+        with caplog.at_level(logging.DEBUG, logger=ASSESS):
+            health = _call(_make_issue(1), _found(), _pr_cache(), ci_manager)
+
+        assert health.lookup_error == ("ci",)
+        assert health.ci_status is None
+        assert health.ci_running is None
+        assert not caplog.records
+
+
+class TestCheckedState:
+    """None / sentinel / lookup_error semantics of the PrHealth fields."""
+
+    def test_dirty_pr_skips_later_checks(self) -> None:
+        """First hit on a dirty PR: CI, alerts and feedback stay unchecked."""
+        pr_cache = _pr_cache(_make_pr(1))
+        pr_cache.mergeable_state.return_value = "dirty"
+
+        health = _call(_make_issue(1), _found(), pr_cache)
+
+        assert health.mergeable_state == "dirty"
+        assert health.merge_conflict is True
+        assert health.ci_status is None
+        assert health.alerts is None
+        assert health.trusted_feedback is None
+        assert health.untrusted_feedback is None
+
+    def test_failing_ci_skips_alerts_and_feedback(self) -> None:
+        """First hit on failing CI: alerts and feedback stay unchecked."""
+        pr_cache = _pr_cache(_make_pr(1))
+        pr_cache.ci_status.return_value = {
+            "run": {"status": "completed", "conclusion": "failure"},
+            "jobs": [],
+        }
+
+        health = _call(_make_issue(1), _found(), pr_cache)
+
+        assert health.ci_failed is True
+        assert health.alerts is None
+        assert health.alerts_final is None
+        assert health.trusted_feedback is None
+        assert health.untrusted_feedback is None
+
+    def test_mergeable_state_none_is_unknown(self) -> None:
+        """GitHub without an answer yet: "unknown", no merge conflict."""
+        pr_cache = _pr_cache(_make_pr(1))
+        pr_cache.mergeable_state.return_value = None
+
+        health = _call(_make_issue(1), _found(), pr_cache)
+
+        assert health.mergeable_state == "unknown"
+        assert health.merge_conflict is False
+
+    def test_clean_pr_has_no_lookup_error(self) -> None:
+        """Every check passes: nothing recorded in lookup_error."""
+        health = _call(_make_issue(1), _found(), _pr_cache(_make_pr(1)))
+
+        assert health.lookup_error == ()
+        assert health.trusted_feedback is False
+        assert health.untrusted_feedback == ()
+
+    @pytest.mark.parametrize(
+        ("method", "check"),
+        [
+            ("mergeable_state", "merge_conflict"),
+            ("ci_status", "ci"),
+            ("alerts", "alerts"),
+            ("feedback", "review_comments"),
+        ],
+    )
+    def test_check_exception_records_lookup_error(
+        self, method: str, check: str
+    ) -> None:
+        """A swallowed check exception names the check in lookup_error."""
+        health, _ = _assess(errors={method: RuntimeError("boom")})
+
+        assert health.lookup_error == (check,)
+
+    def test_unavailable_feedback_records_feedback(self) -> None:
+        """A non-empty ``unavailable`` section records "feedback"."""
+        health, _ = _assess(
+            _empty_pr_feedback(unavailable={"threads": RuntimeError("boom")})
+        )
+
+        assert health.lookup_error == ("feedback",)
+        assert health.trusted_feedback is False
+
+    def test_unavailable_feedback_recorded_on_trusted_thread_hit(self) -> None:
+        """The trusted-thread early return keeps the "feedback" record."""
+        health, _ = _assess(
+            _empty_pr_feedback(
+                unresolved_threads=[_thread()],
+                unavailable={"comments": RuntimeError("boom")},
+            )
+        )
+
+        assert health.trusted_feedback is True
+        assert health.lookup_error == ("feedback",)
+
+    @pytest.mark.parametrize(
+        "method",
+        [
+            "find_pr",
+            "mergeable_state",
+            "ci_status",
+            "alerts",
+            "feedback",
+            "label_events",
+        ],
+    )
+    def test_rate_limit_propagates(self, method: str) -> None:
+        """A rate limit from any pr_cache call propagates."""
+        with pytest.raises(GitHubRateLimitError):
+            _assess(
+                _empty_pr_feedback(conversation_comments=[_comment(None)]),
+                errors={method: GitHubRateLimitError("limited")},
+            )
+
+
+class TestLogLevel:
+    """assess_pr logs its failures at the caller's log level."""
+
+    def _run_failing(self, **kwargs: Any) -> None:
+        for method in ("mergeable_state", "ci_status", "alerts", "feedback"):
+            pr_cache = _pr_cache(_make_pr(1))
+            getattr(pr_cache, method).side_effect = RuntimeError("boom")
+            _call(_make_issue(1), _found(), pr_cache, **kwargs)
+        pr_cache = _pr_cache()
+        pr_cache.find_pr.side_effect = RuntimeError("boom")
+        _call(_make_issue(1), _found(), pr_cache, **kwargs)
+        _call(
+            _make_issue(1), _branch_cache(BranchLookupError("boom")), pr_cache, **kwargs
+        )
+
+    @pytest.mark.parametrize(
+        ("kwargs", "level"),
+        [
+            pytest.param({}, logging.WARNING, id="default"),
+            pytest.param({"log_level": logging.DEBUG}, logging.DEBUG, id="debug"),
+        ],
+    )
+    def test_failures_logged_at_level(
+        self, caplog: pytest.LogCaptureFixture, kwargs: dict[str, Any], level: int
+    ) -> None:
+        """Every failure line is logged at ``log_level`` (default WARNING)."""
+        with caplog.at_level(logging.DEBUG):
+            self._run_failing(**kwargs)
+
+        messages = [
+            r.getMessage() for r in caplog.records if r.name in (ASSESS, ISSUE_HELPERS)
+        ]
+        assert messages == [
+            "Failed to check merge conflict for issue #1: boom",
+            "Failed to check CI status for issue #1: boom",
+            "Failed to check alerts for issue #1: boom",
+            "Failed to check review comments for issue #1: boom",
+            "Failed to look up PR for issue #1: boom",
+            "Branch lookup failed for issue #1: boom",
+        ]
+        assert {
+            r.levelno for r in caplog.records if r.name in (ASSESS, ISSUE_HELPERS)
+        } == {level}
+        if level == logging.DEBUG:
+            assert not [r for r in caplog.records if r.levelno >= logging.WARNING]
 
 
 class TestEscalationTarget:
