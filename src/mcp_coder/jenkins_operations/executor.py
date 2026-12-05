@@ -15,7 +15,7 @@ from __future__ import annotations
 import logging
 import re
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from ..utils.log_utils import OUTPUT
 from .models import BuildInfo
@@ -74,6 +74,37 @@ def issue_pattern(issue: int, repo: str | None) -> re.Pattern[str]:
     prefix = f"^{re.escape(repo)}" if repo else ""
     # The separator is interpolated literally: the pattern is printed.
     return re.compile(f"{prefix}{LABEL_SEPARATOR}#{issue}{LABEL_SEPARATOR}")
+
+
+class BuildName(NamedTuple):
+    """Repo, issue and step of an Executor build."""
+
+    repo: str
+    issue: int
+    step: str
+
+
+# LABEL "<repo> - #<issue> - <step>"; display name adds " - #<build>".
+BUILD_LABEL = re.compile(
+    rf"^(?P<repo>.+?){_SEP}#(?P<issue>\d+){_SEP}(?P<step>.+?)(?:{_SEP}#\d+)?$"
+)
+
+
+def parse_build_name(text: str) -> BuildName | None:
+    """Parse an Executor build's LABEL or display name.
+
+    Args:
+        text: ``<repo> - #<issue> - <step>``, optionally followed by
+            `` - #<build>`` (the display name).
+
+    Returns:
+        The parsed name, or None for anything else (e.g. test builds named
+        after a branch, or the Jenkins default ``#<build>``).
+    """
+    match = BUILD_LABEL.match(text)
+    if match is None:
+        return None
+    return BuildName(match["repo"], int(match["issue"]), match["step"])
 
 
 def find_waiting_build(
