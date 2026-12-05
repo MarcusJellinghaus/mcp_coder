@@ -1,0 +1,438 @@
+# Hub — data model
+
+Status: agreed; work tracked in epic [#1561](https://github.com/MarcusJellinghaus/mcp_coder/issues/1561). Requirements: [requirements.md](requirements.md) (`R-nn`, `N-nn`). Design: [architecture.md](architecture.md). Decisions: [open-decisions.md](open-decisions.md) (`D-nn`). Steps: [implementation-plan.md](implementation-plan.md) (step ID → issue).
+
+This document is the reference for the hub's core types and fields; the architecture and the step issues link here instead of restating them. The hub is a list of issues. Every fact the hub shows hangs off one issue, under one key, from one source, with one timestamp.
+
+**Markers.** "(verified)" = checked in code on 2026-12-05 (mcp_coder `main` as on branch `docs/hub-design`; mcp-workspace `origin/main`). "(planned: Xn)" = added by step Xn. No marker = proposal of this document.
+
+**Upstream types are opaque payloads.** `IssueData`, `VSCodeClaudeSession`, `SessionAssessment`, `PrHealth`, `BuildInfo` and the `labels.json` entries are used as they are. This document lists only the fields a hub rule, column or action reads, and the fields the hub derives.
+
+## 1. Identity keys
+
+| Key | Type | Value | Notes |
+|---|---|---|---|
+| `RepoName` | `str` | `[coordinator.repos.<name>]` section name | config.toml, Jenkins `LABEL` / display names (`build_jenkins_label(repo_name, "#n", workflow)`, verified), `hub.json` `repos.<name>`. Renaming a section orphans its `hub.json` toggles and older builds. |
+| `RepoFullName` | `str` | `RepoIdentifier.from_repo_url(repo_url).full_name` (verified) | Issue cache files, sessions file `repo`, MW1 refs, `cached_issues_by_repo`. Values are stored in the registry's canonical spelling, never casefolded: `build_assessments` looks up `cached_issues_by_repo.get(session["repo"])` case-sensitively (verified `assessment.py`). Only lookups casefold (`RepoRegistry.by_full_name`). One GitHub host assumed. |
+| `IssueKey` | `tuple[RepoFullName, int]` | `(full_name, number)` | Everything per issue. Refs into unconfigured repos keep their raw spelling. |
+| `BuildKey` | `tuple[str, int]` | `(job_path, number)` | Jenkins facts, log cache, `changed_builds` (planned: G5). |
+| `SessionKey` | `str` | absolute `folder` | Sessions file, `build_assessments` result (verified). |
+| `GroupKey` | `IssueKey` | the component's epic when it has exactly one, else its smallest open member key | Stable: changes only when the membership changes, not when priority or the chain head changes. The header is a separate field (§4.9). |
+| `LabelId` | `str` | `internal_id` in `labels.json` (verified) | New hub rules match by id (D-09); GitHub sees only `name`. Existing tables stay keyed by name (`WORKFLOW_MAPPING`, `PRIORITY_ORDER`, `PR_CREATED_LABEL`, verified). |
+
+**Repo registry** (`hub/core/repos.py`): one immutable `RepoRef(name, full_name, repo_url, executor_job_path, order, auto_merge, update_issue_labels, post_issue_comments)` per configured repo, built from config.toml at start; lookups `by_name`, `by_full_name` (casefolded). Every source maps its own spelling through it; nothing else converts between section name, `owner/repo` and `cache_safe_name`. Dispatch settings (`github_credentials_id`, `executor_os`) are not in `RepoRef`: F4 reuses `run_dispatch_cycle`, which loads the repo config itself.
+
+## 2. Entities and relationships
+
+```mermaid
+classDiagram
+    direction LR
+    class Repo { RepoRef; toggles (hub.json) }
+    class Issue { IssueKey; IssueData }
+    class WorkflowLabel { internal_id, name, category, failure, attention }
+    class IgnoreLabel { name, color, description, epic }
+    class IssueRef { repo_full_name, number, state }
+    class PullRequest { PrHealth }
+    class Build { BuildInfo; label; log_label }
+    class Session { VSCodeClaudeSession; SessionAssessment }
+    class Group { GroupKey; header; kind; progress }
+    class Row { RowView }
+    class Snapshot { rows; groups; footer; taken_at }
+    Repo "1" --> "0..*" Issue
+    Issue "0..*" --> "0..1" WorkflowLabel : status
+    Issue "0..*" --> "0..*" IgnoreLabel : hold
+    Issue "1" --> "0..*" IssueRef : blocked_by / sub_issues
+    Issue "0..*" --> "0..1" IssueRef : parent
+    Issue "1" --> "0..1" PullRequest
+    Issue "1" --> "0..*" Build
+    Issue "1" --> "0..*" Session
+    Row "1" --> "1" Issue
+    Group "1" --> "1..*" Row
+    Snapshot "1" --> "0..*" Group
+```
+
+| Relationship | Cardinality | Holds by | When violated |
+|---|---|---|---|
+| Repo → Issue | 1 – 0..n | one cache file per repo | — |
+| Issue → status label | 0..1 | convention | 2+ `status-*` labels or an unknown name → status `None`, dark red reason (planned: F3) |
+| Issue → ignore labels | 0..n | `labels.json` `ignore_labels`, case-insensitive (verified) | — |
+| Issue → parent / sub-issues / blocked-by | 0..1 / 0..n / 0..n, cross-repo | GitHub, MW1 refs | refs into unconfigured repos stay refs (tooltip only) |
+| Issue → blocking | 0..n | **derived** by inverting the `blocked_by` refs of **open** cached issues (D-17, `LinkIndex`) | blocked issues in unshown repos are not counted |
+| Issue → PR | 0..1 open | branch lookup → open PR with head `<owner>:<branch>` (verified) | ambiguous branch → no PR; closed / merged PRs are not listed (verified `get_pulls(state="open")`) |
+| Issue → builds | 0..n | build parameter `LABEL` `<repo> - #<n> - <step>` (planned: G5), display name as fallback (verified `GROUP_NAME`) | test builds (`<repo> - <branch> - test`) map to no issue |
+| Issue → sessions | 0..n, normally 0..1 | vscodeclaude launch | 2+ → dark red reason (verified: `get_session_for_issue` logs an error and returns `None`) |
+| Repo → no-issue session | 0..1, in the repo folder (D-19) | F12 (R-104) | repo-level, never a row |
+| Group → rows | 1 – 1..n | connected component of the `LinkIndex` (F5) | — |
+| Row → issue | 1 – 1 | a row is an issue plus its derived view | — |
+
+**Closed issues in the cache.** The incremental refresh lists `state="all"` and merges closed issues in; only the full refresh (`cache_refresh_minutes`, default 1440) clears them (verified `cache.py` `_fetch_and_merge_issues`, step 5). Closed session issues are also kept through `additional_issues`. So the cache holds an arbitrary set of closed issues. Rule: a closed cached issue only resolves a ref's state; it is never a graph node, never an inversion source, never a row unless it has a session (R-01).
+
+## 3. Layers and pipeline
+
+| # | Layer | Contents | Module | Rules |
+|---|---|---|---|---|
+| 0 | Stores | GitHub, Jenkins, files on disk | external, mcp-workspace caches, `jenkins_operations`, `workflows/vscodeclaude` | Read only through sources; written only through actions and cycles (§5.1). |
+| 1 | Raw facts | `Fact[T]` per part per issue; `HubSnapshot.issues` | `hub/core/sources/*` | Read-only, typed per part (below), no interpretation beyond parsing. |
+| 1b | Reference data | repo registry, label catalogue, `me` (`get_authenticated_username()`, cached per process via `_cached_login`, verified), settings | `hub/core/repos.py`, `config/label_config.py`, `hub/core/settings.py` | Loaded at start / on change; in `AssessContext`. |
+| 1c | Row memory | `RowMemory` per issue (below) | `hub/core/memory.py` | Written only by the engine; read by contributors through `AssessContext`. |
+| 2a | Cross-row facts | `LinkIndex`: open-issue graph, inverted blocking, parents, components, epics, next-in-epic, next-to-pick | `hub/core/links.py` (H1a: type and pipeline slot, empty graph; F5: graph) | Pure function of layer 1 + 1b over all cached issues of the shown repos, computed **before** the row selectors. |
+| 2b | Per-row facts | resolved status, holds, PR flags, mismatch, attention, next action, priority, tasks | `hub/core/assess/*` contributors | Pure; one contributor per concern; attention = max; reasons append. |
+| 3 | View | `RowView`, `GroupNode`, column cells, footer items | `hub/core/model.py`, `columns/`, `footer/` | Pure functions of layer 2; front-end agnostic (N-03). |
+| 4 | UI | Qt roles, tint, greying, inline button | `hub/ui` | Renders the snapshot; never decides. |
+
+**Pipeline per publish:** merge source results → update `RowMemory` from them → `LinkIndex` → row selectors of the view mode's scope (read the `LinkIndex`) → `assess_row` per row → highlight stage (sets `dimmed`) → filter stage (drops rows) → grouper (maps rows onto `LinkIndex` components) → `HubSnapshot` → `on_snapshot`. After publish the engine records `status_first_seen_at` for changed statuses. A filter or view-mode change re-runs from the row selectors, without a poll.
+
+**View modes** (D-04, R-05; `hub/core/view_modes.py`):
+
+```python
+Scope = Literal["active", "groups", "all"]          # which row selectors run
+Highlight = Literal["colours", "active", "next"]    # which rows are not dimmed
+
+@dataclass(frozen=True)
+class ViewMode:                                     # registry VIEW_MODES; toolbar list in `order`
+    id: str; label: str; order: int; scope: Scope; highlight: Highlight
+```
+
+| Mode | `scope` | `highlight` | Step |
+|---|---|---|---|
+| Active | `active` | `colours` | H1a |
+| Active groups | `groups` | `colours` | F5 |
+| Next tasks in groups | `groups` | `next` | F5 |
+| All | `all` | `colours` | H1a |
+
+Scopes: `active` = the `active` selector (+ favourites, F11); `groups` = `active` plus every open member of a `LinkIndex` component that has an active row (F5's selector; epics and not-started members included); `all` = every open cached issue of the shown repos (H1a's `all_open`). Highlight → `dimmed`: `colours` none; `active` = `context`; `next` = `key not in links.next_to_pick`. An unknown saved `view_mode` (step not merged) falls back to `active`.
+
+**Cost rule.** Cheap contributors (status, holds, links, label attention, priority) run for every row of the scope. Expensive sources (PR health, Jenkins builds, sessions) cover only issues the `active` selector picks, in every mode. The issue cache already holds every open issue (verified mcp-workspace `cache.py`: full refresh lists `state="open"` without filters or limit), so All adds no GitHub calls.
+
+**Typed parts** (replaces the earlier draft's `parts: Mapping[str, Fact[Any]]`, `cells: Mapping[str, Any]`, `global_facts: dict[str, Any]`). A feature declares its keys in its own module, so no step edits a central dataclass (D-97):
+
+```python
+@dataclass(frozen=True)
+class PartKey(Generic[T]):              # also used for footer parts
+    name: str                           # == FactSource.name
+
+@dataclass(frozen=True)
+class CellKey(Generic[T]):              # per-row view values set by contributors
+    name: str
+
+@dataclass(frozen=True)
+class RowFacts:
+    key: IssueKey
+    repo: RepoRef
+    issue: Fact[IssueData]
+    parts: Mapping[str, Fact[Any]]      # private storage; read only through get()
+    def get(self, key: PartKey[T]) -> Fact[T] | None: ...
+
+# e.g. hub/core/sources/jenkins.py
+JENKINS: PartKey[JenkinsPart] = PartKey("jenkins")
+```
+
+| Key | Payload | Declared in | Step |
+|---|---|---|---|
+| `SESSIONS` | `tuple[SessionPart, ...]` (§4.8) | `sources/sessions.py` | H1a |
+| `LAUNCH_PREVIEW` | `LaunchPreview` (§4.8) | `sources/issue_cache.py` | H1a |
+| `LAUNCH_OUTCOME` | `LaunchOutcome` (§4.8) | `sources/launch_outcomes.py` | F1 |
+| `JENKINS` | `JenkinsPart` (§4.7) | `sources/jenkins.py` | F2 |
+| `PR` | `PrPart` (§4.6) | `sources/pr_health.py` | F3 |
+| footer: `EXECUTORS`, `CPU`, `RATE_LIMIT` | `ExecutorSummary`, `float`, `Mapping[str, RateLimitStatus]` | `sources/jenkins.py`, `sources/cpu.py`, `sources/rate_limit.py` | F2, F14 |
+| cell `PINNED` | `bool` | `hub/core/model.py` (H1a uses it for the Favourites group and the Show-filter exemption) | set by F11 |
+| cells: `TASKS`, `PR_CELL`, `JENKINS_CELL` | `TaskCount \| None`, per column | the contributor's module | T1, F3, F2 |
+
+`get()` returns `None` when the part does not apply to the issue (source not registered, or the issue is outside its selection, e.g. no PR-range label); `Fact.value is None` without error = the source looked and found nothing; `Fact.error` set = the source failed, the old value is kept and its cells grey (N-01).
+
+**`AssessContext`** (built once per publish): label catalogue, settings, repo registry, `me`, `links: LinkIndex`, `memory: Mapping[IssueKey, RowMemory]`, `now`.
+
+**`RowMemory`** (memory only, lost on restart; must be harmless to lose):
+
+| Field | Type | Set / cleared | Read by |
+|---|---|---|---|
+| `status_first_seen_at` | `datetime` | engine, when the resolved status changes; at hub start = start time for every status present | F2 M1 / M2 grace (3 min, D-05) |
+| `pending_label` | `PendingLabel(label, build: BuildKey, build_end) \| None` | set when a build of the issue finishes with a log label (F2); the issue read wins by Jenkins watch's `current_status` rule (its `updated_at` newer than `build_end`, G5 moves it to `jenkins_operations`), or a hub label write lands | `status` contributor (overlay) |
+| `refreshed_at` | `datetime \| None` | quick refresh completed (F2, F7) | F2 M1 / M3 (issue read after the build end) |
+| `last_build` | `BuildInfo \| None` | newest build seen for the issue; kept after it leaves the Jenkins window | Jenkins column, F2 M1 reason line, M3 |
+| `busy` | `str \| None` | pending row action (`refreshing…`, `merging…`); cleared when the action's future completes | `RowView.busy`; repeat clicks ignored (F7) |
+
+Notifications (F11) compare the new snapshot with the previous one; no extra memory. Source-internal memory stays in its source and is also harmless to lose: the PR source's last `PrHealth` and next re-assess time (F3), the Jenkins source's previous listing and set of parsed builds (F2).
+
+**One status owner.** H1a's `status` contributor (order 100) resolves the status once: `pending_label` (if set) replaces the issue's `status-*` labels, else the cached labels. Every later contributor (kind, holds, PR flags, mismatch, attention, priority, next action) reads the resolved status from the draft, never `IssueData.labels`. Sources still select on cached labels (the overlay lives only seconds).
+
+## 4. Field catalogue
+
+### 4.1 Repo (`RepoRef`, settings)
+
+| Field | Type | Source | Shown / used | Req |
+|---|---|---|---|---|
+| `name`, `full_name`, `repo_url` | `str` | config.toml (verified), `full_name` derived | Repo column / tooltip; F12 link | R-10, R-101 |
+| `executor_job_path` | `str` | config.toml, required (verified) | Jenkins query paths | R-32, R-74 |
+| `order` | `int` | section order | priority ties (F5) | R-23 |
+| `auto_merge` | `bool`, unset = off | config.toml (verified) | repo dialog read-only; "auto-merge pending" | R-64, R-41 |
+| `update_issue_labels`, `post_issue_comments` | `bool`, unset = on (`is not False`, verified `repo_config.py`) | config.toml | merge honours them (F9) | R-42 |
+| `show`, `interactive`, `bot` | `bool`, default on / off / off | `hub.json` `repos.<name>` (H1a, incl. Show; entries F1, F4) | dialog checkboxes; Show off = no polling, no rows | R-60 |
+| `chore_label` | `str`, default `chores` | `hub.json`, F12's key | repo dialog | R-102 |
+| `local_path` | `Path \| None` | config.toml `[coordinator.repos.<name>]`, optional (planned: F12) | repo folder when set, used as is (no git setup) | R-103, R-104 |
+| repo folder | `Path` | `local_path`, else `<workspace_base>/<sanitized repo>` prepared by the existing launch (planned: F12, D-19) | Verify `--project-dir`; no-issue session folder | R-103, R-104 |
+| `last_fetched` | `datetime \| None` | issue cache `last_checked` via `get_issue_cache_last_checked` (verified); moved by any process's poll | footer per repo; staleness of the repo's issue facts (age > 3 × poll interval → greyed rows). `get_all_cached_issues` swallows non-rate-limit errors and returns the stale cache (verified mcp-workspace `cache.py:650`), so there is no per-repo error text | R-16, N-01 |
+
+### 4.2 Issue (`IssueData`, verified)
+
+Polled per shown repo: incremental (default 3 min, D-08), full (`cache_refresh_minutes`), quick refresh of one issue (`refresh_issue_in_cache`, planned: MW1). Closed issues: §2.
+
+| Field | Read by | Req |
+|---|---|---|
+| `number`, `title`, `url` | Issue / Title columns, `open_issue` | R-10, R-50 |
+| `state` | row selection (closed only with a session), `LinkIndex` node set | R-01 |
+| `labels` | status resolution, holds, epics, favourites | R-11, R-20 |
+| `assignees` | `assignment` | R-01, R-03 |
+| `updated_at` | priority ties; PR and branch slot fingerprints (verified) | R-23 |
+| `body` | `tasks` (T1) | R-110 |
+| `base_branch`, `base_branch_error` (set on the list path too, verified mcp-workspace `manager.py:328`) | not used: F9 takes the merge base from the PR's own `base_branch` | — |
+| link fields | §4.5 | R-12..R-23 |
+
+`updated_at` does not move on link changes (mcp-workspace #431) nor on local cache label patches (verified `cache_labels.py`). Not available: `closed_at`, `state_reason`, milestone, label colours.
+
+| Derived | Type | Derivation | Shown as | Req |
+|---|---|---|---|---|
+| `assignment` | `Literal["me", "other", "none"]` | `assignees` vs. `me` | Show unassigned filter | R-03 |
+| `tasks` | `TaskCount(open, total) \| None`; `None` = no checkbox | `count_tasks(body)` (planned: T1) | Tasks column, hidden by default | R-110 |
+
+### 4.3 Status
+
+**Label spec** (`labels.json` `workflow_labels[]`, one bundled file; `load_labels_config` re-reads it on every call (verified), so the hub's label catalogue loads it once at start). Fields the hub reads:
+
+| Field | Type | Used by |
+|---|---|---|
+| `internal_id`, `name`, `description`, `color` | `str` | code rules by id; Status cell text, tooltip, background (`color` never decides attention, D-22) |
+| `category` | `"human_action" \| "bot_pickup" \| "bot_busy"` | `category` filter, mismatch |
+| `failure` | `bool`, default `False` | priority rank 2 |
+| `vscodeclaude.commands` | `list[str]`, optional (absent on `merged`, verified) | session-eligible = non-empty; priority rank 1 |
+| `vscodeclaude.requires_branch` | `bool` | "Needs branch" |
+| `attention` | `"yellow" \| "red" \| "dark_red" \| None` (planned: F3) | attention contributor |
+
+**Resolution** (the `status` contributor, §3):
+
+| Field | Type | Derivation | Shown as | Req |
+|---|---|---|---|---|
+| `status_labels` | `tuple[str, ...]` | `pending_label` if set, else `[n for n in labels if n.startswith("status-")]` (rule of `watch_labels.status_labels`, verified) | Status tooltip when 2+ | R-47 |
+| `status` | `StatusInfo \| None` | the single entry of `status_labels` found in `labels.json`; `None` when none, several or unknown — the latter two add a dark red reason | Status column; double-click → `refresh_issue` (F7) | R-11, R-51 |
+| `short` | `str` (`"01"`, `"17f-tasks"`) | `name.split(":")[0].removeprefix("status-")` | Status prefix | R-11 |
+| `category` | label `category` or `None` | — | Show bot / human | R-02 |
+| `dispatch` | `WorkflowConfig \| None` | `WORKFLOW_MAPPING[name]` (verified; moves to `workflows/coordinator`, G1) | mismatch rules | R-31 |
+| `pr_range` | `bool` | `internal_id` in F3's list | PR source selection | R-40 |
+| `parked` | `bool` | `internal_id` = awaiting blocker (S1) | "waiting on #N" (F13) | R-106 |
+
+### 4.4 Holds
+
+| Field | Type | Derivation | Shown as | Req |
+|---|---|---|---|---|
+| ignore-label spec | `name`, `color`, `description`, `epic` (planned: G4) | `labels.json` `ignore_labels[]` | tooltip per reason; epics | R-21, R-90 |
+| `hold_reasons` | `tuple[LabelHold(spec) \| BlockerHold(ref: IssueRef \| None), ...]` | one per ignore label (except the `epic` label of a group header); one per open blocker ref, or one count-only "blocked by N" while refs are unknown (F5) | tooltip lines | R-21 |
+| `held` | `bool` | `bool(hold_reasons)` | held marker; no launch or bot action (a session row keeps its vscodeclaude decision) | R-20, R-21 |
+
+Rule: **the hold decision uses the count** `blocked_by_open` (`has_open_blocker`, verified), as the coordinator and vscodeclaude do; refs only explain it.
+
+### 4.5 Links
+
+| Field | Type | Source / derivation | Freshness | Req |
+|---|---|---|---|---|
+| `blocked_by_open`, `blocked_by_total`, `blocking_total` | `int \| None`; `None` = summary missing (verified) | `issue_dependencies_summary` | poll; open blocked issues and `is:blocked` hits re-read on every incremental refresh (verified `cache_dependencies.py`) | R-20 |
+| `blocked_by` | `list[IssueRefData] \| None`; `None` = not fetched | MW1 | listed for open issues with `blocked_by_total > 0`, re-listed when counts change | R-21, R-22 |
+| `sub_issues_total`, `sub_issues_completed` | `int \| None` | MW1 | poll | R-13 |
+| `sub_issues` | `list[IssueRefData] \| None` | MW1 | open parents with `sub_issues_total > 0` | R-12 |
+| `parent` | `IssueRefData \| None` | MW1 if in the list payload, else derived from `sub_issues` | poll | R-12 |
+| `IssueRefData` | `{repo_full_name, number, state}` | MW1 | as of the referencing issue's listing | — |
+| `blocking` | `tuple[IssueKey, ...]` | `LinkIndex`: inversion of the open issues' `blocked_by` across shown repos (D-17) | per publish | R-21, R-23 |
+| `ref_state` | `str` | the referenced issue's own cached `state` when cached, else the ref's `state` | per publish | R-22 |
+
+`blocking_total` is not used: it counts closed blocked issues too and the blocker is never re-read (MW1), so it goes stale.
+
+### 4.6 Pull request (`PrPart`)
+
+Source: G3's read-only `assess_pr(..., first_hit_only=False) -> PrHealth` for open issues with a PR-range label, held ones included (F3). Final results come from the PR cache slots (fingerprints start with the issue's `updated_at`, kept up to 6 h; open-PR list re-fetched after 60 s; non-final results never stored; verified `caching/pull_requests.py`). The source keeps the last `PrHealth` and re-assesses a PR with a non-final result at most every 2 min. **Without an open PR, `_check_ci` reads CI live through `ci_manager.get_latest_ci_status(branch)`, uncached (verified `checks.py`)**: the same 2-min throttle applies to those issues.
+
+`PrPart` = `PrHealth` (G3: branch, PR, `draft`, `base_branch`, `mergeable_state`, conflict, CI run, `author_trusted`, alerts with `final`, trusted feedback, `untrusted_feedback`, `approved` (`None` until MW3 W-6), `branch_status` (`found` / `not_found` / `ambiguous`), `lookup_error` (failed checks, incl. a failed CI lookup on the no-PR path)) plus `assessed_at: datetime`. Hub-derived fields (F3 contributor):
+
+| Field | Type | Derivation | Shown as | Req |
+|---|---|---|---|---|
+| `pr_url` | `str` | `https://<host>/<full_name>/pull/<n>` (no URL in `OpenPullRequest`, verified) | `open_pr` | R-40 |
+| `ci_state` | `Literal["none", "running", "success", "failure"]` | `run == {}` → none; `run.status != "completed"` → running; else by conclusion (`CIStatusData` has no `final` field, verified) | flag | R-41 |
+| `auto_merge_pending` | `bool` | `repo.auto_merge` and a create-pr / fix-ci / fix-conflict build of the issue running (`JENKINS` part; `run_auto_merge` runs only in those builds, verified) | state | R-41 |
+| `merge_failed`, `merged` | `bool` | status `internal_id` `merge_failed` / `merged`; no PR number for `merged` (closed PRs are not listed) | state | R-41 |
+| `merge_ready` | `bool` | `ci_state == "success"`, no conflict, not draft, `mergeable_state` not `behind` / `blocked` (F9 skips the rebase), alerts final and empty, no trusted feedback, not held; F9 guards the merge with the current `pr.head_sha` | inline Merge button | R-42 |
+
+Attention from PR health: §4.10 and F3's mapping table.
+
+### 4.7 Jenkins (`JenkinsPart`, footer)
+
+Source: one tree query per poll (5–10 s) for every running build plus the newest N finished builds of all repos' executor jobs (planned: G5 `get_builds_overview`). The query also reads the build parameters (`actions[parameters[name,value]]`), so every build carries its `LABEL` from the moment it is queued — also while it waits for an agent and has no display name yet (planned: G5; verified that dispatch sets `LABEL`, `coordinator/core.py`).
+
+| Field | Type | Derivation | Shown as | Req |
+|---|---|---|---|---|
+| `BuildInfo` | `job_path`, `number`, `status` (`VALID_STATUSES`), `timestamp`, `duration_ms` (`None` while running), `url`, `display_name` (verified) + `label: str \| None` (planned: G5) | Jenkins | tooltip | R-30 |
+| `repo_name`, `issue`, `step` | `str`, `int`, `str` | parsed from `label`, else from `display_name` (`GROUP_NAME`, G5); `repo_name` → `RepoRef` via the registry | build → row | R-30 |
+| `waiting` | `bool` | running and `is_unnamed(display_name, number)` (verified) | Jenkins cell `#412 · waiting`; footer | R-30, R-32 |
+| `queued` | `bool` | a queue item's `LABEL` names the issue (planned: G5 `ExecutorSummary.queued_labels`) | mismatch (counts as running) | R-31 |
+| `newest` | `BuildInfo \| None` | newest build of the issue in this poll, else `RowMemory.last_build` | Jenkins cell; double-click → `open_console` | R-30 |
+| `newest_finished_of_step` | `BuildInfo \| None` | newest finished build whose step = `dispatch.workflow` of the resolved status | mismatch | R-31 |
+| `log_label` | `str \| None` | G5 `log_label(text)` on the cached console log of a finished build | tooltip; sets `RowMemory.pending_label` | R-33, R-71 |
+| `mismatch` | dark red reason, or a wait line for `bot_pickup` | F2 rules M1–M3 (D-05) through the shared rule function in `jenkins_operations`; none while Jenkins is unreachable | why line | R-31, R-47 |
+
+Footer: `ExecutorSummary(busy, total, queued, queued_labels)` (G5), `cpu_percent` (psutil, F2), `jenkins_error_since`.
+
+### 4.8 Sessions (`SessionPart`)
+
+Source: a strict sessions-file loader (planned: G2; raises on a read or parse error instead of returning an empty store as `load_sessions` does, verified `sessions.py`) + `build_assessments(sessions, cached_issues_by_repo, fetch_missing=False)` (planned: G2), every 10 s, local. Read-only: never `apply_assessments`.
+
+`SessionPart = (session: VSCodeClaudeSession, assessment: SessionAssessment, to_be_deleted: bool)`; the row's part is `tuple[SessionPart, ...]` (empty = no session; 2+ = dark red reason). The hub reads: `folder`, `status` (label at launch), `started_at` / `restarted_at`, `is_intervention`; `assessment.verdict`, `issue_state`, `decision`, `git_status`, `to_explain()`.
+
+| Part | Type | Source | Shown as | Req |
+|---|---|---|---|---|
+| `LaunchPreview` | `(eligible, needs_branch, untrusted)` | G2's `collect_status` (`build_eligible_issues_with_branch_check`, `find_untrusted_launch_keys`, verified), with the issue poll, launchable rows only; one uncached body-trust GraphQL call per launchable issue, as `vscodeclaude status` today | Next Action for no-session rows (via G2's `status_rows`) | R-15 |
+| `LaunchOutcome` | `(repo, issue, started \| restarted \| deleted \| skipped, reason, at)` | G2's `LaunchCycleResult.outcomes` via F1's source | why line | R-83 |
+
+### 4.9 Work group
+
+All from the `LinkIndex` (F5); memory only.
+
+| Field | Type | Derivation | Shown as | Req |
+|---|---|---|---|---|
+| `key` | `GroupKey` | §1 | — | R-12 |
+| `members` | `tuple[IssueKey, ...]` | connected component (union-find on parent and blocked-by edges between **open** cached issues of the shown repos, cross-repo) | children | R-12 |
+| `kind` | `Literal["epic", "chain", "single"]` | epic: a member has `sub_issues_total > 0` (with or without an `epic` label; an epic-flagged issue with total 0 is an ordinary issue, D-20); else chain if 2+ members; else single | group row | R-12, R-90 |
+| `header` | `IssueKey` | the epic (several: highest priority), else the chain head (blocks others, not blocked) | first row; label-only (`GroupNode.row = None`) when the header issue is not in the scope (view mode Active) | R-12 |
+| `external_refs` | `tuple[IssueRefData, ...]` | refs into unconfigured or unshown repos | header tooltip | R-21 |
+| `progress` | `tuple[int, int] \| None` | `(sub_issues_completed, sub_issues_total)` of an epic header when total > 0 (GitHub semantics, unshown repos included) | "3 of 10 done" | R-13 |
+| `next_in_epic` | `frozenset[IssueKey]` | open sub-issues without open blockers and not started (the `default: true` status, i.e. 01, or none) | priority rank 4 | R-22, R-23 |
+| `next_to_pick` | `frozenset[IssueKey]` | open, not started, no open blocker, not an epic header: next in its epic or chain (a standalone issue is a chain of one); superset of `next_in_epic` | Next highlight (`dimmed`) | R-05, R-22 |
+| `rank` | `int` | best member's priority rank | default order | R-23 |
+
+### 4.10 Row view (`RowView`)
+
+Built by `assess_row()` from `RowFacts` + `AssessContext`; memory only.
+
+| Field | Type | Derivation | Shown as | Req |
+|---|---|---|---|---|
+| `key`, `repo_name`, `title`, `url` | §4.1–4.2 | copied | Issue, Repo, Title | R-10 |
+| `selected_by` | `tuple[str, ...]` | names of the row selectors that picked the row | Next Action tooltip "listed because …" | R-15 |
+| `context` | `bool` | not picked by the `active` selector (Groups / All scope or favourites only) | no next action; dimmed under highlight Active | R-05, R-13, R-100 |
+| `status` | `StatusInfo \| None` | §4.3 | Status column | R-11 |
+| `category`, `assignment` | §4.3, §4.2 | — | Show bot / human / unassigned | R-02, R-03 |
+| `attention` | `Attention` NONE / YELLOW / RED / DARK_RED | max over contributors: label `attention`, PR code rules (F3), anomalies (2+ or unknown status labels, 2+ sessions), mismatch (F2) | row tint | R-45..R-47 |
+| `attention_reasons` | `tuple[str, ...]` | one line per emitted level | tooltip | R-15 |
+| `held`, `hold_reasons` | §4.4 | — | marker, tooltip | R-20, R-21 |
+| `next_action`, `why`, `inline_action` | `str`, `tuple[str, ...]`, `str \| None` | G2's `status_rows` (session `decision`, or the launch preview for no-session rows) → hub wording; bot rows "bot: waiting" / "bot: running"; held rows without a session / context → none; parked → "waiting on #N" (F13); `why` adds hold, PR, mismatch, launch-outcome lines | Next Action column, tooltip, button | R-15 |
+| `cells` | values under `CellKey[T]` (§3) | per contributor | Jenkins, PR, Tasks columns; `PINNED` | R-30, R-40, R-110, R-100 |
+| `priority` | `tuple` sort key | rank (F5), then oldest `updated_at`, repo order, number | default sort | R-23 |
+| `stale` | `frozenset[str]` part names | `Fact.error` set, or age > 3 × the source interval | greyed cells | N-01 |
+| `next_to_pick` | `bool` | `key in links.next_to_pick` | tooltip "next to pick" | R-22 |
+| `dimmed` | `bool` | highlight stage from the view mode (§3): `colours` → `False`; `active` → `context`; `next` → not `next_to_pick` | greyed row; nothing else greys a whole row (D-04); `stale` greys cells | R-04, R-05 |
+| `busy` | `str \| None` | `RowMemory.busy` | "refreshing…" | R-71, R-42 |
+
+### 4.11 Snapshot and footer (`HubSnapshot`)
+
+| Field | Type | Source | Req |
+|---|---|---|---|
+| `issues` | `Mapping[IssueKey, IssueData]` | every cached issue of the shown repos (closed ones: §2) | R-12 |
+| `links` | `LinkIndex` | layer 2a | R-12, R-21 |
+| `view_mode` | `ViewMode` | `hub.json` `view_mode` (§3) | R-05 |
+| `scope_rows` | `tuple[RowView, ...]` | rows of the view mode's scope before the filter stage; value lists of the column filters (F8) | R-108 |
+| `rows` | `tuple[RowView, ...]` | `scope_rows` that pass the Show and column filters | R-04, R-10 |
+| `groups` | `tuple[GroupNode, ...]` | grouper; the one tree every front-end renders | R-12 |
+| `repos` | `Mapping[RepoName, RepoState(last_fetched, stale, paused)]` | issue cache (`stale` from the age of `last_fetched`, §4.1), engine | R-16 |
+| `sources` | `Mapping[str, SourceState(last_ok, last_error, next_due, running)]` | engine | N-01 |
+| `footer` | `tuple[FooterItem, ...]` | footer segments from the footer parts | R-32, R-109 |
+| `notifications` | `tuple[Notification(issue, level, reason), ...]` | attention transitions into red / dark red vs. the previous snapshot (F11) | R-105 |
+| `taken_at` | `datetime` | engine clock | N-01 |
+
+### 4.12 Hub settings (`hub.json`)
+
+Written only by `SettingsStore` (H1a); one owner per top-level key; unknown keys survive a save.
+
+| Key | Type | Owner | Default | Req |
+|---|---|---|---|---|
+| `repos.<name>` | `{show, interactive, bot: bool}` | H1a (entries F1, F4) | `{true, false, false}` | R-60, D-28 |
+| `launch` | `{interactive, bot: bool}` | H1a (entries F1, F4) | `{false, false}` | R-61 |
+| `view_mode` | `str`, a `ViewMode.id` | H1a (modes F5 too) | `active`; unknown id → `active` | R-05 |
+| `filters` | `{show_bot, show_human, show_unassigned: bool}` | H1a | — | R-02, R-03 |
+| `column_filters` | `{<column id>: list[str]}` excluded values | H1a (UI F8) | `{}` | R-108 |
+| `table`, `window` | sort, widths, visible columns; geometry | H1b | `ColumnSpec.default_visible` | R-14 |
+| F11 key | `close_to_tray` (+ favourite label if not in `labels.json`) | F11 | — | R-105, R-100 |
+| F12 key | `chore_label` per repo | F12 | `chores` | R-102 |
+| `log` | `{level}` | F6 | `INFO` | R-82 |
+
+### 4.13 Issue history (`HistoryEntry`, F10)
+
+Fetched only when the history view opens (R-52), never part of `HubSnapshot` and never cached: `build_history(label_events, builds) -> list[HistoryEntry]`, `HistoryEntry = StatusChange(at, from_label, to_label, actor) | BuildEntry(BuildInfo, step)`.
+
+## 5. Rules
+
+### 5.1 Writers
+
+GitHub is the arbiter for issue facts; there are several writers by nature. **The hub writes shared stores only through their owning functions (mcp-workspace, vscodeclaude, `SettingsStore`), never as raw JSON.**
+
+| Store | Writers | Hub-side path | Conflict handling |
+|---|---|---|---|
+| Status label on GitHub | humans, skills (also patch the cache through mcp-workspace `set_issue_status`, verified), Jenkins workflows, coordinator dispatch, PR-health escalation, G6 gate, F9 merge | F4 cycle (dispatch, escalation, G6 gate), F9 action | GitHub first, then the cache patch (§5.2). |
+| Issue cache files | hub `issue_cache` source, quick refresh (F2, F7), label patches, CLI, Jenkins jobs | mcp-workspace functions only | MW2 lock + reload-merge-save (W-2). |
+| PR, branch caches | hub `pr_health` source, coordinator `check_pr_health` | `PullRequestCache` / `BranchLookupCache` `save()` | newer snapshot wins; expired slots dropped (verified). |
+| Sessions file | vscodeclaude (CLI and F1's cycle), `delete_session_folder` (F1) | vscodeclaude functions | no lock (unchanged, G-14): run only one of `.bat` loop / Launch interactive. |
+| Log cache | G5 helper (hub, Jenkins watch) | G5 | finished builds only; never rewritten. |
+| `hub.json` | hub | `SettingsStore` | atomic write. |
+| `labels.json`, `config.toml` | release / human | none | read-only for the hub. |
+
+### 5.2 Label writes by hub actions
+
+1. Write on GitHub (`update_workflow_label` / `apply_final_label`).
+2. On success, patch the cache: `update_issue_labels_in_cache(repo_identifier, number, old, new)` (one swap; verified; never raises). The patch touches only `labels`, so PR slot fingerprints stay valid.
+3. Clear the issue's `RowMemory.pending_label`, re-read the cache files (no GitHub call) and publish (R-72).
+
+### 5.3 Unknown vs. empty
+
+| Field | Unknown | Empty / no | Rule |
+|---|---|---|---|
+| any part | `Fact.error` set | `Fact.value is None`, no error | greyed cell vs. empty cell; `get()` → `None` = not applicable (§3) |
+| `blocked_by_open` | `None` | `0` | hold counts `None` as 0 (verified); tooltip "dependencies unknown" |
+| `blocked_by`, `sub_issues` | `None` (not fetched) | `[]` | show counts only while `None` |
+| `sub_issues_total` | `None` | `0` | progress only when > 0 (D-20) |
+| `approved` | `None` until MW3 W-6 | `False` | no "approved" state while `None` |
+| `mergeable_state` | `None` / `"unknown"` | — | no conflict flag; re-assess in 2 min |
+| `alerts` | `final == False` | `final` and `alerts == []` | flag only when final |
+| PR / branch | `PrHealth.lookup_error` (G3; incl. `CIStatusData.lookup_failed`) | no PR, or `branch_status` `not_found` / `ambiguous` | greyed PR cell vs. empty cell with a why line |
+| sessions | sessions file unreadable → `Fact.error` (strict loader, G2) | `()` | a failed read never turns rows into "Create and start" |
+| session issue facts | issue missing from the cache with `fetch_missing=False` → `IssueFacts` unknown (G2) | — | `decide` never restarts or deletes on unknown facts (G2) |
+| `rate_limit` | `{}` before any call | — | footer "unknown" (F14) |
+| `status_first_seen_at` | — | — | set to hub start for labels present at start, so a busy label gets the 3 min grace at start-up (no false dark red) |
+
+### 5.4 Timestamps
+
+All times timezone-aware UTC in the core; `IssueData` ISO strings parsed with `parse_iso_timestamp`. Each `Fact.fetched_at` is the source's own observation time: the issue cache's `last_checked` for issue facts (another process's poll counts), `assessed_at` for PR facts, the poll time for Jenkins and sessions. A cell greys when `Fact.error` is set or its age exceeds 3 × the source interval.
+
+### 5.5 Never in the issue cache
+
+The cache is shared with the CLI and Jenkins jobs and holds GitHub facts only. Never added to `IssueData` or the cache file: attention, holds, groups, inverted `blocking`, PR health, builds, log labels, session state, task counts, row memory, priorities, filter state.
+
+### 5.6 `hub.json` holds settings, never facts
+
+No fetched or derived data, no poll timestamps, no notification state, no session state. A deleted `hub.json` loses preferences only. Label **definitions** (favourite, epic, attention) belong in `labels.json`; per-user **choices** in `hub.json`.
+
+## 6. Open gaps and owners
+
+| ID | Gap | Owner / resolution |
+|---|---|---|
+| G-1 | A build waiting for an agent has no display name, so its issue was unknown. | G5 reads the `LABEL` build parameter in the same tree query (§4.7); waiting builds show per row. G5's analysis confirms the parameter is present before agent allocation; if not, waiting builds show only in the footer. |
+| G-9 | "No PR" and "PR lookup failed" are indistinguishable today (`lookup_branch` returns `None` for both, verified). | G3: `PrHealth.lookup_error` and `branch_status`. |
+| G-10 | `build_assessments` fetches a session issue missing from a non-empty cache individually (GitHub call), and gives every session the all-clear `IssueFacts` default (eligible) when the cache is empty or missing (verified `assessment.py:389-408`). | G2: with `fetch_missing=False` both cases give unknown facts, a third state; `decide` returns `SKIP` ("issue facts unknown") and never restarts or deletes on them. |
+| G-11 | `blocked_by_open = None` counts as not blocked (verified). | Kept (matches the bots); tooltip "dependencies unknown" (F5). |
+| G-14 | Sessions file has no lock; F1's cycle and the CLI can both write it, the store can hold 2 sessions per issue (verified). | No lock added (existing writes stay as they are); docs say to run only one of the `.bat` loop and Launch interactive (F1); duplicates show as a dark red reason (H1a). |
+| G-15 | config.toml is read at start only. | H1a: repo registry rebuilt on file mtime change at an issue poll (H1b's Open config needs nothing more). |
+
+## 7. Naming
+
+| Word | Meanings today | Hub usage |
+|---|---|---|
+| status | `status-*` label; `VSCodeClaudeSession.status` (label at launch); `BuildInfo.status`; `SourceState`, `RepoState` | `status` = resolved status label; `launch_label`; `build_status`; `*State` for engine bookkeeping |
+| blocked / held | label `blocked`; `blocked_by` links; `IssueState.is_blocked` (ignore label only); `SessionAction.HOLD` (native blocker) | `held` = any hold reason; `blocked_by` only for links; never `is_blocked` in hub code |
+| stale | `RowView.stale` (fact age); `IssueState.is_stale` (label moved since launch); `stale_timeout_minutes` (label age, `gh-tool define-labels` only) | `stale` only for fact age; "stuck" for F2's M1 (D-05) |
+| epic | `epic: true` label flag; any issue with sub-issues; group kind | `epic_label`, `is_parent`, `GroupKind.EPIC` |
+| repo | section name; `owner/repo` | `repo_name` vs. `repo_full_name` |
+| IssueFacts | vscodeclaude assessment input | the hub never names a type `IssueFacts` |
+| refresh | full / incremental cache refresh; `refresh_issue_in_cache`; `ActionResult.refresh` | "quick refresh" for one issue |

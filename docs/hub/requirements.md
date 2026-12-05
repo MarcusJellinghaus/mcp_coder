@@ -1,0 +1,168 @@
+# Hub — requirements
+
+Status: agreed; work tracked in epic [#1561](https://github.com/MarcusJellinghaus/mcp_coder/issues/1561). Source: brainstorm of 2026-12-04, plus the leftover items of [#772](https://github.com/MarcusJellinghaus/mcp_coder/issues/772). Open points link to [open-decisions.md](open-decisions.md) by ID (`D-nn`).
+
+## 1. Purpose
+
+One desktop window (`mcp-coder hub`, PySide6) that shows and drives active work across all configured repos: live status, interactive sessions and bot runs. It replaces `mcp-coder vscodeclaude launch` / `status` (and the `.bat` loop around them) and the scheduled `mcp-coder coordinator --all` job.
+
+Goal: Jenkins never needs to be opened. Its summary lives in the hub; the console link is only for digging into a failure.
+
+## 2. Terms
+
+| Term | Meaning |
+|---|---|
+| Interactive session | A human works on an issue in an IDE with an assistant (VS Code + Claude Code today; iCoder or others later). Today's vscodeclaude sessions. |
+| Bot run | A Jenkins build started for an issue (today's coordinator dispatch). |
+| Active issue | Open, and either past status 01, or at status 01 and assigned to me. |
+| Sleeping issue | Open, at status 01 and unassigned. Shown only in the group and All view modes (R-05). |
+| Bot issue / human issue | Classified by the status label's `category` in `labels.json`: `bot_pickup` and `bot_busy` → bot; `human_action` → human. |
+| Unassigned issue | Past status 01 but with no assignee, e.g. driven by the Epic Runner. Shown on request; never gets an interactive session (as vscodeclaude today); bot dispatch is unchanged (the coordinator ignores assignees). |
+| Work group | Issues connected by sub-issue links (an epic) or native "blocked by" links, across repos. |
+| Epic | Parent issue with sub-issues, labelled `Epic` (today `Overview`, see R-90). |
+
+## 3. What goes where
+
+| Where | What |
+|---|---|
+| Hub | Things done often or needing live state: status, sessions, Jenkins, PR health, refresh, merge, opening the issue / PR / console link. |
+| GitHub (browser) | Browsing, reading, assigning and editing issues. |
+| By hand | `config.toml`. The hub offers at most "Open config" (opens the editor) and "Run verify". |
+
+The hub is not a GitHub client and not a config editor.
+
+## 4. Design principles
+
+- **Clutter-free.** A control appears only when it can be used (the Merge button only on a mergeable PR). Little to do → a calm screen.
+- **One inline action per row**, the one needed now. Everything else is in the row's context menu.
+- **Transparent.** Every row can explain why it is listed and why it got its next action.
+- **Live.** The view refreshes itself; the UI never blocks on network calls.
+- **Reuse.** The hub is a front-end enhancement and consolidation of existing functionality. Decision logic comes from the existing coordinator, vscodeclaude, PR-health, Jenkins-watch and merge code, not from rewrites. Existing behaviour stays as it is; e.g. an interactive session starts exactly as today (the hub calls vscodeclaude's launch). Each issue names what it reuses and states only what is new; it changes existing behaviour only with a real reason, stated explicitly (D-94).
+
+## 5. Phases
+
+- **Phase 1** — every requirement below except those listed under Phase 3. The hub runs next to today's CLI commands; both use the same logic. Released as one, once all its steps have landed (each step is its own PR on `main`).
+- **Phase 2** — clean-up after a successful rollout: removing `mcp-coder vscodeclaude launch` / `status` and the `.bat` loop, possibly the scheduled `mcp-coder coordinator --all` job, and the `Overview` label.
+- **Phase 3** — ideas for further features: IDE / assistant setting (R-107), task-list progress (R-110).
+
+Something goes into Phase 2 or 3 only once it is agreed (D-96).
+
+The steps are the sub-issues of epic [#1561](https://github.com/MarcusJellinghaus/mcp_coder/issues/1561); [implementation-plan.md](implementation-plan.md) maps step IDs to issues.
+
+## 6. Functional requirements
+
+### Issue selection and filters
+
+- **R-01** Lists active issues of all repos whose Show toggle is on (R-60), plus closed issues that still have a session folder, until cleanup removes it (view mode Active, R-05).
+- **R-02** Checkboxes **Show bot** and **Show human**. Issues waiting for the coordinator (`bot_pickup`) count as bot.
+- **R-03** Checkbox **Show unassigned**: issues past status 01 without an assignee. Shown; no interactive session is started for them; bot dispatch treats them as today.
+- **R-04** Filters (R-02, R-03, R-108) hide non-matching rows, also members of a work group; a group disappears when no member passes. Rows are greyed only by the view mode (R-05, D-04).
+- **R-05** One toolbar list of view modes, last choice remembered (D-04):
+  - **Active**: the active issues (R-01), normal colours.
+  - **Active groups**: active issues plus the rest of the epic or blocked-by chain around each, not-started members included; normal colours.
+  - **Next tasks in groups**: the same rows; issues startable now (not blocked, not started, next in their epic or chain) stand out, all others greyed.
+  - **All**: every open issue of the shown repos, normal colours.
+
+### Main view
+
+- **R-10** Columns: Issue, Title, Repo, Status, Jenkins, PR, Next Action (D-03). Folder, Git and VS Code state move into the Next Action tooltip (and F10's history view).
+- **R-11** Status column shows number and name (`01: created`), coloured with the label colour from `labels.json`; the label description is the tooltip.
+- **R-12** Tree grouped by work group, one level deep. Standalone issues sit alongside. Repo is a column, not a grouping, so a cross-repo chain is never split.
+- **R-13** Epic rows show progress ("3 of 10 done"), only when the issue has sub-issues (`sub_issues_total > 0`). An epic-flagged issue without sub-issues is shown as an ordinary issue: no group, no progress.
+- **R-14** Click a column header to sort (within work groups). Right-click the header to show or hide columns; a column can be hidden by default. Sort, filters, visible columns, column widths and window geometry are remembered between runs.
+- **R-15** Next Action tooltip explains why the row is listed and why it got this action (e.g. "folder still exists, VS Code closed, label changed since launch"), from the same signals as `vscodeclaude status --explain`.
+- **R-16** Shows when issues were last fetched, per repo.
+
+### Blocking and priority
+
+- **R-20** An issue is held if it carries a label from `ignore_labels` in `labels.json` or has an open native "blocked by" link. Adding or removing a hold reason is a `labels.json` edit plus `gh-tool define-labels`; no code change. `blocked` and `wait` stay as they are.
+- **R-21** Held issues get no session and no bot run. The row shows a held marker; the tooltip gives each reason from data: the label's name, colour and description from `ignore_labels`, or "blocked by #N (repo)". It also lists the issues this one blocks.
+- **R-22** Epic order comes from "blocked by"; no separate order field. Sub-issues without open blockers may run in parallel. "Next in epic" = unblocked and not started; highlighted in view mode Next tasks in groups (R-05).
+- **R-23** Priority for what needs me: waiting on me (human status) → failure statuses → blocking others → next in epic. Same rules for all repos (D-12).
+
+### Jenkins
+
+- **R-30** Jenkins column: build number and running time (`#412 · 23 min`). The step is not repeated (Status has it). Double-click opens the console in the browser.
+- **R-31** Warns when the issue label and the Jenkins build don't match (rules: D-05).
+- **R-32** Footer: busy executors / total, queue length, local CPU usage (Jenkins runs on this machine). Explains why bot runs don't start.
+- **R-33** Uses the Jenkins-watch logic and its console-log cache; finished logs are downloaded once.
+
+### Pull requests
+
+- **R-40** PR column: PR number once the issue has one; double-click opens it.
+- **R-41** Flags: merge conflict, failing CI, code-scanning alerts, unresolved review comments / changes requested, merge failed. Also shows: CI running, approved, auto-merge pending, merged. Same checks as the coordinator's PR-health.
+- **R-42** Merge button, shown only when the PR is green and mergeable. Uses the existing auto-merge step (squash, HEAD SHA guard, code-scanning check, sets `status-99`).
+
+### Attention colours
+
+Levels come from the status label's `attention` field in `labels.json`, plus rules in code for PR health, label combinations and mismatches (D-22).
+
+- **R-45** Yellow: a problem the automation handles itself (merge conflict → fix-conflict, failing CI → fix-ci).
+- **R-46** Red: needs me, and a known process covers it, so an interactive session opens (review comments → `/pr_comment_triage`).
+- **R-47** Dark red: no process covers it, I have to look (label/Jenkins mismatch, several status labels, merge failed, stuck bot label, untrusted PR feedback).
+
+### Actions
+
+- **R-50** Context menu per row with every action that applies: open issue, open PR, open console, refresh, merge, open session, history.
+- **R-51** Double-click: issue number → GitHub issue; Status cell → quick refresh of that issue; Jenkins cell → console; PR cell → PR.
+- **R-52** Issue history (detail view): one timeline of status changes (time, from → to) and Jenkins builds (step, number, start, duration, result, console link). GitHub timeline is fetched only when the view opens.
+
+### Repos and toggles
+
+- **R-60** Repo settings dialog: one row per configured repo, checkboxes Show, Launch interactive, Launch bot. Show off = paused, no polling; the Launch toggles act only on shown repos (one rule for both, D-28). Remembered between runs.
+- **R-61** Global toggles **Launch interactive** and **Launch bot**, next to the filters.
+- **R-62** Launch interactive: starts interactive sessions and cleans up unused folders (today's `vscodeclaude launch`). Can be paused.
+- **R-63** Launch bot: does the coordinator's job (poll issues, start Jenkins jobs, check PRs). Three modes: hub only; scheduled `mcp-coder coordinator --all` only (hub closed or Launch bot off); both. A dispatch lock shared with `mcp-coder coordinator` stops an issue being dispatched twice. In "both" mode the scheduled job dispatches every configured repo, whatever the hub's per-repo Launch bot toggles say.
+- **R-64** The dialog shows the repo's `auto_merge` setting read-only.
+- **R-65** Force-delete a session folder (from #772), with confirmation.
+- **R-66** Menu items "Open config" and "Run verify".
+
+### Refresh
+
+- **R-70** Shares the issue cache with the CLI commands; regular poll per repo.
+- **R-71** Quick refresh of one issue: on double-click of its Status cell, and when its Jenkins build finishes.
+- **R-72** Labels the hub writes itself update the cache directly, no re-read.
+- **R-73** Force incremental and full cache refresh (from #772).
+- **R-74** Jenkins is polled every few seconds with one request for all running and recent builds.
+
+### Logs
+
+- **R-80** The hub writes a log file (rotating) in the user app data folder.
+- **R-81** Simple log view in the window: recent lines of the hub's own log, filter by level, copy selection, "Open log file".
+- **R-82** Log level can be changed at runtime.
+- **R-83** Each launch (session or bot dispatch) logs one line with issue, action and outcome, so the log answers "what did the hub do while I was away".
+
+### Labels
+
+- **R-90** New label `Epic`, an ignore label like `Overview`. Entries in `labels.json` carry `"epic": true` (`Epic` and `Overview`, D-20); the hub finds epics by that flag, and treats any issue with sub-issues as a parent too. An epic-flagged issue without sub-issues is an ordinary issue: no group, no progress.
+
+### Background use and extras
+
+- **R-100** Favourites: never-closed issues (e.g. per-repo structure-update issues) marked by a label, always listed. Kept small.
+- **R-101** Repo settings dialog: link to the repo on GitHub.
+- **R-102** Chore issues per repo, found by a configurable label.
+- **R-103** "Verify" per repo: runs `mcp-coder verify` for that repo, in the repo's folder (D-19).
+- **R-104** "Open session" per repo without an issue, in the repo's folder (D-19), through the existing session launch; the folder is the user's own clone if `local_path` is configured, else one under `workspace_base`.
+- **R-105** Tray icon and desktop notification when a row turns red or dark red, so the hub can run minimised.
+- **R-106** Analysed, awaiting blocker: status `status-01b:analysed-awaiting-blocker` between 01 and 02 (D-23; `/approve` targets D-09). The status is about incoming code changes: an issue analysed while it has an open native "blocked by" link is parked there instead of going to 02, by `/issue_approve` / `/issue_analyse_supervisor` and the `/approve` comment, and by the dispatch filter for a natively blocked `status-02` issue. An ignore label (`blocked`, `wait`, `Overview`, `Epic`) keeps today's meaning: skipped, never parked, no re-analysis. While blocked: no bot run, no session. When the last open blocker closes, a session re-runs `/issue_analyse_supervisor` against the merged code and approves to 02. The hub shows parked issues as "waiting on #N".
+- **R-108** Per-column Excel-like filters (custom header).
+- **R-109** GitHub rate-limit budget in the footer; poll intervals stretch when it runs low.
+
+### Phase 3
+
+- **R-107** IDE and assistant per session: a global setting with a per-repo override. Waits for a second IDE or assistant (e.g. iCoder, Copilot CLI); the same step adds the IDE / assistant lookup table (D-06).
+- **R-110** Tasks column, hidden by default (R-14): for every issue with at least one checkbox (`- [ ]` / `- [x]`) in its body, open and total tasks (e.g. "5 open / 12"); empty otherwise. Counted from the cached body, no extra GitHub call. Useful for task-list issues such as the general chore list #544.
+
+## 7. Non-functional requirements
+
+- **N-01** The UI thread never waits on GitHub, Jenkins or the file system; a slow or failing source greys its cells, it doesn't freeze the window.
+- **N-02** GitHub calls stay within the rate limit with all repos shown; Jenkins (local, not rate-limited) carries the high-frequency polling.
+- **N-03** All decision logic is UI-free and unit-tested; the UI layer only renders and calls. A Textual UI over the same core must stay possible.
+- **N-04** PySide6 is an optional extra; the CLI install stays light, and `mcp-coder hub` without it fails with an install hint (D-10).
+- **N-05** One hub instance per user.
+- **N-06** Windows first (today's vscodeclaude is Windows-centric); nothing in the core may assume Windows.
+
+## 8. Out of scope
+
+- Browsing, editing and assigning issues (GitHub does that).
+- Editing `config.toml`.

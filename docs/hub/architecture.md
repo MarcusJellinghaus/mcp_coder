@@ -1,0 +1,200 @@
+# Hub — architecture
+
+Status: agreed; work tracked in epic [#1561](https://github.com/MarcusJellinghaus/mcp_coder/issues/1561). Requirements: [requirements.md](requirements.md) (`R-nn`, `N-nn`). Open points: [open-decisions.md](open-decisions.md) (`D-nn`).
+
+## 1. Goals that shape the design
+
+- **One engine, several front-ends.** The CLI commands, the PySide6 window and maybe a later Textual UI run the same logic (N-03). No headless hub: the one-shot bot cycle for Jenkins is `mcp-coder coordinator --all` (D-27).
+- **Thin CLI** (D-24, implement pattern: `execute_implement` → `run_implement_workflow`). Each `execute_*` resolves args to plain values or an options dataclass, makes one call below `cli` and maps the result to an exit code. Wiring and logic live in `workflows` or `hub.core`, never in `cli` (counter-example: `cli/commands/icoder.py`).
+- **Reuse before rewrite.** Coordinator dispatch, vscodeclaude assessment, PR-health, Jenkins watch and auto-merge already encode the rules; the hub calls them.
+- **Enforced boundaries.** The layering in [architecture.md](../architecture/architecture.md) and `.importlinter` / `tach.toml` applies; new contracts keep Qt out of the core.
+
+## 2. Where things go
+
+```mermaid
+flowchart TD
+    subgraph P["Presentation (cli | icoder | hub)"]
+        CLI["cli: coordinator, vscodeclaude, hub (launcher)"]
+        UI["hub.ui (PySide6): widgets, models, Qt adapter"]
+        CORE["hub.core (no Qt): engine, sources, cycles, snapshot, row assessment, actions"]
+        UI --> CORE
+        CLI -.lazy import.-> UI
+    end
+    subgraph A["Orchestration"]
+        CO["workflows/coordinator: eligible issues, dispatch, escalations (moved from cli)"]
+        VS["workflows/vscodeclaude: detect, assess, decide, launch, cleanup"]
+        PH["workflows/pr_health: assess (read-only) + escalate"]
+        JT["jenkins_tools: Jenkins watch CLI logic"]
+        MG["workflow_steps/merge: auto-merge"]
+    end
+    subgraph I["Infrastructure"]
+        JO["jenkins_operations: client, builds, executors, queue, console-log cache, label-from-log parser, label / Jenkins rules"]
+        GH["mcp_workspace_github shim: issue cache, PR cache, dependencies"]
+    end
+    CORE --> CO & VS & PH & MG
+    CO & VS & PH --> GH
+    JT & CO --> JO
+    CORE --> JO
+```
+
+| Package | Layer | Role |
+|---|---|---|
+| `mcp_coder.hub.core` | presentation (sibling of `cli`, `icoder`) | Engine: schedules sources and cycles, merges facts into a snapshot, runs actions. No Qt, no Textual. |
+| `mcp_coder.hub.ui` | presentation | PySide6 window. Renders snapshots, sends actions. Only package allowed to import `PySide6`. |
+| `mcp_coder.cli.commands.hub` | presentation | `mcp-coder hub`: `execute_hub(args)` builds `HubOptions` (`hub.core`) and makes one call, `hub.ui.run_hub(options) -> int` (lazy import; `ImportError` → install hint). No wiring (D-24). |
+| `workflows/coordinator` (new) | orchestration | Today's `cli/commands/coordinator/` logic (`core.py`, `commands.py`, `command_templates.py`, `workflow_constants.py`, the logic half of `issue_stats.py`) without argparse: eligibility, dispatch order, Jenkins capacity, escalations, `WORKFLOW_MAPPING`. |
+| `workflows/vscodeclaude` | orchestration | Already holds the detect → assess → decide pipeline; also takes the launch / cache orchestration now in `cli/commands/coordinator/commands_vscodeclaude.py`. |
+| `workflows/pr_health` | orchestration | Split: a read-only `assess_pr(...) -> PrHealth` (no label writes) and today's `check_pr_health` built on it. |
+| `jenkins_tools` | orchestration (tach `application`) | Jenkins watch CLI logic; uses the parser and log cache from `jenkins_operations` (G5), and the label / Jenkins rule function from F15 on. |
+| `jenkins_operations` | infrastructure | Adds an executor/queue summary, a multi-job "running and recent builds" query, a console-log cache (new; nothing caches logs today), the label-from-log parser with the `LABEL_CHANGE` pattern relocated from `workflow_utils/label_transitions.py`, Jenkins watch's pure `current_status` / `build_end`, and the build-name helpers the hub needs (`GROUP_NAME`, `issue_pattern`, `changed_builds`, `list_line`, one build-name parser), so the hub never imports an `argparse`-reaching `jenkins_tools` module (G5). F2 adds the pure label / Jenkins rule function (D-05, M1–M3) for the hub's mismatch contributor; F15 switches Jenkins watch to it. |
+| mcp-workspace | external, via shim | Issue cache, PR cache, dependency and sub-issue data; gaps in [mcp-workspace-improvements.md](mcp-workspace-improvements.md). |
+
+Added by G0, before any hub code (with empty `hub`, `hub.core`, `hub.ui` packages, since import-linter rejects contracts on modules that don't exist):
+
+- `.importlinter` layers: `mcp_coder.cli | mcp_coder.icoder | mcp_coder.hub` (independent siblings).
+- `tach.toml`: module `mcp_coder.hub` (presentation); `mcp_coder.workflows` may depend on `mcp_coder.jenkins_operations` (coordinator logic after the move) and `mcp_coder.mcp_workspace` (the shared file lock, MW2); `mcp_coder.hub` may depend on `mcp_coder.mcp_workspace` too.
+- Forbidden: `mcp_coder.hub.core` → `PySide6`, `textual`, `mcp_coder.hub.ui`, `mcp_coder.cli`.
+- Forbidden: everything except `mcp_coder.hub.ui` → `PySide6` (same pattern as the other library-isolation contracts).
+- Forbidden: `mcp_coder.workflows`, `mcp_coder.hub` → `argparse` (D-25); holds today, keeps moved logic off `argparse.Namespace`. Indirect imports count: the hub must not import `jenkins_tools` modules that reach `argparse` (`watch_issues` → `watch_since` → `watch_output`); G5 moves the helpers the hub needs into `jenkins_operations`.
+- `cli.commands.hub` → `hub.ui` as a function-local import, following the `# noqa: PLC0415` startup imports in `cli/main.py`. H1b adds its `ignore_imports` line and `hub.ui.** -> PySide6` together with the imports: an ignore line that matches nothing fails the contract.
+- The hub never imports `cli`. Run verify (R-66) starts `python -m mcp_coder verify` as a subprocess.
+
+## 3. Core model
+
+The engine produces an immutable **snapshot**; front-ends render it. Front-ends talk back only through **actions**. Types, fields, keys and rules: [data-model.md](data-model.md) (the reference; this section only summarises).
+
+```
+Sources ──> RowFacts (typed parts) ──> LinkIndex ──> row selectors (scope) ──> assess_row() ──> highlight ──> filter stage ──> grouper ──> HubSnapshot ──> UI
+                    RowMemory (engine-owned) ──────────────────────────────────────┘                                                  (rows, groups, footer)
+```
+
+- **Layers** (data model §3): stores → raw facts per issue (`Fact[T]`, typed parts declared by each feature module as `PartKey[T]`, so no step edits a central type) → reference data (repo registry, label catalogue, `me`) → `RowMemory` (engine-owned memory per issue: first-seen times, the pending-label overlay, last build, busy markers) → `LinkIndex` (2a: open-issue graph, inverted blocking, components, next-in-epic, next-to-pick, computed before the row selectors) → per-row contributors (2b) → view (`RowView`, `GroupNode`, cells under `CellKey[T]`).
+- **Context and rows.** Every cached issue of the shown repos stays in the snapshot as context facts. Registered **row selectors** pick which become rows and record it in `RowView.selected_by` (R-15): H1a's `active` selects active issues and session issues, H1a's `all_open` every open issue (All scope); F5 adds the members of each active issue's work group (Groups scope), F11 favourites (every scope). Rows not picked by `active` are context rows: no next action. Closed cached issues are rows only with a session, and never nodes of the link graph.
+- **View modes** (D-04, R-05). One toolbar list (`VIEW_MODES`); a mode = **scope** (which selectors run: Active / Groups / All) + **highlight** (which rows stand out, the rest `dimmed`: Colours = none dimmed / Active = context rows dimmed / Next = rows outside `LinkIndex.next_to_pick` dimmed). A new mode is one registry entry. H1a: Active, All; F5: Active groups, Next tasks in groups.
+- **One status owner.** H1a's `status` contributor resolves the status once: the pending-label overlay (the label a just-finished build's log set, held until the quick refresh lands) else the cached `status-*` labels. Every later contributor reads that resolved status.
+- **assess_row()** is pure, like `vscodeclaude/assessment.py`: attention (label `attention` field plus code rules, D-22), next action, "why" lines, mismatch, holds (`ignore_labels` plus open native blockers). It reuses vscodeclaude's `decide` rules for session actions.
+- **Filters hide, highlight greys** (D-04). The highlight stage sets `RowView.dimmed`; the filter stage then drops rows failing the Show or column filters, so the grouper and the UI never see them (a group with no passing member disappears). `HubSnapshot.scope_rows` keeps the pre-filter rows for F8's value lists. The UI proxy only sorts.
+- **Work groups**: the grouper maps rows onto the `LinkIndex` components; group keys are stable across snapshots. Epic rules: D-20.
+- **HubSnapshot** carries rows, the group tree, footer, per-repo last fetch and notifications. Front-ends never compute decisions; a Textual UI renders the same `HubSnapshot`.
+
+### Extension points (for parallel work)
+
+The hub core step (H1a) defines these extension points (all Qt-free); the hub window step (H1b) renders them and owns the Qt-side docks and UI extensions. Each later feature adds files plus one registration line, so several feature issues can be implemented in parallel without merge conflicts.
+
+| Extension point | Where | A feature adds |
+|---|---|---|
+| `FactSource` protocol | `hub/core/sources/` | One read-only poller module per source (issue cache, Jenkins, PR health, sessions, CPU): interval, fetch, the facts it fills in. Sources never change GitHub, Jenkins or sessions; the only files they write are the shared caches they refresh. |
+| Row selectors | `hub/core/rows/` | Which cached issues become rows, per scope: H1a `active` (every scope) and `all_open` (All); F5 work-group members (Groups); F11 favourites (every scope). |
+| View modes | `hub/core/view_modes.py` | One `ViewMode(id, label, order, scope, highlight)` entry per toolbar mode: H1a Active, All; F5 Active groups, Next tasks in groups. |
+| Cycles | `hub/core/cycles/` | Timed jobs with side effects (Launch interactive, Launch bot): interval, the toggle they follow, run, log line. The engine runs each cycle once per interval with the set of enabled repos (D-28). Separate from sources so the snapshot stays a pure read. |
+| Row-assessment contributors | `hub/core/assess/` | One contributor module per feature (attention, mismatch, blocking, next action); `assess_row()` composes them in a fixed order. |
+| Grouping hook | `hub/core/groups.py` (default) | A grouper turns rows into a one-level tree. H1a's default puts every row at the top level; F5 registers the work-group grouper. After any grouper the engine lifts rows with H1a's `PINNED` cell (set by F11) into a Favourites group. H1b's table model is a tree from the start. |
+| Column specs | `hub/core/columns/` | One module per column: header, cell text, colour, tooltip, sort key, filter values, double-click action, as Qt-free functions of a `RowView`. `hub.ui` only maps them to Qt roles. |
+| Action registry | `hub/core/actions/` | Context-menu entries and the candidate for the one inline button, each with an "applies to this row" check. H1b renders the context menu and the inline button from it. |
+| Toolbar toggles, menu entries | `hub/core/ui_registry.py` | Global checkboxes next to the filters (F1, F4) and menu entries bound to an action id (F6, F8). Qt-free specs; H1b renders them. |
+| Docks, UI extensions | `hub/ui/extensions/` | Qt-side add-ons: docks (F6 log view) and window-level extensions (F8 filter header, F11 tray). H1b installs every registered one. |
+| Settings contributions | `hub/core/settings_ui.py` | Per-repo toggles and read-only fields for the repo settings dialog. H1a registers Show; H1b builds the dialog from the registrations; F1 adds Launch interactive, F4 adds Launch bot, F12 adds the per-repo extras. |
+| Footer segments | `hub/core/footer/` | One segment per feature (executors, queue, CPU, rate-limit budget). |
+| Log handlers | `hub/core/log_handlers.py` | Handlers `build_engine` attaches to the root logger: H1b's rotating `hub.log`, F6's ring buffer. |
+
+## 4. Runtime
+
+### Threads
+
+- The engine runs sources, cycles and actions on worker threads (a small `ThreadPoolExecutor`), never on the UI thread.
+- Each new snapshot is handed to a front-end callback. The Qt adapter forwards it with a queued signal; a Textual adapter would use `call_from_thread`. The core knows only the callback.
+- Actions (refresh issue, merge, launch session, dispatch) are submitted to the engine and return a future; their result updates the snapshot.
+
+### Sources and refresh
+
+| Source | Interval | Cost | Notes |
+|---|---|---|---|
+| Issue cache per repo | `cache_refresh_minutes` for full, a few minutes incremental (D-08) | GitHub | Reuses `get_all_cached_issues`; incremental fetch already exists. |
+| One issue | on demand (R-71) | GitHub, a few calls | Double-click Status (F7), or its build finished (F2): MW1's `refresh_issue_in_cache`. Not `get_all_cached_issues(additional_issues=[n])`: it skips a cached issue younger than `cache_refresh_minutes`, and its incremental read is skipped within 60 s of the last check. |
+| Dependency / sub-issue edges | with the issue poll | GitHub | mcp-workspace W-1: blocked-by lists only for issues with non-zero counts, re-checked on each incremental refresh (link changes don't move `updated_at`); sub-issues listed once per parent. |
+| Jenkins builds | 5–10 s | local | One tree query for all jobs: running and recent builds, result, duration and the `LABEL` parameter (maps a build waiting for an agent to its issue). |
+| Jenkins executors / queue | with the builds poll | local | Footer. |
+| Console logs | once per finished build | local | Cached by job + build number; shared with Jenkins watch. Parse the `a → b` label line to learn the new status without GitHub. |
+| PR health | issues with a PR-range label, after each issue poll | GitHub | Reuses `PullRequestCache` / `BranchLookupCache`. Slot fingerprints are the issue's `updated_at` plus head SHA, PR `updated_at` or base tip; final results are kept up to 6 h, non-final ones (CI running, mergeable unknown) are never stored and re-fetched on every call; the open-PR list is re-fetched once older than 60 s. A complete `PrHealth` per PR costs more calls than the coordinator's first-hit check; the coordinator keeps `first_hit_only`, the hub throttles PRs with non-final results (F3). |
+| Local sessions | 5–10 s | local | vscodeclaude detection signals (window titles, pids, folders) and git status, assessed against the issue cache's facts (which include every session issue); no GitHub fallback (G2's `fetch_missing=False`). Rows and next actions from G2's `status_rows`, the same rules as `vscodeclaude status`. |
+| CPU | 2–5 s | local | `psutil`. |
+
+Labels the hub writes itself (dispatch, parking at `status-01b`, merge) go straight into the cache with `update_issue_labels_in_cache` (R-72).
+
+**Cost by scope** (D-04). The view mode never changes what is fetched from GitHub: the issue cache already holds every open issue (full refresh lists `state="open"` without label, assignee or count limits; verified mcp-workspace `cache.py` `_fetch_and_merge_issues`). Rule: cheap contributors (status, holds, links, label attention, priority) run for every row of the scope; expensive sources (PR health, Jenkins builds, sessions) cover only rows of the Active scope (`active` selector), whatever the mode. Sizing case: 10 repos × 1,000 open issues = 10,000 rows in All.
+
+### Cycles: launch toggles
+
+- One toggle rule (D-28): a cycle covers a repo when its global toggle is on, the run has no `--no-launch`, and the repo's Show and its own per-repo toggle are on. The engine calls each cycle once per interval with that repo set.
+- **Launch interactive** runs the vscodeclaude `launch` + `cleanup` cycle on a timer for the enabled repos. Same code as `mcp-coder vscodeclaude launch`.
+- **Launch bot** runs one coordinator cycle (`workflows/coordinator`) per interval over all enabled repos, so the global dispatch order and the shared executor capacity hold: eligible issues (a natively blocked `status-02` issue is moved to `status-01b`, D-23, G6) → Jenkins capacity → dispatch → PR-health escalations.
+- Both write one log line per launch (R-83).
+
+### Concurrency with the CLI
+
+Bot work runs in one of three modes (R-63): hub only; scheduled `mcp-coder coordinator --all` only (hub closed or Launch bot off); both.
+
+- **One lock helper** (D-29) for all three locks below: MW2's `file_lock` (OS lock on a sidecar file, `msvcrt` / `fcntl`, released when the process dies; no PID or age-based takeover), reached through mcp_coder's `mcp_workspace` shim.
+- **Dispatch lock**: `~/.mcp_coder/coordinator_dispatch.lock`, held for the duration of a coordinator cycle by both `mcp-coder coordinator` and the hub (taken inside `run_dispatch_cycle`, G6). A cycle that can't get the lock skips and logs it. This prevents double dispatch when both run.
+- **Same Windows user assumed**: the locks and caches live under `~/.mcp_coder` (`get_user_app_data_dir`), so they are shared only if the hub and the Jenkins agent running `mcp-coder coordinator --all` run as the same user. Both log the lock path; G6 checks they match.
+- **"Both" mode caveat**: the scheduled job dispatches every configured repo; the hub's per-repo Launch bot toggle doesn't stop it.
+- **Issue cache files** have no cross-process lock today (last writer wins), and the hub, the CLI and Jenkins jobs all write them. `get_all_cached_issues` loads, fetches over the network, then saves, so a lock alone is not enough: mcp-workspace W-2 reloads and merges under the lock before saving. Part of Phase 1.
+- **Single instance** (N-05): `~/.mcp_coder/hub.lock` through the same helper; a second `mcp-coder hub` exits with a message.
+- **Sessions file**: no lock (unchanged). Run either the `.bat` loop or the hub's Launch interactive, not both; the hub shows a duplicate session for one issue as dark red.
+
+## 5. Persistence
+
+| What | Where | Why |
+|---|---|---|
+| Repos, Jenkins, `auto_merge`, `workspace_base` | `config.toml` (unchanged, hand-edited) | Source of truth stays as today. |
+| Repo toggles, global toggles, view mode, filters, sort, column widths, geometry | `hub.json` in the user app data folder | The engine needs the toggles too (not only the UI), so not `QSettings`. One toggle schema (D-28): `repos.<name>` = `{show, interactive, bot}`, `launch` = `{interactive, bot}`; owned by H1a, entries registered by F1 / F4. |
+| Issue cache, PR cache, branch cache | mcp-workspace cache folder (unchanged) | Shared with CLI commands. |
+| vscodeclaude sessions | existing sessions file (unchanged) | Shared with CLI commands. |
+| Jenkins console logs | new log cache folder in the user app data folder | Shared with Jenkins watch. |
+| Hub log | `logs/hub.log`, rotating, in the user app data folder | R-80. |
+
+## 6. Logging
+
+- `setup_logging` (mcp-coder-utils shim) configures levels and suppression; it only adds a plain `FileHandler`, so the hub adds its own `RotatingFileHandler` for `hub.log`.
+- A `logging.Handler` in `hub.core` keeps the last N records in a ring buffer; the log view (R-81) renders it, filters by level and copies lines. Front-end agnostic.
+- Runtime level change (R-82) sets the root logger level; the file keeps what was written.
+- Launch logs of interactive sessions and Jenkins console logs stay where they are; the hub links to them.
+
+## 7. Packaging and start
+
+- Extra `hub = ["PySide6>=6.x"]` (D-10). `mcp-coder hub` without it raises with an install hint, like the LangChain extras.
+- `psutil` is already a dependency (vscodeclaude detection).
+- mcp-workspace is installed unpinned from GitHub; changes there need no version bump in `pyproject.toml`.
+- Start: `mcp-coder hub`. Autostart at login is out of scope.
+- Flags only for "this run differs from saved settings" (D-26); persistent settings live in the dialog / `hub.json`. Global `--log-level` (exists); `--no-launch`: Launch interactive and Launch bot off for this run, not saved (H1b parses it into H1a's `HubOptions`, F1 and F4 honour it); `--minimized`: start in the tray (F11). No `--repo`, `--settings`, `--headless`.
+
+## 8. Testing
+
+- `hub.core`: pytest, no display. Sources take injected fetch functions, so tests feed facts and check snapshots. `assess_row`, row selectors, filters, groupers, cycles' decisions and every column's text / colour / tooltip / sort key / filter values (pure functions in `hub/core/columns/`) are table-driven tests.
+- Front-end independence: one test drives the core with a minimal fake front end through the snapshot callback and `run_action` only.
+- Shared fixtures (`tests/hub/conftest.py`): snapshot builder, fake engine that delivers scripted snapshots, fake action runner (H1a); a window over the fake engine (H1b).
+- Real-data probe (H1a): marker `hub_probe_integration`, excluded from the fast run and CI; builds one snapshot from the user's own issue cache, `labels.json`, config and sessions file and prints its rows, next actions and why-lines.
+- `hub.ui`: `pytest-qt`, marker `hub_ui_integration`, excluded from the fast run. H1b: Qt's `QAbstractItemModelTester` over scripted snapshot sequences (rows added, removed, regrouped, dimmed); a 10,000-row generated snapshot within the time budget; one test that a snapshot emitted on a worker thread arrives on the UI thread (`qtbot.waitSignal`); smoke tests (window opens, a snapshot renders, an action is sent). Each feature step that adds a column, action, dialog or dock adds one `hub_ui_integration` test. No screenshot comparisons.
+- Moved orchestration code keeps its existing tests; moves are pure refactors (no behaviour change).
+
+## 9. Phase 2
+
+Removals only:
+
+- `mcp-coder vscodeclaude launch` / `status` and the `.bat` loop.
+- Possibly the scheduled `mcp-coder coordinator --all` job, once the hub's Launch bot carries all bot work; otherwise it stays as the fallback for when the hub is closed. No new mode (D-27). The logic stays in `workflows/coordinator`.
+- The `Overview` label, once every repo uses `Epic`.
+
+## 10. Risks
+
+| Risk | Mitigation |
+|---|---|
+| GitHub rate limit with many repos, edge fetches and full PR health | Edges only for issues with non-zero counts; PR health served from final cache slots, non-final ones re-polled at a throttled rate (F3); Jenkins carries the fast polling; budget in the footer, polls stretch when low (W-4, R-109). |
+| Moving coordinator logic out of `cli` breaks the scheduled job | The move (G1) is a pure refactor with existing tests; the CLI keeps its behaviour. G6's two stated changes (lock, gate) land as their own step. |
+| Several writers on the cache files | Dispatch lock for dispatch; locked reload-merge-save in mcp-workspace (W-2). |
+| Jenkins agent runs as another Windows user | Locks and caches under `~/.mcp_coder` would not be shared, and "both" mode could double-dispatch. Hub and coordinator log the lock path; G6 checks they match before "both" mode is used. |
+| Cache schema bump (W-1, v2 → v3) | An install still on the old mcp-workspace forces a full refresh on every poll; update the hub machine and the Jenkins agents together. |
+| PR-health checks write labels as they go | Read-only assessment split from escalation before the PR column. |
+| Parallel feature issues conflict in shared files | Extension points (§3), including toolbar, menu, dock and row-selector registries: features add modules plus one registration line; nobody edits the main window. |
+| 10,000 rows in view mode All freeze the UI | Expensive sources only for Active rows (§4); the tree model applies snapshots incrementally (insert / remove / `dataChanged` by key, no reset per snapshot); the inline button is painted by a delegate, not a widget per row; H1b tests 10,000 generated rows against a time budget. |
+| Qt event loop vs. blocking library calls | All library calls on worker threads; the core has no Qt dependency to misuse. |
