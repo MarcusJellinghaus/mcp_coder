@@ -66,6 +66,18 @@ class IssueFacts:
     stale_target: str | None = None  # e.g. "status-05:bot-pickup" for the reason
     blocked_label: str | None = None  # matching ignore label, as written on the issue
     dependency_blocked: bool = False  # open native "blocked by" issue
+    unknown: bool = False  # issue facts not available (fetch_missing=False)
+
+
+UNKNOWN_FACTS_REASON = "issue facts unknown"
+_UNKNOWN_FACTS = IssueFacts(
+    is_closed=False,
+    is_stale=False,
+    is_blocked=False,
+    is_unassigned=False,
+    is_ineligible=False,
+    unknown=True,
+)
 
 
 def assess_liveness(signals: DetectionSignals) -> LivenessVerdict:
@@ -131,6 +143,7 @@ def assess_issue_state(issue_facts: IssueFacts) -> IssueState:
         stale_target=issue_facts.stale_target,
         blocked_label=issue_facts.blocked_label,
         dependency_blocked=issue_facts.dependency_blocked,
+        unknown=issue_facts.unknown,
     )
 
 
@@ -226,6 +239,9 @@ def decide(
     closes. Every other decision is unchanged, so a natively blocked session
     that is stale, closed, unassigned or label-blocked is still deleted.
 
+    Unknown issue facts turn any DELETE or RESTART (and so any HOLD) into a
+    SKIP with :data:`UNKNOWN_FACTS_REASON`, ahead of the guards.
+
     Returns:
         A frozen :class:`Decision` carrying the resolved :class:`SessionAction`,
         a human reason, and the ``destructive`` flag.
@@ -235,6 +251,10 @@ def decide(
     )
     if decision.action not in (SessionAction.DELETE, SessionAction.RESTART):
         return decision
+    if issue_state.unknown:
+        return Decision(
+            action=SessionAction.SKIP, reason=UNKNOWN_FACTS_REASON, destructive=False
+        )
     reason = guard_reason(verdict, transition, decision.action)
     if reason is not None:
         return Decision(action=SessionAction.SKIP, reason=reason, destructive=False)
@@ -353,6 +373,9 @@ def _github_username() -> str | None:
 def build_assessments(
     sessions: list[VSCodeClaudeSession],
     cached_issues_by_repo: dict[str, dict[int, IssueData]] | None = None,
+    *,
+    fetch_missing: bool = True,
+    decision_log_level: int = logging.INFO,
 ) -> dict[str, SessionAssessment]:
     """READ-ONLY builder: snapshot once, then gather + assess each session.
 
@@ -368,6 +391,13 @@ def build_assessments(
     Args:
         sessions: Sessions to assess (typically ``load_sessions()["sessions"]``).
         cached_issues_by_repo: Optional pre-fetched issues for issue-state facts.
+        fetch_missing: When True (default), an issue missing from the cache is
+            fetched individually; without a cache the facts default to
+            all-clear. When False, nothing is fetched: an issue missing from
+            the cache gets unknown facts, which :func:`decide` never deletes,
+            restarts or holds on.
+        decision_log_level: Log level of the per-session decision line and the
+            active->inactive flip line.
 
     Returns:
         Mapping of each session's folder path to its :class:`SessionAssessment`.
@@ -382,13 +412,16 @@ def build_assessments(
     for session in sessions:
         signals = gather_signals(session, snapshot)
 
+        repo_issues = (cached_issues_by_repo or {}).get(session["repo"], {})
+        cached_issue = repo_issues.get(session["issue_number"])
         # Mirror get_stale_sessions: issue-state facts (and the individual-issue
         # API fallback inside _issue_facts) are derived ONLY when a cache is
         # available. Without one, default to an all-clear (eligible) IssueFacts
-        # so the read-only liveness projection stays network-free.
-        if cached_issues_by_repo:
-            repo_issues = cached_issues_by_repo.get(session["repo"], {})
-            cached_issue = repo_issues.get(session["issue_number"])
+        # so the read-only liveness projection stays network-free. Without
+        # fetch_missing, a cache miss is unknown rather than fetched.
+        if not fetch_missing and cached_issue is None:
+            issue_facts = _UNKNOWN_FACTS
+        elif cached_issues_by_repo:
             cached_for_stale_check = repo_issues if cached_issue is not None else None
             issue_facts = _issue_facts(
                 session,
@@ -418,7 +451,7 @@ def build_assessments(
             prior_last_active=session.get("last_active"),
         )
         assessments[session["folder"]] = assessment
-        _log_assessment(session, signals, assessment)
+        _log_assessment(session, signals, assessment, decision_log_level)
     return assessments
 
 
@@ -426,15 +459,18 @@ def _log_assessment(
     session: VSCodeClaudeSession,
     signals: DetectionSignals,
     assessment: SessionAssessment,
+    level: int,
 ) -> None:
     """Emit the per-session decision line + per-signal debug + transition log.
 
-    The one-glance post-mortem (#38): a single ``logger.info`` carries the winning
-    rule, the resolved action, the destructive bit, and the reason; the per-signal
-    breakdown drops to ``logger.debug``. A true active->inactive flip is logged
-    once (a ``None`` prior baseline is a blind spot, never a flip).
+    The one-glance post-mortem (#38): a single line at ``level`` carries the
+    winning rule, the resolved action, the destructive bit, and the reason; the
+    per-signal breakdown stays at ``logger.debug``. A true active->inactive flip
+    is logged once at ``level`` (a ``None`` prior baseline is a blind spot,
+    never a flip).
     """
-    logger.info(
+    logger.log(
+        level,
         "assess #%s: verdict=%s rule=%s -> action=%s destructive=%s reason=%s",
         session["issue_number"],
         assessment.verdict.active,
@@ -460,7 +496,8 @@ def _log_assessment(
         signals.title_authoritative,
     )
     if assessment.transition.flipped_to_inactive:
-        logger.info(
+        logger.log(
+            level,
             "Session #%s flipped active->inactive (was rule=%s)",
             session["issue_number"],
             session.get("last_active_rule"),

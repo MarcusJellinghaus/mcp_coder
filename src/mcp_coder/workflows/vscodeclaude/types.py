@@ -85,6 +85,7 @@ class IssueState:
     stale_target: str | None = None
     blocked_label: str | None = None  # matching ignore label, as written on the issue
     dependency_blocked: bool = False  # open native "blocked by" issue
+    unknown: bool = False  # issue facts not available (fetch_missing=False)
 
 
 @dataclass(frozen=True)
@@ -134,6 +135,19 @@ class SessionAssessment:
             A JSON-safe dict of the folder, signals, and the four typed
             sub-results.
         """
+        issue_state: dict[str, Any] = {
+            "is_open": self.issue_state.is_open,
+            "is_stale": self.issue_state.is_stale,
+            "is_blocked": self.issue_state.is_blocked,
+            "is_unassigned": self.issue_state.is_unassigned,
+            "is_eligible": self.issue_state.is_eligible,
+            "stale_target": self.issue_state.stale_target,
+            "blocked_label": self.issue_state.blocked_label,
+            "dependency_blocked": self.issue_state.dependency_blocked,
+        }
+        # Only when set, so output for known facts stays unchanged.
+        if self.issue_state.unknown:
+            issue_state["unknown"] = True
         return {
             "folder": self.folder,
             "signals": {
@@ -152,16 +166,7 @@ class SessionAssessment:
                 "active": self.verdict.active,
                 "rule": self.verdict.rule.value,
             },
-            "issue_state": {
-                "is_open": self.issue_state.is_open,
-                "is_stale": self.issue_state.is_stale,
-                "is_blocked": self.issue_state.is_blocked,
-                "is_unassigned": self.issue_state.is_unassigned,
-                "is_eligible": self.issue_state.is_eligible,
-                "stale_target": self.issue_state.stale_target,
-                "blocked_label": self.issue_state.blocked_label,
-                "dependency_blocked": self.issue_state.dependency_blocked,
-            },
+            "issue_state": issue_state,
             "transition": {
                 "flipped_to_inactive": self.transition.flipped_to_inactive,
                 "prior_last_active": self.transition.prior_last_active,
