@@ -1,6 +1,6 @@
 # Hub — data model
 
-Status: draft. Requirements: [requirements.md](requirements.md) (`R-nn`, `N-nn`). Design: [architecture.md](architecture.md). Decisions: [open-decisions.md](open-decisions.md) (`D-nn`). Steps: [implementation-plan.md](implementation-plan.md), [issues/](issues/README.md).
+Status: agreed; work tracked in epic [#1561](https://github.com/MarcusJellinghaus/mcp_coder/issues/1561). Requirements: [requirements.md](requirements.md) (`R-nn`, `N-nn`). Design: [architecture.md](architecture.md). Decisions: [open-decisions.md](open-decisions.md) (`D-nn`). Steps: [implementation-plan.md](implementation-plan.md) (step ID → issue).
 
 This document is the reference for the hub's core types and fields; the architecture and the step issues link here instead of restating them. The hub is a list of issues. Every fact the hub shows hangs off one issue, under one key, from one source, with one timestamp.
 

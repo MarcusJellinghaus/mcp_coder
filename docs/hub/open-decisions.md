@@ -1,6 +1,6 @@
 # Hub — open decisions
 
-Status: draft. Each open item has a recommendation; once decided, it moves to **Decided** with the reason and the rejected options.
+Status: all decided; work tracked in epic [#1561](https://github.com/MarcusJellinghaus/mcp_coder/issues/1561). Each entry gives the decision, the reason and the rejected options. A new question during implementation is settled in its issue.
 
 ## Open
 

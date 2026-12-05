@@ -2,6 +2,8 @@
 
 Field-by-field check of the data the hub needs against today's code: where each field comes from, what already produces and uses it, where it is cached, who writes it, and whether it exists, needs a change, or is missing. Input for deciding the final [data model](../data-model.md).
 
+Status: snapshot of 2026-12-05, not maintained. The exists / missing columns go stale as the steps of epic [#1561](https://github.com/MarcusJellinghaus/mcp_coder/issues/1561) land; the data model and the issues are current.
+
 ## Columns
 
 | Column | Meaning |

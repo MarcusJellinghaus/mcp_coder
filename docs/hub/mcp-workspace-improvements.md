@@ -1,6 +1,6 @@
 # Hub — mcp-workspace improvements
 
-Status: draft. Becomes three issues in [mcp-workspace](https://github.com/MarcusJellinghaus/mcp-workspace), steps MW1–MW3 of the epic. Requirements: [requirements.md](requirements.md); design: [architecture.md](architecture.md).
+Status: agreed. Tracked as three issues in mcp-workspace: MW1 = [#450](https://github.com/MarcusJellinghaus/mcp-workspace/issues/450), MW2 = [#451](https://github.com/MarcusJellinghaus/mcp-workspace/issues/451), MW3 = [#452](https://github.com/MarcusJellinghaus/mcp-workspace/issues/452) (epic [mcp_coder#1561](https://github.com/MarcusJellinghaus/mcp_coder/issues/1561)). Requirements: [requirements.md](requirements.md); design: [architecture.md](architecture.md).
 
 | Step | Items |
 |---|---|

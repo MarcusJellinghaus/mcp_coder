@@ -1,6 +1,6 @@
 # Hub — requirements
 
-Status: draft. Source: brainstorm of 2026-12-04, plus the leftover items of [#772](https://github.com/MarcusJellinghaus/mcp_coder/issues/772). Open points link to [open-decisions.md](open-decisions.md) by ID (`D-nn`).
+Status: agreed; work tracked in epic [#1561](https://github.com/MarcusJellinghaus/mcp_coder/issues/1561). Source: brainstorm of 2026-12-04, plus the leftover items of [#772](https://github.com/MarcusJellinghaus/mcp_coder/issues/772). Open points link to [open-decisions.md](open-decisions.md) by ID (`D-nn`).
 
 ## 1. Purpose
 
@@ -47,7 +47,7 @@ The hub is not a GitHub client and not a config editor.
 
 Something goes into Phase 2 or 3 only once it is agreed (D-96).
 
-The steps are in [implementation-plan.md](implementation-plan.md).
+The steps are the sub-issues of epic [#1561](https://github.com/MarcusJellinghaus/mcp_coder/issues/1561); [implementation-plan.md](implementation-plan.md) maps step IDs to issues.
 
 ## 6. Functional requirements
 

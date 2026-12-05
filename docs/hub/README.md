@@ -7,9 +7,9 @@ Design documents for `mcp-coder hub`, a PySide6 window that shows and drives act
 | [requirements.md](requirements.md) | Purpose, terms, what goes where, requirements (`R-nn`, `N-nn`) |
 | [architecture.md](architecture.md) | Layers, core model, extension points, runtime, persistence, logging, testing |
 | [data-model.md](data-model.md) | Reference for core types and fields: identity keys, entities, sources, layers, rules |
-| [implementation-plan.md](implementation-plan.md) | Waves and steps; draft of the epic issue |
+| [implementation-plan.md](implementation-plan.md) | Step IDs mapped to their GitHub issues |
 | [mcp-workspace-improvements.md](mcp-workspace-improvements.md) | Changes needed in mcp-workspace (items `W-n`, steps `MW1`–`MW3`) |
-| [open-decisions.md](open-decisions.md) | Open and decided questions (`D-nn`) |
-| [issues/](issues/README.md) | Drafts of the epic and its issues, pushed to GitHub later |
+| [open-decisions.md](open-decisions.md) | Decided questions (`D-nn`) |
+| [data-inventory/](data-inventory/README.md) | Field-by-field analysis of sources, owners and gaps (snapshot) |
 
-Status: draft, under discussion.
+Status: design agreed. Work is tracked in epic [#1561](https://github.com/MarcusJellinghaus/mcp_coder/issues/1561) (label `hub`); the issues are the source of truth for scope.

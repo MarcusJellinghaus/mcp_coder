@@ -1,6 +1,6 @@
 # Hub — architecture
 
-Status: draft. Requirements: [requirements.md](requirements.md) (`R-nn`, `N-nn`). Open points: [open-decisions.md](open-decisions.md) (`D-nn`).
+Status: agreed; work tracked in epic [#1561](https://github.com/MarcusJellinghaus/mcp_coder/issues/1561). Requirements: [requirements.md](requirements.md) (`R-nn`, `N-nn`). Open points: [open-decisions.md](open-decisions.md) (`D-nn`).
 
 ## 1. Goals that shape the design
 
