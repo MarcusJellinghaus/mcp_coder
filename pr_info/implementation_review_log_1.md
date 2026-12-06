@@ -19,3 +19,20 @@ tasks
 applied
 applied
 applied
+
+## Round 2 — 2026-12-06
+
+**Findings**:
+
+src/mcp_coder/workflows/vscodeclaude/cleanup.py:217 — medium — `_retry_to_be_deleted` records `deleted` for any queued folder that still has a session, whatever that session's decision is. Round 1's `retried` dedupe covers only the stale pass's DELETE and SKIP branches. When a queued folder's issue was reopened and its decision is now HOLD or RESTART, the same session gets a second outcome: the cycle has already recorded HOLD as `skipped` (cycle.py:229), and for RESTART, restart still processes the session and records `restarted`. This breaks the issue's "one emitter per action, no duplicates" rule, and no test covers a retried folder with a HOLD or RESTART decision.
+
+**Decisions**:
+
+tasks
+
+- In src/mcp_coder/workflows/vscodeclaude/cleanup.py (`_retry_to_be_deleted`, ~line 217) and the cycle/restart paths (cycle.py ~line 229 HOLD `skipped` record, and the restart pass's `restarted` record), make each queued folder that the retry handles get exactly one outcome in a run. Use the round-1 approach: pass the `retried` set through, then skip the HOLD `skipped` record and skip restart processing/`restarted` record for folders that `_retry_to_be_deleted` already deleted. Add tests with a retried folder whose decision is HOLD and one whose decision is RESTART. Each test asserts that exactly one outcome (`deleted`) is emitted for that folder.
+
+**Changes**:
+
+applied
+applied
