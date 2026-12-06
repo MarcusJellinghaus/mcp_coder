@@ -749,3 +749,6 @@ _.fixture_open_dialog
 
 # tests/hub/ui/test_app.py - fixture registered via @pytest.fixture(name=...)
 _.fixture_run_engine
+
+# tests/hub/ui/test_desktop.py - fixture registered via @pytest.fixture(name=...)
+_.fixture_opened_urls

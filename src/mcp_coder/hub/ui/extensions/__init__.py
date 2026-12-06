@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from ..base import HubEngineLike, RunAction, UiActionHandler
+from ..desktop import open_config
 from ..repo_dialog import open_repo_dialog
 
 if TYPE_CHECKING:
@@ -58,6 +59,9 @@ class UiExtension:
     ]
 
 
-UI_ACTIONS: dict[str, UiActionHandler] = {"repos": open_repo_dialog}
+UI_ACTIONS: dict[str, UiActionHandler] = {
+    "repos": open_repo_dialog,
+    "open_config": open_config,
+}
 DOCKS: list[DockSpec] = []
 UI_EXTENSIONS: list[UiExtension] = []

@@ -2,7 +2,8 @@
 
 ``repos`` has no side effects: it hands the repo settings dialog what only
 the core action context has (every configured repo, hidden ones too, and
-``--no-launch``).
+``--no-launch``). ``open_config`` is a no-op here: opening a file is a
+desktop matter, done by its UI handler.
 """
 
 from __future__ import annotations
@@ -44,6 +45,16 @@ def _repos(ctx: ActionContext, row: RowView | None) -> ActionResult:
     return ActionResult(ok=True, payload=payload)
 
 
+def _no_op(ctx: ActionContext, row: RowView | None) -> ActionResult:
+    """Return an ok result; the UI handler of the action does the work.
+
+    Returns:
+        ``ActionResult(ok=True)``.
+    """
+    del ctx, row
+    return ActionResult(ok=True)
+
+
 REPOS = Action(
     id="repos",
     label="Repos…",
@@ -51,4 +62,13 @@ REPOS = Action(
     scope="global",
     applies=_always,
     run=_repos,
+)
+
+OPEN_CONFIG = Action(
+    id="open_config",
+    label="Open config",
+    order=40,
+    scope="global",
+    applies=_always,
+    run=_no_op,
 )
