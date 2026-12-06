@@ -139,6 +139,18 @@ This covers *authors* of PRs and notes. For *issue body editors* only the token 
 - Only repos whose executor job has [capacity](repository-setup/jenkins.md#executor-capacity-gate) are checked, as for PR-health.
 - `status-01b` missing in the repo → one WARNING, nothing parked. Run `gh-tool define-labels`.
 
+### Dispatch lock
+
+Every `mcp-coder coordinator` cycle, and every hub cycle, holds `~/.mcp_coder/coordinator_dispatch.lock`, so two cycles never dispatch at the same time. A cycle that gets the lock logs its path at INFO.
+
+A cycle started while the lock is held prints only one line and exits 0:
+
+```
+dispatch lock held by <owner> (pid N, since T), cycle skipped (lock file: <path>)
+```
+
+`<owner>` is `coordinator` or `hub`; the line reads `held by unknown` when the holder could not be read. The lock is an OS file lock: it is released when the holder exits or dies. A live holder is never taken over. See [Dispatch lock](repository-setup/jenkins.md#dispatch-lock) for the scheduled Jenkins job.
+
 ### Session Lifecycle
 
 1. **Workspace Setup**: Creates folder like `mcp-coder_123` in workspace base
