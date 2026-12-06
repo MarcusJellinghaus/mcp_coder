@@ -43,9 +43,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 4: Snapshot bridge (latest-wins, `invoke`) — [step_4.md](./steps/step_4.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks (pylint, pytest incl. `hub_ui_integration`, mypy, ruff) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks (pylint, pytest incl. `hub_ui_integration`, mypy, ruff) — fix all issues
+- [x] Commit message prepared
 
 ### Step 5: Tree model: structure, incremental updates, sort, display text — [step_5.md](./steps/step_5.md)
 
