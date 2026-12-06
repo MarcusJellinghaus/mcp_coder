@@ -11,6 +11,7 @@ from mcp_coder.hub.core.warn_once import SESSION_PATH_LOGGERS, WarnOnceFilter
 from tests.hub.conftest import EngineFactory
 
 STATUS_LOGGER = "mcp_coder.workflows.vscodeclaude.status"
+CYCLE_LOGGER = "mcp_coder.workflows.vscodeclaude.cycle"
 
 
 def _messages(caplog: pytest.LogCaptureFixture) -> list[tuple[int, str]]:
@@ -60,6 +61,26 @@ def test_warning_logs_again_after_remove(caplog: pytest.LogCaptureFixture) -> No
         warn_once.remove(filt)
         log.warning("same")
     assert _messages(caplog) == [(logging.WARNING, "same")] * 2
+
+
+def test_issue_cache_warning_logs_again_after_recovery(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    log = logging.getLogger(CYCLE_LOGGER)
+    filt = warn_once.install()
+    try:
+        with caplog.at_level(logging.INFO):
+            log.warning("Failed to build cache for repo: boom")
+            log.info("cache built for repo")
+            log.warning("Failed to build cache for repo: boom")
+    finally:
+        warn_once.remove(filt)
+    warnings = [
+        record.getMessage()
+        for record in caplog.records
+        if record.name == CYCLE_LOGGER and record.levelno == logging.WARNING
+    ]
+    assert warnings == ["Failed to build cache for repo: boom"] * 2
 
 
 def test_install_covers_every_session_path_logger() -> None:

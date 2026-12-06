@@ -3,7 +3,9 @@
 The ``sessions`` source runs every 10 s; G2 helpers log some WARNINGs on every
 run (e.g. an open issue without a status label). A logger-level filter only
 sees records created by that logger, so the filter is installed on each module
-logger of the path by name.
+logger of the path by name. The ``cycle`` and ``issues`` loggers of the
+``issue_cache`` path are not covered: their warnings (e.g. a repo's cache
+build failing) must show again each time they recur.
 """
 
 from __future__ import annotations
@@ -17,8 +19,6 @@ SESSION_PATH_LOGGERS: tuple[str, ...] = (
     "mcp_coder.workflows.vscodeclaude.helpers",
     "mcp_coder.workflows.vscodeclaude.detection",
     "mcp_coder.workflows.vscodeclaude.assessment",
-    "mcp_coder.workflows.vscodeclaude.issues",
-    "mcp_coder.workflows.vscodeclaude.cycle",
 )
 
 

@@ -142,10 +142,20 @@ def _repo_stale(inputs: PublishInputs, fetched: datetime | None) -> bool:
 
 
 def _repo_states(inputs: PublishInputs) -> dict[RepoName, RepoState]:
-    state = inputs.state
+    """Return the state of every shown repo.
+
+    A repo with Show off is not polled (D-28), so its old fetch time and
+    errors would mark it stale for good; it is left out.
+
+    Returns:
+        ``RepoState`` per shown repo, registry errors included.
+    """
+    state, settings = inputs.state, inputs.settings
     paused = inputs.paused_until is not None
     repos: dict[RepoName, RepoState] = {}
     for ref in inputs.registry.refs:
+        if not settings.get(f"repos.{ref.name}.show"):
+            continue
         fetched = state.repo_fetched.get(ref.name)
         repos[ref.name] = RepoState(
             last_fetched=fetched,
@@ -154,7 +164,8 @@ def _repo_states(inputs: PublishInputs) -> dict[RepoName, RepoState]:
             error=state.repo_errors.get(ref.name),
         )
     for name, error in inputs.registry.errors.items():
-        repos[name] = RepoState(paused=paused, error=error)
+        if settings.get(f"repos.{name}.show"):
+            repos[name] = RepoState(paused=paused, error=error)
     return repos
 
 

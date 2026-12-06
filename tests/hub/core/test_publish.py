@@ -13,12 +13,14 @@ import pytest
 from mcp_coder.hub.core import publish
 from mcp_coder.hub.core.assess.base import RowContributor, RowDraft
 from mcp_coder.hub.core.footer.base import FooterSegment
+from mcp_coder.hub.core.footer.basic import LAST_FETCH
 from mcp_coder.hub.core.groups import FlatGrouper
 from mcp_coder.hub.core.labels import LabelCatalogue
 from mcp_coder.hub.core.links import LinkIndexBuilder
 from mcp_coder.hub.core.memory import RowMemory
 from mcp_coder.hub.core.model import (
     AssessContext,
+    Attention,
     CellKey,
     CycleState,
     Fact,
@@ -450,3 +452,29 @@ def test_rate_limit_pause_clears_staleness(calls: Calls) -> None:
     assert snapshot.repos[RepoName("repo")].paused is True
     assert snapshot.paused_until == until
     assert snapshot.cycles["cyc"].paused_until == until
+
+
+def test_hidden_repo_does_not_affect_repo_states_or_footer(calls: Calls) -> None:
+    del calls
+    registry = RepoRegistry(
+        refs=make_registry("repo", "other").refs,
+        errors={RepoName("gone"): "no repo_url"},
+    )
+    old = NOW - timedelta(minutes=30)
+    state = _view(
+        issues=issue_facts(1),
+        repo_fetched={RepoName("repo"): NOW, RepoName("other"): old},
+        repo_errors={RepoName("other"): "issue cache build failed"},
+    )
+    settings = Settings({"repos": {"other": {"show": False}, "gone": {"show": False}}})
+    inputs = dataclasses.replace(
+        _inputs(state, registry=registry, settings=settings),
+        intervals={"issue_cache": timedelta(minutes=3)},
+    )
+    snapshot, _ = build_snapshot(inputs, _registries(segments=[LAST_FETCH]))
+    assert set(snapshot.repos) == {RepoName("repo")}
+    assert snapshot.repos[RepoName("repo")].stale is False
+    (item,) = snapshot.footer
+    assert item.attention is Attention.NONE
+    assert item.text == f"Last fetch {NOW.astimezone():%H:%M}"
+    assert "other" not in (item.tooltip or "")
