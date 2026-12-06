@@ -117,6 +117,17 @@ tui = [
 # Python toolkit (PythonToolkit via the mcp_coder.toolkits entry point) and its checkers
 python = ["mcp-tools-py"]
 
+# Hub desktop window (hub.ui, D-10): Qt for Python. No minimum: no feature needs one.
+hub = ["PySide6"]
+
+# Hub UI tests (hub_ui_integration): Qt without the add-ons + pytest-qt.
+# Not in dev / test: plain dev installs and Ubuntu CI stay Qt-free; the CI
+# integration-tests job installs it explicitly.
+hub-test = ["PySide6-Essentials", "pytest-qt"]
+
+# [hub-test] on Windows only, nothing elsewhere — used by [tool.mcp-coder.install].
+hub-test-win = ["mcp-coder[hub-test]; sys_platform == 'win32'"]
+
 # Full development setup - combines all groups for local development
 dev = [
     "mcp-coder[types,test,langchain,mlflow,tui,python]",
@@ -176,6 +187,7 @@ markers = [
     # Regenerate snapshot baselines: pytest tests/icoder/test_snapshots.py --snapshot-update
     "textual_integration: tests requiring Textual TUI (headless app, pilot, snapshots)",
     "hub_probe_integration: real-data hub probe over the user's config.toml, sessions file and issue cache (opt-in; also needs MCP_CODER_HUB_PROBE=1)",
+    "hub_ui_integration: hub Qt UI tests via pytest-qt (needs the hub-test extra; runs offscreen in CI integration-tests)",
     "real_tracker_count: opt out of the autouse _count_incomplete_tasks patch in implement tests",
     "real_check_loop: opt out of the autouse task_processing.check_and_fix patch in implement tests",
     "real_toolkit_config: opt out of the autouse toolkit-name and toolkit-registry patches (_resolvable_formatter)",
@@ -188,6 +200,7 @@ markers = [
 # -m "git_integration"
 # -m "textual_integration"
 # -m "hub_probe_integration"  (with MCP_CODER_HUB_PROBE=1)
+# -m "hub_ui_integration"  (needs the hub-test extra)
 
 # Default pytest options:
 # --strict-markers: Fail if unknown markers are used (prevents typos)
@@ -209,8 +222,8 @@ pylint-timeout = 300
 [tool.pylint.main]
 # Add project root to Python path so pylint can find workflows module
 init-hook = 'import sys; sys.path.insert(0, ".")'
-# Allow pylint to analyse C-extension modules (win32gui, win32process)
-extension-pkg-allow-list = ["win32gui", "win32process"]
+# Allow pylint to analyse C-extension modules (win32gui, win32process, PySide6)
+extension-pkg-allow-list = ["win32gui", "win32process", "PySide6"]
 
 [tool.pylint.messages_control]
 disable = [
@@ -245,6 +258,11 @@ ignore_missing_imports = true
 [[tool.mypy.overrides]]
 # Test-only plugin; the CI mypy job installs .[typecheck], which lacks it
 module = ["pytest_textual_snapshot"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# Test-only plugin ([hub-test]); the CI mypy job installs .[typecheck,hub], which lacks it
+module = ["pytestqt.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
@@ -413,13 +431,15 @@ known_first_party = ["mcp_coder"]
 # DEP004 if src/ imports them. deptry does not expand mcp-coder[...] self-
 # references, so each such extra is named explicitly. langchain-* and mlflow
 # are left out on purpose: src/ imports them.
-optional_dependencies_dev_groups = ["dev", "types", "typecheck", "test", "tui"]
+optional_dependencies_dev_groups = ["dev", "types", "typecheck", "test", "tui", "hub-test", "hub-test-win"]
 
 [tool.deptry.package_module_name_map]
 # pywin32 carries a sys_platform marker, so it is absent on the Linux CI runner
 # and deptry cannot read its module names from installed metadata. Stating the
 # mapping keeps DEP001 live for genuinely undeclared imports.
 pywin32 = ["win32gui", "win32process"]
+# Without the map deptry guesses the module name `pyside6`.
+PySide6 = ["PySide6"]
 
 [tool.deptry.per_rule_ignores]
 # DEP003: optional provider SDKs, imported behind try/except ImportError and
@@ -430,11 +450,16 @@ DEP003 = [
 ]
 # DEP002: reached only through the mcp_coder.toolkits entry point; deptry
 # doesn't expand the mcp-coder[...] self-reference in dev.
-DEP002 = ["mcp-tools-py"]
+# PySide6: declared in [hub], imported in src/ only once hub.ui uses it (H1b removes this entry).
+DEP002 = ["mcp-tools-py", "PySide6"]
 
+# hub-test-win installs [hub-test] on Windows only. `mcp-coder setup` also runs
+# on Linux (Linux executor image, Ubuntu vscodeclaude-template-install CI job)
+# without Qt system libraries, and pytest-qt imports Qt at pytest_configure, so
+# an unconditional [hub-test] would break every pytest run there.
 [tool.mcp-coder.install]
 # Extras `mcp-coder install` passes to `uv` when provisioning this repo.
-extras = "dev"
+extras = "dev,hub-test-win"
 # Run by `mcp-coder install` after provisioning; any failure fails the install.
 post_install_checks = [
     ["mcp-coder", "--version"],
