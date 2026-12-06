@@ -46,3 +46,18 @@ tasks
 applied
 applied
 applied
+
+## Round 3 — 2026-12-06
+
+**Findings**:
+
+pr_info/steps/step_1.md:77 — medium — "If no docs can be reached, stop and report instead of guessing" lets an implementer with no web access (headless Jenkins) block step 1 and every later step. Planning should settle the Windows managed-settings path, the legacy `C:\ProgramData\ClaudeCode\` path and whether `managed-settings.d/` is read, and write the results into the step, so implementation starts with no open question.
+pr_info/steps/step_9.md:94 — medium — The control case needs exit code 0 with the real `_print_project_section`. The real section returns False when the project has no config file (`Toolkit` row is `[ERR]`, see `verify_sections.py` docstring), and `setup_rows` / `check_type_hints_row` read the tmp project. "Fix the test project setup" names nothing to create, so this test may take several fix cycles. Either list the files it needs (pyproject with toolkit config) or patch `toolkit_rows` / `setup_rows` / `check_type_hints_row` in `verify_sections` to return True.
+
+**Decisions**:
+
+dismiss
+
+**Changes**:
+
+dismiss
