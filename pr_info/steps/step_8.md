@@ -32,10 +32,14 @@ def test_model_update_and_sort_10k_rows_under_bound(qtbot: Any) -> None
   real registries (`rows.ROW_SELECTORS`, `assess.CONTRIBUTORS`, `links.LINK_INDEX_BUILDERS`,
   `groups.GROUPER`, `footer.SEGMENTS`, `view_modes.VIEW_MODES`) and settings
   `{"view_mode": "all"}`; issues from `make_issue(n, repo=...)` with the fixture
-  catalogue's status labels; registry `make_registry(*names)`. If a real contributor
-  needs a part the fixture state cannot provide, fall back to `select_all()` with
-  `contributors=[]` — the timing is what this test asserts. Assert
-  `len(snapshot.rows) == 10_000` and the elapsed `time.perf_counter()` < bound.
+  catalogue's status labels; registry `make_registry(*names)`. The timed call must run
+  the whole pipeline with the real registries — selectors → `assess_row` (real
+  `CONTRIBUTORS`) → highlight → filter → grouper; never replace a registry by a
+  stand-in (`select_all()`, `contributors=[]`) or drop a stage. Build the fixture
+  state (issue facts, global parts such as the label catalogue, status rows) so the
+  real selectors and contributors accept it. If that is not possible: write one line
+  to `pr_info/.blocked.txt` and stop. Assert `len(snapshot.rows) == 10_000` and the
+  elapsed `time.perf_counter()` < bound.
 - Model phase: apply the 10k snapshot to `HubTreeModel(COLUMNS, [])` (untimed), then
   time applying a follow-up snapshot where 5 rows changed (`dataclasses.replace` on
   `next_action`), and time `model.sort(title_col, Descending)`. Each < bound.

@@ -54,10 +54,12 @@ cli.commands.hub ──(lazy import inside try)──> hub.ui.app.run_hub(option
 - **One action path.** Context menu, inline button, double-click, menu entries and the
   repo dialog all call `HubMainWindow.run_action(action_id, key, repo)`. Its single
   done-callback hops to the UI thread via `bridge.invoke`, shows `message` in the
-  status bar when `ok=False`, and otherwise hands the result to the `UI_ACTIONS`
-  handler of that id (if any).
+  status bar when `ok=False`, and then always (any `ok`) hands the result to the
+  `UI_ACTIONS` handler of that id (if any). Handlers get the window's `run_action`
+  as a callable (`RunAction`); the repo dialog passes it to its widget factories, so
+  a dialog widget sends a repo action as `run_action(action_id, None, repo)`.
 - **Qt-side registries (`hub/ui/extensions/__init__.py`).** `UI_ACTIONS`
-  (id → handler(result, key, repo, engine)), `DOCKS` (`DockSpec`), `UI_EXTENSIONS`
+  (id → handler(result, key, repo, engine, run_action)), `DOCKS` (`DockSpec`), `UI_EXTENSIONS`
   (`UiExtension.install(window, bridge, app, engine)`). The window reads every
   registry list as a module attribute at build time (tests monkeypatch them).
 - **Persistence (`persistence.py`).** Table state as a plain dict keyed by
@@ -90,9 +92,11 @@ cli.commands.hub ──(lazy import inside try)──> hub.ui.app.run_hub(option
 
 - `FakeEngine` is extended in place in `tests/hub/conftest.py`; it moves to
   `tests/hub/fakes.py` only if the file would cross 750 lines.
-- `UI_ACTIONS` handlers run only for `ok=True` results; `ok=False` goes to the status
-  bar. `run_verify` returns `ok=True` for any exit code (output is the payload) and
-  `ok=False` only for a timeout / start failure.
+- `UI_ACTIONS` handlers run for every result, `ok=True` or `ok=False` (F12's Verify
+  sets `ok` from the exit code and still needs its output dialog); an `ok=False`
+  result additionally shows its `message` in the status bar. `run_verify` returns
+  `ok=True` for any exit code (output is the payload) and `ok=False` only for a
+  timeout / start failure.
 - The repo dialog gets the repo list and `no_launch` from the `repos` action's payload
   (built from `ActionContext.registry` / `.options`), so no new engine property.
 - PySide6 skipping: per-module `pytest.importorskip` in each UI test module (the
@@ -180,6 +184,11 @@ cli.commands.hub ──(lazy import inside try)──> hub.ui.app.run_hub(option
   (new module) when a module approaches it.
 - UI test modules start with `pytestmark = pytest.mark.hub_ui_integration`,
   `pytest.importorskip("pytestqt")` and `pytest.importorskip("PySide6.QtWidgets")`.
+- In UI test modules (steps 4–18), import PySide6 and every Qt-using `hub.ui` module
+  (`adapter`, `tree_model`, `delegate`, `main_window`, …) inside the test functions or
+  fixtures, never at module level after the `importorskip` calls — a module-level
+  import below them fails ruff E402. PLC0415 is already ignored for `tests/`.
+  Qt-free imports (`hub.core`, `hub.ui.base`, `tests.hub.conftest`) stay at the top.
 - `hub/ui` imports only `PySide6.QtCore`, `PySide6.QtGui`, `PySide6.QtWidgets`. If a
   needed class lives elsewhere: write one line to `pr_info/.blocked.txt` and stop.
 - If lint-imports or tach need more than the two `ignore_imports` lines: write one line

@@ -70,8 +70,13 @@ except BaseException: resources.close(); raise
 ## Tests (write first)
 
 `tests/hub/core/test_instance.py` (Qt-free):
-- Two `build_engine(..., single_instance=True, lock_path=tmp_path / "hub.lock")` in one
-  process: the second raises `FileLockTimeout` (the per-path thread lock times out).
+- Every `build_engine` call in this file passes `settings_path=tmp_path / "hub.json"`
+  and `registry_provider=empty_registry` (as step 15's test does), so no test opens the
+  user's real `hub.json` or uses the real `RegistryLoader`.
+- Two `build_engine(HubOptions(), cb, settings_path=tmp_path / "hub.json",
+  registry_provider=empty_registry, single_instance=True, lock_path=tmp_path /
+  "hub.lock")` in one process: the second raises `FileLockTimeout` (the per-path
+  thread lock times out).
 - The second attempt does not create the redirected `hub.log` folder / file and builds
   no handlers (patch `log_handlers.build_log_handlers` with a spy → not called).
 - `engine.stop()` releases the lock: a third build after stopping the first succeeds.
