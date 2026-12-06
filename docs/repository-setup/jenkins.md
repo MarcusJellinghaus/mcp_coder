@@ -229,7 +229,10 @@ carry the job URL.
 
 After a build started, the coordinator waits `[coordinator] dispatch_delay_seconds` (default 15,
 see the [Configuration Guide](../configuration/config.md#coordinator)) before the next dispatch,
-then re-checks the job that got the build. There is no delay after the last dispatch.
+then re-checks the job that got the build. After the last started build the coordinator also waits
+the delay before it ends, so the next run — of either driver, `mcp-coder coordinator` or the hub —
+sees that build after the quiet period. This includes a dispatch that failed after it may have
+started a build. No wait when no build was started.
 
 The delay must exceed the Jenkins **quiet period** (5 s by default). A build in its quiet period is
 a queue item, not a build, so a shorter delay misses the build just started and dispatches again. A

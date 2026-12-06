@@ -425,6 +425,7 @@ def run_dispatch_cycle(
     skipped: dict[str, list[tuple[int, BodyTrustResult]]] = {}
     pending: _Repo | None = None
     started = 0
+    failed = False
     stopped = False
     try:
         for issue, repo in work:
@@ -447,9 +448,10 @@ def run_dispatch_cycle(
                 )
                 continue
 
-            # The delay is taken before the next attempt, so none after the
-            # last dispatch. Outside the dispatch try: a gate error is not an
-            # issue failure.
+            # The delay is taken before the next attempt; after the last start
+            # the tail below holds it, so the next cycle (same or other driver)
+            # sees the build after the Jenkins quiet period. Outside the
+            # dispatch try: a gate error is not an issue failure.
             if pending is not None:
                 _recheck_after_delay(jenkins_client, pending, delay, blocked, stop)
                 pending = None
@@ -497,7 +499,9 @@ def run_dispatch_cycle(
                     )
                 if result is DispatchResult.STARTED_LABEL_RATE_LIMITED:
                     # Job started, label swap hit a rate limit
-                    return DispatchCycleResult(started=started, failed=True)
+                    failed = True
+                    pending = repo
+                    break
                 if result is DispatchResult.STARTED:
                     pending = repo
                     started += 1
@@ -518,10 +522,16 @@ def run_dispatch_cycle(
 
             except Exception as e:  # pylint: disable=broad-exception-caught  # TODO: narrow per sub-workflow error types
                 raise_if_rate_limited(e)
-                # Fail-fast: log error and exit immediately
+                # Fail-fast: log error and stop dispatching. A job may have
+                # started before the error, so the delay is held below.
                 logger.error(f"Failed processing issue #{issue['number']}: {e}")
-                return DispatchCycleResult(started=started, failed=True)
+                failed = True
+                pending = repo
+                break
     finally:
         _log_skipped_issues(skipped)
 
-    return DispatchCycleResult(started=started, failed=False, stopped=stopped)
+    # Hold the delay after the last start; returns at once when stop is set.
+    if pending is not None:
+        _wait(delay, stop)
+    return DispatchCycleResult(started=started, failed=failed, stopped=stopped)
