@@ -12,11 +12,11 @@ For a complete overview of the process, see [development-process.md](development
 |---------|-------------|
 | **Issue discussion** | |
 | `/issue_analyse` | Analyze and discuss a GitHub issue |
-| `/issue_analyse_supervisor` | Analyse an issue autonomously; approves it when no questions remain |
+| `/issue_analyse_supervisor` | Analyse an issue autonomously; approves it when no questions remain (→ 02, or → 01b with an open native blocker) |
 | `/issue_requirements` | Refocus on open requirements questions after `/issue_analyse` |
 | `/issue_create` | Create a new GitHub issue from discussion |
 | `/issue_update` | Update issue description with discussed details |
-| `/issue_approve` | Approve issue to start planning |
+| `/issue_approve` | Approve issue to start planning (parks at 01b while natively blocked) |
 | **Plan review** | |
 | `/plan_review` | Review the implementation plan |
 | `/plan_review_supervisor` | Review the plan autonomously; ends at ready for approval |

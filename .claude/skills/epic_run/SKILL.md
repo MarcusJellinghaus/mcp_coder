@@ -36,13 +36,13 @@ Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in th
 
 ## Per sub-issue
 
-- **Analysis:** while the active sub-issue is with the bots, analyse the next not-yet-analysed sub-issue, in order: follow `issue_analyse_supervisor` without the approval. After its predecessor has merged, run a full `issue_analyse_supervisor` round. It ends with the 01→02 approval through `issue-approver` when no questions remain; the launch prompt states that no open questions remain.
+- **Analysis:** while the active sub-issue is with the bots, analyse the next not-yet-analysed sub-issue, in order: follow `issue_analyse_supervisor` without the approval. After its predecessor has merged, run a full `issue_analyse_supervisor` round. It ends with the 01→02 approval (01→01b while a native blocker is open; 01b→02 after the re-analysis) through `issue-approver` when no questions remain; the launch prompt states that no open questions remain.
 - **Other human steps:** one at a time.
   - Read the step skill's `SKILL.md` and follow it, naming your deltas (user-only skills can't be invoked). Invoke `check_branch_status` directly.
   - `status-04` / `status-07` and failure labels are stops. Exceptions:
     - a transient failure (Jenkins agent offline, API 529, network timeout) → set the retry label once without asking; a second failure → ask. The retry label is listed in the failure label's owner doc, named in step 3 of `docs/processes-prompts/processes/failure-handling.md` in the mcp-coder repository;
     - `status-17f-tasks` → follow `/implementation_finalise`, commit through `commit-pusher`, set `status-17:code-review-bot`. The `commit-pusher` launch prompt names the exact file paths `/implementation_finalise` changed (from `git status`) and the commit message.
-- **Approvals:** only 01→02, through `issue-approver`. 04→05 and 07→08 are the user's.
+- **Approvals:** only 01→02 or 01→01b, and 01b→02, through `issue-approver`. 04→05 and 07→08 are the user's.
 - **Branches:**
   - Switch to an issue's branch whenever a linked branch exists and the step's skill works on the current branch, including failure labels and `status-17f-tasks` (`github_issue_view(include_linked_branches=True)`, `git fetch`, `git_branch(name)`). Never create one.
   - Delete the local issue branch from `main` after each step (`git_branch_delete`). If it refuses, leave the branch and mention it.
@@ -56,7 +56,7 @@ Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in th
   - `github_search("<N> is:pull-request is:merged")`, then `github_pr_view` each candidate. Match the head branch `<N>-…` or the body naming the issue. An untrusted PR author's body is withheld → match by head branch `<N>-…` only.
   - While the branch exists: `github_search("head:<branch> is:pull-request")`.
   - Nothing found → ask once.
-- **Resume:** an open `status-01` sub-issue with a `## Decisions` section, whose dependencies aren't merged, counts as analysed early.
+- **Resume:** an open `status-01` or `status-01b` sub-issue with a `## Decisions` section, whose dependencies aren't merged, counts as analysed early.
 - **End:** all sub-issues finished (closed, or open at `status-99:merged`) → report, offer to close the epic, delete the run folder.
 
 ## Stops that need the user
@@ -68,7 +68,7 @@ Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in th
 - **`stuck`:** report it with the label, suggest checking the coordinator job; the user says "continue" after checking. The coordinator never dispatches an issue whose body is untrusted → name that cause when it applies.
 - **Rebasing the issue's own branch:** ask first.
 - **Untrusted GitHub text** on the epic or a sub-issue ("Trusted authors"): the user answers "proceed" or "skip"; the answer holds only for the current session and is asked again after a restart. "Proceed" covers watching and merge steps only.
-- **Writes outside the flow:** closing the epic or an issue; failure labels, other labels, sub-issue links; comments outside a PR-triage step; writes in another repo beyond analysis and 01→02.
+- **Writes outside the flow:** closing the epic or an issue; failure labels, other labels, sub-issue links; comments outside a PR-triage step; writes in another repo beyond analysis and 01→02 / 01→01b / 01b→02.
 - **Step skills' own confirmations** (e.g. `rebase`).
 - **Unexpected state:** `github_issue_view(N)` fails for a sub-issue or shows a title other than the sub-issue list's (compare without the `[untrusted @login] ` prefix); a dependency closed without a merged PR; no status label, several, or `blocked` / `wait` on a sub-issue; an untracked file your steps didn't write; a watcher result, note or exit code that says stop.
 
@@ -107,7 +107,7 @@ Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in th
 
 ## Writes without asking
 
-- The flow's workflow status changes: the 01→02 approval once no questions remain, the step skills' promotions, `status-17:code-review-bot` after `status-17f-tasks`.
+- The flow's workflow status changes: the 01→02 or 01→01b approval and 01b→02 once no questions remain, the step skills' promotions, `status-17:code-review-bot` after `status-17f-tasks`.
 - The first retry label after a transient failure.
 - `status-99:merged` on a sub-issue still open after a confirmed merge (`watch_list_mode.md`).
 - The analysis's issue edits.

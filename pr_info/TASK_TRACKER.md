@@ -59,9 +59,9 @@ See [step_4.md](./steps/step_4.md)
 
 See [step_5.md](./steps/step_5.md)
 
-- [ ] Implementation (tests + production code): `01-issue-discussion.md`, `claude_cheat_sheet.md`, `development-process.md`, `epic_run/SKILL.md`, `open-decisions.md` D-09
-- [ ] Quality checks — fix all issues (format, pylint, mypy, fast pytest incl. doc tests)
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code): `01-issue-discussion.md`, `claude_cheat_sheet.md`, `development-process.md`, `epic_run/SKILL.md`, `open-decisions.md` D-09
+- [x] Quality checks — fix all issues (format, pylint, mypy, fast pytest incl. doc tests)
+- [x] Commit message prepared
 
 ## Pull Request
 
