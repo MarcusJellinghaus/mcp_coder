@@ -9,26 +9,32 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from concurrent.futures import Future
 from functools import partial
+from typing import cast
 
 from PySide6.QtCore import QModelIndex, QPersistentModelIndex, QPoint, Qt
-from PySide6.QtGui import QCloseEvent
+from PySide6.QtGui import QAction, QCloseEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QApplication,
+    QComboBox,
+    QDockWidget,
     QLabel,
     QMainWindow,
     QMenu,
     QMessageBox,
+    QToolBar,
     QTreeView,
 )
 
-from ..core import actions
+from ..core import actions, ui_registry, view_modes
 from ..core.actions.base import Action, applicable_actions
+from ..core.filters import Filters
 from ..core.model import Attention, FooterItem, HubSnapshot, IssueKey, RepoName, RowView
 from ..core.options import HubOptions
 from ..core.results import ActionResult
 from . import extensions
 from .adapter import QtSnapshotBridge
-from .base import HubEngineLike
+from .base import HubEngineLike, locked_by_no_launch
 from .delegate import InlineButtonDelegate
 from .tree_model import ATTENTION_COLOURS, HubTreeModel
 
@@ -42,6 +48,15 @@ _NEXT_ACTION = "next_action"
 """Column id whose cells get the inline-button delegate."""
 _STATUS_TIMEOUT_MS = 10_000
 """How long a failed action's message stays in the status bar."""
+_FILTERS_PREFIX = "filters."
+
+
+def _toggle_checked(engine: HubEngineLike, toggle: ui_registry.ToolbarToggle) -> bool:
+    """Return the saved state of ``toggle``; ``filters.*`` use the filter defaults."""
+    if toggle.key.startswith(_FILTERS_PREFIX):
+        filters = Filters.from_settings(engine.settings.snapshot())
+        return bool(getattr(filters, toggle.key.removeprefix(_FILTERS_PREFIX)))
+    return bool(engine.settings.get(toggle.key))
 
 
 class HubMainWindow(QMainWindow):
@@ -63,6 +78,9 @@ class HubMainWindow(QMainWindow):
         self._options = options
         self.close_hooks: list[CloseHook] = []
         self._footer_labels: list[QLabel] = []
+        self._menus: dict[str, QMenu] = {}
+        self.toggle_actions: dict[str, QAction] = {}
+        self.docks: dict[str, QDockWidget] = {}
         self.setWindowTitle(_TITLE)
         self.resize(1200, 700)
 
@@ -72,6 +90,14 @@ class HubMainWindow(QMainWindow):
         self._delegate = InlineButtonDelegate(self.tree)
         self._setup_tree()
         self.setCentralWidget(self.tree)
+
+        self.toolbar = QToolBar("Toolbar", self)
+        self.toolbar.setObjectName("toolbar")
+        self.view_mode_combo = QComboBox(self.toolbar)
+        self._build_toolbar()
+        self._build_menus()
+        self._build_docks()
+        self._install_extensions()
 
         bridge.snapshot_ready.connect(self._on_snapshot)
 
@@ -111,6 +137,79 @@ class HubMainWindow(QMainWindow):
         tree.customContextMenuRequested.connect(self._on_row_menu_requested)
         tree.doubleClicked.connect(self._on_double_click)  # pylint: disable=no-member
         self._delegate.inline_clicked.connect(self._on_inline)
+
+    # ----------------------------------------------------------------- chrome
+
+    def _build_toolbar(self) -> None:
+        """Add the view mode combo and one checkable action per toolbar toggle."""
+        toolbar = self.toolbar
+        self.addToolBar(Qt.ToolBarArea.TopToolBarArea, toolbar)
+
+        modes = sorted(view_modes.VIEW_MODES, key=lambda mode: mode.order)
+        current = view_modes.resolve_view_mode(
+            modes, self._engine.settings.get("view_mode")
+        ).id
+        combo = self.view_mode_combo
+        for mode in modes:
+            combo.addItem(mode.label, mode.id)
+        combo.setCurrentIndex(max(combo.findData(current), 0))
+        # pylint: disable-next=no-member  # inherited Qt signal
+        combo.currentIndexChanged.connect(self._on_view_mode_changed)
+        toolbar.addWidget(combo)
+
+        for toggle in sorted(ui_registry.TOOLBAR_TOGGLES, key=lambda t: t.order):
+            act = QAction(toggle.label, self)
+            act.setCheckable(True)
+            act.setChecked(_toggle_checked(self._engine, toggle))
+            if toggle.tooltip:
+                act.setToolTip(toggle.tooltip)
+            act.setEnabled(
+                not (self._options.no_launch and locked_by_no_launch(toggle.key))
+            )
+            # pylint: disable-next=no-member  # inherited Qt signal
+            act.toggled.connect(partial(ui_registry.apply_toggle, self._engine, toggle))
+            toolbar.addAction(act)
+            self.toggle_actions[toggle.id] = act
+
+    def _on_view_mode_changed(self, index: int) -> None:
+        mode_id = self.view_mode_combo.itemData(index)
+        if isinstance(mode_id, str):
+            self._engine.set_view_mode(mode_id)
+
+    def menu(self, title: str) -> QMenu:
+        """Return the menu-bar menu ``title``, creating it on first use."""
+        found = self._menus.get(title)
+        if found is None:
+            found = self.menuBar().addMenu(title)
+            self._menus[title] = found
+        return found
+
+    def _build_menus(self) -> None:
+        """Add the menu entries, grouped by menu in order of first appearance."""
+        for entry in sorted(ui_registry.MENU_ENTRIES, key=lambda e: e.order):
+            act = self.menu(entry.menu).addAction(entry.label)
+            act.triggered.connect(partial(self._on_menu_action, entry.action_id))
+
+    def _on_menu_action(self, action_id: str, _checked: bool = False) -> None:
+        """Slot of a menu-bar entry; ``triggered`` passes ``checked``."""
+        self.run_action(action_id)
+
+    def _build_docks(self) -> None:
+        """Add one right-side dock per ``DockSpec``, toggled from the View menu."""
+        for spec in sorted(extensions.DOCKS, key=lambda s: s.order):
+            dock = QDockWidget(spec.title, self)
+            dock.setObjectName(f"dock_{spec.id}")
+            dock.setWidget(spec.factory(self, self._bridge))
+            self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, dock)
+            dock.setVisible(spec.default_visible)
+            self.menu("View").addAction(dock.toggleViewAction())
+            self.docks[spec.id] = dock
+
+    def _install_extensions(self) -> None:
+        """Run every UI extension's ``install`` on the built window."""
+        app = cast(QApplication, QApplication.instance())
+        for ext in extensions.UI_EXTENSIONS:
+            ext.install(self, self._bridge, app, self._engine)
 
     # ------------------------------------------------------------ action path
 
