@@ -8,6 +8,7 @@ import the plain helpers from ``tests.hub.conftest``.
 from __future__ import annotations
 
 import json
+import logging
 import threading
 import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
@@ -20,8 +21,11 @@ from typing import Any
 import pytest
 
 from mcp_coder.hub.core.assess.base import RowDraft
+from mcp_coder.hub.core.columns import COLUMNS
+from mcp_coder.hub.core.columns.base import ColumnSpec
 from mcp_coder.hub.core.cycles.base import CycleContext, Toggle
 from mcp_coder.hub.core.engine import HubEngine
+from mcp_coder.hub.core.filters import Filters
 from mcp_coder.hub.core.groups import FlatGrouper
 from mcp_coder.hub.core.labels import LabelCatalogue, catalogue_from_config
 from mcp_coder.hub.core.model import (
@@ -344,18 +348,61 @@ class FakeActionRunner:
         return future
 
 
-class FakeEngine:
-    """Front-end stand-in for ``HubEngine``: emits scripted snapshots in order."""
+def _resolved_none() -> Future[None]:
+    future: Future[None] = Future()
+    future.set_result(None)
+    return future
+
+
+class FakeEngine:  # pylint: disable=too-many-instance-attributes
+    """Front-end stand-in for ``HubEngine``: emits scripted snapshots in order.
+
+    ``settings_path`` is required so a fake never touches the user's
+    ``hub.json``. Setters write through the store like the real engine, record
+    the call and return a resolved future.
+    """
 
     def __init__(
         self,
         snapshots: Sequence[HubSnapshot] = (),
         runner: FakeActionRunner | None = None,
+        *,
+        settings_path: Path,
+        columns: Sequence[ColumnSpec] | None = None,
     ) -> None:
         self._pending = list(snapshots)
         self.runner = runner if runner is not None else FakeActionRunner()
         self.snapshot: HubSnapshot = make_snapshot()
         self.on_snapshot: Callable[[HubSnapshot], None] | None = None
+        self.settings = SettingsStore(settings_path)
+        self.columns: tuple[ColumnSpec, ...] = tuple(
+            columns if columns is not None else COLUMNS
+        )
+        self.log_handlers: dict[str, logging.Handler] = {}
+        self.started = False
+        self.stopped = False
+        self.view_modes_set: list[str] = []
+        self.filters_set: list[Filters] = []
+
+    def start(self) -> None:
+        """Record the start."""
+        self.started = True
+
+    def stop(self) -> None:
+        """Record the stop."""
+        self.stopped = True
+
+    def set_filters(self, filters: Filters) -> Future[None]:
+        """Save the filters to the store and record them."""
+        self.settings.update("filters", lambda _old: filters.to_dict(), notify=False)
+        self.filters_set.append(filters)
+        return _resolved_none()
+
+    def set_view_mode(self, mode_id: str) -> Future[None]:
+        """Save the view mode to the store and record it."""
+        self.settings.update("view_mode", lambda _old: mode_id, notify=False)
+        self.view_modes_set.append(mode_id)
+        return _resolved_none()
 
     def emit_next(self) -> HubSnapshot:
         """Publish the next scripted snapshot to ``on_snapshot`` and return it."""
@@ -665,6 +712,6 @@ def fixture_snapshot_builder() -> Callable[..., HubSnapshot]:
 
 
 @pytest.fixture(name="fake_engine")
-def fixture_fake_engine() -> FakeEngine:
-    """A ``FakeEngine`` without scripted snapshots."""
-    return FakeEngine()
+def fixture_fake_engine(tmp_path: Path) -> FakeEngine:
+    """A ``FakeEngine`` without scripted snapshots, its store under ``tmp_path``."""
+    return FakeEngine(settings_path=tmp_path / "fake_hub.json")
