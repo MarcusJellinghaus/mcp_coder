@@ -55,7 +55,8 @@ def raise_if_overridden(
 ) -> list[str]: ...
 ```
 
-Private helpers as needed (`_sources`, `_display`, `_is_guarded`); keep them small.
+Private helpers as needed (`_sources`, `_display(path, home, platform) -> str`,
+`_is_guarded`); keep them small.
 
 ### Check the managed-settings paths first
 
@@ -95,8 +96,12 @@ for path in sources: skip if normcase(resolve) seen or not is_file;
 `ClaudeSettingsEnvError(errors[0].message + (f" (+{len(errors) - 1} more)" if len(errors) > 1 else ""))`;
 else return warnings.
 
-`_display`: when `home` is set and the path string starts with home (case-insensitive on
-win32) → `"~" + rest`; else the full path.
+`_display`: when `home` is set and the path equals home or lies under it **as a path** →
+`"~"` joined with the relative rest (e.g. `~\.claude\settings.json`); else the full path.
+Compare paths, not string prefixes: build `PureWindowsPath` on `platform == "win32"`
+(case-insensitive comparison) and `PurePosixPath` otherwise, then use
+`path.is_relative_to(home)` / `path.relative_to(home)`. With home `C:\Users\bob`, a
+file under `C:\Users\bobby\...` is not shortened.
 
 ## DATA
 
@@ -128,6 +133,11 @@ Use `tmp_path`, pass `env` explicitly, patch `MANAGED_SETTINGS_FILES` via `monke
 - `MCP_TIMEOUT` and `PATH` never flagged
 - `message` is one line, starts with the file, contains `env.<KEY>` and "remove the key";
   a file under home shows as `~...`
+- `_display` called directly (pure, no files needed), parametrized: home `C:\Users\bob`,
+  `platform="win32"` → `C:\Users\bobby\proj\.claude\settings.json` stays the full path
+  (not `~by\...`); `C:\Users\Bob\.claude\settings.json` → `~\.claude\settings.json`;
+  home `/home/bob`, `platform="linux"` → `/home/bobby/x.json` stays full,
+  `/home/bob/.claude/settings.json` → `~/.claude/settings.json`
 - `raise_if_overridden`: raises `ClaudeSettingsEnvError` (a `RuntimeError`) with
   `(+1 more)` for two findings; returns warnings when clean
 

@@ -111,3 +111,10 @@ file as `~\...`. Match the key plus the path tail (`".claude" in line and
   runs, exit code 1
 - langchain provider + guarded key only in the `--settings` file → no `Claude settings`
   row, LLM TEST runs, exit code 0
+
+Both `--settings`-only tests (Claude and langchain) patch
+`mcp_coder.cli.commands.verify.resolve_claude_settings_path` inside the test to return
+the `--settings` file path (`return_value=str(settings_path)`). This overrides the
+autouse `_mock_resolve_claude_settings_path` fixture (`tests/cli/commands/conftest.py`),
+which returns `None`. Without that patch the Claude test never scans the file (no
+`[ERR]` row, no exit code 1) and the langchain test passes without testing anything.
