@@ -228,18 +228,30 @@ jobs:
             if (openBlockers > 0) {
               target = whenBlocked;
               // The endpoint has no state filter; it lists only blockers the token can read
-              const { data: refs } = await github.request(
-                'GET /repos/{owner}/{repo}/issues/{issue_number}/dependencies/blocked_by',
-                { owner, repo, issue_number: issue.number, per_page: 100 }
-              ).catch(() => ({ data: [] }));
+              let refs = [];
+              let listError = null;
+              try {
+                const response = await github.request(
+                  'GET /repos/{owner}/{repo}/issues/{issue_number}/dependencies/blocked_by',
+                  { owner, repo, issue_number: issue.number, per_page: 100 }
+                );
+                refs = response.data;
+              } catch (error) {
+                listError = error.message;
+                core.warning(`Listing blockers failed: ${listError}`);
+              }
               const here = `${owner}/${repo}`.toLowerCase();
               const names = refs.filter(ref => ref.state === 'open').map(ref => {
                 const fullName = ref.repository_url.split('/repos/')[1];
                 return fullName.toLowerCase() === here ? `#${ref.number}` : `${fullName}#${ref.number}`;
               });
-              blockers = names.length
-                ? `blocked by ${names.join(', ')}`
-                : `blocked by ${openBlockers} issue(s) the token cannot read`;
+              if (names.length) {
+                blockers = `blocked by ${names.join(', ')}`;
+              } else if (listError) {
+                blockers = `blocked by ${openBlockers} issue(s) (blocker check failed: ${listError})`;
+              } else {
+                blockers = `blocked by ${openBlockers} issue(s) the token cannot read`;
+              }
             }
 
             if (target === current) {
@@ -267,6 +279,7 @@ The default workflow uses these status labels:
 | Label | Description |
 |-------|-------------|
 | `status-01:created` | Fresh issue, may need refinement |
+| `status-01b:analysed-awaiting-blocker` | Analysed and approved; `/approve` parks it here while a native blocked-by issue is still open |
 | `status-02:awaiting-planning` | Refined, ready for planning pickup |
 | `status-03:planning` | Plan being drafted (in progress) |
 | `status-04:plan-review` | Plan available for review |

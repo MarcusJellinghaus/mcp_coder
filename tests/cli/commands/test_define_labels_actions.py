@@ -247,6 +247,7 @@ class TestGenerateApproveCommandYml:
             "re-analysis once it is merged",
             "is still",
             "the token cannot read",
+            "blocker check failed: ${listError}",
             "Status promoted to",
             "core.warning(",
             "Cannot promote issue",
@@ -261,6 +262,12 @@ class TestGenerateApproveCommandYml:
         """The script contains no GitHub expression syntax."""
         script = _script(generate_approve_command_yml(_BLOCKED_PROMOTIONS))
         assert "${{" not in script
+
+    def test_failed_blocker_list_is_not_reported_as_unreadable(self) -> None:
+        """A failed blocked_by request is not swallowed as an empty list."""
+        script = _script(generate_approve_command_yml(_BLOCKED_PROMOTIONS))
+        assert "({ data: [] })" not in script
+        assert "listError = error.message" in script
 
     def test_permissions(self) -> None:
         """Workflow grants nothing; the job may write issues only."""
