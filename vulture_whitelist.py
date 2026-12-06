@@ -725,3 +725,6 @@ _.status_first_seen_at, _.pending_label, _.refreshed_at, _.last_build
 
 # results.py - result fields and refresh outcomes
 _.removed_issues, _.repo_fetched, _.repo_errors, _.RefreshOutcome, _.DONE
+
+# hub/ui/tree_model.py - QAbstractItemModel overrides, called by Qt
+_.index, _.parent, _.rowCount, _.columnCount, _.data, _.headerData, _.flags, _.sort

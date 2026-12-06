@@ -1,0 +1,277 @@
+"""HubTreeModel: incremental snapshots, sort, display text, persistent indexes."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from typing import Any
+
+import pytest
+
+from mcp_coder.hub.core.columns import COLUMNS
+from mcp_coder.hub.core.model import GroupKey, GroupNode, HubSnapshot, RowView
+from tests.hub.conftest import DEFAULT_REPO, make_row, make_snapshot
+
+pytestmark = pytest.mark.hub_ui_integration
+
+pytest.importorskip("pytestqt")
+pytest.importorskip("PySide6.QtWidgets")
+
+ORDERED_COLUMNS = sorted(COLUMNS, key=lambda c: c.order)
+TITLE_COL = [c.id for c in ORDERED_COLUMNS].index("title")
+
+
+def _row(number: int, title: str | None = None, **overrides: Any) -> RowView:
+    return make_row(
+        key=(DEFAULT_REPO, number),
+        title=title if title is not None else f"Issue {number}",
+        url=f"https://github.com/{DEFAULT_REPO}/issues/{number}",
+        **overrides,
+    )
+
+
+def _node(
+    row: RowView, children: Sequence[RowView] = (), summary: str | None = None
+) -> GroupNode:
+    return GroupNode(
+        key=row.key, label=row.title, row=row, children=list(children), summary=summary
+    )
+
+
+def _header(
+    number: int, label: str, children: Sequence[RowView], summary: str | None = None
+) -> GroupNode:
+    return GroupNode(
+        key=(DEFAULT_REPO, number),
+        label=label,
+        row=None,
+        children=list(children),
+        summary=summary,
+    )
+
+
+def _snap(*groups: GroupNode) -> HubSnapshot:
+    rows = [g.row for g in groups if g.row is not None]
+    rows += [child for g in groups for child in g.children]
+    return make_snapshot(rows=rows, groups=groups)
+
+
+def _model() -> Any:
+    from mcp_coder.hub.ui.tree_model import HubTreeModel
+
+    return HubTreeModel(ORDERED_COLUMNS)
+
+
+def _title(model: Any, row: int, parent: Any = None) -> str:
+    from PySide6.QtCore import QModelIndex
+
+    index = model.index(row, TITLE_COL, parent if parent is not None else QModelIndex())
+    return str(model.data(index))
+
+
+def _tree(model: Any) -> list[tuple[str, list[str]]]:
+    """Return ``(title, [child titles])`` of every top-level node, display order."""
+    from PySide6.QtCore import QModelIndex
+
+    tree = []
+    for r in range(model.rowCount(QModelIndex())):
+        parent = model.index(r, 0, QModelIndex())
+        children = [_title(model, c, parent) for c in range(model.rowCount(parent))]
+        tree.append((_title(model, r), children))
+    return tree
+
+
+def _key(model: Any, index: Any) -> GroupKey:
+    from mcp_coder.hub.ui.tree_model import KEY_ROLE
+
+    key: GroupKey = model.data(index, KEY_ROLE)
+    return key
+
+
+def test_scripted_sequence_is_incremental_and_valid(qtmodeltester: Any) -> None:
+    model = _model()
+    resets: list[int] = []
+    structural: list[str] = []
+    changed: list[GroupKey] = []
+    # pylint: disable=no-member  # inherited Qt signals
+    model.modelAboutToBeReset.connect(lambda: resets.append(1))
+    model.rowsInserted.connect(lambda *_: structural.append("insert"))
+    model.rowsRemoved.connect(lambda *_: structural.append("remove"))
+    model.dataChanged.connect(lambda tl, *_: changed.append(_key(model, tl)))
+    # pylint: enable=no-member
+
+    r1, r2, r3, r4, r5, r6, r7, r8 = (_row(n) for n in range(1, 9))
+    model.apply_snapshot(_snap(_node(r1, [r2, r3]), _node(r4), _node(r5)))
+    qtmodeltester.check(model, force_py=True)
+    assert _tree(model) == [
+        ("Issue 1", ["Issue 2", "Issue 3"]),
+        ("Issue 4", []),
+        ("Issue 5", []),
+    ]
+
+    # rows added: a new group with a child, a new child in a kept group
+    model.apply_snapshot(
+        _snap(_node(r1, [r2, r3, r8]), _node(r4), _node(r5), _node(r6, [r7]))
+    )
+    assert _tree(model) == [
+        ("Issue 1", ["Issue 2", "Issue 3", "Issue 8"]),
+        ("Issue 4", []),
+        ("Issue 5", []),
+        ("Issue 6", ["Issue 7"]),
+    ]
+
+    # rows removed: a group and a child
+    model.apply_snapshot(_snap(_node(r1, [r2, r8]), _node(r4), _node(r6, [r7])))
+    assert _tree(model) == [
+        ("Issue 1", ["Issue 2", "Issue 8"]),
+        ("Issue 4", []),
+        ("Issue 6", ["Issue 7"]),
+    ]
+
+    # a row regrouped: child 2 moves from group 1 to group 6
+    model.apply_snapshot(_snap(_node(r1, [r8]), _node(r4), _node(r6, [r7, r2])))
+    assert _tree(model) == [
+        ("Issue 1", ["Issue 8"]),
+        ("Issue 4", []),
+        ("Issue 6", ["Issue 7", "Issue 2"]),
+    ]
+
+    # rows dimmed: field changes only, no structural signal
+    structural.clear()
+    changed.clear()
+    dim4, dim7 = _row(4, dimmed=True), _row(7, dimmed=True)
+    model.apply_snapshot(_snap(_node(r1, [r8]), _node(dim4), _node(r6, [dim7, r2])))
+    assert not structural
+    assert sorted(changed) == [(DEFAULT_REPO, 4), (DEFAULT_REPO, 7)]
+    assert model.row_view(model.index_of((DEFAULT_REPO, 4))) is dim4
+
+    # a sort, then the sort cleared
+    from PySide6.QtCore import Qt
+
+    model.sort(TITLE_COL, Qt.SortOrder.DescendingOrder)
+    assert _tree(model) == [
+        ("Issue 6", ["Issue 7", "Issue 2"]),
+        ("Issue 4", []),
+        ("Issue 1", ["Issue 8"]),
+    ]
+    model.sort(-1)
+    assert _tree(model) == [
+        ("Issue 1", ["Issue 8"]),
+        ("Issue 4", []),
+        ("Issue 6", ["Issue 7", "Issue 2"]),
+    ]
+    assert not structural
+    assert not resets
+
+
+def test_persistent_index_follows_its_row(qtmodeltester: Any) -> None:
+    from PySide6.QtCore import QPersistentModelIndex, Qt
+
+    model = _model()
+    r1, r2, r3, r4, r5 = (_row(n) for n in range(1, 6))
+    model.apply_snapshot(_snap(_node(r1), _node(r2), _node(r3), _node(r4, [r5])))
+    qtmodeltester.check(model, force_py=True)
+    top = QPersistentModelIndex(model.index_of(r3.key))
+    child = QPersistentModelIndex(model.index_of(r5.key))
+    assert top.row() == 2
+
+    model.apply_snapshot(_snap(_node(r1), _node(r3), _node(r4, [r5])))
+    assert top.isValid() and top.row() == 1
+    assert _key(model, top) == r3.key
+    assert _key(model, child) == r5.key
+
+    model.sort(TITLE_COL, Qt.SortOrder.DescendingOrder)
+    assert top.row() == 1
+    assert _key(model, top) == r3.key
+    assert child.parent().row() == 0
+    assert _key(model, child) == r5.key
+
+
+def test_label_only_group_header(qtmodeltester: Any) -> None:
+    from PySide6.QtCore import QModelIndex, Qt
+
+    model = _model()
+    c1, c2 = _row(1), _row(2)
+    header = _header(100, "Epic", [c1, c2], summary="(3/10)")
+    model.apply_snapshot(_snap(header))
+    qtmodeltester.check(model, force_py=True)
+
+    index = model.index(0, 0, QModelIndex())
+    assert model.rowCount(index) == 2
+    assert _title(model, 0) == "Epic (3/10)"
+    for col in range(len(ORDERED_COLUMNS)):
+        if col != TITLE_COL:
+            assert model.data(model.index(0, col, QModelIndex())) == ""
+    assert _key(model, index) == (DEFAULT_REPO, 100)
+    assert model.row_view(index) is None
+    child = model.index(1, 0, index)
+    assert model.row_view(child) is c2
+    assert model.index_of((DEFAULT_REPO, 100)) == index
+    assert model.headerData(TITLE_COL, Qt.Orientation.Horizontal) == "Title"
+
+
+def test_row_group_summary_is_appended_to_the_title(qtmodeltester: Any) -> None:
+    model = _model()
+    model.apply_snapshot(_snap(_node(_row(1), [_row(2)], summary="(1/2)")))
+    qtmodeltester.check(model, force_py=True)
+
+    assert _title(model, 0) == "Issue 1 (1/2)"
+    assert model.data(model.index(0, 0)) == "#1"
+
+
+def test_default_order_sort_and_sort_cleared(qtmodeltester: Any) -> None:
+    from PySide6.QtCore import Qt
+
+    model = _model()
+    beta = _node(_row(1, "beta"), [_row(10, "x"), _row(11, "z"), _row(12, "y")])
+    snapshot = _snap(beta, _node(_row(2, "alpha")), _node(_row(3, "gamma")))
+    model.apply_snapshot(snapshot)
+    qtmodeltester.check(model, force_py=True)
+    default = [("beta", ["x", "z", "y"]), ("alpha", []), ("gamma", [])]
+    assert _tree(model) == default
+
+    model.sort(TITLE_COL, Qt.SortOrder.DescendingOrder)
+    assert _tree(model) == [("gamma", []), ("beta", ["z", "y", "x"]), ("alpha", [])]
+
+    model.sort(TITLE_COL, Qt.SortOrder.AscendingOrder)
+    assert _tree(model) == [("alpha", []), ("beta", ["x", "y", "z"]), ("gamma", [])]
+
+    # the active sort is kept for a new snapshot
+    model.apply_snapshot(_snap(*snapshot.groups, _node(_row(4, "aardvark"))))
+    assert [title for title, _ in _tree(model)] == [
+        "aardvark",
+        "alpha",
+        "beta",
+        "gamma",
+    ]
+
+    model.sort(-1)
+    assert _tree(model) == [*default, ("aardvark", [])]
+
+
+def test_label_only_group_sorts_by_its_first_child(qtmodeltester: Any) -> None:
+    from PySide6.QtCore import Qt
+
+    model = _model()
+    header = _header(100, "Epic", [_row(1, "m"), _row(2, "c")])
+    model.apply_snapshot(_snap(_node(_row(3, "b")), header, _node(_row(4, "d"))))
+    qtmodeltester.check(model, force_py=True)
+
+    model.sort(TITLE_COL, Qt.SortOrder.AscendingOrder)
+    assert _tree(model) == [("b", []), ("Epic", ["c", "m"]), ("d", [])]
+
+
+def test_index_of_and_snapshot(qtmodeltester: Any) -> None:
+    model = _model()
+    assert model.snapshot is None
+    r1, r2 = _row(1), _row(2)
+    snapshot = _snap(_node(r1, [r2]))
+    model.apply_snapshot(snapshot)
+    qtmodeltester.check(model, force_py=True)
+
+    assert model.snapshot is snapshot
+    top = model.index_of(r1.key)
+    child = model.index_of(r2.key)
+    assert top.row() == 0 and not top.parent().isValid()
+    assert child.row() == 0 and child.parent() == top
+    assert model.row_view(child) is r2
+    assert not model.index_of((DEFAULT_REPO, 999)).isValid()
