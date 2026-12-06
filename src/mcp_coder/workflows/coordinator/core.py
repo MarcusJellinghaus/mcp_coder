@@ -27,6 +27,7 @@ from ...utils.log_utils import OUTPUT
 from ...workflow_utils.issue_helpers import ignore_reason
 from ...workflow_utils.rate_limit import as_rate_limit
 from .command_templates import PRIORITY_ORDER, WORKFLOW_TEMPLATES
+from .park import ParkCandidate, issues_to_park
 from .workflow_constants import WORKFLOW_MAPPING
 
 logger = logging.getLogger(__name__)
@@ -94,12 +95,16 @@ def _filter_eligible_issues(issues: list[IssueData]) -> list[IssueData]:
 def get_eligible_issues(
     issue_manager: IssueManager,
     log_level: str = "INFO",  # pylint: disable=unused-argument
+    parked: list[ParkCandidate] | None = None,
 ) -> list[IssueData]:
     """Get issues ready for automation.
 
     Args:
         issue_manager: IssueManager instance for GitHub API calls
         log_level: Logging level for debug output
+        parked: Optional sink; when given, the park candidates among all
+            fetched open issues are appended to it. The return value does
+            not depend on it.
 
     Returns:
         Eligible issues in the order list_issues returned them; the
@@ -121,6 +126,8 @@ def get_eligible_issues(
     # Query all open issues (exclude pull requests)
     all_issues = issue_manager.list_issues(state="open", include_pull_requests=False)
     logger.debug(f"Found {len(all_issues)} open issues")
+    if parked is not None:
+        parked.extend(issues_to_park(all_issues, labels_config))
 
     # Filter issues
     eligible_issues = []
