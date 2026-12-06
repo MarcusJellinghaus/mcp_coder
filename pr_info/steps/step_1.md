@@ -57,14 +57,34 @@ def raise_if_overridden(
 
 Private helpers as needed (`_sources`, `_display`, `_is_guarded`); keep them small.
 
+### Check the managed-settings paths first
+
+Before writing `MANAGED_SETTINGS_FILES`, check it against the Claude Code settings docs
+(the paths above come from `docs/repository-setup/claude-permissions/how-it-works.md`,
+which marks the Windows path as unverified):
+- the Windows managed-settings path;
+- any older Windows path Claude still reads (e.g. a deprecated `C:\ProgramData\ClaudeCode\`
+  location). If Claude still reads it, scan it too, next to the current path: the
+  values become `tuple[Path, ...]`, and the ALGORITHM and the conftest fixture below
+  iterate/patch tuples;
+- whether Claude reads a `managed-settings.d/` drop-in directory next to the file.
+  Glob `managed-settings.d/*.json` **only if the docs confirm Claude reads it**;
+  otherwise leave the drop-in out of the scanner, the tests and the docstring.
+
+Record the results in the module docstring: the confirmed path(s) per platform, whether
+the drop-in directory is read, and the docs page they came from. If no docs can be
+reached, stop and report instead of guessing.
+
 ## ALGORITHM
 
 ```
 managed = MANAGED_SETTINGS_FILES.get(platform, MANAGED_SETTINGS_FILES["linux"])
 home = env.get("USERPROFILE" if platform == "win32" else "HOME")
 user = Path(env["CLAUDE_CONFIG_DIR"]) / "settings.json" if env.get("CLAUDE_CONFIG_DIR") else (home/.claude/settings.json if home else None)
-sources = [managed, *sorted((managed.parent / "managed-settings.d").glob("*.json")), settings_file,
+sources = [managed, *drop_ins, settings_file,
            cwd/.claude/settings.local.json, cwd/.claude/settings.json, user]   # skip None
+# drop_ins = sorted((managed.parent / "managed-settings.d").glob("*.json")) only if the
+# docs check above confirms Claude reads that directory; otherwise no drop_ins at all
 for path in sources: skip if normcase(resolve) seen or not is_file;
     read json (utf-8-sig); OSError/ValueError -> warning "Cannot read Claude settings <display>: <exc>"
     env_block = data.get("env") if isinstance(data, dict) else <malformed>; None -> continue; non-dict -> warning
@@ -87,14 +107,17 @@ win32) → `"~" + rest`; else the full path.
 ## Module docstring
 
 Rewrite: the module holds the Claude env-var defaults **and** the guarded-`env` scanner
-(sources, precedence, why the guarded set excludes `MCP_TIMEOUT` and `PATH`).
+(sources, precedence, why the guarded set excludes `MCP_TIMEOUT` and `PATH`), plus the
+results of the managed-settings docs check (confirmed paths, drop-in directory read or
+not, source docs page).
 
 ## Tests (`tests/llm/test_claude_settings.py`, written first)
 
 Use `tmp_path`, pass `env` explicitly, patch `MANAGED_SETTINGS_FILES` via `monkeypatch`.
 - no `env` block / unrelated keys only → `([], [])`
-- each guarded key in each source (managed file, managed drop-in, `--settings`,
-  `settings.local.json`, `settings.json`, user) → one finding with that file
+- each guarded key in each source (managed file, managed drop-in — only if the docs check
+  confirmed it is read —, `--settings`, `settings.local.json`, `settings.json`, user) →
+  one finding with that file
 - `CLAUDE_CONFIG_DIR` from the passed env wins over home; home from `USERPROFILE`
   (`platform="win32"`) and `HOME` (`platform="linux"`)
 - missing file → nothing; malformed JSON, non-dict document, non-dict `env` → one warning,

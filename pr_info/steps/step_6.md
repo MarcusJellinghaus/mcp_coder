@@ -56,7 +56,9 @@ _check_claude_env: errors, warnings = scan_claude_settings_env(project_dir, sett
 - existing `== 1` for outdated / no record under `--check` → `== 10`
 - existing `== 2` (config error, `SetupCheckError`, missing project dir) → `== 10`
 - new: current setup + guarded key in `tmp_path/.claude/settings.json` → 11, stdout names
-  the file and key
+  the file and key. On Windows `tmp_path` sits under `USERPROFILE`, so the scanner shows
+  the file as `~\...`: match the key plus the path tail (`".claude"`, `"settings.json"`),
+  never `str(tmp_path / ...)`. Same rule for every stdout path assertion in this step.
 - new: config load fails + guarded key → 11 (env check still ran)
 - new: missing project dir + guarded key in user settings (`$CLAUDE_CONFIG_DIR/settings.json`)
   → 11

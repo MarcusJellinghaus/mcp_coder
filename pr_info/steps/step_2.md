@@ -44,6 +44,10 @@ Nothing returned; raises `ClaudeSettingsEnvError` (subclass of `RuntimeError`).
 
 ## Tests (first)
 
+Path assertions: on Windows `tmp_path` sits under `USERPROFILE`, so the scanner shows the
+file as `~\...`. When checking the error text, match the key plus the path tail
+(`"VIRTUAL_ENV" in msg and "settings.json" in msg`), never `str(tmp_path / ...)`.
+
 - Guarded key in `tmp_path/.claude/settings.json`, `cwd=str(tmp_path)`; patch
   `stream_subprocess` and `_find_claude_executable` in the streaming module →
   `pytest.raises(ClaudeSettingsEnvError)` on `next(gen)`; `stream_subprocess` not called.

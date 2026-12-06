@@ -14,6 +14,11 @@
 - `src/mcp_coder/cli/commands/verify_sections.py` — `_print_project_section`
 - `src/mcp_coder/cli/commands/verify.py` — `_run_verify`
 - tests above (+ any existing test asserting `_print_project_section`'s call)
+- `tests/cli/commands/conftest.py` — the autouse `_mock_print_project_section` fixture:
+  give its side_effect `_header` a 4th parameter, `claude_env=None`
+  (`def _header(_project_dir, _symbols, out, claude_env=None) -> bool`), so it accepts
+  the new `claude_env` argument and the existing `_run_verify` tests don't raise
+  `TypeError`. It still prints the header and returns True.
 
 ## WHAT
 
@@ -77,10 +82,32 @@ by `run_llm_test` (the smoke test keeps its `mcp_config_resolved and` part).
 - one override → `[ERR]` row with file + key, hint row "remove key X from <file>", returns False
 - warning only → `[WARN]` row, returns True; nothing → no rows, True
 
+(`EnvOverride` is built directly here, so its `file` is a fixed string — no display-path issue.)
+
 `test_verify_llm_test_section.py` (orchestration, same patching style as the file):
-- Claude provider + guarded key in project `.claude/settings.json` → no "LLM TEST" header,
+
+Getting past the autouse mock: these tests patch the real function back in —
+`patch("mcp_coder.cli.commands.verify._print_project_section", verify_sections._print_project_section)`
+inside the test (a test-local patch is applied after the autouse one and wins). The
+PROJECT section then renders its real rows, including the new `Claude settings` row, and
+its return value feeds `project_ok` → exit code. Add a control case so the exit code
+assertions prove something: the same project dir **without** the guarded key → no
+`Claude settings` row and exit code 0 (the real section's other rows must not fail on
+their own; if they do, fix the test project setup, not the assertion).
+
+Path assertions: on Windows `tmp_path` sits under `USERPROFILE`, so the scanner shows the
+file as `~\...`. Match the key plus the path tail (`".claude" in line and
+"settings.json" in line and "VIRTUAL_ENV" in line`), never `str(tmp_path / ...)`.
+
+- control: Claude provider, clean project settings → no `Claude settings` row, LLM TEST
+  runs, exit code 0
+- Claude provider + guarded key in project `.claude/settings.json` → PROJECT output has a
+  `Claude settings` `[ERR]` row naming the key and `settings.json`, no "LLM TEST" header,
   `prompt_llm` and the smoke test not called, exit code 1
-- Claude provider + guarded key only in the `--settings` file → same
+- Claude provider + guarded key only in the `--settings` file → `[ERR]` row naming the
+  key and the `--settings` file name, no "LLM TEST" header, `prompt_llm` not called,
+  exit code 1
 - langchain provider + guarded key in project settings → PROJECT `[ERR]` row, LLM TEST
   runs, exit code 1
-- langchain provider + guarded key only in the `--settings` file → no row
+- langchain provider + guarded key only in the `--settings` file → no `Claude settings`
+  row, LLM TEST runs, exit code 0

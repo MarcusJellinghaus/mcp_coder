@@ -23,12 +23,13 @@ The module (today: two env-var defaults) becomes the single home of the check.
 - `GUARDED_ENV_VARS` — the four guarded names. `MCP_TIMEOUT` and `PATH` are deliberately
   not guarded.
 - `MANAGED_SETTINGS_FILES: dict[str, Path]` — managed settings file per platform
-  (`win32`, `darwin`, `linux`); a module constant so tests can patch it. The
-  `managed-settings.d/*.json` drop-in directory next to the file is scanned too
-  (absent directory = nothing to do; scanning it can only fail safe).
-  *Assumption, not re-verified against the Claude Code docs in this plan:* Windows
-  `C:\Program Files\ClaudeCode\managed-settings.json` (from
-  `docs/repository-setup/claude-permissions/how-it-works.md`), macOS
+  (`win32`, `darwin`, `linux`); a module constant so tests can patch it. Step 1 first
+  checks the values against the Claude Code settings docs: the Windows path, any older
+  Windows path Claude still reads (scanned too if so), and whether Claude reads a
+  `managed-settings.d/` drop-in directory. The drop-in directory is globbed only if the
+  docs confirm Claude reads it. The confirmed paths and the drop-in result go into the
+  module docstring; no path ships unverified. Starting values to check: Windows
+  `C:\Program Files\ClaudeCode\managed-settings.json`, macOS
   `/Library/Application Support/ClaudeCode/managed-settings.json`, Linux
   `/etc/claude-code/managed-settings.json`.
 - `EnvOverride(NamedTuple)`: `file` (display path, home shown as `~`), `key`; property
@@ -43,7 +44,7 @@ The module (today: two env-var defaults) becomes the single home of the check.
   Used by the callers that raise (provider, iCoder); the callers that print (setup
   `--check`, `run_session`, verify) use `scan_claude_settings_env` directly.
 
-Sources, highest Claude Code precedence first: managed file (+ drop-ins), `--settings`
+Sources, highest Claude Code precedence first: managed file (+ drop-ins, if confirmed), `--settings`
 file (only where mcp-coder passes `--settings`), `<cwd>/.claude/settings.local.json`,
 `<cwd>/.claude/settings.json`, user settings (`$CLAUDE_CONFIG_DIR/settings.json`, else
 `<home>/.claude/settings.json`, home = `USERPROFILE` on Windows / `HOME` on POSIX, both
