@@ -1,0 +1,284 @@
+"""Core value types of the hub: keys, facts, rows, groups and the snapshot.
+
+Field definitions follow ``docs/hub/data-model.md`` §1, §3, §4.10 and §4.11.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from datetime import datetime
+from enum import IntEnum
+from typing import Any, Generic, Literal, TypeVar, cast
+
+from mcp_coder.mcp_workspace_github import IssueData
+from mcp_coder.workflows.vscodeclaude.types import StatusRow
+
+from .labels import Category, LabelCatalogue, StatusInfo
+from .memory import RowMemory
+from .options import HubOptions
+from .repos import RepoName, RepoRef, RepoRegistry
+from .settings import Settings
+
+__all__ = [
+    "ISSUE",
+    "AssessContext",
+    "Attention",
+    "CellKey",
+    "CellMap",
+    "Cost",
+    "CycleState",
+    "Fact",
+    "FooterItem",
+    "GroupKey",
+    "GroupNode",
+    "Highlight",
+    "HoldReason",
+    "HubSnapshot",
+    "IssueKey",
+    "LinkIndex",
+    "PartKey",
+    "RepoName",
+    "RepoRef",
+    "RepoState",
+    "RowFacts",
+    "RowView",
+    "Scope",
+    "SourceState",
+    "StatusInfo",
+    "ViewMode",
+    "empty_snapshot",
+]
+
+T = TypeVar("T")
+
+IssueKey = tuple[str, int]
+GroupKey = IssueKey
+
+ISSUE = "issue"
+"""Reserved part name of the issue fact itself (``ColumnSpec.parts``, staleness)."""
+
+Cost = Literal["github", "local"]
+Scope = Literal["active", "groups", "all"]
+Highlight = Literal["colours", "active", "next"]
+Assignment = Literal["me", "other", "none"]
+
+
+@dataclass(frozen=True)
+class Fact(Generic[T]):
+    """One source's knowledge of one issue, or of one global part."""
+
+    value: T | None
+    fetched_at: datetime | None
+    error: str | None = None
+
+
+@dataclass(frozen=True)
+class PartKey(Generic[T]):
+    """Typed key of a fact part; declared in the producing source's module."""
+
+    name: str
+
+
+@dataclass(frozen=True)
+class CellKey(Generic[T]):
+    """Typed key of a per-row view value; declared in the contributor's module."""
+
+    name: str
+
+
+@dataclass(frozen=True)
+class RowFacts:
+    """Everything the sources know about one issue."""
+
+    key: IssueKey
+    repo: RepoRef
+    issue: Fact[IssueData]
+    _parts: Mapping[str, Fact[Any]] = field(default_factory=dict, repr=False)
+
+    def get(self, key: PartKey[T]) -> Fact[T] | None:
+        """Return the part's fact; ``None`` when the part does not apply."""
+        return cast("Fact[T] | None", self._parts.get(key.name))
+
+
+class Attention(IntEnum):
+    """Row attention level; a row's level is the max over contributors."""
+
+    NONE = 0
+    YELLOW = 1
+    RED = 2
+    DARK_RED = 3
+
+
+@dataclass(frozen=True)
+class HoldReason:
+    """One reason a row is held (generic; later steps add specific kinds)."""
+
+    text: str
+
+
+@dataclass(frozen=True)
+class CellMap:
+    """Per-row view values keyed by ``CellKey`` name."""
+
+    values: Mapping[str, object] = field(default_factory=dict)
+
+    def get(self, key: CellKey[T]) -> T | None:
+        """Return the cell value; ``None`` when unset."""
+        return cast("T | None", self.values.get(key.name))
+
+
+@dataclass(frozen=True)
+class LinkIndex:
+    """Cross-row facts (data-model §3 layer 2a); empty until a builder fills it."""
+
+    blocking: Mapping[IssueKey, tuple[IssueKey, ...]] = field(default_factory=dict)
+    epics: Mapping[IssueKey, tuple[IssueKey, ...]] = field(default_factory=dict)
+    is_parent: frozenset[IssueKey] = frozenset()
+    components: Mapping[IssueKey, int] = field(default_factory=dict)
+    next_in_epic: frozenset[IssueKey] = frozenset()
+    next_to_pick: frozenset[IssueKey] = frozenset()
+
+
+@dataclass(frozen=True)
+class ViewMode:
+    """Which rows are listed (``scope``) and which are not dimmed (``highlight``)."""
+
+    id: str
+    label: str
+    order: int
+    scope: Scope
+    highlight: Highlight
+
+
+@dataclass(frozen=True)
+class RowView:
+    """What front-ends render for one row (data-model §4.10)."""
+
+    key: IssueKey
+    repo_name: RepoName
+    title: str
+    url: str
+    selected_by: tuple[str, ...]
+    context: bool
+    status: StatusInfo | None
+    category: Category | None
+    assignment: Assignment
+    attention: Attention
+    attention_reasons: tuple[str, ...]
+    held: bool
+    hold_reasons: tuple[HoldReason, ...]
+    next_action: str
+    why: tuple[str, ...]
+    inline_action: str | None
+    cells: CellMap
+    priority: tuple[Any, ...]
+    stale: frozenset[str]
+    next_to_pick: bool
+    dimmed: bool
+    busy: str | None
+
+
+@dataclass(frozen=True)
+class GroupNode:
+    """One top-level node of the row tree; ``key`` is stable across snapshots."""
+
+    key: GroupKey
+    label: str
+    row: RowView | None
+    children: list[RowView]
+    summary: str | None
+
+
+@dataclass(frozen=True)
+class FooterItem:
+    """One footer segment's text."""
+
+    text: str
+    tooltip: str | None = None
+    attention: Attention = Attention.NONE
+
+
+@dataclass(frozen=True)
+class RepoState:
+    """Per-repo engine state."""
+
+    last_fetched: datetime | None = None
+    stale: bool = False
+    paused: bool = False
+    error: str | None = None
+
+
+@dataclass(frozen=True)
+class SourceState:
+    """Per-source engine state; ``last_error`` is ``None`` after a successful run."""
+
+    last_ok: datetime | None = None
+    last_error: str | None = None
+    next_due: datetime | None = None
+    running: bool = False
+    last_started: datetime | None = None
+
+
+@dataclass(frozen=True)
+class CycleState:
+    """Per-cycle engine state."""
+
+    running: bool = False
+    last_run: datetime | None = None
+    last_error: str | None = None
+    paused_until: datetime | None = None
+
+
+@dataclass(frozen=True)
+class AssessContext:
+    """Reference data for one publish, built before the row selectors."""
+
+    labels: LabelCatalogue
+    repos: RepoRegistry
+    options: HubOptions
+    settings: Settings
+    me: str | None
+    links: LinkIndex
+    status_rows: Mapping[IssueKey, StatusRow]
+    memory: Mapping[IssueKey, RowMemory]
+    global_facts: Mapping[PartKey[Any], Fact[Any]]
+    now: datetime
+
+
+@dataclass(frozen=True)
+class HubSnapshot:
+    """One published state of the hub (data-model §4.11)."""
+
+    issues: Mapping[IssueKey, IssueData]
+    global_facts: Mapping[PartKey[Any], Fact[Any]]
+    links: LinkIndex
+    view_mode: ViewMode
+    scope_rows: tuple[RowView, ...]
+    rows: tuple[RowView, ...]
+    groups: tuple[GroupNode, ...]
+    footer: tuple[FooterItem, ...]
+    repos: Mapping[RepoName, RepoState]
+    sources: Mapping[str, SourceState]
+    cycles: Mapping[str, CycleState]
+    taken_at: datetime
+    paused_until: datetime | None = None
+    config_error: str | None = None
+
+
+def empty_snapshot(view_mode: ViewMode, now: datetime) -> HubSnapshot:
+    """Return a snapshot without issues, rows or state."""
+    return HubSnapshot(
+        issues={},
+        global_facts={},
+        links=LinkIndex(),
+        view_mode=view_mode,
+        scope_rows=(),
+        rows=(),
+        groups=(),
+        footer=(),
+        repos={},
+        sources={},
+        cycles={},
+        taken_at=now,
+    )
