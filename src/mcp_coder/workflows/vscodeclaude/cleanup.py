@@ -354,7 +354,8 @@ def cleanup_stale_sessions(
             )
             print(f"[WARN] Skipping ({reason}): {folder}")
             result["skipped"].append(folder)
-            record_outcome(outcomes, repo, issue, "skipped", reason)
+            if folder not in retried:
+                record_outcome(outcomes, repo, issue, "skipped", reason)
 
     if not stale_sessions:
         print("No stale sessions to clean up.")

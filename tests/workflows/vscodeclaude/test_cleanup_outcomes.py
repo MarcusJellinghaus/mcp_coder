@@ -204,6 +204,36 @@ class TestRetryDedupe:
             ("owner/repo", 7, "deleted", "queued delete retried")
         ]
 
+    def test_retried_queued_folder_with_skip_decision_records_one_deleted(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        folder = tmp_path / "queued"
+        folder.mkdir()
+        (tmp_path / TO_BE_DELETED_FILENAME).write_text("queued\n")
+        _patch_sessions_file(
+            monkeypatch, tmp_path / "sessions.json", [_session(folder, issue_number=7)]
+        )
+        monkeypatch.setattr(_SAFE_DELETE, _rmtree_delete)
+        outcomes: list[LaunchOutcome] = []
+
+        # The retry deletes the folder; the SKIP assessment still reaches the
+        # stale pass, which must not record a second outcome for it.
+        cleanup_stale_sessions(
+            str(tmp_path),
+            {
+                str(folder): _assessment(
+                    folder, action=SessionAction.SKIP, reason="dirty"
+                )
+            },
+            dry_run=False,
+            outcomes=outcomes,
+        )
+
+        assert not folder.exists()
+        assert _kinds(outcomes) == [
+            ("owner/repo", 7, "deleted", "queued delete retried")
+        ]
+
     def test_retried_queued_folder_without_assessment_records_one_deleted(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
