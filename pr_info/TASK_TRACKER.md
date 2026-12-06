@@ -91,9 +91,9 @@ See [step_8.md](./steps/step_8.md)
 
 See [step_9.md](./steps/step_9.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks (format, pylint, mypy, pytest, ruff, vulture, lint-imports, tach, file size) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks (format, pylint, mypy, pytest, ruff, vulture, lint-imports, tach, file size) — fix all issues
+- [x] Commit message prepared
 
 ### Step 10: Cleanup outcome emitters and the retry dedupe
 

@@ -2,6 +2,7 @@
 
 import json
 from dataclasses import asdict, dataclass, fields
+from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
 from typing import Any, Literal, NamedTuple, NotRequired, TypedDict
@@ -257,6 +258,43 @@ class StatusRow(NamedTuple):
     git: str  # Git column text ("-" without session)
     vscode: str  # VSCode column text ("-" without session)
     action: str  # Next Action column text
+
+
+# Kinds of launch-cycle outcomes recorded into a caller-owned sink.
+LaunchOutcomeKind = Literal[
+    "started", "restarted", "deleted", "would_delete", "removed_missing", "skipped"
+]
+
+
+class LaunchOutcome(NamedTuple):
+    """One action (or deliberate non-action) of the launch cycle."""
+
+    repo: str  # full name, owner/repo
+    issue: int | None  # None for repo-level outcomes (capacity)
+    kind: LaunchOutcomeKind
+    reason: str
+    at: datetime  # UTC, stamped when recorded
+
+
+def record_outcome(
+    outcomes: list[LaunchOutcome] | None,
+    repo: str,
+    issue: int | None,
+    kind: LaunchOutcomeKind,
+    reason: str,
+) -> None:
+    """Append a LaunchOutcome stamped now (UTC); no-op when outcomes is None.
+
+    Args:
+        outcomes: Caller-owned sink, appended in place; None records nothing.
+        repo: Repository full name (``owner/repo``).
+        issue: Issue number, or None for a repo-level outcome.
+        kind: Outcome kind.
+        reason: Short human-readable reason.
+    """
+    if outcomes is None:
+        return
+    outcomes.append(LaunchOutcome(repo, issue, kind, reason, datetime.now(UTC)))
 
 
 # Default max sessions

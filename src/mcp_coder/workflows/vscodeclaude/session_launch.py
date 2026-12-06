@@ -49,9 +49,11 @@ from .sessions import (
 )
 from .types import (
     DEFAULT_PROMPT_TIMEOUT,
+    LaunchOutcome,
     RepoVSCodeClaudeConfig,
     VSCodeClaudeConfig,
     VSCodeClaudeSession,
+    record_outcome,
 )
 from .workspace import (
     _remove_readonly,
@@ -402,6 +404,7 @@ def process_eligible_issues(
     all_cached_issues: list[IssueData] | None = None,
     skip_github_install: bool = False,
     log_level: int | None = None,
+    outcomes: list[LaunchOutcome] | None = None,
 ) -> list[VSCodeClaudeSession]:
     """Process eligible issues for a repository.
 
@@ -420,6 +423,9 @@ def process_eligible_issues(
         skip_github_install: If True, skip installing packages from GitHub.
         log_level: Level of the "has no linked branch" log line; ``None``
             logs it at ERROR.
+        outcomes: Optional caller-owned sink; gets one ``started`` outcome per
+            launched session and one repo-level ``skipped`` outcome when
+            capacity stops eligible issues from starting.
 
     Returns:
         List of sessions that were started during this call.
@@ -436,6 +442,14 @@ def process_eligible_issues(
             current_count,
             max_sessions,
         )
+        if outcomes is not None:
+            record_outcome(
+                outcomes,
+                get_repo_full_name(repo_config),
+                None,
+                "skipped",
+                f"at capacity ({current_count}/{max_sessions})",
+            )
         return []
 
     # Get GitHub username
@@ -493,6 +507,15 @@ def process_eligible_issues(
     # Start new sessions up to max
     started_sessions: list[VSCodeClaudeSession] = []
     available_slots = max_sessions - current_count
+    if len(issues_to_start) > available_slots:
+        record_outcome(
+            outcomes,
+            repo_full_name,
+            None,
+            "skipped",
+            f"at capacity: {len(issues_to_start) - available_slots} "
+            "eligible issue(s) not started",
+        )
 
     branch_cache = BranchLookupCache.load(IssueBranchManager(repo_url=repo_url))
     try:
@@ -526,6 +549,9 @@ def process_eligible_issues(
                     skip_github_install=skip_github_install,
                 )
                 started_sessions.append(session)
+                record_outcome(
+                    outcomes, repo_full_name, issue["number"], "started", status
+                )
 
             except Exception as e:  # pylint: disable=broad-exception-caught  # TODO: narrow exception type
                 raise_if_rate_limited(e)

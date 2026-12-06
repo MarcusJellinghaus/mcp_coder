@@ -367,6 +367,8 @@ from .types import (
     DetectionSignals,
     IssueState,
     LaunchCycleResult,
+    LaunchOutcome,
+    LaunchOutcomeKind,
     LivenessRule,
     LivenessVerdict,
     RepoVSCodeClaudeConfig,
@@ -452,6 +454,8 @@ __all__ = [
     "repo_full_name_from_url",
     # Launch cycle and status data
     "LaunchCycleResult",
+    "LaunchOutcome",
+    "LaunchOutcomeKind",
     "StatusData",
     "build_cached_issues_by_repo",
     "collect_status",

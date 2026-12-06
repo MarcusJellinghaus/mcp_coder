@@ -4,6 +4,7 @@ import json
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -11,6 +12,11 @@ from mcp_coder.mcp_workspace_github import IssueData
 from mcp_coder.workflows.vscodeclaude.session_restart import (
     BranchPrepResult,
     restart_closed_sessions,
+)
+from mcp_coder.workflows.vscodeclaude.types import (
+    LaunchOutcome,
+    SessionAction,
+    VSCodeClaudeSession,
 )
 from tests.github_factories import make_issue_data
 from tests.workflows.vscodeclaude.conftest import make_assessment, patch_branch_cache
@@ -527,3 +533,96 @@ class TestRestartClosedSessionsBranchHandling:
         # Verify create_status_file was called with branch from git
         assert len(status_file_calls) == 1
         assert status_file_calls[0]["branch_name"] == "feature/test-branch"
+
+
+class TestRestartClosedSessionsOutcomes:
+    """restart_closed_sessions records restart and REMOVE_MISSING outcomes."""
+
+    @staticmethod
+    def _session(folder: Path, issue_number: int) -> dict[str, Any]:
+        return {
+            "folder": str(folder),
+            "repo": "owner/repo",
+            "issue_number": issue_number,
+            "status": "status-01:created",
+            "vscode_pid": None,
+            "vscode_pid_create_time": None,
+            "last_active": None,
+            "last_active_rule": None,
+            "started_at": "2024-01-01T00:00:00Z",
+            "is_intervention": False,
+        }
+
+    @staticmethod
+    def _run(
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        outcomes: list[LaunchOutcome] | None,
+    ) -> list[VSCodeClaudeSession]:
+        restart = "mcp_coder.workflows.vscodeclaude.session_restart"
+        sessions_file = tmp_path / "sessions.json"
+        monkeypatch.setattr(
+            "mcp_coder.workflows.vscodeclaude.sessions.get_sessions_file_path",
+            lambda: sessions_file,
+        )
+        monkeypatch.setattr(f"{restart}._get_configured_repos", lambda: {"owner/repo"})
+        monkeypatch.setattr(f"{restart}.IssueManager", lambda **kw: MagicMock())
+        patch_branch_cache(monkeypatch, restart)
+        monkeypatch.setattr(
+            f"{restart}._prepare_restart_branch",
+            lambda **kw: BranchPrepResult(True, None, None),
+        )
+        monkeypatch.setattr(
+            f"{restart}.regenerate_session_files",
+            lambda session, issue: tmp_path / "script.bat",
+        )
+        monkeypatch.setattr(f"{restart}.launch_vscode", lambda *_args: 9999)
+
+        live = tmp_path / "repo_123"
+        live.mkdir()
+        (tmp_path / "repo_123.code-workspace").write_text("{}")
+        missing = tmp_path / "repo_456"
+        store = {
+            "sessions": [
+                TestRestartClosedSessionsOutcomes._session(live, 123),
+                TestRestartClosedSessionsOutcomes._session(missing, 456),
+            ],
+            "last_updated": "",
+        }
+        sessions_file.write_text(json.dumps(store))
+        cached_issues: dict[str, dict[int, IssueData]] = {
+            "owner/repo": {
+                123: make_issue_data(number=123, labels=["status-01:created"])
+            }
+        }
+
+        return restart_closed_sessions(
+            assessments={
+                str(live): make_assessment(str(live)),
+                str(missing): make_assessment(
+                    str(missing), action=SessionAction.REMOVE_MISSING
+                ),
+            },
+            cached_issues_by_repo=cached_issues,
+            outcomes=outcomes,
+        )
+
+    def test_records_restarted_and_removed_missing(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        outcomes: list[LaunchOutcome] = []
+
+        result = self._run(tmp_path, monkeypatch, outcomes)
+
+        assert [s["issue_number"] for s in result] == [123]
+        assert [(o.repo, o.issue, o.kind, o.reason) for o in outcomes] == [
+            ("owner/repo", 123, "restarted", "status-01:created"),
+            ("owner/repo", 456, "removed_missing", "folder missing"),
+        ]
+
+    def test_without_sink_returns_the_same(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        result = self._run(tmp_path, monkeypatch, None)
+
+        assert [s["issue_number"] for s in result] == [123]

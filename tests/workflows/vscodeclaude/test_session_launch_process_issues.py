@@ -15,6 +15,7 @@ from mcp_coder.mcp_workspace_github import (
 from mcp_coder.workflows.vscodeclaude.session_launch import (
     process_eligible_issues,
 )
+from mcp_coder.workflows.vscodeclaude.types import LaunchOutcome
 from tests.github_factories import make_issue_data
 from tests.workflows.vscodeclaude.conftest import patch_branch_cache
 
@@ -536,3 +537,101 @@ class TestProcessEligibleIssuesBranchCache:
         assert branch_cache.lookup.call_count == 1
         branch_cache.save.assert_called_once_with()
         launch.assert_not_called()
+
+
+class TestProcessEligibleIssuesOutcomes:
+    """process_eligible_issues records launch and capacity outcomes."""
+
+    @staticmethod
+    def _patch(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
+        patch_branch_cache(monkeypatch, LAUNCH, branch="feat")
+        launch = MagicMock(
+            side_effect=lambda **kw: {"issue_number": kw["issue"]["number"]}
+        )
+        monkeypatch.setattr(f"{LAUNCH}.IssueManager", lambda **kw: MagicMock())
+        monkeypatch.setattr(f"{LAUNCH}.get_github_username", lambda: "testuser")
+        monkeypatch.setattr(
+            f"{LAUNCH}._filter_eligible_vscodeclaude_issues", lambda i, u: i
+        )
+        monkeypatch.setattr(f"{LAUNCH}.get_session_for_issue", lambda *a, **kw: None)
+        monkeypatch.setattr(
+            f"{LAUNCH}.load_repo_vscodeclaude_config", lambda *a, **kw: {}
+        )
+        monkeypatch.setattr(f"{LAUNCH}.prepare_and_launch_session", launch)
+        return launch
+
+    @staticmethod
+    def _issues(count: int) -> list[IssueData]:
+        return [
+            make_issue_data(
+                number=n, labels=["status-04:plan-review"], assignees=["testuser"]
+            )
+            for n in range(1, count + 1)
+        ]
+
+    @staticmethod
+    def _run(
+        issues: list[IssueData],
+        max_sessions: int,
+        current_count: int,
+        outcomes: list[LaunchOutcome] | None,
+    ) -> list[Any]:
+        return process_eligible_issues(
+            repo_name="test-repo",
+            repo_config={"repo_url": "https://github.com/owner/repo"},
+            vscodeclaude_config={"workspace_base": "/tmp", "max_sessions": 3},
+            max_sessions=max_sessions,
+            current_count=current_count,
+            all_cached_issues=issues,
+            outcomes=outcomes,
+        )
+
+    def test_one_started_per_launch(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        self._patch(monkeypatch)
+        outcomes: list[LaunchOutcome] = []
+
+        result = self._run(self._issues(2), 3, 0, outcomes)
+
+        assert result == [{"issue_number": 1}, {"issue_number": 2}]
+        assert [(o.repo, o.issue, o.kind, o.reason) for o in outcomes] == [
+            ("owner/repo", 1, "started", "status-04:plan-review"),
+            ("owner/repo", 2, "started", "status-04:plan-review"),
+        ]
+
+    def test_early_return_records_one_repo_level_skip(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        launch = self._patch(monkeypatch)
+        outcomes: list[LaunchOutcome] = []
+
+        result = self._run(self._issues(2), 2, 2, outcomes)
+
+        assert result == []
+        launch.assert_not_called()
+        assert [(o.repo, o.issue, o.kind, o.reason) for o in outcomes] == [
+            ("owner/repo", None, "skipped", "at capacity (2/2)")
+        ]
+
+    def test_cut_off_records_one_repo_level_skip(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        self._patch(monkeypatch)
+        outcomes: list[LaunchOutcome] = []
+
+        result = self._run(self._issues(3), 3, 2, outcomes)
+
+        assert result == [{"issue_number": 1}]
+        skipped = [o for o in outcomes if o.kind == "skipped"]
+        assert [(o.repo, o.issue, o.reason) for o in skipped] == [
+            ("owner/repo", None, "at capacity: 2 eligible issue(s) not started")
+        ]
+        assert [o.issue for o in outcomes if o.kind == "started"] == [1]
+
+    def test_without_sink_returns_the_same(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        self._patch(monkeypatch)
+
+        result = self._run(self._issues(3), 3, 2, None)
+
+        assert result == [{"issue_number": 1}]
