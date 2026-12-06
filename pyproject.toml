@@ -450,8 +450,7 @@ DEP003 = [
 ]
 # DEP002: reached only through the mcp_coder.toolkits entry point; deptry
 # doesn't expand the mcp-coder[...] self-reference in dev.
-# PySide6: declared in [hub], imported in src/ only once hub.ui uses it (H1b removes this entry).
-DEP002 = ["mcp-tools-py", "PySide6"]
+DEP002 = ["mcp-tools-py"]
 
 # hub-test-win installs [hub-test] on Windows only. `mcp-coder setup` also runs
 # on Linux (Linux executor image, Ubuntu vscodeclaude-template-install CI job)

@@ -140,3 +140,17 @@ def add_icoder_parser(subparsers: Any) -> None:
         default="compressed",
         help="Default tier for tool display blocks (default: compressed)",
     )
+
+
+def add_hub_parser(subparsers: Any) -> None:
+    """Add the hub command parser."""
+    hub_parser = subparsers.add_parser(
+        "hub",
+        help=COMMAND_DESCRIPTIONS["hub"],
+        formatter_class=WideHelpFormatter,
+    )
+    hub_parser.add_argument(
+        "--no-launch",
+        action="store_true",
+        help="Turn Launch interactive / bot off for this run (not saved)",
+    )

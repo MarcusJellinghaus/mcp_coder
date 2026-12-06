@@ -30,6 +30,7 @@ COMMAND_DESCRIPTIONS: dict[str, str] = {
     "icoder": "Interactive terminal chat for LLM-assisted coding",
     "vscodeclaude launch": "Launch VSCode/Claude session for issues",
     "vscodeclaude status": "Show current VSCode/Claude sessions",
+    "hub": "Open the hub window over all configured repos",
     "prompt": "Send prompt to configured LLM",
     "commit": "Auto-generate commit message using LLM",
     "check branch-status": "Check branch readiness status and optionally apply fixes",
@@ -61,7 +62,7 @@ COMMAND_CATEGORIES: list[tuple[str, list[str]]] = [
     ),
     (
         "INTERACTIVE DEVELOPMENT",
-        ["icoder", "vscodeclaude launch", "vscodeclaude status"],
+        ["icoder", "vscodeclaude launch", "vscodeclaude status", "hub"],
     ),
     (
         "TOOLS",

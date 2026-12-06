@@ -33,6 +33,7 @@ from .commands.fix_conflict import execute_fix_conflict
 from .commands.gh_tool import execute_checkout_issue_branch, execute_get_base_branch
 from .commands.git_tool import execute_compact_diff
 from .commands.help import get_help_text
+from .commands.hub import execute_hub
 from .commands.icoder import execute_icoder
 from .commands.implement import execute_implement
 from .commands.init import execute_init
@@ -43,7 +44,11 @@ from .commands.review import execute_review_implementation, execute_review_plan
 from .commands.setup import execute_setup
 from .commands.verify import execute_verify
 from .gh_parsers import add_gh_tool_parsers, add_git_tool_parsers
-from .interactive_parsers import add_icoder_parser, add_vscodeclaude_parsers
+from .interactive_parsers import (
+    add_hub_parser,
+    add_icoder_parser,
+    add_vscodeclaude_parsers,
+)
 from .parsers import (
     HelpHintArgumentParser,
     WideHelpFormatter,
@@ -157,6 +162,7 @@ def create_parser() -> argparse.ArgumentParser:
     add_commit_parsers(subparsers)
     add_implement_parser(subparsers)
     add_icoder_parser(subparsers)
+    add_hub_parser(subparsers)
     add_rebase_parser(subparsers)
     add_create_plan_parser(subparsers)
     add_review_plan_parser(subparsers)
@@ -365,6 +371,8 @@ def main() -> int:
             return execute_rebase(args)
         elif args.command == "icoder":
             return execute_icoder(args)
+        elif args.command == "hub":
+            return execute_hub(args)
         elif args.command == "create-plan":
             return execute_create_plan(args)
         elif args.command == "review-plan":
