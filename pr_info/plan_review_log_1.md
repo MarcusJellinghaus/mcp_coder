@@ -72,3 +72,21 @@ applied
 applied
 applied
 applied
+
+## Round 3 — 2026-12-06
+
+**Findings**:
+
+No critical or high findings this round. These two medium findings are all that's left; I changed no files.
+
+pr_info/steps/step_9.md:84 — medium — One acceptance criterion has no test in any step: "The UI stays responsive while a source hangs or fails". Every window test runs over `FakeEngine`, and none runs the window over a real `HubEngine` whose source blocks (`FakeSource` with an unset `gate`) or raises. Nothing checks that the UI thread still processes events and snapshots in that case.
+
+pr_info/steps/step_5.md:94 — medium — The test says a "dimmed" field-only change gives "no structural signal". But `apply_snapshot` calls `_reorder()` on every snapshot (step_5.md:61-65, line 76), so `layoutAboutToBeChanged` and `layoutChanged` fire every time. If the test counts layout signals as structural, it fails against the specified algorithm. Fix: say which signals the test checks (no `rowsInserted`/`rowsRemoved`/reset), or make `_reorder` emit nothing when the order is unchanged.
+
+**Decisions**:
+
+dismiss
+
+**Changes**:
+
+dismiss
