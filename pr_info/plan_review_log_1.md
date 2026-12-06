@@ -82,3 +82,22 @@ tasks
 
 applied
 applied
+
+## Round 4 — 2026-12-06
+
+**Findings**:
+
+pr_info/steps/step_3.md:103 — high — The `CycleRunner` keeps one stop `Event` per cycle, and no step ever clears or replaces it. `stop_empty` sets it when a launch toggle goes off. If the user turns the toggle off and then on again, every later run starts with `stop` already set and returns at once, so launching (F1) and dispatch (F4) stay silently dead until the hub restarts. Round 3 raised this as medium and nothing was changed; it is raised as high here because no H1a test can catch it (no cycles are registered) and the steps that depend on it inherit the bug. Fix: create a fresh `Event` (or clear the old one) in `start_due` for each run, and add a `test_engine_cycles.py` case: toggle off, then on, and the next run gets an unset `stop`.
+pr_info/steps/step_3.md:147 — high — The scheduler loop (`while not self._stopping.wait(tick_seconds): self.tick()`) and the finish path on the publish worker (step_3.md:178: `update_source(running=False); self._publish(); resolve waiters; rerun`) have no exception guard. One exception in `tick()` (for example an `OSError` from `RegistryLoader.current`'s `stat`, which only catches `ValueError`) kills the daemon loop silently, and polling stops for good. One exception in `_publish` (`load_label_catalogue`, `status_rows`, a contributor or selector) leaves `ItemState.running` set (the plan only resets `SourceState.running`) and the waiters unresolved. That source is then never polled again and `refresh()` futures hang, which breaks N-01. Fix: wrap the loop body in try/except plus log. In `_finish_source`, the cycle finish and the action finish, reset `ItemState.running` and resolve the futures in `finally`; on a publish failure, log it and keep the previous snapshot. Add a test with a raising fake contributor (or registry callable): the next tick still polls and the `refresh` future resolves.
+pr_info/steps/step_1.md:76 — medium — `SettingsStore` has no lock. `update` runs on the UI and action threads while `snapshot()` / `get` run on the tick thread and the publish worker, so copying the nested dict during a mutation can raise `RuntimeError` ("dictionary changed size during iteration"). Without a guard on the loop, that error kills the scheduler (see the finding above). Fix: guard `update`, `snapshot` and `get` with a `threading.Lock`.
+
+**Decisions**:
+
+tasks
+
+- pr_info/steps/step_3.md (~line 147, the scheduler loop, and ~line 178, the finish path): guard the engine threads against exceptions. Wrap the body of the scheduler loop (`self.tick()`) in try/except that logs the exception and keeps looping. In `_finish_source`, the cycle finish path and the action finish path, reset `ItemState.running` (not only `SourceState.running`) and resolve the waiting futures in a `finally` block. When `_publish` fails, log it and keep the previous snapshot. Add a test using a raising fake contributor or registry callable: after the failure, the next tick still polls the source and the pending `refresh()` future resolves.
+
+**Changes**:
+
+applied
+applied
