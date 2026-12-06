@@ -240,3 +240,30 @@ class TestBuildCachedIssuesRateLimit:
         assert cached == {}
         assert failed == {"owner/repo1", "owner/repo2"}
         assert get_all.call_count == 2
+
+
+class TestBuildCachedIssuesForceRefresh:
+    """build_cached_issues_by_repo passes force_refresh to the cache."""
+
+    @pytest.fixture
+    def get_all(self, monkeypatch: pytest.MonkeyPatch) -> MagicMock:
+        monkeypatch.setattr(
+            f"{_MOD}.load_repo_config",
+            lambda name: {"repo_url": f"https://github.com/owner/{name}"},
+        )
+        monkeypatch.setattr(f"{_MOD}.IssueManager", MagicMock())
+        mock = MagicMock(return_value=[])
+        monkeypatch.setattr(f"{_MOD}.get_all_cached_issues", mock)
+        return mock
+
+    def test_force_refresh_true_is_passed(self, get_all: MagicMock) -> None:
+        build_cached_issues_by_repo(["repo1"], force_refresh=True)
+
+        get_all.assert_called_once()
+        assert get_all.call_args.kwargs["force_refresh"] is True
+
+    def test_default_is_false(self, get_all: MagicMock) -> None:
+        build_cached_issues_by_repo(["repo1"])
+
+        get_all.assert_called_once()
+        assert get_all.call_args.kwargs["force_refresh"] is False

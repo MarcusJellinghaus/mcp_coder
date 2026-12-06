@@ -41,6 +41,7 @@ logger = logging.getLogger(__name__)
 def build_cached_issues_by_repo(
     repo_names: list[str],
     sessions: list[VSCodeClaudeSession] | None = None,
+    force_refresh: bool = False,
 ) -> tuple[dict[str, dict[int, IssueData]], set[str]]:
     """Build cached issues dict for all configured repos.
 
@@ -49,6 +50,8 @@ def build_cached_issues_by_repo(
         sessions: Optional list of sessions. If provided, session issue numbers
                   will be included as additional_issues to ensure closed issues
                   from existing sessions are fetched.
+        force_refresh: Bypass the cache age check and fetch every repo's
+                       issues from GitHub.
 
     Returns:
         Tuple of (cached_issues_by_repo, failed_repos)
@@ -95,7 +98,7 @@ def build_cached_issues_by_repo(
             all_issues = get_all_cached_issues(
                 RepoIdentifier.from_full_name(repo_full_name),
                 issue_manager=issue_manager_instance,
-                force_refresh=False,
+                force_refresh=force_refresh,
                 cache_refresh_minutes=get_cache_refresh_minutes(),
                 additional_issues=additional_issues,  # ← Include closed session issues
             )
