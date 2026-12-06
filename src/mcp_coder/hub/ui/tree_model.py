@@ -19,17 +19,49 @@ from PySide6.QtCore import (
     QPersistentModelIndex,
     Qt,
 )
+from PySide6.QtGui import QColor
 
 from ..core.columns.base import ColumnSpec
-from ..core.model import GroupKey, GroupNode, HubSnapshot, IssueKey, RowView
+from ..core.model import (
+    Attention,
+    GroupKey,
+    GroupNode,
+    HubSnapshot,
+    IssueKey,
+    RowView,
+)
 
-__all__ = ["KEY_ROLE", "HubTreeModel"]
+__all__ = [
+    "ATTENTION_COLOURS",
+    "ATTENTION_LEGEND",
+    "GREY",
+    "KEY_ROLE",
+    "HubTreeModel",
+]
 
 KEY_ROLE: int = Qt.ItemDataRole.UserRole + 1
 """Role returning the node's key: the row key, or the key of a label-only group."""
 
+GREY = QColor(128, 128, 128)
+"""Text colour of dimmed rows and of cells reading a stale part."""
+
+ATTENTION_COLOURS: dict[Attention, QColor] = {
+    Attention.YELLOW: QColor("#fff4c2"),
+    Attention.RED: QColor("#f9c9c9"),
+    Attention.DARK_RED: QColor("#e39a9a"),
+}
+"""Row background tint per attention level; ``Attention.NONE`` has none."""
+
+ATTENTION_LEGEND = (
+    "Row colour = attention: yellow (low), red (high), dark red (highest).\n"
+    "The reasons are listed in each row's Next Action tooltip."
+)
+"""Header tooltip of the Next Action column."""
+
 _TITLE = "title"
 """Column id whose cells carry a group's label and summary."""
+_NEXT_ACTION = "next_action"
+"""Column id whose header tooltip is the attention legend."""
 
 _AnyIndex = QModelIndex | QPersistentModelIndex
 _ROOT = QModelIndex()
@@ -71,6 +103,19 @@ def _runs(positions: Iterable[int]) -> list[tuple[int, int]]:
 def _node_changed(old: GroupNode, new: GroupNode) -> bool:
     """Return whether the fields a group's own cells show differ."""
     return old.row != new.row or old.label != new.label or old.summary != new.summary
+
+
+def _background(spec: ColumnSpec, row: RowView) -> QColor | None:
+    """Return the column's own colour, else the row's attention tint."""
+    colour = spec.background(row)
+    if colour:
+        return QColor(colour)
+    return ATTENTION_COLOURS.get(row.attention)
+
+
+def _foreground(spec: ColumnSpec, row: RowView) -> QColor | None:
+    """Return grey for a dimmed row or a cell reading a stale part."""
+    return GREY if row.dimmed or (row.stale & spec.parts) else None
 
 
 class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-attributes
@@ -316,7 +361,7 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
         return len(self._columns)
 
     def data(self, index: _AnyIndex, role: int = Qt.ItemDataRole.DisplayRole) -> Any:
-        """Return the node key (``KEY_ROLE``) or the cell text (``DisplayRole``)."""
+        """Return the node key (``KEY_ROLE``), cell text, colours or tooltip."""
         if not index.isValid():
             return None
         parent_group = self._group_of(index)
@@ -326,10 +371,21 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
         else:
             node = self._groups[index.row()].node
             row = node.row
+        spec = self._columns[index.column()]
         if role == KEY_ROLE:
             return row.key if row is not None else node.key if node else None
         if role == Qt.ItemDataRole.DisplayRole:
-            return self._text(self._columns[index.column()], row, node)
+            return self._text(spec, row, node)
+        if row is None:
+            if role == Qt.ItemDataRole.ToolTipRole and node and spec.id == _TITLE:
+                return node.summary
+            return None
+        if role == Qt.ItemDataRole.BackgroundRole:
+            return _background(spec, row)
+        if role == Qt.ItemDataRole.ForegroundRole:
+            return _foreground(spec, row)
+        if role == Qt.ItemDataRole.ToolTipRole:
+            return spec.tooltip(row)
         return None
 
     @staticmethod
@@ -351,13 +407,16 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
         orientation: Qt.Orientation,
         role: int = Qt.ItemDataRole.DisplayRole,
     ) -> Any:
-        """Return the column header text."""
-        if (
-            orientation == Qt.Orientation.Horizontal
-            and role == Qt.ItemDataRole.DisplayRole
-            and 0 <= section < len(self._columns)
+        """Return the column header text; the Next Action header tooltip."""
+        if orientation != Qt.Orientation.Horizontal or not (
+            0 <= section < len(self._columns)
         ):
-            return self._columns[section].header
+            return None
+        spec = self._columns[section]
+        if role == Qt.ItemDataRole.DisplayRole:
+            return spec.header
+        if role == Qt.ItemDataRole.ToolTipRole and spec.id == _NEXT_ACTION:
+            return ATTENTION_LEGEND
         return None
 
     def flags(self, index: _AnyIndex) -> Qt.ItemFlag:
