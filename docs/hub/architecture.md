@@ -163,7 +163,7 @@ Bot work runs in one of three modes (R-63): hub only; scheduled `mcp-coder coord
 
 ## 7. Packaging and start
 
-- Extra `hub = ["PySide6>=6.x"]` (D-10). `mcp-coder hub` without it raises with an install hint, like the LangChain extras.
+- Extra `hub = ["PySide6"]` (D-10). `mcp-coder hub` without it raises with an install hint, like the LangChain extras.
 - `psutil` is already a dependency (vscodeclaude detection).
 - mcp-workspace is installed unpinned from GitHub; changes there need no version bump in `pyproject.toml`.
 - Start: `mcp-coder hub`. Autostart at login is out of scope.

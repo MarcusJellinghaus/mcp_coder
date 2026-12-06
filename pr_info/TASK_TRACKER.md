@@ -25,9 +25,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 1: Packaging extras, install extras and tool configuration — [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation: `hub` / `hub-test` / `hub-test-win` extras, `[tool.mcp-coder.install] extras = "dev,hub-test-win"`, pylint / mypy / deptry config in `pyproject.toml`; docs rows in `docs/configuration/optional-dependencies.md`; drop version floor in `docs/hub/architecture.md` §7
-- [ ] Quality checks (pylint, mypy, pytest fast unit tests, ruff, deptry, vulture, lint-imports, tach) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: `hub` / `hub-test` / `hub-test-win` extras, `[tool.mcp-coder.install] extras = "dev,hub-test-win"`, pylint / mypy / deptry config in `pyproject.toml`; docs rows in `docs/configuration/optional-dependencies.md`; drop version floor in `docs/hub/architecture.md` §7
+- [x] Quality checks (pylint, mypy, pytest fast unit tests, ruff, deptry, vulture, lint-imports, tach) — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: `hub_ui_integration` marker, Qt smoke test, marker lists and CI Qt setup — [step_2.md](./steps/step_2.md)
 

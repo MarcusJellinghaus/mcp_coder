@@ -24,6 +24,9 @@ project publishes.
 | `langchain-anthropic` | `[langchain-base]` + Anthropic wrapper (pure Python, small) | Using Anthropic via LangChain without OpenAI/Google dependencies |
 | `langchain-ollama` | `[langchain-base]` + Ollama wrapper | Using Ollama via LangChain |
 | `langchain` | Meta: all four `[langchain-*]` providers | Full LangChain install (identical to historical `[langchain]`) |
+| `hub` | `PySide6` — the hub's desktop window (`hub.ui`) | Using the hub |
+| `hub-test` | `PySide6-Essentials` + `pytest-qt` for the `hub_ui_integration` tests | CI integration-tests job; not part of `dev` / `test` |
+| `hub-test-win` | `[hub-test]` on Windows only, nothing elsewhere | Named in `[tool.mcp-coder.install] extras`, so Windows setups get Qt and Linux setups stay Qt-free |
 | `dev` | `[types,test,langchain,mlflow,tui,python]` (`langchain` = all four providers) + lint/architecture tooling | Full local development setup |
 
 ## Import patterns
