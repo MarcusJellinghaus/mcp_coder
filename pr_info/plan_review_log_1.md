@@ -63,3 +63,22 @@ applied
 applied
 applied
 applied
+
+## Round 3 — 2026-12-06
+
+**Findings**:
+
+pr_info/steps/step_3.md:194 — high — `refresh(source, full=True)` loses the `full` flag when the source is already running. The algorithm sets only `item.rerun = True`, and `ItemState` (step_3.md:68) has no field that stores `full`, so the queued re-run polls with `full=False`. A Full refresh pressed during a long `issue_cache` run then becomes an incremental poll, which can return cached data without a fetch inside the 60 s duplicate-protection window. This breaks R-73 and the acceptance criterion that `full_refresh` reaches the source as `PollContext.full`. Fix: add `rerun_full: bool` to `ItemState`, OR it with each queued request's flag, pass it to the restart, and add a test: `refresh(src, full=True)` while `src` is running gives a follow-up poll with `full=True`.
+pr_info/steps/step_3.md:102 — medium — `CycleRunner` keeps "one stop Event per cycle", but no step clears or replaces that event. `stop_empty` sets it when a launch toggle goes off. If it is reused, the toggle back on starts every later run with `stop` already set, so the cycle returns at once forever. Fix: create or clear the event in `start_due` for each run, and add a test: toggle off, then on, and the next run gets an unset `stop`.
+pr_info/steps/step_3.md:255 — medium — No test covers the acceptance criterion "the merge lock is held only for the merge and the `RowMemory` update; the publish pipeline, `status_rows` and I/O run outside it". Fix: have the counting fake `status_rows` (or a fake contributor or link builder) in `test_publish.py` / `test_engine_sources.py` assert that `EngineState.lock.locked()` is False while it runs.
+
+**Decisions**:
+
+tasks
+
+- pr_info/steps/step_3.md (~line 194, with `ItemState` at ~line 68): keep the `full` flag when `refresh(source, full=True)` is queued behind a running source. Add `rerun_full: bool` to `ItemState`, OR each queued refresh's `full` flag into it, pass it as `PollContext.full` when the re-run starts, and reset it afterwards. Add a test: call `refresh(src, full=True)` while `src` is running; the follow-up poll must get `full=True`.
+
+**Changes**:
+
+applied
+applied
