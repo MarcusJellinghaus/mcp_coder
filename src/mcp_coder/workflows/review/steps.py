@@ -25,11 +25,11 @@ from mcp_coder.mcp_workspace_git import (
     get_latest_commit_sha,
     git_diff,
 )
+from mcp_coder.mcp_workspace_github import detect_base_branch
 from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.workflow_steps.ci import check_and_fix_ci
 from mcp_coder.workflow_steps.commit import PushRejectedError
 from mcp_coder.workflow_steps.rebase import RebaseOutcome
-from mcp_coder.workflow_utils.base_branch import detect_base_branch
 from mcp_coder.workflow_utils.failure_handling import (
     exception_summary,
     llm_failure_reason,

@@ -9,7 +9,7 @@ import logging
 
 from mcp_coder.mcp_workspace_git import get_compact_diff, get_git_diff_for_commit
 
-from ...workflow_utils.base_branch import detect_base_branch
+from ...mcp_workspace_github import detect_base_branch
 from ...workflows.utils import resolve_project_dir
 
 logger = logging.getLogger(__name__)

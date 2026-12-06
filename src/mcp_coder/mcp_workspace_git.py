@@ -8,10 +8,7 @@ File issues or feature requests there: MarcusJellinghaus/mcp-workspace
 """
 
 # Base branch detection
-from mcp_workspace.git_operations.base_branch import (
-    BaseBranchSource,
-    detect_base_branch_with_source,
-)
+from mcp_workspace.git_operations.base_branch import BaseBranchSource
 
 # Branch queries
 from mcp_workspace.git_operations.branch_queries import (
@@ -163,7 +160,6 @@ __all__ = [
     "clone_repo",
     "get_working_tree_status",
     "BaseBranchSource",
-    "detect_base_branch_with_source",
     "probe_rebase_conflicts",
     "rebase_abort",
     "reset_hard",

@@ -58,7 +58,7 @@ class TestCreatePRWorkflowIntegration:
         self._setup_complete_project(project_dir, repo)
 
         # Import workflow functions (get_current_branch_name and is_working_directory_clean already imported at module level)
-        from mcp_coder.workflow_utils.base_branch import detect_base_branch
+        from mcp_coder.mcp_workspace_github import detect_base_branch
         from mcp_coder.workflow_utils.task_tracker import get_incomplete_tasks
         from mcp_coder.workflows.create_pr.core import check_prerequisites
 

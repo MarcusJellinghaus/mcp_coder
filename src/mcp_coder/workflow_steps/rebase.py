@@ -28,12 +28,9 @@ from mcp_coder.mcp_workspace_git import (
     reset_hard,
     unstage_paths,
 )
-from mcp_coder.mcp_workspace_github import PullRequestManager
+from mcp_coder.mcp_workspace_github import PullRequestManager, detect_base_branch
 from mcp_coder.workflow_steps.commit import push_changes
-from mcp_coder.workflow_utils.base_branch import (
-    check_base_branch_on_origin,
-    detect_base_branch,
-)
+from mcp_coder.workflow_utils.base_branch import check_base_branch_on_origin
 from mcp_coder.workflow_utils.failure_handling import SHORT_SHA_LENGTH
 
 logger = logging.getLogger(__name__)

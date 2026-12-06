@@ -24,6 +24,8 @@ from mcp_workspace.github_operations import (
     PullRequestManager,
     RateLimitStatus,
     RepoIdentifier,
+    detect_base_branch,
+    detect_base_branch_with_source,
     get_authenticated_username,
     get_rate_limit_status,
     get_trusted_commenters,
@@ -136,6 +138,9 @@ __all__: list[str] = [
     "get_all_cached_issues",
     "get_issue_cache_last_checked",
     "update_issue_labels_in_cache",
+    # Base branch detection
+    "detect_base_branch",
+    "detect_base_branch_with_source",
     # Token resolver (sourced from mcp_workspace.config)
     "get_github_token",
     # Traffic log context (sourced from mcp_workspace.traffic_log)

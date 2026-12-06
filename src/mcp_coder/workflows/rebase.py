@@ -43,6 +43,7 @@ from mcp_coder.mcp_workspace_git import (
     resolve_take_theirs_or_remove,
     stage_all_changes,
 )
+from mcp_coder.mcp_workspace_github import detect_base_branch_with_source
 from mcp_coder.prompt_manager import get_prompt
 from mcp_coder.utils.git_utils import get_branch_name_for_logging
 from mcp_coder.utils.log_utils import OUTPUT
@@ -54,10 +55,7 @@ from mcp_coder.workflow_steps.rebase import (
     _check_branch_not_moved,
     _reset_hard,
 )
-from mcp_coder.workflow_utils.base_branch import (
-    check_base_branch_on_origin,
-    detect_base_branch_with_source,
-)
+from mcp_coder.workflow_utils.base_branch import check_base_branch_on_origin
 from mcp_coder.workflows.rebase_checks import (
     CheckRunError,
     FailureKey,
