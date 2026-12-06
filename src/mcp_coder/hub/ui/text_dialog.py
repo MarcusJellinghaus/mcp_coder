@@ -7,8 +7,6 @@ module.
 
 from __future__ import annotations
 
-from functools import partial
-
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QFontDatabase
 from PySide6.QtWidgets import (
@@ -23,11 +21,9 @@ from PySide6.QtWidgets import (
 from ..core.model import IssueKey, RepoName
 from ..core.results import ActionResult
 from .base import HubEngineLike, RunAction
+from .keep_alive import keep_until_finished
 
 __all__ = ["show_text_dialog", "show_verify_output"]
-
-_open_parentless: list[QDialog] = []
-"""Dialogs shown without a parent; kept referenced until they finish."""
 
 
 def show_text_dialog(title: str, text: str, parent: QWidget | None = None) -> QDialog:
@@ -54,18 +50,9 @@ def show_text_dialog(title: str, text: str, parent: QWidget | None = None) -> QD
     layout.addWidget(buttons)
     dialog.resize(800, 600)
     if parent is None:
-        _open_parentless.append(dialog)
-        dialog.finished.connect(  # pylint: disable=no-member
-            partial(_release, dialog)
-        )
+        keep_until_finished(dialog)
     dialog.show()
     return dialog
-
-
-def _release(dialog: QDialog, _result: int) -> None:
-    """Drop the reference to a parentless dialog once it has finished."""
-    if dialog in _open_parentless:
-        _open_parentless.remove(dialog)
 
 
 def show_verify_output(

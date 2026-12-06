@@ -44,7 +44,14 @@ def run_hub(options: HubOptions) -> int:
     except FileLockTimeout:
         print(ALREADY_RUNNING, file=sys.stderr)
         return 1
-    window = HubMainWindow(engine, bridge, options)
+    try:
+        window = HubMainWindow(engine, bridge, options)
+        engine.start()
+        window.show()
+    except BaseException:
+        # Releases what the engine holds, the single-instance lock included.
+        engine.stop()
+        raise
 
     def on_quit() -> None:
         window.save_state()
@@ -62,8 +69,6 @@ def run_hub(options: HubOptions) -> int:
     previous = signal.signal(signal.SIGINT, quit_on_sigint)
     timer.start(SIGINT_POLL_MS)
     try:
-        engine.start()
-        window.show()
         return app.exec()
     finally:
         if previous is not None:

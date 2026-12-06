@@ -105,6 +105,24 @@ def test_settings_menu_opens_the_repo_dialog(
     assert set(dialog.widgets) == {(A, "show"), (B, "show")}
 
 
+def test_failed_repos_result_opens_no_dialog(qtbot: Any, tmp_path: Path) -> None:
+    del qtbot
+    from mcp_coder.hub.ui.repo_dialog import open_repo_dialog
+
+    engine = FakeEngine(settings_path=tmp_path / "hub.json")
+    before = len(_dialogs())
+
+    open_repo_dialog(
+        ActionResult(ok=False, message="hub is stopping"),
+        None,
+        None,
+        engine,
+        lambda action_id, key, repo: None,
+    )
+
+    assert len(_dialogs()) == before
+
+
 def test_show_checkbox_reflects_and_writes_the_setting(
     open_dialog: Callable[..., tuple[Any, Any]], tmp_path: Path
 ) -> None:

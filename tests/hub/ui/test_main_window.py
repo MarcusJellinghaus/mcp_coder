@@ -133,6 +133,28 @@ def test_column_chooser_lists_every_header_and_hides_columns(
     assert not hub_window.tree.isColumnHidden(TITLE_COL)
 
 
+def test_column_chooser_is_deleted_after_use(qtbot: Any, hub_window: Any) -> None:
+    from PySide6.QtCore import QPoint, QTimer
+    from PySide6.QtWidgets import QApplication
+
+    shown: list[int] = []
+    destroyed: list[bool] = []
+
+    def close_popup() -> None:
+        menu = QApplication.activePopupWidget()
+        try:
+            shown.append(len(menu.actions()))
+            menu.destroyed.connect(lambda *_: destroyed.append(True))
+        finally:
+            menu.close()
+
+    QTimer.singleShot(50, close_popup)
+    hub_window._on_header_menu_requested(QPoint(0, 0))
+
+    assert shown == [len(ORDERED_COLUMNS)]
+    qtbot.waitUntil(lambda: destroyed == [True], timeout=2000)
+
+
 def test_column_hidden_by_default_and_initial_widths(
     make_hub_window: Callable[..., Any], tmp_path: Path
 ) -> None:

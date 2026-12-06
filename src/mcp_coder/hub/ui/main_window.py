@@ -302,6 +302,8 @@ class HubMainWindow(QMainWindow):
         menu = self.row_menu(self.tree.indexAt(pos))
         if menu is not None:
             menu.exec(self.tree.viewport().mapToGlobal(pos))
+            # One menu per right-click: without this they pile up on the window.
+            menu.deleteLater()
 
     def _on_inline(self, action_id: str, key: IssueKey) -> None:
         """Run the inline button's action through ``_trigger`` (honours confirm)."""
@@ -338,7 +340,9 @@ class HubMainWindow(QMainWindow):
 
     def _on_header_menu_requested(self, pos: QPoint) -> None:
         header = self.tree.header()
-        self._header_menu().exec(header.mapToGlobal(pos))
+        menu = self._header_menu()
+        menu.exec(header.mapToGlobal(pos))
+        menu.deleteLater()
 
     def _set_column_visible(self, column: int, visible: bool) -> None:
         self.tree.setColumnHidden(column, not visible)

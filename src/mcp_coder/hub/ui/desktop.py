@@ -41,8 +41,13 @@ def open_config(
     engine: HubEngineLike,
     run_action: RunAction,
 ) -> None:
-    """Open the user config file; log a warning when nothing opens it."""
-    del result, key, repo, engine, run_action
+    """Open the user config file; log a warning when nothing opens it.
+
+    A failed result opens nothing: the status bar already shows its message.
+    """
+    del key, repo, engine, run_action
+    if not result.ok:
+        return
     path = get_config_file_path()
     if not open_path(path):
         logger.warning("Could not open %s", path)

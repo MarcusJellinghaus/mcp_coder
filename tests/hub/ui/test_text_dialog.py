@@ -49,15 +49,13 @@ def test_show_text_dialog_shows_read_only_text(qtbot: Any) -> None:
 
 
 def test_parentless_dialog_is_kept_until_closed(qtbot: Any) -> None:
-    from mcp_coder.hub.ui import text_dialog
+    from mcp_coder.hub.ui import keep_alive, text_dialog
 
     dialog = text_dialog.show_text_dialog("T", "line")
     qtbot.addWidget(dialog)
-    assert dialog in text_dialog._open_parentless  # pylint: disable=protected-access
+    assert dialog in keep_alive._open  # pylint: disable=protected-access
     dialog.close()
-    assert (
-        dialog not in text_dialog._open_parentless  # pylint: disable=protected-access
-    )
+    assert dialog not in keep_alive._open  # pylint: disable=protected-access
 
 
 def test_show_verify_output_without_payload_opens_nothing(

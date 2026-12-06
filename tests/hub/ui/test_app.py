@@ -97,6 +97,23 @@ def test_second_hub_exits_when_lock_is_held(
     assert not (tmp_path / "logs" / "hub.log").exists()
 
 
+def test_failed_window_build_stops_the_engine(
+    run_engine: FakeEngine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from mcp_coder.hub.ui import app as app_module
+
+    def broken_window(*_args: Any) -> Any:
+        raise RuntimeError("window build failed")
+
+    monkeypatch.setattr(app_module, "HubMainWindow", broken_window)
+
+    with pytest.raises(RuntimeError, match="window build failed"):
+        app_module.run_hub(HubOptions())
+
+    assert run_engine.stopped
+    assert not run_engine.started
+
+
 def test_ctrl_c_quits_and_restores_sigint_handler(run_engine: FakeEngine) -> None:
     from PySide6.QtCore import QTimer
 

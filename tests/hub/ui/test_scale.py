@@ -2,15 +2,15 @@
 
 The row-count checks always run. The time bounds are asserted only in serial
 runs: under ``-n auto`` the parallel workers compete for the CPU and the
-timings say nothing about the code (CI runs this marker serially). The 200 ms
-responsiveness target is a UAT check.
+timings say nothing about the code. CI runs this module in its own step,
+serially and without coverage (``-n 0 --no-cov``), so the bounds are asserted
+there. The 200 ms responsiveness target is a UAT check.
 """
 
 from __future__ import annotations
 
 import dataclasses
 import os
-import sys
 import time
 from typing import Any
 
@@ -34,24 +34,14 @@ pytest.importorskip("PySide6.QtWidgets")
 REPOS = 10
 ISSUES_PER_REPO = 1_000
 BOUND_SECONDS = 1.0
-"""Coarse bound for untraced runs; the 200 ms target is a UAT check."""
-COVERAGE_BOUND_SECONDS = 2.0
-"""Bound under coverage tracing (CI runs ``--cov``), which roughly doubles publish."""
+"""Coarse per-phase bound; the 200 ms target is a UAT check."""
 
 REPO_NAMES = [f"repo{i}" for i in range(REPOS)]
 STATUS_NAMES = [label["name"] for label in CATALOGUE_CONFIG["workflow_labels"]]
 
 
-def _bound() -> float:
-    """Return the bound for this run: wider while coverage is measuring."""
-    coverage = sys.modules.get("coverage")
-    if coverage is not None and coverage.Coverage.current() is not None:
-        return COVERAGE_BOUND_SECONDS
-    return BOUND_SECONDS
-
-
 def _timing_checked() -> bool:
-    """Return whether time bounds are asserted: only outside xdist workers."""
+    """Return whether time bounds are asserted: not in local xdist workers."""
     return "PYTEST_XDIST_WORKER" not in os.environ
 
 
@@ -123,7 +113,7 @@ def _with_next_action(snapshot: HubSnapshot, changed: set[IssueKey]) -> HubSnaps
 
 def test_publish_10k_rows_under_bound() -> None:
     inputs, registries = _inputs(), _registries()
-    bound = _bound()
+    bound = BOUND_SECONDS
 
     start = time.perf_counter()
     snapshot, _ = build_snapshot(inputs, registries)
@@ -149,7 +139,7 @@ def test_model_update_and_sort_10k_rows_under_bound(qtbot: Any) -> None:
     model = HubTreeModel(columns, [])
     model.apply_snapshot(snapshot)
     assert model.rowCount(QModelIndex()) == REPOS * ISSUES_PER_REPO
-    bound = _bound()
+    bound = BOUND_SECONDS
 
     changed = {row.key for row in snapshot.rows[:: len(snapshot.rows) // 5][:5]}
     assert len(changed) == 5

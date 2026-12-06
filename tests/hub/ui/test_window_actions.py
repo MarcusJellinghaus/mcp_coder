@@ -193,6 +193,37 @@ def test_menu_entry_sends_action_with_row_key(
     assert window.engine.runner.calls == [("go", KEY, None)]
 
 
+def test_row_menu_is_deleted_after_use(
+    qtbot: Any,
+    make_hub_window: Callable[..., Any],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QApplication
+
+    window = _window(qtbot, make_hub_window, monkeypatch, tmp_path, [_action("go")])
+    window.show()
+    qtbot.waitExposed(window)
+    shown: list[str] = []
+    destroyed: list[bool] = []
+
+    def close_popup() -> None:
+        menu = QApplication.activePopupWidget()
+        try:
+            shown.append(menu.actions()[0].text())
+            menu.destroyed.connect(lambda *_: destroyed.append(True))
+        finally:
+            menu.close()
+
+    pos = window.tree.visualRect(window.model.index(0, 0)).center()
+    QTimer.singleShot(50, close_popup)
+    window._on_row_menu_requested(pos)
+
+    assert shown == ["Go"]
+    qtbot.waitUntil(lambda: destroyed == [True], timeout=2000)
+
+
 @pytest.mark.parametrize(("answer", "sent"), [("No", False), ("Yes", True)])
 def test_menu_entry_with_confirm_runs_only_on_yes(  # pylint: disable=too-many-arguments
     qtbot: Any,

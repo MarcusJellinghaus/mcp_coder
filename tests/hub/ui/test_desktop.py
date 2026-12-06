@@ -100,5 +100,20 @@ def test_open_config_logs_when_nothing_opens(
     assert f"Could not open {config}" in caplog.text
 
 
+def test_open_config_failed_result_opens_nothing(
+    opened_urls: list[Any], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from mcp_coder.hub.ui import desktop
+
+    monkeypatch.setattr(desktop, "get_config_file_path", lambda: tmp_path / "c.toml")
+    engine = FakeEngine(settings_path=tmp_path / "hub.json")
+
+    desktop.open_config(
+        ActionResult(ok=False, message="hub is stopping"), None, None, engine, _no_run
+    )
+
+    assert not opened_urls
+
+
 def _no_run(action_id: str, key: Any, repo: Any) -> None:
     del action_id, key, repo

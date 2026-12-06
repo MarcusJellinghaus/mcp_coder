@@ -33,6 +33,7 @@ from ..core.model import IssueKey, RepoName
 from ..core.results import ActionResult
 from ..core.settings_ui import RepoSetting, setting_key
 from .base import HubEngineLike, RunAction, locked_by_no_launch
+from .keep_alive import keep_until_finished
 
 __all__ = ["WIDGET_KINDS", "RepoDialog", "WidgetFactory", "open_repo_dialog"]
 
@@ -43,9 +44,6 @@ WidgetFactory = Callable[
 disabled)``; a widget sending a repo action calls ``run_action(id, None, repo)``."""
 
 _TITLE = "Repos"
-
-_parentless: list[QDialog] = []
-"""Dialogs opened without an active window; kept referenced until they finish."""
 
 
 def _write(engine: HubEngineLike, key: str, checked: bool) -> None:
@@ -152,10 +150,14 @@ def open_repo_dialog(
 ) -> None:
     """``UI_ACTIONS`` handler of ``repos``: show a non-modal ``RepoDialog``.
 
+    A failed result opens nothing: the status bar already shows its message.
+
     Raises:
-        TypeError: The result carries no ``ReposPayload``.
+        TypeError: An ok result carries no ``ReposPayload``.
     """
     del key, repo
+    if not result.ok:
+        return
     payload = result.payload
     if not isinstance(payload, ReposPayload):
         raise TypeError(f"repos result without a ReposPayload: {payload!r}")
@@ -163,13 +165,5 @@ def open_repo_dialog(
     dialog = RepoDialog(payload, engine, run_action, parent)
     dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
     if parent is None:
-        # Without a Qt parent, the Python reference alone keeps the dialog alive.
-        _parentless.append(dialog)
-        dialog.finished.connect(partial(_forget, dialog))  # pylint: disable=no-member
+        keep_until_finished(dialog)
     dialog.show()
-
-
-def _forget(dialog: QDialog, _result: int) -> None:
-    """Drop the reference to a parentless dialog once it has finished."""
-    if dialog in _parentless:
-        _parentless.remove(dialog)
