@@ -6,7 +6,7 @@ No PySide6 import: Qt-free tests and the Qt modules both import this module.
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import Future
 from typing import Protocol
 
@@ -15,7 +15,7 @@ from mcp_coder.hub.core.model import IssueKey, RepoName
 from mcp_coder.hub.core.results import ActionResult
 from mcp_coder.hub.core.ui_registry import ToggleTarget
 
-__all__ = ["HubEngineLike", "locked_by_no_launch"]
+__all__ = ["HubEngineLike", "RunAction", "UiActionHandler", "locked_by_no_launch"]
 
 _LAUNCH_TOGGLES = ("interactive", "bot")
 
@@ -47,6 +47,19 @@ class HubEngineLike(ToggleTarget, Protocol):
 
     def stop(self) -> None:
         """Stop the engine's threads."""
+
+
+RunAction = Callable[[str, IssueKey | None, RepoName | None], None]
+"""Sends an action through the window (``HubMainWindow.run_action``); never blocks."""
+
+UiActionHandler = Callable[
+    [ActionResult, IssueKey | None, RepoName | None, HubEngineLike, RunAction], None
+]
+"""Runs on the UI thread after an action of its id ends, for any ``ok``.
+
+Arguments: the result, the row key (``None`` for a global or repo action),
+the target repo, the engine and the window's ``RunAction``.
+"""
 
 
 def locked_by_no_launch(key: str) -> bool:

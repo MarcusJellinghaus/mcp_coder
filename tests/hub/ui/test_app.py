@@ -26,9 +26,10 @@ class _StubEngine:
         self.calls.append("stop")
 
 
-@pytest.mark.usefixtures("qapp")
-def test_run_hub_starts_and_stops_engine(monkeypatch: pytest.MonkeyPatch) -> None:
-    from PySide6.QtCore import QTimer
+def test_run_hub_starts_and_stops_engine(
+    qapp: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from PySide6.QtCore import QCoreApplication, QEvent, QTimer
     from PySide6.QtWidgets import QApplication
 
     from mcp_coder.hub.ui import app as app_module
@@ -42,12 +43,21 @@ def test_run_hub_starts_and_stops_engine(monkeypatch: pytest.MonkeyPatch) -> Non
         return engine
 
     monkeypatch.setattr(app_module, "build_engine", fake_build_engine)
-    QTimer.singleShot(0, QApplication.quit)
+    # Closing the hub window after exec() returns would call quit() outside the
+    # event loop; Qt then keeps the thread's quit flag set and every later
+    # QEventLoop.exec() (qtbot.wait / waitUntil) returns at once.
+    quit_on_close = qapp.quitOnLastWindowClosed()
+    qapp.setQuitOnLastWindowClosed(False)
+    try:
+        QTimer.singleShot(0, QApplication.quit)
 
-    result = app_module.run_hub(HubOptions())
+        result = app_module.run_hub(HubOptions())
 
-    assert result == 0
-    assert engine.calls == ["start", "stop"]
-    for widget in QApplication.topLevelWidgets():
-        widget.close()
-        widget.deleteLater()
+        assert result == 0
+        assert engine.calls == ["start", "stop"]
+        for widget in QApplication.topLevelWidgets():
+            widget.close()
+            widget.deleteLater()
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    finally:
+        qapp.setQuitOnLastWindowClosed(quit_on_close)

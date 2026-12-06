@@ -7,15 +7,26 @@ The window only renders snapshots and dispatches; every decision stays in
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
+from concurrent.futures import Future
 from functools import partial
 
-from PySide6.QtCore import QPoint, Qt
+from PySide6.QtCore import QModelIndex, QPersistentModelIndex, QPoint, Qt
 from PySide6.QtGui import QCloseEvent
-from PySide6.QtWidgets import QAbstractItemView, QLabel, QMainWindow, QMenu, QTreeView
+from PySide6.QtWidgets import (
+    QAbstractItemView,
+    QLabel,
+    QMainWindow,
+    QMenu,
+    QMessageBox,
+    QTreeView,
+)
 
 from ..core import actions
-from ..core.model import Attention, FooterItem, HubSnapshot, IssueKey
+from ..core.actions.base import Action, applicable_actions
+from ..core.model import Attention, FooterItem, HubSnapshot, IssueKey, RepoName, RowView
 from ..core.options import HubOptions
+from ..core.results import ActionResult
+from . import extensions
 from .adapter import QtSnapshotBridge
 from .base import HubEngineLike
 from .delegate import InlineButtonDelegate
@@ -29,6 +40,8 @@ CloseHook = Callable[[], bool]
 _TITLE = "mcp-coder hub"
 _NEXT_ACTION = "next_action"
 """Column id whose cells get the inline-button delegate."""
+_STATUS_TIMEOUT_MS = 10_000
+"""How long a failed action's message stays in the status bar."""
 
 
 class HubMainWindow(QMainWindow):
@@ -92,6 +105,117 @@ class HubMainWindow(QMainWindow):
         # No indicator before sorting is enabled: the default order is the snapshot's.
         header.setSortIndicator(-1, Qt.SortOrder.AscendingOrder)
         tree.setSortingEnabled(True)
+
+        tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        # pylint: disable-next=no-member  # inherited Qt signal
+        tree.customContextMenuRequested.connect(self._on_row_menu_requested)
+        tree.doubleClicked.connect(self._on_double_click)  # pylint: disable=no-member
+        self._delegate.inline_clicked.connect(self._on_inline)
+
+    # ------------------------------------------------------------ action path
+
+    def run_action(
+        self,
+        action_id: str,
+        key: IssueKey | None = None,
+        repo: RepoName | None = None,
+    ) -> None:
+        """Send an action to the engine; the result is handled on the UI thread.
+
+        Never blocks: the future's callback may run on a worker thread, so it
+        hops to the UI thread through ``bridge.invoke``.
+        """
+        future = self._engine.run_action(action_id, key, repo)
+
+        def done(finished: Future[ActionResult]) -> None:
+            result = finished.result()
+            self._bridge.invoke.emit(
+                lambda: self._action_done(action_id, key, repo, result)
+            )
+
+        future.add_done_callback(done)
+
+    def _action_done(
+        self,
+        action_id: str,
+        key: IssueKey | None,
+        repo: RepoName | None,
+        result: ActionResult,
+    ) -> None:
+        """Show a failure in the status bar; hand every result to its UI handler."""
+        if not result.ok:
+            self.statusBar().showMessage(result.message, _STATUS_TIMEOUT_MS)
+        handler = extensions.UI_ACTIONS.get(action_id)
+        if handler is not None:
+            handler(result, key, repo, self._engine, self.run_action)
+
+    def _row_actions(self, row: RowView) -> list[Action]:
+        snapshot = self.model.snapshot
+        if snapshot is None:
+            return []
+        return applicable_actions(
+            actions.ACTIONS, row=row, repo=None, snapshot=snapshot, scope="row"
+        )
+
+    def _trigger(self, action: Action, row: RowView) -> None:
+        """Ask the action's confirmation (if any), then run it on ``row``."""
+        text = action.confirm(row) if action.confirm else None
+        if text:
+            answer = QMessageBox.question(self, action.label, text)
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+        self.run_action(action.id, row.key, None)
+
+    def row_menu(self, index: QModelIndex | QPersistentModelIndex) -> QMenu | None:
+        """Return the context menu of the row at ``index`` (built, not shown).
+
+        Returns:
+            One entry per applying row action in registry order; ``None`` for a
+            label-only group, an invalid index or no applying action.
+        """
+        row = self.model.row_view(index)
+        if row is None:
+            return None
+        row_actions = self._row_actions(row)
+        if not row_actions:
+            return None
+        menu = QMenu(self)
+        for action in row_actions:
+            entry = menu.addAction(action.label)
+            entry.triggered.connect(partial(self._on_menu_entry, action, row))
+        return menu
+
+    def _on_menu_entry(
+        self, action: Action, row: RowView, _checked: bool = False
+    ) -> None:
+        """Slot of a row menu entry; ``triggered`` passes ``checked``."""
+        self._trigger(action, row)
+
+    def _on_row_menu_requested(self, pos: QPoint) -> None:
+        menu = self.row_menu(self.tree.indexAt(pos))
+        if menu is not None:
+            menu.exec(self.tree.viewport().mapToGlobal(pos))
+
+    def _on_inline(self, action_id: str, key: IssueKey) -> None:
+        """Run the inline button's action through ``_trigger`` (honours confirm)."""
+        action = next((a for a in actions.ACTIONS if a.id == action_id), None)
+        row = self.model.row_view(self.model.index_of(key))
+        if action is None or row is None:
+            return
+        self._trigger(action, row)
+
+    def _on_double_click(self, index: QModelIndex | QPersistentModelIndex) -> None:
+        """Run the column's ``double_click`` action when it applies to the row."""
+        row = self.model.row_view(index)
+        if row is None:
+            return
+        action_id = self._columns[index.column()].double_click
+        if action_id is None:
+            return
+        for action in self._row_actions(row):
+            if action.id == action_id:
+                self._trigger(action, row)
+                return
 
     # ---------------------------------------------------------- column chooser
 
