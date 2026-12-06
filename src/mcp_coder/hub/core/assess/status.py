@@ -10,6 +10,17 @@ from mcp_coder.jenkins_operations.console_log import status_labels
 from ..model import AssessContext, Assignment, Attention, RowFacts
 from .base import RowDraft
 
+TWO_LABELS_REASON = "2+ status labels"
+"""Start of the attention reason for an issue with 2+ status labels."""
+
+UNKNOWN_LABEL_REASON = "unknown status label"
+"""Start of the attention reason for a status label not in the catalogue."""
+
+
+def is_status_reason(reason: str) -> bool:
+    """Return whether an attention reason comes from this contributor."""
+    return reason.startswith((TWO_LABELS_REASON, UNKNOWN_LABEL_REASON))
+
 
 def assignment_of(assignees: list[str], me: str | None) -> Assignment:
     """Return ``none`` without assignees, ``me`` when I am one (casefolded)."""
@@ -43,13 +54,13 @@ class StatusContributor:
         draft.status_labels = labels
         if len(labels) >= 2:
             draft.raise_attention(
-                Attention.DARK_RED, f"2+ status labels: {', '.join(labels)}"
+                Attention.DARK_RED, f"{TWO_LABELS_REASON}: {', '.join(labels)}"
             )
         elif labels:
             info = ctx.labels.status(labels[0])
             if info is None:
                 draft.raise_attention(
-                    Attention.DARK_RED, f"unknown status label {labels[0]}"
+                    Attention.DARK_RED, f"{UNKNOWN_LABEL_REASON} {labels[0]}"
                 )
             else:
                 draft.status = info

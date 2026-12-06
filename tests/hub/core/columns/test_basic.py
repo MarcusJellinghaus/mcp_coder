@@ -139,6 +139,21 @@ def test_next_action_column(row: RowView, expected: tuple[Any, ...]) -> None:
     assert _render(NEXT_ACTION_COLUMN, row) == expected
 
 
+@pytest.mark.parametrize(
+    ("reasons", "expected"),
+    [
+        (("2+ sessions for this issue",), ""),
+        (("unknown status label status-99:bogus",), "?"),
+        (("2+ sessions for this issue", _TWO_LABELS), "?"),
+    ],
+)
+def test_status_text_question_mark_only_for_status_label_reasons(
+    reasons: tuple[str, ...], expected: str
+) -> None:
+    row = make_row(status=None, attention=Attention.DARK_RED, attention_reasons=reasons)
+    assert STATUS_COLUMN.text(row) == expected
+
+
 def test_status_sort_keeps_label_order() -> None:
     rows = [KNOWN, NO_STATUS, BUSY]
     ordered = sorted(rows, key=STATUS_COLUMN.sort_key)

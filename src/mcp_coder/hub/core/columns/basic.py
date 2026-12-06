@@ -5,6 +5,7 @@ Every render function is a pure function of one ``RowView``.
 
 from __future__ import annotations
 
+from ..assess.status import is_status_reason
 from ..model import ISSUE, RowView
 from ..publish import STATUS_ROWS
 from ..sources.issue_cache import LAUNCH_PREVIEW, ME
@@ -29,10 +30,14 @@ def _issue_text(row: RowView) -> str:
 
 
 def _status_text(row: RowView) -> str:
-    """Return the status name without ``status-``; ``?`` for an unresolved status."""
+    """Return the status name without ``status-``.
+
+    ``?`` only for unknown or 2+ status labels; other attention reasons on a
+    row without a status leave the cell empty.
+    """
     if row.status is not None:
         return row.status.name.removeprefix("status-")
-    return "?" if row.attention_reasons else ""
+    return "?" if any(map(is_status_reason, row.attention_reasons)) else ""
 
 
 def _status_sort(row: RowView) -> str:
