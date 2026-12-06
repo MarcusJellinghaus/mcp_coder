@@ -12,6 +12,7 @@ import sys
 from pathlib import Path
 from typing import Any, NoReturn
 
+from ..workflow_steps.constants import CI_MAX_FIX_ATTEMPTS
 from .command_catalog import COMMAND_DESCRIPTIONS
 from .shared_args import (
     add_llm_method_arg,
@@ -152,6 +153,24 @@ def _validate_ci_timeout(value: str) -> int:
         raise argparse.ArgumentTypeError("--ci-timeout must be an integer") from exc
 
 
+def _validate_fix(value: str) -> int:
+    """Validate fix argument is non-negative integer.
+
+    Returns:
+        Validated non-negative integer value.
+
+    Raises:
+        ArgumentTypeError: If value is not a non-negative integer.
+    """
+    try:
+        ivalue = int(value)
+        if ivalue < 0:
+            raise argparse.ArgumentTypeError("--fix must be non-negative")
+        return ivalue
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("--fix must be an integer") from exc
+
+
 def _validate_pr_timeout(value: str) -> int:
     """Validate pr-timeout argument is non-negative integer.
 
@@ -198,11 +217,14 @@ def add_check_parsers(subparsers: Any) -> None:
     branch_status_parser.add_argument(
         "--fix",
         nargs="?",
-        type=int,
-        const=1,
+        type=_validate_fix,
+        const=CI_MAX_FIX_ATTEMPTS,
         default=0,
         metavar="N",
-        help="Fix issues up to N times (default: 0 = no fix, --fix alone = 1)",
+        help=(
+            "Fix CI failures: up to N fix attempts "
+            f"(no N: {CI_MAX_FIX_ATTEMPTS}; 0 = no fix)"
+        ),
     )
     branch_status_parser.add_argument(
         "--llm-truncate",

@@ -514,7 +514,7 @@ mcp-coder check branch-status [OPTIONS]
 ```
 
 - `--ci-timeout SECONDS` polls CI every 15 seconds until it completes or the timeout passes (default 0: a single snapshot). It exits early when CI completes and returns the current status on timeout. Progress dots show in human mode; `--llm-truncate` makes the output LLM-friendly and the polling silent.
-- `--fix [N]` attempts to fix CI failures up to N times (`--fix` alone = 1; default 0 = read-only). With N above 1 it waits for CI after each attempt and stops early when CI passes. `--llm-method`, `--mcp-config` and `--settings` apply to the fixes.
+- `--fix [N]` tries to fix CI failures with up to N fix attempts (`--fix` alone = 4; default 0 = read-only). After each attempt it waits for the new CI run and stops as soon as CI passes. `--llm-method`, `--mcp-config` and `--settings` apply to the fixes.
 - `--wait-for-pr` waits for PR creation (up to `--pr-timeout` seconds, default 600), then runs the normal check.
 - `--fail-on-reviews` exits non-zero unless PR reviews are proven clean and renders the Review Gate header (default: informational).
 
