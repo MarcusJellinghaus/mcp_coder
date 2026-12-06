@@ -191,3 +191,32 @@ def test_view_is_a_copy() -> None:
     facts: Any = view.row_facts["src"]
     assert KEY1 in facts
     assert set(view.issues) == {KEY1}
+
+
+def test_row_slot_sets_and_clears_busy() -> None:
+    state = EngineState()
+    state.record_first_seen({KEY1: ("x", NOW)})
+    assert state.try_start_row(KEY1, "working") is True
+    assert state.try_start_row(KEY1, "other") is False
+    assert state.view().memory[KEY1].busy == "working"
+    assert state.view().memory[KEY1].status_first_seen_at == ("x", NOW)
+    assert state.busy_rows == {KEY1}
+    state.finish_row(KEY1)
+    state.finish_row(KEY1)
+    assert state.view().memory[KEY1].busy is None
+    assert not state.busy_rows
+    assert state.try_start_row(KEY1, None) is True
+    assert state.view().memory[KEY1].busy is None
+    assert state.try_start_row(KEY1, None) is False
+
+
+def test_repo_slot() -> None:
+    state = EngineState()
+    repo = RepoName("repo")
+    assert state.try_start_repo(repo) is True
+    assert state.try_start_repo(repo) is False
+    assert state.try_start_repo(RepoName("other")) is True
+    state.finish_repo(repo)
+    state.finish_repo(repo)
+    assert state.busy_repos == {RepoName("other")}
+    assert state.try_start_repo(repo) is True

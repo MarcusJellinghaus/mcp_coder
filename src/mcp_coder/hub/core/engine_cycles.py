@@ -34,13 +34,22 @@ class CycleRunner:
         now: datetime,
         intervals: Mapping[str, timedelta | None],
         make_ctx: MakeContext,
+        *,
+        paused: bool = False,
     ) -> None:
         """Start every due cycle with a fresh stop event.
 
         ``make_ctx`` returns ``None`` for an empty repo set: the run is skipped.
+        While ``paused`` (rate limit) no cycle is due.
         """
         with self._lock:
-            names = due(self._items, intervals, now)
+            names = due(
+                self._items,
+                intervals,
+                now,
+                paused=paused,
+                github=frozenset(self._cycles),
+            )
         for name in names:
             cycle = self._cycles[name]
             stop = threading.Event()

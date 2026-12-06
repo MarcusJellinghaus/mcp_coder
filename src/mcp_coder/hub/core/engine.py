@@ -9,10 +9,14 @@ from __future__ import annotations
 
 import logging
 import threading
-from collections.abc import Callable, Sequence
+import time
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import Future
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any, TypeVar
+
+from mcp_coder.mcp_workspace_github import GitHubRateLimitError
+from mcp_coder.workflow_utils.rate_limit import as_rate_limit, log_rate_limit_stop
 
 from .actions.base import Action, ActionContext
 from .assess.base import RowContributor
@@ -36,7 +40,7 @@ from .publish import PublishInputs, Registries, build_snapshot
 from .repos import RepoRegistry
 from .results import ActionResult, CycleResult, RefreshOutcome, SourceResult
 from .rows.base import RowSelector
-from .scheduler import ItemState, due, next_due
+from .scheduler import IntervalPolicy, ItemState, current_intervals, due, next_due
 from .settings import Settings, SettingsStore
 from .sources.base import FactSource, PollContext
 from .sources.issue_cache import SOURCE_NAME as ISSUE_CACHE
@@ -44,15 +48,57 @@ from .state import EngineState
 from .view_modes import resolve_view_mode
 from .workers import DaemonWorkers
 
+__all__ = [
+    "DefaultIntervalPolicy",
+    "HubEngine",
+    "IntervalPolicy",
+    "RegistryProvider",
+    "empty_registry",
+]
+
 logger = logging.getLogger(__name__)
 
 T = TypeVar("T")
 
 RegistryProvider = Callable[[], tuple[RepoRegistry, str | None]]
 
+_Slot = tuple[Action, IssueKey | None, RepoName | None]
+"""An action with the row / repo whose slot it holds."""
+
+RATE_LIMIT_PAUSE = timedelta(minutes=5)
+"""Pause length when a rate limit carries no reset time."""
+
 
 def _utc_now() -> datetime:
     return datetime.now(UTC)
+
+
+def _as_utc(when: datetime) -> datetime:
+    """Return ``when`` in UTC; a naive time is taken as UTC."""
+    if when.tzinfo is None:
+        return when.replace(tzinfo=UTC)
+    return when.astimezone(UTC)
+
+
+def _action_error(exc: BaseException) -> str:
+    """Return the message of an action that raised; a rate limit names the reset."""
+    rate_limit = as_rate_limit(exc)
+    if rate_limit is None:
+        return str(exc)
+    if rate_limit.reset_at is None:
+        return "GitHub rate limit, reset time unknown"
+    return f"GitHub rate limit, resets at {_as_utc(rate_limit.reset_at):%H:%M} UTC"
+
+
+class DefaultIntervalPolicy:
+    """Interval policy keeping every item's own ``interval``."""
+
+    def interval_for(
+        self, item: FactSource | Cycle, snapshot: HubSnapshot
+    ) -> timedelta | None:
+        """Return ``item.interval``."""
+        del snapshot
+        return item.interval
 
 
 def empty_registry() -> tuple[RepoRegistry, str | None]:
@@ -74,7 +120,8 @@ def _combine(subs: Sequence[Future[RefreshOutcome]]) -> Future[RefreshOutcome]:
     """Return a future resolving once every sub-future resolved.
 
     Returns:
-        ``ERROR`` if any sub-future ended in ``ERROR``, else ``DONE``.
+        ``ERROR`` if any sub-future ended in ``ERROR``, else ``PAUSED`` if any
+        ended in ``PAUSED``, else ``DONE``.
     """
     combined: Future[RefreshOutcome] = Future()
     if not subs:
@@ -88,9 +135,12 @@ def _combine(subs: Sequence[Future[RefreshOutcome]]) -> Future[RefreshOutcome]:
             remaining[0] -= 1
             if remaining[0]:
                 return
-        outcomes = [sub.result() for sub in subs]
-        failed = RefreshOutcome.ERROR in outcomes
-        combined.set_result(RefreshOutcome.ERROR if failed else RefreshOutcome.DONE)
+        outcomes = {sub.result() for sub in subs}
+        for outcome in (RefreshOutcome.ERROR, RefreshOutcome.PAUSED):
+            if outcome in outcomes:
+                combined.set_result(outcome)
+                return
+        combined.set_result(RefreshOutcome.DONE)
 
     for sub in subs:
         sub.add_done_callback(on_done)
@@ -118,11 +168,18 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
         on_snapshot: Callable[[HubSnapshot], None],
         clock: Callable[[], datetime] = _utc_now,
         registry: RegistryProvider = empty_registry,
+        interval_policy: IntervalPolicy | None = None,
+        log_handlers: Mapping[str, logging.Handler] | None = None,
         tick_seconds: float = 1.0,
         stop_timeout: float = 2.0,
     ) -> None:
         self._options = options
+        self._policy: IntervalPolicy = (
+            interval_policy if interval_policy is not None else DefaultIntervalPolicy()
+        )
+        self._log_handlers = dict(log_handlers or {})
         self._sources = {source.name: source for source in sources}
+        self._github = frozenset(s.name for s in sources if s.cost == "github")
         self._cycles = list(cycles)
         self._columns = tuple(columns)
         self._actions = {action.id: action for action in actions}
@@ -145,6 +202,8 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
         self._sched_lock = threading.Lock()
         self._tick_lock = threading.Lock()
         self._items = {name: ItemState() for name in self._sources}
+        self._intervals: dict[str, timedelta | None] = {}
+        self._paused_until: datetime | None = None
         self._active_keys: frozenset[IssueKey] = frozenset()
         self._registry: tuple[RepoRegistry, str | None] = (RepoRegistry(), None)
         self._shown: set[RepoName] = set()
@@ -173,10 +232,18 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
         """The registered columns, for the front end."""
         return self._columns
 
+    @property
+    def log_handlers(self) -> Mapping[str, logging.Handler]:
+        """The installed log handlers by ``LogHandlerSpec.id``."""
+        return self._log_handlers
+
     # ------------------------------------------------------------------ life cycle
 
     def start(self) -> None:
-        """Register the settings callback, run a first tick, start the loop."""
+        """Attach the log handlers, run a first tick, start the loop."""
+        root = logging.getLogger()
+        for handler in self._log_handlers.values():
+            root.addHandler(handler)
         self._store.set_on_change(self._on_settings_change)
         try:
             self.tick()
@@ -197,40 +264,58 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
                 logger.exception("Hub scheduler tick failed")
 
     def stop(self) -> None:
-        """Stop the loop, join the cycles, then the other pools up to a timeout."""
+        """Stop the loop and join the cycles; join the other pools up to the timeout.
+
+        Sources, actions and publishes share one ``stop_timeout``; their
+        daemon threads never block interpreter exit. Then the log handlers are
+        detached and closed.
+        """
         self._stopping.set()
         if self._thread is not None:
             self._thread.join()
         self._cycle_runner.stop_all()
+        deadline = time.monotonic() + self._stop_timeout
         for workers in (
             self._source_workers,
             self._action_workers,
             self._publish_workers,
         ):
-            workers.shutdown(self._stop_timeout)
+            workers.shutdown(max(0.0, deadline - time.monotonic()))
+        root = logging.getLogger()
+        for handler in self._log_handlers.values():
+            try:
+                root.removeHandler(handler)
+                handler.close()
+            except Exception:  # pylint: disable=broad-exception-caught
+                logger.debug("Hub log handler: detach failed", exc_info=True)
         self._store.set_on_change(None)
 
     # ------------------------------------------------------------------ scheduling
 
     def tick(self) -> None:
-        """Reload the registry and start every due source and cycle."""
+        """Reload the registry, re-evaluate the intervals, start due work."""
         with self._tick_lock:
             now = self._clock()
             self._registry = self._registry_provider()
             settings = self._store.snapshot()
-            intervals = {
-                source.name: source.interval
-                for source in self._sources.values()
-                if source.enabled(settings)
-            }
+            enabled = [s for s in self._sources.values() if s.enabled(settings)]
+            intervals = current_intervals(enabled, self._policy, self._snapshot)
+            cycle_intervals = current_intervals(
+                self._cycles, self._policy, self._snapshot
+            )
             with self._sched_lock:
-                names = due(self._items, intervals, now)
+                self._intervals = {**cycle_intervals, **intervals}
+                resumed = self._paused_until is not None and now >= self._paused_until
+                if resumed:
+                    self._paused_until = None
+                paused = self._paused_until is not None
+                names = due(
+                    self._items, intervals, now, paused=paused, github=self._github
+                )
             for name in names:
                 self._start_source(name, full=False, waiters=[])
             self._cycle_runner.start_due(
-                now,
-                {cycle.name: cycle.interval for cycle in self._cycles},
-                self._make_cycle_ctx,
+                now, cycle_intervals, self._make_cycle_ctx, paused=paused
             )
             with self._sched_lock:
                 dues = {
@@ -239,16 +324,41 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
                 }
             for name, when in dues.items():
                 self._state.update_source(name, next_due=when)
+            if resumed:
+                self._publish_workers.submit(self._publish)
+
+    def _active_pause(self, now: datetime) -> datetime | None:
+        """Return the end of the running rate-limit pause, ``None`` when none runs."""
+        with self._sched_lock:
+            until = self._paused_until
+        return until if until is not None and now < until else None
+
+    def _pause(self, exc: GitHubRateLimitError) -> None:
+        """Pause ``github`` sources and every cycle until the reset (5 min if unknown).
+
+        The stop line is logged once per pause.
+        """
+        now = self._clock()
+        reset = exc.reset_at
+        until = _as_utc(reset) if reset is not None else now + RATE_LIMIT_PAUSE
+        with self._sched_lock:
+            old = self._paused_until
+            active = old is not None and now < old
+            self._paused_until = until if old is None else max(old, until)
+        if not active:
+            log_rate_limit_stop(exc)
 
     def refresh(
         self, source: str | None = None, full: bool = False
     ) -> Future[RefreshOutcome]:
-        """Poll one source (or every enabled one) now.
+        """Poll one source (or every enabled one) now, bypassing the policy.
 
-        A running source queues one re-run that gets ``full`` too.
+        A running source queues one re-run that gets ``full`` too. During a
+        rate-limit pause a ``github`` source is not polled.
 
         Returns:
-            A future resolving to ``ERROR`` if any poll failed, else ``DONE``;
+            A future resolving to ``ERROR`` if any poll failed, else ``PAUSED``
+            if any ``github`` source was skipped for the pause, else ``DONE``;
             an unknown source name resolves to ``ERROR`` at once.
         """
         if source is not None and source not in self._sources:
@@ -268,8 +378,17 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
     def _start_source(
         self, name: str, *, full: bool, waiters: list[Future[RefreshOutcome]]
     ) -> None:
-        """Start the source, or queue one re-run when it is running."""
+        """Start the source, or queue one re-run when it is running.
+
+        During a rate-limit pause a ``github`` source does not start; its
+        waiters resolve to ``PAUSED`` at once.
+        """
         now = self._clock()
+        if name in self._github and self._active_pause(now) is not None:
+            for waiter in waiters:
+                if not waiter.done():
+                    waiter.set_result(RefreshOutcome.PAUSED)
+            return
         with self._sched_lock:
             item = self._items[name]
             if item.running:
@@ -310,6 +429,9 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
             now = self._clock()
             if result is None:
                 message = str(error)
+                rate_limit = as_rate_limit(error) if error is not None else None
+                if rate_limit is not None:
+                    self._pause(rate_limit)
                 logger.warning("Hub source %s failed: %s", name, message)
                 self._state.mark_error(name, message)
                 self._state.update_source(name, last_error=message)
@@ -357,10 +479,15 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
         return waiters, rerun
 
     def _trigger_followers(self, name: str) -> None:
+        """Start the followers of ``name``; one paused by the policy is skipped."""
         settings = self._store.snapshot()
         for follower in self._sources.values():
-            if name in follower.after and follower.enabled(settings):
-                self._start_source(follower.name, full=False, waiters=[])
+            if name not in follower.after or not follower.enabled(settings):
+                continue
+            intervals = current_intervals([follower], self._policy, self._snapshot)
+            if intervals[follower.name] is None:
+                continue
+            self._start_source(follower.name, full=False, waiters=[])
 
     # ------------------------------------------------------------------ cycles
 
@@ -397,17 +524,23 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
         result: CycleResult | None,
         error: BaseException | None,
     ) -> None:
+        """Merge (a rate limit pauses after the partial facts are merged), publish."""
         name = cycle.name
         last_error = None if result is not None else str(error)
         try:
             if result is None:
                 logger.warning("Hub cycle %s failed: %s", name, last_error)
+                rate_limit = as_rate_limit(error) if error is not None else None
+                if rate_limit is not None:
+                    self._pause(rate_limit)
             else:
                 self._state.merge(
                     name, result, registry=self._registry[0], replace_globals=True
                 )
                 for line in result.log_lines:
                     logger.info("%s", line)
+                if result.rate_limit is not None:
+                    self._pause(result.rate_limit)
         except Exception:  # pylint: disable=broad-exception-caught
             logger.exception("Hub cycle %s: merge failed", name)
         finally:
@@ -430,15 +563,23 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
     ) -> Future[ActionResult]:
         """Run an action on the action pool.
 
+        A ``row`` action takes the row's slot (``RowMemory.busy`` = its
+        ``busy_label``, published at once), a ``repo`` action the repo's slot;
+        an action whose slot is taken is rejected and never submitted.
+
         Returns:
             A future resolving to the action's result once it is merged and
-            published; ``ok=False`` for an unknown action or one that raised.
+            published; ``ok=False`` for an unknown or rejected action or one
+            that raised.
         """
         action = self._actions.get(action_id)
         if action is None:
             return _resolved(
                 ActionResult(ok=False, message=f"unknown action {action_id}")
             )
+        rejected = self._take_slot(action, key, repo)
+        if rejected is not None:
+            return _resolved(ActionResult(ok=False, message=rejected))
         snapshot = self._snapshot
         row = next((r for r in snapshot.scope_rows if r.key == key), None)
         ctx = ActionContext(
@@ -449,34 +590,73 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
             repo=repo,
         )
         future: Future[ActionResult] = Future()
-        self._action_workers.submit(self._run_action, action, ctx, row, future)
+        slot = (action, key, repo)
+        try:
+            if action.scope == "row" and action.busy_label is not None:
+                self._publish_workers.submit(self._publish)
+            self._action_workers.submit(self._run_action, slot, ctx, row, future)
+        except RuntimeError:
+            self._free_slot(slot)
+            return _resolved(ActionResult(ok=False, message="hub is stopping"))
         return future
+
+    def _take_slot(
+        self, action: Action, key: IssueKey | None, repo: RepoName | None
+    ) -> str | None:
+        """Take the row or repo slot of the action under the merge lock.
+
+        Returns:
+            ``None`` when the action may run, else why it is rejected.
+        """
+        if action.scope == "row":
+            if key is None:
+                return "row action without a row"
+            if not self._state.try_start_row(key, action.busy_label):
+                return "row is busy"
+        elif action.scope == "repo":
+            if repo is None:
+                return "repo action without a repo"
+            if not self._state.try_start_repo(repo):
+                return "repo is busy"
+        return None
+
+    def _free_slot(self, slot: _Slot) -> None:
+        """Free the slot ``_take_slot`` took (idempotent)."""
+        action, key, repo = slot
+        if action.scope == "row" and key is not None:
+            self._state.finish_row(key)
+        elif action.scope == "repo" and repo is not None:
+            self._state.finish_repo(repo)
 
     def _run_action(
         self,
-        action: Action,
+        slot: _Slot,
         ctx: ActionContext,
         row: RowView | None,
         future: Future[ActionResult],
     ) -> None:
+        action = slot[0]
         try:
             result = action.run(ctx, row)
         except Exception as exc:  # pylint: disable=broad-exception-caught
             logger.warning("Hub action %s failed: %s", action.id, exc)
-            result = ActionResult(ok=False, message=str(exc))
-        self._publish_workers.submit(self._finish_action, result, future)
+            result = ActionResult(ok=False, message=_action_error(exc))
+        self._publish_workers.submit(self._finish_action, slot, result, future)
 
     def _finish_action(
-        self, result: ActionResult, future: Future[ActionResult]
+        self, slot: _Slot, result: ActionResult, future: Future[ActionResult]
     ) -> None:
+        """Merge, free the slot, publish (so the busy marker is gone), resolve."""
         try:
             self._state.merge(
                 None, result, registry=self._registry[0], replace_globals=False
             )
+            self._free_slot(slot)
             self._publish()
         except Exception:  # pylint: disable=broad-exception-caught
             logger.exception("Hub action result: merge failed")
         finally:
+            self._free_slot(slot)
             future.set_result(result)
         for name, full in result.refresh.items():
             self.refresh(name, full)
@@ -530,13 +710,18 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
         """Build and hand out a snapshot; never raises (keeps the previous one)."""
         try:
             registry, config_error = self._registry
+            now = self._clock()
+            with self._sched_lock:
+                intervals = dict(self._intervals)
             inputs = PublishInputs(
                 state=self._state.view(),
                 registry=registry,
                 config_error=config_error,
                 settings=self._store.snapshot(),
                 options=self._options,
-                now=self._clock(),
+                now=now,
+                intervals=intervals,
+                paused_until=self._active_pause(now),
             )
             snapshot, first_seen = build_snapshot(inputs, self._registries)
             self._state.record_first_seen(first_seen)

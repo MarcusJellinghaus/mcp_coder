@@ -9,9 +9,9 @@ highlight → filters → grouper → footer.
 from __future__ import annotations
 
 import dataclasses
-from collections.abc import Sequence
-from dataclasses import dataclass
-from datetime import datetime
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -47,10 +47,11 @@ from .rows.base import RowSelector, run_selectors
 from .settings import Settings
 from .sources.issue_cache import LAUNCH_PREVIEW, ME, SOURCE_NAME, LaunchPreview
 from .sources.sessions import SESSIONS, SessionPart
+from .staleness import STALE_FACTOR, STATUS_ROWS_NAME, global_stale, row_stale
 from .state import StateView
 from .view_modes import apply_highlight, resolve_view_mode
 
-STATUS_ROWS: PartKey[tuple[StatusRow, ...]] = PartKey("status_rows")
+STATUS_ROWS: PartKey[tuple[StatusRow, ...]] = PartKey(STATUS_ROWS_NAME)
 """Engine-derived global part: the raw ``status_rows`` result of the publish."""
 
 
@@ -67,8 +68,12 @@ class Registries:
 
 
 @dataclass(frozen=True)
-class PublishInputs:
-    """Everything one publish reads besides the registries."""
+class PublishInputs:  # pylint: disable=too-many-instance-attributes
+    """Everything one publish reads besides the registries.
+
+    ``intervals`` are the current (policy) intervals per producer name;
+    ``paused_until`` is set during a rate-limit pause (nothing is stale then).
+    """
 
     state: StateView
     registry: RepoRegistry
@@ -76,6 +81,8 @@ class PublishInputs:
     settings: Settings
     options: HubOptions
     now: datetime
+    intervals: Mapping[str, timedelta | None] = field(default_factory=dict)
+    paused_until: datetime | None = None
 
 
 def _global_value(state: StateView, producer: str, key: PartKey[Any]) -> Any:
@@ -126,17 +133,28 @@ def _shown_refs(registry: RepoRegistry, settings: Settings) -> dict[str, RepoRef
     }
 
 
+def _repo_stale(inputs: PublishInputs, fetched: datetime | None) -> bool:
+    """Return whether a repo's issue set is older than ``issue_cache`` allows."""
+    interval = inputs.intervals.get(SOURCE_NAME)
+    if inputs.paused_until is not None or interval is None or fetched is None:
+        return False
+    return inputs.now - fetched > STALE_FACTOR * interval
+
+
 def _repo_states(inputs: PublishInputs) -> dict[RepoName, RepoState]:
     state = inputs.state
-    repos = {
-        ref.name: RepoState(
-            last_fetched=state.repo_fetched.get(ref.name),
+    paused = inputs.paused_until is not None
+    repos: dict[RepoName, RepoState] = {}
+    for ref in inputs.registry.refs:
+        fetched = state.repo_fetched.get(ref.name)
+        repos[ref.name] = RepoState(
+            last_fetched=fetched,
+            stale=_repo_stale(inputs, fetched),
+            paused=paused,
             error=state.repo_errors.get(ref.name),
         )
-        for ref in inputs.registry.refs
-    }
     for name, error in inputs.registry.errors.items():
-        repos[name] = RepoState(error=error)
+        repos[name] = RepoState(paused=paused, error=error)
     return repos
 
 
@@ -191,19 +209,34 @@ def build_snapshot(  # pylint: disable=too-many-locals
         now=now,
     )
 
+    parts = {
+        key: {
+            producer: facts[key]
+            for producer, facts in state.row_facts.items()
+            if key in facts
+        }
+        for key in issue_facts
+    }
     row_facts = {
         key: RowFacts(
-            key=key,
-            repo=shown[key[0].casefold()],
-            issue=fact,
-            _parts={
-                producer: facts[key]
-                for producer, facts in state.row_facts.items()
-                if key in facts
-            },
+            key=key, repo=shown[key[0].casefold()], issue=fact, _parts=parts[key]
         )
         for key, fact in issue_facts.items()
     }
+    paused = inputs.paused_until is not None
+    stale_globals = (
+        frozenset()
+        if paused
+        else global_stale(state.global_facts, inputs.intervals, now)
+    )
+
+    def stale(key: IssueKey) -> frozenset[str]:
+        if paused:
+            return frozenset()
+        return row_stale(
+            issue_facts[key], parts[key], stale_globals, inputs.intervals, now
+        )
+
     mode = resolve_view_mode(registries.view_modes, settings.get("view_mode"))
     selected = run_selectors(registries.selectors, mode.scope, issues, row_facts, ctx)
     assessed = sorted(
@@ -213,7 +246,7 @@ def build_snapshot(  # pylint: disable=too-many-locals
                 ctx,
                 registries.contributors,
                 selected_by=names,
-                stale=frozenset(),
+                stale=stale(key),
             )
             for key, names in selected.items()
         ),
@@ -241,8 +274,12 @@ def build_snapshot(  # pylint: disable=too-many-locals
         footer=(),
         repos=_repo_states(inputs),
         sources=state.sources,
-        cycles=state.cycles,
+        cycles={
+            name: dataclasses.replace(cycle, paused_until=inputs.paused_until)
+            for name, cycle in state.cycles.items()
+        },
         taken_at=now,
+        paused_until=inputs.paused_until,
         config_error=inputs.config_error,
     )
     footer = tuple(

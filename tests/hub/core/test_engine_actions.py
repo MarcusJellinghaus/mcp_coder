@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from mcp_coder.hub.core.actions.base import Action, ActionContext
+from mcp_coder.hub.core.actions.base import Action, ActionContext, ActionScope
 from mcp_coder.hub.core.engine import HubEngine
 from mcp_coder.hub.core.model import HubSnapshot, RepoName, RowView
 from mcp_coder.hub.core.results import ActionResult, SourceResult
@@ -23,12 +23,12 @@ K2 = ("owner/repo", 2)
 RunFn = Callable[[ActionContext, RowView | None], ActionResult]
 
 
-def _action(action_id: str, run: RunFn) -> Action:
+def _action(action_id: str, run: RunFn, scope: ActionScope = "row") -> Action:
     return Action(
         id=action_id,
         label=action_id,
         order=1,
-        scope="row",
+        scope=scope,
         applies=lambda *_: True,
         run=run,
     )
@@ -68,9 +68,11 @@ def test_action_gets_row_and_context(engine_factory: EngineFactory) -> None:
         seen.append((ctx, row))
         return ActionResult(ok=True)
 
-    engine, _ = _start(engine_factory, [_action("look", run)])
+    engine, _ = _start(
+        engine_factory, [_action("look", run), _action("glance", run, "global")]
+    )
     engine.run_action("look", key=K2, repo=RepoName("repo")).result(5)
-    engine.run_action("look").result(5)
+    engine.run_action("glance").result(5)
     assert len(seen) == 2
     ctx, row = seen[0]
     no_row = seen[1][1]
@@ -92,7 +94,7 @@ def test_removed_issues_remove_the_row(engine_factory: EngineFactory) -> None:
 
 def test_refresh_request_polls_the_source_full(engine_factory: EngineFactory) -> None:
     action = _action(
-        "full", lambda _c, _r: ActionResult(ok=True, refresh={"src": True})
+        "full", lambda _c, _r: ActionResult(ok=True, refresh={"src": True}), "global"
     )
     engine, src = _start(engine_factory, [action])
     polls = src.polls
@@ -109,6 +111,19 @@ def test_raising_action_resolves_not_ok(engine_factory: EngineFactory) -> None:
     result = engine.run_action("fail", key=K1).result(5)
     assert result.ok is False
     assert result.message == "no network"
+
+
+def test_row_action_without_a_row_is_rejected(engine_factory: EngineFactory) -> None:
+    runs: list[RowView | None] = []
+
+    def run(_c: ActionContext, row: RowView | None) -> ActionResult:
+        runs.append(row)
+        return ActionResult(ok=True)
+
+    engine, _ = _start(engine_factory, [_action("look", run)])
+    result = engine.run_action("look").result(5)
+    assert result.ok is False
+    assert not runs
 
 
 def test_unknown_action_resolves_not_ok(engine_factory: EngineFactory) -> None:

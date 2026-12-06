@@ -685,6 +685,10 @@ _.fixture_fake_engine, _.fixture_engine_factory
 # @pytest.fixture(name="calls"), injected by pytest.
 _.fixture_calls
 
+# tests/hub/core/test_engine_busy.py - fixture registered via
+# @pytest.fixture(name="blocking"), injected by pytest.
+_.fixture_blocking
+
 # =============================================================================
 # Hub core — slots for later steps
 # =============================================================================
@@ -696,15 +700,14 @@ _.fixture_calls
 # registry lists (hub/core/*/__init__.py, ui_registry.py, settings_ui.py,
 # log_handlers.py)
 _.SOURCES, _.CYCLES, _.ROW_SELECTORS, _.CONTRIBUTORS, _.COLUMNS, _.ACTIONS
-_.SEGMENTS, _.TOOLBAR_TOGGLES, _.MENU_ENTRIES, _.REPO_SETTINGS, _.LOG_HANDLERS
-_.build_log_handlers
+_.SEGMENTS, _.TOOLBAR_TOGGLES, _.MENU_ENTRIES, _.REPO_SETTINGS
 
 # protocol slots (sources/base.py, cycles/base.py, assess/base.py)
 _.active_keys, _.toggle, _.contribute
 
 # registry spec fields (actions/, columns/, rows/ base.py, ui_registry.py,
 # settings_ui.py)
-_.applies, _.confirm, _.busy_label, _.default_visible, _.sort_key, _.background
+_.applies, _.confirm, _.default_visible, _.sort_key, _.background
 _.tooltip, _.double_click, _.scopes, _.select, _.menu, _.action_id
 
 # model.py, memory.py, options.py - core model fields
@@ -717,7 +720,4 @@ _.me, _.memory, _.global_facts
 _.status_first_seen_at, _.pending_label, _.refreshed_at, _.last_build
 
 # results.py - result fields and refresh outcomes
-_.removed_issues, _.repo_fetched, _.repo_errors, _.RefreshOutcome, _.DONE, _.PAUSED
-
-# sources/sessions.py - global part of the sessions source, added by a later step
-_.SESSIONS_SUMMARY
+_.removed_issues, _.repo_fetched, _.repo_errors, _.RefreshOutcome, _.DONE

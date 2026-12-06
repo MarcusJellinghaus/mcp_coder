@@ -9,9 +9,20 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import Path
 
-from . import actions, assess, columns, cycles, footer, groups, links, rows, sources
+from . import (
+    actions,
+    assess,
+    columns,
+    cycles,
+    footer,
+    groups,
+    links,
+    log_handlers,
+    rows,
+    sources,
+)
 from . import view_modes as view_modes_module
-from .engine import HubEngine, RegistryProvider, empty_registry
+from .engine import DefaultIntervalPolicy, HubEngine, RegistryProvider, empty_registry
 from .model import HubSnapshot
 from .options import HubOptions
 from .settings import SettingsStore, default_settings_path
@@ -29,10 +40,14 @@ def build_engine(
     Returns:
         The engine, not started; ``hub.json`` is loaded from ``settings_path``
         (default: the user's ``hub.json``), the repo registry from
-        ``registry_provider`` (default: no repos).
+        ``registry_provider`` (default: no repos); the ``LOG_HANDLERS`` are
+        built in ``order`` from the loaded settings.
     """
     store = SettingsStore(
         settings_path if settings_path is not None else default_settings_path()
+    )
+    handlers = log_handlers.build_log_handlers(
+        log_handlers.LOG_HANDLERS, store.snapshot()
     )
     return HubEngine(
         options=options,
@@ -49,4 +64,6 @@ def build_engine(
         settings=store,
         on_snapshot=on_snapshot,
         registry=registry_provider if registry_provider is not None else empty_registry,
+        interval_policy=DefaultIntervalPolicy(),
+        log_handlers=handlers,
     )

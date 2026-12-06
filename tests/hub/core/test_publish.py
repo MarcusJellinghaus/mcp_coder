@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import timedelta
@@ -19,6 +20,7 @@ from mcp_coder.hub.core.memory import RowMemory
 from mcp_coder.hub.core.model import (
     AssessContext,
     CellKey,
+    CycleState,
     Fact,
     FooterItem,
     IssueKey,
@@ -399,3 +401,52 @@ def test_globals_me_footer_and_repo_states(calls: Calls) -> None:
     assert [item.text for item in snapshot.footer] == ["first", "1 rows"]
     assert snapshot.repos[RepoName("repo")].last_fetched == NOW
     assert snapshot.repos[RepoName("broken")].error == "no repo_url"
+
+
+def _stale_state() -> StateView:
+    """Issue 1 read 10 min ago, a fresh ``sessions`` part, an old ``me`` fact."""
+    old = NOW - timedelta(minutes=10)
+    return _view(
+        issues=issue_facts(1, at=old),
+        row_facts={"sessions": {KEY1: Fact((), NOW)}},
+        global_facts={"issue_cache": {ME: Fact("me", old)}},
+        cycles={"cyc": CycleState()},
+        repo_fetched={RepoName("repo"): old},
+    )
+
+
+def test_staleness_filled_from_the_intervals(calls: Calls) -> None:
+    del calls
+    intervals = {"issue_cache": timedelta(minutes=1), "sessions": timedelta(minutes=1)}
+    inputs = dataclasses.replace(_inputs(_stale_state()), intervals=intervals)
+    snapshot, _ = build_snapshot(inputs, _registries())
+    assert snapshot.rows[0].stale == {"issue", "me"}
+    assert snapshot.repos[RepoName("repo")].stale is True
+    assert snapshot.repos[RepoName("repo")].paused is False
+    assert snapshot.paused_until is None
+    assert snapshot.cycles["cyc"].paused_until is None
+
+
+def test_stretched_interval_is_not_stale(calls: Calls) -> None:
+    del calls
+    intervals = {"issue_cache": timedelta(minutes=5), "sessions": timedelta(minutes=1)}
+    inputs = dataclasses.replace(_inputs(_stale_state()), intervals=intervals)
+    snapshot, _ = build_snapshot(inputs, _registries())
+    assert snapshot.rows[0].stale == frozenset()
+    assert snapshot.repos[RepoName("repo")].stale is False
+
+
+def test_rate_limit_pause_clears_staleness(calls: Calls) -> None:
+    del calls
+    until = NOW + timedelta(minutes=5)
+    inputs = dataclasses.replace(
+        _inputs(_stale_state()),
+        intervals={"issue_cache": timedelta(minutes=1)},
+        paused_until=until,
+    )
+    snapshot, _ = build_snapshot(inputs, _registries())
+    assert snapshot.rows[0].stale == frozenset()
+    assert snapshot.repos[RepoName("repo")].stale is False
+    assert snapshot.repos[RepoName("repo")].paused is True
+    assert snapshot.paused_until == until
+    assert snapshot.cycles["cyc"].paused_until == until

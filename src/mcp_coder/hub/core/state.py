@@ -56,6 +56,49 @@ class EngineState:  # pylint: disable=too-many-instance-attributes
         self._repo_errors: dict[RepoName, str] = {}
         # repo -> (producer that supplies its issue set, the repo's full name)
         self._repo_owner: dict[RepoName, tuple[str, str]] = {}
+        self.busy_rows: set[IssueKey] = set()
+        self.busy_repos: set[RepoName] = set()
+
+    def try_start_row(self, key: IssueKey, busy_label: str | None) -> bool:
+        """Take the row's action slot and set ``RowMemory.busy`` to the label.
+
+        A ``None`` label shows no marker; the row is locked all the same.
+
+        Returns:
+            ``False`` when the row already runs an action.
+        """
+        with self.lock:
+            if key in self.busy_rows:
+                return False
+            self.busy_rows.add(key)
+            old = self._memory.get(key, RowMemory())
+            self._memory[key] = dataclasses.replace(old, busy=busy_label)
+            return True
+
+    def finish_row(self, key: IssueKey) -> None:
+        """Free the row's action slot and clear its busy marker (idempotent)."""
+        with self.lock:
+            self.busy_rows.discard(key)
+            old = self._memory.get(key)
+            if old is not None and old.busy is not None:
+                self._memory[key] = dataclasses.replace(old, busy=None)
+
+    def try_start_repo(self, repo: RepoName) -> bool:
+        """Take the repo's action slot.
+
+        Returns:
+            ``False`` when a ``repo`` action already runs for it.
+        """
+        with self.lock:
+            if repo in self.busy_repos:
+                return False
+            self.busy_repos.add(repo)
+            return True
+
+    def finish_repo(self, repo: RepoName) -> None:
+        """Free the repo's action slot (idempotent)."""
+        with self.lock:
+            self.busy_repos.discard(repo)
 
     def _repo_keys(self, full_name: str) -> list[IssueKey]:
         wanted = full_name.casefold()

@@ -2,16 +2,19 @@
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
 import pytest
 
-from mcp_coder.hub.core import actions, rows, sources
+from mcp_coder.hub.core import actions, log_handlers, rows, sources
 from mcp_coder.hub.core.actions.base import Action, ActionContext
 from mcp_coder.hub.core.app import build_engine
+from mcp_coder.hub.core.log_handlers import LogHandlerSpec
 from mcp_coder.hub.core.model import HubSnapshot, RowView
 from mcp_coder.hub.core.options import HubOptions
 from mcp_coder.hub.core.results import ActionResult, SourceResult
+from mcp_coder.hub.core.settings import Settings
 from tests.hub.conftest import (
     FakeSource,
     issue_facts,
@@ -74,6 +77,34 @@ def test_front_end_gets_rows_and_an_action_result(
         assert result.message == "hello 1"
     finally:
         engine.stop()
+
+
+def test_log_handlers_read_at_call_time(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    built: list[Settings] = []
+
+    def factory(settings: Settings) -> logging.Handler:
+        built.append(settings)
+        return logging.NullHandler()
+
+    monkeypatch.setattr(
+        log_handlers, "LOG_HANDLERS", [LogHandlerSpec("probe", 1, factory)]
+    )
+    engine = build_engine(
+        HubOptions(),
+        lambda _s: None,
+        settings_path=tmp_path / "hub.json",
+        registry_provider=lambda: (make_registry("repo"), None),
+    )
+    try:
+        assert list(engine.log_handlers) == ["probe"]
+        assert len(built) == 1
+        engine.start()
+        assert engine.log_handlers["probe"] in logging.getLogger().handlers
+    finally:
+        engine.stop()
+    assert engine.log_handlers["probe"] not in logging.getLogger().handlers
 
 
 def test_settings_saved_to_the_given_path(tmp_path: Path) -> None:
