@@ -11,6 +11,7 @@ from typing import Any, Self
 
 import pytest
 
+from mcp_coder.jenkins_operations.console_log import IssueRead
 from mcp_coder.jenkins_tools import watch_issues, watch_labels, watch_prs
 from mcp_coder.mcp_workspace_github import (
     BranchLookup,
@@ -33,7 +34,6 @@ from tests.jenkins_tools.test_watch_list import (
 from tests.jenkins_tools.test_watch_list import issue as listed_issue
 
 PrState = watch_prs.PrState
-IssueRead = watch_labels.IssueRead
 
 LABELS = watch_labels.load_labels()
 PR_CREATED = "status-10:pr-created"

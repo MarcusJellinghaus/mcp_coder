@@ -281,28 +281,6 @@ def test_combined_pattern_is_an_anchored_alternation() -> None:
     assert not pattern.search("x other - #1490 - implement - #5")
 
 
-@pytest.mark.parametrize(
-    ("repo", "expected"),
-    [("repo", "^repo - #43 - "), (None, " - #43 - "), ("a.b", r"^a\.b - #43 - ")],
-)
-def test_issue_pattern_text_is_unchanged(repo: str | None, expected: str) -> None:
-    assert watch_issues.issue_pattern(43, repo).pattern == expected
-
-
-def test_changed_builds_reports_new_builds_and_status_changes() -> None:
-    before = [build(1, "running"), build(2, "success")]
-    after = [build(3, "running"), build(1, "failure"), build(2, "success")]
-    changed = watch_issues.changed_builds(before, after)
-    assert [b.number for b in changed] == [3, 1]
-
-
-def test_renamed_build_is_not_a_change() -> None:
-    changed = watch_issues.changed_builds(
-        [build(1, "running", "#1")], [build(1, "running")]
-    )
-    assert changed == []
-
-
 def test_combined_pattern_is_none_without_prefixes() -> None:
     assert watch_issues.combined_pattern([Entry("x/y#2", 2)]) is None
     assert watch_issues.combined_pattern([]) is None

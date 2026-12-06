@@ -11,7 +11,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from mcp_coder.jenkins_operations import BuildInfo
+from mcp_coder.jenkins_operations.console_log import IssueRead
 from mcp_coder.jenkins_tools import watch_labels as labels
 from mcp_coder.mcp_workspace_github import RepoIdentifier
 
@@ -64,7 +64,7 @@ def test_read_returns_labels_state_and_aware_updated_at(
     fake_cache: dict[str, Any],
 ) -> None:
     read = _check().read()
-    assert read == labels.IssueRead(
+    assert read == IssueRead(
         ["bug", "status-07:code-review"],
         False,
         datetime(2026, 11, 30, 11, 58, tzinfo=UTC),
@@ -179,43 +179,6 @@ def test_waiting_build(
     assert calls == [(client, JOB)]
 
 
-def _build(duration_ms: int | None) -> BuildInfo:
-    return BuildInfo(
-        JOB, "Windows-Agents", "Executor", 1, "success", NOW, duration_ms, "u"
-    )
-
-
-def test_build_end() -> None:
-    assert labels.build_end(_build(90_000)) == NOW + timedelta(seconds=90)
-    assert labels.build_end(_build(None)) is None
-
-
-def _read(updated_at: datetime | None) -> Any:
-    return labels.IssueRead(["bug", "status-07:code-review"], False, updated_at)
-
-
-LOG = "status-06:implementing"
-READ = ["status-07:code-review"]
-
-
-@pytest.mark.parametrize(
-    ("log_label", "log_end", "read", "expected"),
-    [
-        (LOG, NOW, None, [LOG]),
-        (None, NOW, None, None),
-        (None, NOW, _read(NOW), READ),
-        (LOG, labels.build_end(_build(None)), _read(NOW), READ),
-        (LOG, NOW, _read(NOW + timedelta(seconds=1)), READ),
-        (LOG, NOW, _read(NOW - timedelta(seconds=1)), [LOG]),
-        (LOG, NOW, _read(None), [LOG]),
-    ],
-)
-def test_current_status(
-    log_label: str | None, log_end: datetime | None, read: Any, expected: Any
-) -> None:
-    assert labels.current_status(log_label, log_end, read) == expected
-
-
 def _read_issues(issues: list[int]) -> Any:
     repo_id = RepoIdentifier.from_repo_url(REPO_URL)
     return labels.read_issues(repo_id, REPO_URL, issues, utcnow=lambda: NOW)
@@ -239,12 +202,12 @@ def test_read_issues_reads_several_issues_in_one_call(
     result = _read_issues([43, 44])
     assert calls == [{"additional_issues": [43, 44], "cache_refresh_minutes": 5}]
     assert list(result) == [43, 44]
-    assert result[43] == labels.IssueRead(
+    assert result[43] == IssueRead(
         ["bug", "status-07:code-review"],
         False,
         datetime(2026, 11, 30, 11, 58, tzinfo=UTC),
     )
-    assert result[44] == labels.IssueRead(
+    assert result[44] == IssueRead(
         ["status-10:pr-created"],
         True,
         datetime(2026, 11, 30, 11, 58, tzinfo=UTC),

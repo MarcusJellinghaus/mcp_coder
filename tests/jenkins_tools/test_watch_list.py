@@ -11,6 +11,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from mcp_coder.jenkins_operations import BuildInfo
+from mcp_coder.jenkins_operations.console_log import IssueRead
 from mcp_coder.jenkins_tools import watch as jenkins_watch
 from mcp_coder.jenkins_tools import watch_cli, watch_issues, watch_labels, watch_output
 from tests.jenkins_tools.test_watch import (
@@ -23,7 +24,6 @@ from tests.jenkins_tools.test_watch import (
 Entry = watch_issues.Entry
 Repo = watch_issues.Repo
 WatchList = watch_issues.WatchList
-IssueRead = watch_labels.IssueRead
 GitHubReadError = watch_labels.GitHubReadError
 
 # A finished build starts at midnight and runs one minute; reads come after it.
@@ -506,7 +506,9 @@ def fake_main(
     setup = FakeSetup()
     seen: list[tuple[Any, Any]] = []
 
-    def fake_watch(_: object, options: Any, **kwargs: Any) -> str:
+    def fake_watch(
+        _: object, options: Any, log_cache: object = None, **kwargs: Any
+    ) -> str:
         seen.append((options, kwargs))
         jenkins_watch.say(f"RESULT: {result}")
         return result

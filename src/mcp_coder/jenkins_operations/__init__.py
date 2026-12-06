@@ -6,7 +6,7 @@ to start jobs, check status, and monitor the queue.
 Main Components:
     JenkinsClient: Main client for Jenkins operations
     JobStatus: Dataclass for job status information
-    QueueSummary: Dataclass for queue statistics
+    ExecutorSummary: Dataclass for executor and queue statistics
     BuildInfo: Dataclass for a single build in a recent-builds listing
     JenkinsError: Exception for all Jenkins operations
 
@@ -26,15 +26,15 @@ Configuration:
 from .client import JenkinsClient, JenkinsError
 
 # Data models
-from .models import BuildInfo, JobStatus, QueueSummary
+from .models import BuildInfo, ExecutorSummary, JobStatus
 
 __all__ = [
     # Client
     "JenkinsClient",
     # Models
     "BuildInfo",
+    "ExecutorSummary",
     "JobStatus",
-    "QueueSummary",
     # Exception
     "JenkinsError",
 ]

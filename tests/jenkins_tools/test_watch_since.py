@@ -567,13 +567,6 @@ def test_build_finishing_during_the_listing_is_found_after_a_restart(
     assert f"unresolved mcp_coder #43: {JOB} #10 failure" in capsys.readouterr().out
 
 
-def test_group_name_pattern_is_unchanged() -> None:
-    assert (
-        watch_since.GROUP_NAME.pattern
-        == r"^(?P<repo>.+?) - #(?P<issue>\d+) - .+ - #\d+$"
-    )
-
-
 # look_back(names=...): finding lines name the entry as the caller passed it.
 
 

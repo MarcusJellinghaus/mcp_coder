@@ -13,8 +13,9 @@ section of the command can be found.
 from __future__ import annotations
 
 import logging
+import re
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from ..utils.log_utils import OUTPUT
 from .models import BuildInfo
@@ -29,6 +30,11 @@ LABEL_SEPARATOR = " - "
 SECTION_START_MARKER = "command execution"
 SECTION_END_MARKER = "archive after execution"
 UNNAMED_WARNING_AFTER = timedelta(minutes=60)
+# Executor display name: "<repo> - #<issue> - <step> - #<build>". The separator
+# is interpolated literally: it has no special meaning in a regex.
+_SEP = LABEL_SEPARATOR
+GROUP_NAME = re.compile(rf"^(?P<repo>.+?){_SEP}#(?P<issue>\d+){_SEP}.+{_SEP}#\d+$")
+BUILD_NAME = re.compile(rf"{_SEP}#(?P<issue>\d+){_SEP}(?P<step>.+){_SEP}#\d+$")
 
 
 def build_jenkins_label(repo_name: str, identifier: str, action: str) -> str:
@@ -51,6 +57,54 @@ def is_unnamed(display_name: str, number: int) -> bool:
         True when the display name is "" or the Jenkins default "#<number>".
     """
     return display_name in ("", f"#{number}")
+
+
+def issue_pattern(issue: int, repo: str | None) -> re.Pattern[str]:
+    """Return the display-name regex for one issue (--issue).
+
+    Executor builds are named ``<repo> - #<issue> - <step> - #<build>``.
+
+    Args:
+        issue: Issue number
+        repo: Repository name as in the display name, or None for any repo
+
+    Returns:
+        The compiled pattern
+    """
+    prefix = f"^{re.escape(repo)}" if repo else ""
+    # The separator is interpolated literally: the pattern is printed.
+    return re.compile(f"{prefix}{LABEL_SEPARATOR}#{issue}{LABEL_SEPARATOR}")
+
+
+class BuildName(NamedTuple):
+    """Repo, issue and step of an Executor build."""
+
+    repo: str
+    issue: int
+    step: str
+
+
+# LABEL "<repo> - #<issue> - <step>"; display name adds " - #<build>".
+BUILD_LABEL = re.compile(
+    rf"^(?P<repo>.+?){_SEP}#(?P<issue>\d+){_SEP}(?P<step>.+?)(?:{_SEP}#\d+)?$"
+)
+
+
+def parse_build_name(text: str) -> BuildName | None:
+    """Parse an Executor build's LABEL or display name.
+
+    Args:
+        text: ``<repo> - #<issue> - <step>``, optionally followed by
+            `` - #<build>`` (the display name).
+
+    Returns:
+        The parsed name, or None for anything else (e.g. test builds named
+        after a branch, or the Jenkins default ``#<build>``).
+    """
+    match = BUILD_LABEL.match(text)
+    if match is None:
+        return None
+    return BuildName(match["repo"], int(match["issue"]), match["step"])
 
 
 def find_waiting_build(

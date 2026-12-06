@@ -76,6 +76,7 @@ type = forbidden
 source_modules =
     mcp_coder.workflows
     mcp_coder.hub
+    mcp_coder.jenkins_operations
 forbidden_modules =
     argparse
 

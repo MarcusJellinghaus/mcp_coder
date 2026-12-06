@@ -297,6 +297,7 @@ def execute_set_status(args: argparse.Namespace) -> int:
             return 1
 
         if not skipped:
+            # Parsed by jenkins_operations.console_log.LABEL_CHANGE: change both together.
             logger.log(
                 OUTPUT, "Updated issue #%s to %s", issue_number, args.status_label
             )

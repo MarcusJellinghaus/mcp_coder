@@ -1,7 +1,7 @@
 """Tests for the pure build functions in jenkins_operations.builds (no mocks)."""
 
 import re
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -10,15 +10,22 @@ from mcp_coder.jenkins_operations.builds import (
     BUILDS_CAP,
     MAX_DEPTH,
     VALID_STATUSES,
+    build_end,
     build_tree_query,
+    changed_builds,
     flatten_builds,
     log_filename,
     map_status,
+    parameter_value,
+    parse_executors,
+    parse_queue,
     select_builds,
+    select_overview,
     split_job_path,
     validate_statuses,
 )
 from mcp_coder.jenkins_operations.models import BuildInfo
+from tests.jenkins_operations.build_helpers import NOW, watch_build
 
 BASE = "https://jenkins.example.com"
 
@@ -58,6 +65,14 @@ def _info(
         url=f"{BASE}/{job_path}/{number}/",
         display_name=display_name,
     )
+
+
+def _parameters_action(**values: Any) -> dict[str, Any]:
+    """Create a Jenkins ParametersAction dict."""
+    return {
+        "_class": "hudson.model.ParametersAction",
+        "parameters": [{"name": k, "value": v} for k, v in values.items()],
+    }
 
 
 class TestMapStatus:
@@ -119,6 +134,24 @@ class TestBuildTreeQuery:
     def test_jobs_depth(self) -> None:
         assert build_tree_query(5).count("jobs[") == MAX_DEPTH
 
+    def test_default_query_is_pinned(self) -> None:
+        level = (
+            "fullName,url,builds[number,building,result,timestamp,duration,url,"
+            "displayName]{0,30}"
+        )
+        expected = (
+            f"?tree={level},jobs[{level},jobs[{level},jobs[{level},jobs[{level}]]]]"
+        )
+        assert build_tree_query(30) == expected
+        assert build_tree_query(30, parameters=False) == expected
+
+    def test_parameters_on_every_level(self) -> None:
+        parameters = ",actions[parameters[name,value]]"
+        query = build_tree_query(100, parameters=True)
+        assert query.count(parameters) == MAX_DEPTH + 1
+        assert f"displayName{parameters}]{{0,100}}" in query
+        assert query.replace(parameters, "") == build_tree_query(100)
+
 
 class TestFlattenBuilds:
     """Tests for flatten_builds."""
@@ -150,6 +183,31 @@ class TestFlattenBuilds:
         }
         result = flatten_builds(tree)
         assert result[0].display_name == "proj - #12 - implement - #9"
+        assert result[0].label is None
+
+    def test_label_from_actions(self) -> None:
+        named = {
+            **_build(9, 9000),
+            "displayName": "proj - #12 - implement - #9",
+            "actions": [{}, _parameters_action(LABEL="proj - #12 - implement")],
+        }
+        unnamed_running = {
+            **_build(7, 7000, result=None, building=True),
+            "displayName": "#7",
+            "actions": [_parameters_action(LABEL="proj - #13 - plan")],
+        }
+        tree = {
+            "fullName": "A/Executor",
+            "url": f"{BASE}/job/A/job/Executor/",
+            "builds": [named, unnamed_running],
+        }
+        result = flatten_builds(tree)
+        assert [b.label for b in result] == [
+            "proj - #12 - implement",
+            "proj - #13 - plan",
+        ]
+        assert result[1].status == "running"
+        assert result[1].display_name == "#7"
 
     def test_folder_containing_job(self) -> None:
         tree = {
@@ -331,6 +389,95 @@ class TestSelectBuilds:
         assert [b.number for b in result] == [1]
 
 
+class TestParameterValue:
+    """Tests for parameter_value."""
+
+    def test_finds_label_among_actions(self) -> None:
+        actions = [
+            {},
+            {"_class": "hudson.model.CauseAction"},
+            _parameters_action(BRANCH="main", LABEL="proj - #5 - plan"),
+        ]
+        assert parameter_value(actions, "LABEL") == "proj - #5 - plan"
+
+    @pytest.mark.parametrize("actions", [[], None])
+    def test_no_actions(self, actions: Any) -> None:
+        assert parameter_value(actions, "LABEL") is None
+
+    def test_missing_name(self) -> None:
+        assert parameter_value([_parameters_action(BRANCH="main")], "LABEL") is None
+
+    def test_non_string_value(self) -> None:
+        assert parameter_value([_parameters_action(LABEL=True)], "LABEL") is None
+
+
+class TestParseExecutors:
+    """Tests for parse_executors."""
+
+    def test_busy_and_total(self) -> None:
+        assert parse_executors({"busyExecutors": 2, "totalExecutors": 4}) == (2, 4)
+
+    def test_missing_fields(self) -> None:
+        assert parse_executors({}) == (0, 0)
+
+
+class TestParseQueue:
+    """Tests for parse_queue."""
+
+    def test_counts_items_with_parameters(self) -> None:
+        queue = {
+            "items": [
+                {
+                    "id": 1,
+                    "actions": [_parameters_action(LABEL="r - #5 - implement")],
+                },
+                {"id": 2, "actions": [{}]},
+                {"id": 3, "actions": [_parameters_action(BRANCH="main")]},
+            ]
+        }
+        assert parse_queue(queue) == (2, ("r - #5 - implement",))
+
+    def test_empty(self) -> None:
+        assert parse_queue({}) == (0, ())
+
+
+class TestSelectOverview:
+    """Tests for select_overview."""
+
+    def test_keeps_old_running_build(self) -> None:
+        builds = [
+            _info("a", 1, "running", 100),
+            _info("a", 2, "success", 200),
+            _info("a", 3, "failure", 300),
+        ]
+        result = select_overview(builds, 1)
+        assert [b.number for b in result] == [3, 1]
+
+    def test_keeps_newest_finished(self) -> None:
+        builds = [_info("a", n, "success", n) for n in range(1, 6)]
+        result = select_overview(builds, 2)
+        assert [b.number for b in result] == [5, 4]
+
+    def test_zero_limit_keeps_running_only(self) -> None:
+        builds = [
+            _info("a", 1, "running", 100),
+            _info("a", 2, "success", 200),
+            _info("a", 3, "running", 300),
+        ]
+        result = select_overview(builds, 0)
+        assert [b.number for b in result] == [3, 1]
+
+    def test_newest_first(self) -> None:
+        builds = [
+            _info("a", 2, "success", 200),
+            _info("a", 4, "running", 400),
+            _info("a", 1, "aborted", 100),
+            _info("a", 3, "failure", 300),
+        ]
+        result = select_overview(builds, 10)
+        assert [b.number for b in result] == [4, 3, 2, 1]
+
+
 class TestValidateStatuses:
     """Tests for validate_statuses."""
 
@@ -372,3 +519,26 @@ class TestLogFilename:
 
     def test_default_display_name_ignored(self) -> None:
         assert log_filename("A/exec", 9, "#9") == "A_exec_9.txt"
+
+
+def test_build_end() -> None:
+    assert build_end(watch_build(1, duration_ms=90_000)) == NOW + timedelta(seconds=90)
+    assert build_end(watch_build(1)) is None
+
+
+def test_changed_builds_reports_new_builds_and_status_changes() -> None:
+    before = [watch_build(1, "running"), watch_build(2, "success")]
+    after = [
+        watch_build(3, "running"),
+        watch_build(1, "failure"),
+        watch_build(2, "success"),
+    ]
+    changed = changed_builds(before, after)
+    assert [b.number for b in changed] == [3, 1]
+
+
+def test_renamed_build_is_not_a_change() -> None:
+    changed = changed_builds(
+        [watch_build(1, "running", "#1")], [watch_build(1, "running")]
+    )
+    assert changed == []

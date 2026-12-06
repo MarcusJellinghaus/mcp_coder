@@ -30,6 +30,7 @@ from contextlib import suppress
 from dataclasses import dataclass
 from typing import Protocol
 
+from mcp_coder.jenkins_operations.console_log import IssueRead, status_labels
 from mcp_coder.mcp_workspace_github import (
     BranchLookupCache,
     IssueBranchManager,
@@ -39,7 +40,7 @@ from mcp_coder.mcp_workspace_github import (
 )
 from mcp_coder.workflow_utils.rate_limit import as_rate_limit
 
-from .watch_labels import GitHubReadError, IssueRead, Labels, status_labels
+from .watch_labels import GitHubReadError, Labels
 
 # mcp-workspace's DUPLICATE_PROTECTION_SECONDS (mcp_workspace/constants.py): an open-PR
 # snapshot younger than this is reused, so two reads this far apart see a fresh one.

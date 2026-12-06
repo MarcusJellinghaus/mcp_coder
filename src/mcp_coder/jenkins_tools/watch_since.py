@@ -17,23 +17,14 @@ from collections.abc import Callable, Mapping
 from datetime import datetime, time, timedelta
 
 from mcp_coder.jenkins_operations import BuildInfo, JenkinsClient, JenkinsError
-from mcp_coder.jenkins_operations.executor import LABEL_SEPARATOR
+from mcp_coder.jenkins_operations.builds import build_end
+from mcp_coder.jenkins_operations.console_log import log_label
+from mcp_coder.jenkins_operations.executor import GROUP_NAME
 from mcp_coder.utils.repo_config import configured_executor_jobs
 
-from .watch_labels import (
-    Labels,
-    build_end,
-    command_section,
-    label_change,
-    new_label,
-    scan_log,
-)
+from .watch_labels import Labels
 from .watch_output import positive_float
 
-# Executor display name: "<repo> - #<issue> - <step> - #<build>". The separator
-# is interpolated literally: it has no special meaning in a regex.
-_SEP = LABEL_SEPARATOR
-GROUP_NAME = re.compile(rf"^(?P<repo>.+?){_SEP}#(?P<issue>\d+){_SEP}.+{_SEP}#\d+$")
 # One listing; above 100 builds the client switches to the slow allBuilds query.
 LOOK_BACK_LIMIT = 100
 # A build that started this long before the window may still end inside it.
@@ -73,24 +64,6 @@ def _in_window(build: BuildInfo, start: datetime) -> bool:
     """
     end: datetime | None = build_end(build)
     return end is None or end >= start
-
-
-def _log_label(text: str) -> str | None:
-    """Return the label a console log's last label change ends on.
-
-    Args:
-        text: Console log text
-
-    Returns:
-        The new label; None when the log changed no label
-    """
-    section: tuple[int, int] | None = command_section(text)
-    matches = scan_log(text, *section) if section else scan_log(text)
-    change: str | None = label_change(matches)
-    if not change:
-        return None
-    label: str = new_label(change)
-    return label
 
 
 def look_back(  # pylint: disable=too-many-arguments,too-many-positional-arguments,too-many-locals
@@ -169,7 +142,7 @@ def look_back(  # pylint: disable=too-many-arguments,too-many-positional-argumen
                     f"{build.display_name}"
                 )
                 break
-            label = _log_label(log)
+            label = log_label(log)
             if label is None:
                 continue
             if labels.workflow.get(label, {}).get("failure"):

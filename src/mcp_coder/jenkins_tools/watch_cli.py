@@ -10,12 +10,13 @@ import sys
 from pathlib import Path
 
 from mcp_coder.jenkins_operations import JenkinsError
+from mcp_coder.jenkins_operations.executor import issue_pattern
+from mcp_coder.jenkins_operations.log_cache import open_log_cache
 from mcp_coder.jenkins_tools.builds import make_client
 from mcp_coder.jenkins_tools.watch import LOG_CHECK_MINUTES, say, watch
 from mcp_coder.jenkins_tools.watch_issues import (
     WatchList,
     combined_pattern,
-    issue_pattern,
     setup_issues,
 )
 from mcp_coder.jenkins_tools.watch_labels import github_setup, inspect_log
@@ -183,16 +184,17 @@ def main(argv: list[str] | None = None) -> int:
             issue=args.issue,
             since=args.since,
         )
+        log_cache = open_log_cache()
         try:
             if watch_list is not None:
                 for note in notes:
                     say(note)
-                result = watch(client, options, issues=watch_list)
+                result = watch(client, options, issues=watch_list, log_cache=log_cache)
             else:
                 github, github_note = github_setup(args.issue, args.repo)
                 if github_note:
                     say(github_note)
-                result = watch(client, options, github=github)
+                result = watch(client, options, github=github, log_cache=log_cache)
             return 3 if result == "jenkins-error" else 0
         except JenkinsError as e:
             print(f"Error: {e}", file=sys.stderr)

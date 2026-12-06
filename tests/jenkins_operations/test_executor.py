@@ -6,11 +6,14 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from mcp_coder.jenkins_operations import executor
 from mcp_coder.jenkins_operations.client import JenkinsError
 from mcp_coder.jenkins_operations.executor import (
+    BuildName,
     build_jenkins_label,
     find_waiting_build,
     is_unnamed,
+    parse_build_name,
 )
 from mcp_coder.jenkins_operations.models import BuildInfo
 from mcp_coder.utils.log_utils import OUTPUT
@@ -156,3 +159,44 @@ def test_jenkins_error_propagates() -> None:
         find_waiting_build(client, JOB_PATH)
 
     assert exc_info.value is error
+
+
+def test_build_name_pattern_is_unchanged() -> None:
+    assert executor.BUILD_NAME.pattern == r" - #(?P<issue>\d+) - (?P<step>.+) - #\d+$"
+
+
+def test_group_name_pattern_is_unchanged() -> None:
+    assert (
+        executor.GROUP_NAME.pattern == r"^(?P<repo>.+?) - #(?P<issue>\d+) - .+ - #\d+$"
+    )
+
+
+@pytest.mark.parametrize(
+    ("repo", "expected"),
+    [("repo", "^repo - #43 - "), (None, " - #43 - "), ("a.b", r"^a\.b - #43 - ")],
+)
+def test_issue_pattern_text_is_unchanged(repo: str | None, expected: str) -> None:
+    assert executor.issue_pattern(43, repo).pattern == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("mcp_coder - #12 - implement", BuildName("mcp_coder", 12, "implement")),
+        (
+            "mcp_coder - #12 - implement - #345",
+            BuildName("mcp_coder", 12, "implement"),
+        ),
+        (
+            "mcp_coder - #1419 - review-plan - #3174",
+            BuildName("mcp_coder", 1419, "review-plan"),
+        ),
+        (build_jenkins_label("r", "#5", "create-pr"), BuildName("r", 5, "create-pr")),
+        ("mcp_coder - 1567-some-branch - test", None),
+        ("mcp_coder - 1567-some-branch - test - #9", None),
+        ("#12", None),
+        ("", None),
+    ],
+)
+def test_parse_build_name(text: str, expected: BuildName | None) -> None:
+    assert parse_build_name(text) == expected

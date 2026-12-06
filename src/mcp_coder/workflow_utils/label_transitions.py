@@ -5,7 +5,6 @@ state-machine logic from the GitHub manager class.
 """
 
 import logging
-import re
 import time
 from pathlib import Path
 
@@ -30,20 +29,11 @@ logger = logging.getLogger(__name__)
 
 __all__ = [
     "FINAL_LABEL_RETRY_DELAY_SECONDS",
-    "LABEL_CHANGE",
     "apply_final_label",
     "update_workflow_label",
 ]
 
 FINAL_LABEL_RETRY_DELAY_SECONDS = 30
-
-# Matches the line update_workflow_label logs on success and the line
-# cli/commands/set_status.py logs. jenkins_watch parses saved logs with it:
-# change both emitters and this pattern together.
-LABEL_CHANGE = re.compile(
-    r"Successfully updated issue #\d+ label: (?P<change>.+)$"
-    r"|Updated issue #\d+ to (?P<status>\S+)"
-)
 
 
 def update_workflow_label(
@@ -161,6 +151,7 @@ def update_workflow_label(
             issue_number, to_label_name, labels_to_clear
         )
         if success:
+            # Parsed by jenkins_operations.console_log.LABEL_CHANGE: change both together.
             logger.log(
                 log_level,
                 "Successfully updated issue #%s label: %s → %s",

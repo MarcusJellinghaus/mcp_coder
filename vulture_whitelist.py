@@ -203,6 +203,9 @@ _.toolkit_with_ruff
 # test_verify_orchestration.py - Autouse fixture to mock verify_github per class
 _._mock_github
 
+# jenkins_tools/conftest.py - Autouse fixture keeping watch_cli off the real log cache
+_._no_log_cache
+
 # test_verify_*.py - Autouse fixture to mock resolve_mcp_config_path
 _._mock_resolve_mcp
 
