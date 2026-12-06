@@ -48,6 +48,9 @@ In `run_session`, right after `print(render_banner(spec))` and before the
 ## Tests (first)
 
 Use the existing `fake_run` fixture and `builtins.input` patch pattern.
+Path assertions: on Windows `tmp_path` sits under `USERPROFILE`, so the scanner shows the
+file as `~\...`. Match the key plus the path tail (`"settings.json"`), never
+`str(tmp_path / ...)`.
 - Guarded key in `cwd/.claude/settings.json`, one command → no `subprocess.run` call
   (setup not run), output contains `ERROR:` and the key, `input` called once.
 - Same file, zero commands and not intervention → flow unchanged (setup runs, no prompt).
