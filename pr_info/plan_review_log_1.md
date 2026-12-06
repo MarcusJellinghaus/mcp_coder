@@ -1,0 +1,42 @@
+# review-plan review log 1
+
+## Round 1 — 2026-12-06
+
+**Findings**:
+
+pr_info/steps/step_3.md:250 — high — The front-end independence test can't produce rows as planned. `build_engine` has no way to inject a registry, and in step 3 it defaults to `_empty_registry`, so the Show filter drops every issue and `RowFacts` has no `RepoRef`. `ROW_SELECTORS` is also empty until step 6, and the test only monkeypatches a fake source and a fake action. Add a fake selector, plus a registry seam: a `build_engine` keyword, or a temporary `config.toml` through a monkeypatched `get_config_file_path`.
+pr_info/steps/step_5.md:27 — medium — From step 5 on, `build_engine` wires `RegistryLoader().current`, so every unit test that uses `build_engine` (step 3 front-end independence, step 4 log handlers) reads the user's real `~/.mcp_coder/config.toml`. Those tests aren't hermetic, and in CI (no config) they get no rows. Also, `config_path=get_config_file_path` is bound as a default argument at import time, so monkeypatching `user_config.get_config_file_path` changes what `load_config` reads but not the path whose mtime is checked. Look the path up at call time and have these tests use a temporary config.
+pr_info/steps/step_8.md:51 — medium — The probe finds duplicate sessions by counting rows in the raw `STATUS_ROWS`, but the hub's duplicate rule counts `SESSIONS` parts not in `to_be_deleted`. `status_rows` drops closed-issue sessions whose folder is missing, and the hub still counts them. So a key can appear once in raw while its row shows `duplicate sessions`, and the next-action assertion fails falsely. Skip keys whose row's `next_action` is `duplicate sessions`, or use the hub's own count.
+pr_info/steps/step_3.md:246 — medium — One acceptance criterion has no test: "after a status change, a contributor sees the new status as just seen in the same publish". The plan only tests that the engine records `first_seen`. Add a small shared helper (stored pair vs. resolved status → age) or a fake-contributor test that reads `ctx.memory` during the publish where the status changes.
+pr_info/steps/step_3.md:248 — medium — Another acceptance criterion has no test: "in All, expensive sources still cover only `PollContext.active_keys`". Add a case where a fake source checks that `active_keys` leaves out keys only `all_open` picked after `set_view_mode("all")`.
+pr_info/steps/summary.md:90 — medium — All tests sit flat in `tests/hub/` (e.g. `test_issue_cache_source.py` for `hub/core/sources/issue_cache.py`). That breaks the knowledge-base rule that test structure mirrors source structure. Use `tests/hub/core/...` paths; `tests/hub/conftest.py` still applies there.
+pr_info/steps/step_4.md:80 — low — The plan says `refresh()` during a rate-limit pause resolves to PAUSED, without limiting that to `github` sources. The pause only covers `github` sources and cycles, so `refresh("sessions")` (a local source) should still run.
+pr_info/steps/step_4.md:127 — low — The acceptance criterion "a hanging fake source never blocks `run_action` or a publish" is only covered by the `stop()` timing test. Add an assertion that an action and a publish complete while a fake source hangs.
+pr_info/steps/step_1.md:5 — low — Steps 1–6 add many fields and protocol slots that nothing uses yet, but `vulture_whitelist.py` entries are planned only in step 7. That makes vulture fail in steps 1–6 and contradicts summary.md:114, which says to add entries in every step. Say per step that whitelist entries are added in that step.
+
+**Decisions**:
+
+tasks
+
+- pr_info/steps/step_3.md (~line 250): make the front-end independence test able to produce rows. Add a registry seam to `build_engine`: a keyword argument such as `registry_provider`, defaulting to the step-specific registry. The test passes a fake registry whose `RepoRef` matches the fake source's issues. The test also registers a fake row selector, because `ROW_SELECTORS` is empty until step 6, so the Show filter keeps issues and `RowFacts` carry a `RepoRef`. Describe both in the test plan.
+- pr_info/steps/step_5.md (~line 27): keep `build_engine` tests hermetic after `RegistryLoader().current` is wired in. Have the loader look up the config path at call time, not through a `config_path=get_config_file_path` default bound at import. Then a monkeypatched `get_config_file_path` changes both the mtime check and `load_config`. Say that the tests in step 3 (front-end independence) and step 4 (log handlers) use the registry seam or a temporary `config.toml`, so they never read the user's real `~/.mcp_coder/config.toml`.
+- pr_info/steps/step_8.md (~line 51): fix the probe's duplicate-session check so it matches the hub's own rule. Duplicates are counted over `SESSIONS` parts not in `to_be_deleted`; raw `STATUS_ROWS` drops closed-issue sessions whose folder is missing. Either skip keys whose row `next_action` is `duplicate sessions`, or compute the count the same way the hub does, so the next-action assertion cannot fail falsely.
+- pr_info/steps/step_3.md (~line 246): add a test for the acceptance criterion 'after a status change, a contributor sees the new status as just seen in the same publish'. Use either a fake contributor that reads `ctx.memory` during the publish where the status changes and asserts age ≈ 0 for the new status, or a small shared helper (stored pair vs. resolved status → age) with a unit test.
+- pr_info/steps/step_3.md (~line 248): add a test for the acceptance criterion 'in All, expensive sources still cover only `PollContext.active_keys`'. After `set_view_mode("all")`, a fake source asserts that `active_keys` leaves out keys that only `all_open` picked up.
+- pr_info/steps/summary.md (~line 90) and every step file that lists test paths: put tests in a tree that mirrors the source tree, e.g. `tests/hub/core/sources/test_issue_cache.py` for `hub/core/sources/issue_cache.py`, not flat under `tests/hub/`. Note that `tests/hub/conftest.py` still applies to the subfolders.
+- pr_info/steps/step_4.md (~line 80): limit the rule 'refresh() during a rate-limit pause resolves to PAUSED' to `github` sources. Say that a refresh of a local source (e.g. `refresh("sessions")`) still runs during the pause, and add a test case for it.
+- pr_info/steps/step_4.md (~line 127): add an assertion for the acceptance criterion 'a hanging fake source never blocks `run_action` or a publish'. While a fake source hangs, an action completes and a publish happens, both within a short timeout. Keep the existing `stop()` timing test as well.
+- pr_info/steps/step_1.md (~line 5) and steps 2–6: say per step that `vulture_whitelist.py` gets entries in that same step for every field and protocol slot added but not yet used, as summary.md:114 says. Remove the wording that defers whitelist entries to step 7.
+
+**Changes**:
+
+applied
+applied
+applied
+applied
+applied
+applied
+applied
+applied
+applied
+applied
