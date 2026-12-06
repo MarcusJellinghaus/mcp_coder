@@ -676,6 +676,11 @@ _.fixture_out_dir
 # @pytest.fixture(name="hub_json"), injected by pytest.
 _.fixture_hub_json
 
+# tests/hub/conftest.py - shared hub fixtures registered via
+# @pytest.fixture(name=...), injected by pytest.
+_.fixture_catalogue, _.fixture_registry, _.fixture_snapshot_builder
+_.fixture_fake_engine
+
 # =============================================================================
 # Hub core — slots for later steps
 # =============================================================================

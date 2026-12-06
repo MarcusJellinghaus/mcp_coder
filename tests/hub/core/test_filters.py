@@ -1,0 +1,109 @@
+"""Tests for hub.core.filters: the Show bot / human / unassigned truth table."""
+
+from __future__ import annotations
+
+import itertools
+
+import pytest
+
+from mcp_coder.hub.core.filters import Filters, apply_filters
+from mcp_coder.hub.core.labels import Category, StatusInfo
+from mcp_coder.hub.core.model import Assignment
+from mcp_coder.hub.core.settings import Settings
+from tests.hub.conftest import make_catalogue, make_row
+
+CATALOGUE = make_catalogue()
+STATUS_01 = CATALOGUE.status("status-01:created")
+STATUS_02 = CATALOGUE.status("status-02:awaiting-planning")
+STATUS_03 = CATALOGUE.status("status-03:planning")
+STATUS_04 = CATALOGUE.status("status-04:plan-review")
+
+BOT = "show_bot"
+HUMAN = "show_human"
+UNASSIGNED = "show_unassigned"
+
+# The issue's truth table: (case id, status, category, assignment, filters the
+# row needs). A row is shown when every filter it needs is on.
+ROWS: list[
+    tuple[str, StatusInfo | None, Category | None, Assignment, frozenset[str]]
+] = [
+    ("bot_pickup_assigned", STATUS_02, "bot_pickup", "me", frozenset({BOT})),
+    ("bot_busy_assigned", STATUS_03, "bot_busy", "other", frozenset({BOT})),
+    (
+        "bot_pickup_unassigned",
+        STATUS_02,
+        "bot_pickup",
+        "none",
+        frozenset({BOT, UNASSIGNED}),
+    ),
+    (
+        "bot_busy_unassigned",
+        STATUS_03,
+        "bot_busy",
+        "none",
+        frozenset({BOT, UNASSIGNED}),
+    ),
+    ("human_assigned", STATUS_04, "human_action", "other", frozenset({HUMAN})),
+    (
+        "human_unassigned",
+        STATUS_04,
+        "human_action",
+        "none",
+        frozenset({HUMAN, UNASSIGNED}),
+    ),
+    ("status_01_unassigned", STATUS_01, "human_action", "none", frozenset({HUMAN})),
+    ("status_01_assigned", STATUS_01, "human_action", "me", frozenset({HUMAN})),
+    ("no_category", None, None, "none", frozenset()),
+    ("no_category_past_01", STATUS_04, None, "none", frozenset()),
+]
+
+FLAGS = list(itertools.product([True, False], repeat=3))
+
+
+@pytest.mark.parametrize(
+    ("status", "category", "assignment", "needs", "flags"),
+    [(*row[1:], flags) for row in ROWS for flags in FLAGS],
+    ids=[
+        f"{row[0]}-bot={flags[0]}-human={flags[1]}-unassigned={flags[2]}"
+        for row in ROWS
+        for flags in FLAGS
+    ],
+)
+def test_truth_table(
+    status: StatusInfo | None,
+    category: Category | None,
+    assignment: Assignment,
+    needs: frozenset[str],
+    flags: tuple[bool, bool, bool],
+) -> None:
+    filters = Filters(*flags)
+    row = make_row(status=status, category=category, assignment=assignment)
+    shown = apply_filters([row], filters) == (row,)
+    assert shown is all(filters.to_dict()[name] for name in needs)
+
+
+def test_defaults_all_on() -> None:
+    assert Filters() == Filters(show_bot=True, show_human=True, show_unassigned=True)
+    assert Filters().to_dict() == {BOT: True, HUMAN: True, UNASSIGNED: True}
+
+
+def test_from_settings_defaults() -> None:
+    assert Filters.from_settings(Settings({})) == Filters()
+
+
+def test_from_settings_saved_values() -> None:
+    saved = Settings({"filters": {BOT: False, UNASSIGNED: False}})
+    assert Filters.from_settings(saved) == Filters(
+        show_bot=False, show_human=True, show_unassigned=False
+    )
+
+
+def test_apply_filters_keeps_order() -> None:
+    rows = [
+        make_row(key=("owner/repo", 1), status=STATUS_02, category="bot_pickup"),
+        make_row(key=("owner/repo", 2), status=STATUS_04, category="human_action"),
+        make_row(key=("owner/repo", 3)),
+    ]
+    result = apply_filters(rows, Filters(show_bot=False))
+    assert [row.key[1] for row in result] == [2, 3]
+    assert apply_filters([], Filters()) == ()
