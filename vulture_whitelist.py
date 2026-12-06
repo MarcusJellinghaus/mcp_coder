@@ -729,26 +729,13 @@ _.status_first_seen_at, _.pending_label, _.refreshed_at, _.last_build
 # results.py - result fields and refresh outcomes
 _.removed_issues, _.repo_fetched, _.repo_errors, _.RefreshOutcome, _.DONE
 
-# hub/ui/tree_model.py - QAbstractItemModel overrides, called by Qt
+# Qt overrides, called by Qt: hub/ui/tree_model.py (QAbstractItemModel),
+# delegate.py (QStyledItemDelegate), main_window.py (QMainWindow) and
+# tests/hub/ui/test_persistence.py (QObject)
 _.index, _.parent, _.rowCount, _.columnCount, _.data, _.headerData, _.flags, _.sort
+_.paint, _.editorEvent, _.closeEvent, _.eventFilter
 
-# hub/ui/delegate.py - QStyledItemDelegate overrides, called by Qt
-_.paint, _.editorEvent
-
-# hub/ui/main_window.py - QMainWindow override, called by Qt
-_.closeEvent
-
-# tests/hub/ui/test_persistence.py - QObject override, called by Qt
-_.eventFilter
-
-# tests/hub/ui/conftest.py - fixtures registered via @pytest.fixture(name=...)
-_.fixture_hub_window, _.fixture_make_hub_window
-
-# tests/hub/ui/test_repo_dialog.py - fixture registered via @pytest.fixture(name=...)
-_.fixture_open_dialog
-
-# tests/hub/ui/test_app.py - fixture registered via @pytest.fixture(name=...)
-_.fixture_run_engine
-
-# tests/hub/ui/test_desktop.py - fixture registered via @pytest.fixture(name=...)
-_.fixture_opened_urls
+# tests/hub/ui/ conftest.py, test_repo_dialog.py, test_app.py and test_desktop.py -
+# fixtures registered via @pytest.fixture(name=...), injected by pytest
+_.fixture_hub_window, _.fixture_make_hub_window, _.fixture_open_dialog
+_.fixture_run_engine, _.fixture_opened_urls

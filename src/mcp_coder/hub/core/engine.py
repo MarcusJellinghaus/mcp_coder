@@ -14,7 +14,7 @@ from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import Future
 from contextlib import ExitStack
 from datetime import UTC, datetime, timedelta
-from typing import Any, TypeVar
+from typing import Any
 
 from mcp_coder.mcp_workspace_github import GitHubRateLimitError
 from mcp_coder.workflow_utils.rate_limit import as_rate_limit, log_rate_limit_stop
@@ -25,6 +25,7 @@ from .assess.base import RowContributor
 from .columns.base import ColumnSpec
 from .cycles.base import Cycle, CycleContext, cycle_repos
 from .engine_cycles import CycleRunner
+from .engine_futures import combine, resolved
 from .filters import Filters
 from .footer.base import FooterSegment
 from .groups import Grouper
@@ -60,8 +61,6 @@ __all__ = [
 ]
 
 logger = logging.getLogger(__name__)
-
-T = TypeVar("T")
 
 RegistryProvider = Callable[[], tuple[RepoRegistry, str | None]]
 
@@ -107,43 +106,6 @@ def empty_registry() -> tuple[RepoRegistry, str | None]:
         An empty ``RepoRegistry`` and ``None``.
     """
     return RepoRegistry(), None
-
-
-def _resolved(value: T) -> Future[T]:
-    future: Future[T] = Future()
-    future.set_result(value)
-    return future
-
-
-def _combine(subs: Sequence[Future[RefreshOutcome]]) -> Future[RefreshOutcome]:
-    """Return a future resolving once every sub-future resolved.
-
-    Returns:
-        ``ERROR`` if any sub-future ended in ``ERROR``, else ``PAUSED`` if any
-        ended in ``PAUSED``, else ``DONE``.
-    """
-    combined: Future[RefreshOutcome] = Future()
-    if not subs:
-        combined.set_result(RefreshOutcome.DONE)
-        return combined
-    lock = threading.Lock()
-    remaining = [len(subs)]
-
-    def on_done(_sub: Future[RefreshOutcome]) -> None:
-        with lock:
-            remaining[0] -= 1
-            if remaining[0]:
-                return
-        outcomes = {sub.result() for sub in subs}
-        for outcome in (RefreshOutcome.ERROR, RefreshOutcome.PAUSED):
-            if outcome in outcomes:
-                combined.set_result(outcome)
-                return
-        combined.set_result(RefreshOutcome.DONE)
-
-    for sub in subs:
-        sub.add_done_callback(on_done)
-    return combined
 
 
 class HubEngine:  # pylint: disable=too-many-instance-attributes
@@ -382,7 +344,7 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
             an unknown source name resolves to ``ERROR`` at once.
         """
         if source is not None and source not in self._sources:
-            return _resolved(RefreshOutcome.ERROR)
+            return resolved(RefreshOutcome.ERROR)
         if source is not None:
             names = [source]
         else:
@@ -393,7 +355,7 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
             sub: Future[RefreshOutcome] = Future()
             subs.append(sub)
             self._start_source(name, full=full, waiters=[sub])
-        return _combine(subs)
+        return combine(subs)
 
     def _start_source(
         self, name: str, *, full: bool, waiters: list[Future[RefreshOutcome]]
@@ -594,12 +556,12 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
         """
         action = self._actions.get(action_id)
         if action is None:
-            return _resolved(
+            return resolved(
                 ActionResult(ok=False, message=f"unknown action {action_id}")
             )
         rejected = self._take_slot(action, key, repo)
         if rejected is not None:
-            return _resolved(ActionResult(ok=False, message=rejected))
+            return resolved(ActionResult(ok=False, message=rejected))
         snapshot = self._snapshot
         row = next((r for r in snapshot.scope_rows if r.key == key), None)
         ctx = ActionContext(
@@ -617,7 +579,7 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
             self._action_workers.submit(self._run_action, slot, ctx, row, future)
         except RuntimeError:
             self._free_slot(slot)
-            return _resolved(ActionResult(ok=False, message="hub is stopping"))
+            return resolved(ActionResult(ok=False, message="hub is stopping"))
         return future
 
     def _take_slot(
