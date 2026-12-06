@@ -728,3 +728,6 @@ _.removed_issues, _.repo_fetched, _.repo_errors, _.RefreshOutcome, _.DONE
 
 # hub/ui/tree_model.py - QAbstractItemModel overrides, called by Qt
 _.index, _.parent, _.rowCount, _.columnCount, _.data, _.headerData, _.flags, _.sort
+
+# hub/ui/delegate.py - QStyledItemDelegate overrides, called by Qt
+_.paint, _.editorEvent

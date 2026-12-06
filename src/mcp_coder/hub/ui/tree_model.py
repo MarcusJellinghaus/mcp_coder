@@ -21,6 +21,7 @@ from PySide6.QtCore import (
 )
 from PySide6.QtGui import QColor
 
+from ..core.actions.base import Action, applicable_actions
 from ..core.columns.base import ColumnSpec
 from ..core.model import (
     Attention,
@@ -35,12 +36,17 @@ __all__ = [
     "ATTENTION_COLOURS",
     "ATTENTION_LEGEND",
     "GREY",
+    "INLINE_ACTION_ROLE",
     "KEY_ROLE",
     "HubTreeModel",
+    "inline_action",
 ]
 
 KEY_ROLE: int = Qt.ItemDataRole.UserRole + 1
 """Role returning the node's key: the row key, or the key of a label-only group."""
+
+INLINE_ACTION_ROLE: int = Qt.ItemDataRole.UserRole + 2
+"""Role returning the row's inline ``Action`` (or ``None``); Next Action cells only."""
 
 GREY = QColor(128, 128, 128)
 """Text colour of dimmed rows and of cells reading a stale part."""
@@ -61,7 +67,7 @@ ATTENTION_LEGEND = (
 _TITLE = "title"
 """Column id whose cells carry a group's label and summary."""
 _NEXT_ACTION = "next_action"
-"""Column id whose header tooltip is the attention legend."""
+"""Column id with the attention legend header tooltip and the inline action."""
 
 _AnyIndex = QModelIndex | QPersistentModelIndex
 _ROOT = QModelIndex()
@@ -105,6 +111,20 @@ def _node_changed(old: GroupNode, new: GroupNode) -> bool:
     return old.row != new.row or old.label != new.label or old.summary != new.summary
 
 
+def inline_action(
+    actions: Sequence[Action], row: RowView, snapshot: HubSnapshot
+) -> Action | None:
+    """Return the applicable inline row action with the lowest ``order``."""
+    candidates = [
+        action
+        for action in applicable_actions(
+            actions, row=row, repo=None, snapshot=snapshot, scope="row"
+        )
+        if action.inline
+    ]
+    return min(candidates, key=lambda action: action.order, default=None)
+
+
 def _background(spec: ColumnSpec, row: RowView) -> QColor | None:
     """Return the column's own colour, else the row's attention tint."""
     colour = spec.background(row)
@@ -121,14 +141,19 @@ def _foreground(spec: ColumnSpec, row: RowView) -> QColor | None:
 class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-attributes
     """Groups as top-level nodes, their children one level below.
 
-    ``columns`` are in display order (the window sorts by ``ColumnSpec.order``).
+    ``columns`` are in display order (the window sorts by ``ColumnSpec.order``);
+    ``actions`` are the candidates of the Next Action cell's inline button.
     """
 
     def __init__(
-        self, columns: Sequence[ColumnSpec], parent: QObject | None = None
+        self,
+        columns: Sequence[ColumnSpec],
+        actions: Sequence[Action] = (),
+        parent: QObject | None = None,
     ) -> None:
         super().__init__(parent)
         self._columns = tuple(columns)
+        self._actions = tuple(actions)
         self._groups: list[_Group] = []
         self._by_key: dict[GroupKey, _Group] = {}
         self._by_id: dict[int, _Group] = {}
@@ -361,7 +386,7 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
         return len(self._columns)
 
     def data(self, index: _AnyIndex, role: int = Qt.ItemDataRole.DisplayRole) -> Any:
-        """Return the node key (``KEY_ROLE``), cell text, colours or tooltip."""
+        """Return the node key, cell text, colours, tooltip or inline action."""
         if not index.isValid():
             return None
         parent_group = self._group_of(index)
@@ -386,6 +411,9 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
             return _foreground(spec, row)
         if role == Qt.ItemDataRole.ToolTipRole:
             return spec.tooltip(row)
+        if role == INLINE_ACTION_ROLE and spec.id == _NEXT_ACTION:
+            snapshot = self._snapshot
+            return inline_action(self._actions, row, snapshot) if snapshot else None
         return None
 
     @staticmethod
