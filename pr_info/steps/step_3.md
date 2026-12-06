@@ -144,7 +144,9 @@ Reads `sources.SOURCES`, `cycles.CYCLES`, `rows.ROW_SELECTORS`, `assess.CONTRIBU
 - Pools: `DaemonWorkers("hub-source", 4)`, `DaemonWorkers("hub-action", 2)`, `DaemonWorkers("hub-publish", 1)`; `CycleRunner` creates `DaemonWorkers(f"hub-cycle-{name}", 1)` per cycle.
 - Source and action workers never publish: they hand their result to the publish worker (`self._publish_workers.submit(self._finish_source, …)`). Every publish — merges, `set_filters`, `set_view_mode`, the settings callback, the initial publish in `start()` — runs on the publish worker.
 - The merge lock (`EngineState.lock`) covers only `merge` / `mark_error` / `update_*` / `record_first_seen` / `view`; `build_snapshot`, `status_rows` and all I/O run outside it. The scheduler bookkeeping (`ItemState`) uses a separate `_sched_lock`.
-- `start()` sets `settings.set_on_change(self._on_settings_change)`, starts the loop thread (`daemon=True`, `while not self._stopping.wait(tick_seconds): self.tick()`), runs one `tick()` and submits the initial publish.
+- `start()` sets `settings.set_on_change(self._on_settings_change)`, starts the loop thread (`daemon=True`, `while not self._stopping.wait(tick_seconds): try: self.tick() except Exception: logger.exception(...)` — an exception in one tick is logged and the loop keeps running), runs one `tick()` and submits the initial publish.
+- `_publish()` never raises: an exception in `build_snapshot` (catalogue load, `status_rows`, a selector / contributor / builder / segment) is logged and the previous snapshot stays (no `on_snapshot` call for that publish).
+- The finish paths on the publish worker (`_finish_source`, cycle finish, action finish) reset the scheduler bookkeeping (`ItemState.running`, the cycle's running flag, the busy row / repo slot from step 4) and resolve their futures in a `finally` block, so a failing merge or publish never leaves an item marked running or a future unresolved.
 - `stop()` (basic form; step 4 hardens it): set `_stopping`, join the loop thread, `CycleRunner.stop_all()`, `shutdown(stop_timeout)` for sources / actions / publish, `set_on_change(None)`.
 - `on_snapshot` exceptions are logged, never propagated.
 - `_active_keys` = keys of the last snapshot's `scope_rows` whose `selected_by` contains `"active"`; passed as `PollContext.active_keys`.
@@ -173,11 +175,16 @@ Source run (`_start_source` → worker `_run_source` → publish worker `_finish
 ```
 start: item.running = True; item.last_started = now; state.update_source(name, running=True, last_started=now)
 worker: ctx = PollContext(registry, settings.snapshot(), snapshot, active_keys, full); try result = src.poll(ctx) except Exception as exc: err = exc
-finish: err → state.mark_error(name, str(err)); update_source(last_error=str(err)); outcome ERROR  (partial results dropped)
-        ok  → state.merge(name, result, replace_globals=False); update_source(last_ok=now, last_error=None); outcome DONE
-        update_source(running=False); self._publish(); resolve item.waiters with outcome
-        if item.rerun: full = item.rerun_full; rerun = False; rerun_full = False; waiters = next_waiters; restart the source with PollContext.full = full
-        if ok: for follower with name in follower.after and follower.enabled(settings): running → follower.rerun = True, else start it
+finish: outcome = ERROR
+        try:
+          err → state.mark_error(name, str(err)); update_source(last_error=str(err))  (partial results dropped)
+          ok  → state.merge(name, result, replace_globals=False); update_source(last_ok=now, last_error=None); outcome = DONE
+          self._publish()                                 # never raises (logs, keeps the previous snapshot)
+        except Exception: logger.exception(...); outcome = ERROR
+        finally:
+          with _sched_lock: item.running = False; update_source(running=False); resolve item.waiters with outcome
+          if item.rerun: full = item.rerun_full; rerun = False; rerun_full = False; waiters = next_waiters; restart the source with PollContext.full = full
+        if outcome is DONE: for follower with name in follower.after and follower.enabled(settings): running → follower.rerun = True, else start it
 ```
 
 `tick()`:
@@ -201,7 +208,9 @@ combined Future resolves when every sub resolved: ERROR if any ERROR else DONE
 action unknown → resolved Future(ActionResult(ok=False, message=f"unknown action {action_id}"))
 row = snapshot scope_rows row with that key (or None); ctx = ActionContext(options, settings.snapshot(), registry, snapshot, repo)
 fut = Future(); action workers run: try result = action.run(ctx, row) except Exception as exc: result = ActionResult(ok=False, message=str(exc))
-publish worker: state.merge(None, result, replace_globals=False); self._publish(); fut.set_result(result)
+publish worker: try: state.merge(None, result, replace_globals=False); self._publish()
+                except Exception: logger.exception(...)
+                finally: fut.set_result(result)                 # step 4 also frees the busy row / repo slot here
 for name, full in result.refresh.items(): self.refresh(name, full)
 ```
 
@@ -240,7 +249,7 @@ if options.no_launch or not settings.get(f"launch.{toggle}"): return ()
 return tuple(ref.name for ref in sorted(registry.refs, key=order) if settings.get(f"repos.{ref.name}.show") and settings.get(f"repos.{ref.name}.{toggle}"))
 ```
 
-Cycle finish (publish worker): merge with `replace_globals=True` under the cycle's name; `log_lines` → `logger.info`; `update_cycle(running=False, last_run=now, last_error=...)`; publish; `refresh(name)` for each `result.refresh`. A cycle that raises → `last_error`, its previous facts stay.
+Cycle finish (publish worker): in `try`: merge with `replace_globals=True` under the cycle's name; `log_lines` → `logger.info`; publish; `except Exception`: log; `finally`: `CycleRunner.mark_done(name)` and `update_cycle(running=False, last_run=now, last_error=...)`; then `refresh(name)` for each `result.refresh`. A cycle that raises → `last_error`, its previous facts stay.
 
 ## DATA
 
@@ -256,6 +265,6 @@ Cycle finish (publish worker): merge with `replace_globals=True` under the cycle
 - `test_publish.py` (monkeypatch `publish.status_rows` and `publish.load_label_catalogue` with counting fakes): one catalogue load and one `status_rows` call per publish; catalogue loaded before link builders run (builder checks the counter); Show off drops a repo's issues and rows; `STATUS_ROWS` holds the raw tuple incl. two rows for duplicate sessions; `AssessContext.status_rows` key canonical when the session spells the repo `OWNER/Repo`; a `status_rows` row without cached `IssueData` is no row; `scope_rows` vs `rows` after a filter; empty `LinkIndex` without builders; `first_seen` recorded for a new status and re-recorded after a status change; a fake contributor (order > 100, after a fake status-setting contributor) reads `ctx.memory[key].status_first_seen_at` in the publish where the status changes from A to B: the stored pair still names A, so the contributor treats B as just seen (age 0 against `ctx.now`), never the age of A.
 - `cycles/test_base.py`: `cycle_repos` D-28 table (global toggle, `no_launch`, Show, per-repo toggle, `config.toml` order).
 - `test_engine_cycles.py`: fake cycle runs once per interval with that tuple and sees the registry through `CycleContext`; empty set → not run; never twice at once; second run's facts / global facts replace the first's; turning the launch toggle off via `engine.settings.update` sets the running cycle's `stop` event.
-- `test_engine_sources.py` (fake clock, `tick()` driven by the test, `tick_seconds=3600`): second run replaces per-row facts; a raising run keeps previous values, sets `Fact.error` and `SourceState.last_error`, publishes the marking, drops partial results; a fake `issue_cache`-named source whose first run returns `issues` + `repo_fetched` and whose second run raises a non-rate-limit exception (e.g. `RuntimeError`) leaves the previous issue facts in the snapshot with `Fact.error` set; `last_started` set at start; an `after=` trigger while the follower runs queues one re-run that starts when the current run ends; `refresh(src)` → DONE, failing → ERROR; `PollContext.full` from `refresh(full=True)`; `refresh(src, full=True)` while `src` is running (blocking fake poll) → the queued follow-up poll gets `PollContext.full is True`, and a later scheduled poll gets `full=False` again; every `on_snapshot` call runs on a `hub-publish` thread; `set_filters` / `set_view_mode` return futures and re-publish without a poll; `engine.settings.update("repos.x.show", …)` hides the repo's rows without a poll, switching it on calls `refresh("issue_cache")`; `AssessContext.settings` unchanged by a later `update`; a fake contributor reads a global fact; registered fake selector / link builder / footer segment appear in the snapshot; with a fake `active` selector and a fake `all_open` selector (scopes as in step 6), after `set_view_mode("all")` the next poll's `PollContext.active_keys` (recorded by the fake source) contains the `active` picks and leaves out keys only `all_open` picked.
+- `test_engine_sources.py` (fake clock, `tick()` driven by the test, `tick_seconds=3600`): second run replaces per-row facts; a raising run keeps previous values, sets `Fact.error` and `SourceState.last_error`, publishes the marking, drops partial results; a fake `issue_cache`-named source whose first run returns `issues` + `repo_fetched` and whose second run raises a non-rate-limit exception (e.g. `RuntimeError`) leaves the previous issue facts in the snapshot with `Fact.error` set; `last_started` set at start; an `after=` trigger while the follower runs queues one re-run that starts when the current run ends; `refresh(src)` → DONE, failing → ERROR; `PollContext.full` from `refresh(full=True)`; `refresh(src, full=True)` while `src` is running (blocking fake poll) → the queued follow-up poll gets `PollContext.full is True`, and a later scheduled poll gets `full=False` again; every `on_snapshot` call runs on a `hub-publish` thread; `set_filters` / `set_view_mode` return futures and re-publish without a poll; `engine.settings.update("repos.x.show", …)` hides the repo's rows without a poll, switching it on calls `refresh("issue_cache")`; `AssessContext.settings` unchanged by a later `update`; a fake contributor reads a global fact; registered fake selector / link builder / footer segment appear in the snapshot; with a fake `active` selector and a fake `all_open` selector (scopes as in step 6), after `set_view_mode("all")` the next poll's `PollContext.active_keys` (recorded by the fake source) contains the `active` picks and leaves out keys only `all_open` picked; exception guards: a fake contributor that raises in one publish → the error is logged, the previous snapshot stays, the pending `refresh(src)` future resolves, and the next `tick()` polls the source again (its `ItemState.running` was reset); a `registry` callable that raises once (e.g. `OSError`) inside the loop thread (small `tick_seconds`) → logged, and a later tick still polls the source (loop thread alive).
 - `test_engine_actions.py`: a fake action's `payload` reaches the future unchanged; `removed_issues` from an action removes the row; an action returning `refresh={"src": True}` makes the source poll with `full=True`; a raising action → `ok=False`.
 - `test_app.py` (front-end independence): monkeypatch the registries — fake source, fake action, and a fake row selector picking every cached key (`ROW_SELECTORS` is empty until step 6); `build_engine(HubOptions(), on_snapshot, settings_path=tmp_path / "hub.json", registry_provider=lambda: (make_registry("repo"), None))`, whose `RepoRef` full name (`owner/repo`) matches the fake source's issue keys, so the Show filter keeps the issues and `RowFacts` carry a `RepoRef`; a fake front end that only uses `on_snapshot` and `run_action` receives rows and an action result; `engine.stop()` at teardown. The user's `config.toml` is never read.

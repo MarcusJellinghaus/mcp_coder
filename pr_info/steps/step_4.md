@@ -103,7 +103,9 @@ Busy rows / repo slots in `run_action`:
 row action: key required; if not state.try_start_row(key, action.busy_label): return resolved Future(ActionResult(ok=False, message="row is busy"))
 repo action: repo required; if not state.try_start_repo(repo): return resolved Future(ActionResult(ok=False, message="repo is busy"))
 (both under the merge lock on the caller's thread); then submit a publish (busy marker shows at once), then submit the action
-finish (publish worker): merge result; finish_row / finish_repo; publish; resolve future
+finish (publish worker): try: merge result; finish_row / finish_repo; publish   (busy cleared before the publish, so that snapshot shows it gone)
+                         except Exception: log
+                         finally: finish_row / finish_repo again (idempotent, frees the slot if the merge raised); resolve future   (step 3's finish-path guard)
 applies(row, repo, snapshot) receives repo only for repo actions (None otherwise) — callers (H1b) check it; run_action does not re-check
 ```
 
