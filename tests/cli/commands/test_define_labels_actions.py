@@ -258,6 +258,31 @@ class TestGenerateApproveCommandYml:
         script = _script(generate_approve_command_yml(_BLOCKED_PROMOTIONS))
         assert fragment in script
 
+    def test_cross_repo_blockers_named_with_repo(self) -> None:
+        """Blockers in this repo show as #N, others as owner/repo#N."""
+        script = _script(generate_approve_command_yml(_BLOCKED_PROMOTIONS))
+        assert "const here = `${owner}/${repo}`.toLowerCase();" in script
+        assert "const fullName = ref.repository_url.split('/repos/')[1];" in script
+        assert (
+            "return fullName.toLowerCase() === here"
+            " ? `#${ref.number}` : `${fullName}#${ref.number}`;"
+        ) in script
+
+    def test_failed_blocker_count_falls_back_to_promotes_to(self) -> None:
+        """A failed issue read leaves the open count at 0, so the target is to."""
+        script = _script(generate_approve_command_yml(_BLOCKED_PROMOTIONS))
+        count_read = script.index("data.issue_dependencies_summary?.blocked_by ?? 0")
+        warning = script.index(
+            "core.warning(`Blocker check failed, promoting to ${to}: "
+            "${error.message}`);"
+        )
+        default_target = script.index("let target = to;")
+        blocked_target = script.index(
+            "if (openBlockers > 0) {\n  target = whenBlocked;"
+        )
+        assert "let openBlockers = 0;" in script
+        assert count_read < warning < default_target < blocked_target
+
     def test_script_has_no_expression_syntax(self) -> None:
         """The script contains no GitHub expression syntax."""
         script = _script(generate_approve_command_yml(_BLOCKED_PROMOTIONS))
