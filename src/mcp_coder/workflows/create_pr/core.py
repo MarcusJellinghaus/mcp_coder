@@ -25,6 +25,7 @@ from mcp_coder.mcp_workspace_github import (
     IssueBranchManager,
     PullRequestData,
     PullRequestManager,
+    detect_base_branch,
     get_authenticated_username,
 )
 from mcp_coder.prompt_manager import get_prompt
@@ -33,10 +34,7 @@ from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.utils.repo_config import get_repo_flag
 from mcp_coder.workflow_steps.pr_description import get_pr_diff
 from mcp_coder.workflow_steps.prerequisites import check_git_clean, is_branch_not_base
-from mcp_coder.workflow_utils.base_branch import (
-    check_base_branch_on_origin,
-    detect_base_branch,
-)
+from mcp_coder.workflow_utils.base_branch import check_base_branch_on_origin
 from mcp_coder.workflow_utils.branch_linkage import is_branch_linked_to_issue
 from mcp_coder.workflow_utils.failure_handling import (
     format_mcp_unavailable_message,

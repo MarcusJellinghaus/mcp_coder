@@ -1,7 +1,7 @@
 """Tests for gh-tool get-base-branch CLI command.
 
 This module tests CLI-specific behavior (exit codes, output format, argument parsing).
-Detection logic tests are in tests/workflow_utils/test_base_branch.py.
+Detection logic tests are upstream in mcp-workspace (tests/github_operations/test_base_branch.py).
 """
 
 import argparse

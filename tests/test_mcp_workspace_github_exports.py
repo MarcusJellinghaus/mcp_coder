@@ -56,3 +56,11 @@ def test_branch_lookup_names_exported(name: str) -> None:
 def test_body_trust_names_exported(name: str) -> None:
     assert hasattr(shim, name)
     assert name in shim.__all__
+
+
+@pytest.mark.parametrize(
+    "name", ["detect_base_branch", "detect_base_branch_with_source"]
+)
+def test_base_branch_detection_names_exported(name: str) -> None:
+    assert hasattr(shim, name)
+    assert name in shim.__all__

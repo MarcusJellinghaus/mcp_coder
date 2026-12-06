@@ -11,7 +11,6 @@ Note: the commit_operations and label_transitions names are resolved lazily
 
 from typing import TYPE_CHECKING, Any
 
-from .base_branch import detect_base_branch
 from .failure_handling import (
     WorkflowFailure,
     format_elapsed_time,
@@ -39,8 +38,6 @@ if TYPE_CHECKING:
     from .label_transitions import update_workflow_label as update_workflow_label
 
 __all__ = [
-    # Base branch detection
-    "detect_base_branch",
     # Label transitions
     "update_workflow_label",
     # Failure handling

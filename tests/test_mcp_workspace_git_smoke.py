@@ -36,3 +36,11 @@ def test_all_exports_defined() -> None:
     assert len(set(shim.__all__)) == len(shim.__all__)
     for name in shim.__all__:
         assert hasattr(shim, name), name
+
+
+def test_low_level_detection_not_exported() -> None:
+    """The low-level variant skips the issue and PR steps; use the GitHub shim's."""
+    import mcp_coder.mcp_workspace_git as shim
+
+    assert not hasattr(shim, "detect_base_branch_with_source")
+    assert "detect_base_branch_with_source" not in shim.__all__

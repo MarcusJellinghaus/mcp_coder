@@ -15,8 +15,11 @@ from mcp_coder.mcp_workspace_git import (
     list_remote_branches,
 )
 
-from ...mcp_workspace_github import IssueBranchManager, IssueManager
-from ...workflow_utils.base_branch import detect_base_branch
+from ...mcp_workspace_github import (
+    IssueBranchManager,
+    IssueManager,
+    detect_base_branch,
+)
 from ...workflows.utils import resolve_project_dir
 
 logger = logging.getLogger(__name__)

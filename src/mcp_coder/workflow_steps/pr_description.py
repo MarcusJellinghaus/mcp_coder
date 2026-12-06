@@ -8,10 +8,9 @@ from mcp_coder.constants import PROMPTS_FILE_PATH
 from mcp_coder.llm.env import prepare_llm_environment
 from mcp_coder.llm.interface import prompt_llm
 from mcp_coder.mcp_workspace_git import get_branch_diff, get_compact_diff
-from mcp_coder.mcp_workspace_github import PullRequestManager
+from mcp_coder.mcp_workspace_github import PullRequestManager, detect_base_branch
 from mcp_coder.prompt_manager import get_prompt_with_substitutions
 from mcp_coder.utils.git_utils import get_branch_name_for_logging
-from mcp_coder.workflow_utils.base_branch import detect_base_branch
 from mcp_coder.workflow_utils.commit_operations import strip_claude_footers
 
 logger = logging.getLogger(__name__)

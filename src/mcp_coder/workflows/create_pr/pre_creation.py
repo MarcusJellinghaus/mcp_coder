@@ -13,11 +13,14 @@ from mcp_coder.mcp_workspace_git import (
     get_latest_commit_sha,
     needs_rebase,
 )
-from mcp_coder.mcp_workspace_github import PullRequestData, PullRequestManager
+from mcp_coder.mcp_workspace_github import (
+    PullRequestData,
+    PullRequestManager,
+    detect_base_branch,
+)
 from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.workflow_steps.prerequisites import check_git_clean
 from mcp_coder.workflow_steps.rebase import _attempt_rebase_and_push, _reset_hard
-from mcp_coder.workflow_utils.base_branch import detect_base_branch
 from mcp_coder.workflows.create_pr.helpers import PR_CREATION_LABEL
 
 logger = logging.getLogger(__name__)
