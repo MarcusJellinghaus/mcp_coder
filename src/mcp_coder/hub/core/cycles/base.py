@@ -49,3 +49,26 @@ class Cycle(Protocol):
 
     def run(self, ctx: CycleContext) -> CycleResult:
         """Run once for ``ctx.repos``; return at a checkpoint once ``ctx.stop`` is set."""
+
+
+def cycle_repos(
+    toggle: Toggle,
+    registry: RepoRegistry,
+    settings: Settings,
+    options: HubOptions,
+) -> tuple[RepoName, ...]:
+    """Return the repos a cycle with this toggle runs for (D-28).
+
+    Returns:
+        Nothing with ``--no-launch`` or the global ``launch.<toggle>`` off;
+        else the repos with ``repos.<name>.show`` and ``repos.<name>.<toggle>``
+        on, in ``config.toml`` order.
+    """
+    if options.no_launch or not settings.get(f"launch.{toggle}"):
+        return ()
+    return tuple(
+        ref.name
+        for ref in sorted(registry.refs, key=lambda r: r.order)
+        if settings.get(f"repos.{ref.name}.show")
+        and settings.get(f"repos.{ref.name}.{toggle}")
+    )

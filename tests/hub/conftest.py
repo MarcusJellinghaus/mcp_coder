@@ -7,33 +7,49 @@ import the plain helpers from ``tests.hub.conftest``.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+import json
+import threading
+import time
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from concurrent.futures import Future
-from datetime import UTC, datetime
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 import pytest
 
+from mcp_coder.hub.core.assess.base import RowDraft
+from mcp_coder.hub.core.cycles.base import CycleContext, Toggle
+from mcp_coder.hub.core.engine import HubEngine
+from mcp_coder.hub.core.groups import FlatGrouper
 from mcp_coder.hub.core.labels import LabelCatalogue, catalogue_from_config
 from mcp_coder.hub.core.model import (
     AssessContext,
     Attention,
+    CellKey,
     CellMap,
+    Cost,
     Fact,
     GroupNode,
     HubSnapshot,
     IssueKey,
     LinkIndex,
+    PartKey,
     RepoName,
     RepoRef,
     RowFacts,
     RowView,
+    Scope,
     ViewMode,
 )
 from mcp_coder.hub.core.options import HubOptions
 from mcp_coder.hub.core.repos import RepoRegistry
-from mcp_coder.hub.core.results import ActionResult
-from mcp_coder.hub.core.settings import Settings
+from mcp_coder.hub.core.results import ActionResult, CycleResult, SourceResult
+from mcp_coder.hub.core.rows.base import RowSelector
+from mcp_coder.hub.core.settings import Settings, SettingsStore
+from mcp_coder.hub.core.sources.base import PollContext
+from mcp_coder.hub.core.view_modes import VIEW_MODES
 from mcp_coder.mcp_workspace_github import IssueData
 
 NOW = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
@@ -291,6 +307,278 @@ class FakeEngine:
     ) -> Future[ActionResult]:
         """Delegate to the ``FakeActionRunner``."""
         return self.runner.run(action_id, key, repo)
+
+
+def issue_facts(
+    *numbers: int, repo: str = DEFAULT_REPO, at: datetime | None = NOW
+) -> dict[IssueKey, Fact[IssueData]]:
+    """Return issue facts of ``repo`` keyed ``(repo, number)``, read at ``at``."""
+    return {(repo, n): Fact(make_issue(n, repo=repo), at) for n in numbers}
+
+
+def select_all(
+    name: str = "active", order: int = 10, scopes: Sequence[Scope] = ("active", "all")
+) -> RowSelector:
+    """Return a row selector picking every cached issue."""
+    return RowSelector(name, order, frozenset(scopes), lambda issues, *_: set(issues))
+
+
+@dataclass(frozen=True)
+class FnContributor:
+    """Row contributor whose rule is a plain function."""
+
+    name: str
+    order: int
+    fn: Callable[[RowFacts, AssessContext, RowDraft], None]
+
+    def contribute(self, facts: RowFacts, ctx: AssessContext, draft: RowDraft) -> None:
+        """Apply ``fn``."""
+        self.fn(facts, ctx, draft)
+
+
+PART_CELL: CellKey[tuple[Any, str | None] | None] = CellKey("part")
+
+
+def part_cell(part: str) -> FnContributor:
+    """Return a contributor copying ``(value, error)`` of the row part into a cell."""
+
+    def fn(facts: RowFacts, _ctx: AssessContext, draft: RowDraft) -> None:
+        fact = facts.get(PartKey[Any](part))
+        draft.set_cell(PART_CELL, (fact.value, fact.error) if fact else None)
+
+    return FnContributor(f"part-{part}", 500, fn)
+
+
+def wait_for(predicate: Callable[[], bool], timeout: float = 5.0) -> None:
+    """Poll ``predicate`` until it holds; fail the test after ``timeout`` seconds."""
+    deadline = time.monotonic() + timeout
+    while not predicate():
+        if time.monotonic() >= deadline:
+            raise AssertionError(f"Condition not met within {timeout} s")
+        time.sleep(0.005)
+
+
+class FakeClock:
+    """Engine clock the test moves by hand."""
+
+    def __init__(self, start: datetime = NOW) -> None:
+        self._lock = threading.Lock()
+        self._now = start
+
+    def __call__(self) -> datetime:
+        """Return the current fake time."""
+        with self._lock:
+            return self._now
+
+    def advance(self, delta: timedelta) -> datetime:
+        """Move the clock forward and return the new time."""
+        with self._lock:
+            self._now += delta
+            return self._now
+
+
+class FakeSource:  # pylint: disable=too-many-instance-attributes
+    """Fact source returning ``result`` (raising it when it is an exception).
+
+    ``gate`` blocks each poll until set (set by default); ``contexts`` records
+    every poll's context in start order.
+    """
+
+    def __init__(  # pylint: disable=too-many-arguments
+        self,
+        name: str = "src",
+        *,
+        result: SourceResult | Exception | None = None,
+        cost: Cost = "local",
+        interval: timedelta = timedelta(minutes=1),
+        after: Sequence[str] = (),
+        enabled: bool = True,
+    ) -> None:
+        self.name = name
+        self.cost: Cost = cost
+        self.interval = interval
+        self.after = tuple(after)
+        self.is_enabled = enabled
+        self.result: SourceResult | Exception = (
+            result if result is not None else SourceResult()
+        )
+        self.contexts: list[PollContext] = []
+        self.gate = threading.Event()
+        self.gate.set()
+        self._lock = threading.Lock()
+
+    def enabled(self, settings: Settings) -> bool:
+        """Return ``is_enabled``."""
+        del settings
+        return self.is_enabled
+
+    def poll(self, ctx: PollContext) -> SourceResult:
+        """Record the context, wait for the gate, return or raise ``result``."""
+        with self._lock:
+            self.contexts.append(ctx)
+        self.gate.wait(5)
+        outcome = self.result
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+    @property
+    def polls(self) -> int:
+        """Number of polls started."""
+        with self._lock:
+            return len(self.contexts)
+
+
+class FakeCycle:  # pylint: disable=too-many-instance-attributes
+    """Cycle returning its scripted results in order (``CycleResult()`` after).
+
+    A run waits until ``gate`` or the run's stop event is set (``gate`` is set
+    by default) and records in ``stopped`` whether it was stopped.
+    """
+
+    def __init__(
+        self,
+        name: str = "cyc",
+        *,
+        toggle: Toggle = "interactive",
+        interval: timedelta = timedelta(minutes=1),
+        results: Sequence[CycleResult | Exception] = (),
+    ) -> None:
+        self.name = name
+        self.cost: Cost = "local"
+        self.interval = interval
+        self.toggle: Toggle = toggle
+        self.results = list(results)
+        self.contexts: list[CycleContext] = []
+        self.stopped: list[bool] = []
+        self.running = 0
+        self.max_running = 0
+        self.gate = threading.Event()
+        self.gate.set()
+        self._lock = threading.Lock()
+
+    def run(self, ctx: CycleContext) -> CycleResult:
+        """Record the context, wait for gate or stop, return the next result."""
+        with self._lock:
+            self.contexts.append(ctx)
+            self.running += 1
+            self.max_running = max(self.max_running, self.running)
+        try:
+            deadline = time.monotonic() + 5
+            while not (self.gate.is_set() or ctx.stop.is_set()):
+                if time.monotonic() >= deadline:
+                    break
+                self.gate.wait(0.005)
+            with self._lock:
+                self.stopped.append(ctx.stop.is_set())
+                outcome = self.results.pop(0) if self.results else CycleResult()
+            if isinstance(outcome, Exception):
+                raise outcome
+            return outcome
+        finally:
+            with self._lock:
+                self.running -= 1
+
+
+class SnapshotRecorder:
+    """``on_snapshot`` callback recording every snapshot and its thread name."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self.snapshots: list[HubSnapshot] = []
+        self.threads: list[str] = []
+
+    def __call__(self, snapshot: HubSnapshot) -> None:
+        """Record the snapshot."""
+        with self._lock:
+            self.snapshots.append(snapshot)
+            self.threads.append(threading.current_thread().name)
+
+    @property
+    def last(self) -> HubSnapshot | None:
+        """The last recorded snapshot."""
+        with self._lock:
+            return self.snapshots[-1] if self.snapshots else None
+
+    def wait(
+        self, predicate: Callable[[HubSnapshot], bool], timeout: float = 5.0
+    ) -> HubSnapshot:
+        """Wait for a recorded snapshot matching ``predicate`` and return it."""
+        found: list[HubSnapshot] = []
+
+        def check() -> bool:
+            last = self.last
+            if last is not None and predicate(last):
+                found.append(last)
+                return True
+            return False
+
+        wait_for(check, timeout)
+        return found[0]
+
+
+class EngineFactory:
+    """Builds ``HubEngine``s with fixture defaults; stops them at teardown."""
+
+    def __init__(self, tmp_path: Path) -> None:
+        self._tmp_path = tmp_path
+        self.engines: list[HubEngine] = []
+
+    def __call__(
+        self,
+        *,
+        settings: Mapping[str, Any] | None = None,
+        repos: RepoRegistry | None = None,
+        **overrides: Any,
+    ) -> HubEngine:
+        """Return an engine; ``settings`` is written to its ``hub.json`` first.
+
+        Defaults: no sources / cycles / actions, one selector picking every
+        cached issue, a registry provider returning ``repos`` (default
+        ``owner/repo``), a ``FakeClock``, a ``SnapshotRecorder`` and a one-hour
+        tick (tests call ``tick()``). Keywords replace ``HubEngine`` arguments.
+        """
+        path = self._tmp_path / f"hub{len(self.engines)}.json"
+        if settings is not None:
+            path.write_text(json.dumps(settings), encoding="utf-8")
+        if repos is None:
+            repos = make_registry("repo")
+        values: dict[str, Any] = {
+            "options": HubOptions(),
+            "sources": [],
+            "cycles": [],
+            "selectors": [select_all()],
+            "contributors": [],
+            "view_modes": VIEW_MODES,
+            "columns": [],
+            "link_builders": [],
+            "grouper": FlatGrouper(),
+            "actions": [],
+            "segments": [],
+            "settings": SettingsStore(path),
+            "on_snapshot": SnapshotRecorder(),
+            "clock": FakeClock(),
+            "registry": lambda: (repos, None),
+            "tick_seconds": 3600.0,
+            "stop_timeout": 0.5,
+        }
+        values.update(overrides)
+        engine = HubEngine(**values)
+        self.engines.append(engine)
+        return engine
+
+    def stop_all(self) -> None:
+        """Stop every engine built."""
+        for engine in self.engines:
+            engine.stop()
+
+
+@pytest.fixture(name="engine_factory")
+def fixture_engine_factory(tmp_path: Path) -> Iterator[EngineFactory]:
+    """An ``EngineFactory``; its engines are stopped at teardown."""
+    factory = EngineFactory(tmp_path)
+    yield factory
+    factory.stop_all()
 
 
 @pytest.fixture(name="catalogue")

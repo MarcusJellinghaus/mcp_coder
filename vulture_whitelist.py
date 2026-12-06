@@ -679,7 +679,11 @@ _.fixture_hub_json
 # tests/hub/conftest.py - shared hub fixtures registered via
 # @pytest.fixture(name=...), injected by pytest.
 _.fixture_catalogue, _.fixture_registry, _.fixture_snapshot_builder
-_.fixture_fake_engine
+_.fixture_fake_engine, _.fixture_engine_factory
+
+# tests/hub/core/test_publish.py - fixture registered via
+# @pytest.fixture(name="calls"), injected by pytest.
+_.fixture_calls
 
 # =============================================================================
 # Hub core — slots for later steps
@@ -714,3 +718,6 @@ _.status_first_seen_at, _.pending_label, _.refreshed_at, _.last_build
 
 # results.py - result fields and refresh outcomes
 _.removed_issues, _.repo_fetched, _.repo_errors, _.RefreshOutcome, _.DONE, _.PAUSED
+
+# sources/sessions.py - global part of the sessions source, added by a later step
+_.SESSIONS_SUMMARY

@@ -1,0 +1,87 @@
+"""Tests for hub.core.app: ``build_engine`` and front-end independence."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from mcp_coder.hub.core import actions, rows, sources
+from mcp_coder.hub.core.actions.base import Action, ActionContext
+from mcp_coder.hub.core.app import build_engine
+from mcp_coder.hub.core.model import HubSnapshot, RowView
+from mcp_coder.hub.core.options import HubOptions
+from mcp_coder.hub.core.results import ActionResult, SourceResult
+from tests.hub.conftest import (
+    FakeSource,
+    issue_facts,
+    make_registry,
+    select_all,
+    wait_for,
+)
+
+
+class FakeFrontEnd:
+    """Front end that only receives snapshots and runs actions."""
+
+    def __init__(self) -> None:
+        self.snapshots: list[HubSnapshot] = []
+
+    def on_snapshot(self, snapshot: HubSnapshot) -> None:
+        """Keep the snapshot."""
+        self.snapshots.append(snapshot)
+
+    @property
+    def rows(self) -> tuple[RowView, ...]:
+        """Rows of the last snapshot."""
+        return self.snapshots[-1].rows if self.snapshots else ()
+
+
+def _greet(_ctx: ActionContext, row: RowView | None) -> ActionResult:
+    return ActionResult(ok=True, message=f"hello {row.key[1] if row else '-'}")
+
+
+def test_front_end_gets_rows_and_an_action_result(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    src = FakeSource(result=SourceResult(issues=issue_facts(1)))
+    greet = Action(
+        id="greet",
+        label="Greet",
+        order=1,
+        scope="row",
+        applies=lambda *_: True,
+        run=_greet,
+    )
+    monkeypatch.setattr(sources, "SOURCES", [src])
+    monkeypatch.setattr(actions, "ACTIONS", [greet])
+    monkeypatch.setattr(rows, "ROW_SELECTORS", [select_all()])
+    front = FakeFrontEnd()
+    engine = build_engine(
+        HubOptions(),
+        front.on_snapshot,
+        settings_path=tmp_path / "hub.json",
+        registry_provider=lambda: (make_registry("repo"), None),
+    )
+    try:
+        engine.start()
+        wait_for(lambda: len(front.rows) == 1)
+        row = front.rows[0]
+        assert row.key == ("owner/repo", 1)
+        assert row.repo_name == "repo"
+        result = engine.run_action("greet", key=row.key).result(5)
+        assert result.ok is True
+        assert result.message == "hello 1"
+    finally:
+        engine.stop()
+
+
+def test_settings_saved_to_the_given_path(tmp_path: Path) -> None:
+    path = tmp_path / "hub.json"
+    engine = build_engine(HubOptions(), lambda _s: None, settings_path=path)
+    try:
+        engine.set_view_mode("all").result(5)
+        assert '"view_mode": "all"' in path.read_text(encoding="utf-8")
+        assert not engine.snapshot.issues
+    finally:
+        engine.stop()
