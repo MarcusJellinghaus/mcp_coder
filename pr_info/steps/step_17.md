@@ -31,7 +31,8 @@ MenuEntry("Settings", "open_config", "Open config", 20, "open_config")
 # hub/ui/desktop.py
 def open_path(path: Path) -> bool
 def open_config(result: ActionResult, key: IssueKey | None,
-                repo: RepoName | None, engine: HubEngineLike) -> None
+                repo: RepoName | None, engine: HubEngineLike,
+                run_action: RunAction) -> None
 ```
 
 ## HOW
@@ -45,7 +46,7 @@ def open_config(result: ActionResult, key: IssueKey | None,
 ## ALGORITHM
 
 ```
-open_config(result, key, repo, engine):
+open_config(result, key, repo, engine, run_action):
     path = get_config_file_path()
     if not open_path(path): logger.warning("Could not open %s", path)
 ```

@@ -17,7 +17,10 @@
 
 ```python
 # hub/ui/extensions/__init__.py
-UiActionHandler = Callable[[ActionResult, IssueKey | None, RepoName | None, HubEngineLike], None]
+RunAction = Callable[[str, IssueKey | None, RepoName | None], None]   # HubMainWindow.run_action
+UiActionHandler = Callable[
+    [ActionResult, IssueKey | None, RepoName | None, HubEngineLike, RunAction], None
+]
 UI_ACTIONS: dict[str, UiActionHandler] = {}
 
 # main_window.py
@@ -38,9 +41,11 @@ class HubMainWindow(QMainWindow):
 - `run_action`: `future = engine.run_action(...)`;
   `future.add_done_callback(lambda f: bridge.invoke.emit(lambda: self._action_done(..., f.result())))`
   — never blocks; the callback may run on a worker, `invoke` brings it to the UI thread.
-- `_action_done`: `ok=False` → `statusBar().showMessage(result.message, 10_000)`; `ok=True`
-  → `handler = extensions.UI_ACTIONS.get(action_id)` (module attribute at call time) →
-  `handler(result, key, repo, engine)`.
+- `_action_done`: `ok=False` → `statusBar().showMessage(result.message, 10_000)`; then,
+  for every result (`ok=True` or `ok=False`) →
+  `handler = extensions.UI_ACTIONS.get(action_id)` (module attribute at call time) →
+  `handler(result, key, repo, engine, self.run_action)`. The handler decides what to
+  show for a failed result (e.g. F12's Verify output dialog).
 - Row context menu: `tree.setContextMenuPolicy(CustomContextMenu)` →
   `row_menu(index)` → `menu.exec(globalPos)`. Entries =
   `applicable_actions(actions.ACTIONS, row=row, repo=None, snapshot=model.snapshot,
@@ -55,15 +60,15 @@ class HubMainWindow(QMainWindow):
 
 ```
 _action_done(action_id, key, repo, result):
-    if not result.ok: statusBar().showMessage(result.message, 10_000); return
+    if not result.ok: statusBar().showMessage(result.message, 10_000)
     handler = extensions.UI_ACTIONS.get(action_id)
-    if handler is not None: handler(result, key, repo, self._engine)
+    if handler is not None: handler(result, key, repo, self._engine, self.run_action)
 ```
 
 ## DATA
 
-- Handlers receive `ActionResult` (incl. `payload`), `IssueKey | None`,
-  `RepoName | None`, the engine.
+- Handlers receive `ActionResult` (incl. `payload`, any `ok`), `IssueKey | None`,
+  `RepoName | None`, the engine and the window's `run_action`.
 
 ## Tests (write first, `hub_ui_integration`)
 
@@ -80,4 +85,9 @@ Monkeypatch `hub.core.actions.ACTIONS` (module list) before building the window
 - `UI_ACTIONS` handler (monkeypatched dict) runs on the UI thread after the action, gets
   the `ActionResult` with its `payload`, the row key for a row action, `None` key for a
   global action, the `repo` for `run_action("x", None, RepoName("r"))`, and the engine
-  (the handler calls `engine.settings.get(...)` to prove it can call engine methods).
+  (the handler calls `engine.settings.get(...)` to prove it can call engine methods)
+  and a `run_action` callable that sends through the window (calling it reaches the
+  runner).
+- A `UI_ACTIONS` handler of an action scripted `ok=False, message="nope", payload="out"`
+  is still called and receives that result (`ok is False`, `payload == "out"`); the
+  status bar also shows `"nope"`.

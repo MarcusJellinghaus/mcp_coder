@@ -21,8 +21,9 @@
    fake engine lives in `tests/hub/ui/conftest.py` (H1b).
 3. `data-model.md` row `next_action`, `why`, `inline_action` (§4.10 table): the
    "Next Action column, tooltip, button" cell becomes "Next Action column, tooltip;
-   `inline_action` unused by H1b (the inline button comes from `Action.inline`, see
-   `hub/ui/main_window.py`)".
+   `RowView.inline_action` unused by H1b (the inline button is the applicable
+   `Action.inline` action with the lowest `order`, chosen by `inline_action()` in
+   `hub/ui/tree_model.py` and painted by `hub/ui/delegate.py`)".
 
 ## HOW / ALGORITHM / DATA
 

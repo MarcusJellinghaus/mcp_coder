@@ -33,7 +33,8 @@ MenuEntry("Settings", "run_verify", "Run verify", 30, "run_verify")
 # hub/ui/text_dialog.py
 def show_text_dialog(title: str, text: str, parent: QWidget | None = None) -> QDialog
 def show_verify_output(result: ActionResult, key: IssueKey | None,
-                       repo: RepoName | None, engine: HubEngineLike) -> None
+                       repo: RepoName | None, engine: HubEngineLike,
+                       run_action: RunAction) -> None
 ```
 
 ## HOW
@@ -43,8 +44,9 @@ def show_verify_output(result: ActionResult, key: IssueKey | None,
   timeout_seconds=VERIFY_TIMEOUT_SECONDS)` — the hub never imports `cli`.
 - `show_text_dialog`: non-modal `QDialog` with a read-only `QPlainTextEdit` (monospace)
   and a Close button, `WA_DeleteOnClose`, `show()`; returns the dialog. Reusable by F12.
-- `show_verify_output`: `show_text_dialog("Verify", str(result.payload or ""),
-  QApplication.activeWindow())`.
+- `show_verify_output`: handlers also run for `ok=False` (step 10); without a payload
+  (timeout / start failure, message already in the status bar) it returns; else
+  `show_text_dialog("Verify", str(result.payload), QApplication.activeWindow())`.
 - `UI_ACTIONS["run_verify"] = show_verify_output`.
 
 ## ALGORITHM
