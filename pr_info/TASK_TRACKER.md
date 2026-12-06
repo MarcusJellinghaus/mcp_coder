@@ -31,9 +31,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: `hub_ui_integration` marker, Qt smoke test, marker lists and CI Qt setup — [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation: `tests/hub/ui/` package (`__init__.py`, `conftest.py`, `test_qt_smoke.py`) written first; register `hub_ui_integration` marker in `pyproject.toml`; add exclusion to `.claude/CLAUDE.md`, `.run/pytest in tests - just unit tests.run.xml`, `tools/get_pytest_performance_stats.bat`; update `.github/workflows/ci.yml` (mypy, pylint, unit-tests, integration-tests)
-- [ ] Quality checks (pytest `hub_ui_integration` marker run, fast unit tests, pylint, mypy, ruff, vulture, deptry, lint-imports, tach) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: `tests/hub/ui/` package (`__init__.py`, `conftest.py`, `test_qt_smoke.py`) written first; register `hub_ui_integration` marker in `pyproject.toml`; add exclusion to `.claude/CLAUDE.md`, `.run/pytest in tests - just unit tests.run.xml`, `tools/get_pytest_performance_stats.bat`; update `.github/workflows/ci.yml` (mypy, pylint, unit-tests, integration-tests)
+- [x] Quality checks (pytest `hub_ui_integration` marker run, fast unit tests, pylint, mypy, ruff, vulture, deptry, lint-imports, tach) — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 

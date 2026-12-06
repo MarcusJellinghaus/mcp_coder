@@ -187,6 +187,7 @@ markers = [
     # Regenerate snapshot baselines: pytest tests/icoder/test_snapshots.py --snapshot-update
     "textual_integration: tests requiring Textual TUI (headless app, pilot, snapshots)",
     "hub_probe_integration: real-data hub probe over the user's config.toml, sessions file and issue cache (opt-in; also needs MCP_CODER_HUB_PROBE=1)",
+    "hub_ui_integration: hub Qt UI tests via pytest-qt (needs the hub-test extra; runs offscreen in CI integration-tests)",
     "real_tracker_count: opt out of the autouse _count_incomplete_tasks patch in implement tests",
     "real_check_loop: opt out of the autouse task_processing.check_and_fix patch in implement tests",
     "real_toolkit_config: opt out of the autouse toolkit-name and toolkit-registry patches (_resolvable_formatter)",
@@ -199,6 +200,7 @@ markers = [
 # -m "git_integration"
 # -m "textual_integration"
 # -m "hub_probe_integration"  (with MCP_CODER_HUB_PROBE=1)
+# -m "hub_ui_integration"  (needs the hub-test extra)
 
 # Default pytest options:
 # --strict-markers: Fail if unknown markers are used (prevents typos)
