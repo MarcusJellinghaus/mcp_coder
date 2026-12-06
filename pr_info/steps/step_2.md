@@ -18,7 +18,9 @@ Requires Step 1 (the `hub-test` extra that CI installs).
 1. Write `tests/hub/ui/__init__.py`, `conftest.py`, `test_qt_smoke.py`.
 2. Run `run_pytest_check(markers=["hub_ui_integration"])` → **red**: `--strict-markers` rejects the
    unregistered marker.
-3. Register the marker → rerun → **green**: 1 test collected, skipped (no Qt in this run).
+3. Register the marker → rerun → **green**: 0 items collected, 1 module skipped at collection by the
+   module-level `pytest.importorskip` (skip reason names `pytestqt`); exit code 5 (NO_TESTS_COLLECTED)
+   is expected in this Qt-less run.
 
 ## WHERE
 
@@ -141,13 +143,14 @@ close widget
 ## DATA
 
 - `QtWidgets`: module object returned by `importorskip` (typed `Any`).
-- Local run (no Qt): `-m hub_ui_integration` → 1 collected, 1 skipped.
+- Local run (no Qt): `-m hub_ui_integration` → 0 collected, 1 skipped at module level.
 
 ## Checks (all must pass)
 
 1. `mcp__mcp-tools-py__run_pytest_check(extra_args=["-n", "auto"], markers=["hub_ui_integration"])`
-   → exactly 1 test, skipped (or passed if Qt happens to be installed). If 0 tests are collected or the
-   test fails, write one line to `pr_info/.blocked.txt` and stop.
+   → passes when `tests/hub/ui/test_qt_smoke.py` is reported as one skipped module (or its test passes if
+   Qt happens to be installed); exit code 5 (NO_TESTS_COLLECTED) counts as a pass. Only on a collection
+   error or a test failure, write one line to `pr_info/.blocked.txt` and stop.
 2. Fast unit tests with the updated filter from `.claude/CLAUDE.md` (`-n auto`).
 3. `run_pylint_check`, `run_mypy_check`, `run_ruff_check`, `run_vulture_check`,
    `run_deptry_check`, `run_lint_imports_check`, `run_tach_check`.
