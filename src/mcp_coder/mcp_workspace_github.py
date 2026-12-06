@@ -22,8 +22,10 @@ from mcp_workspace.github_operations import (
     MergeResult,
     PullRequestData,
     PullRequestManager,
+    RateLimitStatus,
     RepoIdentifier,
     get_authenticated_username,
+    get_rate_limit_status,
     get_trusted_commenters,
     github_security_rows,
     is_trusted_author,
@@ -97,6 +99,8 @@ __all__: list[str] = [
     # Rate limits
     "GitHubRateLimitError",
     "to_rate_limit_error",
+    "RateLimitStatus",
+    "get_rate_limit_status",
     # Labels
     "LabelData",
     "LabelsManager",
