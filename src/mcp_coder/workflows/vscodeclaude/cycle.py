@@ -401,7 +401,16 @@ def _split_enabled(
 
 
 def _in_folders(folder: str, folders: set[str]) -> bool:
-    """Tell whether ``folder`` is in ``folders`` (paths compared normalised)."""
+    """Tell whether ``folder`` is in ``folders`` (paths compared normalised).
+
+    Args:
+        folder: Folder path to look up.
+        folders: Folder paths to look in.
+
+    Returns:
+        True when ``folder`` is in ``folders`` either as given or as
+        normalised by ``str(Path(folder))``, False otherwise.
+    """
     return folder in folders or str(Path(folder)) in folders
 
 
