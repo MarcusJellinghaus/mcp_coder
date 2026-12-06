@@ -115,9 +115,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 16: Single-instance lock — [step_16.md](./steps/step_16.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks (pylint, pytest incl. `hub_ui_integration`, mypy, ruff) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks (pylint, pytest incl. `hub_ui_integration`, mypy, ruff) — fix all issues
+- [x] Commit message prepared
 
 ### Step 17: `open_path` and Open config — [step_17.md](./steps/step_17.md)
 

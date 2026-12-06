@@ -12,6 +12,7 @@ import threading
 import time
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import Future
+from contextlib import ExitStack
 from datetime import UTC, datetime, timedelta
 from typing import Any, TypeVar
 
@@ -170,8 +171,10 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
         log_handlers: Mapping[str, logging.Handler] | None = None,
         tick_seconds: float = 1.0,
         stop_timeout: float = 2.0,
+        resources: ExitStack | None = None,
     ) -> None:
         self._options = options
+        self._resources = resources if resources is not None else ExitStack()
         self._policy: IntervalPolicy = (
             interval_policy if interval_policy is not None else DefaultIntervalPolicy()
         )
@@ -276,8 +279,9 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
 
         Sources, actions and publishes share one ``stop_timeout``; their
         daemon threads never block interpreter exit. Then the log handlers are
-        detached and closed, the root level ``start`` changed is restored and
-        the warn-once filter is removed.
+        detached and closed, the root level ``start`` changed is restored, the
+        warn-once filter is removed and the engine's ``resources`` are closed
+        (this releases the single-instance lock).
         """
         self._stopping.set()
         if self._thread is not None:
@@ -304,6 +308,7 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
             warn_once.remove(self._warn_once)
             self._warn_once = None
         self._store.set_on_change(None)
+        self._resources.close()
 
     # ------------------------------------------------------------------ scheduling
 

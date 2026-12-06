@@ -11,8 +11,10 @@ from typing import Any
 
 import pytest
 
+from mcp_coder.hub.core import instance
 from mcp_coder.hub.core.model import HubSnapshot
 from mcp_coder.hub.core.options import HubOptions
+from mcp_coder.mcp_workspace import file_lock
 from tests.hub.conftest import FakeEngine, make_row, make_snapshot
 
 pytestmark = pytest.mark.hub_ui_integration
@@ -48,9 +50,13 @@ def fixture_run_engine(
     engine = FakeEngine(settings_path=tmp_path / "hub.json")
 
     def fake_build_engine(
-        options: HubOptions, on_snapshot: Callable[[HubSnapshot], None]
+        options: HubOptions,
+        on_snapshot: Callable[[HubSnapshot], None],
+        *,
+        single_instance: bool = False,
     ) -> FakeEngine:
         assert options == HubOptions()
+        assert single_instance
         engine.on_snapshot = on_snapshot
         return engine
 
@@ -68,6 +74,27 @@ def fixture_run_engine(
         QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
     finally:
         qapp.setQuitOnLastWindowClosed(quit_on_close)
+
+
+@pytest.mark.usefixtures("qapp")
+def test_second_hub_exits_when_lock_is_held(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from mcp_coder.hub.ui.app import run_hub
+
+    lock_path = tmp_path / "hub.lock"
+    monkeypatch.setattr(instance, "default_lock_path", lambda: lock_path)
+    windows_before = len(_hub_windows())
+
+    with file_lock(lock_path, 0):
+        result = run_hub(HubOptions())
+
+    assert result == 1
+    assert "hub already running" in capsys.readouterr().err
+    assert len(_hub_windows()) == windows_before
+    assert not (tmp_path / "logs" / "hub.log").exists()
 
 
 def test_ctrl_c_quits_and_restores_sigint_handler(run_engine: FakeEngine) -> None:
