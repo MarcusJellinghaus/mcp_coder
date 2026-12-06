@@ -112,4 +112,4 @@ No change to `workflows/vscodeclaude`, `.importlinter` or `tach.toml`.
 
 ## Checks for every step
 
-`run_pylint_check`, `run_pytest_check` (fast unit run from `.claude/CLAUDE.md`), `run_mypy_check`, `run_lint_imports_check`, `run_vulture_check` (add whitelist entries for slots kept for later steps), `check_file_size` (max 750 lines), `run_format_code` before the commit.
+`run_pylint_check`, `run_pytest_check` (fast unit run from `.claude/CLAUDE.md`), `run_mypy_check`, `run_lint_imports_check`, `run_tach_check` (#1562's contracts unchanged), `run_vulture_check` (add whitelist entries for slots kept for later steps), `check_file_size` (max 750 lines), `run_format_code` before the commit.

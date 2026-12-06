@@ -47,9 +47,10 @@ on_snapshot: append to a list under a Condition and notify; engine.start(); wait
 target = first snapshot where sessions.last_ok ≥ sessions.last_started ≥ t0, t0 = issue_cache.last_ok of the first snapshot that has it   (the after= run)
 print one line per row (#n, repo, status, next action, selected_by) + indented why lines, then footer items, then sessions run time (last_ok − last_started)
 assert target found; no SourceState.last_error; user hub.json unchanged (same existence, mtime, size)
-raw = global_facts[STATUS_ROWS].value; canon = {k[0].casefold(): k[0] for k in snapshot.issues}; key = (canon[repo.casefold()], number)
+raw = global_facts[STATUS_ROWS].value; canon = {k[0].casefold(): k[0] for k in snapshot.issues}
+key = (canon.get(repo.casefold()), number); a raw row whose repo has no cached issue (canon miss → None) is skipped, never a KeyError
 rows_by_key = {r.key: r for r in snapshot.rows}
-expected = rows of raw whose key is in snapshot.issues and occurs once in raw
+expected = rows of raw whose key is in snapshot.issues (cached IssueData) and occurs once in raw
 assert expected keys ⊆ rows_by_key
 dup = {k for k in expected if rows_by_key[k].next_action == "duplicate sessions"}   # the hub's own rule: 2+ SESSIONS parts not in to_be_deleted;
                                                                                     # raw STATUS_ROWS drops closed-issue sessions with a missing folder, so a raw count can miss them
