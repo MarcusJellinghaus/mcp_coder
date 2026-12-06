@@ -18,6 +18,7 @@ from typing import Any, TypeVar
 from mcp_coder.mcp_workspace_github import GitHubRateLimitError
 from mcp_coder.workflow_utils.rate_limit import as_rate_limit, log_rate_limit_stop
 
+from . import warn_once
 from .actions.base import Action, ActionContext
 from .assess.base import RowContributor
 from .columns.base import ColumnSpec
@@ -216,6 +217,7 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
         self._cycle_runner = CycleRunner(self._cycles, self._cycle_done)
         self._stopping = threading.Event()
         self._thread: threading.Thread | None = None
+        self._warn_once: warn_once.WarnOnceFilter | None = None
 
     @property
     def snapshot(self) -> HubSnapshot:
@@ -240,10 +242,11 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
     # ------------------------------------------------------------------ life cycle
 
     def start(self) -> None:
-        """Attach the log handlers, run a first tick, start the loop."""
+        """Attach the log handlers and the warn-once filter, tick, start the loop."""
         root = logging.getLogger()
         for handler in self._log_handlers.values():
             root.addHandler(handler)
+        self._warn_once = warn_once.install()
         self._store.set_on_change(self._on_settings_change)
         try:
             self.tick()
@@ -268,7 +271,7 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
 
         Sources, actions and publishes share one ``stop_timeout``; their
         daemon threads never block interpreter exit. Then the log handlers are
-        detached and closed.
+        detached and closed and the warn-once filter is removed.
         """
         self._stopping.set()
         if self._thread is not None:
@@ -288,6 +291,9 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
                 handler.close()
             except Exception:  # pylint: disable=broad-exception-caught
                 logger.debug("Hub log handler: detach failed", exc_info=True)
+        if self._warn_once is not None:
+            warn_once.remove(self._warn_once)
+            self._warn_once = None
         self._store.set_on_change(None)
 
     # ------------------------------------------------------------------ scheduling

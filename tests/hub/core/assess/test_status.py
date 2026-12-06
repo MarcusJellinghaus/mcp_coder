@@ -1,0 +1,97 @@
+"""Tests for hub.core.assess.status: ``StatusContributor``."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+
+import pytest
+
+from mcp_coder.hub.core.assess.base import RowDraft
+from mcp_coder.hub.core.assess.status import StatusContributor
+from mcp_coder.hub.core.memory import PendingLabel, RowMemory
+from mcp_coder.hub.core.model import AssessContext, Attention
+from tests.hub.conftest import (
+    DEFAULT_REPO,
+    make_catalogue,
+    make_context,
+    make_issue,
+    make_row_facts,
+)
+
+S02 = "status-02:awaiting-planning"
+S04 = "status-04:plan-review"
+
+
+def _draft(
+    labels: Sequence[str] = (),
+    *,
+    assignees: Sequence[str] = (),
+    ctx: AssessContext | None = None,
+) -> RowDraft:
+    draft = RowDraft()
+    facts = make_row_facts(make_issue(1, labels=labels, assignees=assignees))
+    StatusContributor().contribute(facts, ctx or make_context(), draft)
+    return draft
+
+
+def test_contributor_spec() -> None:
+    contributor = StatusContributor()
+    assert (contributor.name, contributor.order) == ("status", 100)
+
+
+def test_single_known_label() -> None:
+    draft = _draft(["bug", S02])
+    assert draft.status_labels == (S02,)
+    assert draft.status == make_catalogue().status(S02)
+    assert draft.category == "bot_pickup"
+    assert draft.attention is Attention.NONE
+    assert not draft.attention_reasons
+
+
+def test_pending_label_overrides_cached_labels() -> None:
+    ctx = make_context(
+        memory={(DEFAULT_REPO, 1): RowMemory(pending_label=PendingLabel(S04))}
+    )
+    draft = _draft([S02], ctx=ctx)
+    assert draft.status_labels == (S04,)
+    assert draft.status is not None
+    assert draft.status.name == S04
+    assert draft.category == "human_action"
+
+
+def test_two_status_labels() -> None:
+    draft = _draft([S02, S04])
+    assert draft.status is None
+    assert draft.category is None
+    assert draft.status_labels == (S02, S04)
+    assert draft.attention is Attention.DARK_RED
+    assert draft.attention_reasons == [f"2+ status labels: {S02}, {S04}"]
+
+
+def test_unknown_status_label() -> None:
+    draft = _draft(["status-99:mystery"])
+    assert draft.status is None
+    assert draft.attention is Attention.DARK_RED
+    assert draft.attention_reasons == ["unknown status label status-99:mystery"]
+
+
+def test_no_status_label() -> None:
+    draft = _draft(["bug"])
+    assert draft.status is None
+    assert draft.status_labels == ()
+    assert draft.attention is Attention.NONE
+    assert not draft.attention_reasons
+
+
+@pytest.mark.parametrize(
+    ("me", "assignees", "assignment"),
+    [
+        ("me", ["other", "ME"], "me"),
+        ("me", ["other"], "other"),
+        (None, ["me"], "other"),
+        ("me", [], "none"),
+    ],
+)
+def test_assignment(me: str | None, assignees: list[str], assignment: str) -> None:
+    draft = _draft([S04], assignees=assignees, ctx=make_context(me=me))
+    assert draft.assignment == assignment

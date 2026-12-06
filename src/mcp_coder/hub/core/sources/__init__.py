@@ -4,5 +4,6 @@ from __future__ import annotations
 
 from .base import FactSource
 from .issue_cache import IssueCacheSource
+from .sessions import SessionsSource
 
-SOURCES: list[FactSource] = [IssueCacheSource()]
+SOURCES: list[FactSource] = [IssueCacheSource(), SessionsSource()]

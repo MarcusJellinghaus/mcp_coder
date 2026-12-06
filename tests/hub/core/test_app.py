@@ -16,6 +16,7 @@ from mcp_coder.hub.core.options import HubOptions
 from mcp_coder.hub.core.results import ActionResult, SourceResult
 from mcp_coder.hub.core.settings import Settings
 from mcp_coder.hub.core.sources.issue_cache import IssueCacheSource
+from mcp_coder.hub.core.sources.sessions import SessionsSource
 from mcp_coder.utils import user_config
 from tests.hub.conftest import (
     FakeSource,
@@ -153,5 +154,8 @@ def test_default_registry_reads_config_toml(
         engine.stop()
 
 
-def test_issue_cache_source_is_registered() -> None:
-    assert [type(source) for source in sources.SOURCES] == [IssueCacheSource]
+def test_sources_are_registered() -> None:
+    assert [type(source) for source in sources.SOURCES] == [
+        IssueCacheSource,
+        SessionsSource,
+    ]
