@@ -26,3 +26,23 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-06
+
+**Findings**:
+
+pr_info/steps/step_9.md:107 — medium — The two verify tests for a key that exists only in the `--settings` file (Claude provider at line 107, langchain at line 112) can't work as written. The autouse `_mock_resolve_claude_settings_path` fixture in `tests/cli/commands/conftest.py:164-180` patches `mcp_coder.cli.commands.verify.resolve_claude_settings_path` to return `None`. So the Claude case never scans the file and never gets the expected `[ERR]` row or exit code 1, and the langchain "no row, exit 0" case passes without testing anything. Fix: both tests patch `mcp_coder.cli.commands.verify.resolve_claude_settings_path` to return the `--settings` file path.
+pr_info/steps/step_1.md:98 — low — The `_display` rule (path string "starts with home" → `"~" + rest`) has no separator check. With home `C:\Users\bob`, a file under `C:\Users\bobby\...` would show as `~by\...`, so the message names the wrong file. Fix: replace home only when the path equals home or starts with home plus a path separator, for example by comparing path parts or using `Path.is_relative_to`.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_9.md (around lines 107 and 112), fix the two verify tests for a key that exists only in the `--settings` file (Claude provider and langchain). Each test must patch `mcp_coder.cli.commands.verify.resolve_claude_settings_path` to return the `--settings` file path, which overrides the autouse `_mock_resolve_claude_settings_path` fixture that returns None. Without the patch, the Claude test never reaches the expected [ERR] row and exit code 1, and the langchain 'no row, exit 0' test passes without testing anything.
+- In pr_info/steps/step_1.md (around line 98), change the `_display` rule so it replaces home with `~` only when the path equals home or lies under it as a path (use `Path.is_relative_to(home)` or compare path parts), not on a plain string prefix. Add a test case where `C:\Users\bobby\...` with home `C:\Users\bob` is not shortened.
+
+**Changes**:
+
+applied
+applied
+applied
