@@ -693,6 +693,10 @@ _.fixture_blocking
 # registered via @pytest.fixture(name="config_path") and name="g2".
 _.fixture_config_path, _.fixture_g2
 
+# tests/hub/core/sources/test_rate_limit.py - fixture registered via
+# @pytest.fixture(name="record"), injected by pytest.
+_.fixture_record
+
 # =============================================================================
 # Hub core — slots for later steps
 # =============================================================================
