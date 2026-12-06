@@ -37,6 +37,25 @@ Registry tests:
 - `footer/test_basic.py::test_fake_segment_appears_in_snapshot_footer` needs no
   change (it checks items 0 and 1; the new segment renders after them).
 
+Policy wiring test in `test_app.py` (fails if `app.py` still passes
+`DefaultIntervalPolicy()`):
+
+- `test_build_engine_pauses_github_sources_on_low_budget`: `build_engine` uses
+  the real clock, so the status is relative to it:
+  `status = RateLimitStatus(5000, 100, 4900, datetime.now(UTC) + timedelta(hours=1), datetime.now(UTC))`
+  (2 %). Monkeypatch `sources.SOURCES` to
+  `[FakeSource("budget", result=SourceResult(global_facts={RATE_LIMIT: Fact({"core": status}, datetime.now(UTC))})), gh := FakeSource("gh", cost="github")]`;
+  build with `settings_path=tmp_path / "hub.json"` and
+  `registry_provider=lambda: (make_registry("repo"), None)`.
+  ```
+  try:
+      engine.start(); wait_for(RATE_LIMIT in engine.snapshot.global_facts and gh.polls == 1)
+      engine.tick(); engine.set_view_mode(engine.snapshot.view_mode.id).result(5)
+      assert engine.snapshot.sources["gh"].next_due is None   # DefaultIntervalPolicy: last_started + 1 min
+  finally:
+      engine.stop()
+  ```
+
 Engine tests appended to `tests/hub/core/test_engine_policy.py` (reuse
 `engine_factory`, `FakeClock`, `FakeSource`, `NOW`, `MINUTE`, `_republish`,
 `wait_for`). Build the engine directly (not `_start`, which makes its own clock):

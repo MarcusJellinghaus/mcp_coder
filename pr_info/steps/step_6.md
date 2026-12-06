@@ -13,7 +13,8 @@ one commit.
    intervals": `F1 2 min` → `F1 3 min`.
 2. `docs/hub/data-inventory/snapshot-footer.md`:
    - Row `rate_limit[resource]`: drop `; optional \`GET /rate_limit\`` from the
-     cost cell (leave `0 extra calls (headers)`).
+     cost cell (leave `0 extra calls (headers)`), and change the description
+     `(core, graphql, search)` → `(core, graphql)` (the source's allowlist).
    - Row `stretch_factor`: state it is computed by `stretch_factor` in
      `hub/core/rate_budget.py` — per scheduler tick by `BudgetIntervalPolicy` and
      per publish by the `rate_limit` footer segment (replace "memory | engine |
