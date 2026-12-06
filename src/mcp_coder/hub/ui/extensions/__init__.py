@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING
 from ..base import HubEngineLike, RunAction, UiActionHandler
 from ..desktop import open_config
 from ..repo_dialog import open_repo_dialog
+from ..text_dialog import show_verify_output
 
 if TYPE_CHECKING:
     from PySide6.QtWidgets import QApplication, QWidget
@@ -62,6 +63,7 @@ class UiExtension:
 UI_ACTIONS: dict[str, UiActionHandler] = {
     "repos": open_repo_dialog,
     "open_config": open_config,
+    "run_verify": show_verify_output,
 }
 DOCKS: list[DockSpec] = []
 UI_EXTENSIONS: list[UiExtension] = []

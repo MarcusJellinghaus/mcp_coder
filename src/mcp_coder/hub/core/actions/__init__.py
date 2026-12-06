@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from .base import Action
-from .menu import OPEN_CONFIG, REPOS
+from .menu import OPEN_CONFIG, REPOS, RUN_VERIFY
 from .refresh import FULL_REFRESH, REFRESH
 
-ACTIONS: list[Action] = [REFRESH, FULL_REFRESH, REPOS, OPEN_CONFIG]
+ACTIONS: list[Action] = [REFRESH, FULL_REFRESH, REPOS, OPEN_CONFIG, RUN_VERIFY]

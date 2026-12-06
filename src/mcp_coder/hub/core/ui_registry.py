@@ -55,6 +55,7 @@ MENU_ENTRIES: list[MenuEntry] = [
     MenuEntry("View", "full_refresh", "Full refresh", 20, "full_refresh"),
     MenuEntry("Settings", "repos", "Repos…", 10, "repos"),
     MenuEntry("Settings", "open_config", "Open config", 20, "open_config"),
+    MenuEntry("Settings", "run_verify", "Run verify", 30, "run_verify"),
 ]
 
 

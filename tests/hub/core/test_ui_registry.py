@@ -37,6 +37,7 @@ def test_menu_entries_registered() -> None:
         ("View", "full_refresh", "Full refresh", 20, "full_refresh"),
         ("Settings", "repos", "Repos…", 10, "repos"),
         ("Settings", "open_config", "Open config", 20, "open_config"),
+        ("Settings", "run_verify", "Run verify", 30, "run_verify"),
     ]
 
 
