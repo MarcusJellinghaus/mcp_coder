@@ -59,9 +59,9 @@ See [step_4.md](./steps/step_4.md)
 
 See [step_5.md](./steps/step_5.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks (format, pylint, pytest, mypy, lint-imports, tach) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks (format, pylint, pytest, mypy, lint-imports, tach) — fix all issues
+- [x] Commit message prepared
 
 ### Step 6: Docs
 
