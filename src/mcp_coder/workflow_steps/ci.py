@@ -587,6 +587,7 @@ def check_and_fix_ci(
     fix_prompt_header: str = "CI Fix Prompt",
     session_dir_name: str = "implement_sessions",
     expected_sha: str | None = None,
+    max_fix_attempts: int = CI_MAX_FIX_ATTEMPTS,
 ) -> bool:
     """Check CI status after finalisation and attempt fixes if needed.
 
@@ -608,10 +609,12 @@ def check_and_fix_ci(
             one's result (see :func:`_poll_for_ci_completion`). The fix loop's
             own pushes are tracked by run id instead, via
             :func:`_wait_for_new_ci_run`, so this applies to the first poll only.
+        max_fix_attempts: Upper bound on fix attempts. Defaults to
+            CI_MAX_FIX_ATTEMPTS. Not validated; callers pass a value >= 1.
 
     Returns:
         True if CI passes or on API errors (exit 0 scenarios)
-        False if max fix attempts exhausted (exit 1 scenario)
+        False if max_fix_attempts fix attempts are exhausted (exit 1 scenario)
 
     Raises:
         LLMAuthError: If an analysis- or fix-phase LLM call fails authentication.
@@ -655,7 +658,7 @@ def check_and_fix_ci(
     # Store failed run IDs for comparison after fixes
     failed_run_ids = set(ci_status.get("run", {}).get("run_ids", []))
 
-    # Phase 2: Fix loop (bounded by CI_MAX_FIX_ATTEMPTS)
+    # Phase 2: Fix loop (bounded by max_fix_attempts)
     env_vars = prepare_llm_environment(project_dir)
 
     # Create config for CI fix operations
@@ -672,11 +675,11 @@ def check_and_fix_ci(
 
     state = CIFixState()
 
-    for fix_attempt in range(CI_MAX_FIX_ATTEMPTS):
+    for fix_attempt in range(max_fix_attempts):
         run_sha = ci_status.get("run", {}).get("commit_sha") or "unknown"
         logger.log(
             OUTPUT,
-            f"CI fix attempt {fix_attempt + 1}/{CI_MAX_FIX_ATTEMPTS} (sha: {_short_sha(run_sha)})",
+            f"CI fix attempt {fix_attempt + 1}/{max_fix_attempts} (sha: {_short_sha(run_sha)})",
         )
 
         should_continue, return_value = _run_ci_analysis_and_fix(
@@ -716,6 +719,6 @@ def check_and_fix_ci(
     # Max fix attempts exhausted
     final_sha = ci_status.get("run", {}).get("commit_sha") or "unknown"
     logger.error(
-        f"CI still failing after {CI_MAX_FIX_ATTEMPTS} fix attempts (sha: {_short_sha(final_sha)})"
+        f"CI still failing after {max_fix_attempts} fix attempts (sha: {_short_sha(final_sha)})"
     )
     return False

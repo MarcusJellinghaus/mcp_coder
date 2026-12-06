@@ -25,9 +25,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 1: `check_and_fix_ci(max_fix_attempts=...)` — [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation (tests + production code): `TestMaxFixAttempts` in `tests/workflow_steps/test_ci_fix_loop.py`; `max_fix_attempts` keyword in `check_and_fix_ci` (loop bound, log lines, comment, docstring)
-- [ ] Quality checks (format, pylint, mypy, pytest, ruff) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code): `TestMaxFixAttempts` in `tests/workflow_steps/test_ci_fix_loop.py`; `max_fix_attempts` keyword in `check_and_fix_ci` (loop bound, log lines, comment, docstring)
+- [x] Quality checks (format, pylint, mypy, pytest, ruff) — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: CLI `--fix N` = N fix attempts, single `check_and_fix_ci` call — [step_2.md](./steps/step_2.md)
 
