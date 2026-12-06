@@ -171,8 +171,10 @@ def run_launch_cycle(
         outcomes: Caller-owned sink, appended in place with one
             :class:`LaunchOutcome` per action of cleanup, restart and launch,
             plus one ``skipped`` outcome per HOLD session of a repo that is
-            not excluded. Outcomes recorded before a rate limit stay in the
-            list when the cycle raises. ``None`` records nothing.
+            not excluded. A folder the queued-delete retry deleted gets only
+            its ``deleted`` outcome: no HOLD outcome and no restart. Outcomes
+            recorded before a rate limit stay in the list when the cycle
+            raises. ``None`` records nothing.
 
     Returns:
         The cycle's data; the summary lines are already logged.
@@ -225,8 +227,6 @@ def run_launch_cycle(
     active_set = {
         folder: assessment.verdict.active for folder, assessment in assessments.items()
     }
-    if outcomes is not None:
-        _record_hold_outcomes(outcomes, sessions_list, assessments, exclude)
 
     # Step 1: Handle cleanup (BEFORE restart)
     # - Always runs: dry_run=True shows what would be cleaned, dry_run=False actually deletes
@@ -235,6 +235,12 @@ def run_launch_cycle(
     cleanup_kwargs: dict[str, Any] = {"exclude_repos": exclude} if exclude else {}
     cleanup_kwargs.update(level_kwargs)
     cleanup_kwargs.update(sink_kwargs)
+    # Folders the queued-delete retry deleted already have their ``deleted``
+    # outcome; HOLD and restart must not record a second one. Collected only
+    # with an outcomes sink, so the CLI call shape is unchanged.
+    deleted_by_retry: set[str] = set()
+    if outcomes is not None:
+        cleanup_kwargs["deleted_by_retry"] = deleted_by_retry
     if cleanup:
         cleanup_stale_sessions(
             workspace_base=vscodeclaude_config["workspace_base"],
@@ -249,15 +255,20 @@ def run_launch_cycle(
             dry_run=True,
             **cleanup_kwargs,
         )
+    if outcomes is not None:
+        _record_hold_outcomes(
+            outcomes, sessions_list, assessments, exclude, deleted_by_retry
+        )
     # Restart skips folders without an assessment, so filtering the map is
-    # enough to keep it off the excluded repos.
+    # enough to keep it off the excluded repos and the retry-deleted folders.
     restart_assessments = assessments
-    if exclude:
+    if exclude or deleted_by_retry:
         repo_of = {s["folder"]: s["repo"] for s in sessions_list}
         restart_assessments = {
             folder: assessment
             for folder, assessment in assessments.items()
             if repo_of.get(folder) not in exclude
+            and not _in_folders(folder, deleted_by_retry)
         }
 
     # Step 2: Restart closed sessions (pass cache for staleness checks).
@@ -389,20 +400,29 @@ def _split_enabled(
     return launch_names, exclude
 
 
+def _in_folders(folder: str, folders: set[str]) -> bool:
+    """Tell whether ``folder`` is in ``folders`` (paths compared normalised)."""
+    return folder in folders or str(Path(folder)) in folders
+
+
 def _record_hold_outcomes(
     outcomes: list[LaunchOutcome],
     sessions: list[VSCodeClaudeSession],
     assessments: dict[str, SessionAssessment],
     exclude: frozenset[str],
+    deleted_by_retry: set[str],
 ) -> None:
     """Record one ``skipped`` outcome per HOLD session of a non-excluded repo.
 
     HOLD has no acting phase (cleanup and restart leave it alone), so the
-    cycle is its only emitter.
+    cycle is its only emitter. A folder the queued-delete retry deleted
+    already has its ``deleted`` outcome and gets none here.
     """
     for session in sessions:
         assessment = assessments.get(session["folder"])
         if assessment is None or session["repo"] in exclude:
+            continue
+        if _in_folders(session["folder"], deleted_by_retry):
             continue
         if assessment.decision.action == SessionAction.HOLD:
             record_outcome(

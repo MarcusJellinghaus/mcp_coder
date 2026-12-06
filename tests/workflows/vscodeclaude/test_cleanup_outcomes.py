@@ -234,6 +234,34 @@ class TestRetryDedupe:
             ("owner/repo", 7, "deleted", "queued delete retried")
         ]
 
+    @pytest.mark.parametrize("action", [SessionAction.HOLD, SessionAction.RESTART])
+    def test_retried_folder_reported_to_deleted_by_retry(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, action: SessionAction
+    ) -> None:
+        folder = tmp_path / "queued"
+        folder.mkdir()
+        (tmp_path / TO_BE_DELETED_FILENAME).write_text("queued\n")
+        _patch_sessions_file(
+            monkeypatch, tmp_path / "sessions.json", [_session(folder, issue_number=7)]
+        )
+        monkeypatch.setattr(_SAFE_DELETE, _rmtree_delete)
+        outcomes: list[LaunchOutcome] = []
+        deleted_by_retry: set[str] = set()
+
+        cleanup_stale_sessions(
+            str(tmp_path),
+            {str(folder): _assessment(folder, action=action)},
+            dry_run=False,
+            outcomes=outcomes,
+            deleted_by_retry=deleted_by_retry,
+        )
+
+        assert not folder.exists()
+        assert deleted_by_retry == {str(folder)}
+        assert _kinds(outcomes) == [
+            ("owner/repo", 7, "deleted", "queued delete retried")
+        ]
+
     def test_retried_queued_folder_without_assessment_records_one_deleted(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:

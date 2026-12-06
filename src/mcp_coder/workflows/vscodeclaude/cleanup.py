@@ -234,6 +234,7 @@ def cleanup_stale_sessions(
     exclude_repos: frozenset[str] = frozenset(),
     log_level: int | None = None,
     outcomes: list[LaunchOutcome] | None = None,
+    deleted_by_retry: set[str] | None = None,
 ) -> dict[str, list[str]]:
     """Clean up stale session folders by consuming prebuilt assessments.
 
@@ -250,6 +251,9 @@ def cleanup_stale_sessions(
             ``deleted``, ``would_delete`` (dry run), ``removed_missing`` and
             ``skipped`` (SKIP decision or failed delete). A dry-run
             REMOVE_MISSING records nothing, as restart removes that session.
+        deleted_by_retry: Optional caller-owned set; gets the folder paths
+            the ``.to_be_deleted`` retry deleted, so the caller records no
+            second outcome (HOLD, restart) for them.
 
     Returns:
         Dict with "deleted" and "skipped" folder lists.
@@ -277,6 +281,8 @@ def cleanup_stale_sessions(
         retried = _retry_to_be_deleted(
             workspace_base, assessments, exclude_repos, outcomes
         )
+    if deleted_by_retry is not None:
+        deleted_by_retry.update(retried)
 
     # Run orphan detection for all repos with active sessions.
     if not dry_run:

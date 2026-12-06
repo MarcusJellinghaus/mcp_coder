@@ -172,9 +172,79 @@ class TestPassThrough:
         _run(None)
 
         assert "outcomes" not in launch_mocks.cleanup_stale_sessions.call_args.kwargs
+        assert (
+            "deleted_by_retry"
+            not in launch_mocks.cleanup_stale_sessions.call_args.kwargs
+        )
         assert "outcomes" not in launch_mocks.restart_closed_sessions.call_args.kwargs
         for call in launch_mocks.process_eligible_issues.call_args_list:
             assert "outcomes" not in call.kwargs
+
+
+def _retry_deletes(folder: str, repo: str, issue: int) -> Any:
+    """Fake cleanup: the queued-delete retry deletes ``folder``."""
+
+    def cleanup(**kwargs: Any) -> dict[str, list[str]]:
+        record_outcome(
+            kwargs["outcomes"], repo, issue, "deleted", "queued delete retried"
+        )
+        kwargs["deleted_by_retry"].add(folder)
+        return {"deleted": [], "skipped": []}
+
+    return cleanup
+
+
+def _restart_records_restarted(**kwargs: Any) -> list[VSCodeClaudeSession]:
+    """Fake restart: one ``restarted`` outcome per RESTART folder it is given."""
+    for folder, assessment in kwargs["assessments"].items():
+        if assessment.decision.action == SessionAction.RESTART:
+            record_outcome(kwargs["outcomes"], "owner/repo1", 3, "restarted", folder)
+    return []
+
+
+class TestRetryDedupe:
+    """A folder deleted by the queued-delete retry gets one ``deleted`` outcome."""
+
+    def test_retried_hold_folder_records_only_deleted(
+        self, launch_mocks: SimpleNamespace
+    ) -> None:
+        launch_mocks.cleanup_stale_sessions.side_effect = _retry_deletes(
+            "C:/w/r1", "owner/repo1", 1
+        )
+        outcomes: list[LaunchOutcome] = []
+
+        _run(outcomes)
+
+        for_folder = [(o.kind, o.reason) for o in outcomes if o.issue == 1]
+        assert for_folder == [("deleted", "queued delete retried")]
+
+    def test_retried_restart_folder_records_only_deleted(
+        self, launch_mocks: SimpleNamespace
+    ) -> None:
+        launch_mocks.cleanup_stale_sessions.side_effect = _retry_deletes(
+            "C:/w/r1b", "owner/repo1", 3
+        )
+        launch_mocks.restart_closed_sessions.side_effect = _restart_records_restarted
+        outcomes: list[LaunchOutcome] = []
+
+        _run(outcomes)
+
+        for_folder = [(o.kind, o.reason) for o in outcomes if o.issue == 3]
+        assert for_folder == [("deleted", "queued delete retried")]
+        restart_map = launch_mocks.restart_closed_sessions.call_args.kwargs[
+            "assessments"
+        ]
+        assert "C:/w/r1b" not in restart_map
+
+    def test_restart_folder_not_retried_still_restarts(
+        self, launch_mocks: SimpleNamespace
+    ) -> None:
+        launch_mocks.restart_closed_sessions.side_effect = _restart_records_restarted
+        outcomes: list[LaunchOutcome] = []
+
+        _run(outcomes)
+
+        assert [o.kind for o in outcomes if o.issue == 3] == ["restarted"]
 
 
 class TestRateLimit:
