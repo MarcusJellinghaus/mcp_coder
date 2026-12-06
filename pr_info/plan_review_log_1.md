@@ -42,3 +42,33 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-06
+
+**Findings**:
+
+- `pr_info/steps/step_10.md:55` — high — Inline-button clicks go straight to `run_action`, so they skip `_trigger` and its `Action.confirm` dialog. F9 (#1582) registers Merge with `inline=True` and the confirm text "Squash-merge PR #N into <base>?", and expects H1b to ask before merging. It is the only irreversible hub action, and under this plan the inline button merges with no confirmation. Fix: look up the `Action` and `RowView` by the key and call `_trigger(action, row)`, as double-click does. Add a test to the inline-click case at line 81: an inline action with `confirm` and `QMessageBox.question` patched to `No` sends nothing; `Yes` sends it.
+- `pr_info/steps/step_13.md:44` — medium — Import cycle. `repo_dialog.py` takes `RunAction` from `hub/ui/extensions/__init__.py` (it is needed at runtime, because the `WidgetFactory` alias is evaluated at module level). Meanwhile `extensions/__init__.py` imports `open_repo_dialog` from `repo_dialog` to register `UI_ACTIONS["repos"]` (line 81). Steps 17 and 18 repeat the same two-way import with `desktop.py` and `text_dialog.py`. Pylint R0401 or a partial-import `ImportError` will fire. Fix: define `RunAction` and `UiActionHandler` in the Qt-free `hub/ui/base.py`, and have both sides import them from there.
+- `pr_info/steps/step_12.md:51` — medium — `table_state` saves `tree.columnWidth(i)` for hidden columns too, and Qt returns 0 for a hidden section (analytical, not run). Hide a column, restart, then show it again through the column chooser, and it comes back with width 0. Fix: save `width` only for visible columns, or keep the last known width. Add a test for hide → restart → unhide that checks the width is greater than 0.
+- `pr_info/steps/step_7.md:12` — low — Step 7 adds a required `actions` argument to `HubTreeModel.__init__` (line 27). The `HubTreeModel(columns)` calls in the tests from steps 5 and 6 (`tests/hub/ui/test_tree_model.py`, `test_tree_model_roles.py`) then break, and neither file is in step 7's WHERE list. Fix: add both files to WHERE, or give `actions` a default of `()`.
+- `pr_info/steps/step_8.md:29` — low — Step 8 says to follow a `_state` helper in `tests/hub/core/test_publish.py`, but there is no such helper. The state builder there is `_view` (it returns a `StateView`); `_inputs` and `_registries` do exist.
+- `pr_info/steps/step_3.md:15` — low — The tests for `src/mcp_coder/hub/ui/base.py` go into `tests/hub/ui/test_engine_protocol.py`. The planning principles say test files mirror source modules, so this should be `tests/hub/ui/test_base.py`.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_10.md around line 55, route inline-button clicks through `_trigger(action, row)`, the same path double-click uses. Look up the `Action` and `RowView` by key instead of calling `run_action` directly, so `Action.confirm` is honoured. Extend the inline-click test at line 81 with two cases. In both, the inline action has `confirm` set and `QMessageBox.question` is patched. When the patch returns No, nothing is sent. When it returns Yes, the action is sent.
+- In pr_info/steps/step_13.md around line 44, define `RunAction` and `UiActionHandler` in the Qt-free `src/mcp_coder/hub/ui/base.py`. Have `repo_dialog.py` and `hub/ui/extensions/__init__.py` both import them from there, which removes the two-way import. Make the same change for `desktop.py` in step_17.md and `text_dialog.py` in step_18.md.
+- In pr_info/steps/step_12.md around line 51, make `table_state` save the width only for visible columns, or keep the last known width of a hidden column. Add a test: hide a column, save and restore the state, show the column again, and assert its width is greater than 0.
+- In pr_info/steps/step_7.md, keep the existing `HubTreeModel(columns)` calls from steps 5 and 6 working. Either give the new `actions` parameter of `HubTreeModel.__init__` a default of `()`, or add `tests/hub/ui/test_tree_model.py` and `tests/hub/ui/test_tree_model_roles.py` to step 7's WHERE list and update their constructor calls.
+- In pr_info/steps/step_8.md around line 29, replace the reference to the nonexistent `_state` helper. Point to the helpers that exist in `tests/hub/core/test_publish.py`: `_view`, which returns a `StateView`, plus `_inputs` and `_registries`.
+
+**Changes**:
+
+applied
+applied
+applied
+applied
+applied
+applied
