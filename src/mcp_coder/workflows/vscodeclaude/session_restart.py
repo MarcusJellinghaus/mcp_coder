@@ -39,7 +39,13 @@ from .sessions import (
     update_session_status,
 )
 from .status import get_folder_git_status
-from .types import SessionAction, SessionAssessment, VSCodeClaudeSession
+from .types import (
+    LaunchOutcome,
+    SessionAction,
+    SessionAssessment,
+    VSCodeClaudeSession,
+    record_outcome,
+)
 from .workspace import get_workspace_file_path
 
 logger = logging.getLogger(__name__)
@@ -204,6 +210,7 @@ def restart_closed_sessions(
     assessments: dict[str, SessionAssessment],
     cached_issues_by_repo: dict[str, dict[int, IssueData]] | None = None,
     restarted: list[VSCodeClaudeSession] | None = None,
+    outcomes: list[LaunchOutcome] | None = None,
 ) -> list[VSCodeClaudeSession]:
     """Restart sessions where VSCode was closed.
 
@@ -235,6 +242,9 @@ def restart_closed_sessions(
         restarted: Optional list that relaunched sessions are appended to as
             they restart, so the caller keeps them when a rate limit raises
             ``GitHubRateLimitError`` partway through.
+        outcomes: Optional caller-owned sink; gets one ``restarted`` outcome
+            per relaunch and one ``removed_missing`` outcome per orphaned
+            session removed here.
 
     Before restarting, regenerates all session files with fresh issue data.
 
@@ -295,6 +305,13 @@ def restart_closed_sessions(
                 logger.info(
                     "Removed orphaned session for issue #%d (folder missing)",
                     session["issue_number"],
+                )
+                record_outcome(
+                    outcomes,
+                    session["repo"],
+                    session["issue_number"],
+                    "removed_missing",
+                    "folder missing",
                 )
                 continue
 
@@ -469,6 +486,13 @@ def restart_closed_sessions(
                     if s["folder"] == session["folder"]
                 )
                 restarted.append(updated_session)
+                record_outcome(
+                    outcomes,
+                    updated_session["repo"],
+                    updated_session["issue_number"],
+                    "restarted",
+                    updated_session["status"],
+                )
 
             except Exception as e:  # pylint: disable=broad-exception-caught  # TODO: narrow exception type
                 logger.error(

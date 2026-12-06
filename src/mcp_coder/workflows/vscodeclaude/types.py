@@ -2,9 +2,10 @@
 
 import json
 from dataclasses import asdict, dataclass, fields
+from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
-from typing import Any, NotRequired, TypedDict
+from typing import Any, Literal, NamedTuple, NotRequired, TypedDict
 
 
 class VSCodeClaudeSession(TypedDict):
@@ -85,6 +86,7 @@ class IssueState:
     stale_target: str | None = None
     blocked_label: str | None = None  # matching ignore label, as written on the issue
     dependency_blocked: bool = False  # open native "blocked by" issue
+    unknown: bool = False  # issue facts not available (fetch_missing=False)
 
 
 @dataclass(frozen=True)
@@ -134,6 +136,19 @@ class SessionAssessment:
             A JSON-safe dict of the folder, signals, and the four typed
             sub-results.
         """
+        issue_state: dict[str, Any] = {
+            "is_open": self.issue_state.is_open,
+            "is_stale": self.issue_state.is_stale,
+            "is_blocked": self.issue_state.is_blocked,
+            "is_unassigned": self.issue_state.is_unassigned,
+            "is_eligible": self.issue_state.is_eligible,
+            "stale_target": self.issue_state.stale_target,
+            "blocked_label": self.issue_state.blocked_label,
+            "dependency_blocked": self.issue_state.dependency_blocked,
+        }
+        # Only when set, so output for known facts stays unchanged.
+        if self.issue_state.unknown:
+            issue_state["unknown"] = True
         return {
             "folder": self.folder,
             "signals": {
@@ -152,16 +167,7 @@ class SessionAssessment:
                 "active": self.verdict.active,
                 "rule": self.verdict.rule.value,
             },
-            "issue_state": {
-                "is_open": self.issue_state.is_open,
-                "is_stale": self.issue_state.is_stale,
-                "is_blocked": self.issue_state.is_blocked,
-                "is_unassigned": self.issue_state.is_unassigned,
-                "is_eligible": self.issue_state.is_eligible,
-                "stale_target": self.issue_state.stale_target,
-                "blocked_label": self.issue_state.blocked_label,
-                "dependency_blocked": self.issue_state.dependency_blocked,
-            },
+            "issue_state": issue_state,
             "transition": {
                 "flipped_to_inactive": self.transition.flipped_to_inactive,
                 "prior_last_active": self.transition.prior_last_active,
@@ -224,6 +230,71 @@ class RepoVSCodeClaudeConfig(TypedDict, total=False):
     setup_commands_windows: list[str]
     setup_commands_linux: list[str]
     setup_commands_macos: list[str]
+
+
+class LaunchCycleResult(NamedTuple):
+    """Data of one launch cycle; the summary lines are already logged."""
+
+    restarted: list[VSCodeClaudeSession]
+    started: list[VSCodeClaudeSession]
+    current_count: int  # active + restarted + started
+    max_sessions: int
+    active_folders: list[str]  # folders whose assessment is active
+    no_repos_configured: bool = False
+
+
+# Action kinds of status rows for eligible issues that have no session.
+StatusRowKind = Literal["create", "create_untrusted", "needs_branch", "awaiting_merge"]
+
+
+class StatusRow(NamedTuple):
+    """One status-table row: issue key, folder, action kind and display texts."""
+
+    repo_full_name: str
+    number: int
+    folder: str | None  # session folder path; None for no-session rows
+    kind: SessionAction | StatusRowKind  # decided action for session rows
+    status: str  # Status column text
+    git: str  # Git column text ("-" without session)
+    vscode: str  # VSCode column text ("-" without session)
+    action: str  # Next Action column text
+
+
+# Kinds of launch-cycle outcomes recorded into a caller-owned sink.
+LaunchOutcomeKind = Literal[
+    "started", "restarted", "deleted", "would_delete", "removed_missing", "skipped"
+]
+
+
+class LaunchOutcome(NamedTuple):
+    """One action (or deliberate non-action) of the launch cycle."""
+
+    repo: str  # full name, owner/repo
+    issue: int | None  # None for repo-level outcomes (capacity)
+    kind: LaunchOutcomeKind
+    reason: str
+    at: datetime  # UTC, stamped when recorded
+
+
+def record_outcome(
+    outcomes: list[LaunchOutcome] | None,
+    repo: str,
+    issue: int | None,
+    kind: LaunchOutcomeKind,
+    reason: str,
+) -> None:
+    """Append a LaunchOutcome stamped now (UTC); no-op when outcomes is None.
+
+    Args:
+        outcomes: Caller-owned sink, appended in place; None records nothing.
+        repo: Repository full name (``owner/repo``).
+        issue: Issue number, or None for a repo-level outcome.
+        kind: Outcome kind.
+        reason: Short human-readable reason.
+    """
+    if outcomes is None:
+        return
+    outcomes.append(LaunchOutcome(repo, issue, kind, reason, datetime.now(UTC)))
 
 
 # Default max sessions

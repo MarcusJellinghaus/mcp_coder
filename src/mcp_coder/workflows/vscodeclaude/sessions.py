@@ -32,11 +32,32 @@ def get_sessions_file_path() -> Path:
     )
 
 
+def _store_with_defaults(data: dict[str, Any]) -> VSCodeClaudeSessionStore:
+    """Fill the store and per-session field defaults (shared by both loaders).
+
+    Args:
+        data: Parsed JSON content of the sessions file.
+
+    Returns:
+        The same dict, typed as a session store, with missing fields set.
+    """
+    if "sessions" not in data:
+        data["sessions"] = []
+    if "last_updated" not in data:
+        data["last_updated"] = ""
+    for session in data["sessions"]:
+        session.setdefault("vscode_pid_create_time", None)
+        session.setdefault("last_active", None)
+        session.setdefault("last_active_rule", None)
+    return cast(VSCodeClaudeSessionStore, data)
+
+
 def load_sessions() -> VSCodeClaudeSessionStore:
     """Load sessions from JSON file.
 
     Returns:
-        Session store dict. Empty sessions list if file doesn't exist.
+        Session store dict. Empty sessions list if the file doesn't exist
+        or cannot be read or parsed (a warning is logged).
     """
     sessions_file = get_sessions_file_path()
     if not sessions_file.exists():
@@ -44,20 +65,31 @@ def load_sessions() -> VSCodeClaudeSessionStore:
 
     try:
         content = sessions_file.read_text(encoding="utf-8")
-        data: dict[str, Any] = json.loads(content)
-        # Validate structure
-        if "sessions" not in data:
-            data["sessions"] = []
-        if "last_updated" not in data:
-            data["last_updated"] = ""
-        for session in data["sessions"]:
-            session.setdefault("vscode_pid_create_time", None)
-            session.setdefault("last_active", None)
-            session.setdefault("last_active_rule", None)
-        return cast(VSCodeClaudeSessionStore, data)
+        return _store_with_defaults(json.loads(content))
     except (json.JSONDecodeError, OSError) as e:
         logger.warning("Failed to load sessions file: %s", e)
         return {"sessions": [], "last_updated": ""}
+
+
+def load_sessions_strict() -> VSCodeClaudeSessionStore:
+    """Load sessions like load_sessions, but raise on a read or parse error.
+
+    A missing file still means no sessions. ``save_sessions`` writes
+    non-atomically, so a read during a write can see a truncated file;
+    callers that must tell "no sessions" apart from "could not read" use
+    this loader.
+
+    Returns:
+        Session store dict. Empty sessions list if the file doesn't exist.
+
+    Raises:
+        OSError: If the file cannot be read.
+        json.JSONDecodeError: If the file is not valid JSON (e.g. truncated).
+    """  # noqa: DOC502 - raised by read_text / json.loads, part of this contract
+    sessions_file = get_sessions_file_path()
+    if not sessions_file.exists():
+        return {"sessions": [], "last_updated": ""}
+    return _store_with_defaults(json.loads(sessions_file.read_text(encoding="utf-8")))
 
 
 def save_sessions(store: VSCodeClaudeSessionStore) -> None:

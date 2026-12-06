@@ -278,7 +278,17 @@ from .config import (
     get_github_username,
     load_repo_vscodeclaude_config,
     load_vscodeclaude_config,
+    repo_full_name_from_url,
     sanitize_folder_name,
+)
+
+# Launch cycle and status data
+from .cycle import (
+    StatusData,
+    build_cached_issues_by_repo,
+    collect_status,
+    rate_limit_or_raise,
+    run_launch_cycle,
 )
 
 # Detection (Windows / IO boundary)
@@ -300,6 +310,9 @@ from .helpers import (
     remove_from_to_be_deleted,
     truncate_title,
 )
+
+# Intervention
+from .intervention import run_intervention
 
 # Issue filtering
 from .issues import (
@@ -327,6 +340,7 @@ from .sessions import (
     get_session_for_issue,
     get_sessions_file_path,
     load_sessions,
+    load_sessions_strict,
     remove_session,
     save_sessions,
     update_session_pid,
@@ -342,6 +356,7 @@ from .status import (
     get_next_action,
     is_issue_closed,
     is_session_stale,
+    status_rows,
 )
 
 # Types and constants
@@ -351,11 +366,15 @@ from .types import (
     Decision,
     DetectionSignals,
     IssueState,
+    LaunchCycleResult,
+    LaunchOutcome,
+    LaunchOutcomeKind,
     LivenessRule,
     LivenessVerdict,
     RepoVSCodeClaudeConfig,
     SessionAction,
     SessionAssessment,
+    StatusRow,
     Transition,
     VSCodeClaudeConfig,
     VSCodeClaudeSession,
@@ -416,6 +435,7 @@ __all__ = [
     # Session management
     "get_sessions_file_path",
     "load_sessions",
+    "load_sessions_strict",
     "save_sessions",
     "check_vscode_running",
     "clear_vscode_process_cache",
@@ -431,6 +451,18 @@ __all__ = [
     "load_repo_vscodeclaude_config",
     "get_github_username",
     "sanitize_folder_name",
+    "repo_full_name_from_url",
+    # Launch cycle and status data
+    "LaunchCycleResult",
+    "LaunchOutcome",
+    "LaunchOutcomeKind",
+    "StatusData",
+    "build_cached_issues_by_repo",
+    "collect_status",
+    "rate_limit_or_raise",
+    "run_launch_cycle",
+    # Intervention
+    "run_intervention",
     # Issue filtering
     "get_human_action_labels",
     "get_eligible_vscodeclaude_issues",
@@ -471,6 +503,8 @@ __all__ = [
     "get_folder_git_status",
     "get_next_action",
     "display_status_table",
+    "status_rows",
+    "StatusRow",
     # Cleanup
     "get_stale_sessions",
     "delete_session_folder",

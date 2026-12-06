@@ -125,11 +125,11 @@ class TestExplainIsWriteFree:
             lambda: {"workspace_base": str(tmp_path), "max_sessions": 3},
         )
         monkeypatch.setattr(
-            "mcp_coder.cli.commands.coordinator.commands_vscodeclaude._build_cached_issues_by_repo",
+            "mcp_coder.workflows.vscodeclaude.cycle.build_cached_issues_by_repo",
             lambda repo_names, sessions=None: ({}, set()),
         )
         monkeypatch.setattr(
-            "mcp_coder.cli.commands.coordinator.commands_vscodeclaude.build_assessments",
+            "mcp_coder.workflows.vscodeclaude.cycle.build_assessments",
             lambda sess, cached=None: assessments,
         )
 
@@ -144,7 +144,7 @@ class TestExplainIsWriteFree:
             "mcp_coder.workflows.vscodeclaude.audit.append_run", append_mock
         )
         monkeypatch.setattr(
-            "mcp_coder.cli.commands.coordinator.commands_vscodeclaude.apply_assessments",
+            "mcp_coder.workflows.vscodeclaude.cycle.apply_assessments",
             apply_mock,
         )
 
@@ -157,7 +157,7 @@ class TestExplainIsWriteFree:
             display_mock,
         )
         monkeypatch.setattr(
-            "mcp_coder.cli.commands.coordinator.commands_vscodeclaude."
+            "mcp_coder.workflows.vscodeclaude.cycle."
             "build_eligible_issues_with_branch_check",
             branch_check_mock,
         )
@@ -189,11 +189,11 @@ class TestExplainIsWriteFree:
             lambda: {"workspace_base": str(tmp_path), "max_sessions": 3},
         )
         monkeypatch.setattr(
-            "mcp_coder.cli.commands.coordinator.commands_vscodeclaude._build_cached_issues_by_repo",
+            "mcp_coder.workflows.vscodeclaude.cycle.build_cached_issues_by_repo",
             lambda repo_names, sessions=None: ({}, set()),
         )
         monkeypatch.setattr(
-            "mcp_coder.cli.commands.coordinator.commands_vscodeclaude.build_assessments",
+            "mcp_coder.workflows.vscodeclaude.cycle.build_assessments",
             lambda sess, cached=None: {},
         )
 
@@ -204,7 +204,7 @@ class TestExplainIsWriteFree:
             display_mock,
         )
         monkeypatch.setattr(
-            "mcp_coder.cli.commands.coordinator.commands_vscodeclaude."
+            "mcp_coder.workflows.vscodeclaude.cycle."
             "build_eligible_issues_with_branch_check",
             lambda repo_names, cached_issues_by_repo=None: ([], set()),
         )

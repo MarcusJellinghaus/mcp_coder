@@ -323,7 +323,7 @@ def build_eligible_issues_with_branch_check(
             issues are filtered from this dict instead of re-calling
             ``get_cached_eligible_vscodeclaude_issues()`` per repo. This avoids
             duplicate cache traversals in the coordinator status flow where
-            ``_build_cached_issues_by_repo()`` has already fetched everything.
+            ``build_cached_issues_by_repo()`` has already fetched everything.
 
     Returns:
         Tuple of:

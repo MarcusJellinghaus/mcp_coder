@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any, cast
 
 from ...config.label_config import get_labels_config_path, load_labels_config
-from ...mcp_workspace_github import get_authenticated_username
+from ...mcp_workspace_github import RepoIdentifier, get_authenticated_username
 from ...utils.user_config import get_config_file_path, get_config_values, load_config
 from .types import (
     DEFAULT_MAX_SESSIONS,
@@ -202,6 +202,29 @@ def get_repo_full_name(repo_config: dict[str, str]) -> str:
         if len(parts) >= 2:
             return f"{parts[-2]}/{parts[-1]}"
     raise ValueError(f"Cannot parse repo URL: {repo_url}")
+
+
+def repo_full_name_from_url(repo_url: str) -> str:
+    """Extract full repo name (owner/repo) from repo URL.
+
+    Args:
+        repo_url: Repository URL like https://github.com/owner/repo.git
+
+    Returns:
+        Full repo name like "owner/repo"
+    """
+    try:
+        repo_identifier = RepoIdentifier.from_repo_url(repo_url)
+        return repo_identifier.full_name
+    except ValueError:
+        # Fallback: extract from URL directly
+        url_clean = repo_url.rstrip("/")
+        if url_clean.endswith(".git"):
+            url_clean = url_clean[:-4]
+        parts = url_clean.split("/")
+        if len(parts) >= 2:
+            return f"{parts[-2]}/{parts[-1]}"
+        return ""
 
 
 def sanitize_folder_name(name: str) -> str:

@@ -11,6 +11,7 @@ from mcp_coder.workflows.vscodeclaude.types import (
     DEFAULT_MAX_SESSIONS,
     Decision,
     IssueState,
+    LaunchOutcome,
     LivenessRule,
     LivenessVerdict,
     RepoVSCodeClaudeConfig,
@@ -19,6 +20,7 @@ from mcp_coder.workflows.vscodeclaude.types import (
     VSCodeClaudeConfig,
     VSCodeClaudeSession,
     VSCodeClaudeSessionStore,
+    record_outcome,
 )
 from tests.workflows.vscodeclaude.conftest import make_sample_assessment, make_signals
 
@@ -301,3 +303,25 @@ class TestLabelsJsonVscodeclaudeMetadata:
         )
 
         assert "commands" not in pr_created["vscodeclaude"]
+
+
+class TestRecordOutcome:
+    """record_outcome appends a stamped LaunchOutcome or does nothing."""
+
+    def test_none_sink_is_noop(self) -> None:
+        record_outcome(None, "owner/repo", 1, "started", "status-01:created")
+
+    def test_appends_one_stamped_outcome(self) -> None:
+        outcomes: list[LaunchOutcome] = []
+
+        record_outcome(outcomes, "owner/repo", None, "skipped", "at capacity (3/3)")
+
+        assert len(outcomes) == 1
+        outcome = outcomes[0]
+        assert (outcome.repo, outcome.issue, outcome.kind, outcome.reason) == (
+            "owner/repo",
+            None,
+            "skipped",
+            "at capacity (3/3)",
+        )
+        assert outcome.at.tzinfo is not None

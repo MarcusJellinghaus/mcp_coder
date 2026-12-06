@@ -287,7 +287,7 @@ Source: a strict sessions-file loader (planned: G2; raises on a read or parse er
 | Part | Type | Source | Shown as | Req |
 |---|---|---|---|---|
 | `LaunchPreview` | `(eligible, needs_branch, untrusted)` | G2's `collect_status` (`build_eligible_issues_with_branch_check`, `find_untrusted_launch_keys`, verified), with the issue poll, launchable rows only; one uncached body-trust GraphQL call per launchable issue, as `vscodeclaude status` today | Next Action for no-session rows (via G2's `status_rows`) | R-15 |
-| `LaunchOutcome` | `(repo, issue, started \| restarted \| deleted \| skipped, reason, at)` | G2's `LaunchCycleResult.outcomes` via F1's source | why line | R-83 |
+| `LaunchOutcome` | `(repo, issue \| None, kind, reason, at)`, kind `started \| restarted \| deleted \| would_delete \| removed_missing \| skipped` | the caller-owned `outcomes` list passed to G2's `run_launch_cycle(..., outcomes=...)`, via F1's source; filled by the deciding functions, one emitter per action; outcomes recorded before a rate limit survive the raise. HOLD and capacity are `skipped`; capacity is repo-level (`issue=None`) | why line | R-83 |
 
 ### 4.9 Work group
 

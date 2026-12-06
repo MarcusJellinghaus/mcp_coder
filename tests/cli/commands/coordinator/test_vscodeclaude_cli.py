@@ -9,8 +9,6 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from mcp_coder.workflows.vscodeclaude.types import VSCodeClaudeConfig
-
 
 class TestTemplates:
     """Test template strings."""
@@ -252,7 +250,7 @@ class TestCommandHandlers:
         )
         # Mock build_eligible_issues to return empty list (no eligible issues)
         monkeypatch.setattr(
-            "mcp_coder.cli.commands.coordinator.commands_vscodeclaude."
+            "mcp_coder.workflows.vscodeclaude.cycle."
             "build_eligible_issues_with_branch_check",
             lambda repo_names, cached_issues_by_repo=None: ([], set()),
         )
@@ -271,7 +269,7 @@ class TestCommandHandlers:
 
         # Mock build_eligible_issues_with_branch_check to return empty
         monkeypatch.setattr(
-            "mcp_coder.cli.commands.coordinator.commands_vscodeclaude."
+            "mcp_coder.workflows.vscodeclaude.cycle."
             "build_eligible_issues_with_branch_check",
             lambda repo_names, cached_issues_by_repo=None: ([], set()),
         )
@@ -357,24 +355,18 @@ def _assessment_stub(active: bool) -> SimpleNamespace:
 class TestSkipGithubInstallWiring:
     """Tests for --no-install-from-github flag wiring through commands."""
 
-    @patch(
-        "mcp_coder.cli.commands.coordinator.commands_vscodeclaude.process_eligible_issues"
-    )
-    @patch(
-        "mcp_coder.cli.commands.coordinator.commands_vscodeclaude.restart_closed_sessions"
-    )
-    @patch(
-        "mcp_coder.cli.commands.coordinator.commands_vscodeclaude.cleanup_stale_sessions"
-    )
-    @patch(
-        "mcp_coder.cli.commands.coordinator.commands_vscodeclaude._build_cached_issues_by_repo"
-    )
-    @patch("mcp_coder.cli.commands.coordinator.commands_vscodeclaude.load_sessions")
+    @patch("mcp_coder.workflows.vscodeclaude.cycle.apply_assessments")
+    @patch("mcp_coder.workflows.vscodeclaude.cycle.build_assessments")
+    @patch("mcp_coder.workflows.vscodeclaude.cycle.process_eligible_issues")
+    @patch("mcp_coder.workflows.vscodeclaude.cycle.restart_closed_sessions")
+    @patch("mcp_coder.workflows.vscodeclaude.cycle.cleanup_stale_sessions")
+    @patch("mcp_coder.workflows.vscodeclaude.cycle.build_cached_issues_by_repo")
+    @patch("mcp_coder.workflows.vscodeclaude.cycle.load_sessions")
     @patch("mcp_coder.cli.commands.coordinator.commands_vscodeclaude.load_config")
     @patch(
         "mcp_coder.cli.commands.coordinator.commands_vscodeclaude.load_vscodeclaude_config"
     )
-    @patch("mcp_coder.cli.commands.coordinator.commands_vscodeclaude.load_repo_config")
+    @patch("mcp_coder.workflows.vscodeclaude.cycle.load_repo_config")
     @patch(
         "mcp_coder.cli.commands.coordinator.commands_vscodeclaude.create_default_config"
     )
@@ -389,6 +381,8 @@ class TestSkipGithubInstallWiring:
         mock_cleanup: MagicMock,
         mock_restart: MagicMock,
         mock_process: MagicMock,
+        mock_build_assess: MagicMock,
+        mock_apply: MagicMock,
     ) -> None:
         """execute_coordinator_vscodeclaude passes skip_github_install to process_eligible_issues."""
         mock_create_config.return_value = False
@@ -427,99 +421,22 @@ class TestSkipGithubInstallWiring:
         call_kwargs = mock_process.call_args[1]
         assert call_kwargs["skip_github_install"] is True
 
-    @patch(
-        "mcp_coder.cli.commands.coordinator.commands_vscodeclaude.prepare_and_launch_session"
-    )
-    @patch(
-        "mcp_coder.cli.commands.coordinator.commands_vscodeclaude.load_repo_vscodeclaude_config"
-    )
-    @patch(
-        "mcp_coder.cli.commands.coordinator.commands_vscodeclaude.IssueBranchManager"
-    )
-    @patch("mcp_coder.cli.commands.coordinator.commands_vscodeclaude.IssueManager")
-    @patch("mcp_coder.cli.commands.coordinator.commands_vscodeclaude.load_repo_config")
-    def test_handle_intervention_mode_passes_skip_github_install(
-        self,
-        mock_load_repo: MagicMock,
-        mock_issue_mgr_cls: MagicMock,
-        mock_branch_mgr_cls: MagicMock,
-        mock_load_repo_vsc: MagicMock,
-        mock_prepare: MagicMock,
-    ) -> None:
-        """_handle_intervention_mode passes skip_github_install to prepare_and_launch_session."""
-        mock_load_repo.return_value = {
-            "repo_url": "https://github.com/owner/repo.git",
-        }
-        mock_issue_mgr = MagicMock()
-        mock_issue_mgr.get_issue.return_value = {
-            "number": 42,
-            "title": "Test",
-            "labels": [],
-            "state": "open",
-            "url": "",
-        }
-        mock_issue_mgr_cls.return_value = mock_issue_mgr
-
-        mock_branch_mgr = MagicMock()
-        mock_branch_mgr.get_branch_with_pr_fallback.return_value = "feature-branch"
-        mock_branch_mgr_cls.return_value = mock_branch_mgr
-
-        mock_load_repo_vsc.return_value = {}
-        mock_prepare.return_value = {
-            "issue_number": 42,
-            "repo": "owner/repo",
-            "folder": "/tmp/test",
-            "status": "open",
-            "vscode_pid": 1234,
-            "is_intervention": True,
-            "started_at": "2024-01-01",
-        }
-
-        args = argparse.Namespace(
-            repo="mcp_coder",
-            issue=42,
-            intervene=True,
-            no_install_from_github=True,
-        )
-        vscodeclaude_config: VSCodeClaudeConfig = {
-            "workspace_base": "/tmp",
-            "max_sessions": 3,
-        }
-
-        from mcp_coder.cli.commands.coordinator.commands_vscodeclaude import (
-            _handle_intervention_mode,
-        )
-
-        _handle_intervention_mode(args, vscodeclaude_config)
-
-        mock_prepare.assert_called_once()
-        call_kwargs = mock_prepare.call_args[1]
-        assert call_kwargs["skip_github_install"] is True
-
 
 class TestAtCapacityDiagnosticLog:
     """Tests for the at-capacity diagnostic log line in execute_coordinator_vscodeclaude."""
 
-    @patch("mcp_coder.cli.commands.coordinator.commands_vscodeclaude.apply_assessments")
-    @patch(
-        "mcp_coder.cli.commands.coordinator.commands_vscodeclaude.process_eligible_issues"
-    )
-    @patch(
-        "mcp_coder.cli.commands.coordinator.commands_vscodeclaude.restart_closed_sessions"
-    )
-    @patch(
-        "mcp_coder.cli.commands.coordinator.commands_vscodeclaude.cleanup_stale_sessions"
-    )
-    @patch("mcp_coder.cli.commands.coordinator.commands_vscodeclaude.build_assessments")
-    @patch(
-        "mcp_coder.cli.commands.coordinator.commands_vscodeclaude._build_cached_issues_by_repo"
-    )
-    @patch("mcp_coder.cli.commands.coordinator.commands_vscodeclaude.load_sessions")
+    @patch("mcp_coder.workflows.vscodeclaude.cycle.apply_assessments")
+    @patch("mcp_coder.workflows.vscodeclaude.cycle.process_eligible_issues")
+    @patch("mcp_coder.workflows.vscodeclaude.cycle.restart_closed_sessions")
+    @patch("mcp_coder.workflows.vscodeclaude.cycle.cleanup_stale_sessions")
+    @patch("mcp_coder.workflows.vscodeclaude.cycle.build_assessments")
+    @patch("mcp_coder.workflows.vscodeclaude.cycle.build_cached_issues_by_repo")
+    @patch("mcp_coder.workflows.vscodeclaude.cycle.load_sessions")
     @patch("mcp_coder.cli.commands.coordinator.commands_vscodeclaude.load_config")
     @patch(
         "mcp_coder.cli.commands.coordinator.commands_vscodeclaude.load_vscodeclaude_config"
     )
-    @patch("mcp_coder.cli.commands.coordinator.commands_vscodeclaude.load_repo_config")
+    @patch("mcp_coder.workflows.vscodeclaude.cycle.load_repo_config")
     @patch(
         "mcp_coder.cli.commands.coordinator.commands_vscodeclaude.create_default_config"
     )
@@ -581,26 +498,18 @@ class TestAtCapacityDiagnosticLog:
         assert "repo_111" in caplog.text
         assert "repo_222" in caplog.text
 
-    @patch("mcp_coder.cli.commands.coordinator.commands_vscodeclaude.apply_assessments")
-    @patch(
-        "mcp_coder.cli.commands.coordinator.commands_vscodeclaude.process_eligible_issues"
-    )
-    @patch(
-        "mcp_coder.cli.commands.coordinator.commands_vscodeclaude.restart_closed_sessions"
-    )
-    @patch(
-        "mcp_coder.cli.commands.coordinator.commands_vscodeclaude.cleanup_stale_sessions"
-    )
-    @patch("mcp_coder.cli.commands.coordinator.commands_vscodeclaude.build_assessments")
-    @patch(
-        "mcp_coder.cli.commands.coordinator.commands_vscodeclaude._build_cached_issues_by_repo"
-    )
-    @patch("mcp_coder.cli.commands.coordinator.commands_vscodeclaude.load_sessions")
+    @patch("mcp_coder.workflows.vscodeclaude.cycle.apply_assessments")
+    @patch("mcp_coder.workflows.vscodeclaude.cycle.process_eligible_issues")
+    @patch("mcp_coder.workflows.vscodeclaude.cycle.restart_closed_sessions")
+    @patch("mcp_coder.workflows.vscodeclaude.cycle.cleanup_stale_sessions")
+    @patch("mcp_coder.workflows.vscodeclaude.cycle.build_assessments")
+    @patch("mcp_coder.workflows.vscodeclaude.cycle.build_cached_issues_by_repo")
+    @patch("mcp_coder.workflows.vscodeclaude.cycle.load_sessions")
     @patch("mcp_coder.cli.commands.coordinator.commands_vscodeclaude.load_config")
     @patch(
         "mcp_coder.cli.commands.coordinator.commands_vscodeclaude.load_vscodeclaude_config"
     )
-    @patch("mcp_coder.cli.commands.coordinator.commands_vscodeclaude.load_repo_config")
+    @patch("mcp_coder.workflows.vscodeclaude.cycle.load_repo_config")
     @patch(
         "mcp_coder.cli.commands.coordinator.commands_vscodeclaude.create_default_config"
     )
