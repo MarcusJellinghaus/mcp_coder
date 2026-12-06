@@ -30,11 +30,12 @@ def test_show_toggles_registered() -> None:
     ]
 
 
-def test_refresh_menu_entries_registered() -> None:
+def test_menu_entries_registered() -> None:
     entries = [(e.menu, e.id, e.label, e.order, e.action_id) for e in MENU_ENTRIES]
     assert entries == [
         ("View", "refresh", "Refresh", 10, "refresh"),
         ("View", "full_refresh", "Full refresh", 20, "full_refresh"),
+        ("Settings", "repos", "Repos…", 10, "repos"),
     ]
 
 

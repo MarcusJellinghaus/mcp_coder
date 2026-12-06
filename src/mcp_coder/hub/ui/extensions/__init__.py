@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from ..base import HubEngineLike, RunAction, UiActionHandler
+from ..repo_dialog import open_repo_dialog
 
 if TYPE_CHECKING:
     from PySide6.QtWidgets import QApplication, QWidget
@@ -57,6 +58,6 @@ class UiExtension:
     ]
 
 
-UI_ACTIONS: dict[str, UiActionHandler] = {}
+UI_ACTIONS: dict[str, UiActionHandler] = {"repos": open_repo_dialog}
 DOCKS: list[DockSpec] = []
 UI_EXTENSIONS: list[UiExtension] = []

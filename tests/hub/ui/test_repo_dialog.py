@@ -1,0 +1,230 @@
+"""Settings → Repos… and the repo settings dialog."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from mcp_coder.hub.core import actions as core_actions
+from mcp_coder.hub.core import settings_ui
+from mcp_coder.hub.core.actions.base import Action, ActionContext
+from mcp_coder.hub.core.actions.menu import ReposPayload
+from mcp_coder.hub.core.model import HubSnapshot, RepoName, RowView
+from mcp_coder.hub.core.results import ActionResult
+from mcp_coder.hub.core.settings import Settings
+from mcp_coder.hub.core.settings_ui import SHOW, RepoSetting, RepoSettingKind
+from mcp_coder.hub.ui.base import HubEngineLike, RunAction
+from tests.hub.conftest import FakeActionRunner, FakeEngine, make_snapshot
+
+pytestmark = pytest.mark.hub_ui_integration
+
+pytest.importorskip("pytestqt")
+pytest.importorskip("PySide6.QtWidgets")
+
+A = RepoName("a")
+B = RepoName("b")
+
+
+def _value(repo: RepoName, settings: Settings, snapshot: HubSnapshot) -> Any:
+    del settings, snapshot
+    return f"value of {repo}"
+
+
+def _setting(
+    setting_id: str, kind: RepoSettingKind, key: str | None = None
+) -> RepoSetting:
+    return RepoSetting(
+        id=setting_id,
+        label=setting_id.capitalize(),
+        order=50,
+        kind=kind,
+        key=key,
+        value=_value,
+        tooltip=f"{setting_id} tip",
+    )
+
+
+def _payload(no_launch: bool = False) -> ReposPayload:
+    return ReposPayload(repos=(A, B), no_launch=no_launch, snapshot=make_snapshot())
+
+
+def _dialogs() -> list[Any]:
+    from PySide6.QtWidgets import QApplication
+
+    from mcp_coder.hub.ui.repo_dialog import RepoDialog
+
+    return [
+        widget
+        for widget in QApplication.topLevelWidgets()
+        if isinstance(widget, RepoDialog) and widget.isVisible()
+    ]
+
+
+@pytest.fixture(name="open_dialog")
+def fixture_open_dialog(
+    qtbot: Any, make_hub_window: Callable[..., Any], tmp_path: Path
+) -> Iterator[Callable[..., tuple[Any, Any]]]:
+    """Return ``open(payload, results=None) -> (window, dialog)``.
+
+    Opens the dialog through Settings → Repos… with the runner scripted to
+    return ``payload``; every dialog still open is closed at teardown.
+    """
+
+    def open_(
+        payload: ReposPayload,
+        results: dict[str, ActionResult] | None = None,
+        engine: FakeEngine | None = None,
+    ) -> tuple[Any, Any]:
+        scripted = {"repos": ActionResult(ok=True, payload=payload), **(results or {})}
+        if engine is None:
+            engine = FakeEngine(settings_path=tmp_path / "hub.json")
+        engine.runner = FakeActionRunner(scripted)
+        window = make_hub_window(engine)
+        entry = next(
+            a for a in window.menu("Settings").actions() if a.text() == "Repos…"
+        )
+        entry.trigger()
+        qtbot.waitUntil(lambda: len(_dialogs()) == 1, timeout=2000)
+        return window, _dialogs()[0]
+
+    yield open_
+    for dialog in _dialogs():
+        dialog.close()
+
+
+def test_settings_menu_opens_the_repo_dialog(
+    open_dialog: Callable[..., tuple[Any, Any]],
+) -> None:
+    window, dialog = open_dialog(_payload())
+    assert window.engine.runner.calls == [("repos", None, None)]
+    assert dialog.windowTitle() == "Repos"
+    assert not dialog.isModal()
+    assert set(dialog.widgets) == {(A, "show"), (B, "show")}
+
+
+def test_show_checkbox_reflects_and_writes_the_setting(
+    open_dialog: Callable[..., tuple[Any, Any]], tmp_path: Path
+) -> None:
+    engine = FakeEngine(settings_path=tmp_path / "show_hub.json")
+    engine.settings.update("repos.a.show", lambda _old: False, notify=False)
+    changes: list[tuple[str, Any, Any]] = []
+    engine.settings.set_on_change(lambda *change: changes.append(change))
+
+    _window, dialog = open_dialog(_payload(), engine=engine)
+    show_a, show_b = dialog.widgets[(A, "show")], dialog.widgets[(B, "show")]
+    assert show_a.isChecked() is False
+    assert show_b.isChecked() is True
+    assert show_b.toolTip() == SHOW.tooltip
+
+    show_b.setChecked(False)
+    assert engine.settings.get("repos.b.show") is False
+    assert changes == [("repos.b.show", True, False)]
+
+
+def test_readonly_shown_and_unknown_kind_skipped(
+    open_dialog: Callable[..., tuple[Any, Any]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        settings_ui,
+        "REPO_SETTINGS",
+        [SHOW, _setting("info", "readonly"), _setting("link", "link")],
+    )
+    _window, dialog = open_dialog(_payload())
+    assert dialog.widgets[(A, "info")].text() == "value of a"
+    assert dialog.widgets[(B, "info")].toolTip() == "info tip"
+    assert (A, "link") not in dialog.widgets
+
+
+def test_registered_widget_kind_is_used(
+    open_dialog: Callable[..., tuple[Any, Any]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from PySide6.QtWidgets import QLabel, QWidget
+
+    from mcp_coder.hub.ui import repo_dialog
+
+    def link(  # pylint: disable=too-many-arguments,too-many-positional-arguments
+        setting: RepoSetting,
+        repo: RepoName,
+        value: Any,
+        engine: HubEngineLike,
+        run_action: RunAction,
+        disabled: bool,
+    ) -> QWidget:
+        del setting, engine, run_action, disabled
+        return QLabel(f"link {repo}: {value}")
+
+    monkeypatch.setattr(settings_ui, "REPO_SETTINGS", [_setting("link", "link")])
+    monkeypatch.setitem(repo_dialog.WIDGET_KINDS, "link", link)
+    _window, dialog = open_dialog(_payload())
+    assert dialog.widgets[(B, "link")].text() == "link b: value of b"
+
+
+@pytest.mark.parametrize("no_launch", [True, False])
+def test_no_launch_disables_launch_toggles_only(
+    open_dialog: Callable[..., tuple[Any, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+    no_launch: bool,
+) -> None:
+    monkeypatch.setattr(
+        settings_ui,
+        "REPO_SETTINGS",
+        [
+            SHOW,
+            _setting("interactive", "toggle", "repos.{repo}.interactive"),
+            _setting("bot", "toggle", "repos.{repo}.bot"),
+        ],
+    )
+    _window, dialog = open_dialog(_payload(no_launch=no_launch))
+    for repo in (A, B):
+        assert dialog.widgets[(repo, "show")].isEnabled()
+        assert dialog.widgets[(repo, "interactive")].isEnabled() is not no_launch
+        assert dialog.widgets[(repo, "bot")].isEnabled() is not no_launch
+
+
+def _ok(ctx: ActionContext, row: RowView | None) -> ActionResult:
+    del ctx, row
+    return ActionResult(ok=True)
+
+
+def _always(row: RowView | None, repo: RepoName | None, snap: HubSnapshot) -> bool:
+    del row, repo, snap
+    return True
+
+
+def test_dialog_widget_sends_repo_action_through_the_window(
+    qtbot: Any,
+    open_dialog: Callable[..., tuple[Any, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QPushButton, QWidget
+
+    from mcp_coder.hub.ui import repo_dialog
+
+    fake_repo = Action("fake_repo", "Fake repo", 99, "repo", applies=_always, run=_ok)
+    monkeypatch.setattr(core_actions, "ACTIONS", [*core_actions.ACTIONS, fake_repo])
+
+    def button(  # pylint: disable=too-many-arguments,too-many-positional-arguments
+        setting: RepoSetting,
+        repo: RepoName,
+        value: Any,
+        engine: HubEngineLike,
+        run_action: RunAction,
+        disabled: bool,
+    ) -> QWidget:
+        del setting, value, engine, disabled
+        widget = QPushButton("Go")
+        # pylint: disable-next=no-member  # inherited Qt signal
+        widget.clicked.connect(lambda: run_action("fake_repo", None, repo))
+        return widget
+
+    monkeypatch.setattr(settings_ui, "REPO_SETTINGS", [_setting("go", "button")])
+    monkeypatch.setitem(repo_dialog.WIDGET_KINDS, "button", button)
+    window, dialog = open_dialog(
+        _payload(), results={"fake_repo": ActionResult(ok=True)}
+    )
+    qtbot.mouseClick(dialog.widgets[(B, "go")], Qt.MouseButton.LeftButton)
+    assert window.engine.runner.calls[-1] == ("fake_repo", None, B)

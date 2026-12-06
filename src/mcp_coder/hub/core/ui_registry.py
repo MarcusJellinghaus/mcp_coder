@@ -53,6 +53,7 @@ TOOLBAR_TOGGLES: list[ToolbarToggle] = [
 MENU_ENTRIES: list[MenuEntry] = [
     MenuEntry("View", "refresh", "Refresh", 10, "refresh"),
     MenuEntry("View", "full_refresh", "Full refresh", 20, "full_refresh"),
+    MenuEntry("Settings", "repos", "Repos…", 10, "repos"),
 ]
 
 
