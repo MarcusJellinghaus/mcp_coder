@@ -73,9 +73,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 9: Main window: tree, column chooser, footer, window API, close hooks, `hub_window` fixture — [step_9.md](./steps/step_9.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks (pylint, pytest incl. `hub_ui_integration`, mypy, ruff) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks (pylint, pytest incl. `hub_ui_integration`, mypy, ruff) — fix all issues
+- [x] Commit message prepared
 
 ### Step 10: Window action path: context menu, inline, double-click, status bar, `UI_ACTIONS` — [step_10.md](./steps/step_10.md)
 
