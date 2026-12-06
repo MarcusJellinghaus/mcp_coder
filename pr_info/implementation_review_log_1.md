@@ -37,3 +37,20 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-07
+
+**Findings**:
+
+.github/workflows/ci.yml:347 — low — The new "Run hub scale test" step runs before "Upload coverage data" and has no `if: always()` on the upload. A timing failure in the scale test (bound 1 s; the issue comments measured publish at 0.6–0.7 s without coverage) would skip uploading `.coverage.integration`, so the downstream coverage job fails as well. Move the scale step after the upload, or add `if: always()` to the upload.
+
+**Decisions**:
+
+tasks
+
+- .github/workflows/ci.yml:347: make sure a failing "Run hub scale test" step can't stop `.coverage.integration` from being uploaded. Move the scale-test step after the "Upload coverage data" step, or add `if: always()` to the upload step, so a scale-test failure doesn't also break the downstream coverage job.
+
+**Changes**:
+
+applied
+applied
