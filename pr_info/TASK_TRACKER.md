@@ -25,9 +25,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 1: Shim exports and `dispatch_lock.py` — [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks (format, pylint, mypy, pytest) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks (format, pylint, mypy, pytest) — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: Park selection — `issues_to_park` and the `parked` sink — [step_2.md](./steps/step_2.md)
 
