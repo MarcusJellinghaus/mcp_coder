@@ -111,7 +111,7 @@ cli.commands.hub ──(lazy import inside try)──> hub.ui.app.run_hub(option
 |---|---|
 | `src/mcp_coder/cli/commands/hub.py` | `execute_hub(args)` + install hint |
 | `src/mcp_coder/hub/ui/app.py` | `run_hub(options) -> int` |
-| `src/mcp_coder/hub/ui/base.py` | Qt-free `HubEngineLike` Protocol, `locked_by_no_launch` |
+| `src/mcp_coder/hub/ui/base.py` | Qt-free `HubEngineLike` Protocol, `locked_by_no_launch`, `RunAction`, `UiActionHandler` |
 | `src/mcp_coder/hub/ui/adapter.py` | `QtSnapshotBridge` |
 | `src/mcp_coder/hub/ui/tree_model.py` | `HubTreeModel`, roles, `inline_action` |
 | `src/mcp_coder/hub/ui/delegate.py` | `InlineButtonDelegate` |

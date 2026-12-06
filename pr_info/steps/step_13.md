@@ -39,9 +39,10 @@ REPOS = Action(id="repos", label="Repos…", order=30, scope="global", applies=_
 MenuEntry("Settings", "repos", "Repos…", 10, "repos")
 
 # hub/ui/repo_dialog.py
+from .base import HubEngineLike, RunAction   # never from extensions (no import cycle)
 WidgetFactory = Callable[
     [RepoSetting, RepoName, Any, HubEngineLike, RunAction, bool], QWidget
-]   # RunAction from extensions (HubMainWindow.run_action)
+]   # RunAction = HubMainWindow.run_action
 WIDGET_KINDS: dict[str, WidgetFactory] = {"toggle": _toggle, "readonly": _readonly}
 
 class RepoDialog(QDialog):
@@ -79,6 +80,9 @@ def open_repo_dialog(result: ActionResult, key: IssueKey | None,
   `RepoDialog(payload, engine, run_action, QApplication.activeWindow())`,
   `setAttribute(WA_DeleteOnClose)`, `show()` (non-modal).
 - `extensions/__init__.py`: `UI_ACTIONS: dict[str, UiActionHandler] = {"repos": open_repo_dialog}`.
+- Import direction is one-way: `extensions/__init__.py` imports `repo_dialog`, and both
+  import `RunAction` / `UiActionHandler` from the Qt-free `hub/ui/base.py` (step 10);
+  `repo_dialog.py` never imports `extensions`.
 
 ## ALGORITHM
 

@@ -48,6 +48,9 @@ def show_verify_output(result: ActionResult, key: IssueKey | None,
   (timeout / start failure, message already in the status bar) it returns; else
   `show_text_dialog("Verify", str(result.payload), QApplication.activeWindow())`.
 - `UI_ACTIONS["run_verify"] = show_verify_output`.
+- `text_dialog.py` imports `HubEngineLike` / `RunAction` from the Qt-free
+  `hub/ui/base.py`, never from `extensions` (which imports `text_dialog`; one-way, no
+  import cycle).
 
 ## ALGORITHM
 

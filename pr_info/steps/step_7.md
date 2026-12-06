@@ -24,8 +24,9 @@ INLINE_ACTION_ROLE: int = Qt.ItemDataRole.UserRole + 2     # Action | None, next
 def inline_action(actions: Sequence[Action], row: RowView, snapshot: HubSnapshot) -> Action | None
 
 class HubTreeModel(QAbstractItemModel):
-    def __init__(self, columns: Sequence[ColumnSpec], actions: Sequence[Action],
+    def __init__(self, columns: Sequence[ColumnSpec], actions: Sequence[Action] = (),
                  parent: QObject | None = None) -> None
+    # default () keeps the HubTreeModel(columns) calls of the step 5 / 6 tests working
 
 # delegate.py
 class InlineButtonDelegate(QStyledItemDelegate):
