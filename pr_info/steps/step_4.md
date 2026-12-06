@@ -10,6 +10,7 @@
 
 - `src/mcp_coder/workflows/coordinator/cycle.py` — modify
 - `tests/workflows/coordinator/test_cycle_park.py` — create
+- `tests/cli/commands/coordinator/test_integration.py` — update the fallback assertion
 - `docs/coordinator-vscodeclaude.md` — add park-gate subsection
 
 ## WHAT
@@ -79,6 +80,12 @@ returns the `status-01b` label)
   eligible issue still dispatched.
 - Park write returns False → `failed is False`, no park record.
 - `records=None` → parking still happens (no AttributeError).
+
+`tests/cli/commands/coordinator/test_integration.py`
+(`test_execute_coordinator_run_cache_fallback`, ~line 175): the fallback now passes the
+sink, so change `mock_get_eligible_issues.assert_called_once_with(mock_issue_mgr)` to
+`mock_get_eligible_issues.assert_called_once_with(mock_issue_mgr, parked=[])` (the
+fallback's `to_park` list; the patched `get_eligible_issues` leaves it empty).
 
 ## Docs (`docs/coordinator-vscodeclaude.md`)
 

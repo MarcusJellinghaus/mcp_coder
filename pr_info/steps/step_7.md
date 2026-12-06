@@ -52,6 +52,12 @@ Exit codes: skip → 0; unopenable lock file → 1; unchanged otherwise.
   `<regular file>/coordinator_dispatch.lock` → returns 1, one ERROR record from
   `commands` containing the path, no traceback (`exc_info is None`).
 - Normal run with no repos work: returns 0 and logs `Finished dispatching` (lock acquired).
+- Network error keeps exit 2: the patched Jenkins client's `get_job_url` raises
+  `requests.ConnectionError` (an `OSError` subclass) inside the cycle (not
+  `get_all_cached_issues`: `_collect_work` turns that into the direct-fetch fallback) →
+  `execute_coordinator_run` re-raises it through the generic `except Exception` handler
+  (`pytest.raises(requests.ConnectionError)`; `main` maps that to exit 2), it does not
+  return 1, and no ERROR record contains `dispatch lock`.
 
 ## Docs
 

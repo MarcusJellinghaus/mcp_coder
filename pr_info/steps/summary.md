@@ -24,7 +24,7 @@ through `run_dispatch_cycle`, so `mcp-coder coordinator` and the hub (#1575) sha
 | `core.get_eligible_issues` | Optional `parked: list[ParkCandidate] \| None` sink, filled from the full direct-fetch list. Return types of `get_eligible_issues` / `_filter_eligible_issues` unchanged. |
 | `cycle._collect_work` | Loads `labels_config` once; per repo with capacity computes park candidates once on all fetched issues (cache path) or via the sink (fallback), calls `park_issues`, appends `DispatchRecord("park", …, None)` to `records`. |
 | `cycle.DispatchRecord` | Moved above `_collect_work`; `kind: Literal["dispatch", "park"]`, `result: DispatchResult \| None`. |
-| `cycle` hold after last dispatch | `STARTED_LABEL_RATE_LIMITED` no longer returns early: it sets `failed`, `pending` and breaks. One tail line after the `try/finally`: `if pending is not None: _wait(delay, stop)`. `_wait` already returns at once when `stop` is set; the tail is not reached while an exception propagates. |
+| `cycle` hold after last dispatch | `STARTED_LABEL_RATE_LIMITED` and the fail-fast `except` (a dispatch error after which a job may have started) no longer return early: they set `failed`, `pending` and break. One tail line after the `try/finally`: `if pending is not None: _wait(delay, stop)`. `_wait` already returns at once when `stop` is set; the tail is not reached while an exception propagates. |
 | `cycle.run_dispatch_cycle` | New `owner: str = "coordinator"`. Wraps the existing body (renamed `_run_cycle`) in `with dispatch_lock(dispatch_lock_path(), owner) as lock:`; on `not lock.acquired` logs the skip line (OUTPUT) and returns `DispatchCycleResult(0, False, lock_skipped=True, holder=…)`; otherwise logs the lock path at INFO. Dispatch lock is the outermost lock. |
 | `cycle.DispatchCycleResult` | New fields `lock_skipped: bool = False`, `holder: LockHolder \| None = None`. |
 | CLI `execute_coordinator_run` | `lock_skipped` → exit 0 without the "Finished dispatching" line; `DispatchLockError` → ERROR line, exit 1. No broad `except OSError` anywhere (network errors keep exit 2). |
@@ -52,6 +52,8 @@ Modified:
 - `src/mcp_coder/cli/commands/coordinator/commands.py` (skip / `DispatchLockError`)
 - `tests/workflows/coordinator/conftest.py`, `tests/cli/commands/coordinator/conftest.py` (autouse lock-path fixture)
 - `tests/workflows/coordinator/test_core_eligibility.py` (sink test)
+- `tests/workflows/coordinator/test_cycle.py` (`TestHold`, step 5)
+- `tests/cli/commands/coordinator/test_integration.py` (fallback assertion with `parked=`, step 4)
 - `tests/cli/commands/coordinator/test_commands_capacity_gate.py` (hold: sleep after last dispatch, `TestDelayConfig`)
 - `docs/coordinator-vscodeclaude.md` (park gate, lock, skip line)
 - `docs/repository-setup/jenkins.md` (hold after last dispatch, lock path, same Windows user, exit code)

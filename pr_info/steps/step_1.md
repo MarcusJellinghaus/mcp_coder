@@ -105,6 +105,8 @@ read_lock_holder(path):
 - Unknown holder: hold `file_lock(path, 0)` from the shim without writing → nested
   `dispatch_lock` yields `holder is None`.
 - Unopenable: `path = <a regular file> / "x.lock"` → `pytest.raises(DispatchLockError)`.
-- Exception in the body propagates unchanged (not `DispatchLockError`) and the lock is
-  released (a new `dispatch_lock` acquires).
+- An `OSError` subclass raised in the body (`ConnectionError`, standing in for a network
+  error) propagates unchanged: `pytest.raises(ConnectionError)`, the caught exception is
+  the raised instance and not a `DispatchLockError`. Afterwards the lock is released (a
+  new `dispatch_lock` acquires).
 - `read_lock_holder` on missing file / empty file / invalid JSON / missing key → `None`.
