@@ -31,9 +31,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: Hub design doc fixes (architecture §3 / §8, data-model) — [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation (doc changes)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (doc changes)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 3: Engine Protocols and `FakeEngine` extension — [step_3.md](./steps/step_3.md)
 
