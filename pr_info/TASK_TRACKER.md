@@ -23,6 +23,49 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: Shim exports and `dispatch_lock.py` — [step_1.md](./steps/step_1.md)
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks (format, pylint, mypy, pytest) — fix all issues
+- [ ] Commit message prepared
+
+### Step 2: Park selection — `issues_to_park` and the `parked` sink — [step_2.md](./steps/step_2.md)
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks (format, pylint, mypy, pytest) — fix all issues
+- [ ] Commit message prepared
+
+### Step 3: Park write — `park_issues` — [step_3.md](./steps/step_3.md)
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks (format, pylint, mypy, pytest) — fix all issues
+- [ ] Commit message prepared
+
+### Step 4: Park gate wired into the cycle; `DispatchRecord` widened; park-gate docs — [step_4.md](./steps/step_4.md)
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks (format, pylint, mypy, pytest) — fix all issues
+- [ ] Commit message prepared
+
+### Step 5: Hold `dispatch_delay_seconds` after the last dispatch; delay docs — [step_5.md](./steps/step_5.md)
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks (format, pylint, mypy, pytest) — fix all issues
+- [ ] Commit message prepared
+
+### Step 6: Dispatch lock in `run_dispatch_cycle` — [step_6.md](./steps/step_6.md)
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks (format, pylint, mypy, pytest) — fix all issues
+- [ ] Commit message prepared
+
+### Step 7: CLI handling of the lock, and lock docs — [step_7.md](./steps/step_7.md)
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks (format, pylint, mypy, ruff, tach, lint-imports, vulture, pytest) — fix all issues
+- [ ] Commit message prepared
 
 ## Pull Request
+
+- [ ] PR review: review the full branch diff against the base branch and address findings
+- [ ] PR summary: write the PR title and description
