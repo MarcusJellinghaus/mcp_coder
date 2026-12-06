@@ -1,0 +1,483 @@
+"""Read-only PR-health assessment of one status-10 issue.
+
+Detects merge conflicts, failing CI, code-scanning alerts and review feedback
+and returns them as a ``PrHealth`` value. Nothing here writes to GitHub or to
+the issue cache; ``checks.py`` turns the verdicts into label changes.
+"""
+
+import logging
+from collections.abc import Callable
+from dataclasses import dataclass, replace
+from typing import TypeAlias
+
+from ...mcp_workspace_github import (
+    AlertData,
+    BranchLookupCache,
+    ChangesRequestedData,
+    CIResultsManager,
+    ConversationCommentData,
+    EventData,
+    IssueData,
+    OpenPullRequest,
+    PullRequestCache,
+    ReviewThreadData,
+    is_trusted_author,
+)
+from ...workflow_utils.issue_helpers import is_marked, lookup_branch_status
+from ...workflow_utils.rate_limit import raise_if_rate_limited
+
+logger = logging.getLogger(__name__)
+
+FeedbackItem: TypeAlias = (
+    ReviewThreadData | ChangesRequestedData | ConversationCommentData
+)
+
+
+@dataclass(frozen=True)
+class PrHealth:
+    """Read-only PR-health verdicts of one issue.
+
+    ``None`` = not checked, skipped by the first hit, or failed (the failed
+    check is then named in ``lookup_error``). ``False`` / an empty tuple =
+    checked and clean. ``ci_status == "none"`` = checked, no CI runs;
+    ``mergeable_state == "unknown"`` = checked, GitHub has no answer yet.
+
+    ``approved`` is filled only in full mode (``first_hit_only=False``) for a
+    trusted PR author, and only when mcp-workspace reports ``approvals``; a
+    ``feedback`` cache slot written before that stays ``None`` for up to 6 h.
+    """
+
+    issue_number: int
+    branch: str | None = None
+    branch_status: str | None = None
+    pr_number: int | None = None
+    pr_author: str | None = None
+    head_sha: str | None = None
+    draft: bool | None = None
+    base_branch: str | None = None
+    mergeable_state: str | None = None
+    ci_status: str | None = None
+    ci_conclusion: str | None = None
+    author_trusted: bool | None = None
+    alerts: tuple[AlertData, ...] | None = None
+    alerts_final: bool | None = None
+    trusted_feedback: bool | None = None
+    untrusted_feedback: tuple[FeedbackItem, ...] | None = None
+    approved: bool | None = None
+    lookup_error: tuple[str, ...] = ()
+
+    @property
+    def merge_conflict(self) -> bool | None:
+        """True iff GitHub reports the PR as ``dirty``; None if not checked."""
+        if self.mergeable_state is None:
+            return None
+        return self.mergeable_state == "dirty"
+
+    @property
+    def ci_failed(self) -> bool | None:
+        """True iff the latest CI run completed without success; None if not checked."""
+        if self.ci_status is None:
+            return None
+        return self.ci_status == "completed" and self.ci_conclusion != "success"
+
+    @property
+    def ci_running(self) -> bool | None:
+        """True iff a CI run exists and has not completed; None if not checked."""
+        if self.ci_status is None:
+            return None
+        return self.ci_status not in ("none", "completed")
+
+    @property
+    def untrusted_logins(self) -> tuple[str, ...] | None:
+        """Authors of the untrusted feedback items, first-seen order, no repeats."""
+        if self.untrusted_feedback is None:
+            return None
+        return tuple(dict.fromkeys(item["author"] for item in self.untrusted_feedback))
+
+
+def escalation_target(health: PrHealth) -> str | None:
+    """Return the internal label id the issue escalates to, or None.
+
+    The order is fixed: merge conflict, failing CI, alerts, review feedback.
+    Alerts count only once ``alerts_final`` is true.
+    """
+    if health.merge_conflict:
+        return "merge_conflict"
+    if health.ci_failed:
+        return "failing_ci"
+    if health.alerts_final and health.alerts:
+        return "pr_review_comments"
+    if health.trusted_feedback:
+        return "pr_review_comments"
+    return None
+
+
+def assess_pr(
+    issue: IssueData,
+    *,
+    branch_cache: BranchLookupCache,
+    pr_cache: PullRequestCache,
+    ci_manager: CIResultsManager,
+    trusted: frozenset[str],
+    review_label_name: str,
+    created_label_name: str,
+    first_hit_only: bool,
+    log_level: int = logging.WARNING,
+) -> PrHealth:
+    """Assess the PR health of one issue without writing anything.
+
+    Checks run in the order of ``escalation_target``. With ``first_hit_only``
+    they stop at the first hit and the fields of skipped checks stay None;
+    without it every check that applies runs and ``approved`` is filled too.
+    Without an open PR only CI is checked (live, for the branch). Alerts and
+    review feedback are checked only on a PR whose author is trusted.
+
+    Never raises, except ``GitHubRateLimitError`` and a branch-lookup error
+    outside ``(BranchLookupError, ValueError, GithubException)``, which
+    propagate. Any other check failure is logged at ``log_level``, leaves
+    that check's fields None and is named in ``lookup_error``.
+
+    Returns:
+        The ``PrHealth`` of the issue; ``branch`` is None when no branch
+        could be resolved (nothing else was checked).
+    """
+    health, pr = _resolve_pr_target(
+        PrHealth(issue["number"]), issue, branch_cache, pr_cache, log_level
+    )
+    branch = health.branch
+    if branch is None:
+        return health
+    if pr is not None:
+        health = replace(
+            health,
+            pr_number=pr["number"],
+            pr_author=pr["user"],
+            head_sha=pr["head_sha"],
+            draft=pr["draft"],
+            base_branch=pr["base_branch"],
+        )
+        health = _check_merge_conflict(health, issue, pr, pr_cache, log_level)
+        if first_hit_only and escalation_target(health):
+            return health
+    health = _check_ci(health, issue, branch, pr, pr_cache, ci_manager, log_level)
+    if pr is None or (first_hit_only and escalation_target(health)):
+        return health
+    author_trusted = is_trusted_author(pr["user"], pr["author_association"], trusted)
+    health = replace(health, author_trusted=author_trusted)
+    if not author_trusted:
+        return health
+    health = _check_alerts(health, issue, pr, pr_cache, log_level)
+    if first_hit_only and escalation_target(health):
+        return health
+    return _check_review_comments(
+        health,
+        issue,
+        pr,
+        pr_cache,
+        review_label_name,
+        created_label_name,
+        trusted,
+        first_hit_only,
+        log_level,
+    )
+
+
+def _failed(
+    health: PrHealth,
+    check: str,
+    action: str,
+    issue: IssueData,
+    exc: Exception,
+    log_level: int,
+) -> PrHealth:
+    """Handle a swallowed check error: re-raise a rate limit, else log and record it.
+
+    Logs "Failed to <action> for issue #N: <exc>" at ``log_level``.
+
+    Returns:
+        ``health`` with ``check`` appended to ``lookup_error``.
+    """
+    raise_if_rate_limited(exc)
+    logger.log(
+        log_level, "Failed to %s for issue #%d: %s", action, issue["number"], exc
+    )
+    return replace(health, lookup_error=(*health.lookup_error, check))
+
+
+def _review_comments_watermark(
+    events: list[EventData],
+    review_label_name: str,
+    created_label_name: str,
+) -> str | None:
+    """Derive the comment-watermark timestamp from an issue's label history.
+
+    Returns:
+        The ``created_at`` of the ``status-10`` relabel that followed the
+        last ``status-91`` event, or ``None`` if there is no such event pair
+        (first-ever arrival, or no relabel followed it) — meaning "no
+        filter, every existing comment counts."
+    """
+    last_review_idx: int | None = None
+    for idx, event in enumerate(events):
+        if event["label"] == review_label_name:
+            last_review_idx = idx
+
+    if last_review_idx is None:
+        return None
+
+    for event in events[last_review_idx + 1 :]:
+        if event["label"] == created_label_name:
+            return event["created_at"]
+
+    return None
+
+
+def _resolve_pr_target(
+    health: PrHealth,
+    issue: IssueData,
+    branch_cache: BranchLookupCache,
+    pr_cache: PullRequestCache,
+    log_level: int,
+) -> tuple[PrHealth, OpenPullRequest | None]:
+    """Resolve an issue's branch and open PR once.
+
+    A branch-lookup failure of type ``BranchLookupError``, ``ValueError`` or
+    ``GithubException`` records ``"branch"`` in ``lookup_error`` and skips
+    the issue; any other branch-lookup error propagates, as does
+    ``GitHubRateLimitError``. Any other PR-lookup failure records ``"pr"``
+    and degrades to the CI-only check.
+
+    Returns:
+        ``(health, pr)``: ``health`` carries ``branch`` / ``branch_status``
+        (``branch`` None = skip the issue); ``pr`` is None when no PR was
+        found or the PR lookup failed (CI check only).
+    """
+    lookup = lookup_branch_status(branch_cache, issue, log_level=log_level)
+    if lookup is None:
+        return replace(health, lookup_error=(*health.lookup_error, "branch")), None
+    health = replace(health, branch=lookup.branch, branch_status=lookup.status)
+    if lookup.branch is None:
+        return health, None
+    try:
+        return health, pr_cache.find_pr(lookup.branch)
+    except Exception as exc:  # pylint: disable=broad-exception-caught  # non-blocking by design
+        return _failed(health, "pr", "look up PR", issue, exc, log_level), None
+
+
+def _check_merge_conflict(
+    health: PrHealth,
+    issue: IssueData,
+    pr: OpenPullRequest,
+    pr_cache: PullRequestCache,
+    log_level: int,
+) -> PrHealth:
+    """Record the PR's ``mergeable_state``; ``dirty`` is a merge conflict.
+
+    A ``None`` from GitHub (no answer yet) is stored as ``"unknown"``.
+
+    Never raises, except ``GitHubRateLimitError``: any other failure is
+    logged and swallowed so one bad issue can't block the rest of the batch
+    this poll.
+
+    Returns:
+        ``health`` with ``mergeable_state`` set, or with
+        ``"merge_conflict"`` in ``lookup_error`` on an error.
+    """
+    try:
+        state = pr_cache.mergeable_state(pr, issue) or "unknown"
+        return replace(health, mergeable_state=state)
+    except Exception as exc:  # pylint: disable=broad-exception-caught  # non-blocking by design
+        return _failed(
+            health, "merge_conflict", "check merge conflict", issue, exc, log_level
+        )
+
+
+def _check_ci(
+    health: PrHealth,
+    issue: IssueData,
+    branch: str,
+    pr: OpenPullRequest | None,
+    pr_cache: PullRequestCache,
+    ci_manager: CIResultsManager,
+    log_level: int,
+) -> PrHealth:
+    """Record the status and conclusion of the latest CI run.
+
+    With an open PR the status comes from ``pr_cache``; without one it is
+    fetched live for ``branch``. No CI runs is stored as ``"none"``. A live
+    lookup that reports ``lookup_failed`` records ``"ci"`` in
+    ``lookup_error`` without a log line and leaves the CI fields None.
+
+    Never raises, except ``GitHubRateLimitError``: any other failure is
+    logged and swallowed so one bad issue can't block the rest of the batch
+    this poll.
+
+    Returns:
+        ``health`` with ``ci_status`` / ``ci_conclusion`` set, or with
+        ``"ci"`` in ``lookup_error`` on an error.
+    """
+    try:
+        status = (
+            pr_cache.ci_status(pr, issue)
+            if pr is not None
+            else ci_manager.get_latest_ci_status(branch)
+        )
+        if pr is None and status.get("lookup_failed"):
+            return replace(health, lookup_error=(*health.lookup_error, "ci"))
+        run = status.get("run", {})
+        return replace(
+            health,
+            ci_status=run.get("status") or "none",
+            ci_conclusion=run.get("conclusion"),
+        )
+    except Exception as exc:  # pylint: disable=broad-exception-caught  # non-blocking by design
+        return _failed(health, "ci", "check CI status", issue, exc, log_level)
+
+
+def _check_alerts(
+    health: PrHealth,
+    issue: IssueData,
+    pr: OpenPullRequest,
+    pr_cache: PullRequestCache,
+    log_level: int,
+) -> PrHealth:
+    """Record the PR head's open code-scanning alerts.
+
+    Alerts count only once ``final`` is true, because until every CI run on
+    the head completed GitHub still reports the previous commit's alerts.
+    Skipped results (403/404) always carry no alerts.
+
+    Never raises, except ``GitHubRateLimitError``: any other failure is
+    logged and swallowed so one bad issue can't block the rest of the batch
+    this poll.
+
+    Returns:
+        ``health`` with ``alerts`` / ``alerts_final`` set, or with
+        ``"alerts"`` in ``lookup_error`` on an error.
+    """
+    try:
+        result = pr_cache.alerts(pr, issue)
+        return replace(
+            health, alerts=tuple(result["alerts"]), alerts_final=result["final"]
+        )
+    except Exception as exc:  # pylint: disable=broad-exception-caught  # non-blocking by design
+        return _failed(health, "alerts", "check alerts", issue, exc, log_level)
+
+
+def _check_review_comments(
+    health: PrHealth,
+    issue: IssueData,
+    pr: OpenPullRequest,
+    pr_cache: PullRequestCache,
+    review_label_name: str,
+    created_label_name: str,
+    trusted: frozenset[str],
+    first_hit_only: bool,
+    log_level: int,
+) -> PrHealth:
+    """Record outstanding review feedback, split by trusted and untrusted author.
+
+    Only items by trusted authors (OWNER/MEMBER/COLLABORATOR or a login in
+    ``trusted``) set ``trusted_feedback``. Unresolved threads always count.
+    Changes-requested reviews and conversation comments count only if newer
+    than the last status-91 → status-10 relabel; comments whose first line
+    carries ❌ (automated mcp-coder notes) never count. Untrusted items that
+    would otherwise count go to ``untrusted_feedback``. With
+    ``first_hit_only`` a trusted thread ends the check early, without
+    ``untrusted_feedback``; without it the check runs to the end and also
+    fills ``approved``. A non-empty ``unavailable`` section records
+    ``"feedback"`` in ``lookup_error``; the check goes on with the partial
+    data.
+
+    Never raises, except ``GitHubRateLimitError``: any other failure is
+    logged and swallowed so one bad issue can't block the rest of the batch
+    this poll.
+
+    Returns:
+        ``health`` with ``trusted_feedback`` (and, unless the check ended at
+        a trusted thread, ``untrusted_feedback``) set, or with
+        ``"review_comments"`` in ``lookup_error`` on an error.
+    """
+    try:
+
+        def trusted_login(login: str | None, association: str | None) -> bool:
+            return is_trusted_author(login, association, trusted)
+
+        def ok(item: FeedbackItem) -> bool:
+            return trusted_login(item["author"], item["author_association"])
+
+        feedback = pr_cache.feedback(pr, issue)
+        if feedback["unavailable"]:
+            health = replace(health, lookup_error=(*health.lookup_error, "feedback"))
+        threads = feedback["unresolved_threads"]
+        trusted_thread = any(ok(t) for t in threads)
+        if trusted_thread and first_hit_only:
+            return replace(health, trusted_feedback=True)
+
+        dated: list[tuple[FeedbackItem, str | None]] = []
+        dated.extend((r, r["submitted_at"]) for r in feedback["changes_requested"])
+        dated.extend(
+            (c, c["created_at"])
+            for c in feedback["conversation_comments"]
+            if not is_marked(c["body"])
+        )
+        watermark = (
+            _review_comments_watermark(
+                pr_cache.label_events(pr, issue),
+                review_label_name,
+                created_label_name,
+            )
+            if dated
+            else None
+        )
+        new = [
+            item
+            for item, ts in dated
+            if ts is None or watermark is None or ts > watermark
+        ]
+        untrusted: list[FeedbackItem] = [t for t in threads if not ok(t)]
+        untrusted.extend(item for item in new if not ok(item))
+        return replace(
+            health,
+            trusted_feedback=trusted_thread or any(ok(item) for item in new),
+            untrusted_feedback=tuple(untrusted),
+            approved=(
+                None
+                if first_hit_only
+                else _approved(
+                    feedback.get("approvals"),
+                    feedback["changes_requested"],
+                    "threads" in feedback["unavailable"],
+                    trusted_login,
+                )
+            ),
+        )
+    except Exception as exc:  # pylint: disable=broad-exception-caught  # non-blocking by design
+        return _failed(
+            health, "review_comments", "check review comments", issue, exc, log_level
+        )
+
+
+def _approved(
+    approvals: object,
+    changes_requested: list[ChangesRequestedData],
+    reviews_unavailable: bool,
+    ok: Callable[[str | None, str | None], bool],
+) -> bool | None:
+    """Decide whether trusted reviewers approved the PR.
+
+    A standing changes-requested review by a trusted author blocks the
+    approval regardless of the comment watermark: GitHub keeps it in force
+    until it is dismissed or superseded.
+
+    Returns:
+        True if a trusted reviewer's latest review is an approval and no
+        trusted changes-requested review stands; False otherwise; None when
+        the review data could not be fetched or ``approvals`` is missing
+        (older mcp-workspace or a cache slot written before it).
+    """
+    if reviews_unavailable or not isinstance(approvals, list):
+        return None
+    if any(ok(r["author"], r["author_association"]) for r in changes_requested):
+        return False
+    return any(ok(a["author"], a["author_association"]) for a in approvals)

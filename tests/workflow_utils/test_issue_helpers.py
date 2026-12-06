@@ -25,6 +25,7 @@ from mcp_coder.workflow_utils.issue_helpers import (
     ignore_reasons,
     is_marked,
     lookup_branch,
+    lookup_branch_status,
 )
 from tests.github_factories import BLOCKER_CASES, make_issue_data
 
@@ -192,3 +193,71 @@ class TestLookupBranch:
 
         with pytest.raises(GitHubRateLimitError):
             lookup_branch(cache, make_issue_data(number=12))
+
+
+class TestLookupBranchStatus:
+    """Tests for lookup_branch_status()."""
+
+    @pytest.mark.parametrize(
+        "result",
+        [
+            BranchLookup("found", "12-fix"),
+            BranchLookup("not_found"),
+            BranchLookup("ambiguous"),
+        ],
+    )
+    def test_returns_lookup_unchanged(self, result: BranchLookup) -> None:
+        cache = Mock()
+        cache.lookup.return_value = result
+
+        assert lookup_branch_status(cache, make_issue_data(number=12)) == result
+
+    @pytest.mark.parametrize(
+        "exc",
+        [
+            BranchLookupError("graphql incomplete"),
+            ValueError("bad"),
+            GithubException(500, {"message": "server error"}),
+        ],
+    )
+    def test_lookup_errors_return_none_with_warning(
+        self, exc: Exception, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        cache = Mock()
+        cache.lookup.side_effect = exc
+
+        with caplog.at_level(logging.DEBUG, logger=ISSUE_HELPERS):
+            assert lookup_branch_status(cache, make_issue_data(number=12)) is None
+
+        records = [r for r in caplog.records if r.name == ISSUE_HELPERS]
+        assert len(records) == 1
+        assert records[0].levelno == logging.WARNING
+        assert "#12" in records[0].getMessage()
+
+    def test_log_level_debug(self, caplog: pytest.LogCaptureFixture) -> None:
+        cache = Mock()
+        cache.lookup.side_effect = BranchLookupError("graphql incomplete")
+
+        with caplog.at_level(logging.DEBUG, logger=ISSUE_HELPERS):
+            assert (
+                lookup_branch_status(
+                    cache, make_issue_data(number=12), log_level=logging.DEBUG
+                )
+                is None
+            )
+
+        records = [r for r in caplog.records if r.name == ISSUE_HELPERS]
+        assert len(records) == 1
+        assert records[0].levelno == logging.DEBUG
+        assert "#12" in records[0].getMessage()
+        assert not any(r.levelno == logging.WARNING for r in caplog.records)
+
+    @pytest.mark.parametrize(
+        "exc", [GitHubRateLimitError("limited"), ConnectionError("down")]
+    )
+    def test_other_errors_propagate(self, exc: Exception) -> None:
+        cache = Mock()
+        cache.lookup.side_effect = exc
+
+        with pytest.raises(type(exc)):
+            lookup_branch_status(cache, make_issue_data(number=12))

@@ -2,10 +2,12 @@
 
 import logging
 from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
 
 from mcp_coder.mcp_workspace_github import (
+    BranchLookup,
     ChangesRequestedData,
     ConversationCommentData,
     EventData,
@@ -13,9 +15,11 @@ from mcp_coder.mcp_workspace_github import (
     OpenPullRequest,
     ReviewThreadData,
 )
+from mcp_coder.workflows.pr_health.assess import PrHealth, assess_pr
 from tests.github_factories import make_issue_data
 
 CHECKS = "mcp_coder.workflows.pr_health.checks"
+ASSESS = "mcp_coder.workflows.pr_health.assess"
 REVIEW_LABEL = "status-91:pr-review-comments"
 CREATED_LABEL = "status-10:pr-created"
 
@@ -152,3 +156,53 @@ MOCK_REVIEW_LABELS_CONFIG: dict[str, Any] = {
     ],
     "ignore_labels": [],
 }
+
+
+def _assess(
+    feedback: dict[str, Any] | None = None,
+    *,
+    pr: OpenPullRequest | None = None,
+    events: list[EventData] | None = None,
+    trusted: frozenset[str] = frozenset(),
+    issue: IssueData | None = None,
+    errors: dict[str, Exception] | None = None,
+    first_hit_only: bool = True,
+) -> tuple[PrHealth, MagicMock]:
+    """Run ``assess_pr`` against a clean ``PullRequestCache`` mock.
+
+    The PR (default: ``PR``) is mergeable, CI is green and there are no
+    final alerts; ``feedback`` (default: empty) and ``events`` feed the
+    review-comments check. ``errors`` maps a ``pr_cache`` method name to the
+    exception it raises. ``first_hit_only`` is passed through to ``assess_pr``.
+
+    Returns:
+        ``(health, pr_cache)``.
+    """
+    pr_cache = MagicMock()
+    pr_cache.find_pr.return_value = PR if pr is None else pr
+    pr_cache.mergeable_state.return_value = "clean"
+    pr_cache.ci_status.return_value = {
+        "run": {"status": "completed", "conclusion": "success"},
+        "jobs": [],
+    }
+    pr_cache.alerts.return_value = {"alerts": [], "skipped": None, "final": True}
+    pr_cache.feedback.return_value = (
+        _empty_pr_feedback() if feedback is None else feedback
+    )
+    pr_cache.label_events.return_value = events or []
+    for name, error in (errors or {}).items():
+        getattr(pr_cache, name).side_effect = error
+    branch_cache = MagicMock()
+    branch_cache.lookup.return_value = BranchLookup("found", "1-fix")
+
+    health = assess_pr(
+        _make_issue(20) if issue is None else issue,
+        branch_cache=branch_cache,
+        pr_cache=pr_cache,
+        ci_manager=MagicMock(),
+        trusted=trusted,
+        review_label_name=REVIEW_LABEL,
+        created_label_name=CREATED_LABEL,
+        first_hit_only=first_hit_only,
+    )
+    return health, pr_cache

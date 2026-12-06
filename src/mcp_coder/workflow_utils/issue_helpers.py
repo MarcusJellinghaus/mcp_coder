@@ -8,6 +8,7 @@ import logging
 from collections.abc import Iterable
 
 from mcp_coder.mcp_workspace_github import (
+    BranchLookup,
     BranchLookupCache,
     BranchLookupError,
     GithubException,
@@ -24,6 +25,7 @@ __all__ = [
     "ignore_reasons",
     "is_marked",
     "lookup_branch",
+    "lookup_branch_status",
 ]
 
 BLOCKED_BY_DEPENDENCY = "blocked by dependency"
@@ -115,14 +117,28 @@ def is_marked(body: str, marker: str = "❌") -> bool:
     return marker in body.splitlines()[0]
 
 
-def lookup_branch(cache: BranchLookupCache, issue: IssueData) -> str | None:
-    """Return the issue's single branch, or None for not_found/ambiguous/lookup errors.
+def lookup_branch_status(
+    cache: BranchLookupCache, issue: IssueData, *, log_level: int = logging.WARNING
+) -> BranchLookup | None:
+    """Return the issue's branch lookup, or None on a lookup error (logged at ``log_level``).
 
     Raises:
         GitHubRateLimitError: On a rate limit (propagates).
     """  # noqa: DOC502  # raised by cache.lookup, not caught here
     try:
-        return cache.lookup(issue).branch
+        return cache.lookup(issue)
     except (BranchLookupError, ValueError, GithubException) as exc:
-        logger.warning("Branch lookup failed for issue #%d: %s", issue["number"], exc)
+        logger.log(
+            log_level, "Branch lookup failed for issue #%d: %s", issue["number"], exc
+        )
         return None
+
+
+def lookup_branch(cache: BranchLookupCache, issue: IssueData) -> str | None:
+    """Return the issue's single branch, or None for not_found/ambiguous/lookup errors.
+
+    Raises:
+        GitHubRateLimitError: On a rate limit (propagates).
+    """  # noqa: DOC502  # raised by lookup_branch_status, not caught here
+    result = lookup_branch_status(cache, issue, log_level=logging.WARNING)
+    return None if result is None else result.branch
