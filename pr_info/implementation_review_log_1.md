@@ -19,3 +19,21 @@ tasks
 applied
 applied
 applied
+
+## Round 2 — 2026-12-06
+
+**Findings**:
+
+src/mcp_coder/hub/core/columns/basic.py:35 — low — `_status_text` shows "?" whenever a row has no resolved status and any attention reason. A row without a status label that only carries an unrelated reason (e.g. "2+ sessions for this issue", or F3's later PR attention) therefore shows "?" and suggests a status-label problem. Fix: show "?" only for the status contributor's own reasons (unknown or 2+ status labels).
+tests/hub/test_real_data_probe.py:202 — low — The probe skips the next-action comparison for keys where the hub says "duplicate sessions", but `_expected_keys` already keeps only keys that occur once in `STATUS_ROWS`. Such a key is a real hub/CLI disagreement, and the probe only prints it instead of failing. Fix: drop the `duplicates` exclusion so these keys count as mismatches.
+
+**Decisions**:
+
+tasks
+
+- In src/mcp_coder/hub/core/columns/basic.py `_status_text` (~line 35), show '?' only when the row's attention reasons include one of the status contributor's own reasons: unknown status label or 2+ status labels. A row with no resolved status whose only reasons are unrelated (e.g. '2+ sessions for this issue') must not show '?'. Add a test for each case: an unrelated reason does not show '?', and a status-label reason does.
+
+**Changes**:
+
+applied
+applied
