@@ -2,14 +2,14 @@
 
 ## LLM prompt
 
-> Read `pr_info/steps/summary.md` and this file (`pr_info/steps/step_7.md`), plus issue #1569's "Columns", "Actions", "Toolbar, menus", "Repo settings" and "Footer" rows. Steps 1–6 are merged. Implement step 7 only, test first: every render function is a pure function of a `RowView` / `HubSnapshot` and is table-tested without a display. Then run vulture over the whole hub and add `vulture_whitelist.py` entries for fields and protocol slots kept for later steps. Run pylint, pytest (fast unit run), mypy, lint-imports and vulture; format; one commit.
+> Read `pr_info/steps/summary.md` and this file (`pr_info/steps/step_7.md`), plus issue #1569's "Columns", "Actions", "Toolbar, menus", "Repo settings" and "Footer" rows. Steps 1–6 are merged. Implement step 7 only, test first: every render function is a pure function of a `RowView` / `HubSnapshot` and is table-tested without a display. In this same step, add `vulture_whitelist.py` entries for every field and protocol slot added here but not yet used, and drop entries whose names step 7 now uses. Run pylint, pytest (fast unit run), mypy, lint-imports and vulture; format; one commit.
 
 ## WHERE
 
 - New: `src/mcp_coder/hub/core/columns/basic.py`, `actions/refresh.py`, `footer/basic.py`
 - Extend: `columns/__init__.py`, `actions/__init__.py`, `footer/__init__.py`, `ui_registry.py`, `settings_ui.py`
-- Modify: `vulture_whitelist.py` (new section "Hub core — slots for later steps")
-- Tests: `tests/hub/test_columns.py`, `test_refresh_actions.py`, `test_footer.py`, `test_ui_registry.py`, `test_settings_ui.py`
+- Modify: `vulture_whitelist.py` (the "Hub core — slots for later steps" section started in step 1: entries for this step's unused slots; entries now used removed)
+- Tests (under `tests/hub/core/`, mirroring the source tree; `__init__.py` in `tests/hub/core/columns/`, `actions/`, `footer/`): `columns/test_basic.py`, `actions/test_refresh.py`, `actions/test_base.py` (`applicable_actions`), `footer/test_basic.py`, `test_ui_registry.py`, `test_settings_ui.py`
 
 ## WHAT
 
@@ -111,10 +111,11 @@ engine.settings.update(toggle.key, lambda _old: value); return None
 - Every H1a column declares `parts`; Next Action's `parts` include `launch_preview` and `status_rows`.
 - `FULL_REFRESH.run(ctx, None).refresh == {"issue_cache": True}`.
 
-## Tests (write first)
+## Tests (write first; paths relative to `tests/hub/core/`)
 
-- `test_columns.py`: table per column for text / background / tooltip / sort key over rows with a known status, no status, 2+ labels, busy, context; every column's `parts` as listed (`issue` in Issue / Title / Status; Next Action contains `launch_preview` and `status_rows`); `COLUMNS` ordered by `order`.
-- `test_refresh_actions.py`: `refresh` / `full_refresh` results (`{"issue_cache": False}` / `{"issue_cache": True}`); `applicable_actions` passes the repo to a fake `repo` action's `applies` and `None` to row / global actions, keeps registry order; through an engine with a fake `issue_cache`-named source, `run_action("full_refresh")` makes the source poll with `PollContext.full is True`.
-- `test_footer.py`: `last_fetch` with fetched / never / stale / error repos; `engine_state` for config error, pause, source errors, healthy (`None`); a fake segment registered via monkeypatch appears in `snapshot.footer`.
+- `columns/test_basic.py`: table per column for text / background / tooltip / sort key over rows with a known status, no status, 2+ labels, busy, context; every column's `parts` as listed (`issue` in Issue / Title / Status; Next Action contains `launch_preview` and `status_rows`); `COLUMNS` ordered by `order`.
+- `actions/test_base.py`: `applicable_actions` passes the repo to a fake `repo` action's `applies` and `None` to row / global actions, keeps registry order.
+- `actions/test_refresh.py`: `refresh` / `full_refresh` results (`{"issue_cache": False}` / `{"issue_cache": True}`); through an engine with a fake `issue_cache`-named source, `run_action("full_refresh")` makes the source poll with `PollContext.full is True`.
+- `footer/test_basic.py`: `last_fetch` with fetched / never / stale / error repos; `engine_state` for config error, pause, source errors, healthy (`None`); a fake segment registered via monkeypatch appears in `snapshot.footer`.
 - `test_ui_registry.py`: the three Show toggles and two menu entries exist; `apply_toggle` on a `filters.*` toggle calls `set_filters` and re-publishes without a poll; a fake toggle under another key writes through `engine.settings`; `ToolbarToggle` with and without `tooltip`; fake toggle / menu entry added via monkeypatch are listed.
 - `test_settings_ui.py`: Show's `value` reads `repos.<name>.show` (default True); `setting_key` fills `{repo}`; a fake `RepoSetting` of each kind (`toggle`, `readonly`, `link`, `button`, `text`) registers via monkeypatch and its `value` receives the repo, the settings and the current snapshot; with and without `tooltip`.

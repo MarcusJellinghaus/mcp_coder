@@ -87,7 +87,8 @@ hub/core/
 - `src/mcp_coder/hub/core/columns/`: `__init__.py`, `base.py`, `basic.py`
 - `src/mcp_coder/hub/core/actions/`: `__init__.py`, `base.py`, `refresh.py`
 - `src/mcp_coder/hub/core/footer/`: `__init__.py`, `base.py`, `basic.py`
-- `tests/hub/`: `conftest.py` and one `test_*.py` per module group (listed per step), `test_real_data_probe.py`
+- `tests/hub/`: `conftest.py` (shared fixtures; pytest applies it to every subfolder) and `test_real_data_probe.py` (path fixed by the issue)
+- `tests/hub/core/` mirroring `src/mcp_coder/hub/core/`: `test_<module>.py` for `hub/core/<module>.py`, and `tests/hub/core/<pkg>/test_<module>.py` for `hub/core/<pkg>/<module>.py` (e.g. `tests/hub/core/sources/test_issue_cache.py` for `hub/core/sources/issue_cache.py`). `engine.py` is tested by several `tests/hub/core/test_engine_<topic>.py` files. Every new test folder gets an `__init__.py` (basenames such as `test_base.py` / `test_basic.py` repeat across folders). Exact paths per step.
 
 ### Modified
 

@@ -48,8 +48,12 @@ target = first snapshot where sessions.last_ok ≥ sessions.last_started ≥ t0,
 print one line per row (#n, repo, status, next action, selected_by) + indented why lines, then footer items, then sessions run time (last_ok − last_started)
 assert target found; no SourceState.last_error; user hub.json unchanged (same existence, mtime, size)
 raw = global_facts[STATUS_ROWS].value; canon = {k[0].casefold(): k[0] for k in snapshot.issues}; key = (canon[repo.casefold()], number)
-expected = rows of raw whose key is in snapshot.issues and occurs once in raw (duplicate sessions skipped)
-assert expected keys ⊆ {r.key for r in snapshot.rows}; for each expected key: row.next_action == status_row.action
+rows_by_key = {r.key: r for r in snapshot.rows}
+expected = rows of raw whose key is in snapshot.issues and occurs once in raw
+assert expected keys ⊆ rows_by_key
+dup = {k for k in expected if rows_by_key[k].next_action == "duplicate sessions"}   # the hub's own rule: 2+ SESSIONS parts not in to_be_deleted;
+                                                                                    # raw STATUS_ROWS drops closed-issue sessions with a missing folder, so a raw count can miss them
+for each expected key not in dup: row.next_action == status_row.action             # duplicate keys printed, not compared
 ```
 
 ## DATA

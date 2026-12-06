@@ -2,7 +2,7 @@
 
 ## LLM prompt
 
-> Read `pr_info/steps/summary.md` and this file (`pr_info/steps/step_6.md`), plus issue #1569's "`sessions`", "Detection lock", "`active` row selector", "`all_open` row selector", "`status` contributor", "`next_action` contributor" bullets and the Constraints "Repeated warnings" and "Sessions source and rate limits". Steps 1–5 are merged. Implement step 6 only, test first; G2 functions are monkeypatched in unit tests (no window enumeration, no git, no GitHub). Run pylint, pytest (fast unit run), mypy, lint-imports and vulture; format; one commit.
+> Read `pr_info/steps/summary.md` and this file (`pr_info/steps/step_6.md`), plus issue #1569's "`sessions`", "Detection lock", "`active` row selector", "`all_open` row selector", "`status` contributor", "`next_action` contributor" bullets and the Constraints "Repeated warnings" and "Sessions source and rate limits". Steps 1–5 are merged. Implement step 6 only, test first; G2 functions are monkeypatched in unit tests (no window enumeration, no git, no GitHub). In this same step, add `vulture_whitelist.py` entries for every field and protocol slot added here but not yet used. Run pylint, pytest (fast unit run), mypy, lint-imports and vulture; format; one commit.
 
 ## Precondition
 
@@ -12,7 +12,7 @@
 
 - New: `src/mcp_coder/hub/core/detection_lock.py`, `warn_once.py`, `rows/basic.py`, `assess/status.py`, `assess/next_action.py`
 - Extend: `sources/sessions.py` (`SessionsSource`), `sources/__init__.py`, `rows/__init__.py`, `assess/__init__.py`, `engine.py` (install / remove the warn-once filter)
-- Tests: `tests/hub/test_sessions_source.py`, `test_warn_once.py`, `test_row_selectors.py`, `test_status_contributor.py`, `test_next_action.py`, `test_engine_sessions.py`
+- Tests (under `tests/hub/core/`, mirroring the source tree): `sources/test_sessions.py`, `test_warn_once.py`, `rows/test_basic.py`, `assess/test_status.py`, `assess/test_next_action.py`, `test_engine_sessions.py`
 
 ## WHAT
 
@@ -118,11 +118,11 @@ why += p.assessment.to_explain().splitlines() for each part; if row and row.fold
 - `SESSIONS` fact per canonical `IssueKey`: `tuple[SessionPart, ...]` (2+ = duplicate sessions); `SESSIONS_SUMMARY` = number of sessions of shown repos.
 - `RowView.next_action` / `why` as above; duplicate rows have `Attention.DARK_RED`.
 
-## Tests (write first)
+## Tests (write first; paths relative to `tests/hub/core/`)
 
-- `test_sessions_source.py` (monkeypatch in the `sessions` source module): unreadable sessions file and missing `workspace_base` raise from `poll`; `build_assessments` gets `fetch_missing=False`, `decision_log_level=logging.DEBUG`, a dict with every shown repo key and only snapshot issues, and runs while `DETECTION_LOCK` is held; sessions of an unconfigured repo or a Show-off repo are not assessed; a session spelled `OWNER/Repo` lands on the canonical key; two sessions for one key → one fact with two parts; `to_be_deleted` flag set from `load_to_be_deleted`; `SESSIONS_SUMMARY` value; a `GitHubRateLimitError` from `build_assessments` propagates.
+- `sources/test_sessions.py` (monkeypatch in the `sessions` source module): unreadable sessions file and missing `workspace_base` raise from `poll`; `build_assessments` gets `fetch_missing=False`, `decision_log_level=logging.DEBUG`, a dict with every shown repo key and only snapshot issues, and runs while `DETECTION_LOCK` is held; sessions of an unconfigured repo or a Show-off repo are not assessed; a session spelled `OWNER/Repo` lands on the canonical key; two sessions for one key → one fact with two parts; `to_be_deleted` flag set from `load_to_be_deleted`; `SESSIONS_SUMMARY` value; a `GitHubRateLimitError` from `build_assessments` propagates.
 - `test_engine_sessions.py` (engine with the real `SessionsSource`, monkeypatched G2 calls, fake `issue_cache` source): an unreadable sessions file after a good run keeps the previous session facts with `Fact.error`, sets `SourceState.last_error`, and no row turns into "Create and start"; a rate limit from the sessions source pauses github sources, previous facts stay.
 - `test_warn_once.py` (caplog): the same WARNING through `mcp_coder.workflows.vscodeclaude.status` logged once across repeated calls; a different message logged; INFO / DEBUG unaffected; after `remove` the WARNING logs again; `engine.start()` / `stop()` install and remove it.
-- `test_row_selectors.py` (fixture catalogue incl. `status-01b`): active-status table (no label → not active; 01 → not active; 01b → active; unknown → active; 2+ → active); default status assigned to me picked only while open (`me` compared casefolded; `me=None` → not picked); closed issue with a `status_rows` entry picked; `status_rows` key without cached `IssueData` → no row (through `run_selectors`); `all_open` picks open issues only; in the All scope rows not picked by `active` are context rows.
-- `test_status_contributor.py`: pending label overrides cached labels; single known label → `StatusInfo` + category; 2+ and unknown → `None` + dark red reason; none → `None`, no attention; assignment me / other / none.
-- `test_next_action.py`: every table row in order (sessions error, duplicate sessions with dark red, `sessions unknown` before the first success and while in error, `status_rows` text unchanged incl. `!! …` SKIP text, held via a fake hold contributor with `order` 200, check status labels, bot waiting / running, assigned to @login, unassigned); context rows get no next action; why lines contain `to_explain()` lines plus Folder / Git / VS Code.
+- `rows/test_basic.py` (fixture catalogue incl. `status-01b`): active-status table (no label → not active; 01 → not active; 01b → active; unknown → active; 2+ → active); default status assigned to me picked only while open (`me` compared casefolded; `me=None` → not picked); closed issue with a `status_rows` entry picked; `status_rows` key without cached `IssueData` → no row (through `run_selectors`); `all_open` picks open issues only; in the All scope rows not picked by `active` are context rows.
+- `assess/test_status.py`: pending label overrides cached labels; single known label → `StatusInfo` + category; 2+ and unknown → `None` + dark red reason; none → `None`, no attention; assignment me / other / none.
+- `assess/test_next_action.py`: every table row in order (sessions error, duplicate sessions with dark red, `sessions unknown` before the first success and while in error, `status_rows` text unchanged incl. `!! …` SKIP text, held via a fake hold contributor with `order` 200, check status labels, bot waiting / running, assigned to @login, unassigned); context rows get no next action; why lines contain `to_explain()` lines plus Folder / Git / VS Code.

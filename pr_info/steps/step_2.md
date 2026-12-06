@@ -2,13 +2,13 @@
 
 ## LLM prompt
 
-> Read `pr_info/steps/summary.md` and this file (`pr_info/steps/step_2.md`), plus issue #1569's "Highlight stage", "Filter stage", "Row selectors", "Row assessment" and "Grouping" rows. Step 1 is merged. Implement step 2 only, test first: create the shared fixtures, write the table tests, then the pure functions. No threads, no I/O. Run pylint, pytest (fast unit run), mypy, lint-imports and vulture; format; one commit.
+> Read `pr_info/steps/summary.md` and this file (`pr_info/steps/step_2.md`), plus issue #1569's "Highlight stage", "Filter stage", "Row selectors", "Row assessment" and "Grouping" rows. Step 1 is merged. Implement step 2 only, test first: create the shared fixtures, write the table tests, then the pure functions. No threads, no I/O. In this same step, add `vulture_whitelist.py` entries for every field and protocol slot added here but not yet used. Run pylint, pytest (fast unit run), mypy, lint-imports and vulture; format; one commit.
 
 ## WHERE
 
 - `src/mcp_coder/hub/core/view_modes.py`, `filters.py`, `groups.py` (new)
 - `src/mcp_coder/hub/core/assess/base.py`, `rows/base.py` (extend)
-- `tests/hub/conftest.py` (new, shared by every later step), `tests/hub/test_view_modes.py`, `test_filters.py`, `test_groups.py`, `test_assess_row.py`, `test_run_selectors.py`
+- `tests/hub/conftest.py` (new, shared by every later step; applies to every subfolder of `tests/hub/`), `tests/hub/core/test_view_modes.py`, `tests/hub/core/test_filters.py`, `tests/hub/core/test_groups.py`, `tests/hub/core/assess/test_base.py` (`assess_row`), `tests/hub/core/rows/test_base.py` (`run_selectors`), with `__init__.py` in `tests/hub/core/assess/` and `tests/hub/core/rows/`
 
 ## WHAT
 
@@ -132,10 +132,10 @@ return {k: tuple(names) for k, names in by_key.items()}
 - `run_selectors` → `{IssueKey: ("active", "all_open")}`; insertion order of `picked` = run order.
 - `FlatGrouper().group(rows, …)` → one `GroupNode` per row, same order.
 
-## Tests (write first)
+## Tests (write first; paths relative to `tests/hub/core/`)
 
 - `test_view_modes.py`: `resolve_view_mode` unknown / `None` → Active; table over three fake `ViewMode`s (`colours`, `active`, `next` with stubbed `next_to_pick`) × context / non-context rows → exact `dimmed`.
 - `test_filters.py`: the issue's filter truth table, one parametrised case per row × filter combination: bot rows need Show bot; human rows need Show human; past-01 unassigned (bot rows included) need Show unassigned; status 01 (default) unaffected by Show unassigned; category `None` never hidden; `Filters()` defaults all on; `from_settings` with defaults.
 - `test_groups.py`: `FlatGrouper` keys / labels / order; empty input.
-- `test_assess_row.py`: contributors applied by `order` regardless of list order; attention is the max, reasons and `why` append; `context` from `selected_by`; `priority == (0, updated_at, repo order, number)`; `busy` from memory; `next_to_pick` from links; a fake contributor reads a global fact through `ctx.global_facts`.
-- `test_run_selectors.py`: only selectors whose scopes contain the scope run, in `order`; a later selector receives `selected` with each earlier selector's name → keys (registration order) and the `AssessContext`; keys without cached `IssueData` are dropped; `selected_by` lists every picking selector.
+- `assess/test_base.py`: contributors applied by `order` regardless of list order; attention is the max, reasons and `why` append; `context` from `selected_by`; `priority == (0, updated_at, repo order, number)`; `busy` from memory; `next_to_pick` from links; a fake contributor reads a global fact through `ctx.global_facts`.
+- `rows/test_base.py`: only selectors whose scopes contain the scope run, in `order`; a later selector receives `selected` with each earlier selector's name → keys (registration order) and the `AssessContext`; keys without cached `IssueData` are dropped; `selected_by` lists every picking selector.

@@ -2,7 +2,7 @@
 
 ## LLM prompt
 
-> Read `pr_info/steps/summary.md` and this file (`pr_info/steps/step_5.md`), plus issue #1569's "Repo registry", "`issue_cache`" bullets and the Constraints "Registry errors", "Repo names", "`me` lookup", "One cache writer until MW2". Steps 1–4 are merged. Implement step 5 only, test first; every G2 / mcp-workspace call is monkeypatched in the unit tests (no network, no real config). Run pylint, pytest (fast unit run), mypy, lint-imports and vulture; format; one commit.
+> Read `pr_info/steps/summary.md` and this file (`pr_info/steps/step_5.md`), plus issue #1569's "Repo registry", "`issue_cache`" bullets and the Constraints "Registry errors", "Repo names", "`me` lookup", "One cache writer until MW2". Steps 1–4 are merged. Implement step 5 only, test first; every G2 / mcp-workspace call is monkeypatched in the unit tests (no network, no real config). In this same step, add `vulture_whitelist.py` entries for every field and protocol slot added here but not yet used. Run pylint, pytest (fast unit run), mypy, lint-imports and vulture; format; one commit.
 
 ## Precondition
 
@@ -12,8 +12,8 @@
 
 - Extend: `src/mcp_coder/hub/core/repos.py` (`load_registry`, `RegistryLoader`)
 - Extend: `src/mcp_coder/hub/core/sources/issue_cache.py` (`IssueCacheSource`), `sources/__init__.py` (`SOURCES = [IssueCacheSource()]`)
-- Extend: `src/mcp_coder/hub/core/app.py` (`registry=RegistryLoader().current`)
-- Tests: `tests/hub/test_repos.py`, `tests/hub/test_issue_cache_source.py`, `tests/hub/test_engine_registry.py`
+- Extend: `src/mcp_coder/hub/core/app.py` (`registry_provider=None` → `RegistryLoader().current`; an explicit `registry_provider` still wins)
+- Tests (under `tests/hub/core/`, mirroring the source tree; `__init__.py` in `tests/hub/core/sources/`): `test_repos.py` (extend), `sources/test_issue_cache.py`, `test_engine_registry.py`
 
 ## WHAT
 
@@ -24,9 +24,12 @@ def load_registry() -> RepoRegistry
     # raises ValueError when config.toml is unparseable (no section names → engine-level error)
 
 class RegistryLoader:
-    def __init__(self, config_path: Callable[[], Path] = get_config_file_path) -> None
+    def __init__(self) -> None
     def current(self) -> tuple[RepoRegistry, str | None]     # (registry, engine-level config error)
 ```
+`current()` looks the config path up at call time (`user_config.get_config_file_path()` through the module, not a default argument bound at import), so a monkeypatched `get_config_file_path` changes both the mtime check and what `load_config` reads.
+
+**Hermetic `build_engine` tests:** from this step on, `build_engine` without `registry_provider` reads `config.toml`. The step 3 front-end independence test and the step 4 log-handler test pass `registry_provider` (or monkeypatch `get_config_file_path` to a temporary `config.toml`), so no unit test reads the user's real `~/.mcp_coder/config.toml`; check both still do after wiring the loader in.
 
 ### `sources/issue_cache.py`
 
@@ -43,7 +46,7 @@ def _sessions_in_error(snapshot: HubSnapshot) -> bool            # sources["sess
 
 ## HOW
 
-- Imports: `load_config`, `get_config_values`, `get_config_file_path` from `mcp_coder.utils.user_config`; `RepoIdentifier`, `get_issue_cache_last_checked`, `get_authenticated_username` from `mcp_coder.mcp_workspace_github`; `raise_if_rate_limited` from `mcp_coder.workflow_utils.rate_limit`; `build_cached_issues_by_repo` from `mcp_coder.workflows.vscodeclaude.cycle`; `build_eligible_issues_with_branch_check`, `find_untrusted_launch_keys` from `mcp_coder.workflows.vscodeclaude.issues` (the package `__init__` does not export them); `load_sessions_strict` from `mcp_coder.workflows.vscodeclaude.sessions`.
+- Imports: `load_config`, `get_config_values` from `mcp_coder.utils.user_config`, and the module itself (`from mcp_coder.utils import user_config`) for the call-time `user_config.get_config_file_path()`; `RepoIdentifier`, `get_issue_cache_last_checked`, `get_authenticated_username` from `mcp_coder.mcp_workspace_github`; `raise_if_rate_limited` from `mcp_coder.workflow_utils.rate_limit`; `build_cached_issues_by_repo` from `mcp_coder.workflows.vscodeclaude.cycle`; `build_eligible_issues_with_branch_check`, `find_untrusted_launch_keys` from `mcp_coder.workflows.vscodeclaude.issues` (the package `__init__` does not export them); `load_sessions_strict` from `mcp_coder.workflows.vscodeclaude.sessions`.
 - The engine calls `registry()` on every `tick()` (one `stat`); `RegistryLoader` re-reads only when the mtime changed. `HubSnapshot.config_error` carries the engine-level error.
 - A rate limit raised anywhere in `poll` propagates: the engine treats it as a failing run and pauses (step 4). Caches already written for earlier repos are picked up by the next run (stated behaviour, no mechanism).
 - This source is the only writer of the shared issue cache (through `build_cached_issues_by_repo`).
@@ -62,6 +65,7 @@ for order, name in enumerate(repos):
 
 `RegistryLoader.current`:
 ```
+path = user_config.get_config_file_path()               # looked up per call
 mtime = path.stat().st_mtime if path.exists() else None
 if mtime == self._mtime and self._loaded: return self._registry, self._error
 try: self._registry = load_registry(); self._error = None
@@ -100,8 +104,8 @@ except ValueError as exc: raise_if_rate_limited(exc); return None
 - Issue keys use the registry spelling `(ref.full_name, number)`; `fetched_at` = the repo's `last_checked`.
 - `SourceResult.repo_fetched[ref.name]` = `last_checked` → `RepoState.last_fetched`.
 
-## Tests (write first)
+## Tests (write first; paths relative to `tests/hub/core/`)
 
-- `test_repos.py` (tmp `config.toml`, monkeypatch `mcp_coder.utils.user_config.get_config_file_path`): two good repos in section order with flags (`auto_merge` unset → False, `update_issue_labels` unset → True); repo without `repo_url` → `errors[name]`, no `RepoRef`, the other repo unaffected; `auto_merge = "yes"` → error, no `RepoRef`; `executor_job_path` missing → `None`, no error; unparseable TOML → `ValueError`; `RegistryLoader`: unchanged mtime → no reload (count calls); changed file → rebuild; unparseable at start → empty registry + error; good then unparseable → previous registry stays + error.
-- `test_issue_cache_source.py` (monkeypatch the functions in the `issue_cache` module namespace): `build_cached_issues_by_repo` called once per shown repo with `[ref.name]` and `force_refresh=ctx.full`; Show off → repo not called; a repo in `failed_repos` → `repo_errors`, other repo's issues returned; a repo in neither → `repo_errors` ("repo config could not be loaded"); keys canonical when `cached` spells the repo in another case; `fetched_at` from `get_issue_cache_last_checked`; `ME` = username, `None` on `ValueError`, rate-limit `ValueError` → `GitHubRateLimitError` raised; sessions read error → `additional_issues` skipped (`sessions=None`) and no `LAUNCH_PREVIEW`; `sessions` source in error (snapshot `SourceState.last_error`) → no `LAUNCH_PREVIEW`; `build_eligible_issues_with_branch_check` receives only repos present in `cached`; `find_untrusted_launch_keys` gets `repo_filter=None`.
+- `test_repos.py` (tmp `config.toml`, monkeypatch `mcp_coder.utils.user_config.get_config_file_path`): two good repos in section order with flags (`auto_merge` unset → False, `update_issue_labels` unset → True); repo without `repo_url` → `errors[name]`, no `RepoRef`, the other repo unaffected; `auto_merge = "yes"` → error, no `RepoRef`; `executor_job_path` missing → `None`, no error; unparseable TOML → `ValueError`; `RegistryLoader` (same monkeypatched `get_config_file_path`): unchanged mtime → no reload (count calls); changed file → rebuild; unparseable at start → empty registry + error; good then unparseable → previous registry stays + error.
+- `sources/test_issue_cache.py` (monkeypatch the functions in the `issue_cache` module namespace): `build_cached_issues_by_repo` called once per shown repo with `[ref.name]` and `force_refresh=ctx.full`; Show off → repo not called; a repo in `failed_repos` → `repo_errors`, other repo's issues returned; a repo in neither → `repo_errors` ("repo config could not be loaded"); keys canonical when `cached` spells the repo in another case; `fetched_at` from `get_issue_cache_last_checked`; `ME` = username, `None` on `ValueError`, rate-limit `ValueError` → `GitHubRateLimitError` raised; sessions read error → `additional_issues` skipped (`sessions=None`) and no `LAUNCH_PREVIEW`; `sessions` source in error (snapshot `SourceState.last_error`) → no `LAUNCH_PREVIEW`; `build_eligible_issues_with_branch_check` receives only repos present in `cached`; `find_untrusted_launch_keys` gets `repo_filter=None`.
 - `test_engine_registry.py` (engine with a fake `IssueCacheSource`-like source and a fake `registry` callable): `HubSnapshot.config_error` set and the engine keeps running; a repo with a registry error shows `RepoState.error`, has no rows and is not passed to the source; after a `repo_errors` result the repo's rows keep their issues with `Fact.error` and `RepoState.error`; `LAUNCH_PREVIEW` keeps its previous value when a later run omits it.

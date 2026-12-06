@@ -2,7 +2,7 @@
 
 ## LLM prompt
 
-> Read `pr_info/steps/summary.md` and this file (`pr_info/steps/step_1.md`), plus issue #1569's "Core model" and "Extension points" sections and `docs/hub/data-model.md` §1, §3, §4.10, §4.11. Implement step 1 only, test first: write the tests listed below, then the code until they pass. No engine, no sources, no Qt. Run pylint, pytest (fast unit run), mypy, lint-imports and vulture; format; one commit.
+> Read `pr_info/steps/summary.md` and this file (`pr_info/steps/step_1.md`), plus issue #1569's "Core model" and "Extension points" sections and `docs/hub/data-model.md` §1, §3, §4.10, §4.11. Implement step 1 only, test first: write the tests listed below, then the code until they pass. No engine, no sources, no Qt. In this same step, add `vulture_whitelist.py` entries (section "Hub core — slots for later steps") for every field and protocol slot added here but not yet used. Run pylint, pytest (fast unit run), mypy, lint-imports and vulture; format; one commit.
 
 ## WHERE
 
@@ -10,7 +10,7 @@ Create under `src/mcp_coder/hub/core/`:
 `repos.py`, `labels.py`, `options.py`, `settings.py`, `memory.py`, `model.py`, `results.py`, `links.py`, `ui_registry.py`, `settings_ui.py`, `log_handlers.py`,
 `sources/__init__.py`, `sources/base.py`, `cycles/__init__.py`, `cycles/base.py`, `rows/__init__.py`, `rows/base.py`, `assess/__init__.py`, `assess/base.py`, `columns/__init__.py`, `columns/base.py`, `actions/__init__.py`, `actions/base.py`, `footer/__init__.py`, `footer/base.py`.
 
-Tests: `tests/hub/test_settings.py`, `tests/hub/test_model.py`, `tests/hub/test_labels.py`, `tests/hub/test_repos_types.py`, `tests/hub/test_links.py`.
+Tests (mirroring the source tree; `__init__.py` in each new test folder): `tests/hub/core/__init__.py`, `tests/hub/core/test_settings.py`, `tests/hub/core/test_model.py`, `tests/hub/core/test_labels.py`, `tests/hub/core/test_repos.py`, `tests/hub/core/test_links.py`.
 
 ## WHAT
 
@@ -186,10 +186,10 @@ _save: if corrupt and path exists → os.replace(path, path + ".bak"); corrupt =
 - `catalogue_from_config` keeps only `workflow_labels` entries; `default_status` = the one with `default: true`.
 - `RepoRegistry.canonical_key("OWNER/Repo", 5)` → `("owner/repo", 5)` when the registry spells it `owner/repo`; unknown repo → `None`.
 
-## Tests (write first)
+## Tests (write first; paths relative to `tests/hub/core/`)
 
 - `test_settings.py`: defaults (incl. `repos.*` wildcard); saved values win; unknown top-level keys survive a save; `update` calls the callback with `(path, old, new)` and not with `notify=False`; `Settings` snapshot unaffected by a later `update`; corrupt file → defaults, file untouched until the first `update`, then `hub.json.bak` holds the old bytes; `PermissionError` on `os.replace` twice → warning logged, in-memory value kept, no exception (monkeypatch `os.replace`); one `PermissionError` then success → saved.
 - `test_model.py`: `RowFacts.get` returns the fact / `None`; `CellMap.get`; `LinkIndex()` has all six fields empty; `empty_snapshot` has no rows.
 - `test_labels.py`: `catalogue_from_config` on a fixture dict (incl. a `status-01b` entry and a default); `short`; `load_label_catalogue()` loads the bundled file and has a default status.
-- `test_repos_types.py`: `by_name`, `by_full_name` casefolded, `canonical_key`.
+- `test_repos.py`: `by_name`, `by_full_name` casefolded, `canonical_key`.
 - `test_links.py`: no builders → empty `LinkIndex`; two fake builders chained in order; a builder receives the catalogue and the registry.
