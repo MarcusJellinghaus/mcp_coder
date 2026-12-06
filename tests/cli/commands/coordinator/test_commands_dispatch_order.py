@@ -298,7 +298,7 @@ class TestCollectWork:
             (fallback_issue, "repo_a")
         ]
         mocks["get_eligible"].assert_called_once_with(
-            mocks["issue_mgr_cls"].return_value
+            mocks["issue_mgr_cls"].return_value, parked=[]
         )
 
     def test_invalid_repo_config_propagates(self, mocks: _Mocks) -> None:
