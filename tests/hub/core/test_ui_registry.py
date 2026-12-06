@@ -1,0 +1,77 @@
+"""Tests for hub.core.ui_registry: toolbar toggles, menu entries, ``apply_toggle``."""
+
+from __future__ import annotations
+
+import pytest
+
+from mcp_coder.hub.core import ui_registry
+from mcp_coder.hub.core.ui_registry import (
+    MENU_ENTRIES,
+    TOOLBAR_TOGGLES,
+    MenuEntry,
+    ToolbarToggle,
+    apply_toggle,
+)
+from tests.hub.conftest import EngineFactory, FakeSource, SnapshotRecorder, wait_for
+
+
+def test_show_toggles_registered() -> None:
+    assert [(t.id, t.label, t.order, t.key) for t in TOOLBAR_TOGGLES] == [
+        ("show_bot", "Show bot", 10, "filters.show_bot"),
+        ("show_human", "Show human", 20, "filters.show_human"),
+        ("show_unassigned", "Show unassigned", 30, "filters.show_unassigned"),
+    ]
+
+
+def test_refresh_menu_entries_registered() -> None:
+    entries = [(e.menu, e.id, e.label, e.order, e.action_id) for e in MENU_ENTRIES]
+    assert entries == [
+        ("View", "refresh", "Refresh", 10, "refresh"),
+        ("View", "full_refresh", "Full refresh", 20, "full_refresh"),
+    ]
+
+
+def test_toggle_with_and_without_tooltip() -> None:
+    plain = ToolbarToggle("a", "A", 1, "x.a")
+    tipped = ToolbarToggle("b", "B", 2, "x.b", tooltip="explains b")
+    assert plain.tooltip is None
+    assert tipped.tooltip == "explains b"
+
+
+def test_filter_toggle_republishes_without_a_poll(
+    engine_factory: EngineFactory,
+) -> None:
+    src = FakeSource()
+    recorder = SnapshotRecorder()
+    engine = engine_factory(sources=[src], on_snapshot=recorder)
+    engine.start()
+    wait_for(lambda: src.polls == 1 and len(recorder.snapshots) >= 2)
+    published = len(recorder.snapshots)
+    future = apply_toggle(engine, TOOLBAR_TOGGLES[0], False)
+    assert future is not None
+    future.result(5)
+    assert engine.settings.get("filters.show_bot") is False
+    assert engine.settings.get("filters.show_human") is True
+    assert len(recorder.snapshots) == published + 1
+    assert src.polls == 1
+
+
+def test_other_toggle_writes_through_settings(engine_factory: EngineFactory) -> None:
+    engine = engine_factory()
+    toggle = ToolbarToggle("probe", "Probe", 99, "probe.enabled", tooltip="tip")
+    assert apply_toggle(engine, toggle, True) is None
+    assert engine.settings.get("probe.enabled") is True
+
+
+def test_fake_toggle_and_menu_entry_are_listed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    toggle = ToolbarToggle("probe", "Probe", 99, "probe.enabled")
+    entry = MenuEntry("Tools", "probe", "Probe", 99, "probe")
+    monkeypatch.setattr(
+        ui_registry, "TOOLBAR_TOGGLES", [*ui_registry.TOOLBAR_TOGGLES, toggle]
+    )
+    monkeypatch.setattr(ui_registry, "MENU_ENTRIES", [*ui_registry.MENU_ENTRIES, entry])
+    assert ui_registry.TOOLBAR_TOGGLES[-1] is toggle
+    assert ui_registry.MENU_ENTRIES[-1] is entry
+    assert len(ui_registry.TOOLBAR_TOGGLES) == 4

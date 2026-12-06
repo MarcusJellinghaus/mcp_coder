@@ -3,5 +3,6 @@
 from __future__ import annotations
 
 from .base import Action
+from .refresh import FULL_REFRESH, REFRESH
 
-ACTIONS: list[Action] = []
+ACTIONS: list[Action] = [REFRESH, FULL_REFRESH]

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
@@ -39,3 +39,27 @@ class Action:  # pylint: disable=too-many-instance-attributes
     inline: bool = False
     confirm: Callable[[RowView | None], str | None] | None = None
     busy_label: str | None = None
+
+
+def applicable_actions(
+    actions: Sequence[Action],
+    *,
+    row: RowView | None,
+    repo: RepoName | None,
+    snapshot: HubSnapshot,
+    scope: ActionScope,
+) -> list[Action]:
+    """Return the actions of ``scope`` that apply, in registry order.
+
+    ``applies`` receives the target repo only for ``repo`` actions; row and
+    global actions get ``None``.
+
+    Returns:
+        The applying actions; a front end builds its context menu from them.
+    """
+    target = repo if scope == "repo" else None
+    return [
+        action
+        for action in actions
+        if action.scope == scope and action.applies(row, target, snapshot)
+    ]

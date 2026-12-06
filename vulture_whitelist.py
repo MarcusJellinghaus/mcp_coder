@@ -701,25 +701,21 @@ _.fixture_config_path, _.fixture_g2
 # columns and front ends that read them are added by later hub steps. Grouped
 # per line; vulture counts every attribute access in the tuple.
 
-# registry lists (hub/core/*/__init__.py, ui_registry.py, settings_ui.py,
-# log_handlers.py)
-_.SOURCES, _.CYCLES, _.ROW_SELECTORS, _.CONTRIBUTORS, _.COLUMNS, _.ACTIONS
-_.SEGMENTS, _.TOOLBAR_TOGGLES, _.MENU_ENTRIES, _.REPO_SETTINGS
+# registry lists (hub/core/*/__init__.py, log_handlers.py)
+_.SOURCES, _.CYCLES, _.ROW_SELECTORS, _.CONTRIBUTORS
 
 # protocol slots (sources/base.py, cycles/base.py, assess/base.py)
 _.active_keys, _.toggle, _.contribute
 
-# registry spec fields (actions/, columns/, rows/ base.py, ui_registry.py,
-# settings_ui.py)
-_.applies, _.confirm, _.default_visible, _.sort_key, _.background
-_.tooltip, _.double_click, _.scopes, _.select, _.menu, _.action_id
+# registry spec fields (actions/, columns/, rows/ base.py)
+_.confirm, _.double_click, _.scopes, _.select
 
 # model.py, memory.py, options.py - core model fields
-_.fetched_at, _.YELLOW, _.RED, _.DARK_RED, _.highlight, _.no_launch
+_.fetched_at, _.highlight, _.no_launch
 _.blocking, _.epics, _.components, _.next_in_epic
-_.selected_by, _.assignment, _.attention, _.attention_reasons, _.hold_reasons
-_.why, _.inline_action, _.priority, _.dimmed, _.children
-_.last_fetched, _.last_ok, _.next_due, _.last_started, _.last_run, _.cycles
+_.assignment, _.attention, _.hold_reasons
+_.inline_action, _.priority, _.dimmed, _.children
+_.last_ok, _.next_due, _.last_started, _.last_run, _.cycles
 _.me, _.memory, _.global_facts
 _.status_first_seen_at, _.pending_label, _.refreshed_at, _.last_build
 
