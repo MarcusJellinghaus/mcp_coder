@@ -36,3 +36,17 @@ tasks
 
 applied
 applied
+
+## Round 3 — 2026-12-06
+
+**Findings**:
+
+`src/mcp_coder/workflows/vscodeclaude/cycle.py:242` — medium — Whether the outcomes list is passed changes what the cycle does, not just what it reports. With `outcomes` set, folders that the `.to_be_deleted` retry deleted are left out of restart (lines 265-272). With `outcomes=None`, as on the CLI path, those folders still go to restart. Two callers that differ only in whether they collect outcomes can get different restart behaviour. Collecting `deleted_by_retry` whether or not `outcomes` is given would fix this, but it changes the CLI call shape, so it needs a decision.
+
+**Decisions**:
+
+dismiss
+
+**Changes**:
+
+dismiss
