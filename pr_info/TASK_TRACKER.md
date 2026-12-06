@@ -67,9 +67,9 @@ See [step_5.md](./steps/step_5.md)
 
 See [step_6.md](./steps/step_6.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks (format, pylint, mypy, pytest, ruff, vulture, lint-imports, tach, file size) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks (format, pylint, mypy, pytest, ruff, vulture, lint-imports, tach, file size) — fix all issues
+- [x] Commit message prepared
 
 ### Step 7: `run_launch_cycle(enabled_repos=...)` and `cleanup_stale_sessions(exclude_repos=...)`
 

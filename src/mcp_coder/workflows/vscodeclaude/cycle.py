@@ -134,6 +134,7 @@ def run_launch_cycle(
     cleanup: bool,
     repo_filter: str | None,
     skip_github_install: bool,
+    cached_issues_by_repo: dict[str, dict[int, IssueData]] | None = None,
 ) -> LaunchCycleResult:
     """Run one cleanup → restart → apply → launch cycle.
 
@@ -147,6 +148,11 @@ def run_launch_cycle(
         cleanup: Delete stale folders (otherwise a dry run lists them).
         repo_filter: Only launch for this repository name, if given.
         skip_github_install: Skip the GitHub install in launched sessions.
+        cached_issues_by_repo: Issue cache owned by the caller. When given,
+            no cache is built, issues missing from it are not fetched (their
+            facts are unknown), a repo missing from it is skipped at DEBUG,
+            and an empty cache skips the launch phase. The caller's dict is
+            not modified.
 
     Returns:
         The cycle's data; the summary lines are already logged.
@@ -154,6 +160,11 @@ def run_launch_cycle(
     # Load sessions early so closed session issues are included in the cache
     store = load_sessions()
     sessions_list = store["sessions"]
+
+    supplied = cached_issues_by_repo is not None
+    # Keyword arguments only when a cache is supplied, so the CLI call stays
+    # build_assessments(sessions, cache).
+    assess_kwargs: dict[str, Any] = {"fetch_missing": False} if supplied else {}
 
     # Set on the first GitHub rate limit: later GitHub phases are skipped,
     # disk-only phases (cleanup, apply_assessments) still run.
@@ -166,17 +177,20 @@ def run_launch_cycle(
     # (read-only: snapshot taken once, no disk writes here). Cleanup now
     # consumes the assessments directly; restart still reads the legacy
     # active_set shape, so project the verdicts onto it until it is migrated.
+    cache: dict[str, dict[int, IssueData]]
     try:
-        cached_issues_by_repo, _ = build_cached_issues_by_repo(
-            repo_names, sessions_list
-        )
-        assessments = build_assessments(sessions_list, cached_issues_by_repo)
+        if cached_issues_by_repo is not None:
+            # Shallow copy: restart replaces top-level entries.
+            cache = dict(cached_issues_by_repo)
+        else:
+            cache, _ = build_cached_issues_by_repo(repo_names, sessions_list)
+        assessments = build_assessments(sessions_list, cache, **assess_kwargs)
     except Exception as exc:  # pylint: disable=broad-exception-caught
         rate_limited = rate_limit_or_raise(exc)
         rate_limit_cause = exc
-        cached_issues_by_repo = {}
+        cache = {}
         # Offline assessments: no cache, so no GitHub calls.
-        assessments = build_assessments(sessions_list, None)
+        assessments = build_assessments(sessions_list, None, **assess_kwargs)
     active_set = {
         folder: assessment.verdict.active for folder, assessment in assessments.items()
     }
@@ -207,7 +221,7 @@ def run_launch_cycle(
         try:
             restart_closed_sessions(
                 assessments=assessments,
-                cached_issues_by_repo=cached_issues_by_repo,
+                cached_issues_by_repo=cache,
                 restarted=restarted,
             )
         except Exception as exc:  # pylint: disable=broad-exception-caught
@@ -249,6 +263,12 @@ def run_launch_cycle(
             restarted, [], current_count, max_sessions, active_folders, True
         )
 
+    if supplied and not cache:
+        logger.debug("No cached issues supplied, skipping launch")
+        return LaunchCycleResult(
+            restarted, [], current_count, max_sessions, active_folders, False
+        )
+
     # Step 4: Process each repository
     # Filled as sessions launch, so a rate limit in a later repo keeps them.
     total_started: list[VSCodeClaudeSession] = []
@@ -260,10 +280,11 @@ def run_launch_cycle(
             vscodeclaude_config,
             max_sessions,
             current_count,
-            cached_issues_by_repo,
+            cache,
             active_set,
             restarted,
             total_started,
+            missing_cache_level=logging.DEBUG if supplied else logging.ERROR,
         )
     except Exception as exc:  # pylint: disable=broad-exception-caught
         rate_limit = rate_limit_or_raise(exc)
@@ -306,6 +327,7 @@ def _launch_for_repos(
     active_set: dict[str, bool],
     restarted: list[VSCodeClaudeSession],
     total_started: list[VSCodeClaudeSession],
+    missing_cache_level: int = logging.ERROR,
 ) -> None:
     """Launch eligible issues per repo, then summarise.
 
@@ -321,6 +343,8 @@ def _launch_for_repos(
         restarted: Sessions restarted in this run, for the capacity message.
         total_started: List that launched sessions are appended to per repo,
             so the caller keeps them when a rate limit raises partway through.
+        missing_cache_level: Log level of the line for a repo missing from
+            the cache.
     """
     for repo_name in repo_names:
         # Apply repo filter if specified
@@ -345,7 +369,8 @@ def _launch_for_repos(
 
         repo_full_name = repo_full_name_from_url(repo_url)
         if not repo_full_name or repo_full_name not in cached_issues_by_repo:
-            logger.error(
+            logger.log(
+                missing_cache_level,
                 "No cached issues available for repo %s (cache build may have failed) — skipping",
                 repo_name,
             )
