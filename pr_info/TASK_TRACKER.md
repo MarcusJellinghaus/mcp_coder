@@ -23,6 +23,19 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: `check_and_fix_ci(max_fix_attempts=...)` — [step_1.md](./steps/step_1.md)
+
+- [ ] Implementation (tests + production code): `TestMaxFixAttempts` in `tests/workflow_steps/test_ci_fix_loop.py`; `max_fix_attempts` keyword in `check_and_fix_ci` (loop bound, log lines, comment, docstring)
+- [ ] Quality checks (format, pylint, mypy, pytest, ruff) — fix all issues
+- [ ] Commit message prepared
+
+### Step 2: CLI `--fix N` = N fix attempts, single `check_and_fix_ci` call — [step_2.md](./steps/step_2.md)
+
+- [ ] Implementation (tests + production code): `_run_auto_fixes` reduced to one call, `execute_check_branch_status` call site, `_validate_fix` + `--fix` parser argument, `docs/cli-reference.md` bullet, test updates in auto_fixes / check_branch_status / parsers / cli_integration tests
+- [ ] Quality checks (format, pylint, mypy, pytest, ruff, vulture, lint-imports) — fix all issues
+- [ ] Commit message prepared
 
 ## Pull Request
+
+- [ ] PR review: review the full branch diff against the base branch
+- [ ] PR summary prepared (include intended behaviour changes from `summary.md`)
