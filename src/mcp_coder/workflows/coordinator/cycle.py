@@ -23,6 +23,7 @@ from ...mcp_workspace_github import (
     get_all_cached_issues,
     update_issue_labels_in_cache,
 )
+from ...utils.log_utils import OUTPUT
 from ...utils.repo_config import load_repo_config, validate_repo_config
 from ...utils.user_config import get_cache_refresh_minutes
 from ...workflow_utils.issue_trust import evaluate_body_trust
@@ -35,6 +36,7 @@ from .core import (
     get_eligible_issues,
     stage_index,
 )
+from .dispatch_lock import LockHolder, dispatch_lock, dispatch_lock_path
 from .park import ParkCandidate, issues_to_park, park_issues
 from .workflow_constants import WORKFLOW_MAPPING
 
@@ -368,6 +370,19 @@ class DispatchCycleResult(NamedTuple):
     started: int  # workflows started
     failed: bool  # fail-fast stop: label swap rate-limited, or a dispatch raised
     stopped: bool = False  # cycle ended early by the stop event
+    lock_skipped: bool = False  # another driver held the dispatch lock
+    holder: LockHolder | None = None  # that holder; None = unknown or not skipped
+
+
+def _describe_holder(holder: LockHolder | None) -> str:
+    """Format the lock holder for the skip line.
+
+    Returns:
+        ``"<owner> (pid <pid>, since <started>)"``, or ``"unknown"``.
+    """
+    if holder is None:
+        return "unknown"
+    return f"{holder.owner} (pid {holder.pid}, since {holder.started})"
 
 
 def _stop_requested(stop: threading.Event | None) -> bool:
@@ -388,12 +403,20 @@ def run_dispatch_cycle(
     delay: int,
     stop: threading.Event | None = None,
     records: list[DispatchRecord] | None = None,
+    owner: str = "coordinator",
 ) -> DispatchCycleResult:
     """Collect the eligible issues of repo_names, then dispatch them in stage order.
+
+    The whole cycle runs under the dispatch lock, including the hold of
+    ``delay`` after the last started build, so two drivers never dispatch at
+    the same time. The dispatch lock is the outermost lock of a cycle. When
+    another driver holds it, the cycle logs one skip line (holder and lock
+    path) and returns ``lock_skipped=True`` without any Jenkins or GitHub call.
 
     repo_names order is the sort tie-break. Rate limits propagate from anywhere;
     JenkinsError / ValueError propagate from collection, the re-check and the
     trust gate. Raised inside a dispatch they end the cycle with failed=True.
+    The lock is released when an exception propagates.
 
     ``stop`` is checked before each work item and after each wait; collection
     and a dispatch in progress are not interrupted.
@@ -403,15 +426,62 @@ def run_dispatch_cycle(
         jenkins_client: Client for the capacity checks and the job starts.
         force_refresh: Bypass the issue cache.
         log_level: Log level passed to the dispatched workflows.
-        delay: Seconds to wait after a started build before the next attempt.
+        delay: Seconds to wait after a started build before the next attempt,
+            and after the last one before the lock is released.
         stop: Event that ends the cycle early, or None.
         records: Caller-owned sink; one DispatchRecord is appended per parked
             issue (kind "park", result None, during collection) and per
             dispatch_workflow return (kind "dispatch", in dispatch order).
+        owner: Name written to the lock holder line, e.g. ``"hub"``.
 
     Returns:
-        The number of started workflows, whether the cycle stopped fail-fast
-        and whether it ended early by ``stop``.
+        The number of started workflows, whether the cycle stopped fail-fast,
+        whether it ended early by ``stop``, and whether it was skipped because
+        another driver held the lock (with that holder, if known).
+
+    Raises:
+        DispatchLockError: If the lock file cannot be opened or written.
+    """  # noqa: DOC502 - raised by dispatch_lock
+    path = dispatch_lock_path()
+    with dispatch_lock(path, owner) as lock:
+        if not lock.acquired:
+            logger.log(
+                OUTPUT,
+                "dispatch lock held by %s, cycle skipped (lock file: %s)",
+                _describe_holder(lock.holder),
+                path,
+            )
+            return DispatchCycleResult(
+                started=0, failed=False, lock_skipped=True, holder=lock.holder
+            )
+        logger.info("Dispatch lock acquired: %s", path)
+        return _run_cycle(
+            repo_names,
+            jenkins_client,
+            force_refresh=force_refresh,
+            log_level=log_level,
+            delay=delay,
+            stop=stop,
+            records=records,
+        )
+
+
+def _run_cycle(
+    repo_names: list[str],
+    jenkins_client: JenkinsClient,
+    *,
+    force_refresh: bool,
+    log_level: str,
+    delay: int,
+    stop: threading.Event | None = None,
+    records: list[DispatchRecord] | None = None,
+) -> DispatchCycleResult:
+    """Run one dispatch cycle under the held dispatch lock.
+
+    See ``run_dispatch_cycle`` for the parameters and the error behaviour.
+
+    Returns:
+        The cycle outcome; ``lock_skipped`` is always False.
     """
     # Step 4: Collect the eligible issues of all repos, then sort globally
     # (stable: keeps fetch order on ties)
