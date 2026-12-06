@@ -735,5 +735,8 @@ _.paint, _.editorEvent
 # hub/ui/main_window.py - QMainWindow override, called by Qt
 _.closeEvent
 
+# tests/hub/ui/test_persistence.py - QObject override, called by Qt
+_.eventFilter
+
 # tests/hub/ui/conftest.py - fixtures registered via @pytest.fixture(name=...)
 _.fixture_hub_window, _.fixture_make_hub_window

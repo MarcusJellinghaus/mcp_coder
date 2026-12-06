@@ -91,9 +91,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 12: Persistence (`hub.json` table / window state) — [step_12.md](./steps/step_12.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks (pylint, pytest incl. `hub_ui_integration`, mypy, ruff) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks (pylint, pytest incl. `hub_ui_integration`, mypy, ruff) — fix all issues
+- [x] Commit message prepared
 
 ### Step 13: Repos… action and repo settings dialog — [step_13.md](./steps/step_13.md)
 

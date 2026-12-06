@@ -6,12 +6,12 @@ The window only renders snapshots and dispatches; every decision stays in
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import Future
 from functools import partial
-from typing import cast
+from typing import Any, cast
 
-from PySide6.QtCore import QModelIndex, QPersistentModelIndex, QPoint, Qt
+from PySide6.QtCore import QModelIndex, QPersistentModelIndex, QPoint, Qt, QTimer
 from PySide6.QtGui import QAction, QCloseEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -32,7 +32,7 @@ from ..core.filters import Filters
 from ..core.model import Attention, FooterItem, HubSnapshot, IssueKey, RepoName, RowView
 from ..core.options import HubOptions
 from ..core.results import ActionResult
-from . import extensions
+from . import extensions, persistence
 from .adapter import QtSnapshotBridge
 from .base import HubEngineLike, locked_by_no_launch
 from .delegate import InlineButtonDelegate
@@ -88,6 +88,10 @@ class HubMainWindow(QMainWindow):
         self.model = HubTreeModel(self._columns, actions.ACTIONS, self)
         self.tree = QTreeView(self)
         self._delegate = InlineButtonDelegate(self.tree)
+        self._save_timer = QTimer(self)
+        self._save_timer.setSingleShot(True)
+        self._save_timer.setInterval(persistence.SAVE_DELAY_MS)
+        self._save_timer.timeout.connect(self.save_table)  # pylint: disable=no-member
         self._setup_tree()
         self.setCentralWidget(self.tree)
 
@@ -100,6 +104,8 @@ class HubMainWindow(QMainWindow):
         self._install_extensions()
 
         bridge.snapshot_ready.connect(self._on_snapshot)
+        # Last: the saved state applies on top of what an extension set up.
+        self._restore_state()
 
     @property
     def engine(self) -> HubEngineLike:
@@ -131,6 +137,8 @@ class HubMainWindow(QMainWindow):
         # No indicator before sorting is enabled: the default order is the snapshot's.
         header.setSortIndicator(-1, Qt.SortOrder.AscendingOrder)
         tree.setSortingEnabled(True)
+        header.sectionResized.connect(self._schedule_save)
+        header.sortIndicatorChanged.connect(self._schedule_save)
 
         tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         # pylint: disable-next=no-member  # inherited Qt signal
@@ -334,6 +342,40 @@ class HubMainWindow(QMainWindow):
 
     def _set_column_visible(self, column: int, visible: bool) -> None:
         self.tree.setColumnHidden(column, not visible)
+        self._schedule_save()
+
+    # ------------------------------------------------------------ persistence
+
+    def _schedule_save(self, *_args: Any) -> None:
+        """(Re)start the debounced table save; header signals pass their values."""
+        self._save_timer.start()
+
+    def save_table(self) -> None:
+        """Write the table state to ``hub.json`` (no re-publish)."""
+        self._save_timer.stop()
+        state = persistence.table_state(self.tree, self._columns)
+        self._engine.settings.update(
+            persistence.TABLE_KEY, lambda _old: state, notify=False
+        )
+
+    def save_state(self) -> None:
+        """Write the table and window state to ``hub.json`` (no re-publish)."""
+        self.save_table()
+        state = persistence.window_state(self)
+        self._engine.settings.update(
+            persistence.WINDOW_KEY, lambda _old: state, notify=False
+        )
+
+    def _restore_state(self) -> None:
+        """Apply the saved window and table state; nothing saved keeps defaults."""
+        window = self._engine.settings.get(persistence.WINDOW_KEY)
+        if isinstance(window, Mapping):
+            persistence.restore_window(self, window)
+        table = self._engine.settings.get(persistence.TABLE_KEY)
+        if isinstance(table, Mapping):
+            persistence.restore_table(self.tree, self._columns, table)
+        # The restore itself resizes sections; that is not a user change.
+        self._save_timer.stop()
 
     # -------------------------------------------------------------- snapshots
 
@@ -383,9 +425,13 @@ class HubMainWindow(QMainWindow):
         self.activateWindow()
 
     def closeEvent(self, event: QCloseEvent) -> None:
-        """Hide instead of closing when a close hook asks to keep the window."""
+        """Hide instead of closing when a close hook asks to keep the window.
+
+        An accepted close saves the table and window state.
+        """
         if any(hook() for hook in list(self.close_hooks)):
             event.ignore()
             self.hide()
             return
+        self.save_state()
         event.accept()
