@@ -135,6 +135,7 @@ def run_launch_cycle(
     repo_filter: str | None,
     skip_github_install: bool,
     cached_issues_by_repo: dict[str, dict[int, IssueData]] | None = None,
+    enabled_repos: list[str] | None = None,
 ) -> LaunchCycleResult:
     """Run one cleanup → restart → apply → launch cycle.
 
@@ -153,6 +154,11 @@ def run_launch_cycle(
             facts are unknown), a repo missing from it is skipped at DEBUG,
             and an empty cache skips the launch phase. The caller's dict is
             not modified.
+        enabled_repos: Config section names allowed to launch. When given,
+            the sessions of the other configured repos (and of repos whose
+            ``repo_url`` cannot be parsed) are neither cleaned, restarted nor
+            launched; they are still assessed, applied and counted against
+            ``max_sessions``. ``None`` enables every repo.
 
     Returns:
         The cycle's data; the summary lines are already logged.
@@ -160,6 +166,8 @@ def run_launch_cycle(
     # Load sessions early so closed session issues are included in the cache
     store = load_sessions()
     sessions_list = store["sessions"]
+
+    launch_names, exclude = _split_enabled(repo_names, enabled_repos)
 
     supplied = cached_issues_by_repo is not None
     # Keyword arguments only when a cache is supplied, so the CLI call stays
@@ -198,18 +206,32 @@ def run_launch_cycle(
     # Step 1: Handle cleanup (BEFORE restart)
     # - Always runs: dry_run=True shows what would be cleaned, dry_run=False actually deletes
     # - This ensures users always see what's cleanable
+    # exclude_repos only when non-empty, so the CLI call shape is unchanged.
+    cleanup_kwargs: dict[str, Any] = {"exclude_repos": exclude} if exclude else {}
     if cleanup:
         cleanup_stale_sessions(
             workspace_base=vscodeclaude_config["workspace_base"],
             assessments=assessments,
             dry_run=False,
+            **cleanup_kwargs,
         )
     else:
         cleanup_stale_sessions(
             workspace_base=vscodeclaude_config["workspace_base"],
             assessments=assessments,
             dry_run=True,
+            **cleanup_kwargs,
         )
+    # Restart skips folders without an assessment, so filtering the map is
+    # enough to keep it off the excluded repos.
+    restart_assessments = assessments
+    if exclude:
+        repo_of = {s["folder"]: s["repo"] for s in sessions_list}
+        restart_assessments = {
+            folder: assessment
+            for folder, assessment in assessments.items()
+            if repo_of.get(folder) not in exclude
+        }
 
     # Step 2: Restart closed sessions (pass cache for staleness checks).
     # Restart now consumes the prebuilt assessments directly (verdict +
@@ -220,7 +242,7 @@ def run_launch_cycle(
     if rate_limited is None:
         try:
             restart_closed_sessions(
-                assessments=assessments,
+                assessments=restart_assessments,
                 cached_issues_by_repo=cache,
                 restarted=restarted,
             )
@@ -276,7 +298,7 @@ def run_launch_cycle(
         _launch_for_repos(
             repo_filter,
             skip_github_install,
-            repo_names,
+            launch_names,
             vscodeclaude_config,
             max_sessions,
             current_count,
@@ -298,6 +320,42 @@ def run_launch_cycle(
         active_folders,
         False,
     )
+
+
+def _repo_full_name(repo_name: str) -> str:
+    """Return ``owner/repo`` of a configured repo; "" without a parseable URL."""
+    repo_url_val = load_repo_config(repo_name).get("repo_url")
+    repo_url = repo_url_val if isinstance(repo_url_val, str) else ""
+    if not repo_url:
+        return ""
+    return repo_full_name_from_url(repo_url)
+
+
+def _split_enabled(
+    repo_names: list[str], enabled_repos: list[str] | None
+) -> tuple[list[str], frozenset[str]]:
+    """Split the configured repos into launch names and excluded full names.
+
+    Args:
+        repo_names: Configured repository names.
+        enabled_repos: Config section names allowed to launch; ``None``
+            enables every repo.
+
+    Returns:
+        The repo names to launch for, and the full names of the configured
+        repos that are not enabled. A repo without a parseable ``repo_url``
+        is not enabled. Repos missing from the config are never excluded.
+    """
+    if enabled_repos is None:
+        return repo_names, frozenset()
+    full = {name: _repo_full_name(name) for name in repo_names}
+    launch_names = [n for n in repo_names if n in enabled_repos and full[n]]
+    launch_full = {full[n] for n in launch_names}
+    exclude = (
+        frozenset(f for n, f in full.items() if f and n not in launch_names)
+        - launch_full
+    )
+    return launch_names, exclude
 
 
 def _log_started_sessions(started: list[VSCodeClaudeSession]) -> None:

@@ -130,6 +130,7 @@ def delete_session_folder(
 def _retry_to_be_deleted(
     workspace_base: str,
     assessments: dict[str, SessionAssessment],
+    exclude_repos: frozenset[str] = frozenset(),
 ) -> None:
     """Retry queued ``.to_be_deleted`` folders, consuming the assessment map.
 
@@ -140,9 +141,27 @@ def _retry_to_be_deleted(
     Entries are also spared while their verdict is ``NO_WINDOW`` or not yet
     confirmed inactive (:func:`guard_reason`). Entries without an assessment
     are retried as before.
+
+    An entry whose session belongs to a repo in ``exclude_repos`` stays queued.
+    The sessions store is read only when ``exclude_repos`` is non-empty;
+    entries without a session are retried.
     """
     to_delete = load_to_be_deleted(workspace_base)
+    sessions_by_name: dict[str, VSCodeClaudeSession] = (
+        {Path(s["folder"]).name: s for s in load_sessions()["sessions"]}
+        if exclude_repos
+        else {}
+    )
     for folder_name in list(to_delete):
+        session = sessions_by_name.get(folder_name)
+        if session is not None and session["repo"] in exclude_repos:
+            logger.debug(
+                "Leaving .to_be_deleted entry %s queued — repo %s is excluded.",
+                folder_name,
+                session["repo"],
+            )
+            continue
+
         folder_path = Path(workspace_base) / folder_name
         assessment = assessments.get(str(folder_path))
 
@@ -185,6 +204,8 @@ def cleanup_stale_sessions(
     workspace_base: str,
     assessments: dict[str, SessionAssessment],
     dry_run: bool = True,
+    *,
+    exclude_repos: frozenset[str] = frozenset(),
 ) -> dict[str, list[str]]:
     """Clean up stale session folders by consuming prebuilt assessments.
 
@@ -193,6 +214,8 @@ def cleanup_stale_sessions(
         assessments: Folder-path -> :class:`SessionAssessment` map built once per
             run by ``build_assessments``.
         dry_run: If True, only report what would be deleted.
+        exclude_repos: Full repo names (``owner/repo``) whose sessions are
+            neither cleaned nor reported, and whose queued folders stay queued.
 
     Returns:
         Dict with "deleted" and "skipped" folder lists.
@@ -214,7 +237,7 @@ def cleanup_stale_sessions(
 
     # Retry .to_be_deleted entries before processing stale sessions.
     if not dry_run:
-        _retry_to_be_deleted(workspace_base, assessments)
+        _retry_to_be_deleted(workspace_base, assessments, exclude_repos)
 
     # Run orphan detection for all repos with active sessions.
     if not dry_run:
@@ -236,7 +259,11 @@ def cleanup_stale_sessions(
                     to_be_deleted=to_be_deleted_set,
                 )
 
-    stale_sessions = get_stale_sessions(assessments)
+    stale_sessions = [
+        (session, assessment)
+        for session, assessment in get_stale_sessions(assessments)
+        if session["repo"] not in exclude_repos
+    ]
 
     for session, assessment in stale_sessions:
         folder = session["folder"]

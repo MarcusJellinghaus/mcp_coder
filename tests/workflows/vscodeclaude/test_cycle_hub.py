@@ -24,11 +24,13 @@ def _assessment(active: bool) -> SimpleNamespace:
     return SimpleNamespace(verdict=SimpleNamespace(active=active))
 
 
-def _session() -> VSCodeClaudeSession:
+def _session(
+    folder: str = "C:/w/a", repo: str = "owner/repo1", issue_number: int = 1
+) -> VSCodeClaudeSession:
     return VSCodeClaudeSession(
-        folder="C:/w/a",
-        repo="owner/repo1",
-        issue_number=1,
+        folder=folder,
+        repo=repo,
+        issue_number=issue_number,
         status="status-07:code-review",
         vscode_pid=4242,
         vscode_pid_create_time=None,
@@ -210,3 +212,113 @@ class TestCliPath:
 
         missing = _records(caplog, _MISSING_REPO2)
         assert missing and all(r.levelno == logging.ERROR for r in missing)
+
+
+_FOLDERS = {
+    "C:/w/r1": "owner/repo1",
+    "C:/w/r2": "owner/repo2",
+    "C:/w/gone": "owner/gone",
+}
+
+
+def _repo_config(name: str) -> dict[str, str]:
+    if name == "bad":
+        return {"repo_url": "nonsense"}
+    return {"repo_url": f"https://github.com/owner/{name}"}
+
+
+def _run_enabled(
+    enabled_repos: list[str],
+    repo_names: list[str] | None = None,
+    max_sessions: int = 5,
+) -> LaunchCycleResult:
+    return run_launch_cycle(
+        repo_names if repo_names is not None else ["repo1", "repo2"],
+        _CONFIG,
+        max_sessions=max_sessions,
+        cleanup=True,
+        repo_filter=None,
+        skip_github_install=False,
+        enabled_repos=enabled_repos,
+    )
+
+
+class TestEnabledRepos:
+    """Disabled repos are assessed and counted but not cleaned, restarted or launched."""
+
+    @pytest.fixture
+    def sessions(self) -> list[VSCodeClaudeSession]:
+        """One session per repo: enabled, disabled and no longer configured."""
+        return [
+            _session(folder, repo, number)
+            for number, (folder, repo) in enumerate(_FOLDERS.items(), start=1)
+        ]
+
+    @pytest.fixture
+    def hub_mocks(self, launch_mocks: SimpleNamespace) -> SimpleNamespace:
+        """Launch mocks with one inactive assessment per session."""
+        launch_mocks.load_repo_config.side_effect = _repo_config
+        launch_mocks.build_assessments.return_value = {
+            folder: _assessment(False) for folder in _FOLDERS
+        }
+        return launch_mocks
+
+    def test_disabled_repo_excluded_from_cleanup_restart_and_launch(
+        self, hub_mocks: SimpleNamespace
+    ) -> None:
+        full_map = hub_mocks.build_assessments.return_value
+
+        _run_enabled(["repo1"])
+
+        launched = [
+            c.kwargs["repo_name"] for c in hub_mocks.process_eligible_issues.mock_calls
+        ]
+        assert launched == ["repo1"]
+        cleanup_call = hub_mocks.cleanup_stale_sessions.call_args
+        assert cleanup_call.kwargs["exclude_repos"] == frozenset({"owner/repo2"})
+        assert cleanup_call.kwargs["assessments"] == full_map
+        assert "C:/w/r2" in cleanup_call.kwargs["assessments"]
+        restart_map = hub_mocks.restart_closed_sessions.call_args.kwargs["assessments"]
+        assert set(restart_map) == {"C:/w/r1", "C:/w/gone"}
+        assert hub_mocks.apply_assessments.call_args.args[0] == full_map
+
+    def test_disabled_repo_sessions_count_against_capacity(
+        self,
+        hub_mocks: SimpleNamespace,
+        sessions: list[VSCodeClaudeSession],
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        sessions[:] = [_session("C:/w/r2", "owner/repo2", 2)]
+        hub_mocks.build_assessments.return_value = {"C:/w/r2": _assessment(True)}
+
+        with caplog.at_level(logging.DEBUG):
+            result = _run_enabled(["repo1"], max_sessions=1)
+
+        assert result.current_count == 1
+        assert _records(caplog, "at capacity (1/1)")
+
+    def test_unconfigured_repo_not_excluded(self, hub_mocks: SimpleNamespace) -> None:
+        _run_enabled(["repo1"])
+
+        exclude = hub_mocks.cleanup_stale_sessions.call_args.kwargs["exclude_repos"]
+        assert "owner/gone" not in exclude
+        restart_map = hub_mocks.restart_closed_sessions.call_args.kwargs["assessments"]
+        assert "C:/w/gone" in restart_map
+
+    def test_unparseable_repo_url_not_launched(
+        self, hub_mocks: SimpleNamespace
+    ) -> None:
+        _run_enabled(["bad"], repo_names=["repo1", "bad"])
+
+        hub_mocks.process_eligible_issues.assert_not_called()
+        exclude = hub_mocks.cleanup_stale_sessions.call_args.kwargs["exclude_repos"]
+        assert exclude == frozenset({"owner/repo1"})
+
+    def test_none_keeps_cli_call_shape(self, hub_mocks: SimpleNamespace) -> None:
+        _run()
+
+        assert "exclude_repos" not in hub_mocks.cleanup_stale_sessions.call_args.kwargs
+        restart_map = hub_mocks.restart_closed_sessions.call_args.kwargs["assessments"]
+        assert restart_map is hub_mocks.build_assessments.return_value
+        hub_mocks.load_repo_config.assert_any_call("repo2")
+        assert hub_mocks.process_eligible_issues.call_count == 2

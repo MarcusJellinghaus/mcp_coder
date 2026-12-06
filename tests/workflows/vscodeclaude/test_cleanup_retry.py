@@ -403,3 +403,116 @@ class TestSoftDeleteAndRetry:
 
         assert load_to_be_deleted(str(tmp_path)) == set()
         assert not folder.exists()
+
+
+def _rmtree_delete(path: Path) -> DeletionResult:
+    shutil.rmtree(path)
+    return DeletionResult(success=True)
+
+
+class TestExcludeRepos:
+    """Sessions of excluded repos are neither cleaned nor retried."""
+
+    _EXCLUDE = frozenset({"owner/repo2"})
+
+    def test_stale_pass_skips_excluded_repo(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        folder1 = tmp_path / "repo1-session"
+        folder2 = tmp_path / "repo2-session"
+        folder1.mkdir()
+        folder2.mkdir()
+        session1 = _session(folder1, issue_number=1)
+        session1["repo"] = "owner/repo1"
+        session2 = _session(folder2, issue_number=2)
+        session2["repo"] = "owner/repo2"
+        _patch_sessions_file(
+            monkeypatch, tmp_path / "sessions.json", [session1, session2]
+        )
+        monkeypatch.setattr(
+            "mcp_coder.workflows.vscodeclaude.cleanup.safe_delete_folder",
+            _rmtree_delete,
+        )
+        assessments = {
+            str(folder1): _assessment(folder1, action=SessionAction.DELETE),
+            str(folder2): _assessment(folder2, action=SessionAction.DELETE),
+        }
+
+        result = cleanup_stale_sessions(
+            workspace_base=str(tmp_path),
+            assessments=assessments,
+            dry_run=False,
+            exclude_repos=self._EXCLUDE,
+        )
+
+        assert result == {"deleted": [str(folder1)], "skipped": []}
+        assert not folder1.exists()
+        assert folder2.exists()
+        assert str(folder2) not in capsys.readouterr().out
+
+    def test_retry_leaves_excluded_repo_entry_queued(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from mcp_coder.workflows.vscodeclaude.helpers import (
+            TO_BE_DELETED_FILENAME,
+            load_to_be_deleted,
+        )
+
+        folder = tmp_path / "repo2-queued"
+        folder.mkdir()
+        (tmp_path / TO_BE_DELETED_FILENAME).write_text("repo2-queued\n")
+        session = _session(folder, issue_number=2)
+        session["repo"] = "owner/repo2"
+        _patch_sessions_file(monkeypatch, tmp_path / "sessions.json", [session])
+        safe_delete_calls: list[Path] = []
+
+        def mock_safe_delete(path: Path) -> DeletionResult:
+            safe_delete_calls.append(path)
+            return _rmtree_delete(path)
+
+        monkeypatch.setattr(
+            "mcp_coder.workflows.vscodeclaude.cleanup.safe_delete_folder",
+            mock_safe_delete,
+        )
+        assessments = {str(folder): _assessment(folder, action=SessionAction.DELETE)}
+
+        cleanup_stale_sessions(
+            workspace_base=str(tmp_path),
+            assessments=assessments,
+            dry_run=False,
+            exclude_repos=self._EXCLUDE,
+        )
+
+        assert safe_delete_calls == []
+        assert folder.exists()
+        assert load_to_be_deleted(str(tmp_path)) == {"repo2-queued"}
+
+    def test_retry_deletes_entry_without_session(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from mcp_coder.workflows.vscodeclaude.helpers import (
+            TO_BE_DELETED_FILENAME,
+            load_to_be_deleted,
+        )
+
+        folder = tmp_path / "orphan-queued"
+        folder.mkdir()
+        (tmp_path / TO_BE_DELETED_FILENAME).write_text("orphan-queued\n")
+        _patch_sessions_file(monkeypatch, tmp_path / "sessions.json", [])
+        monkeypatch.setattr(
+            "mcp_coder.workflows.vscodeclaude.cleanup.safe_delete_folder",
+            _rmtree_delete,
+        )
+
+        cleanup_stale_sessions(
+            workspace_base=str(tmp_path),
+            assessments={},
+            dry_run=False,
+            exclude_repos=self._EXCLUDE,
+        )
+
+        assert not folder.exists()
+        assert load_to_be_deleted(str(tmp_path)) == set()
