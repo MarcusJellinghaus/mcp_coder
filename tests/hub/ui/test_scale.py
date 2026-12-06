@@ -1,12 +1,15 @@
 """Scale: 10,000 rows through the publish pipeline and the tree model.
 
-The bound is coarse so the test holds under ``-n auto``; the 200 ms
+The row-count checks always run. The time bounds are asserted only in serial
+runs: under ``-n auto`` the parallel workers compete for the CPU and the
+timings say nothing about the code (CI runs this marker serially). The 200 ms
 responsiveness target is a UAT check.
 """
 
 from __future__ import annotations
 
 import dataclasses
+import os
 import sys
 import time
 from typing import Any
@@ -45,6 +48,11 @@ def _bound() -> float:
     if coverage is not None and coverage.Coverage.current() is not None:
         return COVERAGE_BOUND_SECONDS
     return BOUND_SECONDS
+
+
+def _timing_checked() -> bool:
+    """Return whether time bounds are asserted: only outside xdist workers."""
+    return "PYTEST_XDIST_WORKER" not in os.environ
 
 
 def _state_with_issues() -> StateView:
@@ -124,7 +132,8 @@ def test_publish_10k_rows_under_bound() -> None:
     assert len(snapshot.rows) == REPOS * ISSUES_PER_REPO
     assert all(row.status is not None for row in snapshot.rows)
     assert all(row.next_action for row in snapshot.rows if not row.context)
-    assert elapsed < bound, f"publish took {elapsed:.3f} s (bound {bound} s)"
+    if _timing_checked():
+        assert elapsed < bound, f"publish took {elapsed:.3f} s (bound {bound} s)"
 
 
 def test_model_update_and_sort_10k_rows_under_bound(qtbot: Any) -> None:
@@ -148,7 +157,8 @@ def test_model_update_and_sort_10k_rows_under_bound(qtbot: Any) -> None:
     start = time.perf_counter()
     model.apply_snapshot(follow_up)
     elapsed = time.perf_counter() - start
-    assert elapsed < bound, f"update took {elapsed:.3f} s (bound {bound} s)"
+    if _timing_checked():
+        assert elapsed < bound, f"update took {elapsed:.3f} s (bound {bound} s)"
     for key in changed:
         view = model.row_view(model.index_of(key))
         assert view is not None and view.next_action == "changed"
@@ -156,5 +166,6 @@ def test_model_update_and_sort_10k_rows_under_bound(qtbot: Any) -> None:
     start = time.perf_counter()
     model.sort(title_col, Qt.SortOrder.DescendingOrder)
     elapsed = time.perf_counter() - start
-    assert elapsed < bound, f"sort took {elapsed:.3f} s (bound {bound} s)"
+    if _timing_checked():
+        assert elapsed < bound, f"sort took {elapsed:.3f} s (bound {bound} s)"
     assert model.rowCount(QModelIndex()) == REPOS * ISSUES_PER_REPO
