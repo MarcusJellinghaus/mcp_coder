@@ -4,14 +4,23 @@ from __future__ import annotations
 
 from concurrent.futures import Future
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING
+from typing import Protocol
 
 from .filters import Filters
-
-if TYPE_CHECKING:
-    from .engine import HubEngine
+from .settings import SettingsStore
 
 _FILTERS_PREFIX = "filters."
+
+
+class ToggleTarget(Protocol):
+    """What ``apply_toggle`` needs of an engine: its store and the filter setter."""
+
+    @property
+    def settings(self) -> SettingsStore:
+        """The ``hub.json`` store."""
+
+    def set_filters(self, filters: Filters) -> Future[None]:
+        """Save the filters and re-publish without a poll."""
 
 
 @dataclass(frozen=True)
@@ -48,19 +57,19 @@ MENU_ENTRIES: list[MenuEntry] = [
 
 
 def apply_toggle(
-    engine: HubEngine, toggle: ToolbarToggle, value: bool
+    target: ToggleTarget, toggle: ToolbarToggle, value: bool
 ) -> Future[None] | None:
     """Apply a toggle change.
 
-    A ``filters.*`` key goes through ``engine.set_filters`` (the filter stage
-    re-runs, no poll); any other key is written through ``engine.settings``.
+    A ``filters.*`` key goes through ``target.set_filters`` (the filter stage
+    re-runs, no poll); any other key is written through ``target.settings``.
 
     Returns:
         The re-publish future of a filter toggle; ``None`` otherwise.
     """
     if toggle.key.startswith(_FILTERS_PREFIX):
-        filters = Filters.from_settings(engine.settings.snapshot())
+        filters = Filters.from_settings(target.settings.snapshot())
         field_name = toggle.key.removeprefix(_FILTERS_PREFIX)
-        return engine.set_filters(replace(filters, **{field_name: value}))
-    engine.settings.update(toggle.key, lambda _old: value)
+        return target.set_filters(replace(filters, **{field_name: value}))
+    target.settings.update(toggle.key, lambda _old: value)
     return None

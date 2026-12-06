@@ -1,0 +1,62 @@
+"""Qt-free types the window and UI extensions are typed against.
+
+No PySide6 import: Qt-free tests and the Qt modules both import this module.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Mapping, Sequence
+from concurrent.futures import Future
+from typing import Protocol
+
+from mcp_coder.hub.core.columns.base import ColumnSpec
+from mcp_coder.hub.core.model import IssueKey, RepoName
+from mcp_coder.hub.core.results import ActionResult
+from mcp_coder.hub.core.ui_registry import ToggleTarget
+
+__all__ = ["HubEngineLike", "locked_by_no_launch"]
+
+_LAUNCH_TOGGLES = ("interactive", "bot")
+
+
+class HubEngineLike(ToggleTarget, Protocol):
+    """What the window and UI extensions call on an engine.
+
+    ``HubEngine`` and the test ``FakeEngine`` both satisfy it structurally.
+    """
+
+    @property
+    def columns(self) -> Sequence[ColumnSpec]:
+        """The registered columns, in display order."""
+
+    @property
+    def log_handlers(self) -> Mapping[str, logging.Handler]:
+        """The engine's log handlers by id."""
+
+    def run_action(
+        self,
+        action_id: str,
+        key: IssueKey | None = None,
+        repo: RepoName | None = None,
+    ) -> Future[ActionResult]:
+        """Run a registered action; the future resolves to its result."""
+
+    def set_view_mode(self, mode_id: str) -> Future[None]:
+        """Save the view mode and re-publish without a poll."""
+
+    def stop(self) -> None:
+        """Stop the engine's threads."""
+
+
+def locked_by_no_launch(key: str) -> bool:
+    """Return whether ``--no-launch`` locks the ``hub.json`` toggle at ``key``.
+
+    Locked: ``launch.*`` and the per-repo ``repos.<name>.interactive`` /
+    ``repos.<name>.bot`` toggles. The toolbar and the repo dialog both use
+    this one rule.
+    """
+    parts = key.split(".")
+    if parts[0] == "launch":
+        return True
+    return parts[0] == "repos" and len(parts) == 3 and parts[2] in _LAUNCH_TOGGLES
