@@ -45,8 +45,9 @@ layers =
     mcp_coder.utils
     mcp_coder.mcp_workspace_git | mcp_coder.mcp_workspace_github
     mcp_coder.config | mcp_coder.constants
-# H1b adds `mcp_coder.cli.commands.hub -> mcp_coder.hub.**` with the first import.
 ignore_imports =
+    # cli.commands.hub: HubOptions and the lazy hub.ui import (optional extra)
+    mcp_coder.cli.commands.hub -> mcp_coder.hub.**
     mcp_coder.cli.commands.icoder -> mcp_coder.icoder.ui.app
     mcp_coder.cli.commands.icoder -> mcp_coder.icoder.services.llm_service
     mcp_coder.cli.commands.icoder -> mcp_coder.icoder.core.app_core
@@ -143,7 +144,6 @@ source_modules =
 forbidden_modules =
     mcp_coder.llm.logging_utils
     mcp_coder.cli.commands.prompt
-
 
 # -----------------------------------------------------------------------------
 # Contract: MCP Coder Utils Isolation
@@ -539,8 +539,8 @@ ignore_imports =
 # -----------------------------------------------------------------------------
 # Contracts: PySide6 Library Isolation, Hub Core UI-Free
 # -----------------------------------------------------------------------------
-# PySide6 (`hub` extra) only in hub.ui; H1b adds the ignore line(s) (`hub.ui.**`
-# misses `hub.ui` itself) with the first import. hub.core stays UI-free so a
+# PySide6 (`hub` extra) only in hub.ui submodules; `hub.ui.**` misses `hub.ui`
+# itself, so hub/ui/__init__.py stays Qt-free. hub.core stays UI-free so a
 # Textual hub.tui can share it; partly redundant if textual isolation widens.
 # -----------------------------------------------------------------------------
 [importlinter:contract:pyside6_library_isolation]
@@ -550,6 +550,8 @@ source_modules =
     mcp_coder
 forbidden_modules =
     PySide6
+ignore_imports =
+    mcp_coder.hub.ui.** -> PySide6
 
 [importlinter:contract:hub_core_ui_free]
 name = Hub Core UI-Free
@@ -713,7 +715,6 @@ modules =
 # forbidden_modules =
 #     mcp_coder.cli
 #     mcp_coder.workflows
-
 
 # -----------------------------------------------------------------------------
 # Contract: Subprocess Library Isolation

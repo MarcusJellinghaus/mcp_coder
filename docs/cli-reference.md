@@ -40,6 +40,7 @@ Automated stages, normally dispatched by the coordinator. See the [Development P
 | [`icoder`](#icoder) | Interactive terminal chat for LLM-assisted coding |
 | [`vscodeclaude launch`](#vscodeclaude-launch) | Launch VSCode/Claude session for issues |
 | [`vscodeclaude status`](#vscodeclaude-status) | Show current VSCode/Claude sessions |
+| [`hub`](#hub) | Open the hub window over all configured repos |
 
 ### Tools
 
@@ -459,6 +460,20 @@ mcp-coder vscodeclaude status [OPTIONS]
 ```
 
 `--repo NAME` filters to one repository. `--explain` dumps the detection signals and the decision per session (read-only).
+
+---
+
+### hub
+
+A PySide6 window listing the active issues of all configured repos, refreshed in the background, with the next action per row. Needs `pip install "mcp-coder[hub]"`. Only one instance runs at a time.
+
+```bash
+mcp-coder hub [--no-launch]
+```
+
+`--no-launch` turns Launch interactive / bot off for this run; it is not saved.
+
+Settings and window state are kept in `hub.json`, the log in `logs/hub.log`, both in the user app data folder.
 
 ---
 
