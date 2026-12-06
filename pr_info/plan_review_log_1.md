@@ -101,3 +101,19 @@ tasks
 
 applied
 applied
+
+## Round 5 — 2026-12-06
+
+**Findings**:
+
+pr_info/steps/step_3.md:103 — high — `CycleRunner` still keeps one stop `Event` per cycle for its whole lifetime, and no step clears or replaces it. This was raised in rounds 3 and 4 and is still unfixed. `stop_empty` (line 106) sets the event when a launch toggle goes off. When the toggle comes back on, `start_due` (line 105) passes the same, already-set event to `make_ctx`, so every later run returns at its first checkpoint. F1 launching and F4 dispatch then stay silently dead until the hub restarts. No H1a test can catch it because H1a registers no cycles. Fix: create a fresh `Event` per run in `start_due` (or clear the old one before each run), and add a `test_engine_cycles.py` case: toggle off, then on, and the next run's `CycleContext.stop` is unset.
+
+**Decisions**:
+
+escalate
+
+**Changes**:
+
+escalate
+
+**Escalate reason**: Unresolved high finding, raised in rounds 3–5 and never fixed: in pr_info/steps/step_3.md:103 the CycleRunner's per-cycle stop Event is never cleared or replaced. After a launch toggle goes off and back on, every later F1/F4 run stops at once, until the hub restarts. The re-litigation rule stopped me from accepting it, and the final round allows no tasks, so a human must decide whether to apply the one-line fix (a fresh Event per run in start_due, plus a test_engine_cycles.py case).
