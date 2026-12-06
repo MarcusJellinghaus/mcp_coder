@@ -26,8 +26,8 @@ def test_model_update_and_sort_10k_rows_under_bound(qtbot: Any) -> None
 
 ## HOW
 
-- Publish phase: follow the `_state` / `_inputs` / `_registries` helpers of
-  `tests/hub/core/test_publish.py` (copy the minimum needed — test modules don't import
+- Publish phase: follow the `_view` (returns a `StateView`) / `_inputs` / `_registries`
+  helpers of `tests/hub/core/test_publish.py` (copy the minimum needed — test modules don't import
   each other) and call `hub.core.publish.build_snapshot(inputs, registries)` with the
   real registries (`rows.ROW_SELECTORS`, `assess.CONTRIBUTORS`, `links.LINK_INDEX_BUILDERS`,
   `groups.GROUPER`, `footer.SEGMENTS`, `view_modes.VIEW_MODES`) and settings

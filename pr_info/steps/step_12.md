@@ -48,10 +48,12 @@ def _restore_state(self) -> None      # last step of __init__, after UI extensio
 ## ALGORITHM
 
 ```
-table_state: {"columns": {spec.id: {"visible": not tree.isColumnHidden(i), "width": tree.columnWidth(i)}},
+table_state: {"columns": {spec.id: {"visible": not hidden(i)} | ({"width": tree.columnWidth(i)} if not hidden(i) else {})},
+              # hidden column: no width (Qt reports 0); restore keeps its spec / last width
               "sort": {"column": columns[s].id if (s := header.sortIndicatorSection()) >= 0 else None,
                        "order": "desc" if header.sortIndicatorOrder() == Descending else "asc"}}
-restore_table: per spec with a saved entry → setColumnHidden / setColumnWidth;
+restore_table: per spec with a saved entry → setColumnWidth (only when "width" is saved and > 0),
+               then setColumnHidden;
                sort column id found → tree.sortByColumn(i, order)
 window_state:  {"geometry": b64(saveGeometry()), "state": b64(saveState())}
 restore_window: restoreGeometry(b64decode(...)); restoreState(b64decode(...)) — skip missing / invalid
@@ -71,6 +73,8 @@ Restart = close window 1, build window 2 over a new `FakeEngine` on the same
 `settings_path` (`make_hub_window`):
 - sort column / order, hidden column, a width survive; a saved entry for an unknown
   column id is ignored; a new column absent from the state uses its spec defaults;
+- hidden column width: hide a column in window 1, save, restore in window 2, show the
+  column again (`setColumnHidden(i, False)`) → `tree.columnWidth(i) > 0`;
 - filters (toolbar toggle) and view mode survive (through the engine's store);
 - a fake dock (monkeypatched `DOCKS`) hidden in window 1 is hidden in window 2;
   moved to the left area in window 1 → left area in window 2;

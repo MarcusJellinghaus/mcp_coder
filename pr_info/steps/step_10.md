@@ -9,6 +9,7 @@
 
 ## WHERE
 
+- Modify `src/mcp_coder/hub/ui/base.py` (`RunAction`, `UiActionHandler`)
 - Create `src/mcp_coder/hub/ui/extensions/__init__.py` (`UI_ACTIONS` only in this step)
 - Modify `src/mcp_coder/hub/ui/main_window.py`
 - Create `tests/hub/ui/test_window_actions.py`
@@ -16,11 +17,14 @@
 ## WHAT
 
 ```python
-# hub/ui/extensions/__init__.py
+# hub/ui/base.py (Qt-free; imported by extensions, repo_dialog, desktop, text_dialog)
 RunAction = Callable[[str, IssueKey | None, RepoName | None], None]   # HubMainWindow.run_action
 UiActionHandler = Callable[
     [ActionResult, IssueKey | None, RepoName | None, HubEngineLike, RunAction], None
 ]
+
+# hub/ui/extensions/__init__.py
+from ..base import RunAction, UiActionHandler
 UI_ACTIONS: dict[str, UiActionHandler] = {}
 
 # main_window.py
@@ -31,6 +35,7 @@ class HubMainWindow(QMainWindow):
     def _action_done(self, action_id: str, key: IssueKey | None,
                      repo: RepoName | None, result: ActionResult) -> None
     def _trigger(self, action: Action, row: RowView) -> None   # confirm, then run_action
+    def _on_inline(self, action_id: str, key: IssueKey) -> None  # lookup, then _trigger
     def _on_double_click(self, index: QModelIndex) -> None
 ```
 
@@ -52,7 +57,11 @@ class HubMainWindow(QMainWindow):
   scope="row")` (label, triggered → `_trigger`). Header rows without a row → no menu.
 - `_trigger`: `text = action.confirm(row) if action.confirm else None`; if text →
   `QMessageBox.question(self, action.label, text)`; run only on `Yes`.
-- Inline: `delegate.inline_clicked.connect(lambda aid, key: self.run_action(aid, key))`.
+- Inline: `delegate.inline_clicked` → `_on_inline(action_id, key)`: look up the `Action`
+  by id in `actions.ACTIONS` and the `RowView` by key (`model.index_of(key)` →
+  `model.row_view`), then `_trigger(action, row)` — the same path double-click uses,
+  so `Action.confirm` is honoured (F9's Merge is inline with a confirm). Unknown id or
+  key → nothing.
 - Double-click: `spec = columns[index.column()]`; if `spec.double_click` and an action
   with that id is in the applicable row actions of the row → `_trigger(action, row)`.
 
@@ -78,7 +87,9 @@ Monkeypatch `hub.core.actions.ACTIONS` (module list) before building the window
   is not listed.
 - Triggering a menu entry sends `(action_id, row.key, None)` to the runner; an action
   with `confirm` and `QMessageBox.question` patched to `No` sends nothing, `Yes` sends it.
-- Inline click (emit `delegate.inline_clicked`) sends the action.
+- Inline click (emit `delegate.inline_clicked`) sends the action. With an inline
+  action that has `confirm` set and `QMessageBox.question` patched: `No` → nothing is
+  sent; `Yes` → the action is sent.
 - Double-click on a column whose `ColumnSpec.double_click` names an applying action
   sends it; non-applying → nothing.
 - `ok=False` result with `message="boom"` → `statusBar().currentMessage() == "boom"`.

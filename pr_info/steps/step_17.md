@@ -42,6 +42,8 @@ def open_config(result: ActionResult, key: IssueKey | None,
 - `open_config`: `open_path(get_config_file_path())` (`mcp_coder.utils.user_config`);
   on `False` → log a warning. The engine's `RegistryLoader` picks up edits by mtime.
 - `UI_ACTIONS["open_config"] = open_config`.
+- `desktop.py` imports `HubEngineLike` / `RunAction` from the Qt-free `hub/ui/base.py`,
+  never from `extensions` (which imports `desktop`; one-way, no import cycle).
 
 ## ALGORITHM
 
