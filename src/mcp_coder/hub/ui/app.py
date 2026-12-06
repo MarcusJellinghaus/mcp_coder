@@ -2,31 +2,63 @@
 
 from __future__ import annotations
 
+import signal
 import sys
+from types import FrameType
 
-from PySide6.QtWidgets import QApplication, QMainWindow, QTreeView
+from PySide6.QtCore import QTimer
+from PySide6.QtWidgets import QApplication
 
 from ..core.app import build_engine
 from ..core.options import HubOptions
+from .adapter import QtSnapshotBridge
+from .main_window import HubMainWindow
+
+__all__ = ["SIGINT_POLL_MS", "run_hub"]
+
+SIGINT_POLL_MS = 200
+"""How often the Qt loop hands control back to Python so Ctrl+C is handled."""
 
 
 def run_hub(options: HubOptions) -> int:
-    """Build the engine, show the hub window and run the Qt event loop.
+    """Build the engine and the hub window, then run the Qt event loop.
+
+    Quitting (window close, Ctrl+C, or ``QApplication.quit`` while the window
+    is hidden) saves the window state and stops the engine through
+    ``aboutToQuit``. The previous SIGINT handler is restored on return.
 
     Returns:
-        The exit code of the Qt event loop.
+        The exit code of the Qt event loop (0 on a normal quit).
     """
     app = QApplication.instance()
     if not isinstance(app, QApplication):
         app = QApplication(sys.argv[:1])
-    engine = build_engine(options, lambda _snapshot: None)
-    window = QMainWindow()
-    window.setWindowTitle("mcp-coder hub")
-    window.setCentralWidget(QTreeView(window))
+    bridge = QtSnapshotBridge()
+    engine = build_engine(options, bridge.on_snapshot)
+    window = HubMainWindow(engine, bridge, options)
+
+    def on_quit() -> None:
+        window.save_state()
+        engine.stop()
+
+    def quit_on_sigint(_signum: int, _frame: FrameType | None) -> None:
+        app.quit()
+
+    # Python signal handlers only run when the interpreter has control; the
+    # timer's empty slot hands it back from the Qt loop every SIGINT_POLL_MS.
+    timer = QTimer()
+    timer.timeout.connect(lambda: None)  # pylint: disable=no-member
+
+    app.aboutToQuit.connect(on_quit)
+    previous = signal.signal(signal.SIGINT, quit_on_sigint)
+    timer.start(SIGINT_POLL_MS)
     try:
         engine.start()
         window.show()
-        code = app.exec()
+        return app.exec()
     finally:
-        engine.stop()
-    return code
+        if previous is not None:
+            signal.signal(signal.SIGINT, previous)
+        timer.stop()
+        # The QApplication outlives this call (tests share one instance).
+        app.aboutToQuit.disconnect(on_quit)

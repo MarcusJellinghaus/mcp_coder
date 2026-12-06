@@ -103,9 +103,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 14: `run_hub` wiring: window, Ctrl+C, `aboutToQuit` — [step_14.md](./steps/step_14.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks (pylint, pytest incl. `hub_ui_integration`, mypy, ruff) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks (pylint, pytest incl. `hub_ui_integration`, mypy, ruff) — fix all issues
+- [x] Commit message prepared
 
 ### Step 15: `hub.log` and root logger level — [step_15.md](./steps/step_15.md)
 

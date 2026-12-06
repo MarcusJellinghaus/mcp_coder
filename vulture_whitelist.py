@@ -743,3 +743,6 @@ _.fixture_hub_window, _.fixture_make_hub_window
 
 # tests/hub/ui/test_repo_dialog.py - fixture registered via @pytest.fixture(name=...)
 _.fixture_open_dialog
+
+# tests/hub/ui/test_app.py - fixture registered via @pytest.fixture(name=...)
+_.fixture_run_engine
