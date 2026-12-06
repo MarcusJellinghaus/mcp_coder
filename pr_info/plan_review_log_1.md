@@ -40,3 +40,26 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-06
+
+**Findings**:
+
+pr_info/steps/step_3.md:56 — medium — `mark_error(producer, …)` marks only the producer's row facts and global facts (the test at step_3.md:246 says the same). The `issue_cache` source returns its data as `issues`, not as `facts`, so a failing `issue_cache` run (a non-rate-limit exception in `poll`) never sets `Fact.error` on the issue facts. The issue cells then don't grey, which breaks the failing-run rule ("sets `Fact.error` on its existing facts (they grey)"). Have `mark_error` also mark the issue facts of the repos the producer replaces (e.g. when `producer == "issue_cache"`), and add a `test_state.py` / `test_engine_sources.py` case for it.
+pr_info/steps/summary.md:115 — low — The per-step check list has no `run_tach_check`, but the acceptance criteria require `tach check` to pass with #1562's contracts unchanged. Add it to the list.
+pr_info/steps/step_8.md:50 — low — `canon[repo.casefold()]` raises `KeyError` when a `STATUS_ROWS` row belongs to a repo with no cached issue (e.g. a repo that failed on the first run). The probe would crash instead of skipping keys without cached `IssueData`. Use `.get` and skip those keys, or map the repo through the registry.
+
+**Decisions**:
+
+tasks
+
+- pr_info/steps/step_3.md (~line 56): extend `mark_error(producer, …)` so a failing `issue_cache` run also greys the issue cells. When the producer supplies issues rather than facts (e.g. `producer == "issue_cache"`), set `Fact.error` on the issue facts of the repos that producer replaces, in addition to its row facts and global facts. Update the description near line 246 to match, and add a case to `test_state.py` or `test_engine_sources.py`: a non-rate-limit exception in `issue_cache.poll` must set `Fact.error` on the existing issue facts.
+- pr_info/steps/summary.md (~line 115): add `run_tach_check` to the per-step check list. The acceptance criteria require `tach check` to pass with the #1562 contracts unchanged.
+- pr_info/steps/step_8.md (~line 50): stop the probe from raising `KeyError` on rows from repos with no cached issues. Replace `canon[repo.casefold()]` with a `.get` lookup, or map the repo through the registry, and skip any `STATUS_ROWS` key that has no cached `IssueData`.
+
+**Changes**:
+
+applied
+applied
+applied
+applied
