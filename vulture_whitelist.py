@@ -681,6 +681,9 @@ _.fixture_hub_json
 _.fixture_catalogue, _.fixture_registry, _.fixture_snapshot_builder
 _.fixture_fake_engine, _.fixture_engine_factory
 
+# tests/hub/conftest.py - autouse fixture redirecting hub.log to tmp_path
+_._redirect_hub_log
+
 # tests/hub/core/test_publish.py - fixture registered via
 # @pytest.fixture(name="calls"), injected by pytest.
 _.fixture_calls

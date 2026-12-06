@@ -215,6 +215,7 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
         self._stopping = threading.Event()
         self._thread: threading.Thread | None = None
         self._warn_once: warn_once.WarnOnceFilter | None = None
+        self._root_level: int | None = None
 
     @property
     def snapshot(self) -> HubSnapshot:
@@ -239,8 +240,15 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
     # ------------------------------------------------------------------ life cycle
 
     def start(self) -> None:
-        """Attach the log handlers and the warn-once filter, tick, start the loop."""
+        """Attach the log handlers and the warn-once filter, tick, start the loop.
+
+        The root logger level is lowered to at most INFO first (``NOTSET`` is
+        kept as is), so ``hub.log`` gets INFO records; ``stop`` restores it.
+        """
         root = logging.getLogger()
+        self._root_level = root.level
+        if root.level != logging.NOTSET:
+            root.setLevel(min(root.level, logging.INFO))
         for handler in self._log_handlers.values():
             root.addHandler(handler)
         self._warn_once = warn_once.install()
@@ -268,7 +276,8 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
 
         Sources, actions and publishes share one ``stop_timeout``; their
         daemon threads never block interpreter exit. Then the log handlers are
-        detached and closed and the warn-once filter is removed.
+        detached and closed, the root level ``start`` changed is restored and
+        the warn-once filter is removed.
         """
         self._stopping.set()
         if self._thread is not None:
@@ -288,6 +297,9 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
                 handler.close()
             except Exception:  # pylint: disable=broad-exception-caught
                 logger.debug("Hub log handler: detach failed", exc_info=True)
+        if self._root_level is not None:
+            root.setLevel(self._root_level)
+            self._root_level = None
         if self._warn_once is not None:
             warn_once.remove(self._warn_once)
             self._warn_once = None

@@ -20,6 +20,7 @@ from typing import Any
 
 import pytest
 
+from mcp_coder.hub.core import log_handlers
 from mcp_coder.hub.core.assess.base import RowDraft
 from mcp_coder.hub.core.columns import COLUMNS
 from mcp_coder.hub.core.columns.base import ColumnSpec
@@ -683,6 +684,14 @@ class EngineFactory:
         """Stop every engine built."""
         for engine in self.engines:
             engine.stop()
+
+
+@pytest.fixture(autouse=True)
+def _redirect_hub_log(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Point ``hub.log`` at ``tmp_path`` so no test writes the user's log."""
+    monkeypatch.setattr(
+        log_handlers, "hub_log_path", lambda: tmp_path / "logs" / "hub.log"
+    )
 
 
 @pytest.fixture(name="engine_factory")
