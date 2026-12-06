@@ -1,0 +1,193 @@
+"""Tests for hub.core.columns.basic: the H1a column render functions."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+
+from mcp_coder.hub.core.columns import COLUMNS
+from mcp_coder.hub.core.columns.base import ColumnSpec
+from mcp_coder.hub.core.columns.basic import (
+    ISSUE_COLUMN,
+    NEXT_ACTION_COLUMN,
+    REPO_COLUMN,
+    STATUS_COLUMN,
+    TITLE_COLUMN,
+)
+from mcp_coder.hub.core.model import ISSUE, Attention, RowView
+from mcp_coder.hub.core.publish import STATUS_ROWS
+from mcp_coder.hub.core.sources.issue_cache import LAUNCH_PREVIEW
+from mcp_coder.hub.core.sources.sessions import SESSIONS
+from tests.hub.conftest import make_catalogue, make_row
+
+_CATALOGUE = make_catalogue()
+_CREATED = _CATALOGUE.status("status-01:created")
+_PLANNING = _CATALOGUE.status("status-03:planning")
+_TWO_LABELS = "2+ status labels: status-01:created, status-03:planning"
+
+KNOWN = make_row(
+    key=("owner/repo", 7),
+    title="Fix Login",
+    url="https://github.com/owner/repo/issues/7",
+    status=_PLANNING,
+    category="bot_busy",
+    next_action="wait for bot",
+    why=("bot is planning",),
+)
+NO_STATUS = make_row(key=("owner/repo", 8), title="bare", status=None)
+TWO_LABELS = make_row(
+    key=("owner/repo", 9),
+    status=None,
+    attention=Attention.DARK_RED,
+    attention_reasons=(_TWO_LABELS,),
+    next_action="fix labels",
+)
+BUSY = make_row(status=_CREATED, next_action="launch", busy="launching…")
+CONTEXT = make_row(
+    key=("owner/other", 3),
+    repo_name="other",
+    context=True,
+    selected_by=("all_open",),
+    status=_CREATED,
+)
+
+
+def _render(column: ColumnSpec, row: RowView) -> tuple[Any, ...]:
+    return (
+        column.text(row),
+        column.background(row),
+        column.tooltip(row),
+        column.sort_key(row),
+    )
+
+
+@pytest.mark.parametrize(
+    ("row", "expected"),
+    [
+        (KNOWN, ("#7", None, "https://github.com/owner/repo/issues/7", KNOWN.key)),
+        (NO_STATUS, ("#8", None, NO_STATUS.url, ("owner/repo", 8))),
+        (CONTEXT, ("#3", None, CONTEXT.url, ("owner/other", 3))),
+    ],
+)
+def test_issue_column(row: RowView, expected: tuple[Any, ...]) -> None:
+    assert _render(ISSUE_COLUMN, row) == expected
+
+
+@pytest.mark.parametrize(
+    ("row", "expected"),
+    [
+        (KNOWN, ("Fix Login", None, "Fix Login", "fix login")),
+        (NO_STATUS, ("bare", None, "bare", "bare")),
+    ],
+)
+def test_title_column(row: RowView, expected: tuple[Any, ...]) -> None:
+    assert _render(TITLE_COLUMN, row) == expected
+
+
+@pytest.mark.parametrize(
+    ("row", "expected"),
+    [
+        (KNOWN, ("repo", None, "owner/repo", "repo")),
+        (CONTEXT, ("other", None, "owner/other", "other")),
+    ],
+)
+def test_repo_column(row: RowView, expected: tuple[Any, ...]) -> None:
+    assert _render(REPO_COLUMN, row) == expected
+
+
+@pytest.mark.parametrize(
+    ("row", "expected"),
+    [
+        (KNOWN, ("03:planning", "#a7f3d0", "Bot plans", "03")),
+        (NO_STATUS, ("", None, None, "")),
+        (TWO_LABELS, ("?", None, _TWO_LABELS, "")),
+        (BUSY, ("01:created", "#10b981", "Fresh issue", "01")),
+        (CONTEXT, ("01:created", "#10b981", "Fresh issue", "01")),
+    ],
+)
+def test_status_column(row: RowView, expected: tuple[Any, ...]) -> None:
+    assert _render(STATUS_COLUMN, row) == expected
+
+
+@pytest.mark.parametrize(
+    ("row", "expected"),
+    [
+        (
+            KNOWN,
+            (
+                "wait for bot",
+                None,
+                "bot is planning\nlisted because: active",
+                "wait for bot",
+            ),
+        ),
+        (
+            TWO_LABELS,
+            (
+                "fix labels",
+                None,
+                f"{_TWO_LABELS}\nlisted because: active",
+                "fix labels",
+            ),
+        ),
+        (BUSY, ("launching…", None, "listed because: active", "launch")),
+        (CONTEXT, ("", None, "listed because: all_open", "")),
+    ],
+)
+def test_next_action_column(row: RowView, expected: tuple[Any, ...]) -> None:
+    assert _render(NEXT_ACTION_COLUMN, row) == expected
+
+
+@pytest.mark.parametrize(
+    ("reasons", "expected"),
+    [
+        (("2+ sessions for this issue",), ""),
+        (("unknown status label status-99:bogus",), "?"),
+        (("2+ sessions for this issue", _TWO_LABELS), "?"),
+    ],
+)
+def test_status_text_question_mark_only_for_status_label_reasons(
+    reasons: tuple[str, ...], expected: str
+) -> None:
+    row = make_row(status=None, attention=Attention.DARK_RED, attention_reasons=reasons)
+    assert STATUS_COLUMN.text(row) == expected
+
+
+def test_status_sort_keeps_label_order() -> None:
+    rows = [KNOWN, NO_STATUS, BUSY]
+    ordered = sorted(rows, key=STATUS_COLUMN.sort_key)
+    assert [STATUS_COLUMN.text(row) for row in ordered] == [
+        "",
+        "01:created",
+        "03:planning",
+    ]
+
+
+def test_column_parts() -> None:
+    assert ISSUE_COLUMN.parts == {ISSUE}
+    assert TITLE_COLUMN.parts == {ISSUE}
+    assert STATUS_COLUMN.parts == {ISSUE}
+    assert REPO_COLUMN.parts == frozenset()
+    assert {
+        ISSUE,
+        SESSIONS.name,
+        LAUNCH_PREVIEW.name,
+        STATUS_ROWS.name,
+    } <= NEXT_ACTION_COLUMN.parts
+    assert "launch_preview" in NEXT_ACTION_COLUMN.parts
+    assert "status_rows" in NEXT_ACTION_COLUMN.parts
+
+
+def test_registry_lists_columns_by_order() -> None:
+    assert [column.id for column in COLUMNS] == [
+        "issue",
+        "title",
+        "repo",
+        "status",
+        "next_action",
+    ]
+    assert [column.order for column in COLUMNS] == sorted(
+        column.order for column in COLUMNS
+    )
+    assert all(column.default_visible for column in COLUMNS)

@@ -1,0 +1,26 @@
+"""Column specs: pure functions of a ``RowView``, mapped to Qt roles by ``hub.ui``."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+from ..model import RowView
+
+
+@dataclass(frozen=True)
+class ColumnSpec:  # pylint: disable=too-many-instance-attributes
+    """One table column; ``parts`` are the part names its cells read."""
+
+    id: str
+    header: str
+    order: int
+    width: int
+    default_visible: bool
+    parts: frozenset[str]
+    text: Callable[[RowView], str]
+    sort_key: Callable[[RowView], Any]
+    background: Callable[[RowView], str | None]
+    tooltip: Callable[[RowView], str | None]
+    double_click: str | None = None

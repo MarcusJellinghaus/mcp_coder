@@ -671,3 +671,53 @@ _._no_toolkit_verify
 # tests/tools/test_tach_docs.py - fixture registered via
 # @pytest.fixture(name="out_dir"), injected by pytest.
 _.fixture_out_dir
+
+# tests/hub/core/test_settings.py - fixture registered via
+# @pytest.fixture(name="hub_json"), injected by pytest.
+_.fixture_hub_json
+
+# tests/hub/conftest.py - shared hub fixtures registered via
+# @pytest.fixture(name=...), injected by pytest.
+_.fixture_catalogue, _.fixture_registry, _.fixture_snapshot_builder
+_.fixture_fake_engine, _.fixture_engine_factory
+
+# tests/hub/core/test_publish.py - fixture registered via
+# @pytest.fixture(name="calls"), injected by pytest.
+_.fixture_calls
+
+# tests/hub/core/test_engine_busy.py - fixture registered via
+# @pytest.fixture(name="blocking"), injected by pytest.
+_.fixture_blocking
+
+# tests/hub/core/test_repos.py and sources/test_issue_cache.py - fixtures
+# registered via @pytest.fixture(name="config_path") and name="g2".
+_.fixture_config_path, _.fixture_g2
+
+# =============================================================================
+# Hub core — slots for later steps
+# =============================================================================
+# hub/core registry lists, protocol slots and model / result fields defined by
+# the core model (docs/hub/data-model.md); the engine, sources, contributors,
+# columns and front ends that read them are added by later hub steps. Grouped
+# per line; vulture counts every attribute access in the tuple.
+
+# registry lists (hub/core/*/__init__.py, log_handlers.py)
+_.SOURCES, _.CYCLES, _.ROW_SELECTORS, _.CONTRIBUTORS
+
+# protocol slots (sources/base.py, cycles/base.py, assess/base.py)
+_.active_keys, _.toggle, _.contribute
+
+# registry spec fields (actions/, columns/, rows/ base.py)
+_.confirm, _.double_click, _.scopes, _.select
+
+# model.py, memory.py, options.py - core model fields
+_.fetched_at, _.highlight, _.no_launch
+_.blocking, _.epics, _.components, _.next_in_epic
+_.assignment, _.attention, _.hold_reasons
+_.inline_action, _.priority, _.dimmed, _.children
+_.last_ok, _.next_due, _.last_started, _.last_run, _.cycles
+_.me, _.memory, _.global_facts
+_.status_first_seen_at, _.pending_label, _.refreshed_at, _.last_build
+
+# results.py - result fields and refresh outcomes
+_.removed_issues, _.repo_fetched, _.repo_errors, _.RefreshOutcome, _.DONE

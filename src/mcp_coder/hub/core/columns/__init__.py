@@ -1,0 +1,20 @@
+"""Registered columns (``COLUMNS``); types live in ``base``."""
+
+from __future__ import annotations
+
+from .base import ColumnSpec
+from .basic import (
+    ISSUE_COLUMN,
+    NEXT_ACTION_COLUMN,
+    REPO_COLUMN,
+    STATUS_COLUMN,
+    TITLE_COLUMN,
+)
+
+COLUMNS: list[ColumnSpec] = [
+    ISSUE_COLUMN,
+    TITLE_COLUMN,
+    REPO_COLUMN,
+    STATUS_COLUMN,
+    NEXT_ACTION_COLUMN,
+]

@@ -1,0 +1,81 @@
+"""Tests for hub.core.view_modes: mode lookup and the highlight stage."""
+
+from __future__ import annotations
+
+import pytest
+
+from mcp_coder.hub.core.model import Highlight, LinkIndex, ViewMode
+from mcp_coder.hub.core.view_modes import (
+    ACTIVE,
+    ALL,
+    VIEW_MODES,
+    apply_highlight,
+    resolve_view_mode,
+)
+from tests.hub.conftest import make_row
+
+PICK = ("owner/repo", 1)
+OTHER = ("owner/repo", 2)
+
+
+def _mode(highlight: Highlight) -> ViewMode:
+    return ViewMode(highlight, highlight.title(), 0, "all", highlight)
+
+
+def test_registered_modes() -> None:
+    assert VIEW_MODES == [ACTIVE, ALL]
+    assert (ACTIVE.id, ACTIVE.scope, ACTIVE.highlight) == (
+        "active",
+        "active",
+        "colours",
+    )
+    assert (ALL.id, ALL.scope, ALL.highlight) == ("all", "all", "colours")
+
+
+@pytest.mark.parametrize("mode_id", ["active", "all"])
+def test_resolve_known(mode_id: str) -> None:
+    assert resolve_view_mode(VIEW_MODES, mode_id).id == mode_id
+
+
+@pytest.mark.parametrize("mode_id", [None, "", "groups", "unknown"])
+def test_resolve_unknown_falls_back_to_active(mode_id: str | None) -> None:
+    assert resolve_view_mode(VIEW_MODES, mode_id) is ACTIVE
+
+
+def test_resolve_searches_the_given_modes() -> None:
+    extra = ViewMode("next", "Next", 30, "groups", "next")
+    assert resolve_view_mode([ACTIVE, extra], "next") is extra
+
+
+@pytest.mark.parametrize(
+    ("highlight", "key", "context", "dimmed"),
+    [
+        ("colours", PICK, False, False),
+        ("colours", OTHER, True, False),
+        ("active", PICK, False, False),
+        ("active", OTHER, False, False),
+        ("active", PICK, True, True),
+        ("active", OTHER, True, True),
+        ("next", PICK, False, False),
+        ("next", PICK, True, False),
+        ("next", OTHER, False, True),
+        ("next", OTHER, True, True),
+    ],
+)
+def test_apply_highlight(
+    highlight: Highlight, key: tuple[str, int], context: bool, dimmed: bool
+) -> None:
+    links = LinkIndex(next_to_pick=frozenset({PICK}))
+    row = make_row(key=key, context=context, dimmed=not dimmed)
+    (result,) = apply_highlight([row], _mode(highlight), links)
+    assert result.dimmed is dimmed
+    assert result.key == key
+    assert result.context is context
+
+
+def test_apply_highlight_keeps_order_and_returns_tuple() -> None:
+    rows = [make_row(key=("owner/repo", n)) for n in (3, 1, 2)]
+    result = apply_highlight(rows, ACTIVE, LinkIndex())
+    assert isinstance(result, tuple)
+    assert [row.key[1] for row in result] == [3, 1, 2]
+    assert apply_highlight([], ACTIVE, LinkIndex()) == ()

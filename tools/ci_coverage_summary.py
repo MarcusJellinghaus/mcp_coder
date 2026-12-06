@@ -24,8 +24,8 @@ ROOT_PACKAGE = "mcp_coder"
 MARKER_TRAP_CAVEAT = (
     "_Markers excluded in CI (`claude_cli_integration`, "
     "`copilot_cli_integration`, `jenkins_integration`, `llm_integration`, "
-    "`textual_integration`) never run here, so lines only reachable under them "
-    "show as uncovered._"
+    "`textual_integration`, `hub_probe_integration`) never run here, so lines "
+    "only reachable under them show as uncovered._"
 )
 
 
