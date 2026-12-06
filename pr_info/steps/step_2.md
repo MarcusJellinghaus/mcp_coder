@@ -57,8 +57,9 @@ snapshot_status: fact = snapshot.global_facts.get(RATE_LIMIT); return fact.value
 lowest_ratio: known = [(n, s) for n, s in (status or {}).items() if s.limit > 0]
               ratio(s) = Fraction(1) if s.reset_at <= now else Fraction(s.remaining, s.limit)
               return min(known, key=ratio) if known else None
-stretch_factor: low = lowest_ratio(status, now); if low is None or low.reset_at <= now: 1.0
-                s = low; if s.remaining*20 < s.limit: None; elif s.remaining*5 < s.limit: 4.0
+stretch_factor: low = lowest_ratio(status, now); if low is None: 1.0
+                _, s = low; if s.reset_at <= now: 1.0
+                if s.remaining*20 < s.limit: None; elif s.remaining*5 < s.limit: 4.0
                 elif s.remaining*2 < s.limit: 2.0; else 1.0
 interval_for: f = stretch_factor(snapshot_status(snapshot), clock()); None if f is None else item.interval * f
 ```

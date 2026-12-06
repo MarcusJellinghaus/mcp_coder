@@ -38,9 +38,11 @@ Private helpers: `_hhmm(when) -> str` (local `HH:MM`, as `footer/basic.py`),
 ```
 status = snapshot_status(snapshot); now = snapshot.taken_at
 low = lowest_ratio(status, now); factor = stretch_factor(status, now)
+if low is not None: _, s = low
 text = "GitHub unknown" if low is None
-       else f"GitHub budget low — polls paused until {_hhmm(low.reset_at)}" if factor is None
-       else f"GitHub {_num(rem)}/{_num(limit)} · resets {_hhmm(low.reset_at)}"
+       else "GitHub budget reset" if s.reset_at <= now
+       else f"GitHub budget low — polls paused until {_hhmm(s.reset_at)}" if factor is None
+       else f"GitHub {_num(s.remaining)}/{_num(s.limit)} · resets {_hhmm(s.reset_at)}"
 attention = RED if factor is None else YELLOW if factor == 4.0 else NONE
 tooltip = "\n".join([_resource_line(n, (status or {}).get(n), now) for n in COUNTED_RESOURCES] + [_stretch_line(...)])
 ```
@@ -51,7 +53,9 @@ Tooltip lines:
 
 - `core: 3 120/5 000 · resets 14:32 · as of 2 min ago` (age = whole minutes of
   `now - observed_at`, at least 0); `graphql: unknown` when missing or
-  `limit <= 0`.
+  `limit <= 0`; `core: budget reset` when `reset_at <= now` (the record is
+  from before the reset, so its values and reset time are not shown; the
+  policy treats it as full budget, factor 1).
 - Stretch, with `m = IssueCacheSource.interval` in whole minutes (3):
   factor 1 → `polls every 3 min`; factor f → `polls every {m*f:g} min instead of 3`
   (e.g. `polls every 6 min instead of 3`); paused →
@@ -74,3 +78,7 @@ observed_at=NOW - 2 min)`; compare times with a local `_hhmm` like
 6. Tooltip at 30 %: core line with `as of 2 min ago`, graphql line, and
    `polls every 6 min instead of 3`; at 1× `polls every 3 min`; paused
    `polls paused until HH:MM`.
+7. Expired reset: core 2 % with `reset_at = NOW - 1 min` (only resource) →
+   text `GitHub budget reset`, `Attention.NONE`; tooltip has `core: budget
+   reset` and `polls every 3 min`; neither text nor tooltip contains `100`
+   or the past reset time.
