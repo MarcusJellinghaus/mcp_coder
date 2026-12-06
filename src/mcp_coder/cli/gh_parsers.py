@@ -40,7 +40,7 @@ def add_gh_tool_parsers(subparsers: Any) -> None:
         help=COMMAND_DESCRIPTIONS["gh-tool define-labels"],
         description="Sync workflow and ignore label definitions to a GitHub repository.",
         epilog="""Operations (always):
-  - Validate labels config (default label, promotable targets)
+  - Validate labels config (default label, promotes_to targets)
   - Create, update, and delete status-* label definitions from config
   - Create missing ignore labels (Overview, Epic, blocked, wait); existing
     ones are never overwritten

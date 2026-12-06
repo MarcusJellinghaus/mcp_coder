@@ -7,7 +7,7 @@
       "description": "Fresh issue",
       "category": "human_action",
       "default": true,
-      "promotable": true
+      "promotes_to": "status-02:awaiting-planning"
     },
     {
       "internal_id": "plan_review",
@@ -15,7 +15,7 @@
       "color": "3b82f6",
       "description": "Plan review",
       "category": "human_action",
-      "promotable": true
+      "promotes_to": "status-06:implementing"
     },
     {
       "internal_id": "awaiting_planning",

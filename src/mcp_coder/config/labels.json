@@ -7,12 +7,29 @@
       "description": "Fresh issue, may need refinement",
       "category": "human_action",
       "default": true,
-      "promotable": true,
+      "promotes_to": "status-02:awaiting-planning",
+      "promotes_to_when_blocked": "status-01b:analysed-awaiting-blocker",
       "vscodeclaude": {
         "emoji": "📝",
         "display_name": "ISSUE ANALYSIS",
         "stage_short": "new",
         "commands": ["/issue_analyse", "/discuss"],
+        "color": "green"
+      }
+    },
+    {
+      "internal_id": "analysed_awaiting_blocker",
+      "name": "status-01b:analysed-awaiting-blocker",
+      "color": "34d399",
+      "description": "Analysed while blocked; re-analyse once the blocker has merged",
+      "category": "human_action",
+      "promotes_to": "status-02:awaiting-planning",
+      "promotes_to_when_blocked": "status-01b:analysed-awaiting-blocker",
+      "vscodeclaude": {
+        "emoji": "⏳",
+        "display_name": "ANALYSED, AWAITING BLOCKER",
+        "stage_short": "await-blocker",
+        "commands": ["/issue_analyse_supervisor"],
         "color": "green"
       }
     },
@@ -37,7 +54,7 @@
       "color": "3b82f6",
       "description": "First implementation plan available for review/discussion",
       "category": "human_action",
-      "promotable": true,
+      "promotes_to": "status-05:plan-ready",
       "vscodeclaude": {
         "emoji": "📋",
         "display_name": "PLAN REVIEW",
@@ -68,7 +85,7 @@
       "color": "f59e0b",
       "description": "Implementation complete, needs code review",
       "category": "human_action",
-      "promotable": true,
+      "promotes_to": "status-08:ready-pr",
       "vscodeclaude": {
         "emoji": "🔍",
         "display_name": "CODE REVIEW",

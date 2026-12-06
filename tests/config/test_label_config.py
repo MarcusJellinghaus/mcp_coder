@@ -90,7 +90,7 @@ def test_load_labels_config_invalid_json(tmp_path: Path) -> None:
 
 
 VALID_CATEGORIES = {"human_action", "bot_pickup", "bot_busy"}
-DEPRECATED_FIELDS = {"initial_command", "followup_command"}
+DEPRECATED_FIELDS = {"initial_command", "followup_command", "promotable"}
 REQUIRED_LABEL_KEYS = {"internal_id", "name", "color", "description", "category"}
 REQUIRED_VSCODECLAUDE_KEYS = {"emoji", "display_name", "stage_short"}
 
@@ -179,7 +179,7 @@ def test_pr_review_comments_label_definition() -> None:
     assert label["name"] == "status-91:pr-review-comments"
     assert label["category"] == "human_action"
     assert "failure" not in label
-    assert "promotable" not in label
+    assert "promotes_to" not in label
     assert label["vscodeclaude"]["commands"] == ["/pr_comment_triage"]
     assert label["vscodeclaude"]["requires_branch"] is True
 
@@ -194,6 +194,24 @@ def test_pr_review_comments_description_mentions_alerts() -> None:
         if entry["internal_id"] == "pr_review_comments"
     )
     assert "code-scanning alerts" in label["description"]
+
+
+def test_analysed_awaiting_blocker_label_definition() -> None:
+    """status-01b is a calm human_action label that re-runs the analysis."""
+    config = load_labels_config(get_labels_config_path())
+    validate_labels_config(config)
+    label = next(
+        entry
+        for entry in config["workflow_labels"]
+        if entry["internal_id"] == "analysed_awaiting_blocker"
+    )
+    assert label["name"] == "status-01b:analysed-awaiting-blocker"
+    assert label["category"] == "human_action"
+    assert "failure" not in label
+    assert "attention" not in label
+    assert label["vscodeclaude"]["commands"] == ["/issue_analyse_supervisor"]
+    assert label["vscodeclaude"]["display_name"] == "ANALYSED, AWAITING BLOCKER"
+    assert len(label["description"]) <= 100
 
 
 ERROR_STATUS_IDS = [
@@ -415,81 +433,6 @@ class TestValidateLabelsConfig:
         }
         with pytest.raises(ValueError, match="exactly one.*default"):
             validate_labels_config(config)
-
-    def test_promotable_without_next_raises(self) -> None:
-        """Last label in list with promotable: true raises ValueError."""
-        config = {
-            "workflow_labels": [
-                {
-                    "internal_id": "a",
-                    "name": "a",
-                    "color": "000000",
-                    "description": "a",
-                    "category": "human_action",
-                    "default": True,
-                },
-                {
-                    "internal_id": "b",
-                    "name": "b",
-                    "color": "111111",
-                    "description": "b",
-                    "category": "human_action",
-                    "promotable": True,
-                },
-            ]
-        }
-        with pytest.raises(ValueError, match="no next label"):
-            validate_labels_config(config)
-
-    def test_promotable_targeting_failure_raises(self) -> None:
-        """Promotable label whose next entry has failure: true raises ValueError."""
-        config = {
-            "workflow_labels": [
-                {
-                    "internal_id": "a",
-                    "name": "a",
-                    "color": "000000",
-                    "description": "a",
-                    "category": "human_action",
-                    "default": True,
-                    "promotable": True,
-                },
-                {
-                    "internal_id": "b",
-                    "name": "b",
-                    "color": "111111",
-                    "description": "b",
-                    "category": "human_action",
-                    "failure": True,
-                },
-            ]
-        }
-        with pytest.raises(ValueError, match="failure"):
-            validate_labels_config(config)
-
-    def test_valid_promotable_passes(self) -> None:
-        """Promotable label with valid non-failure next entry passes."""
-        config = {
-            "workflow_labels": [
-                {
-                    "internal_id": "a",
-                    "name": "a",
-                    "color": "000000",
-                    "description": "a",
-                    "category": "human_action",
-                    "default": True,
-                    "promotable": True,
-                },
-                {
-                    "internal_id": "b",
-                    "name": "b",
-                    "color": "111111",
-                    "description": "b",
-                    "category": "bot_pickup",
-                },
-            ]
-        }
-        validate_labels_config(config)  # Should not raise
 
     def test_config_without_new_fields_fails(self) -> None:
         """Config missing default field fails validation (exactly one required)."""

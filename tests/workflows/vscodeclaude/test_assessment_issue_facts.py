@@ -15,12 +15,14 @@ from mcp_coder.mcp_workspace_github import IssueData
 from mcp_coder.workflows.vscodeclaude.assessment import (
     IssueFacts,
     assess_issue_state,
+    decide,
 )
 from mcp_coder.workflows.vscodeclaude.assessment import (
     _issue_facts as _produce_issue_facts,
 )
+from mcp_coder.workflows.vscodeclaude.types import SessionAction, VSCodeClaudeSession
 from tests.github_factories import BLOCKER_CASES, make_issue_data
-from tests.workflows.vscodeclaude.conftest import make_session
+from tests.workflows.vscodeclaude.conftest import NO_FLIP, make_inactive, make_session
 
 _STALE = "mcp_coder.workflows.vscodeclaude.assessment.is_session_stale"
 _GET_ALL = "mcp_coder.workflows.vscodeclaude.assessment.get_all_cached_issues"
@@ -318,3 +320,63 @@ class TestIssueFactsBlockers:
         )
         assert facts.is_unassigned is True
         assert facts.dependency_blocked is True
+
+
+class TestCreatedSessionAfterApproval:
+    """A 01 session is cleaned up whichever status approval sets.
+
+    Uses the real ``is_session_stale``; ``cached_for_stale_check`` avoids API calls.
+    """
+
+    @staticmethod
+    def _created_session() -> VSCodeClaudeSession:
+        session = make_session()
+        session["status"] = "status-01:created"
+        return session
+
+    def test_parked_at_awaiting_blocker_deletes_via_stale(self) -> None:
+        """01 -> 01b keeps the issue eligible, so the stale check deletes it."""
+        issue = make_issue_data(
+            number=42,
+            labels=["status-01b:analysed-awaiting-blocker"],
+            assignees=["testuser"],
+            url="",
+            blocked_by_open=1,
+        )
+        facts = _produce_issue_facts(
+            self._created_session(),
+            issue,
+            github_username="testuser",
+            ignore_labels={"blocked"},
+            cached_for_stale_check={42: issue},
+        )
+        assert facts.is_ineligible is False
+        assert facts.is_stale is True
+
+        decision = decide(
+            make_inactive(), assess_issue_state(facts), NO_FLIP, "Clean", False
+        )
+        assert decision.action == SessionAction.DELETE
+        assert "stale (status-01b:analysed-awaiting-blocker)" in decision.reason
+
+    def test_promoted_to_awaiting_planning_deletes_via_ineligible(self) -> None:
+        """01 -> 02 makes the issue ineligible, which also deletes the session."""
+        issue = make_issue_data(
+            number=42,
+            labels=["status-02:awaiting-planning"],
+            assignees=["testuser"],
+            url="",
+        )
+        facts = _produce_issue_facts(
+            self._created_session(),
+            issue,
+            github_username="testuser",
+            ignore_labels={"blocked"},
+            cached_for_stale_check={42: issue},
+        )
+        assert facts.is_ineligible is True
+
+        decision = decide(
+            make_inactive(), assess_issue_state(facts), NO_FLIP, "Clean", False
+        )
+        assert decision.action == SessionAction.DELETE

@@ -85,7 +85,7 @@ After `create-plan` and `implement`, the review runs in one of two ways:
 
 Either way, the stage ends with `/plan_approve` or `/implementation_approve`.
 
-`/issue_analyse_supervisor` works the same way for the issue. It runs the analysis through the `issue-analyst` agent and escalates scope and requirements questions to you. Once no questions remain, it approves (→ 02) through the `issue-approver` agent; otherwise approve with `/issue_approve`.
+`/issue_analyse_supervisor` works the same way for the issue. It runs the analysis through the `issue-analyst` agent and escalates scope and requirements questions to you. Once no questions remain, it approves (→ 02; → 01b while the issue has an open native blocker, re-analysed after it merges) through the `issue-approver` agent; otherwise approve with `/issue_approve`.
 
 `/epic_run <epic>` runs an epic's sub-issues in one session, in sub-issue order, and stops for plan and code review approval, merges and failures (see the [cheat sheet](claude_cheat_sheet.md)).
 

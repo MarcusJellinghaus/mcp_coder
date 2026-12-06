@@ -4,6 +4,7 @@ from unittest.mock import Mock
 import pytest
 
 from mcp_coder.mcp_workspace_github import RepoIdentifier
+from mcp_coder.workflows.vscodeclaude.config import get_vscodeclaude_config
 from mcp_coder.workflows.vscodeclaude.issues import (
     _filter_eligible_vscodeclaude_issues,
     _is_issue_eligible,
@@ -28,6 +29,58 @@ def test_is_issue_eligible_false_for_ignore_label_or_open_native_blocker(
     eligible = _is_issue_eligible(issue, {"status-01:created"}, {"blocked"}, "testuser")
 
     assert eligible is (reason is None)
+
+
+_AWAITING_BLOCKER = "status-01b:analysed-awaiting-blocker"
+
+
+@pytest.mark.parametrize(
+    ("extra_labels", "fields"),
+    [
+        pytest.param([], {"blocked_by_open": 1}, id="open-native-blocker"),
+        pytest.param(["blocked"], {}, id="blocked-label"),
+        pytest.param(["wait"], {}, id="wait-label"),
+    ],
+)
+def test_analysed_awaiting_blocker_held_opens_no_session(
+    extra_labels: list[str], fields: dict[str, Any]
+) -> None:
+    """A held 01b issue gets no session under the bundled config."""
+    issue = make_issue_data(
+        labels=[_AWAITING_BLOCKER, *extra_labels],
+        assignees=["testuser"],
+        **fields,
+    )
+
+    assert not _filter_eligible_vscodeclaude_issues([issue], "testuser")
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        pytest.param({}, id="no-blocker"),
+        pytest.param({"blocked_by_open": 0, "blocked_by_total": 1}, id="closed"),
+    ],
+)
+def test_analysed_awaiting_blocker_unheld_opens_session(
+    fields: dict[str, Any],
+) -> None:
+    """Once nothing holds a 01b issue, it is eligible for a session."""
+    issue = make_issue_data(
+        labels=[_AWAITING_BLOCKER], assignees=["testuser"], **fields
+    )
+
+    eligible = _filter_eligible_vscodeclaude_issues([issue], "testuser")
+
+    assert eligible == [issue]
+
+
+def test_analysed_awaiting_blocker_session_command() -> None:
+    """A 01b session starts the supervised re-analysis."""
+    config = get_vscodeclaude_config(_AWAITING_BLOCKER)
+
+    assert config is not None
+    assert config["commands"] == ["/issue_analyse_supervisor"]
 
 
 class TestIssueSelection:
