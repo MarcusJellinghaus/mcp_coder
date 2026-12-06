@@ -253,7 +253,7 @@ class TestInitialCapacityCheck:
 class TestDelayAndRecheck:
     """After a start, the next dispatch waits and re-checks the job that got it."""
 
-    def test_one_sleep_between_two_starts_none_after_last(self, env: _Env) -> None:
+    def test_sleep_between_starts_and_after_last(self, env: _Env) -> None:
         env.issues["repo_a"] = [_issue(1), _issue(2)]
 
         result = execute_coordinator_run(_args(repo="repo_a"))
@@ -267,6 +267,7 @@ class TestDelayAndRecheck:
             ("builds", JOB_A),
             ("trust", 2),
             ("dispatch", 2),
+            ("sleep", 15),
         ]
 
     def test_recheck_finds_waiting_build_blocks_rest_of_job(self, env: _Env) -> None:
@@ -302,6 +303,7 @@ class TestDelayAndRecheck:
             ("builds", JOB_A),
             ("trust", 2),
             ("dispatch", 2),
+            ("sleep", 15),
         ]
         assert env.jenkins.get_recent_builds.call_args.kwargs["path"] == JOB_A
 
@@ -328,6 +330,7 @@ class TestDelayAndRecheck:
             ("builds", JOB_A),
             ("trust", 4),
             ("dispatch", 4),
+            ("sleep", 15),
         ]
 
     def test_not_started_sets_no_delay(self, env: _Env) -> None:
@@ -343,6 +346,7 @@ class TestDelayAndRecheck:
             ("dispatch", 1),
             ("trust", 2),
             ("dispatch", 2),
+            ("sleep", 15),  # hold after #2, which started
         ]
         updated = [c.kwargs["issue_number"] for c in env["update_cache"].call_args_list]
         assert updated == [1, 2]
@@ -363,6 +367,7 @@ class TestDelayAndRecheck:
             ("trust", 2),
             ("trust", 3),
             ("dispatch", 3),
+            ("sleep", 15),
         ]
 
 
@@ -375,7 +380,7 @@ class TestDelayConfig:
 
         execute_coordinator_run(_args(repo="repo_a"))
 
-        env["sleep"].assert_called_once_with(30)
+        assert env["sleep"].call_args_list == [call(30), call(30)]
 
     def test_invalid_delay_exits_1_before_fetch(
         self, env: _Env, caplog: pytest.LogCaptureFixture

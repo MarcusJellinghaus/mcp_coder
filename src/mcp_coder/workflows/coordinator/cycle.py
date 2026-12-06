@@ -10,6 +10,7 @@ import threading
 from time import sleep  # module-level name so tests patch cycle.sleep only
 from typing import Literal, NamedTuple
 
+from ...config.label_config import get_labels_config_path, load_labels_config
 from ...jenkins_operations.client import JenkinsClient
 from ...jenkins_operations.executor import find_waiting_build
 from ...mcp_workspace_github import (
@@ -22,6 +23,7 @@ from ...mcp_workspace_github import (
     get_all_cached_issues,
     update_issue_labels_in_cache,
 )
+from ...utils.log_utils import OUTPUT
 from ...utils.repo_config import load_repo_config, validate_repo_config
 from ...utils.user_config import get_cache_refresh_minutes
 from ...workflow_utils.issue_trust import evaluate_body_trust
@@ -34,6 +36,8 @@ from .core import (
     get_eligible_issues,
     stage_index,
 )
+from .dispatch_lock import LockHolder, dispatch_lock, dispatch_lock_path
+from .park import ParkCandidate, issues_to_park, park_issues
 from .workflow_constants import WORKFLOW_MAPPING
 
 logger = logging.getLogger(__name__)
@@ -156,33 +160,51 @@ def _apply_escalations(
     return result
 
 
+class DispatchRecord(NamedTuple):
+    """One dispatch_workflow return or one parked issue, for the hub's log line."""
+
+    kind: Literal["dispatch", "park"]
+    repo: str  # repository full name, owner/repo
+    issue: int  # issue number
+    result: DispatchResult | None  # None for kind "park"
+
+
 def _collect_work(
     repo_names: list[str],
     force_refresh: bool,
     jenkins_client: JenkinsClient,
     blocked: set[str],
+    records: list[DispatchRecord] | None = None,
 ) -> list[tuple[IssueData, _Repo]]:
     """Load each repo's config and fetch its eligible issues, in config order.
 
     Resolves each repo's executor job and checks its capacity once per job URL,
     before any GitHub call. A busy job's URL is added to ``blocked`` and its
-    repos are skipped: no managers, no fetch (``force_refresh`` does not override).
+    repos are skipped: no managers, no fetch, no parking (``force_refresh``
+    does not override).
 
     For each repo with capacity and a working issue cache, the multi-status-label
-    check and PR-health run on the full cached issue list (not only the eligible
-    issues). Issues escalated by PR-health are re-filtered with their new label
-    (status-10 swapped for the target, as in the issue cache), so ``status-71`` /
-    ``status-81`` escalations are dispatched in the same run. A cache failure
-    falls back to a direct fetch of the eligible issues and skips both.
+    check, the park selection and PR-health run on the full cached issue list
+    (not only the eligible issues). Issues escalated by PR-health are re-filtered
+    with their new label (status-10 swapped for the target, as in the issue
+    cache), so ``status-71`` / ``status-81`` escalations are dispatched in the
+    same run. A cache failure falls back to a direct fetch of the eligible
+    issues, which also collects the park candidates; the label check and
+    PR-health are skipped there.
 
-    An invalid repo config (ValueError) and a rate limit during a fetch or
-    from PR-health propagate to the caller's handlers.
+    Park candidates (blocked issues at a promotion target) are moved to their
+    blocked target label before the repo's work is added; one ``"park"`` record
+    per parked issue is appended to ``records``.
+
+    An invalid repo config (ValueError) and a rate limit during a fetch, the
+    park write or PR-health propagate to the caller's handlers.
 
     Args:
         repo_names: Repository names from the config, in config order.
         force_refresh: Bypass the issue cache.
         jenkins_client: Client for the job lookups and capacity checks.
         blocked: Job URLs without capacity; busy jobs found here are added.
+        records: Caller-owned sink for the park records, or None.
 
     Returns:
         One (issue, repo) item per eligible issue, unsorted: repos in config
@@ -195,6 +217,7 @@ def _collect_work(
     job_urls: dict[str, str] = {}  # configured path -> job URL
     job_paths: dict[str, str] = {}  # job URL -> first configured path
     checked: set[str] = set()
+    labels_config = load_labels_config(get_labels_config_path())
     for index, repo_name in enumerate(repo_names):
         # Load and validate repo config
         repo_config = load_repo_config(repo_name)
@@ -239,6 +262,7 @@ def _collect_work(
 
         # Get all issues using cache, eligible issues filtered from that list
         repo_identifier = RepoIdentifier.from_repo_url(validated_config["repo_url"])
+        to_park: list[ParkCandidate] = []
         try:
             all_issues = get_all_cached_issues(
                 repo_identifier,
@@ -252,14 +276,23 @@ def _collect_work(
             logger.warning(
                 f"Cache failed for {repo_identifier.full_name}: {e}, using direct fetch"
             )
-            eligible_issues = get_eligible_issues(issue_manager)
+            eligible_issues = get_eligible_issues(issue_manager, parked=to_park)
         else:
             # Only with a working cache; errors here must not trigger the fallback.
             # Label check first, so a rate limit in PR-health cannot swallow it.
             _log_multiple_status_labels(repo_name, all_issues)
+            to_park = issues_to_park(all_issues, labels_config)
             if escalated := check_pr_health(repo_name, validated_config, all_issues):
                 eligible_issues = _filter_eligible_issues(
                     _apply_escalations(all_issues, escalated)
+                )
+
+        for number in park_issues(
+            repo_name, repo_identifier, issue_manager, to_park, labels_config
+        ):
+            if records is not None:
+                records.append(
+                    DispatchRecord("park", repo_identifier.full_name, number, None)
                 )
 
         logger.info(f"Found {len(eligible_issues)} eligible issues")
@@ -331,21 +364,25 @@ def _recheck_after_delay(
         blocked.add(pending.job_url)
 
 
-class DispatchRecord(NamedTuple):
-    """One dispatch_workflow return, for the hub's per-dispatch log line."""
-
-    kind: Literal["dispatch"]
-    repo: str  # repository full name, owner/repo
-    issue: int  # issue number
-    result: DispatchResult
-
-
 class DispatchCycleResult(NamedTuple):
     """Outcome of one dispatch cycle."""
 
     started: int  # workflows started
     failed: bool  # fail-fast stop: label swap rate-limited, or a dispatch raised
     stopped: bool = False  # cycle ended early by the stop event
+    lock_skipped: bool = False  # another driver held the dispatch lock
+    holder: LockHolder | None = None  # that holder; None = unknown or not skipped
+
+
+def _describe_holder(holder: LockHolder | None) -> str:
+    """Format the lock holder for the skip line.
+
+    Returns:
+        ``"<owner> (pid <pid>, since <started>)"``, or ``"unknown"``.
+    """
+    if holder is None:
+        return "unknown"
+    return f"{holder.owner} (pid {holder.pid}, since {holder.started})"
 
 
 def _stop_requested(stop: threading.Event | None) -> bool:
@@ -366,12 +403,20 @@ def run_dispatch_cycle(
     delay: int,
     stop: threading.Event | None = None,
     records: list[DispatchRecord] | None = None,
+    owner: str = "coordinator",
 ) -> DispatchCycleResult:
     """Collect the eligible issues of repo_names, then dispatch them in stage order.
+
+    The whole cycle runs under the dispatch lock, including the hold of
+    ``delay`` after the last started build, so two drivers never dispatch at
+    the same time. The dispatch lock is the outermost lock of a cycle. When
+    another driver holds it, the cycle logs one skip line (holder and lock
+    path) and returns ``lock_skipped=True`` without any Jenkins or GitHub call.
 
     repo_names order is the sort tie-break. Rate limits propagate from anywhere;
     JenkinsError / ValueError propagate from collection, the re-check and the
     trust gate. Raised inside a dispatch they end the cycle with failed=True.
+    The lock is released when an exception propagates.
 
     ``stop`` is checked before each work item and after each wait; collection
     and a dispatch in progress are not interrupted.
@@ -381,27 +426,76 @@ def run_dispatch_cycle(
         jenkins_client: Client for the capacity checks and the job starts.
         force_refresh: Bypass the issue cache.
         log_level: Log level passed to the dispatched workflows.
-        delay: Seconds to wait after a started build before the next attempt.
+        delay: Seconds to wait after a started build before the next attempt,
+            and after the last one before the lock is released.
         stop: Event that ends the cycle early, or None.
-        records: Caller-owned sink; one DispatchRecord is appended per
-            dispatch_workflow return, in dispatch order.
+        records: Caller-owned sink; one DispatchRecord is appended per parked
+            issue (kind "park", result None, during collection) and per
+            dispatch_workflow return (kind "dispatch", in dispatch order).
+        owner: Name written to the lock holder line, e.g. ``"hub"``.
 
     Returns:
-        The number of started workflows, whether the cycle stopped fail-fast
-        and whether it ended early by ``stop``.
+        The number of started workflows, whether the cycle stopped fail-fast,
+        whether it ended early by ``stop``, and whether it was skipped because
+        another driver held the lock (with that holder, if known).
+
+    Raises:
+        DispatchLockError: If the lock file cannot be opened or written.
+    """  # noqa: DOC502 - raised by dispatch_lock
+    path = dispatch_lock_path()
+    with dispatch_lock(path, owner) as lock:
+        if not lock.acquired:
+            logger.log(
+                OUTPUT,
+                "dispatch lock held by %s, cycle skipped (lock file: %s)",
+                _describe_holder(lock.holder),
+                path,
+            )
+            return DispatchCycleResult(
+                started=0, failed=False, lock_skipped=True, holder=lock.holder
+            )
+        logger.info("Dispatch lock acquired: %s", path)
+        return _run_cycle(
+            repo_names,
+            jenkins_client,
+            force_refresh=force_refresh,
+            log_level=log_level,
+            delay=delay,
+            stop=stop,
+            records=records,
+        )
+
+
+def _run_cycle(
+    repo_names: list[str],
+    jenkins_client: JenkinsClient,
+    *,
+    force_refresh: bool,
+    log_level: str,
+    delay: int,
+    stop: threading.Event | None = None,
+    records: list[DispatchRecord] | None = None,
+) -> DispatchCycleResult:
+    """Run one dispatch cycle under the held dispatch lock.
+
+    See ``run_dispatch_cycle`` for the parameters and the error behaviour.
+
+    Returns:
+        The cycle outcome; ``lock_skipped`` is always False.
     """
     # Step 4: Collect the eligible issues of all repos, then sort globally
     # (stable: keeps fetch order on ties)
     # Busy executor jobs end up in ``blocked`` (job URLs); ``pending`` is the
     # repo whose job got the last build and still needs its re-check.
     blocked: set[str] = set()
-    work = _collect_work(repo_names, force_refresh, jenkins_client, blocked)
+    work = _collect_work(repo_names, force_refresh, jenkins_client, blocked, records)
     work.sort(key=_dispatch_sort_key)
 
     # Step 5: Dispatch workflows for each eligible issue (fail-fast)
     skipped: dict[str, list[tuple[int, BodyTrustResult]]] = {}
     pending: _Repo | None = None
     started = 0
+    failed = False
     stopped = False
     try:
         for issue, repo in work:
@@ -424,9 +518,10 @@ def run_dispatch_cycle(
                 )
                 continue
 
-            # The delay is taken before the next attempt, so none after the
-            # last dispatch. Outside the dispatch try: a gate error is not an
-            # issue failure.
+            # The delay is taken before the next attempt; after the last start
+            # the tail below holds it, so the next cycle (same or other driver)
+            # sees the build after the Jenkins quiet period. Outside the
+            # dispatch try: a gate error is not an issue failure.
             if pending is not None:
                 _recheck_after_delay(jenkins_client, pending, delay, blocked, stop)
                 pending = None
@@ -474,7 +569,9 @@ def run_dispatch_cycle(
                     )
                 if result is DispatchResult.STARTED_LABEL_RATE_LIMITED:
                     # Job started, label swap hit a rate limit
-                    return DispatchCycleResult(started=started, failed=True)
+                    failed = True
+                    pending = repo
+                    break
                 if result is DispatchResult.STARTED:
                     pending = repo
                     started += 1
@@ -495,10 +592,16 @@ def run_dispatch_cycle(
 
             except Exception as e:  # pylint: disable=broad-exception-caught  # TODO: narrow per sub-workflow error types
                 raise_if_rate_limited(e)
-                # Fail-fast: log error and exit immediately
+                # Fail-fast: log error and stop dispatching. A job may have
+                # started before the error, so the delay is held below.
                 logger.error(f"Failed processing issue #{issue['number']}: {e}")
-                return DispatchCycleResult(started=started, failed=True)
+                failed = True
+                pending = repo
+                break
     finally:
         _log_skipped_issues(skipped)
 
-    return DispatchCycleResult(started=started, failed=False, stopped=stopped)
+    # Hold the delay after the last start; returns at once when stop is set.
+    if pending is not None:
+        _wait(delay, stop)
+    return DispatchCycleResult(started=started, failed=failed, stopped=stopped)

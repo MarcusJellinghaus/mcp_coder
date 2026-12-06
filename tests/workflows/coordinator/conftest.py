@@ -1,11 +1,26 @@
 """Shared fixtures for coordinator workflow tests."""
 
 from collections.abc import Iterator
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
 
 from mcp_coder.mcp_workspace_github import BodyTrust, BodyTrustResult
+
+
+@pytest.fixture(autouse=True)
+def _dispatch_lock_in_tmp(tmp_path: Path) -> Iterator[Path]:
+    """Keep cycles off the real ~/.mcp_coder lock (xdist workers, a running coordinator).
+
+    Yields:
+        The lock file path used by the coordinator cycle module.
+    """
+    path = tmp_path / "coordinator_dispatch.lock"
+    with patch(
+        "mcp_coder.workflows.coordinator.cycle.dispatch_lock_path", return_value=path
+    ):
+        yield path
 
 
 @pytest.fixture(autouse=True)

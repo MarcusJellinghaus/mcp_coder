@@ -22,6 +22,7 @@ from ....utils.user_config import (
 )
 from ....workflow_utils.rate_limit import as_rate_limit, log_rate_limit_stop
 from ....workflows.coordinator.cycle import run_dispatch_cycle
+from ....workflows.coordinator.dispatch_lock import DispatchLockError
 from ....workflows.coordinator.dry_run import start_test_job
 from ...utils import log_command_startup
 
@@ -111,7 +112,8 @@ def execute_coordinator_run(args: argparse.Namespace) -> int:
             - log_level: Logging level (str)
 
     Returns:
-        int: Exit code (0 for success, 1 for error)
+        int: Exit code (0 for success or a cycle skipped because another
+        driver holds the dispatch lock, 1 for error)
 
     """
     try:
@@ -163,6 +165,9 @@ def execute_coordinator_run(args: argparse.Namespace) -> int:
             log_level=args.log_level,
             delay=delay,
         )
+        if result.lock_skipped:
+            # The cycle already printed the skip line; nothing was dispatched.
+            return 0
         if result.failed:
             return 1
 
@@ -181,6 +186,11 @@ def execute_coordinator_run(args: argparse.Namespace) -> int:
 
     except JenkinsError as e:
         # Job lookup or capacity check failed: the message is the diagnosis.
+        logger.error("%s", e)
+        return 1
+
+    except DispatchLockError as e:
+        # The lock file could not be opened: the message names its path.
         logger.error("%s", e)
         return 1
 

@@ -5,6 +5,7 @@ import pytest
 
 from mcp_coder.workflows.coordinator import PRIORITY_ORDER, get_eligible_issues
 from mcp_coder.workflows.coordinator.core import _filter_eligible_issues, stage_index
+from mcp_coder.workflows.coordinator.park import ParkCandidate
 from tests.github_factories import BLOCKER_CASES, make_issue_data
 
 _BLOCKER_LABELS_CONFIG = {
@@ -229,3 +230,24 @@ class TestGetEligibleIssues:
 
         expected = [] if reason is not None else [1]
         assert [i["number"] for i in result] == expected
+
+    def test_parked_sink_receives_blocked_issue(self) -> None:
+        """The sink collects park candidates; the return value is unchanged."""
+        blocked = make_issue_data(
+            number=1, labels=["status-02:awaiting-planning"], blocked_by_open=1
+        )
+        eligible = make_issue_data(number=2, labels=["status-02:awaiting-planning"])
+        mock_issue_manager = MagicMock()
+        mock_issue_manager.list_issues.return_value = [blocked, eligible]
+        sink: list[ParkCandidate] = []
+
+        result = get_eligible_issues(mock_issue_manager, parked=sink)
+
+        assert [issue["number"] for issue in result] == [2]
+        assert sink == [
+            ParkCandidate(
+                blocked,
+                "status-02:awaiting-planning",
+                "status-01b:analysed-awaiting-blocker",
+            )
+        ]

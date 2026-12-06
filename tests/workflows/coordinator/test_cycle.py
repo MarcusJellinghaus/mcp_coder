@@ -1,5 +1,6 @@
 """Tests for the hub API of run_dispatch_cycle: the records sink and the stop event."""
 
+import logging
 import threading
 from collections.abc import Iterator
 from typing import Any
@@ -58,13 +59,14 @@ class _Env:
         *,
         stop: threading.Event | None = None,
         records: list[DispatchRecord] | None = None,
+        delay: int = 0,
     ) -> Any:
         return run_dispatch_cycle(
             ["repo_a"],
             self.client,
             force_refresh=False,
             log_level="INFO",
-            delay=0,
+            delay=delay,
             stop=stop,
             records=records,
         )
@@ -259,6 +261,117 @@ class TestStop:
 
         assert result.stopped is False
         assert result.started == 1
+
+
+class TestHold:
+    """After the last started build the cycle holds the delay before it ends."""
+
+    def test_one_start_sleeps_once_after_dispatch(
+        self, env: _Env, _no_dispatch_sleep: MagicMock
+    ) -> None:
+        events: list[Any] = []
+
+        def dispatch(**_kwargs: Any) -> DispatchResult:
+            events.append("dispatch")
+            return DispatchResult.STARTED
+
+        env.dispatch.side_effect = dispatch
+        _no_dispatch_sleep.side_effect = lambda s: events.append(("sleep", s))
+
+        result = env.run(delay=15)
+
+        assert events == ["dispatch", ("sleep", 15)]
+        assert result.started == 1
+        assert result.failed is False
+
+    def test_label_rate_limited_holds_delay_without_cache_update(
+        self, env: _Env, _no_dispatch_sleep: MagicMock
+    ) -> None:
+        env.set_issues(1, 2)
+        env.dispatch.return_value = DispatchResult.STARTED_LABEL_RATE_LIMITED
+
+        result = env.run(delay=15)
+
+        assert result.failed is True
+        assert result.started == 0
+        assert env.dispatch.call_count == 1
+        _no_dispatch_sleep.assert_called_once_with(15)
+        env.update_cache.assert_not_called()
+
+    def test_not_started_does_not_sleep(
+        self, env: _Env, _no_dispatch_sleep: MagicMock
+    ) -> None:
+        env.set_issues(1, 2)
+        env.dispatch.return_value = DispatchResult.NOT_STARTED
+
+        result = env.run(delay=15)
+
+        assert result.failed is False
+        assert result.started == 0
+        _no_dispatch_sleep.assert_not_called()
+
+    def test_stop_set_during_dispatch_holds_without_waiting(
+        self, env: _Env, _no_dispatch_sleep: MagicMock
+    ) -> None:
+        env.set_issues(1, 2)
+        stop = threading.Event()
+
+        def dispatch(**_kwargs: Any) -> DispatchResult:
+            stop.set()
+            return DispatchResult.STARTED
+
+        env.dispatch.side_effect = dispatch
+        returned: list[bool] = []
+
+        def record_wait(delay: int, event: threading.Event | None) -> bool:
+            value = _wait(delay, event)
+            returned.append(value)
+            return value
+
+        with patch(f"{_CYCLE}._wait", side_effect=record_wait) as wait:
+            result = env.run(stop=stop, delay=15)
+
+        assert wait.call_args_list == [((15, stop),)]
+        assert returned == [True]
+        _no_dispatch_sleep.assert_not_called()
+        assert result.stopped is True
+        assert result.started == 1
+        assert env.dispatch.call_count == 1
+
+    def test_fail_fast_after_possible_start_holds_delay(
+        self,
+        env: _Env,
+        _no_dispatch_sleep: MagicMock,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        env.set_issues(1, 2)
+        env.dispatch.side_effect = RuntimeError("status lookup failed")
+        logged_at_sleep: list[bool] = []
+        _no_dispatch_sleep.side_effect = lambda _s: logged_at_sleep.append(
+            "Failed processing issue #1" in caplog.text
+        )
+
+        with caplog.at_level(logging.ERROR, logger=_CYCLE):
+            result = env.run(delay=15)
+
+        assert result.failed is True
+        assert env.dispatch.call_count == 1
+        _no_dispatch_sleep.assert_called_once_with(15)
+        assert logged_at_sleep == [True]
+
+    def test_rate_limit_propagating_skips_hold(
+        self, env: _Env, _no_dispatch_sleep: MagicMock
+    ) -> None:
+        env.set_issues(1, 2)
+        env.dispatch.side_effect = [
+            DispatchResult.STARTED,
+            GitHubRateLimitError("limited"),
+        ]
+
+        with pytest.raises(GitHubRateLimitError):
+            env.run(delay=15)
+
+        assert _no_dispatch_sleep.call_args_list == [((15,),)]
 
 
 class TestWait:

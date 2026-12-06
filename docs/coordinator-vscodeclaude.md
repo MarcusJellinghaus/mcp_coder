@@ -131,6 +131,26 @@ This covers *authors* of PRs and notes. For *issue body editors* only the token 
 
 `status-91` and the escalation labels `status-73`, `74`, `83` and `84` open an interactive session: `/pr_comment_triage` for `91`, `/rebase` then `/check_branch_status` for `74`, `/check_branch_status` for the others. With [`auto_merge`](configuration/config.md#auto-merge), `status-99f:merge-failed` also opens `/check_branch_status`; `status-99:merged` is display-only. See [PR-health](processes-prompts/processes/71-pr-follow-up.md) for the full label flow.
 
+### Blocked status-02 issues are parked at status-01b
+
+`mcp-coder coordinator` moves an open `status-02:awaiting-planning` issue with an open native blocker to `status-01b:analysed-awaiting-blocker`, instead of skipping it on every run. The rule covers any label that is the `promotes_to` of an entry with `promotes_to_when_blocked` in `labels.json`; `status-02` is today's only one. Each park prints one line, e.g. `coordinator: mcp_coder #518 has 2 open blockers → status-01b`.
+
+- An `ignore_labels` label wins: the issue is skipped and nothing is written.
+- Only repos whose executor job has [capacity](repository-setup/jenkins.md#executor-capacity-gate) are checked, as for PR-health.
+- `status-01b` missing in the repo → one WARNING, nothing parked. Run `gh-tool define-labels`.
+
+### Dispatch lock
+
+Every `mcp-coder coordinator` cycle, and every hub cycle, holds `~/.mcp_coder/coordinator_dispatch.lock`, so two cycles never dispatch at the same time. A cycle that gets the lock logs its path at INFO.
+
+A cycle started while the lock is held prints only one line and exits 0:
+
+```
+dispatch lock held by <owner> (pid N, since T), cycle skipped (lock file: <path>)
+```
+
+`<owner>` is `coordinator` or `hub`; the line reads `held by unknown` when the holder could not be read. The lock is an OS file lock: it is released when the holder exits or dies. A live holder is never taken over. See [Dispatch lock](repository-setup/jenkins.md#dispatch-lock) for the scheduled Jenkins job.
+
 ### Session Lifecycle
 
 1. **Workspace Setup**: Creates folder like `mcp-coder_123` in workspace base

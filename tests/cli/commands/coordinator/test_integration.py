@@ -172,7 +172,7 @@ class TestCoordinatorRunCacheIntegration:
         mock_get_cached_issues.assert_called_once()
 
         # Verify - Fallback was called
-        mock_get_eligible_issues.assert_called_once_with(mock_issue_mgr)
+        mock_get_eligible_issues.assert_called_once_with(mock_issue_mgr, parked=[])
 
         # Verify - Warning was logged
         assert "Cache failed" in caplog.text or "using direct fetch" in caplog.text

@@ -176,6 +176,8 @@ A failed run ends with a single coordinator error line and exit code 1. The line
 - `Failed to list builds under '<path>': ...` — the [capacity gate](#executor-capacity-gate)
   could not read the job's builds.
 - `Failed processing issue #N: ...` — the dispatch of one issue failed.
+- `Cannot use dispatch lock file <path>: ...` — the [dispatch lock](#dispatch-lock) file could not
+  be opened.
 
 No traceback is attached to the error line. One may still appear just above, logged by the
 operation that raised (`start_job` and `get_recent_builds` log `... FAILED` with the stack), but it
@@ -229,7 +231,10 @@ carry the job URL.
 
 After a build started, the coordinator waits `[coordinator] dispatch_delay_seconds` (default 15,
 see the [Configuration Guide](../configuration/config.md#coordinator)) before the next dispatch,
-then re-checks the job that got the build. There is no delay after the last dispatch.
+then re-checks the job that got the build. After the last started build the coordinator also waits
+the delay before it ends, so the next run — of either driver, `mcp-coder coordinator` or the hub —
+sees that build after the quiet period. This includes a dispatch that failed after it may have
+started a build. No wait when no build was started.
 
 The delay must exceed the Jenkins **quiet period** (5 s by default). A build in its quiet period is
 a queue item, not a build, so a shorter delay misses the build just started and dispatches again. A
@@ -252,6 +257,23 @@ delayed build sits in the queue, invisible to the gate.
 - **Per-job scope:** blocking is per executor job, while capacity is per agent label. Correct while
   the configured repositories share one executor job; two executor jobs on the same agent label
   would compete first-in, first-out again.
+
+### Dispatch lock
+
+Each coordinator cycle holds `~/.mcp_coder/coordinator_dispatch.lock` for the whole cycle, including
+the [delay](#delay-between-starts) after the last started build. The hub's cycles hold the same
+lock. A cycle that cannot get it prints one line and exits 0, without any Jenkins or GitHub call:
+
+```
+dispatch lock held by <owner> (pid N, since T), cycle skipped (lock file: <path>)
+```
+
+A cycle that gets the lock logs its path at INFO (`Dispatch lock acquired: <path>`).
+
+The lock is shared only when the hub and the Jenkins agent running `coordinator --all` use the same
+`~/.mcp_coder`, i.e. run as the same Windows user. Compare the lock path in the scheduled job's log
+with the one of a local run. If they differ, the two never see each other's lock and running both
+is unsafe — run only one of the hub or the scheduled job.
 
 ### Dispatch order
 
