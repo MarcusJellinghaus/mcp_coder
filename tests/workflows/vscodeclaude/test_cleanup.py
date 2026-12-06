@@ -10,8 +10,10 @@ and the ``.to_be_deleted`` retry loop.
 """
 
 import json
+import logging
 import shutil
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -169,6 +171,41 @@ class TestCleanup:
 
         assert folder.exists()
         assert str(folder) in result.get("skipped", [])
+
+    @pytest.mark.parametrize(
+        ("log_level", "expected"),
+        [(logging.DEBUG, logging.DEBUG), (None, logging.WARNING)],
+    )
+    def test_cleanup_stale_sessions_skip_log_level(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        caplog: pytest.LogCaptureFixture,
+        log_level: int | None,
+        expected: int,
+    ) -> None:
+        """log_level sets the level of the "Skipping (" line; WARNING without it."""
+        folder = tmp_path / "dirty_folder"
+        folder.mkdir()
+        session = _session(folder, issue_number=456)
+        monkeypatch.setattr(
+            "mcp_coder.workflows.vscodeclaude.cleanup.get_stale_sessions",
+            lambda assessments: [
+                (
+                    session,
+                    _assessment(folder, action=SessionAction.SKIP, reason="dirty"),
+                )
+            ],
+        )
+        kwargs: dict[str, Any] = {} if log_level is None else {"log_level": log_level}
+
+        with caplog.at_level(logging.DEBUG):
+            cleanup_stale_sessions(
+                workspace_base=str(tmp_path), assessments={}, dry_run=True, **kwargs
+            )
+
+        records = [r for r in caplog.records if "Skipping (" in r.getMessage()]
+        assert records and all(r.levelno == expected for r in records)
 
     def test_cleanup_stale_sessions_reports_unconfirmed_restart_as_skipped(
         self,

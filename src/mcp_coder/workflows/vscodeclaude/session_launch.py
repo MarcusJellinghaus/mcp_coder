@@ -401,6 +401,7 @@ def process_eligible_issues(
     current_count: int,
     all_cached_issues: list[IssueData] | None = None,
     skip_github_install: bool = False,
+    log_level: int | None = None,
 ) -> list[VSCodeClaudeSession]:
     """Process eligible issues for a repository.
 
@@ -417,6 +418,8 @@ def process_eligible_issues(
             cache miss. Defaults to ``None``, in which case issues are fetched from
             cache as before (backward-compatible).
         skip_github_install: If True, skip installing packages from GitHub.
+        log_level: Level of the "has no linked branch" log line; ``None``
+            logs it at ERROR.
 
     Returns:
         List of sessions that were started during this call.
@@ -503,7 +506,8 @@ def process_eligible_issues(
 
                 # Check if status requires linked branch
                 if status_requires_linked_branch(status) and branch_name is None:
-                    logger.error(
+                    logger.log(
+                        logging.ERROR if log_level is None else log_level,
                         "Issue #%d at %s has no linked branch - skipping",
                         issue["number"],
                         status,

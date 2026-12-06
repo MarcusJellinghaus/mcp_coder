@@ -221,6 +221,58 @@ class TestProcessEligibleIssuesBranchRequirement:
         mock_launch.assert_not_called()
         assert result == []
 
+    @pytest.mark.parametrize(
+        ("log_level", "expected"),
+        [(logging.DEBUG, logging.DEBUG), (None, logging.ERROR)],
+    )
+    def test_no_branch_log_level(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        caplog: pytest.LogCaptureFixture,
+        log_level: int | None,
+        expected: int,
+    ) -> None:
+        """log_level sets the level of the no-branch line; ERROR without it."""
+        mock_issue = make_issue_data(
+            number=789,
+            title="Code Review Issue",
+            labels=["status-07:code-review"],
+            assignees=["testuser"],
+        )
+        monkeypatch.setattr(f"{LAUNCH}.IssueManager", lambda **kwargs: MagicMock())
+        patch_branch_cache(monkeypatch, LAUNCH, branch=None)
+        monkeypatch.setattr(
+            f"{LAUNCH}._filter_eligible_vscodeclaude_issues",
+            lambda *args, **kwargs: [mock_issue],
+        )
+        mock_launch = MagicMock()
+        monkeypatch.setattr(f"{LAUNCH}.prepare_and_launch_session", mock_launch)
+        monkeypatch.setattr(
+            f"{LAUNCH}.get_session_for_issue", lambda *args, **kwargs: None
+        )
+        monkeypatch.setattr(f"{LAUNCH}.get_github_username", lambda: "testuser")
+        monkeypatch.setattr(
+            f"{LAUNCH}.load_repo_vscodeclaude_config", lambda *args, **kwargs: {}
+        )
+        kwargs: dict[str, Any] = {} if log_level is None else {"log_level": log_level}
+
+        with caplog.at_level(logging.DEBUG):
+            process_eligible_issues(
+                repo_name="test-repo",
+                repo_config={"repo_url": "https://github.com/owner/repo"},
+                vscodeclaude_config={"workspace_base": "/tmp", "max_sessions": 3},
+                max_sessions=3,
+                current_count=0,
+                all_cached_issues=[mock_issue],
+                **kwargs,
+            )
+
+        mock_launch.assert_not_called()
+        records = [
+            r for r in caplog.records if "has no linked branch" in r.getMessage()
+        ]
+        assert records and all(r.levelno == expected for r in records)
+
     def test_status_04_with_branch_launches_session(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:

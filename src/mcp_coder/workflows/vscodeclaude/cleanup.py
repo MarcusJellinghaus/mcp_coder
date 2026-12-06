@@ -206,6 +206,7 @@ def cleanup_stale_sessions(
     dry_run: bool = True,
     *,
     exclude_repos: frozenset[str] = frozenset(),
+    log_level: int | None = None,
 ) -> dict[str, list[str]]:
     """Clean up stale session folders by consuming prebuilt assessments.
 
@@ -216,6 +217,8 @@ def cleanup_stale_sessions(
         dry_run: If True, only report what would be deleted.
         exclude_repos: Full repo names (``owner/repo``) whose sessions are
             neither cleaned nor reported, and whose queued folders stay queued.
+        log_level: Level of the "Skipping (...)" log line; ``None`` logs it
+            at WARNING. The printed line is unaffected.
 
     Returns:
         Dict with "deleted" and "skipped" folder lists.
@@ -296,7 +299,12 @@ def cleanup_stale_sessions(
                 result["deleted"].append(folder)
 
         else:  # SessionAction.SKIP
-            logger.warning("Skipping (%s): %s", reason, folder)
+            logger.log(
+                logging.WARNING if log_level is None else log_level,
+                "Skipping (%s): %s",
+                reason,
+                folder,
+            )
             print(f"[WARN] Skipping ({reason}): {folder}")
             result["skipped"].append(folder)
 

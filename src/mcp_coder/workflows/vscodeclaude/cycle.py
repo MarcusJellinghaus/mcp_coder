@@ -136,6 +136,7 @@ def run_launch_cycle(
     skip_github_install: bool,
     cached_issues_by_repo: dict[str, dict[int, IssueData]] | None = None,
     enabled_repos: list[str] | None = None,
+    log_level: int | None = None,
 ) -> LaunchCycleResult:
     """Run one cleanup → restart → apply → launch cycle.
 
@@ -159,6 +160,10 @@ def run_launch_cycle(
             ``repo_url`` cannot be parsed) are neither cleaned, restarted nor
             launched; they are still assessed, applied and counted against
             ``max_sessions``. ``None`` enables every repo.
+        log_level: One level for the decision lines, the summary lines
+            ("Restarted", "Started N new session(s)", the capacity lines),
+            cleanup's "Skipping" line and the "no linked branch" line.
+            ``None`` keeps each line at its default level.
 
     Returns:
         The cycle's data; the summary lines are already logged.
@@ -173,6 +178,13 @@ def run_launch_cycle(
     # Keyword arguments only when a cache is supplied, so the CLI call stays
     # build_assessments(sessions, cache).
     assess_kwargs: dict[str, Any] = {"fetch_missing": False} if supplied else {}
+    summary_level = OUTPUT if log_level is None else log_level
+    # log_level is passed on only when set, so the CLI call shapes stay
+    # unchanged.
+    level_kwargs: dict[str, Any] = {}
+    if log_level is not None:
+        assess_kwargs["decision_log_level"] = log_level
+        level_kwargs["log_level"] = log_level
 
     # Set on the first GitHub rate limit: later GitHub phases are skipped,
     # disk-only phases (cleanup, apply_assessments) still run.
@@ -208,6 +220,7 @@ def run_launch_cycle(
     # - This ensures users always see what's cleanable
     # exclude_repos only when non-empty, so the CLI call shape is unchanged.
     cleanup_kwargs: dict[str, Any] = {"exclude_repos": exclude} if exclude else {}
+    cleanup_kwargs.update(level_kwargs)
     if cleanup:
         cleanup_stale_sessions(
             workspace_base=vscodeclaude_config["workspace_base"],
@@ -252,7 +265,7 @@ def run_launch_cycle(
     for session in restarted:
         repo_short = session["repo"].split("/")[-1]
         logger.log(
-            OUTPUT,
+            summary_level,
             "Restarted: %s #%s (%s) PID:%s",
             repo_short,
             session["issue_number"],
@@ -307,10 +320,12 @@ def run_launch_cycle(
             restarted,
             total_started,
             missing_cache_level=logging.DEBUG if supplied else logging.ERROR,
+            summary_level=summary_level,
+            log_level=log_level,
         )
     except Exception as exc:  # pylint: disable=broad-exception-caught
         rate_limit = rate_limit_or_raise(exc)
-        _log_started_sessions(total_started)
+        _log_started_sessions(total_started, summary_level)
         raise rate_limit from exc
     return LaunchCycleResult(
         restarted,
@@ -358,15 +373,17 @@ def _split_enabled(
     return launch_names, exclude
 
 
-def _log_started_sessions(started: list[VSCodeClaudeSession]) -> None:
+def _log_started_sessions(
+    started: list[VSCodeClaudeSession], level: int = OUTPUT
+) -> None:
     """Log the "Started N new session(s)" summary; no-op when nothing started."""
     if not started:
         return
-    logger.log(OUTPUT, "Started %d new session(s):", len(started))
+    logger.log(level, "Started %d new session(s):", len(started))
     for session in started:
         repo_short = session["repo"].split("/")[-1]
         logger.log(
-            OUTPUT,
+            level,
             "  %s - #%s: %s",
             repo_short,
             session["issue_number"],
@@ -386,6 +403,8 @@ def _launch_for_repos(
     restarted: list[VSCodeClaudeSession],
     total_started: list[VSCodeClaudeSession],
     missing_cache_level: int = logging.ERROR,
+    summary_level: int = OUTPUT,
+    log_level: int | None = None,
 ) -> None:
     """Launch eligible issues per repo, then summarise.
 
@@ -403,7 +422,10 @@ def _launch_for_repos(
             so the caller keeps them when a rate limit raises partway through.
         missing_cache_level: Log level of the line for a repo missing from
             the cache.
+        summary_level: Log level of the summary lines.
+        log_level: Passed to ``process_eligible_issues`` when not ``None``.
     """
+    level_kwargs: dict[str, Any] = {} if log_level is None else {"log_level": log_level}
     for repo_name in repo_names:
         # Apply repo filter if specified
         if repo_filter and repo_name != repo_filter:
@@ -444,18 +466,19 @@ def _launch_for_repos(
             current_count=current_count,
             all_cached_issues=all_cached_issues,
             skip_github_install=skip_github_install,
+            **level_kwargs,
         )
         total_started.extend(started)
         current_count += len(started)
 
     # Print summary
     if total_started:
-        _log_started_sessions(total_started)
+        _log_started_sessions(total_started, summary_level)
     elif current_count >= max_sessions:
         active_folders = [Path(f).name for f, alive in active_set.items() if alive]
         restarted_folders = [Path(s["folder"]).name for s in restarted]
         logger.log(
-            OUTPUT,
+            summary_level,
             "No new sessions started — at capacity (%d/%d). "
             "Counted: active=%s restarted=%s",
             current_count,
@@ -465,7 +488,7 @@ def _launch_for_repos(
         )
     else:
         logger.log(
-            OUTPUT,
+            summary_level,
             "No new sessions started (active: %d/%d)",
             current_count,
             max_sessions,

@@ -8,6 +8,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from mcp_coder.mcp_workspace_github import GitHubRateLimitError, IssueData
+from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.workflows.vscodeclaude.cycle import run_launch_cycle
 from mcp_coder.workflows.vscodeclaude.types import (
     LaunchCycleResult,
@@ -322,3 +323,131 @@ class TestEnabledRepos:
         assert restart_map is hub_mocks.build_assessments.return_value
         hub_mocks.load_repo_config.assert_any_call("repo2")
         assert hub_mocks.process_eligible_issues.call_count == 2
+
+
+def _run_level(log_level: int | None, max_sessions: int = 5) -> LaunchCycleResult:
+    if log_level is None:
+        return run_launch_cycle(
+            ["repo1"],
+            _CONFIG,
+            max_sessions=max_sessions,
+            cleanup=False,
+            repo_filter=None,
+            skip_github_install=False,
+        )
+    return run_launch_cycle(
+        ["repo1"],
+        _CONFIG,
+        max_sessions=max_sessions,
+        cleanup=False,
+        repo_filter=None,
+        skip_github_install=False,
+        log_level=log_level,
+    )
+
+
+class TestLogLevel:
+    """log_level sets one level for the decision and summary lines."""
+
+    @pytest.mark.parametrize("log_level", [logging.DEBUG, None])
+    def test_restarted_and_started_lines(
+        self,
+        launch_mocks: SimpleNamespace,
+        caplog: pytest.LogCaptureFixture,
+        log_level: int | None,
+    ) -> None:
+        def restart(**kwargs: Any) -> None:
+            kwargs["restarted"].append(_session("C:/w/b", "owner/repo1", 3))
+
+        launch_mocks.restart_closed_sessions.side_effect = restart
+        launch_mocks.process_eligible_issues.return_value = [
+            _session("C:/w/c", "owner/repo1", 4)
+        ]
+        expected = OUTPUT if log_level is None else log_level
+
+        with caplog.at_level(logging.DEBUG):
+            _run_level(log_level)
+
+        for text in ("Restarted:", "Started 1 new session(s):", "repo1 - #4"):
+            records = _records(caplog, text)
+            assert records and all(r.levelno == expected for r in records), text
+
+    @pytest.mark.parametrize("log_level", [logging.DEBUG, None])
+    def test_at_capacity_line(
+        self,
+        launch_mocks: SimpleNamespace,
+        caplog: pytest.LogCaptureFixture,
+        log_level: int | None,
+    ) -> None:
+        expected = OUTPUT if log_level is None else log_level
+
+        with caplog.at_level(logging.DEBUG):
+            _run_level(log_level, max_sessions=1)
+
+        records = _records(caplog, "at capacity")
+        assert records and all(r.levelno == expected for r in records)
+
+    @pytest.mark.parametrize("log_level", [logging.DEBUG, None])
+    def test_no_new_sessions_line(
+        self,
+        launch_mocks: SimpleNamespace,
+        caplog: pytest.LogCaptureFixture,
+        log_level: int | None,
+    ) -> None:
+        expected = OUTPUT if log_level is None else log_level
+
+        with caplog.at_level(logging.DEBUG):
+            _run_level(log_level)
+
+        records = _records(caplog, "No new sessions started (active")
+        assert records and all(r.levelno == expected for r in records)
+
+    def test_started_line_on_launch_rate_limit(
+        self, launch_mocks: SimpleNamespace, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        launch_mocks.process_eligible_issues.side_effect = [
+            [_session("C:/w/c", "owner/repo1", 4)],
+            GitHubRateLimitError("limited"),
+        ]
+
+        with caplog.at_level(logging.DEBUG), pytest.raises(GitHubRateLimitError):
+            run_launch_cycle(
+                ["repo1", "repo2"],
+                _CONFIG,
+                max_sessions=5,
+                cleanup=False,
+                repo_filter=None,
+                skip_github_install=False,
+                log_level=logging.DEBUG,
+            )
+
+        records = _records(caplog, "Started 1 new session(s):")
+        assert records and all(r.levelno == logging.DEBUG for r in records)
+
+    def test_debug_passed_to_collaborators(
+        self, launch_mocks: SimpleNamespace, sessions: list[VSCodeClaudeSession]
+    ) -> None:
+        cache = launch_mocks.build_cached_issues_by_repo.return_value[0]
+
+        _run_level(logging.DEBUG)
+
+        launch_mocks.build_assessments.assert_called_once_with(
+            sessions, cache, decision_log_level=logging.DEBUG
+        )
+        cleanup_kwargs = launch_mocks.cleanup_stale_sessions.call_args.kwargs
+        assert cleanup_kwargs["log_level"] == logging.DEBUG
+        launch_kwargs = launch_mocks.process_eligible_issues.call_args.kwargs
+        assert launch_kwargs["log_level"] == logging.DEBUG
+
+    def test_none_keeps_cli_call_shapes(
+        self, launch_mocks: SimpleNamespace, sessions: list[VSCodeClaudeSession]
+    ) -> None:
+        cache = launch_mocks.build_cached_issues_by_repo.return_value[0]
+
+        _run_level(None)
+
+        call = launch_mocks.build_assessments.call_args
+        assert call.args == (sessions, cache)
+        assert call.kwargs == {}
+        assert "log_level" not in launch_mocks.cleanup_stale_sessions.call_args.kwargs
+        assert "log_level" not in launch_mocks.process_eligible_issues.call_args.kwargs
