@@ -1,0 +1,219 @@
+"""Tests for the outcomes sink of run_launch_cycle."""
+
+from datetime import datetime
+from types import SimpleNamespace
+from typing import Any
+from unittest.mock import MagicMock
+
+import pytest
+
+from mcp_coder.mcp_workspace_github import GithubException, GitHubRateLimitError
+from mcp_coder.workflows.vscodeclaude.cycle import run_launch_cycle
+from mcp_coder.workflows.vscodeclaude.types import (
+    LaunchCycleResult,
+    LaunchOutcome,
+    SessionAction,
+    VSCodeClaudeConfig,
+    VSCodeClaudeSession,
+    record_outcome,
+)
+
+_MOD = "mcp_coder.workflows.vscodeclaude.cycle"
+_CONFIG: VSCodeClaudeConfig = {"workspace_base": "/tmp", "max_sessions": 5}
+_HOLD_REASON = "blocked by open dependency #9"
+
+
+def _rest_rate_limit() -> GithubException:
+    return GithubException(
+        403,
+        {"message": "API rate limit exceeded"},
+        headers={"x-ratelimit-remaining": "0", "x-ratelimit-reset": "1900000000"},
+    )
+
+
+def _assessment(action: SessionAction, reason: str = "") -> SimpleNamespace:
+    return SimpleNamespace(
+        verdict=SimpleNamespace(active=False),
+        decision=SimpleNamespace(action=action, reason=reason),
+    )
+
+
+def _session(folder: str, repo: str, issue_number: int) -> VSCodeClaudeSession:
+    return VSCodeClaudeSession(
+        folder=folder,
+        repo=repo,
+        issue_number=issue_number,
+        status="status-07:code-review",
+        vscode_pid=4242,
+        vscode_pid_create_time=None,
+        started_at="2026-01-01T00:00:00",
+        is_intervention=False,
+        last_active=None,
+        last_active_rule=None,
+    )
+
+
+@pytest.fixture
+def sessions() -> list[VSCodeClaudeSession]:
+    """One HOLD session per repo, plus a RESTART session of repo1."""
+    return [
+        _session("C:/w/r1", "owner/repo1", 1),
+        _session("C:/w/r2", "owner/repo2", 2),
+        _session("C:/w/r1b", "owner/repo1", 3),
+    ]
+
+
+@pytest.fixture
+def launch_mocks(
+    monkeypatch: pytest.MonkeyPatch, sessions: list[VSCodeClaudeSession]
+) -> SimpleNamespace:
+    """Patch every collaborator of run_launch_cycle with a MagicMock."""
+    mocks = SimpleNamespace(
+        load_sessions=MagicMock(
+            return_value={"sessions": sessions, "last_updated": ""}
+        ),
+        build_cached_issues_by_repo=MagicMock(
+            return_value=(
+                {"owner/repo1": {1: MagicMock()}, "owner/repo2": {2: MagicMock()}},
+                set(),
+            )
+        ),
+        build_assessments=MagicMock(
+            return_value={
+                "C:/w/r1": _assessment(SessionAction.HOLD, _HOLD_REASON),
+                "C:/w/r2": _assessment(SessionAction.HOLD, _HOLD_REASON),
+                "C:/w/r1b": _assessment(SessionAction.RESTART, "closed"),
+            }
+        ),
+        cleanup_stale_sessions=MagicMock(),
+        restart_closed_sessions=MagicMock(return_value=[]),
+        apply_assessments=MagicMock(),
+        load_repo_config=MagicMock(
+            side_effect=lambda name: {"repo_url": f"https://github.com/owner/{name}"}
+        ),
+        process_eligible_issues=MagicMock(return_value=[]),
+    )
+    for name, mock in vars(mocks).items():
+        monkeypatch.setattr(f"{_MOD}.{name}", mock)
+    return mocks
+
+
+def _run(
+    outcomes: list[LaunchOutcome] | None,
+    enabled_repos: list[str] | None = None,
+) -> LaunchCycleResult:
+    kwargs: dict[str, Any] = {}
+    if outcomes is not None:
+        kwargs["outcomes"] = outcomes
+    if enabled_repos is not None:
+        kwargs["enabled_repos"] = enabled_repos
+    return run_launch_cycle(
+        ["repo1", "repo2"],
+        _CONFIG,
+        max_sessions=5,
+        cleanup=True,
+        repo_filter=None,
+        skip_github_install=False,
+        **kwargs,
+    )
+
+
+class TestHoldOutcomes:
+    """The cycle records one ``skipped`` outcome per HOLD session."""
+
+    def test_hold_of_enabled_repo_recorded(self, launch_mocks: SimpleNamespace) -> None:
+        outcomes: list[LaunchOutcome] = []
+
+        _run(outcomes, enabled_repos=["repo1"])
+
+        held = [(o.repo, o.issue, o.kind, o.reason) for o in outcomes]
+        assert held == [("owner/repo1", 1, "skipped", _HOLD_REASON)]
+
+    def test_hold_of_every_repo_without_enabled_repos(
+        self, launch_mocks: SimpleNamespace
+    ) -> None:
+        outcomes: list[LaunchOutcome] = []
+
+        _run(outcomes)
+
+        assert [(o.repo, o.issue) for o in outcomes] == [
+            ("owner/repo1", 1),
+            ("owner/repo2", 2),
+        ]
+
+    def test_session_without_assessment_ignored(
+        self, launch_mocks: SimpleNamespace
+    ) -> None:
+        launch_mocks.build_assessments.return_value = {}
+        outcomes: list[LaunchOutcome] = []
+
+        _run(outcomes)
+
+        assert not outcomes
+
+
+class TestPassThrough:
+    """The caller's list reaches cleanup, restart and process_eligible_issues."""
+
+    def test_same_list_passed_to_emitters(self, launch_mocks: SimpleNamespace) -> None:
+        outcomes: list[LaunchOutcome] = []
+
+        _run(outcomes)
+
+        cleanup_kwargs = launch_mocks.cleanup_stale_sessions.call_args.kwargs
+        assert cleanup_kwargs["outcomes"] is outcomes
+        restart_kwargs = launch_mocks.restart_closed_sessions.call_args.kwargs
+        assert restart_kwargs["outcomes"] is outcomes
+        assert launch_mocks.process_eligible_issues.call_count == 2
+        for call in launch_mocks.process_eligible_issues.call_args_list:
+            assert call.kwargs["outcomes"] is outcomes
+
+    def test_none_keeps_cli_call_shapes(self, launch_mocks: SimpleNamespace) -> None:
+        _run(None)
+
+        assert "outcomes" not in launch_mocks.cleanup_stale_sessions.call_args.kwargs
+        assert "outcomes" not in launch_mocks.restart_closed_sessions.call_args.kwargs
+        for call in launch_mocks.process_eligible_issues.call_args_list:
+            assert "outcomes" not in call.kwargs
+
+
+class TestRateLimit:
+    """Outcomes recorded before a rate limit survive the raise."""
+
+    def test_outcome_kept_after_launch_rate_limit(
+        self, launch_mocks: SimpleNamespace
+    ) -> None:
+        def launch(**kwargs: Any) -> list[VSCodeClaudeSession]:
+            record_outcome(kwargs["outcomes"], "owner/repo1", 7, "started", "s")
+            raise _rest_rate_limit()
+
+        launch_mocks.process_eligible_issues.side_effect = launch
+        outcomes: list[LaunchOutcome] = []
+
+        with pytest.raises(GitHubRateLimitError):
+            _run(outcomes)
+
+        assert ("owner/repo1", 7, "started") in [
+            (o.repo, o.issue, o.kind) for o in outcomes
+        ]
+
+
+class TestOutcomeShape:
+    """Every outcome carries an aware timestamp and an owner/repo name."""
+
+    def test_at_and_repo(self, launch_mocks: SimpleNamespace) -> None:
+        def launch(**kwargs: Any) -> list[VSCodeClaudeSession]:
+            record_outcome(kwargs["outcomes"], "owner/repo1", None, "skipped", "cap")
+            return []
+
+        launch_mocks.process_eligible_issues.side_effect = launch
+        outcomes: list[LaunchOutcome] = []
+
+        _run(outcomes)
+
+        assert len(outcomes) == 4
+        for outcome in outcomes:
+            assert isinstance(outcome.at, datetime)
+            assert outcome.at.tzinfo is not None
+            owner, _, name = outcome.repo.partition("/")
+            assert owner and name and "/" not in name

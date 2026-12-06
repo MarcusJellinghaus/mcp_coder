@@ -30,9 +30,12 @@ from .session_restart import restart_closed_sessions
 from .sessions import load_sessions
 from .types import (
     LaunchCycleResult,
+    LaunchOutcome,
+    SessionAction,
     SessionAssessment,
     VSCodeClaudeConfig,
     VSCodeClaudeSession,
+    record_outcome,
 )
 
 logger = logging.getLogger(__name__)
@@ -137,6 +140,7 @@ def run_launch_cycle(
     cached_issues_by_repo: dict[str, dict[int, IssueData]] | None = None,
     enabled_repos: list[str] | None = None,
     log_level: int | None = None,
+    outcomes: list[LaunchOutcome] | None = None,
 ) -> LaunchCycleResult:
     """Run one cleanup → restart → apply → launch cycle.
 
@@ -164,6 +168,11 @@ def run_launch_cycle(
             ("Restarted", "Started N new session(s)", the capacity lines),
             cleanup's "Skipping" line and the "no linked branch" line.
             ``None`` keeps each line at its default level.
+        outcomes: Caller-owned sink, appended in place with one
+            :class:`LaunchOutcome` per action of cleanup, restart and launch,
+            plus one ``skipped`` outcome per HOLD session of a repo that is
+            not excluded. Outcomes recorded before a rate limit stay in the
+            list when the cycle raises. ``None`` records nothing.
 
     Returns:
         The cycle's data; the summary lines are already logged.
@@ -185,6 +194,8 @@ def run_launch_cycle(
     if log_level is not None:
         assess_kwargs["decision_log_level"] = log_level
         level_kwargs["log_level"] = log_level
+    # outcomes likewise, passed on only when set.
+    sink_kwargs: dict[str, Any] = {} if outcomes is None else {"outcomes": outcomes}
 
     # Set on the first GitHub rate limit: later GitHub phases are skipped,
     # disk-only phases (cleanup, apply_assessments) still run.
@@ -214,6 +225,8 @@ def run_launch_cycle(
     active_set = {
         folder: assessment.verdict.active for folder, assessment in assessments.items()
     }
+    if outcomes is not None:
+        _record_hold_outcomes(outcomes, sessions_list, assessments, exclude)
 
     # Step 1: Handle cleanup (BEFORE restart)
     # - Always runs: dry_run=True shows what would be cleaned, dry_run=False actually deletes
@@ -221,6 +234,7 @@ def run_launch_cycle(
     # exclude_repos only when non-empty, so the CLI call shape is unchanged.
     cleanup_kwargs: dict[str, Any] = {"exclude_repos": exclude} if exclude else {}
     cleanup_kwargs.update(level_kwargs)
+    cleanup_kwargs.update(sink_kwargs)
     if cleanup:
         cleanup_stale_sessions(
             workspace_base=vscodeclaude_config["workspace_base"],
@@ -258,6 +272,7 @@ def run_launch_cycle(
                 assessments=restart_assessments,
                 cached_issues_by_repo=cache,
                 restarted=restarted,
+                **sink_kwargs,
             )
         except Exception as exc:  # pylint: disable=broad-exception-caught
             rate_limited = rate_limit_or_raise(exc)
@@ -322,6 +337,7 @@ def run_launch_cycle(
             missing_cache_level=logging.DEBUG if supplied else logging.ERROR,
             summary_level=summary_level,
             log_level=log_level,
+            outcomes=outcomes,
         )
     except Exception as exc:  # pylint: disable=broad-exception-caught
         rate_limit = rate_limit_or_raise(exc)
@@ -373,6 +389,31 @@ def _split_enabled(
     return launch_names, exclude
 
 
+def _record_hold_outcomes(
+    outcomes: list[LaunchOutcome],
+    sessions: list[VSCodeClaudeSession],
+    assessments: dict[str, SessionAssessment],
+    exclude: frozenset[str],
+) -> None:
+    """Record one ``skipped`` outcome per HOLD session of a non-excluded repo.
+
+    HOLD has no acting phase (cleanup and restart leave it alone), so the
+    cycle is its only emitter.
+    """
+    for session in sessions:
+        assessment = assessments.get(session["folder"])
+        if assessment is None or session["repo"] in exclude:
+            continue
+        if assessment.decision.action == SessionAction.HOLD:
+            record_outcome(
+                outcomes,
+                session["repo"],
+                session["issue_number"],
+                "skipped",
+                assessment.decision.reason,
+            )
+
+
 def _log_started_sessions(
     started: list[VSCodeClaudeSession], level: int = OUTPUT
 ) -> None:
@@ -405,6 +446,7 @@ def _launch_for_repos(
     missing_cache_level: int = logging.ERROR,
     summary_level: int = OUTPUT,
     log_level: int | None = None,
+    outcomes: list[LaunchOutcome] | None = None,
 ) -> None:
     """Launch eligible issues per repo, then summarise.
 
@@ -424,8 +466,11 @@ def _launch_for_repos(
             the cache.
         summary_level: Log level of the summary lines.
         log_level: Passed to ``process_eligible_issues`` when not ``None``.
+        outcomes: Passed to ``process_eligible_issues`` when not ``None``.
     """
     level_kwargs: dict[str, Any] = {} if log_level is None else {"log_level": log_level}
+    if outcomes is not None:
+        level_kwargs["outcomes"] = outcomes
     for repo_name in repo_names:
         # Apply repo filter if specified
         if repo_filter and repo_name != repo_filter:
