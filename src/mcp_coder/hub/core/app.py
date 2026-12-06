@@ -22,9 +22,10 @@ from . import (
     sources,
 )
 from . import view_modes as view_modes_module
-from .engine import DefaultIntervalPolicy, HubEngine, RegistryProvider
+from .engine import HubEngine, RegistryProvider
 from .model import HubSnapshot
 from .options import HubOptions
+from .rate_budget import BudgetIntervalPolicy
 from .repos import RegistryLoader
 from .settings import SettingsStore, default_settings_path
 
@@ -70,6 +71,6 @@ def build_engine(
             if registry_provider is not None
             else RegistryLoader().current
         ),
-        interval_policy=DefaultIntervalPolicy(),
+        interval_policy=BudgetIntervalPolicy(),
         log_handlers=handlers,
     )

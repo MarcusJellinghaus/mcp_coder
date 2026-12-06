@@ -38,6 +38,7 @@ from .model import (
 )
 from .options import HubOptions
 from .publish import PublishInputs, Registries, build_snapshot
+from .rate_budget import utc_now
 from .repos import RepoRegistry
 from .results import ActionResult, CycleResult, RefreshOutcome, SourceResult
 from .rows.base import RowSelector
@@ -68,10 +69,6 @@ _Slot = tuple[Action, IssueKey | None, RepoName | None]
 
 RATE_LIMIT_PAUSE = timedelta(minutes=5)
 """Pause length when a rate limit carries no reset time."""
-
-
-def _utc_now() -> datetime:
-    return datetime.now(UTC)
 
 
 def _as_utc(when: datetime) -> datetime:
@@ -167,7 +164,7 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
         segments: Sequence[FooterSegment],
         settings: SettingsStore,
         on_snapshot: Callable[[HubSnapshot], None],
-        clock: Callable[[], datetime] = _utc_now,
+        clock: Callable[[], datetime] = utc_now,
         registry: RegistryProvider = empty_registry,
         interval_policy: IntervalPolicy | None = None,
         log_handlers: Mapping[str, logging.Handler] | None = None,

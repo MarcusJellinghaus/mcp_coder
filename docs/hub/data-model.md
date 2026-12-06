@@ -147,7 +147,7 @@ JENKINS: PartKey[JenkinsPart] = PartKey("jenkins")
 | `LAUNCH_OUTCOME` | `LaunchOutcome` (§4.8) | `sources/launch_outcomes.py` | F1 |
 | `JENKINS` | `JenkinsPart` (§4.7) | `sources/jenkins.py` | F2 |
 | `PR` | `PrPart` (§4.6) | `sources/pr_health.py` | F3 |
-| footer: `EXECUTORS`, `CPU`, `RATE_LIMIT` | `ExecutorSummary`, `float`, `Mapping[str, RateLimitStatus]` | `sources/jenkins.py`, `sources/cpu.py`, `sources/rate_limit.py` | F2, F14 |
+| footer: `EXECUTORS`, `CPU`, `RATE_LIMIT` | `ExecutorSummary`, `float`, `Mapping[str, RateLimitStatus]` | `sources/jenkins.py`, `sources/cpu.py`, `rate_budget.py` | F2, F14 |
 | cell `PINNED` | `bool` | F11's module (Favourites group, Show-filter exemption) | F11 |
 | cells: `TASKS`, `PR_CELL`, `JENKINS_CELL` | `TaskCount \| None`, per column | the contributor's module | T1, F3, F2 |
 

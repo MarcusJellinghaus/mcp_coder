@@ -4,5 +4,6 @@ from __future__ import annotations
 
 from .base import FooterSegment
 from .basic import ENGINE_STATE, LAST_FETCH
+from .rate_limit import RATE_LIMIT_SEGMENT
 
-SEGMENTS: list[FooterSegment] = [LAST_FETCH, ENGINE_STATE]
+SEGMENTS: list[FooterSegment] = [LAST_FETCH, ENGINE_STATE, RATE_LIMIT_SEGMENT]

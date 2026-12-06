@@ -32,6 +32,12 @@ def test_rate_limit_names_exported(name: str) -> None:
     assert name in shim.__all__
 
 
+@pytest.mark.parametrize("name", ["get_rate_limit_status", "RateLimitStatus"])
+def test_rate_limit_status_names_exported(name: str) -> None:
+    assert hasattr(shim, name)
+    assert name in shim.__all__
+
+
 @pytest.mark.parametrize("name", ["PullRequestCache", "OpenPullRequest"])
 def test_pull_request_cache_names_exported(name: str) -> None:
     assert hasattr(shim, name)

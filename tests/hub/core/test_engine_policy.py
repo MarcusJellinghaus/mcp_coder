@@ -3,14 +3,16 @@
 from __future__ import annotations
 
 import time
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from mcp_coder.hub.core.cycles.base import Cycle
 from mcp_coder.hub.core.engine import HubEngine
-from mcp_coder.hub.core.model import HubSnapshot
-from mcp_coder.hub.core.results import RefreshOutcome
+from mcp_coder.hub.core.model import Fact, HubSnapshot
+from mcp_coder.hub.core.rate_budget import RATE_LIMIT, BudgetIntervalPolicy
+from mcp_coder.hub.core.results import RefreshOutcome, SourceResult
 from mcp_coder.hub.core.sources.base import FactSource
+from mcp_coder.mcp_workspace_github import RateLimitStatus
 from tests.hub.conftest import (
     NOW,
     EngineFactory,
@@ -120,3 +122,62 @@ def test_refresh_runs_a_source_paused_by_policy(engine_factory: EngineFactory) -
     gh.result = RuntimeError("boom")
     assert engine.refresh("gh").result(5) is RefreshOutcome.ERROR
     assert gh.polls == 2
+
+
+def _budget_source(remaining: int, reset_at: datetime) -> FakeSource:
+    """Local source reporting the same ``RATE_LIMIT`` record on every poll."""
+    status = RateLimitStatus(5000, remaining, 5000 - remaining, reset_at, NOW)
+    return FakeSource(
+        "budget",
+        result=SourceResult(global_facts={RATE_LIMIT: Fact({"core": status}, NOW)}),
+    )
+
+
+def test_budget_pause_skips_followers_allows_refresh_and_ends_after_reset(
+    engine_factory: EngineFactory,
+) -> None:
+    budget = _budget_source(100, NOW + 10 * MINUTE)
+    gh = FakeSource("gh", cost="github")
+    lead = FakeSource("lead")
+    follow = FakeSource("follow", cost="github", after=("lead",))
+    clock = FakeClock()
+    engine = engine_factory(
+        sources=[budget, gh, lead, follow],
+        clock=clock,
+        interval_policy=BudgetIntervalPolicy(clock=clock),
+    )
+    engine.start()
+    wait_for(lambda: RATE_LIMIT in engine.snapshot.global_facts and gh.polls == 1)
+    clock.advance(2 * MINUTE)
+    engine.tick()
+    time.sleep(0.1)
+    assert gh.polls == 1
+    assert _republish(engine).sources["gh"].next_due is None
+    base = follow.polls
+    assert engine.refresh("lead").result(5) is RefreshOutcome.DONE
+    time.sleep(0.1)
+    assert follow.polls == base
+    assert engine.refresh("gh").result(5) is RefreshOutcome.DONE
+    assert gh.polls == 2
+    clock.advance(9 * MINUTE)
+    engine.tick()
+    wait_for(lambda: gh.polls == 3)
+
+
+def test_budget_stretches_github_and_keeps_local(
+    engine_factory: EngineFactory,
+) -> None:
+    budget = _budget_source(1500, NOW + 10 * MINUTE)
+    gh = FakeSource("gh", cost="github")
+    clock = FakeClock()
+    engine = engine_factory(
+        sources=[budget, gh],
+        clock=clock,
+        interval_policy=BudgetIntervalPolicy(clock=clock),
+    )
+    engine.start()
+    wait_for(lambda: RATE_LIMIT in engine.snapshot.global_facts and gh.polls == 1)
+    engine.tick()
+    snap = _republish(engine)
+    assert snap.sources["gh"].next_due == NOW + 2 * MINUTE
+    assert snap.sources["budget"].next_due == NOW + MINUTE

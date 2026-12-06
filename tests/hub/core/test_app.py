@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -11,12 +12,15 @@ from mcp_coder.hub.core import actions, log_handlers, rows, sources
 from mcp_coder.hub.core.actions.base import Action, ActionContext
 from mcp_coder.hub.core.app import build_engine
 from mcp_coder.hub.core.log_handlers import LogHandlerSpec
-from mcp_coder.hub.core.model import HubSnapshot, RepoName, RowView
+from mcp_coder.hub.core.model import Fact, HubSnapshot, RepoName, RowView
 from mcp_coder.hub.core.options import HubOptions
+from mcp_coder.hub.core.rate_budget import RATE_LIMIT
 from mcp_coder.hub.core.results import ActionResult, SourceResult
 from mcp_coder.hub.core.settings import Settings
 from mcp_coder.hub.core.sources.issue_cache import IssueCacheSource
+from mcp_coder.hub.core.sources.rate_limit import RateLimitSource
 from mcp_coder.hub.core.sources.sessions import SessionsSource
+from mcp_coder.mcp_workspace_github import RateLimitStatus
 from mcp_coder.utils import user_config
 from tests.hub.conftest import (
     FakeSource,
@@ -158,4 +162,32 @@ def test_sources_are_registered() -> None:
     assert [type(source) for source in sources.SOURCES] == [
         IssueCacheSource,
         SessionsSource,
+        RateLimitSource,
     ]
+
+
+def test_build_engine_pauses_github_sources_on_low_budget(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    now = datetime.now(UTC)
+    status = RateLimitStatus(5000, 100, 4900, now + timedelta(hours=1), now)
+    budget = FakeSource(
+        "budget",
+        result=SourceResult(global_facts={RATE_LIMIT: Fact({"core": status}, now)}),
+    )
+    gh = FakeSource("gh", cost="github")
+    monkeypatch.setattr(sources, "SOURCES", [budget, gh])
+    engine = build_engine(
+        HubOptions(),
+        lambda _s: None,
+        settings_path=tmp_path / "hub.json",
+        registry_provider=lambda: (make_registry("repo"), None),
+    )
+    try:
+        engine.start()
+        wait_for(lambda: RATE_LIMIT in engine.snapshot.global_facts and gh.polls == 1)
+        engine.tick()
+        engine.set_view_mode(engine.snapshot.view_mode.id).result(5)
+        assert engine.snapshot.sources["gh"].next_due is None
+    finally:
+        engine.stop()

@@ -1,0 +1,101 @@
+"""Footer segment: the GitHub rate-limit budget and the polling stretch.
+
+Text, colour and tooltip come from the same rules as ``BudgetIntervalPolicy``,
+so the footer describes what the scheduler does. Times are shown in local time.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+
+from mcp_coder.mcp_workspace_github import RateLimitStatus
+
+from ..model import Attention, FooterItem, HubSnapshot
+from ..rate_budget import (
+    COUNTED_RESOURCES,
+    lowest_ratio,
+    snapshot_status,
+    stretch_factor,
+)
+from ..sources.issue_cache import IssueCacheSource
+from .base import FooterSegment
+
+
+def _hhmm(when: datetime) -> str:
+    """Return ``when`` as local ``HH:MM``."""
+    return f"{when.astimezone():%H:%M}"
+
+
+def _num(n: int) -> str:
+    """Return ``n`` with a space as thousands separator (``3 120``)."""
+    return f"{n:,}".replace(",", " ")
+
+
+def _resource_line(name: str, status: RateLimitStatus | None, now: datetime) -> str:
+    """Return the tooltip line of one resource.
+
+    A record past ``reset_at`` predates the reset, so its values are not shown.
+    """
+    if status is None or status.limit <= 0:
+        return f"{name}: unknown"
+    if status.reset_at <= now:
+        return f"{name}: budget reset"
+    age = max(0, int((now - status.observed_at).total_seconds() // 60))
+    return (
+        f"{name}: {_num(status.remaining)}/{_num(status.limit)}"
+        f" · resets {_hhmm(status.reset_at)} · as of {age} min ago"
+    )
+
+
+def _stretch_line(factor: float | None, until: datetime | None) -> str:
+    """Return the tooltip line describing the issue-cache polling interval."""
+    minutes = int(IssueCacheSource.interval.total_seconds() // 60)
+    if factor is None and until is not None:
+        return f"polls paused until {_hhmm(until)}"
+    if factor is None or factor == 1.0:
+        return f"polls every {minutes} min"
+    return f"polls every {minutes * factor:g} min instead of {minutes}"
+
+
+def render_rate_limit(snapshot: HubSnapshot) -> FooterItem:
+    """Render the lowest GitHub budget; the tooltip lists every resource.
+
+    Returns:
+        ``GitHub <remaining>/<limit> · resets HH:MM``, ``GitHub unknown``,
+        ``GitHub budget reset`` or ``GitHub budget low — polls paused until
+        HH:MM``; yellow at the 4× stretch, red while polls are paused.
+    """
+    status = snapshot_status(snapshot)
+    now = snapshot.taken_at
+    low = lowest_ratio(status, now)
+    factor = stretch_factor(status, now)
+    until: datetime | None = None
+    if low is None:
+        text = "GitHub unknown"
+    else:
+        _, current = low
+        until = current.reset_at
+        if current.reset_at <= now:
+            text = "GitHub budget reset"
+        elif factor is None:
+            text = f"GitHub budget low — polls paused until {_hhmm(until)}"
+        else:
+            text = (
+                f"GitHub {_num(current.remaining)}/{_num(current.limit)}"
+                f" · resets {_hhmm(until)}"
+            )
+    if factor is None:
+        attention = Attention.RED
+    elif factor == 4.0:
+        attention = Attention.YELLOW
+    else:
+        attention = Attention.NONE
+    lines = [
+        _resource_line(name, (status or {}).get(name), now)
+        for name in COUNTED_RESOURCES
+    ]
+    lines.append(_stretch_line(factor, until))
+    return FooterItem(text, "\n".join(lines), attention)
+
+
+RATE_LIMIT_SEGMENT = FooterSegment("rate_limit", 30, render_rate_limit)
