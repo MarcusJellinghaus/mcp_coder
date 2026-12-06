@@ -73,9 +73,9 @@ Sources ──> RowFacts (typed parts) ──> LinkIndex ──> row selectors (
 - **View modes** (D-04, R-05). One toolbar list (`VIEW_MODES`); a mode = **scope** (which selectors run: Active / Groups / All) + **highlight** (which rows stand out, the rest `dimmed`: Colours = none dimmed / Active = context rows dimmed / Next = rows outside `LinkIndex.next_to_pick` dimmed). A new mode is one registry entry. H1a: Active, All; F5: Active groups, Next tasks in groups.
 - **One status owner.** H1a's `status` contributor resolves the status once: the pending-label overlay (the label a just-finished build's log set, held until the quick refresh lands) else the cached `status-*` labels. Every later contributor reads that resolved status.
 - **assess_row()** is pure, like `vscodeclaude/assessment.py`: attention (label `attention` field plus code rules, D-22), next action, "why" lines, mismatch, holds (`ignore_labels` plus open native blockers). It reuses vscodeclaude's `decide` rules for session actions.
-- **Filters hide, highlight greys** (D-04). The highlight stage sets `RowView.dimmed`; the filter stage then drops rows failing the Show or column filters, so the grouper and the UI never see them (a group with no passing member disappears). `HubSnapshot.scope_rows` keeps the pre-filter rows for F8's value lists. The UI proxy only sorts.
+- **Filters hide, highlight greys** (D-04). The highlight stage sets `RowView.dimmed`; the filter stage then drops rows failing the Show filters (column filters: F8), so the grouper and the UI never see them (a group with no passing member disappears). `HubSnapshot.scope_rows` keeps the pre-filter rows for F8's column filter values. The UI proxy only sorts.
 - **Work groups**: the grouper maps rows onto the `LinkIndex` components; group keys are stable across snapshots. Epic rules: D-20.
-- **HubSnapshot** carries rows, the group tree, footer, per-repo last fetch and notifications. Front-ends never compute decisions; a Textual UI renders the same `HubSnapshot`.
+- **HubSnapshot** carries rows, the group tree, footer, per-repo last fetch, source / cycle state and the global facts (incl. `STATUS_ROWS`); notifications come with F11. Front-ends never compute decisions; a Textual UI renders the same `HubSnapshot`.
 
 ### Extension points (for parallel work)
 
@@ -88,8 +88,8 @@ The hub core step (H1a) defines these extension points (all Qt-free); the hub wi
 | View modes | `hub/core/view_modes.py` | One `ViewMode(id, label, order, scope, highlight)` entry per toolbar mode: H1a Active, All; F5 Active groups, Next tasks in groups. |
 | Cycles | `hub/core/cycles/` | Timed jobs with side effects (Launch interactive, Launch bot): interval, the toggle they follow, run, log line. The engine runs each cycle once per interval with the set of enabled repos (D-28). Separate from sources so the snapshot stays a pure read. |
 | Row-assessment contributors | `hub/core/assess/` | One contributor module per feature (attention, mismatch, blocking, next action); `assess_row()` composes them in a fixed order. |
-| Grouping hook | `hub/core/groups.py` (default) | A grouper turns rows into a one-level tree. H1a's default puts every row at the top level; F5 registers the work-group grouper. After any grouper the engine lifts rows with H1a's `PINNED` cell (set by F11) into a Favourites group. H1b's table model is a tree from the start. |
-| Column specs | `hub/core/columns/` | One module per column: header, cell text, colour, tooltip, sort key, filter values, double-click action, as Qt-free functions of a `RowView`. `hub.ui` only maps them to Qt roles. |
+| Grouping hook | `hub/core/groups.py` (default) | A grouper turns rows into a one-level tree. H1a's default puts every row at the top level; F5 registers the work-group grouper. The `PINNED` cell and the Favourites group come with F11. H1b's table model is a tree from the start. |
+| Column specs | `hub/core/columns/` | One module per column: header, cell text, colour, tooltip, sort key, double-click action (filter values: F8), as Qt-free functions of a `RowView`. `hub.ui` only maps them to Qt roles. |
 | Action registry | `hub/core/actions/` | Context-menu entries and the candidate for the one inline button, each with an "applies to this row" check. H1b renders the context menu and the inline button from it. |
 | Toolbar toggles, menu entries | `hub/core/ui_registry.py` | Global checkboxes next to the filters (F1, F4) and menu entries bound to an action id (F6, F8). Qt-free specs; H1b renders them. |
 | Docks, UI extensions | `hub/ui/extensions/` | Qt-side add-ons: docks (F6 log view) and window-level extensions (F8 filter header, F11 tray). H1b installs every registered one. |
@@ -101,7 +101,8 @@ The hub core step (H1a) defines these extension points (all Qt-free); the hub wi
 
 ### Threads
 
-- The engine runs sources, cycles and actions on worker threads (a small `ThreadPoolExecutor`), never on the UI thread.
+- The engine runs sources, cycles and actions on worker threads, never on the UI thread. One `DaemonWorkers` class (queue + daemon threads → `Future`) backs every pool: sources (4 threads), one worker per cycle, actions (2), and the single-thread publish executor (1, FIFO) that runs every merge and publish. Daemon threads mean a hung worker never blocks interpreter exit; `stop()` joins the cycles fully and the other pools up to a short timeout.
+- A scheduler loop thread calls `HubEngine.tick()` about once a second: the pure `scheduler.due()` decides from the item states, the clock, the policy intervals and the rate-limit pause which sources and cycles run now; the interval policy is re-evaluated on every tick. Tests call `tick()` with a fake clock.
 - Each new snapshot is handed to a front-end callback. The Qt adapter forwards it with a queued signal; a Textual adapter would use `call_from_thread`. The core knows only the callback.
 - Actions (refresh issue, merge, launch session, dispatch) are submitted to the engine and return a future; their result updates the snapshot.
 
@@ -121,7 +122,7 @@ The hub core step (H1a) defines these extension points (all Qt-free); the hub wi
 
 Labels the hub writes itself (dispatch, parking at `status-01b`, merge) go straight into the cache with `update_issue_labels_in_cache` (R-72).
 
-**Cost by scope** (D-04). The view mode never changes what is fetched from GitHub: the issue cache already holds every open issue (full refresh lists `state="open"` without label, assignee or count limits; verified mcp-workspace `cache.py` `_fetch_and_merge_issues`). Rule: cheap contributors (status, holds, links, label attention, priority) run for every row of the scope; expensive sources (PR health, Jenkins builds, sessions) cover only rows of the Active scope (`active` selector), whatever the mode. Sizing case: 10 repos × 1,000 open issues = 10,000 rows in All.
+**Cost by scope** (D-04). The view mode never changes what is fetched from GitHub: the issue cache already holds every open issue (full refresh lists `state="open"` without label, assignee or count limits; verified mcp-workspace `cache.py` `_fetch_and_merge_issues`). Rule: cheap contributors (status, holds, links, label attention, priority) run for every row of the scope; expensive sources (PR health, Jenkins builds) cover only rows of the Active scope (`active` selector), whatever the mode. The `sessions` source is not scope-bound: it reads the whole sessions file every 10 s. Sizing case: 10 repos × 1,000 open issues = 10,000 rows in All.
 
 ### Cycles: launch toggles
 
@@ -170,7 +171,7 @@ Bot work runs in one of three modes (R-63): hub only; scheduled `mcp-coder coord
 
 ## 8. Testing
 
-- `hub.core`: pytest, no display. Sources take injected fetch functions, so tests feed facts and check snapshots. `assess_row`, row selectors, filters, groupers, cycles' decisions and every column's text / colour / tooltip / sort key / filter values (pure functions in `hub/core/columns/`) are table-driven tests.
+- `hub.core`: pytest, no display. Sources take injected fetch functions, so tests feed facts and check snapshots. `assess_row`, row selectors, filters, groupers, cycles' decisions and every column's text / colour / tooltip / sort key (pure functions in `hub/core/columns/`; filter values: F8) are table-driven tests.
 - Front-end independence: one test drives the core with a minimal fake front end through the snapshot callback and `run_action` only.
 - Shared fixtures (`tests/hub/conftest.py`): snapshot builder, fake engine that delivers scripted snapshots, fake action runner (H1a); a window over the fake engine (H1b).
 - Real-data probe (H1a): marker `hub_probe_integration`, excluded from the fast run and CI; builds one snapshot from the user's own issue cache, `labels.json`, config and sessions file and prints its rows, next actions and why-lines.
