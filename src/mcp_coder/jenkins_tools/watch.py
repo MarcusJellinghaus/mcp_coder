@@ -187,11 +187,17 @@ def watch(
         return builds, asked
 
     def download(job_path: str, number: int) -> str:
-        """Return a build's console log; a finished build's goes through the cache."""
+        """Return a build's console log; a finished build's goes through the cache.
+
+        Only a build with a result counts as finished: an "unknown" build
+        (not building, no result yet) may still be writing its log.
+        """
         if log_cache is None:
             return client.get_console_output(job_path, number)
         finished = any(
-            b.job_path == job_path and b.number == number and b.status != "running"
+            b.job_path == job_path
+            and b.number == number
+            and b.status not in ("running", "unknown")
             for b in latest
         )
         return log_cache.get(job_path, number, finished, client.get_console_output)

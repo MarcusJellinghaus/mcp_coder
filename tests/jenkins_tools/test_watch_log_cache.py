@@ -75,6 +75,17 @@ def test_running_build_log_is_never_cached(tmp_path: Path) -> None:
     assert not list((tmp_path / "cache").glob("*"))
 
 
+def test_build_without_a_result_is_not_cached(tmp_path: Path) -> None:
+    cache = LogCache(tmp_path / "cache")
+    client = client_listing([build(1, "unknown")])
+    run_watch(client, tmp_path / "logs", cache)
+    assert client.get_console_output.called
+    assert not cache.path(JOB, 1).exists()
+    fetch = MagicMock(return_value="complete log")
+    assert cache.get(JOB, 1, True, fetch) == "complete log"
+    fetch.assert_called_once_with(JOB, 1)
+
+
 def normalised(out: str) -> str:
     out = re.sub(r"^\[\d\d:\d\d:\d\d\] ", "", out, flags=re.MULTILINE)
     return re.sub(
