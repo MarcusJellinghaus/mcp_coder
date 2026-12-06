@@ -1,14 +1,39 @@
-"""``issue_cache`` source: its global parts (the source itself is added later)."""
+"""``issue_cache`` source: reads the shared issue cache and the launch preview.
+
+The only writer of the shared issue cache (through
+``build_cached_issues_by_repo``). A rate limit raised anywhere in ``poll``
+propagates, so the engine pauses; caches already written for earlier repos are
+picked up by the next run.
+"""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from typing import Any, Literal
 
-from mcp_coder.mcp_workspace_github import IssueData
+from mcp_coder.mcp_workspace_github import (
+    IssueData,
+    RepoIdentifier,
+    get_authenticated_username,
+    get_issue_cache_last_checked,
+)
+from mcp_coder.workflow_utils.rate_limit import raise_if_rate_limited
+from mcp_coder.workflows.vscodeclaude.cycle import build_cached_issues_by_repo
+from mcp_coder.workflows.vscodeclaude.issues import (
+    build_eligible_issues_with_branch_check,
+    find_untrusted_launch_keys,
+)
+from mcp_coder.workflows.vscodeclaude.sessions import load_sessions_strict
+from mcp_coder.workflows.vscodeclaude.types import VSCodeClaudeSession
 
-from ..model import IssueKey, PartKey
+from ..model import Fact, HubSnapshot, IssueKey, PartKey, RepoName
+from ..results import SourceResult
+from ..settings import Settings
+from .base import PollContext
 
 SOURCE_NAME = "issue_cache"
+SESSIONS_SOURCE = "sessions"
 
 
 @dataclass(frozen=True)
@@ -22,3 +47,108 @@ class LaunchPreview:
 
 LAUNCH_PREVIEW: PartKey[LaunchPreview] = PartKey("launch_preview")
 ME: PartKey[str] = PartKey("me")
+
+
+def _read_sessions() -> tuple[list[VSCodeClaudeSession], bool]:
+    """Return the sessions and whether the sessions file could be read."""
+    try:
+        return list(load_sessions_strict()["sessions"]), True
+    except (OSError, ValueError):
+        return [], False
+
+
+def _username() -> str | None:
+    """Return the authenticated GitHub login; ``None`` when it is unknown.
+
+    Raises:
+        GitHubRateLimitError: The lookup hit a rate limit.
+    """  # noqa: DOC502 - raised via raise_if_rate_limited
+    try:
+        return get_authenticated_username()
+    except ValueError as exc:
+        raise_if_rate_limited(exc)
+        return None
+
+
+def _sessions_in_error(snapshot: HubSnapshot) -> bool:
+    """Return whether the ``sessions`` source's last run failed."""
+    state = snapshot.sources.get(SESSIONS_SOURCE)
+    return state is not None and state.last_error is not None
+
+
+class IssueCacheSource:
+    """Refreshes the issue cache of every shown repo, one repo per G2 call."""
+
+    name = SOURCE_NAME
+    cost: Literal["github"] = "github"
+    interval = timedelta(minutes=3)
+    after: tuple[str, ...] = ()
+
+    def enabled(self, settings: Settings) -> bool:
+        """Return ``True``; the Show setting is applied per repo in ``poll``."""
+        del settings
+        return True
+
+    def poll(self, ctx: PollContext) -> SourceResult:  # pylint: disable=too-many-locals
+        """Refresh the cache of every shown repo; build the launch preview.
+
+        Returns:
+            Issues keyed in the registry's spelling, read at the repo's
+            ``last_checked``; ``repo_errors`` for repos without a cache; ``ME``
+            and (when the sessions are readable and the ``sessions`` source is
+            not in error) ``LAUNCH_PREVIEW``.
+        """
+        shown = [
+            ref for ref in ctx.repos.refs if ctx.settings.get(f"repos.{ref.name}.show")
+        ]
+        sessions, sessions_ok = _read_sessions()
+        me = _username()
+        now = datetime.now(UTC)
+        issues: dict[IssueKey, Fact[IssueData]] = {}
+        repo_fetched: dict[RepoName, datetime] = {}
+        repo_errors: dict[RepoName, str] = {}
+        cached_ok: dict[str, dict[int, IssueData]] = {}
+        for ref in shown:
+            cached, failed = build_cached_issues_by_repo(
+                [ref.name], sessions if sessions_ok else None, force_refresh=ctx.full
+            )
+            wanted = ref.full_name.casefold()
+            hit = next(
+                (value for key, value in cached.items() if key.casefold() == wanted),
+                None,
+            )
+            if hit is not None:
+                read_at = (
+                    get_issue_cache_last_checked(
+                        RepoIdentifier.from_full_name(ref.full_name)
+                    )
+                    or now
+                )
+                for number, issue in hit.items():
+                    issues[(ref.full_name, number)] = Fact(issue, read_at)
+                repo_fetched[ref.name] = read_at
+                cached_ok[ref.full_name] = hit
+            elif any(name.casefold() == wanted for name in failed):
+                repo_errors[ref.name] = "issue cache build failed"
+            else:
+                repo_errors[ref.name] = "repo config could not be loaded"
+        global_facts: dict[PartKey[Any], Fact[Any]] = {ME: Fact(me, now)}
+        if sessions_ok and not _sessions_in_error(ctx.snapshot):
+            eligible, needs_branch = build_eligible_issues_with_branch_check(
+                [ref.name for ref in shown if ref.full_name in cached_ok], cached_ok
+            )
+            untrusted = find_untrusted_launch_keys(
+                eligible, sessions, needs_branch, repo_filter=None
+            )
+            global_facts[LAUNCH_PREVIEW] = Fact(
+                LaunchPreview(
+                    tuple(eligible), frozenset(needs_branch), frozenset(untrusted)
+                ),
+                now,
+            )
+        return SourceResult(
+            issues=issues,
+            repo_fetched=repo_fetched,
+            repo_errors=repo_errors,
+            global_facts=global_facts,
+        )

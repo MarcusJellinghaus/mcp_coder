@@ -11,10 +11,12 @@ from mcp_coder.hub.core import actions, log_handlers, rows, sources
 from mcp_coder.hub.core.actions.base import Action, ActionContext
 from mcp_coder.hub.core.app import build_engine
 from mcp_coder.hub.core.log_handlers import LogHandlerSpec
-from mcp_coder.hub.core.model import HubSnapshot, RowView
+from mcp_coder.hub.core.model import HubSnapshot, RepoName, RowView
 from mcp_coder.hub.core.options import HubOptions
 from mcp_coder.hub.core.results import ActionResult, SourceResult
 from mcp_coder.hub.core.settings import Settings
+from mcp_coder.hub.core.sources.issue_cache import IssueCacheSource
+from mcp_coder.utils import user_config
 from tests.hub.conftest import (
     FakeSource,
     issue_facts,
@@ -91,6 +93,7 @@ def test_log_handlers_read_at_call_time(
     monkeypatch.setattr(
         log_handlers, "LOG_HANDLERS", [LogHandlerSpec("probe", 1, factory)]
     )
+    monkeypatch.setattr(sources, "SOURCES", [])
     engine = build_engine(
         HubOptions(),
         lambda _s: None,
@@ -107,7 +110,12 @@ def test_log_handlers_read_at_call_time(
     assert engine.log_handlers["probe"] not in logging.getLogger().handlers
 
 
-def test_settings_saved_to_the_given_path(tmp_path: Path) -> None:
+def test_settings_saved_to_the_given_path(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(
+        user_config, "get_config_file_path", lambda: tmp_path / "config.toml"
+    )
     path = tmp_path / "hub.json"
     engine = build_engine(HubOptions(), lambda _s: None, settings_path=path)
     try:
@@ -116,3 +124,34 @@ def test_settings_saved_to_the_given_path(tmp_path: Path) -> None:
         assert not engine.snapshot.issues
     finally:
         engine.stop()
+
+
+def test_default_registry_reads_config_toml(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    config = tmp_path / "config.toml"
+    config.write_text(
+        '[coordinator.repos.coder]\nrepo_url = "https://github.com/owner/coder.git"\n'
+        "[coordinator.repos.broken]\nauto_merge = true\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(user_config, "get_config_file_path", lambda: config)
+    monkeypatch.setattr(sources, "SOURCES", [])
+    front = FakeFrontEnd()
+    engine = build_engine(
+        HubOptions(), front.on_snapshot, settings_path=tmp_path / "hub.json"
+    )
+    try:
+        engine.start()
+        wait_for(lambda: bool(front.snapshots) and bool(front.snapshots[-1].repos))
+        repos = front.snapshots[-1].repos
+        assert set(repos) == {"coder", "broken"}
+        assert repos[RepoName("coder")].error is None
+        assert repos[RepoName("broken")].error == "repo_url missing"
+        assert front.snapshots[-1].config_error is None
+    finally:
+        engine.stop()
+
+
+def test_issue_cache_source_is_registered() -> None:
+    assert [type(source) for source in sources.SOURCES] == [IssueCacheSource]

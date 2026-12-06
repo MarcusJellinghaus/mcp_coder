@@ -3,5 +3,6 @@
 from __future__ import annotations
 
 from .base import FactSource
+from .issue_cache import IssueCacheSource
 
-SOURCES: list[FactSource] = []
+SOURCES: list[FactSource] = [IssueCacheSource()]

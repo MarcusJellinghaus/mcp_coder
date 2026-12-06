@@ -22,9 +22,10 @@ from . import (
     sources,
 )
 from . import view_modes as view_modes_module
-from .engine import DefaultIntervalPolicy, HubEngine, RegistryProvider, empty_registry
+from .engine import DefaultIntervalPolicy, HubEngine, RegistryProvider
 from .model import HubSnapshot
 from .options import HubOptions
+from .repos import RegistryLoader
 from .settings import SettingsStore, default_settings_path
 
 
@@ -40,7 +41,8 @@ def build_engine(
     Returns:
         The engine, not started; ``hub.json`` is loaded from ``settings_path``
         (default: the user's ``hub.json``), the repo registry from
-        ``registry_provider`` (default: no repos); the ``LOG_HANDLERS`` are
+        ``registry_provider`` (default: config.toml through a
+        ``RegistryLoader``, re-read when its mtime changes); the ``LOG_HANDLERS`` are
         built in ``order`` from the loaded settings.
     """
     store = SettingsStore(
@@ -63,7 +65,11 @@ def build_engine(
         segments=list(footer.SEGMENTS),
         settings=store,
         on_snapshot=on_snapshot,
-        registry=registry_provider if registry_provider is not None else empty_registry,
+        registry=(
+            registry_provider
+            if registry_provider is not None
+            else RegistryLoader().current
+        ),
         interval_policy=DefaultIntervalPolicy(),
         log_handlers=handlers,
     )

@@ -11,7 +11,19 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import NewType
 
+from mcp_coder.mcp_workspace_github import RepoIdentifier
+from mcp_coder.utils import user_config
+from mcp_coder.utils.user_config import get_config_values, load_config
+
 RepoName = NewType("RepoName", str)
+
+_REPO_KEYS = (
+    "repo_url",
+    "executor_job_path",
+    "auto_merge",
+    "update_issue_labels",
+    "post_issue_comments",
+)
 
 
 @dataclass(frozen=True)
@@ -56,3 +68,88 @@ class RepoRegistry:
         if ref is None:
             return None
         return (ref.full_name, number)
+
+
+def _load_ref(name: str, order: int) -> RepoRef:
+    """Read one ``[coordinator.repos.<name>]`` section.
+
+    Returns:
+        The repo's ``RepoRef`` at position ``order``.
+
+    Raises:
+        ValueError: The section has no ``repo_url``, an unparseable one, or a
+            value of the wrong type.
+    """
+    section = f"coordinator.repos.{name}"
+    values = get_config_values([(section, key, None) for key in _REPO_KEYS])
+    url = values[(section, "repo_url")]
+    if not isinstance(url, str) or not url:
+        raise ValueError("repo_url missing")
+    job_path = values[(section, "executor_job_path")]
+    return RepoRef(
+        name=RepoName(name),
+        full_name=RepoIdentifier.from_repo_url(url).full_name,
+        repo_url=url,
+        executor_job_path=job_path if isinstance(job_path, str) and job_path else None,
+        order=order,
+        auto_merge=values[(section, "auto_merge")] is True,
+        update_issue_labels=values[(section, "update_issue_labels")] is not False,
+        post_issue_comments=values[(section, "post_issue_comments")] is not False,
+    )
+
+
+def load_registry() -> RepoRegistry:
+    """Build the registry from the ``[coordinator.repos.*]`` sections, in order.
+
+    A section with an error is listed in ``errors`` and gets no ``RepoRef``;
+    the other repos are unaffected.
+
+    Returns:
+        The registry; empty when config.toml does not exist.
+
+    Raises:
+        ValueError: config.toml cannot be parsed (no section names are known,
+            so this is an engine-level error).
+    """  # noqa: DOC502 - raised by load_config
+    coordinator = load_config().get("coordinator", {})
+    repos = coordinator.get("repos", {}) if isinstance(coordinator, dict) else {}
+    refs: list[RepoRef] = []
+    errors: dict[RepoName, str] = {}
+    for order, name in enumerate(repos if isinstance(repos, dict) else {}):
+        try:
+            refs.append(_load_ref(name, order))
+        except ValueError as exc:
+            errors[RepoName(name)] = str(exc)
+    return RepoRegistry(refs=tuple(refs), errors=errors)
+
+
+class RegistryLoader:
+    """Registry provider re-reading config.toml only when its mtime changed."""
+
+    def __init__(self) -> None:
+        self._registry = RepoRegistry()
+        self._error: str | None = None
+        self._mtime: float | None = None
+        self._loaded = False
+
+    def current(self) -> tuple[RepoRegistry, str | None]:
+        """Return the registry and the engine-level config error.
+
+        The config path is looked up on every call. An unparseable file keeps
+        the previous registry (empty at start) and reports the error.
+
+        Returns:
+            ``(registry, error)``; ``error`` is ``None`` when config.toml parsed.
+        """
+        path = user_config.get_config_file_path()
+        mtime = path.stat().st_mtime if path.exists() else None
+        if self._loaded and mtime == self._mtime:
+            return self._registry, self._error
+        try:
+            self._registry = load_registry()
+            self._error = None
+        except ValueError as exc:
+            self._error = str(exc)
+        self._mtime = mtime
+        self._loaded = True
+        return self._registry, self._error

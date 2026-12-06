@@ -689,6 +689,10 @@ _.fixture_calls
 # @pytest.fixture(name="blocking"), injected by pytest.
 _.fixture_blocking
 
+# tests/hub/core/test_repos.py and sources/test_issue_cache.py - fixtures
+# registered via @pytest.fixture(name="config_path") and name="g2".
+_.fixture_config_path, _.fixture_g2
+
 # =============================================================================
 # Hub core — slots for later steps
 # =============================================================================
