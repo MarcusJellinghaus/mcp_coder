@@ -75,9 +75,9 @@ See [step_6.md](./steps/step_6.md)
 
 See [step_7.md](./steps/step_7.md)
 
-- [ ] Implementation: `actions/open_console.py`, tests, `ACTIONS` registration
-- [ ] Quality checks (pylint, pytest, mypy, lint-imports) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: `actions/open_console.py`, tests, `ACTIONS` registration
+- [x] Quality checks (pylint, pytest, mypy, lint-imports) — fix all issues
+- [x] Commit message prepared
 
 ### Step 8: Mismatch contributor
 
