@@ -19,3 +19,20 @@ tasks
 applied
 applied
 applied
+
+## Round 2 — 2026-12-07
+
+**Findings**:
+
+pr_info/steps/step_5.md:57 — low — The YELLOW reason is written as "PR #n: <problem> …", but this rule also fires for a status-10 issue with no PR whose live CI check failed (`ci_failed` is set on the no-PR path, and `escalation_target` returns `failing_ci`). The reason line would then read "PR #None: CI failing". Use a reason without the number when `pr_number is None`, and add that case (status-10, no PR, CI failing → YELLOW) to the test table at line 78.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_5.md around line 57, make the YELLOW reason format depend on the PR number: use "PR #n: <problem>" when pr_number is set. When pr_number is None, drop the number (e.g. "CI failing"), so the reason never reads "PR #None". Add a case to the test table at line 78: a status-10 issue with no PR and a failing CI check gives YELLOW with the reason "CI failing" and no PR number.
+
+**Changes**:
+
+applied
+applied
