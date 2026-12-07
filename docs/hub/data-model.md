@@ -90,6 +90,7 @@ classDiagram
 | `LAUNCH_PREVIEW` | `LaunchPreview` (§4.8) | `issue_cache` |
 | `SESSIONS_SUMMARY` | `int` (session count of the last good read) | `sessions`; lets the pure `next_action` contributor tell "sessions never succeeded / in error" (`sessions unknown`) |
 | `STATUS_ROWS` | `tuple[StatusRow, ...]` | engine (pre-assess pass) |
+| `LAUNCH_CAPACITY` | `LaunchCapacity(current, max_sessions)` | `interactive_launch` cycle; kept from the previous snapshot on a rate limit or a stopped run; read by the `sessions` footer segment and the `interactive_session` contributor |
 
 **`SourceResult`** (`hub/core/results.py`): `facts` (row facts under the source's name), `issues` (replacement `IssueData`, newest read wins), `removed_issues`, `global_facts` (updated per key for sources, replaced as a whole for cycles), `repo_fetched` (repo → its `last_fetched`; the repos listed here have their issue set replaced) and `repo_errors` (repo → error text, the repo's `RepoState.error`; e.g. `failed_repos` of `build_cached_issues_by_repo`, or a shown repo missing from the result — its previous facts stay), `memory` (per-issue `RowMemory` updates). Source, cycle and action results all go through one merge.
 
@@ -144,11 +145,13 @@ JENKINS: PartKey[JenkinsPart] = PartKey("jenkins")
 |---|---|---|---|
 | `SESSIONS` | `tuple[SessionPart, ...]` (§4.8) | `sources/sessions.py` | H1a |
 | `LAUNCH_PREVIEW` | `LaunchPreview` (§4.8) | `sources/issue_cache.py` | H1a |
-| `LAUNCH_OUTCOME` | `LaunchOutcome` (§4.8) | `sources/launch_outcomes.py` | F1 |
+| `LAUNCH_OUTCOMES` | `tuple[LaunchOutcome, ...]` (§4.8), row facts of the `interactive_launch` cycle (part name = cycle name) | `cycles/interactive_launch.py` | F1 |
+| cycle global `LAUNCH_CAPACITY` | `LaunchCapacity(current, max_sessions)` — sessions N / max of the last cycle run | `cycles/interactive_launch.py` | F1 |
 | `JENKINS` | `JenkinsPart` (§4.7) | `sources/jenkins.py` | F2 |
 | `PR` | `PrPart` (§4.6) | `sources/pr_health.py` | F3 |
 | footer: `EXECUTORS`, `CPU`, `RATE_LIMIT` | `ExecutorSummary`, `float`, `Mapping[str, RateLimitStatus]` | `sources/jenkins.py`, `sources/cpu.py`, `rate_budget.py` | F2, F14 |
 | cells: `TASKS`, `PR_CELL`, `JENKINS_CELL` | `TaskCount \| None`, per column | the contributor's module | T1, F3, F2 |
+| cell `SESSION_CELL` | `SessionCell` — the row's session data plus `open_mode` (`workspace \| launch \| intervention \| None`) and `can_delete`, read by the Open session / Force-delete actions | `assess/interactive_session.py` | F1 |
 
 Favourites (F11) need no cell: membership is `"favourites" in row.selected_by` (`rows/favourites.py`, `is_favourite(row)`); the Favourites group and the Show-filter exemption read it from there.
 
@@ -317,7 +320,7 @@ Source: a strict sessions-file loader (planned: G2; raises on a read or parse er
 | Part | Type | Source | Shown as | Req |
 |---|---|---|---|---|
 | `LaunchPreview` | `(eligible, needs_branch, untrusted)` | G2's preview functions `build_eligible_issues_with_branch_check` and `find_untrusted_launch_keys` (imported from `workflows.vscodeclaude.issues`; not `collect_status`), run by the `issue_cache` source with the issue poll, launchable rows only; skipped while the `sessions` source is in error or the sessions file is unreadable — `LAUNCH_PREVIEW` then keeps its previous value; one uncached body-trust GraphQL call per launchable issue, as `vscodeclaude status` today | Next Action for no-session rows (via G2's `status_rows`) | R-15 |
-| `LaunchOutcome` | `(repo, issue \| None, kind, reason, at)`, kind `started \| restarted \| deleted \| would_delete \| removed_missing \| skipped` | the caller-owned `outcomes` list passed to G2's `run_launch_cycle(..., outcomes=...)`, via F1's source; filled by the deciding functions, one emitter per action; outcomes recorded before a rate limit survive the raise. HOLD and capacity are `skipped`; capacity is repo-level (`issue=None`) | why line | R-83 |
+| `LaunchOutcome` | `(repo, issue \| None, kind, reason, at)`, kind `started \| restarted \| deleted \| would_delete \| removed_missing \| skipped` | the caller-owned `outcomes` list passed to G2's `run_launch_cycle(..., outcomes=...)`, via the `interactive_launch` cycle's row facts; filled by the deciding functions, one emitter per action; outcomes recorded before a rate limit survive the raise. HOLD and capacity are `skipped`; capacity is repo-level (`issue=None`) | why line | R-83 |
 
 ### 4.9 Work group
 
@@ -412,7 +415,7 @@ GitHub is the arbiter for issue facts; there are several writers by nature. **Th
 | Status label on GitHub | humans, skills (also patch the cache through mcp-workspace `set_issue_status`, verified), Jenkins workflows, coordinator dispatch, PR-health escalation, G6 gate, F9 merge | F4 cycle (dispatch, escalation, G6 gate), F9 action | GitHub first, then the cache patch (§5.2). |
 | Issue cache files | hub `issue_cache` source, quick refresh (F2, F7), label patches, F4 Launch bot cycle (coordinator label patches), CLI, Jenkins jobs | mcp-workspace functions only | MW2 lock + reload-merge-save (W-2). |
 | PR, branch caches | hub `pr_health` source, coordinator `check_pr_health` | `PullRequestCache` / `BranchLookupCache` `save()` | newer snapshot wins; expired slots dropped (verified). |
-| Sessions file | vscodeclaude (CLI and F1's cycle), `delete_session_folder` (F1) | vscodeclaude functions | no lock (unchanged, G-14): run only one of `.bat` loop / Launch interactive. |
+| Sessions file | vscodeclaude (CLI and F1's cycle), F1's `delete_session_folder` and `open_session` (through G2) | vscodeclaude functions | a process-local `SESSIONS_LOCK` serialises the hub's writers; no lock across processes (G-14): run only one of `.bat` loop / Launch interactive. |
 | Log cache | G5 helper (hub, Jenkins watch) | G5 | finished builds only; never rewritten. |
 | `hub.json` | hub | `SettingsStore` | atomic write. |
 | `labels.json`, `config.toml` | release / human | none | read-only for the hub. |
