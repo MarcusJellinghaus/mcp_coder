@@ -30,3 +30,21 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-07
+
+**Findings**:
+
+pr_info/steps/step_2.md:64 — low — The not-configured early return skips two things. It leaves `self._previous` / `self._previous_paths` unreset, and it emits none of step 3's overlay-clear memory functions. If credentials go away and then come back, every build that finished in between counts as a transition: up to 50 log downloads per path, plus `FINISHED_BUILDS` entries. Any `pending_label` set before the credentials went away also stays on the row. Reset the baseline on this path (`_previous = None`) and still emit the clear functions for `_overlays`.
+pr_info/steps/step_8.md:58 — low — `running` comes only from `part.newest`, and only when its status is `"running"`. Say a newer build of another step for the same issue has already finished while an older build is still running. The running build is then invisible: a false M1 can fire for a busy label whose build is still running, or M2 is missed. Derive `running` from the issue's running build in the poll, not from `newest`. One option is a `running: BuildInfo | None` field on `JenkinsPart`, set in step 2.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_2.md (around line 64), change the not-configured early return so it resets the transition baseline (`_previous = None` and `_previous_paths` cleared). Then, when credentials come back, the first poll is baseline only: no log downloads and no `FINISHED_BUILDS` entries. Still emit step 3's overlay-clear memory functions for `_overlays` on that path, so pending labels do not stay on rows. Add a test that removes the credentials and then restores them.
+
+**Changes**:
+
+applied
+applied
