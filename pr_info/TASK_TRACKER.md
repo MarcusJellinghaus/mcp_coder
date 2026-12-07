@@ -79,9 +79,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 10: `tree_model.index_of` fix and `hub_ui_integration` tests ([step_10.md](./steps/step_10.md))
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks (pylint, mypy, pytest incl. `hub_ui_integration`) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks (pylint, mypy, pytest incl. `hub_ui_integration`) — fix all issues
+- [x] Commit message prepared
 
 ### Step 11: Doc fixes ([step_11.md](./steps/step_11.md))
 
