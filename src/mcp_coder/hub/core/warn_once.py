@@ -1,11 +1,23 @@
-"""Log a repeated G2 warning of the ``sessions`` path once, not every poll.
+"""Log a repeated warning of the ``sessions`` or bot path once, not every run.
 
 The ``sessions`` source runs every 10 s; G2 helpers log some WARNINGs on every
-run (e.g. an open issue without a status label). A logger-level filter only
-sees records created by that logger, so the filter is installed on each module
-logger of the path by name. The ``cycle`` and ``issues`` loggers of the
-``issue_cache`` path are not covered: their warnings (e.g. a repo's cache
-build failing) must show again each time they recur.
+run (e.g. an open issue without a status label). The bot cycle runs the
+coordinator path every minute, which repeats the same WARNINGs (untrusted issue
+bodies skipped, multiple status labels, untrusted PR feedback). A logger-level
+filter only sees records created by that logger, so the filter is installed on
+each module logger of these paths by name. The vscodeclaude ``cycle`` and
+``issues`` loggers of the ``issue_cache`` path are not covered: their warnings
+(e.g. a repo's cache build failing) must show again each time they recur.
+
+Trade-off: the filter sits on the whole ``mcp_coder.workflows.coordinator.cycle``
+logger, so recurring ERRORs there (e.g. "Failed processing issue #N: ...",
+"Cache failed for ... using direct fetch") show only once per hub run (same
+logger and rendered message). A logger-level filter can't tell those apart from
+the every-minute untrusted-body and multiple-status-label messages. Nothing goes
+unreported: a dispatch failure still produces the hub's own cycle-level
+``failed=True`` line on ``mcp_coder.hub.bot`` and the footer summary on every
+cycle; a cache failure falls back to a direct fetch, so the cycle still
+dispatches. Only the coordinator's own detail text is shown once.
 """
 
 from __future__ import annotations
@@ -20,6 +32,15 @@ SESSION_PATH_LOGGERS: tuple[str, ...] = (
     "mcp_coder.workflows.vscodeclaude.detection",
     "mcp_coder.workflows.vscodeclaude.assessment",
 )
+
+BOT_PATH_LOGGERS: tuple[str, ...] = (
+    # Untrusted-body skips, multiple status labels.
+    "mcp_coder.workflows.coordinator.cycle",
+    # Untrusted PR feedback.
+    "mcp_coder.workflows.pr_health.checks",
+)
+
+WARN_ONCE_LOGGERS: tuple[str, ...] = SESSION_PATH_LOGGERS + BOT_PATH_LOGGERS
 
 
 class WarnOnceFilter(logging.Filter):
@@ -42,7 +63,7 @@ class WarnOnceFilter(logging.Filter):
         return True
 
 
-def install(names: Sequence[str] = SESSION_PATH_LOGGERS) -> WarnOnceFilter:
+def install(names: Sequence[str] = WARN_ONCE_LOGGERS) -> WarnOnceFilter:
     """Add one new ``WarnOnceFilter`` to every named logger.
 
     Returns:
@@ -54,7 +75,7 @@ def install(names: Sequence[str] = SESSION_PATH_LOGGERS) -> WarnOnceFilter:
     return filt
 
 
-def remove(filt: WarnOnceFilter, names: Sequence[str] = SESSION_PATH_LOGGERS) -> None:
+def remove(filt: WarnOnceFilter, names: Sequence[str] = WARN_ONCE_LOGGERS) -> None:
     """Remove the filter from every named logger (a missing one is ignored)."""
     for name in names:
         logging.getLogger(name).removeFilter(filt)

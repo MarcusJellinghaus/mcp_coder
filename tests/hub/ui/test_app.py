@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import signal
 import threading
 from collections.abc import Callable, Iterator
@@ -112,6 +113,75 @@ def test_failed_window_build_stops_the_engine(
 
     assert run_engine.stopped
     assert not run_engine.started
+
+
+@pytest.fixture(name="bot_logger_levels")
+def fixture_bot_logger_levels() -> Iterator[dict[str, int]]:
+    """Set the first quiet bot logger to DEBUG; yield every quiet logger's level.
+
+    All levels are restored at teardown.
+    """
+    from mcp_coder.hub.ui.app import BOT_QUIET_LOGGERS
+
+    original = {name: logging.getLogger(name).level for name in BOT_QUIET_LOGGERS}
+    logging.getLogger(BOT_QUIET_LOGGERS[0]).setLevel(logging.DEBUG)
+    try:
+        yield {name: logging.getLogger(name).level for name in BOT_QUIET_LOGGERS}
+    finally:
+        for name, level in original.items():
+            logging.getLogger(name).setLevel(level)
+
+
+def test_bot_loggers_are_quiet_while_running_and_restored(
+    run_engine: FakeEngine,
+    bot_logger_levels: dict[str, int],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QApplication
+
+    from mcp_coder.hub.ui.app import run_hub
+
+    at_start: list[dict[str, int]] = []
+    start = run_engine.start
+
+    def recording_start() -> None:
+        at_start.append(
+            {name: logging.getLogger(name).level for name in bot_logger_levels}
+        )
+        start()
+
+    monkeypatch.setattr(run_engine, "start", recording_start)
+    QTimer.singleShot(100, QApplication.quit)
+
+    assert run_hub(HubOptions()) == 0
+
+    assert at_start == [dict.fromkeys(bot_logger_levels, logging.WARNING)]
+    assert bot_logger_levels[next(iter(bot_logger_levels))] == logging.DEBUG
+    assert {
+        name: logging.getLogger(name).level for name in bot_logger_levels
+    } == bot_logger_levels
+
+
+def test_bot_logger_levels_restored_when_window_build_fails(
+    run_engine: FakeEngine,
+    bot_logger_levels: dict[str, int],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from mcp_coder.hub.ui import app as app_module
+
+    def broken_window(*_args: Any) -> Any:
+        raise RuntimeError("window build failed")
+
+    monkeypatch.setattr(app_module, "HubMainWindow", broken_window)
+
+    with pytest.raises(RuntimeError, match="window build failed"):
+        app_module.run_hub(HubOptions())
+
+    assert run_engine.stopped
+    assert {
+        name: logging.getLogger(name).level for name in bot_logger_levels
+    } == bot_logger_levels
 
 
 def test_ctrl_c_quits_and_restores_sigint_handler(run_engine: FakeEngine) -> None:
