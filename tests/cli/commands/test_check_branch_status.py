@@ -220,8 +220,6 @@ class TestExecuteCheckBranchStatus:
             None,
             settings_file=None,
             fix_attempts=1,
-            ci_timeout=0,
-            llm_truncate=False,
         )
 
     @patch("mcp_coder.cli.commands.check_branch_status.get_current_branch_name")

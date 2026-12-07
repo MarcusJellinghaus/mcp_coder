@@ -36,6 +36,7 @@ from ...workflow_steps.commit import (
     PushRejectedError,
     check_formatter_config,
 )
+from ...workflow_steps.constants import CI_MAX_FIX_ATTEMPTS
 from ...workflows.utils import resolve_project_dir
 from ..utils import (
     parse_llm_method_from_args,
@@ -181,7 +182,7 @@ def execute_check_branch_status(args: argparse.Namespace) -> int:
         args: Parsed command line arguments with:
             - project_dir: Optional project directory path
             - ci_timeout: Seconds to wait for CI (0 = no wait)
-            - fix: Number of fix attempts (0 = no fix)
+            - fix: Maximum number of CI fix attempts (0 = no fix)
             - llm_truncate: Whether to use LLM-friendly output format
             - llm_method: LLM method for fixes (if --fix enabled)
             - mcp_config: Optional MCP configuration path
@@ -344,16 +345,14 @@ def execute_check_branch_status(args: argparse.Namespace) -> int:
                 args.settings, project_dir=args.project_dir
             )
 
-            # Attempt fixes with retry
+            # Attempt fixes
             fix_success = _run_auto_fixes(
                 project_dir,
                 report,
                 provider,
                 mcp_config,
                 settings_file=settings_file,
-                fix_attempts=args.fix,  # NEW
-                ci_timeout=args.ci_timeout,  # NEW
-                llm_truncate=args.llm_truncate,  # NEW
+                fix_attempts=args.fix,
             )
 
             if not fix_success:
@@ -383,9 +382,7 @@ def _run_auto_fixes(
     provider: str,
     mcp_config: str | None,
     settings_file: str | None = None,
-    fix_attempts: int = 1,
-    ci_timeout: int = 180,
-    llm_truncate: bool = False,
+    fix_attempts: int = CI_MAX_FIX_ATTEMPTS,
 ) -> bool:
     """Attempt automatic fixes based on status report.
 
@@ -395,19 +392,13 @@ def _run_auto_fixes(
         provider: LLM provider (e.g., 'claude')
         mcp_config: Optional MCP configuration path
         settings_file: Optional path to .claude/settings.local.json; forwarded to prompt_llm.
-        fix_attempts: Number of fix attempts (1 = no retry, N ≥ 2 = retry)
-        ci_timeout: Seconds to wait for CI between attempts
-        llm_truncate: Whether in LLM mode (affects progress display)
+        fix_attempts: Maximum number of CI fix attempts in total
+            (passed to check_and_fix_ci as max_fix_attempts).
 
     Returns:
-        True if all applicable fixes succeeded, False if any fix failed
+        True if no fix was needed or check_and_fix_ci succeeded, False otherwise.
     """
     logger.debug("Analyzing status report for auto-fixable issues")
-
-    # No fix requested
-    if fix_attempts == 0:
-        logger.info("No fix attempts requested (fix_attempts=0)")
-        return True  # Success when no fixes requested
 
     # Only auto-fix CI failures - other issues are informational only
     if report.ci_status != CIStatus.FAILED:
@@ -430,97 +421,14 @@ def _run_auto_fixes(
             logger.error("Could not determine current branch name")
             return False
 
-        # Single fix attempt (current behavior - no retry)
-        if fix_attempts == 1:
-            logger.info("Single fix attempt (no retry)")
-            ci_success = check_and_fix_ci(
-                project_dir,
-                current_branch,
-                provider,
-                mcp_config,
-                settings_file,
-            )
-
-            if ci_success:
-                logger.info("CI fix completed successfully")
-                return True
-            else:
-                logger.error("CI fix failed")
-                return False
-
-        # Multiple fix attempts (retry logic)
-        logger.info(f"Fix retry enabled: {fix_attempts} attempts")
-
-        try:
-            ci_manager = CIResultsManager(project_dir)
-        except Exception as e:  # pylint: disable=broad-exception-caught  # TODO: narrow to specific GitHub/CI exceptions
-            logger.error(f"Failed to create CI manager: {e}")
-            return False
-
-        for attempt in range(fix_attempts):
-            logger.info(f"Fix attempt {attempt + 1}/{fix_attempts}")
-
-            # Attempt fix
-            ci_success = check_and_fix_ci(
-                project_dir,
-                current_branch,
-                provider,
-                mcp_config,
-                settings_file,
-            )
-
-            if not ci_success:
-                logger.error(f"Fix attempt {attempt + 1} failed")
-                return False  # Fail fast on git errors or max CI fix attempts
-
-            # Wait for new CI run to start (simple polling for new run ID)
-            logger.info("Waiting for new CI run to start...")
-            old_run_ids: set[int] = set()
-            try:
-                old_status = ci_manager.get_latest_ci_status(current_branch)
-                old_run_ids = set(old_status.get("run", {}).get("run_ids", []))
-            except Exception as e:  # pylint: disable=broad-exception-caught  # TODO: narrow to specific GitHub/CI exceptions
-                logger.warning(f"Could not get old CI run: {e}")
-
-            # Poll for new run (max 30 seconds)
-            new_run_detected = False
-            for _ in range(6):  # 6 * 5 = 30 seconds
-                time.sleep(5)
-                try:
-                    new_status = ci_manager.get_latest_ci_status(current_branch)
-                    new_run_ids = set(new_status.get("run", {}).get("run_ids", []))
-                    if new_run_ids and not new_run_ids.issubset(old_run_ids):
-                        logger.info(f"New CI run detected: {new_run_ids}")
-                        new_run_detected = True
-                        break
-                except Exception as e:  # pylint: disable=broad-exception-caught  # TODO: narrow to specific GitHub/CI exceptions
-                    logger.warning(f"Error checking for new CI run: {e}")
-                    continue
-
-            if not new_run_detected:
-                logger.warning("No new CI run detected after 30s")
-                # Continue anyway and wait for completion
-
-            # Wait for CI completion
-            logger.info(f"Waiting for CI completion (timeout: {ci_timeout}s)")
-            _, ci_passed = _wait_for_ci_completion(
-                ci_manager,
-                current_branch,
-                ci_timeout,
-                llm_truncate,
-            )
-
-            if ci_passed:
-                logger.info(f"CI passed after fix attempt {attempt + 1}")
-                return True  # Early exit on success
-
-            # If last attempt and still failing
-            if attempt == fix_attempts - 1:
-                logger.error(f"CI still failing after {fix_attempts} fix attempts")
-                return False
-
-        # Should never reach here
-        return False
+        return check_and_fix_ci(
+            project_dir,
+            current_branch,
+            provider,
+            mcp_config,
+            settings_file,
+            max_fix_attempts=fix_attempts,
+        )
 
     except PushRejectedError as exc:
         logger.error("CI fix stopped: %s. %s", exc, BRANCH_MOVED_NEXT_STEP)

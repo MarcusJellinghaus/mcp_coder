@@ -5,6 +5,8 @@ from unittest.mock import Mock, patch
 
 import pytest
 
+from mcp_coder.workflow_steps.constants import CI_MAX_FIX_ATTEMPTS
+
 
 class TestCheckBranchStatusParserEnhancements:
     """Test new parser parameters for CI waiting and fix retry."""
@@ -36,14 +38,23 @@ class TestCheckBranchStatusParserEnhancements:
         with pytest.raises(SystemExit):  # argparse exits on validation error
             parser.parse_args(["check", "branch-status", "--ci-timeout", "-60"])
 
-    def test_fix_without_argument_defaults_to_one(self) -> None:
-        """Test --fix without argument equals 1 (fix once)."""
+    def test_fix_without_argument_defaults_to_max_fix_attempts(self) -> None:
+        """Test --fix without argument equals CI_MAX_FIX_ATTEMPTS fix attempts."""
         from mcp_coder.cli.main import create_parser
 
         parser = create_parser()
         args = parser.parse_args(["check", "branch-status", "--fix"])
 
-        assert args.fix == 1
+        assert args.fix == CI_MAX_FIX_ATTEMPTS
+
+    def test_fix_rejects_negative_values(self) -> None:
+        """Test --fix rejects negative values."""
+        from mcp_coder.cli.main import create_parser
+
+        parser = create_parser()
+
+        with pytest.raises(SystemExit):  # argparse exits on validation error
+            parser.parse_args(["check", "branch-status", "--fix", "-1"])
 
     def test_fix_with_integer_argument(self) -> None:
         """Test --fix with integer argument."""
@@ -136,7 +147,7 @@ class TestCheckBranchStatusCommandIntegration:
 
         # Check that fix flag was parsed correctly
         call_args = mock_execute.call_args[0][0]
-        assert call_args.fix == 1
+        assert call_args.fix == CI_MAX_FIX_ATTEMPTS
 
     @patch("mcp_coder.cli.commands.check_branch_status.execute_check_branch_status")
     @patch("sys.argv", ["mcp-coder", "check", "branch-status", "--llm-truncate"])
@@ -219,5 +230,5 @@ class TestCheckBranchStatusCommandIntegration:
         assert hasattr(test_args, "project_dir")
         assert hasattr(test_args, "fix")
         assert hasattr(test_args, "llm_truncate")
-        assert test_args.fix == 1
+        assert test_args.fix == CI_MAX_FIX_ATTEMPTS
         assert test_args.llm_truncate is True

@@ -10,6 +10,7 @@ import pytest
 
 from mcp_coder.cli.main import create_parser, main
 from mcp_coder.cli.parsers import HelpHintArgumentParser
+from mcp_coder.workflow_steps.constants import CI_MAX_FIX_ATTEMPTS
 
 
 @pytest.mark.parametrize(
@@ -65,7 +66,7 @@ class TestCheckBranchStatusCommand:
 
         assert args.command == "check"
         assert args.check_subcommand == "branch-status"
-        assert args.fix == 1
+        assert args.fix == CI_MAX_FIX_ATTEMPTS
         assert args.llm_truncate is False
 
     def test_check_branch_status_with_llm_truncate(self) -> None:
@@ -129,7 +130,7 @@ class TestCheckBranchStatusCommand:
         assert args.command == "check"
         assert args.check_subcommand == "branch-status"
         assert args.project_dir == "/path/to/project"
-        assert args.fix == 1
+        assert args.fix == CI_MAX_FIX_ATTEMPTS
         assert args.llm_truncate is True
         assert args.llm_method == "claude"
         assert args.mcp_config == ".mcp.test.json"
@@ -184,7 +185,7 @@ class TestCheckBranchStatusCommand:
         call_args = mock_execute.call_args[0][0]
         assert call_args.command == "check"
         assert call_args.check_subcommand == "branch-status"
-        assert call_args.fix == 1
+        assert call_args.fix == CI_MAX_FIX_ATTEMPTS
         assert call_args.llm_truncate is True
         assert call_args.project_dir == "/test/path"
 

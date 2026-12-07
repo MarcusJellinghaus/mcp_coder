@@ -1,5 +1,6 @@
 """Tests for the ``check_and_fix_ci`` fix loop, driven through its real phases."""
 
+import logging
 from collections.abc import Mapping
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -94,6 +95,36 @@ class TestOtherPushFailure:
         assert ci.check_and_fix_ci(tmp_path, "feature", "claude") is False
 
         assert prompt_llm.call_count == 2 * CI_MAX_FIX_ATTEMPTS
+
+
+class TestMaxFixAttempts:
+    """An explicit max_fix_attempts bounds the loop and its log lines."""
+
+    def test_bound_and_log_lines_follow_max(
+        self,
+        prompt_llm: MagicMock,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        """Two attempts run analysis and fix each, then the loop ends as False."""
+        monkeypatch.setattr(ci, "push_changes", MagicMock(return_value=False))
+
+        with caplog.at_level(logging.DEBUG):
+            result = ci.check_and_fix_ci(
+                tmp_path, "feature", "claude", max_fix_attempts=2
+            )
+
+        assert result is False
+        assert prompt_llm.call_count == 4  # analysis + fix per attempt
+        messages = [record.getMessage() for record in caplog.records]
+        attempt_lines = [m for m in messages if m.startswith("CI fix attempt ")]
+        assert len(attempt_lines) == 2
+        assert attempt_lines[0].startswith("CI fix attempt 1/2 ")
+        assert attempt_lines[1].startswith("CI fix attempt 2/2 ")
+        assert any(
+            m.startswith("CI still failing after 2 fix attempts ") for m in messages
+        )
 
 
 class TestEmptyAnalysis:
