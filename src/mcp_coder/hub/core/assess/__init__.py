@@ -7,6 +7,7 @@ from .base import RowContributor
 from .hold import HoldContributor
 from .next_action import NextActionContributor
 from .pr_cell import PrCellContributor
+from .priority import PriorityContributor
 from .status import StatusContributor
 
 CONTRIBUTORS: list[RowContributor] = [
@@ -14,5 +15,6 @@ CONTRIBUTORS: list[RowContributor] = [
     PrCellContributor(),
     AttentionContributor(),
     HoldContributor(),
+    PriorityContributor(),
     NextActionContributor(),
 ]
