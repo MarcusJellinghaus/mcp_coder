@@ -700,6 +700,10 @@ _.fixture_config_path, _.fixture_g2
 # @pytest.fixture(name="record"), injected by pytest.
 _.fixture_record
 
+# tests/hub/core/sources/test_pr_health.py - fixture registered via
+# @pytest.fixture(name="env"), injected by pytest.
+_.fixture_env
+
 # =============================================================================
 # Hub core — slots for later steps
 # =============================================================================

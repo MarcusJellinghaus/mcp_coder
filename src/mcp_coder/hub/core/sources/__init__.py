@@ -4,7 +4,13 @@ from __future__ import annotations
 
 from .base import FactSource
 from .issue_cache import IssueCacheSource
+from .pr_health import PrHealthSource
 from .rate_limit import RateLimitSource
 from .sessions import SessionsSource
 
-SOURCES: list[FactSource] = [IssueCacheSource(), SessionsSource(), RateLimitSource()]
+SOURCES: list[FactSource] = [
+    IssueCacheSource(),
+    SessionsSource(),
+    RateLimitSource(),
+    PrHealthSource(),
+]

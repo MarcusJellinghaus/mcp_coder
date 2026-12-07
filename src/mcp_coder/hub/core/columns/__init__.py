@@ -10,11 +10,13 @@ from .basic import (
     STATUS_COLUMN,
     TITLE_COLUMN,
 )
+from .pr import PR_COLUMN
 
 COLUMNS: list[ColumnSpec] = [
     ISSUE_COLUMN,
     TITLE_COLUMN,
     REPO_COLUMN,
     STATUS_COLUMN,
+    PR_COLUMN,
     NEXT_ACTION_COLUMN,
 ]

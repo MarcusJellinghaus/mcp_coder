@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
+import pytest
+
+from mcp_coder.hub.core import labels
 from mcp_coder.hub.core.labels import catalogue_from_config, load_label_catalogue
 
 CONFIG: dict[str, Any] = {
@@ -88,3 +92,72 @@ def test_load_bundled_catalogue() -> None:
     assert default is not None
     assert default.default is True
     assert all(name.startswith("status-") for name in catalogue.statuses)
+
+
+def _attention_config(value: Any) -> dict[str, Any]:
+    entry: dict[str, Any] = {
+        "internal_id": "merge_failed",
+        "name": "status-99f:merge-failed",
+        "color": "b91c1c",
+        "description": "Merge failed",
+        "category": "human_action",
+    }
+    if value is not None:
+        entry["attention"] = value
+    return {"workflow_labels": [entry, CONFIG["workflow_labels"][0]]}
+
+
+def test_attention_read_from_config() -> None:
+    catalogue = catalogue_from_config(_attention_config("red"))
+    merge_failed = catalogue.status("status-99f:merge-failed")
+    created = catalogue.status("status-01:created")
+    assert merge_failed is not None and created is not None
+    assert merge_failed.attention == "red"
+    assert created.attention is None
+
+
+def test_unknown_attention_logged_once(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setattr(labels, "_logged_attention", set())
+    with caplog.at_level(logging.WARNING, logger=labels.__name__):
+        first = catalogue_from_config(_attention_config("orange"))
+        catalogue_from_config(_attention_config("orange"))
+    info = first.status("status-99f:merge-failed")
+    assert info is not None
+    assert info.attention is None
+    messages = [r.getMessage() for r in caplog.records if "orange" in r.getMessage()]
+    assert messages == ["labels.json: unknown attention 'orange', ignored"]
+
+
+def test_non_string_attention_reads_as_none(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setattr(labels, "_logged_attention", set())
+    with caplog.at_level(logging.WARNING, logger=labels.__name__):
+        catalogue = catalogue_from_config(_attention_config(["red"]))
+    info = catalogue.status("status-99f:merge-failed")
+    assert info is not None
+    assert info.attention is None
+    assert "unknown attention ['red']" in caplog.text
+
+
+def test_attention_without_internal_id_does_not_raise() -> None:
+    config = _attention_config("red")
+    del config["workflow_labels"][0]["internal_id"]
+    info = catalogue_from_config(config).status("status-99f:merge-failed")
+    assert info is not None
+    assert info.attention == "red"
+
+
+def test_bundled_catalogue_attention() -> None:
+    catalogue = load_label_catalogue()
+    merge_failed = catalogue.status("status-99f:merge-failed")
+    pr_created = catalogue.status("status-10:pr-created")
+    merge_conflict = catalogue.status("status-71:merge-conflict")
+    assert merge_failed is not None
+    assert pr_created is not None
+    assert merge_conflict is not None
+    assert merge_failed.attention == "dark_red"
+    assert pr_created.attention is None
+    assert merge_conflict.attention == "yellow"

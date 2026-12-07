@@ -180,7 +180,7 @@ Notifications (F11) compare the new snapshot with the previous one; no extra mem
 | `name`, `full_name`, `repo_url` | `str` | config.toml (verified), `full_name` derived | Repo column / tooltip; F12 link | R-10, R-101 |
 | `executor_job_path` | `str \| None` | config.toml, optional (`None` when unset) | Jenkins query paths | R-32, R-74 |
 | `order` | `int` | section order | priority ties (F5) | R-23 |
-| `auto_merge` | `bool`, unset = off | config.toml (verified) | repo dialog read-only; "auto-merge pending" | R-64, R-41 |
+| `auto_merge` | `bool`, unset = off | config.toml (verified) | repo dialog read-only; "auto-merge" PR flag (with an open PR) | R-64, R-41 |
 | `update_issue_labels`, `post_issue_comments` | `bool`, unset = on (`is not False`, verified `repo_config.py`) | config.toml | merge honours them (F9) | R-42 |
 | `show`, `interactive`, `bot` | `bool`, default on / off / off | `hub.json` `repos.<name>` (H1a, incl. Show; entries F1, F4) | dialog checkboxes; Show off = no polling, no rows | R-60 |
 | `chore_label` | `str`, default `chores` | `hub.json`, F12's key | repo dialog | R-102 |
@@ -263,17 +263,18 @@ Rule: **the hold decision uses the count** `blocked_by_open` (`has_open_blocker`
 
 ### 4.6 Pull request (`PrPart`)
 
-Source: G3's read-only `assess_pr(..., first_hit_only=False) -> PrHealth` for open issues with a PR-range label, held ones included (F3). Final results come from the PR cache slots (fingerprints start with the issue's `updated_at`, kept up to 6 h; open-PR list re-fetched after 60 s; non-final results never stored; verified `caching/pull_requests.py`). The source keeps the last `PrHealth` and re-assesses a PR with a non-final result at most every 2 min. **Without an open PR, `_check_ci` reads CI live through `ci_manager.get_latest_ci_status(branch)`, uncached (verified `checks.py`)**: the same 2-min throttle applies to those issues.
+Source: F3's `pr_health` source (`hub/core/sources/pr_health.py`) calls G3's read-only `assess_pr(..., first_hit_only=False) -> PrHealth` for open issues with a PR-range label, held ones included. Final results come from the PR cache slots (fingerprints start with the issue's `updated_at`, kept up to 6 h; open-PR list re-fetched after 60 s; non-final results never stored; verified `caching/pull_requests.py`). The source keeps the last `PrHealth` and re-assesses a PR with a non-final result at most every 2 min. **Without an open PR, `_check_ci` reads CI live through `ci_manager.get_latest_ci_status(branch)`, uncached (verified `checks.py`)**: the same 2-min throttle applies to those issues.
 
-`PrPart` = `PrHealth` (G3: branch, PR, `draft`, `base_branch`, `mergeable_state`, conflict, CI run, `author_trusted`, alerts with `final`, trusted feedback, `untrusted_feedback`, `approved` (`None` until MW3 W-6), `branch_status` (`found` / `not_found` / `ambiguous`), `lookup_error` (failed checks, incl. a failed CI lookup on the no-PR path)) plus `assessed_at: datetime`. Hub-derived fields (F3 contributor):
+The part payload is G3's `PrHealth` as merged: branch, `branch_status` (`found` / `not_found` / `ambiguous`), `pr_number`, `pr_author`, `head_sha`, `draft`, `base_branch`, `mergeable_state` (conflict = `dirty`), `ci_status` / `ci_conclusion` with `ci_failed` / `ci_running`, `author_trusted`, `alerts` / `alerts_final`, `trusted_feedback`, `untrusted_feedback`, `approved` (`None` until MW3 W-6), `lookup_error: tuple[str, ...]` (failed checks, incl. a failed CI lookup on the no-PR path). No URL, no `assessed_at`, no `updated_at`; the assessment time is `Fact.fetched_at`.
+
+Hub-derived fields live in F3's `PR_CELL` (`hub/core/assess/pr_cell.py`):
 
 | Field | Type | Derivation | Shown as | Req |
 |---|---|---|---|---|
-| `pr_url` | `str` | `https://<host>/<full_name>/pull/<n>` (no URL in `OpenPullRequest`, verified) | `open_pr` | R-40 |
-| `ci_state` | `Literal["none", "running", "success", "failure"]` | `run == {}` → none; `run.status != "completed"` → running; else by conclusion (`CIStatusData` has no `final` field, verified) | flag | R-41 |
-| `auto_merge_pending` | `bool` | `repo.auto_merge` and a create-pr / fix-ci / fix-conflict build of the issue running (`JENKINS` part; `run_auto_merge` runs only in those builds, verified) | state | R-41 |
+| `url` | `str` | `RepoIdentifier.from_repo_url(repo_url).https_url` + `/pull/<n>` (no URL in `OpenPullRequest`, verified) | `open_pr` | R-40 |
+| `ci_state` | `Literal["none", "running", "success", "failure"]` | from `ci_status` / `ci_conclusion`: `"none"` → none; `ci_running` → running; `ci_failed` → failure; completed + `success` → success | flag | R-41 |
 | `merge_failed`, `merged` | `bool` | status `internal_id` `merge_failed` / `merged`; no PR number for `merged` (closed PRs are not listed) | state | R-41 |
-| `merge_ready` | `bool` | `ci_state == "success"`, no conflict, not draft, `mergeable_state` not `behind` / `blocked` (F9 skips the rebase), alerts final and empty, no trusted feedback, not held; F9 guards the merge with the current `pr.head_sha` | inline Merge button | R-42 |
+| `merge_ready` | `bool` | `ci_status == "completed"` and `ci_conclusion == "success"`, no conflict, not draft, `mergeable_state` not `behind` / `blocked` (F9 skips the rebase) / `unknown`, empty `lookup_error`, alerts final and empty, no trusted feedback, not held; owned by F3's PR cell; F9 consumes it and guards the merge with the current `pr.head_sha` | inline Merge button | R-42 |
 
 Attention from PR health: §4.10 and F3's mapping table.
 
@@ -425,7 +426,7 @@ GitHub is the arbiter for issue facts; there are several writers by nature. **Th
 
 ### 5.4 Timestamps
 
-All times timezone-aware UTC in the core; `IssueData` ISO strings parsed with `parse_iso_timestamp`. Each `Fact.fetched_at` is the source's own observation time: the issue cache's `last_checked` for issue facts (another process's poll counts), `assessed_at` for PR facts, the poll time for Jenkins and sessions. A cell greys when `Fact.error` is set or its age exceeds 3 × the source interval.
+All times timezone-aware UTC in the core; `IssueData` ISO strings parsed with `parse_iso_timestamp`. Each `Fact.fetched_at` is the source's own observation time: the issue cache's `last_checked` for issue facts (another process's poll counts), the poll time of the assessment for PR facts, the poll time for Jenkins and sessions. A cell greys when `Fact.error` is set or its age exceeds 3 × the source interval.
 
 ### 5.5 Never in the issue cache
 

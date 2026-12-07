@@ -5,18 +5,27 @@ Leaf module: imports nothing from ``hub.core``.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, Literal, cast
 
 from mcp_coder.config.label_config import (
+    ATTENTION_LEVELS,
     get_ignore_label_names,
     get_labels_config_path,
     load_labels_config,
 )
 
+logger = logging.getLogger(__name__)
+
 Category = Literal["human_action", "bot_pickup", "bot_busy"]
 _CATEGORIES: frozenset[str] = frozenset({"human_action", "bot_pickup", "bot_busy"})
+
+AttentionLevel = Literal["yellow", "red", "dark_red"]
+# Unknown attention values already logged; local de-dup because this leaf
+# module cannot import the hub's warn_once.
+_logged_attention: set[str] = set()
 
 
 @dataclass(frozen=True)
@@ -30,6 +39,7 @@ class StatusInfo:
     description: str
     category: Category | None
     default: bool
+    attention: AttentionLevel | None = None
 
 
 @dataclass(frozen=True)
@@ -50,6 +60,19 @@ def short_name(name: str) -> str:
     return name.split(":")[0].removeprefix("status-")
 
 
+def _attention(value: object) -> AttentionLevel | None:
+    """Return the level; any other value, a non-string too, is logged once as None."""
+    if value is None:
+        return None
+    if isinstance(value, str) and value in ATTENTION_LEVELS:
+        return cast(AttentionLevel, value)
+    shown = repr(value)
+    if shown not in _logged_attention:
+        _logged_attention.add(shown)
+        logger.warning("labels.json: unknown attention %s, ignored", shown)
+    return None
+
+
 def _status_info(entry: Mapping[str, Any]) -> StatusInfo:
     name = str(entry["name"])
     category = entry.get("category")
@@ -61,6 +84,7 @@ def _status_info(entry: Mapping[str, Any]) -> StatusInfo:
         description=str(entry.get("description", "")),
         category=cast(Category, category) if category in _CATEGORIES else None,
         default=bool(entry.get("default", False)),
+        attention=_attention(entry.get("attention")),
     )
 
 

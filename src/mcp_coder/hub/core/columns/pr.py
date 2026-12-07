@@ -1,0 +1,65 @@
+"""PR column: the PR number and its health flags; double-click opens the PR.
+
+Every render function is a pure function of one ``RowView`` and reads only
+the ``PR_CELL`` the ``pr_cell`` contributor sets. ``parts`` names the
+``pr_health`` part so the UI greys the cell while that fact is in error.
+"""
+
+from __future__ import annotations
+
+from ..assess.pr_cell import PR_CELL
+from ..model import ISSUE, RowView
+from ..sources.pr_health import PR
+from .base import ColumnSpec
+
+
+def _text(row: RowView) -> str:
+    """Return ``#<number> · <flags>``; either half may be missing."""
+    cell = row.cells.get(PR_CELL)
+    if cell is None:
+        return ""
+    head = f"#{cell.number}" if cell.number else ""
+    flags = ", ".join(flag.text for flag in cell.flags)
+    return " · ".join(part for part in (head, flags) if part)
+
+
+def _tooltip(row: RowView) -> str | None:
+    """Return the PR url, the branch and one ``<flag>: <source>`` line per flag."""
+    cell = row.cells.get(PR_CELL)
+    if cell is None:
+        return None
+    lines = [
+        *([cell.url] if cell.url else []),
+        *([f"branch: {cell.branch}"] if cell.branch else []),
+        *(f"{flag.text}: {flag.source}" for flag in cell.flags),
+    ]
+    return "\n".join(lines) or None
+
+
+def _sort_key(row: RowView) -> int:
+    """Return the PR number; rows without a PR sort first."""
+    cell = row.cells.get(PR_CELL)
+    if cell is None:
+        return 0
+    return cell.number or 0
+
+
+def _none(row: RowView) -> str | None:
+    """Return no background, so the row's attention tint shows."""
+    del row
+    return None
+
+
+PR_COLUMN = ColumnSpec(
+    id="pr",
+    header="PR",
+    order=45,
+    width=200,
+    default_visible=True,
+    parts=frozenset({PR.name, ISSUE}),
+    text=_text,
+    sort_key=_sort_key,
+    background=_none,
+    tooltip=_tooltip,
+    double_click="open_pr",
+)
