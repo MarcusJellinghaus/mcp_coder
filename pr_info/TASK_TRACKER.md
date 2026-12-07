@@ -43,9 +43,9 @@ See [step_2.md](./steps/step_2.md)
 
 See [step_3.md](./steps/step_3.md)
 
-- [ ] Implementation: `FinishedBuild`, `FINISHED_BUILDS`, `_log_label`, `pending_update`, per-path baseline, overlay set / clear, tests in `test_jenkins_finished.py`
-- [ ] Quality checks (pylint, pytest, mypy, lint-imports) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: `FinishedBuild`, `FINISHED_BUILDS`, `_log_label`, `pending_update`, per-path baseline, overlay set / clear, tests in `test_jenkins_finished.py`
+- [x] Quality checks (pylint, pytest, mypy, lint-imports) — fix all issues
+- [x] Commit message prepared
 
 ### Step 4: Engine tests — blocked Jenkins poll, rate limit does not pause Jenkins
 

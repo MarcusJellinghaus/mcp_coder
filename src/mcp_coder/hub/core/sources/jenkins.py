@@ -6,22 +6,40 @@ the distinct ``executor_job_path``s of the shown repos. A client error
 ``EXECUTORS`` with the error. Without credentials ``EXECUTORS`` is
 ``Fact(None)``: not configured, no error. Imports only from
 ``jenkins_operations``, never ``jenkins_tools``.
+
+Finished builds: a build that finished after the baseline (the first poll of
+its job path) gets its console log read once; the label the log ended on
+overlays the cached labels (``pending_label``) until a GitHub read taken after
+the build's end holds it. Such builds are published as ``FINISHED_BUILDS``
+for ``KEEP_FINISHED`` after their end.
 """
 
 from __future__ import annotations
 
 import dataclasses
+import logging
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, Literal
 
-from mcp_coder.jenkins_operations.client import JenkinsClient, create_jenkins_client
+from mcp_coder.jenkins_operations.builds import build_end, changed_builds
+from mcp_coder.jenkins_operations.client import (
+    JenkinsClient,
+    JenkinsError,
+    create_jenkins_client,
+)
+from mcp_coder.jenkins_operations.console_log import (
+    IssueRead,
+    current_status,
+    log_label,
+)
 from mcp_coder.jenkins_operations.executor import is_unnamed, parse_build_name
+from mcp_coder.jenkins_operations.log_cache import LogCache, open_log_cache
 from mcp_coder.jenkins_operations.models import BuildInfo, ExecutorSummary
 from mcp_coder.utils import user_config
 
-from ..memory import RowMemory
+from ..memory import PendingLabel, RowMemory
 from ..model import Fact, IssueKey, PartKey
 from ..rate_budget import utc_now
 from ..repos import RepoRegistry
@@ -29,9 +47,13 @@ from ..results import MemoryUpdate, SourceResult
 from ..settings import Settings
 from .base import PollContext
 
+logger = logging.getLogger(__name__)
+
 SOURCE_NAME = "jenkins"
 RECENT_LIMIT = 50
 """Newest finished builds requested per job path."""
+KEEP_FINISHED = timedelta(hours=2)
+"""How long a finished build stays in ``FINISHED_BUILDS`` after its end."""
 
 _NOT_FINISHED = ("running", "unknown")
 
@@ -60,6 +82,87 @@ class JenkinsExecutors:
 JENKINS: PartKey[JenkinsPart] = PartKey(SOURCE_NAME)
 EXECUTORS: PartKey[JenkinsExecutors] = PartKey("executors")
 """Global fact; ``Fact(None)`` without error means Jenkins is not configured."""
+
+
+@dataclass(frozen=True)
+class FinishedBuild:
+    """A build of an issue that finished after the baseline."""
+
+    key: IssueKey
+    build: BuildInfo
+    log_label: str | None
+    """Label the build's console log ended on; ``None`` without one or unread."""
+
+
+FINISHED_BUILDS: PartKey[tuple[FinishedBuild, ...]] = PartKey("finished_builds")
+"""Global fact: builds that finished after the baseline, kept ``KEEP_FINISHED``."""
+
+
+def pending_update(
+    new: FinishedBuild | None, *, last_fetched: datetime | None
+) -> MemoryUpdate:
+    """Return the memory update setting and clearing ``pending_label``.
+
+    Args:
+        new: The key's newest build that finished in this poll, or ``None``.
+            Its log label (if any) becomes the ``pending_label``.
+        last_fetched: When the issue's repo was last read from GitHub.
+
+    Returns:
+        The update: it sets the overlay of ``new``, then clears any overlay
+        with a build end once a read (``refreshed_at`` or ``last_fetched``)
+        taken after that end holds the build's label change.
+    """
+
+    def update(memory: RowMemory) -> RowMemory:
+        if new is not None and new.log_label:
+            memory = dataclasses.replace(
+                memory,
+                pending_label=PendingLabel(
+                    new.log_label,
+                    (new.build.job_path, new.build.number),
+                    build_end(new.build),
+                ),
+            )
+        pending = memory.pending_label
+        if pending is None or pending.build_end is None:
+            return memory
+        reads = [t for t in (memory.refreshed_at, last_fetched) if t is not None]
+        read_at = max(reads, default=None)
+        merged = current_status(
+            pending.label, pending.build_end, IssueRead([], False, None), read_at
+        )
+        if merged == [pending.label]:
+            return memory
+        return dataclasses.replace(memory, pending_label=None)
+
+    return update
+
+
+def _compose(first: MemoryUpdate | None, second: MemoryUpdate) -> MemoryUpdate:
+    """Return the update applying ``first`` (when given), then ``second``."""
+    if first is None:
+        return second
+
+    def update(memory: RowMemory) -> RowMemory:
+        return second(first(memory))
+
+    return update
+
+
+def _ends_after(finished: FinishedBuild, cutoff: datetime) -> bool:
+    """Return whether the build ended at or after ``cutoff``."""
+    end = build_end(finished.build)
+    return end is not None and end >= cutoff
+
+
+def _last_fetched(key: IssueKey, ctx: PollContext) -> datetime | None:
+    """Return when the key's repo was last read; ``None`` when unknown."""
+    ref = ctx.repos.by_full_name(key[0])
+    if ref is None:
+        return None
+    state = ctx.snapshot.repos.get(ref.name)
+    return state.last_fetched if state is not None else None
 
 
 def _config_mtime() -> float | None:
@@ -145,16 +248,22 @@ class JenkinsSource:
         client_factory: Callable[[], JenkinsClient] = create_jenkins_client,
         config_mtime: Callable[[], float | None] = _config_mtime,
         clock: Callable[[], datetime] = utc_now,
+        log_cache_factory: Callable[[], LogCache] = open_log_cache,
     ) -> None:
         self._client_factory = client_factory
         self._config_mtime = config_mtime
         self._clock = clock
+        self._log_cache_factory = log_cache_factory
         # A source never runs concurrently with itself, so no lock.
         self._loaded = False
         self._mtime: float | None = None
         self._cached: JenkinsClient | None = None
         self._previous: list[BuildInfo] | None = None
         self._previous_paths: frozenset[str] = frozenset()
+        self._logs: LogCache | None = None
+        self._finished: list[FinishedBuild] = []
+        self._overlays: dict[IssueKey, datetime] = {}
+        """Keys whose ``pending_label`` this source set, to that build's end."""
 
     def enabled(self, settings: Settings) -> bool:
         """Return ``True``; without credentials the poll reports not configured."""
@@ -178,13 +287,103 @@ class JenkinsSource:
         self._loaded = True
         return self._cached
 
+    def _log_label(self, client: JenkinsClient, build: BuildInfo) -> str | None:
+        """Return the label a finished build's console log ended on.
+
+        The log cache is opened on the first download. A failed download logs
+        one warning and is not retried.
+
+        Returns:
+            The label; ``None`` when the log changed no label or is unavailable.
+        """
+        if self._logs is None:
+            self._logs = self._log_cache_factory()
+        try:
+            text = self._logs.get(
+                build.job_path, build.number, True, client.get_console_output
+            )
+        except JenkinsError as exc:
+            logger.warning(
+                "Console log of %s #%d unavailable: %s",
+                build.job_path,
+                build.number,
+                exc,
+            )
+            return None
+        return log_label(text)
+
+    def _new_finished(
+        self, client: JenkinsClient, builds: list[BuildInfo], repos: RepoRegistry
+    ) -> list[FinishedBuild]:
+        """Return the builds of issues that finished since the previous poll.
+
+        Builds of a job path the previous poll did not read are baseline only.
+        """
+        if self._previous is None:
+            return []
+        new: list[FinishedBuild] = []
+        for build in changed_builds(self._previous, builds):
+            if build.job_path not in self._previous_paths:
+                continue
+            if build.status in _NOT_FINISHED or build_end(build) is None:
+                continue
+            mapped = build_issue(build, repos)
+            if mapped is not None:
+                new.append(
+                    FinishedBuild(mapped[0], build, self._log_label(client, build))
+                )
+        return new
+
+    def _overlay_memory(
+        self,
+        ctx: PollContext,
+        new: list[FinishedBuild],
+        last_build: Mapping[IssueKey, MemoryUpdate],
+    ) -> dict[IssueKey, MemoryUpdate]:
+        """Return one memory update per key, overlays composed after ``last_build``.
+
+        Keys leave ``_overlays`` once their repo was read after the build end.
+        """
+        newest: dict[IssueKey, FinishedBuild] = {}
+        for finished in new:
+            best = newest.get(finished.key)
+            if best is None or _newest((best.build, finished.build)) is finished.build:
+                newest[finished.key] = finished
+        memory = dict(last_build)
+        keys = {f.key for f in self._finished} | self._overlays.keys()
+        for key in keys:
+            fetched = _last_fetched(key, ctx)
+            memory[key] = _compose(
+                last_build.get(key),
+                pending_update(newest.get(key), last_fetched=fetched),
+            )
+            self._drop_overlay_if_read(key, fetched)
+        return memory
+
+    def _clear_overlays(self, ctx: PollContext) -> dict[IssueKey, MemoryUpdate]:
+        """Return the clearing update of every overlay key; drop the read ones."""
+        memory: dict[IssueKey, MemoryUpdate] = {}
+        for key in list(self._overlays):
+            fetched = _last_fetched(key, ctx)
+            memory[key] = pending_update(None, last_fetched=fetched)
+            self._drop_overlay_if_read(key, fetched)
+        return memory
+
+    def _drop_overlay_if_read(self, key: IssueKey, fetched: datetime | None) -> None:
+        """Forget the overlay of ``key`` once its repo was read after the build end."""
+        end = self._overlays.get(key)
+        if end is not None and fetched is not None and fetched > end:
+            del self._overlays[key]
+
     def poll(self, ctx: PollContext) -> SourceResult:  # pylint: disable=too-many-locals
         """Read executors, queue and builds; map the builds to their issues.
 
         Returns:
             ``JENKINS`` per issue with a build or a queue item, ``EXECUTORS``
-            as global fact and a ``last_build`` memory update per issue with a
-            build. Not configured: only ``EXECUTORS`` = ``Fact(None)``.
+            and ``FINISHED_BUILDS`` as global facts, and per issue one memory
+            update writing ``last_build`` and setting / clearing
+            ``pending_label``. Not configured: ``EXECUTORS`` = ``Fact(None)``
+            and the clearing updates of the overlays this source set.
 
         Raises:
             JenkinsError: A Jenkins request failed.
@@ -195,7 +394,9 @@ class JenkinsSource:
             self._previous = None
             self._previous_paths = frozenset()
             not_configured: dict[PartKey[Any], Fact[Any]] = {EXECUTORS: Fact(None, now)}
-            return SourceResult(global_facts=not_configured)
+            return SourceResult(
+                global_facts=not_configured, memory=self._clear_overlays(ctx)
+            )
         summary = client.get_executor_summary()
         paths = _shown_paths(ctx)
         builds = client.get_builds_overview(paths, RECENT_LIMIT) if paths else []
@@ -229,9 +430,19 @@ class JenkinsSource:
             if newest is not None:
                 memory[key] = _last_build_update(newest)
 
+        new = self._new_finished(client, builds, ctx.repos)
+        cutoff = now - KEEP_FINISHED
+        self._finished = [f for f in self._finished + new if _ends_after(f, cutoff)]
+        for entry in new:
+            end = build_end(entry.build)
+            if entry.log_label and end is not None:
+                self._overlays[entry.key] = max(end, self._overlays.get(entry.key, end))
+        memory = self._overlay_memory(ctx, new, memory)
+
         self._previous = builds
         self._previous_paths = frozenset(paths)
         global_facts: dict[PartKey[Any], Fact[Any]] = {
-            EXECUTORS: Fact(JenkinsExecutors(summary, _waiting(builds)), now)
+            EXECUTORS: Fact(JenkinsExecutors(summary, _waiting(builds)), now),
+            FINISHED_BUILDS: Fact(tuple(self._finished), now),
         }
         return SourceResult(facts=facts, global_facts=global_facts, memory=memory)
