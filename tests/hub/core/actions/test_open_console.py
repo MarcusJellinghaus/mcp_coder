@@ -57,7 +57,7 @@ class _Browser:
 
 
 @pytest.fixture(name="browser")
-def _browser(monkeypatch: pytest.MonkeyPatch) -> _Browser:
+def fixture_browser(monkeypatch: pytest.MonkeyPatch) -> _Browser:
     fake = _Browser(True)
     monkeypatch.setattr(webbrowser, "open", fake.open)
     return fake

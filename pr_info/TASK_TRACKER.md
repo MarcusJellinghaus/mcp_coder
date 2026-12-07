@@ -107,9 +107,9 @@ See [step_10.md](./steps/step_10.md)
 
 See [step_11.md](./steps/step_11.md)
 
-- [ ] Implementation: `tests/hub/ui/test_jenkins_column.py`; fix regressions in existing `hub_ui_integration` tests
-- [ ] Quality checks (pylint, pytest incl. full `hub_ui_integration` suite, mypy, lint-imports) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: `tests/hub/ui/test_jenkins_column.py`; fix regressions in existing `hub_ui_integration` tests
+- [x] Quality checks (pylint, pytest incl. full `hub_ui_integration` suite, mypy, lint-imports) — fix all issues
+- [x] Commit message prepared
 
 ### Step 12: Docs drift
 

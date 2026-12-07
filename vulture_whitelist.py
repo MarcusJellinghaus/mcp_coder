@@ -710,6 +710,10 @@ _.fixture_env
 # are free after each test.
 _._locks_free
 
+# tests/hub/core/actions/test_open_console.py - fixture registered via
+# @pytest.fixture(name="browser"), injected by pytest.
+_.fixture_browser
+
 # =============================================================================
 # Hub core — slots for later steps
 # =============================================================================
