@@ -66,6 +66,7 @@ from mcp_workspace.github_operations.issues import (
     create_empty_issue_data,
     get_all_cached_issues,
     get_issue_cache_last_checked,
+    refresh_issue_in_cache,
     update_issue_labels_in_cache,
 )
 from mcp_workspace.github_operations.issues.linked_branches_mixin import ClosingPRRef
@@ -138,6 +139,7 @@ __all__: list[str] = [
     "get_all_cached_issues",
     "get_issue_cache_last_checked",
     "update_issue_labels_in_cache",
+    "refresh_issue_in_cache",
     # Base branch detection
     "detect_base_branch",
     "detect_base_branch_with_source",

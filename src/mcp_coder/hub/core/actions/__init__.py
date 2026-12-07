@@ -7,6 +7,7 @@ from .menu import OPEN_CONFIG, REPOS, RUN_VERIFY
 from .open_issue import OPEN_ISSUE
 from .open_pr import OPEN_PR
 from .refresh import FULL_REFRESH, REFRESH
+from .refresh_issue import REFRESH_ISSUE
 
 ACTIONS: list[Action] = [
     REFRESH,
@@ -16,4 +17,5 @@ ACTIONS: list[Action] = [
     RUN_VERIFY,
     OPEN_PR,
     OPEN_ISSUE,
+    REFRESH_ISSUE,
 ]
