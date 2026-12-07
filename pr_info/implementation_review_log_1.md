@@ -36,3 +36,18 @@ tasks
 
 applied
 applied
+
+## Round 3 — 2026-12-07
+
+**Findings**:
+
+src/mcp_coder/hub/core/sources/pr_health.py:216 — medium — `pr_cache.save()` / `branch_cache.save()` sit in `finally` with no exception handling. If a save fails with anything other than a rate limit (for example a `prs.json` lock or IO error), the exception escapes `poll`, the whole run is discarded and every PR fact is marked errored. This breaks the acceptance criterion "an exception other than a rate limit in one issue or repo does not fail the source's run". It is also worse while a rate limit is already propagating: the save error replaces the `GitHubRateLimitError`, so the engine never pauses. Fix: wrap each save in `try`/`except Exception`, call `raise_if_rate_limited` and log a warning, so the original exception keeps propagating.
+docs/hub/data-model.md:274 — low — The §4.6 table lists `ci_state` as a hub-derived field of `PR_CELL`, but `PrCell` (src/mcp_coder/hub/core/assess/pr_cell.py:31) has no such field. CI state reaches the cell only as flags. Fix: drop the row or describe it as the "CI failing" / "CI running" flags.
+
+**Decisions**:
+
+dismiss
+
+**Changes**:
+
+dismiss
