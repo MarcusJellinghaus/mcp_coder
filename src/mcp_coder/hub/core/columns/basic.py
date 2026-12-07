@@ -5,6 +5,8 @@ Every render function is a pure function of one ``RowView``.
 
 from __future__ import annotations
 
+from ..actions.open_issue import OPEN_ISSUE
+from ..actions.refresh_issue import REFRESH_ISSUE
 from ..assess.status import is_status_reason
 from ..model import ISSUE, RowView
 from ..publish import STATUS_ROWS
@@ -90,6 +92,7 @@ ISSUE_COLUMN = ColumnSpec(
     sort_key=lambda row: row.key,
     background=_none,
     tooltip=lambda row: row.url,
+    double_click=OPEN_ISSUE.id,
 )
 TITLE_COLUMN = ColumnSpec(
     id="title",
@@ -126,6 +129,7 @@ STATUS_COLUMN = ColumnSpec(
     sort_key=_status_sort,
     background=_status_bg,
     tooltip=_status_tip,
+    double_click=REFRESH_ISSUE.id,
 )
 NEXT_ACTION_COLUMN = ColumnSpec(
     id="next_action",

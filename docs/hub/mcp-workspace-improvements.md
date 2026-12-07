@@ -55,7 +55,7 @@ The hub (including its Launch bot), the CLI (`mcp-coder coordinator`) and Jenkin
 
 ### W-3 Refresh one issue in the cache (R-71)
 
-`refresh_issue_in_cache(repo_identifier, issue_manager, number) -> IssueData`: one issue read (`get_issue` also resolves `base_branch`, so a few calls), written into the cache through the same locked helper, including W-1 fields when counts are non-zero. Used on double-click of the Status cell (F7) and when a build finishes (F2). The only reliable one-issue refresh: `get_all_cached_issues(additional_issues=[n])` skips a cached issue younger than `cache_refresh_minutes`.
+`refresh_issue_in_cache(repo_identifier, issue_manager, number) -> IssueData | None`: one raw issue read (not `get_issue`), then a forced re-list of its non-zero link lists and a triggered sub-issue re-list of its old and new parent, so a few calls; written into the cache through the same locked helper, including W-1 fields when counts are non-zero. `None` when the issue is gone (404 / 410) or was transferred; its cache entry is dropped. Used on double-click of the Status cell (F7) and when a build finishes (F2). The only reliable one-issue refresh: `get_all_cached_issues(additional_issues=[n])` skips a cached issue younger than `cache_refresh_minutes`.
 
 ### W-4 Rate-limit budget
 

@@ -337,6 +337,23 @@ def test_double_click_with_non_applying_action_sends_nothing(
     assert not window.engine.runner.calls
 
 
+def test_double_click_issue_and_status_run_open_and_refresh_issue(
+    qtbot: Any,
+    make_hub_window: Callable[..., Any],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    window = _window(
+        qtbot, make_hub_window, monkeypatch, tmp_path, core_actions.ACTIONS
+    )
+    window.tree.doubleClicked.emit(window.model.index(0, COL["issue"]))
+    window.tree.doubleClicked.emit(window.model.index(0, COL["status"]))
+    assert window.engine.runner.calls == [
+        ("open_issue", KEY, None),
+        ("refresh_issue", KEY, None),
+    ]
+
+
 # ------------------------------------------------------ result handling
 
 

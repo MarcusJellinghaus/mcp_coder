@@ -193,6 +193,14 @@ def test_column_parts() -> None:
     assert "status_rows" in NEXT_ACTION_COLUMN.parts
 
 
+def test_double_click_ids() -> None:
+    assert ISSUE_COLUMN.double_click == "open_issue"
+    assert STATUS_COLUMN.double_click == "refresh_issue"
+    assert TITLE_COLUMN.double_click is None
+    assert REPO_COLUMN.double_click is None
+    assert NEXT_ACTION_COLUMN.double_click is None
+
+
 def test_registry_lists_columns_by_order() -> None:
     assert [column.id for column in COLUMNS] == [
         "issue",
