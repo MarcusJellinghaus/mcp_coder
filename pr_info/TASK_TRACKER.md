@@ -55,9 +55,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 6: `setup --check` exit codes 0 / 10 / 11 — [step_6.md](./steps/step_6.md)
 
-- [ ] Implementation: tests in `test_setup_command.py` and `test_setup_integration.py`, `cli/commands/setup.py` and `--check` help in `cli/parsers.py`
-- [ ] Quality checks (pylint, pytest, mypy) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: tests in `test_setup_command.py` and `test_setup_integration.py`, `cli/commands/setup.py` and `--check` help in `cli/parsers.py`
+- [x] Quality checks (pylint, pytest, mypy) — fix all issues
+- [x] Commit message prepared
 
 ### Step 7: `.bat` launchers + cmd.exe tests — [step_7.md](./steps/step_7.md)
 
