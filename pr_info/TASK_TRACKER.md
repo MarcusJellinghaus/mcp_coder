@@ -43,9 +43,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 4: `run_session` check (vscodeclaude) — [step_4.md](./steps/step_4.md)
 
-- [ ] Implementation: tests in `test_session_setup_flow.py`, `_claude_settings_ok` in `session_setup.py`
-- [ ] Quality checks (pylint, pytest, mypy) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: tests in `test_session_setup_flow.py`, `_claude_settings_ok` in `session_setup.py`
+- [x] Quality checks (pylint, pytest, mypy) — fix all issues
+- [x] Commit message prepared
 
 ### Step 5: iCoder check — [step_5.md](./steps/step_5.md)
 
