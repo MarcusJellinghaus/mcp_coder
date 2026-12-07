@@ -12,6 +12,7 @@ from mcp_coder.hub.core import actions as core_actions
 from mcp_coder.hub.core import settings_ui
 from mcp_coder.hub.core.actions.base import Action, ActionContext
 from mcp_coder.hub.core.actions.menu import ReposPayload
+from mcp_coder.hub.core.cycles import launch_bot
 from mcp_coder.hub.core.model import HubSnapshot, RepoName, RowView
 from mcp_coder.hub.core.results import ActionResult
 from mcp_coder.hub.core.settings import Settings
@@ -63,6 +64,13 @@ def _dialogs() -> list[Any]:
     ]
 
 
+@pytest.fixture(autouse=True)
+def _usable_bot_config(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Give every repo a valid executor config, so no test reads ``config.toml``."""
+    monkeypatch.setattr(launch_bot, "load_repo_config", lambda repo: {"repo": repo})
+    monkeypatch.setattr(launch_bot, "validate_repo_config", lambda repo, cfg: None)
+
+
 @pytest.fixture(name="open_dialog")
 def fixture_open_dialog(
     qtbot: Any, make_hub_window: Callable[..., Any], tmp_path: Path
@@ -102,7 +110,7 @@ def test_settings_menu_opens_the_repo_dialog(
     assert window.engine.runner.calls == [("repos", None, None)]
     assert dialog.windowTitle() == "Repos"
     assert not dialog.isModal()
-    assert set(dialog.widgets) == {(A, "show"), (B, "show")}
+    assert list(dialog.widgets) == [(A, "show"), (A, "bot"), (B, "show"), (B, "bot")]
 
 
 def test_failed_repos_result_opens_no_dialog(qtbot: Any, tmp_path: Path) -> None:

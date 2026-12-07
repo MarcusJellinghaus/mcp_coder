@@ -157,7 +157,12 @@ def test_no_launch_disables_only_launch_toggles(
 ) -> None:
     _patch_registries(monkeypatch)
     window = make_hub_window(options=options)
-    assert window.toggle_actions["interactive"].isEnabled() is launch_enabled
-    others = [a for k, a in window.toggle_actions.items() if k != "interactive"]
+    launch_ids = {
+        t.id for t in ui_registry.TOOLBAR_TOGGLES if t.key.startswith("launch.")
+    }
+    assert launch_ids == {"interactive", "launch_bot"}
+    for toggle_id in launch_ids:
+        assert window.toggle_actions[toggle_id].isEnabled() is launch_enabled
+    others = [a for k, a in window.toggle_actions.items() if k not in launch_ids]
     assert others
     assert all(action.isEnabled() for action in others)

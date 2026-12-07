@@ -7,6 +7,7 @@ import pytest
 from mcp_coder.hub.core import ui_registry
 from mcp_coder.hub.core.filters import Filters
 from mcp_coder.hub.core.ui_registry import (
+    LAUNCH_BOT_TOOLTIP,
     MENU_ENTRIES,
     TOOLBAR_TOGGLES,
     MenuEntry,
@@ -22,12 +23,30 @@ from tests.hub.conftest import (
 )
 
 
-def test_show_toggles_registered() -> None:
+def test_toolbar_toggles_registered() -> None:
     assert [(t.id, t.label, t.order, t.key) for t in TOOLBAR_TOGGLES] == [
         ("show_bot", "Show bot", 10, "filters.show_bot"),
         ("show_human", "Show human", 20, "filters.show_human"),
         ("show_unassigned", "Show unassigned", 30, "filters.show_unassigned"),
+        ("launch_bot", "Launch bot", 40, "launch.bot"),
     ]
+    tooltips = {t.id: t.tooltip for t in TOOLBAR_TOGGLES}
+    assert tooltips["launch_bot"] == LAUNCH_BOT_TOOLTIP
+
+
+def test_launch_bot_tooltip_names_the_scheduled_job_caveat() -> None:
+    assert "mcp-coder coordinator --all" in LAUNCH_BOT_TOOLTIP
+    assert "turning a repo off here doesn't stop it" in LAUNCH_BOT_TOOLTIP
+
+
+def test_launch_bot_toggle_writes_through_settings(
+    engine_factory: EngineFactory,
+) -> None:
+    engine = engine_factory()
+    toggle = next(t for t in TOOLBAR_TOGGLES if t.id == "launch_bot")
+    assert engine.settings.get("launch.bot") is False
+    assert apply_toggle(engine, toggle, True) is None
+    assert engine.settings.get("launch.bot") is True
 
 
 def test_menu_entries_registered() -> None:
@@ -92,4 +111,4 @@ def test_fake_toggle_and_menu_entry_are_listed(
     monkeypatch.setattr(ui_registry, "MENU_ENTRIES", [*ui_registry.MENU_ENTRIES, entry])
     assert ui_registry.TOOLBAR_TOGGLES[-1] is toggle
     assert ui_registry.MENU_ENTRIES[-1] is entry
-    assert len(ui_registry.TOOLBAR_TOGGLES) == 4
+    assert len(ui_registry.TOOLBAR_TOGGLES) == 5

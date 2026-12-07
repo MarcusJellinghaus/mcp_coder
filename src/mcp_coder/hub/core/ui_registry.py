@@ -45,10 +45,19 @@ class MenuEntry:
     action_id: str
 
 
+LAUNCH_BOT_TOOLTIP = (
+    "Dispatch bot workflows to Jenkins for the enabled repos, as "
+    "`mcp-coder coordinator --all` does. A scheduled coordinator job still "
+    "dispatches every configured repo: turning a repo off here doesn't stop it."
+)
+
 TOOLBAR_TOGGLES: list[ToolbarToggle] = [
     ToolbarToggle("show_bot", "Show bot", 10, "filters.show_bot"),
     ToolbarToggle("show_human", "Show human", 20, "filters.show_human"),
     ToolbarToggle("show_unassigned", "Show unassigned", 30, "filters.show_unassigned"),
+    ToolbarToggle(
+        "launch_bot", "Launch bot", 40, "launch.bot", tooltip=LAUNCH_BOT_TOOLTIP
+    ),
 ]
 MENU_ENTRIES: list[MenuEntry] = [
     MenuEntry("View", "refresh", "Refresh", 10, "refresh"),

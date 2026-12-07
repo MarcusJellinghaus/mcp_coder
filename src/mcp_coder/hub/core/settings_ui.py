@@ -6,8 +6,10 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Literal
 
+from .cycles.launch_bot import bot_config_error
 from .model import HubSnapshot, RepoName
 from .settings import Settings
+from .ui_registry import LAUNCH_BOT_TOOLTIP
 
 RepoSettingKind = Literal["toggle", "readonly", "link", "button", "text"]
 
@@ -54,4 +56,22 @@ SHOW = RepoSetting(
     tooltip="Poll this repo and list its issues",
 )
 
-REPO_SETTINGS: list[RepoSetting] = [SHOW]
+
+def _bot_value(repo: RepoName, settings: Settings, snapshot: HubSnapshot) -> Any:
+    """Return ``repos.<repo>.bot`` (default ``False``)."""
+    del snapshot
+    return settings.get(f"repos.{repo}.bot")
+
+
+LAUNCH_BOT = RepoSetting(
+    id="bot",
+    label="Launch bot",
+    order=30,
+    kind="toggle",
+    key="repos.{repo}.bot",
+    value=_bot_value,
+    tooltip=LAUNCH_BOT_TOOLTIP,
+    disabled=bot_config_error,
+)
+
+REPO_SETTINGS: list[RepoSetting] = [SHOW, LAUNCH_BOT]

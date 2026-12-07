@@ -7,22 +7,28 @@ from typing import Any
 import pytest
 
 from mcp_coder.hub.core import settings_ui
+from mcp_coder.hub.core.cycles.launch_bot import bot_config_error
 from mcp_coder.hub.core.model import HubSnapshot, RepoName
 from mcp_coder.hub.core.settings import Settings
 from mcp_coder.hub.core.settings_ui import (
+    LAUNCH_BOT,
     REPO_SETTINGS,
     SHOW,
     RepoSetting,
     RepoSettingKind,
     setting_key,
 )
+from mcp_coder.hub.core.ui_registry import LAUNCH_BOT_TOOLTIP
 from tests.hub.conftest import make_snapshot
 
 REPO = RepoName("coder")
 
 
+def test_repo_settings_registered() -> None:
+    assert REPO_SETTINGS == [SHOW, LAUNCH_BOT]
+
+
 def test_show_is_registered() -> None:
-    assert REPO_SETTINGS == [SHOW]
     assert (SHOW.id, SHOW.kind, SHOW.key) == ("show", "toggle", "repos.{repo}.show")
     assert SHOW.tooltip == "Poll this repo and list its issues"
     assert SHOW.disabled is None
@@ -36,6 +42,28 @@ def test_show_reads_the_repo_entry() -> None:
     settings = Settings({"repos": {"coder": {"show": False}}})
     assert SHOW.value(REPO, settings, make_snapshot()) is False
     assert SHOW.value(RepoName("other"), settings, make_snapshot()) is True
+
+
+def test_launch_bot_is_registered() -> None:
+    assert (LAUNCH_BOT.id, LAUNCH_BOT.label, LAUNCH_BOT.order) == (
+        "bot",
+        "Launch bot",
+        30,
+    )
+    assert (LAUNCH_BOT.kind, LAUNCH_BOT.key) == ("toggle", "repos.{repo}.bot")
+    assert LAUNCH_BOT.tooltip == LAUNCH_BOT_TOOLTIP
+    assert LAUNCH_BOT.disabled is bot_config_error
+    assert setting_key(LAUNCH_BOT, REPO) == "repos.coder.bot"
+
+
+def test_launch_bot_defaults_to_false() -> None:
+    assert LAUNCH_BOT.value(REPO, Settings({}), make_snapshot()) is False
+
+
+def test_launch_bot_reads_the_repo_entry() -> None:
+    settings = Settings({"repos": {"coder": {"bot": True}}})
+    assert LAUNCH_BOT.value(REPO, settings, make_snapshot()) is True
+    assert LAUNCH_BOT.value(RepoName("other"), settings, make_snapshot()) is False
 
 
 def test_setting_key_fills_the_repo() -> None:
