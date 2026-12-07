@@ -16,6 +16,7 @@ from mcp_coder.hub.core.footer.basic import (
     render_engine_state,
     render_last_fetch,
 )
+from mcp_coder.hub.core.footer.jenkins import CPU_SEGMENT, EXECUTORS_SEGMENT
 from mcp_coder.hub.core.footer.launch_bot import LAUNCH_BOT_SEGMENT
 from mcp_coder.hub.core.footer.rate_limit import RATE_LIMIT_SEGMENT
 from mcp_coder.hub.core.footer.sessions import SESSIONS_SEGMENT
@@ -132,6 +133,8 @@ def test_segments_registered_in_order() -> None:
         RATE_LIMIT_SEGMENT,
         SESSIONS_SEGMENT,
         LAUNCH_BOT_SEGMENT,
+        EXECUTORS_SEGMENT,
+        CPU_SEGMENT,
     ]
     assert [s.id for s in footer.SEGMENTS] == [
         "last_fetch",
@@ -139,6 +142,8 @@ def test_segments_registered_in_order() -> None:
         "rate_limit",
         "sessions",
         "launch_bot",
+        "executors",
+        "cpu",
     ]
 
 

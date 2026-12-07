@@ -99,9 +99,9 @@ See [step_9.md](./steps/step_9.md)
 
 See [step_10.md](./steps/step_10.md)
 
-- [ ] Implementation: `footer/jenkins.py` (`EXECUTORS_SEGMENT`, `CPU_SEGMENT`), tests, `SEGMENTS` registration, `footer/test_basic.py` assertions
-- [ ] Quality checks (pylint, pytest, mypy, lint-imports) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: `footer/jenkins.py` (`EXECUTORS_SEGMENT`, `CPU_SEGMENT`), tests, `SEGMENTS` registration, `footer/test_basic.py` assertions
+- [x] Quality checks (pylint, pytest, mypy, lint-imports) — fix all issues
+- [x] Commit message prepared
 
 ### Step 11: `hub_ui_integration` test — Jenkins column and `open_console`
 
