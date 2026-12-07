@@ -23,6 +23,8 @@ class RepoSetting:
     key: str | None
     value: Callable[[RepoName, Settings, HubSnapshot], Any]
     tooltip: str | None = None
+    disabled: Callable[[RepoName], str | None] | None = None
+    """Why the setting is disabled for the repo, or ``None`` when enabled."""
 
 
 def setting_key(setting: RepoSetting, repo: RepoName) -> str | None:

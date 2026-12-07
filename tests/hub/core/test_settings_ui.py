@@ -25,6 +25,7 @@ def test_show_is_registered() -> None:
     assert REPO_SETTINGS == [SHOW]
     assert (SHOW.id, SHOW.kind, SHOW.key) == ("show", "toggle", "repos.{repo}.show")
     assert SHOW.tooltip == "Poll this repo and list its issues"
+    assert SHOW.disabled is None
 
 
 def test_show_defaults_to_true() -> None:

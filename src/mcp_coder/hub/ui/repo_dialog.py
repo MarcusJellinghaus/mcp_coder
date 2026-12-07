@@ -116,15 +116,20 @@ class RepoDialog(QDialog):
                 if factory is None:
                     continue
                 key = setting_key(setting, repo)
-                disabled = (
+                reason = (
+                    setting.disabled(repo) if setting.disabled is not None else None
+                )
+                disabled = reason is not None or (
                     payload.no_launch and key is not None and locked_by_no_launch(key)
                 )
                 value = setting.value(repo, settings, payload.snapshot)
                 widget = factory(setting, repo, value, engine, run_action, disabled)
                 label = QLabel(setting.label, box)
-                if setting.tooltip:
-                    label.setToolTip(setting.tooltip)
-                    widget.setToolTip(setting.tooltip)
+                # The disabled reason replaces the setting's own tooltip.
+                tooltip = reason or setting.tooltip
+                if tooltip:
+                    label.setToolTip(tooltip)
+                    widget.setToolTip(tooltip)
                 form.addRow(label, widget)
                 self.widgets[(repo, setting.id)] = widget
             column.addWidget(box)

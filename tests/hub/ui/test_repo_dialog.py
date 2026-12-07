@@ -202,6 +202,35 @@ def test_no_launch_disables_launch_toggles_only(
         assert dialog.widgets[(repo, "bot")].isEnabled() is not no_launch
 
 
+def _no_executor_for_a(repo: RepoName) -> str | None:
+    return "no executor" if repo == A else None
+
+
+@pytest.mark.parametrize("no_launch", [True, False])
+def test_disabled_reason_disables_and_replaces_the_tooltip(
+    open_dialog: Callable[..., tuple[Any, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+    no_launch: bool,
+) -> None:
+    bot = RepoSetting(
+        id="bot",
+        label="Bot",
+        order=50,
+        kind="toggle",
+        key="repos.{repo}.bot",
+        value=_value,
+        tooltip="bot tip",
+        disabled=_no_executor_for_a,
+    )
+    monkeypatch.setattr(settings_ui, "REPO_SETTINGS", [SHOW, bot])
+    _window, dialog = open_dialog(_payload(no_launch=no_launch))
+    bot_a, bot_b = dialog.widgets[(A, "bot")], dialog.widgets[(B, "bot")]
+    assert bot_a.isEnabled() is False
+    assert bot_a.toolTip() == "no executor"
+    assert bot_b.isEnabled() is not no_launch
+    assert bot_b.toolTip() == "bot tip"
+
+
 def _ok(ctx: ActionContext, row: RowView | None) -> ActionResult:
     del ctx, row
     return ActionResult(ok=True)
