@@ -23,6 +23,42 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: `hub/core/log_buffer.py` — ring buffer, level parsing, level rule
+See [step_1.md](./steps/step_1.md)
+
+- [ ] Implementation: tests in `tests/hub/core/test_log_buffer.py`, then `src/mcp_coder/hub/core/log_buffer.py`
+- [ ] Quality checks (pylint, pytest, mypy) — fix all issues
+- [ ] Commit message prepared
+
+### Step 2: Register the `"log_buffer"` handler; factories' start level; `log.level` default
+See [step_2.md](./steps/step_2.md)
+
+- [ ] Implementation: tests in `test_log_file.py` / `test_settings.py`, then `log_handlers.py` and `settings.py`
+- [ ] Quality checks (pylint, pytest, mypy) — fix all issues
+- [ ] Commit message prepared
+
+### Step 3: `run_hub` applies the saved log level after `engine.start()`
+See [step_3.md](./steps/step_3.md)
+
+- [ ] Implementation: tests in `tests/hub/ui/test_app.py`, then `src/mcp_coder/hub/ui/app.py` and `vulture_whitelist.py`
+- [ ] Quality checks (pylint, pytest incl. `hub_ui_integration`, mypy) — fix all issues
+- [ ] Commit message prepared
+
+### Step 4: Log dock `hub/ui/log_view.py` + `DOCKS` registration
+See [step_4.md](./steps/step_4.md)
+
+- [ ] Implementation: tests in `tests/hub/ui/test_log_view.py`, then `log_view.py`, the `DOCKS` entry in `extensions/__init__.py` and `vulture_whitelist.py`
+- [ ] Quality checks (pylint, pytest incl. `hub_ui_integration`, mypy) — fix all issues
+- [ ] Commit message prepared
+
+### Step 5: Docs — architecture §3 / §6 and the `log.level` data-inventory row
+See [step_5.md](./steps/step_5.md)
+
+- [ ] Implementation: update `docs/hub/architecture.md` and `docs/hub/data-inventory/hub-memory-and-settings.md`
+- [ ] Quality checks (fast pytest run) — fix all issues
+- [ ] Commit message prepared
 
 ## Pull Request
+
+- [ ] PR review: review the full branch diff against the base branch and address findings
+- [ ] PR summary prepared
