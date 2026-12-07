@@ -6,13 +6,14 @@ import json
 import logging
 import signal
 import threading
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from mcp_coder.hub.core import instance
+from mcp_coder.hub.core.log_buffer import RingBufferHandler, set_log_level
 from mcp_coder.hub.core.model import HubSnapshot
 from mcp_coder.hub.core.options import HubOptions
 from mcp_coder.mcp_workspace import file_lock
@@ -33,6 +34,15 @@ def _hub_windows() -> list[Any]:
     from mcp_coder.hub.ui.main_window import HubMainWindow
 
     return [w for w in QApplication.topLevelWidgets() if isinstance(w, HubMainWindow)]
+
+
+@pytest.fixture(autouse=True)
+def _restore_root_level() -> Iterator[None]:
+    """Restore the root logger level, which ``run_hub`` sets globally."""
+    root = logging.getLogger()
+    level = root.level
+    yield
+    root.setLevel(level)
 
 
 @pytest.fixture(name="run_engine")
@@ -262,3 +272,81 @@ def test_snapshot_from_worker_thread_renders(run_engine: FakeEngine) -> None:
 
     assert listed == [True]
     assert run_engine.stopped
+
+
+def _hub_handlers(engine: FakeEngine) -> dict[str, logging.Handler]:
+    handlers: dict[str, logging.Handler] = {
+        "hub_file": logging.NullHandler(),
+        "log_buffer": RingBufferHandler(),
+    }
+    engine.log_handlers = handlers
+    return handlers
+
+
+def _run_and_quit() -> int:
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QApplication
+
+    from mcp_coder.hub.ui.app import run_hub
+
+    QTimer.singleShot(100, QApplication.quit)
+    return run_hub(HubOptions())
+
+
+def test_saved_log_level_is_applied_after_start(
+    run_engine: FakeEngine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from mcp_coder.hub.ui import app as app_module
+
+    handlers = _hub_handlers(run_engine)
+    run_engine.settings.update("log.level", lambda _: "WARNING")
+    started_at_call: list[bool] = []
+
+    def recording_set_log_level(
+        hub_handlers: Mapping[str, logging.Handler], level: int
+    ) -> None:
+        started_at_call.append(run_engine.started)
+        set_log_level(hub_handlers, level)
+
+    monkeypatch.setattr(app_module, "set_log_level", recording_set_log_level)
+
+    assert _run_and_quit() == 0
+
+    assert handlers["hub_file"].level == logging.WARNING
+    assert handlers["log_buffer"].level == logging.WARNING
+    assert started_at_call == [True]
+
+
+def test_invalid_saved_log_level_means_info_and_one_warning(
+    run_engine: FakeEngine, caplog: pytest.LogCaptureFixture
+) -> None:
+    handlers = _hub_handlers(run_engine)
+    run_engine.settings.update("log.level", lambda _: "OUTPUT")
+
+    assert _run_and_quit() == 0
+
+    assert handlers["hub_file"].level == logging.INFO
+    assert handlers["log_buffer"].level == logging.INFO
+    warnings = [
+        record
+        for record in caplog.records
+        if record.name == "mcp_coder.hub.ui.app" and record.levelno == logging.WARNING
+    ]
+    assert len(warnings) == 1
+    assert "log level" in warnings[0].getMessage()
+
+
+def test_missing_saved_log_level_means_info_without_warning(
+    run_engine: FakeEngine, caplog: pytest.LogCaptureFixture
+) -> None:
+    handlers = _hub_handlers(run_engine)
+
+    assert _run_and_quit() == 0
+
+    assert handlers["hub_file"].level == logging.INFO
+    assert handlers["log_buffer"].level == logging.INFO
+    assert not [
+        record
+        for record in caplog.records
+        if record.name == "mcp_coder.hub.ui.app" and record.levelno >= logging.WARNING
+    ]

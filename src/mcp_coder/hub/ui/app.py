@@ -13,11 +13,15 @@ from PySide6.QtWidgets import QApplication
 
 from ..core.app import build_engine
 from ..core.instance import FileLockTimeout
+from ..core.log_buffer import parse_log_level, set_log_level
 from ..core.options import HubOptions
 from .adapter import QtSnapshotBridge
+from .base import HubEngineLike
 from .main_window import HubMainWindow
 
 __all__ = ["ALREADY_RUNNING", "BOT_QUIET_LOGGERS", "SIGINT_POLL_MS", "run_hub"]
+
+logger = logging.getLogger(__name__)
 
 SIGINT_POLL_MS = 200
 """How often the Qt loop hands control back to Python so Ctrl+C is handled."""
@@ -52,6 +56,21 @@ def _restore_levels(levels: Mapping[str, int]) -> None:
         logging.getLogger(name).setLevel(level)
 
 
+def _apply_saved_log_level(engine: HubEngineLike) -> None:
+    """Set ``hub.log`` and the log buffer to the saved ``log.level``.
+
+    The saved level wins over ``--log-level``, which keeps the console level.
+    An invalid saved value means INFO and one warning; it is logged after
+    ``engine.start()`` so it reaches ``hub.log`` and the buffer.
+    """
+    saved = engine.settings.get("log.level")
+    level = parse_log_level(saved)
+    if level is None:
+        logger.warning("Invalid hub log level %r in hub.json, using INFO", saved)
+        level = logging.INFO
+    set_log_level(engine.log_handlers, level)
+
+
 def run_hub(options: HubOptions) -> int:
     """Build the engine and the hub window, then run the Qt event loop.
 
@@ -80,6 +99,7 @@ def run_hub(options: HubOptions) -> int:
         try:
             window = HubMainWindow(engine, bridge, options)
             engine.start()
+            _apply_saved_log_level(engine)
             window.show()
         except BaseException:
             # Releases what the engine holds, the single-instance lock included.

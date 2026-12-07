@@ -746,3 +746,6 @@ _.paint, _.editorEvent, _.closeEvent, _.eventFilter
 # fixtures registered via @pytest.fixture(name=...), injected by pytest
 _.fixture_hub_window, _.fixture_make_hub_window, _.fixture_open_dialog
 _.fixture_run_engine, _.fixture_opened_urls, _.fixture_bot_logger_levels
+
+# tests/hub/ui/test_app.py - autouse fixture restoring the root logger level
+_._restore_root_level

@@ -40,9 +40,9 @@ See [step_2.md](./steps/step_2.md)
 ### Step 3: `run_hub` applies the saved log level after `engine.start()`
 See [step_3.md](./steps/step_3.md)
 
-- [ ] Implementation: tests in `tests/hub/ui/test_app.py`, then `src/mcp_coder/hub/ui/app.py` and `vulture_whitelist.py`
-- [ ] Quality checks (pylint, pytest incl. `hub_ui_integration`, mypy) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: tests in `tests/hub/ui/test_app.py`, then `src/mcp_coder/hub/ui/app.py` and `vulture_whitelist.py`
+- [x] Quality checks (pylint, pytest incl. `hub_ui_integration`, mypy) — fix all issues
+- [x] Commit message prepared
 
 ### Step 4: Log dock `hub/ui/log_view.py` + `DOCKS` registration
 See [step_4.md](./steps/step_4.md)
