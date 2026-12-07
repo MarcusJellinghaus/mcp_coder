@@ -222,6 +222,30 @@ class TestMalformed:
         assert "\n" not in warnings[0]
         assert _shown(layout.project, layout) in warnings[0]
 
+    def test_untraversable_path_warns_and_scan_continues(
+        self, layout: _Layout, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _write(layout.managed, {"env": {"VIRTUAL_ENV": "x"}})
+        _write(layout.project, {"env": {"MCP_CODER_VENV_DIR": "x"}})
+        real_is_file = Path.is_file
+
+        def _is_file(self: Path) -> bool:
+            if self == layout.managed:
+                raise PermissionError(13, "Permission denied", str(self))
+            return real_is_file(self)
+
+        monkeypatch.setattr(Path, "is_file", _is_file)
+
+        errors, warnings = _scan(layout)
+
+        assert errors == [
+            EnvOverride(_shown(layout.project, layout), "MCP_CODER_VENV_DIR")
+        ]
+        assert len(warnings) == 1
+        assert warnings[0].startswith(
+            f"Cannot read Claude settings {_shown(layout.managed, layout)}:"
+        )
+
     def test_bom_prefixed_file(self, layout: _Layout) -> None:
         layout.project.parent.mkdir(parents=True)
         layout.project.write_text(

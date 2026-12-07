@@ -174,10 +174,18 @@ def scan_claude_settings_env(
     seen: set[str] = set()
     for path in _sources(cwd, settings_file, env, platform):
         ident = os.path.normcase(str(path.resolve()))
-        if ident in seen or not path.is_file():
+        if ident in seen:
+            continue
+        shown = _display(path, home, platform)
+        try:
+            # Path.is_file re-raises e.g. PermissionError on an untraversable dir
+            if not path.is_file():
+                continue
+        except OSError as exc:
+            seen.add(ident)
+            warnings.append(f"Cannot read Claude settings {shown}: {exc}")
             continue
         seen.add(ident)
-        shown = _display(path, home, platform)
         try:
             data = json.loads(path.read_text(encoding="utf-8-sig"))
         except (OSError, ValueError) as exc:
