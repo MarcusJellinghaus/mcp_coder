@@ -40,6 +40,11 @@ See `pr_info/steps/summary.md` for context, design and the full file list.
 
    If any test function has no upstream counterpart, write one line to
    `pr_info/.blocked.txt` naming it, and stop.
+3. **Test-count baseline.** Before any edit, run
+   `mcp__mcp-tools-py__run_pytest_check` with `extra_args=["--collect-only", "-q"]`
+   and the same `-m` filter as Verify item 4. Record the total count, the
+   count per file being deleted or rewritten, and the count per kept file
+   named in the silent-test-loss check under **Verify**.
 
 ## WHERE
 
@@ -239,6 +244,7 @@ Run in this order:
 6. `mcp__mcp-tools-py__run_tach_check`
 7. `mcp__mcp-tools-py__run_vulture_check`
 8. `mcp__mcp-tools-py__run_ruff_check`
+9. `mcp__mcp-workspace__check_file_size`
 
 Then check that nothing still refers to removed names:
 - `mcp__mcp-workspace__search_files` for
@@ -247,5 +253,18 @@ Then check that nothing still refers to removed names:
   may mention `TaskInfo` as tracker text; that is fine).
 - The same search for `workflow_utils import` combined with task-tracker names
   → no matches.
+
+Then check that no test was lost silently:
+- Collect the tests again (`extra_args=["--collect-only", "-q"]` with the same
+  `-m` filter as Verify item 4) and compare with the baseline from
+  precondition 3. The count may drop only by the tests in the 7 deleted or
+  rewritten files (the 6 deleted files plus the old content of
+  `tests/workflow_utils/test_task_tracker.py`), and rise by the 2 new
+  contract tests.
+- `tests/workflow_utils/test_task_tracker_classify.py`,
+  `test_task_tracker_restructure_check.py`, `test_task_tracker_template.py`,
+  `test_task_tracker_validation.py` and
+  `tests/workflows/implement/test_task_progress_gate.py` must still be
+  collected and pass, with the same test count as in the baseline.
 
 Then commit once, passing `paths`.
