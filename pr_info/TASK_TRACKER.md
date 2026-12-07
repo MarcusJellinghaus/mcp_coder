@@ -79,9 +79,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 10: Docs — [step_10.md](./steps/step_10.md)
 
-- [ ] Implementation: `docs/repository-setup/claude-code.md`, `docs/environments/environments.md`, `docs/configuration/setup.md`, `docs/cli-reference.md`
-- [ ] Quality checks (pytest incl. `tests/docs`) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: `docs/repository-setup/claude-code.md`, `docs/environments/environments.md`, `docs/configuration/setup.md`, `docs/cli-reference.md`
+- [x] Quality checks (pytest incl. `tests/docs`) — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 
