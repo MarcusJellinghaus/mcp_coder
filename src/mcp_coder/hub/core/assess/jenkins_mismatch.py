@@ -61,10 +61,10 @@ def _step_build(build: BuildInfo, step: str) -> StepBuild:
 
 
 def _running(part: JenkinsPart | None) -> StepBuild | None:
-    """Return the running build of the part; unparsable names are skipped."""
-    if part is None or part.newest is None or part.newest.status != "running":
+    """Return the newest running build of the part; unparsable names are skipped."""
+    if part is None or part.running is None:
         return None
-    build = part.newest
+    build = part.running
     parsed = parse_build_name(build.label or build.display_name)
     if parsed is None:
         return None

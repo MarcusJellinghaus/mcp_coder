@@ -14,7 +14,11 @@ from mcp_coder.hub.core.model import Fact, IssueKey, PartKey
 from mcp_coder.hub.core.repos import RepoRegistry
 from mcp_coder.hub.core.settings import Settings
 from mcp_coder.hub.core.sources.base import PollContext
-from mcp_coder.hub.core.sources.build_refresh import BuildRefreshSource
+from mcp_coder.hub.core.sources.build_refresh import (
+    RETRY_BASE,
+    RETRY_MAX,
+    BuildRefreshSource,
+)
 from mcp_coder.hub.core.sources.jenkins import FINISHED_BUILDS, FinishedBuild
 from mcp_coder.jenkins_operations.models import BuildInfo
 from mcp_coder.mcp_workspace_github import (
@@ -212,7 +216,7 @@ def test_gone_issue_is_removed() -> None:
 def test_failed_refresh_skipped_and_retried(caplog: pytest.LogCaptureFixture) -> None:
     refresh = FakeRefresh()
     refresh.results[5] = RuntimeError("boom")
-    source, _ = _source(refresh)
+    source, clock = _source(refresh)
     entries = [_finished(K5, 7), _finished(K6, 8)]
 
     with caplog.at_level(
@@ -227,10 +231,88 @@ def test_failed_refresh_skipped_and_retried(caplog: pytest.LogCaptureFixture) ->
 
     del refresh.results[5]
     refresh.calls.clear()
+    clock.advance(RETRY_BASE)
     second = source.poll(_ctx(entries))
 
     assert refresh.calls == [("owner/repo", 5)]
     assert set(second.issues) == {K5}
+
+
+def test_failed_build_not_retried_inside_backoff_window() -> None:
+    refresh = FakeRefresh()
+    refresh.results[5] = RuntimeError("boom")
+    source, clock = _source(refresh)
+    entries = [_finished(K5, 7)]
+    source.poll(_ctx(entries))
+
+    clock.advance(RETRY_BASE - timedelta(seconds=1))
+    inside = source.poll(_ctx(entries))
+
+    assert refresh.calls == [("owner/repo", 5)]
+    assert not inside.issues
+
+    clock.advance(timedelta(seconds=1))
+    source.poll(_ctx(entries))
+    assert len(refresh.calls) == 2
+
+    clock.advance(RETRY_BASE)
+    source.poll(_ctx(entries))
+    assert len(refresh.calls) == 2, "second failure doubles the wait"
+
+    clock.advance(RETRY_BASE)
+    source.poll(_ctx(entries))
+    assert len(refresh.calls) == 3
+
+
+def test_backoff_capped_at_retry_max() -> None:
+    refresh = FakeRefresh()
+    refresh.results[5] = RuntimeError("boom")
+    source, clock = _source(refresh)
+    entries = [_finished(K5, 7)]
+    for _ in range(12):
+        source.poll(_ctx(entries))
+        clock.advance(RETRY_MAX)
+    calls = len(refresh.calls)
+
+    source.poll(_ctx(entries))
+
+    assert calls == 12
+    assert len(refresh.calls) == 13
+
+
+def test_new_build_of_backed_off_issue_refreshes_at_once() -> None:
+    refresh = FakeRefresh()
+    refresh.results[5] = RuntimeError("boom")
+    source, _ = _source(refresh)
+    source.poll(_ctx([_finished(K5, 7)]))
+    del refresh.results[5]
+
+    result = source.poll(_ctx([_finished(K5, 7), _finished(K5, 8)]))
+
+    assert len(refresh.calls) == 2
+    assert set(result.issues) == {K5}
+
+
+def test_warning_logged_once_per_build(caplog: pytest.LogCaptureFixture) -> None:
+    refresh = FakeRefresh()
+    refresh.results[5] = RuntimeError("boom")
+    source, clock = _source(refresh)
+
+    with caplog.at_level(
+        logging.DEBUG, logger="mcp_coder.hub.core.sources.build_refresh"
+    ):
+        for _ in range(3):
+            source.poll(_ctx([_finished(K5, 7)]))
+            clock.advance(RETRY_MAX)
+        source.poll(_ctx([_finished(K5, 7), _finished(K5, 8)]))
+
+    levels = [
+        r.levelno
+        for r in caplog.records
+        if r.name == "mcp_coder.hub.core.sources.build_refresh"
+    ]
+    assert len(refresh.calls) == 4
+    assert levels == [logging.WARNING, logging.DEBUG, logging.DEBUG, logging.WARNING]
 
 
 def test_rate_limit_propagates_and_marks_nothing() -> None:

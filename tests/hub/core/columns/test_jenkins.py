@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 from datetime import timedelta
 
 import pytest
@@ -75,21 +76,31 @@ def test_tooltip_of_finished_build() -> None:
             f"started: {START.astimezone():%H:%M}",
             "duration: 5 min",
             "result: failure",
-            "label: repo - #5 - implement",
+            "label: repo / #5 / implement",
         ]
     )
 
 
 def test_tooltip_of_running_build_without_step() -> None:
-    cell = _cell(status="running", running_minutes=23, step=None, duration_ms=None)
+    cell = dataclasses.replace(
+        _cell(status="running", running_minutes=23, step=None, duration_ms=None),
+        label="#412",
+    )
     assert JENKINS_COLUMN.tooltip(_row(cell)) == "\n".join(
         [
             f"started: {START.astimezone():%H:%M}",
             "duration: running",
             "result: running",
-            "label: repo - #5 - implement",
+            "label: #412",
         ]
     )
+
+
+def test_tooltip_parses_display_name() -> None:
+    cell = dataclasses.replace(_cell(), label="repo - #5 - create-pr - #412")
+    tooltip = JENKINS_COLUMN.tooltip(_row(cell))
+    assert tooltip is not None
+    assert tooltip.splitlines()[-1] == "label: repo / #5 / create-pr"
 
 
 def test_tooltip_without_cell() -> None:

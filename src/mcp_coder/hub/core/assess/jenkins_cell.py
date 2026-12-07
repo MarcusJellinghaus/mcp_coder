@@ -1,7 +1,8 @@
 """``jenkins_cell`` contributor: the row's newest Jenkins build as a view value.
 
 The newest build of the ``JENKINS`` part wins; without one the row falls back
-to ``RowMemory.last_build``, so a build stays visible after it left the poll.
+to ``RowMemory.last_build``, so a finished build stays visible after it left
+the poll. A running build from memory is not shown.
 """
 
 from __future__ import annotations
@@ -51,6 +52,11 @@ class JenkinsCellContributor:
         if build is None:
             memory = ctx.memory.get(facts.key)
             build = memory.last_build if memory is not None else None
+            # Each poll lists every running build, so a running build held only
+            # in memory is one Jenkins no longer reports (e.g. not configured);
+            # showing it would count its minutes up for ever.
+            if build is not None and build.status == "running":
+                build = None
         if build is None:
             return
         running = build.status == "running"

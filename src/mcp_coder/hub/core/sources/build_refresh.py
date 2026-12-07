@@ -5,7 +5,9 @@ finished build of an active issue triggers one ``refresh_issue_in_cache`` per
 issue, which also writes the shared issue cache. A build counts as refreshed
 only when ``poll`` returns: a rate limit propagates (the engine pauses) and
 the next run refreshes the same builds again. Any other error skips that issue
-until the next run.
+and backs its builds off: the retry waits ``RETRY_BASE``, doubling per
+consecutive failure up to ``RETRY_MAX``, because the source follows every
+``jenkins`` poll. Only a build's first failure logs a warning.
 """
 
 from __future__ import annotations
@@ -37,6 +39,10 @@ from .jenkins import SOURCE_NAME as JENKINS_SOURCE
 logger = logging.getLogger(__name__)
 
 SOURCE_NAME = "build_refresh"
+RETRY_BASE = timedelta(seconds=30)
+"""Wait before the first retry of a failed refresh; doubles per failure."""
+RETRY_MAX = timedelta(minutes=30)
+"""Longest wait between retries of a failed refresh."""
 
 Refresh = Callable[[RepoIdentifier, IssueManager, int], IssueData | None]
 
@@ -77,6 +83,8 @@ class BuildRefreshSource:
         self._managers: dict[str, IssueManager] = {}
         self._done: set[BuildKey] = set()
         """Builds already refreshed; trimmed to those ``FINISHED_BUILDS`` lists."""
+        self._failures: dict[BuildKey, tuple[int, datetime]] = {}
+        """Failed builds: consecutive failures and the earliest next retry."""
 
     def enabled(self, settings: Settings) -> bool:
         """Return ``True``; without finished builds the poll does nothing."""
@@ -90,6 +98,17 @@ class BuildRefreshSource:
             manager = self._manager_factory(ref.repo_url)
             self._managers[ref.full_name] = manager
         return manager
+
+    def _due(self, build_key: BuildKey, now: datetime) -> bool:
+        """Return whether ``build_key`` may be refreshed at ``now``."""
+        failure = self._failures.get(build_key)
+        return failure is None or now >= failure[1]
+
+    def _record_failure(self, build_key: BuildKey, now: datetime) -> None:
+        """Count one more failure of ``build_key`` and push its next retry out."""
+        count = self._failures.get(build_key, (0, now))[0] + 1
+        wait = min(RETRY_BASE * 2 ** (count - 1), RETRY_MAX)
+        self._failures[build_key] = (count, now + wait)
 
     def poll(self, ctx: PollContext) -> SourceResult:
         """Refresh each active issue with a finished build not refreshed yet.
@@ -105,16 +124,23 @@ class BuildRefreshSource:
         """
         fact = ctx.snapshot.global_facts.get(FINISHED_BUILDS)
         entries = fact.value if fact is not None and fact.value is not None else ()
-        self._done &= {(e.build.job_path, e.build.number) for e in entries}
+        listed = {(e.build.job_path, e.build.number) for e in entries}
+        self._done &= listed
+        self._failures = {k: v for k, v in self._failures.items() if k in listed}
+        now = self._clock()
         todo: dict[IssueKey, list[BuildKey]] = {}
         for entry in entries:
             build_key = (entry.build.job_path, entry.build.number)
             if build_key not in self._done and entry.key in ctx.active_keys:
                 todo.setdefault(entry.key, []).append(build_key)
+        todo = {
+            key: build_keys
+            for key, build_keys in todo.items()
+            if any(self._due(b, now) for b in build_keys)
+        }
         if not todo:
             return SourceResult()
 
-        now = self._clock()
         marked: set[BuildKey] = set()
         issues: dict[IssueKey, Fact[IssueData]] = {}
         removed: set[IssueKey] = set()
@@ -132,9 +158,20 @@ class BuildRefreshSource:
             except GitHubRateLimitError:
                 raise
             except Exception as exc:  # pylint: disable=broad-exception-caught
-                logger.warning("Quick refresh of %s#%d failed: %s", key[0], key[1], exc)
+                first = any(b not in self._failures for b in build_keys)
+                logger.log(
+                    logging.WARNING if first else logging.DEBUG,
+                    "Quick refresh of %s#%d failed: %s",
+                    key[0],
+                    key[1],
+                    exc,
+                )
+                for build_key in build_keys:
+                    self._record_failure(build_key, now)
                 continue
             marked.update(build_keys)
+            for build_key in build_keys:
+                self._failures.pop(build_key, None)
             if data is None:
                 removed.add(key)
             else:

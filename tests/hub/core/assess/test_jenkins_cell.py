@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import timedelta
+from typing import Any
 
 from mcp_coder.hub.core.assess.base import RowDraft
 from mcp_coder.hub.core.assess.jenkins_cell import (
@@ -11,8 +13,8 @@ from mcp_coder.hub.core.assess.jenkins_cell import (
     JenkinsCellContributor,
 )
 from mcp_coder.hub.core.memory import RowMemory
-from mcp_coder.hub.core.model import CellMap, Fact, RowFacts
-from mcp_coder.hub.core.sources.jenkins import JENKINS, JenkinsPart
+from mcp_coder.hub.core.model import CellMap, Fact, PartKey, RowFacts
+from mcp_coder.hub.core.sources.jenkins import EXECUTORS, JENKINS, JenkinsPart
 from mcp_coder.jenkins_operations.models import BuildInfo
 from tests.hub.conftest import (
     DEFAULT_REPO,
@@ -49,14 +51,24 @@ def _build(
 
 
 def _facts(newest: BuildInfo | None = None, *, part: bool = True) -> RowFacts:
+    running = newest if newest is not None and newest.status == "running" else None
     parts = (
-        {JENKINS.name: Fact(JenkinsPart(newest, {}, frozenset()), NOW)} if part else {}
+        {JENKINS.name: Fact(JenkinsPart(newest, {}, frozenset(), running), NOW)}
+        if part
+        else {}
     )
     return make_row_facts(make_issue(1), parts=parts)
 
 
-def _cell(facts: RowFacts, memory: RowMemory | None = None) -> JenkinsCell | None:
-    ctx = make_context(memory={KEY: memory} if memory is not None else {})
+def _cell(
+    facts: RowFacts,
+    memory: RowMemory | None = None,
+    global_facts: Mapping[PartKey[Any], Fact[Any]] | None = None,
+) -> JenkinsCell | None:
+    ctx = make_context(
+        memory={KEY: memory} if memory is not None else {},
+        global_facts=global_facts or {},
+    )
     draft = RowDraft()
     JenkinsCellContributor().contribute(facts, ctx, draft)
     return CellMap(draft.cells).get(JENKINS_CELL)
@@ -87,6 +99,13 @@ def test_falls_back_to_last_build_when_part_has_no_build() -> None:
     cell = _cell(_facts(None), RowMemory(last_build=_build(400)))
     assert cell is not None
     assert cell.number == 400
+
+
+def test_running_build_from_memory_is_not_shown_when_not_configured() -> None:
+    not_configured: dict[PartKey[Any], Fact[Any]] = {EXECUTORS: Fact(None, NOW)}
+    running = _build(400, status="running", minutes_ago=90)
+    cell = _cell(_facts(part=False), RowMemory(last_build=running), not_configured)
+    assert cell is None
 
 
 def test_no_build_sets_no_cell() -> None:

@@ -235,6 +235,7 @@ def test_part_newest_finished_by_step_and_queued() -> None:
             newest=running,
             finished_by_step={"implement": impl_new, "plan": plan},
             queued=frozenset({"review"}),
+            running=running,
         ),
         NOW,
     )
@@ -262,7 +263,12 @@ def test_queue_only_key_has_part_without_memory() -> None:
     result = source.poll(_ctx())
 
     assert result.facts[KEY] == Fact(
-        JenkinsPart(newest=None, finished_by_step={}, queued=frozenset({"implement"})),
+        JenkinsPart(
+            newest=None,
+            finished_by_step={},
+            queued=frozenset({"implement"}),
+            running=None,
+        ),
         NOW,
     )
     assert KEY not in result.memory

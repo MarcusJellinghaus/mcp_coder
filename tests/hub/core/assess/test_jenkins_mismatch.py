@@ -144,7 +144,7 @@ def test_m1_busy_label_without_build() -> None:
 
 def test_m2_build_running_under_another_label() -> None:
     running = _build(412, status="running", started=20, duration_min=None)
-    part = JenkinsPart(running, {}, frozenset())
+    part = JenkinsPart(running, {}, frozenset(), running)
     draft = _draft(_facts(CODE_REVIEW, part=part), memory=_seen(CODE_REVIEW, 10))
     assert draft.attention is Attention.DARK_RED
     assert draft.attention_reasons == [
@@ -154,7 +154,7 @@ def test_m2_build_running_under_another_label() -> None:
 
 def test_m3_build_ended_label_unchanged() -> None:
     finished = _build(411, status="failure", started=25, duration_min=20)
-    part = JenkinsPart(finished, {"implement": finished}, frozenset())
+    part = JenkinsPart(finished, {"implement": finished}, frozenset(), None)
     draft = _draft(_facts(IMPLEMENTING, part=part), memory=_seen(IMPLEMENTING, 30))
     assert draft.attention is Attention.DARK_RED
     assert draft.attention_reasons == [
@@ -179,9 +179,28 @@ def test_mismatch_reaches_row_view() -> None:
 
 def test_busy_label_with_running_build_of_its_step_is_normal() -> None:
     running = _build(412, status="running", started=20, duration_min=None)
-    part = JenkinsPart(running, {}, frozenset())
+    part = JenkinsPart(running, {}, frozenset(), running)
     draft = _draft(_facts(IMPLEMENTING, part=part), memory=_seen(IMPLEMENTING, 10))
     _assert_nothing(draft)
+
+
+def test_running_build_behind_newer_finished_build_is_not_m1() -> None:
+    running = _build(412, status="running", started=40, duration_min=None)
+    newer = _build(413, step="create-pr", status="success", started=10, duration_min=2)
+    part = JenkinsPart(newer, {"create-pr": newer}, frozenset(), running)
+    draft = _draft(_facts(IMPLEMENTING, part=part), memory=_seen(IMPLEMENTING, 10))
+    _assert_nothing(draft)
+
+
+def test_running_build_behind_newer_finished_build_fires_m2() -> None:
+    running = _build(412, status="running", started=40, duration_min=None)
+    newer = _build(413, step="create-pr", status="success", started=10, duration_min=2)
+    part = JenkinsPart(newer, {"create-pr": newer}, frozenset(), running)
+    draft = _draft(_facts(CODE_REVIEW, part=part), memory=_seen(CODE_REVIEW, 10))
+    assert draft.attention is Attention.DARK_RED
+    assert draft.attention_reasons == [
+        f"build #412 implement still running, label already {CODE_REVIEW}"
+    ]
 
 
 def test_pickup_without_builds_waits_with_launch_bot_off() -> None:
@@ -200,7 +219,7 @@ def test_pickup_with_launch_bot_on_has_no_launch_line() -> None:
 
 
 def test_pickup_with_queued_build_does_not_wait() -> None:
-    part = JenkinsPart(None, {}, frozenset({"implement"}))
+    part = JenkinsPart(None, {}, frozenset({"implement"}), None)
     _assert_nothing(_draft(_facts(PLAN_READY, part=part)))
 
 
@@ -257,7 +276,7 @@ def test_first_seen_of_another_status_starts_grace_now() -> None:
 
 def test_refreshed_at_after_build_end_counts_as_read() -> None:
     finished = _build(411, status="failure", started=25, duration_min=20)
-    part = JenkinsPart(finished, {"implement": finished}, frozenset())
+    part = JenkinsPart(finished, {"implement": finished}, frozenset(), None)
     facts = _facts(IMPLEMENTING, part=part, fetched_at=_ago(20))
     seen = _seen(IMPLEMENTING, 30)
 
@@ -274,7 +293,9 @@ def test_refreshed_at_after_build_end_counts_as_read() -> None:
 def test_mismatch_facts_of_running_and_finished_builds() -> None:
     running = _build(413, status="running", started=2, duration_min=None)
     finished = _build(411, status="failure", started=25, duration_min=20)
-    part = JenkinsPart(running, {"implement": finished}, frozenset({"create-pr"}))
+    part = JenkinsPart(
+        running, {"implement": finished}, frozenset({"create-pr"}), running
+    )
     ctx = make_context(
         repos=REGISTRY,
         global_facts=EXECUTORS_OK,
@@ -305,7 +326,7 @@ def test_unparsable_running_build_is_skipped() -> None:
         repos=REGISTRY,
         global_facts=EXECUTORS_OK,
     )
-    part = JenkinsPart(running, {}, frozenset())
+    part = JenkinsPart(running, {}, frozenset(), running)
     inputs = mismatch_facts(_facts(IMPLEMENTING, part=part), ctx, IMPLEMENTING, None)
     assert inputs is not None
     assert inputs.running is None

@@ -68,6 +68,8 @@ class JenkinsPart:
     """Newest finished build per step."""
     queued: frozenset[str]
     """Steps of the queue items naming the issue."""
+    running: BuildInfo | None
+    """Newest running build of the issue, also when a newer build already ended."""
 
 
 @dataclass(frozen=True)
@@ -424,8 +426,12 @@ class JenkinsSource:
                 best = finished.get(step)
                 if best is None or _newest((best, build)) is build:
                     finished[step] = build
+            running = _newest(
+                build for _, build in issue_builds if build.status == "running"
+            )
             facts[key] = Fact(
-                JenkinsPart(newest, finished, frozenset(queued.get(key, ()))), now
+                JenkinsPart(newest, finished, frozenset(queued.get(key, ())), running),
+                now,
             )
             if newest is not None:
                 memory[key] = _last_build_update(newest)

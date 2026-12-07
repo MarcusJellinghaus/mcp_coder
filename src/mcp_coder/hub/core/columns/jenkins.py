@@ -6,6 +6,8 @@ in local time.
 
 from __future__ import annotations
 
+from mcp_coder.jenkins_operations.executor import parse_build_name
+
 from ..assess.jenkins_cell import JENKINS_CELL
 from ..model import RowView
 from ..sources.jenkins import EXECUTORS, JENKINS
@@ -42,7 +44,11 @@ def jenkins_background(row: RowView) -> str | None:
 
 
 def jenkins_tooltip(row: RowView) -> str | None:
-    """Return step, start, duration, result and label lines; ``None`` without a build."""
+    """Return step, start, duration, result and label lines; ``None`` without a build.
+
+    The label line shows the build name parsed into repo / issue / step, or
+    the raw LABEL / display name when it does not parse.
+    """
     cell = row.cells.get(JENKINS_CELL)
     if cell is None:
         return None
@@ -55,7 +61,11 @@ def jenkins_tooltip(row: RowView) -> str | None:
     elif cell.duration_ms is not None:
         lines.append(f"duration: {cell.duration_ms // 60_000} min")
     lines.append(f"result: {cell.status}")
-    lines.append(f"label: {cell.label}")
+    parsed = parse_build_name(cell.label)
+    if parsed is None:
+        lines.append(f"label: {cell.label}")
+    else:
+        lines.append(f"label: {parsed.repo} / #{parsed.issue} / {parsed.step}")
     return "\n".join(lines)
 
 

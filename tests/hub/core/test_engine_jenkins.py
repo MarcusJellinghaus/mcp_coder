@@ -222,7 +222,9 @@ def test_failed_jenkins_poll_marks_facts_with_error(
     finished = snapshot.global_facts[FINISHED_BUILDS]
     assert finished.error == message
     assert finished.value == ()
-    part = JenkinsPart(newest=build, finished_by_step={}, queued=frozenset())
+    part = JenkinsPart(
+        newest=build, finished_by_step={}, queued=frozenset(), running=build
+    )
     assert {row.key: row.cells.get(PART_CELL) for row in snapshot.rows} == {
         KEY: (part, message)
     }
