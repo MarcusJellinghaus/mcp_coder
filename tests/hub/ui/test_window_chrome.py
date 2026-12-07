@@ -155,14 +155,15 @@ def test_no_launch_disables_only_launch_toggles(
     options: HubOptions,
     launch_enabled: bool,
 ) -> None:
+    from mcp_coder.hub.ui.base import locked_by_no_launch
+
     _patch_registries(monkeypatch)
     window = make_hub_window(options=options)
-    launch_ids = {
-        t.id for t in ui_registry.TOOLBAR_TOGGLES if t.key.startswith("launch.")
-    }
-    assert launch_ids == {"interactive", "launch_bot"}
-    for toggle_id in launch_ids:
-        assert window.toggle_actions[toggle_id].isEnabled() is launch_enabled
-    others = [a for k, a in window.toggle_actions.items() if k not in launch_ids]
-    assert others
-    assert all(action.isEnabled() for action in others)
+    keys = {toggle.id: toggle.key for toggle in ui_registry.TOOLBAR_TOGGLES}
+    assert set(window.toggle_actions) == set(keys)
+    locked = {i for i, key in keys.items() if locked_by_no_launch(key)}
+    assert locked == {"launch_interactive", "launch_bot", LAUNCH.id}
+    assert locked != set(keys)
+    for toggle_id, action in window.toggle_actions.items():
+        expected = launch_enabled or toggle_id not in locked
+        assert action.isEnabled() is expected, toggle_id

@@ -48,6 +48,17 @@ def _setting(
     )
 
 
+def _no_config_toml(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make ``auto_merge`` read an unset value instead of the real config.toml."""
+
+    def fake_get_config_values(
+        keys: list[tuple[str, str, str | None]],
+    ) -> dict[tuple[str, str], Any]:
+        return {(section, key): None for section, key, _env in keys}
+
+    monkeypatch.setattr(settings_ui, "get_config_values", fake_get_config_values)
+
+
 def _payload(no_launch: bool = False) -> ReposPayload:
     return ReposPayload(repos=(A, B), no_launch=no_launch, snapshot=make_snapshot())
 
@@ -104,13 +115,16 @@ def fixture_open_dialog(
 
 
 def test_settings_menu_opens_the_repo_dialog(
-    open_dialog: Callable[..., tuple[Any, Any]],
+    open_dialog: Callable[..., tuple[Any, Any]], monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    _no_config_toml(monkeypatch)
     window, dialog = open_dialog(_payload())
     assert window.engine.runner.calls == [("repos", None, None)]
     assert dialog.windowTitle() == "Repos"
     assert not dialog.isModal()
-    assert list(dialog.widgets) == [(A, "show"), (A, "bot"), (B, "show"), (B, "bot")]
+    assert list(dialog.widgets) == [
+        (r, s) for r in (A, B) for s in ("show", "interactive", "bot", "auto_merge")
+    ]
 
 
 def test_failed_repos_result_opens_no_dialog(qtbot: Any, tmp_path: Path) -> None:
@@ -132,8 +146,11 @@ def test_failed_repos_result_opens_no_dialog(qtbot: Any, tmp_path: Path) -> None
 
 
 def test_show_checkbox_reflects_and_writes_the_setting(
-    open_dialog: Callable[..., tuple[Any, Any]], tmp_path: Path
+    open_dialog: Callable[..., tuple[Any, Any]],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    _no_config_toml(monkeypatch)
     engine = FakeEngine(settings_path=tmp_path / "show_hub.json")
     engine.settings.update("repos.a.show", lambda _old: False, notify=False)
     changes: list[tuple[str, Any, Any]] = []

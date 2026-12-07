@@ -11,6 +11,8 @@ from mcp_coder.hub.core.cycles.launch_bot import bot_config_error
 from mcp_coder.hub.core.model import HubSnapshot, RepoName
 from mcp_coder.hub.core.settings import Settings
 from mcp_coder.hub.core.settings_ui import (
+    AUTO_MERGE,
+    INTERACTIVE,
     LAUNCH_BOT,
     REPO_SETTINGS,
     SHOW,
@@ -25,13 +27,63 @@ REPO = RepoName("coder")
 
 
 def test_repo_settings_registered() -> None:
-    assert REPO_SETTINGS == [SHOW, LAUNCH_BOT]
+    assert REPO_SETTINGS == [SHOW, INTERACTIVE, LAUNCH_BOT, AUTO_MERGE]
 
 
 def test_show_is_registered() -> None:
     assert (SHOW.id, SHOW.kind, SHOW.key) == ("show", "toggle", "repos.{repo}.show")
     assert SHOW.tooltip == "Poll this repo and list its issues"
     assert SHOW.disabled is None
+
+
+def test_f1_settings_are_registered() -> None:
+    assert (INTERACTIVE.id, INTERACTIVE.label, INTERACTIVE.order, INTERACTIVE.kind) == (
+        "interactive",
+        "Launch interactive",
+        20,
+        "toggle",
+    )
+    assert (AUTO_MERGE.id, AUTO_MERGE.label, AUTO_MERGE.order, AUTO_MERGE.kind) == (
+        "auto_merge",
+        "auto_merge",
+        30,
+        "readonly",
+    )
+    assert AUTO_MERGE.key is None
+    assert AUTO_MERGE.tooltip == "From config.toml (read-only)"
+
+
+def test_interactive_key_fills_the_repo() -> None:
+    assert setting_key(INTERACTIVE, RepoName("a")) == "repos.a.interactive"
+
+
+def test_interactive_defaults_to_false() -> None:
+    assert INTERACTIVE.value(REPO, Settings({}), make_snapshot()) is False
+
+
+def test_interactive_reads_the_repo_entry() -> None:
+    settings = Settings({"repos": {"coder": {"interactive": True}}})
+    assert INTERACTIVE.value(REPO, settings, make_snapshot()) is True
+    assert INTERACTIVE.value(RepoName("other"), settings, make_snapshot()) is False
+
+
+@pytest.mark.parametrize(
+    ("raw", "shown"), [(True, "on"), (None, "off"), (False, "off"), ("true", "off")]
+)
+def test_auto_merge_reads_the_coordinator_section(
+    monkeypatch: pytest.MonkeyPatch, raw: object, shown: str
+) -> None:
+    calls: list[list[tuple[str, str, str | None]]] = []
+
+    def fake_get_config_values(
+        keys: list[tuple[str, str, str | None]],
+    ) -> dict[tuple[str, str], object]:
+        calls.append(keys)
+        return {(section, key): raw for section, key, _env in keys}
+
+    monkeypatch.setattr(settings_ui, "get_config_values", fake_get_config_values)
+    assert AUTO_MERGE.value(REPO, Settings({}), make_snapshot()) == shown
+    assert calls == [[("coordinator.repos.coder", "auto_merge", None)]]
 
 
 def test_show_defaults_to_true() -> None:
