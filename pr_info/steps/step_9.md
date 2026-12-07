@@ -3,7 +3,7 @@
 ## LLM prompt
 
 > Read `pr_info/steps/summary.md` (decisions 1 and 3) and this file (`pr_info/steps/step_9.md`), then issue #1576 (Scope → Work groups: Grouper, Header; Acceptance criteria on groups and filters).
-> Implement test-first in `tests/hub/core/test_groups.py`, see the tests fail, implement, and run format, pylint, mypy, the fast unit tests and `markers=["hub_ui_integration"]`. That marker includes the 10,000-row scale test, which must keep one top-level node per standalone row.
+> Implement test-first in `tests/hub/core/test_groups.py`, see the tests fail, implement, and run format, pylint, mypy, the fast unit tests and `markers=["hub_ui_integration"]`. That marker includes the 10,000-row scale test, which must keep one top-level node per standalone row. Under `-n auto` the scale test skips its timing bounds, so also run it serially as CI does: `run_pytest_check(markers=["hub_ui_integration"], extra_args=["-n", "0", "--no-cov", "tests/hub/ui/test_scale.py"])`. The 1 s bounds must hold with the real `LINK_INDEX_BUILDERS`, `CONTRIBUTORS` and `GROUPER`.
 > Commit once with message `feat(hub): work-group grouper`.
 
 ## WHERE

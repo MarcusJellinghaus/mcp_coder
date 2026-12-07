@@ -60,12 +60,15 @@ per component: epics_in = members ∩ is_parent; key = the one epic if len == 1 
 header: roots = epics_in without a parent edge inside the component -> min(roots) if roots;
         no parents -> heads = members that block a member and are not blocked by one; exactly 1 -> head;
         single-member component -> the member; otherwise None
-progress[p] = (#closed, #all) over children[p] with state resolved via resolve_ref / cache; only when #all > 0
+progress_children[p] = children[p] + closed cached k whose issue.get("parent") -> ref_key(...) == p (not already listed)
+progress[p] for p in is_parent = (#closed, #all) over progress_children[p] with state resolved via resolve_ref / cache; only when #all > 0
 ```
 
 - `ref_key`: `registry.canonical_key(full_name, number) or (full_name, number)`.
 - `resolve_ref`: `IssueRef(key, issues[key]["state"] if key in issues else ref["state"])`.
-- Children found via `parent` come from **open** cached issues only. A closed issue is never an inversion source; closed children count through the parent's `sub_issues` refs.
+- `children[p]` (edges, `epics`, `is_parent`) takes children found via `parent` from **open** cached issues only. A closed issue is never a node, an edge end or an inversion source.
+- Progress also counts closed cached issues whose `parent` points to `p`, even when the parent's `sub_issues` refs do not list them yet (the refs lag). They count as done and towards the total, and nothing else: no node, no edge, no `epics` entry.
+- Build the `parent → children` lookups in one pass over `issues` (open and closed), not per parent.
 - Children from the sub-issue refs keep their raw key when outside the registry. They count in progress but are never nodes.
 - `epics[p] = tuple(children[p])` for every `p` in `is_parent`.
 - Union-find is a small dict-based helper inside `links.py`. Sort nothing per row.
@@ -84,6 +87,7 @@ Build issues with `make_issue(...)` plus the link fields (`sub_issues`, `sub_iss
   - one component, key = the epic, header = the epic;
   - `progress` counts a closed cached child and an uncached child via its ref state;
   - an uncached ref whose cached issue is closed resolves to closed (cache wins).
+- A closed cached child whose `parent` points to the epic but that is missing from the epic's `sub_issues` refs → counts in `progress` (done and total). It is not in `components`, not in `epics[epic]`, and does not join two groups.
 - Epic just linked: `sub_issues_total` 0, no `sub_issues`, child's `parent` set → `is_parent`, child in the same component, `epics` order (refs first, then children found via `parent`).
 - `Overview`-labelled issue without sub-issues → not `is_parent`, singleton, no progress.
 - Two parents in one component (nested epic) → header is the top-most parent. Two top-level parents joined by a blocked-by edge → header = the smaller key. Key = `min(members)` when there are 2+ epics.

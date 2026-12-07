@@ -4,6 +4,7 @@
 
 > Read `pr_info/steps/summary.md` and this file (`pr_info/steps/step_10.md`), then issue #1576 (Edits to H1a / H1b code → `hub/ui/tree_model.py`; the two `hub_ui_integration` acceptance criteria).
 > Implement test-first: write the UI tests, see the `index_of` tests fail, fix `index_of`, and run format, pylint, mypy, the fast unit tests and `markers=["hub_ui_integration"]`.
+> Also run the scale test serially as CI does, so its timing bounds are checked after the `index_of` change: `run_pytest_check(markers=["hub_ui_integration"], extra_args=["-n", "0", "--no-cov", "tests/hub/ui/test_scale.py"])`.
 > Commit once with message `fix(hub): index_of finds grouped rows and headers; work-group UI tests`.
 
 ## WHERE

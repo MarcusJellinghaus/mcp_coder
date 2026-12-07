@@ -34,9 +34,10 @@
 - §4.9:
   - epic = `sub_issues` non-empty, `sub_issues_total > 0`, or parent of a cached child;
   - header = top-most parent (ties → smallest key), else the single chain head; label-only when the header is not a row, there are several heads, or a cycle;
-  - progress = done / total over resolved ref states (not payload counts);
+  - progress = done / total over resolved ref states (not payload counts), including closed cached children whose `parent` points to the epic;
+  - `external_refs` row: drop it. No step builds a header tooltip for refs into unconfigured or unshown repos. Such refs stay refs: they count in progress via their ref state, and a blocker ref shows only as `blocked by #N (owner/repo)`. Remove the row's R-21 header-tooltip text with it;
   - `next_in_epic` excludes label-held issues;
-  - `next_to_pick` = ready, not label-held, not `is_parent`;
+  - `next_to_pick` = ready, not label-held, not `is_parent`. Replace "superset of `next_in_epic`" with: `next_in_epic` is a subset of `next_to_pick`, except children that are parents;
   - rank via `RowDraft.rank (rank, tiebreak)`.
 - §4.3: `failure` / `session_eligible` on `StatusInfo`.
 - §4.10: `priority = (rank, tiebreak, updated_at or "", repo order, number)`.
