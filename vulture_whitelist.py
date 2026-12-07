@@ -681,6 +681,9 @@ _.fixture_hub_json
 _.fixture_catalogue, _.fixture_registry, _.fixture_snapshot_builder
 _.fixture_fake_engine, _.fixture_engine_factory
 
+# tests/hub/conftest.py - autouse fixture redirecting hub.log to tmp_path
+_._redirect_hub_log
+
 # tests/hub/core/test_publish.py - fixture registered via
 # @pytest.fixture(name="calls"), injected by pytest.
 _.fixture_calls
@@ -725,3 +728,14 @@ _.status_first_seen_at, _.pending_label, _.refreshed_at, _.last_build
 
 # results.py - result fields and refresh outcomes
 _.removed_issues, _.repo_fetched, _.repo_errors, _.RefreshOutcome, _.DONE
+
+# Qt overrides, called by Qt: hub/ui/tree_model.py (QAbstractItemModel),
+# delegate.py (QStyledItemDelegate), main_window.py (QMainWindow) and
+# tests/hub/ui/test_persistence.py (QObject)
+_.index, _.parent, _.rowCount, _.columnCount, _.data, _.headerData, _.flags, _.sort
+_.paint, _.editorEvent, _.closeEvent, _.eventFilter
+
+# tests/hub/ui/ conftest.py, test_repo_dialog.py, test_app.py and test_desktop.py -
+# fixtures registered via @pytest.fixture(name=...), injected by pytest
+_.fixture_hub_window, _.fixture_make_hub_window, _.fixture_open_dialog
+_.fixture_run_engine, _.fixture_opened_urls

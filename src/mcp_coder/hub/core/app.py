@@ -7,6 +7,7 @@ monkeypatch them before building an engine.
 from __future__ import annotations
 
 from collections.abc import Callable
+from contextlib import ExitStack
 from pathlib import Path
 
 from . import (
@@ -16,6 +17,7 @@ from . import (
     cycles,
     footer,
     groups,
+    instance,
     links,
     log_handlers,
     rows,
@@ -36,8 +38,15 @@ def build_engine(
     *,
     settings_path: Path | None = None,
     registry_provider: RegistryProvider | None = None,
+    single_instance: bool = False,
+    lock_path: Path | None = None,
 ) -> HubEngine:
     """Build an engine from the registered sources, cycles and stages.
+
+    With ``single_instance`` the hub lock (``lock_path``, default: the user's
+    ``hub.lock``) is taken first, so a second hub fails with ``FileLockTimeout``
+    before it touches ``hub.log``; ``HubEngine.stop`` releases it. A failed
+    build releases it too.
 
     Returns:
         The engine, not started; ``hub.json`` is loaded from ``settings_path``
@@ -45,6 +54,31 @@ def build_engine(
         ``registry_provider`` (default: config.toml through a
         ``RegistryLoader``, re-read when its mtime changes); the ``LOG_HANDLERS`` are
         built in ``order`` from the loaded settings.
+    """
+    resources = ExitStack()
+    try:
+        if single_instance:
+            instance.hold_instance_lock(
+                resources,
+                lock_path if lock_path is not None else instance.default_lock_path(),
+            )
+        return _build(options, on_snapshot, settings_path, registry_provider, resources)
+    except BaseException:
+        resources.close()
+        raise
+
+
+def _build(
+    options: HubOptions,
+    on_snapshot: Callable[[HubSnapshot], None],
+    settings_path: Path | None,
+    registry_provider: RegistryProvider | None,
+    resources: ExitStack,
+) -> HubEngine:
+    """Load the settings and build the log handlers and the engine.
+
+    Returns:
+        The engine, owning ``resources``.
     """
     store = SettingsStore(
         settings_path if settings_path is not None else default_settings_path()
@@ -73,4 +107,5 @@ def build_engine(
         ),
         interval_policy=BudgetIntervalPolicy(),
         log_handlers=handlers,
+        resources=resources,
     )

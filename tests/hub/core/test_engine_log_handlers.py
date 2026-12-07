@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import logging
 
+import pytest
+
 from mcp_coder.hub.core.engine import HubEngine
 from mcp_coder.hub.core.log_handlers import LogHandlerSpec, build_log_handlers
 from mcp_coder.hub.core.settings import Settings
@@ -51,3 +53,25 @@ def test_stop_tolerates_closed_and_removed_handlers(
     engine.stop()
     assert engine.log_handlers["file"] not in root.handlers
     assert engine.log_handlers["ring"] not in root.handlers
+
+
+@pytest.mark.parametrize(
+    ("before", "running"),
+    [(logging.WARNING, logging.INFO), (logging.DEBUG, logging.DEBUG)],
+)
+def test_root_level_lowered_to_info_while_running_and_restored(
+    engine_factory: EngineFactory, before: int, running: int
+) -> None:
+    root = logging.getLogger()
+    saved = root.level
+    root.setLevel(before)
+    try:
+        engine = _engine(engine_factory)
+        engine.start()
+        try:
+            assert root.level == running
+        finally:
+            engine.stop()
+        assert root.level == before
+    finally:
+        root.setLevel(saved)

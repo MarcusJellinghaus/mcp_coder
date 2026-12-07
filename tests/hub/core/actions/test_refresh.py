@@ -39,7 +39,7 @@ def test_both_are_global_without_busy_label() -> None:
         assert action.scope == "global"
         assert action.busy_label is None
         assert action.applies(None, None, make_snapshot()) is True
-    assert ACTIONS == [REFRESH, FULL_REFRESH]
+    assert REFRESH in ACTIONS and FULL_REFRESH in ACTIONS
 
 
 def test_menu_entries_name_registered_actions() -> None:

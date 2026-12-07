@@ -1,0 +1,69 @@
+"""Qt-side registries the window reads as module attributes.
+
+``UI_ACTIONS`` maps an action id to the handler that runs on the UI thread
+after every run of that action (``ok`` or not). ``DOCKS`` lists the dock
+widgets and ``UI_EXTENSIONS`` the hooks installed once the window is built.
+The window looks every registry up at build or call time, so tests can
+monkeypatch them.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+from ..base import HubEngineLike, RunAction, UiActionHandler
+from ..desktop import open_config
+from ..repo_dialog import open_repo_dialog
+from ..text_dialog import show_verify_output
+
+if TYPE_CHECKING:
+    from PySide6.QtWidgets import QApplication, QWidget
+
+    from ..adapter import QtSnapshotBridge
+    from ..main_window import HubMainWindow
+
+__all__ = [
+    "DOCKS",
+    "DockSpec",
+    "RunAction",
+    "UI_ACTIONS",
+    "UI_EXTENSIONS",
+    "UiActionHandler",
+    "UiExtension",
+]
+
+
+@dataclass(frozen=True)
+class DockSpec:
+    """A dock widget on the window's right side, toggled from the View menu.
+
+    ``id`` names the dock (``objectName`` ``dock_<id>``, matched when the
+    window state is restored).
+    """
+
+    id: str
+    title: str
+    order: int
+    factory: Callable[[HubMainWindow, QtSnapshotBridge], QWidget]
+    default_visible: bool = True
+
+
+@dataclass(frozen=True)
+class UiExtension:
+    """A hook installed after the window's toolbar, menus and docks exist."""
+
+    id: str
+    install: Callable[
+        [HubMainWindow, QtSnapshotBridge, QApplication, HubEngineLike], None
+    ]
+
+
+UI_ACTIONS: dict[str, UiActionHandler] = {
+    "repos": open_repo_dialog,
+    "open_config": open_config,
+    "run_verify": show_verify_output,
+}
+DOCKS: list[DockSpec] = []
+UI_EXTENSIONS: list[UiExtension] = []

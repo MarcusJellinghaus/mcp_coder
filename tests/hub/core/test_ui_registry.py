@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 
 from mcp_coder.hub.core import ui_registry
+from mcp_coder.hub.core.filters import Filters
 from mcp_coder.hub.core.ui_registry import (
     MENU_ENTRIES,
     TOOLBAR_TOGGLES,
@@ -12,7 +13,13 @@ from mcp_coder.hub.core.ui_registry import (
     ToolbarToggle,
     apply_toggle,
 )
-from tests.hub.conftest import EngineFactory, FakeSource, SnapshotRecorder, wait_for
+from tests.hub.conftest import (
+    EngineFactory,
+    FakeEngine,
+    FakeSource,
+    SnapshotRecorder,
+    wait_for,
+)
 
 
 def test_show_toggles_registered() -> None:
@@ -23,11 +30,14 @@ def test_show_toggles_registered() -> None:
     ]
 
 
-def test_refresh_menu_entries_registered() -> None:
+def test_menu_entries_registered() -> None:
     entries = [(e.menu, e.id, e.label, e.order, e.action_id) for e in MENU_ENTRIES]
     assert entries == [
         ("View", "refresh", "Refresh", 10, "refresh"),
         ("View", "full_refresh", "Full refresh", 20, "full_refresh"),
+        ("Settings", "repos", "Repos…", 10, "repos"),
+        ("Settings", "open_config", "Open config", 20, "open_config"),
+        ("Settings", "run_verify", "Run verify", 30, "run_verify"),
     ]
 
 
@@ -54,6 +64,14 @@ def test_filter_toggle_republishes_without_a_poll(
     assert engine.settings.get("filters.show_human") is True
     assert len(recorder.snapshots) == published + 1
     assert src.polls == 1
+
+
+def test_filter_toggle_on_fake_engine(fake_engine: FakeEngine) -> None:
+    future = apply_toggle(fake_engine, TOOLBAR_TOGGLES[1], False)
+    assert future is not None
+    future.result(5)
+    assert fake_engine.filters_set == [Filters(show_human=False)]
+    assert fake_engine.settings.get("filters.show_human") is False
 
 
 def test_other_toggle_writes_through_settings(engine_factory: EngineFactory) -> None:

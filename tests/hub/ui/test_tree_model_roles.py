@@ -1,0 +1,160 @@
+"""HubTreeModel roles: background, foreground, tooltips, busy text, header legend."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+
+from mcp_coder.hub.core.columns import COLUMNS
+from mcp_coder.hub.core.model import Attention, GroupNode, HubSnapshot, RowView
+from tests.hub.conftest import DEFAULT_REPO, make_catalogue, make_row, make_snapshot
+
+pytestmark = pytest.mark.hub_ui_integration
+
+pytest.importorskip("pytestqt")
+pytest.importorskip("PySide6.QtWidgets")
+
+ORDERED_COLUMNS = sorted(COLUMNS, key=lambda c: c.order)
+COL = {c.id: i for i, c in enumerate(ORDERED_COLUMNS)}
+STATUS = make_catalogue().status("status-04:plan-review")
+
+
+def _row(number: int = 1, **overrides: Any) -> RowView:
+    return make_row(
+        key=(DEFAULT_REPO, number),
+        title=f"Issue {number}",
+        url=f"https://github.com/{DEFAULT_REPO}/issues/{number}",
+        **overrides,
+    )
+
+
+def _model(*rows: RowView) -> Any:
+    from mcp_coder.hub.ui.tree_model import HubTreeModel
+
+    model = HubTreeModel(ORDERED_COLUMNS)
+    model.apply_snapshot(make_snapshot(rows=rows))
+    return model
+
+
+def _data(model: Any, column: str, role: Any, row: int = 0) -> Any:
+    return model.data(model.index(row, COL[column]), role)
+
+
+def test_status_colour_wins_over_the_attention_tint(qtmodeltester: Any) -> None:
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QColor
+
+    from mcp_coder.hub.ui.tree_model import ATTENTION_COLOURS
+
+    assert STATUS is not None
+    model = _model(_row(status=STATUS, attention=Attention.RED))
+    qtmodeltester.check(model, force_py=True)
+    bg = Qt.ItemDataRole.BackgroundRole
+
+    assert _data(model, "status", bg) == QColor(f"#{STATUS.color}")
+    assert _data(model, "status", Qt.ItemDataRole.ToolTipRole) == STATUS.description
+    for column in ("issue", "title", "repo", "next_action"):
+        assert _data(model, column, bg) == ATTENTION_COLOURS[Attention.RED]
+
+
+def test_plain_row_has_no_colours(qtmodeltester: Any) -> None:
+    from PySide6.QtCore import Qt
+
+    model = _model(_row())
+    qtmodeltester.check(model, force_py=True)
+    for column in COL:
+        assert _data(model, column, Qt.ItemDataRole.BackgroundRole) is None
+        assert _data(model, column, Qt.ItemDataRole.ForegroundRole) is None
+
+
+def test_stale_part_greys_only_the_columns_reading_it(qtmodeltester: Any) -> None:
+    from PySide6.QtCore import Qt
+
+    from mcp_coder.hub.ui.tree_model import GREY
+
+    model = _model(_row(stale=frozenset({"issue"})))
+    qtmodeltester.check(model, force_py=True)
+    fg = Qt.ItemDataRole.ForegroundRole
+    for column in ("issue", "title", "status", "next_action"):
+        assert _data(model, column, fg) == GREY
+    assert _data(model, "repo", fg) is None
+
+
+def test_dimmed_row_greys_every_cell(qtmodeltester: Any) -> None:
+    from PySide6.QtCore import Qt
+
+    from mcp_coder.hub.ui.tree_model import GREY
+
+    model = _model(_row(dimmed=True))
+    qtmodeltester.check(model, force_py=True)
+    for column in COL:
+        assert _data(model, column, Qt.ItemDataRole.ForegroundRole) == GREY
+
+
+def test_next_action_tooltip_carries_the_why_lines(qtmodeltester: Any) -> None:
+    from PySide6.QtCore import Qt
+
+    why = ("Folder: C:/work/repo", "Git: Clean", "VS Code: open")
+    model = _model(_row(why=why, attention_reasons=("stale label",)))
+    qtmodeltester.check(model, force_py=True)
+    tip = _data(model, "next_action", Qt.ItemDataRole.ToolTipRole)
+    for text in ("Folder: ", "Git: ", "VS Code: ", "stale label", "listed because"):
+        assert text in tip
+
+
+def test_busy_text_replaces_next_action_until_cleared(qtmodeltester: Any) -> None:
+    from mcp_coder.hub.ui.tree_model import HubTreeModel
+
+    model = HubTreeModel(ORDERED_COLUMNS)
+    busy = _row(status=STATUS, next_action="review plan", busy="refreshing…")
+    model.apply_snapshot(make_snapshot(rows=[busy]))
+    qtmodeltester.check(model, force_py=True)
+    assert model.data(model.index(0, COL["next_action"])) == "refreshing…"
+    assert "refreshing" not in model.data(model.index(0, COL["status"]))
+
+    changed: list[Any] = []
+    # pylint: disable-next=no-member  # inherited Qt signal
+    model.dataChanged.connect(lambda tl, br, *_: changed.append((tl.row(), br)))
+    model.apply_snapshot(
+        make_snapshot(rows=[_row(status=STATUS, next_action="review plan")])
+    )
+    assert model.data(model.index(0, COL["next_action"])) == "review plan"
+    assert changed and changed[0][0] == 0
+
+
+def test_label_only_group_tooltip_is_its_summary(qtmodeltester: Any) -> None:
+    from PySide6.QtCore import Qt
+
+    from mcp_coder.hub.ui.tree_model import HubTreeModel
+
+    child = _row(2)
+    header = GroupNode(
+        key=(DEFAULT_REPO, 100),
+        label="Epic",
+        row=None,
+        children=[child],
+        summary="(3/10)",
+    )
+    snapshot: HubSnapshot = make_snapshot(rows=[child], groups=(header,))
+    model = HubTreeModel(ORDERED_COLUMNS)
+    model.apply_snapshot(snapshot)
+    qtmodeltester.check(model, force_py=True)
+
+    tip = Qt.ItemDataRole.ToolTipRole
+    assert _data(model, "title", tip) == "(3/10)"
+    assert _data(model, "status", tip) is None
+    assert _data(model, "title", Qt.ItemDataRole.BackgroundRole) is None
+    assert _data(model, "title", Qt.ItemDataRole.ForegroundRole) is None
+
+
+def test_next_action_header_tooltip_is_the_legend() -> None:
+    from PySide6.QtCore import Qt
+
+    from mcp_coder.hub.ui.tree_model import ATTENTION_LEGEND, HubTreeModel
+
+    model = HubTreeModel(ORDERED_COLUMNS)
+    tip = Qt.ItemDataRole.ToolTipRole
+    horizontal = Qt.Orientation.Horizontal
+    assert model.headerData(COL["next_action"], horizontal, tip) == ATTENTION_LEGEND
+    assert model.headerData(COL["title"], horizontal, tip) is None

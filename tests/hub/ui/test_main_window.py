@@ -1,0 +1,222 @@
+"""HubMainWindow: tree, footer, column chooser, selection and close hooks."""
+
+from __future__ import annotations
+
+import dataclasses
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from mcp_coder.hub.core.columns import COLUMNS
+from mcp_coder.hub.core.model import Attention, FooterItem, GroupNode, RowView
+from tests.hub.conftest import DEFAULT_REPO, FakeEngine, make_row, make_snapshot
+
+pytestmark = pytest.mark.hub_ui_integration
+
+pytest.importorskip("pytestqt")
+pytest.importorskip("PySide6.QtWidgets")
+
+ORDERED_COLUMNS = sorted(COLUMNS, key=lambda c: c.order)
+TITLE_COL = [c.id for c in ORDERED_COLUMNS].index("title")
+
+
+def _row(number: int) -> RowView:
+    return make_row(
+        key=(DEFAULT_REPO, number),
+        title=f"Issue {number}",
+        url=f"https://github.com/{DEFAULT_REPO}/issues/{number}",
+    )
+
+
+def _top_count(window: Any) -> int:
+    from PySide6.QtCore import QModelIndex
+
+    count: int = window.model.rowCount(QModelIndex())
+    return count
+
+
+def _emit(qtbot: Any, window: Any, top_level: int) -> None:
+    window.engine.emit_next()
+    qtbot.waitUntil(lambda: _top_count(window) == top_level, timeout=2000)
+
+
+def _engine(tmp_path: Path, *snapshots: Any, **kwargs: Any) -> FakeEngine:
+    return FakeEngine(snapshots, settings_path=tmp_path / "hub.json", **kwargs)
+
+
+def test_window_opens_with_title_and_columns(qtbot: Any, hub_window: Any) -> None:
+    hub_window.show()
+    qtbot.waitExposed(hub_window)
+    assert hub_window.windowTitle() == "mcp-coder hub"
+    assert hub_window.tree.model() is hub_window.model
+    assert hub_window.model.columnCount() == len(COLUMNS)
+    assert hub_window.tree.header().sortIndicatorSection() == -1
+    assert not hub_window.tree.header().sectionsMovable()
+
+
+def test_emitted_snapshot_renders_rows_and_label_only_groups(
+    qtbot: Any, make_hub_window: Callable[..., Any], tmp_path: Path
+) -> None:
+    from PySide6.QtCore import QModelIndex
+
+    plain, member_a, member_b = _row(1), _row(2), _row(3)
+    header = GroupNode(
+        key=(DEFAULT_REPO, 9),
+        label="Epic",
+        row=None,
+        children=[member_a, member_b],
+        summary=None,
+    )
+    plain_node = GroupNode(
+        key=plain.key, label=plain.title, row=plain, children=[], summary=None
+    )
+    snapshot = make_snapshot(
+        rows=[plain, member_a, member_b], groups=(plain_node, header)
+    )
+    window = make_hub_window(_engine(tmp_path, snapshot))
+
+    _emit(qtbot, window, 2)
+
+    model = window.model
+    group = model.index(1, TITLE_COL, QModelIndex())
+    assert model.data(group) == "Epic"
+    parent = model.index(1, 0, QModelIndex())
+    assert model.rowCount(parent) == 2
+    children = [model.data(model.index(r, TITLE_COL, parent)) for r in range(2)]
+    assert children == ["Issue 2", "Issue 3"]
+
+
+def test_footer_labels_show_text_tooltip_and_attention(
+    qtbot: Any, make_hub_window: Callable[..., Any], tmp_path: Path
+) -> None:
+    from PySide6.QtWidgets import QLabel
+
+    from mcp_coder.hub.ui.tree_model import ATTENTION_COLOURS
+
+    first = make_snapshot(
+        rows=[_row(1)],
+        footer=(FooterItem("Last fetch 12:00", "repo: 12:00", Attention.RED),),
+    )
+    second = make_snapshot(rows=[_row(1)], footer=(FooterItem("Plain"),))
+    window = make_hub_window(_engine(tmp_path, first, second))
+
+    _emit(qtbot, window, 1)
+    labels = window.statusBar().findChildren(QLabel)
+    red = [label for label in labels if label.text() == "Last fetch 12:00"]
+    assert len(red) == 1
+    assert red[0].toolTip() == "repo: 12:00"
+    assert ATTENTION_COLOURS[Attention.RED].name() in red[0].styleSheet()
+
+    window.engine.emit_next()
+    qtbot.waitUntil(
+        lambda: [label.text() for label in window._footer_labels] == ["Plain"],
+        timeout=2000,
+    )
+    assert window._footer_labels[0].styleSheet() == ""
+
+
+def test_column_chooser_lists_every_header_and_hides_columns(
+    hub_window: Any,
+) -> None:
+    menu = hub_window._header_menu()
+    entries = menu.actions()
+    assert [entry.text() for entry in entries] == [c.header for c in ORDERED_COLUMNS]
+    assert all(entry.isCheckable() and entry.isChecked() for entry in entries)
+
+    entries[TITLE_COL].setChecked(False)
+    assert hub_window.tree.isColumnHidden(TITLE_COL)
+    assert not hub_window._header_menu().actions()[TITLE_COL].isChecked()
+
+    entries[TITLE_COL].setChecked(True)
+    assert not hub_window.tree.isColumnHidden(TITLE_COL)
+
+
+def test_column_chooser_is_deleted_after_use(qtbot: Any, hub_window: Any) -> None:
+    from PySide6.QtCore import QPoint, QTimer
+    from PySide6.QtWidgets import QApplication
+
+    shown: list[int] = []
+    destroyed: list[bool] = []
+
+    def close_popup() -> None:
+        menu = QApplication.activePopupWidget()
+        try:
+            shown.append(len(menu.actions()))
+            menu.destroyed.connect(lambda *_: destroyed.append(True))
+        finally:
+            menu.close()
+
+    QTimer.singleShot(50, close_popup)
+    hub_window._on_header_menu_requested(QPoint(0, 0))
+
+    assert shown == [len(ORDERED_COLUMNS)]
+    qtbot.waitUntil(lambda: destroyed == [True], timeout=2000)
+
+
+def test_column_hidden_by_default_and_initial_widths(
+    make_hub_window: Callable[..., Any], tmp_path: Path
+) -> None:
+    columns = [
+        (
+            dataclasses.replace(spec, default_visible=False, width=77)
+            if spec.id == "repo"
+            else spec
+        )
+        for spec in COLUMNS
+    ]
+    window = make_hub_window(_engine(tmp_path, columns=columns))
+    repo_col = [c.id for c in ORDERED_COLUMNS].index("repo")
+    assert window.tree.isColumnHidden(repo_col)
+    entry = window._header_menu().actions()[repo_col]
+    assert not entry.isChecked()
+    assert window.tree.columnWidth(TITLE_COL) == ORDERED_COLUMNS[TITLE_COL].width
+
+    entry.setChecked(True)
+    assert window.tree.columnWidth(repo_col) == 77
+
+
+def test_select_issue_selects_the_row(
+    qtbot: Any, make_hub_window: Callable[..., Any], tmp_path: Path
+) -> None:
+    window = make_hub_window(_engine(tmp_path, make_snapshot(rows=[_row(1), _row(2)])))
+    _emit(qtbot, window, 2)
+
+    assert window.select_issue((DEFAULT_REPO, 2)) is True
+    current = window.tree.currentIndex()
+    assert window.model.row_view(current).key == (DEFAULT_REPO, 2)
+    assert window.select_issue((DEFAULT_REPO, 404)) is False
+
+
+def test_show_and_raise_shows_the_window(qtbot: Any, hub_window: Any) -> None:
+    hub_window.show_and_raise()
+    qtbot.waitExposed(hub_window)
+    assert hub_window.isVisible()
+
+
+def test_close_hook_returning_true_hides_instead_of_closing(
+    qtbot: Any, hub_window: Any
+) -> None:
+    hub_window.show()
+    qtbot.waitExposed(hub_window)
+    calls: list[str] = []
+
+    def keep() -> bool:
+        calls.append("keep")
+        return True
+
+    hub_window.close_hooks.append(keep)
+    assert hub_window.close() is False
+    assert calls == ["keep"]
+    assert not hub_window.isVisible()
+    assert hub_window.engine.stopped is False
+
+
+def test_close_hook_returning_false_closes(qtbot: Any, hub_window: Any) -> None:
+    hub_window.show()
+    qtbot.waitExposed(hub_window)
+    hub_window.close_hooks.append(lambda: False)
+    assert hub_window.close() is True
+    assert not hub_window.isVisible()
+    assert hub_window.engine.stopped is False

@@ -59,6 +59,7 @@ def test_command_categories_contains_all_commands() -> None:
         "icoder",
         "vscodeclaude launch",
         "vscodeclaude status",
+        "hub",
         "prompt",
         "commit",
         "check branch-status",
@@ -70,7 +71,7 @@ def test_command_categories_contains_all_commands() -> None:
         "gh-tool issue-stats",
         "git-tool compact-diff",
     ]
-    assert len(all_command_names) == 26
+    assert len(all_command_names) == 27
     for cmd in expected_commands:
         assert cmd in all_command_names, f"Missing command: {cmd}"
 

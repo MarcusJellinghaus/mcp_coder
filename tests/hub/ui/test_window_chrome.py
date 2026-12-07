@@ -1,0 +1,163 @@
+"""HubMainWindow chrome: toolbar, view modes, toggles, menus, docks, extensions."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from mcp_coder.hub.core import actions as core_actions
+from mcp_coder.hub.core import ui_registry, view_modes
+from mcp_coder.hub.core.actions.base import Action, ActionContext
+from mcp_coder.hub.core.filters import Filters
+from mcp_coder.hub.core.model import HubSnapshot, RepoName, RowView, ViewMode
+from mcp_coder.hub.core.options import HubOptions
+from mcp_coder.hub.core.results import ActionResult
+from mcp_coder.hub.core.ui_registry import MenuEntry, ToolbarToggle
+from tests.hub.conftest import FakeEngine
+
+pytestmark = pytest.mark.hub_ui_integration
+
+pytest.importorskip("pytestqt")
+pytest.importorskip("PySide6.QtWidgets")
+
+FAKE_MODE = ViewMode("fake", "Fake", 20, "all", "next")
+PROBE = ToolbarToggle("probe", "Probe", 40, "probe.enabled", tooltip="Probe tip")
+LAUNCH = ToolbarToggle("interactive", "Interactive", 50, "launch.interactive")
+
+
+def _run(ctx: ActionContext, row: RowView | None) -> ActionResult:
+    del ctx, row
+    return ActionResult(ok=True)
+
+
+def _always(row: RowView | None, repo: RepoName | None, snap: HubSnapshot) -> bool:
+    del row, repo, snap
+    return True
+
+
+def _patch_registries(monkeypatch: pytest.MonkeyPatch) -> list[tuple[Any, ...]]:
+    """Add a fake toggle, menu entry, view mode, dock and extension.
+
+    Returns:
+        The calls the fake extension records: ``(window, bridge, app, engine,
+        setting)``.
+    """
+    from PySide6.QtWidgets import QLabel
+
+    from mcp_coder.hub.ui import extensions
+    from mcp_coder.hub.ui.extensions import DockSpec, UiExtension
+
+    monkeypatch.setattr(
+        ui_registry, "TOOLBAR_TOGGLES", [*ui_registry.TOOLBAR_TOGGLES, PROBE, LAUNCH]
+    )
+    monkeypatch.setattr(
+        ui_registry,
+        "MENU_ENTRIES",
+        [*ui_registry.MENU_ENTRIES, MenuEntry("Tools", "fake", "Fake", 5, "fake")],
+    )
+    monkeypatch.setattr(
+        core_actions,
+        "ACTIONS",
+        [
+            *core_actions.ACTIONS,
+            Action("fake", "Fake", 99, "global", applies=_always, run=_run),
+        ],
+    )
+    monkeypatch.setattr(view_modes, "VIEW_MODES", [*view_modes.VIEW_MODES, FAKE_MODE])
+
+    def dock_factory(window: Any, bridge: Any) -> Any:
+        del bridge
+        return QLabel("fake dock", window)
+
+    monkeypatch.setattr(
+        extensions, "DOCKS", [DockSpec("fake", "Fake dock", 10, dock_factory)]
+    )
+
+    installed: list[tuple[Any, ...]] = []
+
+    def install(window: Any, bridge: Any, app: Any, engine: Any) -> None:
+        setting = engine.settings.get("probe.enabled", "unset")
+        installed.append((window, bridge, app, engine, setting))
+
+    monkeypatch.setattr(extensions, "UI_EXTENSIONS", [UiExtension("fake", install)])
+    return installed
+
+
+def test_registries_build_the_window_chrome(
+    qtbot: Any,
+    make_hub_window: Callable[..., Any],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    from PySide6.QtWidgets import QApplication
+
+    installed = _patch_registries(monkeypatch)
+    settings_path = tmp_path / "chrome_hub.json"
+    engine = FakeEngine(settings_path=settings_path)
+    window = make_hub_window(engine)
+
+    # View modes: listed in order, current is the saved (default Active) one.
+    combo = window.view_mode_combo
+    expected = sorted(view_modes.VIEW_MODES, key=lambda m: m.order)
+    assert [combo.itemData(i) for i in range(combo.count())] == [m.id for m in expected]
+    assert [combo.itemText(i) for i in range(combo.count())] == [
+        m.label for m in expected
+    ]
+    assert combo.currentData() == "active"
+    combo.setCurrentIndex(combo.findData("fake"))
+    assert engine.view_modes_set == ["fake"]
+    reopened = make_hub_window(FakeEngine(settings_path=settings_path))
+    assert reopened.view_mode_combo.currentData() == "fake"
+
+    # Toggles: filters go through set_filters; others write hub.json.
+    show_bot = window.toggle_actions["show_bot"]
+    assert show_bot.isChecked()
+    show_bot.setChecked(False)
+    assert engine.filters_set == [Filters(show_bot=False)]
+    probe = window.toggle_actions["probe"]
+    assert not probe.isChecked()
+    assert probe.toolTip() == "Probe tip"
+    probe.setChecked(True)
+    assert engine.settings.get("probe.enabled") is True
+
+    # Menu entry: runs the global action through the window.
+    tools = window.menu("Tools")
+    assert window.menu("Tools") is tools
+    entry = next(a for a in tools.actions() if a.text() == "Fake")
+    entry.trigger()
+    qtbot.waitUntil(lambda: ("fake", None, None) in engine.runner.calls, timeout=2000)
+
+    # Dock: object name for restoreState, toggle entry in the View menu.
+    dock = window.docks["fake"]
+    assert dock.objectName() == "dock_fake"
+    assert dock.widget().text() == "fake dock"
+    assert dock.toggleViewAction() in window.menu("View").actions()
+
+    # Extension: received the window, bridge, app and engine.
+    first = installed[0]
+    assert first[0] is window
+    assert first[1] is window.bridge
+    assert first[2] is QApplication.instance()
+    assert first[3] is engine
+    assert first[4] == "unset"
+
+
+@pytest.mark.parametrize(
+    ("options", "launch_enabled"),
+    [(HubOptions(no_launch=True), False), (HubOptions(), True)],
+)
+def test_no_launch_disables_only_launch_toggles(
+    make_hub_window: Callable[..., Any],
+    monkeypatch: pytest.MonkeyPatch,
+    options: HubOptions,
+    launch_enabled: bool,
+) -> None:
+    _patch_registries(monkeypatch)
+    window = make_hub_window(options=options)
+    assert window.toggle_actions["interactive"].isEnabled() is launch_enabled
+    others = [a for k, a in window.toggle_actions.items() if k != "interactive"]
+    assert others
+    assert all(action.isEnabled() for action in others)

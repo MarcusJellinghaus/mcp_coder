@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from pathlib import Path
 
+from mcp_coder.hub.core.columns import COLUMNS
+from mcp_coder.hub.core.filters import Filters
 from mcp_coder.hub.core.labels import LabelCatalogue
 from mcp_coder.hub.core.model import HubSnapshot, RepoName
 from mcp_coder.hub.core.repos import RepoRegistry
@@ -51,11 +54,11 @@ def test_snapshot_builder_derives_issues(
 
 
 def test_fake_engine_emits_scripted_snapshots_in_order(
-    snapshot_builder: Callable[..., HubSnapshot],
+    snapshot_builder: Callable[..., HubSnapshot], tmp_path: Path
 ) -> None:
     first = snapshot_builder(rows=[make_row(key=("owner/repo", 1))])
     second = snapshot_builder()
-    engine = FakeEngine([first, second])
+    engine = FakeEngine([first, second], settings_path=tmp_path / "hub.json")
     seen: list[HubSnapshot] = []
     engine.on_snapshot = seen.append
     assert engine.emit_next() is first
@@ -64,11 +67,45 @@ def test_fake_engine_emits_scripted_snapshots_in_order(
     assert engine.snapshot is second
 
 
-def test_fake_engine_run_action_delegates(fake_engine: FakeEngine) -> None:
+def test_fake_engine_run_action_delegates(
+    fake_engine: FakeEngine, tmp_path: Path
+) -> None:
     assert fake_engine.run_action("refresh").result().ok is False
 
     runner = FakeActionRunner({"refresh": ActionResult(ok=True, message="done")})
-    engine = FakeEngine(runner=runner)
+    engine = FakeEngine(runner=runner, settings_path=tmp_path / "other.json")
     result = engine.run_action("refresh", ("owner/repo", 1), RepoName("repo"))
     assert result.result() == ActionResult(ok=True, message="done")
     assert runner.calls == [("refresh", ("owner/repo", 1), RepoName("repo"))]
+
+
+def test_fake_engine_defaults(fake_engine: FakeEngine) -> None:
+    assert fake_engine.columns == tuple(COLUMNS)
+    assert not fake_engine.log_handlers
+    assert fake_engine.started is False
+    assert fake_engine.stopped is False
+
+
+def test_fake_engine_set_filters_writes_store(fake_engine: FakeEngine) -> None:
+    filters = Filters(show_bot=False)
+    future = fake_engine.set_filters(filters)
+    assert future.done()
+    assert future.result() is None
+    assert fake_engine.filters_set == [filters]
+    assert fake_engine.settings.get("filters.show_bot") is False
+    assert fake_engine.settings.get("filters.show_human") is True
+
+
+def test_fake_engine_set_view_mode_writes_store(fake_engine: FakeEngine) -> None:
+    future = fake_engine.set_view_mode("all")
+    assert future.done()
+    assert future.result() is None
+    assert fake_engine.view_modes_set == ["all"]
+    assert fake_engine.settings.get("view_mode") == "all"
+
+
+def test_fake_engine_start_and_stop(fake_engine: FakeEngine) -> None:
+    fake_engine.start()
+    assert fake_engine.started is True
+    fake_engine.stop()
+    assert fake_engine.stopped is True

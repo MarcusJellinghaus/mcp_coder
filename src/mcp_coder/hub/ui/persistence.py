@@ -1,0 +1,125 @@
+"""Save and restore the window's table and window state in ``hub.json``.
+
+Table state is a plain dict keyed by ``ColumnSpec.id`` so added or removed
+columns never break a restore: unknown ids are ignored, columns missing from
+the state keep their spec defaults. Window geometry and dock / toolbar state
+are Qt's opaque byte arrays, stored as base64 text.
+"""
+
+from __future__ import annotations
+
+import base64
+import binascii
+from collections.abc import Mapping, Sequence
+from typing import Any
+
+from PySide6.QtCore import QByteArray, Qt
+from PySide6.QtWidgets import QMainWindow, QTreeView
+
+from ..core.columns.base import ColumnSpec
+
+__all__ = [
+    "SAVE_DELAY_MS",
+    "TABLE_KEY",
+    "WINDOW_KEY",
+    "restore_table",
+    "restore_window",
+    "table_state",
+    "window_state",
+]
+
+TABLE_KEY = "table"
+WINDOW_KEY = "window"
+SAVE_DELAY_MS = 500
+"""Debounce of the table save after a header change."""
+
+_GEOMETRY = "geometry"
+_STATE = "state"
+_DESC = "desc"
+_ASC = "asc"
+
+
+def table_state(tree: QTreeView, columns: Sequence[ColumnSpec]) -> dict[str, Any]:
+    """Return the visibility, width and sort of ``tree``'s columns.
+
+    A hidden column has no ``width``: Qt reports 0 for it, and the restore
+    keeps its spec width (or the width it had before it was hidden).
+    """
+    saved: dict[str, dict[str, Any]] = {}
+    for column, spec in enumerate(columns):
+        hidden = tree.isColumnHidden(column)
+        entry: dict[str, Any] = {"visible": not hidden}
+        if not hidden:
+            entry["width"] = tree.columnWidth(column)
+        saved[spec.id] = entry
+    header = tree.header()
+    section = header.sortIndicatorSection()
+    sort_column = columns[section].id if 0 <= section < len(columns) else None
+    descending = header.sortIndicatorOrder() == Qt.SortOrder.DescendingOrder
+    return {
+        "columns": saved,
+        "sort": {"column": sort_column, "order": _DESC if descending else _ASC},
+    }
+
+
+def restore_table(
+    tree: QTreeView, columns: Sequence[ColumnSpec], state: Mapping[str, Any]
+) -> None:
+    """Apply a ``table_state`` dict to ``tree``; malformed parts are skipped."""
+    saved = state.get("columns")
+    if isinstance(saved, Mapping):
+        for column, spec in enumerate(columns):
+            entry = saved.get(spec.id)
+            if not isinstance(entry, Mapping):
+                continue
+            width = entry.get("width")
+            if isinstance(width, int) and not isinstance(width, bool) and width > 0:
+                tree.setColumnWidth(column, width)
+            visible = entry.get("visible")
+            if isinstance(visible, bool):
+                tree.setColumnHidden(column, not visible)
+
+    sort = state.get("sort")
+    if not isinstance(sort, Mapping):
+        return
+    ids = [spec.id for spec in columns]
+    sort_column = sort.get("column")
+    if sort_column not in ids:
+        return
+    order = (
+        Qt.SortOrder.DescendingOrder
+        if sort.get("order") == _DESC
+        else Qt.SortOrder.AscendingOrder
+    )
+    tree.sortByColumn(ids.index(sort_column), order)
+
+
+def _encode(data: QByteArray) -> str:
+    return base64.b64encode(data.data()).decode("ascii")
+
+
+def _decode(value: Any) -> QByteArray | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        return QByteArray(base64.b64decode(value, validate=True))
+    except (binascii.Error, ValueError):
+        return None
+
+
+def window_state(window: QMainWindow) -> dict[str, str]:
+    """Return the window's geometry and toolbar / dock state as base64 text."""
+    return {
+        _GEOMETRY: _encode(window.saveGeometry()),
+        _STATE: _encode(window.saveState()),
+    }
+
+
+def restore_window(window: QMainWindow, state: Mapping[str, Any]) -> None:
+    """Apply a ``window_state`` dict; missing or invalid entries are skipped."""
+    geometry = _decode(state.get(_GEOMETRY))
+    if geometry is not None:
+        window.restoreGeometry(geometry)
+    dock_state = _decode(state.get(_STATE))
+    if dock_state is not None:
+        window.restoreState(dock_state)
