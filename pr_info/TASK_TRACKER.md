@@ -37,9 +37,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 3: `epic_run` cross-repo bullet and docs ([step_3.md](./steps/step_3.md))
 
-- [ ] Implementation: `epic_run` `## Cross-repo` bullets; `claude_cheat_sheet.md`, `claude-code.md`, `tool-inventory.md` rows
-- [ ] Quality checks (skill-file tests, format, pylint, mypy, fast unit tests) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: `epic_run` `## Cross-repo` bullets; `claude_cheat_sheet.md`, `claude-code.md`, `tool-inventory.md` rows
+- [x] Quality checks (skill-file tests, format, pylint, mypy, fast unit tests) — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 
