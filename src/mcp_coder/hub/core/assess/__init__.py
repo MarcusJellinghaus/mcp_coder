@@ -8,6 +8,7 @@ from .epic import EpicContributor
 from .hold import HoldContributor
 from .interactive_session import InteractiveSessionContributor
 from .jenkins_cell import JenkinsCellContributor
+from .jenkins_mismatch import JenkinsMismatchContributor
 from .next_action import NextActionContributor
 from .pr_cell import PrCellContributor
 from .priority import PriorityContributor
@@ -19,6 +20,7 @@ CONTRIBUTORS: list[RowContributor] = [
     AttentionContributor(),
     HoldContributor(),
     JenkinsCellContributor(),
+    JenkinsMismatchContributor(),
     EpicContributor(),
     PriorityContributor(),
     NextActionContributor(),

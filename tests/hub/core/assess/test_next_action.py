@@ -16,6 +16,7 @@ from mcp_coder.hub.core.assess.interactive_session import (
     InteractiveSessionContributor,
 )
 from mcp_coder.hub.core.assess.jenkins_cell import JenkinsCellContributor
+from mcp_coder.hub.core.assess.jenkins_mismatch import JenkinsMismatchContributor
 from mcp_coder.hub.core.assess.next_action import NextActionContributor
 from mcp_coder.hub.core.assess.pr_cell import PrCellContributor
 from mcp_coder.hub.core.assess.priority import PriorityContributor
@@ -132,6 +133,7 @@ def test_contributor_spec() -> None:
         ("attention", 120),
         ("hold", 150),
         ("jenkins_cell", 150),
+        ("jenkins_mismatch", 200),
         ("epic", 200),
         ("priority", 250),
         ("next_action", 300),
@@ -142,10 +144,11 @@ def test_contributor_spec() -> None:
     assert isinstance(CONTRIBUTORS[2], AttentionContributor)
     assert isinstance(CONTRIBUTORS[3], HoldContributor)
     assert isinstance(CONTRIBUTORS[4], JenkinsCellContributor)
-    assert isinstance(CONTRIBUTORS[5], EpicContributor)
-    assert isinstance(CONTRIBUTORS[6], PriorityContributor)
-    assert isinstance(CONTRIBUTORS[7], NextActionContributor)
-    assert isinstance(CONTRIBUTORS[8], InteractiveSessionContributor)
+    assert isinstance(CONTRIBUTORS[5], JenkinsMismatchContributor)
+    assert isinstance(CONTRIBUTORS[6], EpicContributor)
+    assert isinstance(CONTRIBUTORS[7], PriorityContributor)
+    assert isinstance(CONTRIBUTORS[8], NextActionContributor)
+    assert isinstance(CONTRIBUTORS[9], InteractiveSessionContributor)
 
 
 def test_sessions_error_comes_first() -> None:

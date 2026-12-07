@@ -83,9 +83,9 @@ See [step_7.md](./steps/step_7.md)
 
 See [step_8.md](./steps/step_8.md)
 
-- [ ] Implementation: `assess/jenkins_mismatch.py` (`mismatch_facts`, `JenkinsMismatchContributor`), tests, `CONTRIBUTORS` registration, `test_contributor_spec`
-- [ ] Quality checks (pylint, pytest, mypy, lint-imports) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: `assess/jenkins_mismatch.py` (`mismatch_facts`, `JenkinsMismatchContributor`), tests, `CONTRIBUTORS` registration, `test_contributor_spec`
+- [x] Quality checks (pylint, pytest, mypy, lint-imports) — fix all issues
+- [x] Commit message prepared
 
 ### Step 9: CPU source
 
