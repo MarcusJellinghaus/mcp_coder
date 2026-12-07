@@ -12,7 +12,7 @@ pass. This step is exactly one commit.
 - `src/mcp_coder/hub/core/filters.py`
 - Tests: new `tests/hub/core/rows/test_favourites.py`;
   `tests/hub/core/rows/test_basic.py` (ROW_SELECTORS pin);
-  `tests/hub/core/test_filters.py`
+  `tests/hub/core/test_filters.py`; `tests/hub/core/test_publish.py`
 
 ## WHAT
 `rows/favourites.py`:
@@ -74,3 +74,9 @@ Build the catalogue with
   `human_action` favourite passes with `show_human=False`; an unassigned past-01
   favourite passes with `show_unassigned=False`; the same rows without
   `"favourites"` in `selected_by` are still dropped.
+- `test_publish.py` (label never triggers a session or bot run): `build_snapshot`
+  over an open status-01, unassigned issue labelled `favourite` (bundled
+  `labels.json` entry from step 1; registries with `ROW_SELECTORS` and the
+  registered contributors) → its row has `selected_by == ("favourites",)`,
+  `context is True`, `next_action == ""` (a context row gets no next action;
+  `RowView.next_action` is a `str`, never `None`) and `inline_action is None`.
