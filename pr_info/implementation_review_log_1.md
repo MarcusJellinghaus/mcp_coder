@@ -1,0 +1,21 @@
+# review-implementation review log 1
+
+## Round 1 — 2026-12-07
+
+**Findings**:
+
+src/mcp_coder/hub/core/assess/pr_cell.py:63 — medium — `merge_ready` can be True when the data is incomplete or not yet computed. (1) `mergeable_state == "unknown"` makes `merge_conflict` False, so it passes as "no conflict" even though GitHub has not computed the merge state. (2) A non-empty `health.lookup_error` is ignored. For example, `"feedback"` in `lookup_error` means a review section was unavailable, so `trusted_feedback` came from partial data. F9 shows its Merge button from this flag. Fix: require `not health.lookup_error` and `mergeable_state != "unknown"`, and add tests for both.
+src/mcp_coder/hub/core/labels.py:66 — low — The issue requires that a config which skipped validation never makes the catalogue raise, but it can. A non-string `attention` value (e.g. a list) raises `TypeError` at `value in _ATTENTION_LEVELS`. An entry that has `attention` but no `internal_id` raises `KeyError` in `get_label_attention` (line 97). Fix: check `isinstance(value, str)` and look up the level by entry, with no `internal_id` needed.
+
+**Decisions**:
+
+tasks
+
+- In src/mcp_coder/hub/core/assess/pr_cell.py near line 63, make `merge_ready` False when `health.lookup_error` is non-empty or when `mergeable_state == "unknown"`. Add unit tests for both cases: a lookup_error such as "feedback" with otherwise-ready data gives merge_ready False, and mergeable_state "unknown" with otherwise-ready data gives merge_ready False.
+- In src/mcp_coder/hub/core/labels.py around lines 66 and 97, make the attention catalogue never raise on config that skipped validation. Treat any `attention` value that is not a string as no or invalid attention, checking `isinstance(value, str)` before the `_ATTENTION_LEVELS` membership test. In `get_label_attention`, take the level from the matched entry so that an entry with `attention` but no `internal_id` does not raise KeyError. Add tests for a list-valued `attention` and for an entry that has no `internal_id`.
+
+**Changes**:
+
+applied
+applied
+applied
