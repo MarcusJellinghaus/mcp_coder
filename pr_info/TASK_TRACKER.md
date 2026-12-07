@@ -25,9 +25,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 1: Scanner and test-isolation fixture — [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation: tests in `tests/llm/test_claude_settings.py`, scanner in `llm/claude_settings.py`, autouse fixture in `tests/conftest.py`
-- [ ] Quality checks (pylint, pytest, mypy) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: tests in `tests/llm/test_claude_settings.py`, scanner in `llm/claude_settings.py`, autouse fixture in `tests/conftest.py`
+- [x] Quality checks (pylint, pytest, mypy) — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: Claude provider check — [step_2.md](./steps/step_2.md)
 

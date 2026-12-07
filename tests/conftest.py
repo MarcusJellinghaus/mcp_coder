@@ -351,6 +351,44 @@ def formatter_mocks(
 
 
 @pytest.fixture(autouse=True)
+def _isolate_claude_settings(
+    request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory
+) -> Generator[None, None, None]:
+    """Keep the real user and managed Claude settings out of every test.
+
+    Points ``CLAUDE_CONFIG_DIR`` at an empty tmp dir and the managed settings
+    file at a missing path inside it. Tests marked ``claude_cli_integration``
+    or ``llm_integration`` are left alone: they spawn the real Claude, whose
+    credentials live in the config dir.
+
+    Uses patch() rather than monkeypatch, for the reason given in
+    _resolvable_formatter.
+    """
+    if any(
+        request.node.get_closest_marker(name) is not None
+        for name in ("claude_cli_integration", "llm_integration")
+    ):
+        yield
+        return
+    from mcp_coder.llm import claude_settings
+
+    config_dir = tmp_path_factory.mktemp("claude_config")
+    managed = config_dir / "managed" / "managed-settings.json"
+    with contextlib.ExitStack() as stack:
+        stack.enter_context(
+            patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": str(config_dir)})
+        )
+        stack.enter_context(
+            patch.object(
+                claude_settings,
+                "MANAGED_SETTINGS_FILES",
+                dict.fromkeys(("win32", "darwin", "linux"), managed),
+            )
+        )
+        yield
+
+
+@pytest.fixture(autouse=True)
 def isolate_mlflow_artifacts(
     tmp_path: Path,
 ) -> Generator[None, None, None]:  # noqa: F841 (autouse fixture)
