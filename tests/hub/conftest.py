@@ -24,6 +24,7 @@ from mcp_coder.hub.core import log_handlers
 from mcp_coder.hub.core.assess.base import RowDraft
 from mcp_coder.hub.core.columns import COLUMNS
 from mcp_coder.hub.core.columns.base import ColumnSpec
+from mcp_coder.hub.core.cycles import CYCLES, launch_bot
 from mcp_coder.hub.core.cycles.base import CycleContext, Toggle
 from mcp_coder.hub.core.engine import HubEngine
 from mcp_coder.hub.core.filters import Filters
@@ -692,6 +693,28 @@ def _redirect_hub_log(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         log_handlers, "hub_log_path", lambda: tmp_path / "logs" / "hub.log"
     )
+
+
+@pytest.fixture(name="bot_wiring", autouse=True)
+def fixture_bot_wiring(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[Any]]:
+    """Swap each registered bot cycle's dispatch and client factory for failing recorders.
+
+    Yields the original ``(dispatch, client_factory)`` pairs, in ``CYCLES`` order.
+    """
+    calls: list[tuple[Any, ...]] = []
+
+    def record(*args: Any, **_kwargs: Any) -> Any:
+        calls.append(args)
+        raise AssertionError("real run_dispatch_cycle reached in tests/hub")
+
+    bots = [c for c in CYCLES if isinstance(c, launch_bot.LaunchBotCycle)]
+    # pylint: disable-next=protected-access
+    originals = [(bot._dispatch, bot._client_factory) for bot in bots]
+    for bot in bots:
+        monkeypatch.setattr(bot, "_dispatch", record)
+        monkeypatch.setattr(bot, "_client_factory", record)
+    yield originals
+    assert not calls, "real run_dispatch_cycle reached in tests/hub"
 
 
 @pytest.fixture(name="engine_factory")

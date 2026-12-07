@@ -31,9 +31,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: `LaunchBotCycle` core — repos, dispatch call, errors, summary, `CYCLES`, guard fixture — [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks (pylint, mypy, lint-imports, fast pytest) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks (pylint, mypy, lint-imports, fast pytest) — fix all issues
+- [x] Commit message prepared
 
 ### Step 3: Records → log lines and replacement issues — [step_3.md](./steps/step_3.md)
 
