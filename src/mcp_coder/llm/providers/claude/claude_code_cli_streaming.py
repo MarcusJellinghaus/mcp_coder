@@ -9,9 +9,11 @@ Extracted from claude_code_cli.py to keep file sizes manageable.
 import logging
 import os
 from collections.abc import Iterator, Sequence
+from pathlib import Path
 
 from ....utils.subprocess_runner import CommandOptions, CommandResult
 from ....utils.subprocess_streaming import stream_subprocess
+from ...claude_settings import raise_if_overridden
 from ...types import StreamEvent
 from .claude_cli_failure import build_cli_failure
 from .claude_code_cli import (
@@ -132,10 +134,14 @@ def ask_claude_code_cli_stream(
             assistant content is yielded. With ``mcp_config`` set, only servers
             listed in that file's ``mcpServers`` can trigger this abort; other
             servers (e.g. account-level connectors) are logged and ignored.
+        ClaudeSettingsEnvError: If a Claude settings file read for ``cwd``
+            (managed, ``settings_file``, project or user) sets a guarded
+            launcher variable in its ``env`` block; raised on the first
+            ``next()``, before the subprocess launches.
 
     The "done" event includes session_id and usage data from the result message.
     The "raw_line" event wraps each raw NDJSON line for json-raw mode consumers.
-    """
+    """  # noqa: DOC502 - ClaudeSettingsEnvError raised by raise_if_overridden
     if not question or not question.strip():
         raise ValueError("Question cannot be empty or whitespace only")
     if timeout <= 0:
@@ -148,6 +154,15 @@ def ask_claude_code_cli_stream(
     configured_servers: set[str] | None = (
         load_mcp_server_names(mcp_config, cwd) if mcp_config else None
     )
+
+    # Claude applies settings ``env`` blocks over the inherited environment, so
+    # a guarded key there would point MCP tools at the wrong environment.
+    for warning in raise_if_overridden(
+        Path(cwd or os.getcwd()),
+        settings_file=settings_file,
+        env={**os.environ, **(env_vars or {})},
+    ):
+        logger.warning(warning)
 
     claude_cmd = _find_claude_executable()
     command = build_cli_command(

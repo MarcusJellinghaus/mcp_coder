@@ -31,9 +31,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: Claude provider check — [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation: tests in `test_claude_code_cli_streaming.py`, `raise_if_overridden` in `ask_claude_code_cli_stream`
-- [ ] Quality checks (pylint, pytest, mypy) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: tests in `test_claude_code_cli_streaming.py`, `raise_if_overridden` in `ask_claude_code_cli_stream`
+- [x] Quality checks (pylint, pytest, mypy) — fix all issues
+- [x] Commit message prepared
 
 ### Step 3: implement failure comment carries the exception text — [step_3.md](./steps/step_3.md)
 
