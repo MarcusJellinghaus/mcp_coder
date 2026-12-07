@@ -1,9 +1,18 @@
-"""Tests for hub.core.groups: the flat and the work-group grouper."""
+"""Tests for hub.core.groups: the groupers and the favourites lift."""
 
 from __future__ import annotations
 
-from mcp_coder.hub.core.groups import GROUPER, FlatGrouper, WorkGroupGrouper
-from mcp_coder.hub.core.model import GroupKey, IssueKey, LinkIndex, RowView
+from typing import Any
+
+from mcp_coder.hub.core.groups import (
+    FAVOURITES_KEY,
+    FAVOURITES_LABEL,
+    GROUPER,
+    FlatGrouper,
+    WorkGroupGrouper,
+    lift_favourites,
+)
+from mcp_coder.hub.core.model import GroupKey, GroupNode, IssueKey, LinkIndex, RowView
 from tests.hub.conftest import DEFAULT_REPO, make_issue, make_row
 
 EPIC: IssueKey = (DEFAULT_REPO, 10)
@@ -24,6 +33,8 @@ def _epic_links() -> LinkIndex:
         is_parent=frozenset({EPIC}),
         progress={EPIC: (1, 3)},
     )
+
+FAV = ("favourites",)
 
 
 def test_flat_grouper_one_node_per_row_in_order() -> None:
@@ -184,3 +195,99 @@ def test_work_group_lone_epic_keeps_its_summary() -> None:
 
 def test_work_group_empty() -> None:
     assert not WorkGroupGrouper().group([], LinkIndex(), {})
+
+
+def _lift_row(number: int, *, favourite: bool = False, **overrides: Any) -> RowView:
+    selected_by = ("active", "favourites") if favourite else ("active",)
+    return make_row(
+        key=("owner/repo", number),
+        title=f"Issue {number}",
+        selected_by=selected_by,
+        **overrides,
+    )
+
+
+def _node(row: RowView, *children: RowView) -> GroupNode:
+    return GroupNode(
+        key=row.key, label=row.title, row=row, children=list(children), summary=None
+    )
+
+
+def test_lift_without_favourite_returns_nodes_unchanged() -> None:
+    rows = [_lift_row(1), _lift_row(2)]
+    nodes = FlatGrouper().group(rows, LinkIndex(), {})
+    lifted = lift_favourites(nodes, rows)
+    assert all(a is b for a, b in zip(lifted, nodes, strict=True))
+
+
+def test_lift_flat_grouper_moves_favourite_into_first_group() -> None:
+    fav = make_row(key=("owner/repo", 2), title="Issue 2", selected_by=FAV)
+    rows = [_lift_row(1), fav, _lift_row(3)]
+    lifted = lift_favourites(FlatGrouper().group(rows, LinkIndex(), {}), rows)
+    assert [node.key for node in lifted] == [
+        FAVOURITES_KEY,
+        ("owner/repo", 1),
+        ("owner/repo", 3),
+    ]
+    group = lifted[0]
+    assert group.label == FAVOURITES_LABEL
+    assert group.row is None
+    assert group.children == [fav]
+    assert group.summary is None
+
+
+def test_lift_favourite_header_with_other_child_keeps_label_only_header() -> None:
+    header = _lift_row(1, favourite=True)
+    child = _lift_row(2)
+    rows = [header, child]
+    node = _node(header, child)
+    lifted = lift_favourites([node], rows)
+    assert [n.key for n in lifted] == [FAVOURITES_KEY, header.key]
+    assert lifted[0].children == [header]
+    kept = lifted[1]
+    assert kept.row is None
+    assert kept.key == node.key
+    assert kept.label == node.label
+    assert kept.children == [child]
+
+
+def test_lift_drops_node_whose_header_and_children_are_all_favourites() -> None:
+    header = _lift_row(1, favourite=True)
+    child = _lift_row(2, favourite=True)
+    rows = [header, child]
+    lifted = lift_favourites([_node(header, child)], rows)
+    assert [n.key for n in lifted] == [FAVOURITES_KEY]
+    assert lifted[0].children == [header, child]
+
+
+def test_lift_moves_favourite_child_out_of_group() -> None:
+    header = _lift_row(1)
+    fav = _lift_row(2, favourite=True)
+    other = _lift_row(3)
+    rows = [header, fav, other]
+    lifted = lift_favourites([_node(header, fav, other)], rows)
+    assert [n.key for n in lifted] == [FAVOURITES_KEY, header.key]
+    assert lifted[0].children == [fav]
+    assert lifted[1].row == header
+    assert lifted[1].children == [other]
+
+
+def test_lift_favourites_follow_rows_order() -> None:
+    first = _lift_row(5, favourite=True)
+    second = _lift_row(3, favourite=True)
+    third = _lift_row(9, favourite=True)
+    rows = [first, second, third]
+    nodes = [_node(third), _node(second), _node(first)]
+    lifted = lift_favourites(nodes, rows)
+    assert [n.key for n in lifted] == [FAVOURITES_KEY]
+    assert lifted[0].children == [first, second, third]
+
+
+def test_lift_keeps_untouched_empty_node() -> None:
+    fav = _lift_row(1, favourite=True)
+    empty = GroupNode(
+        key=("owner/repo", 50), label="Epic", row=None, children=[], summary="0/0"
+    )
+    lifted = lift_favourites([empty, _node(fav)], [fav])
+    assert [n.key for n in lifted] == [FAVOURITES_KEY, empty.key]
+    assert lifted[1] is empty
