@@ -32,3 +32,27 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-07
+
+**Findings**:
+
+pr_info/steps/step_3.md:117 — medium — `_delivered` waits until every enabled repo has `last_fetched`. If `issue_cache` never succeeds for one enabled repo (permission error, 404), cleanup, restart and launch stop for all repos, with no message anywhere. Fix: pass only the delivered repos as `enabled_repos`; G2 then leaves the undelivered repo's sessions alone. Line 144 also claims the not-delivered branch "only happens before the first delivery", but it also happens when a newly shown repo has not been fetched yet. In that case the empty `CycleResult()` wipes `LAUNCH_OUTCOMES` and `LAUNCH_CAPACITY`, so that branch should return `_carry_over(ctx)` instead.
+pr_info/steps/step_3.md:151 — low — `ctx.stop` is checked only after the locks are taken. When an `open_session` holds `SESSIONS_LOCK` during git clone and setup, quitting the hub blocks until that launch ends, because `CycleRunner.stop_all()` joins cycles without a timeout before the action pools get their bounded join. That defeats "long_running joined only up to `stop_timeout`". Fix: acquire `SESSIONS_LOCK` in a timeout loop that checks `ctx.stop`.
+pr_info/steps/step_5.md:41 — low — The tooltip's "rate-limited" comes from the global `snapshot.paused_until`, and `CycleState.paused_until` holds the same global value. A pause started by `issue_cache` therefore labels a cycle run that succeeded as rate-limited.
+pr_info/steps/step_8.md:79 — low — A manual launch from `open_session` (and an intervention) writes no `mcp_coder.hub.launch` line. The plan counts R-83 as covered, and R-83 says "each launch logs one line". The action already collects `outcomes`, so it can log them with `launch_log.format_outcome`.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_3.md (around line 117), stop `_delivered` from waiting until every enabled repo has `last_fetched`. Pass only the repos that have been delivered as `enabled_repos`, so a repo whose `issue_cache` keeps failing does not block cleanup, restart and launch for the other repos. G2 must leave the undelivered repo's sessions alone. Around line 144, fix the claim that the not-delivered branch only happens before the first delivery: it also happens when a newly shown repo has not been fetched yet. Make that branch return `_carry_over(ctx)` instead of an empty `CycleResult()`, so `LAUNCH_OUTCOMES` and `LAUNCH_CAPACITY` are kept.
+- In pr_info/steps/step_3.md (around line 151), acquire `SESSIONS_LOCK` in a loop that waits with a timeout and checks `ctx.stop` on each pass. Without this, quitting the hub blocks until an `open_session` launch that holds the lock finishes its git clone and setup, because `CycleRunner.stop_all()` joins cycles without a timeout.
+- In pr_info/steps/step_8.md (around line 79), make `open_session` (and the intervention path) write one `mcp_coder.hub.launch` log line per launch. Format the collected `outcomes` with `launch_log.format_outcome`, so R-83 is actually covered.
+
+**Changes**:
+
+applied
+applied
+applied
+applied
