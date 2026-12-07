@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import logging
 import signal
 import sys
+from collections.abc import Mapping
 from types import FrameType
 
 from PySide6.QtCore import QTimer
@@ -15,7 +17,7 @@ from ..core.options import HubOptions
 from .adapter import QtSnapshotBridge
 from .main_window import HubMainWindow
 
-__all__ = ["ALREADY_RUNNING", "SIGINT_POLL_MS", "run_hub"]
+__all__ = ["ALREADY_RUNNING", "BOT_QUIET_LOGGERS", "SIGINT_POLL_MS", "run_hub"]
 
 SIGINT_POLL_MS = 200
 """How often the Qt loop hands control back to Python so Ctrl+C is handled."""
@@ -23,13 +25,40 @@ SIGINT_POLL_MS = 200
 ALREADY_RUNNING = "hub already running"
 """Printed to stderr when another hub holds the single-instance lock."""
 
+BOT_QUIET_LOGGERS: tuple[str, ...] = (
+    "mcp_coder.workflows.coordinator",
+    "mcp_coder.jenkins_operations.executor",
+    "mcp_coder.workflows.pr_health.checks",
+    "mcp_coder.workflow_utils.branch_linkage",
+)
+"""Coordinator-side loggers of the every-minute bot cycle; WARNING while running."""
+
+
+def _quiet_bot_loggers() -> dict[str, int]:
+    """Set the BOT_QUIET_LOGGERS to WARNING.
+
+    Returns:
+        The previous level of each logger, for ``_restore_levels``.
+    """
+    levels = {name: logging.getLogger(name).level for name in BOT_QUIET_LOGGERS}
+    for name in BOT_QUIET_LOGGERS:
+        logging.getLogger(name).setLevel(logging.WARNING)
+    return levels
+
+
+def _restore_levels(levels: Mapping[str, int]) -> None:
+    """Set each named logger back to its recorded level."""
+    for name, level in levels.items():
+        logging.getLogger(name).setLevel(level)
+
 
 def run_hub(options: HubOptions) -> int:
     """Build the engine and the hub window, then run the Qt event loop.
 
     Quitting (window close, Ctrl+C, or ``QApplication.quit`` while the window
     is hidden) saves the window state and stops the engine through
-    ``aboutToQuit``. The previous SIGINT handler is restored on return.
+    ``aboutToQuit``. The previous SIGINT handler and the levels of the
+    ``BOT_QUIET_LOGGERS`` are restored on return.
 
     Returns:
         The exit code of the Qt event loop (0 on a normal quit); 1 without a
@@ -44,35 +73,41 @@ def run_hub(options: HubOptions) -> int:
     except FileLockTimeout:
         print(ALREADY_RUNNING, file=sys.stderr)
         return 1
+    # Before engine.start(), so the first bot cycle is already quiet; restored
+    # on every exit because run_hub runs several times in one process (tests).
+    levels = _quiet_bot_loggers()
     try:
-        window = HubMainWindow(engine, bridge, options)
-        engine.start()
-        window.show()
-    except BaseException:
-        # Releases what the engine holds, the single-instance lock included.
-        engine.stop()
-        raise
+        try:
+            window = HubMainWindow(engine, bridge, options)
+            engine.start()
+            window.show()
+        except BaseException:
+            # Releases what the engine holds, the single-instance lock included.
+            engine.stop()
+            raise
 
-    def on_quit() -> None:
-        window.save_state()
-        engine.stop()
+        def on_quit() -> None:
+            window.save_state()
+            engine.stop()
 
-    def quit_on_sigint(_signum: int, _frame: FrameType | None) -> None:
-        app.quit()
+        def quit_on_sigint(_signum: int, _frame: FrameType | None) -> None:
+            app.quit()
 
-    # Python signal handlers only run when the interpreter has control; the
-    # timer's empty slot hands it back from the Qt loop every SIGINT_POLL_MS.
-    timer = QTimer()
-    timer.timeout.connect(lambda: None)  # pylint: disable=no-member
+        # Python signal handlers only run when the interpreter has control; the
+        # timer's empty slot hands it back from the Qt loop every SIGINT_POLL_MS.
+        timer = QTimer()
+        timer.timeout.connect(lambda: None)  # pylint: disable=no-member
 
-    app.aboutToQuit.connect(on_quit)
-    previous = signal.signal(signal.SIGINT, quit_on_sigint)
-    timer.start(SIGINT_POLL_MS)
-    try:
-        return app.exec()
+        app.aboutToQuit.connect(on_quit)
+        previous = signal.signal(signal.SIGINT, quit_on_sigint)
+        timer.start(SIGINT_POLL_MS)
+        try:
+            return app.exec()
+        finally:
+            if previous is not None:
+                signal.signal(signal.SIGINT, previous)
+            timer.stop()
+            # The QApplication outlives this call (tests share one instance).
+            app.aboutToQuit.disconnect(on_quit)
     finally:
-        if previous is not None:
-            signal.signal(signal.SIGINT, previous)
-        timer.stop()
-        # The QApplication outlives this call (tests share one instance).
-        app.aboutToQuit.disconnect(on_quit)
+        _restore_levels(levels)

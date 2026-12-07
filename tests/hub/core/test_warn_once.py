@@ -7,11 +7,17 @@ import logging
 import pytest
 
 from mcp_coder.hub.core import warn_once
-from mcp_coder.hub.core.warn_once import SESSION_PATH_LOGGERS, WarnOnceFilter
+from mcp_coder.hub.core.warn_once import (
+    BOT_PATH_LOGGERS,
+    SESSION_PATH_LOGGERS,
+    WARN_ONCE_LOGGERS,
+    WarnOnceFilter,
+)
 from tests.hub.conftest import EngineFactory
 
 STATUS_LOGGER = "mcp_coder.workflows.vscodeclaude.status"
 CYCLE_LOGGER = "mcp_coder.workflows.vscodeclaude.cycle"
+COORDINATOR_CYCLE_LOGGER = "mcp_coder.workflows.coordinator.cycle"
 
 
 def _messages(caplog: pytest.LogCaptureFixture) -> list[tuple[int, str]]:
@@ -25,7 +31,7 @@ def _messages(caplog: pytest.LogCaptureFixture) -> list[tuple[int, str]]:
 def _installed() -> list[list[WarnOnceFilter]]:
     return [
         [f for f in logging.getLogger(name).filters if isinstance(f, WarnOnceFilter)]
-        for name in SESSION_PATH_LOGGERS
+        for name in WARN_ONCE_LOGGERS
     ]
 
 
@@ -83,13 +89,42 @@ def test_issue_cache_warning_logs_again_after_recovery(
     assert warnings == ["Failed to build cache for repo: boom"] * 2
 
 
-def test_install_covers_every_session_path_logger() -> None:
+def test_default_loggers_are_session_and_bot_paths() -> None:
+    assert WARN_ONCE_LOGGERS == SESSION_PATH_LOGGERS + BOT_PATH_LOGGERS
+    assert BOT_PATH_LOGGERS == (
+        "mcp_coder.workflows.coordinator.cycle",
+        "mcp_coder.workflows.pr_health.checks",
+    )
+
+
+def test_install_covers_every_warn_once_logger() -> None:
     filt = warn_once.install()
     try:
         assert all(found == [filt] for found in _installed())
     finally:
         warn_once.remove(filt)
     assert all(not found for found in _installed())
+
+
+def test_repeated_coordinator_warning_is_logged_once(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    log = logging.getLogger(COORDINATOR_CYCLE_LOGGER)
+    filt = warn_once.install()
+    try:
+        with caplog.at_level(logging.WARNING):
+            for _ in range(3):
+                log.warning("Issue #%d has multiple status labels", 5)
+    finally:
+        warn_once.remove(filt)
+    with caplog.at_level(logging.WARNING):
+        log.warning("Issue #%d has multiple status labels", 5)
+    warnings = [
+        record.getMessage()
+        for record in caplog.records
+        if record.name == COORDINATOR_CYCLE_LOGGER
+    ]
+    assert warnings == ["Issue #5 has multiple status labels"] * 2
 
 
 def test_engine_start_installs_and_stop_removes(

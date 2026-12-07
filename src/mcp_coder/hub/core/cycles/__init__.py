@@ -2,6 +2,12 @@
 
 from __future__ import annotations
 
-from .base import Cycle
+from mcp_coder.jenkins_operations.client import create_jenkins_client
+from mcp_coder.workflows.coordinator.cycle import run_dispatch_cycle
 
-CYCLES: list[Cycle] = []
+from .base import Cycle
+from .launch_bot import LaunchBotCycle
+
+CYCLES: list[Cycle] = [
+    LaunchBotCycle(dispatch=run_dispatch_cycle, client_factory=create_jenkins_client)
+]

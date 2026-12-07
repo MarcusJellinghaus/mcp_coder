@@ -5,15 +5,8 @@ Times are shown in local time.
 
 from __future__ import annotations
 
-from datetime import datetime
-
 from ..model import Attention, FooterItem, HubSnapshot
-from .base import FooterSegment
-
-
-def _hhmm(when: datetime) -> str:
-    """Return ``when`` as local ``HH:MM``."""
-    return f"{when.astimezone():%H:%M}"
+from .base import FooterSegment, hhmm
 
 
 def render_last_fetch(snapshot: HubSnapshot) -> FooterItem | None:
@@ -27,7 +20,7 @@ def render_last_fetch(snapshot: HubSnapshot) -> FooterItem | None:
         return None
     lines: list[str] = []
     for name, state in snapshot.repos.items():
-        when = _hhmm(state.last_fetched) if state.last_fetched else "never"
+        when = hhmm(state.last_fetched) if state.last_fetched else "never"
         line = f"{name}: {when}"
         if state.stale:
             line += " (stale)"
@@ -42,7 +35,7 @@ def render_last_fetch(snapshot: HubSnapshot) -> FooterItem | None:
     else:
         attention = Attention.NONE
     fetched = [state.last_fetched for state in states if state.last_fetched]
-    summary = _hhmm(min(fetched)) if fetched else "never"
+    summary = hhmm(min(fetched)) if fetched else "never"
     return FooterItem(f"Last fetch {summary}", "\n".join(lines), attention)
 
 
@@ -56,7 +49,7 @@ def render_engine_state(snapshot: HubSnapshot) -> FooterItem | None:
     if snapshot.config_error is not None:
         return FooterItem("config error", snapshot.config_error, Attention.DARK_RED)
     if snapshot.paused_until is not None:
-        until = _hhmm(snapshot.paused_until)
+        until = hhmm(snapshot.paused_until)
         return FooterItem(
             f"GitHub paused until {until}",
             f"GitHub rate limit: GitHub sources and cycles resume at {until}",

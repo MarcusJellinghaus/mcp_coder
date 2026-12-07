@@ -18,12 +18,7 @@ from ..rate_budget import (
     stretch_factor,
 )
 from ..sources.issue_cache import IssueCacheSource
-from .base import FooterSegment
-
-
-def _hhmm(when: datetime) -> str:
-    """Return ``when`` as local ``HH:MM``."""
-    return f"{when.astimezone():%H:%M}"
+from .base import FooterSegment, hhmm
 
 
 def _num(n: int) -> str:
@@ -43,7 +38,7 @@ def _resource_line(name: str, status: RateLimitStatus | None, now: datetime) -> 
     age = max(0, int((now - status.observed_at).total_seconds() // 60))
     return (
         f"{name}: {_num(status.remaining)}/{_num(status.limit)}"
-        f" · resets {_hhmm(status.reset_at)} · as of {age} min ago"
+        f" · resets {hhmm(status.reset_at)} · as of {age} min ago"
     )
 
 
@@ -51,7 +46,7 @@ def _stretch_line(factor: float | None, until: datetime | None) -> str:
     """Return the tooltip line describing the issue-cache polling interval."""
     minutes = int(IssueCacheSource.interval.total_seconds() // 60)
     if factor is None and until is not None:
-        return f"polls paused until {_hhmm(until)}"
+        return f"polls paused until {hhmm(until)}"
     if factor is None or factor == 1.0:
         return f"polls every {minutes} min"
     return f"polls every {minutes * factor:g} min instead of {minutes}"
@@ -78,11 +73,11 @@ def render_rate_limit(snapshot: HubSnapshot) -> FooterItem:
         if current.reset_at <= now:
             text = "GitHub budget reset"
         elif factor is None:
-            text = f"GitHub budget low — polls paused until {_hhmm(until)}"
+            text = f"GitHub budget low — polls paused until {hhmm(until)}"
         else:
             text = (
                 f"GitHub {_num(current.remaining)}/{_num(current.limit)}"
-                f" · resets {_hhmm(until)}"
+                f" · resets {hhmm(until)}"
             )
     if factor is None:
         attention = Attention.RED
