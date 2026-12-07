@@ -14,6 +14,7 @@ from typing import Any, cast
 
 from mcp_coder.cli.commands import verify_exit_code
 
+from ...llm.claude_settings import scan_claude_settings_env
 from ...llm.env import prepare_llm_environment
 from ...llm.error_summary import summarize_exception
 from ...llm.interface import prompt_llm
@@ -346,8 +347,19 @@ def _run_verify(args: argparse.Namespace, out: SectionBuilder) -> int:
     prompt_lines.extend(key_warning_rows(project_dir, "PROMPTS", symbols))
     out.section("PROMPTS", prompt_lines)
 
-    # 0c. Project configuration section
-    project_ok = _print_project_section(project_dir, symbols, out)
+    # 0c. Project configuration section. Claude settings are scanned for
+    # guarded env overrides; the --settings file only reaches the Claude provider.
+    settings_file = resolve_claude_settings_path(
+        args.settings, project_dir=args.project_dir
+    )
+    claude_env = scan_claude_settings_env(
+        project_dir,
+        settings_file=settings_file if active_provider == "claude" else None,
+        env=os.environ,
+    )
+    project_ok = _print_project_section(project_dir, symbols, out, claude_env)
+    # Every Claude call would raise on an override, so LLM TEST is skipped
+    claude_env_blocked = active_provider == "claude" and bool(claude_env[0])
 
     # Resolve MCP config for ALL providers: FILE ACCESS reads the reference
     # projects from it, and the provider and MCP checks below reuse it.
@@ -423,9 +435,6 @@ def _run_verify(args: argparse.Namespace, out: SectionBuilder) -> int:
                 f"— using '{active_provider}'",
             )
         )
-    settings_file = resolve_claude_settings_path(
-        args.settings, project_dir=args.project_dir
-    )
 
     if active_provider == "langchain":
         # Close before the slow verify_langchain call so the section streams.
@@ -581,12 +590,14 @@ def _run_verify(args: argparse.Namespace, out: SectionBuilder) -> int:
             )
 
     # LLM TEST holds the smoke test and the test prompt; it opens before either
-    # runs so its header streams while they execute.
-    if mcp_config_ok is not False:
+    # runs so its header streams while they execute. Skipped on a malformed
+    # .mcp.json and on a Claude settings override (PROJECT reports both).
+    run_llm_test = mcp_config_ok is not False and not claude_env_blocked
+    if run_llm_test:
         out.open("LLM TEST")
 
     # 3b. MCP edit smoke test (informational only)
-    if mcp_config_resolved and mcp_config_ok is not False:
+    if mcp_config_resolved and run_llm_test:
         out.add(
             _run_mcp_edit_smoke_test(
                 project_dir,
@@ -607,7 +618,7 @@ def _run_verify(args: argparse.Namespace, out: SectionBuilder) -> int:
     timestamp = datetime.datetime.now(datetime.UTC)
     test_prompt_ok = True
     tools_exposed_ok: bool | None = None
-    if mcp_config_ok is not False:
+    if run_llm_test:
         try:
             response = prompt_llm(
                 "Reply with OK",

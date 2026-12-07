@@ -7,14 +7,15 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from mcp_coder.cli.commands.verify_sections import _print_project_section
-from mcp_coder.cli.commands.verify_setup import setup_rows
+from mcp_coder.cli.commands.verify_setup import claude_settings_rows, setup_rows
 from mcp_coder.install.setup_state import (
     RECORD_NOT_IGNORED,
     SetupCheckError,
     SetupCheckResult,
 )
+from mcp_coder.llm.claude_settings import EnvOverride
 from mcp_coder.utils.executable import venv_search_path
-from mcp_coder.utils.verify_render import SectionBuilder
+from mcp_coder.utils.verify_render import SectionBuilder, hint_row, render_rows
 
 from .conftest import _format_row
 
@@ -483,3 +484,40 @@ class TestProjectSectionWiring:
         )
         assert _print_project_section(tmp_path, _SYMBOLS, SectionBuilder()) is False
         assert "bogus" in capsys.readouterr().out
+
+
+class TestClaudeSettingsRows:
+    """One [ERR] row + hint per override, one [WARN] row per unreadable file."""
+
+    def test_override_is_error_with_hint(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        override = EnvOverride("~/.claude/settings.json", "VIRTUAL_ENV")
+        ok = claude_settings_rows([override], [], _SYMBOLS, SectionBuilder())
+        assert ok is False
+        assert capsys.readouterr().out.splitlines() == [
+            _format_row(
+                "Claude settings",
+                "[ERR]",
+                "~/.claude/settings.json: env.VIRTUAL_ENV overrides the"
+                " launcher's value",
+                indent=4,
+            ),
+            *render_rows(
+                [hint_row("-> remove key VIRTUAL_ENV from ~/.claude/settings.json")]
+            ),
+        ]
+
+    def test_warning_only_is_ok(self, capsys: pytest.CaptureFixture[str]) -> None:
+        warning = "Cannot read Claude settings ~/x.json: bad JSON"
+        ok = claude_settings_rows([], [warning], _SYMBOLS, SectionBuilder(), indent=2)
+        assert ok is True
+        assert capsys.readouterr().out.splitlines() == [
+            _format_row("Claude settings", "[WARN]", warning, indent=2)
+        ]
+
+    def test_nothing_found_adds_no_rows(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        assert claude_settings_rows([], [], _SYMBOLS, SectionBuilder()) is True
+        assert capsys.readouterr().out == ""

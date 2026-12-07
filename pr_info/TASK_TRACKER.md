@@ -73,9 +73,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 9: `verify` PROJECT rows and LLM TEST gate — [step_9.md](./steps/step_9.md)
 
-- [ ] Implementation: tests in `test_verify_setup.py` and `test_verify_llm_test_section.py`, `claude_settings_rows`, `_print_project_section`, `_run_verify` gate, conftest `_header` param
-- [ ] Quality checks (pylint, pytest, mypy) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: tests in `test_verify_setup.py` and `test_verify_llm_test_section.py`, `claude_settings_rows`, `_print_project_section`, `_run_verify` gate, conftest `_header` param
+- [x] Quality checks (pylint, pytest, mypy) — fix all issues
+- [x] Commit message prepared
 
 ### Step 10: Docs — [step_10.md](./steps/step_10.md)
 

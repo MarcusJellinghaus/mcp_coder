@@ -17,13 +17,14 @@ from pathlib import Path
 from typing import Any
 
 from ...config.toml_utils import MCP_CODER_CONFIG_FILES
+from ...llm.claude_settings import EnvOverride
 from ...mcp_workspace import _check_reference_projects
 from ...utils.env_placeholders import resolve_placeholders
 from ...utils.pyproject_config import get_format_code, has_legacy_format_code_key
 from ...utils.toolkit_runner import WORKSPACE_SERVER
 from ...utils.verify_render import STATUS_SYMBOLS, Row, SectionBuilder, hint_row
 from .verify_project_keys import key_warning_rows
-from .verify_setup import setup_rows
+from .verify_setup import claude_settings_rows, setup_rows
 from .verify_toolkit_rows import check_type_hints_row, toolkit_rows
 
 _ENVIRONMENT_PACKAGES: tuple[str, ...] = (
@@ -262,7 +263,10 @@ def _format_code_row(
 
 
 def _print_project_section(
-    project_dir: Path, symbols: dict[str, str], out: SectionBuilder
+    project_dir: Path,
+    symbols: dict[str, str],
+    out: SectionBuilder,
+    claude_env: tuple[list[EnvOverride], list[str]] = ([], []),
 ) -> bool:
     """Print the PROJECT section: the project config files and tool config.
 
@@ -272,6 +276,7 @@ def _print_project_section(
         project_dir: Path to the project directory.
         symbols: Dict with 'success', 'failure', 'warning' keys.
         out: Builder the section is rendered through.
+        claude_env: ``(errors, warnings)`` from ``scan_claude_settings_env``.
 
     Returns:
         False if any row is [ERR]. The ``Project config`` row never fails:
@@ -286,6 +291,7 @@ def _print_project_section(
     ok = _format_code_row(project_dir, symbols, out, indent=2)
     ok = toolkit_rows(project_dir, symbols, out, indent=2) and ok
     ok = setup_rows(project_dir, symbols, out, indent=2) and ok
+    ok = claude_settings_rows(*claude_env, symbols, out, indent=2) and ok
     if has_legacy_format_code_key(project_dir):
         out.add(
             Row(
