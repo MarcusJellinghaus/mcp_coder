@@ -180,7 +180,7 @@ Favourites (F11) need no cell: membership is `"favourites" in row.selected_by` (
 | `status_first_seen_at` | `tuple[str \| None, datetime] \| None` — the `(status, time)` pair | engine, when the resolved status differs from the stored one; at hub start = start time for every status present | F2 M1 / M2 grace (3 min, D-05) |
 | `pending_label` | `PendingLabel(label, build: BuildKey, build_end) \| None` | set by the Jenkins source's memory-update function when a build of the issue finishes with a log label (F2); cleared by the same function once an issue **read** is newer than `build_end` — `issue_read_at = max(RowMemory.refreshed_at, the repo's last_fetched)` through `current_status(..., updated_at=None)` (`jenkins_operations`); the issue's `updated_at` is never used (the build writes the label before it ends) — or when a hub label write lands | `status` contributor (overlay) |
 | `refreshed_at` | `datetime \| None` | quick refresh completed (F2, F7) | F2 M1 / M3 (issue read after the build end) |
-| `last_build` | `BuildInfo \| None` | newest build seen for the issue; kept after it leaves the Jenkins window | Jenkins column, F2 M1 reason line, M3 |
+| `last_build` | `BuildInfo \| None` | newest build seen for the issue; kept after it leaves the Jenkins window | `jenkins_cell` contributor (Jenkins column); the F2 M1 reason line and M3 read `JenkinsPart.finished_by_step` instead |
 | `busy` | `str \| None` | pending row action (`refreshing…`, `merging…`); set on the caller's thread by `run_action`, cleared when the action's result is merged | `RowView.busy`; repeat clicks ignored (F7) |
 
 Notifications (F11) compare the new snapshot with the previous one; no extra memory. Source-internal memory stays in its source and is also harmless to lose: the PR source's last `PrHealth` and next re-assess time (F3), the Jenkins source's previous listing and set of parsed builds (F2).
@@ -305,7 +305,8 @@ Source: one tree query per poll (5–10 s) for every running build plus the newe
 | `repo_name`, `issue`, `step` | `str`, `int`, `str` | parsed from `label`, else from `display_name` (`GROUP_NAME`, G5); `repo_name` → `RepoRef` via the registry | build → row | R-30 |
 | `waiting` | `bool` | running and `is_unnamed(display_name, number)` (verified) | Jenkins cell `#412 · waiting`; footer | R-30, R-32 |
 | `queued` | `frozenset[str]` | steps of the queue items whose `LABEL` names the issue (G5 `ExecutorSummary.queued_labels`); truthy = queued | mismatch (a queued build of the label's step counts as running) | R-31 |
-| `newest` | `BuildInfo \| None` | newest build of the issue in this poll, else `RowMemory.last_build` | Jenkins cell; double-click → `open_console` | R-30 |
+| `newest` | `BuildInfo \| None` | newest build of the issue in this poll; `None` while it only waits in the queue (no memory fallback — the `jenkins_cell` contributor falls back to `RowMemory.last_build`, finished builds only) | Jenkins cell; double-click → `open_console` | R-30 |
+| `running` | `BuildInfo \| None` | newest build of the issue with status `running` in this poll, also when a newer build already ended | mismatch contributor (running build of M2 / normal / M1); F3 `auto_merge_pending` | R-31, R-41 |
 | `finished_by_step` | `Mapping[str, BuildInfo]` | newest finished build per step; the mismatch contributor picks the step of the resolved status label | mismatch | R-31 |
 | `log_label` | `str \| None` | G5 `log_label(text)` on the cached console log of a finished build | tooltip; sets `RowMemory.pending_label` | R-33, R-71 |
 | `mismatch` | dark red reason, or a wait line for `bot_pickup` | F2 rules M1–M3 (D-05) through the shared rule function in `jenkins_operations`; none while Jenkins is unreachable | why line | R-31, R-47 |

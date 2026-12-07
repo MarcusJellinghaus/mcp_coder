@@ -315,11 +315,17 @@ class JenkinsSource:
         return log_label(text)
 
     def _new_finished(
-        self, client: JenkinsClient, builds: list[BuildInfo], repos: RepoRegistry
+        self,
+        client: JenkinsClient,
+        builds: list[BuildInfo],
+        repos: RepoRegistry,
+        cutoff: datetime,
     ) -> list[FinishedBuild]:
         """Return the builds of issues that finished since the previous poll.
 
         Builds of a job path the previous poll did not read are baseline only.
+        Builds that ended before ``cutoff`` (seen only after a long outage)
+        get no log download and no entry.
         """
         if self._previous is None:
             return []
@@ -327,7 +333,8 @@ class JenkinsSource:
         for build in changed_builds(self._previous, builds):
             if build.job_path not in self._previous_paths:
                 continue
-            if build.status in _NOT_FINISHED or build_end(build) is None:
+            end = build_end(build)
+            if build.status in _NOT_FINISHED or end is None or end < cutoff:
                 continue
             mapped = build_issue(build, repos)
             if mapped is not None:
@@ -436,8 +443,8 @@ class JenkinsSource:
             if newest is not None:
                 memory[key] = _last_build_update(newest)
 
-        new = self._new_finished(client, builds, ctx.repos)
         cutoff = now - KEEP_FINISHED
+        new = self._new_finished(client, builds, ctx.repos, cutoff)
         self._finished = [f for f in self._finished + new if _ends_after(f, cutoff)]
         for entry in new:
             end = build_end(entry.build)

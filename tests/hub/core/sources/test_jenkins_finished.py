@@ -373,6 +373,23 @@ def test_overlay_cleared_after_entry_aged_out(tmp_path: Path) -> None:
     assert KEY not in h.source._overlays
 
 
+def test_builds_ended_before_cutoff_after_outage_are_skipped(tmp_path: Path) -> None:
+    # pylint: disable=protected-access
+    h = _harness(tmp_path, [_build(7, status="running"), _build(8, status="running")])
+    h.source.poll(_ctx())
+
+    h.clock.advance(KEEP_FINISHED + timedelta(hours=1))
+    old = _build(7)
+    recent = dataclasses.replace(_build(8), timestamp=h.clock() - timedelta(minutes=5))
+    h.client.builds = [recent, old]
+    result = h.source.poll(_ctx())
+
+    assert h.client.downloads == [(JOB, 8)]
+    assert _finished(result) == (FinishedBuild(KEY, recent, NEW_LABEL),)
+    assert h.source._overlays == {KEY: _end(recent)}
+    assert result.memory[KEY](RowMemory()).pending_label == _pending(recent)
+
+
 def test_job_path_joining_later_is_baseline_first(tmp_path: Path) -> None:
     two_key = ("owner/two", 9)
     old = _build(3, label="two - #9 - plan", job_path="J/Two")
