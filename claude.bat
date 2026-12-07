@@ -85,11 +85,21 @@ set "MCP_TIMEOUT=30000"
 set "PATH=!MCP_CODER_VENV_PATH!;!PATH!"
 
 REM === Step 5b: Project setup check (mcp-coder setup --check) ===
+REM Exit codes: 0 OK, 10 warnings, 11 a Claude settings file overrides a launcher variable.
 "!MCP_CODER_VENV_PATH!\mcp-coder.exe" setup --check --project-dir "%CD%"
-if errorlevel 1 (
-    echo.
-    set /p "_SETUP_PAUSE=Press Enter to start Claude anyway "
-)
+set "SETUP_RC=!errorlevel!"
+if "!SETUP_RC!"=="0" goto :setup_checked
+if "!SETUP_RC!"=="10" goto :setup_warned
+if "!SETUP_RC!"=="11" goto :setup_blocked
+echo ERROR: setup check could not run ^(exit !SETUP_RC!^), fix or upgrade the tool env
+exit /b 1
+:setup_blocked
+echo ERROR: Claude not started - remove the key named above from the Claude settings file.
+exit /b 1
+:setup_warned
+echo.
+set /p "_SETUP_PAUSE=Press Enter to start Claude anyway "
+:setup_checked
 
 echo Starting Claude Code with:
 echo   Tool env:     !MCP_CODER_VENV_PATH!
