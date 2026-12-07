@@ -80,9 +80,6 @@ _.READY_FOR_REVIEW
 _._repo_owner
 _._repo_name
 
-# task_tracker.py - Convenience function for simple yes/no checks
-_.has_incomplete_work
-
 # =============================================================================
 # FALSE POSITIVES - TypedDict Fields
 # =============================================================================

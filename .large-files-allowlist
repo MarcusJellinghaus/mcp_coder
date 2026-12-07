@@ -3,6 +3,7 @@
 # update with: mcp-coder check file-size --update-allowlist --max-lines 750
 
 
+.importlinter
 docs/configuration/config.md
 docs/processes-prompts/github_Issue_Workflow_Matrix.html
 tools/safe_delete_folder.py

@@ -109,6 +109,7 @@ ignore_imports =
     mcp_coder.mcp_workspace_github -> mcp_workspace
     mcp_coder.checks.branch_status -> mcp_workspace
     mcp_coder.checks.file_sizes -> mcp_workspace
+    mcp_coder.workflow_utils.task_tracker -> mcp_workspace
 
 # -----------------------------------------------------------------------------
 # Contract: Jenkins Operations Independence

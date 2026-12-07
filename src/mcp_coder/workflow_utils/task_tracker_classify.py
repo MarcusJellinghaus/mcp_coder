@@ -14,9 +14,9 @@ from pathlib import Path
 
 from .task_tracker import (
     STEP_HEADER_PATTERN,
-    _clean_task_name,
-    _is_task_line,
-    _normalize_task_name,
+    clean_task_name,
+    is_task_line,
+    normalize_task_name,
 )
 
 TRACKER_LABEL = "pr_info/TASK_TRACKER.md"
@@ -124,9 +124,9 @@ def _scan_tracker(content: str) -> list[_Line]:
             records.append(_Line(number, section, stripped, step, None, ""))
             continue
 
-        is_task, is_complete = _is_task_line(line)
+        is_task, is_complete = is_task_line(line)
         if is_task:
-            name = _normalize_task_name(_clean_task_name(line))
+            name = normalize_task_name(clean_task_name(line))
             records.append(_Line(number, section, None, step, is_complete, name))
         else:
             records.append(_Line(number, section, None, step, None, ""))

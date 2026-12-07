@@ -17,16 +17,6 @@ from .failure_handling import (
     get_diff_stat,
     handle_workflow_failure,
 )
-from .task_tracker import (
-    TaskInfo,
-    TaskTrackerError,
-    TaskTrackerFileNotFoundError,
-    TaskTrackerSectionNotFoundError,
-    get_incomplete_tasks,
-    get_task_counts,
-    has_incomplete_work,
-    is_task_done,
-)
 
 # Type checking imports for static analysis
 if TYPE_CHECKING:
@@ -45,16 +35,6 @@ __all__ = [
     "format_elapsed_time",
     "get_diff_stat",
     "handle_workflow_failure",
-    # Task tracker operations
-    "get_incomplete_tasks",
-    "get_task_counts",
-    "has_incomplete_work",
-    "is_task_done",
-    "TaskInfo",
-    # Exception types
-    "TaskTrackerError",
-    "TaskTrackerFileNotFoundError",
-    "TaskTrackerSectionNotFoundError",
     # Commit operations (lazy loaded)
     "generate_commit_message_with_llm",
     "parse_llm_commit_response",
