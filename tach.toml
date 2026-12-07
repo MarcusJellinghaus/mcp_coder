@@ -317,7 +317,8 @@ depends_on = [
 [[modules]]
 path = "mcp_coder.mcp_workspace_github"
 layer = "shim_workspace"
-# GitHub operations shim. Wraps mcp_workspace.github_operations.
+# GitHub operations shim. Wraps mcp_workspace.github_operations, plus config,
+# traffic_log and checks (linked-branch check).
 # No internal dependencies - imports only from external mcp_workspace package.
 depends_on = []
 

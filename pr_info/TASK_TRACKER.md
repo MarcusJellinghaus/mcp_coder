@@ -27,9 +27,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 See [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation (tests + production code): parametrised `test_verdict` in `tests/workflow_utils/test_branch_linkage.py`; shim re-exports `check_linked_branch` / `LinkedBranchStatus` in `mcp_workspace_github.py` (`__all__`, docstring, smoke test count 48 → 50, `tach.toml` comment); mapping body in `workflow_utils/branch_linkage.py`
-- [ ] Quality checks (pylint, pytest, mypy, lint-imports, tach, vulture) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code): parametrised `test_verdict` in `tests/workflow_utils/test_branch_linkage.py`; shim re-exports `check_linked_branch` / `LinkedBranchStatus` in `mcp_workspace_github.py` (`__all__`, docstring, smoke test count 48 → 50, `tach.toml` comment); mapping body in `workflow_utils/branch_linkage.py`
+- [x] Quality checks (pylint, pytest, mypy, lint-imports, tach, vulture) — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 
