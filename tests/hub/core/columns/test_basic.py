@@ -185,6 +185,7 @@ def test_registry_lists_columns_by_order() -> None:
         "title",
         "repo",
         "status",
+        "pr",
         "next_action",
     ]
     assert [column.order for column in COLUMNS] == sorted(
