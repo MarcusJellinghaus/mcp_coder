@@ -5,16 +5,9 @@ Times are shown in local time.
 
 from __future__ import annotations
 
-from datetime import datetime
-
 from ..cycles.launch_bot import BOT_SUMMARY, CYCLE_NAME
 from ..model import Attention, FooterItem, HubSnapshot
-from .base import FooterSegment
-
-
-def _hhmm(when: datetime) -> str:
-    """Return ``when`` as local ``HH:MM``."""
-    return f"{when.astimezone():%H:%M}"
+from .base import FooterSegment, hhmm
 
 
 def render_launch_bot(snapshot: HubSnapshot) -> FooterItem | None:
@@ -31,7 +24,7 @@ def render_launch_bot(snapshot: HubSnapshot) -> FooterItem | None:
     state = snapshot.cycles.get(CYCLE_NAME)
     if state is None or state.last_run is None:
         return None
-    when = _hhmm(state.last_run)
+    when = hhmm(state.last_run)
     if state.last_error:
         return FooterItem(f"Bot {when} · error", state.last_error, Attention.YELLOW)
     fact = snapshot.global_facts.get(BOT_SUMMARY)

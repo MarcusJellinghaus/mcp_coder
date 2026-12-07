@@ -212,7 +212,7 @@ def test_no_usable_repo_calls_neither_dispatch_nor_client_factory(
     result = LaunchBotCycle(dispatch, factory).run(_ctx("a", "b"))
     assert not dispatch.calls
     assert factory.calls == 0
-    assert _summary(result) == "no repo with executor settings"
+    assert _summary(result) == "no usable repo"
     assert result.log_lines == ()
 
 
@@ -323,6 +323,43 @@ def test_lock_skip_lines_only_on_change(bot_log: pytest.LogCaptureFixture) -> No
         (logging.INFO, "lock held by hub"),
         (logging.INFO, "lock held by unknown holder"),
         (logging.INFO, "dispatch lock free again"),
+    ]
+
+
+def test_no_usable_repo_run_ends_the_lock_skip_line(
+    config_errors: dict[str, str], bot_log: pytest.LogCaptureFixture
+) -> None:
+    holder = LockHolder("coordinator", 1, "t1")
+    dispatch = FakeDispatch(_skipped(holder), _skipped(holder))
+    cycle = LaunchBotCycle(dispatch, FakeClientFactory())
+    cycle.run(_ctx("a"))
+    config_errors["a"] = "no executor"
+    assert _summary(cycle.run(_ctx("a"))) == "no usable repo"
+    del config_errors["a"]
+    assert _summary(cycle.run(_ctx("a"))) == "lock held by coordinator"
+    assert _messages(bot_log) == [
+        (logging.INFO, "lock held by coordinator"),
+        (logging.WARNING, "bot skips a: no executor"),
+        (logging.INFO, "dispatch lock free again"),
+        (logging.INFO, "lock held by coordinator"),
+    ]
+
+
+def test_no_usable_repo_run_ends_the_error_line(
+    config_errors: dict[str, str], bot_log: pytest.LogCaptureFixture
+) -> None:
+    dispatch = FakeDispatch(JenkinsError("down"), JenkinsError("down"))
+    cycle = LaunchBotCycle(dispatch, FakeClientFactory())
+    cycle.run(_ctx("a"))
+    config_errors["a"] = "no executor"
+    cycle.run(_ctx("a"))
+    del config_errors["a"]
+    cycle.run(_ctx("a"))
+    assert _messages(bot_log) == [
+        (logging.WARNING, "bot cycle failed: down"),
+        (logging.WARNING, "bot skips a: no executor"),
+        (logging.INFO, "bot cycle running again"),
+        (logging.WARNING, "bot cycle failed: down"),
     ]
 
 

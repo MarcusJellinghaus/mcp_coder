@@ -46,7 +46,7 @@ logger = logging.getLogger("mcp_coder.hub.bot")
 CYCLE_NAME = "launch_bot"
 BOT_SUMMARY: PartKey[str] = PartKey("bot_summary")
 
-NO_REPOS = "no repo with executor settings"
+NO_REPOS = "no usable repo"
 
 DispatchFn = Callable[..., DispatchCycleResult]
 ClientFactory = Callable[[], JenkinsClient]
@@ -117,6 +117,9 @@ class LaunchBotCycle:
         """  # noqa: DOC502 - re-raised from the dispatch call
         names = self._usable_repos(ctx.repos)
         if not names:
+            # Neither skipped nor failed: end both line states as a normal run does.
+            self._log_error(None)
+            self._log_skip_line(None)
             return _result(NO_REPOS)
         records: list[DispatchRecord] = []
         rate_limit: GitHubRateLimitError | None = None
@@ -174,10 +177,14 @@ class LaunchBotCycle:
         if outcome.lock_skipped:
             owner = outcome.holder.owner if outcome.holder else "unknown holder"
             line = f"lock held by {owner}"
+        self._log_skip_line(line)
+        return line
+
+    def _log_skip_line(self, line: str | None) -> None:
+        """Log a lock-skip line, or the lock being free, only when it changed."""
         if line != self._skip_line:
             logger.info(line if line is not None else "dispatch lock free again")
             self._skip_line = line
-        return line
 
     def _log_error(self, line: str | None) -> None:
         """Log a handled-error line, or the recovery, only when it changed."""
