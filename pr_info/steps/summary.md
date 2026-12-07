@@ -17,21 +17,25 @@ changes; H1b already renders every registry used here.
    `toggle="interactive"`, `cost="github"`, interval 3 min. One call to G2's
    `run_launch_cycle` per run with:
    - `repo_names` = every configured section (`ctx.registry.refs`)
-   - `enabled_repos=list(ctx.repos)`, `cleanup=True`, `repo_filter=None`,
+   - `enabled_repos` = the repos of `ctx.repos` that `issue_cache` has delivered
+     (`snapshot.repos[name].last_fetched`), `cleanup=True`, `repo_filter=None`,
      `skip_github_install=False`, `log_level=logging.DEBUG`
    - `cached_issues_by_repo` built from the snapshot (no re-fetch)
    - an `outcomes` list
    - `max_sessions` from `load_vscodeclaude_config()`
 
-   An empty `CycleResult` comes back until `issue_cache` has delivered for every
-   enabled repo (`snapshot.repos[name].last_fetched`).
+   An undelivered repo stays in `repo_names`, so G2 leaves its sessions alone;
+   a repo whose fetch keeps failing does not block the others. While no enabled
+   repo has been delivered, `run_launch_cycle` is not called and the previous
+   facts are carried over (first run: an empty `CycleResult`).
    Outcomes become row facts (`LAUNCH_OUTCOMES`, part name = cycle name). Sessions
    N / max becomes the cycle global fact `LAUNCH_CAPACITY`. A `GitHubRateLimitError`
    is caught: the partial facts and the rate limit are returned, and the previous
    `LAUNCH_CAPACITY` fact is copied from `ctx.snapshot`, so the cycle keeps no
-   capacity memory. A run stopped before the G2 call (`ctx.stop`) returns the
+   capacity memory. A run stopped before the G2 call (`ctx.stop`, also checked
+   every `LOCK_POLL` seconds while waiting for `SESSIONS_LOCK`) returns the
    previous capacity fact and the previous row facts (kept on the instance), so
-   nothing is wiped.
+   nothing is wiped and quitting never waits for an `open_session` launch.
 2. **Launch log** (`hub/core/cycles/launch_log.py`). Logger `mcp_coder.hub.launch`,
    INFO. Line format `<repo>[#<n>] <kind>[: reason]`, where `<repo>` is the
    outcome's `owner/repo`. `skipped` lines are logged only when they changed vs.
@@ -40,8 +44,10 @@ changes; H1b already renders every registry used here.
    `finally`, so outcomes before a rate limit are logged. `CycleResult.log_lines`
    stays empty.
 3. **One lock rule** (`hub/core/interactive.py`):
-   - `SESSIONS_LOCK` (process-local) and `session_change_locks()`, which takes
-     `SESSIONS_LOCK` then H1a's `DETECTION_LOCK`.
+   - `SESSIONS_LOCK` (process-local) and `session_change_locks(stop=None)`,
+     which takes `SESSIONS_LOCK` then H1a's `DETECTION_LOCK`. With `stop` it
+     waits for `SESSIONS_LOCK` in `LOCK_POLL`-second steps and yields `False`
+     (no lock held) once `stop` is set.
    - The cycle and the delete action wrap their whole work in it. The order is
      written in one place. `open_session` takes `SESSIONS_LOCK` only: it runs no
      detection, and holding `DETECTION_LOCK` across git clone / setup would
@@ -84,6 +90,9 @@ changes; H1b already renders every registry used here.
        launch path: eligibility, branch lookup, existing-session re-check, status
        commands, not intervention.
      - `intervention`: G2's `run_intervention`.
+     - `launch` and `intervention` write one `mcp_coder.hub.launch` line per
+       launch (R-83) with `format_outcome`: the collected `started` outcome,
+       or `started: intervention` on exit code 0.
    - A rate limit inside an action is already turned into `ok=False` with the
      reset time by the engine (`_action_error`); no pause.
 8. **Registrations**:
@@ -111,6 +120,11 @@ acceptance criterion "changes beyond G2 are limited to the single-issue launch
 helper". F12 does not depend on that helper (only on the `long_running` executor).
 
 ### Decisions taken in this plan
+
+- `enabled_repos` is the delivered subset of `ctx.repos`, not `list(ctx.repos)`
+  as the issue's call parameters say. The issue's first-run rule (no G2 call
+  before `issue_cache` has delivered) is kept per repo, so one repo whose fetch
+  keeps failing does not stop cleanup, restart and launch for the others.
 
 - Capacity unknown (no `LAUNCH_CAPACITY` yet) → no capacity gate in
   "launches next cycle" and no "start anyway?" text.

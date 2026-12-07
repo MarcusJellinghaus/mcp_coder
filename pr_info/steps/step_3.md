@@ -25,9 +25,18 @@ the session row actions):
 SESSIONS_LOCK = threading.Lock()
 """Process-local: no concurrent writes to the sessions file, no duplicate launch."""
 
+LOCK_POLL = 0.5
+"""Seconds per ``SESSIONS_LOCK`` wait before ``stop`` is checked again."""
+
 @contextmanager
-def session_change_locks() -> Iterator[None]:
-    """Hold ``SESSIONS_LOCK`` then ``DETECTION_LOCK`` (always this order)."""
+def session_change_locks(
+    stop: threading.Event | None = None, poll: float = LOCK_POLL
+) -> Iterator[bool]:
+    """Hold ``SESSIONS_LOCK`` then ``DETECTION_LOCK`` (always this order).
+
+    Yields ``True`` with both locks held. With ``stop``, ``SESSIONS_LOCK`` is
+    awaited in ``poll``-second waits; once ``stop`` is set while waiting, it
+    yields ``False`` without taking either lock."""
 
 def snapshot_cache(
     snapshot: HubSnapshot,
@@ -65,8 +74,10 @@ class InteractiveLaunchCycle:
         launch: LaunchFn = run_launch_cycle,
         load_config: Callable[[], VSCodeClaudeConfig] = load_vscodeclaude_config,
         load_store: Callable[[], VSCodeClaudeSessionStore] = load_sessions,
+        lock_poll: float = LOCK_POLL,
     ) -> None:
         self._launch, self._load_config, self._load_store = launch, load_config, load_store
+        self._lock_poll = lock_poll
         self._log = LaunchLog()
         self._last_facts: dict[IssueKey, Fact[tuple[LaunchOutcome, ...]]] = {}
         """Row facts of the last result this instance returned (for a stopped run)."""
@@ -80,7 +91,7 @@ class InteractiveLaunchCycle:
 Helpers (private, module level):
 
 ```python
-def _delivered(ctx: CycleContext) -> bool          # every ctx.repos has snapshot.repos[name].last_fetched
+def _delivered(ctx: CycleContext) -> list[RepoName]  # ctx.repos whose snapshot.repos[name].last_fetched is set, in order
 def _row_facts(outcomes, registry, now) -> dict[IssueKey, Fact[tuple[LaunchOutcome, ...]]]
 def _prev_capacity(ctx: CycleContext) -> dict[PartKey[Any], Fact[Any]]
     # {LAUNCH_CAPACITY: ctx.snapshot.global_facts[LAUNCH_CAPACITY]} if present, else {}
@@ -92,7 +103,19 @@ def _prev_capacity(ctx: CycleContext) -> dict[PartKey[Any], Fact[Any]]
   `mcp_coder.workflows.vscodeclaude.cycle`; `load_vscodeclaude_config` from
   `...config`; `load_sessions` from `...sessions`; types from `...types`;
   `GitHubRateLimitError` from `mcp_coder.mcp_workspace_github`.
-- `with SESSIONS_LOCK, DETECTION_LOCK: yield` gives the order in one statement.
+- `session_change_locks` keeps the order in one place:
+
+  ```
+  if stop is None: SESSIONS_LOCK.acquire()
+  else:
+      while not SESSIONS_LOCK.acquire(timeout=poll):
+          if stop.is_set(): yield False; return
+  try:
+      with DETECTION_LOCK: yield True
+  finally: SESSIONS_LOCK.release()
+  ```
+
+  The delete action calls it without `stop` (plain blocking wait, yields `True`).
 - The engine already replaces a cycle's row facts and global facts on every
   merge, and pauses on `CycleResult.rate_limit`. No engine change.
 - Registering the cycle is safe for existing tests: `launch.interactive`
@@ -114,15 +137,16 @@ return cache
 `run`:
 
 ```
-if not _delivered(ctx): return CycleResult()
+delivered = _delivered(ctx)
+if not delivered: return self._carry_over(ctx)          # keep the previous facts
 outcomes: list[LaunchOutcome] = []
-with session_change_locks():
-    if ctx.stop.is_set(): return self._carry_over(ctx)   # keep the previous facts
+with session_change_locks(ctx.stop, self._lock_poll) as held:
+    if not held or ctx.stop.is_set(): return self._carry_over(ctx)   # keep the previous facts
     config = self._load_config(); cache = snapshot_cache(ctx.snapshot, ctx.registry, self._load_store()["sessions"])
     try:
         res = self._launch([r.name for r in ctx.registry.refs], config, max_sessions=config["max_sessions"],
                            cleanup=True, repo_filter=None, skip_github_install=False, cached_issues_by_repo=cache,
-                           enabled_repos=list(ctx.repos), log_level=logging.DEBUG, outcomes=outcomes)
+                           enabled_repos=delivered, log_level=logging.DEBUG, outcomes=outcomes)
     except GitHubRateLimitError as exc:
         self._last_facts = _row_facts(...)
         return CycleResult(facts=self._last_facts, global_facts=_prev_capacity(ctx), rate_limit=exc)
@@ -141,15 +165,27 @@ _carry_over(ctx): return CycleResult(facts=self._last_facts, global_facts=_prev_
   facts, so the previous row facts come from `self._last_facts`; the capacity
   fact comes from `ctx.snapshot`, as on the rate-limit path. No log line is
   emitted and the `LaunchLog` memory is unchanged.
-- The not-delivered return stays `CycleResult()`: it only happens before the
-  first delivery, when there are no previous facts.
+- `enabled_repos` is the delivered subset of `ctx.repos`, not `list(ctx.repos)`.
+  A repo whose `issue_cache` keeps failing (or a newly shown repo not fetched
+  yet) would otherwise block cleanup, restart and launch for every other repo.
+  The undelivered repo stays in `repo_names`, so G2's `_split_enabled` excludes
+  it: its sessions are neither cleaned, restarted nor launched (still counted
+  against `max_sessions`).
+- No delivered repo at all → `_carry_over(ctx)`, not `CycleResult()`. This
+  happens before the first delivery (nothing to keep) and also when the only
+  enabled repo is newly shown and not fetched yet; an empty result would then
+  wipe `LAUNCH_OUTCOMES` and `LAUNCH_CAPACITY`.
 
 - `_row_facts`: group outcomes with `issue is not None` by
   `registry.canonical_key(o.repo, o.issue)`, skipping unknown repos (their lines
   are still logged). Value is `tuple(outcomes)`, `fetched_at=now`
   (`datetime.now(UTC)`).
-- `ctx.stop` is checked after the locks are taken (the wait can be long) and
-  before the G2 call. Once G2 has started, the run finishes.
+- `ctx.stop` is checked while waiting for `SESSIONS_LOCK` (every `LOCK_POLL`
+  seconds) and again after both locks are taken, before the G2 call. An
+  `open_session` holds `SESSIONS_LOCK` across git clone and setup, and
+  `CycleRunner.stop_all()` joins cycles without a timeout, so a plain blocking
+  wait would hold up quitting the hub until that launch ends. Once G2 has
+  started, the run finishes.
 - Any exception other than a rate limit propagates (the engine logs it and keeps
   the previous facts), after `emit` in the `finally`.
 
@@ -169,6 +205,10 @@ _carry_over(ctx): return CycleResult(facts=self._last_facts, global_facts=_prev_
 - Lock order: a thread holding `SESSIONS_LOCK` blocks `session_change_locks()`
   before it touches `DETECTION_LOCK` (checked with events: `DETECTION_LOCK` is
   still free while the waiter blocks).
+- Stop while waiting: a test thread holds `SESSIONS_LOCK`;
+  `session_change_locks(stop, poll=0.01)` with `stop` set yields `False`, and
+  `DETECTION_LOCK` was never taken. Without `stop` set it yields `True` once
+  the holder releases (events).
 - `snapshot_cache`:
   - keys are the registry full names, filled from `snapshot.issues`;
   - a shown repo without issues gets `{}`;
@@ -182,16 +222,23 @@ fills the `outcomes` list):
   `toggle == "interactive"`, and `CYCLES` contains it.
 - Parameters passed to `launch`:
   - `repo_names` = every configured section (including repos not in `ctx.repos`);
-  - `enabled_repos == list(ctx.repos)`;
+  - `enabled_repos == list(ctx.repos)` when every enabled repo is delivered;
+  - with one enabled repo not delivered, `enabled_repos` holds only the
+    delivered ones (and `repo_names` still holds every section);
   - `cleanup=True`, `repo_filter=None`, `skip_github_install=False`,
     `log_level=logging.DEBUG`;
   - `max_sessions` from the injected config;
   - `cached_issues_by_repo` from the snapshot.
-- Not delivered (`snapshot.repos[name].last_fetched is None`, or the repo missing
-  from `snapshot.repos`) → `launch` not called, `CycleResult()` returned.
+- No enabled repo delivered (`snapshot.repos[name].last_fetched is None`, or
+  the repo missing from `snapshot.repos`) → `launch` not called; the result
+  carries the previous `LAUNCH_CAPACITY` fact and the instance's previous row
+  facts (first run: an empty result).
 - `ctx.stop` set → `launch` not called; the result carries the previous
   `LAUNCH_CAPACITY` fact from `ctx.snapshot.global_facts` and the row facts of
   the same instance's previous run (first run: none), and nothing is logged.
+- `ctx.stop` set while a test thread holds `SESSIONS_LOCK` (cycle built with
+  `lock_poll=0.01`) → `run` returns the carried-over result without waiting for
+  the release; `launch` not called.
 - Outcomes become row facts keyed canonically; `issue=None` and unknown repos
   give no row fact; `log_lines == ()`.
 - Outcomes are logged on `mcp_coder.hub.launch` (`caplog`).

@@ -65,6 +65,14 @@ OPEN_SESSION = Action(
   would stall the `sessions` source for minutes. Taking `SESSIONS_LOCK` alone
   keeps the lock order (sessions lock → `DETECTION_LOCK`) intact.
 - Rate limits propagate (engine → `ok=False` with reset time, no pause).
+- R-83: every launch writes one `mcp_coder.hub.launch` INFO line, formatted with
+  `launch_log.format_outcome` (imported with `launch_log.logger` from
+  `..cycles.launch_log`). The `launch` branch logs each outcome collected from
+  `process_eligible_issues`. The `intervention` branch records one outcome on
+  exit code 0 with `record_outcome(outcomes, ref.full_name, number, "started",
+  "intervention")` (`record_outcome` from `...vscodeclaude.types`) and logs it.
+  The `workspace` branch opens an existing session and logs nothing. Action
+  lines are not change-filtered (no `LaunchLog` memory).
 
 ## ALGORITHM (`_open_run`)
 
@@ -77,7 +85,9 @@ with SESSIONS_LOCK:
                       vscodeclaude_config=config, max_sessions=1, current_count=0,
                       all_cached_issues=[ctx.snapshot.issues[row.key]], skip_github_install=False, outcomes=outcomes)
                   ok = any(o.kind == "started" for o in outcomes)  # else "session not started — see hub.log"
-    intervention: ok = run_intervention(ref.name, row.key[1], config, skip_github_install=False) == 0
+    intervention: outcomes = []; ok = run_intervention(ref.name, row.key[1], config, skip_github_install=False) == 0
+                  if ok: record_outcome(outcomes, ref.full_name, row.key[1], "started", "intervention")
+    for o in outcomes: launch_logger.info("%s", format_outcome(o))   # launch / intervention only
 return ActionResult(ok, message, refresh={"sessions": False})
 ```
 
@@ -106,6 +116,12 @@ return ActionResult(ok, message, refresh={"sessions": False})
     `ok` true only when the fake records a `started` outcome;
   - intervention → `run_intervention(ref.name, number, config, skip_github_install=False)`;
     exit code 1 → `ok=False`.
+- Launch log (`caplog` on `mcp_coder.hub.launch`):
+  - launch with a fake recording one `started` outcome → exactly one INFO line
+    `owner/repo#<n> started: <status>`;
+  - intervention with exit code 0 → exactly one line `owner/repo#<n> started: intervention`;
+    exit code 1 → none;
+  - workspace → none.
 - Inside the G2 fakes `SESSIONS_LOCK` is held and `DETECTION_LOCK` is free
   (`DETECTION_LOCK.locked() is False`). A held `SESSIONS_LOCK` makes `run`
   wait (events).

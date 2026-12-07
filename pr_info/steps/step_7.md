@@ -42,7 +42,8 @@ DELETE_SESSION_FOLDER = Action(
   `cleanup.delete_session_folder`, `config.load_vscodeclaude_config`,
   `sessions.load_sessions_strict`.
 - Re-assessment is needed because the snapshot verdict can be ~10 s old. It runs
-  under both locks: `session_change_locks()` held for the whole `run`.
+  under both locks: `session_change_locks()` (no `stop`, so a plain blocking
+  wait that yields `True`) held for the whole `run`.
 - `refresh={"sessions": False}` so the row updates at once.
 - A rate limit from `build_assessments` (`GET /user`) propagates; the engine turns
   it into `ok=False` with the reset time, without a pause.
