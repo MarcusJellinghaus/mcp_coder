@@ -71,6 +71,7 @@ def make_log_dock(window: HubMainWindow, bridge: QtSnapshotBridge) -> QWidget:
 - **Level combo:**
   - items come from `LOG_LEVELS`;
   - the start value is `engine.settings.get("log.level")` if `parse_log_level` accepts it, else `"INFO"`;
+  - fill the combo with `addItems` and set the start value with `setCurrentText` **before** connecting `currentTextChanged` (blocking signals while setting it is also fine). Building the dock therefore never calls `set_log_level` or `settings.update("log.level")` — in `run_hub` the window is built before `engine.start()`, which saves the pre-hub root level;
   - on `currentTextChanged(name)`, call `set_log_level(engine.log_handlers, parse_log_level(name))` and then `engine.settings.update("log.level", lambda _: name, notify=False)`.
 - **Minimum-level combo:** items from `LOG_LEVELS`, default `"DEBUG"`. It changes only the view filter, never the handler levels.
 - **Filter:**
@@ -101,8 +102,11 @@ def make_log_dock(window: HubMainWindow, bridge: QtSnapshotBridge) -> QWidget:
 on_new_lines: with lock: wake = not pending and not closed; pending = pending or wake
               if wake: self._wake()            # one bridge invoke per burst
 take:         with lock: pending = False; return not closed
-close:        with lock: closed = True; buffer.unsubscribe(on_new_lines)
+close:        with lock: closed = True
+              buffer.unsubscribe(on_new_lines)   # after releasing the gate lock, never under it
 ```
+
+`close` sets `closed` under the gate lock, releases it, and only then calls `buffer.unsubscribe`. Why: `on_new_lines` runs inside `emit` with the handler lock held and then takes the gate lock, so calling `unsubscribe` (handler lock) under the gate lock would deadlock.
 
 `LogDock.drain` (UI thread):
 ```
@@ -133,6 +137,7 @@ Feed records with `buffer.handle(logging.makeLogRecord({...}))`. Never attach th
 
 1. **Registration:** `DOCKS` contains `"log"` with `default_visible=False`, and `window.docks["log"].isHidden()` is true. Persistence across a restart is already covered for any `DockSpec` by `test_persistence.py`.
 2. **Worker thread:** a record handled in a `threading.Thread` appears; use `qtbot.waitUntil(lambda: dock.model.rowCount() == 1)`.
+   - **Drain on the UI thread** (`emit` never touches widgets): wrap `dock.model.append_lines` (or `dock.drain`) with `monkeypatch` to record `threading.current_thread()`; after the worker-thread record appears, every recorded thread is `threading.main_thread()`.
 3. **One invoke per burst:**
    - connect a counting plain function to `window.bridge.invoke`;
    - handle 100 records on the test thread without processing events;
@@ -150,6 +155,11 @@ Feed records with `buffer.handle(logging.makeLogRecord({...}))`. Never attach th
     - setting it to WARNING sets both handler levels to WARNING;
     - `log_engine.settings.get("log.level") == "WARNING"`;
     - `json.loads(hub.json)["log"]["level"] == "WARNING"`.
+10a. **Building the dock changes nothing:** save `log.level` as `"WARNING"`, note the root level, monkeypatch `log_view.set_log_level` with a recorder and wrap `log_engine.settings.update` to record its paths. Building the window (and dock):
+    - leaves `logging.getLogger().level` unchanged and the level combo showing `"WARNING"`;
+    - never calls `set_log_level`;
+    - never writes `hub.json` for the dock: no `settings.update` call with path `"log.level"`, and `json.loads(hub.json)["log"]["level"] == "WARNING"`.
+    (Window-state writes by `HubMainWindow` itself are not part of this check.)
 11. **Missing handlers:** with the default `hub_window` (`FakeEngine.log_handlers == {}`), the dock exists, the level combo and both open actions are disabled, and the model is empty.
 12. **Auto-scroll:** at the bottom, new rows keep the view at the bottom. After `scrollToTop()`, new rows leave the scrollbar value unchanged. Use enough rows to get a scrollbar; set the view height small.
 13. **Deleted dock:**
