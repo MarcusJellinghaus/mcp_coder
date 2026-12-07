@@ -6,6 +6,7 @@ from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 
 from .model import RowView
+from .rows.favourites import is_favourite
 from .settings import Settings
 
 
@@ -38,9 +39,12 @@ class Filters:
 def _passes(row: RowView, filters: Filters) -> bool:
     """Return whether the row passes every Show toggle.
 
-    A row without a known category is never hidden; status 01 (the ``default``
-    status) is not affected by Show unassigned.
+    Favourites pass every Show toggle. A row without a known category is never
+    hidden; status 01 (the ``default`` status) is not affected by Show
+    unassigned.
     """
+    if is_favourite(row):
+        return True
     if row.category is None:
         return True
     if row.category in ("bot_pickup", "bot_busy") and not filters.show_bot:

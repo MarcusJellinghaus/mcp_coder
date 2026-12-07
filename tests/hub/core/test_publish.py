@@ -11,11 +11,12 @@ from typing import Any, cast
 import pytest
 
 from mcp_coder.hub.core import publish
+from mcp_coder.hub.core.assess import CONTRIBUTORS
 from mcp_coder.hub.core.assess.base import RowContributor, RowDraft
 from mcp_coder.hub.core.footer.base import FooterSegment
 from mcp_coder.hub.core.footer.basic import LAST_FETCH
 from mcp_coder.hub.core.groups import FlatGrouper
-from mcp_coder.hub.core.labels import LabelCatalogue
+from mcp_coder.hub.core.labels import LabelCatalogue, load_label_catalogue
 from mcp_coder.hub.core.links import LinkIndexBuilder
 from mcp_coder.hub.core.memory import RowMemory
 from mcp_coder.hub.core.model import (
@@ -39,6 +40,7 @@ from mcp_coder.hub.core.publish import (
     pre_assess,
 )
 from mcp_coder.hub.core.repos import RepoRegistry
+from mcp_coder.hub.core.rows import ROW_SELECTORS
 from mcp_coder.hub.core.rows.base import RowSelector
 from mcp_coder.hub.core.settings import Settings
 from mcp_coder.hub.core.sources.issue_cache import LAUNCH_PREVIEW, ME, LaunchPreview
@@ -311,6 +313,25 @@ def test_scope_rows_keep_rows_the_filter_hides(calls: Calls) -> None:
     assert {row.key for row in snapshot.scope_rows} == {KEY1, KEY2}
     assert [row.key for row in snapshot.rows] == [KEY2]
     assert [group.key for group in snapshot.groups] == [KEY2]
+
+
+def test_favourite_label_never_triggers_a_session_or_bot_run(
+    calls: Calls, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    del calls
+    monkeypatch.setattr(publish, "load_label_catalogue", load_label_catalogue)
+    issue = make_issue(1, labels=["status-01:created", "favourite"])
+    registries = _registries(
+        selectors=list(ROW_SELECTORS), contributors=list(CONTRIBUTORS)
+    )
+    snapshot, _ = build_snapshot(
+        _inputs(_view(issues={KEY1: Fact(issue, NOW)})), registries
+    )
+    (row,) = snapshot.scope_rows
+    assert row.selected_by == ("favourites",)
+    assert row.context is True
+    assert row.next_action == ""
+    assert row.inline_action is None
 
 
 def test_empty_link_index_without_builders(calls: Calls) -> None:
