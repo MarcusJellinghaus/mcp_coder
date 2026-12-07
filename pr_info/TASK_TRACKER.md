@@ -54,9 +54,9 @@ See [step_4.md](./steps/step_4.md)
 ### Step 5: Docs — architecture §3 / §6 and the `log.level` data-inventory row
 See [step_5.md](./steps/step_5.md)
 
-- [ ] Implementation: update `docs/hub/architecture.md` and `docs/hub/data-inventory/hub-memory-and-settings.md`
-- [ ] Quality checks (fast pytest run) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: update `docs/hub/architecture.md` and `docs/hub/data-inventory/hub-memory-and-settings.md`
+- [x] Quality checks (fast pytest run) — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 

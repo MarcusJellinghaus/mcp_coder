@@ -91,11 +91,11 @@ The hub core step (H1a) defines these extension points (all Qt-free); the hub wi
 | Grouping hook | `hub/core/groups.py` (default) | A grouper turns rows into a one-level tree. H1a's default puts every row at the top level; F5 registers the work-group grouper. The `PINNED` cell and the Favourites group come with F11. H1b's table model is a tree from the start. |
 | Column specs | `hub/core/columns/` | One module per column: header, cell text, colour, tooltip, sort key, double-click action (filter values: F8), as Qt-free functions of a `RowView`. `hub.ui` only maps them to Qt roles. |
 | Action registry | `hub/core/actions/` | Context-menu entries and the candidate for the one inline button, each with an "applies to this row" check. H1b renders the context menu and the inline button from it. |
-| Toolbar toggles, menu entries | `hub/core/ui_registry.py` | Global checkboxes next to the filters (F1, F4) and menu entries bound to an action id (F6, F8). Qt-free specs; H1b renders them. |
+| Toolbar toggles, menu entries | `hub/core/ui_registry.py` | Global checkboxes next to the filters (F1, F4) and menu entries bound to an action id (F8). Qt-free specs; H1b renders them. |
 | Docks, UI extensions | `hub/ui/extensions/` | Qt-side add-ons: docks (F6 log view) and window-level extensions (F8 filter header, F11 tray). H1b installs every registered one. |
 | Settings contributions | `hub/core/settings_ui.py` | Per-repo toggles and read-only fields for the repo settings dialog. H1a registers Show; H1b builds the dialog from the registrations; F1 adds Launch interactive, F4 adds Launch bot, F12 adds the per-repo extras. |
 | Footer segments | `hub/core/footer/` | One segment per feature (executors, queue, CPU, rate-limit budget). |
-| Log handlers | `hub/core/log_handlers.py` | Handlers `build_engine` attaches to the root logger: H1b's rotating `hub.log`, F6's ring buffer. |
+| Log handlers | `hub/core/log_handlers.py` | Handlers `build_engine` builds and `HubEngine.start()` attaches to the root logger (`stop()` detaches and closes them): H1b's rotating `hub.log`, F6's ring buffer. |
 
 ## 4. Runtime
 
@@ -157,8 +157,19 @@ Bot work runs in one of three modes (R-63): hub only; scheduled `mcp-coder coord
 ## 6. Logging
 
 - `setup_logging` (mcp-coder-utils shim) configures levels and suppression; it only adds a plain `FileHandler`, so the hub adds its own `RotatingFileHandler` for `hub.log`.
-- A `logging.Handler` in `hub.core` keeps the last N records in a ring buffer; the log view (R-81) renders it, filters by level and copies lines. Front-end agnostic.
-- Runtime level change (R-82) sets the root logger level; the file keeps what was written.
+- **Ring buffer:** `RingBufferHandler` (`hub/core/log_buffer.py`, Qt-free) keeps the last 2000 lines as sequence-numbered `LogLine`s. F6's log dock pulls newer lines with `snapshot_since` after one bridge `invoke` per burst. It filters by minimum level, text and "launches only" (`mcp_coder.hub.launch`, `mcp_coder.hub.bot`), copies lines and opens `hub.log` or its folder.
+- **Runtime level (R-82):** setting the root logger level alone does not set the log level, for two reasons:
+  - loggers with an explicit level ignore it;
+  - the console handler has its own level.
+
+  The rule (`set_log_level`):
+  - the `hub_file` and `log_buffer` handler levels are set to the chosen level;
+  - the root level is set to `min(chosen, console level)`, where the console level is the lowest level among the other root handlers, or the chosen level when there are none.
+
+  The file keeps what was already written. Choices: DEBUG / INFO / WARNING / ERROR, set from the log dock's level combo.
+- **Start level:** each handler factory sets its own handler's level from `hub.json` `log.level`. `run_hub` calls `set_log_level` right after `engine.start()`. An invalid saved value means INFO plus one warning. The saved level always wins for `hub.log` and the buffer; `--log-level` sets the console only.
+- **Pinned loggers:** F4's four loggers (`mcp_coder.workflows.coordinator`, `…jenkins_operations.executor`, `…workflows.pr_health.checks`, `…workflow_utils.branch_linkage`) stay at WARNING whatever level is chosen. DEBUG or INFO in the dock does not show their lower records.
+- **Buffer size:** a Jenkins outage (F2, one WARNING per 10 s) can push older lines out of the 2000-line buffer within hours. `hub.log` keeps everything.
 - Launch logs of interactive sessions and Jenkins console logs stay where they are; the hub links to them.
 
 ## 7. Packaging and start
