@@ -25,9 +25,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 1: Label catalogue — `failure`, `session_eligible`, `ignore_specs` ([step_1.md](./steps/step_1.md))
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks (pylint, mypy, pytest) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks (pylint, mypy, pytest) — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: Links builder, part 1 — refs, graph, group keys, headers, epics, progress ([step_2.md](./steps/step_2.md))
 

@@ -82,6 +82,7 @@ CATALOGUE_CONFIG: dict[str, Any] = {
             "description": "Fresh issue",
             "category": "human_action",
             "default": True,
+            "vscodeclaude": {"commands": ["/x"]},
         },
         {
             "internal_id": "analysed_awaiting_blocker",
@@ -110,9 +111,28 @@ CATALOGUE_CONFIG: dict[str, Any] = {
             "color": "3b82f6",
             "description": "Plan ready for review",
             "category": "human_action",
+            "vscodeclaude": {"commands": ["/x"]},
+        },
+        {
+            "internal_id": "implementing_failed",
+            "name": "status-06f:implementing-failed",
+            "color": "b60205",
+            "description": "Implementation failed",
+            "category": "human_action",
+            "failure": True,
+            "vscodeclaude": {"commands": ["/x"]},
         },
     ],
-    "ignore_labels": [],
+    "ignore_labels": [
+        {"name": "Epic", "color": "d4c5f9", "description": "Epic", "epic": True},
+        {
+            "name": "Overview",
+            "color": "d4c5f9",
+            "description": "Overview",
+            "epic": True,
+        },
+        {"name": "wait", "color": "cccccc", "description": "Waiting", "epic": False},
+    ],
 }
 
 
@@ -198,7 +218,12 @@ def make_assessment(
 
 
 def make_catalogue() -> LabelCatalogue:
-    """Return the fixture catalogue: statuses 01 (default), 01b, 02, 03, 04."""
+    """Return the fixture catalogue.
+
+    Statuses 01 (default), 01b, 02, 03, 04 and 06f (failure); 01, 04 and 06f
+    are session-eligible. Ignore labels ``Epic`` and ``Overview`` (epic) and
+    ``wait``.
+    """
     return catalogue_from_config(CATALOGUE_CONFIG)
 
 
