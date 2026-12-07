@@ -91,9 +91,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 12: Remaining hub docs ([step_12.md](./steps/step_12.md))
 
-- [ ] Implementation (documentation edits; `PINNED` / `notifications` searches before and after)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (documentation edits; `PINNED` / `notifications` searches before and after)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 
