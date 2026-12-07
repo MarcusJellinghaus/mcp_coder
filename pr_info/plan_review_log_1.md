@@ -23,3 +23,21 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-07
+
+**Findings**:
+
+pr_info/steps/step_3.md:46 — medium — The acceptance criterion "they get no session or bot run from the label" has no test anywhere in the plan. The plan relies on the existing `context = "active" not in selected_by` rule but never checks it. Add a test, in `test_favourites.py` or `test_publish.py`, that assesses a favourite-only row (status-01 / unassigned) and asserts `context is True`, no `next_action` and no `inline_action`.
+pr_info/steps/step_2.md:17 — low — After this step, the `ignore_labels` parameter of `apply_labels` and `calculate_ignore_label_changes` also carries the `favourite` hub label, but the names still say "ignore". Only the log text becomes neutral. The issue says to "generalise" this path. Renaming the parameter and local variable (e.g. `create_only_labels`) adds no lines, keeps `define_labels.py` within its size limit, and stops the name from misleading readers.
+
+**Decisions**:
+
+tasks
+
+- Add a test to the plan at pr_info/steps/step_3.md (in tests/hub/ui/test_favourites.py or the publish test module) for the criterion 'they get no session or bot run from the label'. The test assesses a row that only a favourite label selects (status-01, unassigned) and asserts context is True, next_action is None and inline_action is None.
+
+**Changes**:
+
+applied
+applied
