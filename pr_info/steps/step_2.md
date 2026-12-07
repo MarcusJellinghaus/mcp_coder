@@ -61,7 +61,9 @@ class JenkinsSource:
 
 ```
 client = self._client(); now = clock()
-if client is None: return SourceResult(global_facts={EXECUTORS: Fact(None, now)})
+if client is None:                                            # not configured
+    self._previous = None; self._previous_paths = frozenset()   # credentials back -> next poll is baseline only
+    return SourceResult(global_facts={EXECUTORS: Fact(None, now)})   # step 3 adds the overlay-clear memory here
 summary = client.get_executor_summary()                       # computer, then queue
 paths = distinct executor_job_path of shown refs (settings repos.<name>.show) that have one
 builds = client.get_builds_overview(paths, RECENT_LIMIT) if paths else []
@@ -90,5 +92,6 @@ waiting = oldest running build with is_unnamed(display_name, number); self._prev
 - unnamed running build with `LABEL` → row fact; oldest unnamed → `EXECUTORS.waiting`
 - memory function sets `last_build`
 - not configured (factory raises `ValueError`) → `EXECUTORS` `Fact(None)` without error, no row facts; factory called once while mtime unchanged, again after mtime change
+- credentials removed, then restored (mtime changes twice): the not-configured poll resets `_previous` to `None` and `_previous_paths` to empty; the first poll after the restore stores a fresh baseline
 - `JenkinsError` from the client propagates
 - `test_sources_are_registered` lists `JenkinsSource`

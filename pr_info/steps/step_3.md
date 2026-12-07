@@ -37,6 +37,7 @@ def pending_update(new: FinishedBuild | None, *,
 - `self._overlays: dict[IssueKey, datetime]` — keys whose `pending_label` this source set, mapped to that build's end. Every poll emits the clear function for each of them, also after the entry left `_finished`; a key is dropped once the `last_fetched` passed to its function is newer than the stored end (that merge clears the overlay).
 - Memory per key composes the step-2 `last_build` setter and `pending_update` (set for the key's newest new `FinishedBuild`, clear for any key in `_finished` or `_overlays`); one function per key in `SourceResult.memory`.
 - `last_fetched = ctx.snapshot.repos[ref.name].last_fetched` (missing repo → `None`), captured when building the function.
+- Not-configured path (step 2's early return, which also resets the baseline): the result still carries `memory` with the read-time clear function (`pending_update(None, last_fetched=...)`) for every key in `_overlays`. Keys are dropped from `_overlays` the same way as below, so pending labels do not stay on rows while Jenkins is not configured. No downloads and no `FINISHED_BUILDS` publish on that path.
 - Imports: `changed_builds`, `build_end` (`builds`), `log_label`, `current_status`, `IssueRead` (`console_log`), `LogCache`, `open_log_cache` (`log_cache`), `PendingLabel` (`..memory`), `MemoryUpdate` (`..results`).
 
 ## ALGORITHM
@@ -84,6 +85,7 @@ def update(m):
 - overlay clears when `last_fetched` (snapshot repo) or `RowMemory.refreshed_at` is newer than the build end; kept when both are older
 - an older build's overlay is cleared by the read-time check after a newer build of the same issue has finished (newer log without label change), and after the older entry aged out of `_finished` (key still in `_overlays`); the key leaves `_overlays` once `last_fetched` passes its build end
 - a job path that joins the polled set after the first poll (second repo with its own `executor_job_path`): its already-finished builds cause no download, no `FINISHED_BUILDS` entry and no pending label; a build of that path finishing on the next poll does
+- credentials removed, then restored: the not-configured poll emits the clear function for an overlay key (overlay dropped once `last_fetched` is newer than the build end); the first poll after the restore is baseline only — builds that finished while unconfigured cause no download, no `FINISHED_BUILDS` entry and no pending label
 - download raising `JenkinsError` → warning, entry with `log_label=None`, no pending label, no exception
 - entry dropped from `FINISHED_BUILDS` 2 h after `build_end` (injected clock)
 - `open_log_cache` factory called once across polls
