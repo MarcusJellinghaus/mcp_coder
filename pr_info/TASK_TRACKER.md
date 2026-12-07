@@ -23,6 +23,15 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: Map `is_branch_linked_to_issue` over `check_linked_branch`
+
+See [step_1.md](./steps/step_1.md)
+
+- [ ] Implementation (tests + production code): parametrised `test_verdict` in `tests/workflow_utils/test_branch_linkage.py`; shim re-exports `check_linked_branch` / `LinkedBranchStatus` in `mcp_workspace_github.py` (`__all__`, docstring, smoke test count 48 → 50, `tach.toml` comment); mapping body in `workflow_utils/branch_linkage.py`
+- [ ] Quality checks (pylint, pytest, mypy, lint-imports, tach, vulture) — fix all issues
+- [ ] Commit message prepared
 
 ## Pull Request
+
+- [ ] PR review: review the full branch diff against the base branch
+- [ ] PR summary prepared
