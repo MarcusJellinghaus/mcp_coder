@@ -26,7 +26,6 @@ include_external_packages = True
 # - Keeps the CLI as a thin presentation layer
 # - Ensures workflows orchestrate but don't leak into infrastructure
 # - Maintains utils as reusable, independent components
-#
 # -----------------------------------------------------------------------------
 [importlinter:contract:layered_architecture]
 name = Layered Architecture
@@ -80,13 +79,6 @@ source_modules =
     mcp_coder.jenkins_operations
 forbidden_modules =
     argparse
-
-# -----------------------------------------------------------------------------
-# Contract: External Service Integrations Independence
-# -----------------------------------------------------------------------------
-# Removed: github_operations no longer exists as a local module.
-# Jenkins independence is enforced by the jenkins_independence contract below.
-# -----------------------------------------------------------------------------
 
 # -----------------------------------------------------------------------------
 # Contract: MCP Workspace Isolation
@@ -564,6 +556,14 @@ forbidden_modules =
     textual
     mcp_coder.hub.ui
     mcp_coder.cli
+
+[importlinter:contract:hub_no_jenkins_tools]
+name = Hub Without Jenkins Tools
+type = forbidden
+source_modules =
+    mcp_coder.hub
+forbidden_modules =
+    mcp_coder.jenkins_tools
 
 # -----------------------------------------------------------------------------
 # Contract: iCoder Permissions Leaf Isolation

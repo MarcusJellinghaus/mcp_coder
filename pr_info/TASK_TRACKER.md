@@ -27,9 +27,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 See [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation: `jenkins_operations/label_mismatch.py`, table tests, `.importlinter` contract `hub_no_jenkins_tools`
-- [ ] Quality checks (pylint, pytest, mypy, lint-imports) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: `jenkins_operations/label_mismatch.py`, table tests, `.importlinter` contract `hub_no_jenkins_tools`
+- [x] Quality checks (pylint, pytest, mypy, lint-imports) — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: Jenkins source — builds, executors, `last_build`, baseline, credentials
 
