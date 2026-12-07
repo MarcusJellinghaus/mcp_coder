@@ -1,4 +1,8 @@
-"""Log handlers the engine installs on the root logger while it runs."""
+"""Log handlers of the hub: built by ``build_engine``, attached by ``HubEngine.start()``.
+
+Each factory sets its own handler's level from the saved ``log.level``; none
+touches the root logger, since ``build_engine`` also runs without ``start()``.
+"""
 
 from __future__ import annotations
 
@@ -10,6 +14,7 @@ from pathlib import Path
 
 from mcp_coder.utils.user_app_data import get_user_app_data_dir
 
+from .log_buffer import HUB_FILE_ID, LOG_BUFFER_ID, RingBufferHandler, parse_log_level
 from .settings import Settings
 
 HUB_LOG_MAX_BYTES = 5 * 1024 * 1024
@@ -35,9 +40,19 @@ def hub_log_path() -> Path:
     return get_user_app_data_dir("mcp_coder") / "logs" / "hub.log"
 
 
+def _start_level(settings: Settings) -> int:
+    """Return the start level of a hub handler.
+
+    Returns:
+        The saved ``log.level``; INFO when invalid (``run_hub`` warns, not
+        the factory).
+    """
+    level = parse_log_level(settings.get("log.level"))
+    return logging.INFO if level is None else level
+
+
 def _hub_file_handler(settings: Settings) -> logging.Handler:
     """Return the rotating ``hub.log`` handler; the file opens on the first record."""
-    del settings
     path = hub_log_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     handler = RotatingFileHandler(
@@ -48,12 +63,21 @@ def _hub_file_handler(settings: Settings) -> logging.Handler:
         delay=True,
     )
     handler.setFormatter(logging.Formatter(_HUB_LOG_FORMAT))
+    handler.setLevel(_start_level(settings))
     return handler
 
 
-HUB_FILE = LogHandlerSpec("hub_file", 10, _hub_file_handler)
+def _log_buffer_handler(settings: Settings) -> logging.Handler:
+    """Return the in-memory ring buffer of recent log lines."""
+    handler = RingBufferHandler()
+    handler.setLevel(_start_level(settings))
+    return handler
 
-LOG_HANDLERS: list[LogHandlerSpec] = [HUB_FILE]
+
+HUB_FILE = LogHandlerSpec(HUB_FILE_ID, 10, _hub_file_handler)
+LOG_BUFFER = LogHandlerSpec(LOG_BUFFER_ID, 20, _log_buffer_handler)
+
+LOG_HANDLERS: list[LogHandlerSpec] = [HUB_FILE, LOG_BUFFER]
 
 
 def build_log_handlers(

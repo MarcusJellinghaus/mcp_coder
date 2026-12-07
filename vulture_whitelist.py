@@ -742,7 +742,9 @@ _.removed_issues, _.repo_fetched, _.repo_errors, _.RefreshOutcome, _.DONE
 _.index, _.parent, _.rowCount, _.columnCount, _.data, _.headerData, _.flags, _.sort
 _.paint, _.editorEvent, _.closeEvent, _.eventFilter
 
-# tests/hub/ui/ conftest.py, test_repo_dialog.py, test_app.py and test_desktop.py -
-# fixtures registered via @pytest.fixture(name=...), injected by pytest
+# tests/hub/ui/ conftest.py, test_repo_dialog.py, test_app.py, test_desktop.py and
+# test_log_view.py - fixtures registered via @pytest.fixture(name=...), injected by
+# pytest, and autouse fixtures restoring the root logger level
 _.fixture_hub_window, _.fixture_make_hub_window, _.fixture_open_dialog
 _.fixture_run_engine, _.fixture_opened_urls, _.fixture_bot_logger_levels
+_.fixture_log_engine, _.fixture_log_dock, _._restore_root_level, _._restore_log_levels

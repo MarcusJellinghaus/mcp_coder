@@ -45,6 +45,11 @@ def test_saved_values_win(hub_json: Path) -> None:
     assert store.get("repos.other.show") is True
 
 
+def test_log_level_default_and_saved_value_wins() -> None:
+    assert Settings({}).get("log.level") == "INFO"
+    assert Settings({"log": {"level": "ERROR"}}).get("log.level") == "ERROR"
+
+
 def test_unknown_top_level_keys_survive_save(hub_json: Path) -> None:
     hub_json.write_text(json.dumps({"table": {"widths": [1, 2]}}), encoding="utf-8")
     store = SettingsStore(hub_json)

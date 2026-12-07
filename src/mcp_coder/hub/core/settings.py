@@ -28,6 +28,7 @@ DEFAULTS: Mapping[str, Any] = {
     "filters": {"show_bot": True, "show_human": True, "show_unassigned": True},
     "launch": {"interactive": False, "bot": False},
     "repos": {"*": {"show": True, "interactive": False, "bot": False}},
+    "log": {"level": "INFO"},
 }
 
 _MISSING = object()
