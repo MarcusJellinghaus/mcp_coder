@@ -58,9 +58,12 @@ OPEN_SESSION = Action(
   prevents a duplicate launch.
 - The issue comes from `ctx.snapshot.issues[row.key]`, so there is no fetch.
 - `RepoRef` from `ctx.registry.by_full_name(row.key[0])`; `repo_config={"repo_url": ref.repo_url}`.
-- Whole `run` under `session_change_locks()` (one rule for every
-  session-changing operation; the action waits behind its busy label while a
-  cycle runs).
+- Whole `run` under `SESSIONS_LOCK` only (from `..interactive`): no concurrent
+  sessions-file writes and no duplicate launch; the action waits behind its
+  busy label while a cycle runs. `DETECTION_LOCK` is not taken: nothing in the
+  open paths runs session detection, and holding it across git clone / setup
+  would stall the `sessions` source for minutes. Taking `SESSIONS_LOCK` alone
+  keeps the lock order (sessions lock → `DETECTION_LOCK`) intact.
 - Rate limits propagate (engine → `ok=False` with reset time, no pause).
 
 ## ALGORITHM (`_open_run`)
@@ -68,7 +71,7 @@ OPEN_SESSION = Action(
 ```
 cell = _cell(row); ref = ctx.registry.by_full_name(row.key[0]); if no cell/mode/ref → ok=False
 config = load_vscodeclaude_config()
-with session_change_locks():
+with SESSIONS_LOCK:
     workspace:    launch_vscode(get_workspace_file_path(config["workspace_base"], Path(cell.folder).name)); ok=True
     launch:       outcomes = []; process_eligible_issues(repo_name=ref.name, repo_config={"repo_url": ref.repo_url},
                       vscodeclaude_config=config, max_sessions=1, current_count=0,
@@ -103,8 +106,9 @@ return ActionResult(ok, message, refresh={"sessions": False})
     `ok` true only when the fake records a `started` outcome;
   - intervention → `run_intervention(ref.name, number, config, skip_github_install=False)`;
     exit code 1 → `ok=False`.
-- `SESSIONS_LOCK` and `DETECTION_LOCK` are held inside the G2 fakes. A held
-  `SESSIONS_LOCK` makes `run` wait (events).
+- Inside the G2 fakes `SESSIONS_LOCK` is held and `DETECTION_LOCK` is free
+  (`DETECTION_LOCK.locked() is False`). A held `SESSIONS_LOCK` makes `run`
+  wait (events).
 - A `GitHubRateLimitError` raised by the fake propagates out of `run` (the engine
   maps it; covered in step 6).
 - `OPEN_SESSION in ACTIONS`, `long_running is True`, order before

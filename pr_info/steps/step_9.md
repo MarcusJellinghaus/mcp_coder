@@ -5,8 +5,10 @@
 > Read `pr_info/steps/summary.md`, then implement `pr_info/steps/step_9.md` only.
 > Write the test (no production code is expected). Run the checks listed in the
 > summary, plus
-> `mcp__mcp-tools-py__run_pytest_check(extra_args=["-n", "auto", "tests/hub/ui/test_interactive_launch_ui.py"], markers=["hub_ui_integration"])`.
-> All must pass. Produce one commit for this step.
+> `mcp__mcp-tools-py__run_pytest_check(extra_args=["-n", "auto", "tests/hub/ui"], markers=["hub_ui_integration"])`
+> (the whole hub UI suite, so the real toggle, settings, contributor, footer and
+> action registries added in steps 1-8 are checked against the existing hub UI
+> tests). All must pass. Produce one commit for this step.
 
 ## Precondition
 

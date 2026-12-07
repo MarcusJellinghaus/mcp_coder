@@ -68,8 +68,13 @@ class InteractiveLaunchCycle:
     ) -> None:
         self._launch, self._load_config, self._load_store = launch, load_config, load_store
         self._log = LaunchLog()
+        self._last_facts: dict[IssueKey, Fact[tuple[LaunchOutcome, ...]]] = {}
+        """Row facts of the last result this instance returned (for a stopped run)."""
 
     def run(self, ctx: CycleContext) -> CycleResult: ...
+
+    def _carry_over(self, ctx: CycleContext) -> CycleResult:
+        """Result of a stopped run: the previous row facts and capacity fact, unchanged."""
 ```
 
 Helpers (private, module level):
@@ -77,6 +82,8 @@ Helpers (private, module level):
 ```python
 def _delivered(ctx: CycleContext) -> bool          # every ctx.repos has snapshot.repos[name].last_fetched
 def _row_facts(outcomes, registry, now) -> dict[IssueKey, Fact[tuple[LaunchOutcome, ...]]]
+def _prev_capacity(ctx: CycleContext) -> dict[PartKey[Any], Fact[Any]]
+    # {LAUNCH_CAPACITY: ctx.snapshot.global_facts[LAUNCH_CAPACITY]} if present, else {}
 ```
 
 ## HOW
@@ -110,19 +117,32 @@ return cache
 if not _delivered(ctx): return CycleResult()
 outcomes: list[LaunchOutcome] = []
 with session_change_locks():
-    if ctx.stop.is_set(): return CycleResult()
+    if ctx.stop.is_set(): return self._carry_over(ctx)   # keep the previous facts
     config = self._load_config(); cache = snapshot_cache(ctx.snapshot, ctx.registry, self._load_store()["sessions"])
     try:
         res = self._launch([r.name for r in ctx.registry.refs], config, max_sessions=config["max_sessions"],
                            cleanup=True, repo_filter=None, skip_github_install=False, cached_issues_by_repo=cache,
                            enabled_repos=list(ctx.repos), log_level=logging.DEBUG, outcomes=outcomes)
     except GitHubRateLimitError as exc:
-        prev = ctx.snapshot.global_facts.get(LAUNCH_CAPACITY)
-        return CycleResult(facts=_row_facts(...), global_facts={LAUNCH_CAPACITY: prev} if prev else {}, rate_limit=exc)
+        self._last_facts = _row_facts(...)
+        return CycleResult(facts=self._last_facts, global_facts=_prev_capacity(ctx), rate_limit=exc)
     finally:
         self._log.emit(outcomes)
-return CycleResult(facts=_row_facts(...), global_facts={LAUNCH_CAPACITY: Fact(LaunchCapacity(res.current_count, res.max_sessions), now)})
+self._last_facts = _row_facts(...)
+return CycleResult(facts=self._last_facts, global_facts={LAUNCH_CAPACITY: Fact(LaunchCapacity(res.current_count, res.max_sessions), now)})
+
+_carry_over(ctx): return CycleResult(facts=self._last_facts, global_facts=_prev_capacity(ctx))
 ```
+
+- A stopped run (`ctx.stop` set while waiting for the locks) must not return an
+  empty `CycleResult()`: the engine replaces the cycle's row and global facts on
+  every merge, so that would wipe `LAUNCH_OUTCOMES` and `LAUNCH_CAPACITY` and
+  the footer would fall back to "sessions –". `HubSnapshot` carries no row
+  facts, so the previous row facts come from `self._last_facts`; the capacity
+  fact comes from `ctx.snapshot`, as on the rate-limit path. No log line is
+  emitted and the `LaunchLog` memory is unchanged.
+- The not-delivered return stays `CycleResult()`: it only happens before the
+  first delivery, when there are no previous facts.
 
 - `_row_facts`: group outcomes with `issue is not None` by
   `registry.canonical_key(o.repo, o.issue)`, skipping unknown repos (their lines
@@ -137,7 +157,8 @@ return CycleResult(facts=_row_facts(...), global_facts={LAUNCH_CAPACITY: Fact(La
 
 - `CycleResult.facts`: `{IssueKey: Fact[tuple[LaunchOutcome, ...]]}`.
 - `CycleResult.global_facts`: `{LAUNCH_CAPACITY: Fact[LaunchCapacity]}`. On a
-  rate limit this is the previous fact, if any.
+  rate limit or a stopped run this is the previous fact, if any; a stopped run
+  also returns the previous row facts.
 - `CycleResult.log_lines`: always `()`.
 
 ## Tests (write first; use `make_snapshot`, `make_registry`, `make_session` from `tests/hub/conftest.py`)
@@ -168,7 +189,9 @@ fills the `outcomes` list):
   - `cached_issues_by_repo` from the snapshot.
 - Not delivered (`snapshot.repos[name].last_fetched is None`, or the repo missing
   from `snapshot.repos`) → `launch` not called, `CycleResult()` returned.
-- `ctx.stop` set → `launch` not called.
+- `ctx.stop` set → `launch` not called; the result carries the previous
+  `LAUNCH_CAPACITY` fact from `ctx.snapshot.global_facts` and the row facts of
+  the same instance's previous run (first run: none), and nothing is logged.
 - Outcomes become row facts keyed canonically; `issue=None` and unknown repos
   give no row fact; `log_lines == ()`.
 - Outcomes are logged on `mcp_coder.hub.launch` (`caplog`).

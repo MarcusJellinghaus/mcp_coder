@@ -38,7 +38,8 @@ if fact is None and (state is None or state.last_run is None): return None
 if snapshot.paused_until: text, attention = f"sessions paused until {hhmm(paused_until)}", YELLOW
 elif fact and fact.value: text, attention = f"sessions {v.current} / {v.max_sessions}", NONE
 else: text, attention = "sessions –", NONE
-tooltip = "Last cycle run: never" | f"Last cycle run: {hhmm(last_run)} — ok" | f"... — {last_error}" (+ " (running)" when running)
+result = last_error if last_error else "rate-limited" if snapshot.paused_until else "ok"
+tooltip = "Last cycle run: never" | f"Last cycle run: {hhmm(last_run)} — {result}" (+ " (running)" when running)
 return FooterItem(text, tooltip, attention)
 ```
 
@@ -53,5 +54,8 @@ return FooterItem(text, tooltip, attention)
   last-run time and "ok".
 - `paused_until` set with a fact → the text shows the pause, not N.
 - Last run with an error → the tooltip shows the error.
+- Last run without an error while `paused_until` is set (a rate-limited run
+  returns a `CycleResult`, so `last_error` is `None`) → the tooltip says
+  "rate-limited", not "ok".
 - A run without a fact → `"sessions –"`.
 - `footer.SEGMENTS` ends with `SESSIONS_SEGMENT`.

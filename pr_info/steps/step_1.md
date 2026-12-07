@@ -11,7 +11,9 @@
 
 - `src/mcp_coder/hub/core/ui_registry.py`
 - `src/mcp_coder/hub/core/settings_ui.py`
-- Tests: `tests/hub/core/test_ui_registry.py`, `tests/hub/core/test_settings_ui.py`
+- Tests: `tests/hub/core/test_ui_registry.py`, `tests/hub/core/test_settings_ui.py`,
+  `tests/hub/ui/test_window_chrome.py`, `tests/hub/ui/test_repo_dialog.py`
+  (`hub_ui_integration`; see Tests below)
 
 ## WHAT
 
@@ -59,7 +61,13 @@ REPO_SETTINGS: list[RepoSetting] = [SHOW, INTERACTIVE, AUTO_MERGE]
 - `DEFAULTS` in `settings.py` already holds `launch.interactive` and
   `repos.*.interactive` (both `False`); do not change it.
 - `tests/hub/ui/test_window_chrome.py` registers its own `LAUNCH` probe with a
-  different id; leave it as is.
+  different id. With the real `launch_interactive` toggle registered,
+  `test_no_launch_disables_only_launch_toggles` (lines 161-163) fails: it
+  expects every toggle except `"interactive"` to stay enabled. Update it: for
+  each entry of `window.toggle_actions`, look up its `ToolbarToggle` key and
+  assert `isEnabled() is not (no_launch and locked_by_no_launch(key))`. Every
+  locked toggle (`launch.interactive` of both the probe and the real toggle)
+  is disabled under `--no-launch`; no `"interactive"` id is hard-coded.
 
 ## ALGORITHM (`_auto_merge_value`)
 
@@ -88,3 +96,13 @@ return "on" if value is True else "off"
     `True` and `"off"` for `None`, and the patched function is called with
     section `coordinator.repos.<repo>`.
   - `AUTO_MERGE.key is None`.
+- `tests/hub/ui/test_window_chrome.py`: `test_no_launch_disables_only_launch_toggles`
+  as described under HOW.
+- `tests/hub/ui/test_repo_dialog.py`:
+  - `test_settings_menu_opens_the_repo_dialog` (line 105): expect
+    `{(r, s) for r in (A, B) for s in ("show", "interactive", "auto_merge")}`.
+  - In that test and in `test_show_checkbox_reflects_and_writes_the_setting`,
+    monkeypatch `settings_ui.get_config_values` to a fake returning
+    `{(section, "auto_merge"): None}`, so `_auto_merge_value` never reads the
+    developer's real config.toml.
+- These UI tests run in the hub UI suite run listed in the summary's checks.

@@ -29,7 +29,9 @@ changes; H1b already renders every registry used here.
    N / max becomes the cycle global fact `LAUNCH_CAPACITY`. A `GitHubRateLimitError`
    is caught: the partial facts and the rate limit are returned, and the previous
    `LAUNCH_CAPACITY` fact is copied from `ctx.snapshot`, so the cycle keeps no
-   capacity memory.
+   capacity memory. A run stopped before the G2 call (`ctx.stop`) returns the
+   previous capacity fact and the previous row facts (kept on the instance), so
+   nothing is wiped.
 2. **Launch log** (`hub/core/cycles/launch_log.py`). Logger `mcp_coder.hub.launch`,
    INFO. Line format `<repo>[#<n>] <kind>[: reason]`, where `<repo>` is the
    outcome's `owner/repo`. `skipped` lines are logged only when they changed vs.
@@ -40,8 +42,10 @@ changes; H1b already renders every registry used here.
 3. **One lock rule** (`hub/core/interactive.py`):
    - `SESSIONS_LOCK` (process-local) and `session_change_locks()`, which takes
      `SESSIONS_LOCK` then H1a's `DETECTION_LOCK`.
-   - The cycle and both row actions wrap their whole work in it. The order is
-     written in one place.
+   - The cycle and the delete action wrap their whole work in it. The order is
+     written in one place. `open_session` takes `SESSIONS_LOCK` only: it runs no
+     detection, and holding `DETECTION_LOCK` across git clone / setup would
+     stall the `sessions` source.
    - The same module holds `snapshot_cache(...)`: snapshot → G2's
      `cached_issues_by_repo`, keyed by `RepoRef.full_name`, plus a
      `session["repo"]` alias where the spelling differs. Shared by the cycle and
@@ -58,7 +62,7 @@ changes; H1b already renders every registry used here.
      toggle state).
 5. **Footer segment `sessions`** (`hub/core/footer/sessions.py`). Text:
    "sessions N / max" from `LAUNCH_CAPACITY`, or "sessions paused until HH:MM"
-   during a rate-limit pause. Tooltip: the last cycle run (time, ok / error).
+   during a rate-limit pause. Tooltip: the last cycle run (time, ok / rate-limited / error).
 6. **Engine split + `long_running` pool**:
    - The action dispatch moves from `hub/core/engine.py` into
      `hub/core/engine_actions.py` (`ActionRunner`, like `CycleRunner` in
@@ -67,8 +71,8 @@ changes; H1b already renders every registry used here.
    - New field `Action.long_running: bool = False`. Long-running actions go to
      their own `DaemonWorkers("hub-action-long", 2)` with the same row / repo busy
      slots. Both action pools are joined up to `stop_timeout`.
-7. **Row actions** (`hub/core/actions/sessions.py`, both `long_running=True`,
-   both under `session_change_locks()`):
+7. **Row actions** (`hub/core/actions/sessions.py`, both `long_running=True`;
+   delete under `session_change_locks()`, open under `SESSIONS_LOCK`):
    - `delete_session_folder`. It re-assesses the one session
      (`build_assessments([session], cache, fetch_missing=False)`), then calls G2's
      `delete_session_folder`. A locked folder ends in `.to_be_deleted` and the
@@ -112,8 +116,9 @@ helper". F12 does not depend on that helper (only on the `long_running` executor
   "launches next cycle" and no "start anyway?" text.
 - Unknown sessions (`SESSIONS_SUMMARY` missing or in error, or the row's
   `SESSIONS` fact has an error) → `open_mode=None`, `can_delete=False`.
-- `open_session` and `delete_session_folder` hold `session_change_locks()` for
-  their whole `run()`: an action waits for a running cycle (busy label shown).
+- `delete_session_folder` holds `session_change_locks()` and `open_session`
+  holds `SESSIONS_LOCK` for their whole `run()`: an action waits for a running
+  cycle (busy label shown).
 
 ## Files
 
@@ -178,3 +183,8 @@ helper". F12 does not depend on that helper (only on the `long_running` executor
 
 All must pass before the step's commit. Tests use events and `FakeClock`, no
 wall-clock bounds.
+
+Steps that change a real registry (1 toggles / repo settings, 4 contributor,
+5 footer, 7 / 8 actions) and step 9 also run the whole hub UI suite:
+`mcp__mcp-tools-py__run_pytest_check(extra_args=["-n", "auto", "tests/hub/ui"], markers=["hub_ui_integration"])`.
+If Qt is missing (tests skipped), write one line to `pr_info/.blocked.txt` and stop.
