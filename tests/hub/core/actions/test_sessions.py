@@ -1,0 +1,308 @@
+"""Tests for hub.core.actions.sessions: ``delete_session_folder``."""
+
+from __future__ import annotations
+
+import dataclasses
+import threading
+from collections.abc import Iterator
+from typing import Any
+
+import pytest
+
+from mcp_coder.hub.core.actions import ACTIONS, sessions
+from mcp_coder.hub.core.actions.base import ActionContext
+from mcp_coder.hub.core.actions.sessions import DELETE_SESSION_FOLDER
+from mcp_coder.hub.core.assess.interactive_session import SESSION_CELL, SessionCell
+from mcp_coder.hub.core.detection_lock import DETECTION_LOCK
+from mcp_coder.hub.core.interactive import SESSIONS_LOCK
+from mcp_coder.hub.core.model import CellMap, RowView
+from mcp_coder.hub.core.options import HubOptions
+from mcp_coder.hub.core.settings import Settings
+from mcp_coder.workflows.vscodeclaude.types import (
+    LivenessRule,
+    LivenessVerdict,
+    SessionAssessment,
+    VSCodeClaudeSession,
+)
+from tests.hub.conftest import (
+    make_assessment,
+    make_registry,
+    make_row,
+    make_session,
+    make_snapshot,
+)
+
+FOLDER = "C:/w/repo_1"
+WORKSPACE_BASE = "C:/w"
+
+
+@pytest.fixture(autouse=True)
+def _locks_free() -> Iterator[None]:
+    """Fail fast when a test leaves either lock held."""
+    yield
+    assert not SESSIONS_LOCK.locked()
+    assert not DETECTION_LOCK.locked()
+
+
+def _cell(**overrides: Any) -> SessionCell:
+    values: dict[str, Any] = {
+        "folder": FOLDER,
+        "git": "Clean",
+        "active": False,
+        "to_be_deleted": False,
+        "session_count": 1,
+        "kind": None,
+        "no_launch": False,
+        "capacity": None,
+        "open_mode": None,
+        "can_delete": True,
+    }
+    values.update(overrides)
+    return SessionCell(**values)
+
+
+def _row(cell: SessionCell | None) -> RowView:
+    cells = CellMap({SESSION_CELL.name: cell} if cell is not None else {})
+    return make_row(cells=cells)
+
+
+def _ctx() -> ActionContext:
+    return ActionContext(
+        options=HubOptions(),
+        settings=Settings({}),
+        registry=make_registry("repo"),
+        snapshot=make_snapshot(),
+        repo=None,
+    )
+
+
+def _assessment(folder: str, *, active: bool) -> SessionAssessment:
+    return dataclasses.replace(
+        make_assessment(folder),
+        verdict=LivenessVerdict(
+            active=active, rule=LivenessRule.TITLE if active else LivenessRule.NO_MATCH
+        ),
+    )
+
+
+class _FakeG2:
+    """Scripted G2 calls patched into ``actions.sessions``; records lock state."""
+
+    def __init__(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        *,
+        stored: list[VSCodeClaudeSession],
+        active: bool = False,
+        deleted: bool = True,
+    ) -> None:
+        self.stored = stored
+        self.active = active
+        self.deleted = deleted
+        self.assessed: list[list[VSCodeClaudeSession]] = []
+        self.assess_kwargs: list[dict[str, Any]] = []
+        self.delete_calls: list[tuple[VSCodeClaudeSession, str]] = []
+        self.locks_in_assess: list[tuple[bool, bool]] = []
+        self.locks_in_delete: list[tuple[bool, bool]] = []
+        self.assess_started = threading.Event()
+        monkeypatch.setattr(sessions, "load_sessions_strict", self.load)
+        monkeypatch.setattr(sessions, "build_assessments", self.build)
+        monkeypatch.setattr(sessions, "delete_session_folder", self.delete)
+        monkeypatch.setattr(
+            sessions,
+            "load_vscodeclaude_config",
+            lambda: {"workspace_base": WORKSPACE_BASE, "max_sessions": 3},
+        )
+
+    def load(self) -> dict[str, Any]:
+        return {"sessions": list(self.stored), "last_updated": ""}
+
+    def build(
+        self,
+        session_list: list[VSCodeClaudeSession],
+        cache: Any = None,
+        **kwargs: Any,
+    ) -> dict[str, SessionAssessment]:
+        del cache
+        self.assess_started.set()
+        self.locks_in_assess.append((SESSIONS_LOCK.locked(), DETECTION_LOCK.locked()))
+        self.assessed.append(session_list)
+        self.assess_kwargs.append(kwargs)
+        return {
+            s["folder"]: _assessment(s["folder"], active=self.active)
+            for s in session_list
+        }
+
+    def delete(self, session: VSCodeClaudeSession, workspace_base: str) -> bool:
+        self.locks_in_delete.append((SESSIONS_LOCK.locked(), DETECTION_LOCK.locked()))
+        self.delete_calls.append((session, workspace_base))
+        return self.deleted
+
+
+# ---------------------------------------------------------------- registration
+
+
+def test_delete_session_folder_is_registered_long_running_row_action() -> None:
+    assert DELETE_SESSION_FOLDER in ACTIONS
+    assert DELETE_SESSION_FOLDER.id == "delete_session_folder"
+    assert DELETE_SESSION_FOLDER.label == "Force-delete session folder"
+    assert DELETE_SESSION_FOLDER.scope == "row"
+    assert DELETE_SESSION_FOLDER.long_running is True
+    assert DELETE_SESSION_FOLDER.busy_label == "deleting…"
+
+
+# --------------------------------------------------------------------- applies
+
+
+def test_applies_when_cell_can_delete() -> None:
+    assert DELETE_SESSION_FOLDER.applies(_row(_cell()), None, make_snapshot())
+
+
+def test_does_not_apply_when_cell_cannot_delete() -> None:
+    row = _row(_cell(can_delete=False))
+    assert not DELETE_SESSION_FOLDER.applies(row, None, make_snapshot())
+
+
+def test_does_not_apply_without_cell_or_row() -> None:
+    assert not DELETE_SESSION_FOLDER.applies(_row(None), None, make_snapshot())
+    assert not DELETE_SESSION_FOLDER.applies(None, None, make_snapshot())
+
+
+# --------------------------------------------------------------------- confirm
+
+
+def _forbid_subprocess(monkeypatch: pytest.MonkeyPatch) -> None:
+    def fail(*args: Any, **kwargs: Any) -> None:
+        raise AssertionError("confirm must not start a subprocess")
+
+    monkeypatch.setattr("subprocess.run", fail)
+    monkeypatch.setattr("subprocess.Popen", fail)
+
+
+def test_confirm_names_folder_and_git_without_warning_when_clean(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _forbid_subprocess(monkeypatch)
+    assert DELETE_SESSION_FOLDER.confirm is not None
+    text = DELETE_SESSION_FOLDER.confirm(_row(_cell(git="Clean")))
+    assert text == f"Delete session folder?\n{FOLDER}\nGit: Clean"
+
+
+def test_confirm_warns_about_uncommitted_changes_when_dirty(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _forbid_subprocess(monkeypatch)
+    assert DELETE_SESSION_FOLDER.confirm is not None
+    text = DELETE_SESSION_FOLDER.confirm(_row(_cell(git="Dirty")))
+    assert text is not None
+    assert FOLDER in text
+    assert "Git: Dirty" in text
+    assert text.endswith("Uncommitted changes will be lost.")
+
+
+# ------------------------------------------------------------------------- run
+
+
+def test_run_inactive_deletes_with_workspace_base(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    session = make_session(1, folder=FOLDER)
+    other = make_session(2)
+    g2 = _FakeG2(monkeypatch, stored=[other, session])
+
+    result = DELETE_SESSION_FOLDER.run(_ctx(), _row(_cell()))
+
+    assert result.ok is True
+    assert result.message == f"deleted {FOLDER}"
+    assert dict(result.refresh) == {"sessions": False}
+    assert g2.assessed == [[session]]
+    assert g2.assess_kwargs[0]["fetch_missing"] is False
+    assert g2.delete_calls == [(session, WORKSPACE_BASE)]
+
+
+def test_run_active_again_does_not_delete(monkeypatch: pytest.MonkeyPatch) -> None:
+    g2 = _FakeG2(monkeypatch, stored=[make_session(1, folder=FOLDER)], active=True)
+
+    result = DELETE_SESSION_FOLDER.run(_ctx(), _row(_cell()))
+
+    assert result.ok is False
+    assert "active" in result.message
+    assert not g2.delete_calls
+
+
+def test_run_session_gone_from_file_is_not_ok(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    g2 = _FakeG2(monkeypatch, stored=[make_session(2)])
+
+    result = DELETE_SESSION_FOLDER.run(_ctx(), _row(_cell()))
+
+    assert result.ok is False
+    assert result.message == "session no longer exists"
+    assert dict(result.refresh) == {"sessions": False}
+    assert not g2.assessed
+    assert not g2.delete_calls
+
+
+def test_run_locked_folder_is_not_ok_and_mentions_to_be_deleted(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _FakeG2(monkeypatch, stored=[make_session(1, folder=FOLDER)], deleted=False)
+
+    result = DELETE_SESSION_FOLDER.run(_ctx(), _row(_cell()))
+
+    assert result.ok is False
+    assert ".to_be_deleted" in result.message
+    assert FOLDER in result.message
+
+
+def test_run_without_cell_is_not_ok(monkeypatch: pytest.MonkeyPatch) -> None:
+    g2 = _FakeG2(monkeypatch, stored=[make_session(1, folder=FOLDER)])
+
+    assert DELETE_SESSION_FOLDER.run(_ctx(), _row(None)).ok is False
+    assert DELETE_SESSION_FOLDER.run(_ctx(), None).ok is False
+    assert not g2.assessed
+
+
+def test_run_holds_both_locks_during_assess_and_delete(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    g2 = _FakeG2(monkeypatch, stored=[make_session(1, folder=FOLDER)])
+
+    DELETE_SESSION_FOLDER.run(_ctx(), _row(_cell()))
+
+    assert g2.locks_in_assess == [(True, True)]
+    assert g2.locks_in_delete == [(True, True)]
+
+
+def test_run_waits_for_sessions_lock_before_assessing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    g2 = _FakeG2(monkeypatch, stored=[make_session(1, folder=FOLDER)])
+    held = threading.Event()
+    release = threading.Event()
+    done = threading.Event()
+    results: list[bool] = []
+
+    def holder() -> None:
+        with SESSIONS_LOCK:
+            held.set()
+            release.wait(5)
+
+    def runner() -> None:
+        results.append(DELETE_SESSION_FOLDER.run(_ctx(), _row(_cell())).ok)
+        done.set()
+
+    holder_thread = threading.Thread(target=holder, daemon=True)
+    holder_thread.start()
+    assert held.wait(5)
+    runner_thread = threading.Thread(target=runner, daemon=True)
+    runner_thread.start()
+    assert not g2.assess_started.wait(0.05)
+
+    release.set()
+    assert done.wait(5)
+    runner_thread.join(5)
+    holder_thread.join(5)
+    assert g2.assess_started.is_set()
+    assert results == [True]

@@ -8,6 +8,7 @@ from .open_issue import OPEN_ISSUE
 from .open_pr import OPEN_PR
 from .refresh import FULL_REFRESH, REFRESH
 from .refresh_issue import REFRESH_ISSUE
+from .sessions import DELETE_SESSION_FOLDER
 
 ACTIONS: list[Action] = [
     REFRESH,
@@ -18,4 +19,5 @@ ACTIONS: list[Action] = [
     OPEN_PR,
     OPEN_ISSUE,
     REFRESH_ISSUE,
+    DELETE_SESSION_FOLDER,
 ]
