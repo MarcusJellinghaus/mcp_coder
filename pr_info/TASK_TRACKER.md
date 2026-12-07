@@ -26,9 +26,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 ### Step 1: `hub/core/log_buffer.py` — ring buffer, level parsing, level rule
 See [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation: tests in `tests/hub/core/test_log_buffer.py`, then `src/mcp_coder/hub/core/log_buffer.py`
-- [ ] Quality checks (pylint, pytest, mypy) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: tests in `tests/hub/core/test_log_buffer.py`, then `src/mcp_coder/hub/core/log_buffer.py`
+- [x] Quality checks (pylint, pytest, mypy) — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: Register the `"log_buffer"` handler; factories' start level; `log.level` default
 See [step_2.md](./steps/step_2.md)
