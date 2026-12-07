@@ -676,21 +676,15 @@ _.fixture_out_dir
 # @pytest.fixture(name="hub_json"), injected by pytest.
 _.fixture_hub_json
 
-# tests/hub/conftest.py - shared hub fixtures registered via
-# @pytest.fixture(name=...), injected by pytest.
+# tests/hub/conftest.py (shared) and core/cycles/test_launch_bot.py - hub
+# fixtures registered via @pytest.fixture(name=...), injected by pytest.
 _.fixture_catalogue, _.fixture_registry, _.fixture_snapshot_builder
 _.fixture_fake_engine, _.fixture_engine_factory, _.fixture_bot_wiring
-
-# tests/hub/core/cycles/test_launch_bot.py - fixtures registered via
-# @pytest.fixture(name="config_errors"), name="bot_log" and name="labels_config".
 _.fixture_config_errors, _.fixture_bot_log, _.fixture_labels_config
 
-# tests/hub/conftest.py - autouse fixture redirecting hub.log to tmp_path
-_._redirect_hub_log
-
-# tests/hub/ui/test_repo_dialog.py and test_launch_bot_ui.py - autouse fixtures
-# patching the bot config check
-_._usable_bot_config, _._bot_config
+# Autouse fixtures: tests/hub/conftest.py redirects hub.log to tmp_path;
+# ui/test_repo_dialog.py and test_launch_bot_ui.py patch the bot config check.
+_._redirect_hub_log, _._usable_bot_config, _._bot_config
 
 # tests/hub/core/test_publish.py - fixture registered via
 # @pytest.fixture(name="calls"), injected by pytest.
