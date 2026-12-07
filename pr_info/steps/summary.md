@@ -83,7 +83,7 @@ the `favourite` label are always listed in a "Favourites" group at the top.
 - `tests/config/test_hub_labels.py`
 - `tests/hub/core/rows/test_favourites.py`
 - `tests/hub/core/test_notify.py`
-- `tests/hub/ui/test_favourites_group.py`
+- `tests/hub/ui/test_favourites.py`
 - `tests/hub/ui/test_tray.py`
 
 ### Modified
@@ -96,12 +96,14 @@ the `favourite` label are always listed in a "Favourites" group at the top.
 - `tests/config/test_label_config.py` (only if a message changes),
   `tests/cli/commands/test_define_labels_execute.py`,
   `tests/cli/commands/test_define_labels_format.py`,
+  `tests/cli/commands/test_define_labels_ignore.py`,
   `tests/cli/commands/test_hub.py`, `tests/hub/core/rows/test_basic.py`,
   `tests/hub/core/test_labels.py`, `tests/hub/core/test_filters.py`,
   `tests/hub/core/test_groups.py`, `tests/hub/core/test_publish.py`,
   `tests/hub/ui/conftest.py`, `tests/hub/ui/test_tree_model.py`,
   `tests/hub/ui/test_app.py`
-- Docs: `docs/cli-reference.md`, `docs/hub/architecture.md`,
+- Docs: `docs/cli-reference.md`, `docs/getting-started/label-setup.md`,
+  `docs/hub/architecture.md`,
   `docs/hub/data-model.md`, `docs/hub/data-inventory/row-view.md`,
   `snapshot-footer.md`, `work-groups.md`, `status-label.md`,
   `hub-memory-and-settings.md`

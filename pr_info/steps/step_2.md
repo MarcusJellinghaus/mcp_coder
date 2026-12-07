@@ -8,7 +8,10 @@ listed in the summary until all pass. This step is exactly one commit.
 ## WHERE
 - `src/mcp_coder/cli/commands/define_labels.py` (~748 lines: **no net new lines**)
 - Tests: `tests/cli/commands/test_define_labels_execute.py`,
-  `tests/cli/commands/test_define_labels_format.py`
+  `tests/cli/commands/test_define_labels_format.py`,
+  `tests/cli/commands/test_define_labels_ignore.py`
+- Docs: `docs/cli-reference.md` (≈ line 658), `docs/getting-started/label-setup.md`
+  (≈ lines 57 and 117)
 
 ## WHAT
 No new functions. `apply_labels(..., ignore_labels=...)` and
@@ -57,5 +60,14 @@ Unchanged: `apply_labels` returns `created/updated/deleted/unchanged` plus
 - Update the expected summary strings (`"Create-only labels: Created=…"`) in
   `test_define_labels_execute.py` (≈ line 475) and `test_define_labels_format.py`
   (lines ≈ 20–87).
+- `test_define_labels_ignore.py` (≈ line 123): change the `pytest.raises` match
+  `"Failed to create ignore label 'wait'"` → `"Failed to create label 'wait'"`.
+- Docs: in `docs/cli-reference.md` (≈ line 658) and
+  `docs/getting-started/label-setup.md` (≈ line 117) change the sample summary line
+  `Ignore labels: Created=N, Unchanged=N, Differs=N` →
+  `Create-only labels: Created=N, Unchanged=N, Differs=N`. In
+  `docs/getting-started/label-setup.md` (≈ line 57) say that create-only sync covers
+  ignore labels and the `hub_labels` entries (e.g. `favourite`): `define-labels`
+  creates the missing ones and never updates or deletes an existing one.
 - Confirm with `mcp__mcp-workspace__check_file_size` that `define_labels.py` did
   not grow.

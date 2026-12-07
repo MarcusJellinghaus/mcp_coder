@@ -9,7 +9,7 @@ listed in the summary (incl. the `hub_ui_integration` tests and
 ## WHERE
 - New `src/mcp_coder/hub/ui/favourites.py`
 - `src/mcp_coder/hub/ui/extensions/__init__.py` (registration)
-- Tests: new `tests/hub/ui/test_favourites_group.py`
+- Tests: new `tests/hub/ui/test_favourites.py`
 
 ## WHAT
 ```python
@@ -46,7 +46,7 @@ window.model.layoutChanged.connect(on_layout)
 None (view state only).
 
 ## Tests (write first)
-`test_favourites_group.py` (`hub_ui_integration`; `make_hub_window` with a
+`test_favourites.py` (`hub_ui_integration`; `make_hub_window` with a
 `FakeEngine` and scripted snapshots, `engine.emit_next()` + `qtbot.waitUntil`):
 - first snapshot without Favourites, second with it → group expanded
   (`window.tree.isExpanded(index)`).

@@ -62,7 +62,9 @@ filters; otherwise no node with that key.
 - Favourites children follow `rows` order.
 - a pre-existing node without row and children (not touched) is kept.
 
-`test_publish.py`: a publish with a favourite-labelled open issue (catalogue with
-`favourite_labels`, `ROW_SELECTORS` incl. the favourites selector) →
+`test_publish.py`: `build_snapshot` loads the bundled `labels.json` through
+`load_label_catalogue()`, so pass no catalogue: rely on the bundled `favourite`
+entry added in step 1. A publish with an open issue labelled `favourite`
+(`ROW_SELECTORS` incl. the favourites selector) →
 `snapshot.groups[0].key == FAVOURITES_KEY`; with Show unassigned off the
 favourite still appears; without favourites no such group.
