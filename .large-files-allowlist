@@ -7,3 +7,4 @@
 docs/configuration/config.md
 docs/processes-prompts/github_Issue_Workflow_Matrix.html
 tools/safe_delete_folder.py
+vulture_whitelist.py

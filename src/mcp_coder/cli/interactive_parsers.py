@@ -154,3 +154,8 @@ def add_hub_parser(subparsers: Any) -> None:
         action="store_true",
         help="Turn Launch interactive / bot off for this run (not saved)",
     )
+    hub_parser.add_argument(
+        "--minimized",
+        action="store_true",
+        help="Start in the tray with the window hidden (not saved)",
+    )

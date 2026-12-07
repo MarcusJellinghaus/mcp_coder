@@ -362,6 +362,22 @@ class TestExecuteDefineLabelsIgnoreLabels:
                 },
                 [("wait", "fbca04", "Parked")],
             ),
+            (
+                {
+                    "ignore_labels": [
+                        {"name": "wait", "color": "fbca04", "description": "Parked"}
+                    ],
+                    "hub_labels": [
+                        {
+                            "name": "favourite",
+                            "color": "fbca04",
+                            "description": "Fav",
+                            "favourite": True,
+                        }
+                    ],
+                },
+                [("wait", "fbca04", "Parked"), ("favourite", "fbca04", "Fav")],
+            ),
             ({}, []),
         ],
     )
@@ -381,7 +397,7 @@ class TestExecuteDefineLabelsIgnoreLabels:
         expected_ignore: list[tuple[str, str, str]],
         tmp_path: Path,
     ) -> None:
-        """Ignore labels from config reach apply_labels as tuples; [] when absent."""
+        """Ignore then hub labels reach apply_labels as tuples; [] when absent."""
         mock_resolve_dir.return_value = tmp_path
         mock_get_config_path.return_value = tmp_path / "labels.json"
         mock_load_config.return_value = {
@@ -453,7 +469,11 @@ class TestExecuteDefineLabelsIgnoreLabels:
                 "color": label["color"],
                 "description": label["description"],
             }
-            for label in [*config["workflow_labels"], *config["ignore_labels"]]
+            for label in [
+                *config["workflow_labels"],
+                *config["ignore_labels"],
+                *config["hub_labels"],
+            ]
             if label["name"] != "Epic"
         ]
         epic = next(
@@ -472,6 +492,77 @@ class TestExecuteDefineLabelsIgnoreLabels:
         mock_manager.update_label.assert_not_called()
         mock_manager.delete_label.assert_not_called()
         assert (
-            "Ignore labels: Created=1, Unchanged=3, Differs=0"
+            "Create-only labels: Created=1, Unchanged=4, Differs=0"
+            in capsys.readouterr().out
+        )
+
+
+class TestExecuteDefineLabelsHubLabels:
+    """Test that define-labels creates hub labels only when missing."""
+
+    _FAVOURITE = {
+        "name": "favourite",
+        "color": "fbca04",
+        "description": "Fav",
+        "favourite": True,
+    }
+
+    def _run(
+        self, tmp_path: Path, existing: list[dict[str, str]]
+    ) -> tuple[int, MagicMock]:
+        """Run execute_define_labels with one workflow label and one hub label."""
+        workflow = {
+            "name": "status-01:created",
+            "internal_id": "created",
+            "category": "human_action",
+            "color": "10b981",
+            "description": "Test",
+            "default": True,
+        }
+        config = {"workflow_labels": [workflow], "hub_labels": [self._FAVOURITE]}
+        mock_manager = MagicMock()
+        mock_manager.get_labels.return_value = [
+            {"name": "status-01:created", "color": "10b981", "description": "Test"},
+            *existing,
+        ]
+        mock_manager.create_label.return_value = {"name": "favourite"}
+        prefix = "mcp_coder.cli.commands.define_labels"
+        with (
+            patch(f"{prefix}.resolve_project_dir", return_value=tmp_path),
+            patch(f"{prefix}.get_labels_config_path"),
+            patch(f"{prefix}.validate_labels_config"),
+            patch(f"{prefix}.load_labels_config", return_value=config),
+            patch(f"{prefix}.LabelsManager", return_value=mock_manager),
+        ):
+            result = execute_define_labels(_make_namespace(project_dir=str(tmp_path)))
+        return result, mock_manager
+
+    def test_missing_favourite_is_created(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """A favourite label missing on GitHub is created once."""
+        result, mock_manager = self._run(tmp_path, [])
+
+        assert result == 0
+        mock_manager.create_label.assert_called_once_with("favourite", "fbca04", "Fav")
+        assert (
+            "Create-only labels: Created=1, Unchanged=0, Differs=0"
+            in capsys.readouterr().out
+        )
+
+    def test_differing_favourite_is_left_unchanged(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """A favourite label with another colour is reported, never updated."""
+        existing = [{"name": "favourite", "color": "000000", "description": "Fav"}]
+
+        result, mock_manager = self._run(tmp_path, existing)
+
+        assert result == 0
+        mock_manager.create_label.assert_not_called()
+        mock_manager.update_label.assert_not_called()
+        mock_manager.delete_label.assert_not_called()
+        assert (
+            "Create-only labels: Created=0, Unchanged=0, Differs=1"
             in capsys.readouterr().out
         )

@@ -89,8 +89,9 @@ def validate_labels_config(labels_config: dict[str, Any]) -> None:
     9. Each ignore-label name/description is within the GitHub limits above
     10. Ignore-label names are unique, compared ignoring case
     11. "attention", when present, is "yellow", "red" or "dark_red"
+    12. Hub labels: same checks as ignore labels, flag ``favourite``
 
-    A missing ``ignore_labels`` key is valid.
+    A missing ``ignore_labels`` or ``hub_labels`` key is valid.
 
     Raises:
         ValueError: If any label config constraint is violated.
@@ -122,7 +123,8 @@ def validate_labels_config(labels_config: dict[str, Any]) -> None:
                 f"characters (GitHub limit: 100)"
             )
 
-    _validate_ignore_labels(labels_config.get("ignore_labels", []))
+    _validate_label_list(labels_config.get("ignore_labels", []))
+    _validate_label_list(labels_config.get("hub_labels", []), "Hub label", "favourite")
 
 
 def _validate_promotions(labels: list[dict[str, Any]]) -> None:
@@ -212,35 +214,46 @@ def get_promotions(labels_config: dict[str, Any]) -> list[tuple[str, str, str | 
     ]
 
 
-def _validate_ignore_labels(ignore_labels: list[dict[str, Any]]) -> None:
-    """Check ignore labels: required fields, GitHub limits, unique names.
+def _validate_label_list(
+    labels: list[dict[str, Any]],
+    kind: str = "Ignore label",
+    flag: str = "epic",
+) -> None:
+    """Check a label list: required fields, GitHub limits, unique names.
 
-    ``epic``, when present, must be a bool.
+    Used for ``ignore_labels`` (flag ``epic``) and ``hub_labels`` (flag
+    ``favourite``). The flag, when present, must be a bool.
+
+    Args:
+        labels: The entries to check.
+        kind: Label kind named in error messages, e.g. ``"Hub label"``.
+        flag: Name of the optional bool field.
 
     Raises:
-        ValueError: If any ignore label is invalid.
+        ValueError: If any entry is invalid.
     """
     seen: set[str] = set()
-    for index, label in enumerate(ignore_labels):
+    for index, label in enumerate(labels):
         ref = f"'{label['name']}'" if "name" in label else f"at index {index}"
         missing = [k for k in ("name", "color", "description") if k not in label]
         if missing:
-            raise ValueError(f"Ignore label {ref} is missing: {', '.join(missing)}")
-        if not isinstance(label.get("epic", False), bool):
-            raise ValueError(f"Ignore label {ref} epic must be true or false")
+            raise ValueError(f"{kind} {ref} is missing: {', '.join(missing)}")
+        if not isinstance(label.get(flag, False), bool):
+            raise ValueError(f"{kind} {ref} {flag} must be true or false")
         name = label["name"]
         if len(name) > 50:
             raise ValueError(
-                f"Ignore label {ref} name is {len(name)} characters (GitHub limit: 50)"
+                f"{kind} {ref} name is {len(name)} characters (GitHub limit: 50)"
             )
         desc_len = len(label["description"])
         if desc_len > 100:
             raise ValueError(
-                f"Ignore label {ref} description is {desc_len} characters "
-                f"(GitHub limit: 100)"
+                f"{kind} {ref} description is {desc_len} characters (GitHub limit: 100)"
             )
         if name.lower() in seen:
-            raise ValueError(f"Duplicate ignore label name '{name}' (case-insensitive)")
+            raise ValueError(
+                f"Duplicate {kind.lower()} name '{name}' (case-insensitive)"
+            )
         seen.add(name.lower())
 
 
@@ -270,6 +283,18 @@ def ignore_labels_by_name(labels_config: dict[str, Any]) -> dict[str, IgnoreLabe
 def get_epic_label_names(labels_config: dict[str, Any]) -> list[str]:
     """Return names of ignore labels with ``"epic": true``, in file order."""
     return [spec.name for spec in get_ignore_label_specs(labels_config) if spec.epic]
+
+
+def get_favourite_label_names(labels_config: dict[str, Any]) -> list[str]:
+    """Return names of hub labels with ``"favourite": true``, in file order.
+
+    Names keep their configured case; [] when ``hub_labels`` is absent.
+    """
+    return [
+        label["name"]
+        for label in labels_config.get("hub_labels", [])
+        if label.get("favourite", False) is True
+    ]
 
 
 def get_labels_config_path() -> Traversable:

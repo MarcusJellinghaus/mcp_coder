@@ -5,7 +5,8 @@
 ```json
 {
   "workflow_labels": [ ... ],
-  "ignore_labels": [{"name": ..., "color": ..., "description": ..., "epic": ...}, ...]
+  "ignore_labels": [{"name": ..., "color": ..., "description": ..., "epic": ...}, ...],
+  "hub_labels": [{"name": ..., "color": ..., "description": ..., "favourite": ...}, ...]
 }
 ```
 
@@ -71,3 +72,15 @@ Issues with an open native GitHub "blocked by" link are skipped the same way.
 | `color` | string | yes | Hex color without `#` |
 | `description` | string | yes | Human-readable description, ≤ 100 chars |
 | `epic` | bool | no | Marks an epic label (`Epic`, `Overview`). Does not change the hold. |
+
+## Hub-label Fields
+
+Display markers for the hub; neither workflow labels nor ignore labels. Names match
+ignoring case. `define-labels` creates them when missing and never changes an existing one.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `name` | string | yes | GitHub label name, unique ignoring case, ≤ 50 chars |
+| `color` | string | yes | Hex color without `#` |
+| `description` | string | yes | Human-readable description, ≤ 100 chars |
+| `favourite` | bool | no | Issues carrying it are always listed in the hub's Favourites group. |

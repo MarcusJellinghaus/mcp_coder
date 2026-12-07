@@ -2,12 +2,18 @@
 
 from __future__ import annotations
 
+import dataclasses
 from collections.abc import Mapping, Sequence
 from typing import Protocol
 
 from mcp_coder.mcp_workspace_github import IssueData
 
 from .model import GroupKey, GroupNode, IssueKey, LinkIndex, RowView
+from .rows.favourites import is_favourite
+
+FAVOURITES_KEY: GroupKey = ("", 0)
+"""Sentinel key of the label-only Favourites group; no issue has number 0."""
+FAVOURITES_LABEL = "Favourites"
 
 
 class Grouper(Protocol):
@@ -105,6 +111,43 @@ def _label(header: IssueKey | None, issues: Mapping[IssueKey, IssueData]) -> str
     if issue is None:
         return f"#{header[1]}"
     return f"#{header[1]} {issue['title']}"
+
+
+def lift_favourites(
+    nodes: Sequence[GroupNode], rows: Sequence[RowView]
+) -> list[GroupNode]:
+    """Move the favourite rows into a Favourites group placed first.
+
+    Runs after any grouper. A node that keeps children but loses its header
+    row keeps a label-only header; a node emptied by the move is dropped.
+    The Favourites children keep the order of ``rows``.
+
+    Returns:
+        ``nodes`` unchanged without a favourite row; otherwise the Favourites
+        group followed by the remaining nodes.
+    """
+    favourites = [row for row in rows if is_favourite(row)]
+    if not favourites:
+        return list(nodes)
+    keys = {row.key for row in favourites}
+    out: list[GroupNode] = []
+    for node in nodes:
+        header_moved = node.row is not None and node.row.key in keys
+        if not header_moved and not any(c.key in keys for c in node.children):
+            out.append(node)
+            continue
+        row = None if header_moved else node.row
+        children = [child for child in node.children if child.key not in keys]
+        if row is not None or children:
+            out.append(dataclasses.replace(node, row=row, children=children))
+    favourites_group = GroupNode(
+        key=FAVOURITES_KEY,
+        label=FAVOURITES_LABEL,
+        row=None,
+        children=favourites,
+        summary=None,
+    )
+    return [favourites_group, *out]
 
 
 GROUPER: Grouper = WorkGroupGrouper()

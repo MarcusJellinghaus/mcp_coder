@@ -472,10 +472,10 @@ mcp-coder vscodeclaude status [OPTIONS]
 A PySide6 window listing the active issues of all configured repos, refreshed in the background, with the next action per row. Needs `pip install "mcp-coder[hub]"`. Only one instance runs at a time.
 
 ```bash
-mcp-coder hub [--no-launch]
+mcp-coder hub [--no-launch] [--minimized]
 ```
 
-`--no-launch` turns Launch interactive / bot off for this run; it is not saved.
+`--no-launch` turns Launch interactive / bot off for this run; it is not saved. `--minimized` starts with only the tray icon visible; without a system tray the window is shown. Not saved.
 
 Settings and window state are kept in `hub.json`, the log in `logs/hub.log`, both in the user app data folder.
 
@@ -642,7 +642,7 @@ Also available as an MCP tool in mcp-workspace.
 
 ### gh-tool define-labels
 
-Sync the workflow status labels to the GitHub repository: validate the label config, then create, update and delete `status-*` label definitions. It also creates the missing ignore labels (`Epic`, `Overview` (still accepted; use `Epic` for new epics), `blocked`, `wait`) without overwriting existing ones. The optional operations are opt-in.
+Sync the workflow status labels to the GitHub repository: validate the label config, then create, update and delete `status-*` label definitions. It also creates the missing ignore labels (`Epic`, `Overview` (still accepted; use `Epic` for new epics), `blocked`, `wait`) and hub labels (`favourite`) without overwriting existing ones. The optional operations are opt-in.
 
 ```bash
 mcp-coder gh-tool define-labels [OPTIONS]
@@ -659,7 +659,7 @@ The summary reports both label sets:
 ```text
 Summary:
   Labels synced: Created=N, Updated=N, Deleted=N, Unchanged=N
-  Ignore labels: Created=N, Unchanged=N, Differs=N
+  Create-only labels: Created=N, Unchanged=N, Differs=N
 ```
 
 See [Label Setup](getting-started/label-setup.md).

@@ -84,6 +84,26 @@ def test_no_default_status() -> None:
     assert catalogue.ignore_labels == ()
 
 
+def test_favourite_labels_casefolded() -> None:
+    config = {
+        **CONFIG,
+        "hub_labels": [
+            {
+                "name": "Favourite",
+                "color": "fbca04",
+                "description": "Always listed",
+                "favourite": True,
+            },
+            {"name": "Marker", "color": "fbca04", "description": "No flag"},
+        ],
+    }
+    assert catalogue_from_config(config).favourite_labels == frozenset({"favourite"})
+
+
+def test_favourite_labels_empty_without_hub_labels() -> None:
+    assert catalogue_from_config(CONFIG).favourite_labels == frozenset()
+
+
 def test_load_bundled_catalogue() -> None:
     catalogue = load_label_catalogue()
     assert catalogue.statuses

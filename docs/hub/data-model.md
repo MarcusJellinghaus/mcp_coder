@@ -148,8 +148,9 @@ JENKINS: PartKey[JenkinsPart] = PartKey("jenkins")
 | `JENKINS` | `JenkinsPart` (§4.7) | `sources/jenkins.py` | F2 |
 | `PR` | `PrPart` (§4.6) | `sources/pr_health.py` | F3 |
 | footer: `EXECUTORS`, `CPU`, `RATE_LIMIT` | `ExecutorSummary`, `float`, `Mapping[str, RateLimitStatus]` | `sources/jenkins.py`, `sources/cpu.py`, `rate_budget.py` | F2, F14 |
-| cell `PINNED` | `bool` | F11's module (Favourites group, Show-filter exemption) | F11 |
 | cells: `TASKS`, `PR_CELL`, `JENKINS_CELL` | `TaskCount \| None`, per column | the contributor's module | T1, F3, F2 |
+
+Favourites (F11) need no cell: membership is `"favourites" in row.selected_by` (`rows/favourites.py`, `is_favourite(row)`); the Favourites group and the Show-filter exemption read it from there.
 
 `get()` returns `None` when the part does not apply to the issue (source not registered, or the issue is outside its selection, e.g. no PR-range label); `Fact.value is None` without error = the source looked and found nothing; `Fact.error` set = the source failed, the old value is kept and its cells grey (N-01).
 
@@ -350,7 +351,7 @@ Built by `assess_row()` from `RowFacts` + `AssessContext`; memory only.
 | `attention_reasons` | `tuple[str, ...]` | one line per emitted level | tooltip | R-15 |
 | `held`, `hold_reasons` | §4.4 | — | marker, tooltip | R-20, R-21 |
 | `next_action`, `why`, `inline_action` | `str`, `tuple[str, ...]`, `str \| None` | G2's `status_rows` (session `decision`, or the launch preview for no-session rows) → hub wording; bot rows "bot: waiting" / "bot: running"; held rows without a session → `held: <reason>` (first hold reason); context rows → none; parked → "waiting on #N" (F13); `why` adds hold, PR, mismatch, launch-outcome lines | Next Action column, tooltip; `RowView.inline_action` unused by H1b (the inline button is the applicable `Action.inline` action with the lowest `order`, chosen by `inline_action()` in `hub/ui/tree_model.py` and painted by `hub/ui/delegate.py`) | R-15 |
-| `cells` | values under `CellKey[T]` (§3) | per contributor | Jenkins, PR, Tasks columns (`PINNED`: F11) | R-30, R-40, R-110, R-100 |
+| `cells` | values under `CellKey[T]` (§3) | per contributor | Jenkins, PR, Tasks columns | R-30, R-40, R-110, R-100 |
 | `priority` | `tuple` sort key | `(rank, tiebreak, updated_at or "", repo order, number)`: `RowDraft.rank` from F5's `priority` contributor (rank 1–5; tiebreak `-len(blocking)` in rank 3, else 0), then oldest `updated_at` | default sort | R-23 |
 | `stale` | `frozenset[str]` part names | `Fact.error` set, or age > 3 × the source interval | greyed cells | N-01 |
 | `next_to_pick` | `bool` | `key in links.next_to_pick` | tooltip "next to pick" | R-22 |
@@ -376,7 +377,7 @@ Built by `assess_row()` from `RowFacts` + `AssessContext`; memory only.
 | `paused_until` | `datetime \| None` | engine: end of the current rate-limit pause; `engine_state` footer segment | N-01 |
 | `config_error` | `str \| None` | engine: config.toml unparseable (the registry stays empty at start, keeps its previous value on a rebuild); `engine_state` footer segment | N-01 |
 
-Notifications (attention transitions into red / dark red vs. the previous snapshot) move to F11.
+Notifications (attention transitions into red / dark red) are not part of `HubSnapshot`: F11's tray extension computes them with `notify.diff` over the non-context `scope_rows` of two delivered snapshots, only for keys present in both, and only once the start-up gate is open.
 
 ### 4.12 Hub settings (`hub.json`)
 
@@ -390,9 +391,11 @@ Written only by `SettingsStore` (H1a); one owner per top-level key; unknown keys
 | `filters` | `{show_bot, show_human, show_unassigned: bool}` | H1a | `{true, true, true}` | R-02, R-03 |
 | `column_filters` | `{<column id>: list[str]}` excluded values | F8 | `{}` | R-108 |
 | `table`, `window` | sort, widths, visible columns; geometry | H1b | `ColumnSpec.default_visible` | R-14 |
-| F11 key | `close_to_tray` (+ favourite label if not in `labels.json`) | F11 | — | R-105, R-100 |
+| `tray` | `{close_to_tray: bool}` | F11 | `{true}` | R-105 |
 | F12 key | `chore_label` per repo | F12 | `chores` | R-102 |
 | `log` | `{level}` | F6 | `INFO` | R-82 |
+
+The favourite label (R-100) is not a `hub.json` key: it is a `labels.json` `hub_labels` entry (`"favourite": true`).
 
 ### 4.13 Issue history (`HistoryEntry`, F10)
 

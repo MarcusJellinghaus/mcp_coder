@@ -82,6 +82,31 @@ def test_truth_table(
     assert shown is all(filters.to_dict()[name] for name in needs)
 
 
+@pytest.mark.parametrize(
+    ("status", "category", "assignment", "filters"),
+    [
+        (STATUS_02, "bot_pickup", "me", Filters(show_bot=False)),
+        (STATUS_04, "human_action", "me", Filters(show_human=False)),
+        (STATUS_04, "human_action", "none", Filters(show_unassigned=False)),
+    ],
+    ids=["bot_pickup", "human_action", "unassigned_past_01"],
+)
+def test_favourites_pass_every_show_toggle(
+    status: StatusInfo | None,
+    category: Category,
+    assignment: Assignment,
+    filters: Filters,
+) -> None:
+    favourite = make_row(
+        status=status,
+        category=category,
+        assignment=assignment,
+        selected_by=("active", "favourites"),
+    )
+    plain = make_row(status=status, category=category, assignment=assignment)
+    assert apply_filters([favourite, plain], filters) == (favourite,)
+
+
 def test_defaults_all_on() -> None:
     assert Filters() == Filters(show_bot=True, show_human=True, show_unassigned=True)
     assert Filters().to_dict() == {BOT: True, HUMAN: True, UNASSIGNED: True}

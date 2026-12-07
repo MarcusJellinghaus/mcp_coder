@@ -13,6 +13,7 @@ from typing import Any, Literal, cast
 from mcp_coder.config.label_config import (
     ATTENTION_LEVELS,
     IgnoreLabel,
+    get_favourite_label_names,
     get_ignore_label_names,
     get_labels_config_path,
     ignore_labels_by_name,
@@ -50,13 +51,15 @@ class StatusInfo:
 
 @dataclass(frozen=True)
 class LabelCatalogue:
-    """Workflow labels by name, the default status and the ignore labels."""
+    """Workflow labels by name, the default status, ignore and favourite labels."""
 
     statuses: Mapping[str, StatusInfo]
     default_status: str | None
     ignore_labels: tuple[str, ...] = ()
     # Keys lower-cased; look up with ``label.lower()``
     ignore_specs: Mapping[str, IgnoreLabel] = field(default_factory=dict)
+    # Casefolded names of the hub labels with ``"favourite": true``.
+    favourite_labels: frozenset[str] = frozenset()
 
     def status(self, name: str) -> StatusInfo | None:
         """Return the workflow label with this name; ``None`` if unknown."""
@@ -103,7 +106,8 @@ def catalogue_from_config(config: Mapping[str, Any]) -> LabelCatalogue:
 
     Returns:
         The ``workflow_labels`` entries by name, the ``default: true`` label's
-        name, the ignore-label names and the ignore-label specs.
+        name, the ignore-label names, the ignore-label specs and the casefolded
+        favourite-label names.
     """
     statuses = {
         info.name: info
@@ -117,6 +121,9 @@ def catalogue_from_config(config: Mapping[str, Any]) -> LabelCatalogue:
         default_status=default_status,
         ignore_labels=tuple(get_ignore_label_names(dict(config))),
         ignore_specs=ignore_labels_by_name(dict(config)),
+        favourite_labels=frozenset(
+            name.casefold() for name in get_favourite_label_names(dict(config))
+        ),
     )
 
 

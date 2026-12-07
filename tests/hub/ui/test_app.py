@@ -66,7 +66,7 @@ def fixture_run_engine(
         *,
         single_instance: bool = False,
     ) -> FakeEngine:
-        assert options == HubOptions()
+        assert isinstance(options, HubOptions)
         assert single_instance
         engine.on_snapshot = on_snapshot
         return engine
@@ -350,3 +350,135 @@ def test_missing_saved_log_level_means_info_without_warning(
         for record in caplog.records
         if record.name == "mcp_coder.hub.ui.app" and record.levelno >= logging.WARNING
     ]
+
+
+def _quit_after(delay_ms: int, action: Callable[[], None]) -> None:
+    """Run ``action`` then quit the application, ``delay_ms`` into the run."""
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QApplication
+
+    def run() -> None:
+        try:
+            action()
+        finally:
+            QApplication.quit()
+
+    QTimer.singleShot(delay_ms, run)
+
+
+def test_minimized_with_tray_keeps_the_window_hidden(
+    run_engine: FakeEngine, fake_tray: Any, tmp_path: Path
+) -> None:
+    from mcp_coder.hub.ui.app import run_hub
+
+    seen: list[tuple[bool, bool]] = []
+
+    def record() -> None:
+        windows = _hub_windows()
+        assert len(windows) == 1
+        seen.append((windows[0].isVisible(), fake_tray.instances[-1].visible))
+
+    _quit_after(100, record)
+
+    assert run_hub(HubOptions(minimized=True)) == 0
+
+    assert seen == [(False, True)]
+    assert run_engine.started
+    assert run_engine.stopped
+    assert "minimized" not in (tmp_path / "hub.json").read_text(encoding="utf-8")
+
+
+def test_minimized_without_tray_shows_the_window_and_logs_once(
+    run_engine: FakeEngine, caplog: pytest.LogCaptureFixture
+) -> None:
+    from mcp_coder.hub.ui.app import run_hub
+
+    caplog.set_level(logging.INFO, logger="mcp_coder.hub.ui.app")
+    visible: list[bool] = []
+
+    _quit_after(100, lambda: visible.extend(w.isVisible() for w in _hub_windows()))
+
+    assert run_hub(HubOptions(minimized=True)) == 0
+
+    assert visible == [True]
+    lines = [
+        record.getMessage()
+        for record in caplog.records
+        if record.name == "mcp_coder.hub.ui.app"
+        and "No system tray" in record.getMessage()
+    ]
+    assert len(lines) == 1
+    assert run_engine.stopped
+
+
+def _visible_with_close_to_tray(
+    state: list[bool], act: Callable[[Any], None]
+) -> Callable[[], None]:
+    """Return a timer slot appending window visibility and close-to-tray to ``state``.
+
+    The slot then calls ``act`` with the window's ``HubTray``; it quits the
+    application itself when the tray is missing, so a failing test never hangs.
+    """
+    from PySide6.QtWidgets import QApplication
+
+    from mcp_coder.hub.ui import tray
+
+    def slot() -> None:
+        windows = _hub_windows()
+        hub_tray = windows[0].findChild(tray.HubTray) if windows else None
+        action = None if hub_tray is None else hub_tray.close_to_tray_action
+        if hub_tray is None or action is None:
+            QApplication.quit()
+            return
+        state.extend([windows[0].isVisible(), action.isChecked()])
+        act(hub_tray)
+
+    return slot
+
+
+@pytest.mark.usefixtures("fake_tray")
+def test_tray_quit_with_window_visible_saves_state_and_stops_engine(
+    run_engine: FakeEngine, tmp_path: Path
+) -> None:
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QApplication
+
+    from mcp_coder.hub.ui.app import run_hub
+
+    def trigger_quit(hub_tray: Any) -> None:
+        if hub_tray.quit_action is None:
+            QApplication.quit()
+        else:
+            hub_tray.quit_action.trigger()
+
+    state: list[bool] = []
+    QTimer.singleShot(100, _visible_with_close_to_tray(state, trigger_quit))
+
+    assert run_hub(HubOptions()) == 0
+
+    assert state == [True, True]
+    saved = json.loads((tmp_path / "hub.json").read_text(encoding="utf-8"))
+    assert "window" in saved
+    assert "table" in saved
+    assert run_engine.stopped
+
+
+@pytest.mark.usefixtures("fake_tray")
+def test_ctrl_c_with_window_visible_and_tray_quits(run_engine: FakeEngine) -> None:
+    from PySide6.QtCore import QTimer
+
+    from mcp_coder.hub.ui.app import run_hub
+
+    state: list[bool] = []
+    QTimer.singleShot(
+        100,
+        _visible_with_close_to_tray(
+            state, lambda _tray: signal.raise_signal(signal.SIGINT)
+        ),
+    )
+
+    assert run_hub(HubOptions()) == 0
+
+    assert state == [True, True]
+    assert run_engine.started
+    assert run_engine.stopped

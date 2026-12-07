@@ -23,6 +23,7 @@ from PySide6.QtGui import QColor
 
 from ..core.actions.base import Action, applicable_actions
 from ..core.columns.base import ColumnSpec
+from ..core.groups import FAVOURITES_KEY
 from ..core.model import (
     Attention,
     GroupKey,
@@ -292,14 +293,16 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
             group.children = sorted(
                 group.node.children, key=spec.sort_key, reverse=desc
             )
-        keyed = [g for g in groups if g.node.row is not None or g.children]
-        keyless = [g for g in groups if g.node.row is None and not g.children]
+        pinned = [g for g in groups if g.key == FAVOURITES_KEY]
+        rest = [g for g in groups if g.key != FAVOURITES_KEY]
+        keyed = [g for g in rest if g.node.row is not None or g.children]
+        keyless = [g for g in rest if g.node.row is None and not g.children]
 
         def group_key(group: _Group) -> Any:
             row = group.node.row if group.node.row is not None else group.children[0]
             return spec.sort_key(row)
 
-        return sorted(keyed, key=group_key, reverse=desc) + keyless
+        return pinned + sorted(keyed, key=group_key, reverse=desc) + keyless
 
     def _rebuild_pos(self) -> None:
         self._pos = {group.key: i for i, group in enumerate(self._groups)}

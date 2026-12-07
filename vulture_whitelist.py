@@ -738,13 +738,13 @@ _.removed_issues, _.repo_fetched, _.repo_errors, _.RefreshOutcome, _.DONE
 
 # Qt overrides, called by Qt: hub/ui/tree_model.py (QAbstractItemModel),
 # delegate.py (QStyledItemDelegate), main_window.py (QMainWindow) and
-# tests/hub/ui/test_persistence.py (QObject)
+# tests/hub/ui/ test_persistence.py (QObject), conftest.py (fake tray signal)
 _.index, _.parent, _.rowCount, _.columnCount, _.data, _.headerData, _.flags, _.sort
-_.paint, _.editorEvent, _.closeEvent, _.eventFilter
+_.paint, _.editorEvent, _.closeEvent, _.eventFilter, _.messageClicked
 
-# tests/hub/ui/ conftest.py, test_repo_dialog.py, test_app.py, test_desktop.py and
-# test_log_view.py - fixtures registered via @pytest.fixture(name=...), injected by
-# pytest, and autouse fixtures restoring the root logger level
+# tests/hub/ui/ conftest.py and test_*.py - fixtures registered via
+# @pytest.fixture(name=...) and autouse fixtures, injected by pytest
 _.fixture_hub_window, _.fixture_make_hub_window, _.fixture_open_dialog
 _.fixture_run_engine, _.fixture_opened_urls, _.fixture_bot_logger_levels
 _.fixture_log_engine, _.fixture_log_dock, _._restore_root_level, _._restore_log_levels
+_.fixture_fake_tray, _.fixture_no_tray

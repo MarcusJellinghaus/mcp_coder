@@ -120,7 +120,7 @@ class TestApplyLabelsIgnore:
         mock_labels_manager.create_label.return_value = {}
         mock_manager_class.return_value = mock_labels_manager
 
-        with pytest.raises(RuntimeError, match="Failed to create ignore label 'wait'"):
+        with pytest.raises(RuntimeError, match="Failed to create label 'wait'"):
             apply_labels(tmp_path, [], ignore_labels=[_WAIT])
 
     @patch("mcp_coder.cli.commands.define_labels.LabelsManager")

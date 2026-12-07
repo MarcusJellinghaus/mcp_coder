@@ -10,3 +10,4 @@ class HubOptions:
     """Options fixed for the lifetime of one engine."""
 
     no_launch: bool = False
+    minimized: bool = False

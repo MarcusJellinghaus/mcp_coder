@@ -26,7 +26,7 @@ def execute_hub(args: argparse.Namespace) -> int:
         ImportError: Any import failure other than a missing PySide6 / shiboken6
             top-level package.
     """
-    options = HubOptions(no_launch=args.no_launch)
+    options = HubOptions(no_launch=args.no_launch, minimized=args.minimized)
     try:
         from ...hub.ui.app import run_hub  # noqa: PLC0415  # optional extra
 

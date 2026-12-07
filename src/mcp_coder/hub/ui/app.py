@@ -15,6 +15,7 @@ from ..core.app import build_engine
 from ..core.instance import FileLockTimeout
 from ..core.log_buffer import parse_log_level, set_log_level
 from ..core.options import HubOptions
+from . import tray
 from .adapter import QtSnapshotBridge
 from .base import HubEngineLike
 from .main_window import HubMainWindow
@@ -74,10 +75,15 @@ def _apply_saved_log_level(engine: HubEngineLike) -> None:
 def run_hub(options: HubOptions) -> int:
     """Build the engine and the hub window, then run the Qt event loop.
 
-    Quitting (window close, Ctrl+C, or ``QApplication.quit`` while the window
-    is hidden) saves the window state and stops the engine through
-    ``aboutToQuit``. The previous SIGINT handler and the levels of the
-    ``BOT_QUIET_LOGGERS`` are restored on return.
+    With ``options.minimized`` and a system tray the window starts hidden in
+    the tray; without a tray it is shown and one line is logged.
+
+    Quitting (window close, tray Quit, Ctrl+C, or ``QApplication.quit`` while
+    the window is hidden) saves the window state and stops the engine through
+    ``aboutToQuit``. Tray Quit and Ctrl+C go through ``app.quit()``: with
+    close-to-tray on, the close hook only hides the window, and with no visible
+    window left the quit proceeds. The previous SIGINT handler and the levels
+    of the ``BOT_QUIET_LOGGERS`` are restored on return.
 
     Returns:
         The exit code of the Qt event loop (0 on a normal quit); 1 without a
@@ -100,7 +106,11 @@ def run_hub(options: HubOptions) -> int:
             window = HubMainWindow(engine, bridge, options)
             engine.start()
             _apply_saved_log_level(engine)
-            window.show()
+            hidden = options.minimized and tray.tray_available()
+            if options.minimized and not hidden:
+                logger.info("No system tray: --minimized ignored, showing the window")
+            if not hidden:
+                window.show()
         except BaseException:
             # Releases what the engine holds, the single-instance lock included.
             engine.stop()

@@ -1,8 +1,8 @@
 """Define labels CLI command implementation.
 
 This module provides the CLI command interface for defining and applying
-workflow status labels to a GitHub repository. Ignore labels are only
-created when missing; existing ones are never updated or deleted.
+workflow status labels to a GitHub repository. Create-only labels (ignore +
+hub labels) are only created when missing; never updated or deleted.
 """
 
 import argparse
@@ -62,7 +62,7 @@ def _log_dry_run_changes(changes: dict[str, list[str]]) -> None:
         logger.info(f"  {len(changes['unchanged'])} labels unchanged")
     if changes.get("ignore_created"):
         logger.info(
-            f"  Would create {len(changes['ignore_created'])} ignore labels: "
+            f"  Would create {len(changes['ignore_created'])} create-only labels: "
             f"{', '.join(changes['ignore_created'])}"
         )
 
@@ -280,7 +280,7 @@ def format_validation_summary(
     Args:
         label_changes: Dict with 'created', 'updated', 'deleted', 'unchanged'
             lists; optionally 'ignore_created', 'ignore_unchanged',
-            'ignore_differs' (adds the 'Ignore labels:' line)
+            'ignore_differs' (adds the 'Create-only labels:' line)
         validation_results: Results from issue validation
         repo_url: Repository URL (reserved for future use)
         init_requested: Whether --init was requested
@@ -305,7 +305,7 @@ def format_validation_summary(
     lines.append(labels_line)
     if "ignore_created" in label_changes:
         lines.append(
-            f"  Ignore labels: Created={len(label_changes['ignore_created'])}, "
+            f"  Create-only labels: Created={len(label_changes['ignore_created'])}, "
             f"Unchanged={len(label_changes['ignore_unchanged'])}, "
             f"Differs={len(label_changes['ignore_differs'])}"
         )
@@ -427,15 +427,15 @@ def calculate_ignore_label_changes(
     existing_labels: list[tuple[str, str, str]],
     ignore_labels: list[tuple[str, str, str]],
 ) -> dict[str, list[str]]:
-    """Diff ignore labels against GitHub; names ignore case, colors ignore case and '#'.
+    """Diff create-only labels against GitHub; names/colors ignore case, colors '#'.
 
     Args:
         existing_labels: List of (name, color, description) tuples from GitHub
-        ignore_labels: List of (name, color, description) tuples from labels.json
+        ignore_labels: (name, color, description) of create-only (ignore + hub) labels
 
     Returns:
         Dict with keys 'ignore_created', 'ignore_unchanged', 'ignore_differs',
-        each a list of ignore-label names in configured case. A differing
+        each a list of create-only label names in configured case. A differing
         label is logged, never updated.
     """
     on_github = {n.lower(): (n, c, d) for n, c, d in existing_labels}
@@ -458,7 +458,7 @@ def calculate_ignore_label_changes(
             result["ignore_unchanged"].append(name)
         else:
             logger.info(
-                f"Ignore label '{name}' differs on GitHub "
+                f"Label '{name}' differs on GitHub "
                 f"(GitHub: '{found_name}', #{found_color.lstrip('#')}, "
                 f"'{found_description}'; labels.json: '{name}', "
                 f"#{color.lstrip('#')}, '{description}') - left unchanged"
@@ -483,15 +483,15 @@ def apply_labels(
     4. Logs all actions at INFO level
     5. Raises exceptions on any API error
 
-    Ignore labels are only created when missing on GitHub (after the
-    workflow-label create/update/delete); they are never updated or deleted.
+    Create-only labels (ignore + hub labels) are only created when missing on
+    GitHub (after the workflow-label create/update/delete); never updated or deleted.
 
     Args:
         project_dir: Path to project directory (must be git repo)
         workflow_labels: List of (name, color, description) tuples for target labels
         dry_run: If True, only preview changes without applying
-        ignore_labels: Optional (name, color, description) tuples of ignore
-            labels; None skips ignore-label sync entirely
+        ignore_labels: Optional (name, color, description) tuples of create-only
+            labels (ignore + hub labels); None skips create-only sync entirely
 
     Returns:
         Dict with keys: 'created', 'updated', 'deleted', 'unchanged'
@@ -568,22 +568,19 @@ def apply_labels(
     # Unchanged labels - skip API calls (idempotent)
     # No logging for unchanged labels to reduce noise
 
-    # CREATE missing ignore labels; target_map holds workflow labels only
+    # CREATE missing create-only labels; target_map holds workflow labels only
     ignore_map = {n: (c, d) for n, c, d in ignore_labels or []}
     for label_name in changes.get("ignore_created", []):
         color, description = ignore_map[label_name]
         try:
             created = labels_manager.create_label(label_name, color, description)
         except Exception as e:  # pylint: disable=broad-exception-caught  # top-level CLI error boundary
-            raise RuntimeError(
-                f"Failed to create ignore label '{label_name}': {e}"
-            ) from e
+            raise RuntimeError(f"Failed to create label '{label_name}': {e}") from e
         if not created:
             raise RuntimeError(
-                f"Failed to create ignore label '{label_name}': "
-                "GitHub did not create it"
+                f"Failed to create label '{label_name}': GitHub did not create it"
             )
-        logger.info(f"Created ignore label: {label_name}")
+        logger.info(f"Created label: {label_name}")
 
     return changes
 
@@ -648,10 +645,11 @@ def execute_define_labels(args: argparse.Namespace) -> int:
         if dry_run:
             logger.info("DRY RUN MODE: Changes will be previewed only")
 
-        # Apply labels to repository
+        # Apply labels; create-only = ignore + hub labels
         ignore_labels = [
             (label["name"], label["color"], label["description"])
-            for label in labels_config.get("ignore_labels", [])
+            for section in ("ignore_labels", "hub_labels")
+            for label in labels_config.get(section, [])
         ]
         label_changes = apply_labels(
             project_dir, workflow_labels, dry_run=dry_run, ignore_labels=ignore_labels

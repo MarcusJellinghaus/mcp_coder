@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 
 from mcp_coder.hub.core.columns import COLUMNS
+from mcp_coder.hub.core.groups import FAVOURITES_KEY
 from mcp_coder.hub.core.model import GroupKey, GroupNode, HubSnapshot, RowView
 from tests.hub.conftest import DEFAULT_REPO, make_row, make_snapshot
 
@@ -258,6 +259,34 @@ def test_label_only_group_sorts_by_its_first_child(qtmodeltester: Any) -> None:
 
     model.sort(TITLE_COL, Qt.SortOrder.AscendingOrder)
     assert _tree(model) == [("b", []), ("Epic", ["c", "m"]), ("d", [])]
+
+
+def test_favourites_group_stays_first_under_any_sort(qtmodeltester: Any) -> None:
+    from PySide6.QtCore import QModelIndex, Qt
+
+    from mcp_coder.hub.ui.tree_model import KEY_ROLE
+
+    model = _model()
+    fav_a, fav_b = _row(1, "n"), _row(2, "m")
+    favourites = GroupNode(FAVOURITES_KEY, "Favourites", None, [fav_a, fav_b], None)
+    node_x, node_y = _node(_row(3, "b")), _node(_row(4, "y"))
+    model.apply_snapshot(_snap(favourites, node_x, node_y))
+    qtmodeltester.check(model, force_py=True)
+
+    model.sort(TITLE_COL, Qt.SortOrder.AscendingOrder)
+    assert model.data(model.index(0, 0, QModelIndex()), KEY_ROLE) == FAVOURITES_KEY
+    assert _tree(model) == [("Favourites", ["m", "n"]), ("b", []), ("y", [])]
+
+    model.sort(TITLE_COL, Qt.SortOrder.DescendingOrder)
+    assert model.data(model.index(0, 0, QModelIndex()), KEY_ROLE) == FAVOURITES_KEY
+    assert _tree(model) == [("Favourites", ["n", "m"]), ("y", []), ("b", [])]
+
+    model.sort(-1)
+    assert _tree(model) == [("Favourites", ["n", "m"]), ("b", []), ("y", [])]
+
+    child = model.index_of(fav_a.key)
+    assert child.isValid()
+    assert _key(model, child.parent()) == FAVOURITES_KEY
 
 
 def test_index_of_and_snapshot(qtmodeltester: Any) -> None:

@@ -3,7 +3,7 @@
 Pure apart from reading the bundled ``labels.json`` once per publish. Stages:
 Show filter → label catalogue → link index → pre-assess pass (``STATUS_ROWS``)
 → ``AssessContext`` → row selectors → ``assess_row`` → first-seen statuses →
-highlight → filters → grouper → footer.
+highlight → filters → grouper → favourites lift → footer.
 """
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ from mcp_coder.workflows.vscodeclaude.types import (
 from .assess.base import RowContributor, assess_row
 from .filters import Filters, apply_filters
 from .footer.base import FooterSegment
-from .groups import Grouper
+from .groups import Grouper, lift_favourites
 from .labels import load_label_catalogue
 from .links import LinkIndexBuilder, build_links
 from .model import (
@@ -281,7 +281,9 @@ def build_snapshot(  # pylint: disable=too-many-locals
         view_mode=mode,
         scope_rows=scope_rows,
         rows=rows,
-        groups=tuple(registries.grouper.group(rows, links, issues)),
+        groups=tuple(
+            lift_favourites(registries.grouper.group(rows, links, issues), rows)
+        ),
         footer=(),
         repos=_repo_states(inputs),
         sources=state.sources,
