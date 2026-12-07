@@ -274,7 +274,7 @@ Hub-derived fields live in F3's `PR_CELL` (`hub/core/assess/pr_cell.py`):
 | `url` | `str` | `RepoIdentifier.from_repo_url(repo_url).https_url` + `/pull/<n>` (no URL in `OpenPullRequest`, verified) | `open_pr` | R-40 |
 | `ci_state` | `Literal["none", "running", "success", "failure"]` | from `ci_status` / `ci_conclusion`: `"none"` → none; `ci_running` → running; `ci_failed` → failure; completed + `success` → success | flag | R-41 |
 | `merge_failed`, `merged` | `bool` | status `internal_id` `merge_failed` / `merged`; no PR number for `merged` (closed PRs are not listed) | state | R-41 |
-| `merge_ready` | `bool` | `ci_status == "completed"` and `ci_conclusion == "success"`, no conflict, not draft, `mergeable_state` not `behind` / `blocked` (F9 skips the rebase), alerts final and empty, no trusted feedback, not held; owned by F3's PR cell; F9 consumes it and guards the merge with the current `pr.head_sha` | inline Merge button | R-42 |
+| `merge_ready` | `bool` | `ci_status == "completed"` and `ci_conclusion == "success"`, no conflict, not draft, `mergeable_state` not `behind` / `blocked` (F9 skips the rebase) / `unknown`, empty `lookup_error`, alerts final and empty, no trusted feedback, not held; owned by F3's PR cell; F9 consumes it and guards the merge with the current `pr.head_sha` | inline Merge button | R-42 |
 
 Attention from PR health: §4.10 and F3's mapping table.
 

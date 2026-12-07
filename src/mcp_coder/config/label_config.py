@@ -184,11 +184,14 @@ def _validate_attention(labels: list[dict[str, Any]]) -> None:
 
 
 def get_label_attention(labels_config: dict[str, Any]) -> dict[str, str]:
-    """Return internal_id -> attention level for labels that set ``attention``."""
+    """Return internal_id -> attention level for labels that set ``attention``.
+
+    Entries without an ``internal_id`` are skipped.
+    """
     return {
         label["internal_id"]: label["attention"]
         for label in labels_config["workflow_labels"]
-        if "attention" in label
+        if "attention" in label and "internal_id" in label
     }
 
 

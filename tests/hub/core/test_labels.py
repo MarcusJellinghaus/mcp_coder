@@ -94,7 +94,7 @@ def test_load_bundled_catalogue() -> None:
     assert all(name.startswith("status-") for name in catalogue.statuses)
 
 
-def _attention_config(value: str | None) -> dict[str, Any]:
+def _attention_config(value: Any) -> dict[str, Any]:
     entry: dict[str, Any] = {
         "internal_id": "merge_failed",
         "name": "status-99f:merge-failed",
@@ -128,6 +128,26 @@ def test_unknown_attention_logged_once(
     assert info.attention is None
     messages = [r.getMessage() for r in caplog.records if "orange" in r.getMessage()]
     assert messages == ["labels.json: unknown attention 'orange', ignored"]
+
+
+def test_non_string_attention_reads_as_none(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setattr(labels, "_logged_attention", set())
+    with caplog.at_level(logging.WARNING, logger=labels.__name__):
+        catalogue = catalogue_from_config(_attention_config(["red"]))
+    info = catalogue.status("status-99f:merge-failed")
+    assert info is not None
+    assert info.attention is None
+    assert "unknown attention ['red']" in caplog.text
+
+
+def test_attention_without_internal_id_does_not_raise() -> None:
+    config = _attention_config("red")
+    del config["workflow_labels"][0]["internal_id"]
+    info = catalogue_from_config(config).status("status-99f:merge-failed")
+    assert info is not None
+    assert info.attention == "red"
 
 
 def test_bundled_catalogue_attention() -> None:

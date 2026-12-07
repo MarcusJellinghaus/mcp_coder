@@ -58,14 +58,17 @@ def is_held(facts: RowFacts, ctx: AssessContext) -> bool:
 def merge_ready(health: PrHealth, held: bool) -> bool:
     """Return whether the PR could be merged now (data-model §4.6).
 
-    Unchecked verdicts (``None``) count as not ready.
+    Unchecked verdicts (``None``), a failed lookup (the other verdicts may be
+    partial) and a mergeable state GitHub has not computed yet count as not
+    ready.
     """
     return (
-        health.ci_status == "completed"
+        not health.lookup_error
+        and health.ci_status == "completed"
         and health.ci_conclusion == "success"
         and health.merge_conflict is False
         and not health.draft
-        and health.mergeable_state not in ("behind", "blocked")
+        and health.mergeable_state not in ("behind", "blocked", "unknown")
         and health.alerts_final is True
         and not health.alerts
         and health.trusted_feedback is False

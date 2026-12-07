@@ -12,7 +12,6 @@ from typing import Any, Literal, cast
 
 from mcp_coder.config.label_config import (
     get_ignore_label_names,
-    get_label_attention,
     get_labels_config_path,
     load_labels_config,
 )
@@ -61,17 +60,20 @@ def short_name(name: str) -> str:
     return name.split(":")[0].removeprefix("status-")
 
 
-def _attention(value: str | None) -> AttentionLevel | None:
-    """Return the level; an unknown value is logged once per value and read as None."""
-    if value is None or value in _ATTENTION_LEVELS:
-        return cast(AttentionLevel | None, value)
-    if value not in _logged_attention:
-        _logged_attention.add(value)
-        logger.warning("labels.json: unknown attention %r, ignored", value)
+def _attention(value: object) -> AttentionLevel | None:
+    """Return the level; any other value, a non-string too, is logged once as None."""
+    if value is None:
+        return None
+    if isinstance(value, str) and value in _ATTENTION_LEVELS:
+        return cast(AttentionLevel, value)
+    shown = repr(value)
+    if shown not in _logged_attention:
+        _logged_attention.add(shown)
+        logger.warning("labels.json: unknown attention %s, ignored", shown)
     return None
 
 
-def _status_info(entry: Mapping[str, Any], level: str | None) -> StatusInfo:
+def _status_info(entry: Mapping[str, Any]) -> StatusInfo:
     name = str(entry["name"])
     category = entry.get("category")
     return StatusInfo(
@@ -82,7 +84,7 @@ def _status_info(entry: Mapping[str, Any], level: str | None) -> StatusInfo:
         description=str(entry.get("description", "")),
         category=cast(Category, category) if category in _CATEGORIES else None,
         default=bool(entry.get("default", False)),
-        attention=_attention(level),
+        attention=_attention(entry.get("attention")),
     )
 
 
@@ -93,14 +95,9 @@ def catalogue_from_config(config: Mapping[str, Any]) -> LabelCatalogue:
         The ``workflow_labels`` entries by name, the ``default: true`` label's
         name and the ignore-label names.
     """
-    entries = list(config.get("workflow_labels", []))
-    levels = get_label_attention({"workflow_labels": entries})
     statuses = {
         info.name: info
-        for info in (
-            _status_info(entry, levels.get(str(entry.get("internal_id", ""))))
-            for entry in entries
-        )
+        for info in (_status_info(entry) for entry in config.get("workflow_labels", []))
     }
     default_status = next(
         (info.name for info in statuses.values() if info.default), None

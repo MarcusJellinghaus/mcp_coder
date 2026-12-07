@@ -99,3 +99,9 @@ def test_get_label_attention_returns_only_labels_that_set_it() -> None:
         ]
     }
     assert get_label_attention(config) == {"a": "red", "c": "yellow"}
+
+
+def test_get_label_attention_skips_entry_without_internal_id() -> None:
+    """An entry with attention but no internal_id is skipped, not a KeyError."""
+    config = {"workflow_labels": [{"name": "x", "attention": "red"}]}
+    assert not get_label_attention(config)
