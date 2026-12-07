@@ -157,6 +157,12 @@ def test_one_active_session() -> None:
     assert cell.kind == "keep_active"
 
 
+def test_active_session_of_closed_issue_has_no_open_mode() -> None:
+    cell, _ = _run(_facts(_part(), state="closed"), _ctx(SessionAction.KEEP_ACTIVE))
+    assert cell.open_mode is None
+    assert cell.active is True
+
+
 def test_one_inactive_session() -> None:
     cell, _ = _run(_facts(_part(active=False)), _ctx(SessionAction.RESTART))
     assert cell.open_mode is None
@@ -240,6 +246,23 @@ def test_launches_next_cycle(capacity: LaunchCapacity | None) -> None:
     )
     assert why == [LAUNCHES]
     assert cell.capacity == capacity
+
+
+def test_one_free_slot_for_several_create_rows_promises_no_launch() -> None:
+    global_facts = dict(SUMMARY_OK)
+    global_facts[LAUNCH_CAPACITY] = Fact(LaunchCapacity(2, 3), NOW)
+    status_rows = {
+        (DEFAULT_REPO, number): _status_row("create")._replace(number=number)
+        for number in (1, 2, 3)
+    }
+    ctx = make_context(
+        status_rows=status_rows,
+        global_facts=global_facts,
+        settings=TOGGLES_ON,
+    )
+    _, why = _run(_facts(), ctx)
+    assert LAUNCHES not in why
+    assert why == ["queued: 1 free session slot(s) for 3 eligible issues"]
 
 
 @pytest.mark.parametrize(

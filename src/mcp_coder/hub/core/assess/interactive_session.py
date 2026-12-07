@@ -2,7 +2,8 @@
 
 Precomputes the Open session mode and whether the folder may be force-deleted,
 so the actions' ``applies`` / ``confirm`` are cell reads. Adds the
-"launches next cycle" and "skipped: <reason>" why-lines while Launch
+"launches next cycle" (or "queued: …" when the free slots do not cover every
+eligible issue) and "skipped: <reason>" why-lines while Launch
 interactive is on for the row's repo. Runs for context rows too; never changes
 the next action or the attention.
 """
@@ -18,13 +19,15 @@ from ..cycles.interactive_launch import (
     LAUNCH_OUTCOMES,
     LaunchCapacity,
 )
-from ..model import AssessContext, CellKey, RowFacts
+from ..model import AssessContext, CellKey, RepoName, RowFacts
 from ..sources.sessions import SESSIONS, SESSIONS_SUMMARY, SessionPart
 from .base import RowDraft
 
 OpenMode = Literal["workspace", "launch", "intervention"]
 
 _LAUNCH_KINDS = ("create", "create_untrusted")
+
+LAUNCHES_NEXT_CYCLE = "launches next cycle"
 
 
 @dataclass(frozen=True)
@@ -65,17 +68,43 @@ def _open_mode(  # pylint: disable=too-many-arguments,too-many-return-statements
     ``blocked`` covers ``--no-launch``, unknown sessions, a ``.to_be_deleted``
     session and duplicate sessions.
     """
-    if blocked:
+    if blocked or not issue_open:
         return None
     if single is not None:
         return "workspace" if single.assessment.verdict.active else None
-    if not issue_open:
-        return None
     if kind in _LAUNCH_KINDS:
         return "launch"
     if bot_busy:
         return None
     return "intervention"
+
+
+def _launch_candidates(ctx: AssessContext, enabled: tuple[RepoName, ...]) -> int:
+    """Return the ``create`` / ``create_untrusted`` status rows of the enabled repos."""
+    count = 0
+    for status_row in ctx.status_rows.values():
+        if str(status_row.kind) not in _LAUNCH_KINDS:
+            continue
+        ref = ctx.repos.by_full_name(status_row.repo_full_name)
+        if ref is not None and ref.name in enabled:
+            count += 1
+    return count
+
+
+def _launch_why(capacity: LaunchCapacity | None, candidates: int) -> str | None:
+    """Return the why-line of a launchable row, or ``None`` at capacity.
+
+    The cycle's launch order is not known here, so a launch is promised only
+    while every candidate fits into the free slots (or the capacity is unknown).
+    """
+    if capacity is None:
+        return LAUNCHES_NEXT_CYCLE
+    free = capacity.max_sessions - capacity.current
+    if free <= 0:
+        return None
+    if candidates <= free:
+        return LAUNCHES_NEXT_CYCLE
+    return f"queued: {free} free session slot(s) for {candidates} eligible issues"
 
 
 class InteractiveSessionContributor:
@@ -133,14 +162,13 @@ class InteractiveSessionContributor:
                 can_delete=can_delete,
             ),
         )
-        if facts.repo.name not in cycle_repos(
-            "interactive", ctx.repos, ctx.settings, ctx.options
-        ):
+        enabled = cycle_repos("interactive", ctx.repos, ctx.settings, ctx.options)
+        if facts.repo.name not in enabled:
             return
-        if open_mode == "launch" and (
-            capacity is None or capacity.current < capacity.max_sessions
-        ):
-            draft.why.append("launches next cycle")
+        if open_mode == "launch":
+            why = _launch_why(capacity, _launch_candidates(ctx, enabled))
+            if why is not None:
+                draft.why.append(why)
         outcomes = facts.get(LAUNCH_OUTCOMES)
         for outcome in (outcomes.value or ()) if outcomes is not None else ():
             if outcome.kind == "skipped":
