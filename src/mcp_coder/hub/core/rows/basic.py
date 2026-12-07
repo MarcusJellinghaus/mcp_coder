@@ -80,6 +80,6 @@ def select_all_open(
 
 
 ACTIVE_SELECTOR = RowSelector(
-    "active", 100, frozenset({"active", "all"}), select_active
+    "active", 100, frozenset({"active", "groups", "all"}), select_active
 )
 ALL_OPEN_SELECTOR = RowSelector("all_open", 200, frozenset({"all"}), select_all_open)
