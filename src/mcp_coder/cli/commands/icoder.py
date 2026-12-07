@@ -95,7 +95,10 @@ def execute_icoder(args: argparse.Namespace) -> int:
         # Set up iCoder environment (paths, env vars, MCP verification)
         try:
             runtime_info = setup_icoder_environment(
-                project_dir, provider=provider, mcp_config=mcp_config
+                project_dir,
+                provider=provider,
+                mcp_config=mcp_config,
+                settings_file=settings_file,
             )
         except (FileNotFoundError, RuntimeError, PackageNotFoundError) as e:
             logger.error("Environment setup failed: %s", e)

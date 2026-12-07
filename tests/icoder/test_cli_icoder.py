@@ -38,7 +38,11 @@ def test_execute_icoder_calls_env_setup(
 
     mock_setup.assert_called_once()
     assert mock_setup.call_args.args == (tmp_path,)
-    assert set(mock_setup.call_args.kwargs) == {"provider", "mcp_config"}
+    assert set(mock_setup.call_args.kwargs) == {
+        "provider",
+        "mcp_config",
+        "settings_file",
+    }
 
 
 @patch("mcp_coder.icoder.ui.app.ICoderApp.run")

@@ -49,9 +49,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 5: iCoder check — [step_5.md](./steps/step_5.md)
 
-- [ ] Implementation: tests in `tests/icoder/test_env_setup.py`, `settings_file` param + check in `setup_icoder_environment`, caller in `cli/commands/icoder.py`
-- [ ] Quality checks (pylint, pytest, mypy) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: tests in `tests/icoder/test_env_setup.py`, `settings_file` param + check in `setup_icoder_environment`, caller in `cli/commands/icoder.py`
+- [x] Quality checks (pylint, pytest, mypy) — fix all issues
+- [x] Commit message prepared
 
 ### Step 6: `setup --check` exit codes 0 / 10 / 11 — [step_6.md](./steps/step_6.md)
 
