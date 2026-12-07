@@ -25,9 +25,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 1: vscodeclaude — no issue number after `/check_branch_status` ([step_1.md](./steps/step_1.md))
 
-- [ ] Implementation: tests first (`test_one_command_check_branch_status_has_no_issue`, `test_multi_command_first_check_branch_status_has_no_issue`), then `_COMMANDS_WITHOUT_ISSUE` + `_first_prompt()` in `session_setup.py`, used in `build_step_argv` and `orchestrate`; docstrings
-- [ ] Quality checks (format, pylint, mypy, fast unit tests) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: tests first (`test_one_command_check_branch_status_has_no_issue`, `test_multi_command_first_check_branch_status_has_no_issue`), then `_COMMANDS_WITHOUT_ISSUE` + `_first_prompt()` in `session_setup.py`, used in `build_step_argv` and `orchestrate`; docstrings
+- [x] Quality checks (format, pylint, mypy, fast unit tests) — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: `check_branch_status` skill — arguments, `--repo`, remote mode ([step_2.md](./steps/step_2.md))
 
