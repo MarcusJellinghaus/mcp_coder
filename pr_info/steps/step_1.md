@@ -53,11 +53,10 @@ working unchanged.
 
 ## Tests (first)
 
-- `test_settings_ui.py`: `SHOW.disabled is None`; a fake `RepoSetting` with
-  `disabled=lambda repo: "no executor" if repo == "a" else None` returns the reason
-  for `a`, `None` for `b`.
+- `test_settings_ui.py`: `SHOW.disabled is None`.
 - `test_repo_dialog.py` (already marked `hub_ui_integration`): with
-  `REPO_SETTINGS` patched to `[SHOW, <toggle setting with that disabled callable>]`,
+  `REPO_SETTINGS` patched to `[SHOW, <toggle setting with
+  disabled=lambda repo: "no executor" if repo == "a" else None>]`,
   the widget of repo `a` is disabled and its tooltip is the reason; repo `b` is
   enabled and shows `setting.tooltip`. With `no_launch=True` and a `repos.{repo}.bot`
   key both are disabled (the OR).

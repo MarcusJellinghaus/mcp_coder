@@ -37,6 +37,18 @@ Update the module docstring: the bot cycle's coordinator path repeats the same
 WARNINGs every minute. `engine.start()` / `stop()` already call `install()` /
 `remove()` with the defaults, so `engine.py` stays untouched.
 
+The docstring also states the trade-off. The filter sits on the whole
+`mcp_coder.workflows.coordinator.cycle` logger, so recurring ERRORs there (e.g.
+"Failed processing issue #N: …", "Cache failed for … using direct fetch") show
+only once per hub run (same logger and rendered message). This is accepted
+although the `issue_cache` path's recurring failures must show again, because a
+logger-level filter can't tell those messages apart from the every-minute
+untrusted-body and multiple-status-label messages, and nothing goes unreported:
+a dispatch failure still produces the hub's own cycle-level `failed=True` line on
+`mcp_coder.hub.bot` and the footer summary on every cycle; a cache failure falls
+back to a direct fetch, so the cycle still dispatches. Only the coordinator's own
+detail text is shown once.
+
 `app.py`:
 
 ```python

@@ -28,8 +28,10 @@ footer segment, log lines, label replacements without a GitHub read, and docs.
   by the cycle (skip repo, warn once per `(repo, message)` per hub run) and by the
   repo dialog entry (`RepoSetting.disabled`, reason as tooltip).
 - **One error handler**: rate limit → `CycleResult(rate_limit=…)`;
-  `JenkinsError` / `DispatchLockError` / `ValueError` → summary + one WARNING line;
-  anything else re-raises → `CycleState.last_error`.
+  `JenkinsError` / `DispatchLockError` / `ValueError` → summary + a WARNING line
+  only when the error changes (same rule as the lock-skip line; recovery logged
+  once at INFO); anything else re-raises → `CycleState.last_error`. Replacement
+  issues are returned on every handled path, errors included.
 - **Summary global fact is plain text**: `BOT_SUMMARY: PartKey[str]`
   (`"2 started"`, `"lock held by coordinator"`, `"lock held by unknown holder"`,
   `"rate limited"`, `"failed: <message>"`, `"no repo with executor settings"`).
@@ -62,16 +64,17 @@ footer segment, log lines, label replacements without a GitHub read, and docs.
 - **Footer segment** `LAUNCH_BOT_SEGMENT` (`hub/core/footer/launch_bot.py`):
   `Bot HH:MM · <summary>`; the cycle's `last_error` instead when set; hidden until
   the cycle has run.
-- **Test guard**: autouse fixture in `tests/hub/conftest.py` replaces the registered
-  instance's `dispatch` / `client_factory` with recorders that fail the test.
+- **Test guard**: autouse fixture `bot_wiring` in `tests/hub/conftest.py` records the
+  registered instance's original `dispatch` / `client_factory` (returned, so the
+  `CYCLES` pinning test asserts the wiring), then replaces them with recorders
+  that fail the test.
 
 ## Files
 
 Created:
 - `src/mcp_coder/hub/core/cycles/launch_bot.py`
 - `src/mcp_coder/hub/core/footer/launch_bot.py`
-- `tests/hub/core/cycles/test_launch_bot.py`
-- `tests/hub/core/cycles/test_launch_bot_records.py`
+- `tests/hub/core/cycles/test_launch_bot.py` (steps 2 and 3)
 - `tests/hub/core/footer/test_launch_bot.py`
 - `tests/hub/ui/test_launch_bot_ui.py`
 

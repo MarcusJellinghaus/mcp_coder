@@ -46,10 +46,12 @@ class LaunchBotCycle:
         self._client_factory = client_factory
         self._warned: set[tuple[RepoName, str]] = set()   # warn once per hub run
         self._skip_line: str | None = None                # last lock-skip line
+        self._error_line: str | None = None               # last handled-error line
 
     def run(self, ctx: CycleContext) -> CycleResult: ...
     def _usable_repos(self, repos: tuple[RepoName, ...]) -> list[RepoName]: ...
     def _log_lock_skip(self, outcome: DispatchCycleResult) -> str | None: ...
+    def _log_error(self, line: str | None) -> None: ...
 
 # cycles/__init__.py
 CYCLES: list[Cycle] = [
@@ -76,9 +78,10 @@ if not names: return CycleResult(global_facts={BOT_SUMMARY: Fact("no repo with e
 records = []; rate_limit = None
 try:  outcome = dispatch(list(names), client_factory(), force_refresh=False, log_level="INFO",
                          delay=get_dispatch_delay_seconds(), stop=ctx.stop, records=records, owner="hub")
+      self._log_error(None)
       summary = self._log_lock_skip(outcome) or _summary(outcome)
 except Exception as exc: rl = as_rate_limit(exc) -> rate_limit, "rate limited"
-      elif JenkinsError | DispatchLockError | ValueError -> logger.warning("bot cycle failed: %s", exc); "failed: <exc>"
+      elif JenkinsError | DispatchLockError | ValueError -> self._log_error(f"bot cycle failed: {exc}"); "failed: <exc>"
       else: raise
 return CycleResult(global_facts={BOT_SUMMARY: Fact(summary, None)}, rate_limit=rate_limit)
 ```
@@ -89,6 +92,14 @@ return CycleResult(global_facts={BOT_SUMMARY: Fact(summary, None)}, rate_limit=r
   `"lock held by unknown holder"` when `holder is None`) if `lock_skipped`, else
   `None`. If `line != self._skip_line`: log `line` or `"dispatch lock free again"`
   at INFO, store it. Return `line`. Not called on the error paths.
+- `_log_error(line)`: same rule as the lock-skip line, so a persistent error
+  (e.g. missing Jenkins credentials every minute) is logged once, not every cycle.
+  If `line != self._error_line`: log `line` at WARNING, or
+  `"bot cycle running again"` at INFO when `line is None`; store it. Called with
+  the error line on the handled-error path and with `None` once `dispatch`
+  returned (normal run or lock skip); not called on the rate-limit path (the
+  engine logs that once itself). The summary `"failed: <exc>"` is set on every
+  handled-error run regardless.
 - The client is built inside the `try`, after the repo filter: missing Jenkins
   credentials (`ValueError`) and "no repo left" take no dispatch lock.
 - The `records` list is consumed in step 3; here it is only passed through.
@@ -100,9 +111,12 @@ return CycleResult(global_facts={BOT_SUMMARY: Fact(summary, None)}, rate_limit=r
 
 ## Guard fixture (`tests/hub/conftest.py`)
 
-Autouse: for every `LaunchBotCycle` in `cycles.CYCLES`, `monkeypatch.setattr` its
-`_dispatch` and `_client_factory` with a recorder that appends the call and raises;
-at teardown `assert not calls, "real run_dispatch_cycle reached in tests/hub"`.
+Autouse fixture `bot_wiring`: for every `LaunchBotCycle` in `cycles.CYCLES`, first
+record its original `(_dispatch, _client_factory)` pair, then `monkeypatch.setattr`
+both with a recorder that appends the call and raises; at teardown
+`assert not calls, "real run_dispatch_cycle reached in tests/hub"`. The fixture
+returns the recorded originals as a list of pairs (in `CYCLES` order), so a test
+that requests `bot_wiring` can assert the real wiring.
 
 ## Tests (first) — `tests/hub/core/cycles/test_launch_bot.py`
 
@@ -121,6 +135,10 @@ A `FakeDispatch` records its arguments and returns a scripted
   factory, rate limit (`CycleResult.rate_limit` set). `RuntimeError` re-raises.
 - Lock-skip lines: same owner twice → one line; owner change → new line; skip ended
   → `"dispatch lock free again"`; changed `pid`/`started` only → no line.
+- Handled-error lines: the same `JenkinsError` message in two runs → one WARNING;
+  a different message → a new WARNING; a following normal run → one
+  `"bot cycle running again"` INFO line; the summary is `"failed: …"` on each
+  error run.
 - `log_lines == ()` always.
 - Engine (via `engine_factory`, `cycles=[LaunchBotCycle(fakes)]`, registry `make_registry("a")`):
   - `launch.bot` and `repos.a.bot` on → dispatch called after `start()`;
@@ -129,5 +147,7 @@ A `FakeDispatch` records its arguments and returns a scripted
   - `engine.stop()` while the fake dispatch runs → returns only after the dispatch
     finished (a flag set at its end is true). Use events, no duration asserts.
 - `CYCLES` holds exactly one `LaunchBotCycle` with name `launch_bot`, toggle `bot`,
-  cost `github`, interval 1 min.
+  cost `github`, interval 1 min, and its wiring (from the `bot_wiring` fixture, the
+  originals recorded before the guard patched them) is
+  `(run_dispatch_cycle, create_jenkins_client)` (identity checks).
 - Any test that sets a logger level restores it.

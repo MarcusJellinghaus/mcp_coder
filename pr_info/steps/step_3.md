@@ -9,7 +9,8 @@
 ## WHERE
 
 - `src/mcp_coder/hub/core/cycles/launch_bot.py`
-- new `tests/hub/core/cycles/test_launch_bot_records.py`
+- `tests/hub/core/cycles/test_launch_bot.py` (from step 2; the one test file of
+  `cycles/launch_bot.py`)
 
 ## WHAT
 
@@ -43,8 +44,11 @@ def _apply_records(
   `IssueData` from `mcp_coder.mcp_workspace_github`; `copy`.
 - In `LaunchBotCycle.run`, add a `finally` to the `try` of step 2:
   `issues = _apply_records(records, ctx)`; return `CycleResult(..., issues=issues)`
-  on the normal and the rate-limit path. A re-raised exception still logs the
-  records collected so far.
+  on every handled path: normal, rate limit, and the handled errors
+  (`JenkinsError`, `DispatchLockError`, `ValueError`). The coordinator has
+  already patched the cache for every record collected before the error, so the
+  hub mirrors them. A re-raised exception still logs the records collected so far
+  (no `CycleResult`, so no replacements).
 - Labels config is loaded only when a park record exists.
 
 ## ALGORITHM
@@ -81,9 +85,9 @@ return out
 
 `dict[IssueKey, Fact[IssueData]]` → `CycleResult.issues`. `CycleResult.log_lines` stays `()`.
 
-## Tests (first) — `tests/hub/core/cycles/test_launch_bot_records.py`
+## Tests (first) — added to `tests/hub/core/cycles/test_launch_bot.py`
 
-Snapshot built with `make_snapshot(issues=..., repos={RepoName("a"): RepoState(last_fetched=EARLIER)})`,
+Reuse that file's `FakeDispatch` and config fixtures. Snapshot built with `make_snapshot(issues=..., repos={RepoName("a"): RepoState(last_fetched=EARLIER)})`,
 registry `make_registry("a")` (full name `owner/a`), `FakeDispatch` appending records.
 Patch `launch_bot.load_labels_config` / `get_labels_config_path` with a config whose
 `status-01` promotes to `status-02:awaiting-planning`, blocked target
@@ -102,5 +106,11 @@ Patch `launch_bot.load_labels_config` / `get_labels_config_path` with a config w
 - Dispatch fake appends one record then raises `RuntimeError` → the line is logged
   and the exception propagates.
 - Rate limit after one record → `CycleResult.rate_limit` set and the replacement present.
+- Records collected, then `JenkinsError` (parametrized) → summary `"failed: …"` and
+  the replacements present:
+  - a `STARTED` dispatch record, then `JenkinsError` (as from `_recheck_after_delay`
+    or the trust gate) → the dispatch replacement;
+  - park records of repo `a`, then `JenkinsError` (as from repo `b`'s capacity
+    check; registry `make_registry("a", "b")`) → the park replacements.
 - Merge check: `EngineState.merge` of the replacement and then a poll fact read
   later than `EARLIER` → the poll wins.
