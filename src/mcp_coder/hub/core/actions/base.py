@@ -39,6 +39,8 @@ class Action:  # pylint: disable=too-many-instance-attributes
     inline: bool = False
     confirm: Callable[[RowView | None], str | None] | None = None
     busy_label: str | None = None
+    long_running: bool = False
+    """Runs on the separate long-running pool (sessions, launches)."""
 
 
 def applicable_actions(
