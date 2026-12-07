@@ -181,7 +181,7 @@ def test_refresh_errors_through_engine(
 ) -> None:
     fake = _patch(monkeypatch, error)
     engine = _start(engine_factory)
-    with caplog.at_level(logging.WARNING, logger="mcp_coder.hub.core.engine"):
+    with caplog.at_level(logging.WARNING, logger="mcp_coder.hub.core.engine_actions"):
         result = engine.run_action("refresh_issue", key=KEY).result(5)
 
     assert result.ok is False
@@ -191,7 +191,7 @@ def test_refresh_errors_through_engine(
     warnings = [
         record
         for record in caplog.records
-        if record.name == "mcp_coder.hub.core.engine"
+        if record.name == "mcp_coder.hub.core.engine_actions"
         and record.levelno == logging.WARNING
     ]
     assert len(warnings) == 1

@@ -37,7 +37,7 @@ def _render(
 
 def test_segment_id_and_order() -> None:
     assert SESSIONS_SEGMENT.id == "sessions"
-    assert SESSIONS_SEGMENT.order == 40
+    assert SESSIONS_SEGMENT.order == 35
     assert SESSIONS_SEGMENT.render is render_sessions
 
 
@@ -118,5 +118,7 @@ def test_fact_without_value_shows_dash() -> None:
     assert item.text == "sessions –"
 
 
-def test_segments_end_with_sessions() -> None:
-    assert footer.SEGMENTS[-1] is SESSIONS_SEGMENT
+def test_sessions_segment_order_is_unique_and_registered() -> None:
+    assert SESSIONS_SEGMENT in footer.SEGMENTS
+    others = [s.order for s in footer.SEGMENTS if s is not SESSIONS_SEGMENT]
+    assert SESSIONS_SEGMENT.order not in others

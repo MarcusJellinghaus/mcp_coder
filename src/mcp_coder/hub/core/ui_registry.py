@@ -58,7 +58,7 @@ TOOLBAR_TOGGLES: list[ToolbarToggle] = [
     ToolbarToggle(
         "launch_interactive",
         "Launch interactive",
-        40,
+        35,
         "launch.interactive",
         tooltip="Start, restart and clean up interactive sessions of the enabled repos",
     ),
