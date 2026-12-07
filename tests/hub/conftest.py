@@ -146,7 +146,11 @@ def make_issue(  # pylint: disable=too-many-arguments
     title: str | None = None,
     updated_at: str | None = "2026-01-01T00:00:00Z",
 ) -> IssueData:
-    """Return a cached issue of ``repo`` (``owner/name``)."""
+    """Return a cached issue of ``repo`` (``owner/name``) with no open blocker.
+
+    ``blocked_by_open`` is ``0``: a missing count reads as unknown, which the
+    hold contributor reports as a why-line on every row.
+    """
     return {
         "number": number,
         "title": title if title is not None else f"Issue {number}",
@@ -160,6 +164,7 @@ def make_issue(  # pylint: disable=too-many-arguments
         "url": f"https://github.com/{repo}/issues/{number}",
         "locked": False,
         "author_association": None,
+        "blocked_by_open": 0,
     }
 
 
