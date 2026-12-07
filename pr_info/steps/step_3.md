@@ -25,6 +25,7 @@
 SOURCE_NAME = "pr_health"
 PR: PartKey[PrHealth] = PartKey(SOURCE_NAME)          # == source name (facts stored per producer)
 RECHECK = timedelta(minutes=2)
+GRACE = timedelta(seconds=5)    # scheduler jitter: a run this close to next_due counts as due
 PR_RANGE_IDS: frozenset[str] = frozenset({
     "pr_created", "merge_conflict", "fixing_merge_conflict", "merge_conflict_failed",
     "pr_merge_conflict", "failing_ci", "fixing_ci", "ci_fix_failed", "pr_ci_failed",
@@ -90,7 +91,7 @@ poll: now = clock(); names = id_to_name; pr_names = {names[i] for i in PR_RANGE_
               and issue["state"] == "open" and pr_names & set(issue["labels"])}
   drop memory keys not in selected; facts = {}; due = defaultdict(list)
   for k, issue in selected: e = memory.get(k)
-      if e and e.next_due and now < e.next_due: facts[k] = e.fact
+      if e and e.next_due and now < e.next_due - GRACE: facts[k] = e.fact
       elif (repo := ctx.repos.by_full_name(k[0])) is None: facts[k] = _failed(k, "repo not configured", now)
       else: due[repo].append((k, issue))
   for repo, items in due: facts |= _assess_repo(...)   # cache setup failure → _failed for all items
@@ -124,6 +125,9 @@ counting fakes. Build `PollContext` from `make_snapshot(issues=...)`,
 - Throttle (table of non-final `PrHealth` variants): second poll 1 min later →
   no `assess_pr` call, same `Fact` returned; 2 min later → called again.
   Final `PrHealth` → called on every poll. `is_final` table test.
+- Jitter: an extra run (e.g. triggered by `after=("issue_cache",)`) 3 s before
+  next_due (within `GRACE`) → `assess_pr` called for the non-final PR; a run
+  1 min after the assessment → still not called.
 - Removed issue (no longer active) → dropped from memory, no fact.
 - Partial `lookup_error=("ci",)` on the first assessment → fact value is that
   `PrHealth`, `error` set.
