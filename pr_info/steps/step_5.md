@@ -54,7 +54,8 @@ if draft.status and draft.status.attention: raise(LEVELS[...], label reason)
 health = fact.value if (fact := facts.get(PR)) else None; if health is None: return
 held = is_held(facts, ctx); is_10 = draft.status and draft.status.internal_id == "pr_created"
 problems = [names of: merge conflict, CI failing, code-scanning alerts (final, non-empty), review feedback (trusted)]
-if is_10 and not held and (merge_conflict or ci_failed): YELLOW "PR #n: <problem> — the coordinator escalates on its next cycle"
+prefix = f"PR #{pr_number}: " if pr_number is not None else ""   # no PR: no number, never "PR #None"
+if is_10 and not held and (merge_conflict or ci_failed): YELLOW f"{prefix}<problem> — the coordinator escalates on its next cycle"
 if is_10 and ((alerts_final and alerts) or trusted_feedback is True): RED "PR #n: <alerts / review feedback> not yet escalated"
 if held and problems: RED "held: automation won't handle <problems>"
 if is_10 and branch_status in ("not_found", "ambiguous"): DARK_RED "status-10 but branch <status>"
@@ -76,6 +77,8 @@ contributors. Table-driven, one row per rule:
 - Changing `attention` in the test config (e.g. 07 → `"red"`) changes the
   level without code changes.
 - status-10 + conflict → YELLOW; + failing CI → YELLOW; held → RED instead.
+- status-10, no PR (`pr_number=None`), failing CI → YELLOW, reason starts
+  with "CI failing" and contains no "PR #".
 - status-10 + trusted feedback → RED; + final alerts → RED; non-final alerts → NONE.
 - Held status-82 row with failing CI → RED (label YELLOW raised to RED).
 - status-10 + branch `not_found` / `ambiguous` → DARK_RED.
