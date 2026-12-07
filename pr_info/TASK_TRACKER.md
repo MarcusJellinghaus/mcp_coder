@@ -59,9 +59,9 @@ See [step_4.md](./steps/step_4.md)
 
 See [step_5.md](./steps/step_5.md)
 
-- [ ] Implementation: shim export (if missing), `hub/core/sources/build_refresh.py`, tests, `SOURCES` registration, `issue_cache.py` docstring, `test_sources_are_registered`
-- [ ] Quality checks (pylint, pytest, mypy, lint-imports) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: shim export (if missing), `hub/core/sources/build_refresh.py`, tests, `SOURCES` registration, `issue_cache.py` docstring, `test_sources_are_registered`
+- [x] Quality checks (pylint, pytest, mypy, lint-imports) — fix all issues
+- [x] Commit message prepared
 
 ### Step 6: Jenkins cell contributor + Jenkins column
 

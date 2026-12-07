@@ -17,6 +17,7 @@ from mcp_coder.hub.core.options import HubOptions
 from mcp_coder.hub.core.rate_budget import RATE_LIMIT
 from mcp_coder.hub.core.results import ActionResult, SourceResult
 from mcp_coder.hub.core.settings import Settings
+from mcp_coder.hub.core.sources.build_refresh import BuildRefreshSource
 from mcp_coder.hub.core.sources.issue_cache import IssueCacheSource
 from mcp_coder.hub.core.sources.jenkins import JenkinsSource
 from mcp_coder.hub.core.sources.pr_health import PrHealthSource
@@ -167,6 +168,7 @@ def test_sources_are_registered() -> None:
         RateLimitSource,
         PrHealthSource,
         JenkinsSource,
+        BuildRefreshSource,
     ]
 
 

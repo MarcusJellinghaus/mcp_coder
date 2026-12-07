@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from .base import FactSource
+from .build_refresh import BuildRefreshSource
 from .issue_cache import IssueCacheSource
 from .jenkins import JenkinsSource
 from .pr_health import PrHealthSource
@@ -15,4 +16,5 @@ SOURCES: list[FactSource] = [
     RateLimitSource(),
     PrHealthSource(),
     JenkinsSource(),
+    BuildRefreshSource(),
 ]
