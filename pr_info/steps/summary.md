@@ -23,15 +23,15 @@ The module (today: two env-var defaults) becomes the single home of the check.
 - `GUARDED_ENV_VARS` — the four guarded names. `MCP_TIMEOUT` and `PATH` are deliberately
   not guarded.
 - `MANAGED_SETTINGS_FILES: dict[str, Path]` — managed settings file per platform
-  (`win32`, `darwin`, `linux`); a module constant so tests can patch it. Step 1 first
-  checks the values against the Claude Code settings docs: the Windows path, any older
-  Windows path Claude still reads (scanned too if so), and whether Claude reads a
-  `managed-settings.d/` drop-in directory. The drop-in directory is globbed only if the
-  docs confirm Claude reads it. The confirmed paths and the drop-in result go into the
-  module docstring; no path ships unverified. Starting values to check: Windows
+  (`win32`, `darwin`, `linux`); a module constant so tests can patch it. Verified against
+  https://code.claude.com/docs/en/managed-settings: Windows
   `C:\Program Files\ClaudeCode\managed-settings.json`, macOS
-  `/Library/Application Support/ClaudeCode/managed-settings.json`, Linux
-  `/etc/claude-code/managed-settings.json`.
+  `/Library/Application Support/ClaudeCode/managed-settings.json`, Linux and WSL
+  `/etc/claude-code/managed-settings.json`. Claude does not read the legacy
+  `C:\ProgramData\ClaudeCode\` path (not scanned). Claude does read
+  `managed-settings.d/*.json` next to the file (alphabetical, after the file, hidden files
+  ignored) → scanned. Server-managed, MDM/registry and `policyHelper` sources are not
+  file-based and not scanned. These results go into the module docstring.
 - `EnvOverride(NamedTuple)`: `file` (display path, home shown as `~`), `key`; property
   `message` → one line, file + key first, then "remove the key".
 - `scan_claude_settings_env(cwd, *, settings_file, env, platform) -> (list[EnvOverride], list[str])`

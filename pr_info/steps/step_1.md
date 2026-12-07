@@ -58,23 +58,28 @@ def raise_if_overridden(
 Private helpers as needed (`_sources`, `_display(path, home, platform) -> str`,
 `_is_guarded`); keep them small.
 
-### Check the managed-settings paths first
+### Managed-settings paths (settled — no check needed during implementation)
 
-Before writing `MANAGED_SETTINGS_FILES`, check it against the Claude Code settings docs
-(the paths above come from `docs/repository-setup/claude-permissions/how-it-works.md`,
-which marks the Windows path as unverified):
-- the Windows managed-settings path;
-- any older Windows path Claude still reads (e.g. a deprecated `C:\ProgramData\ClaudeCode\`
-  location). If Claude still reads it, scan it too, next to the current path: the
-  values become `tuple[Path, ...]`, and the ALGORITHM and the conftest fixture below
-  iterate/patch tuples;
-- whether Claude reads a `managed-settings.d/` drop-in directory next to the file.
-  Glob `managed-settings.d/*.json` **only if the docs confirm Claude reads it**;
-  otherwise leave the drop-in out of the scanner, the tests and the docstring.
+Checked against https://code.claude.com/docs/en/managed-settings ("Deploy a managed
+settings file", "Split a file-based policy across teams", "Where each mechanism stores
+the policy"):
+- Paths per platform: exactly the three `MANAGED_SETTINGS_FILES` values above
+  (Windows `C:\Program Files\ClaudeCode\managed-settings.json`, macOS
+  `/Library/Application Support/ClaudeCode/managed-settings.json`, Linux and WSL
+  `/etc/claude-code/managed-settings.json`). Values stay `Path`, not tuples.
+- Legacy Windows path: the docs state "Claude Code doesn't read the legacy Windows path
+  `C:\ProgramData\ClaudeCode\managed-settings.json`" → do not scan it.
+- Drop-in directory: Claude reads `managed-settings.d/` next to `managed-settings.json`.
+  It merges `managed-settings.json` first, then every `*.json` file in the directory in
+  alphabetical order, and ignores hidden files and files not ending in `.json`; `env`
+  blocks merge key by key → scan the drop-ins (see ALGORITHM).
+- Out of scope (not file-based, not scanned): server-managed settings, MDM / macOS
+  configuration profile, Windows registry (`HKLM` / `HKCU\SOFTWARE\Policies\ClaudeCode`),
+  `policyHelper`, SDK `managedSettings`. Name them in the docstring as not scanned.
 
-Record the results in the module docstring: the confirmed path(s) per platform, whether
-the drop-in directory is read, and the docs page they came from. If no docs can be
-reached, stop and report instead of guessing.
+Record these results in the module docstring: the confirmed path per platform, the
+legacy Windows path not being read, the drop-in directory being read, the not-scanned
+managed sources, and the docs URL above.
 
 ## ALGORITHM
 
@@ -84,8 +89,8 @@ home = env.get("USERPROFILE" if platform == "win32" else "HOME")
 user = Path(env["CLAUDE_CONFIG_DIR"]) / "settings.json" if env.get("CLAUDE_CONFIG_DIR") else (home/.claude/settings.json if home else None)
 sources = [managed, *drop_ins, settings_file,
            cwd/.claude/settings.local.json, cwd/.claude/settings.json, user]   # skip None
-# drop_ins = sorted((managed.parent / "managed-settings.d").glob("*.json")) only if the
-# docs check above confirms Claude reads that directory; otherwise no drop_ins at all
+# drop_ins = sorted(p for p in (managed.parent / "managed-settings.d").glob("*.json")
+#                   if not p.name.startswith("."))   # Claude ignores hidden files; missing dir -> []
 for path in sources: skip if normcase(resolve) seen or not is_file;
     read json (utf-8-sig); OSError/ValueError -> warning "Cannot read Claude settings <display>: <exc>"
     env_block = data.get("env") if isinstance(data, dict) else <malformed>; None -> continue; non-dict -> warning
@@ -113,16 +118,19 @@ file under `C:\Users\bobby\...` is not shortened.
 
 Rewrite: the module holds the Claude env-var defaults **and** the guarded-`env` scanner
 (sources, precedence, why the guarded set excludes `MCP_TIMEOUT` and `PATH`), plus the
-results of the managed-settings docs check (confirmed paths, drop-in directory read or
-not, source docs page).
+managed-settings results from "Managed-settings paths" above (confirmed paths, legacy
+Windows path not read, drop-in directory read, managed sources not scanned, docs URL).
 
 ## Tests (`tests/llm/test_claude_settings.py`, written first)
 
 Use `tmp_path`, pass `env` explicitly, patch `MANAGED_SETTINGS_FILES` via `monkeypatch`.
 - no `env` block / unrelated keys only → `([], [])`
-- each guarded key in each source (managed file, managed drop-in — only if the docs check
-  confirmed it is read —, `--settings`, `settings.local.json`, `settings.json`, user) →
-  one finding with that file
+- each guarded key in each source (managed file, managed drop-in
+  `managed-settings.d/10-x.json`, `--settings`, `settings.local.json`, `settings.json`,
+  user) → one finding with that file
+- drop-ins: two files reported in alphabetical order after the managed file; a hidden
+  `managed-settings.d/.x.json` and a non-`.json` file are ignored; missing
+  `managed-settings.d/` → nothing
 - `CLAUDE_CONFIG_DIR` from the passed env wins over home; home from `USERPROFILE`
   (`platform="win32"`) and `HOME` (`platform="linux"`)
 - missing file → nothing; malformed JSON, non-dict document, non-dict `env` → one warning,
