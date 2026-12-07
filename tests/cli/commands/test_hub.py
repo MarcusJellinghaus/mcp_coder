@@ -30,11 +30,19 @@ def _raise_import_error(name: str) -> object:
 
 
 @pytest.mark.parametrize(
-    ("no_launch", "expected"),
-    [(True, HubOptions(no_launch=True)), (False, HubOptions())],
+    ("no_launch", "minimized", "expected"),
+    [
+        (True, False, HubOptions(no_launch=True)),
+        (False, False, HubOptions()),
+        (False, True, HubOptions(minimized=True)),
+        (True, True, HubOptions(no_launch=True, minimized=True)),
+    ],
 )
 def test_execute_hub_passes_options_and_return_value(
-    monkeypatch: pytest.MonkeyPatch, no_launch: bool, expected: HubOptions
+    monkeypatch: pytest.MonkeyPatch,
+    no_launch: bool,
+    minimized: bool,
+    expected: HubOptions,
 ) -> None:
     received: list[HubOptions] = []
 
@@ -44,7 +52,7 @@ def test_execute_hub_passes_options_and_return_value(
 
     _install_fake_app(monkeypatch, run_hub)
 
-    result = execute_hub(argparse.Namespace(no_launch=no_launch))
+    result = execute_hub(argparse.Namespace(no_launch=no_launch, minimized=minimized))
 
     assert result == 7
     assert received == [expected]
@@ -56,7 +64,7 @@ def test_execute_hub_missing_qt_prints_install_hint(
 ) -> None:
     _install_fake_app(monkeypatch, _raise_import_error(name))
 
-    result = execute_hub(argparse.Namespace(no_launch=False))
+    result = execute_hub(argparse.Namespace(no_launch=False, minimized=False))
 
     assert result == 1
     assert 'Install with: pip install "mcp-coder[hub]"' in capsys.readouterr().err
@@ -69,7 +77,7 @@ def test_execute_hub_other_import_error_propagates(
     _install_fake_app(monkeypatch, _raise_import_error(name))
 
     with pytest.raises(ImportError) as exc_info:
-        execute_hub(argparse.Namespace(no_launch=False))
+        execute_hub(argparse.Namespace(no_launch=False, minimized=False))
 
     assert exc_info.value.name == name
 
@@ -86,3 +94,11 @@ def test_hub_parser_default() -> None:
 
     assert args.command == "hub"
     assert args.no_launch is False
+    assert args.minimized is False
+
+
+def test_hub_parser_minimized() -> None:
+    args = create_parser().parse_args(["hub", "--minimized"])
+
+    assert args.command == "hub"
+    assert args.minimized is True

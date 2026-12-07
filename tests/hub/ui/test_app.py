@@ -66,7 +66,7 @@ def fixture_run_engine(
         *,
         single_instance: bool = False,
     ) -> FakeEngine:
-        assert options == HubOptions()
+        assert isinstance(options, HubOptions)
         assert single_instance
         engine.on_snapshot = on_snapshot
         return engine

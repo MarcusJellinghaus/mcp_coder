@@ -472,10 +472,10 @@ mcp-coder vscodeclaude status [OPTIONS]
 A PySide6 window listing the active issues of all configured repos, refreshed in the background, with the next action per row. Needs `pip install "mcp-coder[hub]"`. Only one instance runs at a time.
 
 ```bash
-mcp-coder hub [--no-launch]
+mcp-coder hub [--no-launch] [--minimized]
 ```
 
-`--no-launch` turns Launch interactive / bot off for this run; it is not saved.
+`--no-launch` turns Launch interactive / bot off for this run; it is not saved. `--minimized` starts with only the tray icon visible; without a system tray the window is shown. Not saved.
 
 Settings and window state are kept in `hub.json`, the log in `logs/hub.log`, both in the user app data folder.
 
