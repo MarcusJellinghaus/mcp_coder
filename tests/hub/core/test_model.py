@@ -73,7 +73,7 @@ def test_link_index_defaults_empty() -> None:
     links = LinkIndex()
     for item in dataclasses.fields(LinkIndex):
         assert not getattr(links, item.name), item.name
-    assert len(dataclasses.fields(LinkIndex)) == 6
+    assert len(dataclasses.fields(LinkIndex)) == 9
 
 
 def test_empty_snapshot_has_no_rows() -> None:
