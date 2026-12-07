@@ -78,10 +78,26 @@ export MCP_TIMEOUT=30000
 export PATH="$MCP_CODER_VENV_PATH:$PATH"
 
 # === Step 5b: Project setup check (mcp-coder setup --check) ===
-if ! "$MCP_CODER_VENV_PATH/mcp-coder" setup --check --project-dir "$PWD"; then
-    echo
-    read -r -p "Press Enter to start Claude anyway " _ || true
-fi
+# Exit codes: 0 OK, 10 warnings, 11 a Claude settings file overrides a launcher variable.
+# printf, not read -p: read -p shows no prompt when stdin is not a terminal.
+"$MCP_CODER_VENV_PATH/mcp-coder" setup --check --project-dir "$PWD"
+rc=$?
+case "$rc" in
+    0) ;;
+    10)
+        echo
+        printf "Press Enter to start Claude anyway "
+        read -r _ || true
+        ;;
+    11)
+        echo "ERROR: Claude not started - remove the key named above from the Claude settings file."
+        exit 1
+        ;;
+    *)
+        echo "ERROR: setup check could not run (exit $rc), fix or upgrade the tool env"
+        exit 1
+        ;;
+esac
 
 # === Step 6: Platform-specific MCP config override ===
 # .mcp.json is Windows-only (uses .exe, backslashes, ${USERPROFILE}, \Lib\).

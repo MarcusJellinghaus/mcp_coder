@@ -67,9 +67,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 8: `.sh` launchers + bash tests — [step_8.md](./steps/step_8.md)
 
-- [ ] Implementation: `tests/launchers/test_launchers_bash.py`, `claude.sh` Step 5b, block in `claude_local.sh`
-- [ ] Quality checks (pylint, pytest, mypy) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: `tests/launchers/test_launchers_bash.py`, `claude.sh` Step 5b, block in `claude_local.sh`
+- [x] Quality checks (pylint, pytest, mypy) — fix all issues
+- [x] Commit message prepared
 
 ### Step 9: `verify` PROJECT rows and LLM TEST gate — [step_9.md](./steps/step_9.md)
 
