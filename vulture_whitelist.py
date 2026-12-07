@@ -682,8 +682,8 @@ _.fixture_catalogue, _.fixture_registry, _.fixture_snapshot_builder
 _.fixture_fake_engine, _.fixture_engine_factory, _.fixture_bot_wiring
 
 # tests/hub/core/cycles/test_launch_bot.py - fixtures registered via
-# @pytest.fixture(name="config_errors") and name="bot_log".
-_.fixture_config_errors, _.fixture_bot_log
+# @pytest.fixture(name="config_errors"), name="bot_log" and name="labels_config".
+_.fixture_config_errors, _.fixture_bot_log, _.fixture_labels_config
 
 # tests/hub/conftest.py - autouse fixture redirecting hub.log to tmp_path
 _._redirect_hub_log
