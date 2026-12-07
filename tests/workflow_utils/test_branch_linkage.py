@@ -105,7 +105,7 @@ class TestIsBranchLinkedToIssue:
         text: str,
         caplog: pytest.LogCaptureFixture,
     ) -> None:
-        """Each row of mcp-workspace#457's verdict table maps to the same bool | None as before."""
+        """Each row of mcp-workspace#457's verdict table maps to the expected bool | None and log record."""
         manager = _manager(lookup)
 
         with caplog.at_level(logging.INFO, logger=LOGGER_NAME):
