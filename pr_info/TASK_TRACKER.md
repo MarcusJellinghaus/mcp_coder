@@ -91,9 +91,9 @@ See [step_8.md](./steps/step_8.md)
 
 See [step_9.md](./steps/step_9.md)
 
-- [ ] Implementation: `hub/core/sources/cpu.py` (`CpuSource`, `CPU`), tests, `SOURCES` registration, `test_sources_are_registered`
-- [ ] Quality checks (pylint, pytest, mypy, lint-imports) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: `hub/core/sources/cpu.py` (`CpuSource`, `CPU`), tests, `SOURCES` registration, `test_sources_are_registered`
+- [x] Quality checks (pylint, pytest, mypy, lint-imports) — fix all issues
+- [x] Commit message prepared
 
 ### Step 10: Footer segments — executors / queue and CPU
 
