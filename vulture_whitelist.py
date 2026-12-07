@@ -747,5 +747,4 @@ _.paint, _.editorEvent, _.closeEvent, _.eventFilter
 # pytest, and autouse fixtures restoring the root logger level
 _.fixture_hub_window, _.fixture_make_hub_window, _.fixture_open_dialog
 _.fixture_run_engine, _.fixture_opened_urls, _.fixture_bot_logger_levels
-_.fixture_log_engine, _.fixture_log_dock
-_._restore_root_level, _._restore_log_levels
+_.fixture_log_engine, _.fixture_log_dock, _._restore_root_level, _._restore_log_levels
