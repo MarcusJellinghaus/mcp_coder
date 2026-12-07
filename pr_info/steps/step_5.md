@@ -12,6 +12,7 @@
 - `src/mcp_coder/hub/core/assess/__init__.py`: register `HoldContributor()` between `AttentionContributor()` and `NextActionContributor()`.
 - `tests/hub/core/assess/test_hold.py`: new.
 - `tests/hub/core/assess/test_next_action.py`: `test_contributor_spec` pin.
+- `tests/hub/conftest.py`: `make_issue` returns `"blocked_by_open": 0` by default. Without it, every fixture issue reads as `None` (unknown), so the hold contributor adds `dependencies unknown` to every row. That breaks the exact-why asserts in `test_next_action.py` (`row.why == ()` for the launch and context rows, and the full list in `test_why_lines`). Tests that need `None` or a count set the key on the returned dict.
 
 ## WHAT
 
@@ -81,3 +82,4 @@ why: one line per reason (LabelHold: "held: <name> — <description>"; BlockerHo
   - a held row without a session gets next action `held: wait`;
   - with a `StatusRow`, the row's own action stays.
 - `test_contributor_spec`: `(status 100, pr_cell 110, attention 120, hold 150, next_action 300)`.
+- The existing exact-why asserts in `test_next_action.py` pass unchanged with the `make_issue` default `blocked_by_open: 0`.

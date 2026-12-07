@@ -112,6 +112,7 @@ Modified (docs):
 - `docs/hub/data-inventory/holds.md`
 - `docs/hub/data-inventory/links.md`
 - `docs/hub/data-inventory/work-groups.md`
+- `docs/hub/data-inventory/row-view.md`
 
 ## Steps
 

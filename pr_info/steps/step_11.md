@@ -13,6 +13,7 @@
 - `docs/hub/data-inventory/holds.md`
 - `docs/hub/data-inventory/links.md`
 - `docs/hub/data-inventory/work-groups.md`
+- `docs/hub/data-inventory/row-view.md`
 
 ## WHAT
 
@@ -20,7 +21,7 @@
 - §3 `LinkIndex`:
   - `components: Mapping[IssueKey, GroupKey]`.
   - New `progress`, `headers` (header candidate; `None` = several heads / cycle) and `open_blockers` (keys of open blockers).
-  - `epics` = the epic's `sub_issues` ref order, then cached open children found via `parent`.
+  - `epics` = the epic's `sub_issues` ref order, then cached children (open or closed) found via `parent`.
   - Built by `build_work_groups` (`links.py`), the one registered builder.
 - §4.4:
   - `hold_reasons` = `LabelHold(name, color, description)` per ignore label, except an `epic: true` label on an `is_parent` issue (not "group header");
@@ -54,6 +55,9 @@
 - `progress` from resolved ref states.
 - `header` rule as in §4.9.
 - Rank 1 includes `assignment == "me"` and excludes any ignore label.
+
+**`row-view.md`**
+- `next_to_pick` row: replace "not an epic header" with "not `is_parent`" (as step 3). Replace "superset of `next_in_epic`" with: `next_in_epic` is a subset of `next_to_pick`, except children that are parents.
 
 ## HOW
 
