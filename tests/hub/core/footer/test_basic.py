@@ -18,6 +18,7 @@ from mcp_coder.hub.core.footer.basic import (
 )
 from mcp_coder.hub.core.footer.launch_bot import LAUNCH_BOT_SEGMENT
 from mcp_coder.hub.core.footer.rate_limit import RATE_LIMIT_SEGMENT
+from mcp_coder.hub.core.footer.sessions import SESSIONS_SEGMENT
 from mcp_coder.hub.core.model import (
     Attention,
     FooterItem,
@@ -129,12 +130,14 @@ def test_segments_registered_in_order() -> None:
         LAST_FETCH,
         ENGINE_STATE,
         RATE_LIMIT_SEGMENT,
+        SESSIONS_SEGMENT,
         LAUNCH_BOT_SEGMENT,
     ]
     assert [s.id for s in footer.SEGMENTS] == [
         "last_fetch",
         "engine_state",
         "rate_limit",
+        "sessions",
         "launch_bot",
     ]
 

@@ -6,10 +6,12 @@ from .base import FooterSegment
 from .basic import ENGINE_STATE, LAST_FETCH
 from .launch_bot import LAUNCH_BOT_SEGMENT
 from .rate_limit import RATE_LIMIT_SEGMENT
+from .sessions import SESSIONS_SEGMENT
 
 SEGMENTS: list[FooterSegment] = [
     LAST_FETCH,
     ENGINE_STATE,
     RATE_LIMIT_SEGMENT,
+    SESSIONS_SEGMENT,
     LAUNCH_BOT_SEGMENT,
 ]
