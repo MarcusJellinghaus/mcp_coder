@@ -1,0 +1,169 @@
+"""``pr_cell`` contributor: the PR column's value (number, link, health flags).
+
+Reads the ``PrHealth`` of the ``pr_health`` source and the resolved status from
+the draft; "merged" / "merge failed" come from the status alone. Runs on
+context rows too. Rows without a PR, without a failing CI run and without a
+merged / merge-failed status get no cell.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from mcp_coder.mcp_workspace_github import RepoIdentifier
+from mcp_coder.workflow_utils.issue_helpers import ignore_reason
+from mcp_coder.workflows.pr_health.assess import PrHealth
+
+from ..model import AssessContext, CellKey, RowFacts
+from ..sources.pr_health import PR
+from .base import RowDraft
+
+
+@dataclass(frozen=True)
+class PrFlag:
+    """One health flag; ``source`` names where it comes from (tooltip)."""
+
+    text: str
+    source: str
+
+
+@dataclass(frozen=True)
+class PrCell:  # pylint: disable=too-many-instance-attributes
+    """The PR column's value; ``number`` None = no open PR, flags only."""
+
+    number: int | None = None
+    url: str | None = None
+    branch: str | None = None
+    head_sha: str | None = None
+    base_branch: str | None = None
+    draft: bool | None = None
+    flags: tuple[PrFlag, ...] = ()
+    merge_ready: bool = False
+
+
+PR_CELL: CellKey[PrCell] = CellKey("pr")
+
+_LABEL_FLAG_TEXT = {"merge_failed": "merge failed", "merged": "merged"}
+"""Flag text of the statuses that are flags on their own, by internal id."""
+
+
+def is_held(facts: RowFacts, ctx: AssessContext) -> bool:
+    """Return whether an ignore label or an open blocker holds the issue."""
+    issue = facts.issue.value
+    if issue is None:
+        return False
+    return ignore_reason(issue, ctx.labels.ignore_labels) is not None
+
+
+def merge_ready(health: PrHealth, held: bool) -> bool:
+    """Return whether the PR could be merged now (data-model §4.6).
+
+    Unchecked verdicts (``None``) count as not ready.
+    """
+    return (
+        health.ci_status == "completed"
+        and health.ci_conclusion == "success"
+        and health.merge_conflict is False
+        and not health.draft
+        and health.mergeable_state not in ("behind", "blocked")
+        and health.alerts_final is True
+        and not health.alerts
+        and health.trusted_feedback is False
+        and not held
+    )
+
+
+def _ci_failing(health: PrHealth) -> PrFlag:
+    return PrFlag("CI failing", f"latest CI run: {health.ci_conclusion}")
+
+
+def health_flags(health: PrHealth, auto_merge: bool) -> list[PrFlag]:
+    """Return the flags of an open PR, in display order.
+
+    Alerts count only once ``alerts_final`` is true.
+    """
+    flags: list[PrFlag] = []
+    if health.merge_conflict:
+        flags.append(PrFlag("merge conflict", "GitHub mergeable_state: dirty"))
+    if health.ci_failed:
+        flags.append(_ci_failing(health))
+    if health.ci_running:
+        flags.append(PrFlag("CI running", "latest CI run not completed"))
+    if health.alerts_final and health.alerts:
+        flags.append(
+            PrFlag(
+                "code-scanning alerts",
+                f"{len(health.alerts)} open code-scanning alert(s)",
+            )
+        )
+    if health.trusted_feedback is True:
+        flags.append(
+            PrFlag(
+                "review feedback",
+                "trusted unresolved threads, changes requested or new comments",
+            )
+        )
+    if logins := health.untrusted_logins:
+        authors = ", ".join(f"@{login}" for login in logins)
+        flags.append(PrFlag("untrusted feedback", f"from {authors} — review manually"))
+    if health.author_trusted is False:
+        flags.append(
+            PrFlag(
+                "untrusted PR author",
+                f"@{health.pr_author}: alerts and review comments not checked",
+            )
+        )
+    if health.approved is True:
+        flags.append(PrFlag("approved", "approved by a trusted reviewer"))
+    if auto_merge:
+        flags.append(PrFlag("auto-merge", "auto_merge in this machine's config.toml"))
+    return flags
+
+
+def _label_flags(draft: RowDraft) -> list[PrFlag]:
+    """Return the merged / merge-failed flag of the resolved status, if any."""
+    status = draft.status
+    if status is None or status.internal_id not in _LABEL_FLAG_TEXT:
+        return []
+    return [PrFlag(_LABEL_FLAG_TEXT[status.internal_id], f"label {status.name}")]
+
+
+class PrCellContributor:
+    """Sets ``PR_CELL`` from the PR health and the resolved status."""
+
+    name = "pr_cell"
+    order = 110
+
+    def contribute(self, facts: RowFacts, ctx: AssessContext, draft: RowDraft) -> None:
+        """Set the PR cell; append a why-line when the branch is not resolved."""
+        label_flags = _label_flags(draft)
+        fact = facts.get(PR)
+        health = fact.value if fact is not None else None
+        if health is None:
+            if label_flags:
+                draft.set_cell(PR_CELL, PrCell(flags=tuple(label_flags)))
+            return
+        if health.branch_status in ("not_found", "ambiguous"):
+            draft.why.append(f"no PR: branch {health.branch_status}")
+        if health.pr_number is None:
+            flags = [_ci_failing(health)] if health.ci_failed else []
+            flags += label_flags
+            if flags:
+                draft.set_cell(
+                    PR_CELL, PrCell(branch=health.branch, flags=tuple(flags))
+                )
+            return
+        base = RepoIdentifier.from_repo_url(facts.repo.repo_url).https_url
+        draft.set_cell(
+            PR_CELL,
+            PrCell(
+                number=health.pr_number,
+                url=f"{base}/pull/{health.pr_number}",
+                branch=health.branch,
+                head_sha=health.head_sha,
+                base_branch=health.base_branch,
+                draft=health.draft,
+                flags=tuple(health_flags(health, facts.repo.auto_merge) + label_flags),
+                merge_ready=merge_ready(health, is_held(facts, ctx)),
+            ),
+        )
