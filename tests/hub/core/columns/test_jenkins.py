@@ -1,0 +1,117 @@
+"""Tests for hub.core.columns.jenkins: the Jenkins column render functions."""
+
+from __future__ import annotations
+
+from datetime import timedelta
+
+import pytest
+
+from mcp_coder.hub.core.assess.jenkins_cell import JENKINS_CELL, JenkinsCell
+from mcp_coder.hub.core.columns.jenkins import JENKINS_COLUMN
+from mcp_coder.hub.core.model import CellMap, RowView
+from tests.hub.conftest import NOW, make_row
+
+START = NOW - timedelta(minutes=23)
+
+
+def _cell(  # pylint: disable=too-many-arguments
+    number: int = 412,
+    *,
+    status: str = "success",
+    waiting: bool = False,
+    running_minutes: int | None = None,
+    step: str | None = "implement",
+    duration_ms: int | None = 300_000,
+) -> JenkinsCell:
+    return JenkinsCell(
+        number=number,
+        status=status,
+        url=f"https://jenkins/job/x/{number}/",
+        waiting=waiting,
+        running_minutes=running_minutes,
+        step=step,
+        start=START,
+        duration_ms=duration_ms,
+        label="repo - #5 - implement",
+    )
+
+
+def _row(cell: JenkinsCell | None) -> RowView:
+    values = {JENKINS_CELL.name: cell} if cell is not None else {}
+    return make_row(cells=CellMap(values))
+
+
+WAITING = _cell(status="running", waiting=True, running_minutes=0, duration_ms=None)
+RUNNING = _cell(status="running", running_minutes=23, duration_ms=None)
+SUCCESS = _cell(411)
+FAILURE = _cell(411, status="failure")
+ABORTED = _cell(411, status="aborted")
+
+
+@pytest.mark.parametrize(
+    ("cell", "text", "background"),
+    [
+        (None, "", None),
+        (WAITING, "#412 · waiting", "#fff3cd"),
+        (RUNNING, "#412 · 23 min", "#cfe2ff"),
+        (SUCCESS, "#411 ✓", "#d1e7dd"),
+        (FAILURE, "#411 ✗ failure", "#f8d7da"),
+        (ABORTED, "#411 ✗ aborted", "#f8d7da"),
+    ],
+    ids=["none", "waiting", "running", "success", "failure", "aborted"],
+)
+def test_text_and_background(
+    cell: JenkinsCell | None, text: str, background: str | None
+) -> None:
+    row = _row(cell)
+    assert JENKINS_COLUMN.text(row) == text
+    assert JENKINS_COLUMN.background(row) == background
+
+
+def test_tooltip_of_finished_build() -> None:
+    assert JENKINS_COLUMN.tooltip(_row(FAILURE)) == "\n".join(
+        [
+            "step: implement",
+            f"started: {START.astimezone():%H:%M}",
+            "duration: 5 min",
+            "result: failure",
+            "label: repo - #5 - implement",
+        ]
+    )
+
+
+def test_tooltip_of_running_build_without_step() -> None:
+    cell = _cell(status="running", running_minutes=23, step=None, duration_ms=None)
+    assert JENKINS_COLUMN.tooltip(_row(cell)) == "\n".join(
+        [
+            f"started: {START.astimezone():%H:%M}",
+            "duration: running",
+            "result: running",
+            "label: repo - #5 - implement",
+        ]
+    )
+
+
+def test_tooltip_without_cell() -> None:
+    assert JENKINS_COLUMN.tooltip(_row(None)) is None
+
+
+def test_sort_key() -> None:
+    assert JENKINS_COLUMN.sort_key(_row(None)) == (0, 0)
+    assert JENKINS_COLUMN.sort_key(_row(SUCCESS)) == (1, 411)
+    rows = [_row(RUNNING), _row(None), _row(SUCCESS)]
+    ordered = sorted(rows, key=JENKINS_COLUMN.sort_key)
+    assert [JENKINS_COLUMN.text(row) for row in ordered] == [
+        "",
+        "#411 ✓",
+        "#412 · 23 min",
+    ]
+
+
+def test_spec() -> None:
+    assert JENKINS_COLUMN.id == "jenkins"
+    assert JENKINS_COLUMN.header == "Jenkins"
+    assert JENKINS_COLUMN.order == 45
+    assert JENKINS_COLUMN.default_visible is True
+    assert JENKINS_COLUMN.parts == {"jenkins", "executors"}
+    assert JENKINS_COLUMN.double_click == "open_console"

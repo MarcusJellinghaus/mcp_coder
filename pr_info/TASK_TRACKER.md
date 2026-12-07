@@ -67,9 +67,9 @@ See [step_5.md](./steps/step_5.md)
 
 See [step_6.md](./steps/step_6.md)
 
-- [ ] Implementation: `assess/jenkins_cell.py`, `columns/jenkins.py`, tests, registrations, `test_registry_lists_columns_by_order`, `test_contributor_spec`
-- [ ] Quality checks (pylint, pytest, mypy, lint-imports) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: `assess/jenkins_cell.py`, `columns/jenkins.py`, tests, registrations, `test_registry_lists_columns_by_order`, `test_contributor_spec`
+- [x] Quality checks (pylint, pytest, mypy, lint-imports) — fix all issues
+- [x] Commit message prepared
 
 ### Step 7: `open_console` action
 
