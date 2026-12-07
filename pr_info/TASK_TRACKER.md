@@ -37,9 +37,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 3: implement failure comment carries the exception text — [step_3.md](./steps/step_3.md)
 
-- [ ] Implementation: test in `test_task_processing.py`, exception text as `TaskOutcome` detail in `process_single_task`
-- [ ] Quality checks (pylint, pytest, mypy) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: test in `test_task_processing.py`, exception text as `TaskOutcome` detail in `process_single_task`
+- [x] Quality checks (pylint, pytest, mypy) — fix all issues
+- [x] Commit message prepared
 
 ### Step 4: `run_session` check (vscodeclaude) — [step_4.md](./steps/step_4.md)
 
