@@ -1,30 +1,52 @@
-"""Session row actions: force-delete the session folder.
+"""Session row actions: open a session, force-delete the session folder.
 
 Each reads the row's ``SESSION_CELL``: ``applies`` / ``confirm`` are cell reads,
 so every open / delete rule lives in the ``interactive_session`` contributor.
 The delete re-assesses under the shared session locks, because the cell's
-verdict can be one sessions poll old.
+verdict can be one sessions poll old. The open holds ``SESSIONS_LOCK`` only:
+it runs no detection, and holding ``DETECTION_LOCK`` across git clone / setup
+would stall the sessions source.
 """
 
 from __future__ import annotations
 
 import logging
 from collections.abc import Mapping
+from pathlib import Path
 from types import MappingProxyType
 
 from mcp_coder.workflows.vscodeclaude.assessment import build_assessments
 from mcp_coder.workflows.vscodeclaude.cleanup import delete_session_folder
 from mcp_coder.workflows.vscodeclaude.config import load_vscodeclaude_config
+from mcp_coder.workflows.vscodeclaude.intervention import run_intervention
+from mcp_coder.workflows.vscodeclaude.session_launch import (
+    launch_vscode,
+    process_eligible_issues,
+)
 from mcp_coder.workflows.vscodeclaude.sessions import load_sessions_strict
+from mcp_coder.workflows.vscodeclaude.types import (
+    LaunchOutcome,
+    VSCodeClaudeConfig,
+    record_outcome,
+)
+from mcp_coder.workflows.vscodeclaude.workspace import get_workspace_file_path
 
 from ..assess.interactive_session import SESSION_CELL, SessionCell
-from ..interactive import session_change_locks, snapshot_cache
-from ..model import HubSnapshot, RepoName, RowView
+from ..cycles.launch_log import format_outcome
+from ..cycles.launch_log import logger as launch_logger
+from ..interactive import SESSIONS_LOCK, session_change_locks, snapshot_cache
+from ..model import HubSnapshot, IssueKey, RepoName, RowView
+from ..repos import RepoRef
 from ..results import ActionResult
 from .base import Action, ActionContext
 
 _REFRESH_SESSIONS: Mapping[str, bool] = MappingProxyType({"sessions": False})
-"""Refresh the sessions source at once (no full refresh) after a delete attempt."""
+"""Refresh the sessions source at once (no full refresh) after an open / delete attempt."""
+
+INTERVENTION_CONFIRM = (
+    "Start an intervention session (automation disabled) on the linked branch "
+    "if any, else the default branch?"
+)
 
 
 def _cell(row: RowView | None) -> SessionCell | None:
@@ -107,6 +129,132 @@ def _delete_run(ctx: ActionContext, row: RowView | None) -> ActionResult:
         else f"{folder} is locked — queued in .to_be_deleted for retry"
     )
     return ActionResult(ok=deleted, message=message, refresh=_REFRESH_SESSIONS)
+
+
+def _open_applies(
+    row: RowView | None, repo: RepoName | None, snapshot: HubSnapshot
+) -> bool:
+    """Return whether the row's session cell has an open mode."""
+    del repo, snapshot
+    cell = _cell(row)
+    return cell is not None and cell.open_mode is not None
+
+
+def _open_confirm(row: RowView | None) -> str | None:
+    """Return the confirm text of Open session; reads the cell only.
+
+    Returns:
+        ``"N/max – start anyway?"`` for a launch at capacity,
+        ``INTERVENTION_CONFIRM`` for an intervention, else ``None``.
+    """
+    cell = _cell(row)
+    if cell is None:
+        return None
+    if cell.open_mode == "intervention":
+        return INTERVENTION_CONFIRM
+    capacity = cell.capacity
+    if (
+        cell.open_mode == "launch"
+        and capacity is not None
+        and capacity.current >= capacity.max_sessions
+    ):
+        return f"{capacity.current}/{capacity.max_sessions} – start anyway?"
+    return None
+
+
+def _open_launch(
+    ctx: ActionContext, ref: RepoRef, key: IssueKey, config: VSCodeClaudeConfig
+) -> tuple[bool, str, list[LaunchOutcome]]:
+    """Start the issue's session through the cycle's own per-issue path.
+
+    The issue comes from the snapshot, so nothing is fetched.
+
+    Returns:
+        Whether a session started, the status message and the outcomes.
+    """
+    number = key[1]
+    issue = ctx.snapshot.issues.get(key)
+    if issue is None:
+        return False, f"#{number} is not cached — session not started", []
+    outcomes: list[LaunchOutcome] = []
+    process_eligible_issues(
+        repo_name=ref.name,
+        repo_config={"repo_url": ref.repo_url},
+        vscodeclaude_config=config,
+        max_sessions=1,
+        current_count=0,
+        all_cached_issues=[issue],
+        skip_github_install=False,
+        outcomes=outcomes,
+    )
+    if any(outcome.kind == "started" for outcome in outcomes):
+        return True, f"started session for #{number}", outcomes
+    return False, f"#{number}: session not started — see hub.log", outcomes
+
+
+def _open_intervention(
+    ref: RepoRef, number: int, config: VSCodeClaudeConfig
+) -> tuple[bool, str, list[LaunchOutcome]]:
+    """Start an intervention session for the issue.
+
+    Returns:
+        Whether it started, the status message and the outcomes.
+    """
+    outcomes: list[LaunchOutcome] = []
+    if run_intervention(ref.name, number, config, skip_github_install=False) != 0:
+        return False, f"#{number}: intervention not started — see hub.log", outcomes
+    record_outcome(outcomes, ref.full_name, number, "started", "intervention")
+    return True, f"started intervention session for #{number}", outcomes
+
+
+def _open_run(ctx: ActionContext, row: RowView | None) -> ActionResult:
+    """Open the row's session by the cell's ``open_mode``.
+
+    Holds ``SESSIONS_LOCK`` for the whole run, so it waits for a running
+    launch cycle. Each started session writes one launch-log line. A rate
+    limit propagates to the engine.
+
+    Returns:
+        ``ok=True`` once VS Code was opened or a session started.
+    """
+    cell = _cell(row)
+    ref = ctx.registry.by_full_name(row.key[0]) if row is not None else None
+    if row is None or cell is None or cell.open_mode is None or ref is None:
+        return ActionResult(ok=False, message="nothing to open")
+    number = row.key[1]
+    config = load_vscodeclaude_config()
+    with SESSIONS_LOCK:
+        if cell.open_mode == "workspace":
+            if cell.folder is None:
+                return ActionResult(ok=False, message="no session folder")
+            launch_vscode(
+                get_workspace_file_path(
+                    config["workspace_base"], Path(cell.folder).name
+                )
+            )
+            return ActionResult(
+                ok=True, message=f"opened {cell.folder}", refresh=_REFRESH_SESSIONS
+            )
+        if cell.open_mode == "launch":
+            ok, message, outcomes = _open_launch(ctx, ref, row.key, config)
+        else:
+            ok, message, outcomes = _open_intervention(ref, number, config)
+        for outcome in outcomes:
+            launch_logger.info("%s", format_outcome(outcome))
+    return ActionResult(ok=ok, message=message, refresh=_REFRESH_SESSIONS)
+
+
+OPEN_SESSION = Action(
+    id="open_session",
+    label="Open session",
+    order=100,
+    scope="row",
+    applies=_open_applies,
+    run=_open_run,
+    confirm=_open_confirm,
+    busy_label="opening…",
+    long_running=True,
+)
 
 
 DELETE_SESSION_FOLDER = Action(

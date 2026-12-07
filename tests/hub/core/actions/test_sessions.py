@@ -1,31 +1,43 @@
-"""Tests for hub.core.actions.sessions: ``delete_session_folder``."""
+"""Tests for hub.core.actions.sessions: ``delete_session_folder``, ``open_session``."""
 
 from __future__ import annotations
 
 import dataclasses
+import logging
 import threading
 from collections.abc import Iterator
+from pathlib import Path
 from typing import Any
 
 import pytest
 
 from mcp_coder.hub.core.actions import ACTIONS, sessions
 from mcp_coder.hub.core.actions.base import ActionContext
-from mcp_coder.hub.core.actions.sessions import DELETE_SESSION_FOLDER
+from mcp_coder.hub.core.actions.sessions import (
+    DELETE_SESSION_FOLDER,
+    INTERVENTION_CONFIRM,
+    OPEN_SESSION,
+)
 from mcp_coder.hub.core.assess.interactive_session import SESSION_CELL, SessionCell
+from mcp_coder.hub.core.cycles.interactive_launch import LaunchCapacity
+from mcp_coder.hub.core.cycles.launch_log import LOGGER_NAME
 from mcp_coder.hub.core.detection_lock import DETECTION_LOCK
 from mcp_coder.hub.core.interactive import SESSIONS_LOCK
 from mcp_coder.hub.core.model import CellMap, RowView
 from mcp_coder.hub.core.options import HubOptions
 from mcp_coder.hub.core.settings import Settings
+from mcp_coder.mcp_workspace_github import GitHubRateLimitError, IssueData
 from mcp_coder.workflows.vscodeclaude.types import (
+    LaunchOutcome,
     LivenessRule,
     LivenessVerdict,
     SessionAssessment,
     VSCodeClaudeSession,
+    record_outcome,
 )
 from tests.hub.conftest import (
     make_assessment,
+    make_issue,
     make_registry,
     make_row,
     make_session,
@@ -66,12 +78,12 @@ def _row(cell: SessionCell | None) -> RowView:
     return make_row(cells=cells)
 
 
-def _ctx() -> ActionContext:
+def _ctx(issues: dict[tuple[str, int], IssueData] | None = None) -> ActionContext:
     return ActionContext(
         options=HubOptions(),
         settings=Settings({}),
         registry=make_registry("repo"),
-        snapshot=make_snapshot(),
+        snapshot=make_snapshot(issues=issues or {}),
         repo=None,
     )
 
@@ -306,3 +318,253 @@ def test_run_waits_for_sessions_lock_before_assessing(
     holder_thread.join(5)
     assert g2.assess_started.is_set()
     assert results == [True]
+
+
+# ================================================================ open_session
+
+ISSUE_KEY = ("owner/repo", 1)
+STATUS = "status-01:created"
+
+
+class _FakeOpen:
+    """Scripted G2 open paths patched into ``actions.sessions``; records lock state."""
+
+    def __init__(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        *,
+        start: bool = True,
+        exit_code: int = 0,
+        raises: Exception | None = None,
+    ) -> None:
+        self.start = start
+        self.exit_code = exit_code
+        self.raises = raises
+        self.vscode_calls: list[tuple[tuple[Any, ...], dict[str, Any]]] = []
+        self.process_calls: list[dict[str, Any]] = []
+        self.intervention_calls: list[tuple[tuple[Any, ...], dict[str, Any]]] = []
+        self.locks: list[tuple[bool, bool]] = []
+        self.entered = threading.Event()
+        self.config = {"workspace_base": WORKSPACE_BASE, "max_sessions": 3}
+        monkeypatch.setattr(sessions, "launch_vscode", self.launch_vscode)
+        monkeypatch.setattr(sessions, "process_eligible_issues", self.process)
+        monkeypatch.setattr(sessions, "run_intervention", self.intervention)
+        monkeypatch.setattr(sessions, "load_vscodeclaude_config", lambda: self.config)
+
+    def _enter(self) -> None:
+        self.entered.set()
+        self.locks.append((SESSIONS_LOCK.locked(), DETECTION_LOCK.locked()))
+        if self.raises is not None:
+            raise self.raises
+
+    def launch_vscode(self, *args: Any, **kwargs: Any) -> int:
+        self._enter()
+        self.vscode_calls.append((args, kwargs))
+        return 1234
+
+    def process(self, **kwargs: Any) -> list[VSCodeClaudeSession]:
+        self._enter()
+        self.process_calls.append(kwargs)
+        if self.start:
+            outcomes: list[LaunchOutcome] = kwargs["outcomes"]
+            record_outcome(outcomes, "owner/repo", 1, "started", STATUS)
+        return []
+
+    def intervention(self, *args: Any, **kwargs: Any) -> int:
+        self._enter()
+        self.intervention_calls.append((args, kwargs))
+        return self.exit_code
+
+
+def _open_row(mode: str | None, **overrides: Any) -> RowView:
+    values: dict[str, Any] = {"open_mode": mode, "can_delete": False}
+    if mode != "workspace":
+        values.update(folder=None, git=None, active=None, session_count=0)
+    values.update(overrides)
+    return _row(_cell(**values))
+
+
+def _open_ctx() -> ActionContext:
+    return _ctx({ISSUE_KEY: make_issue(1)})
+
+
+def _launch_lines(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [
+        r.getMessage()
+        for r in caplog.records
+        if r.name == LOGGER_NAME and r.levelno == logging.INFO
+    ]
+
+
+def test_open_session_is_registered_long_running_before_delete() -> None:
+    assert OPEN_SESSION in ACTIONS
+    assert OPEN_SESSION.id == "open_session"
+    assert OPEN_SESSION.label == "Open session"
+    assert OPEN_SESSION.scope == "row"
+    assert OPEN_SESSION.long_running is True
+    assert OPEN_SESSION.busy_label == "opening…"
+    assert OPEN_SESSION.order < DELETE_SESSION_FOLDER.order
+
+
+@pytest.mark.parametrize("mode", ["workspace", "launch", "intervention"])
+def test_open_applies_with_open_mode(mode: str) -> None:
+    assert OPEN_SESSION.applies(_open_row(mode), None, make_snapshot())
+
+
+def test_open_does_not_apply_without_open_mode() -> None:
+    # The contributor sets open_mode=None for 2+ sessions, .to_be_deleted, an
+    # inactive session, bot_busy and --no-launch.
+    blocked = [
+        _open_row(None, session_count=2),
+        _open_row(None, to_be_deleted=True),
+        _open_row(None, folder=FOLDER, active=False),
+        _open_row(None, no_launch=True),
+    ]
+    for row in blocked:
+        assert not OPEN_SESSION.applies(row, None, make_snapshot())
+    assert not OPEN_SESSION.applies(_row(None), None, make_snapshot())
+    assert not OPEN_SESSION.applies(None, None, make_snapshot())
+
+
+def test_open_confirm_texts(monkeypatch: pytest.MonkeyPatch) -> None:
+    _forbid_subprocess(monkeypatch)
+    confirm = OPEN_SESSION.confirm
+    assert confirm is not None
+    assert confirm(_open_row("workspace")) is None
+    assert confirm(_open_row("launch")) is None
+    assert confirm(_open_row("launch", capacity=LaunchCapacity(2, 3))) is None
+    at_capacity = _open_row("launch", capacity=LaunchCapacity(3, 3))
+    assert confirm(at_capacity) == "3/3 – start anyway?"
+    assert confirm(_open_row("intervention")) == INTERVENTION_CONFIRM
+    assert confirm(_open_row("intervention", capacity=LaunchCapacity(3, 3))) == (
+        INTERVENTION_CONFIRM
+    )
+
+
+def test_open_workspace_launches_vscode_without_status_file(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO, logger=LOGGER_NAME)
+    fake = _FakeOpen(monkeypatch)
+
+    result = OPEN_SESSION.run(_open_ctx(), _open_row("workspace"))
+
+    assert result.ok is True
+    assert dict(result.refresh) == {"sessions": False}
+    assert fake.vscode_calls == [
+        ((Path(WORKSPACE_BASE) / "repo_1.code-workspace",), {})
+    ]
+    assert not fake.process_calls
+    assert not fake.intervention_calls
+    assert not _launch_lines(caplog)
+
+
+def test_open_launch_runs_cycle_path_for_one_issue(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO, logger=LOGGER_NAME)
+    fake = _FakeOpen(monkeypatch)
+
+    result = OPEN_SESSION.run(_open_ctx(), _open_row("launch"))
+
+    assert result.ok is True
+    assert dict(result.refresh) == {"sessions": False}
+    assert len(fake.process_calls) == 1
+    kwargs = fake.process_calls[0]
+    assert kwargs["repo_name"] == "repo"
+    assert kwargs["repo_config"] == {"repo_url": "https://github.com/owner/repo"}
+    assert kwargs["vscodeclaude_config"] is fake.config
+    assert kwargs["max_sessions"] == 1
+    assert kwargs["current_count"] == 0
+    assert kwargs["all_cached_issues"] == [make_issue(1)]
+    assert kwargs["skip_github_install"] is False
+    assert _launch_lines(caplog) == [f"owner/repo#1 started: {STATUS}"]
+
+
+def test_open_launch_without_started_outcome_is_not_ok(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO, logger=LOGGER_NAME)
+    _FakeOpen(monkeypatch, start=False)
+
+    result = OPEN_SESSION.run(_open_ctx(), _open_row("launch"))
+
+    assert result.ok is False
+    assert "hub.log" in result.message
+    assert not _launch_lines(caplog)
+
+
+def test_open_intervention_calls_run_intervention_and_logs_start(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO, logger=LOGGER_NAME)
+    fake = _FakeOpen(monkeypatch, exit_code=0)
+
+    result = OPEN_SESSION.run(_open_ctx(), _open_row("intervention"))
+
+    assert result.ok is True
+    assert fake.intervention_calls == [
+        (("repo", 1, fake.config), {"skip_github_install": False})
+    ]
+    assert _launch_lines(caplog) == ["owner/repo#1 started: intervention"]
+
+
+def test_open_intervention_exit_code_1_is_not_ok_and_logs_nothing(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO, logger=LOGGER_NAME)
+    _FakeOpen(monkeypatch, exit_code=1)
+
+    result = OPEN_SESSION.run(_open_ctx(), _open_row("intervention"))
+
+    assert result.ok is False
+    assert not _launch_lines(caplog)
+
+
+def test_open_without_mode_or_cell_is_not_ok(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake = _FakeOpen(monkeypatch)
+
+    assert OPEN_SESSION.run(_open_ctx(), _open_row(None)).ok is False
+    assert OPEN_SESSION.run(_open_ctx(), _row(None)).ok is False
+    assert OPEN_SESSION.run(_open_ctx(), None).ok is False
+    assert not fake.entered.is_set()
+
+
+@pytest.mark.parametrize("mode", ["workspace", "launch", "intervention"])
+def test_open_holds_sessions_lock_but_not_detection_lock(
+    monkeypatch: pytest.MonkeyPatch, mode: str
+) -> None:
+    fake = _FakeOpen(monkeypatch)
+
+    OPEN_SESSION.run(_open_ctx(), _open_row(mode))
+
+    assert fake.locks == [(True, False)]
+
+
+def test_open_waits_for_sessions_lock(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake = _FakeOpen(monkeypatch)
+    done = threading.Event()
+    results: list[bool] = []
+
+    def runner() -> None:
+        results.append(OPEN_SESSION.run(_open_ctx(), _open_row("launch")).ok)
+        done.set()
+
+    SESSIONS_LOCK.acquire()  # pylint: disable=consider-using-with
+    try:
+        thread = threading.Thread(target=runner, daemon=True)
+        thread.start()
+        assert not fake.entered.wait(0.05)
+    finally:
+        SESSIONS_LOCK.release()
+    assert done.wait(5)
+    thread.join(5)
+    assert results == [True]
+
+
+def test_open_rate_limit_propagates(monkeypatch: pytest.MonkeyPatch) -> None:
+    exc = GitHubRateLimitError("limit", reset_at=None)
+    _FakeOpen(monkeypatch, raises=exc)
+
+    with pytest.raises(GitHubRateLimitError):
+        OPEN_SESSION.run(_open_ctx(), _open_row("launch"))
