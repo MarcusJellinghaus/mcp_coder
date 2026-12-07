@@ -33,9 +33,9 @@ See [step_1.md](./steps/step_1.md)
 ### Step 2: Register the `"log_buffer"` handler; factories' start level; `log.level` default
 See [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation: tests in `test_log_file.py` / `test_settings.py`, then `log_handlers.py` and `settings.py`
-- [ ] Quality checks (pylint, pytest, mypy) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: tests in `test_log_file.py` / `test_settings.py`, then `log_handlers.py` and `settings.py`
+- [x] Quality checks (pylint, pytest, mypy) — fix all issues
+- [x] Commit message prepared
 
 ### Step 3: `run_hub` applies the saved log level after `engine.start()`
 See [step_3.md](./steps/step_3.md)
