@@ -17,6 +17,9 @@ NEXT_ACTION_PARTS: frozenset[str] = frozenset(
 )
 """Parts the Next Action column reads, global parts included."""
 
+HELD_MARKER = "⏸ "
+"""Prefix of the Issue cell of a held row; the only place ``RowView.held`` shows."""
+
 
 def _none(row: RowView) -> str | None:
     """Return no background."""
@@ -25,8 +28,11 @@ def _none(row: RowView) -> str | None:
 
 
 def _issue_text(row: RowView) -> str:
-    """Return ``#<number>``."""
-    return f"#{row.key[1]}"
+    """Return ``#<number>``, prefixed with the held marker for a held row.
+
+    The sort key stays ``row.key``, so the marker does not change the sort.
+    """
+    return f"{HELD_MARKER if row.held else ''}#{row.key[1]}"
 
 
 def _status_text(row: RowView) -> str:
