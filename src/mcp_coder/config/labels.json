@@ -691,5 +691,13 @@
       "color": "fbca04",
       "description": "Parked on purpose; not processed by mcp-coder until removed."
     }
+  ],
+  "hub_labels": [
+    {
+      "name": "favourite",
+      "color": "fbca04",
+      "description": "Always listed in the hub's Favourites group; no workflow effect.",
+      "favourite": true
+    }
   ]
 }
