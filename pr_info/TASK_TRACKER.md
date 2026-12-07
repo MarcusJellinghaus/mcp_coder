@@ -115,9 +115,9 @@ See [step_11.md](./steps/step_11.md)
 
 See [step_12.md](./steps/step_12.md)
 
-- [ ] Implementation: `docs/hub/data-model.md` (§3, §4.7), `docs/hub/open-decisions.md` (D-05, M1)
-- [ ] Quality checks (pylint, pytest, mypy) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: `docs/hub/data-model.md` (§3, §4.7), `docs/hub/open-decisions.md` (D-05, M1)
+- [x] Quality checks (pylint, pytest, mypy) — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 

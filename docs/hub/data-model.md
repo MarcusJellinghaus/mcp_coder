@@ -149,7 +149,8 @@ JENKINS: PartKey[JenkinsPart] = PartKey("jenkins")
 | cycle global `LAUNCH_CAPACITY` | `LaunchCapacity(current, max_sessions)` — sessions N / max of the last cycle run | `cycles/interactive_launch.py` | F1 |
 | `JENKINS` | `JenkinsPart` (§4.7) | `sources/jenkins.py` | F2 |
 | `PR` | `PrPart` (§4.6) | `sources/pr_health.py` | F3 |
-| footer: `EXECUTORS`, `CPU`, `RATE_LIMIT` | `ExecutorSummary`, `float`, `Mapping[str, RateLimitStatus]` | `sources/jenkins.py`, `sources/cpu.py`, `rate_budget.py` | F2, F14 |
+| footer: `EXECUTORS`, `CPU`, `RATE_LIMIT` | `JenkinsExecutors(summary: ExecutorSummary, waiting: BuildInfo \| None)` (hub-side wrapper; `Fact(None)` = Jenkins not configured), `float`, `Mapping[str, RateLimitStatus]` | `sources/jenkins.py`, `sources/cpu.py`, `rate_budget.py` | F2, F14 |
+| global `FINISHED_BUILDS` | `tuple[FinishedBuild, ...]` — builds finished after hub start, kept 2 h | `sources/jenkins.py` | F2 |
 | cells: `TASKS`, `PR_CELL`, `JENKINS_CELL` | `TaskCount \| None`, per column | the contributor's module | T1, F3, F2 |
 | cell `SESSION_CELL` | `SessionCell` — the row's session data plus `open_mode` (`workspace \| launch \| intervention \| None`) and `can_delete`, read by the Open session / Force-delete actions | `assess/interactive_session.py` | F1 |
 
@@ -177,7 +178,7 @@ Favourites (F11) need no cell: membership is `"favourites" in row.selected_by` (
 | Field | Type | Set / cleared | Read by |
 |---|---|---|---|
 | `status_first_seen_at` | `tuple[str \| None, datetime] \| None` — the `(status, time)` pair | engine, when the resolved status differs from the stored one; at hub start = start time for every status present | F2 M1 / M2 grace (3 min, D-05) |
-| `pending_label` | `PendingLabel(label, build: BuildKey, build_end) \| None` | set when a build of the issue finishes with a log label (F2); the issue read wins by Jenkins watch's `current_status` rule (its `updated_at` newer than `build_end`, G5 moves it to `jenkins_operations`), or a hub label write lands | `status` contributor (overlay) |
+| `pending_label` | `PendingLabel(label, build: BuildKey, build_end) \| None` | set by the Jenkins source's memory-update function when a build of the issue finishes with a log label (F2); cleared by the same function once an issue **read** is newer than `build_end` — `issue_read_at = max(RowMemory.refreshed_at, the repo's last_fetched)` through `current_status(..., updated_at=None)` (`jenkins_operations`); the issue's `updated_at` is never used (the build writes the label before it ends) — or when a hub label write lands | `status` contributor (overlay) |
 | `refreshed_at` | `datetime \| None` | quick refresh completed (F2, F7) | F2 M1 / M3 (issue read after the build end) |
 | `last_build` | `BuildInfo \| None` | newest build seen for the issue; kept after it leaves the Jenkins window | Jenkins column, F2 M1 reason line, M3 |
 | `busy` | `str \| None` | pending row action (`refreshing…`, `merging…`); set on the caller's thread by `run_action`, cleared when the action's result is merged | `RowView.busy`; repeat clicks ignored (F7) |
@@ -303,13 +304,13 @@ Source: one tree query per poll (5–10 s) for every running build plus the newe
 | `BuildInfo` | `job_path`, `number`, `status` (`VALID_STATUSES`), `timestamp`, `duration_ms` (`None` while running), `url`, `display_name` (verified) + `label: str \| None` (planned: G5) | Jenkins | tooltip | R-30 |
 | `repo_name`, `issue`, `step` | `str`, `int`, `str` | parsed from `label`, else from `display_name` (`GROUP_NAME`, G5); `repo_name` → `RepoRef` via the registry | build → row | R-30 |
 | `waiting` | `bool` | running and `is_unnamed(display_name, number)` (verified) | Jenkins cell `#412 · waiting`; footer | R-30, R-32 |
-| `queued` | `bool` | a queue item's `LABEL` names the issue (planned: G5 `ExecutorSummary.queued_labels`) | mismatch (counts as running) | R-31 |
+| `queued` | `frozenset[str]` | steps of the queue items whose `LABEL` names the issue (G5 `ExecutorSummary.queued_labels`); truthy = queued | mismatch (a queued build of the label's step counts as running) | R-31 |
 | `newest` | `BuildInfo \| None` | newest build of the issue in this poll, else `RowMemory.last_build` | Jenkins cell; double-click → `open_console` | R-30 |
-| `newest_finished_of_step` | `BuildInfo \| None` | newest finished build whose step = `dispatch.workflow` of the resolved status | mismatch | R-31 |
+| `finished_by_step` | `Mapping[str, BuildInfo]` | newest finished build per step; the mismatch contributor picks the step of the resolved status label | mismatch | R-31 |
 | `log_label` | `str \| None` | G5 `log_label(text)` on the cached console log of a finished build | tooltip; sets `RowMemory.pending_label` | R-33, R-71 |
 | `mismatch` | dark red reason, or a wait line for `bot_pickup` | F2 rules M1–M3 (D-05) through the shared rule function in `jenkins_operations`; none while Jenkins is unreachable | why line | R-31, R-47 |
 
-Footer: `ExecutorSummary(busy, total, queued, queued_labels)` (G5), `cpu_percent` (psutil, F2), `jenkins_error_since`.
+Footer: `ExecutorSummary(busy, total, queued, queued_labels)` (G5), `cpu_percent` (psutil, F2), the Jenkins source's `SourceState.last_ok` ("Jenkins unreachable (last OK HH:MM)").
 
 ### 4.8 Sessions (`SessionPart`)
 
