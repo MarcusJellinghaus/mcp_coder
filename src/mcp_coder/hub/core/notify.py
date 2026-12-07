@@ -1,0 +1,91 @@
+"""Pure notification rules: which rows turned red, the tray count, the start-up gate.
+
+Notifications are computed by diffing delivered snapshots in the UI (the
+bridge is latest-wins, so the UI compares the snapshots it actually received);
+they are not a snapshot field. Context rows are never compared or counted.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+
+from .model import Attention, HubSnapshot, IssueKey, RowView
+
+GATE_TIMEOUT = timedelta(minutes=10)
+"""Notifications start at the latest this long after the first snapshot."""
+
+
+@dataclass(frozen=True)
+class Notification:
+    """One row that rose to red or dark red between two snapshots."""
+
+    issue: IssueKey
+    level: Attention
+    reason: str
+
+
+def compared_rows(snapshot: HubSnapshot) -> dict[IssueKey, RowView]:
+    """Return the non-context scope rows by key, in ``scope_rows`` order."""
+    return {row.key: row for row in snapshot.scope_rows if not row.context}
+
+
+def attention_count(snapshot: HubSnapshot) -> int:
+    """Return how many compared rows are red or dark red."""
+    return sum(
+        1 for row in compared_rows(snapshot).values() if row.attention >= Attention.RED
+    )
+
+
+def worst_level(snapshot: HubSnapshot) -> Attention:
+    """Return the highest attention over compared rows; ``NONE`` without rows."""
+    return max(
+        (row.attention for row in compared_rows(snapshot).values()),
+        default=Attention.NONE,
+    )
+
+
+def diff(prev: HubSnapshot, new: HubSnapshot) -> list[Notification]:
+    """Return the rows of ``new`` that rose to red or dark red since ``prev``.
+
+    Rows compared in both snapshots only: added, removed and context rows never
+    notify, so a row entering the scope already red stays silent.
+
+    Returns:
+        One notification per risen row, in ``new.scope_rows`` (priority) order.
+    """
+    old = compared_rows(prev)
+    notes: list[Notification] = []
+    for key, row in compared_rows(new).items():
+        before = old.get(key)
+        if (
+            before is not None
+            and row.attention >= Attention.RED
+            and row.attention > before.attention
+        ):
+            reason = row.attention_reasons[0] if row.attention_reasons else ""
+            notes.append(Notification(key, row.attention, reason))
+    return notes
+
+
+def gate_open(snapshot: HubSnapshot, first_taken_at: datetime) -> bool:
+    """Return whether start-up is over and notifications may be shown.
+
+    Returns:
+        ``True`` once every source has finished a run (successfully or not),
+        or once ``GATE_TIMEOUT`` has passed since ``first_taken_at``.
+    """
+    every_source_ran = all(
+        state.last_ok is not None or state.last_error is not None
+        for state in snapshot.sources.values()
+    )
+    return every_source_ran or snapshot.taken_at - first_taken_at >= GATE_TIMEOUT
+
+
+def format_notification(note: Notification) -> str:
+    """Return ``"<repo>#<number> <level>: <reason>"``; no ``": "`` without reason."""
+    full_name, number = note.issue
+    repo = full_name.split("/")[-1]
+    level = note.level.name.lower().replace("_", " ")
+    text = f"{repo}#{number} {level}"
+    return f"{text}: {note.reason}" if note.reason else text
