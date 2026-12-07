@@ -34,6 +34,7 @@ def _epic_links() -> LinkIndex:
         progress={EPIC: (1, 3)},
     )
 
+
 FAV = ("favourites",)
 
 
