@@ -16,8 +16,8 @@ def _empty_validation() -> ValidationResults:
     return {"initialized": [], "errors": [], "warnings": []}
 
 
-class TestIgnoreLabelsSummaryLine:
-    """Test the 'Ignore labels:' summary line."""
+class TestCreateOnlyLabelsSummaryLine:
+    """Test the 'Create-only labels:' summary line."""
 
     @pytest.mark.parametrize(
         ("ignore_changes", "expected_line"),
@@ -28,7 +28,7 @@ class TestIgnoreLabelsSummaryLine:
                     "ignore_unchanged": ["Overview", "blocked"],
                     "ignore_differs": [],
                 },
-                "  Ignore labels: Created=1, Unchanged=2, Differs=0",
+                "  Create-only labels: Created=1, Unchanged=2, Differs=0",
             ),
             (
                 {
@@ -36,14 +36,14 @@ class TestIgnoreLabelsSummaryLine:
                     "ignore_unchanged": [],
                     "ignore_differs": [],
                 },
-                "  Ignore labels: Created=0, Unchanged=0, Differs=0",
+                "  Create-only labels: Created=0, Unchanged=0, Differs=0",
             ),
         ],
     )
     def test_line_follows_labels_synced(
         self, ignore_changes: dict[str, list[str]], expected_line: str
     ) -> None:
-        """The ignore line comes right after 'Labels synced:'."""
+        """The create-only line comes right after 'Labels synced:'."""
         label_changes: dict[str, list[str]] = {
             "created": [],
             "updated": [],
@@ -67,7 +67,7 @@ class TestIgnoreLabelsSummaryLine:
         assert lines[synced_index + 1] == expected_line
 
     def test_no_line_without_ignore_keys(self) -> None:
-        """A 4-key dict produces no ignore line."""
+        """A 4-key dict produces no create-only line."""
         label_changes: dict[str, list[str]] = {
             "created": [],
             "updated": [],
@@ -84,7 +84,7 @@ class TestIgnoreLabelsSummaryLine:
             gen_actions_requested=False,
         ).splitlines()
 
-        assert not any(line.startswith("  Ignore labels:") for line in lines)
+        assert not any(line.startswith("  Create-only labels:") for line in lines)
 
 
 class TestFormatValidationSummary:

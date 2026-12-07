@@ -54,8 +54,9 @@ itself when the blocker closes, also across repos. A just-added link can be miss
 reliable guard. vscodeclaude keeps an existing session for a natively blocked issue
 (`Blocked (dependency)`) instead of deleting it.
 
-`define-labels` creates the missing ones. It never updates or deletes an existing ignore
-label; a difference in color, description or name case is logged at INFO.
+Create-only sync covers the ignore labels and the `hub_labels` entries (e.g. `favourite`):
+`define-labels` creates the missing ones and never updates or deletes an existing one; a
+difference in color, description or name case is logged at INFO.
 
 ## Using the define-labels Command
 
@@ -114,7 +115,7 @@ It ends with a summary:
 ```text
 Summary:
   Labels synced: Created=N, Updated=N, Deleted=N, Unchanged=N
-  Ignore labels: Created=N, Unchanged=N, Differs=N
+  Create-only labels: Created=N, Unchanged=N, Differs=N
 ```
 
 ## GitHub Actions Setup

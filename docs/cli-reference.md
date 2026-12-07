@@ -642,7 +642,7 @@ Also available as an MCP tool in mcp-workspace.
 
 ### gh-tool define-labels
 
-Sync the workflow status labels to the GitHub repository: validate the label config, then create, update and delete `status-*` label definitions. It also creates the missing ignore labels (`Epic`, `Overview` (still accepted; use `Epic` for new epics), `blocked`, `wait`) without overwriting existing ones. The optional operations are opt-in.
+Sync the workflow status labels to the GitHub repository: validate the label config, then create, update and delete `status-*` label definitions. It also creates the missing ignore labels (`Epic`, `Overview` (still accepted; use `Epic` for new epics), `blocked`, `wait`) and hub labels (`favourite`) without overwriting existing ones. The optional operations are opt-in.
 
 ```bash
 mcp-coder gh-tool define-labels [OPTIONS]
@@ -659,7 +659,7 @@ The summary reports both label sets:
 ```text
 Summary:
   Labels synced: Created=N, Updated=N, Deleted=N, Unchanged=N
-  Ignore labels: Created=N, Unchanged=N, Differs=N
+  Create-only labels: Created=N, Unchanged=N, Differs=N
 ```
 
 See [Label Setup](getting-started/label-setup.md).
