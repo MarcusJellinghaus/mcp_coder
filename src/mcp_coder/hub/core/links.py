@@ -217,8 +217,8 @@ def build_work_groups(
 
     An issue is ready when it is open, not started and has no open blocker by
     the ``blocked_by_open`` count. ``next_to_pick`` holds the ready issues
-    that are neither label-held nor parents; ``next_in_epic`` the ready,
-    not label-held children of open epics.
+    that are neither label-held nor parents; ``next_in_epic`` those of them
+    that are children of open epics, so it is a subset of ``next_to_pick``.
 
     Returns:
         ``links`` with every field replaced.
@@ -241,21 +241,27 @@ def build_work_groups(
         open_keys, is_parent, parent_edges, _block_edges(issues, open_keys, registry)
     )
     open_blockers, blocking = _blockers(issues, open_keys, registry)
-    pickable = frozenset(
-        key
-        for key in open_keys
-        if _not_started(issues[key], catalogue)
-        and not has_open_blocker(issues[key])
-        and not _label_held(issues[key], catalogue)
+    next_to_pick = (
+        frozenset(
+            key
+            for key in open_keys
+            if _not_started(issues[key], catalogue)
+            and not has_open_blocker(issues[key])
+            and not _label_held(issues[key], catalogue)
+        )
+        - is_parent
     )
     return dataclasses.replace(
         links,
         blocking=blocking,
         open_blockers=open_blockers,
         next_in_epic=frozenset(
-            ref.key for key in is_parent for ref in children[key] if ref.key in pickable
+            ref.key
+            for key in is_parent
+            for ref in children[key]
+            if ref.key in next_to_pick
         ),
-        next_to_pick=pickable - is_parent,
+        next_to_pick=next_to_pick,
         epics={key: tuple(ref.key for ref in children[key]) for key in is_parent},
         is_parent=is_parent,
         progress={

@@ -8,6 +8,9 @@ from typing import Any, cast
 
 import pytest
 
+from mcp_coder.hub.core.assess.base import RowDraft
+from mcp_coder.hub.core.assess.epic import EpicContributor
+from mcp_coder.hub.core.assess.priority import PriorityContributor
 from mcp_coder.hub.core.labels import LabelCatalogue
 from mcp_coder.hub.core.links import (
     LINK_INDEX_BUILDERS,
@@ -20,7 +23,13 @@ from mcp_coder.hub.core.links import (
 from mcp_coder.hub.core.model import IssueKey, LinkIndex
 from mcp_coder.hub.core.repos import RepoRegistry
 from mcp_coder.mcp_workspace_github import IssueData
-from tests.hub.conftest import make_catalogue, make_issue, make_registry
+from tests.hub.conftest import (
+    make_catalogue,
+    make_context,
+    make_issue,
+    make_registry,
+    make_row_facts,
+)
 
 CATALOGUE = LabelCatalogue(statuses={}, default_status=None)
 REGISTRY = RepoRegistry()
@@ -440,6 +449,7 @@ def test_next_to_pick_excludes_issue_with_open_blocker_ref() -> None:
             issue(R, 2, labels=["status-04:plan-review"]), False, id="started"
         ),
         pytest.param(issue(R, 2, state="closed"), False, id="closed"),
+        pytest.param(issue(R, 2, sub_issues_total=1), False, id="sub-epic"),
     ],
 )
 def test_next_in_epic(child: tuple[IssueKey, IssueData], expected: bool) -> None:
@@ -455,6 +465,24 @@ def test_next_in_epic_lists_every_ready_sibling() -> None:
     )
     assert links.next_in_epic == frozenset({(R, 2), (OTH, 3)})
     assert links.next_to_pick == frozenset({(R, 2), (OTH, 3)})
+
+
+def test_ready_sub_epic_is_not_next_in_epic_nor_rank_4() -> None:
+    sub_epic = issue(R, 2, sub_issues=[ref(R, 3)], sub_issues_total=1)
+    links = build(
+        issue(R, 1, sub_issues=[ref(R, 2)], sub_issues_total=1),
+        sub_epic,
+        issue(R, 3, parent=(R, 2)),
+    )
+    assert links.next_in_epic == frozenset({(R, 3)})
+    assert links.next_in_epic <= links.next_to_pick
+    facts = make_row_facts(sub_epic[1])
+    ctx = make_context(links=links)
+    draft = RowDraft()
+    EpicContributor().contribute(facts, ctx, draft)
+    PriorityContributor().contribute(facts, ctx, draft)
+    assert "next in epic" not in draft.why
+    assert draft.rank == (5, 0)
 
 
 def test_standalone_issue_picked_but_not_next_in_epic() -> None:
