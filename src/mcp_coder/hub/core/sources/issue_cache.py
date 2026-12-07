@@ -1,7 +1,8 @@
 """``issue_cache`` source: reads the shared issue cache and the launch preview.
 
-The only writer of the shared issue cache (through
-``build_cached_issues_by_repo``). A rate limit raised anywhere in ``poll``
+Refreshes the shared issue cache through ``build_cached_issues_by_repo``. The
+Launch bot cycle also patches that cache (dispatch and park labels, written by
+the coordinator). A rate limit raised anywhere in ``poll``
 propagates, so the engine pauses; caches already written for earlier repos are
 picked up by the next run.
 """

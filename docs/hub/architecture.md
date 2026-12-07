@@ -120,7 +120,7 @@ The hub core step (H1a) defines these extension points (all Qt-free); the hub wi
 | Local sessions | 5–10 s | local | vscodeclaude detection signals (window titles, pids, folders) and git status, assessed against the issue cache's facts (which include every session issue); no GitHub fallback (G2's `fetch_missing=False`). Rows and next actions from G2's `status_rows`, the same rules as `vscodeclaude status`. |
 | CPU | 2–5 s | local | `psutil`. |
 
-Labels the hub writes itself (dispatch, parking at `status-01b`, merge) go straight into the cache with `update_issue_labels_in_cache` (R-72).
+Labels the hub writes itself (dispatch, parking at `status-01b`, merge) go straight into the cache with `update_issue_labels_in_cache` (R-72). The Launch bot cycle shows its own label writes as replacement issues built from the dispatch records, without re-reading the cache; PR-health escalations show at the next `issue_cache` poll.
 
 **Cost by scope** (D-04). The view mode never changes what is fetched from GitHub: the issue cache already holds every open issue (full refresh lists `state="open"` without label, assignee or count limits; verified mcp-workspace `cache.py` `_fetch_and_merge_issues`). Rule: cheap contributors (status, holds, links, label attention, priority) run for every row of the scope; expensive sources (PR health, Jenkins builds) cover only rows of the Active scope (`active` selector), whatever the mode. The `sessions` source is not scope-bound: it reads the whole sessions file every 10 s. Sizing case: 10 repos × 1,000 open issues = 10,000 rows in All.
 
@@ -128,7 +128,7 @@ Labels the hub writes itself (dispatch, parking at `status-01b`, merge) go strai
 
 - One toggle rule (D-28): a cycle covers a repo when its global toggle is on, the run has no `--no-launch`, and the repo's Show and its own per-repo toggle are on. The engine calls each cycle once per interval with that repo set.
 - **Launch interactive** runs the vscodeclaude `launch` + `cleanup` cycle on a timer for the enabled repos. Same code as `mcp-coder vscodeclaude launch`.
-- **Launch bot** runs one coordinator cycle (`workflows/coordinator`) per interval over all enabled repos, so the global dispatch order and the shared executor capacity hold: eligible issues (a natively blocked `status-02` issue is moved to `status-01b`, D-23, G6) → Jenkins capacity → dispatch → PR-health escalations.
+- **Launch bot** runs one coordinator cycle (`workflows/coordinator`) per interval over all enabled repos, so the global dispatch order and the shared executor capacity hold, in the coordinator's order: per-repo capacity gate → issue cache / eligible issues → park (a natively blocked `status-02` issue is moved to `status-01b`, D-23, G6) → PR-health escalations → global sort → trust gate → dispatch. The hub runs it as `LaunchBotCycle` (1 min, `owner="hub"` on the dispatch lock) and logs on `mcp_coder.hub.bot`.
 - Both write one log line per launch (R-83).
 
 ### Concurrency with the CLI
@@ -136,7 +136,7 @@ Labels the hub writes itself (dispatch, parking at `status-01b`, merge) go strai
 Bot work runs in one of three modes (R-63): hub only; scheduled `mcp-coder coordinator --all` only (hub closed or Launch bot off); both.
 
 - **One lock helper** (D-29) for all three locks below: MW2's `file_lock` (OS lock on a sidecar file, `msvcrt` / `fcntl`, released when the process dies; no PID or age-based takeover), reached through mcp_coder's `mcp_workspace` shim.
-- **Dispatch lock**: `~/.mcp_coder/coordinator_dispatch.lock`, held for the duration of a coordinator cycle by both `mcp-coder coordinator` and the hub (taken inside `run_dispatch_cycle`, G6). A cycle that can't get the lock skips and logs it. This prevents double dispatch when both run.
+- **Dispatch lock**: `~/.mcp_coder/coordinator_dispatch.lock`, held for the duration of a coordinator cycle by both `mcp-coder coordinator` and the hub (taken inside `run_dispatch_cycle`, G6). A cycle that can't get the lock skips and logs it. This prevents double dispatch when both run. Hub close waits for a running bot cycle (`engine.stop()` joins it), so a started dispatch finishes its label write.
 - **Same Windows user assumed**: the locks and caches live under `~/.mcp_coder` (`get_user_app_data_dir`), so they are shared only if the hub and the Jenkins agent running `mcp-coder coordinator --all` run as the same user. Both log the lock path; G6 checks they match.
 - **"Both" mode caveat**: the scheduled job dispatches every configured repo; the hub's per-repo Launch bot toggle doesn't stop it.
 - **Issue cache files** have no cross-process lock today (last writer wins), and the hub, the CLI and Jenkins jobs all write them. `get_all_cached_issues` loads, fetches over the network, then saves, so a lock alone is not enough: mcp-workspace W-2 reloads and merges under the lock before saving. Part of Phase 1.

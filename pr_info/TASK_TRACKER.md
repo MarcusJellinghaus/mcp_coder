@@ -61,9 +61,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 7: Docs — coordinator order, replacement issues, writers — [step_7.md](./steps/step_7.md)
 
-- [ ] Implementation (docs + `issue_cache.py` docstring)
-- [ ] Quality checks (pylint, fast pytest) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (docs + `issue_cache.py` docstring)
+- [x] Quality checks (pylint, fast pytest) — fix all issues
+- [x] Commit message prepared
 
 ### Step 8: `hub_ui_integration` test — Launch bot toggle and repo entry — [step_8.md](./steps/step_8.md)
 

@@ -394,7 +394,7 @@ GitHub is the arbiter for issue facts; there are several writers by nature. **Th
 | Store | Writers | Hub-side path | Conflict handling |
 |---|---|---|---|
 | Status label on GitHub | humans, skills (also patch the cache through mcp-workspace `set_issue_status`, verified), Jenkins workflows, coordinator dispatch, PR-health escalation, G6 gate, F9 merge | F4 cycle (dispatch, escalation, G6 gate), F9 action | GitHub first, then the cache patch (§5.2). |
-| Issue cache files | hub `issue_cache` source, quick refresh (F2, F7), label patches, CLI, Jenkins jobs | mcp-workspace functions only | MW2 lock + reload-merge-save (W-2). |
+| Issue cache files | hub `issue_cache` source, quick refresh (F2, F7), label patches, F4 Launch bot cycle (coordinator label patches), CLI, Jenkins jobs | mcp-workspace functions only | MW2 lock + reload-merge-save (W-2). |
 | PR, branch caches | hub `pr_health` source, coordinator `check_pr_health` | `PullRequestCache` / `BranchLookupCache` `save()` | newer snapshot wins; expired slots dropped (verified). |
 | Sessions file | vscodeclaude (CLI and F1's cycle), `delete_session_folder` (F1) | vscodeclaude functions | no lock (unchanged, G-14): run only one of `.bat` loop / Launch interactive. |
 | Log cache | G5 helper (hub, Jenkins watch) | G5 | finished builds only; never rewritten. |
@@ -406,6 +406,8 @@ GitHub is the arbiter for issue facts; there are several writers by nature. **Th
 1. Write on GitHub (`update_workflow_label` / `apply_final_label`).
 2. On success, patch the cache: `update_issue_labels_in_cache(repo_identifier, number, old, new)` (one swap; verified; never raises). The patch touches only `labels`, so PR slot fingerprints stay valid.
 3. Clear the issue's `RowMemory.pending_label`, re-read the cache files (no GitHub call) and publish (R-72).
+
+**Launch bot cycle** (F4): steps 1 and 2 happen inside the coordinator. The hub doesn't re-read the cache; it builds replacement `IssueData` from the dispatch records: `STARTED` / `NOT_STARTED` → the label's `next_label`, park → the blocked target; none for `STARTED_LABEL_RATE_LIMITED`. `fetched_at` is the repo's `last_fetched`, so the next `issue_cache` poll still wins. `NOT_STARTED`: the coordinator patches the cache to `next_label` although no job started, so the issue stays there until a full refresh and isn't retried meanwhile — existing coordinator behaviour, mirrored by the hub.
 
 ### 5.3 Unknown vs. empty
 
