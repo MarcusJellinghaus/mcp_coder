@@ -493,6 +493,7 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
         """Merge (a rate limit pauses after the partial facts are merged), publish."""
         name = cycle.name
         last_error = None if result is not None else str(error)
+        rate_limited = result is not None and result.rate_limit is not None
         try:
             if result is None:
                 logger.warning("Hub cycle %s failed: %s", name, last_error)
@@ -512,7 +513,11 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
         finally:
             self._cycle_runner.mark_done(name)
             self._state.update_cycle(
-                name, running=False, last_run=self._clock(), last_error=last_error
+                name,
+                running=False,
+                last_run=self._clock(),
+                last_error=last_error,
+                rate_limited=rate_limited,
             )
         self._publish()
         if result is not None:

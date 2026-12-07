@@ -43,8 +43,14 @@ class LaunchLog:
     def __init__(self) -> None:
         self._last_skipped: frozenset[tuple[str, int | None, str]] = frozenset()
 
-    def emit(self, outcomes: Sequence[LaunchOutcome]) -> None:
-        """Log one INFO line per outcome; repeated ``skipped`` outcomes are left out."""
+    def emit(self, outcomes: Sequence[LaunchOutcome], *, partial: bool = False) -> None:
+        """Log one INFO line per outcome; repeated ``skipped`` outcomes are left out.
+
+        Args:
+            outcomes: The outcomes of one cycle run.
+            partial: The run ended early (e.g. a rate limit), so skips it did
+                not reach are kept in the memory instead of being forgotten.
+        """
         seen: set[tuple[str, int | None, str]] = set()
         for outcome in outcomes:
             if outcome.kind == "skipped":
@@ -53,4 +59,7 @@ class LaunchLog:
                 if key in self._last_skipped:
                     continue
             logger.info("%s", format_outcome(outcome))
-        self._last_skipped = frozenset(seen)
+        if partial:
+            self._last_skipped |= seen
+        else:
+            self._last_skipped = frozenset(seen)

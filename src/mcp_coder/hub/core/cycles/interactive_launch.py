@@ -123,6 +123,7 @@ class InteractiveLaunchCycle:
         if not delivered:
             return self._carry_over(ctx)
         outcomes: list[LaunchOutcome] = []
+        completed = False
         with session_change_locks(ctx.stop, self._lock_poll) as held:
             if not held or ctx.stop.is_set():
                 return self._carry_over(ctx)
@@ -143,6 +144,7 @@ class InteractiveLaunchCycle:
                     log_level=logging.DEBUG,
                     outcomes=outcomes,
                 )
+                completed = True
             except GitHubRateLimitError as exc:
                 self._last_facts = _row_facts(outcomes, ctx.registry, datetime.now(UTC))
                 return CycleResult(
@@ -151,7 +153,7 @@ class InteractiveLaunchCycle:
                     rate_limit=exc,
                 )
             finally:
-                self._log.emit(outcomes)
+                self._log.emit(outcomes, partial=not completed)
         now = datetime.now(UTC)
         self._last_facts = _row_facts(outcomes, ctx.registry, now)
         return CycleResult(

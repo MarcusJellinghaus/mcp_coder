@@ -374,7 +374,7 @@ Built by `assess_row()` from `RowFacts` + `AssessContext`; memory only.
 | `groups` | `tuple[GroupNode, ...]` | grouper; the one tree every front-end renders | R-12 |
 | `repos` | `Mapping[RepoName, RepoState(last_fetched, stale, paused, error)]` | issue cache (`stale` from the age of `last_fetched`, §4.1), registry and `issue_cache` errors (§4.1), engine | R-16 |
 | `sources` | `Mapping[str, SourceState(last_ok, last_error, next_due, running, last_started)]` | engine; `last_error` = the error of the latest run (`None` after a successful one); `last_started` = start time of the latest run, set when it starts | N-01 |
-| `cycles` | `Mapping[str, CycleState(running, last_run, last_error, paused_until)]` | engine | N-01 |
+| `cycles` | `Mapping[str, CycleState(running, last_run, last_error, paused_until, rate_limited)]` | engine; `rate_limited` = the latest run returned a rate limit with its partial result | N-01 |
 | `footer` | `tuple[FooterItem, ...]` | footer segments from the footer parts | R-32, R-109 |
 | `taken_at` | `datetime` | engine clock | N-01 |
 | `paused_until` | `datetime \| None` | engine: end of the current rate-limit pause; `engine_state` footer segment | N-01 |

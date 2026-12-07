@@ -78,11 +78,21 @@ def test_last_run_error_in_tooltip() -> None:
 
 def test_rate_limited_run_without_error() -> None:
     item = _render(
-        LaunchCapacity(1, 3), CycleState(last_run=LAST_RUN), paused_until=RESUME
+        LaunchCapacity(1, 3),
+        CycleState(last_run=LAST_RUN, rate_limited=True),
+        paused_until=RESUME,
     )
     assert item is not None
     assert item.tooltip == f"Last cycle run: {_hhmm(LAST_RUN)} — rate-limited"
     assert "ok" not in item.tooltip
+
+
+def test_pause_of_another_source_keeps_a_good_run_ok() -> None:
+    item = _render(
+        LaunchCapacity(1, 3), CycleState(last_run=LAST_RUN), paused_until=RESUME
+    )
+    assert item is not None
+    assert item.tooltip == f"Last cycle run: {_hhmm(LAST_RUN)} — ok"
 
 
 def test_running_cycle_is_marked() -> None:

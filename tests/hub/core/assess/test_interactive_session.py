@@ -265,6 +265,15 @@ def test_one_free_slot_for_several_create_rows_promises_no_launch() -> None:
     assert why == ["queued: 1 free session slot(s) for 3 eligible issues"]
 
 
+def test_full_capacity_queues_the_launch_row() -> None:
+    global_facts = dict(SUMMARY_OK)
+    global_facts[LAUNCH_CAPACITY] = Fact(LaunchCapacity(3, 3), NOW)
+    _, why = _run(
+        _facts(), _ctx("create", global_facts=global_facts, settings=TOGGLES_ON)
+    )
+    assert why == ["queued: no free session slot (3/3 sessions)"]
+
+
 @pytest.mark.parametrize(
     ("settings", "no_launch", "capacity"),
     [

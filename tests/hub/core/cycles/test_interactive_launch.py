@@ -315,6 +315,31 @@ def test_rate_limit_returns_partial_facts_and_previous_capacity(
     assert _launch_lines(caplog) == ["owner/a#1 started"]
 
 
+def test_unchanged_capacity_skip_is_not_relogged_after_a_rate_limited_run(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.INFO, logger=LOGGER_NAME)
+    hold = _o("owner/a", 1, "skipped", "HOLD")
+    launch = FakeLaunch([hold, _o("owner/a", None, "skipped", "at capacity (2/2)")])
+    cycle = _cycle(launch)
+    cycle.run(_ctx(_snapshot()))
+    assert _launch_lines(caplog) == [
+        "owner/a#1 skipped: HOLD",
+        "owner/a skipped: at capacity (2/2)",
+    ]
+
+    caplog.clear()
+    launch.outcomes = [hold]
+    launch.raises = GitHubRateLimitError("limit", reset_at=None)
+    cycle.run(_ctx(_snapshot()))
+
+    launch.outcomes = [hold, _o("owner/a", None, "skipped", "at capacity (3/3)")]
+    launch.raises = None
+    cycle.run(_ctx(_snapshot()))
+
+    assert not _launch_lines(caplog)
+
+
 def test_other_errors_propagate_after_logging(
     caplog: pytest.LogCaptureFixture,
 ) -> None:

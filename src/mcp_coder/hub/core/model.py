@@ -238,6 +238,8 @@ class CycleState:
     last_run: datetime | None = None
     last_error: str | None = None
     paused_until: datetime | None = None
+    rate_limited: bool = False
+    """Whether the last run returned a rate limit with its result."""
 
 
 @dataclass(frozen=True)

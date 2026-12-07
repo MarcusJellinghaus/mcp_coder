@@ -3,7 +3,7 @@
 Precomputes the Open session mode and whether the folder may be force-deleted,
 so the actions' ``applies`` / ``confirm`` are cell reads. Adds the
 "launches next cycle" (or "queued: …" when the free slots do not cover every
-eligible issue) and "skipped: <reason>" why-lines while Launch
+eligible issue or none is free) and "skipped: <reason>" why-lines while Launch
 interactive is on for the row's repo. Runs for context rows too; never changes
 the next action or the attention.
 """
@@ -91,8 +91,8 @@ def _launch_candidates(ctx: AssessContext, enabled: tuple[RepoName, ...]) -> int
     return count
 
 
-def _launch_why(capacity: LaunchCapacity | None, candidates: int) -> str | None:
-    """Return the why-line of a launchable row, or ``None`` at capacity.
+def _launch_why(capacity: LaunchCapacity | None, candidates: int) -> str:
+    """Return the why-line of a launchable row.
 
     The cycle's launch order is not known here, so a launch is promised only
     while every candidate fits into the free slots (or the capacity is unknown).
@@ -101,7 +101,10 @@ def _launch_why(capacity: LaunchCapacity | None, candidates: int) -> str | None:
         return LAUNCHES_NEXT_CYCLE
     free = capacity.max_sessions - capacity.current
     if free <= 0:
-        return None
+        return (
+            "queued: no free session slot "
+            f"({capacity.current}/{capacity.max_sessions} sessions)"
+        )
     if candidates <= free:
         return LAUNCHES_NEXT_CYCLE
     return f"queued: {free} free session slot(s) for {candidates} eligible issues"
@@ -166,9 +169,7 @@ class InteractiveSessionContributor:
         if facts.repo.name not in enabled:
             return
         if open_mode == "launch":
-            why = _launch_why(capacity, _launch_candidates(ctx, enabled))
-            if why is not None:
-                draft.why.append(why)
+            draft.why.append(_launch_why(capacity, _launch_candidates(ctx, enabled)))
         outcomes = facts.get(LAUNCH_OUTCOMES)
         for outcome in (outcomes.value or ()) if outcomes is not None else ():
             if outcome.kind == "skipped":

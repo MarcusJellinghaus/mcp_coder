@@ -95,6 +95,7 @@ def test_github_source_rate_limit_pauses_github_sources_and_cycles(
             engine_factory, gh, local, cycles=[cycle], settings=LAUNCH_ON
         )
         recorder.wait(_cycle_ran)
+        assert not engine.snapshot.cycles["cyc"].rate_limited
         gh.result = _limit()
         assert engine.refresh("gh").result(5) is ERROR
         snapshot = engine.snapshot
@@ -180,6 +181,7 @@ def test_cycle_partial_facts_are_merged_then_the_engine_pauses(
     snapshot = recorder.wait(lambda s: s.paused_until == RESET and _cycle_ran(s))
     assert snapshot.global_facts[G1] == Fact(1, NOW)
     assert snapshot.cycles["cyc"].paused_until == RESET
+    assert snapshot.cycles["cyc"].rate_limited
     clock.advance(2 * MINUTE)
     engine.tick()
     time.sleep(0.1)

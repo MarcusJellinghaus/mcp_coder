@@ -45,7 +45,7 @@ def render_sessions(snapshot: HubSnapshot) -> FooterItem | None:
     else:
         if state.last_error:
             result = state.last_error
-        elif snapshot.paused_until is not None:
+        elif state.rate_limited:
             result = "rate-limited"
         else:
             result = "ok"
