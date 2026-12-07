@@ -31,9 +31,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: `check_branch_status` skill — arguments, `--repo`, remote mode ([step_2.md](./steps/step_2.md))
 
-- [ ] Implementation: rewrite `.claude/skills/check_branch_status/SKILL.md` (frontmatter, `## Arguments`, `## Remote targets`, re-run row)
-- [ ] Quality checks (skill-file tests, format, pylint, mypy, fast unit tests) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: rewrite `.claude/skills/check_branch_status/SKILL.md` (frontmatter, `## Arguments`, `## Remote targets`, re-run row)
+- [x] Quality checks (skill-file tests, format, pylint, mypy, fast unit tests) — fix all issues
+- [x] Commit message prepared
 
 ### Step 3: `epic_run` cross-repo bullet and docs ([step_3.md](./steps/step_3.md))
 
