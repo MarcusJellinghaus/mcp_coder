@@ -12,6 +12,7 @@
 
 - `src/mcp_coder/hub/ui/app.py`
 - `tests/hub/ui/test_app.py`
+- `vulture_whitelist.py`: whitelist the new autouse fixture `_restore_root_level` from `test_app.py` (`_._restore_root_level`), with a comment line naming the file, following the pattern at `vulture_whitelist.py:679-741`.
 
 ## WHAT
 

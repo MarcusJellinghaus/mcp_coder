@@ -97,6 +97,7 @@ New module `hub/ui/log_view.py`, registered with one line in `DOCKS` (`hub/ui/ex
 | `tests/hub/core/test_log_file.py` | Factory start-level tests, `"log_buffer"` in `build_engine` |
 | `tests/hub/core/test_settings.py` | `log.level` default |
 | `tests/hub/ui/test_app.py` | Root-level restore fixture; saved / invalid level tests |
+| `vulture_whitelist.py` | The new test fixtures (steps 3 and 4), following the pattern at `vulture_whitelist.py:679-741` |
 | `docs/hub/architecture.md` | §3 table rows, §6 |
 | `docs/hub/data-inventory/hub-memory-and-settings.md` | `log.level` row |
 
@@ -118,6 +119,6 @@ New module `hub/ui/log_view.py`, registered with one line in `DOCKS` (`hub/ui/ex
 - Logging is global state. Tests restore the root and handler levels they change, and detach any handler they attach.
 - Subscribers never log; `emit` never touches widgets.
 - Checks after each step:
-  - `mcp__mcp-tools-py__run_format_code`, `run_pylint_check`, `run_mypy_check`, `run_ruff_check` and `run_lint_imports_check`;
+  - `mcp__mcp-tools-py__run_format_code`, `run_pylint_check`, `run_mypy_check`, `run_ruff_check`, `run_lint_imports_check` and `run_vulture_check` (CI runs vulture at `--min-confidence 60`);
   - the fast pytest run from `CLAUDE.md`;
   - for steps 3–4, also `run_pytest_check(extra_args=["-n", "auto"], markers=["hub_ui_integration"])`.

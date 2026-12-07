@@ -18,6 +18,7 @@
 - `src/mcp_coder/hub/ui/extensions/__init__.py`: import `make_log_dock` and register it:
   `DOCKS: list[DockSpec] = [DockSpec("log", "Log", 10, make_log_dock, default_visible=False)]`.
 - New: `tests/hub/ui/test_log_view.py`, marked `hub_ui_integration`, with module-level `importorskip` as in the other UI tests. Fixtures live in this module.
+- `vulture_whitelist.py`: whitelist the new fixtures from `test_log_view.py` — the autouse root-level fixture and the `log_engine` and `log_dock` fixtures (their `fixture_*` function names when registered with `@pytest.fixture(name=...)`), with a comment line naming the file, following the pattern at `vulture_whitelist.py:679-741`.
 
 ## WHAT
 
@@ -161,9 +162,12 @@ Feed records with `buffer.handle(logging.makeLogRecord({...}))`. Never attach th
     - never writes `hub.json` for the dock: no `settings.update` call with path `"log.level"`, and `json.loads(hub.json)["log"]["level"] == "WARNING"`.
     (Window-state writes by `HubMainWindow` itself are not part of this check.)
 11. **Missing handlers:** with the default `hub_window` (`FakeEngine.log_handlers == {}`), the dock exists, the level combo and both open actions are disabled, and the model is empty.
-12. **Auto-scroll:** at the bottom, new rows keep the view at the bottom. After `scrollToTop()`, new rows leave the scrollbar value unchanged. Use enough rows to get a scrollbar; set the view height small.
+12. **Auto-scroll:**
+    - the dock is hidden by default, so first show the window and the dock: `window.show()`, `window.docks["log"].show()`, then `qtbot.waitExposed(window)`;
+    - set the view height small and add enough rows, then assert `dock.view.verticalScrollBar().maximum() > 0`;
+    - only then: at the bottom, new rows keep the view at the bottom; after `scrollToTop()`, new rows leave the scrollbar value unchanged.
 13. **Deleted dock:**
     - handle a record so a drain is queued;
-    - delete the window with `close()` + `deleteLater()` + `QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)`;
+    - delete only the `QDockWidget` `window.docks["log"]`, not the window `qtbot.addWidget` registered: `deleteLater()` + `QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)`. This keeps pytest-qt's teardown from calling `close()` on an already-deleted C++ object;
     - process events with `qtbot.wait(50)`;
     - no exception is raised, and handling another record does not call the closed gate's wake.
