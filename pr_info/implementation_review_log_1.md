@@ -19,3 +19,20 @@ tasks
 applied
 applied
 applied
+
+## Round 2 — 2026-12-07
+
+**Findings**:
+
+`src/mcp_coder/hub/core/labels.py:25` — low — The three attention levels are defined in three places: `_ATTENTION_LEVELS` here, `ATTENTION_LEVELS` in `config/label_config.py:18`, and the `LEVELS` keys in `hub/core/assess/attention.py:19`. Since the round-1 fix, the catalogue no longer calls `get_label_attention` (`config/label_config.py:186`), so only tests use that accessor now. The catalogue should import `ATTENTION_LEVELS` from `label_config`, which this module already imports from.
+
+**Decisions**:
+
+tasks
+
+- In src/mcp_coder/hub/core/labels.py around line 25, delete the local `_ATTENTION_LEVELS` definition. Import `ATTENTION_LEVELS` from `mcp_coder.config.label_config` (this module already imports from there) and use it for the attention membership check, so the catalogue validates against the same set as the config. Keep the existing non-string and missing-`internal_id` tolerance, and run the existing label and attention tests to confirm behaviour is unchanged.
+
+**Changes**:
+
+applied
+applied
