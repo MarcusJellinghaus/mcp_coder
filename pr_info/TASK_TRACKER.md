@@ -51,9 +51,9 @@ See [step_3.md](./steps/step_3.md)
 
 See [step_4.md](./steps/step_4.md)
 
-- [ ] Implementation: `tests/hub/core/test_engine_jenkins.py` (blocked poll, GitHub rate limit, failed poll marks facts with error)
-- [ ] Quality checks (pylint, pytest, mypy, lint-imports) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: `tests/hub/core/test_engine_jenkins.py` (blocked poll, GitHub rate limit, failed poll marks facts with error)
+- [x] Quality checks (pylint, pytest, mypy, lint-imports) — fix all issues
+- [x] Commit message prepared
 
 ### Step 5: `refresh_issue_in_cache` shim export + `build_refresh` source
 
