@@ -478,9 +478,9 @@ def test_engine_stop_waits_for_the_running_dispatch(
 def test_cycles_registers_one_launch_bot_cycle_with_the_real_wiring(
     bot_wiring: list[tuple[Any, Any]],
 ) -> None:
-    assert len(CYCLES) == 1
-    cycle = CYCLES[0]
-    assert isinstance(cycle, LaunchBotCycle)
+    bots = [c for c in CYCLES if isinstance(c, LaunchBotCycle)]
+    assert len(bots) == 1
+    cycle = bots[0]
     assert cycle.name == CYCLE_NAME == "launch_bot"
     assert cycle.toggle == "bot"
     assert cycle.cost == "github"

@@ -706,6 +706,10 @@ _.fixture_record
 # @pytest.fixture(name="env"), injected by pytest.
 _.fixture_env
 
+# tests/hub/core/test_interactive.py - autouse fixture checking both locks
+# are free after each test.
+_._locks_free
+
 # =============================================================================
 # Hub core — slots for later steps
 # =============================================================================
