@@ -691,6 +691,9 @@ _._redirect_hub_log
 # tests/hub/ui/test_repo_dialog.py - autouse fixture patching the bot config check
 _._usable_bot_config
 
+# tests/hub/ui/test_launch_bot_ui.py - autouse fixture patching the bot config check
+_._bot_config
+
 # tests/hub/core/test_publish.py - fixture registered via
 # @pytest.fixture(name="calls"), injected by pytest.
 _.fixture_calls

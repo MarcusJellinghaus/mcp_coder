@@ -67,9 +67,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 8: `hub_ui_integration` test — Launch bot toggle and repo entry — [step_8.md](./steps/step_8.md)
 
-- [ ] Implementation (tests; production fix only if in scope per step)
-- [ ] Quality checks (pylint, mypy, `hub_ui_integration`) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests; production fix only if in scope per step)
+- [x] Quality checks (pylint, mypy, `hub_ui_integration`) — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 
