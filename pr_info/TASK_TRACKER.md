@@ -35,9 +35,9 @@ See [step_1.md](./steps/step_1.md)
 
 See [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation: `hub/core/sources/jenkins.py` (`JenkinsSource`, `JENKINS`, `EXECUTORS`, `build_issue`), tests, `SOURCES` registration, `test_sources_are_registered`
-- [ ] Quality checks (pylint, pytest, mypy, lint-imports) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: `hub/core/sources/jenkins.py` (`JenkinsSource`, `JENKINS`, `EXECUTORS`, `build_issue`), tests, `SOURCES` registration, `test_sources_are_registered`
+- [x] Quality checks (pylint, pytest, mypy, lint-imports) — fix all issues
+- [x] Commit message prepared
 
 ### Step 3: Finished-build path — log label, pending label, `FINISHED_BUILDS`
 
