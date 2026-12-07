@@ -749,3 +749,8 @@ _.fixture_run_engine, _.fixture_opened_urls, _.fixture_bot_logger_levels
 
 # tests/hub/ui/test_app.py - autouse fixture restoring the root logger level
 _._restore_root_level
+
+# tests/hub/ui/test_log_view.py - autouse fixture restoring the root logger
+# level and fixtures registered via @pytest.fixture(name=...)
+_._restore_log_levels
+_.fixture_log_engine, _.fixture_log_dock

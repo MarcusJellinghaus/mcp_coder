@@ -47,9 +47,9 @@ See [step_3.md](./steps/step_3.md)
 ### Step 4: Log dock `hub/ui/log_view.py` + `DOCKS` registration
 See [step_4.md](./steps/step_4.md)
 
-- [ ] Implementation: tests in `tests/hub/ui/test_log_view.py`, then `log_view.py`, the `DOCKS` entry in `extensions/__init__.py` and `vulture_whitelist.py`
-- [ ] Quality checks (pylint, pytest incl. `hub_ui_integration`, mypy) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: tests in `tests/hub/ui/test_log_view.py`, then `log_view.py`, the `DOCKS` entry in `extensions/__init__.py` and `vulture_whitelist.py`
+- [x] Quality checks (pylint, pytest incl. `hub_ui_integration`, mypy) — fix all issues
+- [x] Commit message prepared
 
 ### Step 5: Docs — architecture §3 / §6 and the `log.level` data-inventory row
 See [step_5.md](./steps/step_5.md)
