@@ -1,0 +1,243 @@
+"""``pr_health`` source: read-only PR health of the active issues in the PR range.
+
+Runs G3's ``assess_pr`` in full mode and stores the ``PrHealth`` under ``PR``.
+Read-only: never writes labels or comments. A final result is re-assessed on
+every run (served from mcp-workspace's cache slots); a non-final one (no PR
+yet, a failed lookup, CI running, GitHub still computing) only once its
+``next_due`` has passed. The source returns a fact for every selected key on
+every run because its results replace the previous run's facts.
+
+Errors are isolated per issue and per repo; only ``GitHubRateLimitError``
+escapes ``poll``, so the engine pauses.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from typing import Literal
+
+from mcp_coder.config.label_config import (
+    build_label_lookups,
+    get_labels_config_path,
+    load_labels_config,
+)
+from mcp_coder.mcp_workspace_github import (
+    BranchLookupCache,
+    CIResultsManager,
+    IssueBranchManager,
+    IssueData,
+    PullRequestCache,
+    PullRequestManager,
+    RepoIdentifier,
+    get_trusted_commenters,
+)
+from mcp_coder.workflow_utils.rate_limit import raise_if_rate_limited
+from mcp_coder.workflows.pr_health.assess import PrHealth, assess_pr
+
+from ..model import Fact, IssueKey, PartKey
+from ..rate_budget import utc_now
+from ..repos import RepoRef
+from ..results import SourceResult
+from ..settings import Settings
+from .base import PollContext
+from .issue_cache import SOURCE_NAME as ISSUE_CACHE
+
+logger = logging.getLogger(__name__)
+
+SOURCE_NAME = "pr_health"
+PR: PartKey[PrHealth] = PartKey(SOURCE_NAME)
+RECHECK = timedelta(minutes=2)
+GRACE = timedelta(seconds=5)
+"""Scheduler jitter: a run this close to ``next_due`` counts as due."""
+
+PR_RANGE_IDS: frozenset[str] = frozenset(
+    {
+        "pr_created",
+        "merge_conflict",
+        "fixing_merge_conflict",
+        "merge_conflict_failed",
+        "pr_merge_conflict",
+        "failing_ci",
+        "fixing_ci",
+        "ci_fix_failed",
+        "pr_ci_failed",
+        "pr_review_comments",
+        "merge_failed",
+    }
+)
+"""Internal ids of the status labels whose issues have (or had) a PR."""
+
+
+def is_final(health: PrHealth) -> bool:
+    """Return whether ``health`` will not change until the PR or its CI changes.
+
+    Not final: no PR, a failed lookup, CI running, no CI run yet, GitHub still
+    computing the mergeable state, or alerts of a trusted author's PR that are
+    not final yet.
+    """
+    if health.pr_number is None or health.lookup_error:
+        return False
+    if health.ci_running or health.ci_status == "none":
+        return False
+    if health.mergeable_state == "unknown":
+        return False
+    return not (health.author_trusted and health.alerts_final is False)
+
+
+@dataclass(frozen=True)
+class _Entry:
+    """Last fact of one issue; ``next_due`` None = final, re-assess every run."""
+
+    fact: Fact[PrHealth]
+    next_due: datetime | None
+
+
+class PrHealthSource:
+    """Assesses the PR of every active, open issue in the PR range."""
+
+    name = SOURCE_NAME
+    cost: Literal["github"] = "github"
+    interval = RECHECK
+    after: tuple[str, ...] = (ISSUE_CACHE,)
+
+    def __init__(self, *, clock: Callable[[], datetime] = utc_now) -> None:
+        self._clock = clock
+        # A source never runs concurrently with itself, so no lock.
+        self._memory: dict[IssueKey, _Entry] = {}
+
+    def enabled(self, settings: Settings) -> bool:
+        """Return ``True``; the active keys limit what is assessed."""
+        del settings
+        return True
+
+    def poll(self, ctx: PollContext) -> SourceResult:
+        """Assess the due PRs; serve the others from memory.
+
+        Returns:
+            A ``PR`` fact for every active, open issue carrying a PR-range
+            status label.
+
+        Raises:
+            GitHubRateLimitError: A GitHub call hit a rate limit.
+        """  # noqa: DOC502 - raised via raise_if_rate_limited
+        now = self._clock()
+        names = build_label_lookups(load_labels_config(get_labels_config_path()))[
+            "id_to_name"
+        ]
+        pr_names = {names[i] for i in PR_RANGE_IDS if i in names}
+        selected: dict[IssueKey, IssueData] = {}
+        for key in sorted(ctx.active_keys):
+            issue = ctx.snapshot.issues.get(key)
+            if (
+                issue is not None
+                and issue["state"] == "open"
+                and pr_names & set(issue["labels"])
+            ):
+                selected[key] = issue
+        for key in set(self._memory) - set(selected):
+            del self._memory[key]
+        facts: dict[IssueKey, Fact[PrHealth]] = {}
+        due: dict[RepoRef, list[tuple[IssueKey, IssueData]]] = {}
+        for key, issue in selected.items():
+            entry = self._memory.get(key)
+            if entry and entry.next_due and now < entry.next_due - GRACE:
+                facts[key] = entry.fact
+            elif (repo := ctx.repos.by_full_name(key[0])) is None:
+                facts[key] = self._failed(key, "repo not configured", now)
+            else:
+                due.setdefault(repo, []).append((key, issue))
+        if due:
+            trusted = get_trusted_commenters()
+            for repo, items in due.items():
+                facts |= self._assess_repo(repo, items, names, trusted, now)
+        return SourceResult(facts=facts)
+
+    def _assess_repo(  # pylint: disable=too-many-arguments
+        self,
+        repo: RepoRef,
+        items: list[tuple[IssueKey, IssueData]],
+        names: dict[str, str],
+        trusted: frozenset[str],
+        now: datetime,
+    ) -> dict[IssueKey, Fact[PrHealth]]:
+        """Assess the due issues of one repo through run-scoped caches.
+
+        Returns:
+            One fact per item; every item errored when the caches cannot be
+            set up.
+
+        Raises:
+            GitHubRateLimitError: A GitHub call hit a rate limit; the caches
+                are saved first.
+        """  # noqa: DOC502 - raised via raise_if_rate_limited
+        try:
+            url = RepoIdentifier.from_repo_url(repo.repo_url).https_url
+            branch_cache = BranchLookupCache.load(IssueBranchManager(repo_url=url))
+            pr_cache = PullRequestCache.load(PullRequestManager(repo_url=url))
+            ci_manager = CIResultsManager(repo_url=url)
+        except Exception as exc:  # pylint: disable=broad-exception-caught  # isolated per repo
+            raise_if_rate_limited(exc)
+            logger.warning("PR health: skipping repo %s: %s", repo.name, exc)
+            error = f"PR caches unavailable: {exc}"
+            return {key: self._failed(key, error, now) for key, _ in items}
+        facts: dict[IssueKey, Fact[PrHealth]] = {}
+        try:
+            for key, issue in items:
+                try:
+                    health = assess_pr(
+                        issue,
+                        branch_cache=branch_cache,
+                        pr_cache=pr_cache,
+                        ci_manager=ci_manager,
+                        trusted=trusted,
+                        review_label_name=names["pr_review_comments"],
+                        created_label_name=names["pr_created"],
+                        first_hit_only=False,
+                        log_level=logging.INFO,
+                    )
+                except Exception as exc:  # pylint: disable=broad-exception-caught  # isolated per issue
+                    raise_if_rate_limited(exc)
+                    logger.warning(
+                        "PR health: %s #%d failed: %s", repo.name, key[1], exc
+                    )
+                    facts[key] = self._failed(key, f"PR health failed: {exc}", now)
+                else:
+                    facts[key] = self._remember(key, health, now)
+        finally:
+            try:
+                pr_cache.save()
+            finally:
+                branch_cache.save()
+        return facts
+
+    def _remember(
+        self, key: IssueKey, health: PrHealth, now: datetime
+    ) -> Fact[PrHealth]:
+        """Store a fresh assessment; a non-final one is next due after ``RECHECK``.
+
+        Returns:
+            The fact; ``error`` names the failed lookups of a partial result.
+        """
+        error = (
+            "PR lookup failed: " + ", ".join(health.lookup_error)
+            if health.lookup_error
+            else None
+        )
+        fact = Fact(health, now, error)
+        next_due = None if is_final(health) else now + RECHECK
+        self._memory[key] = _Entry(fact, next_due)
+        return fact
+
+    def _failed(self, key: IssueKey, error: str, now: datetime) -> Fact[PrHealth]:
+        """Store a failure keeping the previous value; next due after ``RECHECK``.
+
+        Returns:
+            The previous value (``None`` without one) with ``error`` set.
+        """
+        prev = self._memory.get(key)
+        fact: Fact[PrHealth] = Fact(prev.fact.value if prev else None, now, error)
+        self._memory[key] = _Entry(fact, now + RECHECK)
+        return fact
