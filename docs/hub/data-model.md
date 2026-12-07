@@ -202,7 +202,7 @@ Notifications (F11) compare the new snapshot with the previous one; no extra mem
 
 ### 4.2 Issue (`IssueData`, verified)
 
-Polled per shown repo: incremental (default 3 min, D-08), full (`cache_refresh_minutes`), quick refresh of one issue (`refresh_issue_in_cache`, planned: MW1). Closed issues: §2.
+Polled per shown repo: incremental (default 3 min, D-08), full (`cache_refresh_minutes`), quick refresh of one issue (`refresh_issue_in_cache`). Closed issues: §2.
 
 | Field | Read by | Req |
 |---|---|---|
