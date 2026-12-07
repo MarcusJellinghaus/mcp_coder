@@ -82,9 +82,9 @@ See [step_8.md](./steps/step_8.md)
 ### Step 9: `hub_ui_integration` test — repo dialog entries and session row actions
 See [step_9.md](./steps/step_9.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 10: Docs — the hub replaces the `.bat` loop
 See [step_10.md](./steps/step_10.md)
