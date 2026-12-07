@@ -1,0 +1,147 @@
+"""``interactive_session`` contributor: the session cell the session row actions read.
+
+Precomputes the Open session mode and whether the folder may be force-deleted,
+so the actions' ``applies`` / ``confirm`` are cell reads. Adds the
+"launches next cycle" and "skipped: <reason>" why-lines while Launch
+interactive is on for the row's repo. Runs for context rows too; never changes
+the next action or the attention.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Literal
+
+from ..cycles.base import cycle_repos
+from ..cycles.interactive_launch import (
+    LAUNCH_CAPACITY,
+    LAUNCH_OUTCOMES,
+    LaunchCapacity,
+)
+from ..model import AssessContext, CellKey, RowFacts
+from ..sources.sessions import SESSIONS, SESSIONS_SUMMARY, SessionPart
+from .base import RowDraft
+
+OpenMode = Literal["workspace", "launch", "intervention"]
+
+_LAUNCH_KINDS = ("create", "create_untrusted")
+
+
+@dataclass(frozen=True)
+class SessionCell:  # pylint: disable=too-many-instance-attributes
+    """What the session row actions read; the decisions are precomputed here."""
+
+    folder: str | None
+    """The single session's folder."""
+    git: str | None
+    """The single session's git status."""
+    active: bool | None
+    """Whether the single session is active."""
+    to_be_deleted: bool
+    """Any session of the issue is in ``.to_be_deleted``."""
+    session_count: int
+    """Sessions of the issue, ``.to_be_deleted`` ones included."""
+    kind: str | None
+    """The status row's kind (``SessionAction`` value or ``StatusRowKind``)."""
+    no_launch: bool
+    capacity: LaunchCapacity | None
+    open_mode: OpenMode | None
+    can_delete: bool
+
+
+SESSION_CELL: CellKey[SessionCell] = CellKey("interactive_session")
+
+
+def _open_mode(  # pylint: disable=too-many-arguments,too-many-return-statements
+    *,
+    blocked: bool,
+    single: SessionPart | None,
+    issue_open: bool,
+    kind: str | None,
+    bot_busy: bool,
+) -> OpenMode | None:
+    """Return what Open session does for the row, or ``None`` when it does not apply.
+
+    ``blocked`` covers ``--no-launch``, unknown sessions, a ``.to_be_deleted``
+    session and duplicate sessions.
+    """
+    if blocked:
+        return None
+    if single is not None:
+        return "workspace" if single.assessment.verdict.active else None
+    if not issue_open:
+        return None
+    if kind in _LAUNCH_KINDS:
+        return "launch"
+    if bot_busy:
+        return None
+    return "intervention"
+
+
+class InteractiveSessionContributor:
+    """Sets ``SESSION_CELL`` and the launch why-lines on every row."""
+
+    name = "interactive_session"
+    order = 310
+
+    def contribute(self, facts: RowFacts, ctx: AssessContext, draft: RowDraft) -> None:
+        """Write the session cell; add the why-lines while the toggle is on."""
+        fact = facts.get(SESSIONS)
+        parts: tuple[SessionPart, ...] = (fact.value or ()) if fact else ()
+        summary = ctx.global_facts.get(SESSIONS_SUMMARY)
+        known = (
+            summary is not None
+            and summary.error is None
+            and (fact is None or fact.error is None)
+        )
+        tbd = any(part.to_be_deleted for part in parts)
+        single = parts[0] if len(parts) == 1 and not tbd else None
+        row = ctx.status_rows.get(facts.key)
+        kind = str(row.kind) if row is not None else None
+        issue = facts.issue.value
+        issue_open = issue is not None and issue["state"] == "open"
+        no_launch = ctx.options.no_launch
+        capacity_fact = ctx.global_facts.get(LAUNCH_CAPACITY)
+        capacity: LaunchCapacity | None = (
+            capacity_fact.value if capacity_fact is not None else None
+        )
+        open_mode = _open_mode(
+            blocked=no_launch or not known or tbd or len(parts) >= 2,
+            single=single,
+            issue_open=issue_open,
+            kind=kind,
+            bot_busy=draft.category == "bot_busy",
+        )
+        can_delete = (
+            not no_launch
+            and known
+            and single is not None
+            and not single.assessment.verdict.active
+        )
+        draft.set_cell(
+            SESSION_CELL,
+            SessionCell(
+                folder=single.session["folder"] if single else None,
+                git=single.assessment.git_status if single else None,
+                active=single.assessment.verdict.active if single else None,
+                to_be_deleted=tbd,
+                session_count=len(parts),
+                kind=kind,
+                no_launch=no_launch,
+                capacity=capacity,
+                open_mode=open_mode,
+                can_delete=can_delete,
+            ),
+        )
+        if facts.repo.name not in cycle_repos(
+            "interactive", ctx.repos, ctx.settings, ctx.options
+        ):
+            return
+        if open_mode == "launch" and (
+            capacity is None or capacity.current < capacity.max_sessions
+        ):
+            draft.why.append("launches next cycle")
+        outcomes = facts.get(LAUNCH_OUTCOMES)
+        for outcome in (outcomes.value or ()) if outcomes is not None else ():
+            if outcome.kind == "skipped":
+                draft.why.append(f"skipped: {outcome.reason}")

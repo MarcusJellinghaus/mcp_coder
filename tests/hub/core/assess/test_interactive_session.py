@@ -1,0 +1,307 @@
+"""Tests for hub.core.assess.interactive_session: ``InteractiveSessionContributor``."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from typing import Any
+
+import pytest
+
+from mcp_coder.hub.core.assess.base import RowDraft
+from mcp_coder.hub.core.assess.interactive_session import (
+    SESSION_CELL,
+    InteractiveSessionContributor,
+    SessionCell,
+)
+from mcp_coder.hub.core.cycles.interactive_launch import (
+    LAUNCH_CAPACITY,
+    LAUNCH_OUTCOMES,
+    LaunchCapacity,
+)
+from mcp_coder.hub.core.labels import Category
+from mcp_coder.hub.core.model import AssessContext, Fact, PartKey, RowFacts
+from mcp_coder.hub.core.options import HubOptions
+from mcp_coder.hub.core.settings import Settings
+from mcp_coder.hub.core.sources.sessions import (
+    SESSIONS,
+    SESSIONS_SUMMARY,
+    SessionPart,
+)
+from mcp_coder.workflows.vscodeclaude.types import (
+    LaunchOutcome,
+    LivenessRule,
+    LivenessVerdict,
+    SessionAction,
+    StatusRow,
+    StatusRowKind,
+)
+from tests.hub.conftest import (
+    DEFAULT_REPO,
+    NOW,
+    make_assessment,
+    make_context,
+    make_issue,
+    make_row_facts,
+    make_session,
+)
+
+KEY = (DEFAULT_REPO, 1)
+SUMMARY_OK: dict[PartKey[Any], Fact[Any]] = {SESSIONS_SUMMARY: Fact(1, NOW)}
+TOGGLES_ON = Settings(
+    {"launch": {"interactive": True}, "repos": {"repo": {"interactive": True}}}
+)
+LAUNCHES = "launches next cycle"
+
+
+def _part(
+    folder: str = "C:/w/repo_1", *, active: bool = True, tbd: bool = False
+) -> SessionPart:
+    assessment = make_assessment(folder)
+    if not active:
+        assessment = replace(
+            assessment,
+            verdict=LivenessVerdict(active=False, rule=LivenessRule.NO_MATCH),
+        )
+    return SessionPart(make_session(1, folder=folder), assessment, tbd)
+
+
+def _status_row(kind: SessionAction | StatusRowKind) -> StatusRow:
+    return StatusRow(
+        repo_full_name=DEFAULT_REPO,
+        number=1,
+        folder=None,
+        kind=kind,
+        status="status-04:plan-review",
+        git="-",
+        vscode="-",
+        action="-",
+    )
+
+
+def _facts(
+    *parts: SessionPart,
+    state: str = "open",
+    sessions_error: str | None = None,
+    outcomes: tuple[LaunchOutcome, ...] | None = None,
+) -> RowFacts:
+    facts: dict[str, Fact[Any]] = {}
+    if parts or sessions_error is not None:
+        facts[SESSIONS.name] = Fact(parts, NOW, error=sessions_error)
+    if outcomes is not None:
+        facts[LAUNCH_OUTCOMES.name] = Fact(outcomes, NOW)
+    return make_row_facts(make_issue(1, state=state), parts=facts)
+
+
+def _ctx(
+    kind: SessionAction | StatusRowKind | None = None,
+    *,
+    global_facts: dict[PartKey[Any], Fact[Any]] | None = None,
+    settings: Settings | None = None,
+    no_launch: bool = False,
+) -> AssessContext:
+    return make_context(
+        status_rows={KEY: _status_row(kind)} if kind is not None else {},
+        global_facts=SUMMARY_OK if global_facts is None else global_facts,
+        settings=settings if settings is not None else Settings({}),
+        options=HubOptions(no_launch=no_launch),
+    )
+
+
+def _run(
+    facts: RowFacts, ctx: AssessContext, *, category: Category | None = None
+) -> tuple[SessionCell, list[str]]:
+    draft = RowDraft(category=category)
+    InteractiveSessionContributor().contribute(facts, ctx, draft)
+    cell = draft.cells[SESSION_CELL.name]
+    assert isinstance(cell, SessionCell)
+    return cell, draft.why
+
+
+def _skipped(reason: str) -> LaunchOutcome:
+    return LaunchOutcome(DEFAULT_REPO, 1, "skipped", reason, NOW)
+
+
+@pytest.mark.parametrize("kind", ["create", "create_untrusted"])
+def test_no_session_launch_row(kind: StatusRowKind) -> None:
+    cell, _ = _run(_facts(), _ctx(kind))
+    assert cell.open_mode == "launch"
+    assert cell.can_delete is False
+    assert cell.kind == kind
+    assert cell.session_count == 0
+    assert cell.folder is None
+
+
+@pytest.mark.parametrize("kind", [None, "needs_branch", "awaiting_merge"])
+def test_no_session_intervention(kind: StatusRowKind | None) -> None:
+    cell, _ = _run(_facts(), _ctx(kind))
+    assert cell.open_mode == "intervention"
+    assert cell.can_delete is False
+
+
+def test_no_session_bot_busy() -> None:
+    cell, _ = _run(_facts(), _ctx(), category="bot_busy")
+    assert cell.open_mode is None
+
+
+@pytest.mark.parametrize("kind", [None, "create"])
+def test_no_session_closed_issue(kind: StatusRowKind | None) -> None:
+    cell, _ = _run(_facts(state="closed"), _ctx(kind))
+    assert cell.open_mode is None
+
+
+def test_one_active_session() -> None:
+    cell, _ = _run(_facts(_part()), _ctx(SessionAction.KEEP_ACTIVE))
+    assert cell.open_mode == "workspace"
+    assert cell.can_delete is False
+    assert cell.active is True
+    assert cell.kind == "keep_active"
+
+
+def test_one_inactive_session() -> None:
+    cell, _ = _run(_facts(_part(active=False)), _ctx(SessionAction.RESTART))
+    assert cell.open_mode is None
+    assert cell.can_delete is True
+    assert cell.folder == "C:/w/repo_1"
+    assert cell.git == "Clean"
+    assert cell.active is False
+    assert cell.session_count == 1
+    assert cell.to_be_deleted is False
+
+
+@pytest.mark.parametrize(
+    "parts",
+    [
+        (_part(), _part("C:/w/repo_1b")),
+        (_part(active=False), _part("C:/w/repo_1b", tbd=True)),
+        (_part(active=False, tbd=True),),
+    ],
+    ids=["two", "one plus to_be_deleted", "only to_be_deleted"],
+)
+def test_duplicate_or_to_be_deleted(parts: tuple[SessionPart, ...]) -> None:
+    cell, _ = _run(_facts(*parts), _ctx())
+    assert cell.open_mode is None
+    assert cell.can_delete is False
+    assert cell.folder is None
+    assert cell.session_count == len(parts)
+
+
+def test_to_be_deleted_flag() -> None:
+    cell, _ = _run(_facts(_part(tbd=True)), _ctx())
+    assert cell.to_be_deleted is True
+
+
+@pytest.mark.parametrize(
+    "parts",
+    [(), (_part(),), (_part(active=False),)],
+    ids=["no session", "active", "inactive"],
+)
+def test_no_launch(parts: tuple[SessionPart, ...]) -> None:
+    cell, _ = _run(_facts(*parts), _ctx("create", no_launch=True))
+    assert cell.open_mode is None
+    assert cell.can_delete is False
+    assert cell.no_launch is True
+
+
+@pytest.mark.parametrize(
+    ("global_facts", "sessions_error"),
+    [
+        ({}, None),
+        ({SESSIONS_SUMMARY: Fact(1, NOW, error="locked")}, None),
+        (SUMMARY_OK, "locked"),
+    ],
+    ids=["summary missing", "summary errored", "row errored"],
+)
+@pytest.mark.parametrize("active", [True, False])
+def test_sessions_unknown(
+    global_facts: dict[PartKey[Any], Fact[Any]],
+    sessions_error: str | None,
+    active: bool,
+) -> None:
+    facts = _facts(_part(active=active), sessions_error=sessions_error)
+    cell, _ = _run(facts, _ctx(global_facts=global_facts))
+    assert cell.open_mode is None
+    assert cell.can_delete is False
+
+
+def test_sessions_unknown_without_session() -> None:
+    cell, _ = _run(_facts(), _ctx("create", global_facts={}))
+    assert cell.open_mode is None
+
+
+@pytest.mark.parametrize(
+    "capacity", [None, LaunchCapacity(2, 3)], ids=["unknown", "below max"]
+)
+def test_launches_next_cycle(capacity: LaunchCapacity | None) -> None:
+    global_facts = dict(SUMMARY_OK)
+    if capacity is not None:
+        global_facts[LAUNCH_CAPACITY] = Fact(capacity, NOW)
+    cell, why = _run(
+        _facts(), _ctx("create", global_facts=global_facts, settings=TOGGLES_ON)
+    )
+    assert why == [LAUNCHES]
+    assert cell.capacity == capacity
+
+
+@pytest.mark.parametrize(
+    ("settings", "no_launch", "capacity"),
+    [
+        (TOGGLES_ON, False, LaunchCapacity(3, 3)),
+        (Settings({"repos": {"repo": {"interactive": True}}}), False, None),
+        (Settings({"launch": {"interactive": True}}), False, None),
+        (
+            Settings(
+                {
+                    "launch": {"interactive": True},
+                    "repos": {"repo": {"interactive": True, "show": False}},
+                }
+            ),
+            False,
+            None,
+        ),
+        (TOGGLES_ON, True, None),
+    ],
+    ids=["at capacity", "global off", "repo off", "hidden", "no-launch"],
+)
+def test_no_launches_next_cycle(
+    settings: Settings, no_launch: bool, capacity: LaunchCapacity | None
+) -> None:
+    global_facts = dict(SUMMARY_OK)
+    if capacity is not None:
+        global_facts[LAUNCH_CAPACITY] = Fact(capacity, NOW)
+    ctx = _ctx(
+        "create", global_facts=global_facts, settings=settings, no_launch=no_launch
+    )
+    _, why = _run(_facts(), ctx)
+    assert LAUNCHES not in why
+
+
+def test_no_launches_next_cycle_for_other_modes() -> None:
+    _, why = _run(_facts(), _ctx(settings=TOGGLES_ON))
+    assert why == []
+
+
+def test_skipped_reasons_with_toggle_on() -> None:
+    outcomes = (
+        _skipped("not eligible"),
+        LaunchOutcome(DEFAULT_REPO, 1, "started", "", NOW),
+        _skipped("no branch"),
+    )
+    _, why = _run(
+        _facts(_part(), outcomes=outcomes),
+        _ctx(SessionAction.KEEP_ACTIVE, settings=TOGGLES_ON),
+    )
+    assert why == ["skipped: not eligible", "skipped: no branch"]
+
+
+def test_skipped_reasons_hidden_with_toggle_off() -> None:
+    _, why = _run(_facts(outcomes=(_skipped("not eligible"),)), _ctx("create"))
+    assert why == []
+
+
+def test_runs_for_context_rows() -> None:
+    draft = RowDraft(context=True)
+    InteractiveSessionContributor().contribute(_facts(), _ctx("create"), draft)
+    cell = draft.cells[SESSION_CELL.name]
+    assert isinstance(cell, SessionCell)
+    assert cell.open_mode == "launch"
+    assert draft.next_action == ""
