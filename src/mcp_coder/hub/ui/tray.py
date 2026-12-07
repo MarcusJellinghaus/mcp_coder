@@ -6,6 +6,10 @@ full sentence. While "Close to tray" is on, closing the window hides it and
 the hub keeps running. Without a system tray nothing of this is created and
 the window closes as usual.
 
+Rows rising to red or dark red raise one tray message per publish once the
+start-up gate is open; clicking it shows the window and selects the first
+such row. Every notification is also logged, the only output without a tray.
+
 ``TRAY_CLASS`` and ``tray_available`` are module attributes looked up at call
 time, so tests replace them with a fake tray.
 """
@@ -13,14 +17,21 @@ time, so tests replace them with a fake tray.
 from __future__ import annotations
 
 import logging
+from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from PySide6.QtCore import QObject, Qt
 from PySide6.QtGui import QAction, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
-from ..core.model import Attention, HubSnapshot
-from ..core.notify import attention_count, worst_level
+from ..core.model import Attention, HubSnapshot, IssueKey
+from ..core.notify import (
+    attention_count,
+    diff,
+    format_notification,
+    gate_open,
+    worst_level,
+)
 from .base import HubEngineLike
 from .tree_model import ATTENTION_COLOURS, GREY
 
@@ -29,11 +40,15 @@ if TYPE_CHECKING:
     from .main_window import HubMainWindow
 
 __all__ = [
+    "NOTIFY_TITLE",
+    "TEXT_MAX",
+    "TITLE_MAX",
     "TOOLTIP_MAX",
     "TRAY_CLASS",
     "HubTray",
     "install",
     "paint_icon",
+    "summary_text",
     "tooltip_text",
     "tray_available",
 ]
@@ -45,6 +60,15 @@ TRAY_CLASS: Any = QSystemTrayIcon
 
 TOOLTIP_MAX = 127
 """Windows truncates longer tray tooltips."""
+
+TITLE_MAX = 64
+"""Longest Windows balloon title."""
+
+TEXT_MAX = 256
+"""Longest Windows balloon text."""
+
+NOTIFY_TITLE = "mcp-coder hub"
+"""Title of the message listing the rows that turned red in one publish."""
 
 CLOSE_TO_TRAY_KEY = "tray.close_to_tray"
 
@@ -98,6 +122,18 @@ def tooltip_text(count: int) -> str:
     return text[:TOOLTIP_MAX]
 
 
+def summary_text(count: int) -> str:
+    """Return the start-up summary for ``count`` rows (``count`` above 0)."""
+    if count == 1:
+        return "1 issue needs attention"
+    return f"{count} issues need attention"
+
+
+def _clip(text: str, limit: int) -> str:
+    """Return ``text`` cut to ``limit`` characters, ending in ``…`` when cut."""
+    return text if len(text) <= limit else text[: limit - 1] + "…"
+
+
 class HubTray(QObject):
     """Tray icon, menu and close-to-tray of one hub window; child of the window."""
 
@@ -112,6 +148,12 @@ class HubTray(QObject):
         """The ``TRAY_CLASS`` instance; ``None`` without a system tray."""
         self.close_to_tray_action: QAction | None = None
         self.quit_action: QAction | None = None
+        # The window's model still holds the old snapshot when this runs first,
+        # so the extension keeps the previous delivered snapshot itself.
+        self._prev: HubSnapshot | None = None
+        self._first_taken_at: datetime | None = None
+        self._gate_open = False
+        self._target: IssueKey | None = None
         if not tray_available():
             logger.debug("No system tray: hub tray icon disabled")
             return
@@ -141,6 +183,9 @@ class HubTray(QObject):
         icon.setToolTip(tooltip_text(0))
         icon.setContextMenu(menu)
         icon.activated.connect(self._on_activated)  # pylint: disable=no-member
+        icon.messageClicked.connect(  # pylint: disable=no-member
+            self._on_message_clicked
+        )
         icon.show()
         self.icon = icon
 
@@ -150,12 +195,52 @@ class HubTray(QObject):
         app.aboutToQuit.connect(icon.hide)
 
     def on_snapshot(self, snapshot: HubSnapshot) -> None:
-        """Paint the icon and tooltip from the delivered ``snapshot``."""
+        """Paint the icon from ``snapshot`` and notify the rows that turned red.
+
+        Until the start-up gate opens nothing is notified; the snapshot that
+        opens it notifies one summary of the rows needing attention. After
+        that, each snapshot notifies the rows that rose since the previous
+        delivered one, coalesced into one message.
+        """
+        if self.icon is not None:
+            count = attention_count(snapshot)
+            self.icon.setIcon(paint_icon(worst_level(snapshot), count))
+            self.icon.setToolTip(tooltip_text(count))
+        if self._first_taken_at is None:
+            self._first_taken_at = snapshot.taken_at
+        if not self._gate_open:
+            if gate_open(snapshot, self._first_taken_at):
+                self._gate_open = True
+                count = attention_count(snapshot)
+                if count:
+                    title = summary_text(count)
+                    self._notify(title, [title], None)
+        elif self._prev is not None:
+            notes = diff(self._prev, snapshot)
+            if notes:
+                self._notify(
+                    NOTIFY_TITLE,
+                    [format_notification(note) for note in notes],
+                    notes[0].issue,
+                )
+        self._prev = snapshot
+
+    def _notify(self, title: str, lines: list[str], target: IssueKey | None) -> None:
+        """Log each line; with a tray show one message and remember ``target``."""
+        for line in lines:
+            logger.info("%s", line)
         if self.icon is None:
             return
-        count = attention_count(snapshot)
-        self.icon.setIcon(paint_icon(worst_level(snapshot), count))
-        self.icon.setToolTip(tooltip_text(count))
+        self.icon.showMessage(
+            _clip(title, TITLE_MAX), _clip("\n".join(lines), TEXT_MAX)
+        )
+        self._target = target
+
+    def _on_message_clicked(self) -> None:
+        """Show the window and select the notified row when it is listed."""
+        self._window.show_and_raise()
+        if self._target is not None:
+            self._window.select_issue(self._target)
 
     def _keep_open(self) -> bool:
         """Close hook of the window.

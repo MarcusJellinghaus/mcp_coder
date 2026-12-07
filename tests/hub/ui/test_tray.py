@@ -3,15 +3,30 @@
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import Callable
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from mcp_coder.hub.core.model import Attention, HubSnapshot, RowView
+from mcp_coder.hub.core.model import (
+    Attention,
+    HubSnapshot,
+    RowView,
+    SourceState,
+    ViewMode,
+)
+from mcp_coder.hub.core.notify import Notification, format_notification
 from mcp_coder.hub.core.settings import Settings
-from tests.hub.conftest import DEFAULT_REPO, FakeEngine, make_row, make_snapshot
+from tests.hub.conftest import (
+    DEFAULT_REPO,
+    NOW,
+    FakeEngine,
+    make_row,
+    make_snapshot,
+)
 
 pytestmark = pytest.mark.hub_ui_integration
 
@@ -214,3 +229,252 @@ def test_tray_extension_is_registered() -> None:
     from mcp_coder.hub.ui import extensions
 
     assert "tray" in [e.id for e in extensions.UI_EXTENSIONS]
+
+
+# ---------------------------------------------------------------- notifications
+
+OTHER_MODE = ViewMode("other", "Other", 20, "all", "next")
+NOT_RUN = {"a": SourceState()}
+RAN = {"a": SourceState(last_ok=NOW)}
+TRAY_LOGGER = "mcp_coder.hub.ui.tray"
+
+
+def _key(number: int) -> tuple[str, int]:
+    return (DEFAULT_REPO, number)
+
+
+def _line(number: int, level: Attention) -> str:
+    return format_notification(Notification(_key(number), level, ""))
+
+
+def _emit_all(qtbot: Any, window: Any, engine: FakeEngine, times: int) -> None:
+    for _ in range(times):
+        engine.emit_next()
+        qtbot.waitUntil(lambda: window.model.snapshot is engine.snapshot, timeout=2000)
+
+
+def _tray_log(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [r.getMessage() for r in caplog.records if r.name == TRAY_LOGGER]
+
+
+def test_gate_closed_rising_row_is_silent(
+    qtbot: Any,
+    fake_tray: Any,
+    make_hub_window: Callable[..., Any],
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.INFO, logger=TRAY_LOGGER)
+    window, engine = _window(
+        make_hub_window,
+        tmp_path / "hub.json",
+        make_snapshot(rows=(_row(1, Attention.NONE),), sources=NOT_RUN),
+        make_snapshot(rows=(_row(1, Attention.RED),), sources=NOT_RUN),
+    )
+    _emit_all(qtbot, window, engine, 2)
+    assert fake_tray.instances[0].messages == []
+    assert _tray_log(caplog) == []
+
+
+def test_gate_opening_shows_one_summary(
+    qtbot: Any,
+    fake_tray: Any,
+    make_hub_window: Callable[..., Any],
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.INFO, logger=TRAY_LOGGER)
+    window, engine = _window(
+        make_hub_window,
+        tmp_path / "hub.json",
+        make_snapshot(
+            rows=(_row(1, Attention.NONE), _row(2, Attention.NONE)), sources=NOT_RUN
+        ),
+        make_snapshot(
+            rows=(_row(1, Attention.RED), _row(2, Attention.RED)), sources=RAN
+        ),
+    )
+    _emit_all(qtbot, window, engine, 2)
+    summary = "2 issues need attention"
+    assert fake_tray.instances[0].messages == [(summary, summary)]
+    assert _tray_log(caplog) == [summary]
+
+
+def test_gate_opening_without_red_rows_is_silent(
+    qtbot: Any, fake_tray: Any, make_hub_window: Callable[..., Any], tmp_path: Path
+) -> None:
+    window, engine = _window(
+        make_hub_window,
+        tmp_path / "hub.json",
+        make_snapshot(rows=(_row(1, Attention.YELLOW),), sources=RAN),
+    )
+    _emit_all(qtbot, window, engine, 1)
+    assert fake_tray.instances[0].messages == []
+
+
+def test_gate_opens_after_ten_minutes_with_a_source_never_run(
+    qtbot: Any, fake_tray: Any, make_hub_window: Callable[..., Any], tmp_path: Path
+) -> None:
+    window, engine = _window(
+        make_hub_window,
+        tmp_path / "hub.json",
+        make_snapshot(rows=(_row(1, Attention.NONE),), sources=NOT_RUN),
+        make_snapshot(
+            rows=(_row(1, Attention.RED),),
+            sources=NOT_RUN,
+            taken_at=NOW + timedelta(minutes=10),
+        ),
+    )
+    _emit_all(qtbot, window, engine, 2)
+    summary = "1 issue needs attention"
+    assert fake_tray.instances[0].messages == [(summary, summary)]
+
+
+def test_rows_rising_in_one_publish_share_one_message(
+    qtbot: Any,
+    fake_tray: Any,
+    make_hub_window: Callable[..., Any],
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.INFO, logger=TRAY_LOGGER)
+    risen = make_snapshot(
+        rows=(
+            _row(1, Attention.DARK_RED),
+            _row(2, Attention.RED),
+            _row(3, Attention.NONE),
+        )
+    )
+    window, engine = _window(
+        make_hub_window,
+        tmp_path / "hub.json",
+        make_snapshot(
+            rows=(
+                _row(1, Attention.NONE),
+                _row(2, Attention.YELLOW),
+                _row(3, Attention.NONE),
+            )
+        ),
+        risen,
+        make_snapshot(rows=risen.scope_rows),
+        make_snapshot(
+            rows=(
+                _row(1, Attention.RED),
+                _row(2, Attention.NONE),
+                _row(3, Attention.NONE),
+            )
+        ),
+    )
+    _emit_all(qtbot, window, engine, 4)
+    lines = [_line(1, Attention.DARK_RED), _line(2, Attention.RED)]
+    assert fake_tray.instances[0].messages == [("mcp-coder hub", "\n".join(lines))]
+    assert _tray_log(caplog) == lines
+
+
+def test_message_click_shows_window_and_selects_first_row(
+    qtbot: Any, fake_tray: Any, make_hub_window: Callable[..., Any], tmp_path: Path
+) -> None:
+    window, engine = _window(
+        make_hub_window,
+        tmp_path / "hub.json",
+        make_snapshot(rows=(_row(1, Attention.NONE), _row(2, Attention.NONE))),
+        make_snapshot(rows=(_row(1, Attention.NONE), _row(2, Attention.RED))),
+    )
+    _emit_all(qtbot, window, engine, 2)
+    assert not window.isVisible()
+
+    fake_tray.instances[0].messageClicked.emit()
+    qtbot.waitUntil(window.isVisible, timeout=2000)
+    expected = window.model.index_of(_key(2))
+    assert expected.isValid()
+    assert window.tree.currentIndex() == expected
+
+
+def test_message_click_on_filtered_row_only_shows_window(
+    qtbot: Any, fake_tray: Any, make_hub_window: Callable[..., Any], tmp_path: Path
+) -> None:
+    listed = _row(1, Attention.NONE)
+    window, engine = _window(
+        make_hub_window,
+        tmp_path / "hub.json",
+        make_snapshot(rows=(listed,), scope_rows=(listed, _row(2, Attention.NONE))),
+        make_snapshot(rows=(listed,), scope_rows=(listed, _row(2, Attention.RED))),
+    )
+    _emit_all(qtbot, window, engine, 2)
+    assert fake_tray.instances[0].messages
+    before = window.tree.currentIndex()
+
+    fake_tray.instances[0].messageClicked.emit()
+    qtbot.waitUntil(window.isVisible, timeout=2000)
+    assert not window.model.index_of(_key(2)).isValid()
+    assert window.tree.currentIndex() == before
+
+
+def test_summary_click_shows_window_without_selection(
+    qtbot: Any, fake_tray: Any, make_hub_window: Callable[..., Any], tmp_path: Path
+) -> None:
+    window, engine = _window(
+        make_hub_window,
+        tmp_path / "hub.json",
+        make_snapshot(rows=(_row(1, Attention.RED),)),
+    )
+    _emit_all(qtbot, window, engine, 1)
+    assert fake_tray.instances[0].messages == [
+        ("1 issue needs attention", "1 issue needs attention")
+    ]
+
+    fake_tray.instances[0].messageClicked.emit()
+    qtbot.waitUntil(window.isVisible, timeout=2000)
+    assert not window.tree.currentIndex().isValid()
+
+
+def test_without_tray_notifications_are_only_logged(
+    qtbot: Any,
+    make_hub_window: Callable[..., Any],
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.INFO, logger=TRAY_LOGGER)
+    window, engine = _window(
+        make_hub_window,
+        tmp_path / "hub.json",
+        make_snapshot(rows=(_row(1, Attention.NONE),)),
+        make_snapshot(rows=(_row(1, Attention.RED),)),
+    )
+    _emit_all(qtbot, window, engine, 2)
+    assert _hub_tray(window).icon is None
+    assert _tray_log(caplog) == [_line(1, Attention.RED)]
+
+
+def test_view_switch_does_not_notify_rows_new_to_the_view(
+    qtbot: Any, fake_tray: Any, make_hub_window: Callable[..., Any], tmp_path: Path
+) -> None:
+    window, engine = _window(
+        make_hub_window,
+        tmp_path / "hub.json",
+        make_snapshot(rows=(_row(1, Attention.NONE), _row(2, Attention.NONE))),
+        make_snapshot(
+            rows=(_row(2, Attention.NONE), _row(3, Attention.DARK_RED)),
+            view_mode=OTHER_MODE,
+        ),
+    )
+    _emit_all(qtbot, window, engine, 2)
+    assert fake_tray.instances[0].messages == []
+
+
+def test_long_messages_are_clipped(
+    qtbot: Any, fake_tray: Any, make_hub_window: Callable[..., Any], tmp_path: Path
+) -> None:
+    from mcp_coder.hub.ui.tray import TEXT_MAX
+
+    numbers = range(1, 41)
+    window, engine = _window(
+        make_hub_window,
+        tmp_path / "hub.json",
+        make_snapshot(rows=tuple(_row(n, Attention.NONE) for n in numbers)),
+        make_snapshot(rows=tuple(_row(n, Attention.RED) for n in numbers)),
+    )
+    _emit_all(qtbot, window, engine, 2)
+    [(_title, text)] = fake_tray.instances[0].messages
+    assert len(text) == TEXT_MAX
+    assert text.endswith("…")
