@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from typing import Any, Literal, cast
 
 from mcp_coder.config.label_config import (
+    ATTENTION_LEVELS,
     get_ignore_label_names,
     get_labels_config_path,
     load_labels_config,
@@ -22,7 +23,6 @@ Category = Literal["human_action", "bot_pickup", "bot_busy"]
 _CATEGORIES: frozenset[str] = frozenset({"human_action", "bot_pickup", "bot_busy"})
 
 AttentionLevel = Literal["yellow", "red", "dark_red"]
-_ATTENTION_LEVELS: frozenset[str] = frozenset({"yellow", "red", "dark_red"})
 # Unknown attention values already logged; local de-dup because this leaf
 # module cannot import the hub's warn_once.
 _logged_attention: set[str] = set()
@@ -64,7 +64,7 @@ def _attention(value: object) -> AttentionLevel | None:
     """Return the level; any other value, a non-string too, is logged once as None."""
     if value is None:
         return None
-    if isinstance(value, str) and value in _ATTENTION_LEVELS:
+    if isinstance(value, str) and value in ATTENTION_LEVELS:
         return cast(AttentionLevel, value)
     shown = repr(value)
     if shown not in _logged_attention:
