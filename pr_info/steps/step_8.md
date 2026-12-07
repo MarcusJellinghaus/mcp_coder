@@ -9,6 +9,7 @@
 - New: `src/mcp_coder/hub/core/assess/jenkins_mismatch.py`
 - New: `tests/hub/core/assess/test_jenkins_mismatch.py`
 - Modified: `src/mcp_coder/hub/core/assess/__init__.py` (insert `JenkinsMismatchContributor()`)
+- Modified: `tests/hub/core/assess/test_next_action.py::test_contributor_spec` (add `("jenkins_mismatch", 200)`)
 
 ## WHAT
 

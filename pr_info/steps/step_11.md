@@ -2,7 +2,7 @@
 
 ## LLM prompt
 
-> Read `pr_info/steps/summary.md`, then implement `pr_info/steps/step_11.md` only. This step adds one UI test; fix production code only if the test exposes a bug in this PR's modules. Run pylint, mypy, lint-imports, the fast unit tests (`-n auto`) and this test file with `markers=["hub_ui_integration"]` via the MCP tools until all pass, format, and make one commit.
+> Read `pr_info/steps/summary.md`, then implement `pr_info/steps/step_11.md` only. This step adds one UI test; fix production code only if the test exposes a bug in this PR's modules. Run pylint, mypy, lint-imports, the fast unit tests (`-n auto`), this test file with `markers=["hub_ui_integration"]`, and the full `hub_ui_integration` suite (`extra_args=["-n", "auto"], markers=["hub_ui_integration"]`, no path) via the MCP tools until all pass, format, and make one commit. The full suite catches regressions of steps 6, 7 and 10 (new column, row action, footer segments) in existing UI tests such as `tests/hub/ui/test_main_window.py` and `tests/hub/ui/test_scale.py`; fix those tests or this PR's modules in this step.
 
 ## WHERE
 

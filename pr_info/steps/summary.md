@@ -81,7 +81,8 @@ JENKINS_CELL: CellKey[JenkinsCell] = CellKey("jenkins")
 
 ### Design decisions (KISS)
 
-- **One record drives the overlay.** `FINISHED_BUILDS` (builds that finished after hub start, kept 2 h after `build_end`) is the only finished-build state of the Jenkins source. Every poll emits, per issue in it, one memory function that sets `pending_label` on the poll the build finished and clears it once `current_status(label, build_end, IssueRead([], False, None), read_at=issue_read_at)` returns no longer `[label]`. `issue_read_at = max(RowMemory.refreshed_at, snapshot.repos[name].last_fetched)`; `updated_at` is never used.
+- **Overlay set / clear.** `FINISHED_BUILDS` (builds that finished after the baseline, kept 2 h after `build_end`) is the finished-build record of the Jenkins source; `_overlays` remembers the keys whose `pending_label` it set. Every poll emits, per key in either, one memory function that sets `pending_label` on the poll the build finished and clears any `pending_label` with a `build_end` once `current_status(label, build_end, IssueRead([], False, None), read_at=issue_read_at)` returns no longer `[label]` — whichever build set it, also after the entry aged out. `issue_read_at = max(RowMemory.refreshed_at, snapshot.repos[name].last_fetched)`; `updated_at` is never used.
+- **Baseline per job path.** Builds of a job path not polled in the previous poll (the first poll, a repo shown or given `executor_job_path` later) are baseline only: no log download, no `FINISHED_BUILDS` entry.
 - **`last_build` is overwritten** with the issue's newest build of the poll (a build leaves the window only by getting older).
 - **No log-download retry**: a failed download logs one warning and sets no overlay; `build_refresh` still re-reads the issue.
 - **Running build = `newest` when its status is `running`**; no extra field.
@@ -128,6 +129,9 @@ src/mcp_coder/hub/core/columns/__init__.py        (COLUMNS += JENKINS_COLUMN)
 src/mcp_coder/hub/core/actions/__init__.py        (ACTIONS += OPEN_CONSOLE)
 src/mcp_coder/hub/core/footer/__init__.py         (SEGMENTS += EXECUTORS_SEGMENT, CPU_SEGMENT)
 tests/hub/core/test_app.py                        (test_sources_are_registered)
+tests/hub/core/columns/test_basic.py              (test_registry_lists_columns_by_order)
+tests/hub/core/assess/test_next_action.py         (test_contributor_spec)
+tests/hub/core/footer/test_basic.py               (SEGMENTS assertion)
 docs/hub/data-model.md                            (§3 RowMemory / footer parts, §4.7)
 docs/hub/open-decisions.md                        (D-05 "of the label's step")
 ```

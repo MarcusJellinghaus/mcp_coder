@@ -11,6 +11,8 @@
 - New: `tests/hub/core/assess/test_jenkins_cell.py`, `tests/hub/core/columns/test_jenkins.py`
 - Modified: `src/mcp_coder/hub/core/assess/__init__.py` (insert `JenkinsCellContributor()`)
 - Modified: `src/mcp_coder/hub/core/columns/__init__.py` (insert `JENKINS_COLUMN` after `STATUS_COLUMN`)
+- Modified: `tests/hub/core/columns/test_basic.py::test_registry_lists_columns_by_order` (add `"jenkins"` between `"status"` and `"next_action"`)
+- Modified: `tests/hub/core/assess/test_next_action.py::test_contributor_spec` (add `("jenkins_cell", 150)`)
 
 ## WHAT
 

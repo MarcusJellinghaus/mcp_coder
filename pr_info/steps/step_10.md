@@ -9,6 +9,7 @@
 - New: `src/mcp_coder/hub/core/footer/jenkins.py`
 - New: `tests/hub/core/footer/test_jenkins.py`
 - Modified: `src/mcp_coder/hub/core/footer/__init__.py` (append both segments to `SEGMENTS`)
+- Modified: `tests/hub/core/footer/test_basic.py` (the `SEGMENTS` assertions around line 127: add `EXECUTORS_SEGMENT`, `CPU_SEGMENT` and their ids `"executors"`, `"cpu"`)
 
 ## WHAT
 

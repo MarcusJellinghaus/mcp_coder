@@ -55,7 +55,7 @@ class JenkinsSource:
 - Imports only from `mcp_coder.jenkins_operations` (`client`, `models`, `executor.parse_build_name`, `executor.is_unnamed`, `builds.changed_builds`). Never `jenkins_tools` (step 1's contract).
 - Client cache: `_client()` re-runs `client_factory()` only when `config_mtime()` differs from the cached value; `ValueError` (not configured) caches `None`. Environment variables are read by `create_jenkins_client` itself.
 - Errors from the client (`JenkinsError`) propagate: the engine logs, sets `Fact.error` on `JENKINS` / `EXECUTORS` and `SourceState.last_error`.
-- Baseline record for step 3: `self._previous: list[BuildInfo] | None`, set to the builds of every successful poll (`None` until the first one). Step 2 only stores it.
+- Baseline record for step 3: `self._previous: list[BuildInfo] | None`, set to the builds of every successful poll (`None` until the first one), and `self._previous_paths: frozenset[str]`, the job paths that poll queried. Step 2 only stores them.
 
 ## ALGORITHM
 
@@ -66,8 +66,12 @@ summary = client.get_executor_summary()                       # computer, then q
 paths = distinct executor_job_path of shown refs (settings repos.<name>.show) that have one
 builds = client.get_builds_overview(paths, RECENT_LIMIT) if paths else []
 group builds by build_issue(); queued steps from summary.queued_labels via parse_build_name + registry
-facts[key] = Fact(JenkinsPart(newest, newest finished per step, queued_steps), now); memory[key] = set last_build=newest
-waiting = oldest running build with is_unnamed(display_name, number); self._previous = builds
+keys = issues with a build ∪ issues with a queue item
+facts[key] = Fact(JenkinsPart(newest, newest finished per step, queued_steps), now) for every key in keys
+  # queue-only key (dispatched, no build yet): JenkinsPart(newest=None, finished_by_step={}, queued={step}),
+  # so step 8 sees its queued_steps and does not fire M1 while the build waits in the queue
+memory[key] = set last_build=newest (keys with a newest build only)
+waiting = oldest running build with is_unnamed(display_name, number); self._previous = builds; self._previous_paths = frozenset(paths)
 ```
 
 ## DATA
@@ -82,6 +86,7 @@ waiting = oldest running build with is_unnamed(display_name, number); self._prev
 - call order per poll: summary first, then one `get_builds_overview` with the distinct paths of shown repos and `recent_limit=50`; hidden repos and repos without `executor_job_path` not queried; no paths → no overview call
 - running build with `LABEL` maps to its issue; display-name fallback; test build (`<repo> - <branch> - test`) and unknown repo map to nothing
 - `JenkinsPart.newest`, `finished_by_step` (newest per step), `queued` from `queued_labels`
+- key that exists only in the queue (no build) → `JenkinsPart(newest=None, finished_by_step={}, queued=frozenset({"implement"}))`, no memory function
 - unnamed running build with `LABEL` → row fact; oldest unnamed → `EXECUTORS.waiting`
 - memory function sets `last_build`
 - not configured (factory raises `ValueError`) → `EXECUTORS` `Fact(None)` without error, no row facts; factory called once while mtime unchanged, again after mtime change

@@ -24,16 +24,18 @@ FINISHED_BUILDS: PartKey[tuple[FinishedBuild, ...]] = PartKey("finished_builds")
 
 # JenkinsSource.__init__ gains: log_cache_factory: Callable[[], LogCache] = open_log_cache
 def _log_label(self, client: JenkinsClient, build: BuildInfo) -> str | None: ...
-def pending_update(entry: FinishedBuild, *, is_new: bool,
-                   last_fetched: datetime | None) -> MemoryUpdate: ...
+def pending_update(new: FinishedBuild | None, *,
+                   last_fetched: datetime | None) -> MemoryUpdate: ...  # new = this poll's newest new entry of the key
 ```
 
 ## HOW
 
 - `open_log_cache()` is called once, lazily, on the first download (`self._logs`).
 - `_log_label`: `log_label(self._logs.get(job, number, True, client.get_console_output))`; on `JenkinsError` log one warning (`"Console log of %s #%d unavailable: %s"`) and return `None` — no retry.
+- Baseline per job path: a build whose `job_path` is not in `self._previous_paths` (path not polled in the previous poll, e.g. a repo's `show` toggled on or `executor_job_path` added) is baseline only — no transition, no log download, no `FINISHED_BUILDS` entry, so no `build_refresh`. The first successful poll is the case where every path is new.
 - `self._finished: list[FinishedBuild]` holds builds that finished after the baseline; pruned to `build_end(b) >= now - KEEP_FINISHED`.
-- Memory per key composes the step-2 `last_build` setter and the pending update of the key's newest `FinishedBuild` in `self._finished` (one function per key in `SourceResult.memory`).
+- `self._overlays: dict[IssueKey, datetime]` — keys whose `pending_label` this source set, mapped to that build's end. Every poll emits the clear function for each of them, also after the entry left `_finished`; a key is dropped once the `last_fetched` passed to its function is newer than the stored end (that merge clears the overlay).
+- Memory per key composes the step-2 `last_build` setter and `pending_update` (set for the key's newest new `FinishedBuild`, clear for any key in `_finished` or `_overlays`); one function per key in `SourceResult.memory`.
 - `last_fetched = ctx.snapshot.repos[ref.name].last_fetched` (missing repo → `None`), captured when building the function.
 - Imports: `changed_builds`, `build_end` (`builds`), `log_label`, `current_status`, `IssueRead` (`console_log`), `LogCache`, `open_log_cache` (`log_cache`), `PendingLabel` (`..memory`), `MemoryUpdate` (`..results`).
 
@@ -42,10 +44,14 @@ def pending_update(entry: FinishedBuild, *, is_new: bool,
 ```
 if self._previous is not None:                                 # first successful poll = baseline only
     for b in changed_builds(self._previous, builds):
+        if b.job_path not in self._previous_paths: continue    # path new to this poll = baseline only
         if finished(b) and (hit := build_issue(b, repos)) and build_end(b):
             new.append(FinishedBuild(hit[0], b, self._log_label(client, b)))
 self._finished = [f for f in self._finished + new if build_end(f.build) >= now - KEEP_FINISHED]
-for key, entry in newest entry per key: memory[key] = compose(last_build_fn, pending_update(entry, is_new=entry in new, last_fetched))
+for f in new with a log_label: self._overlays[f.key] = build_end(f.build)
+for key in keys of self._finished ∪ self._overlays:
+    memory[key] = compose(last_build_fn, pending_update(newest entry of key in new or None, last_fetched=...))
+    if key in self._overlays and last_fetched and last_fetched > self._overlays[key]: del self._overlays[key]
 global_facts[FINISHED_BUILDS] = Fact(tuple(self._finished), now)
 ```
 
@@ -53,10 +59,10 @@ global_facts[FINISHED_BUILDS] = Fact(tuple(self._finished), now)
 
 ```
 def update(m):
-    end = build_end(entry.build); bk = (entry.build.job_path, entry.build.number)
-    if is_new and entry.log_label: m = replace(m, pending_label=PendingLabel(entry.log_label, bk, end))
+    if new and new.log_label:
+        m = replace(m, pending_label=PendingLabel(new.log_label, (new.build.job_path, new.build.number), build_end(new.build)))
     p = m.pending_label
-    if p is None or p.build != bk: return m
+    if p is None or p.build_end is None: return m              # any overlay with a build end, whichever build set it
     read_at = max of (m.refreshed_at, last_fetched) that are not None, else None
     keep = current_status(p.label, p.build_end, IssueRead([], False, None), read_at) == [p.label]
     return m if keep else replace(m, pending_label=None)
@@ -76,7 +82,8 @@ def update(m):
 - `status == "unknown"` is not finished
 - a third poll does not download again
 - overlay clears when `last_fetched` (snapshot repo) or `RowMemory.refreshed_at` is newer than the build end; kept when both are older
-- a pending label of another build is left alone
+- an older build's overlay is cleared by the read-time check after a newer build of the same issue has finished (newer log without label change), and after the older entry aged out of `_finished` (key still in `_overlays`); the key leaves `_overlays` once `last_fetched` passes its build end
+- a job path that joins the polled set after the first poll (second repo with its own `executor_job_path`): its already-finished builds cause no download, no `FINISHED_BUILDS` entry and no pending label; a build of that path finishing on the next poll does
 - download raising `JenkinsError` → warning, entry with `log_label=None`, no pending label, no exception
 - entry dropped from `FINISHED_BUILDS` 2 h after `build_end` (injected clock)
 - `open_log_cache` factory called once across polls
