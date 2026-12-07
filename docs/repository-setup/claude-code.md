@@ -138,7 +138,7 @@ Set by the launcher scripts (`claude.bat`, `claude_local.bat`, `icoder_local.bat
 | `MCP_CODER_VENV_DIR` | Parent of `MCP_CODER_VENV_PATH` | The venv root |
 | `VIRTUAL_ENV` | Set if no venv was active | Standard Python venv variable |
 
-Without a launcher (e.g., running Claude Code directly), set these manually before launch.
+Without a launcher (e.g., running Claude Code directly), set these manually before launch. Do not set them in the `env` block of a Claude settings file: launchers and mcp-coder refuse to start Claude then ([details](../environments/environments.md#claude-settings-must-not-set-launcher-variables)).
 
 ### `mcp-tools-py` Server
 
@@ -194,23 +194,56 @@ Two launcher scripts are provided. Both auto-activate the venv and set the MCP e
 
 Both check the tool env for `mcp-workspace.exe` and `mcp-tools-py.exe`. A missing `mcp-tools-py.exe` prints a warning ("only Python projects need it") with an install hint, and the launcher continues.
 
-`claude.bat` and `claude.sh` also run `mcp-coder setup --check` before Claude starts. On a non-zero exit (setup outdated, no setup record, or an error) the message stays on screen and the launcher pauses with "Press Enter to start Claude anyway". Details: [environments.md](../environments/environments.md#how-claudebat-does-it). Repos with copied launchers can add the same block themselves, after the env vars are set and before Claude starts (the `.bat` block needs `setlocal enabledelayedexpansion`):
+`claude.bat` and `claude.sh` also run `mcp-coder setup --check` before Claude starts. Its exit code decides what happens:
+
+- `0` — setup current, no Claude settings problem: Claude starts.
+- `10` — warnings only (setup outdated, no setup record, a setup error, an unreadable Claude settings file): the message stays on screen and the launcher pauses with "Press Enter to start Claude anyway".
+- `11` — a Claude settings file sets a launcher variable in its `env` block ([details](../environments/environments.md#claude-settings-must-not-set-launcher-variables)): the launcher stops; Claude does not start.
+- any other code — the check could not run: the launcher stops with "setup check could not run (exit N), fix or upgrade the tool env".
+
+Details: [environments.md](../environments/environments.md#how-claudebat-does-it). Repos with copied launchers can add the same block themselves, after the env vars are set and before Claude starts (the `.bat` block needs `setlocal enabledelayedexpansion`). An older copied block using `if errorlevel 1` / `if !` treats `10` and `11` alike as pause-and-continue until replaced.
 
 ```bat
 REM === Step 5b: Project setup check (mcp-coder setup --check) ===
+REM Exit codes: 0 OK, 10 warnings, 11 a Claude settings file overrides a launcher variable.
 "!MCP_CODER_VENV_PATH!\mcp-coder.exe" setup --check --project-dir "%CD%"
-if errorlevel 1 (
-    echo.
-    set /p "_SETUP_PAUSE=Press Enter to start Claude anyway "
-)
+set "SETUP_RC=!errorlevel!"
+if "!SETUP_RC!"=="0" goto :setup_checked
+if "!SETUP_RC!"=="10" goto :setup_warned
+if "!SETUP_RC!"=="11" goto :setup_blocked
+echo ERROR: setup check could not run ^(exit !SETUP_RC!^), fix or upgrade the tool env
+exit /b 1
+:setup_blocked
+echo ERROR: Claude not started - remove the key named above from the Claude settings file.
+exit /b 1
+:setup_warned
+echo.
+set /p "_SETUP_PAUSE=Press Enter to start Claude anyway "
+:setup_checked
 ```
 
 ```sh
 # === Step 5b: Project setup check (mcp-coder setup --check) ===
-if ! "$MCP_CODER_VENV_PATH/mcp-coder" setup --check --project-dir "$PWD"; then
-    echo
-    read -r -p "Press Enter to start Claude anyway " _ || true
-fi
+# Exit codes: 0 OK, 10 warnings, 11 a Claude settings file overrides a launcher variable.
+# printf, not read -p: read -p shows no prompt when stdin is not a terminal.
+"$MCP_CODER_VENV_PATH/mcp-coder" setup --check --project-dir "$PWD"
+rc=$?
+case "$rc" in
+    0) ;;
+    10)
+        echo
+        printf "Press Enter to start Claude anyway "
+        read -r _ || true
+        ;;
+    11)
+        echo "ERROR: Claude not started - remove the key named above from the Claude settings file."
+        exit 1
+        ;;
+    *)
+        echo "ERROR: setup check could not run (exit $rc), fix or upgrade the tool env"
+        exit 1
+        ;;
+esac
 ```
 
 ## Enhanced Claude Permissions

@@ -11,11 +11,13 @@ from __future__ import annotations
 
 import importlib.metadata
 import logging
+import os
 import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
 
+from mcp_coder.llm.claude_settings import raise_if_overridden
 from mcp_coder.llm.env import prepare_llm_environment
 from mcp_coder.llm.interface import prompt_llm
 from mcp_coder.llm.providers.claude.claude_executable_finder import (
@@ -155,6 +157,7 @@ def setup_icoder_environment(
     project_dir: Path,
     provider: str = "claude",
     mcp_config: str | None = None,
+    settings_file: str | None = None,
 ) -> RuntimeInfo:
     """Set up iCoder environment: compute paths, verify MCP servers, return RuntimeInfo.
 
@@ -162,11 +165,34 @@ def setup_icoder_environment(
     subprocesses because the caller passes ``runtime_info.env_vars`` into
     ``RealLLMService``, which merges with ``os.environ`` in ``prepare_env()``.
 
+    With the Claude provider, the Claude settings sources are checked first:
+    a settings ``env`` block that overrides a launcher variable stops start-up
+    before the slow MCP checks and the startup probe (which swallows errors).
+
+    Args:
+        project_dir: Project directory; Claude runs there.
+        provider: LLM provider name; only ``"claude"`` triggers the settings check.
+        mcp_config: MCP config path passed to Claude, if any.
+        settings_file: File passed to Claude as ``--settings``, if any; scanned
+            together with the other Claude settings sources.
+
     Returns:
         RuntimeInfo with resolved paths, environment variables, and MCP server details.
-    """
+
+    Raises:
+        ClaudeSettingsEnvError: With the Claude provider, when a Claude settings
+            file overrides a guarded launcher variable in its ``env`` block.
+    """  # noqa: DOC502 - raised by raise_if_overridden, part of this contract
     # Reuse shared env var logic (VIRTUAL_ENV > CONDA_PREFIX > sys.prefix)
     effective = prepare_llm_environment(project_dir)
+
+    if provider == "claude":
+        for warning in raise_if_overridden(
+            project_dir,
+            settings_file=settings_file,
+            env={**os.environ, **effective},
+        ):
+            logger.warning(warning)
 
     tool_env = effective["MCP_CODER_VENV_DIR"]
 

@@ -81,6 +81,32 @@ export DISABLE_AUTOUPDATER=1
 export MCP_TIMEOUT=30000
 export PATH="$MCP_CODER_VENV_PATH:$PATH"
 
+# === Step 6b: Project setup check (mcp-coder setup --check) ===
+# Exit codes: 0 OK, 10 warnings, 11 a Claude settings file overrides a launcher variable.
+# Other codes only warn: the tool env is the editable .venv, which the branch may break.
+# printf, not read -p: read -p shows no prompt when stdin is not a terminal.
+"$MCP_CODER_VENV_PATH/mcp-coder" setup --check --project-dir "$PWD"
+rc=$?
+case "$rc" in
+    0) ;;
+    10)
+        echo "Update the project env with: tools/reinstall_local.sh"
+        echo
+        printf "Press Enter to start Claude anyway "
+        read -r _ || true
+        ;;
+    11)
+        echo "ERROR: Claude not started - remove the key named above from the Claude settings file."
+        exit 1
+        ;;
+    *)
+        echo "WARNING: setup check could not run (exit $rc)"
+        echo
+        printf "Press Enter to start Claude anyway "
+        read -r _ || true
+        ;;
+esac
+
 # === Step 7: Platform-specific MCP config override ===
 # .mcp.json is Windows-only (uses .exe, backslashes, ${USERPROFILE}, \Lib\).
 # On macOS/Linux, prefer a platform-specific file if present and fall back to

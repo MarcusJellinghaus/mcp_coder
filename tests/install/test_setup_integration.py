@@ -11,6 +11,7 @@ the network.
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -34,7 +35,12 @@ def _require(tool: str) -> None:
 
 
 def _run_setup(project: Path, *extra: str) -> subprocess.CompletedProcess[str]:
-    """Run ``mcp-coder setup`` for ``project`` from this checkout."""
+    """Run ``mcp-coder setup`` for ``project`` from this checkout.
+
+    ``CLAUDE_CONFIG_DIR`` points at a missing directory next to ``project``,
+    so ``--check`` never reads the real user's Claude settings.
+    """
+    config_dir = project.parent / f"{project.name}-claude-config"
     return subprocess.run(
         [
             sys.executable,
@@ -48,6 +54,7 @@ def _run_setup(project: Path, *extra: str) -> subprocess.CompletedProcess[str]:
         capture_output=True,
         text=True,
         check=False,
+        env={**os.environ, "CLAUDE_CONFIG_DIR": str(config_dir)},
     )
 
 
@@ -158,7 +165,7 @@ def test_npm_setup(tmp_path: Path) -> None:
     lock_path.write_text(json.dumps(lock, indent=2), "utf-8")
 
     check = _run_setup(tmp_path, "--check")
-    assert check.returncode == 1, _output(check)
+    assert check.returncode == 10, _output(check)
     assert "package-lock.json" in check.stdout
 
 

@@ -346,8 +346,9 @@ def add_setup_parser(subparsers: Any) -> None:
     mode_group.add_argument(
         "--check",
         action="store_true",
-        help="Report whether setup is current; run no step. Exit 0 current, "
-        "1 outdated or no setup record, 2 error.",
+        help="Report whether setup is current; run no step. Exit 0 OK, "
+        "10 warnings (outdated, no setup record, errors), 11 a Claude settings "
+        "file overrides a launcher variable.",
     )
     setup_parser.add_argument(
         "--skip-overrides",

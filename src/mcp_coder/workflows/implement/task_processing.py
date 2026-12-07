@@ -147,8 +147,9 @@ def process_single_task(
         - detail: free-text explanation; carries the blocked marker text for
           the 'blocked', 'timeout' and 'mcp_unavailable' reasons, the error
           text (plus any blocked marker) for 'auth', the task name for
-          'no_progress', the tracker fault for an unreadable
-          tracker ('error') and the check error ('error'), else empty.
+          'no_progress', the exception text for an LLM call that raised
+          ('error'), the tracker fault for an unreadable tracker ('error')
+          and the check error ('error'), else empty.
     """
     # Cleanup stale files from previous failed runs
     _cleanup_commit_message_file(project_dir)
@@ -275,6 +276,7 @@ Please implement this task step by step."""
     except Exception as e:  # pylint: disable=broad-exception-caught  # TODO: narrow exception type
         logger.error(f"Error calling LLM: {e}")
         llm_error = "error"
+        llm_detail = str(e)
     finally:
         # Read in `finally` so no exit path can leave the marker on disk: a
         # stale marker breaks the next run at check_git_clean and
@@ -293,7 +295,7 @@ Please implement this task step by step."""
         # WARNING, and core.py logs it at ERROR when it routes the outcome.
         return TaskOutcome(False, "blocked", blocked)
     if llm_error:
-        return TaskOutcome(False, llm_error)
+        return TaskOutcome(False, llm_error, llm_detail)
 
     # Step 6: Check if any files were actually changed
     try:

@@ -336,6 +336,97 @@ class TestRunSessionProvisioning:
         assert _is_claude(fake.argvs()[1])
 
 
+def _write_project_settings(cwd: Path, text: str) -> None:
+    """Write ``<cwd>/.claude/settings.json`` with ``text`` as content."""
+    settings = cwd / ".claude" / "settings.json"
+    settings.parent.mkdir(parents=True, exist_ok=True)
+    settings.write_text(text, encoding="utf-8")
+
+
+_GUARDED_SETTINGS = '{"env": {"MCP_CODER_VENV_DIR": "/elsewhere"}}'
+
+
+class TestRunSessionClaudeSettingsCheck:
+    """``run_session`` stops before setup when Claude settings override a var."""
+
+    @pytest.fixture()
+    def prompts(self, monkeypatch: pytest.MonkeyPatch) -> list[str]:
+        recorded: list[str] = []
+        monkeypatch.setattr("builtins.input", lambda msg="": recorded.append(msg))
+        return recorded
+
+    def test_finding_stops_before_setup(
+        self,
+        capsys: pytest.CaptureFixture[str],
+        tmp_path: Path,
+        fake_run: _FakeRun,
+        prompts: list[str],
+    ) -> None:
+        _write_project_settings(tmp_path, _GUARDED_SETTINGS)
+        write_session_spec(tmp_path, _make_spec(commands=["mcp-coder implement"]))
+
+        session_setup.run_session(tmp_path)
+
+        out = capsys.readouterr().out
+        assert fake_run.calls == []
+        assert "ERROR:" in out
+        assert "MCP_CODER_VENV_DIR" in out
+        assert "settings.json" in out
+        assert len(prompts) == 1
+
+    def test_zero_commands_not_checked(
+        self,
+        capsys: pytest.CaptureFixture[str],
+        tmp_path: Path,
+        fake_run: _FakeRun,
+        prompts: list[str],
+    ) -> None:
+        _write_project_settings(tmp_path, _GUARDED_SETTINGS)
+        write_session_spec(tmp_path, _make_spec(commands=[]))
+
+        session_setup.run_session(tmp_path)
+
+        assert len(fake_run.calls) == 1
+        assert _is_setup(fake_run.argvs()[0])
+        assert "ERROR:" not in capsys.readouterr().out
+        assert prompts == []
+
+    def test_intervention_finding_stops(
+        self,
+        capsys: pytest.CaptureFixture[str],
+        tmp_path: Path,
+        fake_run: _FakeRun,
+        prompts: list[str],
+    ) -> None:
+        _write_project_settings(tmp_path, _GUARDED_SETTINGS)
+        write_session_spec(tmp_path, _make_spec(commands=[], is_intervention=True))
+
+        session_setup.run_session(tmp_path)
+
+        assert fake_run.calls == []
+        assert "MCP_CODER_VENV_DIR" in capsys.readouterr().out
+        assert len(prompts) == 1
+
+    def test_malformed_settings_warns_and_continues(
+        self,
+        capsys: pytest.CaptureFixture[str],
+        tmp_path: Path,
+        fake_run: _FakeRun,
+        prompts: list[str],
+    ) -> None:
+        _write_project_settings(tmp_path, "{not json")
+        write_session_spec(tmp_path, _make_spec(commands=["mcp-coder implement"]))
+
+        session_setup.run_session(tmp_path)
+
+        out = capsys.readouterr().out
+        assert "WARNING:" in out
+        assert "settings.json" in out
+        assert _is_setup(fake_run.argvs()[0])
+        assert _is_claude(fake_run.argvs()[1])
+        assert prompts == []
+
+
 class TestMainGracefulExit:
     """``main`` prompts once and exits 0 on any expected failure."""
 

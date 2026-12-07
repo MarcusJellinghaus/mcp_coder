@@ -164,6 +164,9 @@ _.isolate_mlflow_artifacts
 # conftest.py - Autouse fixture making formatter resolution succeed in test dirs
 _._resolvable_formatter
 
+# conftest.py - Autouse fixture keeping real Claude settings out of tests
+_._isolate_claude_settings
+
 # test_verify_project_section.py - Autouse fixture stubbing the toolkit registry
 _._stub_toolkit
 

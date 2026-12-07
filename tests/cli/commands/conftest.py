@@ -258,7 +258,10 @@ def _mock_print_project_section() -> Generator[MagicMock, None, None]:
     it directly import from verify_sections and are unaffected.
     """
 
-    def _header(_project_dir: Any, _symbols: Any, out: SectionBuilder) -> bool:
+    def _header(
+        _project_dir: Any, _symbols: Any, out: SectionBuilder, claude_env: Any = None
+    ) -> bool:
+        del claude_env
         out.section("PROJECT", [])
         return True
 

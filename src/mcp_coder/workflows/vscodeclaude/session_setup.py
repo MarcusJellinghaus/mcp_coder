@@ -15,7 +15,7 @@ import sys
 import traceback
 from pathlib import Path
 
-from ...llm.claude_settings import MCP_TIMEOUT_MS
+from ...llm.claude_settings import MCP_TIMEOUT_MS, scan_claude_settings_env
 from ...utils.executable import venv_python
 from .templates import (
     BANNER_TEMPLATE,
@@ -345,17 +345,50 @@ def orchestrate(spec: SessionSpec, cwd: Path, env: dict[str, str]) -> None:
     )
 
 
-def run_session(cwd: Path) -> None:
-    """Read the spec, print the banner, set up the project, then orchestrate.
+def _claude_settings_ok(spec: SessionSpec, cwd: Path) -> bool:
+    """Scan the Claude settings before a session that starts Claude.
 
-    The session env is built after setup, so a venv created by setup is
-    picked up.
+    A session with no commands and no intervention starts no Claude and is
+    not checked. No ``--settings`` file is scanned: ``build_claude_argv``
+    passes none. The own ``input()`` pause is needed because ``main`` pauses
+    only on exceptions and the launcher only on a non-zero exit.
+
+    Args:
+        spec: The session spec.
+        cwd: The session/project directory.
+
+    Returns:
+        False after printing the findings and pausing; True otherwise.
+    """
+    if not (spec.is_intervention or spec.commands):
+        return True
+    errors, warnings = scan_claude_settings_env(
+        cwd, settings_file=None, env=build_subprocess_env(spec, cwd)
+    )
+    for warning in warnings:
+        print(f"WARNING: {warning}")
+    if not errors:
+        return True
+    for error in errors:
+        print(f"ERROR: {error.message}")
+    input("Claude not started (Enter to close)...")
+    return False
+
+
+def run_session(cwd: Path) -> None:
+    """Read the spec, print the banner, check settings, set up, then orchestrate.
+
+    Order: banner → Claude settings check (stops the session on a guarded
+    ``env`` override) → ``mcp-coder setup --refresh`` → orchestrate. The
+    session env is built after setup, so a venv created by setup is picked up.
 
     Args:
         cwd: The session/project directory (the launcher's ``%CD%`` / ``$PWD``).
     """
     spec = read_session_spec(cwd)
     print(render_banner(spec))
+    if not _claude_settings_ok(spec, cwd):
+        return
     setup_env = build_subprocess_env(spec, cwd, with_project_venv=False)
     subprocess.run(
         build_install_argv(spec, cwd), env=setup_env, cwd=str(cwd), check=True

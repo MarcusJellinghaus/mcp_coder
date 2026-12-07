@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import shlex
 import sys
@@ -167,7 +168,7 @@ class TestExecuteSetupCheck:
         mock_run.assert_not_called()
         assert capsys.readouterr().out == ""
 
-    def test_no_record_returns_one_with_command(
+    def test_no_record_returns_ten_with_command(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         with (
@@ -175,7 +176,7 @@ class TestExecuteSetupCheck:
             patch(_CHECK_SETUP, return_value=SetupCheckResult("no_record")),
             patch(_RUN_SETUP) as mock_run,
         ):
-            assert execute_setup(_check_args(tmp_path)) == 1
+            assert execute_setup(_check_args(tmp_path)) == 10
         mock_run.assert_not_called()
         lines = capsys.readouterr().out.splitlines()
         assert lines[0] == f"No setup record in {tmp_path.resolve()}."
@@ -191,7 +192,7 @@ class TestExecuteSetupCheck:
             patch(_LOAD_CONFIG, return_value=_CONFIG),
             patch(_CHECK_SETUP, return_value=result),
         ):
-            assert execute_setup(_check_args(tmp_path)) == 1
+            assert execute_setup(_check_args(tmp_path)) == 10
         project = tmp_path.resolve()
         lines = capsys.readouterr().out.splitlines()
         assert lines[0] == f"No setup record in {project} ({RECORD_NOT_IGNORED})."
@@ -210,7 +211,7 @@ class TestExecuteSetupCheck:
             patch(_LOAD_CONFIG, return_value=_CONFIG),
             patch(_CHECK_SETUP, return_value=result),
         ):
-            assert execute_setup(_check_args(tmp_path)) == 1
+            assert execute_setup(_check_args(tmp_path)) == 10
         lines = capsys.readouterr().out.splitlines()
         assert lines[0] == (
             f"Project setup is outdated in {tmp_path.resolve()} (deps check failed)."
@@ -245,7 +246,7 @@ class TestExecuteSetupCheck:
         assert with_flag.endswith(" --skip-overrides")
         assert "--skip-overrides" not in without_flag
 
-    def test_invalid_config_returns_two(
+    def test_invalid_config_returns_ten(
         self, tmp_path: Path, caplog: pytest.LogCaptureFixture
     ) -> None:
         with (
@@ -253,11 +254,11 @@ class TestExecuteSetupCheck:
             patch(_CHECK_SETUP) as mock_chk,
             caplog.at_level(logging.ERROR),
         ):
-            assert execute_setup(_check_args(tmp_path)) == 2
+            assert execute_setup(_check_args(tmp_path)) == 10
         mock_chk.assert_not_called()
         assert "bad setup table" in caplog.text
 
-    def test_setup_check_error_returns_two(
+    def test_setup_check_error_returns_ten(
         self, tmp_path: Path, caplog: pytest.LogCaptureFixture
     ) -> None:
         error = SetupCheckError("deps: check 'npm' not found", timed_out=False)
@@ -266,19 +267,116 @@ class TestExecuteSetupCheck:
             patch(_CHECK_SETUP, side_effect=error),
             caplog.at_level(logging.ERROR),
         ):
-            assert execute_setup(_check_args(tmp_path)) == 2
+            assert execute_setup(_check_args(tmp_path)) == 10
         assert "deps: check 'npm' not found" in caplog.text
 
-    def test_missing_project_dir_returns_two(self, tmp_path: Path) -> None:
+    def test_missing_project_dir_returns_ten(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
         missing = tmp_path / "does-not-exist"
-        with patch(_CHECK_SETUP) as mock_chk:
-            assert execute_setup(_check_args(missing)) == 2
+        with patch(_CHECK_SETUP) as mock_chk, caplog.at_level(logging.ERROR):
+            assert execute_setup(_check_args(missing)) == 10
         mock_chk.assert_not_called()
+        assert str(missing.resolve()) in caplog.text
 
     def test_missing_project_dir_without_check_still_one(self, tmp_path: Path) -> None:
         missing = tmp_path / "does-not-exist"
         args = create_parser().parse_args(["setup", "--project-dir", str(missing)])
         assert execute_setup(args) == 1
+
+
+def _write_settings(path: Path, content: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content, encoding="utf-8")
+
+
+def _guarded_settings(path: Path, key: str = "VIRTUAL_ENV") -> None:
+    _write_settings(path, json.dumps({"env": {key: "C:/elsewhere"}}))
+
+
+def _assert_names_project_settings(line: str, key: str) -> None:
+    # tmp_path may sit under the home dir, shown as "~": match the path tail.
+    assert ".claude" in line
+    assert "settings.json" in line
+    assert f"env.{key}" in line
+
+
+class TestSetupCheckClaudeEnv:
+    """--check also scans the Claude settings env: 11 overrides, 10 warnings."""
+
+    def test_current_setup_guarded_key_returns_eleven(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        _guarded_settings(tmp_path / ".claude" / "settings.json", "MCP_CODER_VENV_PATH")
+        with (
+            patch(_LOAD_CONFIG, return_value=_CONFIG),
+            patch(_CHECK_SETUP, return_value=SetupCheckResult("current")),
+        ):
+            assert execute_setup(_check_args(tmp_path)) == 11
+        out = capsys.readouterr().out
+        assert "ERROR" in out
+        _assert_names_project_settings(out, "MCP_CODER_VENV_PATH")
+
+    def test_outdated_and_guarded_key_prints_error_last(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        _guarded_settings(tmp_path / ".claude" / "settings.local.json")
+        result = SetupCheckResult("outdated", "deps check failed")
+        with (
+            patch(_LOAD_CONFIG, return_value=_CONFIG),
+            patch(_CHECK_SETUP, return_value=result),
+        ):
+            assert execute_setup(_check_args(tmp_path)) == 11
+        lines = capsys.readouterr().out.splitlines()
+        assert lines[0].startswith("Project setup is outdated")
+        assert "settings.local.json" in lines[-1]
+        assert "env.VIRTUAL_ENV" in lines[-1]
+
+    def test_config_error_still_runs_env_check(
+        self,
+        tmp_path: Path,
+        capsys: pytest.CaptureFixture[str],
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        _guarded_settings(tmp_path / ".claude" / "settings.json")
+        with (
+            patch(_LOAD_CONFIG, side_effect=ValueError("bad setup table")),
+            caplog.at_level(logging.ERROR),
+        ):
+            assert execute_setup(_check_args(tmp_path)) == 11
+        assert "bad setup table" in caplog.text
+        _assert_names_project_settings(capsys.readouterr().out, "VIRTUAL_ENV")
+
+    def test_missing_project_dir_scans_user_settings(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        config_dir = tmp_path / "config"
+        _guarded_settings(config_dir / "settings.json", "MCP_CODER_PROJECT_DIR")
+        monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(config_dir))
+        with patch(_CHECK_SETUP) as mock_chk:
+            assert execute_setup(_check_args(tmp_path / "does-not-exist")) == 11
+        mock_chk.assert_not_called()
+        out = capsys.readouterr().out
+        assert "config" in out
+        assert "settings.json" in out
+        assert "env.MCP_CODER_PROJECT_DIR" in out
+
+    def test_malformed_settings_only_returns_ten(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        _write_settings(tmp_path / ".claude" / "settings.json", "{not json")
+        with (
+            patch(_LOAD_CONFIG, return_value=_CONFIG),
+            patch(_CHECK_SETUP, return_value=SetupCheckResult("current")),
+        ):
+            assert execute_setup(_check_args(tmp_path)) == 10
+        out = capsys.readouterr().out
+        assert "WARNING" in out
+        assert "Cannot read Claude settings" in out
+        assert "settings.json" in out
 
 
 class TestUpdateCommand:

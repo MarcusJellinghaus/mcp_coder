@@ -191,16 +191,18 @@ mcp-coder setup [--project-dir PATH] [--refresh | --check] [--skip-overrides]
 
 - `--project-dir PATH`: the project to set up (default: current directory). Need not be a git repository.
 - `--refresh`: pass `--refresh` to uv in the `python` built-in, bypassing cached git clones.
-- `--check`: report whether setup is current against the setup record; runs no step. Together with `--refresh` it is an error (exit 2).
+- `--check`: report whether setup is current against the setup record, and whether a Claude settings file overrides a launcher variable; runs no step. Together with `--refresh` it is an argparse error (exit 2).
 - `--skip-overrides`: skip the `[tool.mcp-coder.install-from-github]` step in the `python` built-in. With `--check`, the flag is compared against the record, and the printed update command repeats it.
 
 Steps run in order; the first failure stops the run. In a git repository, setup also fails when it changed tracked files or created untracked files that are not ignored. Exits 0 on success, 1 on a missing project directory, an invalid setup table, a failed step or changed files.
 
 With `--check` the exit codes mean something else:
 
-- `0`: setup is current, or the project has no setup steps.
-- `1`: setup is outdated, or there is no setup record. The reason and a copy-paste `mcp-coder setup` command are printed.
-- `2`: an error: missing project directory, invalid setup table, a `check` command that cannot start or times out.
+- `0`: setup is current (or the project has no setup steps) and no Claude settings problem.
+- `10`: warnings only: setup is outdated or there is no setup record (the reason and a copy-paste `mcp-coder setup` command are printed); a missing project directory, an invalid setup table, a `check` command that cannot start or times out; an unreadable Claude settings file.
+- `11`: a Claude settings file sets `VIRTUAL_ENV` or an `MCP_CODER_*` launcher variable in its `env` block ([details](environments/environments.md#claude-settings-must-not-set-launcher-variables)). Outranks `10`; checked even when the project directory or the setup table is broken.
+
+The launchers compare these codes exactly; any other code (a traceback, an argparse error) means the check could not run.
 
 Schema, defaults and examples: [Project setup](configuration/setup.md).
 
@@ -215,6 +217,8 @@ mcp-coder verify [OPTIONS]
 ```
 
 The report has these sections: environment, `CONFIG` (the `config.toml` location, parse errors, missing required fields and unknown keys with a "did you mean" hint), `PROMPTS`, project configuration, `FILE ACCESS` (the `.mcp-file-access` rules file of the workspace and of each reference project passed to the mcp-workspace server in `.mcp.json`; an invalid file or a rejected reference exits 1, a reference whose path does not exist is `[WARN] path not found` when it has `url=` and `[ERR] rejected: path not found` without), `GIT` (including commit signing), `GITHUB` (token and security checks), `JENKINS` and `JENKINS JOBS` (only when `[jenkins]` is set), the Claude CLI, the active LLM provider and where it came from, LangChain (when it is the provider), the MCP servers, `LLM TEST` (MCP edit smoke test and a test prompt) and MLflow. Exits 1 when a check fails. The smoke test is skipped with a warning when `.mcp-file-access` leaves `.scratch/` hidden or read-only for MCP, or is invalid (the problems are listed in FILE ACCESS).
+
+The project section has a `Claude settings` `[ERR]` row (with a "remove key" hint) for each Claude settings file whose `env` block sets a launcher variable, for any provider, and fails verify; an unreadable settings file is a `[WARN]` row. With the Claude provider the `--settings` file is scanned too, and `LLM TEST` is skipped while an override exists. Details: [environments.md](environments/environments.md#claude-settings-must-not-set-launcher-variables).
 
 It also reports `[tool.mcp-coder]` keys: unknown keys, retired keys and keys in the wrong file. Most appear in the project section; unknown `prompts` keys and `prompts` defined in both files appear in `PROMPTS`. See [Checked by verify](configuration/project-config.md#checked-by-verify).
 

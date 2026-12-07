@@ -1,4 +1,4 @@
-"""Setup row of the verify command's PROJECT section.
+"""Setup and Claude settings rows of the verify command's PROJECT section.
 
 Loads ``[tool.mcp-coder.setup]`` strictly and resolves every step's
 ``argv[0]`` and ``check[0]``. Steps after the ``python`` built-in are looked up
@@ -6,14 +6,18 @@ venv-first. While the project has no venv interpreter yet, an unresolvable
 command there is only a warning: the built-in may install it. Missing declared
 inputs are warnings. The row then shows the setup state from ``check_setup``,
 the same check ``mcp-coder setup --check`` runs, ``check`` commands included.
+
+The Claude settings rows report guarded variables overridden in the ``env``
+block of a Claude settings file, and settings files that cannot be read.
 """
 
 from pathlib import Path
 
 from ...install.setup_state import SetupCheckError, check_setup
+from ...llm.claude_settings import EnvOverride
 from ...utils.executable import resolve_executable, setup_env_overlay, venv_python
 from ...utils.setup_config import SetupConfig, load_setup_config
-from ...utils.verify_render import Row, SectionBuilder
+from ...utils.verify_render import Row, SectionBuilder, hint_row
 
 # Problem status mapped to the symbols-dict key it prints with
 _STATUS_SYMBOL: dict[str, str] = {
@@ -129,3 +133,40 @@ def setup_rows(
     for status, message in problems:
         out.add(Row("", symbols[_STATUS_SYMBOL[status]], message, indent + 2))
     return "error" not in statuses
+
+
+def claude_settings_rows(
+    errors: list[EnvOverride],
+    warnings: list[str],
+    symbols: dict[str, str],
+    out: SectionBuilder,
+    *,
+    indent: int = 4,
+) -> bool:
+    """Add one [ERR] row + hint per override and one [WARN] row per unreadable file.
+
+    Adds nothing when the scan found nothing.
+
+    Args:
+        errors: Guarded keys found in Claude settings ``env`` blocks.
+        warnings: One-line messages about unreadable or malformed files.
+        symbols: Dict with 'success', 'failure', 'warning' keys.
+        out: Builder the rows are added to.
+        indent: Number of leading spaces of the rows.
+
+    Returns:
+        False if any override was found.
+    """
+    for override in errors:
+        out.add(
+            Row(
+                "Claude settings",
+                symbols["failure"],
+                f"{override.file}: env.{override.key} overrides the launcher's value",
+                indent,
+            )
+        )
+        out.add(hint_row(f"-> remove key {override.key} from {override.file}"))
+    for warning in warnings:
+        out.add(Row("Claude settings", symbols["warning"], warning, indent))
+    return not errors

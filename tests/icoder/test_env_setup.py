@@ -15,6 +15,7 @@ from mcp_coder.icoder.env_setup import (
     _probe_exposed_mcp_tools,
     setup_icoder_environment,
 )
+from mcp_coder.llm.claude_settings import ClaudeSettingsEnvError
 from mcp_coder.utils.mcp_verification import ClaudeMCPStatus, MCPServerInfo
 
 
@@ -403,6 +404,50 @@ class TestProbeExposedMcpTools:
             None,
             None,
         )
+
+
+def _write_guarded_settings(path: Path) -> None:
+    """Write a Claude settings file whose ``env`` sets a guarded variable."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text('{"env": {"VIRTUAL_ENV": "/elsewhere"}}', encoding="utf-8")
+
+
+@pytest.mark.usefixtures("_clear_mcp_env", "_mock_externals")
+class TestClaudeSettingsEnvCheck:
+    """setup_icoder_environment refuses Claude settings overriding launcher vars."""
+
+    def test_claude_project_settings_override_raises(self, tmp_path: Path) -> None:
+        """Guarded key in <project>/.claude/settings.json → ClaudeSettingsEnvError."""
+        project_dir = tmp_path / "project"
+        _write_guarded_settings(project_dir / ".claude" / "settings.json")
+
+        with pytest.raises(ClaudeSettingsEnvError, match="VIRTUAL_ENV"):
+            setup_icoder_environment(project_dir, provider="claude")
+
+    def test_claude_settings_file_override_raises(self, tmp_path: Path) -> None:
+        """Guarded key only in the passed --settings file → ClaudeSettingsEnvError."""
+        project_dir = tmp_path / "project"
+        project_dir.mkdir()
+        settings = tmp_path / "custom_settings.json"
+        _write_guarded_settings(settings)
+
+        with pytest.raises(ClaudeSettingsEnvError, match="VIRTUAL_ENV"):
+            setup_icoder_environment(
+                project_dir, provider="claude", settings_file=str(settings)
+            )
+
+    def test_langchain_provider_ignores_claude_settings(self, tmp_path: Path) -> None:
+        """Langchain never reads Claude settings → no raise, RuntimeInfo returned."""
+        project_dir = tmp_path / "project"
+        _write_guarded_settings(project_dir / ".claude" / "settings.json")
+        settings = tmp_path / "custom_settings.json"
+        _write_guarded_settings(settings)
+
+        info = setup_icoder_environment(
+            project_dir, provider="langchain", settings_file=str(settings)
+        )
+
+        assert isinstance(info, RuntimeInfo)
 
 
 class TestRuntimeInfoDefaults:

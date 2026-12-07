@@ -55,8 +55,8 @@ There are two paths that set up environment variables: batch launchers (for inte
 | Entry point | Sets tool env how | Sets project env how | Two-env aware? |
 |---|---|---|---|
 | `.vscodeclaude_start.bat` (coordinator) → `session_setup` | `MCP_CODER_VENV_PATH` on PATH, `MCP_CODER_VENV_DIR` = tool env | runs `mcp-coder setup`; sets `VIRTUAL_ENV` only when `.venv` has an interpreter | **Yes** |
-| `claude.bat` / `claude.sh` | Active `VIRTUAL_ENV` that is not the project's `.venv`, else the first `mcp-coder` on PATH; runs `mcp-coder setup --check` before Claude starts | activates `.venv`, sets `VIRTUAL_ENV`; without `.venv` the tool env serves as both | **Yes** |
-| `claude_local.bat` | Requires `.venv`, activates it first, then takes the first `mcp-coder` on PATH — the project `.venv` is the tool env; warns when mcp-coder is not editable-installed | activates `.venv`, sets `VIRTUAL_ENV` | **No** — one env for both |
+| `claude.bat` / `claude.sh` | Active `VIRTUAL_ENV` that is not the project's `.venv`, else the first `mcp-coder` on PATH; runs `mcp-coder setup --check` before Claude starts (`10` pauses, `11` and unknown codes stop) | activates `.venv`, sets `VIRTUAL_ENV`; without `.venv` the tool env serves as both | **Yes** |
+| `claude_local.bat` / `claude_local.sh` | Requires `.venv`, activates it first, then takes the first `mcp-coder` on PATH — the project `.venv` is the tool env; warns when mcp-coder is not editable-installed; runs `mcp-coder setup --check` before Claude starts (`10` and unknown codes pause, `11` stops) | activates `.venv`, sets `VIRTUAL_ENV` | **No** — one env for both |
 | `env.py` (`prepare_llm_environment()`) | Sets `MCP_CODER_VENV_DIR` from a pre-set value or `sys.prefix` (the running mcp-coder interpreter) | Sets `MCP_CODER_PROJECT_DIR` from `project_dir` arg; project Python reaches the servers via `${VIRTUAL_ENV}` in `.mcp.json` | **Yes** — tool env tracks the runtime, not the active venv |
 
 > All launcher scripts (`claude.bat`, `claude_local.bat`, `icoder_local.bat`) print MCP server versions (`mcp-workspace --version`, `mcp-tools-py --version`) at startup after tool verification. A missing `mcp-tools-py` prints a warning ("only Python projects need it") with an install hint, and the launcher continues without its version line.
@@ -65,8 +65,9 @@ There are two paths that set up environment variables: batch launchers (for inte
 
 The thin launcher runs `python -m mcp_coder.workflows.vscodeclaude.session_setup <CWD>` with the tool env's Python. `session_setup` then:
 
-1. Runs `mcp-coder setup --project-dir <CWD> --refresh` (the tool env's `mcp-coder`). Its env has the tool env bin first on `PATH` and **no** `VIRTUAL_ENV` — an inherited one is dropped.
-2. Builds the session env **after** setup, so a venv that setup created is picked up:
+1. When the session will start Claude, scans the Claude settings ([below](#claude-settings-must-not-set-launcher-variables)). A guarded key prints the finding, pauses and ends the session — before setup runs.
+2. Runs `mcp-coder setup --project-dir <CWD> --refresh` (the tool env's `mcp-coder`). Its env has the tool env bin first on `PATH` and **no** `VIRTUAL_ENV` — an inherited one is dropped.
+3. Builds the session env **after** setup, so a venv that setup created is picked up:
    - `MCP_CODER_VENV_DIR` → tool env venv root; `MCP_CODER_VENV_PATH` → its bin dir
    - `VIRTUAL_ENV` → `<CWD>/.venv`, and its bin dir second on `PATH` — only when `.venv` has an interpreter (non-Python repos get neither)
    - `PATH` → tool env first (Jenkins, Python 3.13), then project env
@@ -99,22 +100,54 @@ env_vars = {
 
 1. **Tool env discovery** — an active `VIRTUAL_ENV` that is not `<CWD>\.venv` is taken as the tool env; otherwise the first `mcp-coder` on PATH (`where mcp-coder` / `command -v mcp-coder`). A pre-set `MCP_CODER_VENV_PATH` is not read — the launcher sets it from the discovered env.
 2. **Project env** — activates `<CWD>\.venv`; without one, the tool env serves as both.
-3. **Setup check** — after the env vars are set and before Claude starts, runs the tool env's `mcp-coder setup --check --project-dir <CWD>`, also without a project `.venv`. Exit 0 prints nothing extra. Any non-zero exit (outdated, no record, error, or an argparse error from an older tool env) leaves the printed message on screen and pauses with "Press Enter to start Claude anyway"; Claude then starts as before.
+3. **Setup check** — after the env vars are set and before Claude starts, runs the tool env's `mcp-coder setup --check --project-dir <CWD>`, also without a project `.venv`. The launcher compares the exit code exactly:
+   - `0` — Claude starts; nothing extra is printed.
+   - `10` — warnings (outdated, no record, setup error, unreadable Claude settings file): the message stays on screen, the launcher pauses with "Press Enter to start Claude anyway", then Claude starts.
+   - `11` — a Claude settings file sets a guarded variable ([below](#claude-settings-must-not-set-launcher-variables)): the launcher exits non-zero; Claude does not start.
+   - any other code (e.g. an argparse error or a traceback) — the launcher stops with "setup check could not run (exit N), fix or upgrade the tool env".
 
 Accepted risk: if discovery picks the project `.venv`'s own mcp-coder (it is first on PATH), the command printed by `--check` names that executable, and running it makes setup rewrite a running executable — blocked on Windows. Run setup from the tool env instead.
 
 Transition after upgrading:
 
 - An existing checkout has no setup record yet, so the first launch pauses once with "No setup record". Run the printed `mcp-coder setup` command once.
-- A tool env older than `--check` rejects the flag (argparse error, pause). Upgrade the tool env.
+- A tool env older than `--check` rejects the flag (argparse exit 2), so the launcher stops with "setup check could not run (exit 2)". Upgrade the tool env.
+- A tool env from before exit codes `10`/`11` returns `1` on outdated setup or a missing record; the launcher stops the same way until the tool env is upgraded.
 
 ### How `claude_local.bat` Does It
 
-For local development, with one env for both roles. It requires `<CWD>\.venv` (else it exits with a hint to run `tools\reinstall_local.bat`), activates it **first**, and then takes the first `mcp-coder` on PATH — which, after activation, is the project `.venv`'s own copy. So the project `.venv` is the tool env too. It then warns (and continues) when mcp-coder is not editable-installed (pip `-e` mode), since only an editable install makes local source changes take effect immediately. It does not run the setup check.
+For local development, with one env for both roles. It requires `<CWD>\.venv` (else it exits with a hint to run `tools\reinstall_local.bat`), activates it **first**, and then takes the first `mcp-coder` on PATH — which, after activation, is the project `.venv`'s own copy. So the project `.venv` is the tool env too. It then warns (and continues) when mcp-coder is not editable-installed (pip `-e` mode), since only an editable install makes local source changes take effect immediately. Before Claude starts it runs `mcp-coder setup --check` like `claude.bat` (`claude_local.sh` the same): `10` pauses with the hint to run `tools\reinstall_local.bat` (`tools/reinstall_local.sh`), `11` stops, and any other code prints "setup check could not run (exit N)" and pauses — the tool env is the editable `.venv`, which the branch under development may have broken.
 
 ### How `reinstall_local.bat` Does It
 
 `reinstall_local.bat` (and `reinstall_local.sh`) is a thin wrapper over `mcp-coder setup --project-dir <repo> --refresh`, then activates `<repo>\.venv` in the caller's shell. It resolves the driving `mcp-coder` from **outside** the repo venv — `MCP_CODER_VENV_PATH` first, then the PATH hits that are not `<repo>\.venv\Scripts`. The driver has to come from elsewhere because setup rewrites the repo venv's mcp-coder it would otherwise be running from; with no such copy the wrapper fails instead of guessing. The repo has no `[tool.mcp-coder.setup]` table, so setup runs the `python` built-in ([setup.md](../configuration/setup.md#built-in-python)): a `uv.lock`-honoring sync with the `[tool.mcp-coder.install-from-github]` overrides (sibling MCP packages at GitHub HEAD) and `[tool.mcp-coder.install] extras`. No `--extra-packages`: mlflow and langchain-anthropic come with the `dev` extra. A successful run writes the setup record, so `claude.bat` / `claude.sh` see a current setup afterwards. (Note: setup installs Python packages only; callers that need `.mcp.json` + `.claude/` in the target stage those themselves.)
+
+### Claude settings must not set launcher variables
+
+Claude Code applies the `env` block of its settings files on top of the environment it inherits and passes the result on to MCP servers and shells. A settings file that sets a launcher variable silently replaces the launcher's value — e.g. mcp-tools-py then runs pytest/mypy/pylint with the wrong interpreter. So every place that starts Claude checks first and refuses to start it.
+
+**Guarded variables:** `VIRTUAL_ENV`, `MCP_CODER_VENV_PATH`, `MCP_CODER_VENV_DIR`, `MCP_CODER_PROJECT_DIR` (key match case-insensitive on Windows, exact elsewhere). `MCP_TIMEOUT` and `PATH` are not guarded: overriding them does not redirect the tools to another environment, and users set them legitimately.
+
+**Sources scanned**, highest Claude Code precedence first:
+
+1. Managed settings — `C:\Program Files\ClaudeCode\managed-settings.json` (Windows), `/Library/Application Support/ClaudeCode/managed-settings.json` (macOS), `/etc/claude-code/managed-settings.json` (Linux, WSL) — plus the `*.json` files in `managed-settings.d/` next to it. Server-managed, MDM / registry and `policyHelper` policies are not file-based and not scanned.
+2. The `--settings` file, where mcp-coder passes one.
+3. `<project>/.claude/settings.local.json`, then `<project>/.claude/settings.json`.
+4. User settings: `$CLAUDE_CONFIG_DIR/settings.json`, else `~/.claude/settings.json`.
+
+A missing file is skipped; an unreadable or malformed one is a warning, never a stop.
+
+**Where it runs:**
+
+| Caller | On a guarded key |
+|---|---|
+| Launchers (`claude.*`, `claude_local.*`) via `mcp-coder setup --check` | exit `11` → launcher stops |
+| Claude provider (every Claude call: `prompt`, `implement`, the other workflows) | raises before Claude is spawned; workflows end at their `*_failed` label, `implement` posts the finding in its failure comment |
+| `.vscodeclaude_start.bat` → `session_setup` | prints, pauses, ends the session |
+| `mcp-coder icoder` (Claude provider) | `Environment setup failed` |
+| `mcp-coder verify` | `Claude settings [ERR]` row in PROJECT; with the Claude provider LLM TEST is skipped |
+
+The finding names the file and the key: remove the key from that file. **After upgrading mcp-coder**, remove guarded keys from your agent settings first — until then every Claude start on that machine fails.
 
 ## The Working Directory Selects the Agent's Rules
 

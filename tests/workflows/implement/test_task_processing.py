@@ -6,6 +6,7 @@ from unittest.mock import ANY, MagicMock, patch
 
 import pytest
 
+from mcp_coder.llm.claude_settings import ClaudeSettingsEnvError
 from mcp_coder.llm.interface import LLMAuthError
 from mcp_coder.workflows.implement.check_loop import CheckOutcome
 from mcp_coder.workflows.implement.task_processing import (
@@ -314,6 +315,47 @@ class TestProcessSingleTask:
 
         assert outcome.success is False
         assert outcome.reason == "error"
+
+    @patch("mcp_coder.workflows.implement.task_processing.prompt_llm")
+    @patch("mcp_coder.workflows.implement.task_processing.get_prompt")
+    def test_llm_exception_text_becomes_detail(
+        self,
+        mock_get_prompt: MagicMock,
+        mock_prompt_llm: MagicMock,
+        tmp_path: Path,
+    ) -> None:
+        """A generic LLM-call exception carries its text as the outcome detail."""
+        message = (
+            "~/.claude/settings.json: env.VIRTUAL_ENV overrides the launcher's"
+            " value - remove the key"
+        )
+        project_dir = _project(tmp_path)
+        mock_get_prompt.return_value = "Template"
+        mock_prompt_llm.side_effect = ClaudeSettingsEnvError(message)
+
+        outcome = process_single_task(project_dir, "claude")
+
+        assert outcome.success is False
+        assert outcome.reason == "error"
+        assert outcome.detail == message
+
+    @patch("mcp_coder.workflows.implement.task_processing.prompt_llm")
+    @patch("mcp_coder.workflows.implement.task_processing.get_prompt")
+    def test_empty_llm_response_has_no_detail(
+        self,
+        mock_get_prompt: MagicMock,
+        mock_prompt_llm: MagicMock,
+        tmp_path: Path,
+    ) -> None:
+        """An empty response is an 'error' without detail (generic message upstream)."""
+        project_dir = _project(tmp_path)
+        mock_get_prompt.return_value = "Template"
+        mock_prompt_llm.return_value = _make_llm_response("   ")
+
+        outcome = process_single_task(project_dir, "claude")
+
+        assert outcome.reason == "error"
+        assert outcome.detail == ""
 
     @patch("mcp_coder.workflows.implement.task_processing.prompt_llm")
     @patch("mcp_coder.workflows.implement.task_processing.get_prompt")

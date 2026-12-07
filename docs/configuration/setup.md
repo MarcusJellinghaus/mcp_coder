@@ -141,6 +141,18 @@ runs no step. Stages, cheapest first; the first reason found wins:
   packages, so `uv sync --check` would report a correct venv as outdated.
 - The launchers and `verify` check without `--skip-overrides`. After a setup
   run with `--skip-overrides` they report "setup steps changed".
+- `--check` also scans the Claude settings files for an `env` block that sets
+  a launcher variable (`VIRTUAL_ENV`, `MCP_CODER_*`), even when the project
+  directory is missing or the setup config fails to load
+  ([details](../environments/environments.md#claude-settings-must-not-set-launcher-variables)).
+
+Exit codes of `--check` (the launchers compare them exactly):
+
+| Code | Meaning |
+|---|---|
+| `0` | Setup current, no Claude settings problem |
+| `10` | Warnings only: outdated, no setup record, missing project directory, invalid setup config, a `check` command that cannot start or times out, an unreadable Claude settings file |
+| `11` | A Claude settings file overrides a launcher variable; outranks `10` |
 
 ## Environment
 
@@ -173,6 +185,10 @@ setup step). The row's summary ends with the setup state:
   warning.
 
 Example: `Setup [WARN] 1 step(s) from mcp-coder.toml; outdated: package-lock.json changed`.
+
+The Claude settings scan of `setup --check` shows up in the same section as
+`Claude settings` rows: `[ERR]` per overridden launcher variable (fails
+verify), `[WARN]` per unreadable settings file.
 
 ## Examples
 
