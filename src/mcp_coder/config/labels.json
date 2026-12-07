@@ -128,7 +128,8 @@
       "name": "status-71:merge-conflict",
       "color": "fda4af",
       "description": "PR is no longer cleanly mergeable against its base",
-      "category": "bot_pickup"
+      "category": "bot_pickup",
+      "attention": "yellow"
     },
     {
       "internal_id": "fixing_merge_conflict",
@@ -136,7 +137,8 @@
       "color": "fb7185",
       "description": "Rebase in progress to resolve merge conflict (auto/in-progress)",
       "category": "bot_busy",
-      "stale_timeout_minutes": 60
+      "stale_timeout_minutes": 60,
+      "attention": "yellow"
     },
     {
       "internal_id": "merge_conflict_failed",
@@ -145,6 +147,7 @@
       "description": "status-72 Jenkins job died without transitioning the label (crash watchdog)",
       "category": "human_action",
       "failure": true,
+      "attention": "red",
       "vscodeclaude": {
         "emoji": "⚠️",
         "display_name": "MERGE CONFLICT FAILED",
@@ -161,6 +164,7 @@
       "description": "Rebase could not resolve the merge conflict - needs manual resolution",
       "category": "human_action",
       "failure": true,
+      "attention": "red",
       "vscodeclaude": {
         "emoji": "⚠️",
         "display_name": "PR MERGE CONFLICT",
@@ -175,7 +179,8 @@
       "name": "status-81:failing-ci",
       "color": "fda4af",
       "description": "PR's CI is failing and mergeable (conflict checked first)",
-      "category": "bot_pickup"
+      "category": "bot_pickup",
+      "attention": "yellow"
     },
     {
       "internal_id": "fixing_ci",
@@ -183,7 +188,8 @@
       "color": "fb7185",
       "description": "CI auto-fix loop in progress (auto/in-progress)",
       "category": "bot_busy",
-      "stale_timeout_minutes": 120
+      "stale_timeout_minutes": 120,
+      "attention": "yellow"
     },
     {
       "internal_id": "ci_fix_failed",
@@ -192,6 +198,7 @@
       "description": "status-82 Jenkins job died without transitioning the label (crash watchdog)",
       "category": "human_action",
       "failure": true,
+      "attention": "red",
       "vscodeclaude": {
         "emoji": "⚠️",
         "display_name": "CI FIX FAILED",
@@ -208,6 +215,7 @@
       "description": "CI auto-fix loop exhausted, hit an LLM failure, or branch moved - needs manual fix",
       "category": "human_action",
       "failure": true,
+      "attention": "red",
       "vscodeclaude": {
         "emoji": "⚠️",
         "display_name": "PR CI FAILED",
@@ -223,6 +231,7 @@
       "color": "b60205",
       "description": "PR has review comments, unresolved threads, changes requested, or code-scanning alerts",
       "category": "human_action",
+      "attention": "red",
       "vscodeclaude": {
         "emoji": "💬",
         "display_name": "PR REVIEW COMMENTS",
@@ -238,6 +247,7 @@
       "description": "LLM timed out during planning",
       "category": "human_action",
       "failure": true,
+      "attention": "red",
       "vscodeclaude": {
         "emoji": "⏱️",
         "display_name": "PLANNING LLM TIMEOUT",
@@ -253,6 +263,7 @@
       "description": "MCP server(s) failed to connect during planning",
       "category": "human_action",
       "failure": true,
+      "attention": "red",
       "vscodeclaude": {
         "emoji": "🔌",
         "display_name": "PLANNING MCP UNAVAILABLE",
@@ -268,6 +279,7 @@
       "description": "Planning prerequisites failed",
       "category": "human_action",
       "failure": true,
+      "attention": "red",
       "vscodeclaude": {
         "emoji": "❌",
         "display_name": "PLANNING PREREQ FAILED",
@@ -283,6 +295,7 @@
       "description": "Plan generation failed",
       "category": "human_action",
       "failure": true,
+      "attention": "red",
       "vscodeclaude": {
         "emoji": "❌",
         "display_name": "PLANNING FAILED",
@@ -298,6 +311,7 @@
       "description": "General implementation failure",
       "category": "human_action",
       "failure": true,
+      "attention": "red",
       "vscodeclaude": {
         "emoji": "❌",
         "display_name": "IMPLEMENTING FAILED",
@@ -313,6 +327,7 @@
       "description": "Task tracker preparation failed",
       "category": "human_action",
       "failure": true,
+      "attention": "red",
       "vscodeclaude": {
         "emoji": "❌",
         "display_name": "TASK TRACKER PREP FAILED",
@@ -328,6 +343,7 @@
       "description": "CI exhausted fix attempts or branch moved during CI fix, needs manual intervention",
       "category": "human_action",
       "failure": true,
+      "attention": "red",
       "vscodeclaude": {
         "emoji": "🔧",
         "display_name": "CI FIX NEEDED",
@@ -343,6 +359,7 @@
       "description": "LLM API timeout during implementation",
       "category": "human_action",
       "failure": true,
+      "attention": "red",
       "vscodeclaude": {
         "emoji": "⏱️",
         "display_name": "LLM TIMEOUT",
@@ -358,6 +375,7 @@
       "description": "MCP server(s) failed to connect during implementation",
       "category": "human_action",
       "failure": true,
+      "attention": "red",
       "vscodeclaude": {
         "emoji": "🔌",
         "display_name": "MCP UNAVAILABLE",
@@ -373,6 +391,7 @@
       "description": "LLM produced no file changes after multiple retry attempts",
       "category": "human_action",
       "failure": true,
+      "attention": "red",
       "vscodeclaude": {
         "emoji": "🔄",
         "display_name": "NO CHANGES AFTER RETRIES",
@@ -388,6 +407,7 @@
       "description": "Agent reported it was blocked and could not verify the work",
       "category": "human_action",
       "failure": true,
+      "attention": "red",
       "vscodeclaude": {
         "emoji": "🚧",
         "display_name": "IMPLEMENTATION BLOCKED",
@@ -403,6 +423,7 @@
       "description": "LLM timed out during PR creation",
       "category": "human_action",
       "failure": true,
+      "attention": "red",
       "vscodeclaude": {
         "emoji": "⏱️",
         "display_name": "PR CREATION LLM TIMEOUT",
@@ -418,6 +439,7 @@
       "description": "MCP server(s) failed to connect during PR creation",
       "category": "human_action",
       "failure": true,
+      "attention": "red",
       "vscodeclaude": {
         "emoji": "🔌",
         "display_name": "PR CREATION MCP UNAVAILABLE",
@@ -433,6 +455,7 @@
       "description": "Pull request creation failed",
       "category": "human_action",
       "failure": true,
+      "attention": "red",
       "vscodeclaude": {
         "emoji": "❌",
         "display_name": "PR CREATION FAILED",
@@ -478,6 +501,7 @@
       "description": "Automated plan review failed",
       "category": "human_action",
       "failure": true,
+      "attention": "red",
       "vscodeclaude": {
         "emoji": "❌",
         "display_name": "PLAN REVIEW FAILED",
@@ -493,6 +517,7 @@
       "description": "LLM timed out during automated plan review",
       "category": "human_action",
       "failure": true,
+      "attention": "red",
       "vscodeclaude": {
         "emoji": "⏱️",
         "display_name": "PLAN REVIEW LLM TIMEOUT",
@@ -508,6 +533,7 @@
       "description": "MCP server(s) failed to connect during automated plan review",
       "category": "human_action",
       "failure": true,
+      "attention": "red",
       "vscodeclaude": {
         "emoji": "🔌",
         "display_name": "PLAN REVIEW MCP UNAVAILABLE",
@@ -523,6 +549,7 @@
       "description": "Automated code review failed",
       "category": "human_action",
       "failure": true,
+      "attention": "red",
       "vscodeclaude": {
         "emoji": "❌",
         "display_name": "CODE REVIEW FAILED",
@@ -538,6 +565,7 @@
       "description": "CI still failing after automated code review fix attempts, or branch moved during CI fix",
       "category": "human_action",
       "failure": true,
+      "attention": "red",
       "vscodeclaude": {
         "emoji": "🔧",
         "display_name": "CODE REVIEW CI FIX NEEDED",
@@ -553,6 +581,7 @@
       "description": "LLM timed out during automated code review",
       "category": "human_action",
       "failure": true,
+      "attention": "red",
       "vscodeclaude": {
         "emoji": "⏱️",
         "display_name": "CODE REVIEW LLM TIMEOUT",
@@ -568,6 +597,7 @@
       "description": "MCP server(s) failed to connect during automated code review",
       "category": "human_action",
       "failure": true,
+      "attention": "red",
       "vscodeclaude": {
         "emoji": "🔌",
         "display_name": "CODE REVIEW MCP UNAVAILABLE",
@@ -583,6 +613,7 @@
       "description": "Open implementation tasks remain — run /implementation_finalise",
       "category": "human_action",
       "failure": true,
+      "attention": "red",
       "vscodeclaude": {
         "emoji": "📋",
         "display_name": "CODE REVIEW OPEN TASKS",
@@ -598,6 +629,7 @@
       "description": "Could not prove CI ran green during automated code review",
       "category": "human_action",
       "failure": true,
+      "attention": "red",
       "vscodeclaude": {
         "emoji": "❓",
         "display_name": "CODE REVIEW CI UNDETERMINABLE",
@@ -625,6 +657,7 @@
       "description": "CI green but the PR could not be merged automatically",
       "category": "human_action",
       "failure": true,
+      "attention": "dark_red",
       "vscodeclaude": {
         "emoji": "🔀",
         "display_name": "MERGE FAILED",

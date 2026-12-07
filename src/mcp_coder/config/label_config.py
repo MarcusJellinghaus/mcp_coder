@@ -15,6 +15,8 @@ from importlib.resources.abc import Traversable
 from pathlib import Path
 from typing import Any, TypedDict
 
+ATTENTION_LEVELS: tuple[str, ...] = ("yellow", "red", "dark_red")
+
 
 class LabelLookups(TypedDict):
     """TypedDict for label lookup data structures."""
@@ -86,6 +88,7 @@ def validate_labels_config(labels_config: dict[str, Any]) -> None:
     8. Each ignore label has name, color and description
     9. Each ignore-label name/description is within the GitHub limits above
     10. Ignore-label names are unique, compared ignoring case
+    11. "attention", when present, is "yellow", "red" or "dark_red"
 
     A missing ``ignore_labels`` key is valid.
 
@@ -102,6 +105,7 @@ def validate_labels_config(labels_config: dict[str, Any]) -> None:
         )
 
     _validate_promotions(labels)
+    _validate_attention(labels)
 
     # Check GitHub length limits
     for label in labels:
@@ -162,6 +166,30 @@ def _validate_promotions(labels: list[dict[str, Any]]) -> None:
                 f"Labels '{first_id}' and '{label_id}' share promotes_to '{to}' "
                 f"but differ in promotes_to_when_blocked"
             )
+
+
+def _validate_attention(labels: list[dict[str, Any]]) -> None:
+    """Check that ``attention``, when present, is one of ATTENTION_LEVELS.
+
+    Raises:
+        ValueError: naming the label's internal_id and the bad value.
+    """
+    for label in labels:
+        value = label.get("attention")
+        if value is not None and value not in ATTENTION_LEVELS:
+            raise ValueError(
+                f"Label '{label['internal_id']}': attention '{value}' must be "
+                f"one of {', '.join(ATTENTION_LEVELS)}"
+            )
+
+
+def get_label_attention(labels_config: dict[str, Any]) -> dict[str, str]:
+    """Return internal_id -> attention level for labels that set ``attention``."""
+    return {
+        label["internal_id"]: label["attention"]
+        for label in labels_config["workflow_labels"]
+        if "attention" in label
+    }
 
 
 def get_promotions(labels_config: dict[str, Any]) -> list[tuple[str, str, str | None]]:
