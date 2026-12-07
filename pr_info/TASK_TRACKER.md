@@ -85,9 +85,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 11: Doc fixes ([step_11.md](./steps/step_11.md))
 
-- [ ] Implementation (doc updates)
-- [ ] Quality checks (pylint, mypy, pytest) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (doc updates)
+- [x] Quality checks (pylint, mypy, pytest) — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 

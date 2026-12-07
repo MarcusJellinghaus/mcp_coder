@@ -155,7 +155,18 @@ JENKINS: PartKey[JenkinsPart] = PartKey("jenkins")
 
 **`AssessContext`** (built once per publish, after the pre-assess pass): `labels` (label catalogue), `repos` (repo registry), `options: HubOptions`, `settings`, `me: str | None`, `links: LinkIndex`, `status_rows: Mapping[IssueKey, StatusRow]` (the `STATUS_ROWS` rows keyed canonically through the registry; first row per key), `memory: Mapping[IssueKey, RowMemory]`, `global_facts: Mapping[PartKey[Any], Fact[Any]]`, `now`.
 
-**`LinkIndex`** (layer 2a; `hub/core/model.py`, all fields default to empty until F5's builder fills them): `blocking: Mapping[IssueKey, tuple[IssueKey, ...]]`, `epics: Mapping[IssueKey, tuple[IssueKey, ...]]`, `is_parent: frozenset[IssueKey]`, `components: Mapping[IssueKey, int]`, `next_in_epic: frozenset[IssueKey]`, `next_to_pick: frozenset[IssueKey]` (the last two as §4.9).
+**`LinkIndex`** (layer 2a; `hub/core/model.py`, all fields default to empty; filled by `build_work_groups` in `hub/core/links.py`, the one entry of `LINK_INDEX_BUILDERS`):
+
+| Field | Type | Contents |
+|---|---|---|
+| `blocking` | `Mapping[IssueKey, tuple[IssueKey, ...]]` | blocker → the open cached issues it blocks (§4.5) |
+| `open_blockers` | `Mapping[IssueKey, tuple[IssueKey, ...]]` | issue → keys of its blockers whose resolved state is open, cached or not |
+| `epics` | `Mapping[IssueKey, tuple[IssueKey, ...]]` | epic → children: its `sub_issues` refs in ref order, then cached children (open or closed) found through their `parent` |
+| `is_parent` | `frozenset[IssueKey]` | open epics (§4.9) |
+| `progress` | `Mapping[IssueKey, tuple[int, int]]` | epic → `(done, total)` (§4.9) |
+| `components` | `Mapping[IssueKey, GroupKey]` | open cached issue → its work group (§1) |
+| `headers` | `Mapping[GroupKey, IssueKey \| None]` | group → header candidate; `None` = several chain heads or a cycle (§4.9) |
+| `next_in_epic`, `next_to_pick` | `frozenset[IssueKey]` | §4.9 |
 
 **`RowMemory`** (memory only, lost on restart; must be harmless to lose):
 
@@ -219,8 +230,8 @@ Polled per shown repo: incremental (default 3 min, D-08), full (`cache_refresh_m
 |---|---|---|
 | `internal_id`, `name`, `description`, `color` | `str` | code rules by id; Status cell text, tooltip, background (`color` never decides attention, D-22) |
 | `category` | `"human_action" \| "bot_pickup" \| "bot_busy"` | `category` filter, mismatch |
-| `failure` | `bool`, default `False` | priority rank 2 |
-| `vscodeclaude.commands` | `list[str]`, optional (absent on `merged`, verified) | session-eligible = non-empty; priority rank 1 |
+| `failure` | `bool`, default `False` | `StatusInfo.failure`; priority rank 2 |
+| `vscodeclaude.commands` | `list[str]`, optional (absent on `merged`, verified) | `StatusInfo.session_eligible` = non-empty; priority rank 1 |
 | `vscodeclaude.requires_branch` | `bool` | "Needs branch" |
 | `attention` | `"yellow" \| "red" \| "dark_red" \| None` (planned: F3) | attention contributor |
 
@@ -241,10 +252,10 @@ Polled per shown repo: incremental (default 3 min, D-08), full (`cache_refresh_m
 | Field | Type | Derivation | Shown as | Req |
 |---|---|---|---|---|
 | ignore-label spec | `name`, `color`, `description`, `epic` (planned: G4) | `labels.json` `ignore_labels[]` | tooltip per reason; epics | R-21, R-90 |
-| `hold_reasons` | `tuple[LabelHold(spec) \| BlockerHold(ref: IssueRef \| None), ...]` | one per ignore label (except the `epic` label of a group header); one per open blocker ref, or one count-only "blocked by N" while refs are unknown (F5) | tooltip lines | R-21 |
-| `held` | `bool` | `bool(hold_reasons)` | held marker; no launch or bot action (a session row keeps its vscodeclaude decision) | R-20, R-21 |
+| `hold_reasons` | `tuple[LabelHold(name, color, description) \| BlockerHold(ref: IssueRef \| None), ...]` | one `LabelHold` per ignore label, except an `epic: true` label on an `is_parent` issue; one `BlockerHold(ref)` per `LinkIndex.open_blockers` key ("blocked by #N (owner/repo)"), plus "+K more" when the count exceeds the known blockers; one count-only "blocked by N" while no blocker is known (F5) | why-lines | R-21 |
+| `held` | `bool` | `bool(hold_reasons)` | held marker `⏸ ` before the Issue cell text; no launch or bot action (a session row keeps its vscodeclaude decision) | R-20, R-21 |
 
-Rule: **the hold decision uses the count** `blocked_by_open` (`has_open_blocker`, verified), as the coordinator and vscodeclaude do; refs only explain it.
+Rule: **the hold decision uses the count** `blocked_by_open` (`has_open_blocker`, verified), as the coordinator and vscodeclaude do; refs only explain it. `blocked_by_open is None` adds the why-line "dependencies unknown", never a hold reason.
 
 ### 4.5 Links
 
@@ -254,9 +265,10 @@ Rule: **the hold decision uses the count** `blocked_by_open` (`has_open_blocker`
 | `blocked_by` | `list[IssueRefData] \| None`; `None` = not fetched | MW1 | listed for open issues with `blocked_by_total > 0`, re-listed when counts change | R-21, R-22 |
 | `sub_issues_total`, `sub_issues_completed` | `int \| None` | MW1 | poll | R-13 |
 | `sub_issues` | `list[IssueRefData] \| None` | MW1 | open parents with `sub_issues_total > 0` | R-12 |
-| `parent` | `IssueRefData \| None` | MW1 if in the list payload, else derived from `sub_issues` | poll | R-12 |
+| `parent` | `IssueParentData \| None` | MW1 `IssueParentData {repo, number}` (no state), from the list payload | poll | R-12 |
 | `IssueRefData` | `{repo_full_name, number, state}` | MW1 | as of the referencing issue's listing | — |
-| `blocking` | `tuple[IssueKey, ...]` | `LinkIndex`: inversion of the open issues' `blocked_by` across shown repos (D-17) | per publish | R-21, R-23 |
+| `blocking` | `tuple[IssueKey, ...]` | `LinkIndex`: inversion of the open issues' `blocked_by` refs whose resolved state is open, across shown repos (D-17); the blocker key may be an uncached issue | per publish | R-21, R-23 |
+| `open_blockers` | `tuple[IssueKey, ...]` | `LinkIndex`: an open issue's `blocked_by` refs whose resolved state (`ref_state`) is open, in ref order | per publish | R-21 |
 | `ref_state` | `str` | the referenced issue's own cached `state` when cached, else the ref's `state` | per publish | R-22 |
 
 `blocking_total` is not used: it counts closed blocked issues too and the blocker is never re-read (MW1), so it goes stale.
@@ -314,13 +326,14 @@ All from the `LinkIndex` (F5); memory only.
 |---|---|---|---|---|
 | `key` | `GroupKey` | §1 | — | R-12 |
 | `members` | `tuple[IssueKey, ...]` | connected component (union-find on parent and blocked-by edges between **open** cached issues of the shown repos, cross-repo) | children | R-12 |
-| `kind` | `Literal["epic", "chain", "single"]` | epic: a member has `sub_issues_total > 0` (with or without an `epic` label; an epic-flagged issue with total 0 is an ordinary issue, D-20); else chain if 2+ members; else single | group row | R-12, R-90 |
-| `header` | `IssueKey` | the epic (several: highest priority), else the chain head (blocks others, not blocked) | first row; label-only (`GroupNode.row = None`) when the header issue is not in the scope (view mode Active) | R-12 |
-| `external_refs` | `tuple[IssueRefData, ...]` | refs into unconfigured or unshown repos | header tooltip | R-21 |
-| `progress` | `tuple[int, int] \| None` | `(sub_issues_completed, sub_issues_total)` of an epic header when total > 0 (GitHub semantics, unshown repos included) | "3 of 10 done" | R-13 |
-| `next_in_epic` | `frozenset[IssueKey]` | open sub-issues without open blockers and not started (the `default: true` status, i.e. 01, or none) | priority rank 4 | R-22, R-23 |
-| `next_to_pick` | `frozenset[IssueKey]` | open, not started, no open blocker, not an epic header: next in its epic or chain (a standalone issue is a chain of one); superset of `next_in_epic` | Next highlight (`dimmed`) | R-05, R-22 |
-| `rank` | `int` | best member's priority rank | default order | R-23 |
+| `kind` | `Literal["epic", "chain", "single"]` | epic: a member is an epic (`is_parent`: open, with non-empty `sub_issues`, `sub_issues_total > 0`, or the parent of a cached child; with or without an `epic` label; an epic-flagged issue without children is an ordinary issue, D-20); else chain if 2+ members; else single | group row | R-12, R-90 |
+| `header` | `IssueKey \| None` (`LinkIndex.headers`) | the top-most epic (no parent in the group; ties → smallest key), else the single chain head (blocks others, not blocked); `None` for several chain heads or a cycle | first row; label-only (`GroupNode.row = None`) when the header issue is not a row (`#N <title>`), or when there are several heads or a cycle (`linked issues`) | R-12 |
+| `progress` | `tuple[int, int] \| None` | `(done, total)` over the epic's children (`LinkIndex.epics`) by resolved ref state (`ref_state`), not the payload counts; includes closed cached children whose `parent` points to the epic; refs into unconfigured or unshown repos count by their ref state | `(3/10)` in the group summary | R-13 |
+| `next_in_epic` | `frozenset[IssueKey]` | children of open epics that are open, not started (the `default: true` status, i.e. 01, or none), without an open blocker by count, and not label-held | priority rank 4 | R-22, R-23 |
+| `next_to_pick` | `frozenset[IssueKey]` | ready (open, not started, no open blocker by count), not label-held, not `is_parent` (a standalone issue is a chain of one); `next_in_epic` is a subset of `next_to_pick`, except children that are parents | Next highlight (`dimmed`) | R-05, R-22 |
+| `rank` | `tuple[int, int]` (`RowDraft.rank`: rank, tiebreak) | best member's priority (§4.10); groups keep the order of their best row | default order | R-23 |
+
+A blocker ref into an unconfigured or unshown repo stays a ref: it shows only as the why-line "blocked by #N (owner/repo)" (§4.4); no header tooltip lists such refs.
 
 ### 4.10 Row view (`RowView`)
 
@@ -338,7 +351,7 @@ Built by `assess_row()` from `RowFacts` + `AssessContext`; memory only.
 | `held`, `hold_reasons` | §4.4 | — | marker, tooltip | R-20, R-21 |
 | `next_action`, `why`, `inline_action` | `str`, `tuple[str, ...]`, `str \| None` | G2's `status_rows` (session `decision`, or the launch preview for no-session rows) → hub wording; bot rows "bot: waiting" / "bot: running"; held rows without a session → `held: <reason>` (first hold reason); context rows → none; parked → "waiting on #N" (F13); `why` adds hold, PR, mismatch, launch-outcome lines | Next Action column, tooltip; `RowView.inline_action` unused by H1b (the inline button is the applicable `Action.inline` action with the lowest `order`, chosen by `inline_action()` in `hub/ui/tree_model.py` and painted by `hub/ui/delegate.py`) | R-15 |
 | `cells` | values under `CellKey[T]` (§3) | per contributor | Jenkins, PR, Tasks columns (`PINNED`: F11) | R-30, R-40, R-110, R-100 |
-| `priority` | `tuple` sort key | rank (F5), then oldest `updated_at`, repo order, number | default sort | R-23 |
+| `priority` | `tuple` sort key | `(rank, tiebreak, updated_at or "", repo order, number)`: `RowDraft.rank` from F5's `priority` contributor (rank 1–5; tiebreak `-len(blocking)` in rank 3, else 0), then oldest `updated_at` | default sort | R-23 |
 | `stale` | `frozenset[str]` part names | `Fact.error` set, or age > 3 × the source interval | greyed cells | N-01 |
 | `next_to_pick` | `bool` | `key in links.next_to_pick` | tooltip "next to pick" | R-22 |
 | `dimmed` | `bool` | highlight stage from the view mode (§3): `colours` → `False`; `active` → `context`; `next` → not `next_to_pick` | greyed row; nothing else greys a whole row (D-04); `stale` greys cells | R-04, R-05 |
