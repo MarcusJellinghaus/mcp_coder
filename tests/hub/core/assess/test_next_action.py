@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 
 from mcp_coder.hub.core.assess import CONTRIBUTORS
+from mcp_coder.hub.core.assess.attention import AttentionContributor
 from mcp_coder.hub.core.assess.base import RowDraft, assess_row
 from mcp_coder.hub.core.assess.next_action import NextActionContributor
 from mcp_coder.hub.core.assess.pr_cell import PrCellContributor
@@ -121,11 +122,13 @@ def test_contributor_spec() -> None:
     assert [(c.name, c.order) for c in CONTRIBUTORS] == [
         ("status", 100),
         ("pr_cell", 110),
+        ("attention", 120),
         ("next_action", 300),
     ]
     assert isinstance(CONTRIBUTORS[0], StatusContributor)
     assert isinstance(CONTRIBUTORS[1], PrCellContributor)
-    assert isinstance(CONTRIBUTORS[2], NextActionContributor)
+    assert isinstance(CONTRIBUTORS[2], AttentionContributor)
+    assert isinstance(CONTRIBUTORS[3], NextActionContributor)
 
 
 def test_sessions_error_comes_first() -> None:
