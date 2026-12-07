@@ -16,6 +16,7 @@ from mcp_coder.hub.core.footer.basic import (
     render_engine_state,
     render_last_fetch,
 )
+from mcp_coder.hub.core.footer.launch_bot import LAUNCH_BOT_SEGMENT
 from mcp_coder.hub.core.footer.rate_limit import RATE_LIMIT_SEGMENT
 from mcp_coder.hub.core.model import (
     Attention,
@@ -124,11 +125,17 @@ def test_engine_state_healthy_is_hidden() -> None:
 
 
 def test_segments_registered_in_order() -> None:
-    assert footer.SEGMENTS == [LAST_FETCH, ENGINE_STATE, RATE_LIMIT_SEGMENT]
+    assert footer.SEGMENTS == [
+        LAST_FETCH,
+        ENGINE_STATE,
+        RATE_LIMIT_SEGMENT,
+        LAUNCH_BOT_SEGMENT,
+    ]
     assert [s.id for s in footer.SEGMENTS] == [
         "last_fetch",
         "engine_state",
         "rate_limit",
+        "launch_bot",
     ]
 
 
