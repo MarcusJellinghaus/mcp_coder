@@ -24,7 +24,8 @@ from mcp_coder.hub.core.settings import Settings
 from mcp_coder.hub.core.state import StateView
 from mcp_coder.hub.core.view_modes import VIEW_MODES
 from mcp_coder.mcp_workspace_github import IssueData
-from tests.hub.conftest import CATALOGUE_CONFIG, NOW, make_issue, make_registry
+from tests.hub.catalogue_config import CATALOGUE_CONFIG
+from tests.hub.conftest import NOW, make_issue, make_registry
 
 pytestmark = pytest.mark.hub_ui_integration
 

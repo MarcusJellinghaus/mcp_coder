@@ -29,8 +29,8 @@ from mcp_coder.hub.core.model import (
 )
 from mcp_coder.hub.core.sources.sessions import SESSIONS_SUMMARY
 from mcp_coder.workflows.vscodeclaude.types import SessionAction, StatusRow
+from tests.hub.catalogue_config import CATALOGUE_CONFIG
 from tests.hub.conftest import (
-    CATALOGUE_CONFIG,
     DEFAULT_REPO,
     NOW,
     make_context,
