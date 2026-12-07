@@ -84,7 +84,7 @@ Patch the names in the action module: `monkeypatch.setattr(refresh_issue, "refre
    - `GitHubRateLimitError("limit", reset_at=None)` → `"GitHub rate limit, reset time unknown"`;
    - `RuntimeError("boom")` → `"boom"`.
 
-   Start an engine with `engine_factory(sources=[FakeSource(result=SourceResult(issues=issue_facts(1)))], actions=[REFRESH_ISSUE], on_snapshot=recorder)`. Wait for the row as `_start` in `tests/hub/core/test_engine_actions.py` does (copy that small helper; do not import it). Then, under `caplog.at_level(logging.WARNING, logger="mcp_coder.hub.core.engine")`, `engine.run_action("refresh_issue", key=KEY).result(5)`. Assert:
+   Start an engine with `engine_factory(sources=[FakeSource(result=SourceResult(issues=issue_facts(1)))], actions=[REFRESH_ISSUE], on_snapshot=recorder)`. Wait for the row as `_start` in `tests/hub/core/test_engine_actions.py` does (copy that small helper; do not import it). The copy waits for `len(snapshot.rows) == 1`, not `== 2`: this source has one issue (`issue_facts(1)`), so the original condition would never be met. Then, under `caplog.at_level(logging.WARNING, logger="mcp_coder.hub.core.engine")`, `engine.run_action("refresh_issue", key=KEY).result(5)`. Assert:
    - `ok is False` and the expected message;
    - exactly one call (no retry), not on `threading.main_thread()`;
    - exactly one WARNING record.
