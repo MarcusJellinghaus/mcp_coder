@@ -67,9 +67,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 8: Epic contributor — why-lines ([step_8.md](./steps/step_8.md))
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks (pylint, mypy, pytest) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks (pylint, mypy, pytest) — fix all issues
+- [x] Commit message prepared
 
 ### Step 9: `WorkGroupGrouper` ([step_9.md](./steps/step_9.md))
 

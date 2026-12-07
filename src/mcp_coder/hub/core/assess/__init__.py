@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from .attention import AttentionContributor
 from .base import RowContributor
+from .epic import EpicContributor
 from .hold import HoldContributor
 from .next_action import NextActionContributor
 from .pr_cell import PrCellContributor
@@ -15,6 +16,7 @@ CONTRIBUTORS: list[RowContributor] = [
     PrCellContributor(),
     AttentionContributor(),
     HoldContributor(),
+    EpicContributor(),
     PriorityContributor(),
     NextActionContributor(),
 ]
