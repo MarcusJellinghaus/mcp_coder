@@ -29,6 +29,7 @@ DEFAULTS: Mapping[str, Any] = {
     "launch": {"interactive": False, "bot": False},
     "repos": {"*": {"show": True, "interactive": False, "bot": False}},
     "log": {"level": "INFO"},
+    "tray": {"close_to_tray": True},
 }
 
 _MISSING = object()

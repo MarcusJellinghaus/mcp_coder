@@ -13,7 +13,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from .. import favourites
+from .. import favourites, tray
 from ..base import HubEngineLike, RunAction, UiActionHandler
 from ..desktop import open_config
 from ..log_view import make_log_dock
@@ -70,4 +70,7 @@ UI_ACTIONS: dict[str, UiActionHandler] = {
 DOCKS: list[DockSpec] = [
     DockSpec("log", "Log", 10, make_log_dock, default_visible=False)
 ]
-UI_EXTENSIONS: list[UiExtension] = [UiExtension("favourites", favourites.install)]
+UI_EXTENSIONS: list[UiExtension] = [
+    UiExtension("favourites", favourites.install),
+    UiExtension("tray", tray.install),
+]
