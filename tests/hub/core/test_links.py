@@ -6,6 +6,8 @@ import dataclasses
 from collections.abc import Mapping, Sequence
 from typing import Any, cast
 
+import pytest
+
 from mcp_coder.hub.core.labels import LabelCatalogue
 from mcp_coder.hub.core.links import (
     LINK_INDEX_BUILDERS,
@@ -45,8 +47,13 @@ def issue(  # pylint: disable=too-many-arguments
     sub_issues_total: int | None = None,
     parent: IssueKey | None = None,
     blocked_by: list[dict[str, Any]] | None = None,
+    blocked_by_open: int | None | str = "unset",
 ) -> tuple[IssueKey, IssueData]:
-    """Return ``(key, issue)`` with the given link fields."""
+    """Return ``(key, issue)`` with the given link fields.
+
+    ``blocked_by_open`` defaults to the number of open-state ``blocked_by``
+    refs; pass an int or ``None`` to set the count as given.
+    """
     data: dict[str, Any] = dict(
         make_issue(number, repo=repo, state=state, labels=labels)
     )
@@ -58,6 +65,11 @@ def issue(  # pylint: disable=too-many-arguments
         data["parent"] = {"repo": parent[0], "number": parent[1]}
     if blocked_by is not None:
         data["blocked_by"] = blocked_by
+    if blocked_by_open == "unset":
+        if blocked_by is not None:
+            data["blocked_by_open"] = sum(r["state"] == "open" for r in blocked_by)
+    else:
+        data["blocked_by_open"] = blocked_by_open
     return (repo, number), cast(IssueData, data)
 
 
@@ -319,9 +331,133 @@ def test_ref_with_other_repo_casing_is_canonicalised() -> None:
     assert links.epics == {(R, 3): ((OTH, 4),)}
 
 
-def test_builder_keeps_other_fields() -> None:
-    start = LinkIndex(next_to_pick=frozenset({(R, 9)}))
+def test_builder_replaces_stale_fields() -> None:
+    start = LinkIndex(
+        blocking={(R, 9): ((R, 8),)},
+        open_blockers={(R, 8): ((R, 9),)},
+        next_in_epic=frozenset({(R, 9)}),
+        next_to_pick=frozenset({(R, 9)}),
+    )
     links = build_work_groups(
         start, dict([issue(R, 1)]), make_catalogue(), make_registry("repo")
     )
-    assert links.next_to_pick == frozenset({(R, 9)})
+    assert not links.blocking
+    assert not links.open_blockers
+    assert not links.next_in_epic
+    assert links.next_to_pick == frozenset({(R, 1)})
+
+
+def test_blocking_and_open_blockers_keep_ref_order() -> None:
+    links = build(
+        issue(R, 1, blocked_by=[ref(R, 3), ref(R, 2)]),
+        issue(R, 2),
+        issue(R, 3),
+        issue(R, 4, blocked_by=[ref(R, 3)]),
+    )
+    assert links.open_blockers == {(R, 1): ((R, 3), (R, 2)), (R, 4): ((R, 3),)}
+    assert links.blocking == {(R, 3): ((R, 1), (R, 4)), (R, 2): ((R, 1),)}
+
+
+def test_cached_closed_blocker_wins_over_open_ref() -> None:
+    links = build(
+        issue(R, 1, blocked_by=[ref(R, 2, "open")]),
+        issue(R, 2, state="closed"),
+    )
+    assert not links.open_blockers
+    assert not links.blocking
+
+
+def test_uncached_open_blocker_listed_with_raw_key() -> None:
+    links = build(
+        issue(R, 1, blocked_by=[ref("owner/unknown", 9), ref(OTH, 7, "closed")]),
+    )
+    assert links.open_blockers == {(R, 1): (("owner/unknown", 9),)}
+    assert links.blocking == {("owner/unknown", 9): ((R, 1),)}
+
+
+def test_closed_blocked_issue_blocks_nothing() -> None:
+    links = build(
+        issue(R, 1),
+        issue(R, 2, state="closed", blocked_by=[ref(R, 1)]),
+    )
+    assert not links.blocking
+    assert not links.open_blockers
+
+
+@pytest.mark.parametrize(
+    ("item", "picked"),
+    [
+        pytest.param(issue(R, 1), True, id="no-status-label"),
+        pytest.param(issue(R, 1, labels=["status-01:created"]), True, id="status-01"),
+        pytest.param(
+            issue(R, 1, labels=["status-01b:analysed-awaiting-blocker"]),
+            False,
+            id="status-01b",
+        ),
+        pytest.param(
+            issue(R, 1, labels=["status-01:created", "status-02:awaiting-planning"]),
+            False,
+            id="two-status-labels",
+        ),
+        pytest.param(
+            issue(R, 1, labels=["status-04:plan-review"]), False, id="status-04"
+        ),
+        pytest.param(
+            issue(R, 1, blocked_by_open=1), False, id="open-blocker-count-no-refs"
+        ),
+        pytest.param(
+            issue(R, 1, blocked_by_open=None), True, id="unknown-blocker-count"
+        ),
+        pytest.param(issue(R, 1, labels=["wait"]), False, id="wait-label"),
+        pytest.param(issue(R, 1, labels=["Overview"]), False, id="overview-label"),
+        pytest.param(
+            issue(R, 1, labels=["status-01:created"], sub_issues_total=2),
+            False,
+            id="parent-epic",
+        ),
+        pytest.param(issue(R, 1, state="closed"), False, id="closed"),
+    ],
+)
+def test_next_to_pick(item: tuple[IssueKey, IssueData], picked: bool) -> None:
+    links = build(item)
+    assert ((R, 1) in links.next_to_pick) is picked
+
+
+def test_next_to_pick_excludes_issue_with_open_blocker_ref() -> None:
+    links = build(issue(R, 1), issue(R, 2, blocked_by=[ref(R, 1)]))
+    assert links.next_to_pick == frozenset({(R, 1)})
+
+
+@pytest.mark.parametrize(
+    ("child", "expected"),
+    [
+        pytest.param(issue(R, 2), True, id="ready"),
+        pytest.param(issue(R, 2, labels=["wait"]), False, id="wait-label"),
+        pytest.param(
+            issue(R, 2, blocked_by_open=1), False, id="open-blocker-count-no-refs"
+        ),
+        pytest.param(
+            issue(R, 2, labels=["status-04:plan-review"]), False, id="started"
+        ),
+        pytest.param(issue(R, 2, state="closed"), False, id="closed"),
+    ],
+)
+def test_next_in_epic(child: tuple[IssueKey, IssueData], expected: bool) -> None:
+    links = build(issue(R, 1, sub_issues=[ref(R, 2)], sub_issues_total=1), child)
+    assert ((R, 2) in links.next_in_epic) is expected
+
+
+def test_next_in_epic_lists_every_ready_sibling() -> None:
+    links = build(
+        issue(R, 1, sub_issues=[ref(R, 2), ref(OTH, 3)], sub_issues_total=2),
+        issue(R, 2),
+        issue(OTH, 3, labels=["status-01:created"]),
+    )
+    assert links.next_in_epic == frozenset({(R, 2), (OTH, 3)})
+    assert links.next_to_pick == frozenset({(R, 2), (OTH, 3)})
+
+
+def test_standalone_issue_picked_but_not_next_in_epic() -> None:
+    links = build(issue(R, 1))
+    assert not links.next_in_epic
+    assert links.next_to_pick == frozenset({(R, 1)})

@@ -7,7 +7,9 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from mcp_coder.jenkins_operations.console_log import status_labels
 from mcp_coder.mcp_workspace_github import IssueData
+from mcp_coder.workflow_utils.issue_helpers import has_open_blocker, ignore_reasons
 
 from .labels import LabelCatalogue
 from .model import GroupKey, IssueKey, LinkIndex
@@ -167,20 +169,59 @@ def _groups(
     return components, headers
 
 
+def _blockers(
+    issues: Mapping[IssueKey, IssueData],
+    open_keys: Sequence[IssueKey],
+    registry: RepoRegistry,
+) -> tuple[dict[IssueKey, tuple[IssueKey, ...]], dict[IssueKey, tuple[IssueKey, ...]]]:
+    """Return ``(open_blockers, blocking)``, both in ref order.
+
+    Only open cached issues are blocked; a blocker counts when its resolved
+    state is open, cached or not.
+    """
+    open_blockers: dict[IssueKey, list[IssueKey]] = {}
+    blocking: dict[IssueKey, list[IssueKey]] = {}
+    for key in open_keys:
+        for raw in issues[key].get("blocked_by") or []:
+            blocker = resolve_ref(raw, issues, registry)
+            if blocker.state == "open":
+                open_blockers.setdefault(key, []).append(blocker.key)
+                blocking.setdefault(blocker.key, []).append(key)
+    return (
+        {key: tuple(keys) for key, keys in open_blockers.items()},
+        {key: tuple(keys) for key, keys in blocking.items()},
+    )
+
+
+def _not_started(issue: IssueData, catalogue: LabelCatalogue) -> bool:
+    """Return whether the issue has no status label or only the default one."""
+    labels = status_labels(issue["labels"])
+    return not labels or labels == [catalogue.default_status]
+
+
+def _label_held(issue: IssueData, catalogue: LabelCatalogue) -> bool:
+    """Return whether the issue carries an ignore label."""
+    return bool(ignore_reasons(issue["labels"], False, catalogue.ignore_labels))
+
+
 def build_work_groups(
     links: LinkIndex,
     issues: Mapping[IssueKey, IssueData],
-    _catalogue: LabelCatalogue,
+    catalogue: LabelCatalogue,
     registry: RepoRegistry,
 ) -> LinkIndex:
-    """Fill epics, progress, work groups and their headers.
+    """Fill epics, progress, work groups, headers, blockers and what to pick next.
 
     Nodes are the open cached issues; closed cached issues only resolve the
     state of refs. Parent -> child and blocker -> blocked edges join nodes.
 
+    An issue is ready when it is open, not started and has no open blocker by
+    the ``blocked_by_open`` count. ``next_to_pick`` holds the ready issues
+    that are neither label-held nor parents; ``next_in_epic`` the ready,
+    not label-held children of open epics.
+
     Returns:
-        ``links`` with ``epics``, ``is_parent``, ``progress``, ``components``
-        and ``headers`` replaced.
+        ``links`` with every field replaced.
     """
     open_keys = [key for key, issue in issues.items() if issue["state"] == "open"]
     nodes = frozenset(open_keys)
@@ -199,8 +240,22 @@ def build_work_groups(
     components, headers = _groups(
         open_keys, is_parent, parent_edges, _block_edges(issues, open_keys, registry)
     )
+    open_blockers, blocking = _blockers(issues, open_keys, registry)
+    pickable = frozenset(
+        key
+        for key in open_keys
+        if _not_started(issues[key], catalogue)
+        and not has_open_blocker(issues[key])
+        and not _label_held(issues[key], catalogue)
+    )
     return dataclasses.replace(
         links,
+        blocking=blocking,
+        open_blockers=open_blockers,
+        next_in_epic=frozenset(
+            ref.key for key in is_parent for ref in children[key] if ref.key in pickable
+        ),
+        next_to_pick=pickable - is_parent,
         epics={key: tuple(ref.key for ref in children[key]) for key in is_parent},
         is_parent=is_parent,
         progress={
