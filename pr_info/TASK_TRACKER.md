@@ -67,9 +67,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 8: Docs — D-22, R-41, data-model §4.1 / §4.6 / §5.4 — [step_8.md](./steps/step_8.md)
 
-- [ ] Implementation (doc updates)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (doc updates)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 9: `hub_ui_integration` test — PR column, tint, `open_pr` — [step_9.md](./steps/step_9.md)
 

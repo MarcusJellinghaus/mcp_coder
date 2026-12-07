@@ -90,7 +90,7 @@ The steps are the sub-issues of epic [#1561](https://github.com/MarcusJellinghau
 ### Pull requests
 
 - **R-40** PR column: PR number once the issue has one; double-click opens it.
-- **R-41** Flags: merge conflict, failing CI, code-scanning alerts, unresolved review comments / changes requested, merge failed. Also shows: CI running, approved, auto-merge pending, merged. Same checks as the coordinator's PR-health.
+- **R-41** Flags: merge conflict, failing CI, code-scanning alerts, unresolved review comments / changes requested, merge failed. Also shows: CI running, approved, auto-merge, merged. Same checks as the coordinator's PR-health.
 - **R-42** Merge button, shown only when the PR is green and mergeable. Uses the existing auto-merge step (squash, HEAD SHA guard, code-scanning check, sets `status-99`).
 
 ### Attention colours
