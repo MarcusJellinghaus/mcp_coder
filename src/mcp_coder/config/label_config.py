@@ -123,10 +123,8 @@ def validate_labels_config(labels_config: dict[str, Any]) -> None:
                 f"characters (GitHub limit: 100)"
             )
 
-    _validate_ignore_labels(labels_config.get("ignore_labels", []))
-    _validate_ignore_labels(
-        labels_config.get("hub_labels", []), "Hub label", "favourite"
-    )
+    _validate_label_list(labels_config.get("ignore_labels", []))
+    _validate_label_list(labels_config.get("hub_labels", []), "Hub label", "favourite")
 
 
 def _validate_promotions(labels: list[dict[str, Any]]) -> None:
@@ -216,8 +214,8 @@ def get_promotions(labels_config: dict[str, Any]) -> list[tuple[str, str, str | 
     ]
 
 
-def _validate_ignore_labels(
-    ignore_labels: list[dict[str, Any]],
+def _validate_label_list(
+    labels: list[dict[str, Any]],
     kind: str = "Ignore label",
     flag: str = "epic",
 ) -> None:
@@ -227,7 +225,7 @@ def _validate_ignore_labels(
     ``favourite``). The flag, when present, must be a bool.
 
     Args:
-        ignore_labels: The entries to check.
+        labels: The entries to check.
         kind: Label kind named in error messages, e.g. ``"Hub label"``.
         flag: Name of the optional bool field.
 
@@ -235,7 +233,7 @@ def _validate_ignore_labels(
         ValueError: If any entry is invalid.
     """
     seen: set[str] = set()
-    for index, label in enumerate(ignore_labels):
+    for index, label in enumerate(labels):
         ref = f"'{label['name']}'" if "name" in label else f"at index {index}"
         missing = [k for k in ("name", "color", "description") if k not in label]
         if missing:

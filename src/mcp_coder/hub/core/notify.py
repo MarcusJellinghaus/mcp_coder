@@ -52,7 +52,8 @@ def diff(prev: HubSnapshot, new: HubSnapshot) -> list[Notification]:
     notify, so a row entering the scope already red stays silent.
 
     Returns:
-        One notification per risen row, in ``new.scope_rows`` (priority) order.
+        One notification per risen row, in ``new.scope_rows`` (priority) order;
+        its reason joins all of the row's attention reasons with ``"; "``.
     """
     old = compared_rows(prev)
     notes: list[Notification] = []
@@ -63,7 +64,9 @@ def diff(prev: HubSnapshot, new: HubSnapshot) -> list[Notification]:
             and row.attention >= Attention.RED
             and row.attention > before.attention
         ):
-            reason = row.attention_reasons[0] if row.attention_reasons else ""
+            # Reasons are in contributor order without their level, so all
+            # are kept: the one that raised the row may be any of them.
+            reason = "; ".join(row.attention_reasons)
             notes.append(Notification(key, row.attention, reason))
     return notes
 

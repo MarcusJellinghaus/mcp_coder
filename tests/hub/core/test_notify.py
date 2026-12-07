@@ -43,7 +43,27 @@ def _pair(before: Attention, after: Attention) -> list[Notification]:
 def test_diff_notifies_rise_to_red_or_dark_red(
     before: Attention, after: Attention
 ) -> None:
-    assert _pair(before, after) == [Notification(KEY, after, "CI failed")]
+    assert _pair(before, after) == [Notification(KEY, after, "CI failed; other")]
+
+
+def test_diff_reason_names_the_red_cause_after_a_yellow_reason() -> None:
+    prev = make_snapshot(
+        rows=[make_row(attention=Attention.YELLOW, attention_reasons=("stale PR",))]
+    )
+    new = make_snapshot(
+        rows=[
+            make_row(
+                attention=Attention.RED,
+                attention_reasons=("stale PR", "branch not found"),
+            )
+        ]
+    )
+
+    notes = diff(prev, new)
+    assert len(notes) == 1
+    note = notes[0]
+    assert "branch not found" in note.reason
+    assert "branch not found" in format_notification(note)
 
 
 @pytest.mark.parametrize(
