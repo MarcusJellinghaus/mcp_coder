@@ -15,7 +15,7 @@ from mcp_coder.hub.core.columns.basic import (
     STATUS_COLUMN,
     TITLE_COLUMN,
 )
-from mcp_coder.hub.core.model import ISSUE, Attention, RowView
+from mcp_coder.hub.core.model import ISSUE, Attention, HoldReason, RowView
 from mcp_coder.hub.core.publish import STATUS_ROWS
 from mcp_coder.hub.core.sources.issue_cache import LAUNCH_PREVIEW
 from mcp_coder.hub.core.sources.sessions import SESSIONS
@@ -72,6 +72,20 @@ def _render(column: ColumnSpec, row: RowView) -> tuple[Any, ...]:
 )
 def test_issue_column(row: RowView, expected: tuple[Any, ...]) -> None:
     assert _render(ISSUE_COLUMN, row) == expected
+
+
+@pytest.mark.parametrize(
+    ("row", "text"),
+    [
+        (make_row(held=False), "#1"),
+        (make_row(held=True, hold_reasons=(HoldReason("wait"),)), "⏸ #1"),
+    ],
+    ids=["not held", "held"],
+)
+def test_issue_column_held_marker(row: RowView, text: str) -> None:
+    assert ISSUE_COLUMN.text(row) == text
+    assert ISSUE_COLUMN.sort_key(row) == row.key
+    assert ISSUE_COLUMN.tooltip(row) == row.url
 
 
 @pytest.mark.parametrize(

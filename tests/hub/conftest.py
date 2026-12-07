@@ -1,6 +1,7 @@
 """Shared hub test helpers: issues, catalogue, registry, rows, snapshots, fakes.
 
-Self-contained: imports production code only, never other test packages.
+Self-contained: imports production code and sibling modules of ``tests/hub``
+only, never other test packages.
 Pytest applies the fixtures to every subfolder of ``tests/hub/``; test modules
 import the plain helpers from ``tests.hub.conftest``.
 """
@@ -68,53 +69,12 @@ from mcp_coder.workflows.vscodeclaude.types import (
     Transition,
     VSCodeClaudeSession,
 )
+from tests.hub.catalogue_config import CATALOGUE_CONFIG
 
 NOW = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
 DEFAULT_REPO = "owner/repo"
 
 ACTIVE_MODE = ViewMode("active", "Active", 10, "active", "colours")
-
-CATALOGUE_CONFIG: dict[str, Any] = {
-    "workflow_labels": [
-        {
-            "internal_id": "created",
-            "name": "status-01:created",
-            "color": "10b981",
-            "description": "Fresh issue",
-            "category": "human_action",
-            "default": True,
-        },
-        {
-            "internal_id": "analysed_awaiting_blocker",
-            "name": "status-01b:analysed-awaiting-blocker",
-            "color": "34d399",
-            "description": "Analysed while blocked",
-            "category": "human_action",
-        },
-        {
-            "internal_id": "awaiting_planning",
-            "name": "status-02:awaiting-planning",
-            "color": "6ee7b7",
-            "description": "Ready for the planning bot",
-            "category": "bot_pickup",
-        },
-        {
-            "internal_id": "planning",
-            "name": "status-03:planning",
-            "color": "a7f3d0",
-            "description": "Bot plans",
-            "category": "bot_busy",
-        },
-        {
-            "internal_id": "plan_review",
-            "name": "status-04:plan-review",
-            "color": "3b82f6",
-            "description": "Plan ready for review",
-            "category": "human_action",
-        },
-    ],
-    "ignore_labels": [],
-}
 
 
 def make_issue(  # pylint: disable=too-many-arguments
@@ -127,7 +87,11 @@ def make_issue(  # pylint: disable=too-many-arguments
     title: str | None = None,
     updated_at: str | None = "2026-01-01T00:00:00Z",
 ) -> IssueData:
-    """Return a cached issue of ``repo`` (``owner/name``)."""
+    """Return a cached issue of ``repo`` (``owner/name``) with no open blocker.
+
+    ``blocked_by_open`` is ``0``: a missing count reads as unknown, which the
+    hold contributor reports as a why-line on every row.
+    """
     return {
         "number": number,
         "title": title if title is not None else f"Issue {number}",
@@ -141,6 +105,7 @@ def make_issue(  # pylint: disable=too-many-arguments
         "url": f"https://github.com/{repo}/issues/{number}",
         "locked": False,
         "author_association": None,
+        "blocked_by_open": 0,
     }
 
 
@@ -199,7 +164,12 @@ def make_assessment(
 
 
 def make_catalogue() -> LabelCatalogue:
-    """Return the fixture catalogue: statuses 01 (default), 01b, 02, 03, 04."""
+    """Return the fixture catalogue.
+
+    Statuses 01 (default), 01b, 02, 03, 04 and 06f (failure); 01, 04 and 06f
+    are session-eligible. Ignore labels ``Epic`` and ``Overview`` (epic) and
+    ``wait``.
+    """
     return catalogue_from_config(CATALOGUE_CONFIG)
 
 

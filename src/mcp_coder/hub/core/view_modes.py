@@ -8,9 +8,13 @@ from collections.abc import Sequence
 from .model import LinkIndex, RowView, ViewMode
 
 ACTIVE = ViewMode("active", "Active", 10, "active", "colours")
+ACTIVE_GROUPS = ViewMode("active_groups", "Active groups", 20, "groups", "colours")
+NEXT_IN_GROUPS = ViewMode(
+    "next_in_groups", "Next tasks in groups", 30, "groups", "next"
+)
 ALL = ViewMode("all", "All", 40, "all", "colours")
 
-VIEW_MODES: list[ViewMode] = [ACTIVE, ALL]
+VIEW_MODES: list[ViewMode] = [ACTIVE, ACTIVE_GROUPS, NEXT_IN_GROUPS, ALL]
 
 
 def resolve_view_mode(modes: Sequence[ViewMode], mode_id: str | None) -> ViewMode:

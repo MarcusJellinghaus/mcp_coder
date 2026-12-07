@@ -130,14 +130,24 @@ class CellMap:
 
 @dataclass(frozen=True)
 class LinkIndex:
-    """Cross-row facts (data-model §3 layer 2a); empty until a builder fills it."""
+    """Cross-row facts (data-model §3 layer 2a); empty until a builder fills it.
+
+    ``components`` maps every open cached issue to its work group's key;
+    ``headers`` maps each group key to its header issue, ``None`` when the
+    group has several chain heads or a cycle. ``progress`` is an epic's
+    ``(done, total)`` children; ``open_blockers`` lists an issue's blockers
+    whose resolved state is open.
+    """
 
     blocking: Mapping[IssueKey, tuple[IssueKey, ...]] = field(default_factory=dict)
     epics: Mapping[IssueKey, tuple[IssueKey, ...]] = field(default_factory=dict)
     is_parent: frozenset[IssueKey] = frozenset()
-    components: Mapping[IssueKey, int] = field(default_factory=dict)
+    components: Mapping[IssueKey, GroupKey] = field(default_factory=dict)
     next_in_epic: frozenset[IssueKey] = frozenset()
     next_to_pick: frozenset[IssueKey] = frozenset()
+    progress: Mapping[IssueKey, tuple[int, int]] = field(default_factory=dict)
+    headers: Mapping[GroupKey, IssueKey | None] = field(default_factory=dict)
+    open_blockers: Mapping[IssueKey, tuple[IssueKey, ...]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

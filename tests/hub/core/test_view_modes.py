@@ -7,7 +7,9 @@ import pytest
 from mcp_coder.hub.core.model import Highlight, LinkIndex, ViewMode
 from mcp_coder.hub.core.view_modes import (
     ACTIVE,
+    ACTIVE_GROUPS,
     ALL,
+    NEXT_IN_GROUPS,
     VIEW_MODES,
     apply_highlight,
     resolve_view_mode,
@@ -23,16 +25,23 @@ def _mode(highlight: Highlight) -> ViewMode:
 
 
 def test_registered_modes() -> None:
-    assert VIEW_MODES == [ACTIVE, ALL]
-    assert (ACTIVE.id, ACTIVE.scope, ACTIVE.highlight) == (
-        "active",
-        "active",
-        "colours",
-    )
-    assert (ALL.id, ALL.scope, ALL.highlight) == ("all", "all", "colours")
+    assert VIEW_MODES == [ACTIVE, ACTIVE_GROUPS, NEXT_IN_GROUPS, ALL]
+    assert [(m.id, m.scope, m.highlight) for m in VIEW_MODES] == [
+        ("active", "active", "colours"),
+        ("active_groups", "groups", "colours"),
+        ("next_in_groups", "groups", "next"),
+        ("all", "all", "colours"),
+    ]
+    assert ACTIVE_GROUPS.label == "Active groups"
+    assert NEXT_IN_GROUPS.label == "Next tasks in groups"
+    orders = [m.order for m in VIEW_MODES]
+    assert orders == sorted(orders)
+    assert len(set(orders)) == len(orders)
 
 
-@pytest.mark.parametrize("mode_id", ["active", "all"])
+@pytest.mark.parametrize(
+    "mode_id", ["active", "active_groups", "next_in_groups", "all"]
+)
 def test_resolve_known(mode_id: str) -> None:
     assert resolve_view_mode(VIEW_MODES, mode_id).id == mode_id
 

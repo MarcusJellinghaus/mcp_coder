@@ -275,3 +275,26 @@ def test_index_of_and_snapshot(qtmodeltester: Any) -> None:
     assert child.row() == 0 and child.parent() == top
     assert model.row_view(child) is r2
     assert not model.index_of((DEFAULT_REPO, 999)).isValid()
+
+
+def test_index_of_tells_child_from_header_when_child_key_is_group_key(
+    qtmodeltester: Any,
+) -> None:
+    model = _model()
+    header, child = _row(5), _row(1)
+    group = GroupNode(
+        key=(DEFAULT_REPO, 1),
+        label=header.title,
+        row=header,
+        children=[child],
+        summary="(0/1)",
+    )
+    model.apply_snapshot(_snap(group))
+    qtmodeltester.check(model, force_py=True)
+
+    child_index = model.index_of((DEFAULT_REPO, 1))
+    header_index = model.index_of((DEFAULT_REPO, 5))
+    assert model.row_view(child_index).key == (DEFAULT_REPO, 1)
+    assert child_index.parent() == header_index
+    assert model.row_view(header_index).key == (DEFAULT_REPO, 5)
+    assert not header_index.parent().isValid()

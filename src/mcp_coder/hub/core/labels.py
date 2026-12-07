@@ -7,13 +7,15 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Literal, cast
 
 from mcp_coder.config.label_config import (
     ATTENTION_LEVELS,
+    IgnoreLabel,
     get_ignore_label_names,
     get_labels_config_path,
+    ignore_labels_by_name,
     load_labels_config,
 )
 
@@ -40,6 +42,10 @@ class StatusInfo:
     category: Category | None
     default: bool
     attention: AttentionLevel | None = None
+    # labels.json "failure": true
+    failure: bool = False
+    # Non-empty vscodeclaude.commands: a VSCodeClaude session can start here
+    session_eligible: bool = False
 
 
 @dataclass(frozen=True)
@@ -49,6 +55,8 @@ class LabelCatalogue:
     statuses: Mapping[str, StatusInfo]
     default_status: str | None
     ignore_labels: tuple[str, ...] = ()
+    # Keys lower-cased; look up with ``label.lower()``
+    ignore_specs: Mapping[str, IgnoreLabel] = field(default_factory=dict)
 
     def status(self, name: str) -> StatusInfo | None:
         """Return the workflow label with this name; ``None`` if unknown."""
@@ -85,6 +93,8 @@ def _status_info(entry: Mapping[str, Any]) -> StatusInfo:
         category=cast(Category, category) if category in _CATEGORIES else None,
         default=bool(entry.get("default", False)),
         attention=_attention(entry.get("attention")),
+        failure=bool(entry.get("failure", False)),
+        session_eligible=bool((entry.get("vscodeclaude") or {}).get("commands")),
     )
 
 
@@ -93,7 +103,7 @@ def catalogue_from_config(config: Mapping[str, Any]) -> LabelCatalogue:
 
     Returns:
         The ``workflow_labels`` entries by name, the ``default: true`` label's
-        name and the ignore-label names.
+        name, the ignore-label names and the ignore-label specs.
     """
     statuses = {
         info.name: info
@@ -106,6 +116,7 @@ def catalogue_from_config(config: Mapping[str, Any]) -> LabelCatalogue:
         statuses=statuses,
         default_status=default_status,
         ignore_labels=tuple(get_ignore_label_names(dict(config))),
+        ignore_specs=ignore_labels_by_name(dict(config)),
     )
 
 

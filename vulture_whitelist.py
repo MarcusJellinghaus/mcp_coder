@@ -726,6 +726,7 @@ _.confirm, _.double_click, _.scopes, _.select
 # model.py, memory.py, options.py - core model fields
 _.fetched_at, _.highlight, _.no_launch
 _.blocking, _.epics, _.components, _.next_in_epic
+_.progress, _.headers, _.open_blockers
 _.assignment, _.attention, _.hold_reasons
 _.inline_action, _.priority, _.dimmed, _.children
 _.last_ok, _.next_due, _.last_started, _.last_run, _.cycles

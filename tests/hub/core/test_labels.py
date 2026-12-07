@@ -150,6 +150,82 @@ def test_attention_without_internal_id_does_not_raise() -> None:
     assert info.attention == "red"
 
 
+def _flag_config(**extra: Any) -> dict[str, Any]:
+    entry: dict[str, Any] = {
+        "internal_id": "implementing_failed",
+        "name": "status-06f:implementing-failed",
+        "color": "ef4444",
+        "description": "Implementation failed",
+        "category": "human_action",
+        **extra,
+    }
+    return {"workflow_labels": [entry]}
+
+
+@pytest.mark.parametrize(
+    ("extra", "expected"),
+    [({}, False), ({"failure": False}, False), ({"failure": True}, True)],
+)
+def test_failure_flag(extra: dict[str, Any], expected: bool) -> None:
+    info = catalogue_from_config(_flag_config(**extra)).status(
+        "status-06f:implementing-failed"
+    )
+    assert info is not None
+    assert info.failure is expected
+
+
+@pytest.mark.parametrize(
+    ("extra", "expected"),
+    [
+        ({}, False),
+        ({"vscodeclaude": {"commands": []}}, False),
+        ({"vscodeclaude": {"commands": ["/a"]}}, True),
+    ],
+)
+def test_session_eligible_flag(extra: dict[str, Any], expected: bool) -> None:
+    info = catalogue_from_config(_flag_config(**extra)).status(
+        "status-06f:implementing-failed"
+    )
+    assert info is not None
+    assert info.session_eligible is expected
+
+
+def test_ignore_specs_keyed_lower_case() -> None:
+    config: dict[str, Any] = {
+        "workflow_labels": [],
+        "ignore_labels": [
+            {"name": "Epic", "color": "5319e7", "description": "Epic", "epic": True},
+            {"name": "wait", "color": "cccccc", "description": "Waiting"},
+        ],
+    }
+    catalogue = catalogue_from_config(config)
+    assert set(catalogue.ignore_specs) == {"epic", "wait"}
+    epic = catalogue.ignore_specs["epic"]
+    assert epic.name == "Epic"
+    assert epic.color == "5319e7"
+    assert epic.description == "Epic"
+    assert epic.epic is True
+    assert catalogue.ignore_specs["wait"].epic is False
+
+
+def test_ignore_specs_empty_without_ignore_labels() -> None:
+    catalogue = catalogue_from_config({"workflow_labels": []})
+    assert not catalogue.ignore_specs
+
+
+def test_bundled_catalogue_flags() -> None:
+    catalogue = load_label_catalogue()
+    assert catalogue.ignore_specs["epic"].epic is True
+    assert catalogue.ignore_specs["overview"].epic is True
+    merged = catalogue.status("status-99:merged")
+    assert merged is not None
+    assert merged.session_eligible is False
+    assert merged.failure is False
+    merge_failed = catalogue.status("status-99f:merge-failed")
+    assert merge_failed is not None
+    assert merge_failed.failure is True
+
+
 def test_bundled_catalogue_attention() -> None:
     catalogue = load_label_catalogue()
     merge_failed = catalogue.status("status-99f:merge-failed")

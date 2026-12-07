@@ -159,6 +159,7 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
         self._by_id: dict[int, _Group] = {}
         self._pos: dict[GroupKey, int] = {}
         self._parent_of: dict[IssueKey, GroupKey] = {}
+        self._header_of: dict[IssueKey, GroupKey] = {}
         self._snapshot_order: list[GroupKey] = []
         self._sort: tuple[int, Qt.SortOrder] | None = None
         self._snapshot: HubSnapshot | None = None
@@ -276,6 +277,9 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
         for group in groups:
             group.child_pos = {c.key: i for i, c in enumerate(group.children)}
             self._parent_of.update(dict.fromkeys(group.child_pos, group.key))
+        self._header_of = {
+            g.node.row.key: g.key for g in groups if g.node.row is not None
+        }
         self.changePersistentIndexList(old, [self._index_at(loc) for loc in locations])
         self.layoutChanged.emit()  # pylint: disable=no-member  # inherited Qt signal
 
@@ -334,14 +338,18 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
         return group.children[index.row()]
 
     def index_of(self, key: IssueKey) -> QModelIndex:
-        """Return the column-0 index of row ``key`` (or of a label-only group)."""
-        group = self._by_key.get(key)
-        if group is not None and group.node.row is not None:
-            return self._index_at((key, None, 0))
+        """Return the column-0 index of row ``key`` (or of a label-only group).
+
+        Header rows, then children, then label-only group keys: a group's key
+        may equal a child's key when another issue heads the group.
+        """
+        group_key = self._header_of.get(key)
+        if group_key is not None:
+            return self._index_at((group_key, None, 0))
         parent_key = self._parent_of.get(key)
         if parent_key is not None:
             return self._index_at((parent_key, key, 0))
-        if group is not None:
+        if key in self._by_key:
             return self._index_at((key, None, 0))
         return QModelIndex()
 

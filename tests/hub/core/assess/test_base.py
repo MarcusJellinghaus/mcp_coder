@@ -153,7 +153,7 @@ def test_row_identity_priority_and_defaults() -> None:
     assert row.repo_name == "second"
     assert row.title == "Answer"
     assert row.url == "https://github.com/owner/second/issues/42"
-    assert row.priority == (0, "2026-03-04T05:06:07Z", 1, 42)
+    assert row.priority == (0, 0, "2026-03-04T05:06:07Z", 1, 42)
     assert row.stale == stale
     assert row.dimmed is False
     assert row.busy is None
@@ -176,7 +176,7 @@ def test_priority_without_updated_at() -> None:
         selected_by=("active",),
         stale=frozenset(),
     )
-    assert row.priority == (0, "", 0, 7)
+    assert row.priority == (0, 0, "", 0, 7)
 
 
 def test_busy_from_memory_and_next_to_pick_from_links() -> None:

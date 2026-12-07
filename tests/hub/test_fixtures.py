@@ -28,6 +28,7 @@ def test_catalogue_fixture(catalogue: LabelCatalogue) -> None:
         "02",
         "03",
         "04",
+        "06f",
     }
 
 

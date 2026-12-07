@@ -18,6 +18,7 @@ from mcp_coder.hub.core.rows.basic import (
     select_active,
     select_all_open,
 )
+from mcp_coder.hub.core.rows.group_members import GROUP_MEMBERS_SELECTOR
 from mcp_coder.mcp_workspace_github import IssueData
 from mcp_coder.workflows.vscodeclaude.types import SessionAction, StatusRow
 from tests.hub.conftest import DEFAULT_REPO, make_context, make_issue, make_row_facts
@@ -123,9 +124,9 @@ def test_all_open_picks_open_issues_only() -> None:
 
 
 def test_selector_specs() -> None:
-    assert ROW_SELECTORS == [ACTIVE_SELECTOR, ALL_OPEN_SELECTOR]
+    assert ROW_SELECTORS == [ACTIVE_SELECTOR, GROUP_MEMBERS_SELECTOR, ALL_OPEN_SELECTOR]
     assert (ACTIVE_SELECTOR.name, ACTIVE_SELECTOR.order) == ("active", 100)
-    assert ACTIVE_SELECTOR.scopes == {"active", "all"}
+    assert ACTIVE_SELECTOR.scopes == {"active", "groups", "all"}
     assert (ALL_OPEN_SELECTOR.name, ALL_OPEN_SELECTOR.order) == ("all_open", 200)
     assert ALL_OPEN_SELECTOR.scopes == {"all"}
 

@@ -38,6 +38,8 @@ class RowDraft:  # pylint: disable=too-many-instance-attributes
     why: list[str] = field(default_factory=list)
     inline_action: str | None = None
     cells: dict[str, object] = field(default_factory=dict)
+    rank: tuple[int, int] = (0, 0)
+    """``(priority rank, tie-break within the rank)``; ``(0, 0)`` is unranked."""
 
     def raise_attention(self, level: Attention, reason: str) -> None:
         """Raise the attention to at least ``level`` and append the reason."""
@@ -78,7 +80,8 @@ def assess_row(
     ``dimmed`` is left ``False`` for the highlight stage.
 
     Returns:
-        The assessed row; ``priority`` is ``(0, updated_at, repo order, number)``.
+        The assessed row; ``priority`` is ``(rank, tie-break, updated_at,
+        repo order, number)``, a missing ``updated_at`` sorting as ``""``.
 
     Raises:
         ValueError: The facts carry no cached issue (selectors pick cached
@@ -109,7 +112,12 @@ def assess_row(
         why=tuple(draft.why),
         inline_action=draft.inline_action,
         cells=CellMap(dict(draft.cells)),
-        priority=(0, issue["updated_at"] or "", facts.repo.order, issue["number"]),
+        priority=(
+            *draft.rank,
+            issue["updated_at"] or "",
+            facts.repo.order,
+            issue["number"],
+        ),
         stale=stale,
         next_to_pick=facts.key in ctx.links.next_to_pick,
         dimmed=False,
