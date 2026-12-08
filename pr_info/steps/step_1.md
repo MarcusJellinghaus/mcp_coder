@@ -38,8 +38,9 @@ frontmatter `tools:` entries, bullets and Workflow sub-bullets, given below.
   1 passes it to the analyst, whose new "Scoped follow-up round" bullet consumes it.
 - An updater failure report → supervisor Workflow step 5 "Updater failure" bullet.
 - `issue_analyse` "Focus on" (the measure rule) ↔ supervisor step 3 (an unmeasured question goes
-  to the next analyst; one reported as not measurable goes to the user) ↔ step 6 (that question
-  loops).
+  to the next analyst; one reported as not measurable goes to the user) ↔ step 1 (passes it as a
+  question to measure; the analyst measures it even outside the changed sections and reports it
+  as measured or not measurable) ↔ step 6 (that question loops).
 - `**Core intent**:` (Setup step 5 and the log template) is used by step 3's classification.
 
 ## ALGORITHM (updater re-check, as the prompt text expresses it)
@@ -48,8 +49,11 @@ frontmatter `tools:` entries, bullets and Workflow sub-bullets, given below.
 fetch base: github_issue_view(body_file=.scratch/issue_body_<key>.md); header checks
 draft full new body in that file; github_issue_edit(body_file=...)
 re-check: github_issue_view(body_file=.scratch/issue_body_<key>_check.md); read it;
-          search_files(pattern="[\\ufeff\\u200b-\\u200d\\u2060]", glob=that file)
-          (U+FEFF, U+200B to U+200D, U+2060)
+          control: search_files(pattern=P, glob=a .scratch/ file holding a planted U+FEFF)
+                   must match, else the pattern is wrong -> fix it before trusting zero matches
+          search_files(pattern=P, glob=the check file) -> zero matches
+          P = [\ufeff\u200b-\u200d\u2060]  (one backslash before each u, as the
+          tool receives it after JSON decoding; U+FEFF, U+200B to U+200D, U+2060)
 if broken: one corrective write, re-check again
 if still broken: keep body file, report failure + path -> supervisor stops
 ```
@@ -81,22 +85,30 @@ b) Under "On top of that process:", insert these bullets before the `- **Temp fi
   write back with `body_file`. The rendered view is display-only — never write it back.
 - **Draft** — prefer writing the full new body text over targeted old-text/new-text
   `edit_file` changes; targeted edits leave mismatched indentation and half-sentences behind.
-- **Invisible characters** — never type escape sequences for invisible characters into tool
-  arguments: arguments are JSON, so the escape is decoded into the real character before the
-  tool sees it. Refer to them by name in words instead (e.g. "U+FEFF").
+- **Invisible characters** — in body text you write with `edit_file` / `save_file`, never type
+  escape sequences for invisible characters: tool arguments are JSON, so the escape is decoded
+  into the real character before the tool sees it. Refer to them by name in words instead
+  (e.g. "U+FEFF"). The only exception is the `search_files` pattern of the re-check below,
+  `[\ufeff\u200b-\u200d\u2060]`.
 - **Re-check after every write** — fetch the body again with
   `body_file=.scratch/issue_body_<key>_check.md`, read it and confirm every change of your
   brief is there, and search it with `mcp__mcp-workspace__search_files` for invisible
-  characters (regex `[\\ufeff\\u200b-\\u200d\\u2060]`: U+FEFF and the zero-width characters
-  U+200B to U+200D and U+2060; the visible escaped text `\\ufeff` is fine).
+  characters. The pattern is `[\ufeff\u200b-\u200d\u2060]` (U+FEFF and the
+  zero-width characters U+200B to U+200D and U+2060): this exact string, with one backslash
+  before each `u`, is what the tool must receive after JSON decoding of the argument. The
+  visible escaped text `\ufeff` in a body is fine; only the real characters count.
+- **Positive control** — before you trust zero matches, write a `.scratch/` file that holds a
+  real U+FEFF (it is not body text), run the same search on it and require a match. No match →
+  the pattern did not arrive as written; fix the argument and repeat. Delete the file after.
 - **Failed re-check** — one corrective write, then re-check again. Still broken → stop, keep
   the body file, and report failure with its path.
 ```
 
-Implementer note: the regex and the `\\ufeff` example above are visible backslash-u escape
-text and must stay visible text in the agent file. Inside `edit_file` / `save_file` arguments,
-double each backslash (`\\\\ufeff`), so JSON decoding does not turn them into real characters.
-Check 4 below confirms it.
+Implementer note: the pattern and the escaped-text example above must appear in the agent file
+as visible text with exactly one backslash before each `u` — no real invisible characters, no
+doubled backslashes. Tool arguments may decode a lone backslash-u escape into the real
+character, so after writing, read the lines back and confirm the spelling; Check 4 confirms no
+real characters slipped in.
 
 c) Replace the `- **Temp files**` bullet's text so it reads:
 
@@ -119,7 +131,9 @@ Insert directly after the `- **Verify every factual claim** …` bullet (its two
 ```markdown
 - **Scoped follow-up round** — if your launch prompt names changed sections, check claims only
   in those sections and in text elsewhere in the issue that mentions their terms. This
-  overrides "Verify every factual claim" for that round.
+  overrides "Verify every factual claim" for that round. Questions to measure named in the
+  launch prompt are measured even when they lie outside those sections; report each one as
+  measured (with the result) or not measurable (with the reason).
 ```
 
 ### 3. `.claude/skills/issue_analyse/SKILL.md`
@@ -157,7 +171,7 @@ In round 1 of a run, tell the engineer to **verify every factual claim in the is
 (the rest of that sentence stays), and append to the end of the paragraph:
 
 ```markdown
- Every later round of the run is a **scoped follow-up round**: pass the changed sections listed in `issue-updater`'s last report (headings only) and tell the engineer to check only those sections plus every place in the issue that mentions a changed term. Section names are not conclusions.
+ Every later round of the run is a **scoped follow-up round**: pass the changed sections listed in `issue-updater`'s last report (headings only) and tell the engineer to check only those sections plus every place in the issue that mentions a changed term. Also pass the open runtime questions from step 3, worded as questions to measure (which variants, which behaviour), not as expected answers. Section names and open questions are not conclusions.
 ```
 
 c) **Workflow step 3:** replace
@@ -176,7 +190,7 @@ with
 Then, after the existing `- **Escalate** …` sub-bullet, add:
 
 ```markdown
-   - **Unmeasured runtime questions** — a question that rests on runtime behaviour and has no measurement is not asked: send it to the next analyst round to measure. If the analyst reported it as not measurable, escalate it to the user as an analytical question instead; do not send it to another analyst round.
+   - **Unmeasured runtime questions** — a question that rests on runtime behaviour and has no measurement is not asked: send it to the next analyst round to measure (step 1 passes it as a question to measure). If the analyst reported it as not measurable, escalate it to the user as an analytical question instead; do not send it to another analyst round.
 ```
 
 d) **Workflow step 5:** append to the end of its sub-bullet list (after the "Every step or check must be doable with MCP tools …" bullet):
@@ -232,10 +246,15 @@ and change the `**Triage**` line to:
    `mcp__mcp-tools-py__run_ruff_check`, per `.claude/CLAUDE.md` — all pass.
 3. `mcp__mcp-workspace__search_files` with pattern `(?i)final round` and glob `.claude/**/*.md`
    → no matches.
-4. `mcp__mcp-workspace__search_files` with pattern `[\\ufeff\\u200b-\\u200d\\u2060]` (U+FEFF,
-   U+200B to U+200D, U+2060; written as escaped text, backslashes doubled inside the tool
-   argument), once per edited file with that file's path as glob → zero matches in all four.
-   Any match fails the check.
+4. Invisible-character check with `mcp__mcp-workspace__search_files` and the pattern P from
+   ALGORITHM (`[\ufeff\u200b-\u200d\u2060]` as the tool receives it; U+FEFF,
+   U+200B to U+200D, U+2060):
+   a) Positive control: save `.scratch/probe_1558_invisible.md` holding a real U+FEFF
+      character, run the search with that file as glob → it must match. No match → the
+      pattern did not arrive as written; fix the argument and repeat. Then delete the probe
+      file with `mcp__mcp-workspace__delete_this_file`.
+   b) Only after a) passes: run the same search once per edited file with that file's path as
+      glob → zero matches in all four. Any match fails the check.
 5. `mcp__mcp-tools-py__run_format_code`, then commit only the four files with
    `mcp__mcp-workspace__git_commit(paths=[…])`. Message:
    `feat(skills): scope guard, unverified supervisor facts, scoped follow-up rounds (#1558)`.
