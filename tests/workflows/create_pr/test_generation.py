@@ -45,6 +45,7 @@ class TestGeneratePrSummary:
         mock_get_diff.assert_called_once_with(Path("/test/project"), "main")
         mock_get_prompt.assert_called_once()
         mock_prompt_llm.assert_called_once()
+        assert mock_prompt_llm.call_args.kwargs["step_name"] == "pr_summary"
 
     @patch("mcp_coder.workflows.create_pr.core.detect_base_branch")
     @patch("mcp_coder.workflows.create_pr.core.get_current_branch_name")

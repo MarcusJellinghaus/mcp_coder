@@ -68,9 +68,9 @@ See [step_6.md](./steps/step_6.md)
 ### Step 7: `step_name` in create-plan, create-pr and rebase
 See [step_7.md](./steps/step_7.md)
 
-- [ ] Implementation: one `step_name=` per call in `create_plan/core.py`, `create_pr/core.py`, `rebase.py`; tests in the existing test files of those modules
-- [ ] Quality checks (format, mypy, ruff, targeted pytest, check_file_size) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: one `step_name=` per call in `create_plan/core.py`, `create_pr/core.py`, `rebase.py`; tests in the existing test files of those modules
+- [x] Quality checks (format, mypy, ruff, targeted pytest, check_file_size) — fix all issues
+- [x] Commit message prepared
 
 ### Step 8: `step_name` in the shared helpers: CI, PR description refresh, commit message
 See [step_8.md](./steps/step_8.md)

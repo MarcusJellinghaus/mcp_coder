@@ -269,6 +269,7 @@ def generate_pr_summary(
             mcp_config=mcp_config,
             settings_file=settings_file,
             branch_name=branch_name,
+            step_name="pr_summary",
         )["text"]
 
         if not llm_response or not llm_response.strip():

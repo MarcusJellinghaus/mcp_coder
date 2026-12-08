@@ -116,6 +116,11 @@ class TestPromptInSession:
             )
         assert granted.call_args.kwargs["bash_grants"] == ["Bash(npm test)"]
 
+    def test_step_name_forwarded_to_prompt_llm(self, tmp_path: Path) -> None:
+        """The session step name labels the prompt_llm call for MLflow."""
+        _, mock_prompt, _ = _call_prompt_in_session(tmp_path)
+        assert mock_prompt.call_args.kwargs["step_name"] == "conflict_1"
+
     def test_resume_passes_given_session_id(self, tmp_path: Path) -> None:
         """A resume threads the provided session id into prompt_llm."""
         _, mock_prompt, _ = _call_prompt_in_session(tmp_path, session_id="sid-old")

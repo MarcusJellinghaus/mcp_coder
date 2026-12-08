@@ -191,6 +191,12 @@ class TestRunPlanningPrompts:
         third_call_args = mock_prompt_llm.call_args_list[2]
         assert third_call_args[1]["session_id"] == "test-session-123"
 
+        assert [c.kwargs["step_name"] for c in mock_prompt_llm.call_args_list] == [
+            "plan_analysis",
+            "plan_simplify",
+            "plan_create",
+        ]
+
     def test_step_lines_logged_when_each_prompt_starts(
         self, tmp_path: Path, caplog: pytest.LogCaptureFixture
     ) -> None:
