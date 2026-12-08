@@ -137,6 +137,12 @@ def result_line(out: str) -> str:
     return out.rstrip().splitlines()[-1].split("] ", 1)[1]
 
 
+M1_REASON = "(no build running, label is stuck)"
+A_M1 = f"RESULT: stuck {A_NAME} status-06:implementing {M1_REASON}"
+B_M1 = f"RESULT: stuck {B_NAME} status-06:implementing {M1_REASON}"
+WAITING = "waiting: executors unknown"
+
+
 def test_human_label_of_one_entry_is_your_turn_naming_it(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -245,10 +251,9 @@ def test_stuck_uses_the_entrys_own_timer(
         client, tmp_path, clock, [entry_a, entry_b], [repo(reads, entry_a, entry_b)]
     )
     assert result == "stuck"
-    assert clock.now == 600
-    assert result_line(capsys.readouterr().out).startswith(
-        f"RESULT: stuck {B_NAME} status-06:implementing; listed "
-    )
+    # B's label seen at minute 0; the first read after the 3-min grace is at 4.
+    assert clock.now == 240
+    assert result_line(capsys.readouterr().out).startswith(f"{B_M1}; listed ")
 
 
 def test_reads_every_two_minutes(tmp_path: Path) -> None:
@@ -257,7 +262,7 @@ def test_reads_every_two_minutes(tmp_path: Path) -> None:
     reads = FakeReads(clock, [{1490: issue("status-06:implementing")}])
     client = client_listing([])
     assert run(client, tmp_path, clock, [entry_a], [repo(reads, entry_a)]) == "stuck"
-    assert reads.times == [0, 120, 240, 360, 480, 600]
+    assert reads.times == [0, 120, 240]
 
 
 def test_pr_created_never_times_out_and_merged_is_done(
@@ -276,7 +281,7 @@ def test_pr_created_never_times_out_and_merged_is_done(
     assert result_line(out).startswith(f"RESULT: done {B_NAME} status-99:merged")
 
 
-def test_waiting_build_restarts_only_the_entrys_timer(
+def test_waiting_build_is_checked_only_when_m1_fires(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     clock = list_clock()
@@ -292,16 +297,13 @@ def test_waiting_build_restarts_only_the_entrys_timer(
     client = client_listing([])
     result = run(client, tmp_path, clock, [entry_a, entry_b], [watched])
     assert result == "stuck"
-    assert waits == [600, 1200]
-    assert clock.now == 1200
-    assert entry_b.last_active == 600
-    assert entry_a.last_active == 0
+    # Read at 2 min: within the grace, no M1, no waiting check.
+    assert reads.times == [0, 120, 240, 360]
+    assert waits == [240, 360]
+    assert clock.now == 360
     out = capsys.readouterr().out
-    restarted = f"{B_NAME} executor build waits for an agent; timer restarted"
-    assert out.count(restarted) == 1
-    assert result_line(out).startswith(
-        f"RESULT: stuck {B_NAME} status-06:implementing; listed "
-    )
+    assert WAITING not in out
+    assert result_line(out).startswith(f"{B_M1}; listed ")
 
 
 def test_label_in_a_working_repo_blocks_idle(tmp_path: Path) -> None:
@@ -311,8 +313,61 @@ def test_label_in_a_working_repo_blocks_idle(tmp_path: Path) -> None:
     reads_b = FakeReads(clock, [GitHubReadError("down")])
     repos = [repo(reads_a, entry_a), repo(reads_b, entry_b, name="owner/other")]
     client = client_listing([])
-    assert run(client, tmp_path, clock, [entry_a, entry_b], repos, idle=5) == "stuck"
-    assert clock.now == 600
+    # --idle would end the watch at 3 min; A's label holds it until M1 at 4.
+    assert run(client, tmp_path, clock, [entry_a, entry_b], repos, idle=3) == "stuck"
+    assert clock.now == 240
+
+
+def test_waiting_pickup_does_not_hold_idle_next_to_a_watched_label(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    clock = list_clock()
+    entry_a, entry_b = pair()
+    both = {1490: issue("status-08:ready-pr"), 12: issue("status-10:pr-created")}
+    merged = {1490: issue("status-08:ready-pr"), 12: issue("status-99:merged")}
+    # B's label turns merged at the read after the 5 idle minutes (minute 6).
+    reads = FakeReads(clock, [both] * 3 + [merged])
+    client = client_listing([])
+    result = run(
+        client,
+        tmp_path,
+        clock,
+        [entry_a, entry_b],
+        [repo(reads, entry_a, entry_b)],
+        idle=5,
+    )
+    assert result == "done"
+    assert clock.now == 360
+    out = capsys.readouterr().out
+    assert out.count(f"{A_NAME} {WAITING}") == 1
+    assert "RESULT: idle" not in out
+    assert result_line(out).startswith(f"RESULT: done {B_NAME} status-99:merged")
+
+
+def test_only_waiting_pickups_go_idle(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    clock = list_clock()
+    entry_a, entry_b = pair()
+    reads = FakeReads(
+        clock,
+        [{1490: issue("status-08:ready-pr"), 12: issue("status-05:plan-ready")}],
+    )
+    client = client_listing([])
+    result = run(
+        client,
+        tmp_path,
+        clock,
+        [entry_a, entry_b],
+        [repo(reads, entry_a, entry_b)],
+        idle=5,
+    )
+    assert result == "idle"
+    assert clock.now == 300
+    out = capsys.readouterr().out
+    assert out.count(f"{A_NAME} {WAITING}") == 1
+    assert out.count(f"{B_NAME} {WAITING}") == 1
+    assert "stuck" not in out
 
 
 def test_label_in_a_failing_repo_does_not_block_idle(tmp_path: Path) -> None:
@@ -340,14 +395,12 @@ def test_entry_missing_from_the_cache_is_noted_once(
         client, tmp_path, clock, [entry_a, entry_b], [repo(reads, entry_a, entry_b)]
     )
     assert result == "stuck"
-    assert len(reads.times) == 6
+    assert reads.times == [0, 120, 240]
     out = capsys.readouterr().out
     note = f"note: {B_NAME}: not in the issue cache; watching its build logs only"
     assert out.count(note) == 1
     assert entry_b.missing
-    assert result_line(out).startswith(
-        f"RESULT: stuck {A_NAME} status-06:implementing; listed "
-    )
+    assert result_line(out).startswith(f"{A_M1}; listed ")
 
 
 def test_missing_entry_with_a_log_label_is_not_stuck_and_goes_idle(

@@ -55,9 +55,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 6: Wire `stuck_check` into the watch; rewrite the stuck tests — [step_6.md](./steps/step_6.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks (format, pylint, mypy, pytest, vulture, check_file_size) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks (format, pylint, mypy, pytest, vulture, check_file_size) — fix all issues
+- [x] Commit message prepared
 
 ### Step 7: Docs and skills — [step_7.md](./steps/step_7.md)
 

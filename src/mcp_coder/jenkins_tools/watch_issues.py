@@ -59,7 +59,12 @@ class Entry:
     shown: list[str] | None = None
     # Wall clock, timezone-aware: when the shown label was first seen.
     status_first_seen_at: datetime | None = None
-    last_active: float = 0.0  # stuck timer
+    wait_reason: str | None = (
+        None  # last printed "waiting: ..." line; None: not waiting
+    )
+    last_active: float = (
+        0.0  # idle timer: follow-up labels and entries without a Jenkins listing
+    )
     pr: PrState = field(default_factory=PrState)
 
     @property
