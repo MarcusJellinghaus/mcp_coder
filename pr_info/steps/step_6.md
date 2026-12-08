@@ -123,8 +123,12 @@ named `repo - #43 - …`):
   `test_entry_missing_from_the_cache_is_noted_once` → still `stuck` (M1), update read times / clock.
 - `test_waiting_build_restarts_only_the_entrys_timer` → rewrite: `Repo.waiting` called only when the
   first evaluation is M1 (recorded call times), True → no stuck, later False → stuck.
-- new: two entries, A waiting pickup, B busy with a running build → no `idle`; both waiting pickups →
-  `RESULT: idle`.
+- new (gate, mixed entries): A waiting pickup (`status-08:ready-pr`), B `status-10:pr-created` (not
+  waiting, never times out in list mode), no builds, `idle=5` → no `idle` after the 5 min; end
+  condition: B's reads turn `status-99:merged` after the idle time has passed → `RESULT: done B …`.
+  (No running build in this test: a running build resets the idle timer via `touch_running` and would
+  hide the gate.)
+- new: both entries waiting pickups, no builds → `RESULT: idle`.
 - unchanged (no Jenkins listing, 10-min rule): `test_no_entry_with_a_section_watches_labels_without_listing`,
   `test_unwatched_entry_next_to_a_watched_one_is_only_noted` (`RESULT: stuck … status-06:implementing`
   without reason), `test_pr_created_never_times_out_and_merged_is_done`.
