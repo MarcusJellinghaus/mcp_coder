@@ -3,6 +3,10 @@
 from __future__ import annotations
 
 import importlib
+import subprocess
+import sys
+import textwrap
+import time
 from collections.abc import Callable
 from pathlib import Path
 
@@ -271,3 +275,66 @@ def test_missing_file_at_cursor_0_returns_3_via_idle_limit(
 
 def test_default_parent_alive_is_true_while_parent_runs() -> None:
     assert jenkins_watch_follow.make_parent_alive()() is True
+
+
+# Runs make_parent_alive() in a grandchild: records the check while the
+# intermediate process lives ("ready"), then waits for it to turn False.
+_FOLLOWER_SIDE = textwrap.dedent(
+    """
+    import os, pathlib, sys, time
+    sys.path.insert(0, sys.argv[1])
+    import jenkins_watch_follow
+    work = pathlib.Path(sys.argv[2])
+    check = jenkins_watch_follow.make_parent_alive()
+    (work / "ready").write_text(str(check()))
+    deadline = time.monotonic() + 30
+    while check() and time.monotonic() < deadline:
+        time.sleep(0.05)
+    (work / "result.tmp").write_text(str(check()))
+    os.replace(work / "result.tmp", work / "result")
+    """
+)
+
+# Plays the wrapper: starts the follower side, exits once it is set up.
+_INTERMEDIATE = textwrap.dedent(
+    """
+    import pathlib, subprocess, sys, time
+    subprocess.Popen(
+        [sys.executable, "-c", sys.argv[1], sys.argv[2], sys.argv[3]],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    deadline = time.monotonic() + 30
+    while not (pathlib.Path(sys.argv[3]) / "ready").exists():
+        if time.monotonic() > deadline:
+            sys.exit(1)
+        time.sleep(0.05)
+    """
+)
+
+
+def test_default_parent_alive_turns_false_when_parent_exits(tmp_path: Path) -> None:
+    tools_dir = str(Path(str(jenkins_watch_follow.__file__)).parent)
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            _INTERMEDIATE,
+            _FOLLOWER_SIDE,
+            tools_dir,
+            str(tmp_path),
+        ],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        check=True,
+        timeout=60,
+    )
+    result = tmp_path / "result"
+    deadline = time.monotonic() + 60
+    while not result.exists() and time.monotonic() < deadline:
+        time.sleep(0.05)
+
+    assert (tmp_path / "ready").read_text() == "True"
+    assert result.read_text() == "False"
