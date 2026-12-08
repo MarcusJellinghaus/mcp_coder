@@ -13,7 +13,7 @@ allowed-tools:
 
 # Epic Run
 
-`$ARGUMENTS` is the epic's issue number, or `--issues <N,N,...>` for list mode (entries `N` or `owner/repo#N`, as in the watcher's list mode); an epic number and `--issues` exclude each other. In list mode, "sub-issues" (children) are the listed issues and "epic order" is the list order. You are the manager: you work through the epic's sub-issues in epic order, run the human steps yourself and watch the bot steps.
+`$ARGUMENTS` is the epic's issue number, or `--issues <N,N,...>` for list mode (entries `N` or `owner/repo#N`, as in the watcher's list mode); an epic number and `--issues` exclude each other. Both passed, or an empty `--issues` list → tell the user and stop. In list mode, "sub-issues" (children) are the listed issues and "epic order" is the list order. You are the manager: you work through the epic's sub-issues in epic order, run the human steps yourself and watch the bot steps.
 
 The bots review plans and code. Everything runs without asking except the "Stops that need the user"; each stop names its issue, the question and what comes next.
 
@@ -40,7 +40,7 @@ Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in th
 
   A pending branch step (any step that switches off `main`: a clear-cut fix, a failure-label step, `status-17f-tasks`, PR triage) overrides this order ("Branches"). No lane free → wait for the next event.
 - Bot steps and `status-10` → the watcher ("Watching"); at `status-10` also "Merging".
-- On each event: rebuild the table, act, run the work picker; in list mode, also rebuild the watch list and restart the watcher if it isn't empty. Every unheld sub-issue finished → "End". No lane running, no branch step pending and no sub-issue at a bot step or `status-10` in the status table, but unheld sub-issues still unfinished → the "Nothing left to run" stop.
+- On each event: rebuild the table, act, run the work picker; in list mode, after a `RESULT:` line, a crash or a session resume, also rebuild the watch list and restart the watcher if it isn't empty (`watch_list_mode.md`, "Watch list"). The follower's `PR created` line never restarts it: each new watcher prints that line again. Every unheld sub-issue finished → "End". No lane running, no branch step pending and no sub-issue at a bot step or `status-10` in the status table, but unheld sub-issues still unfinished → the "Nothing left to run" stop.
 
 ## Per sub-issue
 
@@ -170,7 +170,7 @@ Everything under "Stops that need the user" is asked first. "Without asking" mea
 
 ## Logs
 
-- Run key: the epic number; in list mode `list<first entry>`, with `/` and `#` of the first entry replaced by `_` (`owner/repo#470` → `listowner_repo_470`). The first entry is that of the starting list, as recorded in the journal's `list` line; the key never changes on `add`, `drop` or a re-ordered resume, so a resume finds the same journal, Bash log and run folder. On resume the user passes the same first entry.
+- Run key: the epic number; in list mode `list<first entry>`, with `/` and `#` of the first entry replaced by `_` (`owner/repo#470` → `listowner_repo_470`). The first entry is that of the starting list, as recorded in the journal's `list` line; `add` and `drop` don't change the key. On resume the first entry passed sets the run key and so which journal, Bash log and run folder are found: a list re-ordered with the same first entry finds them, a different first entry starts a new run. On resume the user passes the same first entry.
 - Journal: `.scratch/logs/epic_run/<run key>_<date>.md`, one line per action: `HH:MM | #N | action | reason`. These are journal lines too and are read on resume from the journals (all of the run key's dated `<run key>_<date>.md` journals, oldest first, the latest line wins; `<run key>_bash_commands.md` is not one of them; run key as in "Logs"): `hold` / `release`, merge opt-in `on` / `off` (`#N` = the run key), in list mode `list N,N,...` / `add <entry>` / `drop <entry>` (`#N` = the run key), `merge-self #N`, and each clear-cut hand-off (a fix, or a `status-08` promotion without one) as `HH:MM | #N | clear-cut fix | <hand-off kind: status-04, status-07 or the failure label>`.
 - Bash log: `.scratch/logs/epic_run/<run key>_bash_commands.md`, one per run key, appended across runs. One line per command run outside MCP tools: `HH:MM | category | command (shortened) | why no MCP tool`. Input for MCP-gap analysis.
 - Kept: no session deletes either.
