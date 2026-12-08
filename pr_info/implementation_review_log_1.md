@@ -20,3 +20,20 @@ tasks
 applied
 applied
 applied
+
+## Round 2 — 2026-12-08
+
+**Findings**:
+
+`src/mcp_coder/hub/ui/filter_popup.py:167` — low — When the popup opens, it copies the other columns' filters from `window.model.snapshot`, and OK later sends that copy back as the full mapping to `engine.set_column_filters`. If the popup opens before the previous `set_column_filters` re-publish has reached the window, OK undoes that change. Example: right after "Clear all filters", OK brings back the cleared filters. Example: right after OK on another column's popup, OK drops that column's new filter. Fix: send only this column's change and merge it against the stored value in the engine (or in `on_apply`), not against the snapshot copy.
+
+**Decisions**:
+
+tasks
+
+- In src/mcp_coder/hub/ui/filter_popup.py (~line 167), stop sending a mapping built from the snapshot copy of the other columns' filters. On OK, send only this column's change (column key plus selected values, or a clear). Merge it into the engine's current stored column filters, either in `on_apply` or in a per-column engine method next to `set_column_filters`. Then a pending re-publish from 'Clear all filters' or from another column's OK can't be undone. Add a test: change the engine's stored filters after the popup is opened, press OK, and check that the other columns' current filters are kept.
+
+**Changes**:
+
+applied
+applied
