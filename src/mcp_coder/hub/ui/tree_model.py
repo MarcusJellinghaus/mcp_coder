@@ -22,6 +22,7 @@ from PySide6.QtCore import (
 from PySide6.QtGui import QColor
 
 from ..core.actions.base import Action, applicable_actions
+from ..core.assess.relations import RELATIONS, Relation
 from ..core.columns.base import ColumnSpec
 from ..core.groups import FAVOURITES_KEY
 from ..core.model import (
@@ -137,6 +138,25 @@ def _background(spec: ColumnSpec, row: RowView) -> QColor | None:
 def _foreground(spec: ColumnSpec, row: RowView) -> QColor | None:
     """Return grey for a dimmed row or a cell reading a stale part."""
     return GREY if row.dimmed or (row.stale & spec.parts) else None
+
+
+def _relations(row: RowView) -> tuple[Relation, ...]:
+    """Return the row's relations to the other rows of its group."""
+    return row.cells.get(RELATIONS) or ()
+
+
+def _shown_relations(
+    group: _Group | None, spec: ColumnSpec, row: RowView | None
+) -> tuple[Relation, ...]:
+    """Return the relations a cell shows: Title cells of group children only.
+
+    Favourites children are no work group, so they show none.
+    """
+    if group is None or row is None or spec.id != _TITLE:
+        return ()
+    if group.key == FAVOURITES_KEY:
+        return ()
+    return _relations(row)
 
 
 class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-attributes
@@ -410,8 +430,12 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
         spec = self._columns[index.column()]
         if role == KEY_ROLE:
             return row.key if row is not None else node.key if node else None
+        relations = _shown_relations(parent_group, spec, row)
         if role == Qt.ItemDataRole.DisplayRole:
-            return self._text(spec, row, node)
+            text = self._text(spec, row, node)
+            if relations:
+                return "".join(r.symbol for r in relations) + " " + text
+            return text
         if row is None:
             if role == Qt.ItemDataRole.ToolTipRole and node and spec.id == _TITLE:
                 return node.summary
@@ -421,7 +445,11 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
         if role == Qt.ItemDataRole.ForegroundRole:
             return _foreground(spec, row)
         if role == Qt.ItemDataRole.ToolTipRole:
-            return spec.tooltip(row)
+            tip = spec.tooltip(row)
+            if relations:
+                lines = [r.text for r in relations]
+                return "\n".join([*lines, tip] if tip else lines)
+            return tip
         if role == INLINE_ACTION_ROLE and spec.id == _NEXT_ACTION:
             snapshot = self._snapshot
             return inline_action(self._actions, row, snapshot) if snapshot else None

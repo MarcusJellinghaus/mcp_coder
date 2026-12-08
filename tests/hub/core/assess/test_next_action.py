@@ -21,6 +21,7 @@ from mcp_coder.hub.core.assess.jenkins_mismatch import JenkinsMismatchContributo
 from mcp_coder.hub.core.assess.next_action import NextActionContributor
 from mcp_coder.hub.core.assess.pr_cell import PrCellContributor
 from mcp_coder.hub.core.assess.priority import PriorityContributor
+from mcp_coder.hub.core.assess.relations import RelationsContributor
 from mcp_coder.hub.core.assess.status import StatusContributor
 from mcp_coder.hub.core.assess.tasks import TasksContributor
 from mcp_coder.hub.core.model import (
@@ -135,6 +136,7 @@ def test_contributor_spec() -> None:
         ("attention", 120),
         ("tasks", 130),
         ("hold", 150),
+        ("relations", 160),
         ("jenkins_cell", 150),
         ("jenkins_mismatch", 200),
         ("epic", 200),
@@ -148,13 +150,14 @@ def test_contributor_spec() -> None:
     assert isinstance(CONTRIBUTORS[2], AttentionContributor)
     assert isinstance(CONTRIBUTORS[3], TasksContributor)
     assert isinstance(CONTRIBUTORS[4], HoldContributor)
-    assert isinstance(CONTRIBUTORS[5], JenkinsCellContributor)
-    assert isinstance(CONTRIBUTORS[6], JenkinsMismatchContributor)
-    assert isinstance(CONTRIBUTORS[7], EpicContributor)
-    assert isinstance(CONTRIBUTORS[8], PriorityContributor)
-    assert isinstance(CONTRIBUTORS[9], NextActionContributor)
-    assert isinstance(CONTRIBUTORS[10], InteractiveSessionContributor)
-    assert isinstance(CONTRIBUTORS[11], AwaitingBlockerContributor)
+    assert isinstance(CONTRIBUTORS[5], RelationsContributor)
+    assert isinstance(CONTRIBUTORS[6], JenkinsCellContributor)
+    assert isinstance(CONTRIBUTORS[7], JenkinsMismatchContributor)
+    assert isinstance(CONTRIBUTORS[8], EpicContributor)
+    assert isinstance(CONTRIBUTORS[9], PriorityContributor)
+    assert isinstance(CONTRIBUTORS[10], NextActionContributor)
+    assert isinstance(CONTRIBUTORS[11], InteractiveSessionContributor)
+    assert isinstance(CONTRIBUTORS[12], AwaitingBlockerContributor)
 
 
 def test_sessions_error_comes_first() -> None:

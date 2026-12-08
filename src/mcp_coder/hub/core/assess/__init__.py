@@ -13,6 +13,7 @@ from .jenkins_mismatch import JenkinsMismatchContributor
 from .next_action import NextActionContributor
 from .pr_cell import PrCellContributor
 from .priority import PriorityContributor
+from .relations import RelationsContributor
 from .status import StatusContributor
 from .tasks import TasksContributor
 
@@ -22,6 +23,7 @@ CONTRIBUTORS: list[RowContributor] = [
     AttentionContributor(),
     TasksContributor(),
     HoldContributor(),
+    RelationsContributor(),
     JenkinsCellContributor(),
     JenkinsMismatchContributor(),
     EpicContributor(),

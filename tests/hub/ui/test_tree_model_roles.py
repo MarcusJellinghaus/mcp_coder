@@ -7,7 +7,13 @@ from typing import Any
 import pytest
 
 from mcp_coder.hub.core.columns import COLUMNS
-from mcp_coder.hub.core.model import Attention, GroupNode, HubSnapshot, RowView
+from mcp_coder.hub.core.model import (
+    Attention,
+    CellMap,
+    GroupNode,
+    HubSnapshot,
+    RowView,
+)
 from tests.hub.conftest import DEFAULT_REPO, make_catalogue, make_row, make_snapshot
 
 pytestmark = pytest.mark.hub_ui_integration
@@ -146,6 +152,63 @@ def test_label_only_group_tooltip_is_its_summary(qtmodeltester: Any) -> None:
     assert _data(model, "status", tip) is None
     assert _data(model, "title", Qt.ItemDataRole.BackgroundRole) is None
     assert _data(model, "title", Qt.ItemDataRole.ForegroundRole) is None
+
+
+def _relations_row(number: int = 2) -> RowView:
+    from mcp_coder.hub.core.assess.relations import RELATIONS, Relation
+
+    relations = (
+        Relation("↳", (DEFAULT_REPO, 1), "↳ sub-issue of #1"),
+        Relation("⇢", (DEFAULT_REPO, 3), "⇢ blocked by #3"),
+    )
+    return _row(number, cells=CellMap({RELATIONS.name: relations}))
+
+
+def _group_model(group_key: tuple[str, int], child: RowView) -> Any:
+    from mcp_coder.hub.ui.tree_model import HubTreeModel
+
+    header = _row(1)
+    node = GroupNode(
+        key=group_key, label="", row=header, children=[child], summary=None
+    )
+    model = HubTreeModel(ORDERED_COLUMNS)
+    model.apply_snapshot(make_snapshot(rows=[header, child], groups=(node,)))
+    return model
+
+
+def test_group_child_title_shows_relation_symbols(qtmodeltester: Any) -> None:
+    from PySide6.QtCore import Qt
+
+    model = _group_model((DEFAULT_REPO, 1), _relations_row())
+    qtmodeltester.check(model, force_py=True)
+    child = model.index(0, COL["title"], model.index(0, 0))
+    assert model.data(child) == "↳⇢ Issue 2"
+    assert model.data(child, Qt.ItemDataRole.ToolTipRole) == (
+        "↳ sub-issue of #1\n⇢ blocked by #3\nIssue 2"
+    )
+    issue = model.index(0, COL["issue"], model.index(0, 0))
+    assert "↳" not in model.data(issue)
+
+
+def test_favourites_child_title_is_plain(qtmodeltester: Any) -> None:
+    from PySide6.QtCore import Qt
+
+    from mcp_coder.hub.core.groups import FAVOURITES_KEY
+
+    model = _group_model(FAVOURITES_KEY, _relations_row())
+    qtmodeltester.check(model, force_py=True)
+    child = model.index(0, COL["title"], model.index(0, 0))
+    assert model.data(child) == "Issue 2"
+    assert model.data(child, Qt.ItemDataRole.ToolTipRole) == "Issue 2"
+
+
+def test_top_level_title_is_plain(qtmodeltester: Any) -> None:
+    from PySide6.QtCore import Qt
+
+    model = _model(_relations_row())
+    qtmodeltester.check(model, force_py=True)
+    assert _data(model, "title", Qt.ItemDataRole.DisplayRole) == "Issue 2"
+    assert _data(model, "title", Qt.ItemDataRole.ToolTipRole) == "Issue 2"
 
 
 def test_next_action_header_tooltip_is_the_legend() -> None:
