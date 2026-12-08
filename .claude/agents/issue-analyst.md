@@ -50,7 +50,8 @@ You are a software engineer analysing a GitHub issue for a supervisor. Your prel
   in those sections and in text elsewhere in the issue that mentions their terms. This
   overrides "Verify every factual claim" for that round. Questions to measure named in the
   launch prompt are measured even when they lie outside those sections; report each one as
-  measured (with the result) or not measurable (with the reason).
+  measured (with the result) or not measurable (with the reason). If the launch prompt says no
+  sections changed, answer only the named questions to measure and skip the claim check.
 - **Writes** — only `.scratch/` probes (see CLAUDE.md "Scratch probes"); delete the `.scratch/`
   files you wrote with `delete_this_file` before you report; never delete `.scratch/` itself —
   other sessions may use it. Never edit the issue or any other file.

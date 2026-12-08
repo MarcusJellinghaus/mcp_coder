@@ -59,4 +59,7 @@ On top of that process:
 - **Temp files** — remove what you wrote to `.scratch/` with `mcp__mcp-workspace__delete_this_file`,
   never `rm` — except a body file named in a failure report.
 - **Report** the issue number, the new title, the sections you changed (by heading), and
-  confirmation the edit succeeded — or the failure and the body file path.
+  confirmation the edit succeeded — or the failure and the body file path. A changed section
+  is one whose heading or text differs between the base body (as fetched in step 2, before
+  you overwrite the file) and the new body — also after a full-body draft, so a rewrite lists
+  only those headings, not every heading; "none" when no section differs.
