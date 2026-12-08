@@ -20,3 +20,20 @@ tasks
 applied
 applied
 applied
+
+## Round 2 — 2026-12-08
+
+**Findings**:
+
+`src/mcp_coder/hub/ui/history_dialog.py:109` — low — A new dialog's parent is `QApplication.activeWindow()`. The fetch takes a few seconds, and if another issue's history dialog has focus while it runs, that dialog becomes the parent. All history dialogs have `WA_DeleteOnClose`, so closing the parent also destroys the new dialog without warning. Fix: when the active window is a `HistoryDialog`, use its parent instead (or `keep_until_finished`).
+
+**Decisions**:
+
+tasks
+
+- In src/mcp_coder/hub/ui/history_dialog.py around line 109, stop a new history dialog from being parented to another HistoryDialog. If QApplication.activeWindow() is a HistoryDialog, use that dialog's parent (the main hub window) instead, so closing one history dialog (WA_DeleteOnClose) no longer destroys another. Add a test where a HistoryDialog is the active window when a second dialog is created. Assert that the second dialog's parent is not the first dialog, and that it stays open after the first is closed.
+
+**Changes**:
+
+applied
+applied
