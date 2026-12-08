@@ -248,7 +248,7 @@ Polled per shown repo: incremental (default 3 min, D-08), full (`cache_refresh_m
 | `status` | `StatusInfo \| None` | the single entry of `status_labels` found in `labels.json`; `None` when none, several or unknown — the latter two add a dark red reason | Status column; double-click → `refresh_issue` (F7) | R-11, R-51 |
 | `short` | `str` (`"01"`, `"17f-tasks"`) | `name.split(":")[0].removeprefix("status-")` | Status prefix | R-11 |
 | `category` | label `category` or `None` | — | Show bot / human | R-02 |
-| `dispatch` | `WorkflowConfig \| None` | `WORKFLOW_MAPPING[name]` (verified; moves to `workflows/coordinator`, G1) | mismatch rules | R-31 |
+| `dispatch` | `WorkflowConfig \| None` | `WORKFLOW_MAPPING[name]` (verified; lives in `config/workflow_mapping.py`, F15) | mismatch rules | R-31 |
 | `pr_range` | `bool` | `internal_id` in F3's list | PR source selection | R-40 |
 
 `status-01b` has no field of its own: the `awaiting_blocker` contributor (order 320, F13) checks `internal_id == "analysed_awaiting_blocker"` inline (R-106).

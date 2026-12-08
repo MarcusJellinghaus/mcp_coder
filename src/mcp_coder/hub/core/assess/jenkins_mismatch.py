@@ -10,6 +10,11 @@ configured or unreachable.
 
 from __future__ import annotations
 
+from mcp_coder.config.workflow_mapping import (
+    BUSY_OF_STEP,
+    DISPATCH_OF_STEP,
+    STEP_OF_LABEL,
+)
 from mcp_coder.jenkins_operations.builds import build_end
 from mcp_coder.jenkins_operations.executor import is_unnamed, parse_build_name
 from mcp_coder.jenkins_operations.label_mismatch import (
@@ -18,30 +23,11 @@ from mcp_coder.jenkins_operations.label_mismatch import (
     check_label_mismatch,
 )
 from mcp_coder.jenkins_operations.models import BuildInfo
-from mcp_coder.workflows.coordinator.workflow_constants import WORKFLOW_MAPPING
 
 from ..cycles.base import cycle_repos
 from ..model import AssessContext, Attention, Fact, RowFacts
 from ..sources.jenkins import EXECUTORS, JENKINS, JenkinsExecutors, JenkinsPart
 from .base import RowDraft
-
-STEP_OF_LABEL: dict[str, str] = {
-    **{label: config["workflow"] for label, config in WORKFLOW_MAPPING.items()},
-    **{
-        config["next_label"]: config["workflow"] for config in WORKFLOW_MAPPING.values()
-    },
-}
-"""Dispatch label and busy label -> workflow step."""
-
-DISPATCH_OF_STEP: dict[str, str] = {
-    config["workflow"]: label for label, config in WORKFLOW_MAPPING.items()
-}
-"""Workflow step -> dispatch label."""
-
-BUSY_OF_STEP: dict[str, str] = {
-    config["workflow"]: config["next_label"] for config in WORKFLOW_MAPPING.values()
-}
-"""Workflow step -> busy label (``next_label``)."""
 
 LAUNCH_BOT_OFF = "Launch bot off: dispatch only by the scheduled job"
 

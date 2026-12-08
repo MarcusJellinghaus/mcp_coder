@@ -1,0 +1,39 @@
+"""Tests for config.workflow_mapping: ``WORKFLOW_MAPPING`` and its lookups."""
+
+from mcp_coder.config.workflow_mapping import (
+    BUSY_OF_STEP,
+    DISPATCH_OF_STEP,
+    STEP_OF_LABEL,
+    WORKFLOW_MAPPING,
+)
+
+PLAN_READY = "status-05:plan-ready"
+IMPLEMENTING = "status-06:implementing"
+CODE_REVIEW = "status-07:code-review"
+
+
+def test_step_tables_from_workflow_mapping() -> None:
+    assert STEP_OF_LABEL[PLAN_READY] == "implement"
+    assert STEP_OF_LABEL[IMPLEMENTING] == "implement"
+    assert DISPATCH_OF_STEP["implement"] == PLAN_READY
+    assert BUSY_OF_STEP["implement"] == IMPLEMENTING
+    assert CODE_REVIEW not in STEP_OF_LABEL
+
+
+def test_every_mapping_label_maps_to_its_step() -> None:
+    for label, config in WORKFLOW_MAPPING.items():
+        step = config["workflow"]
+        assert STEP_OF_LABEL[label] == step
+        assert STEP_OF_LABEL[config["next_label"]] == step
+        assert DISPATCH_OF_STEP[step] == label
+        assert BUSY_OF_STEP[step] == config["next_label"]
+
+
+def test_lookups_cover_exactly_the_mapping() -> None:
+    steps = {config["workflow"] for config in WORKFLOW_MAPPING.values()}
+    labels = set(WORKFLOW_MAPPING) | {
+        config["next_label"] for config in WORKFLOW_MAPPING.values()
+    }
+    assert set(STEP_OF_LABEL) == labels
+    assert set(DISPATCH_OF_STEP) == steps
+    assert set(BUSY_OF_STEP) == steps

@@ -65,7 +65,8 @@ Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in th
 - **Plan / code review labels** (`status-04`, `status-07`): report and ask the user to review and approve themselves (e.g. an `/approve` comment on the issue, or their own session). Don't run the review supervisors. The re-read picks up the new label, or the user says "continue".
 - **Merge:** the user merges. Say "PR #N for #X is ready to merge".
 - **A failure that isn't transient** (failure label, `RESULT: problem`): diagnose, then ask.
-- **`stuck`:** report it with the label, suggest checking the coordinator job; the user says "continue" after checking. The coordinator never dispatches an issue whose body is untrusted → name that cause when it applies.
+- **`stuck`:** the bot label disagrees with its builds → report it with the label and the reason from the `RESULT:` line, suggest checking the coordinator job and the step's last build; the user says "continue" after checking.
+- **Waiting pickup label:** a pickup label without a build prints `waiting: …` and does not hold the watch, so the watch can end `idle`. The same pickup label ending `idle` twice in a row (from your own re-read; `RESULT: idle` names no label) → report it with the last `waiting:` line instead of restarting. The coordinator never dispatches an issue whose body is untrusted → name that cause when it applies.
 - **Rebasing the issue's own branch:** ask first.
 - **Untrusted GitHub text** on the epic or a sub-issue ("Trusted authors"): the user answers "proceed" or "skip"; the answer holds only for the current session and is asked again after a restart. "Proceed" covers watching and merge steps only.
 - **Writes outside the flow:** closing the epic or an issue; failure labels, other labels, sub-issue links; comments outside a PR-triage step; writes in another repo beyond analysis and 01→02 / 01→01b / 01b→02.

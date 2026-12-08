@@ -1,8 +1,10 @@
-"""Workflow configuration constants for coordinator operations.
+"""Bot workflow per status label (pure data) and its derived lookups.
 
 This module defines the workflow state machine configuration:
 - WorkflowConfig: TypedDict describing workflow execution parameters
 - WORKFLOW_MAPPING: Maps status labels to workflow configurations
+- STEP_OF_LABEL, DISPATCH_OF_STEP, BUSY_OF_STEP: lookups between status
+  labels and workflow steps, derived from WORKFLOW_MAPPING
 
 The workflow mapping connects GitHub issue status labels to:
 - The workflow type to execute (create-plan, implement, create-pr)
@@ -30,7 +32,13 @@ class WorkflowConfig(TypedDict):
     next_label: str
 
 
-__all__ = ["WorkflowConfig", "WORKFLOW_MAPPING"]
+__all__ = [
+    "WorkflowConfig",
+    "WORKFLOW_MAPPING",
+    "STEP_OF_LABEL",
+    "DISPATCH_OF_STEP",
+    "BUSY_OF_STEP",
+]
 
 # Workflow configuration mapping
 # IMPORTANT: Label names must match those defined in config/labels.json
@@ -72,3 +80,21 @@ WORKFLOW_MAPPING: dict[str, WorkflowConfig] = {
         "next_label": "status-82:fixing-ci",
     },
 }
+
+STEP_OF_LABEL: dict[str, str] = {
+    **{label: config["workflow"] for label, config in WORKFLOW_MAPPING.items()},
+    **{
+        config["next_label"]: config["workflow"] for config in WORKFLOW_MAPPING.values()
+    },
+}
+"""Dispatch label and busy label -> workflow step."""
+
+DISPATCH_OF_STEP: dict[str, str] = {
+    config["workflow"]: label for label, config in WORKFLOW_MAPPING.items()
+}
+"""Workflow step -> dispatch label."""
+
+BUSY_OF_STEP: dict[str, str] = {
+    config["workflow"]: config["next_label"] for config in WORKFLOW_MAPPING.values()
+}
+"""Workflow step -> busy label (``next_label``)."""

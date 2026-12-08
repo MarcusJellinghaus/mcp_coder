@@ -10,6 +10,8 @@ import threading
 from time import sleep  # module-level name so tests patch cycle.sleep only
 from typing import Literal, NamedTuple
 
+from mcp_coder.config.workflow_mapping import WORKFLOW_MAPPING
+
 from ...config.label_config import get_labels_config_path, load_labels_config
 from ...jenkins_operations.client import JenkinsClient
 from ...jenkins_operations.executor import find_waiting_build
@@ -38,7 +40,6 @@ from .core import (
 )
 from .dispatch_lock import LockHolder, dispatch_lock, dispatch_lock_path
 from .park import ParkCandidate, issues_to_park, park_issues
-from .workflow_constants import WORKFLOW_MAPPING
 
 logger = logging.getLogger(__name__)
 

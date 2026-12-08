@@ -7,7 +7,8 @@ label change, and return the status label the log ended on.
 
 Label rule: read labels.json at runtime (no label names hard-coded) and decide
 whether a status label ends the watch: your-turn, done, keep watching, or,
-after the coordinator timeout, stuck.
+for an entry without a Jenkins listing, stuck after the idle timeout (entries
+with a listing: watch_stuck).
 
 GitHub read: read issues' labels, state and update time through the shared
 issue cache (the repo from [coordinator.repos.<repo>]); one read covers
@@ -202,7 +203,10 @@ def next_commands(
 
 
 def timeout_result(labels: Labels, label: str) -> str:
-    """Return the result when a label sat unchanged for the coordinator timeout.
+    """Return the result when a label sat unchanged for the idle timeout.
+
+    Applies to follow-up labels, and to bot labels of entries without a Jenkins
+    listing; a listed entry's bot label is decided by watch_stuck instead.
 
     Args:
         labels: Result of load_labels
@@ -310,6 +314,7 @@ def read_issues(
                     _parse_time(raw["updated_at"]),
                     # .get(): cache entries from older tool envs lack the key.
                     (raw.get("blocked_by_open") or 0) > 0,
+                    read_at=checked,
                 )
             )
     except (KeyError, ValueError, TypeError) as e:

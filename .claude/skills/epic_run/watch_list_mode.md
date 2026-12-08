@@ -21,13 +21,13 @@ Per-entry results name the entries as passed: `RESULT: <name> <entries>[ <detail
 | `your-turn <entry> status-10:pr-created (PR lookup ambiguous)` | Several branches or open PRs for the issue | Stop and ask |
 | `done <entries>` | Closed, or a merged label | After-merge handling |
 | `done <entry> merged #<pr> into <base>` | The entry's PR merged | After-merge handling for `<base>`; issue still open (non-default base, or no `Closes #N`) → set `status-99:merged` (`github_issue_set_status`, `from_status="status-10:pr-created"`, `reference_name` for another repo's issue) |
-| `stuck <entries>` | A bot label unchanged for 10 min | Stop (`SKILL.md`, "Stops that need the user") |
+| `stuck <entries>` | A bot label disagrees with its builds (reason in parentheses, before `; listed`); an entry without a section: unchanged for 10 min, no reason | Stop (`SKILL.md`, "Stops that need the user") |
 | `problem <entries>` | A build ended failure, unstable or aborted | Failure handling |
 | `stalled <entries>` | A running build's log stopped growing | Failure handling |
 | `unresolved <entries>` | The newest build in the `--since` window failed | Diagnose each named entry |
 | `unwatched <entries>` | Every entry has no coordinator section and is not in the issue cache (a single such entry gets the `not watched` note instead, see "Notes") | Stop and ask |
 | `jenkins-error` | Jenkins failed every poll for 5 min | Report; suggest `mcp-coder verify` |
-| `idle` | No build ran for `--idle` minutes | Re-read the entries' labels: a bot label → restart; otherwise act. A list of only `status-10` entries can still end `idle` (GitHub reads failing) → restart |
+| `idle` | No build ran for `--idle` minutes; a waiting pickup entry (`<entry> waiting: …` line) does not hold the watch | Re-read the entries' labels: a bot label → restart; otherwise act. The same entry at the same pickup label on two `idle` endings in a row → stop (`SKILL.md`, "Stops that need the user", waiting pickup label) instead of restarting. A list of only `status-10` entries can still end `idle` (GitHub reads failing) → restart |
 | `heartbeat` | A build still runs, log growing | One line; restart |
 
 ## Notes

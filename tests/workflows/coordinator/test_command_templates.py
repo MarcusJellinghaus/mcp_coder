@@ -9,6 +9,7 @@ import re
 
 import pytest
 
+from mcp_coder.config.workflow_mapping import WORKFLOW_MAPPING
 from mcp_coder.jenkins_operations.executor import (
     SECTION_END_MARKER,
     SECTION_START_MARKER,
@@ -32,7 +33,6 @@ from mcp_coder.workflows.coordinator import (
     REVIEW_PLAN_COMMAND_TEMPLATE,
     REVIEW_PLAN_COMMAND_WINDOWS,
     TEST_COMMAND_TEMPLATES,
-    WORKFLOW_MAPPING,
     WORKFLOW_TEMPLATES,
 )
 

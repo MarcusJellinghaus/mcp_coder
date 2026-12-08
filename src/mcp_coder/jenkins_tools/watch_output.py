@@ -59,6 +59,8 @@ class Options:
     issue: int | None = None
     # --since: minutes back, or a local clock time; None skips the look-back.
     since: float | clock_time | None = None
+    # --repo: the [coordinator.repos.*] section; the --issue entry's display-name prefix.
+    repo: str | None = None
 
 
 def describe(build: BuildInfo) -> str:

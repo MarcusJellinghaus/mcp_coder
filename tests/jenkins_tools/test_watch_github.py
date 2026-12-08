@@ -59,6 +59,8 @@ class FakeGitHub:
         item = self.reads.pop(0) if len(self.reads) > 1 else self.reads[0]
         if isinstance(item, Exception):
             raise item
+        if isinstance(item, IssueRead):
+            return dataclasses.replace(item, read_at=self.clock.utc())
         return item
 
     def waiting_build(self, _client: object) -> bool:
@@ -72,6 +74,7 @@ def run(
     github: FakeGitHub,
     idle: float = 20,
     watch_only: bool = False,
+    repo: str | None = "repo",
 ) -> str:
     options = watch_output.Options(
         job="Windows-Agents/Executor",
@@ -84,6 +87,7 @@ def run(
         log_dir=tmp_path / "logs",
         watch_only=watch_only,
         issue=43,
+        repo=repo,
     )
     return str(
         jenkins_watch.watch(
@@ -91,6 +95,7 @@ def run(
             options,
             sleep=clock.sleep,
             now=clock.time,
+            utcnow=clock.utc,
             github=cast(watch_labels.GitHubCheck, github),
         )
     )
@@ -107,30 +112,87 @@ def last_line(out: str) -> str:
     return out.rstrip().splitlines()[-1]
 
 
-def test_bot_label_unchanged_on_github_is_stuck(
+# M1 after build 1; the local end time HH:MM follows, not asserted.
+M1_AFTER_BUILD_1 = (
+    "RESULT: stuck status-06:implementing (no build running, label is stuck; "
+    "last implement build #1 ended success "
+)
+WAITING = "waiting: executors unknown"
+
+
+def test_bot_label_unchanged_after_its_build_is_stuck(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     clock = FakeClock()
     github = FakeGitHub(clock, [issue("status-06:implementing")])
     client = ends_on("status-06:implementing")
     assert run(client, tmp_path, clock, github) == "stuck"
-    assert clock.now == 60 + 600  # label seen at minute 1, then ten quiet minutes
+    # Label seen at minute 1 (read at the build's end, not after it); the next
+    # read at minute 6 is after the end and after the 3-min grace.
+    assert github.read_times == [60, 360]
+    assert clock.now == 360
     out = capsys.readouterr().out
     assert "label: status-06:implementing" in out
-    assert last_line(out).endswith("RESULT: stuck status-06:implementing")
+    assert M1_AFTER_BUILD_1 in last_line(out)
 
 
-def test_waiting_executor_build_restarts_the_timer(
+def test_waiting_pickup_label_prints_once_and_goes_idle(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     clock = FakeClock()
-    github = FakeGitHub(clock, [issue("status-08:ready-pr")], waiting=[True, False])
-    client = ends_on("status-08:ready-pr")
-    assert run(client, tmp_path, clock, github) == "stuck"
-    assert clock.now == 60 + 2 * 600
+    github = FakeGitHub(clock, [issue("status-08:ready-pr")], waiting=[False])
+    assert run(client_listing([]), tmp_path, clock, github) == "idle"
+    assert github.read_times == [0, 300, 600, 900, 1200]
+    assert clock.now == 20 * 60
     out = capsys.readouterr().out
-    assert "executor build waits for an agent; timer restarted" in out
-    assert last_line(out).endswith("RESULT: stuck status-08:ready-pr")
+    assert out.count(WAITING) == 1
+    assert "stuck" not in out
+    assert last_line(out).endswith("RESULT: idle")
+
+
+def test_waiting_executor_build_holds_the_pickup_label(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    clock = FakeClock()
+    # The first evaluation (minute 5) finds an executor build waiting; the next
+    # (minute 10) none: the waiting line, then idle.
+    github = FakeGitHub(clock, [issue("status-08:ready-pr")], waiting=[True, False])
+    assert run(client_listing([]), tmp_path, clock, github, idle=5) == "idle"
+    assert clock.now == 600
+    out = capsys.readouterr().out
+    assert out.count(WAITING) == 1
+    assert "stuck" not in out
+    assert last_line(out).endswith("RESULT: idle")
+
+
+def test_dispatch_label_after_its_build_ended_is_stuck_m3(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    clock = FakeClock()
+    github = FakeGitHub(clock, [issue("status-05:plan-ready")])
+    # No build at the start read; build 1 runs at minute 1 and has ended at
+    # minute 2, its log without a label change.
+    client = client_listing([], [build(1, "running")], [finished(1)])
+    client.get_console_output.return_value = "x - INFO - working"
+    assert run(client, tmp_path, clock, github) == "stuck"
+    assert github.read_times == [0, 120]
+    assert last_line(capsys.readouterr().out).endswith(
+        "RESULT: stuck status-05:plan-ready "
+        "(build #1 ended success, label still status-05:plan-ready)"
+    )
+
+
+def test_build_ending_on_its_start_label_is_not_stuck(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    clock = FakeClock()
+    github = FakeGitHub(clock, [issue("status-05:plan-ready")])
+    client = client_listing([], [build(1, "running")], [finished(1)])
+    client.get_console_output.return_value = label_log("status-05:plan-ready")
+    assert run(client, tmp_path, clock, github, idle=5) == "idle"
+    out = capsys.readouterr().out
+    assert "stuck" not in out
+    assert out.count(WAITING) == 1
 
 
 def test_pr_created_then_review_comments_on_github_is_your_turn(
@@ -233,9 +295,7 @@ def test_lagging_read_does_not_override_a_bot_label(
     github = FakeGitHub(clock, [issue("status-07:code-review", updated_at=OLDER)])
     client = ends_on("status-06:implementing")
     assert run(client, tmp_path, clock, github) == "stuck"
-    assert last_line(capsys.readouterr().out).endswith(
-        "RESULT: stuck status-06:implementing"
-    )
+    assert M1_AFTER_BUILD_1 in last_line(capsys.readouterr().out)
 
 
 def test_no_status_label_in_two_reads_is_your_turn_none(
@@ -256,9 +316,11 @@ def test_no_status_label_in_one_read_keeps_watching(
     github = FakeGitHub(clock, [issue(), issue("status-06:implementing")])
     client = ends_on("status-06:implementing")
     assert run(client, tmp_path, clock, github) == "stuck"
+    # Label first seen at the second read (minute 6): M1 after the grace.
+    assert github.read_times == [60, 360, 660]
     out = capsys.readouterr().out
     assert "your-turn" not in out
-    assert last_line(out).endswith("RESULT: stuck status-06:implementing")
+    assert M1_AFTER_BUILD_1 in last_line(out)
 
 
 def test_lagging_empty_read_does_not_count_towards_none(
@@ -280,17 +342,18 @@ def test_build_starting_when_the_timer_fires_keeps_watching(
 ) -> None:
     clock = FakeClock()
     github = FakeGitHub(clock, [issue("status-06:implementing")])
-    # Polls each minute: build 1 ends at minute 1, build 2 starts at minute 11,
-    # when the ten quiet minutes are up, and fails at minute 12.
+    # Polls each minute: build 1 ends at minute 1, build 2 starts at minute 6,
+    # the read at which M1 would fire, and fails at minute 7.
     client = client_listing(
         [build(1, "running")],
-        *[[finished(1)]] * 10,
+        *[[finished(1)]] * 5,
         [build(2, "running"), finished(1)],
         [build(2, "unstable"), finished(1)],
     )
     client.get_console_output.return_value = label_log("status-06:implementing")
     assert run(client, tmp_path, clock, github) == "problem"
-    assert clock.now == 720
+    assert clock.now == 420
+    assert github.read_times == [60]
     assert "stuck" not in capsys.readouterr().out
 
 

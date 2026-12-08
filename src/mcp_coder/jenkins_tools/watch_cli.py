@@ -183,6 +183,7 @@ def main(argv: list[str] | None = None) -> int:
             watch_only=args.watch_only,
             issue=args.issue,
             since=args.since,
+            repo=args.repo,
         )
         log_cache = open_log_cache()
         try:

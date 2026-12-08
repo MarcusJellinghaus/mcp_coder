@@ -19,10 +19,21 @@ one issue-cache read per repo; per entry, not while that entry's own build
 runs): closed -> done; ignore label or open native blocker -> your-turn; a
 merged label -> done; several status labels -> your-turn; bot_pickup /
 bot_busy and bots_follow_up labels keep watching; anything else -> your-turn,
-after a "next: <commands>" line. While a label is known, the quiet limit is
-COORDINATOR_IDLE_MINUTES (10) instead of --idle; an executor build waiting for
-an agent restarts it. Watching all builds, only a failure label in a build's
-log ends the watch.
+after a "next: <commands>" line. Watching all builds, only a failure label in a
+build's log ends the watch.
+
+A bot label of an entry with a Jenkins listing (--issue with --repo, --issues
+entries with a section) is checked after each read by the hub's rule
+(check_label_mismatch, see watch_stuck): M1 (a busy label with no build of its
+step running or queued, 3 min after the label was first seen, read after the
+step's last build ended) and M3 (the step's build ended, the issue was read
+after that, the label is still the step's dispatch / busy label) -> stuck. An
+executor build waiting for an agent counts as the step's build queued. A
+pickup label without a build prints "waiting: ..." once per change and never
+ends the watch as stuck. Otherwise, while a label is known, the quiet limit is
+IDLE_MINUTES (10) instead of --idle: a follow-up label is then your-turn
+(--issue), a bot label of an entry without a listing stuck; an executor build
+waiting for an agent restarts it.
 
 --issues takes entries N (this repo: --repo's section, else the git remote)
 or owner/repo#N, comma-separated; duplicates count once. An entry without a
@@ -43,10 +54,13 @@ are reported when they finish.
 The last line is the result:
     RESULT: your-turn <label>  the next step is a human's
     RESULT: done <label>       a merged label, "closed", or a merged PR (--issues)
-    RESULT: stuck <label>      a bot label unchanged for 10 min (follow-up: your-turn)
+    RESULT: stuck <label> (<reason>)  a bot label disagrees with its builds
+                               (check_label_mismatch: M1 / M3); without a Jenkins
+                               listing: unchanged for 10 min, no reason
     RESULT: problem            a build ended failure, unstable or aborted
     RESULT: stalled            a running build's log did not grow for --stall minutes
-    RESULT: idle               no build ran for --idle minutes
+    RESULT: idle               no build ran for --idle minutes and no label holds
+                               the watch (a waiting pickup label does not)
     RESULT: heartbeat          a build still runs (log growing) after --report minutes
     RESULT: jenkins-error      Jenkins failed every poll for 5 minutes
     RESULT: unresolved <n>     issues whose newest build in the --since window failed
@@ -60,8 +74,9 @@ With --issues, results name the entries they are about, as passed and
 comma-separated: "RESULT: <name> <entries>[ <detail>]; listed HH:MM:SS" for
 your-turn, done, stuck, problem, stalled, unresolved and unwatched; heartbeat,
 idle and jenkins-error name none. No "; listed" when no Jenkins listing ran (no
-entry has a section). Event lines (label:, next:, PR created, waiting build)
-start with the entry, GitHub-check lines with owner/repo.
+entry has a section); in a stuck line the reason comes before it. Event lines
+(label:, next:, PR created, waiting:, waiting build) start with the entry,
+GitHub-check lines with owner/repo.
 
 Exit codes: 0 for every result above except jenkins-error, which exits 3 like
 any other Jenkins or configuration failure; 2 for bad arguments.
@@ -79,6 +94,7 @@ Usage:
 --repo is a coordinator section name, not owner/repo.
 """
 
+import functools
 import time
 from collections.abc import Callable, Iterable
 from datetime import UTC, datetime
@@ -103,6 +119,7 @@ from mcp_coder.jenkins_tools.watch_issues import (
     unwatched,
 )
 from mcp_coder.jenkins_tools.watch_labels import (
+    KEEP_WATCHING,
     GitHubCheck,
     GitHubReadError,
     Labels,
@@ -116,6 +133,7 @@ from mcp_coder.jenkins_tools.watch_labels import (
 from mcp_coder.jenkins_tools.watch_output import Options, describe
 from mcp_coder.jenkins_tools.watch_prs import pr_decision
 from mcp_coder.jenkins_tools.watch_since import LOOK_BACK_LIMIT, look_back
+from mcp_coder.jenkins_tools.watch_stuck import stuck_check
 
 PROBLEM_STATUSES = frozenset({"failure", "unstable", "aborted"})
 # Give up after Jenkins failed every poll for this long, whatever the interval.
@@ -123,9 +141,10 @@ JENKINS_ERROR_MINUTES = 5
 # Only the stall check downloads a running build's log; the client has no cheaper
 # way to see its size. Every few minutes is plenty against a stall limit of an hour.
 LOG_CHECK_MINUTES = 5
-# Replaces --idle while the GitHub check works and a label is known: the
-# coordinator's dispatch interval, after which an unchanged bot label is stuck.
-COORDINATOR_IDLE_MINUTES = 10
+# Replaces --idle while the GitHub check works and a label is known: after this,
+# a follow-up label is your-turn (--issue), and a bot label of an entry without
+# a Jenkins listing is stuck. Bot labels of listed entries follow stuck_check.
+IDLE_MINUTES = 10
 # Read the issue this often while nothing runs; also the retry after a failed read.
 GITHUB_READ_MINUTES = 5
 
@@ -217,11 +236,16 @@ def watch(
         return saved_label[1]
 
     # The watched issues (none: all builds) and their GitHub repos. An --issue
-    # entry and repo have the name "", so no output line names them.
+    # entry and repo have the name "", so no output line names them; its prefix
+    # is --repo.
     if issues is not None:
         entries, repos = issues
     else:
-        entries = [Entry("", options.issue)] if options.issue is not None else []
+        entries = (
+            [Entry("", options.issue, prefix=options.repo)]
+            if options.issue is not None
+            else []
+        )
         repos = (
             [single_repo(github, entries[0])] if github is not None and entries else []
         )
@@ -339,6 +363,8 @@ def watch(
         status = status or []
         if label_changed:
             touch(entry)
+            entry.status_first_seen_at = utcnow()
+            entry.wait_reason = None
             say(f"{tag(entry.name)}label: {','.join(status) or 'none'}")
             if any(labels.workflow.get(s, {}).get("bots_follow_up") for s in status):
                 say(f"{tag(entry.name)}PR created")
@@ -360,6 +386,11 @@ def watch(
             labelled = next(((b, label) for b, label in pairs if label), None)
             if labelled is not None:
                 owner.log_label, owner.log_end = labelled[1], build_end(labelled[0])
+                # A build ending on the label it started on is no M3 mismatch.
+                if owner.status_first_seen_at is not None and owner.log_end is not None:
+                    owner.status_first_seen_at = max(
+                        owner.status_first_seen_at, owner.log_end
+                    )
             return None
         # All builds: builds of many issues; only a failure label needs a look.
         for build, label in pairs:
@@ -373,6 +404,34 @@ def watch(
                 )
             say(f"label {label}: #{build.number} {build.display_name}")
         return None
+
+    def stuck(entry: Entry, repo: Repo, builds: list[BuildInfo]) -> str | None:
+        """Apply the shared stuck rule to a listed bot label; print a changed wait reason.
+
+        Returns:
+            The stuck result when M1 / M3 fires, else None
+        """
+        # An empty read awaiting its confirmation leaves a stale shown label.
+        if (
+            entry.missing
+            or entry.prefix is None
+            or not entry.shown
+            or entry.empty_reads
+        ):
+            return None
+        if labels.workflow.get(entry.shown[0], {}).get("category") not in KEEP_WATCHING:
+            return None
+        waiting = functools.partial(repo.waiting, client) if repo.waiting else None
+        own = [b for b in builds if owner_of(b) is entry]
+        found = stuck_check(entry, labels, own, utcnow(), waiting)
+        reason = found.reason if found and found.kind == "waiting" else None
+        if reason and reason != entry.wait_reason:
+            say(f"{tag(entry.name)}{reason}")
+        entry.wait_reason = reason
+        if found is None or found.kind == "waiting":
+            return None
+        stuck_detail = f"{entry.shown[0]} ({found.reason})"
+        return finish(("stuck", stuck_detail), entry.shown, entry=entry)
 
     # Per running build: log length at the last check, and when it last grew.
     log_growth: dict[tuple[str, int], tuple[int, float]] = {}
@@ -497,6 +556,8 @@ def watch(
             for entry in repo.entries:
                 if entry in fin or (due and entry not in run):
                     ended = check_labels(entry)
+                    if ended is None and repo.ok and entry not in run:
+                        ended = stuck(entry, repo, current)
                     if ended is not None:
                         return ended
         with_repo = {e for repo in repos for e in repo.entries}
@@ -518,12 +579,17 @@ def watch(
                 if (
                     not shown
                     or entry.missing
-                    or now() - entry.last_active < COORDINATOR_IDLE_MINUTES * 60
+                    or now() - entry.last_active < IDLE_MINUTES * 60
                 ):
                     continue
+                workflow = labels.workflow.get(shown[0], {})
                 # In list mode a created PR waits for its review: no timeout.
-                if issues is not None and labels.workflow.get(shown[0], {}).get(
-                    "bots_follow_up"
+                if issues is not None and workflow.get("bots_follow_up"):
+                    continue
+                # A bot label of a listed entry is stuck_check's (stuck above).
+                if (
+                    entry.prefix is not None
+                    and workflow.get("category") in KEEP_WATCHING
                 ):
                     continue
                 if repo.waiting is not None and repo.waiting(client):
@@ -550,9 +616,12 @@ def watch(
                     say(f"still {describe(build)}")
                     inspect(build)
                 return result("heartbeat")
-        # While the GitHub check knows a label, the coordinator timer below applies.
+        # While the GitHub check knows a label, the label timers apply instead;
+        # a pickup label waiting for its build does not hold the watch.
         watched = any(
-            r.ok and e.shown and not e.missing for r in repos for e in r.entries
+            r.ok and e.shown and not e.missing and not e.wait_reason
+            for r in repos
+            for e in r.entries
         )
         if not watched and now() - last_active >= options.idle * 60:
             return result(

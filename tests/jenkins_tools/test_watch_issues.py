@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
 
+from mcp_coder.jenkins_operations.console_log import IssueRead
 from mcp_coder.jenkins_tools import watch_issues
 from mcp_coder.mcp_workspace_github import RepoIdentifier
 from tests.jenkins_tools.test_watch import build
@@ -57,6 +59,19 @@ def fixture_fakes(monkeypatch: pytest.MonkeyPatch) -> Fakes:
     monkeypatch.setattr(watch_issues, "read_issues", read_issues)
     monkeypatch.setattr(watch_issues, "find_waiting_build", find_waiting_build)
     return fakes
+
+
+def test_entry_read_at_is_none_before_a_read() -> None:
+    assert Entry("", 43).read_at is None
+
+
+def test_entry_read_at_is_the_last_reads_time() -> None:
+    read_at = datetime(2026, 11, 26, 12, 0, tzinfo=UTC)
+    entry = Entry("", 43)
+    entry.last_read = IssueRead([], False, None, read_at=read_at)
+    assert entry.read_at == read_at
+    entry.last_read = IssueRead([], False, None)
+    assert entry.read_at is None
 
 
 def set_sections(monkeypatch: pytest.MonkeyPatch, sections: dict[str, Any]) -> None:
