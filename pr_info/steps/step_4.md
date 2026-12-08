@@ -9,10 +9,9 @@
 > `tests/workflows/fix_ci/` and `tests/workflows/fix_conflict/` stay unchanged
 > and green. Run format, pylint, mypy, pytest (fast marker set, `-n auto`);
 > commit once when all pass. If `mcp__mcp-workspace__check_file_size` reports `merge.py` above
-> the limit, move `finish_merge_outcome`, `finish_auto_merge` and
-> `_EXIT_1_LABELS` to `workflow_steps/merge_finish.py` and re-export them from
-> `merge.py` (patch targets in tests must keep working — if they cannot, write
-> one line to `pr_info/.blocked.txt` and stop).
+> the limit, write one line to `pr_info/.blocked.txt` and stop — do not move
+> code out of `merge.py`: the existing tests patch `merge.*` names, and a move
+> would need re-exports.
 
 ## WHERE
 
@@ -36,8 +35,11 @@ def _failed(result, state=None, rebase=None, *, reason="merge_failed",
 
 ## HOW
 
-- Managers: `args, kwargs = manager_args(target)`; `PullRequestManager(*args, **kwargs)`,
-  `CIResultsManager(*args, **kwargs)` — still the names imported in `merge.py`.
+- Managers: `PullRequestManager(**manager_kwargs(target))`,
+  `CIResultsManager(**manager_kwargs(target))` — still the names imported in
+  `merge.py`. A `Path` target becomes `project_dir=` instead of positional; no
+  existing test asserts these constructors' arguments (checked:
+  `tests/workflow_steps/test_merge*.py`).
 - `url_mode = isinstance(target, str)`; the only branches on it:
   1. top of `run_auto_merge`: `url_mode and verified_sha is None` → `raise ValueError`.
   2. `_check_alert_gate`: a failed alert check (text from `_wait_for_code_scanning`

@@ -15,12 +15,13 @@ to `status-99:merged`, visible at once through a cache patch.
 1. **Checkout-free merge chain (`target` argument).** The functions the hub path
    uses take one `target: Path | str` first argument — a project directory
    (bot, unchanged) or a repo URL (hub). A new helper
-   `workflow_utils/github_target.manager_args(target, *, keyword=False)`
-   returns the manager constructor arguments; every module still builds its own
-   manager (`PullRequestManager(*args, **kwargs)`), so existing
-   `patch("…merge.PullRequestManager")` patches and constructor assertions stay
-   valid. `keyword=True` is used only by `apply_final_label`, whose test asserts
-   `IssueManager(project_dir=…)`.
+   `workflow_utils/github_target.manager_kwargs(target) -> ManagerKwargs`
+   (a `TypedDict(total=False)` with `project_dir: Path` / `repo_url: str`, so
+   `**` unpacking type-checks) returns the manager constructor keywords; every
+   module still builds its own manager (`PullRequestManager(**manager_kwargs(target))`),
+   so existing `patch("…merge.PullRequestManager")` patches stay valid.
+   `post_issue_comment` keeps `IssueManager(target)` for a `Path`, whose test
+   asserts that positional call.
    Functions changed: `run_auto_merge`, `_pr_head_sha`,
    `_wait_for_code_scanning`, `_check_alert_gate` (merge.py),
    `_poll_mergeable_state` (rebase.py), `apply_final_label`
@@ -78,6 +79,8 @@ Modified:
 - `src/mcp_coder/workflow_utils/failure_handling.py` (`build_failure_comment`, `post_issue_comment`)
 - `src/mcp_coder/hub/core/actions/__init__.py` (register `MERGE`)
 - `tests/workflow_steps/test_merge_finish.py` (finish-core tests)
+- `tests/workflow_utils/test_final_label.py` (URL-target case)
+- `tests/workflow_utils/test_failure_handling.py` (URL-target cases)
 - `tests/workflow_steps/test_rebase_poll_mergeable.py` (URL-target case)
 - `docs/hub/architecture.md`, `docs/hub/open-decisions.md` (D-26), `docs/hub/data-model.md` (§5.2)
 
@@ -90,9 +93,8 @@ Unchanged (must stay green): all callers of `apply_final_label` /
 2. `MergeOutcome.reason` + `rate_limit_reset`, set on every outcome (bot path).
 3. Finish core `finish_merge_outcome` → `(rc, label_written)`.
 4. Repo-URL mode in `merge.py`.
-5. Hub `MERGE` action + registration.
-6. Docs (D-26, architecture, data-model §5.2).
-7. `hub_ui_integration` test for the inline button and its confirmation.
+5. Hub `MERGE` action + registration; docs (D-26, architecture, data-model §5.2).
+6. `hub_ui_integration` test for the inline button and its confirmation.
 
 ## Checks for every step
 

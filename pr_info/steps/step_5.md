@@ -1,12 +1,13 @@
-# Step 5 — Hub `MERGE` action
+# Step 5 — Hub `MERGE` action and docs
 
 ## LLM prompt
 
 > Read `pr_info/steps/summary.md`, then implement `pr_info/steps/step_5.md`
 > exactly. TDD: write `tests/hub/core/actions/test_merge.py` first, then the
-> code. Run format, pylint, mypy, pytest (fast marker set, `-n auto`),
-> lint-imports and tach; commit once when all pass. If another action already
-> uses `order=50` in `ACTIONS`, pick the next free value below 100.
+> code; then the three docs edits under "Docs". Run format, pylint, mypy, pytest
+> (fast marker set, `-n auto`), lint-imports and tach; commit once when all
+> pass. If another action already uses `order=50` in `ACTIONS`, pick the next
+> free value below 100.
 
 ## WHERE
 
@@ -14,6 +15,10 @@
 - Modify: `src/mcp_coder/hub/core/actions/__init__.py` (import + register `MERGE`
   right after `RUN_VERIFY`, before `OPEN_PR`)
 - New tests: `tests/hub/core/actions/test_merge.py`
+- Docs: `docs/hub/open-decisions.md` (row D-26), `docs/hub/architecture.md`
+  (the "Flags only for …" bullet in the runtime section: `--no-launch` …
+  "F1 and F4 honour it"), `docs/hub/data-model.md` (§5.2 "Label writes by hub
+  actions", step 3)
 
 ## WHAT
 
@@ -87,9 +92,15 @@ return ActionResult(ok=label_id == "merged", message="merged PR #N" or _message(
 ## Tests (write first) — `tests/hub/core/actions/test_merge.py`
 
 Fixtures from `tests/hub/conftest.py` (`make_row`, `make_snapshot`,
-`make_issue`, `make_registry`, `make_catalogue` / label names from labels.json).
-A helper builds a row with `status` = the catalogue `StatusInfo` of
-`status-10:pr-created`, `PR_CELL` = `PrCell(number=7, branch="1-x",
+`make_issue`, `make_registry`). `make_catalogue()` (`tests/hub/catalogue_config.py`)
+has no `status-10` / `status-99f`, so the test module builds the real catalogue
+once: `REAL = catalogue_from_config(load_labels_config(get_labels_config_path()))`
+(`catalogue_from_config` from `mcp_coder.hub.core.labels`; the other two from
+`mcp_coder.config.label_config` — the same labels `_label_names()` reads, so
+names and ids match). The `StatusInfo` of `pr_created` / `merge_failed` is
+looked up in `REAL` by `internal_id`.
+A helper builds a row with `status` = that `StatusInfo` of
+`status-10:pr-created` (or `status-99f:merge-failed`), `PR_CELL` = `PrCell(number=7, branch="1-x",
 head_sha=SHA, base_branch="main", merge_ready=True)`, a `SessionCell` with
 `no_launch=False`, and the matching issue labels. Patch `run_auto_merge`,
 `finish_merge_outcome`, `update_issue_labels_in_cache` in the action module.
@@ -120,3 +131,16 @@ head_sha=SHA, base_branch="main", merge_ready=True)`, a `SessionCell` with
   register `dataclasses.replace(MERGE, run=<Blocking run>)` plus a normal row
   action; while the merge blocks (synchronise with `threading.Event`), the
   normal action completes, and the merge ran on a `hub-action-long-` thread.
+
+## Docs
+
+Text edits only; keep each line's surrounding wording. Search for the quoted
+strings first; if one is not found verbatim, edit the sentence that carries
+the same meaning.
+
+1. D-26: "honoured by F1 and F4" → "honoured by F1, F4 and F9 (Merge is hidden
+   and refused under `--no-launch`)".
+2. architecture.md: "F1 and F4 honour it" → "F1, F4 and F9 honour it".
+3. data-model.md §5.2 step 3: "Clear the issue's `RowMemory.pending_label`" →
+   "Set the issue's `RowMemory.refreshed_at` (clears F2's `pending_label`
+   overlay)"; keep the rest of the sentence ("re-read the cache files …").

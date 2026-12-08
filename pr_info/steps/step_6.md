@@ -1,29 +1,51 @@
-# Step 6 — Docs: `--no-launch` lists and data-model §5.2
+# Step 6 — `hub_ui_integration` test: Merge inline button and confirmation
 
 ## LLM prompt
 
 > Read `pr_info/steps/summary.md`, then implement `pr_info/steps/step_6.md`
-> exactly. Docs only — no code or tests. Run format and pytest (fast marker
-> set, `-n auto`) to confirm nothing else changed; commit once.
+> exactly. Test only — no production code change expected. Run format, pylint,
+> mypy, and pytest with `markers=["hub_ui_integration"]` on the new file plus
+> the fast marker set (`-n auto`); commit once when all pass. If the test needs
+> a production change to pass, write one line to `pr_info/.blocked.txt` and stop.
 
 ## WHERE
 
-- `docs/hub/open-decisions.md` — row D-26
-- `docs/hub/architecture.md` — the "Flags only for …" bullet in the runtime
-  section (`--no-launch` … "F1 and F4 honour it")
-- `docs/hub/data-model.md` — §5.2 "Label writes by hub actions", step 3
+- New: `tests/hub/ui/test_merge_ui.py`
 
 ## WHAT
 
-1. D-26: "honoured by F1 and F4" → "honoured by F1, F4 and F9 (Merge is hidden
-   and refused under `--no-launch`)".
-2. architecture.md: "F1 and F4 honour it" → "F1, F4 and F9 honour it".
-3. data-model.md §5.2 step 3: "Clear the issue's `RowMemory.pending_label`" →
-   "Set the issue's `RowMemory.refreshed_at` (clears F2's `pending_label`
-   overlay)"; keep the rest of the sentence ("re-read the cache files …").
+```python
+pytestmark = pytest.mark.hub_ui_integration
+def test_merge_is_the_rows_inline_action(...) -> None
+@pytest.mark.parametrize(("answer", "sent"), [("No", False), ("Yes", True)])
+def test_merge_click_asks_and_runs_only_on_yes(...) -> None
+```
 
-## HOW / ALGORITHM / DATA
+## HOW
 
-Text edits only; keep each line's surrounding wording. Search for the quoted
-strings first; if one is not found verbatim, edit the sentence that carries
-the same meaning.
+Follow `tests/hub/ui/test_window_actions.py`: `pytest.importorskip("pytestqt")`,
+`pytest.importorskip("PySide6.QtWidgets")`, the `make_hub_window` fixture,
+`FakeEngine([snapshot], FakeActionRunner(...), settings_path=tmp_path / "hub.json")`,
+`engine.emit_next()`, `qtbot.waitUntil(...)`, and the `_patch_question`
+pattern (monkeypatched `QMessageBox.question`). Use the real `MERGE` and
+`core_actions.ACTIONS` (no monkeypatched action list).
+
+Scripted snapshot: one row built as in step 5's test helper (status
+`status-10:pr-created`, `PR_CELL` merge-ready with `number=7`,
+`base_branch="main"`, `SessionCell(no_launch=False)`).
+
+## ALGORITHM
+
+```
+window = build window over the scripted snapshot
+assert tree_model.inline_action(ACTIONS, row, snapshot).id == "merge"
+patch QMessageBox.question → answer
+window._delegate.inline_clicked.emit("merge", KEY)
+assert asked == ["Squash-merge PR #7 into main?"]
+assert runner.calls == ([("merge", KEY, None)] if sent else [])
+```
+
+## DATA
+
+`FakeActionRunner` result for `"merge"`: `ActionResult(ok=False, message="PR changed — not merged")`;
+in the Yes case also assert the status bar shows that message.
