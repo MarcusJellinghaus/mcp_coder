@@ -13,7 +13,7 @@ Note: This file focuses on the main execution logic. Related test files:
 import argparse
 import logging
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
 from mcp_workspace.workflows.task_tracker import TaskTrackerStatus
@@ -427,8 +427,10 @@ class TestMissingTokenGuards:
         assert "GitHub token" in captured.out
 
     @patch("mcp_coder.cli.commands.check_branch_status.get_github_token")
-    @patch("mcp_coder.cli.commands.check_branch_status._wait_for_ci_completion")
-    @patch("mcp_coder.cli.commands.check_branch_status.CIResultsManager")
+    @patch(
+        "mcp_coder.cli.commands.check_branch_status.poll_branch_status",
+        new_callable=AsyncMock,
+    )
     @patch("mcp_coder.cli.commands.check_branch_status.get_current_branch_name")
     @patch("mcp_coder.cli.commands.check_branch_status.resolve_project_dir")
     @patch("mcp_coder.cli.commands.check_branch_status.collect_branch_status")
@@ -437,8 +439,7 @@ class TestMissingTokenGuards:
         mock_collect: Mock,
         mock_resolve: Mock,
         mock_branch: Mock,
-        mock_ci_manager: Mock,
-        mock_wait: Mock,
+        mock_poll: AsyncMock,
         mock_token: Mock,
         capsys: pytest.CaptureFixture[str],
     ) -> None:
@@ -461,8 +462,8 @@ class TestMissingTokenGuards:
 
         assert result == 2
         # The CI-wait path must be skipped entirely (no raise, no wait).
-        mock_wait.assert_not_called()
-        mock_ci_manager.assert_not_called()
+        mock_poll.assert_not_awaited()
+        mock_collect.assert_called_once()
         captured = capsys.readouterr()
         assert "UNAVAILABLE" in captured.out
 
@@ -501,7 +502,10 @@ class TestMissingTokenGuards:
         mock_run_fixes.assert_not_called()
 
     @patch("mcp_coder.cli.commands.check_branch_status.get_github_token")
-    @patch("mcp_coder.cli.commands.check_branch_status.PullRequestManager")
+    @patch(
+        "mcp_coder.cli.commands.check_branch_status.poll_branch_status",
+        new_callable=AsyncMock,
+    )
     @patch("mcp_coder.cli.commands.check_branch_status.has_remote_tracking_branch")
     @patch("mcp_coder.cli.commands.check_branch_status.get_current_branch_name")
     @patch("mcp_coder.cli.commands.check_branch_status.resolve_project_dir")
@@ -510,11 +514,11 @@ class TestMissingTokenGuards:
         mock_resolve: Mock,
         mock_branch: Mock,
         mock_has_remote: Mock,
-        mock_pr_cls: Mock,
+        mock_poll: AsyncMock,
         mock_token: Mock,
         capsys: pytest.CaptureFixture[str],
     ) -> None:
-        """No token + --wait-for-pr → hint + exit 2, no PullRequestManager (Q2)."""
+        """No token + --wait-for-pr → hint + exit 2, poller not awaited (Q2)."""
         mock_resolve.return_value = Path("/test/project")
         mock_branch.return_value = "feature/test-branch"
         mock_token.return_value = None
@@ -536,11 +540,14 @@ class TestMissingTokenGuards:
         assert result == 2
         captured = capsys.readouterr()
         assert "GitHub token" in captured.out
-        # Proactive guard fires before PullRequestManager is constructed.
-        mock_pr_cls.assert_not_called()
+        # Proactive guard fires before the PR poll starts.
+        mock_poll.assert_not_awaited()
 
     @patch("mcp_coder.cli.commands.check_branch_status.get_github_token")
-    @patch("mcp_coder.cli.commands.check_branch_status.PullRequestManager")
+    @patch(
+        "mcp_coder.cli.commands.check_branch_status.poll_branch_status",
+        new_callable=AsyncMock,
+    )
     @patch("mcp_coder.cli.commands.check_branch_status.has_remote_tracking_branch")
     @patch("mcp_coder.cli.commands.check_branch_status.get_current_branch_name")
     @patch("mcp_coder.cli.commands.check_branch_status.resolve_project_dir")
@@ -549,7 +556,7 @@ class TestMissingTokenGuards:
         mock_resolve: Mock,
         mock_branch: Mock,
         mock_has_remote: Mock,
-        mock_pr_cls: Mock,
+        mock_poll: AsyncMock,
         mock_token: Mock,
         capsys: pytest.CaptureFixture[str],
     ) -> None:
@@ -587,7 +594,7 @@ class TestMissingTokenGuards:
         captured = capsys.readouterr()
         # Hint survives via the ASCII fallback despite the encoding failure.
         assert "GitHub token" in captured.out
-        mock_pr_cls.assert_not_called()
+        mock_poll.assert_not_awaited()
 
 
 # Note: CI waiting tests moved to test_check_branch_status_ci_waiting.py
