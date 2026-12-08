@@ -33,9 +33,9 @@ See [step_1.md](./steps/step_1.md)
 ### Step 2: `TasksContributor`, `TASKS` cell and memo; register contributor
 See [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks (pylint, pytest, mypy, lint-imports, format) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks (pylint, pytest, mypy, lint-imports, format) — fix all issues
+- [x] Commit message prepared
 
 ### Step 3: Tasks column (`TASKS_COLUMN`); register column
 See [step_3.md](./steps/step_3.md)

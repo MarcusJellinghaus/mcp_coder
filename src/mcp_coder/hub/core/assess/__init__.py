@@ -14,11 +14,13 @@ from .next_action import NextActionContributor
 from .pr_cell import PrCellContributor
 from .priority import PriorityContributor
 from .status import StatusContributor
+from .tasks import TasksContributor
 
 CONTRIBUTORS: list[RowContributor] = [
     StatusContributor(),
     PrCellContributor(),
     AttentionContributor(),
+    TasksContributor(),
     HoldContributor(),
     JenkinsCellContributor(),
     JenkinsMismatchContributor(),
