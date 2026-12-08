@@ -37,9 +37,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 3: Pure adapter `watch_stuck.py`, `Entry.status_first_seen_at`, `Entry.read_at` — [step_3.md](./steps/step_3.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks (format, pylint, mypy, pytest, tach, lint-imports, vulture) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks (format, pylint, mypy, pytest, tach, lint-imports, vulture) — fix all issues
+- [x] Commit message prepared
 
 ### Step 4: `Options.repo` from `--repo`; `--issue` entry prefix — [step_4.md](./steps/step_4.md)
 

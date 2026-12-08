@@ -57,8 +57,15 @@ class Entry:
     missing: bool = False  # not in the issue cache: later reads ignored
     empty_reads: int = 0
     shown: list[str] | None = None
+    # Wall clock, timezone-aware: when the shown label was first seen.
+    status_first_seen_at: datetime | None = None
     last_active: float = 0.0  # stuck timer
     pr: PrState = field(default_factory=PrState)
+
+    @property
+    def read_at(self) -> datetime | None:
+        """When the issue was last read (the issue cache's last check); None before a read."""
+        return self.last_read.read_at if self.last_read is not None else None
 
 
 @dataclass(eq=False)
