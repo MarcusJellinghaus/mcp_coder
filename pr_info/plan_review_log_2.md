@@ -28,3 +28,22 @@ User decision before round 1: keep the landed `## Merging` section and grant; ga
 
 **Status**: committed
 
+## Round 2 — 2026-12-08
+**Findings**: no critical or high; round 1 changes verified against the current `SKILL.md`, `watch_list_mode.md`, docs and `merge-pr` source (all Step 2 old strings match; all Step 1 "keep" targets exist).
+- M: Status table `check_branch_status` lacked `reference_name` for another repo's child.
+- M: Clear-cut fixes not limited to sub-issues in this repo (need a local branch switch).
+- L: "only reason to stop a running `merge-pr`" overclaimed and duplicated How / Watching.
+- L: Opt-in journal lines had no `#N`.
+- L: No-fix `status-08` promotion not covered by "promotions after a clear-cut fix" or the one-per-kind count.
+- L: "Return to `main`" after branch steps only implied under base update.
+- L: Self-check missing `("PR lookup")` and `**Resume:**`.
+- L: Two target texts with nested backticks not fenced.
+
+**Decisions**: all accepted (wording within settled decisions). No-fix `status-08` counts toward the one-per-kind limit (matches the issue: "the next hand-off of that kind is a stop").
+
+**User decisions**: none.
+
+**Changes**: `step_1.md` only — `reference_name` on the status-table lookup; clear-cut hand-offs only in this repo; overclaiming sentence removed; opt-in lines `#N` = the epic; one clear-cut hand-off per kind incl. no-fix `status-08`, journal / Flow / ALGORITHM wording aligned; "Return to `main` after each branch step, then restart the watcher" under Branches; self-check extended; two target texts fenced.
+
+**Status**: committed
+
