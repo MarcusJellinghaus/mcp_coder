@@ -18,7 +18,6 @@ from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
     QDockWidget,
-    QLabel,
     QMainWindow,
     QMenu,
     QMessageBox,
@@ -29,14 +28,15 @@ from PySide6.QtWidgets import (
 from ..core import actions, ui_registry, view_modes
 from ..core.actions.base import Action, applicable_actions
 from ..core.filters import Filters
-from ..core.model import Attention, FooterItem, HubSnapshot, IssueKey, RepoName, RowView
+from ..core.model import FooterItem, HubSnapshot, IssueKey, RepoName, RowView
 from ..core.options import HubOptions
 from ..core.results import ActionResult
 from . import extensions, persistence
 from .adapter import QtSnapshotBridge
 from .base import HubEngineLike, locked_by_no_launch
 from .delegate import InlineButtonDelegate
-from .tree_model import ATTENTION_COLOURS, HubTreeModel
+from .footer import FooterBar
+from .tree_model import HubTreeModel
 
 __all__ = ["CloseHook", "HubMainWindow"]
 
@@ -50,8 +50,8 @@ _TITLE_COLUMN = "title"
 """Column id that carries the tree decoration (expand arrow, indentation)."""
 _INDENT = 11
 """Tree indentation per level, in pixels."""
-_STATUS_TIMEOUT_MS = 10_000
-"""How long a failed action's message stays in the status bar."""
+_MESSAGE_TIMEOUT_MS = 10_000
+"""How long a failed action's message or a refusal stays in the footer."""
 _FILTERS_PREFIX = "filters."
 
 
@@ -81,7 +81,6 @@ class HubMainWindow(QMainWindow):
         self._bridge = bridge
         self._options = options
         self.close_hooks: list[CloseHook] = []
-        self._footer_labels: list[QLabel] = []
         self._menus: dict[str, QMenu] = {}
         self.toggle_actions: dict[str, QAction] = {}
         self.docks: dict[str, QDockWidget] = {}
@@ -98,6 +97,8 @@ class HubMainWindow(QMainWindow):
         self._save_timer.timeout.connect(self.save_table)  # pylint: disable=no-member
         self._setup_tree()
         self.setCentralWidget(self.tree)
+        self.footer = FooterBar(self)
+        self.statusBar().addPermanentWidget(self.footer, 1)
 
         self.toolbar = QToolBar("Toolbar", self)
         self.toolbar.setObjectName("toolbar")
@@ -258,7 +259,7 @@ class HubMainWindow(QMainWindow):
         repo: RepoName | None,
         result: ActionResult,
     ) -> None:
-        """Show a failure in the status bar; hand every result to its UI handler."""
+        """Show a failure in the footer; hand every result to its UI handler."""
         if not result.ok:
             self._show_message(result.message)
         handler = extensions.UI_ACTIONS.get(action_id)
@@ -266,8 +267,8 @@ class HubMainWindow(QMainWindow):
             handler(result, key, repo, self._engine, self.run_action)
 
     def _show_message(self, text: str) -> None:
-        """Show ``text`` in the status bar for ``_STATUS_TIMEOUT_MS``."""
-        self.statusBar().showMessage(text, _STATUS_TIMEOUT_MS)
+        """Show ``text`` in the footer's message slot for ``_MESSAGE_TIMEOUT_MS``."""
+        self.footer.show_message(text, _MESSAGE_TIMEOUT_MS)
 
     def _row_actions(self, row: RowView) -> list[Action]:
         snapshot = self.model.snapshot
@@ -420,20 +421,8 @@ class HubMainWindow(QMainWindow):
         self._render_footer(snapshot.footer)
 
     def _render_footer(self, items: Sequence[FooterItem]) -> None:
-        """Replace the status bar's permanent labels with one per footer item."""
-        status_bar = self.statusBar()
-        for label in self._footer_labels:
-            status_bar.removeWidget(label)
-            label.deleteLater()
-        self._footer_labels = []
-        for item in items:
-            label = QLabel(item.text, status_bar)
-            label.setToolTip(item.tooltip or "")
-            if item.attention != Attention.NONE:
-                colour = ATTENTION_COLOURS[item.attention].name()
-                label.setStyleSheet(f"background-color: {colour};")
-            status_bar.addPermanentWidget(label)
-            self._footer_labels.append(label)
+        """Update the footer's labels in place from ``items``."""
+        self.footer.update_items(items)
 
     # ------------------------------------------------------------- window API
 

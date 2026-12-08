@@ -97,9 +97,9 @@ def test_footer_labels_show_text_tooltip_and_attention(
 
     first = make_snapshot(
         rows=[_row(1)],
-        footer=(FooterItem("Last fetch 12:00", "repo: 12:00", Attention.RED),),
+        footer=(FooterItem("Last fetch 12:00", "repo: 12:00", Attention.RED, "fetch"),),
     )
-    second = make_snapshot(rows=[_row(1)], footer=(FooterItem("Plain"),))
+    second = make_snapshot(rows=[_row(1)], footer=(FooterItem("Plain", id="fetch"),))
     window = make_hub_window(_engine(tmp_path, first, second))
 
     _emit(qtbot, window, 1)
@@ -111,10 +111,10 @@ def test_footer_labels_show_text_tooltip_and_attention(
 
     window.engine.emit_next()
     qtbot.waitUntil(
-        lambda: [label.text() for label in window._footer_labels] == ["Plain"],
-        timeout=2000,
+        lambda: window.footer.labels["fetch"].text() == "Plain", timeout=2000
     )
-    assert window._footer_labels[0].styleSheet() == ""
+    assert window.footer.labels["fetch"] is red[0]
+    assert window.footer.labels["fetch"].styleSheet() == ""
 
 
 def test_column_chooser_lists_every_header_and_hides_columns(

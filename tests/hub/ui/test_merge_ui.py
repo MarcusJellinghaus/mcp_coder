@@ -122,5 +122,5 @@ def test_merge_click_asks_and_runs_only_on_yes(  # pylint: disable=too-many-argu
     assert window.engine.runner.calls == ([("merge", KEY, None)] if sent else [])
     if sent:
         qtbot.waitUntil(
-            lambda: window.statusBar().currentMessage() == NOT_MERGED, timeout=2000
+            lambda: window.footer.message.text() == NOT_MERGED, timeout=2000
         )

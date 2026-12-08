@@ -1,4 +1,4 @@
-"""HubMainWindow action path: row menu, inline, double-click, status bar, UI_ACTIONS."""
+"""HubMainWindow action path: row menu, inline, double-click, footer, UI_ACTIONS."""
 
 from __future__ import annotations
 
@@ -427,7 +427,8 @@ def test_double_click_on_refused_session_cell_shows_the_refusal(
         snapshot=make_snapshot(rows=[row]),
     )
     window.tree.doubleClicked.emit(window.model.index(0, COL["session"]))
-    assert window.statusBar().currentMessage() == "issue closed"
+    assert window.footer.message.text() == "issue closed"
+    assert window.footer.message.isVisibleTo(window.footer)
     assert not window.engine.runner.calls
 
 
@@ -449,14 +450,14 @@ def test_double_click_on_empty_session_cell_does_nothing(  # pylint: disable=too
         snapshot=make_snapshot(rows=[row]),
     )
     window.tree.doubleClicked.emit(window.model.index(0, COL["session"]))
-    assert window.statusBar().currentMessage() == ""
+    assert window.footer.message.text() == ""
     assert not window.engine.runner.calls
 
 
 # ------------------------------------------------------ result handling
 
 
-def test_failed_result_shows_message_in_status_bar(
+def test_failed_result_shows_message_in_footer(
     qtbot: Any,
     make_hub_window: Callable[..., Any],
     monkeypatch: pytest.MonkeyPatch,
@@ -471,7 +472,8 @@ def test_failed_result_shows_message_in_status_bar(
         results={"go": ActionResult(ok=False, message="boom")},
     )
     window.run_action("go", KEY)
-    qtbot.waitUntil(lambda: window.statusBar().currentMessage() == "boom", timeout=2000)
+    qtbot.waitUntil(lambda: window.footer.message.text() == "boom", timeout=2000)
+    assert window.footer.message.isVisibleTo(window.footer)
 
 
 Call = tuple[ActionResult, IssueKey | None, RepoName | None, HubEngineLike, RunAction]
@@ -564,4 +566,4 @@ def test_ui_action_handler_runs_for_failed_result(
     qtbot.waitUntil(lambda: len(received) == 1, timeout=2000)
     assert received[0].ok is False
     assert received[0].payload == "out"
-    assert window.statusBar().currentMessage() == "nope"
+    assert window.footer.message.text() == "nope"
