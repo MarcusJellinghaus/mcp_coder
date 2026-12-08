@@ -69,6 +69,8 @@ Each step produces one commit. Standard sub-tasks per step (one [ ] each):
 - Quality checks — fix all issues
 - Commit message prepared
 
+Don't list individual check tools in plan steps or tracker sub-tasks unless the issue itself requires a specific check; the project's rules decide which checks run when.
+
 If a step has multiple independent parts (A, B, C), split them into separate steps instead.
 Do NOT create separate "fix all issues" or "verify everything" cleanup steps.
 
@@ -300,6 +302,7 @@ Also list the folders \ modules \ files that should be created or modified by th
 - Each step must include a **clear LLM prompt** that references the summary and that specific step
 - Apply **KISS principle** - minimize complexity, maximize maintainability
 - Keep code changes minimal and follow best practices
+- Don't list individual check tools in plan steps or tracker sub-tasks unless the issue itself requires a specific check; the project's rules decide which checks run when.
 - If a step has a precondition that may not hold, phrase the failure action as "write one line to `pr_info/.blocked.txt` and stop" — never "stop and report", and never "document the problem". Prose in a step or plan file is not a report and the workflow cannot see it.
 - Do not edit `pr_info/TASK_TRACKER.md` — the implement workflow populates it from the step files.
 
@@ -362,7 +365,7 @@ Fix the CI pipeline failure based on the problem description below.
 **Your Task:**
 1. Read the problem description carefully
 2. Make the necessary code changes to fix the issue
-3. Run the project's quality checks — all of them, not just the one that failed
+3. Run the project's quality checks — all checks the project's rules ask for per change, not just the one that failed
 4. Fix any issues found by ANY of the quality checks above
 5. Repeat step 3-4 until all checks pass
 6. Write a commit message to `pr_info/.commit_message.txt`
