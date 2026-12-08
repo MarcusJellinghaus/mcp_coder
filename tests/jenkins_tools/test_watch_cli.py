@@ -211,6 +211,26 @@ def test_since_is_passed_to_the_watch(
 
 
 @pytest.mark.parametrize(
+    ("extra", "expected"),
+    [(["--repo", "mcp_coder"], "mcp_coder"), ([], None)],
+)
+def test_repo_is_passed_to_the_watch(
+    extra: list[str], expected: str | None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen: list[object] = []
+
+    def fake_watch(_: object, options: Any, **__: object) -> str:
+        seen.append(options.repo)
+        return "idle"
+
+    monkeypatch.setattr(watch_cli, "make_client", MagicMock)
+    monkeypatch.setattr(watch_cli, "github_setup", lambda *_: (None, None))
+    monkeypatch.setattr(watch_cli, "watch", fake_watch)
+    assert watch_cli.main(["--issue", "43", *extra, "--job", "A/Executor"]) == 0
+    assert seen == [expected]
+
+
+@pytest.mark.parametrize(
     "argv",
     [
         ["--since", "0"],

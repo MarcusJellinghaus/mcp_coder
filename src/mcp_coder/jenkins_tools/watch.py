@@ -217,11 +217,16 @@ def watch(
         return saved_label[1]
 
     # The watched issues (none: all builds) and their GitHub repos. An --issue
-    # entry and repo have the name "", so no output line names them.
+    # entry and repo have the name "", so no output line names them; its prefix
+    # is --repo.
     if issues is not None:
         entries, repos = issues
     else:
-        entries = [Entry("", options.issue)] if options.issue is not None else []
+        entries = (
+            [Entry("", options.issue, prefix=options.repo)]
+            if options.issue is not None
+            else []
+        )
         repos = (
             [single_repo(github, entries[0])] if github is not None and entries else []
         )
