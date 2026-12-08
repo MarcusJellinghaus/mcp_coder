@@ -39,3 +39,17 @@ tasks
 
 applied
 applied
+
+## Round 3 — 2026-12-08
+
+**Findings**:
+
+`pr_info/steps/step_6.md:107` — medium — The M3 watch test doesn't say which label the implement build's console log should carry. If the fake log has any status label, `on_finished` records it: a different label resets `status_first_seen_at` through `check_labels`, and the same label moves it to the build end through `max(...)`. Either way M3 can't fire and the test never ends. State that the fake log of this build has no label change.
+
+**Decisions**:
+
+dismiss
+
+**Changes**:
+
+dismiss
