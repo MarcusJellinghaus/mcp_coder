@@ -386,6 +386,19 @@ def test_run_passes_repo_flags_and_skips_cache_when_no_label_written(
     assert result.refresh == {"pr_health": False}
 
 
+def test_run_merged_but_label_write_failed_is_reported(fake: _FakeMerge) -> None:
+    fake.finish_result = (1, False)
+    row = _row()
+    result = MERGE.run(_ctx(row), row)
+    assert result.ok is False
+    assert result.message == "merged PR #7 — label update failed"
+    assert fake.finish_calls[0][1]["update_issue_labels"] is True
+    assert not fake.cache_calls
+    assert not result.issues
+    assert not result.memory
+    assert result.refresh == {"pr_health": False}
+
+
 def test_run_error_is_not_ok(fake: _FakeMerge) -> None:
     fake.outcome = RuntimeError("boom")
     row = _row()

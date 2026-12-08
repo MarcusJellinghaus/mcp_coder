@@ -131,7 +131,8 @@ def _run(  # pylint: disable=too-many-locals
     Returns:
         ``ok=True`` once the PR is merged, with a replacement issue and a
         ``refreshed_at`` memory update when the label was written; otherwise
-        ``ok=False`` with the reason. Every path that called GitHub asks for a
+        ``ok=False`` with the reason. A failed final label write is ``ok=False``
+        even after a merge. Every path that called GitHub asks for a
         ``pr_health`` refresh.
     """
     if ctx.options.no_launch:
@@ -189,6 +190,12 @@ def _run(  # pylint: disable=too-many-locals
     )
     merged = outcome.label_id == "merged"
     message = f"merged PR #{cell.number}" if merged else _message(outcome)
+    if outcome.label_id in _WRITTEN_LABELS and ref.update_issue_labels and not written:
+        return ActionResult(
+            ok=False,
+            message=f"{message} — label update failed",
+            refresh=_REFRESH_PR_HEALTH,
+        )
     if not (written and old is not None):
         return ActionResult(ok=merged, message=message, refresh=_REFRESH_PR_HEALTH)
     new = names[outcome.label_id]
