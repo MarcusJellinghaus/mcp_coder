@@ -26,3 +26,20 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-08
+
+**Findings**:
+
+`pr_info/steps/step_1.md:45` — medium — `_FENCE` opens a fence on any line that starts with three or more backticks (lines 61–63), even when backticks follow on the same line. A line-start inline code span such as ``` ```mcp-coder verify``` ``` is not a fence: CommonMark does not allow backticks in a backtick fence's info string, so GitHub renders it as inline code. The fence never closes, so every task after that line is silently dropped. Fix: open a backtick fence only when the rest of the line has no backtick. Add a table case: ``` ```x``` ``` followed by `- [ ] a`, expecting total 1.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_1.md (~line 45, and the fence rules at lines 61-63), open a backtick fence only when the rest of the line after the opening backticks contains no backtick character. Per CommonMark, a line made of three backticks, x, then three backticks is inline code, not a fence. Add a table test case: that line followed by '- [ ] a', expecting total 1.
+
+**Changes**:
+
+applied
+applied
