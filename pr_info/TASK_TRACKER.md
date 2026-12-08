@@ -61,9 +61,9 @@ See [step_5.md](./steps/step_5.md)
 ### Step 6: Reopen eligibility (`IssueState.is_ineligible`, `reopen_refusal`)
 See [step_6.md](./steps/step_6.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks (format, mypy, ruff, pytest incl. `hub_ui_integration`) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks (format, mypy, ruff, pytest incl. `hub_ui_integration`) — fix all issues
+- [x] Commit message prepared
 
 ### Step 7: Session column and cell
 See [step_7.md](./steps/step_7.md)
