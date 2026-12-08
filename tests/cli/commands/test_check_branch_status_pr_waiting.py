@@ -1,19 +1,29 @@
 """Tests for check_branch_status PR waiting functionality.
 
-Tests PR discovery polling, remote tracking guard, CI pending hint,
-and --wait-for-pr / --pr-timeout CLI arguments.
+Tests PR discovery through the upstream poller, the remote tracking guard,
+the CI pending hint, and --wait-for-pr / --pr-timeout CLI arguments.
 """
 
 import argparse
 import logging
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
+from mcp_workspace.checks.branch_status_rendering import WaitContext
 from mcp_workspace.workflows.task_tracker import TaskTrackerStatus
 
-from mcp_coder.checks.branch_status import BranchStatusReport, CIStatus
-from mcp_coder.cli.commands.check_branch_status import execute_check_branch_status
+from mcp_coder.checks.branch_status import (
+    BranchStatusPollResult,
+    BranchStatusReport,
+    CIStatus,
+)
+from mcp_coder.cli.commands.check_branch_status import (
+    _pr_wait_outcome,
+    execute_check_branch_status,
+)
+
+_MODULE = "mcp_coder.cli.commands.check_branch_status"
 
 
 def _make_base_args(**overrides: object) -> argparse.Namespace:
@@ -51,6 +61,22 @@ def _make_report(**overrides: object) -> BranchStatusReport:
     }
     kwargs.update(overrides)
     return BranchStatusReport(**kwargs)  # type: ignore[arg-type]
+
+
+_PR_CTX = WaitContext(pr_elapsed=20.0, pr_timeout=600)
+
+
+def _pr_result(
+    pr_found: bool | None, wait_context: WaitContext | None = _PR_CTX
+) -> BranchStatusPollResult:
+    """Build a PR poll result with the given lookup outcome."""
+    if pr_found:
+        report = _make_report(
+            pr_found=True, pr_number=42, pr_url="https://github.com/org/repo/pull/42"
+        )
+    else:
+        report = _make_report(pr_found=pr_found)
+    return BranchStatusPollResult(report, wait_context)
 
 
 # ---------------------------------------------------------------------------
@@ -170,211 +196,244 @@ class TestRemoteTrackingGuard:
             "no remote tracking branch" in r.message.lower() for r in caplog.records
         )
 
-    @patch("mcp_coder.cli.commands.check_branch_status.get_github_token")
-    @patch("mcp_coder.cli.commands.check_branch_status.resolve_project_dir")
-    @patch("mcp_coder.cli.commands.check_branch_status.has_remote_tracking_branch")
-    @patch("mcp_coder.cli.commands.check_branch_status.get_current_branch_name")
-    @patch("mcp_coder.cli.commands.check_branch_status.PullRequestManager")
-    @patch("mcp_coder.cli.commands.check_branch_status.collect_branch_status")
-    @patch("mcp_coder.cli.commands.check_branch_status.time")
-    def test_wait_for_pr_with_remote_tracking(
+
+# ---------------------------------------------------------------------------
+# _pr_wait_outcome
+# ---------------------------------------------------------------------------
+
+
+class TestPrWaitOutcome:
+    """The PR poll result maps to continue / 1 / 2 with one log line."""
+
+    def test_pr_found_continues(self, caplog: pytest.LogCaptureFixture) -> None:
+        with caplog.at_level(logging.DEBUG):
+            code = _pr_wait_outcome(_pr_result(True), "feature/xyz", 600)
+
+        assert code is None
+        assert any("PR #42 found" in r.getMessage() for r in caplog.records)
+
+    def test_lookup_failed_returns_2(self) -> None:
+        assert _pr_wait_outcome(_pr_result(None), "feature/xyz", 600) == 2
+
+    def test_not_on_origin_returns_2(self, caplog: pytest.LogCaptureFixture) -> None:
+        with caplog.at_level(logging.DEBUG):
+            code = _pr_wait_outcome(
+                _pr_result(False, wait_context=None), "feature/xyz", 600
+            )
+
+        assert code == 2
+        assert any("Push first" in r.getMessage() for r in caplog.records)
+
+    def test_no_pr_by_timeout_returns_1(self, caplog: pytest.LogCaptureFixture) -> None:
+        with caplog.at_level(logging.DEBUG):
+            code = _pr_wait_outcome(_pr_result(False), "feature/xyz", 600)
+
+        assert code == 1
+        assert any("No PR found" in r.getMessage() for r in caplog.records)
+
+
+# ---------------------------------------------------------------------------
+# execute_check_branch_status with --wait-for-pr
+# ---------------------------------------------------------------------------
+
+
+@patch(f"{_MODULE}.collect_branch_status")
+@patch(f"{_MODULE}.get_github_token", return_value="ghp_dummy")
+@patch(f"{_MODULE}.has_remote_tracking_branch", return_value=True)
+@patch(f"{_MODULE}.get_current_branch_name", return_value="feature/xyz")
+@patch(f"{_MODULE}.resolve_project_dir", return_value=Path("/test/project"))
+class TestExecuteWaitForPr:
+    """--wait-for-pr goes through the poller; its report is reused."""
+
+    def test_pr_found_reuses_report(
         self,
-        mock_time: Mock,
+        _mock_resolve: Mock,
+        _mock_branch: Mock,
+        _mock_has_remote: Mock,
+        _mock_token: Mock,
         mock_collect: Mock,
-        mock_pr_cls: Mock,
-        mock_branch: Mock,
-        mock_has_remote: Mock,
-        mock_resolve: Mock,
-        mock_token: Mock,
+    ) -> None:
+        pr_poll = _pr_result(True)
+        with (
+            patch(
+                f"{_MODULE}.poll_branch_status",
+                new_callable=AsyncMock,
+                return_value=pr_poll,
+            ) as mock_poll,
+            patch.object(
+                BranchStatusReport,
+                "format_for_human",
+                autospec=True,
+                return_value="OUT",
+            ) as mock_fmt,
+        ):
+            code = execute_check_branch_status(_make_base_args(wait_for_pr=True))
+
+        assert code == 0
+        mock_poll.assert_awaited_once()
+        assert mock_poll.await_args is not None
+        assert mock_poll.await_args.kwargs == {"pr_timeout": 600, "ci_timeout": 0}
+        mock_collect.assert_not_called()
+        assert mock_fmt.call_args.args[0] is pr_poll.report
+        assert mock_fmt.call_args.kwargs == {"fail_on_reviews": False}
+
+    def test_pr_found_without_wait_context_recollects_report(
+        self,
+        _mock_resolve: Mock,
+        _mock_branch: Mock,
+        _mock_has_remote: Mock,
+        _mock_token: Mock,
+        mock_collect: Mock,
         capsys: pytest.CaptureFixture[str],
     ) -> None:
-        """Has upstream → proceeds to polling."""
-        mock_resolve.return_value = Path("/test/project")
-        mock_branch.return_value = "feature/xyz"
-        mock_has_remote.return_value = True
-        mock_token.return_value = "ghp_dummy"
-        mock_time.monotonic.side_effect = [0, 0, 100]  # start, check, after poll
-        mock_time.sleep = Mock()
-
-        pr_data = {"number": 42, "url": "https://github.com/org/repo/pull/42"}
-        mock_pr_cls.return_value.find_pull_request_by_head.return_value = [pr_data]
-
-        mock_collect.return_value = _make_report()
-
-        args = _make_base_args(wait_for_pr=True, pr_timeout=600)
-        result = execute_check_branch_status(args)
-
-        assert result == 0
-        mock_pr_cls.return_value.find_pull_request_by_head.assert_called_once_with(
-            "feature/xyz"
+        skip_msg = "Push branch to remote before waiting for PR or CI"
+        pr_fields: dict[str, object] = {
+            "pr_found": True,
+            "pr_number": 42,
+            "pr_url": "https://github.com/org/repo/pull/42",
+        }
+        skipped = _make_report(
+            recommendations=[skip_msg, "Ready to merge"], **pr_fields
         )
+        clean = _make_report(recommendations=["Ready to merge"], **pr_fields)
+        mock_collect.return_value = clean
+        with patch(
+            f"{_MODULE}.poll_branch_status",
+            new_callable=AsyncMock,
+            return_value=BranchStatusPollResult(skipped, None),
+        ) as mock_poll:
+            code = execute_check_branch_status(
+                _make_base_args(wait_for_pr=True, ci_timeout=0)
+            )
 
+        assert code == 0
+        mock_poll.assert_awaited_once()
+        mock_collect.assert_called_once()
+        out = capsys.readouterr().out
+        assert skip_msg not in out
+        assert "- Ready to merge" in out
 
-# ---------------------------------------------------------------------------
-# PR polling tests
-# ---------------------------------------------------------------------------
-
-
-class TestPRPolling:
-    """Tests for PR discovery polling behaviour."""
-
-    @patch("mcp_coder.cli.commands.check_branch_status.get_github_token")
-    @patch("mcp_coder.cli.commands.check_branch_status.resolve_project_dir")
-    @patch("mcp_coder.cli.commands.check_branch_status.has_remote_tracking_branch")
-    @patch("mcp_coder.cli.commands.check_branch_status.get_current_branch_name")
-    @patch("mcp_coder.cli.commands.check_branch_status.PullRequestManager")
-    @patch("mcp_coder.cli.commands.check_branch_status.collect_branch_status")
-    @patch("mcp_coder.cli.commands.check_branch_status.time")
-    def test_wait_for_pr_found_immediately(
+    def test_no_pr_returns_1_without_report(
         self,
-        mock_time: Mock,
+        _mock_resolve: Mock,
+        _mock_branch: Mock,
+        _mock_has_remote: Mock,
+        _mock_token: Mock,
+        _mock_collect: Mock,
+    ) -> None:
+        with (
+            patch(
+                f"{_MODULE}.poll_branch_status",
+                new_callable=AsyncMock,
+                return_value=_pr_result(False),
+            ),
+            patch.object(
+                BranchStatusReport, "format_for_human", autospec=True
+            ) as mock_fmt,
+            patch.object(
+                BranchStatusReport, "format_for_llm", autospec=True
+            ) as mock_llm,
+        ):
+            code = execute_check_branch_status(_make_base_args(wait_for_pr=True))
+
+        assert code == 1
+        mock_fmt.assert_not_called()
+        mock_llm.assert_not_called()
+
+    def test_lookup_failed_returns_2(
+        self,
+        _mock_resolve: Mock,
+        _mock_branch: Mock,
+        _mock_has_remote: Mock,
+        _mock_token: Mock,
+        _mock_collect: Mock,
+    ) -> None:
+        with patch(
+            f"{_MODULE}.poll_branch_status",
+            new_callable=AsyncMock,
+            return_value=_pr_result(None),
+        ):
+            code = execute_check_branch_status(_make_base_args(wait_for_pr=True))
+
+        assert code == 2
+
+    def test_not_on_origin_returns_2(
+        self,
+        _mock_resolve: Mock,
+        _mock_branch: Mock,
+        _mock_has_remote: Mock,
+        _mock_token: Mock,
+        _mock_collect: Mock,
+    ) -> None:
+        with patch(
+            f"{_MODULE}.poll_branch_status",
+            new_callable=AsyncMock,
+            return_value=_pr_result(False, wait_context=None),
+        ):
+            code = execute_check_branch_status(_make_base_args(wait_for_pr=True))
+
+        assert code == 2
+
+    def test_zero_pr_timeout_returns_1_without_polling(
+        self,
+        _mock_resolve: Mock,
+        _mock_branch: Mock,
+        _mock_has_remote: Mock,
+        _mock_token: Mock,
+        _mock_collect: Mock,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        with (
+            patch(f"{_MODULE}.poll_branch_status", new_callable=AsyncMock) as mock_poll,
+            caplog.at_level(logging.DEBUG),
+        ):
+            code = execute_check_branch_status(
+                _make_base_args(wait_for_pr=True, pr_timeout=0)
+            )
+
+        assert code == 1
+        mock_poll.assert_not_awaited()
+        assert any("No PR found" in r.getMessage() for r in caplog.records)
+
+    def test_pr_then_ci_wait_awaits_twice(
+        self,
+        _mock_resolve: Mock,
+        _mock_branch: Mock,
+        _mock_has_remote: Mock,
+        _mock_token: Mock,
         mock_collect: Mock,
-        mock_pr_cls: Mock,
-        mock_branch: Mock,
-        mock_has_remote: Mock,
-        mock_resolve: Mock,
-        mock_token: Mock,
-        caplog: pytest.LogCaptureFixture,
     ) -> None:
-        """PR exists on first poll → proceeds, report has PR fields."""
-        mock_resolve.return_value = Path("/test/project")
-        mock_branch.return_value = "feature/xyz"
-        mock_has_remote.return_value = True
-        mock_token.return_value = "ghp_dummy"
-        mock_time.monotonic.side_effect = [0, 0, 100]
-        mock_time.sleep = Mock()
+        ci_ctx = WaitContext(ci_elapsed=90.0, ci_timeout=180)
+        ci_poll = BranchStatusPollResult(_make_report(), ci_ctx)
+        with (
+            patch(
+                f"{_MODULE}.poll_branch_status",
+                new_callable=AsyncMock,
+                side_effect=[_pr_result(True), ci_poll],
+            ) as mock_poll,
+            patch(f"{_MODULE}._ci_heartbeat", new_callable=AsyncMock),
+            patch.object(
+                BranchStatusReport,
+                "format_for_human",
+                autospec=True,
+                return_value="OUT",
+            ) as mock_fmt,
+        ):
+            code = execute_check_branch_status(
+                _make_base_args(wait_for_pr=True, ci_timeout=180)
+            )
 
-        pr_data = {"number": 42, "url": "https://github.com/org/repo/pull/42"}
-        mock_pr_cls.return_value.find_pull_request_by_head.return_value = [pr_data]
-
-        base_report = _make_report()
-        mock_collect.return_value = base_report
-
-        args = _make_base_args(wait_for_pr=True)
-        with caplog.at_level(logging.DEBUG):
-            result = execute_check_branch_status(args)
-
-        assert result == 0
-        assert any("PR #42 found" in r.message for r in caplog.records)
-
-    @patch("mcp_coder.cli.commands.check_branch_status.get_github_token")
-    @patch("mcp_coder.cli.commands.check_branch_status.resolve_project_dir")
-    @patch("mcp_coder.cli.commands.check_branch_status.has_remote_tracking_branch")
-    @patch("mcp_coder.cli.commands.check_branch_status.get_current_branch_name")
-    @patch("mcp_coder.cli.commands.check_branch_status.PullRequestManager")
-    @patch("mcp_coder.cli.commands.check_branch_status.collect_branch_status")
-    @patch("mcp_coder.cli.commands.check_branch_status.time")
-    def test_wait_for_pr_found_after_retries(
-        self,
-        mock_time: Mock,
-        mock_collect: Mock,
-        mock_pr_cls: Mock,
-        mock_branch: Mock,
-        mock_has_remote: Mock,
-        mock_resolve: Mock,
-        mock_token: Mock,
-        caplog: pytest.LogCaptureFixture,
-    ) -> None:
-        """PR found on 2nd poll → correct behavior."""
-        mock_resolve.return_value = Path("/test/project")
-        mock_branch.return_value = "feature/xyz"
-        mock_has_remote.return_value = True
-        mock_token.return_value = "ghp_dummy"
-        # monotonic: start, 1st-loop-check (before deadline), after-sleep-check (before deadline), 2nd-loop-check
-        mock_time.monotonic.side_effect = [0, 0, 20, 20, 100]
-        mock_time.sleep = Mock()
-
-        pr_data = {"number": 55, "url": "https://github.com/org/repo/pull/55"}
-        mock_pr_cls.return_value.find_pull_request_by_head.side_effect = [
-            [],  # first poll: no PR
-            [pr_data],  # second poll: found!
-        ]
-
-        mock_collect.return_value = _make_report()
-
-        args = _make_base_args(wait_for_pr=True, pr_timeout=600)
-        with caplog.at_level(logging.DEBUG):
-            result = execute_check_branch_status(args)
-
-        assert result == 0
-        assert mock_pr_cls.return_value.find_pull_request_by_head.call_count == 2
-        mock_time.sleep.assert_called_once_with(20)
-        assert any("PR #55 found" in r.message for r in caplog.records)
-
-    @patch("mcp_coder.cli.commands.check_branch_status.get_github_token")
-    @patch("mcp_coder.cli.commands.check_branch_status.resolve_project_dir")
-    @patch("mcp_coder.cli.commands.check_branch_status.has_remote_tracking_branch")
-    @patch("mcp_coder.cli.commands.check_branch_status.get_current_branch_name")
-    @patch("mcp_coder.cli.commands.check_branch_status.PullRequestManager")
-    @patch("mcp_coder.cli.commands.check_branch_status.time")
-    def test_wait_for_pr_timeout(
-        self,
-        mock_time: Mock,
-        mock_pr_cls: Mock,
-        mock_branch: Mock,
-        mock_has_remote: Mock,
-        mock_resolve: Mock,
-        mock_token: Mock,
-        caplog: pytest.LogCaptureFixture,
-    ) -> None:
-        """No PR within timeout → exit code 1, timeout message."""
-        mock_resolve.return_value = Path("/test/project")
-        mock_branch.return_value = "feature/xyz"
-        mock_has_remote.return_value = True
-        mock_token.return_value = "ghp_dummy"
-        # monotonic: start=0, while-check=0, sleep-guard=700 (past deadline), while-check=700
-        mock_time.monotonic.side_effect = [0, 0, 700, 700]
-        mock_time.sleep = Mock()
-
-        mock_pr_cls.return_value.find_pull_request_by_head.return_value = []
-
-        args = _make_base_args(wait_for_pr=True, pr_timeout=600)
-        with caplog.at_level(logging.DEBUG):
-            result = execute_check_branch_status(args)
-
-        assert result == 1
-        assert any("No PR found" in r.message for r in caplog.records)
-        assert any("timeout" in r.message.lower() for r in caplog.records)
-
-    @patch("mcp_coder.cli.commands.check_branch_status.get_github_token")
-    @patch("mcp_coder.cli.commands.check_branch_status.resolve_project_dir")
-    @patch("mcp_coder.cli.commands.check_branch_status.has_remote_tracking_branch")
-    @patch("mcp_coder.cli.commands.check_branch_status.get_current_branch_name")
-    @patch("mcp_coder.cli.commands.check_branch_status.PullRequestManager")
-    @patch("mcp_coder.cli.commands.check_branch_status.collect_branch_status")
-    @patch("mcp_coder.cli.commands.check_branch_status.time")
-    def test_wait_for_pr_multiple_prs_warning(
-        self,
-        mock_time: Mock,
-        mock_collect: Mock,
-        mock_pr_cls: Mock,
-        mock_branch: Mock,
-        mock_has_remote: Mock,
-        mock_resolve: Mock,
-        mock_token: Mock,
-        caplog: pytest.LogCaptureFixture,
-    ) -> None:
-        """Multiple PRs → uses first, logs warning."""
-        mock_resolve.return_value = Path("/test/project")
-        mock_branch.return_value = "feature/xyz"
-        mock_has_remote.return_value = True
-        mock_token.return_value = "ghp_dummy"
-        mock_time.monotonic.side_effect = [0, 0, 100]
-        mock_time.sleep = Mock()
-
-        pr1 = {"number": 42, "url": "https://github.com/org/repo/pull/42"}
-        pr2 = {"number": 43, "url": "https://github.com/org/repo/pull/43"}
-        mock_pr_cls.return_value.find_pull_request_by_head.return_value = [pr1, pr2]
-
-        mock_collect.return_value = _make_report()
-
-        args = _make_base_args(wait_for_pr=True)
-        with caplog.at_level(logging.DEBUG):
-            result = execute_check_branch_status(args)
-
-        assert result == 0
-        warning_records = [r for r in caplog.records if r.levelno == logging.WARNING]
-        assert any("Multiple PRs" in r.message for r in warning_records)
+        assert code == 0
+        assert mock_poll.await_count == 2
+        first, second = mock_poll.await_args_list
+        assert first.kwargs == {"pr_timeout": 600, "ci_timeout": 0}
+        assert second.kwargs == {"ci_timeout": 180, "pr_timeout": 0}
+        mock_collect.assert_not_called()
+        assert mock_fmt.call_args.args[0] is ci_poll.report
+        assert mock_fmt.call_args.kwargs == {
+            "fail_on_reviews": False,
+            "wait_context": ci_ctx,
+        }
 
 
 # ---------------------------------------------------------------------------
@@ -413,28 +472,29 @@ class TestCIPendingHint:
             for r in caplog.records
         )
 
+    @patch("mcp_coder.cli.commands.check_branch_status.get_github_token")
     @patch("mcp_coder.cli.commands.check_branch_status.get_current_branch_name")
     @patch("mcp_coder.cli.commands.check_branch_status.resolve_project_dir")
-    @patch("mcp_coder.cli.commands.check_branch_status.collect_branch_status")
     def test_no_ci_hint_when_timeout_nonzero(
         self,
-        mock_collect: Mock,
         mock_resolve: Mock,
         mock_branch: Mock,
+        mock_token: Mock,
         caplog: pytest.LogCaptureFixture,
     ) -> None:
         """CI pending + ci_timeout>0 → no hint."""
         mock_resolve.return_value = Path("/test/project")
         mock_branch.return_value = "feature/xyz"
-        mock_collect.return_value = _make_report(ci_status=CIStatus.PENDING)
+        mock_token.return_value = "ghp_dummy"
+        pending = BranchStatusPollResult(_make_report(ci_status=CIStatus.PENDING), None)
 
-        # Need to mock CI waiting path too since ci_timeout > 0
         with (
-            patch("mcp_coder.cli.commands.check_branch_status.CIResultsManager"),
             patch(
-                "mcp_coder.cli.commands.check_branch_status._wait_for_ci_completion",
-                return_value=(None, True),
+                f"{_MODULE}.poll_branch_status",
+                new_callable=AsyncMock,
+                return_value=pending,
             ),
+            patch(f"{_MODULE}._ci_heartbeat", new_callable=AsyncMock),
             caplog.at_level(logging.DEBUG),
         ):
             args = _make_base_args(ci_timeout=180)
@@ -487,7 +547,7 @@ class TestNoPRWaitingSkipsPolling:
         mock_resolve: Mock,
         mock_branch: Mock,
     ) -> None:
-        """wait_for_pr=False → no PR manager created, normal flow, report.pr_found is None."""
+        """wait_for_pr=False → poller not awaited, normal flow."""
         mock_resolve.return_value = Path("/test/project")
         mock_branch.return_value = "feature/xyz"
         report = _make_report()
@@ -496,12 +556,12 @@ class TestNoPRWaitingSkipsPolling:
         args = _make_base_args(wait_for_pr=False)
 
         with patch(
-            "mcp_coder.cli.commands.check_branch_status.PullRequestManager"
-        ) as mock_pr_cls:
+            f"{_MODULE}.poll_branch_status", new_callable=AsyncMock
+        ) as mock_poll:
             result = execute_check_branch_status(args)
 
         assert result == 0
-        mock_pr_cls.assert_not_called()
+        mock_poll.assert_not_awaited()
 
 
 # ---------------------------------------------------------------------------

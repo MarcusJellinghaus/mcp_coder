@@ -5,9 +5,10 @@ branch status information and can automatically fix CI failures when requested.
 """
 
 import argparse
+import asyncio
 import logging
-import time
 from pathlib import Path
+from typing import Any
 
 from mcp_coder.mcp_workspace_git import (
     get_current_branch_name,
@@ -16,19 +17,16 @@ from mcp_coder.mcp_workspace_git import (
 
 from ...checks.branch_status import (
     GITHUB_TOKEN_HINT,
+    BranchStatusPollResult,
     BranchStatusReport,
     CIStatus,
     LinkedBranchStatus,
     collect_branch_status,
     linked_branch_blocks,
+    poll_branch_status,
 )
 from ...checks.ci_policy import assess_ci
-from ...mcp_workspace_github import (
-    CIResultsManager,
-    CIStatusData,
-    PullRequestManager,
-    get_github_token,
-)
+from ...mcp_workspace_github import get_github_token
 from ...utils.log_utils import OUTPUT
 from ...workflow_steps.ci import check_and_fix_ci
 from ...workflow_steps.commit import (
@@ -62,81 +60,83 @@ def _safe_print(text: str) -> None:
         print(text.encode("ascii", errors="replace").decode("ascii"))
 
 
-def _wait_for_ci_completion(
-    ci_manager: CIResultsManager,
-    branch: str,
-    timeout_seconds: int,
-    llm_mode: bool,
-) -> tuple[CIStatusData | None, bool]:
-    """Wait for CI completion with timeout.
+_HEARTBEAT_INTERVAL = 60  # seconds between "still waiting" lines
+_NO_PR_MSG = "No PR found for branch '%s' within timeout (%ds)."
+
+
+def _pr_wait_outcome(
+    result: BranchStatusPollResult, branch: str, pr_timeout: int
+) -> int | None:
+    """Map a PR poll result to an exit code, logging one line.
 
     Args:
-        ci_manager: CI results manager instance
-        branch: Branch name to check
-        timeout_seconds: Maximum seconds to wait
-        llm_mode: True to suppress progress output
+        result: Result of the PR-only ``poll_branch_status`` call.
+        branch: Current branch name, for the log line.
+        pr_timeout: Seconds the PR wait was allowed, for the log line.
 
     Returns:
-        Tuple of (ci_status, success):
-        - ci_status: Latest CI status dict or None
-        - success: True if CI passed, False if failed/timeout
-
-    Raises:
-        RuntimeError: If API error occurs during CI polling.
+        ``None`` to continue with the report, ``1`` when no PR appeared by
+        the timeout, ``2`` when the PR lookup failed or the branch is not on
+        origin (no wait ran).
     """
-    if timeout_seconds <= 0:
-        return None, True  # Graceful exit, no wait requested
-
-    poll_interval = 15  # seconds
-    max_attempts = timeout_seconds // poll_interval
-    log_every_n = 4  # Log every 4 polls = ~60 seconds
-
-    if not llm_mode:
+    report = result.report
+    if report.pr_found is True:
         logger.log(
-            OUTPUT, "Waiting for CI completion (timeout: %ds)...", timeout_seconds
+            OUTPUT,
+            "PR #%s found (%s). Proceeding with branch-status check.",
+            report.pr_number,
+            report.pr_url,
         )
+        return None
+    if report.pr_found is None:
+        logger.log(OUTPUT, "Could not look up a PR for branch '%s'.", branch)
+        return 2
+    if result.wait_context is None:
+        logger.log(OUTPUT, "Branch '%s' is not on origin. Push first.", branch)
+        return 2
+    logger.log(OUTPUT, _NO_PR_MSG, branch, pr_timeout)
+    return 1
 
-    ci_status: CIStatusData | None = None
-    for attempt in range(max_attempts):
-        try:
-            ci_status = ci_manager.get_latest_ci_status(branch)
-        except Exception as e:  # pylint: disable=broad-exception-caught  # TODO: narrow to specific GitHub/CI exceptions
-            logger.error("CI API error during polling: %s", e)
-            raise RuntimeError(f"API error during CI polling: {e}") from e
 
-        run_info = ci_status.get("run", {})
+async def _ci_heartbeat(ci_timeout: int) -> None:
+    """Log a "still waiting" line every ``_HEARTBEAT_INTERVAL`` seconds.
 
-        # No CI run found yet
-        if len(run_info) == 0:
-            if attempt == max_attempts - 1:
-                logger.info("No CI run found within timeout")
-                return None, True  # Graceful exit
-            # Periodic progress (every ~60s)
-            if not llm_mode and attempt > 0 and attempt % log_every_n == 0:
-                elapsed = (attempt + 1) * poll_interval
-                logger.log(OUTPUT, "Still waiting for CI... (%ds elapsed)", elapsed)
-            time.sleep(poll_interval)
-            continue
+    Stops before ``ci_timeout``; the caller cancels it once the poll returns.
+    """
+    for elapsed in range(_HEARTBEAT_INTERVAL, ci_timeout, _HEARTBEAT_INTERVAL):
+        await asyncio.sleep(_HEARTBEAT_INTERVAL)
+        logger.log(OUTPUT, "Still waiting for CI... (%ds elapsed)", elapsed)
 
-        # Check if CI completed
-        if run_info.get("status") == "completed":
-            conclusion = run_info.get("conclusion")
-            if conclusion == "success":
-                logger.info("CI passed")
-                return ci_status, True
-            else:
-                logger.info("CI completed with conclusion: %s", conclusion)
-                return ci_status, False
 
-        # CI still running — periodic progress
-        if not llm_mode and attempt > 0 and attempt % log_every_n == 0:
-            elapsed = (attempt + 1) * poll_interval
-            logger.log(OUTPUT, "Still waiting for CI... (%ds elapsed)", elapsed)
-        time.sleep(poll_interval)
+async def _poll_ci(
+    project_dir: Path, ci_timeout: int, llm_mode: bool
+) -> BranchStatusPollResult:
+    """Wait for CI via ``poll_branch_status`` and return its result.
 
-    # Timeout reached
-    logger.info("CI polling timeout reached")
-    return ci_status, False
+    In human mode a start line is logged and a heartbeat ticker runs beside
+    the poll; the ticker is cancelled when the poll returns or raises. LLM
+    mode logs nothing.
+
+    Args:
+        project_dir: Project directory.
+        ci_timeout: Seconds to wait for CI completion.
+        llm_mode: True to suppress progress output.
+
+    Returns:
+        The poll result (final report and wait context).
+    """
+    if llm_mode:
+        return await poll_branch_status(
+            project_dir, ci_timeout=ci_timeout, pr_timeout=0
+        )
+    logger.log(OUTPUT, "Waiting for CI completion (timeout: %ds)...", ci_timeout)
+    ticker = asyncio.create_task(_ci_heartbeat(ci_timeout))
+    try:
+        return await poll_branch_status(
+            project_dir, ci_timeout=ci_timeout, pr_timeout=0
+        )
+    finally:
+        ticker.cancel()
 
 
 def _exit_code(report: BranchStatusReport, fail_on_reviews: bool) -> int:
@@ -206,20 +206,18 @@ def execute_check_branch_status(args: argparse.Namespace) -> int:
         # happens once per run, not only on runs that call an LLM.
         project_dir = resolve_claude_cwd(project_dir)
 
-        # PR discovery phase (before CI waiting)
-        pr_number: int | None = None
-        pr_url: str | None = None
-        pr_found: bool | None = None
-
         current_branch = get_current_branch_name(project_dir)
         if not current_branch:
             logger.error("Could not determine current branch")
             return 2
 
+        report: BranchStatusReport | None = None
+        ci_poll: BranchStatusPollResult | None = None
+
         if getattr(args, "wait_for_pr", False):
-            # Proactive guard: --wait-for-pr cannot check CI without a token.
-            # Fail cleanly with the actionable hint instead of letting
-            # PullRequestManager raise into the silent outer except.
+            # Proactive guard: --wait-for-pr cannot look up PRs without a
+            # token. Fail cleanly with the actionable hint instead of a
+            # silent poll failure.
             if get_github_token() is None:
                 _safe_print(f"CI Status: \U0001f512 UNAVAILABLE — {GITHUB_TOKEN_HINT}")
                 return 2
@@ -240,81 +238,48 @@ def execute_check_branch_status(args: argparse.Namespace) -> int:
                 args.pr_timeout,
             )
 
-            pr_manager = PullRequestManager(project_dir)
-            deadline = time.monotonic() + args.pr_timeout
-
-            while time.monotonic() < deadline:
-                prs = pr_manager.find_pull_request_by_head(current_branch)
-                if prs:
-                    pr_number = prs[0]["number"]
-                    pr_url = prs[0]["url"]
-                    pr_found = True
-                    logger.log(
-                        OUTPUT,
-                        "PR #%s found (%s). Proceeding with branch-status check.",
-                        pr_number,
-                        pr_url,
-                    )
-                    if len(prs) > 1:
-                        logger.warning(
-                            "Multiple PRs found for branch '%s'. Using PR #%s.",
-                            current_branch,
-                            pr_number,
-                        )
-                    break
-                # Sleep only if still within deadline
-                if time.monotonic() < deadline:
-                    time.sleep(20)
-            else:
-                pr_found = False
-
-            if not pr_found:
-                logger.log(
-                    OUTPUT,
-                    "No PR found for branch '%s' within timeout (%ds).",
-                    current_branch,
-                    args.pr_timeout,
-                )
+            if args.pr_timeout == 0:
+                # A zero timeout cannot find a PR; the poller is not called.
+                logger.log(OUTPUT, _NO_PR_MSG, current_branch, args.pr_timeout)
                 return 1
 
-        # NEW: Wait for CI completion if timeout specified.
-        # Skip the wait when no GitHub token is present — CIResultsManager would
-        # raise, and the missing-token case degrades to the partial report below.
-        if args.ci_timeout > 0 and get_github_token() is not None:
-            logger.debug(f"CI timeout specified: {args.ci_timeout}s")
-            try:
-                ci_manager = CIResultsManager(project_dir)
-
-                ci_status, ci_success = _wait_for_ci_completion(
-                    ci_manager,
-                    current_branch,
-                    args.ci_timeout,
-                    args.llm_truncate,
+            pr_poll = asyncio.run(
+                poll_branch_status(
+                    project_dir, pr_timeout=args.pr_timeout, ci_timeout=0
                 )
+            )
+            code = _pr_wait_outcome(pr_poll, current_branch, args.pr_timeout)
+            if code is not None:
+                return code
+            # Without a wait context the poller skipped the wait and prepended
+            # a "Push branch…" recommendation; a PR was found, so that report
+            # is not reused and the plain collection below runs instead.
+            if pr_poll.wait_context is not None:
+                report = pr_poll.report
 
-                # If CI failed after waiting, note for later display
-                # (status will be collected again below for full report)
-                if not ci_success and ci_status:
-                    logger.debug("CI failed after waiting")
-
-            except Exception as e:  # pylint: disable=broad-exception-caught  # TODO: narrow to specific GitHub/CI exceptions
-                logger.error(f"CI wait failed: {e}")
-                return 2  # Technical error
-
-        # Collect branch status. Upstream collect_branch_status fills the PR
-        # fields itself — no post-hoc enrichment. The pr_number/pr_url/pr_found
-        # locals above remain purely for the --wait-for-pr gate and its logging.
-        logger.debug("Collecting branch status information")
-        report = collect_branch_status(project_dir)
+        # Wait for CI completion if a timeout is given. Skip the wait when no
+        # GitHub token is present: the missing-token case degrades to the
+        # partial report below.
+        if args.ci_timeout > 0 and get_github_token() is not None:
+            ci_poll = asyncio.run(
+                _poll_ci(project_dir, args.ci_timeout, args.llm_truncate)
+            )
+            report = ci_poll.report
+        elif report is None:
+            logger.debug("Collecting branch status information")
+            report = collect_branch_status(project_dir)
 
         # Display status report. Pass fail_on_reviews unconditionally: feedback
         # renders by default; the flag only adds the Review Gate header (and,
-        # below, the exit-code gate).
-        # Use errors='replace' to handle emoji encoding issues on Windows
+        # below, the exit-code gate). The wait context is passed only when a
+        # CI wait ran, so the no-wait path renders without a Wait: line.
+        fmt_kwargs: dict[str, Any] = {"fail_on_reviews": fail_on_reviews}
+        if ci_poll is not None and ci_poll.wait_context is not None:
+            fmt_kwargs["wait_context"] = ci_poll.wait_context
         output = (
-            report.format_for_llm(fail_on_reviews=fail_on_reviews)
+            report.format_for_llm(**fmt_kwargs)
             if args.llm_truncate
-            else report.format_for_human(fail_on_reviews=fail_on_reviews)
+            else report.format_for_human(**fmt_kwargs)
         )
         _safe_print(output)
 

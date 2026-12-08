@@ -12,6 +12,10 @@ from mcp_workspace.checks.branch_status import (
     create_empty_report,
     get_failed_jobs_summary,
 )
+from mcp_workspace.checks.branch_status_polling import (
+    BranchStatusPollResult,
+    poll_branch_status,
+)
 from mcp_workspace.checks.branch_status_rendering import (
     GITHUB_TOKEN_HINT,
     CIStatus,
@@ -20,6 +24,7 @@ from mcp_workspace.checks.branch_status_rendering import (
 )
 
 __all__: list[str] = [
+    "BranchStatusPollResult",
     "BranchStatusReport",
     "collect_branch_status",
     "create_empty_report",
@@ -28,4 +33,5 @@ __all__: list[str] = [
     "GITHUB_TOKEN_HINT",
     "LinkedBranchStatus",
     "linked_branch_blocks",
+    "poll_branch_status",
 ]
