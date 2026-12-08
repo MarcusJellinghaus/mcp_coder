@@ -1,127 +1,76 @@
-# Step 3 — Fetch part of `history.py`: `HistoryPayload`, `load_history`
+# Step 3 — Row action `HISTORY` and its registration
 
 ## LLM prompt
 
 Read `pr_info/steps/summary.md`, then implement this step
-(`pr_info/steps/step_3.md`) only. Step 2's pure part of
-`src/mcp_coder/hub/core/history.py` exists. TDD: write
-`tests/hub/core/test_history_fetch.py` first (fakes, no network), then the
-code. Update `docs/hub/data-inventory/jenkins.md`. Run pylint, the fast pytest
-set (`-n auto`), mypy and lint-imports; all must pass. Format the code and
-make exactly one commit.
-
-## Precondition
-
-`IssueManager.get_issue_events` must accept an `event_types` argument (MW3).
-Check with `mcp__mcp-tools-py__get_library_source`
-(`mcp_workspace.github_operations.issues.events_mixin`). If it does not, write
-one line to `pr_info/.blocked.txt` and stop.
+(`pr_info/steps/step_3.md`) only. `load_history` / `HistoryPayload` from
+step 2 exist in `src/mcp_coder/hub/core/history.py`. TDD: write
+`tests/hub/core/actions/test_issue_history.py` and update the row-menu test
+first, then the action. Run pylint, the fast pytest set (`-n auto`), mypy and
+lint-imports; all must pass. Format the code and make exactly one commit.
 
 ## WHERE
 
-- `src/mcp_coder/hub/core/history.py` (append the fetch part)
-- Create `tests/hub/core/test_history_fetch.py`
-- `docs/hub/data-inventory/jenkins.md`
+- Create `src/mcp_coder/hub/core/actions/issue_history.py`
+- `src/mcp_coder/hub/core/actions/__init__.py` (import + append `HISTORY` as
+  the **last** element of `ACTIONS`)
+- Create `tests/hub/core/actions/test_issue_history.py`
+- `tests/hub/core/actions/test_refresh_issue.py`
 
-## HOW (imports added to `history.py`)
+## HOW
 
-- `from mcp_coder.mcp_workspace_github import IssueEventType, IssueIdentityMismatchError, IssueManager`
-- `from mcp_coder.jenkins_operations.client import create_jenkins_client`
-- `from mcp_coder.workflow_utils.rate_limit import as_rate_limit`
-- `from .footer.base import hhmm`
-- `from .model import IssueKey, RepoName`
-- `from .repos import RepoRef, RepoRegistry`
-- `from .sources.jenkins import build_issue`
-
-Call `IssueManager` and `create_jenkins_client` as module attributes so tests
-can monkeypatch `history.IssueManager` / `history.create_jenkins_client`.
+```python
+from .. import history          # module import: tests patch history.load_history
+from ..model import HubSnapshot, RepoName, RowView
+from ..results import ActionResult
+from .base import Action, ActionContext
+```
 
 ## WHAT
 
 ```python
-BUILDS_SEARCHED = 100
-HISTORY_EVENT_TYPES = (IssueEventType.LABELED, IssueEventType.UNLABELED,
-                       IssueEventType.CLOSED, IssueEventType.REOPENED)
+def _always(row: RowView | None, repo: RepoName | None, snapshot: HubSnapshot) -> bool: ...
+def _history(ctx: ActionContext, row: RowView | None) -> ActionResult: ...
 
-@dataclass(frozen=True)
-class HistoryPayload:
-    entries: tuple[HistoryEntry, ...]
-    github_error: str | None   # reason the GitHub part is greyed; None = ok
-    jenkins_error: str | None  # reason the Jenkins part is greyed; None = ok
-    jenkins_note: str | None   # "searched the newest 100 builds of <job>" when Jenkins ok
-
-def rate_limit_text(until: datetime | None) -> str: ...
-def load_history(registry: RepoRegistry, repo_name: RepoName, key: IssueKey,
-                 paused_until: datetime | None) -> HistoryPayload: ...
-def _github_part(ref: RepoRef, number: int, paused_until: datetime | None) -> tuple[list[EventData], str | None]: ...
-def _jenkins_part(ref: RepoRef, key: IssueKey, registry: RepoRegistry) -> tuple[list[BuildEntry], str | None]: ...
+HISTORY = Action(
+    id="history",
+    label="History",
+    order=130,
+    scope="row",
+    applies=_always,
+    run=_history,
+    busy_label="loading history…",
+)
 ```
 
 ## ALGORITHM
 
-`rate_limit_text`: `"rate limited until {hhmm(until)}"`, or
-`"rate limited (reset time unknown)"` for `None`.
-
 ```
-load_history:
-  ref = registry.by_name(repo_name)
-  if ref is None: reason = f"repo {repo_name} not configured"; return HistoryPayload((), reason, reason, None)
-  events, gh_err = _github_part(ref, key[1], paused_until)
-  builds, jk_err = _jenkins_part(ref, key, registry)
-  note = None if jk_err else f"searched the newest {BUILDS_SEARCHED} builds of {ref.executor_job_path}"
-  return HistoryPayload(tuple(build_history(events, builds)), gh_err, jk_err, note)
-
-_github_part:
-  if paused_until is not None: return [], rate_limit_text(paused_until)     # no call
-  try: return IssueManager(repo_url=ref.repo_url).get_issue_events(number, event_types=list(HISTORY_EVENT_TYPES)), None
-  except IssueIdentityMismatchError as exc: return [], str(exc)            # before the broad catch
-  except Exception as exc: rl = as_rate_limit(exc); return [], rate_limit_text(rl.reset_at) if rl else str(exc)
-
-_jenkins_part:
-  job = ref.executor_job_path
-  if not job: return [], f"no executor_job_path for {ref.name}"           # no client created
-  try: builds = create_jenkins_client().get_builds_overview([job], BUILDS_SEARCHED)
-  except Exception as exc: return [], str(exc)                             # ValueError, JenkinsError, …
-  return [BuildEntry(b, m[1]) for b in builds if (m := build_issue(b, registry)) and m[0] == key], None
+_history:
+  if row is None: return ActionResult(ok=False, message="issue not listed")
+  payload = history.load_history(ctx.registry, row.repo_name, row.key, ctx.snapshot.paused_until)
+  return ActionResult(ok=True, payload=payload)     # ok even when both parts failed
 ```
-
-Broad catches get `# pylint: disable=broad-exception-caught` with a comment
-that each part must fail on its own.
 
 ## DATA
 
-`HistoryPayload` (frozen) is the `ActionResult.payload` of step 4. At most one
-`get_issue_events` and one `get_builds_overview` call per `load_history`.
+`ActionResult(ok=True, payload=HistoryPayload)`; no `issues`, `memory` or
+`refresh` — nothing is merged into the snapshot or cached.
 
-## Tests (`tests/hub/core/test_history_fetch.py`)
+## Tests
 
-Fakes: `FakeIssueManager(repo_url=…)` class whose `get_issue_events(number,
-event_types=None)` records calls and returns / raises a scripted outcome;
-`FakeClient.get_builds_overview(paths, recent_limit)` likewise; registry from
-`tests.hub.conftest.make_repo_ref` with
-`dataclasses.replace(..., executor_job_path="A/Executor")`.
+`tests/hub/core/actions/test_issue_history.py`:
+- Registration: `ACTIONS[-1] is HISTORY`; id, label, `order == 130`,
+  `scope == "row"`, `inline is False`, `busy_label == "loading history…"`,
+  `applies(None, None, make_snapshot())` is `True`.
+- Run with `history.load_history` monkeypatched to a recorder returning a
+  fixed `HistoryPayload`: called once with `(ctx.registry, row.repo_name,
+  row.key, ctx.snapshot.paused_until)`; result `ok=True` and the payload is
+  that object. Use a snapshot with `paused_until` set to check it is passed.
+- Payload with both errors set → still `ok=True`.
+- `row=None` → `ok=False`, `load_history` not called.
 
-- Both parts ok: one call each; `event_types` are the four types;
-  `paths == ["A/Executor"]`, `recent_limit == 100`; builds of other issues and
-  other repos dropped; an unnamed build (`display_name="#7"`) carrying
-  `label="repo - #1 - implement"` is kept; note text exact; entries interleaved.
-- Engine pause → `IssueManager` never constructed; `github_error ==
-  rate_limit_text(paused_until)`; Jenkins part still filled.
-- `GitHubRateLimitError("x", reset_at=…)` → "rate limited until HH:MM"
-  (`hhmm`); `reset_at=None` → "rate limited (reset time unknown)".
-- `IssueIdentityMismatchError("Issue #1 was transferred …")` → its text.
-- `IssueManager` constructor raising `ValueError` (token missing) → `str(exc)`.
-- No `executor_job_path` → reason; `create_jenkins_client` not called.
-- `create_jenkins_client` raising `ValueError`, client raising `JenkinsError`
-  → `str(exc)`; `jenkins_note is None`; GitHub entries still present.
-- Both parts failing → both reasons, `entries == ()`.
-- Repo not in registry → both reasons `"repo other not configured"`, no calls.
-
-## Docs
-
-`data-inventory/jenkins.md` row `issue_builds`: replace the
-`get_recent_builds(path, name_pattern=issue_pattern(n, repo))` /
-`watch_issues.py` description with: `get_builds_overview([executor job],
-recent_limit=100)` + F2's `build_issue` (LABEL, else display name; finds
-waiting / unnamed builds); 1 request when the history opens; the view shows
-"searched the newest 100 builds of <job>"; status "exists (F10)".
+`tests/hub/core/actions/test_refresh_issue.py`: rename
+`test_row_menu_lists_open_and_refresh_issue` to
+`test_row_menu_lists_open_refresh_issue_and_history` and expect
+`["Open issue", "Refresh issue", "History"]`.

@@ -62,8 +62,7 @@ Created:
 - `src/mcp_coder/hub/core/history.py`
 - `src/mcp_coder/hub/core/actions/issue_history.py`
 - `src/mcp_coder/hub/ui/history_dialog.py`
-- `tests/hub/core/test_history.py` (pure part, step 2)
-- `tests/hub/core/test_history_fetch.py` (fetch part, step 3)
+- `tests/hub/core/test_history.py` (pure part in step 1, fetch part appended in step 2)
 - `tests/hub/core/actions/test_issue_history.py`
 - `tests/hub/ui/test_history_dialog.py`
 
@@ -82,11 +81,11 @@ Modified:
 
 ## Steps
 
-1. Shim export of `IssueIdentityMismatchError`.
-2. Pure core `history.py`: types, `build_history`, formatter; docs §4.13, R-10, D-03.
-3. Fetch part of `history.py`: `HistoryPayload`, `load_history`; docs `jenkins.md`.
-4. Action `HISTORY` + registration + row-menu test.
-5. Dialog + `UI_ACTIONS` handler + `hub_ui_integration` test.
+1. Pure core `history.py`: types, `build_history`, formatter; docs §4.13, R-10, D-03.
+2. Shim export of `IssueIdentityMismatchError`; fetch part of `history.py`:
+   `HistoryPayload`, `load_history`; docs `jenkins.md`.
+3. Action `HISTORY` + registration + row-menu test.
+4. Dialog + `UI_ACTIONS` handler + `hub_ui_integration` test.
 
 ## Checks (every step)
 

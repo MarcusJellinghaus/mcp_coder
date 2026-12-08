@@ -1,122 +1,147 @@
-# Step 2 — Pure core `hub/core/history.py`: entries, `build_history`, formatter
+# Step 2 — Shim export of `IssueIdentityMismatchError`; fetch part of `history.py`: `HistoryPayload`, `load_history`
 
 ## LLM prompt
 
 Read `pr_info/steps/summary.md`, then implement this step
-(`pr_info/steps/step_2.md`) only. TDD: write the table-driven tests in
-`tests/hub/core/test_history.py` first, then the module. No network, no Qt.
-Update the three docs listed below. Run pylint, the fast pytest set
-(`-n auto`), mypy and lint-imports; all must pass. Format the code and make
-exactly one commit.
+(`pr_info/steps/step_2.md`) only. Step 1's pure part of
+`src/mcp_coder/hub/core/history.py` and its tests in
+`tests/hub/core/test_history.py` exist. TDD: first update
+`tests/test_mcp_workspace_github_smoke.py` and append the fetch tests to
+`tests/hub/core/test_history.py` (fakes, no network), then the shim export and
+the code. Update `docs/hub/data-inventory/jenkins.md`. Run pylint, the fast
+pytest set (`-n auto`), mypy and lint-imports; all must pass. Format the code
+and make exactly one commit.
+
+## Precondition
+
+`IssueManager.get_issue_events` must accept an `event_types` argument (MW3).
+Check with `mcp__mcp-tools-py__get_library_source`
+(`mcp_workspace.github_operations.issues.events_mixin`). If it does not, write
+one line to `pr_info/.blocked.txt` and stop.
 
 ## WHERE
 
-- Create `src/mcp_coder/hub/core/history.py` (pure part only in this step).
-- Create `tests/hub/core/test_history.py`.
-- Docs: `docs/hub/data-model.md` §4.13, `docs/hub/requirements.md` R-10,
-  `docs/hub/open-decisions.md` D-03.
+- `src/mcp_coder/mcp_workspace_github.py` (export)
+- `tests/test_mcp_workspace_github_smoke.py` (count 51)
+- `src/mcp_coder/hub/core/history.py` (append the fetch part)
+- `tests/hub/core/test_history.py` (append the fetch tests)
+- `docs/hub/data-inventory/jenkins.md`
 
-## HOW (imports)
+## Shim
 
-- `from mcp_coder.mcp_workspace_github import EventData`
-- `from mcp_coder.jenkins_operations.models import BuildInfo`
-- Do **not** import `mcp_coder.jenkins_tools` (contract `hub_no_jenkins_tools`)
-  nor `..engine_actions` (import cycle once step 4 registers the action).
+- Add `IssueIdentityMismatchError` to the existing
+  `from mcp_workspace.github_operations import (...)` block (alphabetical).
+- Add `"IssueIdentityMismatchError"` to `__all__` in the `# Issues` group.
+
+Tests first in `tests/test_mcp_workspace_github_smoke.py`:
+
+- `test_all_exports_defined`: `len(__all__) == 51`.
+- New `test_issue_identity_mismatch_error_importable`: import from
+  `mcp_coder.mcp_workspace_github`; assert it is in `__all__` and
+  `issubclass(IssueIdentityMismatchError, ValueError)`.
+
+It is a `ValueError` subclass, so `_github_part` catches it before any
+generic handler.
+
+## HOW (imports added to `history.py`)
+
+- `from mcp_coder.mcp_workspace_github import IssueEventType, IssueIdentityMismatchError, IssueManager`
+- `from mcp_coder.jenkins_operations.client import create_jenkins_client`
+- `from mcp_coder.workflow_utils.rate_limit import as_rate_limit`
+- `from .footer.base import hhmm`
+- `from .model import IssueKey, RepoName`
+- `from .repos import RepoRef, RepoRegistry`
+- `from .sources.jenkins import build_issue`
+
+Call `IssueManager` and `create_jenkins_client` as module attributes so tests
+can monkeypatch `history.IssueManager` / `history.create_jenkins_client`.
 
 ## WHAT
 
 ```python
-STATUS_PAIR_WINDOW_SECONDS = 5
-STATUS_PREFIX = "status-"
+BUILDS_SEARCHED = 100
+HISTORY_EVENT_TYPES = (IssueEventType.LABELED, IssueEventType.UNLABELED,
+                       IssueEventType.CLOSED, IssueEventType.REOPENED)
 
 @dataclass(frozen=True)
-class StatusChange:
-    at: datetime            # aware UTC
-    from_label: str | None  # None = "—"
-    to_label: str | None
-    actor: str | None
+class HistoryPayload:
+    entries: tuple[HistoryEntry, ...]
+    github_error: str | None   # reason the GitHub part is greyed; None = ok
+    jenkins_error: str | None  # reason the Jenkins part is greyed; None = ok
+    jenkins_note: str | None   # "searched the newest 100 builds of <job>" when Jenkins ok
 
-@dataclass(frozen=True)
-class StateChange:
-    at: datetime
-    event: str              # "closed" | "reopened"
-    actor: str | None
-
-@dataclass(frozen=True)
-class BuildEntry:
-    build: BuildInfo        # build.timestamp is already aware UTC
-    step: str
-
-HistoryEntry = StatusChange | StateChange | BuildEntry
-
-def parse_event_time(created_at: str) -> datetime | None: ...
-def build_history(label_events: Sequence[EventData], builds: Sequence[BuildEntry]) -> list[HistoryEntry]: ...
-def entry_time(entry: HistoryEntry) -> datetime: ...
-def console_url(build: BuildInfo) -> str: ...
-def format_duration(ms: int) -> str: ...
-def entry_text(entry: HistoryEntry) -> str: ...
+def rate_limit_text(until: datetime | None) -> str: ...
+def load_history(registry: RepoRegistry, repo_name: RepoName, key: IssueKey,
+                 paused_until: datetime | None) -> HistoryPayload: ...
+def _github_part(ref: RepoRef, number: int, paused_until: datetime | None) -> tuple[list[EventData], str | None]: ...
+def _jenkins_part(ref: RepoRef, key: IssueKey, registry: RepoRegistry) -> tuple[list[BuildEntry], str | None]: ...
 ```
 
 ## ALGORITHM
 
-`parse_event_time`: `datetime.fromisoformat(s)`; `ValueError` (incl. `""`) →
-`None`; naive → `replace(tzinfo=UTC)`, aware → `astimezone(UTC)`.
+`rate_limit_text`: `"rate limited until {hhmm(until)}"`, or
+`"rate limited (reset time unknown)"` for `None`.
 
-`build_history`:
 ```
-timed = [(parse_event_time(e["created_at"]), e) for e in label_events]; drop at=None
-sort timed by (at, event, label or "", actor or "")      # canonical → order-independent
-states = StateChange for event in ("closed", "reopened")
-offs / ons = "unlabeled" / "labeled" events whose label startswith "status-"
-cands = sorted((off.actor != on.actor, |on.at - off.at|, i, j) for i,off, j,on if gap <= 5 s)
-greedy over cands: unused i and j → StatusChange(on.at, off.label, on.label, on.actor or off.actor)
-leftover off → StatusChange(at, label, None, actor); leftover on → StatusChange(at, None, label, actor)
-builds sorted by (timestamp, number); return sorted(changes + states + builds,
-    key=lambda e: (entry_time(e), isinstance(e, BuildEntry)))   # stable sort
+load_history:
+  ref = registry.by_name(repo_name)
+  if ref is None: reason = f"repo {repo_name} not configured"; return HistoryPayload((), reason, reason, None)
+  events, gh_err = _github_part(ref, key[1], paused_until)
+  builds, jk_err = _jenkins_part(ref, key, registry)
+  note = None if jk_err else f"searched the newest {BUILDS_SEARCHED} builds of {ref.executor_job_path}"
+  return HistoryPayload(tuple(build_history(events, builds)), gh_err, jk_err, note)
+
+_github_part:
+  if paused_until is not None: return [], rate_limit_text(paused_until)     # no call
+  try: return IssueManager(repo_url=ref.repo_url).get_issue_events(number, event_types=list(HISTORY_EVENT_TYPES)), None
+  except IssueIdentityMismatchError as exc: return [], str(exc)            # before the broad catch
+  except Exception as exc: rl = as_rate_limit(exc); return [], rate_limit_text(rl.reset_at) if rl else str(exc)
+
+_jenkins_part:
+  job = ref.executor_job_path
+  if not job: return [], f"no executor_job_path for {ref.name}"           # no client created
+  try: builds = create_jenkins_client().get_builds_overview([job], BUILDS_SEARCHED)
+  except Exception as exc: return [], str(exc)                             # ValueError, JenkinsError, …
+  return [BuildEntry(b, m[1]) for b in builds if (m := build_issue(b, registry)) and m[0] == key], None
 ```
 
-`console_url`: `build.url` + `/` if missing + `console`.
-
-`format_duration(ms)`: `< 60 s` → `"{s} s"`, else `"{ms // 60000} min"`.
-
-`entry_text` (time = `entry_time(e).astimezone()` as `%Y-%m-%d %H:%M`, i.e. local):
-- `StatusChange`: `"{time}  {from or '—'} → {to or '—'}"` + `"  by {actor}"` when set.
-- `StateChange`: `"{time}  issue {event}"` + `"  by {actor}"` when set.
-- `BuildEntry`: `"{time}  {step} #{number}  running"` when `status == "running"`,
-  else `"{time}  {step} #{number}  {format_duration(ms)}  {status}"` (duration
-  part omitted when `duration_ms is None`).
+Broad catches get `# pylint: disable=broad-exception-caught` with a comment
+that each part must fail on its own.
 
 ## DATA
 
-`build_history` returns a `list[HistoryEntry]` sorted by time; at equal
-timestamps a status / state change sorts before a build.
+`HistoryPayload` (frozen) is the `ActionResult.payload` of step 3. At most one
+`get_issue_events` and one `get_builds_overview` call per `load_history`.
 
-## Tests (table-driven, `tests/hub/core/test_history.py`)
+## Tests (appended to `tests/hub/core/test_history.py`)
 
-Helpers: `_event(event, label, created_at, actor)` → `EventData` dict;
-`_build(number, ts, status="success", duration_ms=60000, url=...)` → `BuildInfo`.
+Fakes: `FakeIssueManager(repo_url=…)` class whose `get_issue_events(number,
+event_types=None)` records calls and returns / raises a scripted outcome;
+`FakeClient.get_builds_overview(paths, recent_limit)` likewise; registry from
+`tests.hub.conftest.make_repo_ref` with
+`dataclasses.replace(..., executor_job_path="A/Executor")`.
 
-- unlabeled + labeled 3 s apart → one `from → to` with the labeled actor.
-- 6 s apart → two unpaired entries (`X → —`, `— → Y`).
-- equal timestamps: result identical for input order A,B and B,A.
-- two candidate pairs at equal time, different actors → same-actor pairs win.
-- unpaired labeled → `— → X`; unpaired unlabeled → `X → —`.
-- non-status labels dropped; old names (e.g. `status-03f:old-name`) kept by prefix.
-- closed / reopened → `StateChange` with actor.
-- events only (no builds); builds only (no events); both empty → `[]`.
-- ordering: interleaved by time; status change before build at equal time.
-- timezone: `created_at` with `+02:00` offset compares correctly against a UTC
-  build timestamp; result `at` is UTC.
-- empty and malformed `created_at` → event skipped, no exception.
-- `entry_text`: each kind, actor `None`, running build, `duration_ms=None`;
-  expected time built with `at.astimezone()` so the test is TZ-independent.
-- `console_url` with and without a trailing `/`.
+- Both parts ok: one call each; `event_types` are the four types;
+  `paths == ["A/Executor"]`, `recent_limit == 100`; builds of other issues and
+  other repos dropped; an unnamed build (`display_name="#7"`) carrying
+  `label="repo - #1 - implement"` is kept; note text exact; entries interleaved.
+- Engine pause → `IssueManager` never constructed; `github_error ==
+  rate_limit_text(paused_until)`; Jenkins part still filled.
+- `GitHubRateLimitError("x", reset_at=…)` → "rate limited until HH:MM"
+  (`hhmm`); `reset_at=None` → "rate limited (reset time unknown)".
+- `IssueIdentityMismatchError("Issue #1 was transferred …")` → its text.
+- `IssueManager` constructor raising `ValueError` (token missing) → `str(exc)`.
+- No `executor_job_path` → reason; `create_jenkins_client` not called.
+- `create_jenkins_client` raising `ValueError`, client raising `JenkinsError`
+  → `str(exc)`; `jenkins_note is None`; GitHub entries still present.
+- Both parts failing → both reasons, `entries == ()`.
+- Repo not in registry → both reasons `"repo other not configured"`, no calls.
 
 ## Docs
 
-- `data-model.md` §4.13: `HistoryEntry = StatusChange(at, from_label,
-  to_label, actor) | StateChange(at, event, actor) | BuildEntry(BuildInfo,
-  step)`; `StateChange` = closed / reopened; events without a time are skipped.
-- `requirements.md` R-10 and `open-decisions.md` D-03: remove "(and F10's
-  history view)" — folder / git / VS Code state is shown in the Next Action
-  tooltip only.
+`data-inventory/jenkins.md` row `issue_builds`: replace the
+`get_recent_builds(path, name_pattern=issue_pattern(n, repo))` /
+`watch_issues.py` description with: `get_builds_overview([executor job],
+recent_limit=100)` + F2's `build_issue` (LABEL, else display name; finds
+waiting / unnamed builds); 1 request when the history opens; the view shows
+"searched the newest 100 builds of <job>"; status "exists (F10)".
