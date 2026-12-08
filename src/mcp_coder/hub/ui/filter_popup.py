@@ -25,7 +25,11 @@ from PySide6.QtWidgets import (
 )
 
 from ..core.columns.base import ColumnSpec
-from ..core.filters import distinct_values
+from ..core.filters import (
+    COLUMN_FILTERS_KEY,
+    clean_column_filters,
+    distinct_values,
+)
 from .base import HubEngineLike
 
 if TYPE_CHECKING:
@@ -164,17 +168,20 @@ def show_filter_popup(
     """
     snapshot = window.model.snapshot
     rows = snapshot.scope_rows if snapshot is not None else ()
-    current = dict(snapshot.column_filters) if snapshot is not None else {}
+    filters = snapshot.column_filters if snapshot is not None else {}
     counts = distinct_values(rows, spec)
 
     def on_apply(excluded: tuple[str, ...]) -> None:
-        mapping = {k: v for k, v in current.items() if k != spec.id}
+        # The other columns come from the store, not the snapshot: a re-publish
+        # still pending (Clear all, another column's OK) must not be undone.
+        stored = clean_column_filters(engine.settings.get(COLUMN_FILTERS_KEY, {}))
+        mapping = {k: v for k, v in stored.items() if k != spec.id}
         if excluded:
             mapping[spec.id] = excluded
         engine.set_column_filters(mapping)
 
     # The parent keeps the popup alive; the Popup flag keeps it a separate window.
-    popup = FilterPopup(counts, set(current.get(spec.id, ())), on_apply, parent=window)
+    popup = FilterPopup(counts, set(filters.get(spec.id, ())), on_apply, parent=window)
     popup.move(pos)
     popup.show()
     return popup

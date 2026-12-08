@@ -171,6 +171,29 @@ def _repo_row(repo: str, number: int) -> RowView:
     )
 
 
+def _engine_with_filters(
+    qtbot: Any,
+    make_hub_window: Callable[..., Any],
+    tmp_path: Path,
+    stored: dict[str, list[str]],
+) -> tuple[Any, FakeEngine]:
+    """Return a window showing repo rows a, a, b, with ``stored`` as column filters."""
+    from mcp_coder.hub.core.filters import COLUMN_FILTERS_KEY
+
+    rows = (_repo_row("a", 1), _repo_row("a", 2), _repo_row("b", 3))
+    snapshot = make_snapshot(
+        rows=rows[:1],
+        scope_rows=rows,
+        column_filters={k: tuple(v) for k, v in stored.items()},
+    )
+    engine = FakeEngine([snapshot], settings_path=tmp_path / "hub.json")
+    engine.settings.update(COLUMN_FILTERS_KEY, lambda _old: stored, notify=False)
+    window = make_hub_window(engine)
+    engine.emit_next()
+    qtbot.waitUntil(lambda: window.model.snapshot is engine.snapshot, timeout=2000)
+    return window, engine
+
+
 def test_show_filter_popup_applies_full_mapping(
     qtbot: Any, make_hub_window: Callable[..., Any], tmp_path: Path
 ) -> None:
@@ -178,14 +201,9 @@ def test_show_filter_popup_applies_full_mapping(
 
     from mcp_coder.hub.ui.filter_popup import FilterPopup, show_filter_popup
 
-    rows = (_repo_row("a", 1), _repo_row("a", 2), _repo_row("b", 3))
-    snapshot = make_snapshot(
-        rows=rows[:1], scope_rows=rows, column_filters={"pr": ("merged",)}
+    window, engine = _engine_with_filters(
+        qtbot, make_hub_window, tmp_path, {"pr": ["merged"]}
     )
-    engine = FakeEngine([snapshot], settings_path=tmp_path / "hub.json")
-    window = make_hub_window(engine)
-    engine.emit_next()
-    qtbot.waitUntil(lambda: window.model.snapshot is engine.snapshot, timeout=2000)
 
     popup = show_filter_popup(window, engine, REPO_COLUMN, QPoint(0, 0))
     assert window.findChild(FilterPopup) is popup
@@ -196,6 +214,31 @@ def test_show_filter_popup_applies_full_mapping(
     _item(popup, "b").setCheckState(Qt.CheckState.Unchecked)
     _ok(popup)
     assert engine.column_filters_set == [{"pr": ["merged"], "repo": ["b"]}]
+
+
+def test_show_filter_popup_keeps_filters_changed_after_opening(
+    qtbot: Any, make_hub_window: Callable[..., Any], tmp_path: Path
+) -> None:
+    """A change not yet re-published (here: Clear all, then a Status filter) is kept."""
+    from PySide6.QtCore import QPoint, Qt
+
+    from mcp_coder.hub.ui.filter_popup import show_filter_popup
+
+    window, engine = _engine_with_filters(
+        qtbot, make_hub_window, tmp_path, {"pr": ["merged"]}
+    )
+    popup = show_filter_popup(window, engine, REPO_COLUMN, QPoint(0, 0))
+
+    engine.set_column_filters({})
+    engine.set_column_filters({"status": ["closed"]})
+    _item(popup, "b").setCheckState(Qt.CheckState.Unchecked)
+    _ok(popup)
+
+    assert engine.column_filters_set[-1] == {"status": ["closed"], "repo": ["b"]}
+    assert engine.settings.get("column_filters") == {
+        "status": ["closed"],
+        "repo": ["b"],
+    }
 
 
 def test_show_filter_popup_before_any_snapshot_is_empty(
