@@ -19,3 +19,20 @@ tasks
 applied
 applied
 applied
+
+## Round 2 — 2026-12-08
+
+**Findings**:
+
+`.claude/skills/issue_analyse_supervisor/SKILL.md:59` — medium — An "unverified" marker can stay even after the analyst has confirmed the fact. The analyst's report (`.claude/agents/issue-analyst.md:66`, "Claim check") lists only claims that are wrong or stale, and `issue-analyst.md:49-54` never mentions "unverified" markers. So a supervisor-added fact that checks out never shows up in the report. The supervisor cannot tell "confirmed" apart from "not checked", and has nothing to tell the next updater, so the marker is never removed. This misses the acceptance criterion "the next updater removes the marker or fixes the fact". Fix: have the analyst report each "unverified"-marked claim in its scope as confirmed or wrong, and have the supervisor pass confirmed ones to the updater so it removes the marker.
+
+**Decisions**:
+
+tasks
+
+- In .claude/agents/issue-analyst.md (scope rules around :49-54 and the 'Claim check' report section around :66), have the analyst check every claim marked 'unverified' that falls in its scope and report each one as confirmed or wrong, not only the wrong or stale ones. In .claude/skills/issue_analyse_supervisor/SKILL.md (around :59), have the supervisor pass confirmed 'unverified' claims to the next updater with an instruction to remove the marker, and pass wrong ones with an instruction to fix the fact.
+
+**Changes**:
+
+applied
+applied
