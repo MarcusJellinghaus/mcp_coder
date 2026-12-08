@@ -47,9 +47,9 @@ See [step_3.md](./steps/step_3.md)
 ### Step 4: `hub_ui_integration` test for the Tasks column + doc fixes
 See [step_4.md](./steps/step_4.md)
 
-- [ ] Implementation (UI integration test + doc updates)
-- [ ] Quality checks (pylint, pytest, mypy, format) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (UI integration test + doc updates)
+- [x] Quality checks (pylint, pytest, mypy, format) — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 

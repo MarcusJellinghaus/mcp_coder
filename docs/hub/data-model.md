@@ -225,7 +225,7 @@ Polled per shown repo: incremental (default 3 min, D-08), full (`cache_refresh_m
 | Derived | Type | Derivation | Shown as | Req |
 |---|---|---|---|---|
 | `assignment` | `Literal["me", "other", "none"]` | `assignees` vs. `me` | Show unassigned filter | R-03 |
-| `tasks` | `TaskCount(open, total) \| None`; `None` = no checkbox | `count_tasks(body)` (planned: T1) | Tasks column, hidden by default | R-110 |
+| `tasks` | `TaskCount(open, total, open_items) \| None`; `None` = no checkbox; `open_items` = stripped text after the checkbox of each open task, in body order | `count_tasks(body)` (`hub/core/tasks.py`), stored as the `TASKS` cell | Tasks column, hidden by default | R-110 |
 
 ### 4.3 Status
 
