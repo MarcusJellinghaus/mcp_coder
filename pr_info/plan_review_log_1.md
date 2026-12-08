@@ -28,3 +28,26 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-08
+
+**Findings**:
+
+pr_info/steps/step_1.md:171 — high — The ready-to-merge message now goes out only "when ready", and readiness is read only on an event (`PR created` line or a `status-10` row at the next rebuild). CI is usually still running when the `PR created` line arrives, and a PR with red CI or a non-clean mergeable state never becomes ready. In list mode the watcher reports nothing for a `status-10` entry until the PR merges or closes. So on the last open sub-issue, or whenever no other event follows, the "PR #N for #X is ready to merge" stop never fires and the run waits silently. That breaks the issue's requirement that the merge stop stays (§5). Fix: when the PR is not ready, either send the stop anyway with its readiness state (merge only when ready), or name the re-check trigger, and make a red CI or a non-clean mergeable state a stop.
+pr_info/steps/step_1.md:202 — medium — Holds, the merge opt-in, `merge-self` and clear-cut fixes are read on resume "from the journal", but the journal is `<epic>_<date>.md`, so a run resumed on a later day finds a new or empty file. Holds would be lost (held sub-issues analysed and approved), and so would the one-fix-per-hand-off-kind count. Also say which journal files are read on resume and in what order (e.g. all of the epic's dated journals, oldest first, latest line wins). Keep `<epic>_bash_commands.md` out of that set. Apply the same wording at :92.
+pr_info/steps/step_1.md:129 — medium — Branch steps wait until "no lane runs", and a lane stays busy until its approval returns, including while it waits for the user's answer to an analysis question. Two lanes parked on unanswered questions then block every failure-label step, `status-17f-tasks` and clear-cut fix (bot-blocking work), even though no analyst is reading the checkout. The issue's rationale only covers analysts that are reading the checkout. State that a branch step waits only for running analyst / updater / approver agents, not for a lane waiting on the user. Keep :102 consistent with that.
+
+**Decisions**:
+
+tasks
+
+- pr_info/steps/step_1.md:171: make sure the "PR #N for #X is ready to merge" stop cannot be lost silently. When the `PR created` line or a `status-10` row shows a PR that is not ready yet, send the stop anyway and include its readiness state (CI pending, red, or mergeable state). Merge only when the PR is ready. A red CI or a non-clean mergeable state is a stop. Keep the opt-in and `merge-self` rules unchanged.
+- pr_info/steps/step_1.md:202 and :92: say which journal files are read on resume. Read all of the epic's dated `<epic>_<date>.md` journals, oldest first, with the latest line winning, so that holds, the merge opt-in, `merge-self` and clear-cut fixes survive a resume on a later day. Keep `<epic>_bash_commands.md` out of that set. Use the same wording at both places.
+- pr_info/steps/step_1.md:129 and :102: state that a pending branch step waits only for running analyst, updater and approver agents to finish. It does not wait for a lane that is parked on an unanswered user question. Make :102 say the same.
+
+**Changes**:
+
+applied
+applied
+applied
+applied
