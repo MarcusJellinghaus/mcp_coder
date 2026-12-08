@@ -18,3 +18,23 @@ tasks
 applied
 applied
 applied
+
+## Round 2 — 2026-12-08
+
+**Findings**:
+
+`pr_info/steps/step_3.md:79` — low — The "hidden column" test only sets `default_visible=False` on a core spec. The core has no notion of visibility, so this test cannot fail and does not cover the acceptance criterion (a column hidden through H1b's column chooser keeps its filter). Better: in step 7, hide the Repo column with `window.tree.setColumnHidden` after a filter is set, and assert the rows stay filtered.
+`pr_info/steps/step_4.md:48` — low — `FakeEngine.set_column_filters` only records the call. The `FakeEngine` class docstring (`tests/hub/conftest.py:333`) says every setter "write[s] through the store like the real engine", so the new setter makes that docstring wrong. Fix: write through the store with `self.settings.update(COLUMN_FILTERS_KEY, ..., notify=False)` as `set_filters` does, or reword the docstring.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_3.md (around line 79), remove or reword the core 'hidden column' test that only sets `default_visible=False`. The core has no notion of visibility, so that test cannot fail. In pr_info/steps/step_7.md, add a GUI test that cover the acceptance criterion instead: set a filter on the Repo column, hide that column with `window.tree.setColumnHidden`, and assert the rows stay filtered.
+- In pr_info/steps/step_4.md (around line 48), make `FakeEngine.set_column_filters` write through the store with `self.settings.update(COLUMN_FILTERS_KEY, ..., notify=False)`, the same way `set_filters` does. This keeps the `FakeEngine` docstring in tests/hub/conftest.py:333 true.
+
+**Changes**:
+
+applied
+applied
+applied
