@@ -26,9 +26,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 ### Step 1: Workflow context variable, set by the CLI
 See [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation: `llm/run_context.py`, `cli/main.py` sets workflow, autouse reset fixture in `tests/conftest.py`, tests in `tests/llm/test_run_context.py` and `tests/cli/test_main.py`
-- [ ] Quality checks (format, mypy, ruff, targeted pytest, lint-imports, tach) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: `llm/run_context.py`, `cli/main.py` sets workflow, autouse reset fixture in `tests/conftest.py`, tests in `tests/llm/test_run_context.py` and `tests/cli/test_main.py`
+- [x] Quality checks (format, mypy, ruff, targeted pytest, lint-imports, tach) — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: `step_name` in `prompt_llm`, workflow in metadata, per-step params in phase 1
 See [step_2.md](./steps/step_2.md)
