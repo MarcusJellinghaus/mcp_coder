@@ -124,13 +124,34 @@ def test_dispatch_label_set_before_build_end_is_m3() -> None:
     assert waiting.calls == 0
 
 
+def test_busy_label_set_before_build_end_read_after_is_m3() -> None:
+    # Crash case: the build ended without moving the busy label on.
+    waiting = Waiting(True)
+    result = stuck_check(
+        entry([BUSY], first_seen=0, read=12),
+        LABELS,
+        [build(7)],
+        minutes(13),
+        waiting,
+    )
+    assert result == MismatchResult("M3", f"build #7 ended success, label still {BUSY}")
+    assert waiting.calls == 0
+
+
+def test_busy_label_set_before_build_end_read_before_is_silent() -> None:
+    result = stuck_check(
+        entry([BUSY], first_seen=0, read=9), LABELS, [build(7)], minutes(13), None
+    )
+    assert result is None
+
+
 def test_build_ending_on_its_start_label_is_not_m3() -> None:
     # on_finished sets first-seen to max(old first-seen, build end) = build end.
     first_seen = max(minutes(0), minutes(10))
     item = entry([DISPATCH], first_seen=None, read=12)
     item.status_first_seen_at = first_seen
     result = stuck_check(item, LABELS, [build(7)], minutes(20), None)
-    assert result is None or result.kind != "M3"
+    assert result == MismatchResult("waiting", "waiting: executors unknown")
 
 
 @pytest.mark.parametrize(
