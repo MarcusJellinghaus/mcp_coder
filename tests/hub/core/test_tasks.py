@@ -103,6 +103,36 @@ FENCE = "```"
             id="mid-line-unclosed-comment",
         ),
         pytest.param(
+            f"- [ ] a\n{FENCE}html\n<!-- template start\n{FENCE}\n- [ ] b\n- [ ] c\n",
+            TaskCount(3, 3, ("a", "b", "c")),
+            id="comment-inside-fence-is-literal",
+        ),
+        pytest.param(
+            "- [ ] strip `<!--` markers\n- [ ] b\n"
+            "- [ ] keep `<!--` and `-->` literal\n- [ ] map `-->` arrows\n",
+            TaskCount(
+                4,
+                4,
+                (
+                    "strip `<!--` markers",
+                    "b",
+                    "keep `<!--` and `-->` literal",
+                    "map `-->` arrows",
+                ),
+            ),
+            id="comment-markers-in-code-spans",
+        ),
+        pytest.param(
+            "- [ ] a <!-- note\n  more -->\n- [ ] b",
+            TaskCount(2, 2, ("a", "b")),
+            id="inline-comment-over-continuation-line",
+        ),
+        pytest.param(
+            "Text <!-- open\n\n- [ ] a\n\n-->",
+            TaskCount(1, 1, ("a",)),
+            id="inline-comment-stops-at-blank-line",
+        ),
+        pytest.param(
             "    - [ ] x",
             TaskCount(1, 1, ("x",)),
             id="four-space-indent",
