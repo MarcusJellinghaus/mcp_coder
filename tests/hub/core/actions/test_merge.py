@@ -288,6 +288,24 @@ def test_run_patches_cache_with_the_actual_old_label(fake: _FakeMerge) -> None:
     assert fact.value["labels"] == [MERGED]
 
 
+def test_run_patches_cache_when_snapshot_lacks_the_status_label(
+    fake: _FakeMerge,
+) -> None:
+    row = _row("pr_created")
+    result = MERGE.run(_ctx(row, labels=["bug"]), row)
+    assert result.ok is True
+    assert fake.finish_calls[0][1]["from_label_id"] == "pr_created"
+    assert fake.cache_calls == [
+        (RepoIdentifier.from_full_name("owner/repo"), 1, PR_CREATED, MERGED)
+    ]
+    fact = result.issues[KEY]
+    assert fact.value is not None
+    assert fact.value["labels"] == ["bug", MERGED]
+    memory = result.memory[KEY](RowMemory())
+    assert memory.refreshed_at == fact.fetched_at
+    assert memory.refreshed_at is not None
+
+
 def test_run_merge_failed_reports_the_error(fake: _FakeMerge) -> None:
     fields: tuple[CommentField, ...] = (
         ("Stage", "Auto-merge"),

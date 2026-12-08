@@ -196,20 +196,20 @@ def _run(  # pylint: disable=too-many-locals
             message=f"{message} — label update failed",
             refresh=_REFRESH_PR_HEALTH,
         )
-    if not (written and old is not None):
+    if not written:
         return ActionResult(ok=merged, message=message, refresh=_REFRESH_PR_HEALTH)
     new = names[outcome.label_id]
+    # No status label in the snapshot: swap from the label the write started
+    # from; the cache patch adds ``new`` even when that label is absent.
+    cache_old = old if old is not None else names.get(from_label_id, "")
     update_issue_labels_in_cache(
-        RepoIdentifier.from_full_name(ref.full_name), key[1], old, new
+        RepoIdentifier.from_full_name(ref.full_name), key[1], cache_old, new
     )
     read_at = utc_now()
-    replacement = cast(
-        IssueData,
-        {
-            **issue,
-            "labels": [new if label == old else label for label in issue["labels"]],
-        },
-    )
+    labels = [new if label == old else label for label in issue["labels"]]
+    if new not in labels:
+        labels.append(new)
+    replacement = cast(IssueData, {**issue, "labels": labels})
     return ActionResult(
         ok=merged,
         message=message,
