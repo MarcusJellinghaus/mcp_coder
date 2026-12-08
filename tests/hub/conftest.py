@@ -28,7 +28,12 @@ from mcp_coder.hub.core.columns.base import ColumnSpec
 from mcp_coder.hub.core.cycles import CYCLES, launch_bot
 from mcp_coder.hub.core.cycles.base import CycleContext, Toggle
 from mcp_coder.hub.core.engine import HubEngine
-from mcp_coder.hub.core.filters import Filters
+from mcp_coder.hub.core.filters import (
+    COLUMN_FILTERS_KEY,
+    Filters,
+    filterable_columns,
+    merge_column_filters,
+)
 from mcp_coder.hub.core.groups import FlatGrouper
 from mcp_coder.hub.core.labels import LabelCatalogue, catalogue_from_config
 from mcp_coder.hub.core.model import (
@@ -355,6 +360,7 @@ class FakeEngine:  # pylint: disable=too-many-instance-attributes
         self.stopped = False
         self.view_modes_set: list[str] = []
         self.filters_set: list[Filters] = []
+        self.column_filters_set: list[dict[str, list[str]]] = []
 
     def start(self) -> None:
         """Record the start."""
@@ -374,6 +380,17 @@ class FakeEngine:  # pylint: disable=too-many-instance-attributes
         """Save the view mode to the store and record it."""
         self.settings.update("view_mode", lambda _old: mode_id, notify=False)
         self.view_modes_set.append(mode_id)
+        return _resolved_none()
+
+    def set_column_filters(self, mapping: Mapping[str, Sequence[str]]) -> Future[None]:
+        """Save the column filters to the store and record them."""
+        ids = frozenset(filterable_columns(self.columns))
+        self.settings.update(
+            COLUMN_FILTERS_KEY,
+            lambda old: merge_column_filters(old, mapping, ids),
+            notify=False,
+        )
+        self.column_filters_set.append({k: list(v) for k, v in mapping.items()})
         return _resolved_none()
 
     def emit_next(self) -> HubSnapshot:

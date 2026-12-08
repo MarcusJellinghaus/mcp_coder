@@ -28,7 +28,12 @@ from .cycles.base import Cycle, CycleContext, cycle_repos
 from .engine_actions import ActionRunner, as_utc
 from .engine_cycles import CycleRunner
 from .engine_futures import combine, resolved
-from .filters import Filters
+from .filters import (
+    COLUMN_FILTERS_KEY,
+    Filters,
+    filterable_columns,
+    merge_column_filters,
+)
 from .footer.base import FooterSegment
 from .groups import Grouper
 from .links import LinkIndexBuilder
@@ -133,6 +138,7 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
             link_builders=tuple(link_builders),
             grouper=grouper,
             segments=tuple(segments),
+            columns=self._columns,
         )
         self._store = settings
         self._on_snapshot = on_snapshot
@@ -566,6 +572,24 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
             A future resolving once the re-publish ran.
         """
         self._store.update("filters", lambda _old: filters.to_dict(), notify=False)
+        return self._publish_workers.submit(self._publish)
+
+    def set_column_filters(self, mapping: Mapping[str, Sequence[str]]) -> Future[None]:
+        """Save the column filters (registered columns only) and re-publish without a poll.
+
+        ``mapping`` is the full set for the registered filterable columns: a registered
+        column missing from it loses its filter, ``{}`` clears them all. Filters of columns
+        not registered (dormant) are kept in ``hub.json``.
+
+        Returns:
+            A future resolving once the re-publish ran.
+        """
+        ids = frozenset(filterable_columns(self._columns))
+        self._store.update(
+            COLUMN_FILTERS_KEY,
+            lambda old: merge_column_filters(old, mapping, ids),
+            notify=False,
+        )
         return self._publish_workers.submit(self._publish)
 
     def set_view_mode(self, mode_id: str) -> Future[None]:
