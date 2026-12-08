@@ -47,3 +47,17 @@ User decision before round 1: keep the landed `## Merging` section and grant; ga
 
 **Status**: committed
 
+## Round 3 — 2026-12-08
+**Findings**: no critical, high or medium; round 2 edits verified (cross-repo `reference_name`, this-repo clear-cut scope, journal wording, fences, self-check); all Step 1 keep targets and Step 2 old strings still match.
+- L: "Restart the watcher after … returning to `main`" duplicated the new Branches bullet.
+- L: Two Stops edits described as fragments, leaving the implementer to splice the bold label.
+- L: ALGORITHM merge line omitted the other-repo and no-`merge-pr` cases.
+
+**Decisions**: all accepted — cheap, and they remove implementer ambiguity (the previous implementation run blocked on plan ambiguity).
+
+**User decisions**: none.
+
+**Changes**: `step_1.md` only — base-update bullet reduced to "Restart the watcher after updating."; both Stops edits given as full target lines (fenced); ALGORITHM line lists "this repo" in the merge-pr condition.
+
+**Status**: committed
+

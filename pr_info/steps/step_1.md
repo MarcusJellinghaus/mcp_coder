@@ -60,7 +60,7 @@ on start / resume / each event:
     else released 01b (every open blocker at status-99:merged, no open session) and a free lane -> final round
     else first bot-blocking human step -> run it
     else first unanalysed status-01 with a free lane -> early analysis
-    status-10 row / PR created -> "Merging" (merge-pr if opt-in on and not merge-self, else ready-to-merge stop once)
+    status-10 row / PR created -> "Merging" (merge-pr if opt-in on, not merge-self, this repo; else ready-to-merge stop once)
     restart the watcher if the list isn't empty; every unheld sub-issue finished -> End
 ```
 
@@ -140,7 +140,7 @@ Replace the whole section with the following. Bullets marked *(keep)* keep their
   - `git` `status` with `--branch` must show the base branch (normally `main`) and a clean tree. Anything else → stop; never rebase, reset or switch someone else's checkout.
   - Not while another agent works on a branch in the shared checkout (e.g. a rebase the user asked for). Allowed while lanes run.
   - Then `git_branch(name=<base>, update=True)`; not updated → stop.
-  - Restart the watcher after updating or returning to `main`.
+  - Restart the watcher after updating.
 - **After a merge:** a merge counts only once `github_pr_view` shows the PR as merged, or the issue carries `status-99`. Then update the base branch.
 - **Merged-PR lookup** (closed blocker, or a `status-10` entry without an open PR): *(keep the three sub-bullets)*
 - **End:** every unheld sub-issue finished → report, listing the held ones; offer to close the epic only when none are held; delete the run folder.
@@ -165,7 +165,10 @@ Replace the **When** bullet with the bullets below. **How**, **Merged**, **Refus
 
 ### `## Stops that need the user` — changes only
 
-- **Plan / code review labels**: start with "Unless clear-cut ("Per sub-issue"): report and ask …", rest unchanged.
+- **Plan / code review labels**: the line starts as below, rest unchanged:
+  ```markdown
+  - **Plan / code review labels** (`status-04`, `status-07`), unless clear-cut ("Per sub-issue"): report and ask the user to review and approve themselves …
+  ```
 - New bullet after it: `- **A second clear-cut hand-off** of the same kind on one sub-issue.`
 - **Merge**: replace the bullet and its two sub-bullets with:
   ```markdown
@@ -173,7 +176,10 @@ Replace the **When** bullet with the bullets below. **How**, **Merged**, **Refus
     - The ready-to-merge stop ("Merging").
     - A `merge-pr` stop as in "Merging": a refusal other than `dirty` / `ci-failed`, exit 2, a 4th run.
   ```
-- **A failure that isn't transient**: "… that isn't transient or clear-cut (failure label, `RESULT: problem`): diagnose, then ask."
+- **A failure that isn't transient**: the line becomes:
+  ```markdown
+  - **A failure that isn't transient or clear-cut** (failure label, `RESULT: problem`): diagnose, then ask.
+  ```
 - New bullet:
   ```markdown
   - **Branch state:** the `git status --branch` check fails, a switch finds a diverged branch, or the automated rebase fails. Never reset.
