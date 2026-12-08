@@ -37,9 +37,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 3: Docs — drop `parked`, describe the `awaiting_blocker` contributor — [step_3.md](./steps/step_3.md)
 
-- [ ] Implementation: edit `docs/hub/data-model.md` (§4.3, §4.10) and `docs/hub/data-inventory/status-label.md`
-- [ ] Quality checks (format, pytest) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: edit `docs/hub/data-model.md` (§4.3, §4.10) and `docs/hub/data-inventory/status-label.md`
+- [x] Quality checks (format, pytest) — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 
