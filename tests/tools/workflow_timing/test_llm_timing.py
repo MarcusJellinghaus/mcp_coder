@@ -25,8 +25,19 @@ analyse_turn = _extract.analyse_turn
 exclusive_seconds = _extract.exclusive_seconds
 split_turns = _extract.split_turns
 _resolve_review_kind = _extract._resolve_review_kind
+_pytest_columns = _extract._pytest_columns
 
 T0 = datetime(2026, 12, 1, 10, 0, 0, tzinfo=UTC)
+
+# The unit filter of the project's pytest rule: longer than the 200 chars the
+# ``args`` column keeps, so test paths after it are cut from ``args``.
+UNIT = (
+    "not git_integration and not claude_cli_integration and not copilot_cli_integration"
+    " and not install_integration and not jenkins_integration"
+    " and not langchain_integration and not llm_integration and not mlflow_integration"
+    " and not setup_integration and not textual_integration"
+    " and not hub_probe_integration and not hub_ui_integration and not integration"
+)
 
 
 def _ts(seconds: float) -> str:
@@ -171,11 +182,77 @@ def test_analyse_turn_rebuilds_timeline() -> None:
     assert by_tool["read"]["queued_s"] == pytest.approx(29.0)
     assert by_tool["pytest"]["args"] == json.dumps({"extra_args": ["-n", "auto"]})
     assert by_tool["pytest"]["result_head"] == "Pytest check completed. 3 passed"
+    assert (by_tool["pytest"]["test_paths"], by_tool["pytest"]["pytest_kind"]) == (
+        False,
+        "other",
+    )
+    assert (by_tool["read"]["test_paths"], by_tool["read"]["pytest_kind"]) == ("", "")
     assert row["out_of_order"] == 0
     # A text block has no duration field, so a text-first response folds its
     # time to first output into llm_text (ttft 0).
     assert [r["ttft_s"] for r in api_rows] == [pytest.approx(1.0), pytest.approx(0.0)]
     assert row["t:llm_text"] == pytest.approx(2.0)
+
+
+@pytest.mark.parametrize(
+    ("tool_input", "expected"),
+    [
+        ({"extra_args": ["-m", UNIT, "tests/utils/test_x.py"]}, (True, "targeted")),
+        (
+            {"markers": [UNIT], "extra_args": ["tests/utils/test_x.py"]},
+            (True, "targeted"),
+        ),
+        (
+            {"markers": [UNIT], "extra_args": ["tests/test_x.py::test_a"]},
+            (True, "targeted"),
+        ),
+        (
+            {"markers": [UNIT], "extra_args": ["C:\\repo\\tests\\test_x.py"]},
+            (False, "unit_suite"),
+        ),
+        (
+            {"markers": [UNIT], "extra_args": ["/repo/tests/test_x.py"]},
+            (False, "unit_suite"),
+        ),
+        (
+            {"markers": [UNIT], "extra_args": ["--deselect", "tests/x.py::t"]},
+            (False, "unit_suite"),
+        ),
+        (
+            {"markers": [UNIT], "extra_args": ["--deselect=tests/x.py::t"]},
+            (False, "unit_suite"),
+        ),
+        ({"extra_args": ["-n", "auto", "-m", UNIT]}, (False, "unit_suite")),
+        ({"markers": ["git_integration"]}, (False, "other")),
+        ({"markers": [UNIT], "extra_args": ["-k", "parse"]}, (False, "other")),
+        ({"extra_args": ["-n", "auto"]}, (False, "other")),
+        ({"extra_args": "tests/x.py"}, (False, "other")),
+    ],
+    ids=[
+        "m_filter_and_path",
+        "markers_and_path",
+        "node_id",
+        "absolute_windows_path",
+        "absolute_posix_path",
+        "deselect_two_tokens",
+        "deselect_one_token",
+        "m_filter_no_path",
+        "integration_only",
+        "k_expression",
+        "unfiltered",
+        "non_list_extra_args",
+    ],
+)
+def test_pytest_columns(tool_input: dict[str, Any], expected: tuple[bool, str]) -> None:
+    row = _pytest_columns("pytest", tool_input)
+    assert (row["test_paths"], row["pytest_kind"]) == expected
+
+
+def test_pytest_columns_empty_for_other_buckets() -> None:
+    assert _pytest_columns("read", {"extra_args": ["tests/x.py"]}) == {
+        "test_paths": "",
+        "pytest_kind": "",
+    }
 
 
 def test_resolve_review_kind_uses_last_reviewer_on_branch() -> None:

@@ -75,7 +75,7 @@ def main(argv: list[str] | None = None) -> int:
     common = ["--input", str(out), "--args-for", "--slowest", "0"]
     sections: list[tuple[str, list[str]]] = [
         ("By workflow", ["--group-by", "workflow"]),
-        ("By workflow step", ["--group-by", "step"]),
+        ("By workflow step", ["--group-by", "step", "--args-for", "pytest"]),
     ]
     if (out / "llm_timing_builds.csv").is_file():
         sections.append(("By repo and workflow", ["--group-by", "repo-workflow"]))

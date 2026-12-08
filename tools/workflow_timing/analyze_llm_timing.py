@@ -9,6 +9,8 @@ Reports, per workflow step:
 4. API latency: time-to-first-token and request duration vs tokens.
 5. With ``--outcomes``: check results grouped by their first line.
 6. With a builds CSV: Jenkins build duration vs. LLM time inside it.
+7. With pytest in ``--args-for`` (default): pytest calls per step split into
+   targeted / unit_suite / other, with calls per turn.
 
 Usage::
 
@@ -24,7 +26,7 @@ import csv
 import re
 import statistics
 import sys
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any
 
@@ -212,6 +214,36 @@ def print_check_args(tool_rows: list[dict[str, Any]], bucket: str, top: int) -> 
         )
 
 
+def print_pytest_split(
+    turns: list[dict[str, Any]], tools: list[dict[str, Any]]
+) -> None:
+    """Print pytest calls per step and kind (targeted / unit_suite / other), with calls per turn."""
+    rows = [r for r in tools if r["bucket"] == "pytest"]
+    if not rows:
+        return
+    if "pytest_kind" not in rows[0]:
+        print(
+            "\n(no pytest_kind column in the tools CSV: re-run extract_llm_timing.py"
+            " for the pytest split)"
+        )
+        return
+    turns_per_step = Counter(group_key(t, "step") for t in turns)
+    stats: dict[tuple[str, str], list[float]] = defaultdict(list)
+    for row in rows:
+        key = (group_key(row, "step"), row["pytest_kind"] or "other")
+        stats[key].append(num(row["duration_s"]))
+    print("\n## pytest split per step")
+    print(
+        f"{'step':40s} {'kind':10s} {'calls':>6s} {'total_min':>9s} {'median':>7s} {'per_turn':>8s}"
+    )
+    for (step, kind), values in sorted(stats.items()):
+        per_turn = len(values) / (turns_per_step[step] or 1)
+        print(
+            f"{step[:40]:40s} {kind:10s} {len(values):6d} {sum(values) / 60:9.1f} "
+            f"{statistics.median(values):7.1f} {per_turn:8.2f}"
+        )
+
+
 def print_outcomes(tool_rows: list[dict[str, Any]], bucket: str, top: int) -> None:
     """Group one bucket's results by their first words (digits -> N)."""
     stats: dict[str, list[float]] = defaultdict(list)
@@ -386,6 +418,8 @@ def main(argv: list[str] | None = None) -> int:
     print_queue(turns, tools)
     for bucket in args.args_for:
         print_check_args(tools, bucket, args.args_top)
+    if "pytest" in args.args_for:
+        print_pytest_split(turns, tools)
     for bucket in args.outcomes:
         print_outcomes(tools, bucket, args.args_top)
     print_api(api)

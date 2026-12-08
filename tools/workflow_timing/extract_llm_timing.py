@@ -30,7 +30,8 @@ Outputs (default ``.ml_flow_analysis/``):
 
 - ``llm_timing_turns.csv``  one row per turn, exclusive seconds per label
 - ``llm_timing_api.csv``    one row per API request (latency, tokens)
-- ``llm_timing_tools.csv``  one row per tool call (duration, bucket)
+- ``llm_timing_tools.csv``  one row per tool call (duration, bucket; pytest
+  calls also test_paths and pytest_kind)
 
 - ``llm_timing_builds.csv`` one row per Jenkins build (with ``--jenkins``)
 
@@ -51,6 +52,9 @@ import argparse
 import contextlib
 import csv
 import json
+import ntpath
+import posixpath
+import re
 import sys
 import time
 from collections import defaultdict
@@ -321,6 +325,7 @@ def analyse_turn(
                         "queued_s": round(t0 - issued, 3),
                         "is_error": is_error,
                         "args": _args_summary(bucket, tool_input),
+                        **_pytest_columns(bucket, tool_input),
                         "result_head": _result_head(bucket, block.get("content")),
                     }
                 )
@@ -400,6 +405,72 @@ def _args_summary(bucket: str, tool_input: Any) -> str:
     if isinstance(tool_input, str):
         return tool_input[:200]
     return json.dumps(tool_input, sort_keys=True, default=str)[:200]
+
+
+# Options whose next token is a value, never a test path.
+_VALUE_OPTIONS = frozenset(
+    {
+        "-m",
+        "-k",
+        "-p",
+        "-o",
+        "-c",
+        "--deselect",
+        "--ignore",
+        "--ignore-glob",
+        "--tach-base",
+        "--rootdir",
+        "--basetemp",
+        "--cov",
+    }
+)
+
+
+def _pytest_columns(bucket: str, tool_input: Any) -> dict[str, Any]:
+    """``test_paths`` and ``pytest_kind`` of a pytest call; ``""`` for other buckets.
+
+    Reads the full input, not the cut ``args``: a long ``-m`` filter pushes
+    test paths past its 200 characters. A relative test path makes the call
+    ``targeted`` (mcp-tools-py ignores absolute paths and runs the whole
+    suite); otherwise a ``not ...`` marker filter without ``-k`` makes it
+    ``unit_suite``; everything else is ``other``.
+    """
+    if bucket != "pytest":
+        return {"test_paths": "", "pytest_kind": ""}
+    params = tool_input if isinstance(tool_input, dict) else {}
+    extra = params.get("extra_args")
+    words = [str(t) for t in extra] if isinstance(extra, list) else []
+    markers = params.get("markers")
+    if isinstance(markers, list):
+        filters = [str(m) for m in markers]
+    elif isinstance(markers, str):
+        filters = [markers]
+    else:
+        filters = []
+    has_path = has_k = False
+    it = iter(words)
+    for word in it:
+        if word in _VALUE_OPTIONS:
+            value = next(it, "")
+            if word == "-m":
+                filters.append(value)
+            elif word == "-k":
+                has_k = True
+        elif (
+            not word.startswith("-")
+            and ("/" in word or "\\" in word or "::" in word or word.endswith(".py"))
+            and not (ntpath.isabs(word) or posixpath.isabs(word))
+        ):
+            has_path = True
+    if has_path:
+        kind = "targeted"
+    elif has_k:
+        kind = "other"
+    elif any(re.search(r"\bnot\b", f) for f in filters):
+        kind = "unit_suite"
+    else:
+        kind = "other"
+    return {"test_paths": has_path, "pytest_kind": kind}
 
 
 def _result_head(bucket: str, content: Any) -> str:
