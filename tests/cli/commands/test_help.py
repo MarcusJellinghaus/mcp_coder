@@ -66,12 +66,13 @@ def test_command_categories_contains_all_commands() -> None:
         "check file-size",
         "gh-tool checkout-issue-branch",
         "gh-tool set-status",
+        "gh-tool merge-pr",
         "gh-tool get-base-branch",
         "gh-tool define-labels",
         "gh-tool issue-stats",
         "git-tool compact-diff",
     ]
-    assert len(all_command_names) == 27
+    assert len(all_command_names) == 28
     for cmd in expected_commands:
         assert cmd in all_command_names, f"Missing command: {cmd}"
 
@@ -87,6 +88,7 @@ def test_command_categories_contains_all_commands() -> None:
         "check file-size",
         "gh-tool checkout-issue-branch",
         "gh-tool set-status",
+        "gh-tool merge-pr",
         "gh-tool get-base-branch",
         "gh-tool define-labels",
         "gh-tool issue-stats",

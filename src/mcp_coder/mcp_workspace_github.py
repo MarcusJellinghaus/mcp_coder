@@ -86,6 +86,7 @@ from mcp_workspace.github_operations.pr_types import (
     AlertData,
     ChangesRequestedData,
     ConversationCommentData,
+    PRFeedback,
     ReviewThreadData,
 )
 
@@ -126,6 +127,7 @@ __all__: list[str] = [
     "AlertData",
     "ChangesRequestedData",
     "ConversationCommentData",
+    "PRFeedback",
     "ReviewThreadData",
     # Trust
     "get_trusted_commenters",

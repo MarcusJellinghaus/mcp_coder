@@ -81,7 +81,7 @@ Skills provide structured workflows for common tasks. Run `mcp-coder init` to de
 |---------|---------|
 | `/discuss` | Step-by-step discussion of open questions and suggestions |
 | `/jenkins_watch` | Follow an issue's (or all) Jenkins builds until something needs a look, then analyse it |
-| `/epic_run` | Work through an epic's sub-issues in one session: analysis, human steps, Jenkins watching; you review and merge |
+| `/epic_run` | Work through an epic's sub-issues in one session: analysis, human steps, Jenkins watching; merges each PR through [`gh-tool merge-pr`](../cli-reference.md#gh-tool-merge-pr); you review |
 
 ## Knowledge Base & Agents
 

@@ -52,6 +52,7 @@ Automated stages, normally dispatched by the coordinator. See the [Development P
 | [`check file-size`](#check-file-size) | Check file sizes against maximum line count |
 | [`gh-tool checkout-issue-branch`](#gh-tool-checkout-issue-branch) | Checkout or create a branch linked to a GitHub issue |
 | [`gh-tool set-status`](#gh-tool-set-status) | Update GitHub issue workflow status label |
+| [`gh-tool merge-pr`](#gh-tool-merge-pr) | Squash-merge an issue's PR if nothing blocks it |
 | [`gh-tool get-base-branch`](#gh-tool-get-base-branch) | Detect base branch for current feature branch |
 | [`gh-tool define-labels`](#gh-tool-define-labels) | Sync workflow status labels to GitHub |
 | [`gh-tool issue-stats`](#gh-tool-issue-stats) | Display issue statistics by workflow status |
@@ -615,9 +616,7 @@ Set the workflow status label on a GitHub issue. Removes any existing status lab
 mcp-coder gh-tool set-status [LABEL] [OPTIONS]
 ```
 
-Without `--issue NUMBER`, the issue number is extracted from the branch name, which must follow `{issue_number}-title` (for example `123-feature-name`). `--from-status LABEL` is a precondition guard: it only updates when the issue's current status matches. `--force` bypasses the clean working directory check. `mcp-coder gh-tool set-status --help` lists the available labels.
-
-Used for failure recovery (see [Failure Handling](processes-prompts/processes/failure-handling.md)).
+Without `--issue NUMBER`, the issue number is extracted from the branch name, which must follow `{issue_number}-title` (for example `123-feature-name`). `--from-status LABEL` is a precondition guard: it only updates when the issue's current status matches. `--force` bypasses the clean working directory check. `mcp-coder gh-tool set-status --help` lists the available labels. Used for failure recovery (see [Failure Handling](processes-prompts/processes/failure-handling.md)).
 
 ```bash
 mcp-coder gh-tool set-status status-05:plan-ready
@@ -627,9 +626,15 @@ mcp-coder gh-tool set-status status-05:plan-ready --issue 123 --from-status stat
 
 ---
 
+### gh-tool merge-pr
+
+Squash-merge an issue's open PR if no showstopper blocks it, otherwise refuse. Used by `/epic_run`: `mcp-coder gh-tool merge-pr ISSUE_NUMBER [--project-dir PATH]`. Checks, output, exit codes and refusal tokens: [Auto-merge](configuration/config.md#auto-merge).
+
+---
+
 ### gh-tool get-base-branch
 
-Detect the base branch for the current feature branch, for diffs and rebases.
+Detect the base branch for the current feature branch, for diffs and rebases. Also available as an MCP tool in mcp-workspace.
 
 ```bash
 mcp-coder gh-tool get-base-branch [--project-dir PATH]
@@ -646,8 +651,6 @@ Priority order:
 BASE_BRANCH=$(mcp-coder gh-tool get-base-branch)
 git diff ${BASE_BRANCH}...HEAD
 ```
-
-Also available as an MCP tool in mcp-workspace.
 
 ---
 

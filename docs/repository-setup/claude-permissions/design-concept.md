@@ -50,6 +50,8 @@ Review checklist for every skill and agent. Agents in this repo: [agent-permissi
 | Web | `WebFetch(domain:*)` — unrestricted ([#1434](https://github.com/MarcusJellinghaus/mcp_coder/issues/1434)) |
 | Bash | `mcp-coder gh-tool checkout-issue-branch:*`, `tools/jenkins_builds.sh`, `jenkins_download_log.sh`, `jenkins_download_logs.sh`, `jenkins_watch.sh`, `jenkins_watch_follow.sh` |
 
+`mcp-coder gh-tool merge-pr` is not in `settings.local.json` on purpose: `/epic_run` grants it through `allowed-tools`, so merging stays out of the bots' sessions.
+
 ## 3. Mechanisms
 
 Background: [how-it-works §5–§10](how-it-works.md#5-skills).

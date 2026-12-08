@@ -89,7 +89,7 @@ Inside the orchestration band the order is also fixed: `workflows` on top, then 
 | `icoder` | Interactive terminal chat. Logic lives in a Textual-free core; the UI is a thin shell, which keeps it testable. |
 | `hub` | PySide6 window over all active issues. `hub.core` is UI-free (engine, extension points); `hub.ui` is the only `PySide6` importer. Never imports `cli`. |
 | `workflows` | `implement`, `create_plan`, `create_pr`, `fix_ci`, `fix_conflict`, `pr_health`, `review`, `vscodeclaude`, `coordinator`. Each owns its labels, config and failure categories. |
-| `workflow_steps`, `workflow_utils`, `checks`, `services` | Reusable pieces under the workflows. Primitives never import upward. `workflow_steps/merge.py` is the shared auto-merge step for `create_pr`, `fix_ci` and `fix_conflict`. |
+| `workflow_steps`, `workflow_utils`, `checks`, `services` | Reusable pieces under the workflows. Primitives never import upward. `workflow_steps/merge.py` is the shared auto-merge step for `create_pr`, `fix_ci` and `fix_conflict`, and its merge helpers also back `gh-tool merge-pr`. |
 | `llm` | One interface over Claude Code CLI (primary), Copilot CLI and LangChain. Owns streaming, session storage and logging of LLM calls. |
 | `prompts`, `prompt_manager` | Prompt templates and the system and project prompts layered on them. |
 | `install` | Provisions a target environment for `mcp-coder install`. Reads policy from the target's `pyproject.toml`. `install/project_setup.py` backs `mcp-coder setup`: runs the declared steps in order, the `python` built-in in-process through `install()`, and fails on files setup changed. `install/setup_state.py` owns the setup record `.mcp-coder/setup.json` and `setup --check`. |

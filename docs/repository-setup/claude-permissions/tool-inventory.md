@@ -136,4 +136,5 @@ Write = publishes off-machine.
 | `tools/jenkins_builds.sh`, `jenkins_download_log.sh`, `jenkins_download_logs.sh` | Jenkins read, no MCP tool | `settings.local.json` |
 | `tools/jenkins_watch.sh` | Jenkins read, GitHub issue reads via the shared issue cache, no MCP tool; writes only its `.scratch/` run folder and the shared issue cache | `settings.local.json`, `jenkins_watch` and `epic_run` skills |
 | `tools/jenkins_watch_follow.sh` | Follows the watcher's `--output` file for the Monitor tool; stdlib only; writes only a `<file>.cursor` next to the file it follows | `settings.local.json`, `jenkins_watch` and `epic_run` skills |
-| `mcp-coder gh-tool checkout-issue-branch` | `implement_direct` branch checkout, no MCP tool | `settings.local.json`, `implement_direct` skill — the only pre-approved `gh-tool` subcommand; define-labels / issue-stats prompt (human CLI actions) |
+| `mcp-coder gh-tool checkout-issue-branch` | `implement_direct` branch checkout, no MCP tool | `settings.local.json`, `implement_direct` skill — the only `gh-tool` subcommand pre-approved in `settings.local.json`; define-labels / issue-stats prompt (human CLI actions) |
+| `mcp-coder gh-tool merge-pr *` | `/epic_run` guarded squash-merge, no MCP tool | `epic_run` skill only (`allowed-tools`) — deliberately not in `settings.local.json`, which the bots' sessions load |
