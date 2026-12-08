@@ -616,9 +616,7 @@ Set the workflow status label on a GitHub issue. Removes any existing status lab
 mcp-coder gh-tool set-status [LABEL] [OPTIONS]
 ```
 
-Without `--issue NUMBER`, the issue number is extracted from the branch name, which must follow `{issue_number}-title` (for example `123-feature-name`). `--from-status LABEL` is a precondition guard: it only updates when the issue's current status matches. `--force` bypasses the clean working directory check. `mcp-coder gh-tool set-status --help` lists the available labels.
-
-Used for failure recovery (see [Failure Handling](processes-prompts/processes/failure-handling.md)).
+Without `--issue NUMBER`, the issue number is extracted from the branch name, which must follow `{issue_number}-title` (for example `123-feature-name`). `--from-status LABEL` is a precondition guard: it only updates when the issue's current status matches. `--force` bypasses the clean working directory check. `mcp-coder gh-tool set-status --help` lists the available labels. Used for failure recovery (see [Failure Handling](processes-prompts/processes/failure-handling.md)).
 
 ```bash
 mcp-coder gh-tool set-status status-05:plan-ready
@@ -630,41 +628,13 @@ mcp-coder gh-tool set-status status-05:plan-ready --issue 123 --from-status stat
 
 ### gh-tool merge-pr
 
-Squash-merge an issue's open PR if no showstopper blocks it, otherwise refuse. Used by `/epic_run`.
-
-```bash
-mcp-coder gh-tool merge-pr ISSUE_NUMBER [--project-dir PATH]
-```
-
-Finds the open PR whose head branch matches `N-…` / `…/N_…`, then checks, in this order: draft, unresolved review threads, standing changes-requested reviews, real-green CI on the head SHA (waits for pending CI), code-scanning alerts, mergeable state, the review state again and the head SHA. Then it squash-merges with the SHA guard. Works through the GitHub API on the PR's head SHA only; independent of `auto_merge` and of the status label. Writes nothing else: no labels, comments, rebase or push. One result line on stdout (`merged PR #N into <base>` or `refused: <token>`), logs on stderr. Exit code 0 merged, 1 refused, 2 error (invalid project dir, no GitHub token, auth error, rate limit, branch listing failed).
-
-Refusal tokens:
-
-- `no-pr` — no open PR with a head SHA on a matching branch
-- `several-prs` — more than one matching open PR
-- `draft` — the PR is a draft
-- `threads` — unresolved review threads
-- `changes-requested` — a standing changes-requested review
-- `review-read-failed` — the review state could not be read
-- `ci-failed` — CI failed on the head SHA
-- `ci-not-green` — no passed CI run on exactly the head SHA
-- `alerts` — open code-scanning alerts
-- `alerts-unavailable` — the alert check failed (CodeQL run or alerts read)
-- `dirty` — merge conflict with the base branch
-- `behind` — the branch is behind the base branch
-- `not-mergeable:<state>` — any other mergeable state, e.g. `blocked` or `unknown`
-- `head-moved` — the head SHA changed during the checks
-- `merge-refused:<status>` — GitHub refused the merge (HTTP status, or `error`)
-
-```bash
-mcp-coder gh-tool merge-pr 123
-```
+Squash-merge an issue's open PR if no showstopper blocks it, otherwise refuse. Used by `/epic_run`: `mcp-coder gh-tool merge-pr ISSUE_NUMBER [--project-dir PATH]`. Checks, output, exit codes and refusal tokens: [Auto-merge](configuration/config.md#auto-merge).
 
 ---
 
 ### gh-tool get-base-branch
 
-Detect the base branch for the current feature branch, for diffs and rebases.
+Detect the base branch for the current feature branch, for diffs and rebases. Also available as an MCP tool in mcp-workspace.
 
 ```bash
 mcp-coder gh-tool get-base-branch [--project-dir PATH]
@@ -681,8 +651,6 @@ Priority order:
 BASE_BRANCH=$(mcp-coder gh-tool get-base-branch)
 git diff ${BASE_BRANCH}...HEAD
 ```
-
-Also available as an MCP tool in mcp-workspace.
 
 ---
 

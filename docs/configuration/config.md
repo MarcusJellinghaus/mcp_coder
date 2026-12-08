@@ -689,6 +689,26 @@ With `auto_merge = true`, `create-pr`, `fix-ci` and `fix-conflict` squash-merge 
 
 [`gh-tool merge-pr`](../cli-reference.md#gh-tool-merge-pr) (run by `/epic_run`) runs the same real-green, alert and SHA guards independent of `auto_merge`. It never rebases and writes no labels: where auto-merge would rebase or set a label, it refuses instead.
 
+It finds the open PR whose head branch matches `N-…` / `…/N_…`, then checks, in this order: draft, unresolved review threads, standing changes-requested reviews, real-green CI on the head SHA (waits for pending CI), code-scanning alerts, mergeable state, the review state again and the head SHA. Then it squash-merges with the SHA guard. Works through the GitHub API on the PR's head SHA only; independent of the status label. Writes nothing else: no labels, comments, rebase or push. One result line on stdout (`merged PR #N into <base>` or `refused: <token>`), logs on stderr. Exit code 0 merged, 1 refused, 2 error (invalid project dir, no GitHub token, auth error, rate limit, branch listing failed).
+
+`merge-pr` refusal tokens:
+
+- `no-pr` — no open PR with a head SHA on a matching branch
+- `several-prs` — more than one matching open PR
+- `draft` — the PR is a draft
+- `threads` — unresolved review threads
+- `changes-requested` — a standing changes-requested review
+- `review-read-failed` — the review state could not be read
+- `ci-failed` — CI failed on the head SHA
+- `ci-not-green` — no passed CI run on exactly the head SHA
+- `alerts` — open code-scanning alerts
+- `alerts-unavailable` — the alert check failed (CodeQL run or alerts read)
+- `dirty` — merge conflict with the base branch
+- `behind` — the branch is behind the base branch
+- `not-mergeable:<state>` — any other mergeable state, e.g. `blocked` or `unknown`
+- `head-moved` — the head SHA changed during the checks
+- `merge-refused:<status>` — GitHub refused the merge (HTTP status, or `error`)
+
 > ⚠️ **Auto-merge removes the merge as the last human step.** Bot-written code is merged without review unless branch protection requires approvals — and then every run ends on `99f`. Pair it with the [issue-body trust gate](../repository-setup/github.md#issue-body-trust) ([#1375](https://github.com/MarcusJellinghaus/mcp_coder/issues/1375)).
 
 Caveats:
