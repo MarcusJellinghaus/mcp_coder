@@ -19,3 +19,24 @@ tasks
 applied
 applied
 applied
+
+## Round 2 — 2026-12-08
+
+**Findings**:
+
+src/mcp_coder/jenkins_tools/watch.py:736 — low — After a pattern change, the baseline puts every build the listing shows for the first time into `previous`. That includes new builds of entries already watched, which the old pattern also matched. A build of a watched entry (or of a candidate) that starts and fails inside that one 15-s window raises no `problem` event and joins nothing. Only builds the old pattern did not match should count as already seen.
+src/mcp_coder/jenkins_tools/watch.py:688 — low — Epic mode does not reset the idle timer after a timeout event. For an entry without a coordinator section sitting at a bot label (`timeout_result` → `stuck`), `repo.waiting(client)` therefore runs again on every 15-s poll for the rest of the run. Only the event itself is suppressed by `fresh`, not the extra Jenkins request.
+src/mcp_coder/jenkins_tools/watch_epic.py:299 — low — `rebuild` joins entries after `read_repo` has already run `repo.prs` on that poll's read. A candidate joining at `status-10` has no PR check until the next due read, so its `done merged #<pr>` event comes one read interval (2 min) late.
+
+**Decisions**:
+
+tasks
+
+- src/mcp_coder/jenkins_tools/watch.py:736 — when the baseline is rebuilt after a pattern change, put into `previous` only the builds the old pattern did not match. Builds of entries that were already watched (or of candidates), which the old pattern also matched, must still go through `problem` and join handling. Add a test: a build of an already-watched entry that first shows up and fails in the poll right after a pattern change still raises a `problem` event.
+- src/mcp_coder/jenkins_tools/watch.py:688 — in epic mode, reset the idle timer of an entry once its timeout event (`timeout_result` → `stuck`) has been raised, as single-issue mode does. Then `repo.waiting(client)` stops running on every 15-s poll for an entry stuck at a bot label. Add a test: after a `stuck` event, the next polls make no further `waiting` call for that entry until its timer runs out again.
+
+**Changes**:
+
+applied
+applied — one change from the literal wording: a build the old pattern matched still counts as already seen if it started before the previous listing. Without that, a narrower pattern would bring old builds back into the --limit window and raise problem again, which the issue rules out ("Any pattern change, not only a wider one"). Only matching builds that started after that listing go through problem and join. The logic is in watch_epic.no_news, with a table test. The watch test is in tests/jenkins_tools/test_watch_epic_polls.py.
+applied — In poll(), touch(entry) now runs before repo.waiting(client) / finish(), so after a timeout event in epic mode the entry's timer starts again. In list and single mode the watch ends at that result, so nothing changes there. The test is in tests/jenkins_tools/test_watch_epic_polls.py, and run_epic got a waiting parameter. With either fix reverted, its new test fails. With both fixes in, all unit tests pass (11541 passed, 11 skipped), and mypy, ruff, vulture and the file-size check are clean (watch.py stays at 750 lines).
