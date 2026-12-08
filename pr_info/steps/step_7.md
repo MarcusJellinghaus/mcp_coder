@@ -38,10 +38,11 @@ WIDGET_KINDS = {"toggle": _toggle, "readonly": _readonly, "link": _link,
 ```
 _link:    value falsy -> QLabel("–"); else QLabel(f'<a href="{value}">{value}</a>'), linkActivated.connect(webbrowser.open)
 _button:  QPushButton(setting.label); setEnabled(not disabled); clicked -> run_action(setting.id, None, repo)
-_text:    QLineEdit(str(value)); setEnabled(not disabled); key = setting_key(setting, repo)
+_text:    shown = [str(value)]; QLineEdit(shown[0]); setEnabled(not disabled); key = setting_key(setting, repo)
           editingFinished -> text = edit.text().strip()
-                             if text != engine.settings.get(key, DEFAULT_CHORE_LABEL): _write(engine, key, text)
-          # compares with the displayed value (the default when nothing is saved):
+                             if text != shown[0]: _write(engine, key, text); shown[0] = text
+          # compares with the value shown in the field (the setting's value callback
+          # supplies the default when nothing is saved), not a chores-specific constant:
           # an editingFinished without an edit writes nothing and fires no change callback
 _chores:  isinstance(value, str) -> disabled QPushButton(value)
           else QPushButton(f"Chores ({len(value)})"); clicked -> show_chores_dialog(repo, value, button.window())
