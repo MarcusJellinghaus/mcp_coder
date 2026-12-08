@@ -169,7 +169,14 @@ Claude's `input_tokens` excludes cache tokens, so `total_tokens` is `input_token
 
 **Parameters:**
 - Step 0 logs `model`, `provider` and `working_directory` as run parameters
-- `branch_name`, `step_name` and `prompt_length` go to `step_N_all_params.json`
+- `step_N_all_params.json` holds the per-step fields: `workflow`, `step_name`, `branch_name`, `prompt_length` and `stream_file_url` (plus `model`, `provider`, `working_directory`). It is written before the LLM call and rewritten after it, so failed or killed steps keep it.
+  - `workflow` — the CLI command name with spaces as `-` (e.g. `implement`, `check-branch-status`)
+  - `step_name` — the step within the workflow (e.g. `step_3`, `review_round_2`, `commit_message`); `null` for direct prompts
+  - `stream_file_url` — on Jenkins, `<BUILD_URL>artifact/<path relative to WORKSPACE>` of the archived stream file; `null` outside Jenkins or when the file is not under `WORKSPACE`
+
+**Run tags** (set when a run is created; a resumed session keeps its run's tags):
+- `provider`, `workflow`, `repo` (`owner/name` of the `origin` remote), `issue_number` (leading number of the branch), `branch_name`, `mcp_coder_version` — each only when known
+- On Jenkins only: `ci.job_name`, `ci.build_number`, `ci.build_url`, `ci.executor` (from `JOB_NAME`, `BUILD_NUMBER`, `BUILD_URL`, `EXECUTOR_NUMBER`)
 
 **Artifacts** (under `conversation_data/`):
 - `step_N_prompt.txt` — the prompt text

@@ -47,9 +47,9 @@ See [step_3.md](./steps/step_3.md)
 ### Step 4: Archived stream-file URL in `step_N_all_params.json` + docs
 See [step_4.md](./steps/step_4.md)
 
-- [ ] Implementation: `_archived_stream_url`, phase-2 `stream_file_url`, guarded `tool_trace` lookup, URL tests, `docs/configuration/mlflow-integration.md`
-- [ ] Quality checks (format, mypy, ruff, targeted pytest, lint-imports, tach) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: `_archived_stream_url`, phase-2 `stream_file_url`, guarded `tool_trace` lookup, URL tests, `docs/configuration/mlflow-integration.md`
+- [x] Quality checks (format, mypy, ruff, targeted pytest, lint-imports, tach) — fix all issues
+- [x] Commit message prepared
 
 ### Step 5: `step_name` in the implement workflow
 See [step_5.md](./steps/step_5.md)

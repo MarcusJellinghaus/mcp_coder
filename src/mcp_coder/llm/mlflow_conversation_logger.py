@@ -14,6 +14,7 @@ from contextlib import contextmanager
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 from ..mcp_workspace_git import (
     extract_issue_number_from_branch,
@@ -73,6 +74,42 @@ def _run_tags(metadata: dict[str, Any]) -> dict[str, str]:
     return {key: str(value) for key, value in tags.items() if value}
 
 
+def _archived_stream_url(response_data: dict[str, Any]) -> str | None:
+    """Return the Jenkins artifact URL of the response's stream file.
+
+    Jenkins archives files relative to ``WORKSPACE``, so the URL is
+    ``<BUILD_URL>artifact/<path relative to WORKSPACE>``. Path parts are
+    compared resolved and case-folded so that the match works on Windows
+    executors (case-insensitive) and Linux alike.
+
+    Args:
+        response_data: LLM response dict; ``raw_response["stream_file"]`` is read.
+
+    Returns:
+        The artifact URL, or None when ``BUILD_URL`` / ``WORKSPACE`` are unset,
+        the response has no stream file, or the file lies outside ``WORKSPACE``.
+        Never raises, also for a ``raw_response`` that is not a dict.
+    """
+    build_url = os.environ.get("BUILD_URL")
+    workspace = os.environ.get("WORKSPACE")
+    raw = response_data.get("raw_response")
+    stream_file = raw.get("stream_file") if isinstance(raw, dict) else None
+    if not (isinstance(stream_file, str) and stream_file and build_url and workspace):
+        return None
+    try:
+        file_parts = Path(stream_file).resolve().parts
+        ws_parts = Path(workspace).resolve().parts
+    except (OSError, ValueError):
+        return None
+    n = len(ws_parts)
+    if len(file_parts) <= n or [p.casefold() for p in file_parts[:n]] != [
+        p.casefold() for p in ws_parts
+    ]:
+        return None
+    # Jenkins' BUILD_URL ends with "/"
+    return f"{build_url}artifact/{quote('/'.join(file_parts[n:]))}"
+
+
 @contextmanager
 def mlflow_conversation(
     prompt: str,
@@ -130,13 +167,15 @@ def mlflow_conversation(
         # Phase 2: log response or error, end run
         try:
             if result["response_data"]:
+                metadata["stream_file_url"] = _archived_stream_url(
+                    result["response_data"]
+                )
                 mlflow_logger.log_conversation(
                     prompt, result["response_data"], metadata
                 )
                 # Log tool trace artifact if present (any provider that emits tool events)
-                tool_trace = (
-                    result["response_data"].get("raw_response", {}).get("tool_trace")
-                )
+                raw = result["response_data"].get("raw_response")
+                tool_trace = (raw if isinstance(raw, dict) else {}).get("tool_trace")
                 if tool_trace:
                     mlflow_logger.log_artifact(
                         json.dumps(tool_trace, indent=2, default=str),

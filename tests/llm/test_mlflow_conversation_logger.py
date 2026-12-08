@@ -52,7 +52,9 @@ class TestMlflowConversationHappyPath:
 
         # Verify Phase 2: log_conversation called with prompt and response
         mock_logger.log_conversation.assert_called_once_with(
-            "What is Python?", response_data, {"model": "claude-3", "workflow": None}
+            "What is Python?",
+            response_data,
+            {"model": "claude-3", "workflow": None, "stream_file_url": None},
         )
         mock_logger.end_run.assert_called_once_with("FINISHED", session_id="sid-1")
 

@@ -8,6 +8,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from mcp_coder.llm.mlflow_conversation_logger import (
+    _archived_stream_url,
     _mcp_coder_version,
     _run_tags,
     mlflow_conversation,
@@ -176,3 +177,172 @@ class TestMlflowConversationTags:
         tags = mock_logger.start_run.call_args.kwargs["tags"]
         assert tags == {"provider": "claude"}
         mock_logger.end_run.assert_called_once()
+
+
+_BUILD_URL = "https://jenkins.example/job/Windows-Agents/job/Executor/2935/"
+
+
+def _stream_response(path: Path | str) -> dict[str, Any]:
+    return {"raw_response": {"stream_file": str(path)}}
+
+
+def _set_build_env(monkeypatch: pytest.MonkeyPatch, workspace: Path | str) -> None:
+    monkeypatch.setenv("BUILD_URL", _BUILD_URL)
+    monkeypatch.setenv("WORKSPACE", str(workspace))
+
+
+class TestArchivedStreamUrl:
+    """Tests for ``_archived_stream_url``."""
+
+    def test_file_under_workspace(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A file under WORKSPACE maps to the build's artifact URL."""
+        workspace = tmp_path.resolve()
+        stream = workspace / "repo" / "logs" / "claude-sessions" / "x.ndjson"
+        _set_build_env(monkeypatch, workspace)
+
+        url = _archived_stream_url(_stream_response(stream))
+
+        assert url == f"{_BUILD_URL}artifact/repo/logs/claude-sessions/x.ndjson"
+
+    def test_path_is_url_quoted(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Spaces in the relative path are quoted, separators kept."""
+        workspace = tmp_path.resolve()
+        _set_build_env(monkeypatch, workspace)
+
+        url = _archived_stream_url(_stream_response(workspace / "a b" / "x.ndjson"))
+
+        assert url == f"{_BUILD_URL}artifact/a%20b/x.ndjson"
+
+    @pytest.mark.parametrize("transform", [str.upper, str.swapcase])
+    def test_workspace_in_other_letter_case(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, transform: Any
+    ) -> None:
+        """Letter case of WORKSPACE does not matter for the prefix match."""
+        workspace = tmp_path.resolve()
+        stream = workspace / "repo" / "x.ndjson"
+        _set_build_env(monkeypatch, transform(str(workspace)))
+
+        url = _archived_stream_url(_stream_response(stream))
+
+        assert url == f"{_BUILD_URL}artifact/repo/x.ndjson"
+
+    def test_file_outside_workspace(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A file outside WORKSPACE has no artifact URL."""
+        base = tmp_path.resolve()
+        _set_build_env(monkeypatch, base / "ws")
+
+        assert _archived_stream_url(_stream_response(base / "other" / "x")) is None
+
+    def test_workspace_itself(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The workspace directory itself is not an archived file."""
+        workspace = tmp_path.resolve()
+        _set_build_env(monkeypatch, workspace)
+
+        assert _archived_stream_url(_stream_response(workspace)) is None
+
+    @pytest.mark.parametrize("missing", ["BUILD_URL", "WORKSPACE"])
+    def test_env_unset(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, missing: str
+    ) -> None:
+        """Without BUILD_URL or WORKSPACE there is no URL."""
+        workspace = tmp_path.resolve()
+        _set_build_env(monkeypatch, workspace)
+        monkeypatch.delenv(missing)
+
+        assert _archived_stream_url(_stream_response(workspace / "x")) is None
+
+    @pytest.mark.parametrize(
+        "response",
+        [
+            {},
+            {"raw_response": None},
+            {"raw_response": "text"},
+            {"raw_response": {}},
+            {"raw_response": {"stream_file": None}},
+            {"raw_response": {"stream_file": ""}},
+        ],
+    )
+    def test_no_stream_file(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        response: dict[str, Any],
+    ) -> None:
+        """A missing or malformed raw_response / stream_file yields None."""
+        _set_build_env(monkeypatch, tmp_path.resolve())
+
+        assert _archived_stream_url(response) is None
+
+
+@patch(f"{_MODULE}._run_tags", return_value={})
+@patch(f"{_MODULE}.get_mlflow_logger")
+class TestMlflowConversationStreamUrl:
+    """Tests for the ``stream_file_url`` ``mlflow_conversation`` logs."""
+
+    def test_url_in_metadata(
+        self,
+        mock_get_logger: MagicMock,
+        _mock_run_tags: MagicMock,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """On Jenkins the archived stream URL reaches ``log_conversation``."""
+        mock_logger = _enabled_logger(has_session=False)
+        mock_get_logger.return_value = mock_logger
+        workspace = tmp_path.resolve()
+        _set_build_env(monkeypatch, workspace)
+
+        with mlflow_conversation(prompt="hi", provider="claude") as result:
+            result["response_data"] = {
+                "text": "ok",
+                **_stream_response(workspace / "repo" / "x.ndjson"),
+            }
+
+        metadata = mock_logger.log_conversation.call_args[0][2]
+        assert metadata["stream_file_url"] == f"{_BUILD_URL}artifact/repo/x.ndjson"
+
+    def test_no_url_without_env(
+        self,
+        mock_get_logger: MagicMock,
+        _mock_run_tags: MagicMock,
+        tmp_path: Path,
+    ) -> None:
+        """Outside Jenkins ``stream_file_url`` is None."""
+        mock_logger = _enabled_logger(has_session=False)
+        mock_get_logger.return_value = mock_logger
+
+        with mlflow_conversation(prompt="hi", provider="claude") as result:
+            result["response_data"] = {
+                "text": "ok",
+                **_stream_response(tmp_path / "x.ndjson"),
+            }
+
+        metadata = mock_logger.log_conversation.call_args[0][2]
+        assert metadata["stream_file_url"] is None
+
+    def test_malformed_raw_response_still_ends_run(
+        self,
+        mock_get_logger: MagicMock,
+        _mock_run_tags: MagicMock,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """A non-dict raw_response neither skips ``log_conversation`` nor ``end_run``."""
+        mock_logger = _enabled_logger(has_session=False)
+        mock_get_logger.return_value = mock_logger
+        _set_build_env(monkeypatch, tmp_path.resolve())
+
+        with mlflow_conversation(prompt="hi", provider="claude") as result:
+            result["response_data"] = {"text": "ok", "raw_response": None}
+
+        metadata = mock_logger.log_conversation.call_args[0][2]
+        assert metadata["stream_file_url"] is None
+        mock_logger.end_run.assert_called_once_with("FINISHED", session_id=None)
