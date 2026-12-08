@@ -26,6 +26,7 @@ from mcp_coder.mcp_workspace_git import (
 )
 from mcp_coder.mcp_workspace_github import IssueManager
 from mcp_coder.utils.log_utils import OUTPUT
+from mcp_coder.workflow_utils.github_target import Target, manager_kwargs
 from mcp_coder.workflow_utils.label_transitions import update_workflow_label
 
 logger = logging.getLogger(__name__)
@@ -209,7 +210,7 @@ def _order_key(field: CommentField) -> float:
 
 
 def build_failure_comment(
-    project_dir: Path,
+    target: Target,
     *,
     title: str,
     kind: str,
@@ -221,11 +222,13 @@ def build_failure_comment(
 
     Renders ``## ❌ <title> <kind>``, then the non-``None`` fields sorted by
     ``FIELD_ORDER`` (unknown labels just before ``Next step``), then an
-    optional extra section after one blank line. ``Branch``, ``Elapsed`` and
-    ``Build`` (from ``BUILD_URL``) are added here.
+    optional extra section after one blank line. ``Elapsed`` and ``Build``
+    (from ``BUILD_URL``) are added here, and ``Branch`` (local branch and
+    HEAD) for a project directory. A repo-URL target has no checkout, so its
+    caller passes ``Branch`` itself.
 
     Args:
-        project_dir: Path to the project git repository.
+        target: Project directory or GitHub repo URL.
         title: Workflow title, e.g. ``"Implementation"``.
         kind: ``"Failed"``, ``"Handed Off"`` or ``"Crashed"``.
         fields: Caller fields as ``(label, value)``; ``None`` values are skipped.
@@ -235,7 +238,7 @@ def build_failure_comment(
     Returns:
         The comment body.
     """
-    branch, sha = _branch_head(project_dir)
+    branch, sha = _branch_head(target) if isinstance(target, Path) else (None, None)
     branch_value = None if not branch else (f"{branch} @ {sha}" if sha else branch)
     all_fields: list[CommentField] = [
         *fields,
@@ -325,16 +328,21 @@ def handle_workflow_failure(
                 logger.warning("Failed to post failure comment: %s", exc)
 
 
-def post_issue_comment(project_dir: Path, issue_number: int, body: str) -> None:
+def post_issue_comment(target: Target, issue_number: int, body: str) -> None:
     """Post a comment on the issue. Best-effort: logs a warning on failure, never raises.
 
     Args:
-        project_dir: Path to the project git repository.
+        target: Project directory or GitHub repo URL.
         issue_number: Issue to comment on.
         body: Comment body in Markdown.
     """
     try:
-        IssueManager(project_dir).add_comment(issue_number, body)
+        manager = (
+            IssueManager(target)
+            if isinstance(target, Path)
+            else IssueManager(**manager_kwargs(target))
+        )
+        manager.add_comment(issue_number, body)
     except Exception as exc:  # pylint: disable=broad-exception-caught
         logger.warning("Failed to post comment: %s", exc)
 

@@ -1,4 +1,4 @@
-"""Tests for finish_auto_merge."""
+"""Tests for finish_auto_merge and finish_merge_outcome."""
 
 from collections.abc import Iterator
 from pathlib import Path
@@ -6,7 +6,12 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from mcp_coder.workflow_steps.merge import MergeOutcome, finish_auto_merge
+from mcp_coder.workflow_steps.merge import (
+    MergeOutcome,
+    finish_auto_merge,
+    finish_merge_outcome,
+)
+from mcp_coder.workflow_utils.github_target import Target
 
 _MOD = "mcp_coder.workflow_steps.merge"
 _FIELDS = (("Stage", "Auto-merge"), ("Error", "refused"))
@@ -120,3 +125,75 @@ def test_label_applied_before_comment(mocks: _Mocks) -> None:
 
     names = [c[0] for c in mocks.parent.mock_calls]
     assert names.index("apply_final_label") < names.index("post_issue_comment")
+
+
+def _finish_core(
+    outcome: MergeOutcome,
+    *,
+    target: Target = Path("/fake"),
+    issue_number: int | None = 42,
+    update_issue_labels: bool = True,
+    post_issue_comments: bool = True,
+) -> tuple[int, bool]:
+    return finish_merge_outcome(
+        target,
+        outcome,
+        from_label_id="fixing_ci",
+        issue_number=issue_number,
+        update_issue_labels=update_issue_labels,
+        post_issue_comments=post_issue_comments,
+    )
+
+
+@pytest.mark.parametrize(
+    ("label_id", "write_rc", "expected"),
+    [
+        ("merged", 0, (0, True)),
+        ("merged", 1, (1, False)),
+        ("merge_failed", 0, (1, True)),
+    ],
+)
+def test_core_returns_rc_and_label_written(
+    mocks: _Mocks, label_id: str, write_rc: int, expected: tuple[int, bool]
+) -> None:
+    mocks.apply_final_label.return_value = write_rc
+
+    assert _finish_core(MergeOutcome(label_id)) == expected
+
+
+def test_core_update_labels_false_writes_nothing(mocks: _Mocks) -> None:
+    assert _finish_core(MergeOutcome("merged"), update_issue_labels=False) == (
+        0,
+        False,
+    )
+    mocks.apply_final_label.assert_not_called()
+
+
+def test_core_no_issue_number_label_not_written(mocks: _Mocks) -> None:
+    rc, written = _finish_core(MergeOutcome("merged"), issue_number=None)
+
+    assert (rc, written) == (0, False)
+    mocks.apply_final_label.assert_not_called()
+
+
+def test_core_url_target_passed_unchanged(mocks: _Mocks) -> None:
+    url = "https://github.com/o/r"
+
+    assert _finish_core(MergeOutcome("merge_failed", _FIELDS), target=url) == (
+        1,
+        True,
+    )
+    mocks.apply_final_label.assert_called_once_with(
+        url, "fixing_ci", "merge_failed", 42
+    )
+    mocks.build_failure_comment.assert_called_once_with(
+        url, title="Auto-merge", kind="Failed", fields=_FIELDS
+    )
+    mocks.post_issue_comment.assert_called_once_with(url, 42, "comment body")
+
+
+def test_finish_auto_merge_returns_int(mocks: _Mocks) -> None:
+    result = _finish(MergeOutcome("merged"))
+
+    assert isinstance(result, int)
+    assert result == 0

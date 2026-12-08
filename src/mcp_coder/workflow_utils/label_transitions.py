@@ -23,6 +23,7 @@ from mcp_coder.mcp_workspace_github import (
 )
 from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.workflow_utils.branch_linkage import is_branch_linked_to_issue
+from mcp_coder.workflow_utils.github_target import Target, manager_kwargs
 from mcp_coder.workflow_utils.rate_limit import raise_if_rate_limited
 
 logger = logging.getLogger(__name__)
@@ -168,7 +169,7 @@ def update_workflow_label(
 
 
 def apply_final_label(
-    project_dir: Path,
+    target: Target,
     from_label_id: str,
     to_label_id: str,
     issue_number: int | None = None,
@@ -179,7 +180,8 @@ def apply_final_label(
     so run_guarded's safety net is not triggered.
 
     Args:
-        project_dir: Project directory (used for the manager and branch lookup).
+        target: Project directory or GitHub repo URL. Only a project
+            directory allows the branch-name fallback for the error message.
         from_label_id: Internal ID of the workflow's busy label.
         to_label_id: Internal ID of the intended final label.
         issue_number: Optional pre-validated issue number.
@@ -192,7 +194,7 @@ def apply_final_label(
             time.sleep(FINAL_LABEL_RETRY_DELAY_SECONDS)
         try:
             if update_workflow_label(
-                IssueManager(project_dir=project_dir),
+                IssueManager(**manager_kwargs(target)),
                 from_label_id,
                 to_label_id,
                 validated_issue_number=issue_number,
@@ -203,10 +205,10 @@ def apply_final_label(
             logger.warning("Final label update failed (attempt %d): %s", attempt, exc)
 
     number = issue_number
-    if number is None:
+    if number is None and isinstance(target, Path):
         try:
             number = extract_issue_number_from_branch(
-                get_current_branch_name(project_dir) or ""
+                get_current_branch_name(target) or ""
             )
         except Exception:  # pylint: disable=broad-exception-caught  # only for the error message
             number = None

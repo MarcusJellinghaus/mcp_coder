@@ -47,3 +47,18 @@ class TestPollMergeableState:
         assert mock_sleep.call_count == expected_sleeps
         assert pr_manager.find_pull_request_by_head.call_count == len(responses)
         pr_manager.find_pull_request_by_head.assert_called_with("123-branch")
+
+    def test_url_target_builds_manager_from_repo_url(self) -> None:
+        pr_manager = MagicMock()
+        pr_manager.find_pull_request_by_head.return_value = [
+            {"mergeable_state": "clean"}
+        ]
+        with (
+            patch(f"{_MODULE}.PullRequestManager", return_value=pr_manager) as mock_cls,
+            patch(f"{_MODULE}.time.sleep"),
+        ):
+            state = _poll_mergeable_state("https://github.com/o/r", "1-b")
+
+        assert state == "clean"
+        mock_cls.assert_called_once_with(repo_url="https://github.com/o/r")
+        pr_manager.find_pull_request_by_head.assert_called_once_with("1-b")

@@ -178,7 +178,7 @@ Bot work runs in one of three modes (R-63): hub only; scheduled `mcp-coder coord
 - `psutil` is already a dependency (vscodeclaude detection).
 - mcp-workspace is installed unpinned from GitHub; changes there need no version bump in `pyproject.toml`.
 - Start: `mcp-coder hub`. Autostart at login is out of scope.
-- Flags only for "this run differs from saved settings" (D-26); persistent settings live in the dialog / `hub.json`. Global `--log-level` (exists); `--no-launch`: Launch interactive and Launch bot off for this run, not saved (H1b parses it into H1a's `HubOptions`, F1 and F4 honour it); `--minimized`: start in the tray (F11). No `--repo`, `--settings`, `--headless`.
+- Flags only for "this run differs from saved settings" (D-26); persistent settings live in the dialog / `hub.json`. Global `--log-level` (exists); `--no-launch`: Launch interactive and Launch bot off for this run, not saved (H1b parses it into H1a's `HubOptions`, F1, F4 and F9 honour it); `--minimized`: start in the tray (F11). No `--repo`, `--settings`, `--headless`.
 
 ## 8. Testing
 

@@ -280,6 +280,11 @@ _._mocks_fixture
 # Fixture registered via @pytest.fixture(name="mocks"), never requested by function name
 _._mocks
 
+# workflow_steps/test_merge_reasons.py - Fixtures registered under alias
+# name="pr_manager" / name="feedback", never requested by function name
+_._pr_manager
+_._feedback_mock
+
 # create_pr/test_failure_handling.py, test_create_pr_integration.py and
 # create_pr/test_workflow.py - Autouse fixtures stubbing post-creation polling
 # and the open-PR lookup so phase A runs without GitHub
@@ -713,6 +718,10 @@ _._locks_free
 # tests/hub/core/actions/test_open_console.py - fixture registered via
 # @pytest.fixture(name="browser"), injected by pytest.
 _.fixture_browser
+
+# tests/hub/core/actions/test_merge.py - fixture registered via
+# @pytest.fixture(name="fake"), injected by pytest.
+_.fixture_fake
 
 # =============================================================================
 # Hub core — slots for later steps
