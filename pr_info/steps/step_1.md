@@ -65,7 +65,7 @@ Run key examples: `270` → `list270`; `owner/repo#470` → `listowner_repo_470`
 - In the "Build and show the status table" bullet:
   - Anchor: `(all of the epic's dated `<epic>_<date>.md` journals, oldest first, the latest line wins; `<epic>_bash_commands.md` is not one of them)`
   - New: `(all of the run key's dated `<run key>_<date>.md` journals, oldest first, the latest line wins; `<run key>_bash_commands.md` is not one of them; run key as in "Logs")`
-- The same anchor also appears in "Logs" (E11): replace both occurrences.
+- The same anchor also appears in "Logs": replace both occurrences in one `edit_file` call with `replace_all=True`. E11 needs no separate edit for it.
 
 **E5 — "Flow", new "List mode" bullet**
 
@@ -121,13 +121,13 @@ Insert directly after the bullet starting `- The epic carries the ignore label`:
 - Insert as the first bullet under `## Logs`:
 
   ```
-  - Run key: the epic number; in list mode `list<first entry>`, with `/` and `#` of the first entry replaced by `_` (`owner/repo#470` → `listowner_repo_470`). On resume the user passes the same first entry.
+  - Run key: the epic number; in list mode `list<first entry>`, with `/` and `#` of the first entry replaced by `_` (`owner/repo#470` → `listowner_repo_470`). The first entry is that of the starting list, as recorded in the journal's `list` line; the key never changes on `add`, `drop` or a re-ordered resume, so a resume finds the same journal, Bash log and run folder. On resume the user passes the same first entry.
   ```
 
 - Journal path:
   - Anchor: `- Journal: `.scratch/logs/epic_run/<epic>_<date>.md`, one line per action`
   - New: `- Journal: `.scratch/logs/epic_run/<run key>_<date>.md`, one line per action`
-- Journal-read parenthetical: replace as in E4.
+- Journal-read parenthetical: already done by E4 (`replace_all=True`); no edit here.
 - Merge opt-in:
   - Anchor: `merge opt-in `on` / `off` (`#N` = the epic), `merge-self #N`,`
   - New: `merge opt-in `on` / `off` (`#N` = the run key), in list mode `list N,N,...` / `add <entry>` / `drop <entry>` (`#N` = the run key), `merge-self #N`,`
