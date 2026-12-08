@@ -42,7 +42,11 @@ class TestMlflowConversationIntegration:
             "hello",
             "claude",
             "s1",
-            {"branch_name": "main", "working_directory": str(Path("/work"))},
+            {
+                "branch_name": "main",
+                "working_directory": str(Path("/work")),
+                "step_name": None,
+            },
         )
         assert result["text"] == "reply"
         assert mock_ctx["response_data"] == mock_cli.return_value
@@ -73,7 +77,11 @@ class TestMlflowConversationIntegration:
             "hello",
             "langchain",
             "lc-s1",
-            {"branch_name": None, "working_directory": PROJECT_DIR},
+            {
+                "branch_name": None,
+                "working_directory": PROJECT_DIR,
+                "step_name": None,
+            },
         )
         assert result["text"] == "lc reply"
         assert mock_ctx["response_data"] == mock_langchain.return_value
@@ -137,6 +145,36 @@ class TestMlflowConversationIntegration:
         assert metadata == {
             "branch_name": "feat-x",
             "working_directory": str(Path("/my/dir")),
+            "step_name": None,
+        }
+
+    @patch("mcp_coder.llm.interface.mlflow_conversation")
+    @patch("mcp_coder.llm.interface.ask_claude_code_cli")
+    def test_metadata_includes_step_name(
+        self, mock_cli: MagicMock, mock_mlflow_cm: MagicMock
+    ) -> None:
+        """step_name passed to prompt_llm lands in the mlflow_conversation metadata."""
+        mock_ctx: dict[str, Any] = {"response_data": None, "error": None}
+        mock_mlflow_cm.return_value.__enter__ = MagicMock(return_value=mock_ctx)
+        mock_mlflow_cm.return_value.__exit__ = MagicMock(return_value=False)
+        mock_cli.return_value = {
+            "text": "r",
+            "session_id": "s",
+            "version": "1.0",
+            "timestamp": "2025-01-01",
+            "provider": "claude",
+            "raw_response": {},
+        }
+
+        prompt_llm(
+            "q", provider="claude", project_dir=PROJECT_DIR, step_name="plan_create"
+        )
+
+        _, args, _ = mock_mlflow_cm.mock_calls[0]
+        assert args[3] == {
+            "branch_name": None,
+            "working_directory": PROJECT_DIR,
+            "step_name": "plan_create",
         }
 
     @patch("mcp_coder.llm.interface.mlflow_conversation")

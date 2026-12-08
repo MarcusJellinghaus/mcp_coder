@@ -1,7 +1,8 @@
 """Two-phase MLflow conversation logging context manager.
 
 Provides a context manager that wraps LLM calls with automatic MLflow logging:
-- Phase 1 (before yield): starts run, logs prompt artifact (survives timeout/kill)
+- Phase 1 (before yield): starts run, logs prompt and step params artifacts
+  (survive timeout/kill)
 - Phase 2 (finally): logs response, metrics, artifacts, ends run
 """
 
@@ -11,7 +12,8 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from typing import Any
 
-from .mlflow_logger import get_mlflow_logger
+from .mlflow_logger import get_mlflow_logger, step_params
+from .run_context import get_workflow
 
 logger = logging.getLogger(__name__)
 
@@ -43,7 +45,11 @@ def mlflow_conversation(
         yield {"response_data": None, "error": None}
         return
 
-    # Phase 1: persist prompt immediately (survives timeout/kill)
+    # Copy: the caller's dict stays untouched; an explicit workflow wins
+    metadata = {**(metadata or {})}
+    metadata.setdefault("workflow", get_workflow())
+
+    # Phase 1: persist prompt and step params immediately (survives timeout/kill)
     is_resuming = session_id is not None and mlflow_logger.has_session(session_id)
     run_name = f"{provider}_{'resuming' if is_resuming else 'new'}"
     mlflow_logger.start_run(
@@ -51,6 +57,10 @@ def mlflow_conversation(
     )
     step = mlflow_logger.current_step()
     mlflow_logger.log_artifact(prompt, f"step_{step}_prompt.txt")
+    mlflow_logger.log_artifact(
+        json.dumps(step_params(prompt, metadata, provider), indent=2, default=str),
+        f"step_{step}_all_params.json",
+    )
 
     result: dict[str, Any] = {"response_data": None, "error": None}
     try:
@@ -63,7 +73,7 @@ def mlflow_conversation(
         try:
             if result["response_data"]:
                 mlflow_logger.log_conversation(
-                    prompt, result["response_data"], metadata or {}
+                    prompt, result["response_data"], metadata
                 )
                 # Log tool trace artifact if present (any provider that emits tool events)
                 tool_trace = (

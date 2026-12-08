@@ -33,9 +33,9 @@ See [step_1.md](./steps/step_1.md)
 ### Step 2: `step_name` in `prompt_llm`, workflow in metadata, per-step params in phase 1
 See [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation: `step_params` in `mlflow_logger.py`, workflow `setdefault` + phase-1 `step_N_all_params.json` in `mlflow_conversation_logger.py`, `prompt_llm(step_name=...)`, tests in `tests/llm/`
-- [ ] Quality checks (format, mypy, ruff, targeted pytest, lint-imports, tach) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: `step_params` in `mlflow_logger.py`, workflow `setdefault` + phase-1 `step_N_all_params.json` in `mlflow_conversation_logger.py`, `prompt_llm(step_name=...)`, tests in `tests/llm/`
+- [x] Quality checks (format, mypy, ruff, targeted pytest, lint-imports, tach) — fix all issues
+- [x] Commit message prepared
 
 ### Step 3: Run tags on new MLflow runs
 See [step_3.md](./steps/step_3.md)
