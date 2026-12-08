@@ -80,8 +80,8 @@ def test_background_is_none_so_attention_tint_shows(row: RowView) -> None:
 def test_column_spec() -> None:
     assert PR_COLUMN.id == "pr"
     assert PR_COLUMN.header == "PR"
-    assert PR_COLUMN.order == 45
+    assert PR_COLUMN.order == 44
     assert PR_COLUMN.width == 200
     assert PR_COLUMN.default_visible is True
     assert PR_COLUMN.parts == {"pr_health", "issue"}
-    assert PR_COLUMN.double_click == "open_pr"
+    assert PR_COLUMN.double_click == ("open_pr",)

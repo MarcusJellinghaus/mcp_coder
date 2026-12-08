@@ -292,9 +292,9 @@ def test_inline_click_with_unknown_id_or_key_sends_nothing(
 # ---------------------------------------------------------- double-click
 
 
-def _double_click_columns() -> list[Any]:
+def _double_click_columns(ids: tuple[str, ...] = ("go",)) -> list[Any]:
     return [
-        dataclasses.replace(spec, double_click="go") if spec.id == "title" else spec
+        dataclasses.replace(spec, double_click=ids) if spec.id == "title" else spec
         for spec in COLUMNS
     ]
 
@@ -335,6 +335,37 @@ def test_double_click_with_non_applying_action_sends_nothing(
     )
     window.tree.doubleClicked.emit(window.model.index(0, COL["title"]))
     assert not window.engine.runner.calls
+
+
+def test_double_click_runs_the_first_applicable_action_of_the_tuple(
+    qtbot: Any,
+    make_hub_window: Callable[..., Any],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    # Registry order puts "later" first: the tuple order decides, not the registry.
+    registered = [_action("later", 10), _action("go", 20)]
+    window = _window(
+        qtbot,
+        make_hub_window,
+        monkeypatch,
+        tmp_path,
+        registered,
+        columns=_double_click_columns(("missing", "go", "later")),
+    )
+    window.tree.doubleClicked.emit(window.model.index(0, COL["title"]))
+    assert window.engine.runner.calls == [("go", KEY, None)]
+
+
+def test_tree_decoration_sits_in_the_title_column(
+    qtbot: Any,
+    make_hub_window: Callable[..., Any],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    window = _window(qtbot, make_hub_window, monkeypatch, tmp_path, [_action("go")])
+    assert window.tree.treePosition() == COL["title"]
+    assert window.tree.indentation() == 11
 
 
 def test_double_click_issue_and_status_run_open_and_refresh_issue(

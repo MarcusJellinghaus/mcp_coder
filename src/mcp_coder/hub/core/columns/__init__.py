@@ -15,9 +15,9 @@ from .pr import PR_COLUMN
 from .tasks import TASKS_COLUMN
 
 COLUMNS: list[ColumnSpec] = [
+    REPO_COLUMN,
     ISSUE_COLUMN,
     TITLE_COLUMN,
-    REPO_COLUMN,
     STATUS_COLUMN,
     PR_COLUMN,
     JENKINS_COLUMN,

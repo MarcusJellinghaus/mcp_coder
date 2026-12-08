@@ -125,4 +125,4 @@ def test_spec() -> None:
     assert JENKINS_COLUMN.order == 45
     assert JENKINS_COLUMN.default_visible is True
     assert JENKINS_COLUMN.parts == {"jenkins", "executors"}
-    assert JENKINS_COLUMN.double_click == "open_console"
+    assert JENKINS_COLUMN.double_click == ("open_console",)

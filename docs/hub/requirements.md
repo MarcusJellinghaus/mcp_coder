@@ -65,7 +65,7 @@ The steps are the sub-issues of epic [#1561](https://github.com/MarcusJellinghau
 
 ### Main view
 
-- **R-10** Columns: Issue, Title, Repo, Status, Jenkins, PR, Next Action (D-03). Folder, Git and VS Code state move into the Next Action tooltip.
+- **R-10** Columns: Repo, Issue, Title, Status, PR, Jenkins, Next Action (D-03). The tree's expand arrows and indentation sit in the Title column. Folder, Git and VS Code state move into the Next Action tooltip.
 - **R-11** Status column shows number and name (`01: created`), coloured with the label colour from `labels.json`; the label description is the tooltip.
 - **R-12** Tree grouped by work group, one level deep. Standalone issues sit alongside. Repo is a column, not a grouping, so a cross-repo chain is never split.
 - **R-13** Epic rows show progress ("3 of 10 done"), only when the issue has sub-issues (`sub_issues_total > 0`). An epic-flagged issue without sub-issues is shown as an ordinary issue: no group, no progress.

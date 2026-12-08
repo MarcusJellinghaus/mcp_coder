@@ -32,7 +32,7 @@ def test_column_spec() -> None:
     assert TASKS_COLUMN.order == 60
     assert TASKS_COLUMN.default_visible is False
     assert TASKS_COLUMN.parts == {"issue"}
-    assert TASKS_COLUMN.double_click is None
+    assert TASKS_COLUMN.double_click == ()
 
 
 @pytest.mark.parametrize(

@@ -23,6 +23,7 @@ class ColumnSpec:  # pylint: disable=too-many-instance-attributes
     sort_key: Callable[[RowView], Any]
     background: Callable[[RowView], str | None]
     tooltip: Callable[[RowView], str | None]
-    double_click: str | None = None
+    double_click: tuple[str, ...] = ()
+    """Action ids tried in order on double-click; the first applicable runs. ``()``: none."""
     filter_values: Callable[[RowView], Sequence[str]] | None = None
     """Values a column filter matches; ``""`` = no value ("(Blanks)"). ``None``: no filter."""

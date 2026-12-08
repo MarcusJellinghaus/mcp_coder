@@ -1,4 +1,4 @@
-"""H1a columns: Issue, Title, Repo, Status and Next Action.
+"""H1a columns: Repo, Issue, Title, Status and Next Action.
 
 Every render function is a pure function of one ``RowView``.
 """
@@ -81,35 +81,10 @@ def _next_tip(row: RowView) -> str | None:
     )
 
 
-ISSUE_COLUMN = ColumnSpec(
-    id="issue",
-    header="Issue",
-    order=10,
-    width=70,
-    default_visible=True,
-    parts=frozenset({ISSUE}),
-    text=_issue_text,
-    sort_key=lambda row: row.key,
-    background=_none,
-    tooltip=lambda row: row.url,
-    double_click=OPEN_ISSUE.id,
-)
-TITLE_COLUMN = ColumnSpec(
-    id="title",
-    header="Title",
-    order=20,
-    width=360,
-    default_visible=True,
-    parts=frozenset({ISSUE}),
-    text=lambda row: row.title,
-    sort_key=lambda row: row.title.casefold(),
-    background=_none,
-    tooltip=lambda row: row.title,
-)
 REPO_COLUMN = ColumnSpec(
     id="repo",
     header="Repo",
-    order=30,
+    order=10,
     width=120,
     default_visible=True,
     parts=frozenset(),
@@ -118,6 +93,31 @@ REPO_COLUMN = ColumnSpec(
     background=_none,
     tooltip=lambda row: row.key[0],
     filter_values=lambda row: (row.repo_name,),
+)
+ISSUE_COLUMN = ColumnSpec(
+    id="issue",
+    header="Issue",
+    order=20,
+    width=70,
+    default_visible=True,
+    parts=frozenset({ISSUE}),
+    text=_issue_text,
+    sort_key=lambda row: row.key,
+    background=_none,
+    tooltip=lambda row: row.url,
+    double_click=(OPEN_ISSUE.id,),
+)
+TITLE_COLUMN = ColumnSpec(
+    id="title",
+    header="Title",
+    order=30,
+    width=360,
+    default_visible=True,
+    parts=frozenset({ISSUE}),
+    text=lambda row: row.title,
+    sort_key=lambda row: row.title.casefold(),
+    background=_none,
+    tooltip=lambda row: row.title,
 )
 STATUS_COLUMN = ColumnSpec(
     id="status",
@@ -130,7 +130,7 @@ STATUS_COLUMN = ColumnSpec(
     sort_key=_status_sort,
     background=_status_bg,
     tooltip=_status_tip,
-    double_click=REFRESH_ISSUE.id,
+    double_click=(REFRESH_ISSUE.id,),
     filter_values=lambda row: (_status_text(row),),
 )
 NEXT_ACTION_COLUMN = ColumnSpec(

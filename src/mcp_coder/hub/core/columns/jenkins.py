@@ -97,6 +97,6 @@ JENKINS_COLUMN = ColumnSpec(
     sort_key=jenkins_sort,
     background=jenkins_background,
     tooltip=jenkins_tooltip,
-    double_click="open_console",
+    double_click=("open_console",),
     filter_values=jenkins_filter_values,
 )

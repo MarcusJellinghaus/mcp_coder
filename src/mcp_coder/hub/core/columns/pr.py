@@ -59,7 +59,7 @@ def _none(row: RowView) -> str | None:
 PR_COLUMN = ColumnSpec(
     id="pr",
     header="PR",
-    order=45,
+    order=44,
     width=200,
     default_visible=True,
     parts=frozenset({PR.name, ISSUE}),
@@ -67,6 +67,6 @@ PR_COLUMN = ColumnSpec(
     sort_key=_sort_key,
     background=_none,
     tooltip=_tooltip,
-    double_click="open_pr",
+    double_click=("open_pr",),
     filter_values=_filter_values,
 )

@@ -194,18 +194,33 @@ def test_column_parts() -> None:
 
 
 def test_double_click_ids() -> None:
-    assert ISSUE_COLUMN.double_click == "open_issue"
-    assert STATUS_COLUMN.double_click == "refresh_issue"
-    assert TITLE_COLUMN.double_click is None
-    assert REPO_COLUMN.double_click is None
-    assert NEXT_ACTION_COLUMN.double_click is None
+    assert ISSUE_COLUMN.double_click == ("open_issue",)
+    assert STATUS_COLUMN.double_click == ("refresh_issue",)
+    assert TITLE_COLUMN.double_click == ()
+    assert REPO_COLUMN.double_click == ()
+    assert NEXT_ACTION_COLUMN.double_click == ()
+
+
+def test_basic_column_orders() -> None:
+    assert (REPO_COLUMN.order, ISSUE_COLUMN.order, TITLE_COLUMN.order) == (10, 20, 30)
+    assert (STATUS_COLUMN.order, NEXT_ACTION_COLUMN.order) == (40, 50)
+
+
+def test_columns_sorted_by_order_start_repo_issue_title() -> None:
+    ordered = [c.id for c in sorted(COLUMNS, key=lambda c: c.order)]
+    assert ordered[:6] == ["repo", "issue", "title", "status", "pr", "jenkins"]
+
+
+def test_column_orders_are_unique() -> None:
+    orders = [column.order for column in COLUMNS]
+    assert len(orders) == len(set(orders))
 
 
 def test_registry_lists_columns_by_order() -> None:
     assert [column.id for column in COLUMNS] == [
+        "repo",
         "issue",
         "title",
-        "repo",
         "status",
         "pr",
         "jenkins",

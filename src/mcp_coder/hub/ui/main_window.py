@@ -46,6 +46,10 @@ CloseHook = Callable[[], bool]
 _TITLE = "mcp-coder hub"
 _NEXT_ACTION = "next_action"
 """Column id whose cells get the inline-button delegate."""
+_TITLE_COLUMN = "title"
+"""Column id that carries the tree decoration (expand arrow, indentation)."""
+_INDENT = 11
+"""Tree indentation per level, in pixels."""
 _STATUS_TIMEOUT_MS = 10_000
 """How long a failed action's message stays in the status bar."""
 _FILTERS_PREFIX = "filters."
@@ -124,6 +128,11 @@ class HubMainWindow(QMainWindow):
         tree.setAlternatingRowColors(False)
         tree.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         tree.setModel(self.model)
+        # Expand arrows and indentation sit in Title, so Repo and Issue stay aligned.
+        tree.setTreePosition(
+            next(i for i, spec in enumerate(self._columns) if spec.id == _TITLE_COLUMN)
+        )
+        tree.setIndentation(_INDENT)
         for column, spec in enumerate(self._columns):
             if spec.id == _NEXT_ACTION:
                 tree.setItemDelegateForColumn(column, self._delegate)
@@ -313,18 +322,27 @@ class HubMainWindow(QMainWindow):
             return
         self._trigger(action, row)
 
+    def _first_applicable(
+        self, row: RowView, action_ids: Sequence[str]
+    ) -> Action | None:
+        """Return the first of ``action_ids`` that applies to ``row``, else ``None``.
+
+        The order of ``action_ids`` decides, not the registry order.
+        """
+        applicable = {action.id: action for action in self._row_actions(row)}
+        for action_id in action_ids:
+            if action_id in applicable:
+                return applicable[action_id]
+        return None
+
     def _on_double_click(self, index: QModelIndex | QPersistentModelIndex) -> None:
-        """Run the column's ``double_click`` action when it applies to the row."""
+        """Run the column's first applicable ``double_click`` action on the row."""
         row = self.model.row_view(index)
         if row is None:
             return
-        action_id = self._columns[index.column()].double_click
-        if action_id is None:
-            return
-        for action in self._row_actions(row):
-            if action.id == action_id:
-                self._trigger(action, row)
-                return
+        action = self._first_applicable(row, self._columns[index.column()].double_click)
+        if action is not None:
+            self._trigger(action, row)
 
     # ---------------------------------------------------------- column chooser
 
