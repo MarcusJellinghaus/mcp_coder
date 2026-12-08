@@ -11,6 +11,7 @@ from mcp_coder.llm.providers.claude.claude_code_cli import McpServersUnavailable
 from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.workflow_utils.failure_handling import (
     WorkflowFailure,
+    build_failure_comment,
     exception_summary,
     format_elapsed_time,
     format_mcp_unavailable_message,
@@ -507,3 +508,38 @@ class TestPostIssueComment:
             post_issue_comment(Path("/fake"), 42, "Body")
 
         assert "GitHub API error" in caplog.text
+
+    @patch("mcp_coder.workflow_utils.failure_handling.IssueManager")
+    def test_url_target_uses_repo_url(self, mock_issue_mgr_cls: MagicMock) -> None:
+        post_issue_comment("https://github.com/o/r", 5, "x")
+
+        mock_issue_mgr_cls.assert_called_once_with(repo_url="https://github.com/o/r")
+        mock_issue_mgr_cls.return_value.add_comment.assert_called_once_with(5, "x")
+
+
+class TestBuildFailureCommentUrlTarget:
+    """Tests for build_failure_comment with a repo-URL target."""
+
+    @patch("mcp_coder.workflow_utils.failure_handling.get_current_branch_name")
+    @patch("mcp_coder.workflow_utils.failure_handling._branch_head")
+    def test_url_target_skips_branch_head(
+        self,
+        mock_branch_head: MagicMock,
+        mock_branch_name: MagicMock,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        monkeypatch.delenv("BUILD_URL", raising=False)
+
+        body = build_failure_comment(
+            "https://github.com/o/r",
+            title="Auto-merge",
+            kind="Failed",
+            fields=[("Branch", "b @ 1234567"), ("PR", "#7")],
+        )
+
+        mock_branch_head.assert_not_called()
+        mock_branch_name.assert_not_called()
+        assert body.startswith("## ❌ Auto-merge Failed")
+        assert body.count("**Branch:** b @ 1234567") == 1
+        assert body.count("**Branch:**") == 1
+        assert "**PR:** #7" in body

@@ -32,6 +32,7 @@ from mcp_coder.mcp_workspace_github import PullRequestManager, detect_base_branc
 from mcp_coder.workflow_steps.commit import push_changes
 from mcp_coder.workflow_utils.base_branch import check_base_branch_on_origin
 from mcp_coder.workflow_utils.failure_handling import SHORT_SHA_LENGTH
+from mcp_coder.workflow_utils.github_target import Target, manager_kwargs
 
 logger = logging.getLogger(__name__)
 
@@ -394,8 +395,12 @@ def _reset_hard(project_dir: Path, sha: str) -> bool:
     return True
 
 
-def _poll_mergeable_state(project_dir: Path, branch_name: str) -> str | None:
+def _poll_mergeable_state(target: Target, branch_name: str) -> str | None:
     """Poll ``find_pull_request_by_head`` for a settled mergeable_state.
+
+    Args:
+        target: Project directory or GitHub repo URL.
+        branch_name: Head branch of the PR.
 
     Returns:
         The last observed mergeable_state (may be "unknown" or None if the
@@ -403,7 +408,9 @@ def _poll_mergeable_state(project_dir: Path, branch_name: str) -> str | None:
     """
     state: str | None = None
     for attempt in range(_POLL_ATTEMPTS):
-        prs = PullRequestManager(project_dir).find_pull_request_by_head(branch_name)
+        prs = PullRequestManager(**manager_kwargs(target)).find_pull_request_by_head(
+            branch_name
+        )
         state = prs[0]["mergeable_state"] if prs else None
         # "unknown" is GitHub's not-yet-computed placeholder - keep polling.
         if state not in (None, "unknown"):

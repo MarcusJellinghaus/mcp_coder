@@ -97,3 +97,21 @@ def test_issue_number_from_branch(
     errors = _errors(caplog)
     assert len(errors) == 1
     assert "#77" in errors[0].getMessage()
+
+
+def test_url_target_uses_repo_url_and_skips_branch_fallback(
+    mocks: dict[str, MagicMock],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    mocks["update"].return_value = False
+    with caplog.at_level(logging.DEBUG):
+        assert (
+            apply_final_label("https://github.com/o/r", "pr_created", "merged", None)
+            == 1
+        )
+    mocks["manager"].assert_called_with(repo_url="https://github.com/o/r")
+    mocks["branch"].assert_not_called()
+    mocks["sleep"].assert_called_once_with(30)
+    errors = _errors(caplog)
+    assert len(errors) == 1
+    assert "#?" in errors[0].getMessage()

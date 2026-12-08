@@ -25,9 +25,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 1: `github_target` helper + `target` in rebase / label_transitions / failure_handling — [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation: tests (`test_github_target.py`, URL cases in `test_final_label.py`, `test_failure_handling.py`, `test_rebase_poll_mergeable.py`) + `github_target.py`, `_poll_mergeable_state`, `apply_final_label`, `build_failure_comment`, `post_issue_comment`
-- [ ] Quality checks (format, pylint, mypy, pytest, lint-imports, tach) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: tests (`test_github_target.py`, URL cases in `test_final_label.py`, `test_failure_handling.py`, `test_rebase_poll_mergeable.py`) + `github_target.py`, `_poll_mergeable_state`, `apply_final_label`, `build_failure_comment`, `post_issue_comment`
+- [x] Quality checks (format, pylint, mypy, pytest, lint-imports, tach) — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: `MergeOutcome.reason` + `rate_limit_reset` on every outcome (bot path) — [step_2.md](./steps/step_2.md)
 
