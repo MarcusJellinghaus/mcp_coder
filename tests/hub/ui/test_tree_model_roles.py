@@ -165,7 +165,6 @@ def test_label_only_group_tooltip_is_its_summary(qtmodeltester: Any) -> None:
     tip = Qt.ItemDataRole.ToolTipRole
     assert _data(model, "title", tip) == "(3/10)"
     assert _data(model, "status", tip) is None
-    assert _data(model, "title", Qt.ItemDataRole.BackgroundRole) is None
     assert _data(model, "title", Qt.ItemDataRole.ForegroundRole) is None
 
 
@@ -224,6 +223,128 @@ def test_top_level_title_is_plain(qtmodeltester: Any) -> None:
     qtmodeltester.check(model, force_py=True)
     assert _data(model, "title", Qt.ItemDataRole.DisplayRole) == "Issue 2"
     assert _data(model, "title", Qt.ItemDataRole.ToolTipRole) == "Issue 2"
+
+
+def _band() -> Any:
+    from PySide6.QtGui import QGuiApplication
+
+    from mcp_coder.hub.ui.tree_model import header_band
+
+    return header_band(QGuiApplication.palette())
+
+
+def _assert_header(model: Any, parent: Any = None) -> None:
+    """Assert bold + band on every cell of top-level row 0 (no own colour)."""
+    from PySide6.QtCore import QModelIndex, Qt
+
+    parent = parent if parent is not None else QModelIndex()
+    for column in COL:
+        index = model.index(0, COL[column], parent)
+        font = model.data(index, Qt.ItemDataRole.FontRole)
+        assert font is not None and font.bold(), column
+        assert model.data(index, Qt.ItemDataRole.BackgroundRole) == _band(), column
+
+
+def _assert_plain(model: Any, row: int = 0, parent: Any = None) -> None:
+    from PySide6.QtCore import QModelIndex, Qt
+
+    parent = parent if parent is not None else QModelIndex()
+    for column in COL:
+        index = model.index(row, COL[column], parent)
+        assert model.data(index, Qt.ItemDataRole.FontRole) is None, column
+        assert model.data(index, Qt.ItemDataRole.BackgroundRole) is None, column
+
+
+def test_header_band_is_the_base_colour_darkened() -> None:
+    from PySide6.QtGui import QColor, QPalette
+
+    from mcp_coder.hub.ui.tree_model import header_band
+
+    palette = QPalette()
+    palette.setColor(QPalette.ColorRole.Base, QColor("#ffffff"))
+    assert header_band(palette) == QColor("#ffffff").darker(105)
+
+
+def test_group_header_with_children_is_bold_on_the_band(qtmodeltester: Any) -> None:
+    model = _group_model((DEFAULT_REPO, 1), _row(2))
+    qtmodeltester.check(model, force_py=True)
+    _assert_header(model)
+    _assert_plain(model, parent=model.index(0, 0))
+
+
+def test_label_only_group_is_bold_on_the_band(qtmodeltester: Any) -> None:
+    from mcp_coder.hub.ui.tree_model import HubTreeModel
+
+    child = _row(2)
+    node = GroupNode(
+        key=(DEFAULT_REPO, 100), label="Epic", row=None, children=[child], summary=None
+    )
+    model = HubTreeModel(ORDERED_COLUMNS)
+    model.apply_snapshot(make_snapshot(rows=[child], groups=(node,)))
+    qtmodeltester.check(model, force_py=True)
+    _assert_header(model)
+    _assert_plain(model, parent=model.index(0, 0))
+
+
+def test_favourites_group_is_bold_on_the_band(qtmodeltester: Any) -> None:
+    from mcp_coder.hub.core.groups import FAVOURITES_KEY
+    from mcp_coder.hub.ui.tree_model import HubTreeModel
+
+    child = _row(2)
+    node = GroupNode(
+        key=FAVOURITES_KEY,
+        label="Favourites",
+        row=None,
+        children=[child],
+        summary=None,
+    )
+    model = HubTreeModel(ORDERED_COLUMNS)
+    model.apply_snapshot(make_snapshot(rows=[child], groups=(node,)))
+    qtmodeltester.check(model, force_py=True)
+    _assert_header(model)
+
+
+def test_standalone_row_is_neither_bold_nor_banded(qtmodeltester: Any) -> None:
+    model = _model(_row())
+    qtmodeltester.check(model, force_py=True)
+    _assert_plain(model)
+
+
+def test_header_with_attention_keeps_its_tint_and_is_bold(
+    qtmodeltester: Any,
+) -> None:
+    from PySide6.QtCore import Qt
+
+    from mcp_coder.hub.ui.tree_model import ATTENTION_COLOURS, HubTreeModel
+
+    header = _row(1, attention=Attention.YELLOW)
+    child = _row(2)
+    node = GroupNode(
+        key=(DEFAULT_REPO, 1), label="", row=header, children=[child], summary=None
+    )
+    model = HubTreeModel(ORDERED_COLUMNS)
+    model.apply_snapshot(make_snapshot(rows=[header, child], groups=(node,)))
+    qtmodeltester.check(model, force_py=True)
+    for column in ("issue", "title", "status", "next_action"):
+        index = model.index(0, COL[column])
+        assert model.data(index, Qt.ItemDataRole.FontRole).bold()
+        assert (
+            model.data(index, Qt.ItemDataRole.BackgroundRole)
+            == ATTENTION_COLOURS[Attention.YELLOW]
+        )
+
+
+def test_header_bold_keeps_the_view_font_size(qtmodeltester: Any) -> None:
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QFont
+
+    model = _group_model((DEFAULT_REPO, 1), _row(2))
+    qtmodeltester.check(model, force_py=True)
+    view_font = QFont("Arial", 23)
+    bold = model.data(model.index(0, COL["title"]), Qt.ItemDataRole.FontRole)
+    resolved = bold.resolve(view_font)
+    assert resolved.bold()
+    assert resolved.pointSize() == 23
 
 
 def test_next_action_header_tooltip_is_the_legend() -> None:

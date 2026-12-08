@@ -19,7 +19,7 @@ from PySide6.QtCore import (
     QPersistentModelIndex,
     Qt,
 )
-from PySide6.QtGui import QColor
+from PySide6.QtGui import QColor, QFont, QGuiApplication, QPalette
 
 from ..core.actions.base import Action, applicable_actions
 from ..core.assess.relations import RELATIONS, Relation
@@ -43,6 +43,7 @@ __all__ = [
     "KEY_ROLE",
     "LINK_ROLE",
     "HubTreeModel",
+    "header_band",
     "inline_action",
 ]
 
@@ -135,12 +136,45 @@ def inline_action(
     return min(candidates, key=lambda action: action.order, default=None)
 
 
+def header_band(palette: QPalette) -> QColor:
+    """Return the group header background: the palette's base, slightly darker.
+
+    Derived from the palette, so a dark theme gets a dark band.
+    """
+    return palette.color(QPalette.ColorRole.Base).darker(105)
+
+
+def _is_header(group: _Group) -> bool:
+    """Return whether a top-level node is a group header, not a standalone row.
+
+    Headers: a node with children, a label-only node, or Favourites.
+    """
+    return bool(group.children) or group.node.row is None or group.key == FAVOURITES_KEY
+
+
+def _bold() -> QFont:
+    """Return a font that sets only the weight.
+
+    Its resolve mask holds only the weight, so the view's font (family, zoomed
+    size) still applies to the rest when the delegate resolves it.
+    """
+    font = QFont()
+    font.setBold(True)
+    return font
+
+
 def _background(spec: ColumnSpec, row: RowView) -> QColor | None:
     """Return the column's own colour, else the row's attention tint."""
     colour = spec.background(row)
     if colour:
         return QColor(colour)
     return ATTENTION_COLOURS.get(row.attention)
+
+
+def _header_background(spec: ColumnSpec, row: RowView | None) -> QColor:
+    """Return a header cell's own colour or attention tint, else the band."""
+    colour = _background(spec, row) if row is not None else None
+    return colour if colour is not None else header_band(QGuiApplication.palette())
 
 
 def _chip(spec: ColumnSpec, row: RowView) -> QColor | None:
@@ -431,7 +465,11 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
         return len(self._columns)
 
     def data(self, index: _AnyIndex, role: int = Qt.ItemDataRole.DisplayRole) -> Any:
-        """Return the node key, cell text, colours, tooltip or inline action."""
+        """Return the node key, cell text, colours, font, tooltip or inline action.
+
+        Group headers are bold on ``header_band``, unless the cell has its own
+        colour or the row an attention tint.
+        """
         if not index.isValid():
             return None
         parent_group = self._group_of(index)
@@ -444,6 +482,11 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
         spec = self._columns[index.column()]
         if role == KEY_ROLE:
             return row.key if row is not None else node.key if node else None
+        if parent_group is None and _is_header(self._groups[index.row()]):
+            if role == Qt.ItemDataRole.FontRole:
+                return _bold()
+            if role == Qt.ItemDataRole.BackgroundRole:
+                return _header_background(spec, row)
         relations = _shown_relations(parent_group, spec, row)
         if role == Qt.ItemDataRole.DisplayRole:
             text = self._text(spec, row, node)
