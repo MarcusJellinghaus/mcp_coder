@@ -55,9 +55,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 6: `hub_ui_integration` test for the Merge inline button and confirmation — [step_6.md](./steps/step_6.md)
 
-- [ ] Implementation: `tests/hub/ui/test_merge_ui.py` (test only)
-- [ ] Quality checks (format, pylint, mypy, pytest incl. `hub_ui_integration`) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: `tests/hub/ui/test_merge_ui.py` (test only)
+- [x] Quality checks (format, pylint, mypy, pytest incl. `hub_ui_integration`) — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 
