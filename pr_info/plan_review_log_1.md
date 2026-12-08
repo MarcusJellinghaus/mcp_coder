@@ -28,3 +28,23 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-08
+
+**Findings**:
+
+pr_info/steps/step_6.md:15 — low — The new `tests/workflows/review/test_reviewer_step_names.py` only tests `reviewer.py`, which already has a mirroring test file (`tests/workflows/review/test_reviewer.py`, under 650 lines, not near the limit). Under the knowledge base's one-test-file-per-module rule and the round-1 decisions, these cases belong in `test_reviewer.py`.
+pr_info/steps/step_8.md:16 — low — The new `tests/workflow_steps/test_step_names.py` mixes `ci.py` and `pr_description.py` cases. Only `test_ci.py` (744/750) needs the size exception. The `refresh_pr_description` case belongs in the existing `tests/workflow_steps/test_pr_description.py`.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_6.md, drop the new tests/workflows/review/test_reviewer_step_names.py and put its reviewer.py step_name cases in the existing tests/workflows/review/test_reviewer.py.
+- In pr_info/steps/step_8.md, put the refresh_pr_description step_name case in the existing tests/workflow_steps/test_pr_description.py. Keep tests/workflow_steps/test_step_names.py only for the ci.py cases, which need the size exception because test_ci.py is at 744/750 lines.
+
+**Changes**:
+
+applied
+applied
+applied
