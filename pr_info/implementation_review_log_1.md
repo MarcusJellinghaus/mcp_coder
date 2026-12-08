@@ -17,3 +17,20 @@ tasks
 
 applied
 applied
+
+## Round 2 — 2026-12-08
+
+**Findings**:
+
+`docs/cli-reference.md:537` — low — The docs say `--wait-for-pr` "exits 2 when … there is no local `origin/<branch>` ref". The code (`check_branch_status.py:251-258`) exits 2 only when no PR is found. If a PR exists, it continues and collects the report again. The behaviour note at `docs/cli-reference.md:546` has the same gap. Both should say "and no PR exists".
+
+**Decisions**:
+
+tasks
+
+- In docs/cli-reference.md, fix the `--wait-for-pr` description at line 537 and the behaviour note at line 546. Each one should say that the command exits 2 only when there is no local `origin/<branch>` ref and no PR exists. That matches check_branch_status.py:251-258: when a PR exists, the command continues and collects the report again.
+
+**Changes**:
+
+applied
+applied
