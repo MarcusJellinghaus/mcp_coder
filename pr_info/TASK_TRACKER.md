@@ -23,6 +23,13 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: Follower exits 3 when its parent is gone or after the idle limit — [step_1.md](./steps/step_1.md)
+
+- [ ] Implementation: tests in `tests/tools/test_jenkins_watch_follow.py`, `IDLE_LIMIT_SECONDS` / `make_parent_alive()` / `parent_alive` in `tools/jenkins_watch_follow.py`, docs in `.claude/skills/jenkins_watch/SKILL.md` and `docs/repository-setup/internal.md`
+- [ ] Quality checks (pylint, pytest, mypy, ruff) — fix all issues
+- [ ] Commit message prepared
 
 ## Pull Request
+
+- [ ] PR review: review all changes against the plan
+- [ ] PR summary prepared
