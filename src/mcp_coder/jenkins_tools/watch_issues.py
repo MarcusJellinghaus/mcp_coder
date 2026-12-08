@@ -6,6 +6,26 @@ section by the repo's ``owner/repo``, compared case-insensitively over https
 and ssh URLs; the section name is the entry's build display-name prefix. An
 entry without a section is watched through its GitHub labels only.
 
+--issues takes entries N (this repo: --repo's section, else the git remote)
+or owner/repo#N, comma-separated; duplicates count once. An entry without a
+[coordinator.repos.*] section is watched through its GitHub labels only
+(without a GitHub token not at all: dropped, or exit 2 if no entry is left); an
+issue not in the issue cache by its build logs only (no section: not watched).
+List only bot-step or status-10 issues: a human step returns your-turn at once;
+status-10 (PR created) never times out but ends at its PR: merged -> "done merged
+#<pr> into <base>"; closed, not found or ambiguous -> your-turn; a failed PR read
+prints "<entry> PR check failed" / "works again". In list mode the watch ends at
+the first entry's result; restart it with the remaining entries and --since
+<listed>.
+
+With --issues, results name the entries they are about, as passed and
+comma-separated: "RESULT: <name> <entries>[ <detail>]; listed HH:MM:SS" for
+your-turn, done, stuck, problem, stalled, unresolved and unwatched; heartbeat,
+idle and jenkins-error name none. No "; listed" when no Jenkins listing ran (no
+entry has a section); in a stuck line the reason comes before it. Event lines
+(label:, next:, PR created, waiting:, waiting build) start with the entry,
+GitHub-check lines with owner/repo.
+
 Entries of one GitHub repo share one ``Repo``: one issue-cache read covers all
 of them. Each read also checks the PR of the status-10 entries (watch_prs).
 Also holds the build helpers every watch mode uses (combined_pattern,
@@ -35,7 +55,7 @@ from mcp_coder.mcp_workspace_github import (
 )
 from mcp_coder.utils.user_config import load_config
 
-from .watch_labels import GitHubCheck, Labels, read_issues
+from .watch_labels import GitHubCheck, IssueReads, Labels, read_issues
 from .watch_prs import PrState, check_prs
 
 LIST_READ_MINUTES = 2  # list mode's GitHub read interval (single mode keeps 5)
@@ -66,6 +86,8 @@ class Entry:
         0.0  # idle timer: follow-up labels and entries without a Jenkins listing
     )
     pr: PrState = field(default_factory=PrState)
+    # Epic mode: keys of the events already printed for this issue (see watch_epic.fresh).
+    reported: set[tuple[object, ...]] = field(default_factory=set)
 
     @property
     def read_at(self) -> datetime | None:
@@ -88,6 +110,10 @@ class Repo:
         Callable[[list[Entry], dict[int, IssueRead | None], Labels, float], list[str]]
         | None
     ) = None
+    # Numbers read on every read besides the entries (epic mode: the epic and the
+    # --issues entries of this repo); empty in list mode.
+    always: list[int] = field(default_factory=list)
+    last: IssueReads | None = None  # the last successful read
 
 
 class WatchList(NamedTuple):
@@ -331,15 +357,36 @@ def _repo(group: _Group, job: str | None) -> Repo:
         The Repo
     """
     url = group.section.url if group.section else group.repo_id.https_url
-    issues = [entry.issue for entry in group.entries]
     executor = (group.section.job if group.section else None) or job
-    return Repo(
+    repo = Repo(
         group.name,
-        functools.partial(read_issues, group.repo_id, url, issues),
+        dict,
         functools.partial(_waiting, executor) if executor else None,
         group.entries,
         prs=functools.partial(check_prs, url),
     )
+    repo.read = functools.partial(_read, repo, group.repo_id, url)
+    return repo
+
+
+def _read(repo: Repo, repo_id: RepoIdentifier, url: str) -> dict[int, IssueRead | None]:
+    """Read repo.always plus the current entries; keep the whole read in repo.last.
+
+    A failed read propagates read_issues' ``GitHubReadError`` and leaves
+    repo.last unchanged.
+
+    Args:
+        repo: The repo; its entries may change between reads
+        repo_id: The repo's identifier
+        url: The repo's URL for the issue cache
+
+    Returns:
+        Issue number -> IssueRead, None when not in the issue cache
+    """
+    numbers = list(dict.fromkeys([*repo.always, *(e.issue for e in repo.entries)]))
+    found = read_issues(repo_id, url, numbers)
+    repo.last = found
+    return found.reads
 
 
 def combined_pattern(entries: list[Entry]) -> re.Pattern[str] | None:

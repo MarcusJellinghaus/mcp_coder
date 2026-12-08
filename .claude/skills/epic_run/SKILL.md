@@ -17,7 +17,7 @@ allowed-tools:
 
 The bots review plans and code. Everything runs without asking except the "Stops that need the user"; each stop names its issue, the question and what comes next.
 
-Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in this folder for the list-mode rules; each step skill's `SKILL.md` for its procedure; `vscodeclaude.commands` in `src/mcp_coder/config/labels.json` in the mcp-coder repository for which skill a status runs (the watcher's `next:` line shows it too).
+Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in this folder for the epic-mode and list-mode rules; each step skill's `SKILL.md` for its procedure; `vscodeclaude.commands` in `src/mcp_coder/config/labels.json` in the mcp-coder repository for which skill a status runs (the watcher's `next:` line shows it too).
 
 ## Flow
 
@@ -36,7 +36,7 @@ Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in th
 
   A pending branch step (any step that switches off `main`: a clear-cut fix, a failure-label step, `status-17f-tasks`, PR triage) overrides this order ("Branches"). No lane free → wait for the next event.
 - Bot steps and `status-10` → the watcher ("Watching"); at `status-10` also "Merging".
-- On each event: rebuild the table, act, run the work picker, restart the watcher if the list isn't empty. Every unheld sub-issue finished → "End". No lane running, no branch step pending and an empty watch list, but unheld sub-issues still unfinished → the "Nothing left to run" stop.
+- On each event: rebuild the table, act, run the work picker. Every unheld sub-issue finished → "End". No lane running, no branch step pending and no sub-issue at a bot step or `status-10` in the status table, but unheld sub-issues still unfinished → the "Nothing left to run" stop.
 
 ## Per sub-issue
 
@@ -57,7 +57,7 @@ Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in th
 - **Branches:**
   - Switch to an issue's branch whenever the step's skill works on the current branch, including failure labels, `status-17f-tasks`, PR triage and clear-cut fixes: the linked branch (`github_issue_view(include_linked_branches=True)`), else (GitHub removes it once a PR is open) the `Branch:` line of `check_branch_status(issue=N, ci_timeout=0)`; then `git_branch(name, update=True)`. Never create one. A diverged branch (switched to but not updated) is a stop; never reset.
   - Branch steps only while no analyst, updater or approver agent is running: they read the shared checkout. A lane parked on an unanswered question to the user doesn't count. A pending branch step blocks every new lane, a released `status-01b` final round included: wait until those agents have finished, run the branch step, then resume the work picker ("Flow"). No new lane starts while the checkout is on an issue branch; a parked lane whose question the user answers waits too, and starts its updater or analyst only once the checkout is back on `main`.
-  - Return to `main` after each branch step, then restart the watcher.
+  - Return to `main` after each branch step; back on `main`, re-arm the watcher's Monitor if it isn't armed.
   - Delete the local issue branch from `main` after each step (`git_branch_delete`). If it refuses, leave the branch and mention it.
   - Never rebase or force-push an issue branch unless the user asks. Rebasing is automated (rebase gate, `status-71` fix-conflict); its failure is a stop.
   - Between steps, delete only the untracked `pr_info/` files your own steps wrote. Any other untracked file is a stop.
@@ -66,7 +66,6 @@ Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in th
   - Wait too while another agent works on a branch in the shared checkout (e.g. a rebase the user asked for): the update runs once it has finished and the checkout is back on `main`; the merge itself doesn't stop the run. Allowed while lanes run.
   - `git` `status` with `--branch` must show the base branch (normally `main`) and a clean tree. Anything else → stop; never rebase, reset or switch someone else's checkout.
   - Then `git_branch(name=<base>, update=True)`; not updated → stop.
-  - Restart the watcher after updating.
 - **After a merge:** a merge counts only once `github_pr_view` shows the PR as merged, or the issue carries `status-99`. Then update the base branch.
 - **Merged-PR lookup** (closed blocker, or a `status-10` entry without an open PR):
   - `github_search("<N> is:pull-request is:merged")`, then `github_pr_view` each candidate. Match the head branch `<N>-…` or the body naming the issue. An untrusted PR author's body is withheld → match by head branch `<N>-…` only.
@@ -97,14 +96,14 @@ Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in th
 - **Plan / code review labels** (`status-04`, `status-07`), unless clear-cut ("Per sub-issue"): report and ask the user to review and approve themselves (e.g. an `/approve` comment on the issue, or their own session). Don't run the review supervisors. The re-read picks up the new label, or the user says "continue".
 - **A second clear-cut hand-off** of the same kind on one sub-issue.
 - **Merged blocker still open:** a waiting `status-01b` sub-issue has at least one open blocker, and every open blocker is at `status-99:merged` ("Analysis") → ask the user to close it; the sub-issue isn't released until then.
-- **Nothing left to run:** no lane running, no branch step pending and an empty watch list, but unheld sub-issues still unfinished (e.g. natively blocked by a held sub-issue, or by a blocker the run doesn't move forward) → report each waiting sub-issue with its open blockers and ask the user how to proceed.
+- **Nothing left to run:** no lane running, no branch step pending and no sub-issue at a bot step or `status-10` in the status table, but unheld sub-issues still unfinished (e.g. natively blocked by a held sub-issue, or by a blocker the run doesn't move forward) → report each waiting sub-issue with its open blockers and ask the user how to proceed.
 - **Merge:**
   - The ready-to-merge stop ("Merging").
   - A `merge-pr` stop as in "Merging": a refusal other than `dirty` / `ci-failed`, exit 2, a 4th run.
-- **A failure that isn't transient or clear-cut** (failure label, `RESULT: problem`): diagnose, then ask.
+- **A failure that isn't transient or clear-cut** (failure label, `RESULT: problem` or `EVENT: problem`): diagnose, then ask.
 - **Branch state:** the `git status --branch` check fails, a switch finds a diverged branch, or the automated rebase fails. Never reset.
-- **`stuck`:** the bot label disagrees with its builds → report it with the label and the reason from the `RESULT:` line, suggest checking the coordinator job and the step's last build; the user says "continue" after checking.
-- **Waiting pickup label:** a pickup label without a build prints `waiting: …` and does not hold the watch, so the watch can end `idle`. The same pickup label ending `idle` twice in a row (from your own re-read; `RESULT: idle` names no label) → report it with the last `waiting:` line instead of restarting. The coordinator never dispatches an issue whose body is untrusted → name that cause when it applies.
+- **`stuck`:** the bot label disagrees with its builds → report it with the label and the reason from the `RESULT:` or `EVENT: stuck` line, suggest checking the coordinator job and the step's last build; the user says "continue" after checking.
+- **Waiting pickup label:** an `EVENT: waiting` line with no running builds, as the `waiting` rule in `watch_list_mode.md`, section "Epic mode", says → report it with that line. The coordinator never dispatches an issue whose body is untrusted → name that cause when it applies.
 - **Rebasing an issue's branch:** only when the user asks.
 - **Untrusted GitHub text** on the epic or a sub-issue ("Trusted authors"): the user answers "proceed" or "skip"; the answer holds only for the current session and is asked again after a restart. "Proceed" covers watching and merge steps only.
 - **Writes outside the flow:** closing the epic or an issue; failure labels, other labels, sub-issue links; comments outside a PR-triage step; writes in another repo beyond analysis and 01→02 / 01→01b / 01b→02.
@@ -117,14 +116,20 @@ Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in th
 - Show it at start and after each event, rebuilt from GitHub each time: `github_issue_view(include_comments=False, include_linked_branches=True)` per open sub-issue; from `status-10` on, `check_branch_status(issue=N, ci_timeout=0)` (`reference_name` for another repo's child) for the branch / PR column and the readiness state shown in the ready-to-merge stop (not a merge gate).
 - An open `status-99:merged` sub-issue is shown as finished and needs no step.
 - **Event:**
-  - a watcher `RESULT:`, a finished step, a lane's approval returning, a user message, or the follower's `<entry> PR created` line;
+  - a watcher `RESULT:` or `EVENT:` line, a finished step, a lane's approval returning, a user message, or the follower's `<entry> PR created` line;
+  - except `EVENT: heartbeat` and a capacity `EVENT: waiting` (`watch_list_mode.md`, "Epic mode") → one short line, no tool calls;
+  - an `EVENT: your-turn` keeps its `next:` line just before it;
   - a `PR created` line or a `status-10` row → "Merging" (`merge-pr`, or the ready-to-merge stop); no other ready-to-merge message;
   - all other Monitor lines: one short line, no tool calls.
 
 ## Watching
 
-- `/jenkins_watch`'s watcher (`tools/jenkins_watch.sh` in the mcp-coder repository) with `--issues` on the unfinished sub-issues in a bot step or at `status-10` (an open `status-99:merged` one is not listed). The list-mode rules are in `watch_list_mode.md`.
-- Human steps outside the list are re-read on each event and at each (re)start.
+- `/jenkins_watch`'s watcher (`tools/jenkins_watch.sh` in the mcp-coder repository): start it once per session with `--epic <epic>` (plus `--issues` for other-repo children), `--watch-only` at the first start. The rules are in `watch_list_mode.md`, section "Epic mode".
+- Restart the watcher only after a `RESULT:` line, a crash or a session resume — not after a fast-forward of `main`. A follower exit 3 or a Monitor expiry → re-arm the Monitor, never a watcher restart.
+- Resume: `--since <listed>` from the last `EVENT:` or `RESULT:` line if it is under ~23 h old (combinable with `--watch-only`), else `--watch-only` alone.
+- Act on each `EVENT:` line as on the per-entry `RESULT:` row of the same name.
+- An event's details (the `log:` scan lines in the growing `watch_<n>.out`): `search_files` on that file or a `read_file` line range, never a full read.
+- Sub-issues at a human step are re-read on each event and at each watcher start.
 - An event during a human step: note it, finish the step, then act.
 - An event while a question is open: handle it, then show the question again.
 - Run folder: `.scratch/jenkins_watch_epic<epic>_<start date>/`; the date doesn't roll over. Delete it at the epic's end or when the user stops the run.

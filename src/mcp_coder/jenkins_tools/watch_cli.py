@@ -14,6 +14,7 @@ from mcp_coder.jenkins_operations.executor import issue_pattern
 from mcp_coder.jenkins_operations.log_cache import open_log_cache
 from mcp_coder.jenkins_tools.builds import make_client
 from mcp_coder.jenkins_tools.watch import LOG_CHECK_MINUTES, say, watch
+from mcp_coder.jenkins_tools.watch_epic import Epic, setup_epic
 from mcp_coder.jenkins_tools.watch_issues import (
     WatchList,
     combined_pattern,
@@ -54,9 +55,17 @@ def main(argv: list[str] | None = None) -> int:
         "bot steps or status-10 - a human step returns your-turn at once",
     )
     parser.add_argument(
+        "--epic",
+        type=int,
+        metavar="N",
+        help="watch the epic's sub-issues at a bot step or status-10 (epic mode): one "
+        "EVENT: line per issue, ends at RESULT: done <epic>; --issues adds children "
+        "in other repos",
+    )
+    parser.add_argument(
         "--repo",
         help="coordinator section name (not owner/repo): display-name prefix with "
-        "--issue, the repo of bare N with --issues",
+        "--issue, the repo of bare N with --issues and of --epic N",
     )
     parser.add_argument(
         "--job", help="job or folder path (default: the configured executor job)"
@@ -107,25 +116,30 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--watch-only",
         action="store_true",
-        help="skip the initial check of the newest build, e.g. right after a retry",
+        help="skip the initial check of the newest build, e.g. right after a retry; "
+        "with --epic the start read still runs",
     )
     parser.add_argument(
         "--since",
         type=since_arg,
         metavar="MINUTES|HH:MM[:SS]",
-        help="all builds or --issues: first report each issue's unresolved failure of the "
+        help="all builds, --issues or --epic: first report each issue's unresolved failure of the "
         "last MINUTES or since the local clock time, then watch; replaces the "
         "initial check, also with --watch-only",
     )
     parser.add_argument("--output", type=Path, help="copy stdout to this new file")
     args = parser.parse_args(argv)
-    if args.repo and args.issue is None and args.issues is None:
-        parser.error("--repo needs --issue or --issues")
+    if args.epic is not None and args.issue is not None:
+        parser.error("--epic: not with --issue")
+    if args.epic is not None and (args.list or args.inspect is not None):
+        parser.error("--epic: watch mode only, not with --list or --inspect")
+    if args.repo and args.issue is None and args.issues is None and args.epic is None:
+        parser.error("--repo needs --issue, --issues or --epic")
     if args.since is not None and (
         args.issue is not None or args.list or args.inspect is not None
     ):
         parser.error(
-            "--since works only when watching all builds or --issues "
+            "--since works only when watching all builds, --issues or --epic "
             "(not with --issue, --list or --inspect)"
         )
     if args.issues is not None and (args.list or args.inspect is not None):
@@ -137,7 +151,16 @@ def main(argv: list[str] | None = None) -> int:
     pattern = issue_pattern(args.issue, args.repo) if args.issue is not None else None
     watch_list: WatchList | None = None
     notes: list[str] = []
-    if args.issues is not None:
+    epic: Epic | None = None
+    if args.epic is not None:
+        try:
+            epic, watch_list, notes = setup_epic(
+                args.epic, args.issues, args.repo, job, Path.cwd()
+            )
+        except ValueError as e:
+            parser.error(str(e))
+        pattern = None  # watch() derives it from the epic's candidates
+    elif args.issues is not None:
         try:
             watch_list, notes = setup_issues(args.issues, args.repo, job, Path.cwd())
         except ValueError as e:
@@ -190,7 +213,13 @@ def main(argv: list[str] | None = None) -> int:
             if watch_list is not None:
                 for note in notes:
                     say(note)
-                result = watch(client, options, issues=watch_list, log_cache=log_cache)
+                result = watch(
+                    client,
+                    options,
+                    issues=watch_list,
+                    log_cache=log_cache,
+                    epic=epic,
+                )
             else:
                 github, github_note = github_setup(args.issue, args.repo)
                 if github_note:

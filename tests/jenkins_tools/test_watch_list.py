@@ -634,7 +634,7 @@ def test_since_help_mentions_issues(capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.raises(SystemExit):
         watch_cli.main(["--help"])
     help_text = " ".join(capsys.readouterr().out.split())
-    assert "all builds or --issues: first report" in help_text
+    assert "all builds, --issues or --epic: first report" in help_text
 
 
 def test_issues_with_since_runs_the_list_watch(
@@ -647,7 +647,7 @@ def test_issues_with_since_runs_the_list_watch(
     assert options.since == 30
     assert options.issue is None
     assert options.pattern == watch_issues.combined_pattern(setup.watch_list.entries)
-    assert kwargs == {"issues": setup.watch_list}
+    assert kwargs == {"issues": setup.watch_list, "epic": None}
     github_setup.assert_not_called()
 
 

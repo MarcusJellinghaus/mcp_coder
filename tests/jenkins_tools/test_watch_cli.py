@@ -16,6 +16,7 @@ from mcp_coder.jenkins_operations import JenkinsError
 from mcp_coder.jenkins_operations import client as client_module
 from mcp_coder.jenkins_tools import watch as jenkins_watch
 from mcp_coder.jenkins_tools import watch_cli
+from mcp_coder.jenkins_tools.watch_output import Options
 from tests.jenkins_operations.test_console_log import EXECUTOR_LOG
 from tests.jenkins_tools.test_watch import build
 
@@ -253,6 +254,89 @@ def test_repo_without_issue_exits_2() -> None:
     with pytest.raises(SystemExit) as exc_info:
         watch_cli.main(["--repo", "x"])
     assert exc_info.value.code == 2
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["--epic", "7", "--issue", "7"],
+        ["--epic", "7", "--list"],
+        ["--epic", "7", "--inspect", "1"],
+    ],
+)
+def test_epic_outside_watch_mode_or_with_issue_exits_2(
+    argv: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    setup = MagicMock()
+    monkeypatch.setattr(watch_cli, "make_client", MagicMock)
+    monkeypatch.setattr(watch_cli, "setup_epic", setup)
+    monkeypatch.setattr(watch_cli, "watch", lambda *_, **__: "idle")
+    with pytest.raises(SystemExit) as exc_info:
+        watch_cli.main([*argv, "--job", "A/Executor"])
+    assert exc_info.value.code == 2
+    setup.assert_not_called()
+
+
+def test_repo_with_epic_passes_the_repo_check(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    setup_calls: list[tuple[object, ...]] = []
+
+    def fake_setup(*args: object) -> tuple[object, object, list[str]]:
+        setup_calls.append(args)
+        return object(), object(), []
+
+    monkeypatch.setattr(watch_cli, "make_client", MagicMock)
+    monkeypatch.setattr(watch_cli, "setup_epic", fake_setup)
+    monkeypatch.setattr(watch_cli, "watch", lambda *_, **__: "done")
+    assert watch_cli.main(["--repo", "x", "--epic", "7", "--job", "A/Executor"]) == 0
+    assert setup_calls[0][:4] == (7, None, "x", "A/Executor")
+
+
+def test_epic_sets_up_the_epic_and_passes_it_to_the_watch(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    epic = object()
+    watch_list = object()
+    setup_calls: list[tuple[object, ...]] = []
+    seen: list[dict[str, object]] = []
+
+    def fake_setup(*args: object) -> tuple[object, object, list[str]]:
+        setup_calls.append(args)
+        return epic, watch_list, ["note: an epic note"]
+
+    def fake_watch(_: object, options: Any, **kwargs: object) -> str:
+        seen.append({"options": options, **kwargs})
+        return "done"
+
+    monkeypatch.setattr(watch_cli, "make_client", MagicMock)
+    monkeypatch.setattr(watch_cli, "setup_epic", fake_setup)
+    monkeypatch.setattr(watch_cli, "watch", fake_watch)
+    argv = ["--epic", "7", "--issues", "owner/other#3", "--since", "10"]
+    assert watch_cli.main([*argv, "--job", "A/Executor"]) == 0
+    assert setup_calls[0][:4] == (7, "owner/other#3", None, "A/Executor")
+    assert len(seen) == 1
+    assert seen[0]["epic"] is epic
+    assert seen[0]["issues"] is watch_list
+    options = seen[0]["options"]
+    assert isinstance(options, Options)
+    assert options.pattern is None
+    assert options.since == 10.0
+    assert "note: an epic note" in capsys.readouterr().out
+
+
+def test_epic_setup_error_exits_2(monkeypatch: pytest.MonkeyPatch) -> None:
+    def fake_setup(*_: object) -> tuple[object, object, list[str]]:
+        raise ValueError("--epic: needs a GitHub token")
+
+    watch = MagicMock()
+    monkeypatch.setattr(watch_cli, "make_client", MagicMock)
+    monkeypatch.setattr(watch_cli, "setup_epic", fake_setup)
+    monkeypatch.setattr(watch_cli, "watch", watch)
+    with pytest.raises(SystemExit) as exc_info:
+        watch_cli.main(["--epic", "7", "--job", "A/Executor"])
+    assert exc_info.value.code == 2
+    watch.assert_not_called()
 
 
 def test_inspect_without_job_exits_2(monkeypatch: pytest.MonkeyPatch) -> None:

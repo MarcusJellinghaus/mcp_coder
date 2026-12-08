@@ -1,6 +1,26 @@
 # Watcher list mode
 
-These are the list-mode (`--issues`) rules of `tools/jenkins_watch.sh` in the mcp-coder repository. `/jenkins_watch`'s result table covers only one issue or all builds; its watcher mechanics (run folder, n, Monitor, reading the output) apply unchanged.
+These are the epic-mode (`--epic`) and list-mode (`--issues`) rules of `tools/jenkins_watch.sh` in the mcp-coder repository. `/jenkins_watch`'s result table covers only one issue or all builds; its watcher mechanics (run folder, n, Monitor, reading the output) apply unchanged. "Notes" and "Exit codes" apply to both modes.
+
+## Epic mode
+
+- `--epic <epic>`: the watcher derives the watched sub-issues (bot step or `status-10`) from the epic's sub-issues itself; entries join and leave without a restart. `--issues` adds other-repo children. Entries of the epic's repo are named bare `N`, `--issues` entries as passed.
+- A per-entry result doesn't end the watch: it prints `EVENT: <name> <entry>[ <detail>]; listed HH:MM:SS`, once per entry state (label and newest build).
+
+| `EVENT:` | Action |
+|---|---|
+| `your-turn <entry>[ <detail>]` | As the matching `your-turn` row in "Results", without a restart |
+| `done <entry>`, `done <entry> merged #<pr> into <base>` | As the matching `done` row in "Results", without a restart |
+| `stuck <entry>` | As `RESULT: stuck`, without a restart |
+| `problem <entry>` | As `RESULT: problem`, without a restart |
+| `stalled <entry>` | As `RESULT: stalled`, without a restart; every stalled build gets its own event |
+| `unresolved <entry>` | As `RESULT: unresolved`, without a restart |
+| `waiting <entry> <label> (<reason>; running builds: epic E, executor job X)` | The entry waited `--idle` minutes at a pickup label. E or X above 0 → one line (capacity, not a fault). Both 0 → stop and report with the reason (`SKILL.md`, "Stops that need the user", waiting pickup label). Replaces the "same pickup label ending `idle` twice" rule in epic mode |
+| `heartbeat <entry>` | A build runs longer than `--report` minutes → one line |
+
+- Only `RESULT: done <epic>` (the epic closed, or every candidate closed or at `status-99:merged`) and `RESULT: jenkins-error` end the watch; exit codes as in "Exit codes". Epic mode prints no `idle`, `heartbeat` or `unwatched` result.
+- `note: epic #N: no sub-issues found …` → report; the watch keeps running. The variant naming missing `sub_issues` / `parent` fields → the watcher's env needs a newer mcp-workspace; stop.
+- An entry's `unwatched` is the per-entry `note:` only (see "Notes").
 
 ## Watch list
 

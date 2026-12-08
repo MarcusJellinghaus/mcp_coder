@@ -614,6 +614,10 @@ _.fixture_patterns
 # @pytest.fixture(name="fakes") and injected by pytest.
 _.fixture_fakes
 
+# tests/jenkins_tools/test_watch_epic.py - fixture registered via
+# @pytest.fixture(name="epic_fakes") and injected by pytest.
+_.fixture_epic_fakes
+
 # tests/workflows/implement/test_core_failure_routing.py - autouse fixture
 # stubbing the final check pass so the round-cap tests never run real checks.
 _._stub_final_check_pass
