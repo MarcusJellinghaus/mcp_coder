@@ -42,7 +42,6 @@ Each repo row of the hub's repo settings dialog (`hub/ui/repo_dialog.py`) gets f
 Created:
 - `src/mcp_coder/workflows/vscodeclaude/repo_session.py`
 - `src/mcp_coder/hub/core/actions/repo_extras.py`
-- `tests/workflows/vscodeclaude/test_session_setup_no_issue.py`
 - `tests/workflows/vscodeclaude/test_repo_session.py`
 - `tests/hub/core/actions/test_repo_extras.py`
 - `tests/hub/core/test_settings_ui_repo_extras.py`
@@ -60,6 +59,7 @@ Modified:
 - `src/mcp_coder/hub/core/settings_ui.py`
 - `src/mcp_coder/hub/ui/repo_dialog.py`
 - `src/mcp_coder/hub/ui/extensions/__init__.py`
+- `tests/workflows/vscodeclaude/test_session_setup_flow.py`, `test_session_spec.py`, `test_workspace_startup_script.py`
 - `tests/utils/test_user_config_schema.py`, `tests/hub/core/test_repos.py`, `tests/hub/core/test_settings_ui.py`, `tests/hub/ui/test_repo_dialog.py`
 - Docs: `docs/configuration/config.md`, `docs/hub/open-decisions.md`, `docs/hub/data-model.md`, `docs/hub/data-inventory/hub-memory-and-settings.md`, `docs/hub/data-inventory/repo.md`, `docs/hub/data-inventory/session.md`, `docs/hub/requirements.md`
 

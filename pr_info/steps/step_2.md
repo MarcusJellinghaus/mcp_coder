@@ -2,7 +2,7 @@
 
 ## LLM prompt
 
-Read `pr_info/steps/summary.md`, then implement this step (`pr_info/steps/step_2.md`) only. Write the tests first, then the code. Run pylint, mypy and the fast pytest set, run the formatter, and make exactly one commit. Existing vscodeclaude tests must stay green unchanged.
+Read `pr_info/steps/summary.md`, then implement this step (`pr_info/steps/step_2.md`) only. Write the tests first, then the code. Run pylint, mypy, `mcp__mcp-tools-py__run_lint_imports_check` and the fast pytest set, run the formatter, and make exactly one commit. Existing vscodeclaude tests must stay green unchanged.
 
 ## WHERE
 
@@ -10,7 +10,10 @@ Read `pr_info/steps/summary.md`, then implement this step (`pr_info/steps/step_2
 - `src/mcp_coder/workflows/vscodeclaude/templates.py` — new `REPO_BANNER_TEMPLATE`
 - `src/mcp_coder/workflows/vscodeclaude/session_setup.py` — `render_banner`, `orchestrate`, `_claude_settings_ok`
 - `src/mcp_coder/workflows/vscodeclaude/workspace.py` — annotation only: `create_startup_script(issue_number: int | None, ...)`; update its `issue_number` docstring line in place (no new lines: the file is at 731/750)
-- Test: new `tests/workflows/vscodeclaude/test_session_setup_no_issue.py`
+- Tests (no new test file):
+  - `tests/workflows/vscodeclaude/test_session_setup_flow.py` — orchestrate, banner and settings-scan tests. It is the only test module the `.importlinter` `subprocess_isolation` contract exempts, so its `_FakeRun` / `subprocess.CompletedProcess` can be reused there;
+  - `tests/workflows/vscodeclaude/test_session_spec.py` — spec round-trip;
+  - `tests/workflows/vscodeclaude/test_workspace_startup_script.py` — `create_startup_script` with `issue_number=None`.
 
 ## WHAT
 
@@ -42,11 +45,17 @@ No-issue spec: `SessionSpec(issue_number=None, title="", repo=<short name>, stat
 
 ## Tests (write first)
 
-Reuse the patching style of `test_session_setup_flow.py` (`session_setup.subprocess.run` patched at one point; `scan_claude_settings_env` patched in `session_setup`).
+In `test_session_setup_flow.py`, reuse its `_FakeRun` / `_RUN_TARGET` (`session_setup.subprocess.run` patched at one point) and patch `scan_claude_settings_env` in `session_setup`:
 
 - `render_banner` of a no-issue spec contains the repo and URL, no `Issue #`, no `INTERVENTION`.
 - `orchestrate` with a no-issue spec (`commands=[]`) runs exactly one `subprocess.run` with `build_claude_argv(spec)` (bare, no prompt).
 - `orchestrate` with an issue spec and `commands=[]` still runs nothing (regression).
 - `_claude_settings_ok` with a no-issue spec calls the scan; with errors it returns `False` (patch `input`).
+
+In `test_session_spec.py`:
+
 - `write_session_spec` / `read_session_spec` round-trip with `issue_number=None`.
+
+In `test_workspace_startup_script.py`:
+
 - `create_startup_script(folder, issue_number=None, issue_title="", status="", repo_name="coder", issue_url="https://github.com/owner/coder", is_intervention=False, mcp_coder_install_path=tmp_path)` writes a spec with `issue_number is None`, `commands == []`, `is_intervention is False` (patch `workspace.platform.system` → `"Windows"` and `workspace.get_vscodeclaude_config` → `None`, as existing startup-script tests do).
