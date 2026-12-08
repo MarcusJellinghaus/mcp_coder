@@ -254,3 +254,32 @@ def test_closed_dialog_is_forgotten(qtbot: Any, tmp_path: Path) -> None:
     DIALOGS[KEY].close()
 
     qtbot.waitUntil(lambda: KEY not in DIALOGS, timeout=2000)
+
+
+def test_new_dialog_is_not_parented_to_another_history_dialog(
+    qtbot: Any, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from PySide6.QtWidgets import QApplication, QWidget
+
+    from mcp_coder.hub.ui.history_dialog import DIALOGS, open_history_dialog
+
+    main = QWidget()
+    active: list[Any] = [main]
+    monkeypatch.setattr(QApplication, "activeWindow", staticmethod(lambda: active[0]))
+    result = ActionResult(ok=True, payload=_payload())
+    open_history_dialog(result, KEY, None, _engine(tmp_path), _no_run)
+    first = DIALOGS[KEY]
+    other = (DEFAULT_REPO, 2)
+
+    active[0] = first
+    open_history_dialog(result, other, None, _engine(tmp_path), _no_run)
+    second = DIALOGS[other]
+
+    assert second.parentWidget() is not first
+    assert second.parentWidget() is main
+    first.close()
+    qtbot.waitUntil(lambda: KEY not in DIALOGS, timeout=2000)
+    assert DIALOGS.get(other) is second
+    assert second.isVisible()
+    second.close()
+    qtbot.waitUntil(lambda: other not in DIALOGS, timeout=2000)

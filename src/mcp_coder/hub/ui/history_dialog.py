@@ -107,6 +107,10 @@ def open_history_dialog(
     dialog = DIALOGS.get(key)
     if dialog is None:
         parent = QApplication.activeWindow()
+        # Never parent to another history dialog: closing it (WA_DeleteOnClose)
+        # would destroy this one too.
+        if isinstance(parent, HistoryDialog):
+            parent = parent.parentWidget()
         dialog = HistoryDialog(key, parent)
         DIALOGS[key] = dialog
         forget = partial(_forget, key, dialog)
