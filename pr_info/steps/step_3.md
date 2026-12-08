@@ -76,7 +76,6 @@ their groups; a group with no passing member disappears.
   repo `a`; `scope_rows` still both; `snapshot.column_filters == {"repo": ("b",)}`.
 - Dormant key `{"gone": ["x"]}` → no effect on rows, absent from `snapshot.column_filters`.
 - No columns registered (`Registries` without `columns`) → nothing filtered, field empty.
-- Filter on a column with `default_visible=False` still applies (core has no visibility).
 - A favourite whose value is excluded is not in `rows` nor in the Favourites group
   (use the favourites setup from `tests/hub/core/test_publish.py` / `rows/test_favourites.py`).
 - Hand-edited invalid value (`{"repo": "b"}`) → ignored, no exception.

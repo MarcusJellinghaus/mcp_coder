@@ -124,3 +124,8 @@ Helper: `make_hub_window()` (FakeEngine), `window.show()`, `qtbot.waitExposed(wi
   `window.findChild(FilterPopup)` and check it is visible, uncheck `b` in it, click OK; `qtbot.waitUntil` the model lists only the repo `a` row; the engine's
   settings hold `column_filters == {"repo": ["b"]}`; with `segments=footer.SEGMENTS`
   passed to `engine_factory`, the window's footer shows "1 filter active".
+- Hidden column keeps its filter (same real-engine setup, filter `repo: ["b"]` set as above):
+  `window.tree.setColumnHidden(<Repo section>, True)`, then force a re-publish without a poll
+  (`engine.set_view_mode(engine.snapshot.view_mode.id).result(5)`) and `qtbot.waitUntil` the
+  new snapshot is applied; the model still lists only the repo `a` row and
+  `engine.snapshot.column_filters == {"repo": ("b",)}`.

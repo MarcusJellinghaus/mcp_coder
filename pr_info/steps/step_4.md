@@ -35,7 +35,7 @@ def set_column_filters(self, mapping: Mapping[str, Sequence[str]]) -> Future[Non
 # conftest.py — FakeEngine
 self.column_filters_set: list[dict[str, list[str]]] = []      # in __init__
 def set_column_filters(self, mapping: Mapping[str, Sequence[str]]) -> Future[None]:
-    """Record the mapping."""
+    """Save the column filters to the store and record them."""
 ```
 
 ## HOW
@@ -45,8 +45,12 @@ def set_column_filters(self, mapping: Mapping[str, Sequence[str]]) -> Future[Non
   `filterable_columns`, `merge_column_filters` from `.filters`.
 - Built like `set_filters`: `self._store.update(..., notify=False)` then
   `self._publish_workers.submit(self._publish)`; independent of `set_filters`.
-- `FakeEngine.set_column_filters` only records `{k: list(v) for k, v in mapping.items()}`
-  and returns `_resolved_none()`.
+- `FakeEngine.set_column_filters` writes through the store like `set_filters` does, so the
+  class docstring ("Setters write through the store like the real engine") stays true:
+  `self.settings.update(COLUMN_FILTERS_KEY, lambda old: merge_column_filters(old, mapping, frozenset(filterable_columns(self.columns))), notify=False)`,
+  then records `{k: list(v) for k, v in mapping.items()}` in `column_filters_set` and
+  returns `_resolved_none()`. It does not re-publish (it has no publish), so UI tests that
+  need the filtered rows use the real engine.
 
 ## ALGORITHM
 
