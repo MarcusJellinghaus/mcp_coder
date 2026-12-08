@@ -42,7 +42,10 @@ def count_tasks(body: str) -> TaskCount | None:
     the end of the body only when it starts a line (after indentation /
     `>`), as GitHub renders it. A mid-line or inline-code `<!--` with no
     closing `-->` stays as text, so later tasks still count.
-  - `_FENCE = re.compile(r"(`{3,}|~{3,})")`
+  - `_FENCE = re.compile(r"(`{3,}|~{3,})")`: a backtick line opens a fence
+    only when the rest of the line has no backtick (CommonMark: a backtick
+    fence's info string cannot contain one, so a line of three backticks,
+    `x`, three backticks is inline code, not a fence).
   - `_MARKER = re.compile(r"(?:[-*+]|\d{1,9}[.)])\s+")`
 - Docstring lists the accepted edge cases: indented `- [ ]` counts (indented
   code is not skipped); comments are removed before fences are tracked, so a
@@ -58,7 +61,10 @@ def count_tasks(body: str) -> TaskCount | None:
 fence = None; total = 0; open_items = []
 for line in _COMMENT.sub("", body).splitlines():
     text = line.lstrip(" \t>")                      # indentation + blockquotes
-    if m := _FENCE.match(text):                     # open / close / skip fence lines
+    m = _FENCE.match(text)
+    if m and fence is None and m[1][0] == "`" and "`" in text[m.end():]:
+        m = None                                    # inline code, not a fence
+    if m:                                           # open / close / skip fence lines
         if fence is None: fence = m[1]
         elif m[1][0] == fence[0] and len(m[1]) >= len(fence) and not text[m.end():].strip(): fence = None
         continue
@@ -85,7 +91,9 @@ One `pytest.mark.parametrize` table `(body, expected)` with readable ids,
 - blockquote `> - [ ] x` and `> > - [x] y`
 - upper-case `X` counts as done
 - ``` fence and ~~~ fence skipped; closing fence longer than the opening;
-  a ~~~ line inside a ``` fence does not close it; unclosed fence skips to the end
+  a ~~~ line inside a ``` fence does not close it; unclosed fence skips to the end;
+  a line of three backticks, `x`, three backticks (inline code) followed by
+  `- [ ] a` → total 1 (no fence opened)
 - single-line and multi-line HTML comment skipped; an unclosed `<!--`
   starting a line skips to the end; `- [ ] a <!-- note -->` counts with text
   `a`; ``"- [ ] handle `<!--`\n- [ ] b"`` (mid-line,

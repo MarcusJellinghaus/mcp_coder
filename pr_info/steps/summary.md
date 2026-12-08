@@ -33,7 +33,8 @@ Design decisions (all from the issue, simplified per KISS review):
      `-->` does not drop later tasks;
   2. `splitlines()`; each line is `lstrip(" \t>")`-ed, which removes both
      indentation and blockquote prefixes;
-  3. the only state is "inside a ``` / ~~~ fence" (closing fence: same char, at
+  3. the only state is "inside a ``` / ~~~ fence" (a backtick fence opens only
+     when no backtick follows on its line; closing fence: same char, at
      least as long, nothing after it; unclosed runs to the end);
   4. a line needs a list marker (`-` / `*` / `+` / `1.` / `1)`), the text after
      it goes to `is_task_line`.
