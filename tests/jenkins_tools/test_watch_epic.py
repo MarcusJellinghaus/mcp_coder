@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -560,3 +561,20 @@ def test_unseen() -> None:
     previous = [build(5, 12), build(6, 13)]
     current = [build(6, 13), build(5, 14), other_job]
     assert watch_epic.unseen(previous, current) == [build(5, 14), other_job]
+
+
+def test_no_news_keeps_new_builds_the_old_pattern_matched() -> None:
+    listed_at = T0 + timedelta(minutes=10)
+    later = listed_at + timedelta(seconds=5)
+    before = re.compile(r"^mcp_coder - #5 - ")
+    new_of_5 = build(5, 14, start=later)  # news: matched and started after the listing
+    new_of_6 = build(6, 15, start=later)  # a candidate new to the pattern
+    old_of_5 = build(5, 11)  # outside the old window, e.g. under a narrower pattern
+    previous = [build(5, 12)]
+    current = [new_of_5, new_of_6, build(5, 12), old_of_5]
+    assert watch_epic.no_news(previous, current, before, listed_at) == [
+        new_of_6,
+        old_of_5,
+    ]
+    unknown = watch_epic.no_news(previous, current, None, None)
+    assert unknown == [new_of_5, new_of_6, old_of_5]

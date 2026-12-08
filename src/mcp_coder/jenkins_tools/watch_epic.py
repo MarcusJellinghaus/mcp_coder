@@ -437,3 +437,31 @@ def unseen(previous: list[BuildInfo], current: list[BuildInfo]) -> list[BuildInf
     """Return the listed builds previous lacks (by job path and number): the baseline after a pattern change."""
     seen = {(b.job_path, b.number) for b in previous}
     return [b for b in current if (b.job_path, b.number) not in seen]
+
+
+def no_news(
+    previous: list[BuildInfo],
+    current: list[BuildInfo],
+    before: re.Pattern[str] | None,
+    listed_at: datetime | None,
+) -> list[BuildInfo]:
+    """Return the builds first listed under a new pattern that count as already seen.
+
+    A build the pattern ``before`` matched that started after the previous
+    listing is a new build of a watched entry or candidate: it stays news
+    (problem, join). Any other build ``previous`` lacks was only outside that
+    listing: a candidate new to the pattern, or an older build a narrower
+    pattern brings back into the --limit window.
+
+    Args:
+        previous: The builds of the previous listing
+        current: The first listing under the new pattern
+        before: The pattern of the previous listing; None when unknown
+        listed_at: When the previous listing was asked for; None when unknown
+    """
+
+    def new(build: BuildInfo) -> bool:
+        matched = before is not None and before.search(build.display_name)
+        return bool(matched) and listed_at is not None and build.timestamp >= listed_at
+
+    return [b for b in unseen(previous, current) if not new(b)]

@@ -112,13 +112,15 @@ def run_epic(
     since: float | None = None,
     log: list[str] | None = None,
     watched: list[Entry] | None = None,
+    waiting: Callable[[JenkinsClient], bool] | None = None,
 ) -> tuple[str | None, watch_epic.Epic]:
     """Run an epic watch; the result, None when the watch went on until Stop.
 
-    ``log`` collects the reads; ``watched`` is the watch list's entries.
+    ``log`` collects the reads; ``watched`` is the watch list's entries;
+    ``waiting`` is the repo's executor-wait check.
     """
     reads = EpicReads(clock, caches, log if log is not None else [])
-    repo = Repo(HOME, reads, None, [], always=[EPIC])
+    repo = Repo(HOME, reads, waiting, [], always=[EPIC])
     reads.repo = repo
     epic = watch_epic.Epic(EPIC, repo, prefix, {})
     entries: list[Entry] = watched if watched is not None else []

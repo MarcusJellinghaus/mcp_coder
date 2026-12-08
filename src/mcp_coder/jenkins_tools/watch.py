@@ -37,10 +37,9 @@ waiting for an agent restarts it.
 
 --issues (list mode) / --epic N (epic mode, EVENT: lines): see watch_issues / watch_epic.
 
---since (all builds or --issues, not --issue) looks back once instead of the
-start check, at each issue's newest build in the window: a bad status or a
-failure label -> unresolved; else the watch goes on, and builds still running
-are reported when they finish.
+--since (not --issue) looks back once instead of the start check, at each
+issue's newest build in the window: a bad status or a failure label ->
+unresolved; else the watch goes on; running builds report when they finish.
 
 The last line is the result:
     RESULT: your-turn <label>  the next step is a human's
@@ -93,9 +92,9 @@ from mcp_coder.jenkins_tools.watch_epic import (
     fresh,
     heartbeat_key,
     join_builds,
+    no_news,
     rebuild,
     report,
-    unseen,
     waiting_detail,
     waiting_key,
 )
@@ -534,7 +533,7 @@ def watch(
     previous, asked = list_builds(
         LOOK_BACK_LIMIT if options.since is not None else None
     )
-    baseline = False  # listed with the start pattern already
+    before, baseline = pattern, False  # listed with the start pattern already
     stalled_builds(previous)
     for build in running(previous):
         say(describe(build))
@@ -685,8 +684,8 @@ def watch(
                     and workflow.get("category") in KEEP_WATCHING
                 ):
                     continue
+                touch(entry)  # an agent wait, or epic mode's event: counts anew
                 if repo.waiting is not None and repo.waiting(client):
-                    touch(entry)
                     say(
                         f"{tag(entry.name)}executor build waits for an agent; "
                         "timer restarted"
@@ -732,8 +731,9 @@ def watch(
         sleep(options.interval)
         try:
             current, asked = list_builds()
-            if baseline:  # builds first seen under a new pattern are no news
-                previous, baseline = previous + unseen(previous, current), False
+            if baseline:  # a new pattern: builds first seen are no news, unless new
+                previous = previous + no_news(previous, current, before, listed)
+            before, baseline = pattern, False
             stalled = stalled_builds(current)
             failing_since = None
             ended = poll(current, stalled, asked)
