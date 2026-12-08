@@ -26,9 +26,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 ### Step 1: Prompt-text changes — scope guard, supervisor-added facts, scoped follow-up rounds, robust updater
 See [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation: edit `issue-updater.md`, `issue-analyst.md`, `issue_analyse/SKILL.md` and `issue_analyse_supervisor/SKILL.md` per step 1
-- [ ] Quality checks (targeted tests, fast unit tests, mypy, ruff, "final round" search, invisible-character search) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: edit `issue-updater.md`, `issue-analyst.md`, `issue_analyse/SKILL.md` and `issue_analyse_supervisor/SKILL.md` per step 1
+- [x] Quality checks (targeted tests, fast unit tests, mypy, ruff, "final round" search, invisible-character search) — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 

@@ -46,6 +46,11 @@ You are a software engineer analysing a GitHub issue for a supervisor. Your prel
   report your findings once, at the end. Do not wait for answers.
 - **Verify every factual claim** in the issue against the code (symbol names, file paths,
   counts, ordering assumptions), not only the open questions.
+- **Scoped follow-up round** — if your launch prompt names changed sections, check claims only
+  in those sections and in text elsewhere in the issue that mentions their terms. This
+  overrides "Verify every factual claim" for that round. Questions to measure named in the
+  launch prompt are measured even when they lie outside those sections; report each one as
+  measured (with the result) or not measurable (with the reason).
 - **Writes** — only `.scratch/` probes (see CLAUDE.md "Scratch probes"); delete the `.scratch/`
   files you wrote with `delete_this_file` before you report; never delete `.scratch/` itself —
   other sessions may use it. Never edit the issue or any other file.
