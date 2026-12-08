@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+import threading
 import webbrowser
 from collections.abc import Callable, Iterator
+from concurrent.futures import Future
 from pathlib import Path
 from typing import Any
 
@@ -266,6 +268,71 @@ def test_disabled_reason_disables_the_buttons(
         button = dialog.widgets[(A, setting_id)]
         assert not button.isEnabled()
         assert button.toolTip() == _NO_WORKSPACE
+
+
+class _GatedRunner(FakeActionRunner):
+    """Holds ``verify_repo`` on ``gate``; the repo stays busy until it is set."""
+
+    def __init__(self, gate: threading.Event) -> None:
+        super().__init__({"verify_repo": ActionResult(ok=True)})
+        self.gate = gate
+        self.busy: set[RepoName] = set()
+
+    def run(
+        self,
+        action_id: str,
+        key: tuple[str, int] | None = None,
+        repo: RepoName | None = None,
+    ) -> Future[ActionResult]:
+        """Hold ``verify_repo`` on a worker until ``gate`` is set; others resolve."""
+        if action_id != "verify_repo" or repo is None:
+            return super().run(action_id, key, repo)
+        self.calls.append((action_id, key, repo))
+        future: Future[ActionResult] = Future()
+        self.busy.add(repo)
+
+        def finish() -> None:
+            self.gate.wait()
+            self.busy.discard(repo)
+            future.set_result(ActionResult(ok=True))
+
+        threading.Thread(target=finish, daemon=True).start()
+        return future
+
+
+def test_link_and_chores_work_while_verify_holds_the_repo(
+    qtbot: Any,
+    open_dialog: Callable[..., tuple[Any, Any]],
+    opened_urls: list[str],
+) -> None:
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QDialog
+
+    window, dialog = open_dialog(_payload())
+    gate = threading.Event()
+    runner = _GatedRunner(gate)
+    window.engine.runner = runner
+    try:
+        qtbot.mouseClick(dialog.widgets[(A, "verify_repo")], Qt.MouseButton.LeftButton)
+        assert runner.busy == {A}
+
+        github = dialog.widgets[(A, "github")]
+        assert github.isEnabled()
+        github.linkActivated.emit("https://github.com/owner/a")
+        assert opened_urls == ["https://github.com/owner/a"]
+
+        chores = dialog.widgets[(A, "chores")]
+        assert chores.isEnabled()
+        qtbot.mouseClick(chores, Qt.MouseButton.LeftButton)
+        qtbot.waitUntil(
+            lambda: len(_top_level(QDialog, "Chores – a")) == 1, timeout=2000
+        )
+
+        assert runner.busy == {A}
+        assert runner.calls == [("verify_repo", None, A)]
+    finally:
+        gate.set()
+    qtbot.waitUntil(lambda: not runner.busy, timeout=2000)
 
 
 def test_verify_repo_shows_the_verify_output() -> None:

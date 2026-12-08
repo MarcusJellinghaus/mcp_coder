@@ -206,7 +206,9 @@ def launch_vscode(
         # would not help: Python routes .cmd files through cmd.exe anyway and
         # does not escape cmd metacharacters.
         quoted = " ".join(f'"{path}"' for path in paths)
-        # Both paths are built by mcp-coder (workspace file, session status file).
+        # The paths are built by mcp-coder (workspace file, session status file),
+        # except a hub repo session's ``local_path`` (open_local_clone), which
+        # comes from the user's own config.toml: cmd expands any %VAR% in it.
         return launch_process(f"code {quoted}", shell=True)  # noqa: S604
     else:
         return launch_process(["code", *(str(path) for path in paths)])
