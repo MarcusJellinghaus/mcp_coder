@@ -22,3 +22,20 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-08
+
+**Findings**:
+
+`pr_info/steps/step_6.md:126` — low — The new mixed-entries `--idle` test ("A waiting pickup, B busy with a running build → no `idle`") doesn't test the gate. B's running build already resets the global idle timer through `touch_running`, so the test passes even if the `watched` gate ignores `wait_reason` entirely. To cover the decided rule ("idle only when every entry is idle or waiting-pickup"), give B a non-waiting label with no running build instead, e.g. `status-10:pr-created` (never times out in list mode) next to A's waiting pickup with a short `--idle`, and assert there is no `idle`.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_6.md (around line 126), make the mixed-entries --idle test actually exercise the watched gate. B's running build resets the idle timer through touch_running, so the current test passes even without the gate. Instead, give entry B a non-waiting label with no running build (e.g. status-10:pr-created, which never times out in list mode), next to A's waiting pickup with a short --idle, and assert there is no 'idle' result.
+
+**Changes**:
+
+applied
+applied
