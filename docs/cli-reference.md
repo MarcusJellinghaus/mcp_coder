@@ -534,7 +534,7 @@ mcp-coder check branch-status [OPTIONS]
 
 - `--ci-timeout SECONDS` polls until CI finishes for the current HEAD or the timeout passes (default 0: a single snapshot). A run older than local HEAD doesn't end the wait. On timeout it reports the current status. Human mode shows a start line and a "still waiting" line about every 60 s; `--llm-truncate` makes the output LLM-friendly and silences them. A `Wait:` line in the report shows how long it waited. The branch must be on `origin`; otherwise the wait is skipped with a "Push branch…" recommendation.
 - `--fix [N]` tries to fix CI failures with up to N fix attempts (`--fix` alone = 4; default 0 = read-only). After each attempt it waits for the new CI run and stops as soon as CI passes. `--llm-method`, `--mcp-config` and `--settings` apply to the fixes.
-- `--wait-for-pr` waits for PR creation (up to `--pr-timeout` seconds, default 600), then runs the normal check. `--pr-timeout 0` exits 1 straight away. Exits 2 when the PR lookup fails or there is no local `origin/<branch>` ref (push first).
+- `--wait-for-pr` waits for PR creation (up to `--pr-timeout` seconds, default 600), then runs the normal check. `--pr-timeout 0` exits 1 straight away. Exits 2 when the PR lookup fails, or when there is no local `origin/<branch>` ref and no PR exists (push first); if a PR exists, the check continues.
 - `--fail-on-reviews` exits non-zero unless PR reviews are proven clean and renders the Review Gate header (default: informational).
 
 **Failure conditions.** The command exits non-zero when CI failed, `--wait-for-pr` expired without a PR, fix attempts failed, or (with `--fail-on-reviews`) PR reviews block merge or cannot be determined. The waits tolerate up to 3 consecutive API errors, each logged as a warning; after that the exit code comes from the report: 2 when CI or the PR state can't be determined. A repository with no CI configured still exits 0.
@@ -543,7 +543,7 @@ mcp-coder check branch-status [OPTIONS]
 
 - A stale run (older than local HEAD) keeps the CI wait going.
 - A `--ci-timeout` below 15 s still polls.
-- `--wait-for-pr` with an upstream that is not `origin/<same name>` exits 2.
+- `--wait-for-pr` with an upstream that is not `origin/<same name>` exits 2 when no PR exists.
 - `--wait-for-pr` plus `--ci-timeout` collects the report twice.
 - The PR wait runs first, then the CI wait.
 - Three consecutive PR-lookup errors end the PR wait early; a transient lookup error with no PR found exits 1 before `--pr-timeout` runs out.
