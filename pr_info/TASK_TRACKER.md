@@ -31,9 +31,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: Chained loop test — park → wait → re-analyse → approve — [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation: `tests/hub/test_awaiting_blocker_loop.py` (no production code changes)
-- [ ] Quality checks (format, pylint, mypy, pytest) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: `tests/hub/test_awaiting_blocker_loop.py` (no production code changes)
+- [x] Quality checks (format, pylint, mypy, pytest) — fix all issues
+- [x] Commit message prepared
 
 ### Step 3: Docs — drop `parked`, describe the `awaiting_blocker` contributor — [step_3.md](./steps/step_3.md)
 
