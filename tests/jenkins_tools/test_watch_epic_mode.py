@@ -1,0 +1,350 @@
+"""Unit tests for the watcher's epic mode (--epic; client, reads and clock faked)."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+from unittest.mock import MagicMock
+
+import pytest
+
+from mcp_coder.jenkins_operations import BuildInfo, JenkinsClient, JenkinsError
+from mcp_coder.jenkins_tools import watch as jenkins_watch
+from mcp_coder.jenkins_tools import watch_epic, watch_output
+from mcp_coder.jenkins_tools.watch_issues import Entry, Repo, WatchList
+from mcp_coder.jenkins_tools.watch_labels import IssueReads, issue_read, load_labels
+from tests.jenkins_tools.test_watch import FakeClock, client_listing, growing_log
+from tests.jenkins_tools.test_watch_list import BUILD_END, WAITING, list_clock, owned
+
+HOME = "owner/repo"
+PREFIX = "mcp_coder"
+EPIC = 1
+IMPL = "status-06:implementing"
+HUMAN = "status-04:plan-review"
+PICKUP = "status-08:ready-pr"
+OTHER_PICKUP = "status-02:awaiting-planning"
+
+
+class Stop(Exception):
+    """Raised by the fake sleep to end a watch that would go on."""
+
+
+def stopping(clock: FakeClock, polls: int) -> Callable[[float], None]:
+    """Sleep that advances the clock and raises Stop instead of the poll after ``polls``."""
+    calls: list[float] = []
+
+    def sleep(seconds: float) -> None:
+        if len(calls) >= polls:
+            raise Stop
+        calls.append(seconds)
+        clock.sleep(seconds)
+
+    return sleep
+
+
+def raw(number: int, *labels: str, **fields: Any) -> dict[str, Any]:
+    """A raw cached issue, open, updated after the builds ended."""
+    return {
+        "number": number,
+        "labels": list(labels),
+        "state": "open",
+        "updated_at": BUILD_END.isoformat(),
+        **fields,
+    }
+
+
+def cache(*subs: tuple[int, str]) -> list[dict[str, Any]]:
+    """The cached epic with sub-issues ``(number, label)``, and those sub-issues."""
+    refs = [{"repo_full_name": HOME, "number": n, "state": "open"} for n, _ in subs]
+    return [raw(EPIC, sub_issues=refs), *(raw(n, label) for n, label in subs)]
+
+
+def sub(issue_number: int, number: int, status: str) -> BuildInfo:
+    return owned(PREFIX, issue_number, number, status)
+
+
+class EpicReads:
+    """The epic repo's read: ``caches`` in turn, then the last forever; sets repo.last."""
+
+    def __init__(self, clock: FakeClock, caches: list[list[dict[str, Any]]]) -> None:
+        self.clock = clock
+        self.caches = list(caches)
+        self.repo: Repo | None = None
+
+    def __call__(self) -> dict[int, Any]:
+        assert self.repo is not None
+        cached = self.caches.pop(0) if len(self.caches) > 1 else self.caches[0]
+        read_at = self.clock.utc()
+        by_number = {issue["number"]: issue for issue in cached}
+        asked = [*self.repo.always, *(e.issue for e in self.repo.entries)]
+        reads = {
+            n: issue_read(by_number[n], read_at) if n in by_number else None
+            for n in dict.fromkeys(asked)
+        }
+        self.repo.last = IssueReads(reads, list(cached), read_at)
+        return reads
+
+
+def run_epic(
+    client: MagicMock,
+    tmp_path: Path,
+    clock: FakeClock,
+    caches: list[list[dict[str, Any]]],
+    polls: int = 10,
+    idle: float = 20,
+    stall: float = 600,
+    report: float = 600,
+    prefix: str | None = PREFIX,
+) -> tuple[str | None, watch_epic.Epic]:
+    """Run an epic watch; the result, None when the watch went on until Stop."""
+    reads = EpicReads(clock, caches)
+    repo = Repo(HOME, reads, None, [], always=[EPIC])
+    reads.repo = repo
+    epic = watch_epic.Epic(EPIC, repo, prefix, {})
+    entries: list[Entry] = []
+    repo.read()
+    found = watch_epic.rebuild(epic, entries, [repo], load_labels(), clock.time())
+    options = watch_output.Options(
+        job="Windows-Agents/Executor",
+        pattern=found.pattern,
+        limit=30,
+        interval=60,
+        idle=idle,
+        stall=stall,
+        report=report,
+        log_dir=tmp_path / "logs",
+    )
+    try:
+        result: str | None = jenkins_watch.watch(
+            client,
+            options,
+            sleep=stopping(clock, polls),
+            now=clock.time,
+            utcnow=clock.utc,
+            issues=WatchList(entries, [repo]),
+            epic=epic,
+        )
+    except Stop:
+        result = None
+    return result, epic
+
+
+def lines_with(out: str, text: str) -> list[str]:
+    return [line.split("] ", 1)[1] for line in out.splitlines() if text in line]
+
+
+def job_client(builds: list[BuildInfo], job_listings: list[Any]) -> MagicMock:
+    """Client listing ``builds`` for the epic pattern; the executor job's own
+    listing (name_pattern None) returns ``job_listings`` in turn, raising an
+    exception item, then the last forever."""
+    client = MagicMock(spec=JenkinsClient)
+    queue = list(job_listings)
+
+    def listing(**kwargs: Any) -> list[BuildInfo]:
+        if kwargs["name_pattern"] is not None:
+            return builds
+        item = queue.pop(0) if len(queue) > 1 else queue[0]
+        if isinstance(item, Exception):
+            raise item
+        return list(item)
+
+    client.get_recent_builds.side_effect = listing
+    client.get_console_output.return_value = ""
+    return client
+
+
+JOB_BUILDS = [sub(90, 7, "running"), sub(91, 8, "running"), sub(92, 9, "success")]
+
+
+def test_your_turn_is_an_event_once_and_the_watch_goes_on(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    clock = list_clock()
+    working, human = cache((10, IMPL)), cache((10, HUMAN))
+    result, epic = run_epic(
+        client_listing([]), tmp_path, clock, [working, working, human], polls=14
+    )
+    assert result is None
+    out = capsys.readouterr().out
+    events = lines_with(out, "EVENT:")
+    assert len(events) == 1
+    assert events[0].startswith(f"EVENT: your-turn 10 {HUMAN}; listed ")
+    lines = out.splitlines()
+    index = next(i for i, line in enumerate(lines) if "EVENT:" in line)
+    assert lines[index - 1].endswith("10 next: /plan_review_supervisor")
+    assert len(lines_with(out, "next:")) == 1
+    assert "RESULT:" not in out
+    assert [e.name for e in epic.left] == ["10"]
+
+
+def test_a_new_failing_build_gives_a_second_problem(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    clock = list_clock()
+    client = client_listing(
+        [sub(10, 1, "running")],
+        [sub(10, 1, "failure")],
+        [sub(10, 2, "running"), sub(10, 1, "failure")],
+        [sub(10, 2, "failure"), sub(10, 1, "failure")],
+    )
+    result, _ = run_epic(client, tmp_path, clock, [cache((10, IMPL))], polls=6)
+    assert result is None
+    out = capsys.readouterr().out
+    assert len(lines_with(out, "EVENT: problem 10; listed ")) == 2
+    assert "RESULT:" not in out
+
+
+def test_problems_of_two_entries_in_one_poll_are_two_events(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    clock = list_clock()
+    client = client_listing(
+        [sub(10, 1, "running"), sub(11, 2, "running")],
+        [sub(10, 1, "failure"), sub(11, 2, "unstable")],
+    )
+    run_epic(client, tmp_path, clock, [cache((10, IMPL), (11, IMPL))], polls=1)
+    events = lines_with(capsys.readouterr().out, "EVENT:")
+    assert [e.split("; listed ")[0] for e in events] == [
+        "EVENT: problem 10",
+        "EVENT: problem 11",
+    ]
+
+
+def test_two_stalled_builds_are_two_events_each_once(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    clock = list_clock()
+    client = client_listing([sub(10, 1, "running"), sub(11, 2, "running")])
+    result, _ = run_epic(
+        client, tmp_path, clock, [cache((10, IMPL), (11, IMPL))], polls=25, stall=10
+    )
+    assert result is None
+    out = capsys.readouterr().out
+    assert len(lines_with(out, "EVENT: stalled 10; listed ")) == 1
+    assert len(lines_with(out, "EVENT: stalled 11; listed ")) == 1
+    assert len(lines_with(out, "no new log output")) == 2
+
+
+def test_heartbeat_once_per_report_interval_from_the_build_start(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    clock = list_clock()  # 6 min after the build started
+    client = client_listing([sub(10, 1, "running")])
+    client.get_console_output.side_effect = growing_log()
+    result, _ = run_epic(
+        client, tmp_path, clock, [cache((10, IMPL))], polls=10, report=5
+    )
+    assert result is None
+    out = capsys.readouterr().out
+    # Build minutes 6..16: intervals 1 (at once), 2 (minute 10) and 3 (minute 15).
+    assert len(lines_with(out, "EVENT: heartbeat 10; listed ")) == 3
+    assert len(lines_with(out, "still ")) == 3
+    assert "RESULT:" not in out
+
+
+def test_waiting_once_per_wait_with_both_running_counts(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    clock = list_clock()
+    waits, other = cache((10, PICKUP)), cache((10, OTHER_PICKUP))
+    client = job_client([], [JOB_BUILDS])
+    # Reads: start (twice), 2, 4, 6 min at PICKUP; 8 min the other label; from
+    # 10 min PICKUP again: a new wait.
+    result, _ = run_epic(
+        client, tmp_path, clock, [waits] * 5 + [other, waits], polls=17, idle=5
+    )
+    assert result is None
+    out = capsys.readouterr().out
+    expected = (
+        f"EVENT: waiting 10 {PICKUP} ({WAITING}; running builds: epic 0, "
+        "executor job 2); listed "
+    )
+    events = lines_with(out, "EVENT:")
+    assert len(events) == 2
+    assert all(e.startswith(expected) for e in events)
+    job_calls = [
+        c
+        for c in client.get_recent_builds.call_args_list
+        if c.kwargs["name_pattern"] is None
+    ]
+    assert len(job_calls) == 2
+    assert "RESULT:" not in out
+
+
+def test_failed_job_listing_skips_waiting_and_the_poll_goes_on(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    clock = list_clock()
+    start = cache((10, PICKUP), (11, IMPL))
+    later = cache((10, PICKUP), (11, HUMAN))
+    client = job_client([], [JenkinsError("down"), JOB_BUILDS])
+    # Waiting is due at the 6-min read, where 11 turns human; it fails there.
+    result, _ = run_epic(
+        client, tmp_path, clock, [start] * 4 + [later], polls=10, idle=5
+    )
+    assert result is None
+    out = capsys.readouterr().out
+    assert "Jenkins error" not in out
+    events = lines_with(out, "EVENT:")
+    names = [e.split(" ", 3)[1] + " " + e.split(" ", 3)[2] for e in events]
+    assert names.index("your-turn 11") < names.index("waiting 10")
+    assert names.count("waiting 10") == 1
+
+
+def test_job_listing_failing_for_long_is_no_jenkins_error(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    clock = list_clock()
+    client = job_client([], [JenkinsError("down")])
+    result, _ = run_epic(
+        client, tmp_path, clock, [cache((10, PICKUP))], polls=20, idle=1
+    )
+    assert result is None
+    out = capsys.readouterr().out
+    assert "EVENT: waiting" not in out
+    assert "Jenkins error" not in out
+    assert "RESULT:" not in out
+
+
+def test_no_idle_or_unwatched_result_in_epic_mode(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    clock = list_clock()
+    # No section: the entry is watched by its labels only; it then leaves the
+    # cache, which in list mode would be unwatched.
+    result, _ = run_epic(
+        client_listing([]),
+        tmp_path,
+        clock,
+        [cache((10, IMPL)), [raw(EPIC)]],
+        polls=10,
+        idle=1,
+        report=1,
+        prefix=None,
+    )
+    assert result is None
+    out = capsys.readouterr().out
+    assert "note: 10: no [coordinator.repos.*] section" in out
+    assert "RESULT:" not in out
+
+
+def test_jenkins_error_still_ends_the_epic_watch(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    clock = list_clock()
+    client = client_listing([])
+    calls: list[int] = []
+
+    def listing(**_: Any) -> list[BuildInfo]:
+        calls.append(1)
+        if len(calls) > 1:
+            raise JenkinsError("down")
+        return []
+
+    client.get_recent_builds.side_effect = listing
+    result, _ = run_epic(client, tmp_path, clock, [cache((10, IMPL))], polls=20)
+    assert result == "jenkins-error"
+    assert lines_with(capsys.readouterr().out, "RESULT:")[-1].startswith(
+        "RESULT: jenkins-error"
+    )
