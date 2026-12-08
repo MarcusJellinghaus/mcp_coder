@@ -10,13 +10,13 @@ This is a prose change: two skill files, four docs, and one test file (a docstri
 
 | Area | Before | After |
 |---|---|---|
-| Ordering model | Strict series: an "active sub-issue" waits for its predecessor | **Work picker**: walk the epic order and take the first work of the highest kind: (1) a released `status-01b` final round, (2) a human step that blocks the bots, (3) early analysis. Native blockers (`Blocked by:`) are the only dependencies. No predecessor concept |
+| Ordering model | Strict series: an "active sub-issue" waits for its predecessor | **Work picker**: walk the epic order and take the first work of the highest kind: (1) a released `status-01b` final round, (2) a human step that blocks the bots, (3) early analysis; a pending branch step overrides the order (no new lane until it ran). Native blockers (`Blocked by:`) are the only dependencies. No predecessor concept |
 | Bot work | At most one sub-issue with the bots | Not limited by the manager; capacity is the coordinator's |
-| Analysis | Only the next sub-issue is analysed early, unapproved; a full round runs after the predecessor merges | **Lanes**: one `issue_analyse_supervisor` run each, busy from the analyst launch until the approval returns, max 2. Early analysis approves at once (`01b` with an open blocker, else `02`). The final round is the `01b` re-analysis once no blocker is open, run by the manager in a free lane, skipping issues that already have an open session |
+| Analysis | Only the next sub-issue is analysed early, unapproved; a full round runs after the predecessor merges | **Lanes**: one `issue_analyse_supervisor` run each, busy from the analyst launch until the approval returns, max 2. Early analysis approves at once (`01b` with an open blocker, else `02`). The final round is the `01b` re-analysis once every open blocker is at `status-99:merged` (normally none is open), run by the manager in a free lane, skipping issues that already have an open session |
 | Held sub-issues | — | The user holds and releases them; `hold` / `release` journal lines are read on resume; `held` marker in the status table's `state` column; End lists them |
 | Branches | Manager could rebase `main` (`git rebase origin/<base>`) | Never rebases. Base update = `git status --branch` check, then `git_branch(name=<base>, update=True)` (fast-forward only), allowed while lanes run. Every switch to an issue branch uses `git_branch(name, update=True)`; a diverged branch is a stop |
-| Shared checkout vs lanes | — | Every branch step (any switch off `main`) runs only while no lane runs; a pending branch step goes before a new lane; no new lane while on an issue branch |
-| Merge | Always the user's | Still the user's unless the run's merge opt-in (journal line) is set. Readiness is read with `check_branch_status(issue=N, ci_timeout=0)`, which also replaces the three-call PR lookup at `status-10`; a lookup failure → the ready-to-merge stop |
+| Shared checkout vs lanes | — | Every branch step (any switch off `main`) runs only while no lane runs; a pending branch step blocks every new lane (a released `01b` final round included) until the running lanes drain and it is done; no new lane while on an issue branch |
+| Merge | Always the user's | Still the user's unless the run's merge opt-in is on (switchable at any point, journal lines, latest wins), the sub-issue is not `merge-self #N` (journal line) and a merge tool is available; otherwise the ready-to-merge stop. Readiness is read with `check_branch_status(issue=N, ci_timeout=0)`, which also replaces the three-call PR lookup at `status-10`; a lookup failure → the ready-to-merge stop |
 | Hand-offs `04` / `07` / failure labels | Always stops | A clear-cut fix (concrete, one or two files, uncontested) is made by the manager through `commit-pusher` and promoted: `04` → `05`, `07` → `17` (or `08` when nothing needs fixing), failure label → retry label. One per issue per hand-off kind |
 | Transient failures | Agent offline, 529, network timeout | Adds `claude -p` exit 1 without error text and `git push` "remote rejected (failed)" |
 | Logs | Journal only | Plus a per-epic Bash log `.scratch/logs/epic_run/<epic>_bash_commands.md` |
@@ -27,7 +27,7 @@ Design choices (KISS):
 - One branch-switch rule (`git_branch(name, update=True)`, which fetches by itself) for every branch step and for the base update; no separate `git fetch`.
 - The lane / shared-checkout rule covers every branch step, not only clear-cut fixes (same reason: analysts read the shared checkout).
 - One `check_branch_status` call at `status-10` gives the PR and its readiness.
-- No issue numbers and no merge tool name in the skill text. The skill is deployed to other repos; #1534 adds the merge call later.
+- No issue numbers and no merge tool name in the skill text. The skill is deployed to other repos; #1534 adds the merge call later. Until then no merge tool is available, so even with the opt-in on the manager takes the ready-to-merge stop and never improvises a merge with Bash `gh` or API calls.
 - Each rule is written once; the "Stops" and "Writes without asking" lists only point to it.
 - The only new test pins the frontmatter grants (no `git rebase`, `git_branch` present). Prose is not pinned by tests.
 
