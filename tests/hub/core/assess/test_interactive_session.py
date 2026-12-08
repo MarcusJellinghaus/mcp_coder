@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 
+from mcp_coder.hub.core.actions.sessions import REOPEN_SESSION
 from mcp_coder.hub.core.assess.base import RowDraft
 from mcp_coder.hub.core.assess.interactive_session import (
     SESSION_CELL,
@@ -19,7 +20,7 @@ from mcp_coder.hub.core.cycles.interactive_launch import (
     LaunchCapacity,
 )
 from mcp_coder.hub.core.labels import Category
-from mcp_coder.hub.core.model import AssessContext, Fact, PartKey, RowFacts
+from mcp_coder.hub.core.model import AssessContext, CellMap, Fact, PartKey, RowFacts
 from mcp_coder.hub.core.options import HubOptions
 from mcp_coder.hub.core.settings import Settings
 from mcp_coder.hub.core.sources.sessions import (
@@ -41,6 +42,7 @@ from tests.hub.conftest import (
     make_assessment,
     make_context,
     make_issue,
+    make_row,
     make_row_facts,
     make_session,
 )
@@ -183,7 +185,8 @@ def test_active_live_session_beside_to_be_deleted_is_shown() -> None:
 
 def test_one_inactive_session() -> None:
     cell, _ = _run(_facts(_part(active=False)), _ctx(SessionAction.RESTART))
-    assert cell.open_mode is None
+    assert cell.open_mode == "reopen"
+    assert cell.refusal is None
     assert cell.can_delete is True
     assert cell.folder == "C:/w/repo_1"
     assert cell.git == "Clean"
@@ -219,9 +222,26 @@ def test_one_live_plus_to_be_deleted_uses_the_live_session() -> None:
     assert cell.folder == "C:/w/repo_1"
     assert cell.git == "Dirty"
     assert cell.refusal is None
-    assert cell.open_mode is None
+    assert cell.open_mode == "reopen"
     assert cell.can_delete is False
     assert cell.session_count == 2
+
+
+def test_reopen_beside_to_be_deleted_confirms_the_live_folder() -> None:
+    parts = (
+        _part(active=False),
+        _part("C:/w/repo_1b", active=False, tbd=True),
+    )
+    cell, _ = _run(_facts(*parts), _ctx())
+    assert cell.open_mode == "reopen"
+    assert cell.folder == "C:/w/repo_1"
+    assert cell.git == "Clean"
+    assert REOPEN_SESSION.confirm is not None
+    text = REOPEN_SESSION.confirm(make_row(cells=CellMap({SESSION_CELL.name: cell})))
+    assert text is not None
+    assert "Folder: C:/w/repo_1 ·" in text
+    assert "repo_1b" not in text
+    assert "Git: None" not in text
 
 
 def test_to_be_deleted_flag() -> None:
@@ -458,6 +478,25 @@ def test_refusal_of_a_closed_session() -> None:
     cell, _ = _run(_facts(_part(active=False, is_open=False)), _ctx())
     assert cell.text == "closed"
     assert cell.refusal == "issue closed"
+    assert cell.open_mode is None
+
+
+@pytest.mark.parametrize("git", ["Clean", "Dirty"])
+def test_closed_eligible_session_reopens(git: str) -> None:
+    cell, _ = _run(_facts(_part(active=False, git=git)), _ctx())
+    assert cell.open_mode == "reopen"
+
+
+def test_closed_session_under_no_launch_does_not_reopen() -> None:
+    cell, _ = _run(_facts(_part(active=False)), _ctx(no_launch=True))
+    assert cell.open_mode is None
+    assert cell.refusal is None
+
+
+def test_missing_folder_does_not_reopen() -> None:
+    cell, _ = _run(_facts(_part(active=False, git="Missing")), _ctx())
+    assert cell.open_mode is None
+    assert cell.refusal == "folder missing"
 
 
 @pytest.mark.parametrize(

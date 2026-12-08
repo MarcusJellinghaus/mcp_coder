@@ -241,6 +241,24 @@ def update_session_pid(
     save_sessions(store)
 
 
+def clear_session_last_active(folder: str) -> None:
+    """Reset the session's ``last_active`` baseline to ``None``.
+
+    After a reopen the stored ``False`` baseline would read as "confirmed
+    inactive" to a waiting launch cycle, which could restart the session a
+    second time; ``None`` makes the next assessment start a fresh baseline.
+
+    Args:
+        folder: Session folder path (used as session identifier)
+    """
+    store = load_sessions()
+    for session in store["sessions"]:
+        if session["folder"] == folder:
+            session["last_active"] = None
+            save_sessions(store)
+            return
+
+
 def update_session_status(folder: str, new_status: str) -> bool:
     """Update the status field for an existing session.
 

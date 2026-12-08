@@ -1,18 +1,34 @@
-"""Tests for the reopen eligibility helper of closed sessions."""
+"""Tests for reopening closed sessions: eligibility, re-assessment copy, reopen."""
 
+import json
 from dataclasses import replace
+from pathlib import Path
 from typing import Any
 
 import pytest
 
-from mcp_coder.workflows.vscodeclaude.session_reopen import reopen_refusal
+from mcp_coder.mcp_workspace_github import IssueData
+from mcp_coder.workflows.vscodeclaude import session_reopen
+from mcp_coder.workflows.vscodeclaude.session_reopen import (
+    DIRTY_REOPEN_MESSAGE,
+    ReopenResult,
+    reopen_closed_session,
+    reopen_copy,
+    reopen_refusal,
+)
+from mcp_coder.workflows.vscodeclaude.sessions import (
+    clear_session_last_active,
+    load_sessions,
+)
 from mcp_coder.workflows.vscodeclaude.types import (
     Decision,
     IssueState,
     SessionAction,
     SessionAssessment,
+    VSCodeClaudeSession,
 )
-from tests.workflows.vscodeclaude.conftest import make_assessment
+from tests.github_factories import make_issue_data
+from tests.workflows.vscodeclaude.conftest import make_assessment, make_session_at
 
 _ELIGIBLE = IssueState(
     is_open=True,
@@ -132,3 +148,233 @@ def test_reopen_refusal_ignores_decision(issue_state: dict[str, Any]) -> None:
         ),
     )
     assert reopen_refusal(confirming, 42) == reopen_refusal(assessment, 42)
+
+
+# ------------------------------------------------------------------ reopen_copy
+
+
+def test_reopen_copy_sets_baseline_and_status() -> None:
+    """The copy is confirmed inactive with the current status; the original stays."""
+    session = make_session_at("C:/work/issue-42")
+    session["last_active"] = None
+
+    copy = reopen_copy(session, "status-04:plan-review")
+
+    assert copy["last_active"] is False
+    assert copy["status"] == "status-04:plan-review"
+    assert copy["folder"] == session["folder"]
+    assert session["last_active"] is None
+    assert session["status"] == "status-07:code-review"
+
+
+def test_reopen_copy_without_status_keeps_stored_status() -> None:
+    session = make_session_at("C:/work/issue-42")
+
+    copy = reopen_copy(session, None)
+
+    assert copy["status"] == "status-07:code-review"
+    assert copy["last_active"] is False
+
+
+# ------------------------------------------------------- reopen_closed_session
+
+
+class _FakeReopen:
+    """Records the G2 calls ``reopen_closed_session`` makes."""
+
+    def __init__(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        *,
+        restarts: bool = True,
+        skip_reason: str | None = None,
+    ) -> None:
+        self.restarts = restarts
+        self.skip_reason = skip_reason
+        self.restart_calls: list[tuple[Any, ...]] = []
+        self.launch_calls: list[tuple[Any, ...]] = []
+        self.pid_calls: list[tuple[str, int, str | None]] = []
+        self.cleared: list[str] = []
+        monkeypatch.setattr(session_reopen, "restart_closed_sessions", self.restart)
+        monkeypatch.setattr(session_reopen, "launch_vscode", self.launch)
+        monkeypatch.setattr(session_reopen, "update_session_pid", self.update_pid)
+        monkeypatch.setattr(session_reopen, "clear_session_last_active", self.clear)
+
+    def restart(
+        self,
+        assessments: dict[str, SessionAssessment],
+        cached: dict[str, dict[int, IssueData]],
+        *,
+        skip_reasons: dict[str, str],
+    ) -> list[VSCodeClaudeSession]:
+        self.restart_calls.append((assessments, cached))
+        (folder,) = assessments
+        if self.restarts:
+            return [make_session_at(folder)]
+        if self.skip_reason is not None:
+            skip_reasons[folder] = self.skip_reason
+        return []
+
+    def launch(self, *args: Any) -> int:
+        self.launch_calls.append(args)
+        return 4321
+
+    def update_pid(
+        self, folder: str, pid: int, *, restarted_at: str | None = None
+    ) -> None:
+        self.pid_calls.append((folder, pid, restarted_at))
+
+    def clear(self, folder: str) -> None:
+        self.cleared.append(folder)
+
+    def called(self) -> bool:
+        return bool(
+            self.restart_calls or self.launch_calls or self.pid_calls or self.cleared
+        )
+
+
+def _reopenable(folder: str, *, git_status: str = "Clean") -> SessionAssessment:
+    return replace(
+        make_assessment(folder, active=False),
+        git_status=git_status,
+        issue_state=_ELIGIBLE,
+    )
+
+
+CACHE: dict[str, dict[int, IssueData]] = {
+    "owner/repo": {42: make_issue_data(number=42, labels=["status-07:code-review"])}
+}
+
+
+def test_reopen_refused_calls_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake = _FakeReopen(monkeypatch)
+    folder = "C:/work/issue-42"
+    assessment = replace(
+        _reopenable(folder), issue_state=replace(_ELIGIBLE, is_open=False)
+    )
+
+    result = reopen_closed_session(make_session_at(folder), assessment, CACHE)
+
+    assert result == ReopenResult(False, "issue closed")
+    assert not fake.called()
+
+
+def test_reopen_dirty_launches_as_is(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A dirty folder gets VS Code on its workspace file, no restart flow."""
+    fake = _FakeReopen(monkeypatch)
+    folder = tmp_path / "repo_42"
+    folder.mkdir()
+    workspace_file = tmp_path / "repo_42.code-workspace"
+    workspace_file.write_text("{}")
+
+    result = reopen_closed_session(
+        make_session_at(str(folder)),
+        _reopenable(str(folder), git_status="Dirty"),
+        CACHE,
+    )
+
+    assert result == ReopenResult(True, DIRTY_REOPEN_MESSAGE)
+    assert fake.launch_calls == [(workspace_file, folder)]
+    assert len(fake.pid_calls) == 1
+    assert fake.pid_calls[0][:2] == (str(folder), 4321)
+    assert fake.pid_calls[0][2] is not None
+    assert fake.cleared == [str(folder)]
+    assert not fake.restart_calls
+
+
+def test_reopen_dirty_without_workspace_file_fails(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    fake = _FakeReopen(monkeypatch)
+    folder = tmp_path / "repo_42"
+    folder.mkdir()
+
+    result = reopen_closed_session(
+        make_session_at(str(folder)),
+        _reopenable(str(folder), git_status="Dirty"),
+        CACHE,
+    )
+
+    assert result == ReopenResult(False, "workspace file missing")
+    assert not fake.called()
+
+
+def test_reopen_restart_uses_cached_issues(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake = _FakeReopen(monkeypatch)
+    folder = "C:/work/issue-42"
+    assessment = _reopenable(folder)
+
+    result = reopen_closed_session(make_session_at(folder), assessment, CACHE)
+
+    assert result == ReopenResult(True, "reopened session for #42")
+    assert fake.restart_calls == [({folder: assessment}, CACHE)]
+    assert fake.restart_calls[0][1] is CACHE
+    assert fake.cleared == [folder]
+    assert not fake.launch_calls
+
+
+@pytest.mark.parametrize(
+    ("skip_reason", "message"),
+    [
+        ("branch check: No branch", "branch check: No branch"),
+        (None, "not reopened — see hub.log"),
+    ],
+    ids=["reason", "no reason"],
+)
+def test_reopen_restart_skipped_returns_skip_reason(
+    monkeypatch: pytest.MonkeyPatch, skip_reason: str | None, message: str
+) -> None:
+    fake = _FakeReopen(monkeypatch, restarts=False, skip_reason=skip_reason)
+    folder = "C:/work/issue-42"
+
+    result = reopen_closed_session(make_session_at(folder), _reopenable(folder), CACHE)
+
+    assert result == ReopenResult(False, message)
+    assert not fake.cleared
+
+
+def test_reopen_without_restart_decision_returns_decision_reason(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake = _FakeReopen(monkeypatch)
+    folder = "C:/work/issue-42"
+    assessment = replace(
+        _reopenable(folder),
+        decision=Decision(
+            action=SessionAction.SKIP,
+            reason="just went inactive, confirming next run",
+            destructive=False,
+        ),
+    )
+
+    result = reopen_closed_session(make_session_at(folder), assessment, CACHE)
+
+    assert result == ReopenResult(False, "just went inactive, confirming next run")
+    assert not fake.called()
+
+
+# --------------------------------------------------- clear_session_last_active
+
+
+def test_clear_session_last_active_resets_only_that_session(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    sessions_file = tmp_path / "sessions.json"
+    monkeypatch.setattr(
+        "mcp_coder.workflows.vscodeclaude.sessions.get_sessions_file_path",
+        lambda: sessions_file,
+    )
+    first = make_session_at("C:/work/a", 1)
+    first["last_active"] = False
+    second = make_session_at("C:/work/b", 2)
+    second["last_active"] = False
+    sessions_file.write_text(
+        json.dumps({"sessions": [first, second], "last_updated": ""})
+    )
+
+    clear_session_last_active("C:/work/a")
+
+    stored = {s["folder"]: s["last_active"] for s in load_sessions()["sessions"]}
+    assert stored == {"C:/work/a": None, "C:/work/b": False}

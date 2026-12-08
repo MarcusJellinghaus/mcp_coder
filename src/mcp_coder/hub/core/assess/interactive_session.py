@@ -73,7 +73,9 @@ def _open_mode(  # pylint: disable=too-many-arguments,too-many-return-statements
     *,
     known: bool,
     blocked: bool,
+    no_launch: bool,
     sole: SessionPart | None,
+    refusal: str | None,
     issue_open: bool,
     kind: str | None,
     bot_busy: bool,
@@ -82,12 +84,17 @@ def _open_mode(  # pylint: disable=too-many-arguments,too-many-return-statements
 
     ``"show"`` needs only a known, single live, active session (a
     ``.to_be_deleted`` sibling is ignored): neither ``--no-launch`` nor a
-    closed issue blocks it. ``blocked`` covers ``--no-launch``, unknown
-    sessions, a ``.to_be_deleted`` session and duplicate sessions, and stops
-    every other mode.
+    closed issue blocks it. ``"reopen"`` needs the same single live session,
+    closed, without ``--no-launch`` and without a reopen refusal. ``blocked``
+    covers ``--no-launch``, unknown sessions, a ``.to_be_deleted`` session and
+    duplicate sessions, and stops the launch / intervention modes.
     """
-    if known and sole is not None and sole.assessment.verdict.active:
-        return "show"
+    if known and sole is not None:
+        if sole.assessment.verdict.active:
+            return "show"
+        if not no_launch and refusal is None:
+            return "reopen"
+        return None
     if blocked or not issue_open:
         return None
     if sole is not None:
@@ -219,7 +226,9 @@ class InteractiveSessionContributor:
         open_mode = _open_mode(
             known=known,
             blocked=no_launch or not known or tbd or len(parts) >= 2,
+            no_launch=no_launch,
             sole=sole,
+            refusal=refusal,
             issue_open=issue_open,
             kind=kind,
             bot_busy=draft.category == "bot_busy",

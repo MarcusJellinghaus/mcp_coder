@@ -1,10 +1,35 @@
 """Reopen a closed vscodeclaude session on request.
 
 :func:`reopen_refusal` is pure: it decides whether a closed session may be
-reopened from its :class:`SessionAssessment` alone.
+reopened from its :class:`SessionAssessment` alone. :func:`reopen_copy` builds
+the session the caller re-assesses, and :func:`reopen_closed_session` runs the
+reopen: the restart flow for a RESTART decision, or a plain VS Code launch for
+a dirty folder.
 """
 
-from .types import SessionAssessment
+import logging
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import NamedTuple
+
+from ...mcp_workspace_github import IssueData
+from .session_launch import launch_vscode
+from .session_restart import restart_closed_sessions
+from .sessions import clear_session_last_active, update_session_pid
+from .types import SessionAction, SessionAssessment, VSCodeClaudeSession
+from .workspace import get_workspace_file_path
+
+logger = logging.getLogger(__name__)
+
+DIRTY_REOPEN_MESSAGE = "opened as is (uncommitted changes) — session files not updated"
+"""Result of reopening a dirty folder: VS Code starts, nothing is regenerated."""
+
+
+class ReopenResult(NamedTuple):
+    """Outcome of :func:`reopen_closed_session`."""
+
+    ok: bool
+    message: str
 
 
 def reopen_refusal(assessment: SessionAssessment, issue_number: int) -> str | None:
@@ -46,3 +71,78 @@ def reopen_refusal(assessment: SessionAssessment, issue_number: int) -> str | No
     if state.dependency_blocked:
         return "on hold: blocked by an open issue"
     return None
+
+
+def reopen_copy(
+    session: VSCodeClaudeSession, status: str | None
+) -> VSCodeClaudeSession:
+    """Return a copy of the session to re-assess for a reopen.
+
+    ``last_active=False`` passes the decision's confirmation guard, and the
+    issue's current status keeps a stale session from deciding DELETE, so an
+    eligible closed session decides RESTART. ``restart_closed_sessions`` reads
+    the stored session and writes the new status itself.
+
+    Args:
+        session: The stored session; left unchanged.
+        status: The issue's current status label; ``None`` keeps the stored one.
+
+    Returns:
+        A shallow copy with ``last_active=False`` and the given status.
+    """
+    copy = session.copy()
+    copy["last_active"] = False
+    if status is not None:
+        copy["status"] = status
+    return copy
+
+
+def reopen_closed_session(
+    session: VSCodeClaudeSession,
+    assessment: SessionAssessment,
+    cached_issues_by_repo: dict[str, dict[int, IssueData]],
+) -> ReopenResult:
+    """Reopen a closed session: restart it, or open a dirty folder as is.
+
+    Refusals come first (:func:`reopen_refusal`). A dirty folder only gets VS
+    Code started on its workspace file: no git work, no regenerated session
+    files. Otherwise the session must decide RESTART and goes through
+    ``restart_closed_sessions``. Either way a started session gets its
+    ``last_active`` baseline cleared, so a waiting launch cycle does not start
+    it a second time.
+
+    Args:
+        session: The stored session.
+        assessment: The session's fresh assessment (from :func:`reopen_copy`).
+        cached_issues_by_repo: Issues by repo full name, passed to the restart.
+
+    Returns:
+        ``ok`` and a short message: the refusal or skip reason on failure.
+    """
+    issue_number = session["issue_number"]
+    refusal = reopen_refusal(assessment, issue_number)
+    if refusal is not None:
+        return ReopenResult(False, refusal)
+    folder = session["folder"]
+    if assessment.git_status == "Dirty":
+        folder_path = Path(folder)
+        workspace_file = get_workspace_file_path(
+            str(folder_path.parent), folder_path.name
+        )
+        if not workspace_file.exists():
+            return ReopenResult(False, "workspace file missing")
+        pid = launch_vscode(workspace_file, folder_path)
+        update_session_pid(folder, pid, restarted_at=datetime.now(UTC).isoformat())
+        clear_session_last_active(folder)
+        logger.info("Reopened dirty session for issue #%d as is", issue_number)
+        return ReopenResult(True, DIRTY_REOPEN_MESSAGE)
+    if assessment.decision.action != SessionAction.RESTART:
+        return ReopenResult(False, assessment.decision.reason)
+    skips: dict[str, str] = {}
+    restarted = restart_closed_sessions(
+        {folder: assessment}, cached_issues_by_repo, skip_reasons=skips
+    )
+    if restarted:
+        clear_session_last_active(folder)
+        return ReopenResult(True, f"reopened session for #{issue_number}")
+    return ReopenResult(False, skips.get(folder, "not reopened — see hub.log"))

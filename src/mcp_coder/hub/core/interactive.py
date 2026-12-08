@@ -1,8 +1,9 @@
 """Locks and issue cache shared by the Launch interactive cycle and the session row actions.
 
-Every change to the sessions file takes ``SESSIONS_LOCK`` first; work that also
-runs G2 detection takes ``DETECTION_LOCK`` second, through
-``session_change_locks`` only, so the order is written in one place.
+Every change to the sessions file takes ``SESSIONS_LOCK`` first. Work that holds
+both locks always takes ``DETECTION_LOCK`` inside ``SESSIONS_LOCK``, never the
+other way round: through ``session_change_locks`` when it detects throughout, or
+nested around the re-assessment alone (the reopen in ``actions.sessions``).
 """
 
 from __future__ import annotations

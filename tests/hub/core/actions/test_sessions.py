@@ -438,7 +438,6 @@ def test_open_confirm_texts(monkeypatch: pytest.MonkeyPatch) -> None:
     _forbid_subprocess(monkeypatch)
     confirm = OPEN_SESSION.confirm
     assert confirm is not None
-    assert confirm(_open_row("reopen")) is None
     assert confirm(_open_row("launch")) is None
     assert confirm(_open_row("launch", capacity=LaunchCapacity(2, 3))) is None
     at_capacity = _open_row("launch", capacity=LaunchCapacity(3, 3))
@@ -449,13 +448,12 @@ def test_open_confirm_texts(monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
 
-@pytest.mark.parametrize("mode", ["show", "reopen"])
 @pytest.mark.parametrize("no_launch", [False, True])
-def test_open_run_without_launch_mode_opens_nothing(
-    monkeypatch: pytest.MonkeyPatch, mode: str, no_launch: bool
+def test_open_run_in_show_mode_opens_nothing(
+    monkeypatch: pytest.MonkeyPatch, no_launch: bool
 ) -> None:
     fake = _FakeOpen(monkeypatch)
-    row = _open_row(mode, no_launch=no_launch)
+    row = _open_row("show", no_launch=no_launch)
 
     assert not OPEN_SESSION.applies(row, None, make_snapshot())
     result = OPEN_SESSION.run(_open_ctx(), row)
