@@ -19,3 +19,20 @@ tasks
 applied
 applied
 applied
+
+## Round 2 — 2026-12-08
+
+**Findings**:
+
+`pr_info/steps/step_1.md:124` — medium — The `_poll_ci` cancellation test doesn't say how large `ci_timeout=N` must be. With `N <= _HEARTBEAT_INTERVAL` (60), `range(60, N, 60)` is empty, so the ticker finishes as soon as it runs. The "every other task is done" check would then pass even without `finally: ticker.cancel()`, and the test would prove nothing. Fix: require `N > _HEARTBEAT_INTERVAL` (e.g. `ci_timeout=180`) so the ticker is parked in `asyncio.sleep(60)` when the poll returns.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_1.md around line 124, state that the _poll_ci cancellation test must use a ci_timeout larger than _HEARTBEAT_INTERVAL (e.g. ci_timeout=180). The ticker is then still waiting in asyncio.sleep(60) when the poll returns, so the 'every other task is done / no Still waiting line' check fails if `finally: ticker.cancel()` is removed. Add a short note explaining why the value must be larger.
+
+**Changes**:
+
+applied
+applied
