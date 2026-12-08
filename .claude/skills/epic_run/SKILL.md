@@ -45,7 +45,7 @@ Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in th
   - Final round: the re-analysis at `status-01b`, ending 01b→02. `issue_analyse_supervisor` defines what it checks.
     - When: once the sub-issue is released, i.e. every open blocker on its `Blocked by:` line is at `status-99:merged` (normally `blocked_by_open` is 0; a blocker merged into a non-default base stays open at `status-99:merged` and counts as resolved). The park gate only parks (02 with an open blocker → 01b); it never releases.
     - Who: you, in a free lane. Skip a sub-issue that already has an open session (hub / vscodeclaude).
-    - Before it starts: each closed blocker has a merged PR ("Merged-PR lookup"). None → "Unexpected state".
+    - Before it starts: each closed blocker has a merged PR ("Merged-PR lookup"; its not-found rule applies).
 - **Other human steps:** one at a time.
   - Read the step skill's `SKILL.md` and follow it, naming your deltas (user-only skills can't be invoked). Invoke `check_branch_status` directly.
   - `status-04` / `status-07` and failure labels are stops. Exceptions:
@@ -61,15 +61,16 @@ Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in th
   - Never rebase or force-push an issue branch unless the user asks. Rebasing is automated (rebase gate, `status-71` fix-conflict); its failure is a stop.
   - Between steps, delete only the untracked `pr_info/` files your own steps wrote. Any other untracked file is a stop.
 - **Updating the base branch** after a merge into it (another repo's merge needs no local update):
+  - Wait while your own branch step runs (clear-cut fix, failure-label step, `status-17f-tasks`, PR triage): the update runs once that step is back on `main`. This is not a stop.
+  - Wait too while another agent works on a branch in the shared checkout (e.g. a rebase the user asked for): the update runs once it has finished and the checkout is back on `main`; the merge itself doesn't stop the run. Allowed while lanes run.
   - `git` `status` with `--branch` must show the base branch (normally `main`) and a clean tree. Anything else → stop; never rebase, reset or switch someone else's checkout.
-  - Not while another agent works on a branch in the shared checkout (e.g. a rebase the user asked for). Allowed while lanes run.
   - Then `git_branch(name=<base>, update=True)`; not updated → stop.
   - Restart the watcher after updating.
 - **After a merge:** a merge counts only once `github_pr_view` shows the PR as merged, or the issue carries `status-99`. Then update the base branch.
 - **Merged-PR lookup** (closed blocker, or a `status-10` entry without an open PR):
   - `github_search("<N> is:pull-request is:merged")`, then `github_pr_view` each candidate. Match the head branch `<N>-…` or the body naming the issue. An untrusted PR author's body is withheld → match by head branch `<N>-…` only.
   - While the branch exists: `github_search("head:<branch> is:pull-request")`.
-  - Nothing found → ask once.
+  - Nothing found → ask once ("Unexpected state").
 - **End:** every unheld sub-issue finished → report, listing the held ones; offer to close the epic only when none are held; delete the run folder.
 
 ## Merging
