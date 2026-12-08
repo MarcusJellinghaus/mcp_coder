@@ -43,6 +43,7 @@ from mcp_coder.workflows.vscodeclaude.types import (
 )
 from mcp_coder.workflows.vscodeclaude.workspace import get_workspace_file_path
 
+from ..assess.hold import blocker_refs
 from ..assess.interactive_session import SESSION_CELL, SessionCell
 from ..cycles.launch_log import format_outcome
 from ..cycles.launch_log import logger as launch_logger
@@ -284,15 +285,17 @@ def _open_intervention(
     return True, f"started intervention session for #{number}", outcomes
 
 
-def _open_reopen(ctx: ActionContext, folder: str, number: int) -> tuple[bool, str]:
+def _open_reopen(ctx: ActionContext, folder: str, row: RowView) -> tuple[bool, str]:
     """Re-assess the stored session of ``folder`` and reopen it.
 
     Runs under ``SESSIONS_LOCK``; takes ``DETECTION_LOCK`` only around the
-    re-assessment. The issue comes from the snapshot, so nothing is fetched.
+    re-assessment. The issue comes from the snapshot, so nothing is fetched;
+    the row's blocker holds name the blockers in a refusal.
 
     Returns:
         Whether the session was reopened and the status message.
     """
+    number = row.key[1]
     session = next(
         (s for s in load_sessions_strict()["sessions"] if s["folder"] == folder),
         None,
@@ -306,7 +309,9 @@ def _open_reopen(ctx: ActionContext, folder: str, number: int) -> tuple[bool, st
         assessment = build_assessments(
             [copy], cache, fetch_missing=False, decision_log_level=logging.DEBUG
         )[folder]
-    result = reopen_closed_session(session, assessment, cache)
+    result = reopen_closed_session(
+        session, assessment, cache, blocker_refs(row.key, row.hold_reasons)
+    )
     if result.ok:
         launch_logger.info(
             "%s#%d reopened: %s", session["repo"], number, result.message
@@ -332,7 +337,7 @@ def _open_run(ctx: ActionContext, row: RowView | None) -> ActionResult:
     number = row.key[1]
     if cell.open_mode == "reopen" and cell.folder is not None:
         with SESSIONS_LOCK:
-            ok, message = _open_reopen(ctx, cell.folder, number)
+            ok, message = _open_reopen(ctx, cell.folder, row)
         return ActionResult(ok=ok, message=message, refresh=_REFRESH_SESSIONS)
     if cell.open_mode not in _OPEN_MODES:
         return ActionResult(ok=False, message="nothing to open")

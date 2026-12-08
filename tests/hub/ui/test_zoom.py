@@ -292,3 +292,114 @@ def test_repo_dialog_uses_the_saved_zoom(qtbot: Any, tmp_path: Path) -> None:
     qtbot.addWidget(dialog)
 
     assert dialog.font().pointSizeF() == pytest.approx(_app_point_size() * 1.5)
+
+
+def _dialog_shortcut(dialog: Any, key: str) -> Any:
+    from PySide6.QtGui import QKeySequence, QShortcut
+
+    sequence = QKeySequence(key)
+    return next(s for s in dialog.findChildren(QShortcut) if s.key() == sequence)
+
+
+def _dialog_wheel(dialog: Any, delta: int) -> bool:
+    from PySide6.QtCore import QPoint, QPointF, Qt
+    from PySide6.QtGui import QWheelEvent
+    from PySide6.QtWidgets import QApplication
+
+    viewport = dialog.table.viewport()
+    event = QWheelEvent(
+        QPointF(5, 5),
+        QPointF(viewport.mapToGlobal(QPoint(5, 5))),
+        QPoint(0, 0),
+        QPoint(0, delta),
+        Qt.MouseButton.NoButton,
+        Qt.KeyboardModifier.ControlModifier,
+        Qt.ScrollPhase.NoScrollPhase,
+        False,
+    )
+    handled: bool = QApplication.sendEvent(viewport, event)
+    return handled
+
+
+def _repo_dialog(qtbot: Any, engine: Any, zoom: Any = None) -> Any:
+    from mcp_coder.hub.ui.repo_dialog import RepoDialog
+
+    payload = ReposPayload(repos=(), no_launch=False, snapshot=make_snapshot())
+    dialog = RepoDialog(payload, engine, lambda *_args: None, None, zoom)
+    qtbot.addWidget(dialog)
+    return dialog
+
+
+def test_open_repo_dialog_follows_the_main_window_zoom(
+    qtbot: Any, make_hub_window: Builder
+) -> None:
+    window = make_hub_window()
+    window.set_zoom(1.25)
+    dialog = _repo_dialog(qtbot, window.engine, window.zoom_controller)
+    assert dialog.font().pointSizeF() == pytest.approx(_app_point_size() * 1.25)
+
+    window.set_zoom(1.5)
+
+    assert dialog.zoom == 1.5
+    assert dialog.font().pointSizeF() == pytest.approx(_app_point_size() * 1.5)
+
+
+@pytest.mark.parametrize(
+    ("key", "expected"), [("Ctrl+=", 1.1), ("Ctrl++", 1.1), ("Ctrl+-", 0.9)]
+)
+def test_repo_dialog_shortcuts_zoom_window_and_dialog(
+    qtbot: Any, make_hub_window: Builder, key: str, expected: float
+) -> None:
+    window = make_hub_window()
+    dialog = _repo_dialog(qtbot, window.engine, window.zoom_controller)
+
+    _dialog_shortcut(dialog, key).activated.emit()
+
+    assert window.zoom == pytest.approx(expected)
+    assert dialog.zoom == pytest.approx(expected)
+    assert window._save_timer.isActive()
+
+
+def test_repo_dialog_reset_shortcut_returns_to_zoom_one(
+    qtbot: Any, make_hub_window: Builder
+) -> None:
+    window = make_hub_window()
+    window.set_zoom(1.5)
+    dialog = _repo_dialog(qtbot, window.engine, window.zoom_controller)
+
+    _dialog_shortcut(dialog, "Ctrl+0").activated.emit()
+
+    assert window.zoom == 1.0
+    assert dialog.font().pointSizeF() == pytest.approx(_app_point_size())
+
+
+def test_repo_dialog_ctrl_wheel_zooms(qtbot: Any, make_hub_window: Builder) -> None:
+    window = make_hub_window()
+    dialog = _repo_dialog(qtbot, window.engine, window.zoom_controller)
+
+    assert _dialog_wheel(dialog, 120) is True
+
+    assert window.zoom == pytest.approx(1.1)
+    assert dialog.zoom == pytest.approx(1.1)
+
+
+def test_repo_dialog_without_controller_zooms_itself(
+    qtbot: Any, tmp_path: Path
+) -> None:
+    engine = FakeEngine(settings_path=tmp_path / "zoom_hub.json")
+    dialog = _repo_dialog(qtbot, engine)
+
+    _dialog_shortcut(dialog, "Ctrl+=").activated.emit()
+
+    assert dialog.zoom == pytest.approx(1.1)
+    assert dialog.font().pointSizeF() == pytest.approx(_app_point_size() * 1.1)
+
+
+def test_find_zoom_controller_from_a_widget_of_the_window(
+    make_hub_window: Builder,
+) -> None:
+    from mcp_coder.hub.ui.zoom import find_zoom_controller
+
+    window = make_hub_window()
+
+    assert find_zoom_controller(window.tree) is window.zoom_controller

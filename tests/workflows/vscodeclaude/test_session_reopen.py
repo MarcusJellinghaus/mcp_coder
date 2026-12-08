@@ -132,6 +132,29 @@ def test_reopen_refusal(
 
 
 @pytest.mark.parametrize(
+    ("blockers", "expected"),
+    [
+        (("#1588",), "on hold: blocked by #1588"),
+        (
+            ("#1588", "#7 (other/repo)"),
+            "on hold: blocked by #1588, #7 (other/repo)",
+        ),
+    ],
+    ids=["one", "two"],
+)
+def test_reopen_refusal_names_the_blockers(
+    blockers: tuple[str, ...], expected: str
+) -> None:
+    assessment = _closed_session(dependency_blocked=True)
+    assert reopen_refusal(assessment, 42, blockers) == expected
+
+
+def test_reopen_refusal_blockers_only_for_a_native_blocker() -> None:
+    """Blocker refs do not refuse an issue that has no open native blocker."""
+    assert reopen_refusal(_closed_session(), 42, ("#1588",)) is None
+
+
+@pytest.mark.parametrize(
     "issue_state",
     [{}, {"is_open": False, "is_eligible": False}],
     ids=["eligible", "closed"],
@@ -188,13 +211,19 @@ class _FakeReopen:
         *,
         restarts: bool = True,
         skip_reason: str | None = None,
+        launch_error: Exception | None = None,
+        configured: frozenset[str] = frozenset({"owner/repo"}),
     ) -> None:
         self.restarts = restarts
         self.skip_reason = skip_reason
+        self.launch_error = launch_error
         self.restart_calls: list[tuple[Any, ...]] = []
         self.launch_calls: list[tuple[Any, ...]] = []
         self.pid_calls: list[tuple[str, int, str | None]] = []
         self.cleared: list[str] = []
+        monkeypatch.setattr(
+            session_reopen, "_get_configured_repos", lambda: set(configured)
+        )
         monkeypatch.setattr(session_reopen, "restart_closed_sessions", self.restart)
         monkeypatch.setattr(session_reopen, "launch_vscode", self.launch)
         monkeypatch.setattr(session_reopen, "update_session_pid", self.update_pid)
@@ -217,6 +246,8 @@ class _FakeReopen:
 
     def launch(self, *args: Any) -> int:
         self.launch_calls.append(args)
+        if self.launch_error is not None:
+            raise self.launch_error
         return 4321
 
     def update_pid(
@@ -282,6 +313,64 @@ def test_reopen_dirty_launches_as_is(
     assert fake.pid_calls[0][2] is not None
     assert fake.cleared == [str(folder)]
     assert not fake.restart_calls
+
+
+def test_reopen_dirty_launch_error_fails(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A failing VS Code launch is a failed result, not an exception."""
+    fake = _FakeReopen(monkeypatch, launch_error=OSError("code not found"))
+    folder = tmp_path / "repo_42"
+    folder.mkdir()
+    (tmp_path / "repo_42.code-workspace").write_text("{}")
+
+    result = reopen_closed_session(
+        make_session_at(str(folder)),
+        _reopenable(str(folder), git_status="Dirty"),
+        CACHE,
+    )
+
+    assert result == ReopenResult(False, "launch failed: code not found")
+    assert len(fake.launch_calls) == 1
+    assert not fake.pid_calls
+    assert not fake.cleared
+
+
+def test_reopen_dirty_of_unconfigured_repo_is_refused(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A dirty session of a repo no longer in the config is refused like a clean one."""
+    fake = _FakeReopen(monkeypatch, configured=frozenset({"other/repo"}))
+    folder = tmp_path / "repo_42"
+    folder.mkdir()
+    (tmp_path / "repo_42.code-workspace").write_text("{}")
+
+    result = reopen_closed_session(
+        make_session_at(str(folder)),
+        _reopenable(str(folder), git_status="Dirty"),
+        CACHE,
+    )
+
+    assert result == ReopenResult(False, "repo owner/repo not in config")
+    assert not fake.called()
+
+
+def test_reopen_names_the_blockers_in_the_refusal(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake = _FakeReopen(monkeypatch)
+    folder = "C:/work/issue-42"
+    assessment = replace(
+        _reopenable(folder),
+        issue_state=replace(_ELIGIBLE, dependency_blocked=True),
+    )
+
+    result = reopen_closed_session(
+        make_session_at(folder), assessment, CACHE, blockers=("#1588",)
+    )
+
+    assert result == ReopenResult(False, "on hold: blocked by #1588")
+    assert not fake.called()
 
 
 def test_reopen_dirty_without_workspace_file_fails(

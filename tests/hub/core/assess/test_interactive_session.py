@@ -9,7 +9,9 @@ import pytest
 
 from mcp_coder.hub.core.actions.sessions import REOPEN_SESSION
 from mcp_coder.hub.core.assess.base import RowDraft
+from mcp_coder.hub.core.assess.hold import BlockerHold
 from mcp_coder.hub.core.assess.interactive_session import (
+    NO_LAUNCH_REFUSAL,
     SESSION_CELL,
     InteractiveSessionContributor,
     SessionCell,
@@ -20,6 +22,7 @@ from mcp_coder.hub.core.cycles.interactive_launch import (
     LaunchCapacity,
 )
 from mcp_coder.hub.core.labels import Category
+from mcp_coder.hub.core.links import IssueRef
 from mcp_coder.hub.core.model import AssessContext, CellMap, Fact, PartKey, RowFacts
 from mcp_coder.hub.core.options import HubOptions
 from mcp_coder.hub.core.settings import Settings
@@ -487,10 +490,40 @@ def test_closed_eligible_session_reopens(git: str) -> None:
     assert cell.open_mode == "reopen"
 
 
-def test_closed_session_under_no_launch_does_not_reopen() -> None:
+def test_closed_session_under_no_launch_is_refused() -> None:
+    """Under --no-launch the refusal explains why a double-click does nothing."""
     cell, _ = _run(_facts(_part(active=False)), _ctx(no_launch=True))
     assert cell.open_mode is None
+    assert cell.refusal == NO_LAUNCH_REFUSAL
+
+
+def test_issue_refusal_wins_over_no_launch() -> None:
+    cell, _ = _run(_facts(_part(active=False, is_open=False)), _ctx(no_launch=True))
+    assert cell.refusal == "issue closed"
+
+
+def test_active_session_under_no_launch_has_no_refusal() -> None:
+    cell, _ = _run(_facts(_part()), _ctx(no_launch=True))
     assert cell.refusal is None
+
+
+def test_refusal_names_the_open_blockers() -> None:
+    part = _part(active=False)
+    blocked = replace(
+        part.assessment,
+        issue_state=replace(part.assessment.issue_state, dependency_blocked=True),
+    )
+    draft = RowDraft()
+    draft.hold_reasons.append(
+        BlockerHold("blocked by #1588", ref=IssueRef((DEFAULT_REPO, 1588), "open"))
+    )
+    InteractiveSessionContributor().contribute(
+        _facts(replace(part, assessment=blocked)), _ctx(), draft
+    )
+    cell = draft.cells[SESSION_CELL.name]
+    assert isinstance(cell, SessionCell)
+    assert cell.refusal == "on hold: blocked by #1588"
+    assert cell.open_mode is None
 
 
 def test_missing_folder_does_not_reopen() -> None:

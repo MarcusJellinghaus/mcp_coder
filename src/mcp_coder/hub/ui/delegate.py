@@ -105,6 +105,9 @@ class CellDelegate(QStyledItemDelegate):
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
         self._swallow_release = False
+        # The link under the last left-button press; a release opens a link
+        # only when it lands on this same link.
+        self._pressed_link: QPersistentModelIndex | None = None
 
     def sizeHint(
         self,
@@ -310,8 +313,9 @@ class CellDelegate(QStyledItemDelegate):
 
         Move: hand cursor over a link. Double-click on a link: swallowed with the
         release after it, so the link opens once (on the first release) and
-        ``doubleClicked`` is not emitted. Release on a link: ``link_clicked``,
-        not swallowed, so selection behaves as usual.
+        ``doubleClicked`` is not emitted. Release on the link the press hit:
+        ``link_clicked``, not swallowed, so selection behaves as usual; a drag
+        that starts elsewhere and ends on a link opens nothing.
 
         Returns:
             ``True`` for a swallowed event; else the base result.
@@ -342,17 +346,29 @@ class CellDelegate(QStyledItemDelegate):
             return False
         if event.button() != Qt.MouseButton.LeftButton:
             return False
+        if kind == QEvent.Type.MouseButtonPress:
+            index = self._link_at(pos)
+            self._pressed_link = (
+                QPersistentModelIndex(index) if index is not None else None
+            )
+            return False
         if kind == QEvent.Type.MouseButtonDblClick:
+            self._pressed_link = None
             if self._link_at(pos) is None:
                 return False
             self._swallow_release = True
             return True
         if kind == QEvent.Type.MouseButtonRelease:
+            pressed, self._pressed_link = self._pressed_link, None
             if self._swallow_release:
                 self._swallow_release = False
                 return True
             index = self._link_at(pos)
-            if index is not None:
+            if (
+                index is not None
+                and pressed is not None
+                and pressed == QPersistentModelIndex(index)
+            ):
                 self.link_clicked.emit(index.column(), index.data(KEY_ROLE))
         return False
 

@@ -12,10 +12,12 @@ import pytest
 from mcp_coder.hub.core.actions import sessions
 from mcp_coder.hub.core.actions.base import ActionContext
 from mcp_coder.hub.core.actions.sessions import REOPEN_SESSION
+from mcp_coder.hub.core.assess.hold import BlockerHold, LabelHold
 from mcp_coder.hub.core.assess.interactive_session import SESSION_CELL, SessionCell
 from mcp_coder.hub.core.cycles.launch_log import LOGGER_NAME
 from mcp_coder.hub.core.detection_lock import DETECTION_LOCK
 from mcp_coder.hub.core.interactive import SESSIONS_LOCK
+from mcp_coder.hub.core.links import IssueRef
 from mcp_coder.hub.core.model import CellMap, RowView
 from mcp_coder.hub.core.options import HubOptions
 from mcp_coder.hub.core.settings import Settings
@@ -49,7 +51,7 @@ def _locks_free() -> Iterator[None]:
     assert not DETECTION_LOCK.locked()
 
 
-def _row(git: str = "Clean") -> RowView:
+def _row(git: str = "Clean", **overrides: Any) -> RowView:
     cell = SessionCell(
         folder=FOLDER,
         git=git,
@@ -62,7 +64,7 @@ def _row(git: str = "Clean") -> RowView:
         open_mode="reopen",
         can_delete=True,
     )
-    return make_row(cells=CellMap({SESSION_CELL.name: cell}))
+    return make_row(cells=CellMap({SESSION_CELL.name: cell}), **overrides)
 
 
 def _ctx() -> ActionContext:
@@ -100,6 +102,7 @@ class _FakeReopenRun:
         self.assessed: list[list[VSCodeClaudeSession]] = []
         self.assess_kwargs: list[dict[str, Any]] = []
         self.reopen_calls: list[tuple[VSCodeClaudeSession, SessionAssessment]] = []
+        self.reopen_blockers: list[tuple[str, ...]] = []
         self.locks_in_assess: list[tuple[bool, bool]] = []
         self.locks_in_reopen: list[tuple[bool, bool]] = []
         monkeypatch.setattr(sessions, "load_sessions_strict", self.load)
@@ -129,10 +132,12 @@ class _FakeReopenRun:
         session: VSCodeClaudeSession,
         assessment: SessionAssessment,
         cache: dict[str, dict[int, IssueData]],
+        blockers: tuple[str, ...] = (),
     ) -> ReopenResult:
         del cache
         self.locks_in_reopen.append((SESSIONS_LOCK.locked(), DETECTION_LOCK.locked()))
         self.reopen_calls.append((session, assessment))
+        self.reopen_blockers.append(tuple(blockers))
         return self.result
 
 
@@ -187,6 +192,21 @@ def test_reopen_failure_returns_reason_and_logs_nothing(
     assert result.ok is False
     assert result.message == "branch check: No branch"
     assert not _launch_lines(caplog)
+
+
+def test_reopen_passes_the_row_blockers(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The row's known blockers reach the reopen, so a refusal can name them."""
+    fake = _FakeReopenRun(monkeypatch, stored=[make_session(1, folder=FOLDER)])
+    holds = (
+        BlockerHold("blocked by #7", ref=IssueRef(("owner/repo", 7), "open")),
+        BlockerHold("blocked by #3 (other/x)", ref=IssueRef(("other/x", 3), "open")),
+        BlockerHold("+1 more"),
+        LabelHold("wait"),
+    )
+
+    REOPEN_SESSION.run(_ctx(), _row(hold_reasons=holds))
+
+    assert fake.reopen_blockers == [("#7", "#3 (other/x)")]
 
 
 def test_reopen_session_gone_from_file_is_not_ok(

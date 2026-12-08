@@ -12,7 +12,7 @@ from dataclasses import dataclass
 
 from ..model import AssessContext, CellKey, IssueKey, RowFacts
 from .base import RowDraft
-from .hold import issue_ref_text
+from .hold import short_ref
 
 SUB_ISSUE_OF = "↳"
 BLOCKED_BY = "⇢"
@@ -30,11 +30,6 @@ class Relation:
 
 
 RELATIONS: CellKey[tuple[Relation, ...]] = CellKey("relations")
-
-
-def _ref(key: IssueKey, other: IssueKey) -> str:
-    """Return ``#N`` for an issue of the same repo, else ``#N (owner/repo)``."""
-    return f"#{other[1]}" if other[0] == key[0] else issue_ref_text(other)
 
 
 class RelationsContributor:
@@ -59,14 +54,19 @@ class RelationsContributor:
         blocked = [b for b in links.blocking.get(key, ()) if same(b)]
         relations = (
             *(
-                Relation(SUB_ISSUE_OF, p, f"{SUB_ISSUE_OF} sub-issue of {_ref(key, p)}")
+                Relation(
+                    SUB_ISSUE_OF, p, f"{SUB_ISSUE_OF} sub-issue of {short_ref(key, p)}"
+                )
                 for p in parents
             ),
             *(
-                Relation(BLOCKED_BY, b, f"{BLOCKED_BY} blocked by {_ref(key, b)}")
+                Relation(BLOCKED_BY, b, f"{BLOCKED_BY} blocked by {short_ref(key, b)}")
                 for b in blockers
             ),
-            *(Relation(BLOCKS, b, f"{BLOCKS} blocks {_ref(key, b)}") for b in blocked),
+            *(
+                Relation(BLOCKS, b, f"{BLOCKS} blocks {short_ref(key, b)}")
+                for b in blocked
+            ),
         )
         if relations:
             draft.set_cell(RELATIONS, relations)

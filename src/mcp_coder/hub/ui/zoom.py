@@ -9,10 +9,19 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from PySide6.QtCore import QEvent, QObject, Qt
+from PySide6.QtCore import QEvent, QObject, Qt, Signal
 from PySide6.QtGui import QFont, QWheelEvent
+from PySide6.QtWidgets import QApplication, QWidget
 
-__all__ = ["ZOOM_STEPS", "WheelZoomFilter", "step_zoom", "zoom_level", "zoomed_font"]
+__all__ = [
+    "ZOOM_STEPS",
+    "WheelZoomFilter",
+    "ZoomController",
+    "find_zoom_controller",
+    "step_zoom",
+    "zoom_level",
+    "zoomed_font",
+]
 
 ZOOM_STEPS = (0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0)
 """Zoom levels Zoom in / Zoom out step through; also the allowed range."""
@@ -82,3 +91,48 @@ class WheelZoomFilter(QObject):
         if delta:
             self._on_step(1 if delta > 0 else -1)
         return True
+
+
+class ZoomController(QObject):
+    """The main window's zoom level, shared with the windows that follow it.
+
+    The main window owns the level: it ``announce``s every applied level, and
+    a follower (the Repos dialog) applies ``changed``. A follower's own zoom
+    input goes through ``request``, so the main window applies and saves it
+    and every follower then gets it via ``changed``.
+    """
+
+    changed = Signal(float)
+    """The level now applied by the main window."""
+
+    requested = Signal(float)
+    """A level a follower asks the main window to apply."""
+
+    def __init__(self, parent: QObject | None = None) -> None:
+        super().__init__(parent)
+        self.level = 1.0
+
+    def announce(self, level: float) -> None:
+        """Record ``level`` as applied; emit ``changed`` when it differs."""
+        if level != self.level:
+            self.level = level
+            self.changed.emit(level)
+
+    def request(self, level: float) -> None:
+        """Ask the owner to apply ``level`` (emits ``requested``)."""
+        self.requested.emit(level)
+
+
+def find_zoom_controller(widget: QWidget | None) -> ZoomController | None:
+    """Return the zoom controller of ``widget``'s window, else of any top-level window.
+
+    Returns:
+        The first ``ZoomController`` found, or ``None`` without one.
+    """
+    windows = [widget.window()] if widget is not None else []
+    windows.extend(QApplication.topLevelWidgets())
+    for window in windows:
+        found = window.findChild(ZoomController)
+        if found is not None:
+            return found
+    return None

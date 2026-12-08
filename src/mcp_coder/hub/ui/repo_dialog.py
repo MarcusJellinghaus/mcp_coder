@@ -18,6 +18,7 @@ from functools import partial
 from typing import Any
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QAbstractScrollArea,
@@ -44,7 +45,14 @@ from ..core.settings_ui import ChoreIssue, RepoSetting, header_label, setting_ke
 from .base import HubEngineLike, RunAction, locked_by_no_launch
 from .keep_alive import keep_until_finished
 from .persistence import ZOOM_KEY
-from .zoom import zoom_level, zoomed_font
+from .zoom import (
+    WheelZoomFilter,
+    ZoomController,
+    find_zoom_controller,
+    step_zoom,
+    zoom_level,
+    zoomed_font,
+)
 
 __all__ = [
     "WIDGET_KINDS",
@@ -278,27 +286,42 @@ def _locked(setting: RepoSetting, repo: RepoName, no_launch: bool) -> bool:
     return setting.kind == "button" and setting.id in _LAUNCH_BUTTONS
 
 
+_ZOOM_KEYS: tuple[tuple[str, int], ...] = (
+    ("Ctrl++", 1),
+    ("Ctrl+=", 1),
+    ("Ctrl+-", -1),
+    ("Ctrl+0", 0),
+)
+"""Dialog zoom shortcuts and their step; ``0`` resets to zoom 1.0."""
+
+
 class RepoDialog(QDialog):
     """Per-repo settings of every configured repo, shown or hidden.
 
     ``table`` has one row per repo and one column per setting with a widget
     factory; ``widgets`` maps ``(repo, setting id)`` to the cell widget.
+    With a ``ZoomController`` the dialog follows the main window's zoom, and
+    its Ctrl+=/-/0 and Ctrl+wheel zoom the main window too; without one it
+    starts at the saved zoom and zooms only itself.
     """
 
-    def __init__(
+    def __init__(  # pylint: disable=too-many-arguments,too-many-positional-arguments
         self,
         payload: ReposPayload,
         engine: HubEngineLike,
         run_action: RunAction,
         parent: QWidget | None = None,
+        zoom: ZoomController | None = None,
     ) -> None:
         super().__init__(parent)
         self.setWindowTitle(_TITLE)
         self.widgets: dict[tuple[RepoName, str], QWidget] = {}
         settings = engine.settings.snapshot()
-        self.setFont(
-            zoomed_font(QApplication.font(), zoom_level(settings.get(ZOOM_KEY)))
+        self._zoom_controller = zoom
+        self.zoom = (
+            zoom.level if zoom is not None else zoom_level(settings.get(ZOOM_KEY))
         )
+        self.setFont(zoomed_font(QApplication.font(), self.zoom))
 
         columns = sorted(
             (s for s in settings_ui.REPO_SETTINGS if s.kind in WIDGET_KINDS),
@@ -339,6 +362,35 @@ class RepoDialog(QDialog):
         layout.addWidget(buttons)
         self.adjustSize()
 
+        for key, direction in _ZOOM_KEYS:
+            shortcut = QShortcut(QKeySequence(key), self)
+            # pylint: disable-next=no-member  # inherited Qt signal
+            shortcut.activated.connect(partial(self._on_zoom_step, direction))
+        # Parented to the dialog, which keeps it alive.
+        table.viewport().installEventFilter(WheelZoomFilter(self._on_zoom_step, self))
+        if zoom is not None:
+            zoom.changed.connect(self.apply_zoom)
+
+    def apply_zoom(self, level: float) -> None:
+        """Show the table at zoom ``level``: zoomed font, cells sized to fit."""
+        self.zoom = level
+        self.setFont(zoomed_font(QApplication.font(), level))
+        self.table.resizeColumnsToContents()
+        self.table.resizeRowsToContents()
+        self.adjustSize()
+
+    def _on_zoom_step(self, direction: int) -> None:
+        """Zoom one step in or out, or back to 1.0 for ``direction == 0``.
+
+        With a controller the main window applies (and saves) the level and
+        this dialog follows its ``changed``; without one only this dialog zooms.
+        """
+        level = step_zoom(self.zoom, direction) if direction else 1.0
+        if self._zoom_controller is not None:
+            self._zoom_controller.request(level)
+        else:
+            self.apply_zoom(level)
+
 
 def open_repo_dialog(
     result: ActionResult,
@@ -361,7 +413,9 @@ def open_repo_dialog(
     if not isinstance(payload, ReposPayload):
         raise TypeError(f"repos result without a ReposPayload: {payload!r}")
     parent = QApplication.activeWindow()
-    dialog = RepoDialog(payload, engine, run_action, parent)
+    dialog = RepoDialog(
+        payload, engine, run_action, parent, find_zoom_controller(parent)
+    )
     dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
     if parent is None:
         keep_until_finished(dialog)

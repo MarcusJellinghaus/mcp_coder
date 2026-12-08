@@ -237,6 +237,37 @@ def test_click_outside_the_link_only_selects(
     assert [index.row() for index in selected] == [0]
 
 
+@pytest.mark.parametrize(
+    ("press_on", "release_on"),
+    [("outside", "issue"), ("pr", "issue")],
+    ids=["drag_onto_link", "drag_from_another_link"],
+)
+def test_release_on_a_link_the_press_missed_opens_nothing(
+    qtbot: Any,
+    make_hub_window: Callable[..., Any],
+    tmp_path: Path,
+    press_on: str,
+    release_on: str,
+) -> None:
+    from PySide6.QtCore import QEvent, Qt
+
+    window = _window(qtbot, make_hub_window, tmp_path, _row())
+    viewport = window.tree.viewport()
+    start = (
+        _outside_link(window, "issue")
+        if press_on == "outside"
+        else _link_centre(window, press_on)
+    )
+    _send(viewport, QEvent.Type.MouseButtonPress, start, Qt.MouseButton.LeftButton)
+    _send(
+        viewport,
+        QEvent.Type.MouseButtonRelease,
+        _link_centre(window, release_on),
+        Qt.MouseButton.NoButton,
+    )
+    assert not window.engine.runner.calls
+
+
 def test_double_click_on_the_link_opens_once_in_total(
     qtbot: Any, make_hub_window: Callable[..., Any], tmp_path: Path
 ) -> None:

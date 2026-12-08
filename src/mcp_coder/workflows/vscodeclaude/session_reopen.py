@@ -8,11 +8,13 @@ a dirty folder.
 """
 
 import logging
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import NamedTuple
 
 from ...mcp_workspace_github import IssueData
+from .config import _get_configured_repos
 from .session_launch import launch_vscode
 from .session_restart import restart_closed_sessions
 from .sessions import clear_session_last_active, update_session_pid
@@ -32,7 +34,9 @@ class ReopenResult(NamedTuple):
     message: str
 
 
-def reopen_refusal(assessment: SessionAssessment, issue_number: int) -> str | None:
+def reopen_refusal(
+    assessment: SessionAssessment, issue_number: int, blockers: Sequence[str] = ()
+) -> str | None:
     """Why a closed session cannot be reopened, or None when it can.
 
     Reads only ``verdict``, ``git_status`` and ``issue_state``. The
@@ -45,6 +49,8 @@ def reopen_refusal(assessment: SessionAssessment, issue_number: int) -> str | No
     Args:
         assessment: The session's current assessment.
         issue_number: The session's issue number; 0 means unknown.
+        blockers: References (e.g. ``#1588``) of the issue's known open
+            blockers, named in the refusal of a natively blocked issue.
 
     Returns:
         A short refusal reason, or None when the session is reopenable.
@@ -69,6 +75,8 @@ def reopen_refusal(assessment: SessionAssessment, issue_number: int) -> str | No
     if state.is_blocked:
         return f"on hold: label {state.blocked_label}"
     if state.dependency_blocked:
+        if blockers:
+            return f"on hold: blocked by {', '.join(blockers)}"
         return "on hold: blocked by an open issue"
     return None
 
@@ -101,37 +109,50 @@ def reopen_closed_session(
     session: VSCodeClaudeSession,
     assessment: SessionAssessment,
     cached_issues_by_repo: dict[str, dict[int, IssueData]],
+    blockers: Sequence[str] = (),
 ) -> ReopenResult:
     """Reopen a closed session: restart it, or open a dirty folder as is.
 
     Refusals come first (:func:`reopen_refusal`). A dirty folder only gets VS
     Code started on its workspace file: no git work, no regenerated session
-    files. Otherwise the session must decide RESTART and goes through
-    ``restart_closed_sessions``. Either way a started session gets its
-    ``last_active`` baseline cleared, so a waiting launch cycle does not start
-    it a second time.
+    files; like the restart flow it refuses a repo that is no longer
+    configured and reports a launch error as a failed result. Otherwise the
+    session must decide RESTART and goes through ``restart_closed_sessions``.
+    Either way a started session gets its ``last_active`` baseline cleared, so
+    a waiting launch cycle does not start it a second time.
 
     Args:
         session: The stored session.
         assessment: The session's fresh assessment (from :func:`reopen_copy`).
         cached_issues_by_repo: Issues by repo full name, passed to the restart.
+        blockers: References of the issue's known open blockers, passed to
+            :func:`reopen_refusal`.
 
     Returns:
         ``ok`` and a short message: the refusal or skip reason on failure.
     """
     issue_number = session["issue_number"]
-    refusal = reopen_refusal(assessment, issue_number)
+    refusal = reopen_refusal(assessment, issue_number, blockers)
     if refusal is not None:
         return ReopenResult(False, refusal)
     folder = session["folder"]
     if assessment.git_status == "Dirty":
+        repo_full_name = session["repo"]
+        if repo_full_name not in _get_configured_repos():
+            return ReopenResult(False, f"repo {repo_full_name} not in config")
         folder_path = Path(folder)
         workspace_file = get_workspace_file_path(
             str(folder_path.parent), folder_path.name
         )
         if not workspace_file.exists():
             return ReopenResult(False, "workspace file missing")
-        pid = launch_vscode(workspace_file, folder_path)
+        try:
+            pid = launch_vscode(workspace_file, folder_path)
+        except Exception as e:  # pylint: disable=broad-exception-caught  # same as the restart flow's relaunch
+            logger.error(
+                "Failed to reopen dirty session for issue #%d: %s", issue_number, e
+            )
+            return ReopenResult(False, f"launch failed: {e}")
         update_session_pid(folder, pid, restarted_at=datetime.now(UTC).isoformat())
         clear_session_last_active(folder)
         logger.info("Reopened dirty session for issue #%d as is", issue_number)

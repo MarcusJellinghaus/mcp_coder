@@ -39,7 +39,13 @@ from .delegate import CellDelegate
 from .footer import FooterBar
 from .layout import TitleFitter
 from .tree_model import ATTENTION_LEGEND, HubTreeModel
-from .zoom import WheelZoomFilter, step_zoom, zoom_level, zoomed_font
+from .zoom import (
+    WheelZoomFilter,
+    ZoomController,
+    step_zoom,
+    zoom_level,
+    zoomed_font,
+)
 
 __all__ = ["CloseHook", "HubMainWindow"]
 
@@ -95,6 +101,10 @@ class HubMainWindow(QMainWindow):
         # sectionResized handler then neither saves nor refits Title.
         self._programmatic_resize = False
         self.zoom = 1.0
+        # Shares the zoom with the Repos dialog: it follows ``changed`` and
+        # sends its own Ctrl+=/-/0 and Ctrl+wheel through ``requested``.
+        self.zoom_controller = ZoomController(self)
+        self.zoom_controller.requested.connect(self.set_zoom)
         # Width of every column at zoom 1.0, by column id; shown = base × zoom.
         self._base_widths: dict[str, float] = {
             spec.id: float(spec.width) for spec in self._columns
@@ -482,7 +492,8 @@ class HubMainWindow(QMainWindow):
         """Set the zoomed font and every non-Title width (base × ``level``).
 
         The widths come from the stored base widths, never from the current
-        ones, so they are not recorded as user resizes.
+        ones, so they are not recorded as user resizes. The level is then
+        announced, so an open Repos dialog follows.
         """
         self.zoom = level
         font = zoomed_font(QApplication.font(), level)
@@ -497,6 +508,7 @@ class HubMainWindow(QMainWindow):
         finally:
             self._programmatic_resize = False
         self._fit_title()
+        self.zoom_controller.announce(level)
 
     def apply_default_layout(self) -> None:
         """Apply spec columns, no sort, default docks and toolbar, screen-fit size.

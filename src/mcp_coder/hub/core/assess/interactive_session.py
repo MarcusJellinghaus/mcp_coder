@@ -27,8 +27,12 @@ from ..cycles.interactive_launch import (
 from ..model import AssessContext, CellKey, RepoName, RowFacts
 from ..sources.sessions import SESSIONS, SESSIONS_SUMMARY, SessionPart
 from .base import RowDraft
+from .hold import blocker_refs
 
 OpenMode = Literal["show", "reopen", "launch", "intervention"]
+
+NO_LAUNCH_REFUSAL = "launch disabled (--no-launch)"
+"""Refusal of an otherwise reopenable closed session under ``--no-launch``."""
 
 _LAUNCH_KINDS = ("create", "create_untrusted")
 
@@ -73,7 +77,6 @@ def _open_mode(  # pylint: disable=too-many-arguments,too-many-return-statements
     *,
     known: bool,
     blocked: bool,
-    no_launch: bool,
     sole: SessionPart | None,
     refusal: str | None,
     issue_open: bool,
@@ -85,14 +88,14 @@ def _open_mode(  # pylint: disable=too-many-arguments,too-many-return-statements
     ``"show"`` needs only a known, single live, active session (a
     ``.to_be_deleted`` sibling is ignored): neither ``--no-launch`` nor a
     closed issue blocks it. ``"reopen"`` needs the same single live session,
-    closed, without ``--no-launch`` and without a reopen refusal. ``blocked``
+    closed, without a reopen refusal (``--no-launch`` is one). ``blocked``
     covers ``--no-launch``, unknown sessions, a ``.to_be_deleted`` session and
     duplicate sessions, and stops the launch / intervention modes.
     """
     if known and sole is not None:
         if sole.assessment.verdict.active:
             return "show"
-        if not no_launch and refusal is None:
+        if refusal is None:
             return "reopen"
         return None
     if blocked or not issue_open:
@@ -209,16 +212,20 @@ class InteractiveSessionContributor:
         single = parts[0] if len(parts) == 1 and not tbd else None
         live = [part for part in parts if not part.to_be_deleted]
         sole = live[0] if len(live) == 1 else None
-        refusal = (
-            reopen_refusal(sole.assessment, facts.key[1])
-            if sole is not None and not sole.assessment.verdict.active
-            else None
-        )
+        no_launch = ctx.options.no_launch
+        refusal: str | None = None
+        if sole is not None and not sole.assessment.verdict.active:
+            refusal = reopen_refusal(
+                sole.assessment,
+                facts.key[1],
+                blocker_refs(facts.key, draft.hold_reasons),
+            )
+            if refusal is None and no_launch:
+                refusal = NO_LAUNCH_REFUSAL
         row = ctx.status_rows.get(facts.key)
         kind = str(row.kind) if row is not None else None
         issue = facts.issue.value
         issue_open = issue is not None and issue["state"] == "open"
-        no_launch = ctx.options.no_launch
         capacity_fact = ctx.global_facts.get(LAUNCH_CAPACITY)
         capacity: LaunchCapacity | None = (
             capacity_fact.value if capacity_fact is not None else None
@@ -226,7 +233,6 @@ class InteractiveSessionContributor:
         open_mode = _open_mode(
             known=known,
             blocked=no_launch or not known or tbd or len(parts) >= 2,
-            no_launch=no_launch,
             sole=sole,
             refusal=refusal,
             issue_open=issue_open,
