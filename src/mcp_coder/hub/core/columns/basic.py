@@ -7,8 +7,9 @@ from __future__ import annotations
 
 from ..actions.open_issue import OPEN_ISSUE
 from ..actions.refresh_issue import REFRESH_ISSUE
+from ..assess.hold import BlockerHold, LabelHold
 from ..assess.status import is_status_reason
-from ..model import ISSUE, RowView
+from ..model import ISSUE, HoldReason, RowView
 from ..publish import STATUS_ROWS
 from ..sources.issue_cache import LAUNCH_PREVIEW, ME
 from ..sources.sessions import SESSIONS
@@ -19,8 +20,14 @@ NEXT_ACTION_PARTS: frozenset[str] = frozenset(
 )
 """Parts the Next Action column reads, global parts included."""
 
-HELD_MARKER = "⏸ "
-"""Prefix of the Issue cell of a held row; the only place ``RowView.held`` shows."""
+BLOCKER_MARKER = "⊘"
+"""Issue cell marker of a row held by an open blocker (``BlockerHold``)."""
+
+LABEL_MARKER = "⏸"
+"""Issue cell marker of a row held by an ignore label (any non-blocker hold)."""
+
+HELD_TIP = "Held — the bot will not start work on this issue."
+"""First line of the Issue tooltip of a held row."""
 
 
 def _none(row: RowView) -> str | None:
@@ -29,12 +36,40 @@ def _none(row: RowView) -> str | None:
     return None
 
 
-def _issue_text(row: RowView) -> str:
-    """Return ``#<number>``, prefixed with the held marker for a held row.
+def hold_markers(row: RowView) -> str:
+    """Return the hold markers plus a space, or ``""`` for a row without holds.
 
-    The sort key stays ``row.key``, so the marker does not change the sort.
+    ``⊘`` for an open blocker, ``⏸`` for an ignore label (a plain
+    ``HoldReason`` counts as a label hold), ``⊘⏸`` for both.
     """
-    return f"{HELD_MARKER if row.held else ''}#{row.key[1]}"
+    blocker = any(isinstance(r, BlockerHold) for r in row.hold_reasons)
+    label = any(not isinstance(r, BlockerHold) for r in row.hold_reasons)
+    markers = (BLOCKER_MARKER if blocker else "") + (LABEL_MARKER if label else "")
+    return f"{markers} " if markers else ""
+
+
+def _issue_text(row: RowView) -> str:
+    """Return ``#<number>``, prefixed with the hold markers of a held row.
+
+    The sort key stays ``row.key``, so the markers do not change the sort.
+    """
+    return f"{hold_markers(row)}#{row.key[1]}"
+
+
+def _hold_line(reason: HoldReason) -> str:
+    """Return the indented tooltip line of one hold reason."""
+    if isinstance(reason, BlockerHold):
+        state = f" — {reason.ref.state}" if reason.ref is not None else ""
+        return f"  {BLOCKER_MARKER} {reason.text}{state}"
+    if isinstance(reason, LabelHold) and reason.description:
+        return f'  {LABEL_MARKER} label "{reason.text}" — {reason.description}'
+    return f'  {LABEL_MARKER} label "{reason.text}"'
+
+
+def _issue_tip(row: RowView) -> str:
+    """Return the hold explanation lines of a held row, then the issue URL."""
+    lines = [HELD_TIP, *map(_hold_line, row.hold_reasons)] if row.hold_reasons else []
+    return "\n".join([*lines, row.url])
 
 
 def _status_text(row: RowView) -> str:
@@ -104,7 +139,7 @@ ISSUE_COLUMN = ColumnSpec(
     text=_issue_text,
     sort_key=lambda row: row.key,
     background=_none,
-    tooltip=lambda row: row.url,
+    tooltip=_issue_tip,
     double_click=(OPEN_ISSUE.id,),
 )
 TITLE_COLUMN = ColumnSpec(

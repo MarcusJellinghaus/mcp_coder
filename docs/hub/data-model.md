@@ -259,7 +259,7 @@ Polled per shown repo: incremental (default 3 min, D-08), full (`cache_refresh_m
 |---|---|---|---|---|
 | ignore-label spec | `name`, `color`, `description`, `epic` (planned: G4) | `labels.json` `ignore_labels[]` | tooltip per reason; epics | R-21, R-90 |
 | `hold_reasons` | `tuple[LabelHold(name, color, description) \| BlockerHold(ref: IssueRef \| None), ...]` | one `LabelHold` per ignore label, except an `epic: true` label on an `is_parent` issue; one `BlockerHold(ref)` per `LinkIndex.open_blockers` key ("blocked by #N (owner/repo)"), plus "+K more" when the count exceeds the known blockers; one count-only "blocked by N" while no blocker is known (F5) | why-lines | R-21 |
-| `held` | `bool` | `bool(hold_reasons)` | held marker `⏸ ` before the Issue cell text; no launch or bot action (a session row keeps its vscodeclaude decision) | R-20, R-21 |
+| `held` | `bool` | `bool(hold_reasons)` | hold markers before the Issue cell text: `⊘` open blocker (`BlockerHold`), `⏸` ignore label (`LabelHold` or plain `HoldReason`), `⊘⏸` both; the Issue tooltip explains each reason (`⊘ blocked by #N (owner/repo) — <state>`, `⏸ label "<name>" — <description>`), then the URL; no launch or bot action (a session row keeps its vscodeclaude decision) | R-20, R-21 |
 
 Rule: **the hold decision uses the count** `blocked_by_open` (`has_open_blocker`, verified), as the coordinator and vscodeclaude do; refs only explain it. `blocked_by_open is None` adds the why-line "dependencies unknown", never a hold reason.
 

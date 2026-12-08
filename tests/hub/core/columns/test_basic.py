@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 
+from mcp_coder.hub.core.assess.hold import BlockerHold, LabelHold
 from mcp_coder.hub.core.columns import COLUMNS
 from mcp_coder.hub.core.columns.base import ColumnSpec
 from mcp_coder.hub.core.columns.basic import (
@@ -14,7 +15,9 @@ from mcp_coder.hub.core.columns.basic import (
     REPO_COLUMN,
     STATUS_COLUMN,
     TITLE_COLUMN,
+    hold_markers,
 )
+from mcp_coder.hub.core.links import IssueRef
 from mcp_coder.hub.core.model import ISSUE, Attention, HoldReason, RowView
 from mcp_coder.hub.core.publish import STATUS_ROWS
 from mcp_coder.hub.core.sources.issue_cache import LAUNCH_PREVIEW
@@ -74,18 +77,74 @@ def test_issue_column(row: RowView, expected: tuple[Any, ...]) -> None:
     assert _render(ISSUE_COLUMN, row) == expected
 
 
-@pytest.mark.parametrize(
-    ("row", "text"),
-    [
-        (make_row(held=False), "#1"),
-        (make_row(held=True, hold_reasons=(HoldReason("wait"),)), "⏸ #1"),
-    ],
-    ids=["not held", "held"],
+_BLOCKER = BlockerHold(
+    "blocked by #1588 (owner/repo)", ref=IssueRef(("owner/repo", 1588), "open")
 )
-def test_issue_column_held_marker(row: RowView, text: str) -> None:
+_COUNT_ONLY = BlockerHold("blocked by 2")
+_WAIT = LabelHold("wait", "ededed", "Waiting on something")
+_BARE_LABEL = LabelHold("Overview")
+_HELD = "Held — the bot will not start work on this issue."
+
+
+def _held_row(*reasons: HoldReason) -> RowView:
+    return make_row(held=bool(reasons), hold_reasons=reasons)
+
+
+@pytest.mark.parametrize(
+    ("reasons", "text", "tip_lines"),
+    [
+        ((), "#1", []),
+        (
+            (_BLOCKER,),
+            "⊘ #1",
+            [_HELD, "  ⊘ blocked by #1588 (owner/repo) — open"],
+        ),
+        ((_COUNT_ONLY,), "⊘ #1", [_HELD, "  ⊘ blocked by 2"]),
+        (
+            (_WAIT,),
+            "⏸ #1",
+            [_HELD, '  ⏸ label "wait" — Waiting on something'],
+        ),
+        ((_BARE_LABEL,), "⏸ #1", [_HELD, '  ⏸ label "Overview"']),
+        ((HoldReason("wait"),), "⏸ #1", [_HELD, '  ⏸ label "wait"']),
+        (
+            (_BLOCKER, _WAIT),
+            "⊘⏸ #1",
+            [
+                _HELD,
+                "  ⊘ blocked by #1588 (owner/repo) — open",
+                '  ⏸ label "wait" — Waiting on something',
+            ],
+        ),
+        (
+            (_WAIT, _COUNT_ONLY),
+            "⊘⏸ #1",
+            [
+                _HELD,
+                '  ⏸ label "wait" — Waiting on something',
+                "  ⊘ blocked by 2",
+            ],
+        ),
+    ],
+    ids=[
+        "not held",
+        "blocker",
+        "count-only blocker",
+        "label with description",
+        "label without description",
+        "plain hold reason",
+        "blocker and label",
+        "reasons keep their order",
+    ],
+)
+def test_issue_column_hold_markers_and_tooltip(
+    reasons: tuple[HoldReason, ...], text: str, tip_lines: list[str]
+) -> None:
+    row = _held_row(*reasons)
     assert ISSUE_COLUMN.text(row) == text
+    assert hold_markers(row) == text.removesuffix("#1")
     assert ISSUE_COLUMN.sort_key(row) == row.key
-    assert ISSUE_COLUMN.tooltip(row) == row.url
+    assert ISSUE_COLUMN.tooltip(row) == "\n".join([*tip_lines, row.url])
 
 
 @pytest.mark.parametrize(
