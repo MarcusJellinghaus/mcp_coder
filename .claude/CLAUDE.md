@@ -89,19 +89,26 @@ All checks must pass before proceeding.
 
 **Ruff:** use `mcp__mcp-tools-py__run_ruff_check`. Do not call `ruff` directly.
 
-**Pytest:** always use `extra_args: ["-n", "auto"]` for parallel execution.
+**Pytest:** while working, run only the tests of the modules you changed: relative test-file paths in `extra_args`, plus the unit filter (an absolute path is ignored and the whole suite runs; a path without the filter also runs that file's integration tests). Run the full unit suite once, before you finish — in an implement step, before completing the step, with its "Quality checks" sub-task. If that run fails, fix and re-run only the failed tests and the changed modules' tests, not the full suite again. Misses are caught later: in implement steps by the `implement_final` gate, elsewhere by CI.
+
+If a changed module's tests carry an integration marker, run them with that marker only when they need nothing but local tools (e.g. `git_integration`). Run integration groups that call external services (Claude CLI, Copilot, Jenkins, LLM providers, GitHub) only when the change is about them or the issue asks.
+
+The unit filter excludes every marker ending in `integration`, as the `implement_final` gate's `test@quick` does. Pass it via `markers=`; don't also pass `-m` in `extra_args` (it is dropped). `-n auto` and `--tb=short` are already in `addopts`.
 
 ```python
-# Fast unit tests (recommended)
-mcp__mcp-tools-py__run_pytest_check(extra_args=["-n", "auto", "-m", "not git_integration and not claude_cli_integration and not copilot_cli_integration and not install_integration and not jenkins_integration and not langchain_integration and not llm_integration and not setup_integration and not textual_integration and not hub_probe_integration and not hub_ui_integration"])
+# Targeted: tests of the changed modules (relative paths)
+mcp__mcp-tools-py__run_pytest_check(markers=["not git_integration and not claude_cli_integration and not copilot_cli_integration and not install_integration and not jenkins_integration and not langchain_integration and not llm_integration and not mlflow_integration and not setup_integration and not textual_integration and not hub_probe_integration and not hub_ui_integration and not integration"], extra_args=["tests/utils/test_toolkit_runner.py"])
+
+# Full unit suite (once, before you finish)
+mcp__mcp-tools-py__run_pytest_check(markers=["not git_integration and not claude_cli_integration and not copilot_cli_integration and not install_integration and not jenkins_integration and not langchain_integration and not llm_integration and not mlflow_integration and not setup_integration and not textual_integration and not hub_probe_integration and not hub_ui_integration and not integration"])
 
 # Specific integration tests
-mcp__mcp-tools-py__run_pytest_check(extra_args=["-n", "auto"], markers=["git_integration"])
+mcp__mcp-tools-py__run_pytest_check(markers=["git_integration"])
 ```
 
-Markers: `git_integration`, `claude_cli_integration`, `copilot_cli_integration`, `install_integration`, `jenkins_integration`, `langchain_integration`, `llm_integration`, `setup_integration`, `textual_integration`, `hub_probe_integration`, `hub_ui_integration`.
+Markers: `git_integration`, `claude_cli_integration`, `copilot_cli_integration`, `install_integration`, `jenkins_integration`, `langchain_integration`, `llm_integration`, `mlflow_integration`, `setup_integration`, `textual_integration`, `hub_probe_integration`, `hub_ui_integration`, `integration`.
 
-When debugging test failures, add `"-v", "-s", "--tb=short"` to extra_args.
+When debugging test failures, add `"-v", "-s"` to extra_args.
 
 ## Scratch probes
 

@@ -25,9 +25,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 1: Pytest rule and unit-filter copies (docs/config only) — [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation: replace pytest rule in `.claude/CLAUDE.md`, update architecture doc "Quality gates" bullet, update unit filter in `.run` XML and `tools/get_pytest_performance_stats.bat`
-- [ ] Quality checks: run the step's `search_files` checks (no old filter left, new filter in all four copies) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: replace pytest rule in `.claude/CLAUDE.md`, update architecture doc "Quality gates" bullet, update unit filter in `.run` XML and `tools/get_pytest_performance_stats.bat`
+- [x] Quality checks: run the step's `search_files` checks (no old filter left, new filter in all four copies) — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: Timing tools — classify pytest calls, print the per-step split — [step_2.md](./steps/step_2.md)
 
