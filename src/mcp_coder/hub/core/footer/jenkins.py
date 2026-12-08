@@ -9,8 +9,7 @@ from ..model import Attention, FooterItem, HubSnapshot
 from ..sources.cpu import CPU
 from ..sources.jenkins import EXECUTORS
 from ..sources.jenkins import SOURCE_NAME as JENKINS_SOURCE
-from .base import FooterSegment
-from .basic import _hhmm
+from .base import FooterSegment, hhmm
 
 
 def _cpu_text(snapshot: HubSnapshot) -> str | None:
@@ -35,7 +34,7 @@ def render_executors(snapshot: HubSnapshot) -> FooterItem | None:
     if state is not None and state.last_error is not None:
         text = "Jenkins unreachable"
         if state.last_ok is not None:
-            text += f" (last OK {_hhmm(state.last_ok)})"
+            text += f" (last OK {hhmm(state.last_ok)})"
         return FooterItem(text, state.last_error, Attention.YELLOW)
     fact = snapshot.global_facts.get(EXECUTORS)
     if fact is None:
