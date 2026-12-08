@@ -12,11 +12,11 @@ Reports, per workflow step:
 
 Usage::
 
-    python tools/llm_analysis/analyze_llm_timing.py
-    python tools/llm_analysis/analyze_llm_timing.py --workflow implement --detail
-    python tools/llm_analysis/analyze_llm_timing.py --group-by repo-workflow
-    python tools/llm_analysis/analyze_llm_timing.py --repo mcp_coder --args-for pytest pylint
-    python tools/llm_analysis/analyze_llm_timing.py --outcomes pylint pytest mypy
+    python tools/workflow_timing/analyze_llm_timing.py
+    python tools/workflow_timing/analyze_llm_timing.py --workflow implement --detail
+    python tools/workflow_timing/analyze_llm_timing.py --group-by repo-workflow
+    python tools/workflow_timing/analyze_llm_timing.py --repo mcp_coder --args-for pytest pylint
+    python tools/workflow_timing/analyze_llm_timing.py --outcomes pylint pytest mypy
 """
 
 import argparse

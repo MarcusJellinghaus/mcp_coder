@@ -1,8 +1,11 @@
-# LLM workflow analysis tools
+# Workflow timing analysis
 
 Where the time of headless mcp-coder workflow runs goes, and which logs cover
 them. Read-only. Run from the repository root with the project venv, e.g.
-`python tools/llm_analysis/llm_time_report.py --days 10`.
+`python tools/workflow_timing/llm_time_report.py --days 10`.
+
+Results of earlier runs: `findings_<date>.md` in this folder (baselines to
+compare a new run against).
 
 ## Sources
 
@@ -26,10 +29,10 @@ MLflow is not a timing source: its events carry no timestamps (see `logging_cove
 | `analyze_llm_timing.py` | Building block: tables from those CSVs (`--group-by`, `--repo`, `--workflow`, `--args-for`, `--outcomes`, `--detail`). |
 
 ```bash
-python tools/llm_analysis/llm_time_report.py --days 10          # extract + report
-python tools/llm_analysis/build_timeline.py 3758                 # needs a fresh extraction
-python tools/llm_analysis/logging_coverage.py --days 10 --artifacts
-python tools/llm_analysis/analyze_llm_timing.py --repo mcp_coder --outcomes pylint pytest
+python tools/workflow_timing/llm_time_report.py --days 10          # extract + report
+python tools/workflow_timing/build_timeline.py 3758                 # needs a fresh extraction
+python tools/workflow_timing/logging_coverage.py --days 10 --artifacts
+python tools/workflow_timing/analyze_llm_timing.py --repo mcp_coder --outcomes pylint pytest
 ```
 
 Outputs go to `.ml_flow_analysis/` (git-ignored).

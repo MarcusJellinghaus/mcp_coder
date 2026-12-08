@@ -15,8 +15,8 @@ Prints coverage percentages per source and field, per workflow, and writes
 
 Usage::
 
-    python tools/llm_analysis/extract_llm_timing.py --days 10 --jenkins
-    python tools/llm_analysis/logging_coverage.py --days 10 --artifacts
+    python tools/workflow_timing/extract_llm_timing.py --days 10 --jenkins
+    python tools/workflow_timing/logging_coverage.py --days 10 --artifacts
 """
 
 import argparse

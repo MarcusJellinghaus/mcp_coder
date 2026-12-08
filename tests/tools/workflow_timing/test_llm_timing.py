@@ -10,7 +10,7 @@ import pytest
 
 from mcp_coder.jenkins_operations import BuildInfo
 
-# The tool modules live in tools/llm_analysis (put on sys.path by conftest.py);
+# The tool modules live in tools/workflow_timing (put on sys.path by conftest.py);
 # import them by name at runtime, as the scripts do.
 _extract = importlib.import_module("extract_llm_timing")
 _common = importlib.import_module("_llm_timing_common")

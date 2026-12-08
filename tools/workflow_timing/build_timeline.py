@@ -13,8 +13,8 @@ End to end for a single build:
 
 Usage::
 
-    python tools/llm_analysis/build_timeline.py 3794
-    python tools/llm_analysis/build_timeline.py 3794 --min-gap 10 --no-server-logs
+    python tools/workflow_timing/build_timeline.py 3794
+    python tools/workflow_timing/build_timeline.py 3794 --min-gap 10 --no-server-logs
 """
 
 import argparse

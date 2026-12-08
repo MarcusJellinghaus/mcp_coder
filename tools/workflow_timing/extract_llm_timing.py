@@ -43,8 +43,8 @@ the time outside the LLM session (mcp-coder, git, CI polling) becomes visible.
 
 Usage::
 
-    python tools/llm_analysis/extract_llm_timing.py --days 10 --jenkins
-    python tools/llm_analysis/extract_llm_timing.py --days 3 --project-glob "*"
+    python tools/workflow_timing/extract_llm_timing.py --days 10 --jenkins
+    python tools/workflow_timing/extract_llm_timing.py --days 3 --project-glob "*"
 """
 
 import argparse

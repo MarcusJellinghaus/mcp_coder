@@ -148,7 +148,7 @@ git add / rebase / push --force-with-lease
 - `--name-pattern` matches the build display name before `--limit` applies; workflow builds are labelled like `mcp_coder - #1346 - implement - #2559` (`" - #\d+$"`).
 - Analyse failures: `tools/jenkins_classify_logs.sh --logdir .scratch/jenkins_logs_<issue or topic>_<date>` (the download's `--outdir`) tags the logs with issue ids from `tools/jenkins_issue_patterns.toml`. Follow `tools/jenkins_issue_analysis.md`.
 - LLM side of a run (prompt, tool calls, errors): `tools/mlflow/`, read its README first. API errors such as 529 appear only in the Claude Code transcript (`~/.claude/projects/<sanitised cwd>/*.jsonl` on the machine that ran the session).
-- Where a run's time goes (per workflow, per build) and which logs cover it: `tools/llm_analysis/`, read its README first.
+- Where a run's time goes (per workflow, per build) and which logs cover it: `tools/workflow_timing/`, read its README first.
 
 ## Shared Libraries
 
