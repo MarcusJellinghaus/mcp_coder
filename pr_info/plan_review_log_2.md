@@ -74,3 +74,14 @@ User decision before round 1: keep the landed `## Merging` section and grant; ga
 
 **Status**: committed
 
+## Round 5 — 2026-12-08
+**Findings**: none — round 4 diff verified against mcp-workspace `git_branch` semantics; every Step 2 old string matches the current docs; Step 2's search check currently hits exactly the four edited lines; Step 1 precondition, keep targets, test fixture and deploy-neutral prose verified.
+**Decisions**: none needed.
+**User decisions**: none.
+**Changes**: none.
+**Status**: no changes needed
+
+## Final Status
+- Rounds: 5 (4 with plan changes, round 5 clean).
+- Commits: `aede4d3` (round 1), `4c0f37e` (round 2), `267070e` (round 3), `3916296` (round 4), plus this log.
+- Outcome: the plan now keeps the landed `## Merging` flow and its `merge-pr` grant, gated by the per-run opt-in and `merge-self #N`; Step 2 is written against the post-#1659 docs. Build #3806's blocker is resolved; the plan is ready for approval (`status-06f-blocked:implementation-blocked` → `status-05:plan-ready`).
