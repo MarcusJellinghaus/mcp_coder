@@ -727,6 +727,10 @@ _.fixture_browser
 # @pytest.fixture(name="fake"), injected by pytest.
 _.fixture_fake
 
+# tests/hub/core/test_settings_ui_repo_extras.py - fixtures registered via
+# @pytest.fixture(name="repo_url") and name="config_fails", injected by pytest.
+_.fixture_repo_url, _.fixture_config_fails
+
 # =============================================================================
 # Hub core — slots for later steps
 # =============================================================================

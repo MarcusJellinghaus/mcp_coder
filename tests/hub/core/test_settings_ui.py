@@ -12,10 +12,15 @@ from mcp_coder.hub.core.model import HubSnapshot, RepoName
 from mcp_coder.hub.core.settings import Settings
 from mcp_coder.hub.core.settings_ui import (
     AUTO_MERGE,
+    CHORE_LABEL,
+    CHORES,
+    GITHUB_LINK,
     INTERACTIVE,
     LAUNCH_BOT,
+    OPEN_REPO_SESSION,
     REPO_SETTINGS,
     SHOW,
+    VERIFY,
     RepoSetting,
     RepoSettingKind,
     setting_key,
@@ -27,7 +32,19 @@ REPO = RepoName("coder")
 
 
 def test_repo_settings_registered() -> None:
-    assert REPO_SETTINGS == [SHOW, INTERACTIVE, LAUNCH_BOT, AUTO_MERGE]
+    assert REPO_SETTINGS == [
+        SHOW,
+        INTERACTIVE,
+        LAUNCH_BOT,
+        AUTO_MERGE,
+        GITHUB_LINK,
+        CHORES,
+        CHORE_LABEL,
+        VERIFY,
+        OPEN_REPO_SESSION,
+    ]
+    extras = [GITHUB_LINK, CHORES, CHORE_LABEL, VERIFY, OPEN_REPO_SESSION]
+    assert [s.order for s in extras] == [40, 50, 60, 70, 80]
 
 
 def test_show_is_registered() -> None:
@@ -124,7 +141,9 @@ def test_setting_key_fills_the_repo() -> None:
     assert setting_key(keyless, REPO) is None
 
 
-@pytest.mark.parametrize("kind", ["toggle", "readonly", "link", "button", "text"])
+@pytest.mark.parametrize(
+    "kind", ["toggle", "readonly", "link", "button", "text", "chores"]
+)
 @pytest.mark.parametrize("tooltip", [None, "explains it"])
 def test_fake_setting_registers_and_gets_its_inputs(
     monkeypatch: pytest.MonkeyPatch, kind: RepoSettingKind, tooltip: str | None

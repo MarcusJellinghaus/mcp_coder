@@ -61,9 +61,9 @@ See [step_5.md](./steps/step_5.md)
 ### Step 6: Repo settings entries (`settings_ui.py`)
 See [step_6.md](./steps/step_6.md)
 
-- [ ] Implementation: `test_settings_ui_repo_extras.py` + updated `test_repo_settings_registered`, then `ChoreIssue`, five new `RepoSetting` entries and value callbacks
-- [ ] Quality checks (pylint, mypy, fast pytest set, formatter) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: `test_settings_ui_repo_extras.py` + updated `test_repo_settings_registered`, then `ChoreIssue`, five new `RepoSetting` entries and value callbacks
+- [x] Quality checks (pylint, mypy, fast pytest set, formatter) — fix all issues
+- [x] Commit message prepared
 
 ### Step 7: Repo dialog widgets, chores list, Verify output, `hub_ui_integration` test
 See [step_7.md](./steps/step_7.md)
