@@ -12,8 +12,14 @@ import pytest
 
 from mcp_coder.hub.core import actions as core_actions
 from mcp_coder.hub.core.actions.base import Action, ActionContext, ActionScope
+from mcp_coder.hub.core.assess.interactive_session import (
+    SESSION_CELL,
+    OpenMode,
+    SessionCell,
+)
 from mcp_coder.hub.core.columns import COLUMNS
 from mcp_coder.hub.core.model import (
+    CellMap,
     GroupNode,
     HubSnapshot,
     IssueKey,
@@ -383,6 +389,68 @@ def test_double_click_issue_and_status_run_open_and_refresh_issue(
         ("open_issue", KEY, None),
         ("refresh_issue", KEY, None),
     ]
+
+
+def _session_row(
+    *, text: str, open_mode: OpenMode | None, refusal: str | None
+) -> RowView:
+    cell = SessionCell(
+        folder="C:/w/repo_1" if text else None,
+        git="Clean" if text else None,
+        active=False if text else None,
+        to_be_deleted=False,
+        session_count=1 if text else 0,
+        kind="create" if open_mode == "launch" else None,
+        no_launch=False,
+        capacity=None,
+        open_mode=open_mode,
+        can_delete=bool(text),
+        text=text,
+        refusal=refusal,
+    )
+    return make_row(cells=CellMap({SESSION_CELL.name: cell}))
+
+
+def test_double_click_on_refused_session_cell_shows_the_refusal(
+    qtbot: Any,
+    make_hub_window: Callable[..., Any],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    row = _session_row(text="closed", open_mode=None, refusal="issue closed")
+    window = _window(
+        qtbot,
+        make_hub_window,
+        monkeypatch,
+        tmp_path,
+        core_actions.ACTIONS,
+        snapshot=make_snapshot(rows=[row]),
+    )
+    window.tree.doubleClicked.emit(window.model.index(0, COL["session"]))
+    assert window.statusBar().currentMessage() == "issue closed"
+    assert not window.engine.runner.calls
+
+
+@pytest.mark.parametrize("open_mode", ["launch", "intervention"])
+def test_double_click_on_empty_session_cell_does_nothing(  # pylint: disable=too-many-arguments
+    qtbot: Any,
+    make_hub_window: Callable[..., Any],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    open_mode: OpenMode,
+) -> None:
+    row = _session_row(text="", open_mode=open_mode, refusal=None)
+    window = _window(
+        qtbot,
+        make_hub_window,
+        monkeypatch,
+        tmp_path,
+        core_actions.ACTIONS,
+        snapshot=make_snapshot(rows=[row]),
+    )
+    window.tree.doubleClicked.emit(window.model.index(0, COL["session"]))
+    assert window.statusBar().currentMessage() == ""
+    assert not window.engine.runner.calls
 
 
 # ------------------------------------------------------ result handling

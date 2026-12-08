@@ -265,9 +265,20 @@ def test_basic_column_orders() -> None:
     assert (STATUS_COLUMN.order, NEXT_ACTION_COLUMN.order) == (40, 50)
 
 
-def test_columns_sorted_by_order_start_repo_issue_title() -> None:
-    ordered = [c.id for c in sorted(COLUMNS, key=lambda c: c.order)]
-    assert ordered[:6] == ["repo", "issue", "title", "status", "pr", "jenkins"]
+def test_default_visible_columns_by_order() -> None:
+    ordered = [
+        c.id for c in sorted(COLUMNS, key=lambda c: c.order) if c.default_visible
+    ]
+    assert ordered == [
+        "repo",
+        "issue",
+        "title",
+        "status",
+        "pr",
+        "jenkins",
+        "session",
+        "next_action",
+    ]
 
 
 def test_column_orders_are_unique() -> None:
@@ -283,6 +294,7 @@ def test_registry_lists_columns_by_order() -> None:
         "status",
         "pr",
         "jenkins",
+        "session",
         "next_action",
         "tasks",
     ]

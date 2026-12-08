@@ -27,3 +27,5 @@ class ColumnSpec:  # pylint: disable=too-many-instance-attributes
     """Action ids tried in order on double-click; the first applicable runs. ``()``: none."""
     filter_values: Callable[[RowView], Sequence[str]] | None = None
     """Values a column filter matches; ``""`` = no value ("(Blanks)"). ``None``: no filter."""
+    refusal: Callable[[RowView], str | None] | None = None
+    """Message shown when a double-click finds no applicable action; ``None``: silent."""

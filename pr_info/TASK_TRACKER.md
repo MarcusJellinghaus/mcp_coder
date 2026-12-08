@@ -68,9 +68,9 @@ See [step_6.md](./steps/step_6.md)
 ### Step 7: Session column and cell
 See [step_7.md](./steps/step_7.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks (format, mypy, ruff, pytest incl. `hub_ui_integration`) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks (format, mypy, ruff, pytest incl. `hub_ui_integration`) — fix all issues
+- [x] Commit message prepared
 
 ### Step 8: Show session (bring the VS Code window to front)
 See [step_8.md](./steps/step_8.md)

@@ -260,10 +260,14 @@ class HubMainWindow(QMainWindow):
     ) -> None:
         """Show a failure in the status bar; hand every result to its UI handler."""
         if not result.ok:
-            self.statusBar().showMessage(result.message, _STATUS_TIMEOUT_MS)
+            self._show_message(result.message)
         handler = extensions.UI_ACTIONS.get(action_id)
         if handler is not None:
             handler(result, key, repo, self._engine, self.run_action)
+
+    def _show_message(self, text: str) -> None:
+        """Show ``text`` in the status bar for ``_STATUS_TIMEOUT_MS``."""
+        self.statusBar().showMessage(text, _STATUS_TIMEOUT_MS)
 
     def _row_actions(self, row: RowView) -> list[Action]:
         snapshot = self.model.snapshot
@@ -336,13 +340,22 @@ class HubMainWindow(QMainWindow):
         return None
 
     def _on_double_click(self, index: QModelIndex | QPersistentModelIndex) -> None:
-        """Run the column's first applicable ``double_click`` action on the row."""
+        """Run the column's first applicable ``double_click`` action on the row.
+
+        Without one, show the column's refusal text (if any); never sends an
+        action to the engine then.
+        """
         row = self.model.row_view(index)
         if row is None:
             return
-        action = self._first_applicable(row, self._columns[index.column()].double_click)
+        spec = self._columns[index.column()]
+        action = self._first_applicable(row, spec.double_click)
         if action is not None:
             self._trigger(action, row)
+            return
+        text = spec.refusal(row) if spec.refusal is not None else None
+        if text:
+            self._show_message(text)
 
     # ---------------------------------------------------------- column chooser
 

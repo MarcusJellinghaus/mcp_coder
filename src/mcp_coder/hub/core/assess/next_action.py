@@ -50,7 +50,10 @@ def _action(  # pylint: disable=too-many-return-statements
 
 
 class NextActionContributor:
-    """Sets ``next_action`` and the why-lines (assessments, Folder / Git / VS Code)."""
+    """Sets ``next_action`` and the assessment why-lines.
+
+    Folder / Git / VS Code live in the Session column tooltip, not here.
+    """
 
     name = "next_action"
     order = 300
@@ -69,7 +72,3 @@ class NextActionContributor:
         draft.next_action = _action(facts, ctx, draft, fact, parts, row)
         for part in parts:
             draft.why.extend(part.assessment.to_explain().splitlines())
-        if row is not None and row.folder:
-            draft.why.extend(
-                [f"Folder: {row.folder}", f"Git: {row.git}", f"VS Code: {row.vscode}"]
-            )

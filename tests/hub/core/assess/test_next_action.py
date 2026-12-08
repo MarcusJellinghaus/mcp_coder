@@ -24,6 +24,7 @@ from mcp_coder.hub.core.assess.priority import PriorityContributor
 from mcp_coder.hub.core.assess.relations import RelationsContributor
 from mcp_coder.hub.core.assess.status import StatusContributor
 from mcp_coder.hub.core.assess.tasks import TasksContributor
+from mcp_coder.hub.core.columns.basic import NEXT_ACTION_COLUMN
 from mcp_coder.hub.core.model import (
     AssessContext,
     Attention,
@@ -252,10 +253,13 @@ def test_why_lines() -> None:
     part = _part()
     ctx = make_context(status_rows={KEY: _session_row()}, global_facts=SUMMARY_OK)
     row = _row(_facts(sessions=_sessions(part)), ctx)
-    expected = [
-        *part.assessment.to_explain().splitlines(),
-        "Folder: C:/w/repo_1",
-        "Git: Clean",
-        "VS Code: Running (title)",
-    ]
-    assert list(row.why) == expected
+    assert list(row.why) == part.assessment.to_explain().splitlines()
+
+
+def test_next_action_tooltip_has_no_session_lines() -> None:
+    ctx = make_context(status_rows={KEY: _session_row()}, global_facts=SUMMARY_OK)
+    row = _row(_facts(sessions=_sessions(_part())), ctx)
+    tooltip = NEXT_ACTION_COLUMN.tooltip(row)
+    assert tooltip is not None
+    assert "Folder:" not in tooltip
+    assert "VS Code:" not in tooltip

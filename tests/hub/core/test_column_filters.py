@@ -190,7 +190,7 @@ def test_apply_filters_column_stage_has_no_favourites_exception() -> None:
 
 def test_filterable_columns_of_registry() -> None:
     columns = filterable_columns(COLUMNS)
-    assert set(columns) == {"repo", "status", "pr", "jenkins"}
+    assert set(columns) == {"repo", "status", "pr", "jenkins", "session"}
     for spec in COLUMNS:
         if spec.id in columns:
             assert columns[spec.id] is spec.filter_values
