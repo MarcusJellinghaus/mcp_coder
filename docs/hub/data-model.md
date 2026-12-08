@@ -250,7 +250,8 @@ Polled per shown repo: incremental (default 3 min, D-08), full (`cache_refresh_m
 | `category` | label `category` or `None` | — | Show bot / human | R-02 |
 | `dispatch` | `WorkflowConfig \| None` | `WORKFLOW_MAPPING[name]` (verified; moves to `workflows/coordinator`, G1) | mismatch rules | R-31 |
 | `pr_range` | `bool` | `internal_id` in F3's list | PR source selection | R-40 |
-| `parked` | `bool` | `internal_id` = awaiting blocker (S1) | "waiting on #N" (F13) | R-106 |
+
+`status-01b` has no field of its own: the `awaiting_blocker` contributor (order 320, F13) checks `internal_id == "analysed_awaiting_blocker"` inline (R-106).
 
 ### 4.4 Holds
 
@@ -355,7 +356,7 @@ Built by `assess_row()` from `RowFacts` + `AssessContext`; memory only.
 | `attention` | `Attention` NONE / YELLOW / RED / DARK_RED | max over contributors: label `attention`, PR code rules (F3), anomalies (2+ or unknown status labels, 2+ sessions), mismatch (F2) | row tint | R-45..R-47 |
 | `attention_reasons` | `tuple[str, ...]` | one line per emitted level | tooltip | R-15 |
 | `held`, `hold_reasons` | §4.4 | — | marker, tooltip | R-20, R-21 |
-| `next_action`, `why`, `inline_action` | `str`, `tuple[str, ...]`, `str \| None` | G2's `status_rows` (session `decision`, or the launch preview for no-session rows) → hub wording; bot rows "bot: waiting" / "bot: running"; held rows without a session → `held: <reason>` (first hold reason); context rows → none; parked → "waiting on #N" (F13); `why` adds hold, PR, mismatch, launch-outcome lines | Next Action column, tooltip; `RowView.inline_action` unused by H1b (the inline button is the applicable `Action.inline` action with the lowest `order`, chosen by `inline_action()` in `hub/ui/tree_model.py` and painted by `hub/ui/delegate.py`) | R-15 |
+| `next_action`, `why`, `inline_action` | `str`, `tuple[str, ...]`, `str \| None` | G2's `status_rows` (session `decision`, or the launch preview for no-session rows) → hub wording; bot rows "bot: waiting" / "bot: running"; held rows without a session → `held: <reason>` (first hold reason); context rows → none; `status-01b` rows without a session and with an open native blocker → "waiting on #N, #M, #O +K" (up to 3 `open_blockers`, `owner/repo#N` for other repos; "waiting on K blocker(s)" without open refs; F13). Released `01b` rows (`blocked_by_open == 0`, no ignore label) keep `status_rows`' action and add a why-line: assigned to me "blocker #N closed — re-analysis" ("blocker released — re-analysis" without refs), unassigned "assign to re-analyse"; `why` adds hold, PR, mismatch, launch-outcome lines | Next Action column, tooltip; `RowView.inline_action` unused by H1b (the inline button is the applicable `Action.inline` action with the lowest `order`, chosen by `inline_action()` in `hub/ui/tree_model.py` and painted by `hub/ui/delegate.py`) | R-15 |
 | `cells` | values under `CellKey[T]` (§3) | per contributor | Jenkins, PR, Tasks columns | R-30, R-40, R-110, R-100 |
 | `priority` | `tuple` sort key | `(rank, tiebreak, updated_at or "", repo order, number)`: `RowDraft.rank` from F5's `priority` contributor (rank 1–5; tiebreak `-len(blocking)` in rank 3, else 0), then oldest `updated_at` | default sort | R-23 |
 | `stale` | `frozenset[str]` part names | `Fact.error` set, or age > 3 × the source interval | greyed cells | N-01 |

@@ -9,6 +9,7 @@ import pytest
 
 from mcp_coder.hub.core.assess import CONTRIBUTORS
 from mcp_coder.hub.core.assess.attention import AttentionContributor
+from mcp_coder.hub.core.assess.awaiting_blocker import AwaitingBlockerContributor
 from mcp_coder.hub.core.assess.base import RowDraft, assess_row
 from mcp_coder.hub.core.assess.epic import EpicContributor
 from mcp_coder.hub.core.assess.hold import HoldContributor
@@ -138,6 +139,7 @@ def test_contributor_spec() -> None:
         ("priority", 250),
         ("next_action", 300),
         ("interactive_session", 310),
+        ("awaiting_blocker", 320),
     ]
     assert isinstance(CONTRIBUTORS[0], StatusContributor)
     assert isinstance(CONTRIBUTORS[1], PrCellContributor)
@@ -149,6 +151,7 @@ def test_contributor_spec() -> None:
     assert isinstance(CONTRIBUTORS[7], PriorityContributor)
     assert isinstance(CONTRIBUTORS[8], NextActionContributor)
     assert isinstance(CONTRIBUTORS[9], InteractiveSessionContributor)
+    assert isinstance(CONTRIBUTORS[10], AwaitingBlockerContributor)
 
 
 def test_sessions_error_comes_first() -> None:

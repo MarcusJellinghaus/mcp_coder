@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from .attention import AttentionContributor
+from .awaiting_blocker import AwaitingBlockerContributor
 from .base import RowContributor
 from .epic import EpicContributor
 from .hold import HoldContributor
@@ -25,4 +26,5 @@ CONTRIBUTORS: list[RowContributor] = [
     PriorityContributor(),
     NextActionContributor(),
     InteractiveSessionContributor(),
+    AwaitingBlockerContributor(),
 ]
