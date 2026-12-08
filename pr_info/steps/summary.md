@@ -39,8 +39,9 @@ Supervisor design changes (`issue_analyse_supervisor/SKILL.md`):
   defaults go on the existing `**Triage**` line.
 
 KISS choices: each rule lives in one place; the analyst's Verdict says "every section before it"
-instead of a numeric range; no Setup pointer for `01b` (the skill loads whole); no frontmatter or
-docs changes.
+instead of a numeric range; the `01b` rule lives in step 8, with only a one-clause pointer in
+Setup step 2 so the start check runs before the round-1 analyst launch; no frontmatter or docs
+changes.
 
 ## Constraints
 
@@ -71,7 +72,7 @@ Modified:
 | `.claude/agents/issue-analyst.md` | 1 | "Report" section: new order, tags, defaults, Verdict wording |
 | `.claude/agents/issue-updater.md` | 1 | "Report" bullet: "Differs from your brief" |
 | `.claude/skills/issue_analyse/SKILL.md` | 1 | "Focus on": three checks |
-| `.claude/skills/issue_analyse_supervisor/SKILL.md` | 2 | Role, steps 2, 3, 5, 6, 8, triage table, Escalation paragraph, log format |
+| `.claude/skills/issue_analyse_supervisor/SKILL.md` | 2 | Setup step 2 pointer, Role, steps 2, 3, 5, 6, 8, triage table, Escalation paragraph, log format |
 
 No Python modules, tests, docs or frontmatter change.
 

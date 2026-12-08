@@ -12,10 +12,11 @@
 
 ## WHERE
 
-`.claude/skills/issue_analyse_supervisor/SKILL.md` — eight anchors, top to bottom:
+`.claude/skills/issue_analyse_supervisor/SKILL.md` — nine anchors, top to bottom:
 
 | # | Anchor (current text) | Change |
 |---|---|---|
+| 0 | Setup step 2 ("Read the GitHub issue …") | one-clause pointer to step 8's `01b` re-analysis |
 | 1 | "Your Role": `**Triage**` and `**Ask**` bullets | point to step 3's autonomous-default rule |
 | 2 | Workflow step 2 ("Collect findings from the engineer: …") | report shape |
 | 3 | Step 3: `**Autonomous**` and `**Escalate**` bullets | autonomous-default rule; missing native blocker |
@@ -32,6 +33,16 @@ Precondition: every anchor in the table exists. If one is missing, write one lin
 
 There are no functions. Use the target text below, adapted only to fit the indentation and line
 wrapping of the surrounding text.
+
+### 0. Setup step 2
+
+Append one sentence to the end of Setup step 2 (the full rule stays in step 8; this is only a
+pointer so the start check and the round-1 brief happen before the round-1 analyst launch):
+
+```markdown
+   An issue at `status-01b:analysed-awaiting-blocker` → step 8's re-analysis first (start check
+   and round-1 brief), before step 1's launch.
+```
 
 ### 1. "Your Role"
 
@@ -78,15 +89,18 @@ wrapping of the surrounding text.
 6. **LOOP — one-pass rule, every round of every run.** A round whose changes are factual fixes,
    constraints and defaults taken as recommended ends the loop — go to step 8. Launch a fresh
    `issue-analyst` agent and repeat from step 1 only when:
-   - a user answer differs from the recommended default (an answer to a question without a
-     default always counts as differing; an answer equal to the default never does);
+   - a user answer to an escalated design, requirement or dependency question differs from
+     the recommended default (an answer to such a question without a default always counts as
+     differing; an answer equal to the default never does);
    - the round changed the scope (an adjacent finding noted under "Out of scope" is not a
      scope change);
    - the updater reports a deviation that changes a decision;
    - an unmeasured runtime question from step 3 is open, unless the analyst already reported it
      as not measurable.
 
-   Every later round is step 1's scoped follow-up round; if the round changed no section, the
+   An answer to an adjacent-finding question (drop, the default; note under "Out of scope";
+   separate issue) never starts another round. Every later round is step 1's scoped follow-up
+   round; if the round changed no section, the
    next launch prompt says so and the round only measures. Do NOT stop or wait for user input
    between rounds — the loop is automatic.
 ```
@@ -98,7 +112,8 @@ New bullet before "Launch the **issue-approver agent**":
 ```markdown
    - **Check before approval** — before every `issue-approver` launch, view the issue once
      (`github_issue_view`) and check: every decision of the last updater brief is present,
-     `## Decisions` and `## Dependencies / references` survive, and every native blocker the
+     `## Decisions` and `## Dependencies / references` survive if the base body had them (a
+     section the issue never had is not missing), and every native blocker the
      user agreed to add shows on the `Blocked by:` line. A missing blocker link → ask the user to
      add it; no `issue-approver` launch before it is there. Other missing items → one more
      `issue-updater` launch (no new analyst round), then view again; still missing → stop and
@@ -157,8 +172,8 @@ sentence about the re-analysis session. Do not create a separate paragraph elsew
 ## ALGORITHM
 
 ```
-read SKILL.md; verify the 8 anchors (else .blocked.txt + stop)
-apply edits 1..8 top to bottom
+read SKILL.md; verify the 9 anchors (else .blocked.txt + stop)
+apply edits 0..8 top to bottom
 re-read: each rule stated once (autonomous default in step 3, loop triggers in step 6,
          pre-approval check and 01b in step 8); #1558 text intact
 check deploy-neutral terms and paths
