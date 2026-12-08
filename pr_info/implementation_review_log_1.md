@@ -16,3 +16,20 @@ tasks
 
 applied
 applied
+
+## Round 2 — 2026-12-08
+
+**Findings**:
+
+`src/mcp_coder/hub/core/actions/merge.py:198` — low — The label can be written while no cache patch is made. This happens when the snapshot's issue labels contain neither `status-10` nor `status-99f`: `old` is then None and `from_label_id` falls back to `row.status`. `finish_merge_outcome` still writes the label on GitHub, but the code returns `ok=True` with no cache patch, no replacement `IssueData` and no `refreshed_at`. That breaks R-72 and F2's rule that every hub label write sets `refreshed_at`. Fix: refuse the merge with "nothing to merge" when `old` is None, or still set `memory`/`issues` after a successful write.
+
+**Decisions**:
+
+tasks
+
+- In src/mcp_coder/hub/core/actions/merge.py (around line 198), handle a successful label write when `old` is None. This happens when the snapshot's issue labels contain neither status-10 nor status-99f. In that case, still build the replacement IssueData and the memory/issues cache patch, and set refreshed_at, just as the normal path does, so every hub label write patches the cache (R-72/F2). Add a unit test where the snapshot labels lack the status label, the write succeeds, and the cache patch with refreshed_at is still returned.
+
+**Changes**:
+
+applied
+applied
