@@ -8,6 +8,9 @@ Usage:
     python tools/jenkins_watch.py --issues N|OWNER/REPO#N[,...] [--repo NAME]
         [--job PATH] [--interval SECONDS] [--idle MINUTES] [--stall MINUTES]
         [--report MINUTES] [--watch-only] [--output FILE] [--since MINUTES|HH:MM[:SS]]
+    python tools/jenkins_watch.py --epic N [--issues OWNER/REPO#N[,...]] [--repo NAME]
+        [--job PATH] [--interval SECONDS] [--idle MINUTES] [--stall MINUTES]
+        [--report MINUTES] [--watch-only] [--output FILE] [--since MINUTES|HH:MM[:SS]]
     python tools/jenkins_watch.py --list [--issue N [--repo NAME]] [--job PATH]
     python tools/jenkins_watch.py --inspect BUILD_NUMBER... [--job PATH]
 """

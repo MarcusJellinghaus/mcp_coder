@@ -35,8 +35,7 @@ IDLE_MINUTES (10) instead of --idle: a follow-up label is then your-turn
 (--issue), a bot label of an entry without a listing stuck; an executor build
 waiting for an agent restarts it.
 
---issues (list mode): entries, results naming them; see watch_issues.
---epic N: epic mode (EVENT: lines, the watch goes on); see watch_epic.
+--issues (list mode) / --epic N (epic mode, EVENT: lines): see watch_issues / watch_epic.
 
 --since (all builds or --issues, not --issue) looks back once instead of the
 start check, at each issue's newest build in the window: a bad status or a
@@ -65,17 +64,18 @@ name no build; your-turn names one, idle names the newest.
 Exit codes: 0 for every result above except jenkins-error, which exits 3 like
 any other Jenkins or configuration failure; 2 for bad arguments.
 
-Usage:
+Usage (--repo is a coordinator section name, not owner/repo):
     python tools/jenkins_watch.py [--issue N [--repo NAME]] [--job PATH]
         [--interval SECONDS] [--idle MINUTES] [--stall MINUTES] [--report MINUTES]
         [--watch-only] [--output FILE] [--since MINUTES|HH:MM[:SS]]
     python tools/jenkins_watch.py --issues N|OWNER/REPO#N[,...] [--repo NAME]
         [--job PATH] [--interval SECONDS] [--idle MINUTES] [--stall MINUTES]
         [--report MINUTES] [--watch-only] [--output FILE] [--since MINUTES|HH:MM[:SS]]
+    python tools/jenkins_watch.py --epic N [--issues OWNER/REPO#N[,...]] [--repo NAME]
+        [--job PATH] [--interval SECONDS] [--idle MINUTES] [--stall MINUTES]
+        [--report MINUTES] [--watch-only] [--output FILE] [--since MINUTES|HH:MM[:SS]]
     python tools/jenkins_watch.py --list [--issue N [--repo NAME]] [--job PATH]
     python tools/jenkins_watch.py --inspect BUILD_NUMBER... [--job PATH]
-
---repo is a coordinator section name, not owner/repo.
 """
 
 import functools
