@@ -61,7 +61,10 @@ def show_filter_popup(
 - `show_filter_popup`: `snapshot = window.model.snapshot` (may be `None` → no rows, no
   filters); `counts = distinct_values(snapshot.scope_rows, spec)`;
   `current = dict(snapshot.column_filters)`; `on_apply` builds the full mapping and calls
-  `engine.set_column_filters`; `popup.move(pos)`, `popup.show()`.
+  `engine.set_column_filters`; `popup = FilterPopup(counts, set(current.get(spec.id, ())), on_apply, parent=window)`
+  (the `Qt.WindowType.Popup` flag keeps it a separate popup window; the parent keeps it
+  alive — without a parent or a live Python reference PySide deletes it as soon as it is
+  shown); `popup.move(pos)`, `popup.show()`.
   Import `HubMainWindow` only under `TYPE_CHECKING`.
 
 ## ALGORITHM
@@ -94,6 +97,8 @@ on_apply (show_filter_popup): mapping = {k: v for k, v in current.items() if k !
 - Cancel closes without calling `on_apply`; Clear calls `on_apply(())`.
 - `show_filter_popup` with `make_hub_window()` over a `FakeEngine` whose snapshot (emitted
   via `engine.emit_next()` + `qtbot.waitUntil`) has `scope_rows` in repos `a`, `b` and
-  `column_filters={"pr": ("merged",)}`: counts come from `scope_rows`; unchecking `b` + OK
-  records `{"pr": ["merged"], "repo": ["b"]}` in `engine.column_filters_set`.
+  `column_filters={"pr": ("merged",)}`: the popup's parent is the window
+  (`window.findChild(FilterPopup)` returns it, visible, with the `Popup` window flag);
+  counts come from `scope_rows`; unchecking `b` + OK records
+  `{"pr": ["merged"], "repo": ["b"]}` in `engine.column_filters_set`.
 - `show_filter_popup` before any snapshot (`model.snapshot is None`) opens with an empty list.

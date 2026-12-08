@@ -59,7 +59,8 @@ def install(window: HubMainWindow, bridge: QtSnapshotBridge, app: QApplication, 
   `bridge.snapshot_ready.connect(on_snapshot)` where `on_snapshot` sets
   `style.active = set(snapshot.column_filters)` and calls `header.viewport().update()`
   (this closure is the Python reference that keeps `style` alive); `on_click(section, pos)`
-  calls `show_filter_popup(window, engine, columns[section], pos)`;
+  calls `show_filter_popup(window, engine, columns[section], pos)` — the popup stays alive
+  through its parent `window` (step 6), so the returned reference need not be kept;
   `window.menu("View").addAction("Clear all filters")` whose `triggered` calls
   `engine.set_column_filters({})`.
 - `extensions/__init__.py`: import `filter_header`, append
@@ -104,7 +105,8 @@ Helper: `make_hub_window()` (FakeEngine), `window.show()`, `qtbot.waitExposed(wi
 
 - `icon_rects` sections map to exactly `{"repo", "status", "pr", "jenkins"}`.
 - Left click (`qtbot.mouseClick(header.viewport(), LeftButton, pos=rect.center())`) on the
-  Repo glyph opens a visible `FilterPopup` and leaves `header.sortIndicatorSection()`
+  Repo glyph opens a popup — `window.findChild(FilterPopup)` returns it and it is visible
+  (`qtbot.waitUntil(popup.isVisible)`) — and leaves `header.sortIndicatorSection()`
   unchanged; a left click on the Repo label centre changes the sort indicator to that section.
 - A right-button press on a glyph returns `False` from `style.eventFilter` (column chooser
   keeps working).
@@ -118,7 +120,7 @@ Helper: `make_hub_window()` (FakeEngine), `window.show()`, `qtbot.waitExposed(wi
 - Real-engine flow (the issue's UI filter test): create `QtSnapshotBridge()` first, then
   `engine_factory(repos=make_registry("a", "b"), sources=[FakeSource(result=SourceResult(issues=issue_facts(1, repo="owner/a") | issue_facts(2, repo="owner/b")))], columns=COLUMNS, on_snapshot=bridge.on_snapshot)`,
   `HubMainWindow(engine, bridge, HubOptions())` (`qtbot.addWidget`), `engine.start()`,
-  `qtbot.waitUntil` both rows are in the model; click the Repo glyph, uncheck `b` in the
-  popup, click OK; `qtbot.waitUntil` the model lists only the repo `a` row; the engine's
+  `qtbot.waitUntil` both rows are in the model; click the Repo glyph, get the popup with
+  `window.findChild(FilterPopup)` and check it is visible, uncheck `b` in it, click OK; `qtbot.waitUntil` the model lists only the repo `a` row; the engine's
   settings hold `column_filters == {"repo": ["b"]}`; with `segments=footer.SEGMENTS`
   passed to `engine_factory`, the window's footer shows "1 filter active".
