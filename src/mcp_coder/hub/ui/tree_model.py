@@ -41,6 +41,7 @@ __all__ = [
     "GREY",
     "INLINE_ACTION_ROLE",
     "KEY_ROLE",
+    "LINK_ROLE",
     "HubTreeModel",
     "inline_action",
 ]
@@ -53,6 +54,9 @@ INLINE_ACTION_ROLE: int = Qt.ItemDataRole.UserRole + 2
 
 CHIP_ROLE: int = Qt.ItemDataRole.UserRole + 3
 """Role returning the cell's chip ``QColor`` (or ``None``); columns with a ``chip``."""
+
+LINK_ROLE: int = Qt.ItemDataRole.UserRole + 4
+"""Role returning the cell's link text (e.g. ``#7``); ``None`` without a link."""
 
 GREY = QColor(128, 128, 128)
 """Text colour of dimmed rows and of cells reading a stale part."""
@@ -456,6 +460,8 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
             return _foreground(spec, row)
         if role == CHIP_ROLE:
             return _chip(spec, row)
+        if role == LINK_ROLE:
+            return spec.link(row) if spec.link is not None else None
         if role == Qt.ItemDataRole.ToolTipRole:
             tip = spec.tooltip(row)
             if relations:

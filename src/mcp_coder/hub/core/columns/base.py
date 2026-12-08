@@ -31,3 +31,6 @@ class ColumnSpec:  # pylint: disable=too-many-instance-attributes
     """Message shown when a double-click finds no applicable action; ``None``: silent."""
     chip: Callable[[RowView], str | None] | None = None
     """``#rrggbb`` of a colour square drawn before the cell text; ``None``: no chip."""
+    link: Callable[[RowView], str | None] | None = None
+    """Link text inside the cell text (e.g. ``#7``); a click on it runs the first
+    applicable ``double_click`` action. ``None`` (or a ``None`` result): no link."""

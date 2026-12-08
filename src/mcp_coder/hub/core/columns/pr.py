@@ -50,6 +50,12 @@ def _filter_values(row: RowView) -> tuple[str, ...]:
     return tuple(flag.text for flag in cell.flags) if cell and cell.flags else ("",)
 
 
+def _link(row: RowView) -> str | None:
+    """Return ``#<number>``; ``None`` without a PR number."""
+    cell = row.cells.get(PR_CELL)
+    return f"#{cell.number}" if cell is not None and cell.number else None
+
+
 def _none(row: RowView) -> str | None:
     """Return no background, so the row's attention tint shows."""
     del row
@@ -69,4 +75,5 @@ PR_COLUMN = ColumnSpec(
     tooltip=_tooltip,
     double_click=("open_pr",),
     filter_values=_filter_values,
+    link=_link,
 )

@@ -1,11 +1,14 @@
-"""Tree-wide cell delegate: row height, the inline action button, the chip.
+"""Tree-wide cell delegate: row height, the inline action button, the chip, links.
 
 Installed for every column, because the tree's uniform row height comes from
 the size hint of every column. The button is drawn with the style (no widget
 per row) only in cells whose ``INLINE_ACTION_ROLE`` holds an ``Action``; a
 left-button release inside it emits ``inline_clicked``. A cell whose
 ``CHIP_ROLE`` holds a ``QColor`` gets a colour square before its text, over
-the cell's normal background.
+the cell's normal background. A cell whose ``LINK_ROLE`` text occurs in its
+display text draws that part underlined in the link colour; the delegate,
+installed as event filter on the view's viewport, shows a hand cursor over it
+and emits ``link_clicked`` on a left-button release on it.
 """
 
 from __future__ import annotations
@@ -16,14 +19,17 @@ from PySide6.QtCore import (
     QAbstractItemModel,
     QEvent,
     QModelIndex,
+    QObject,
     QPersistentModelIndex,
+    QPoint,
     QRect,
     QSize,
     Qt,
     Signal,
 )
-from PySide6.QtGui import QColor, QFontMetrics, QMouseEvent, QPainter, QPalette
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QMouseEvent, QPainter, QPalette
 from PySide6.QtWidgets import (
+    QAbstractItemView,
     QApplication,
     QStyle,
     QStyledItemDelegate,
@@ -33,7 +39,7 @@ from PySide6.QtWidgets import (
 )
 
 from ..core.actions.base import Action
-from .tree_model import CHIP_ROLE, INLINE_ACTION_ROLE, KEY_ROLE
+from .tree_model import CHIP_ROLE, INLINE_ACTION_ROLE, KEY_ROLE, LINK_ROLE
 
 __all__ = ["CellDelegate"]
 
@@ -72,11 +78,33 @@ def _text_colour(option: QStyleOptionViewItem) -> QColor:
     return option.palette.color(group, role)
 
 
+def _text_margin(option: QStyleOptionViewItem) -> int:
+    """Return the margin the style keeps inside the text rect, as it draws text."""
+    margin = _style(option).pixelMetric(
+        QStyle.PixelMetric.PM_FocusFrameHMargin, None, option.widget
+    )
+    return margin + 1
+
+
+def _link_start(text: str, link: object) -> int:
+    """Return the position of ``link`` in ``text``; ``-1`` without a link there."""
+    if not isinstance(link, str) or not link:
+        return -1
+    return text.find(link)
+
+
 class CellDelegate(QStyledItemDelegate):
-    """Sizes every cell; paints an ``INLINE_ACTION_ROLE`` action as a button."""
+    """Sizes every cell; paints inline buttons, chips and links; hit-tests links."""
 
     inline_clicked = Signal(str, object)
     """Action id and the row's ``IssueKey``."""
+
+    link_clicked = Signal(int, object)
+    """Column and the row's ``IssueKey`` of a clicked link."""
+
+    def __init__(self, parent: QObject | None = None) -> None:
+        super().__init__(parent)
+        self._swallow_release = False
 
     def sizeHint(
         self,
@@ -108,10 +136,16 @@ class CellDelegate(QStyledItemDelegate):
         option: QStyleOptionViewItem,
         index: QModelIndex | QPersistentModelIndex,
     ) -> None:
-        """Paint a chip cell, a cell narrowed by its button, or a plain cell."""
+        """Paint a chip cell, a link cell, a cell with its button, or a plain cell."""
         colour = index.data(CHIP_ROLE)
         if isinstance(colour, QColor):
             self._paint_cell(painter, option, index, self._chip_drawer(colour))
+            return
+        link = index.data(LINK_ROLE)
+        if _link_start(str(index.data(Qt.ItemDataRole.DisplayRole) or ""), link) >= 0:
+            plain = isinstance(index.data(Qt.ItemDataRole.ForegroundRole), QColor)
+            drawer = self._link_drawer(str(link), plain)
+            self._paint_cell(painter, option, index, drawer)
             return
         action = index.data(INLINE_ACTION_ROLE)
         if not isinstance(action, Action):
@@ -179,6 +213,148 @@ class CellDelegate(QStyledItemDelegate):
             painter.drawText(text_rect, int(opt.displayAlignment), elided)
 
         return draw
+
+    @staticmethod
+    def _link_drawer(link: str, plain: bool) -> DrawText:
+        """Return a ``DrawText`` drawing prefix, underlined ``link``, elided suffix.
+
+        The link takes the palette's link colour, unless the cell is selected or
+        ``plain`` (a dimmed / stale cell): then it keeps the text colour.
+        """
+
+        def draw(painter: QPainter, rect: QRect, opt: QStyleOptionViewItem) -> None:
+            text = opt.text
+            start = text.find(link)
+            prefix, suffix = text[:start], text[start + len(link) :]
+            margin = _text_margin(opt)
+            area = rect.adjusted(margin, 0, -margin, 0)
+            painter.setClipRect(area)
+            metrics = QFontMetrics(opt.font)
+            normal = _text_colour(opt)
+            selected = bool(opt.state & QStyle.StateFlag.State_Selected)
+            colour = (
+                normal
+                if plain or selected
+                else opt.palette.color(QPalette.ColorRole.Link)
+            )
+            underlined = QFont(opt.font)
+            underlined.setUnderline(True)
+            align = int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+            left = area.left()
+            for part, font, pen, elide in (
+                (prefix, opt.font, normal, False),
+                (link, underlined, colour, False),
+                (suffix, opt.font, normal, True),
+            ):
+                width = area.right() - left + 1
+                if not part or width <= 0:
+                    continue
+                if elide:
+                    part = metrics.elidedText(part, Qt.TextElideMode.ElideRight, width)
+                painter.setFont(font)
+                painter.setPen(pen)
+                painter.drawText(
+                    QRect(left, area.top(), width, area.height()), align, part
+                )
+                left += metrics.horizontalAdvance(part)
+
+        return draw
+
+    def _view(self) -> QAbstractItemView | None:
+        """Return the view this delegate was created for (its parent)."""
+        parent = self.parent()
+        return parent if isinstance(parent, QAbstractItemView) else None
+
+    def link_rect(self, index: QModelIndex | QPersistentModelIndex) -> QRect | None:
+        """Return the link text's rect in viewport coordinates; ``None`` without one.
+
+        Laid out as ``_link_drawer`` paints it: the style's text rect, its text
+        margin, then the advance of the text before the link.
+        """
+        view = self._view()
+        if view is None or not index.isValid():
+            return None
+        opt = QStyleOptionViewItem()
+        opt.initFrom(view)
+        opt.rect = view.visualRect(index)
+        opt.font = view.font()
+        opt.widget = view
+        self.initStyleOption(opt, index)
+        link = index.data(LINK_ROLE)
+        start = _link_start(opt.text, link)
+        if start < 0:
+            return None
+        text_rect = _style(opt).subElementRect(
+            QStyle.SubElement.SE_ItemViewItemText, opt, view
+        )
+        metrics = QFontMetrics(opt.font)
+        left = (
+            text_rect.left()
+            + _text_margin(opt)
+            + metrics.horizontalAdvance(opt.text[:start])
+        )
+        width = metrics.horizontalAdvance(str(link))
+        return QRect(left, text_rect.top(), width, text_rect.height())
+
+    def _link_at(self, pos: QPoint) -> QModelIndex | None:
+        """Return the index whose link contains viewport point ``pos``, else ``None``."""
+        view = self._view()
+        if view is None:
+            return None
+        index = view.indexAt(pos)
+        rect = self.link_rect(index)
+        return index if rect is not None and rect.contains(pos) else None
+
+    def eventFilter(self, obj: QObject, event: QEvent) -> bool:
+        """Handle the viewport's mouse events over links; else the base filter.
+
+        Move: hand cursor over a link. Double-click on a link: swallowed with the
+        release after it, so the link opens once (on the first release) and
+        ``doubleClicked`` is not emitted. Release on a link: ``link_clicked``,
+        not swallowed, so selection behaves as usual.
+
+        Returns:
+            ``True`` for a swallowed event; else the base result.
+        """
+        view = self._view()
+        if (
+            view is not None
+            and obj is view.viewport()
+            and isinstance(event, QMouseEvent)
+            and self._mouse_event(view, event)
+        ):
+            return True
+        return super().eventFilter(obj, event)
+
+    def _mouse_event(self, view: QAbstractItemView, event: QMouseEvent) -> bool:
+        """Handle one viewport mouse event over the links.
+
+        Returns:
+            ``True`` when the event is swallowed.
+        """
+        kind = event.type()
+        pos = event.position().toPoint()
+        if kind == QEvent.Type.MouseMove:
+            if self._link_at(pos) is not None:
+                view.viewport().setCursor(Qt.CursorShape.PointingHandCursor)
+            else:
+                view.viewport().unsetCursor()
+            return False
+        if event.button() != Qt.MouseButton.LeftButton:
+            return False
+        if kind == QEvent.Type.MouseButtonDblClick:
+            if self._link_at(pos) is None:
+                return False
+            self._swallow_release = True
+            return True
+        if kind == QEvent.Type.MouseButtonRelease:
+            if self._swallow_release:
+                self._swallow_release = False
+                return True
+            index = self._link_at(pos)
+            if index is not None:
+                self.link_clicked.emit(index.column(), index.data(KEY_ROLE))
+        return False
 
     def editorEvent(
         self,

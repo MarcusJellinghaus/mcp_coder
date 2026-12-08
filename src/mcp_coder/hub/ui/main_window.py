@@ -155,6 +155,10 @@ class HubMainWindow(QMainWindow):
         tree.customContextMenuRequested.connect(self._on_row_menu_requested)
         tree.doubleClicked.connect(self._on_double_click)  # pylint: disable=no-member
         self._delegate.inline_clicked.connect(self._on_inline)
+        # Link cells: hand cursor on hover (needs tracking), open on click.
+        tree.setMouseTracking(True)
+        tree.viewport().installEventFilter(self._delegate)
+        self._delegate.link_clicked.connect(self._on_link)
 
     # ----------------------------------------------------------------- chrome
 
@@ -326,6 +330,15 @@ class HubMainWindow(QMainWindow):
         if action is None or row is None:
             return
         self._trigger(action, row)
+
+    def _on_link(self, column: int, key: IssueKey) -> None:
+        """Run the column's first applicable ``double_click`` action on row ``key``."""
+        row = self.model.row_view(self.model.index_of(key))
+        if row is None or not 0 <= column < len(self._columns):
+            return
+        action = self._first_applicable(row, self._columns[column].double_click)
+        if action is not None:
+            self._trigger(action, row)
 
     def _first_applicable(
         self, row: RowView, action_ids: Sequence[str]

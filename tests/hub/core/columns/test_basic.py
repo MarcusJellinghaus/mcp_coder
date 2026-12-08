@@ -278,6 +278,19 @@ def test_double_click_ids() -> None:
     assert NEXT_ACTION_COLUMN.double_click == ()
 
 
+def test_issue_link_is_the_number_without_hold_markers() -> None:
+    held = make_row(key=("owner/repo", 12), hold_reasons=(HoldReason("hold"),))
+    assert ISSUE_COLUMN.link is not None
+    assert ISSUE_COLUMN.link(KNOWN) == "#7"
+    assert ISSUE_COLUMN.text(held).startswith("⏸ ")
+    assert ISSUE_COLUMN.link(held) == "#12"
+
+
+def test_only_issue_pr_and_jenkins_have_links() -> None:
+    linked = {column.id for column in COLUMNS if column.link is not None}
+    assert linked == {"issue", "pr", "jenkins"}
+
+
 def test_basic_column_orders() -> None:
     assert (REPO_COLUMN.order, ISSUE_COLUMN.order, TITLE_COLUMN.order) == (10, 20, 30)
     assert (STATUS_COLUMN.order, NEXT_ACTION_COLUMN.order) == (40, 50)

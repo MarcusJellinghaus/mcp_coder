@@ -144,6 +144,7 @@ ISSUE_COLUMN = ColumnSpec(
     background=_none,
     tooltip=_issue_tip,
     double_click=(OPEN_ISSUE.id,),
+    link=lambda row: f"#{row.key[1]}",
 )
 TITLE_COLUMN = ColumnSpec(
     id="title",

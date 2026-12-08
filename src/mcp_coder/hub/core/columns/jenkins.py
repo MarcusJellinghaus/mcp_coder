@@ -86,6 +86,12 @@ def jenkins_sort(row: RowView) -> tuple[int, int]:
     return (0, 0) if cell is None else (1, cell.number)
 
 
+def jenkins_link(row: RowView) -> str | None:
+    """Return ``#<build number>``; ``None`` without a build."""
+    cell = row.cells.get(JENKINS_CELL)
+    return None if cell is None else f"#{cell.number}"
+
+
 JENKINS_COLUMN = ColumnSpec(
     id="jenkins",
     header="Jenkins",
@@ -99,4 +105,5 @@ JENKINS_COLUMN = ColumnSpec(
     tooltip=jenkins_tooltip,
     double_click=("open_console",),
     filter_values=jenkins_filter_values,
+    link=jenkins_link,
 )

@@ -119,6 +119,18 @@ def test_sort_key() -> None:
     ]
 
 
+@pytest.mark.parametrize(
+    ("cell", "link"),
+    [(None, None), (RUNNING, "#412"), (WAITING, "#412"), (FAILURE, "#411")],
+    ids=["none", "running", "waiting", "failure"],
+)
+def test_link_is_the_build_number_only(
+    cell: JenkinsCell | None, link: str | None
+) -> None:
+    assert JENKINS_COLUMN.link is not None
+    assert JENKINS_COLUMN.link(_row(cell)) == link
+
+
 def test_spec() -> None:
     assert JENKINS_COLUMN.id == "jenkins"
     assert JENKINS_COLUMN.header == "Jenkins"
