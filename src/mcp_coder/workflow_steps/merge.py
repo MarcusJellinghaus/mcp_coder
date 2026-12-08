@@ -9,8 +9,10 @@ and fix-conflict.
 
 import logging
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
+from typing import Literal
 
 from mcp_coder.mcp_workspace_git import (
     extract_issue_number_from_branch,
@@ -53,10 +55,21 @@ logger = logging.getLogger(__name__)
 
 __all__ = [
     "MergeOutcome",
+    "MergeReason",
     "finish_auto_merge",
     "is_real_green",
     "resolve_merge_issue_number",
     "run_auto_merge",
+]
+
+MergeReason = Literal[
+    "pr_changed",
+    "alerts_open",
+    "alert_check_failed",
+    "rate_limited",
+    "dirty",
+    "behind",
+    "merge_failed",
 ]
 
 
@@ -68,10 +81,17 @@ class MergeOutcome:
         label_id: Internal id of the label the issue should end on.
         comment_fields: Fields for the failure comment; non-empty only for
             ``merge_failed`` and ``pr_merge_conflict``.
+        reason: Why the PR was not merged; None for ``merged`` and for the
+            outcomes only the bot path produces (``failing_ci``, soft-pass
+            ``pr_created``, ``pr_merge_conflict``). Excluded from equality.
+        rate_limit_reset: When the GitHub rate limit resets, if known, for
+            ``reason == "rate_limited"``. Excluded from equality.
     """
 
     label_id: str
     comment_fields: tuple[CommentField, ...] = ()
+    reason: MergeReason | None = field(default=None, compare=False)
+    rate_limit_reset: datetime | None = field(default=None, compare=False)
 
 
 def is_real_green(
@@ -147,6 +167,8 @@ def _failed(
     result: MergeResult,
     state: str | None = None,
     rebase: RebaseOutcome | None = None,
+    *,
+    reason: MergeReason = "merge_failed",
 ) -> MergeOutcome:
     """Build a ``merge_failed`` outcome from the merge (and rebase) results.
 
@@ -154,6 +176,7 @@ def _failed(
         result: The last merge attempt.
         state: The PR's mergeable_state, when it was polled.
         rebase: The failed rebase, if one was attempted.
+        reason: The outcome's reason.
 
     Returns:
         MergeOutcome with label ``merge_failed`` and its comment fields.
@@ -177,7 +200,7 @@ def _failed(
         status,
         state,
     )
-    return MergeOutcome("merge_failed", tuple(fields))
+    return MergeOutcome("merge_failed", tuple(fields), reason=reason)
 
 
 def _conflict_fields(rebase: RebaseOutcome) -> tuple[CommentField, ...]:
@@ -255,7 +278,9 @@ def _alert_check_failed(reason: str) -> MergeOutcome:
     """
     logger.warning("Auto-merge alert check failed: %s", reason)
     return MergeOutcome(
-        "merge_failed", (("Stage", "Auto-merge alert check"), ("Error", reason))
+        "merge_failed",
+        (("Stage", "Auto-merge alert check"), ("Error", reason)),
+        reason="alert_check_failed",
     )
 
 
@@ -294,7 +319,9 @@ def _check_alert_gate(
         if rate_limit is None:
             return _alert_check_failed(exception_summary(unavailable))
         log_rate_limit_stop(rate_limit)
-        return MergeOutcome("pr_created")
+        return MergeOutcome(
+            "pr_created", reason="rate_limited", rate_limit_reset=rate_limit.reset_at
+        )
     if feedback["alerts"]:
         logger.log(
             OUTPUT,
@@ -302,7 +329,7 @@ def _check_alert_gate(
             len(feedback["alerts"]),
             pr_number,
         )
-        return MergeOutcome("pr_created")
+        return MergeOutcome("pr_created", reason="alerts_open")
     skipped = feedback["skipped"].get("alerts")
     if skipped is not None:
         logger.warning(
@@ -343,7 +370,7 @@ def run_auto_merge(  # pylint: disable=too-many-return-statements
                 branch,
                 len(prs),
             )
-            return MergeOutcome("pr_created")
+            return MergeOutcome("pr_created", reason="pr_changed")
         pr = prs[0]
         sha = verified_sha
         for attempt in (1, 2):
@@ -364,7 +391,7 @@ def run_auto_merge(  # pylint: disable=too-many-return-statements
                 logger.warning(
                     "Auto-merge skipped: PR head no longer matches verified %s", sha
                 )
-                return MergeOutcome("pr_created")
+                return MergeOutcome("pr_created", reason="pr_changed")
 
             blocked = _check_alert_gate(project_dir, pr["number"], sha)
             if blocked is not None:
@@ -384,9 +411,12 @@ def run_auto_merge(  # pylint: disable=too-many-return-statements
                 return MergeOutcome("merged")
             if result["outcome"] == "error" and result["status"] == 429:
                 logger.warning("Auto-merge stopped: GitHub returned 429")
-                return MergeOutcome("pr_created")
+                return MergeOutcome("pr_created", reason="rate_limited")
             if result["outcome"] == "error" or result["status"] == 409 or attempt == 2:
-                return _failed(result)
+                return _failed(
+                    result,
+                    reason="pr_changed" if result["status"] == 409 else "merge_failed",
+                )
 
             state = _poll_mergeable_state(project_dir, branch)
             if state not in ("dirty", "behind"):
@@ -407,13 +437,18 @@ def run_auto_merge(  # pylint: disable=too-many-return-statements
         rate_limit = as_rate_limit(exc)
         if rate_limit is not None:
             log_rate_limit_stop(rate_limit)
-            return MergeOutcome("pr_created")
+            return MergeOutcome(
+                "pr_created",
+                reason="rate_limited",
+                rate_limit_reset=rate_limit.reset_at,
+            )
         status_code = exc.status if isinstance(exc, GithubException) else None
         if status_code in (401, 403):
             logger.warning("Auto-merge failed: %s", exception_summary(exc))
             return MergeOutcome(
                 "merge_failed",
                 (("Stage", "Auto-merge"), ("Error", exception_summary(exc))),
+                reason="merge_failed",
             )
         raise
     # Unreachable: attempt 2 always returns; kept for type checkers.

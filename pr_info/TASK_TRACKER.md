@@ -31,9 +31,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: `MergeOutcome.reason` + `rate_limit_reset` on every outcome (bot path) — [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation: tests (`test_merge_reasons.py`) + `MergeReason`, `MergeOutcome` fields, reasons set at every outcome site in `merge.py`
-- [ ] Quality checks (format, pylint, mypy, pytest) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: tests (`test_merge_reasons.py`) + `MergeReason`, `MergeOutcome` fields, reasons set at every outcome site in `merge.py`
+- [x] Quality checks (format, pylint, mypy, pytest) — fix all issues
+- [x] Commit message prepared
 
 ### Step 3: Finish core `finish_merge_outcome` → `(rc, label_written)` — [step_3.md](./steps/step_3.md)
 
