@@ -23,6 +23,19 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: `/epic_run` skill — lanes, work picker, held set, branch / merge / hand-off rules ([step_1.md](./steps/step_1.md))
+
+- [ ] Implementation: add `test_epic_run_grants` and update the `test_epic_run_is_user_only` docstring in `tests/icoder/test_repo_skills.py`; rewrite `.claude/skills/epic_run/SKILL.md` and `.claude/skills/epic_run/watch_list_mode.md`
+- [ ] Quality checks (pytest, pylint, mypy, file size, self-check search) — fix all issues
+- [ ] Commit message prepared
+
+### Step 2: Docs — `/epic_run` descriptions and permission inventory ([step_2.md](./steps/step_2.md))
+
+- [ ] Implementation: update `claude_cheat_sheet.md`, `development-process.md`, `10-pr-merge.md`, `claude-code.md` and `tool-inventory.md`
+- [ ] Quality checks (pytest, pylint, mypy, stale-wording search) — fix all issues
+- [ ] Commit message prepared
 
 ## Pull Request
+
+- [ ] PR review: review the full branch diff against the base branch
+- [ ] PR summary prepared
