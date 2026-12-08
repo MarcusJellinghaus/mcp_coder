@@ -23,6 +23,13 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: `/epic_run` list mode in `SKILL.md` and the docs — [step_1.md](./steps/step_1.md)
+
+- [ ] Implementation: edits E1–E11 in `.claude/skills/epic_run/SKILL.md` and D1–D3 in the three docs (no new tests; Markdown only)
+- [ ] Quality checks: targeted pytest (`test_init_deployed_neutral.py`, `test_init_deployed_paths.py`, `test_repo_skills.py`), mypy, ruff, full unit suite — fix all issues
+- [ ] Commit message prepared: `docs(epic_run): accept a list of issues (--issues)`
 
 ## Pull Request
+
+- [ ] PR review: review the full branch diff against the base branch
+- [ ] PR summary prepared
