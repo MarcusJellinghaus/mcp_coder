@@ -23,6 +23,19 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: Pytest rule and unit-filter copies (docs/config only) — [step_1.md](./steps/step_1.md)
+
+- [ ] Implementation: replace pytest rule in `.claude/CLAUDE.md`, update architecture doc "Quality gates" bullet, update unit filter in `.run` XML and `tools/get_pytest_performance_stats.bat`
+- [ ] Quality checks: run the step's `search_files` checks (no old filter left, new filter in all four copies) — fix all issues
+- [ ] Commit message prepared
+
+### Step 2: Timing tools — classify pytest calls, print the per-step split — [step_2.md](./steps/step_2.md)
+
+- [ ] Implementation: tests first (`test_llm_timing.py`, new `test_analyze_llm_timing.py`, new `test_llm_time_report.py`), then `_pytest_columns` in `extract_llm_timing.py`, `print_pytest_split` in `analyze_llm_timing.py`, `--args-for pytest` in `llm_time_report.py`, README/docstring notes
+- [ ] Quality checks: mypy, ruff, targeted tests, then full unit suite once — fix all issues
+- [ ] Commit message prepared
 
 ## Pull Request
+
+- [ ] PR review: review the full branch diff against the base branch
+- [ ] PR summary prepared
