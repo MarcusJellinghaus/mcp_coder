@@ -31,9 +31,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: Consumer side — supervisor skill ([step_2.md](./steps/step_2.md))
 
-- [ ] Implementation: apply edits 0–8 to `issue_analyse_supervisor/SKILL.md` (no new tests; deploy tests are the guard)
-- [ ] Quality checks: deploy-neutral/path tests, fast unit suite, mypy, ruff, format — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: apply edits 0–8 to `issue_analyse_supervisor/SKILL.md` (no new tests; deploy tests are the guard)
+- [x] Quality checks: deploy-neutral/path tests, fast unit suite, mypy, ruff, format — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 
