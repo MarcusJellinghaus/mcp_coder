@@ -33,9 +33,9 @@ See [step_1.md](./steps/step_1.md)
 ### Step 2: No-issue session spec at run time
 See [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation: tests in `test_session_setup_flow.py`, `test_session_spec.py`, `test_workspace_startup_script.py`, then `SessionSpec.issue_number: int | None`, `REPO_BANNER_TEMPLATE`, `render_banner` / `orchestrate` / `_claude_settings_ok` branches, `create_startup_script` annotation
-- [ ] Quality checks (pylint, mypy, lint-imports, fast pytest set, formatter) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: tests in `test_session_setup_flow.py`, `test_session_spec.py`, `test_workspace_startup_script.py`, then `SessionSpec.issue_number: int | None`, `REPO_BANNER_TEMPLATE`, `render_banner` / `orchestrate` / `_claude_settings_ok` branches, `create_startup_script` annotation
+- [x] Quality checks (pylint, mypy, lint-imports, fast pytest set, formatter) — fix all issues
+- [x] Commit message prepared
 
 ### Step 3: Extract `_prepare_checkout` in `session_launch.py`
 See [step_3.md](./steps/step_3.md)

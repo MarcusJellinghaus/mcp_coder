@@ -313,7 +313,7 @@ class SessionSpec:
     every restart, so it carries no version field.
     """
 
-    issue_number: int
+    issue_number: int | None  # None: repo session without an issue
     title: str
     repo: str
     status: str

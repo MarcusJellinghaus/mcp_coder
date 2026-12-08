@@ -346,6 +346,37 @@ class TestCreateStartupScript:
                 is_intervention=False,
             )
 
+    def test_no_issue_spec(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """A repo session without an issue writes a bare, issue-less spec."""
+        monkeypatch.setattr(
+            "mcp_coder.workflows.vscodeclaude.workspace.platform.system",
+            lambda: "Windows",
+        )
+        monkeypatch.setattr(
+            "mcp_coder.workflows.vscodeclaude.workspace.get_vscodeclaude_config",
+            lambda _status: None,
+        )
+
+        create_startup_script(
+            folder_path=tmp_path,
+            issue_number=None,
+            issue_title="",
+            status="",
+            repo_name="coder",
+            issue_url="https://github.com/owner/coder",
+            is_intervention=False,
+            mcp_coder_install_path=tmp_path,
+        )
+
+        spec = read_session_spec(tmp_path)
+        assert spec.issue_number is None
+        assert spec.commands == []
+        assert spec.is_intervention is False
+
     def test_unresolved_install_path_raises_runtimeerror(
         self,
         tmp_path: Path,

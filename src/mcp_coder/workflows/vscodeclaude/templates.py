@@ -11,7 +11,8 @@ This module therefore only holds:
 
 - the thin launchers (`LAUNCHER_WINDOWS` / `LAUNCHER_POSIX`),
 - run-time banner / warning text consumed by `session_setup.render_banner`
-  (`BANNER_TEMPLATE`, `UNTRUSTED_BANNER_TEMPLATE`, `INTERVENTION_WARNING`),
+  (`BANNER_TEMPLATE`, `UNTRUSTED_BANNER_TEMPLATE`, `REPO_BANNER_TEMPLATE`,
+  `INTERVENTION_WARNING`),
 - the fixed prompt for review-only sessions on an untrusted issue body
   (`UNTRUSTED_REVIEW_PROMPT`),
 - the static VSCode tasks file and the status-file banner
@@ -37,6 +38,14 @@ BANNER_TEMPLATE = """
 {emoji} Issue #{issue_number} - {title}
 Repo:   {repo}
 Status: {status}
+URL:    {issue_url}
+==========================================================================
+"""
+
+# Terminal banner for a repo session without an issue (no title, no status).
+REPO_BANNER_TEMPLATE = """
+==========================================================================
+{emoji} Repo session - {repo} (no issue)
 URL:    {issue_url}
 ==========================================================================
 """

@@ -8,6 +8,7 @@ session-id threading, non-fatal middle steps, and ``main``'s graceful exit-0.
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -120,6 +121,66 @@ def _is_prompt(argv: list[str]) -> bool:
 @pytest.fixture()
 def fake_run(monkeypatch: pytest.MonkeyPatch) -> _FakeRun:
     return _patch_run(monkeypatch, _FakeRun())
+
+
+def _make_repo_spec() -> SessionSpec:
+    """Spec of a repo session without an issue."""
+    return SessionSpec(
+        issue_number=None,
+        title="",
+        repo="coder",
+        status="",
+        issue_url="https://github.com/owner/coder",
+        emoji="📋",
+        commands=[],
+        timeout=300,
+        mcp_config=".mcp.json",
+        mcp_coder_install_path="/coord",
+        skip_github_install=False,
+        is_intervention=False,
+    )
+
+
+class TestNoIssueSession:
+    """A spec without an issue runs a bare ``claude`` under a repo banner."""
+
+    def test_banner_names_repo_without_issue(self) -> None:
+        banner = session_setup.render_banner(_make_repo_spec())
+        assert "coder" in banner
+        assert "https://github.com/owner/coder" in banner
+        assert "Issue #" not in banner
+        assert "INTERVENTION" not in banner
+
+    def test_orchestrate_runs_bare_claude(self, fake_run: _FakeRun) -> None:
+        spec = _make_repo_spec()
+        session_setup.orchestrate(spec, Path("/proj"), {})
+        assert fake_run.argvs() == [session_setup.build_claude_argv(spec)]
+
+    def test_issue_spec_without_commands_runs_nothing(self, fake_run: _FakeRun) -> None:
+        session_setup.orchestrate(_make_spec(commands=[]), Path("/proj"), {})
+        assert fake_run.calls == []
+
+    def test_settings_scanned_and_errors_stop(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        scans: list[Path] = []
+        prompts: list[str] = []
+
+        def _scan(cwd: Path, **_kwargs: Any) -> tuple[list[Any], list[str]]:
+            scans.append(cwd)
+            return [SimpleNamespace(message="MCP_CODER_VENV_DIR overridden")], []
+
+        monkeypatch.setattr(session_setup, "scan_claude_settings_env", _scan)
+        monkeypatch.setattr("builtins.input", lambda msg="": prompts.append(msg))
+
+        ok = session_setup._claude_settings_ok(  # pylint: disable=protected-access
+            _make_repo_spec(), Path("/proj")
+        )
+
+        assert ok is False
+        assert scans == [Path("/proj")]
+        assert len(prompts) == 1
+        assert "MCP_CODER_VENV_DIR overridden" in capsys.readouterr().out
 
 
 class TestOrchestrateIntervention:

@@ -489,7 +489,7 @@ def create_workspace_file(
 
 def create_startup_script(
     folder_path: Path,
-    issue_number: int,
+    issue_number: int | None,
     issue_title: str,
     status: str,
     repo_name: str,
@@ -513,7 +513,7 @@ def create_startup_script(
 
     Args:
         folder_path: Working folder path (spec + launcher are written here)
-        issue_number: GitHub issue number
+        issue_number: GitHub issue number, or None for a repo session
         issue_title: Display title for the banner (the caller passes ``""``
             for a session on an untrusted issue body)
         status: Status label

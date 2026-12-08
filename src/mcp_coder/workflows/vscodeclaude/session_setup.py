@@ -20,6 +20,7 @@ from ...utils.executable import venv_python
 from .templates import (
     BANNER_TEMPLATE,
     INTERVENTION_WARNING,
+    REPO_BANNER_TEMPLATE,
     UNTRUSTED_BANNER_TEMPLATE,
     UNTRUSTED_REVIEW_PROMPT,
 )
@@ -216,11 +217,11 @@ def build_claude_argv(
 def render_banner(spec: SessionSpec) -> str:
     """Render the session banner (plus intervention warning where applicable).
 
-    Reuses ``BANNER_TEMPLATE`` (``UNTRUSTED_BANNER_TEMPLATE`` for an untrusted
-    issue body, which omits the title) and, for intervention specs, appends the
-    ``INTERVENTION_WARNING`` block — restoring parity with the old
-    ``INTERVENTION_SCRIPT_*`` templates. The templates are imported inside the
-    function to keep the top-level import light.
+    A repo session without an issue gets ``REPO_BANNER_TEMPLATE`` alone.
+    Otherwise reuses ``BANNER_TEMPLATE`` (``UNTRUSTED_BANNER_TEMPLATE`` for an
+    untrusted issue body, which omits the title) and, for intervention specs,
+    appends the ``INTERVENTION_WARNING`` block — restoring parity with the old
+    ``INTERVENTION_SCRIPT_*`` templates.
 
     Args:
         spec: The session spec supplying the banner fields.
@@ -228,6 +229,10 @@ def render_banner(spec: SessionSpec) -> str:
     Returns:
         The banner text ready to print to the UTF-8-forced terminal.
     """
+    if spec.issue_number is None:
+        return REPO_BANNER_TEMPLATE.format(
+            emoji=spec.emoji, repo=spec.repo, issue_url=spec.issue_url
+        )
     if spec.untrusted_body:
         banner = UNTRUSTED_BANNER_TEMPLATE.format(
             emoji=spec.emoji,
@@ -310,8 +315,9 @@ def run_first_step(
 def orchestrate(spec: SessionSpec, cwd: Path, env: dict[str, str]) -> None:
     """Drive the interactive/automated ``claude`` flow for one session.
 
-    Mirrors the flow shapes of the retired shell templates: intervention →
-    bare ``claude``; 0 commands → nothing (venv-only); untrusted issue body →
+    Mirrors the flow shapes of the retired shell templates: intervention or
+    repo session without an issue → bare ``claude``; 0 commands → nothing
+    (venv-only); untrusted issue body →
     one interactive ``claude`` with the fixed ``UNTRUSTED_REVIEW_PROMPT`` (no
     automated steps); 1 command → one interactive ``claude`` prompted with
     ``_first_prompt``; multi → first automated step (session-id capture),
@@ -322,7 +328,7 @@ def orchestrate(spec: SessionSpec, cwd: Path, env: dict[str, str]) -> None:
         cwd: The session/project directory.
         env: The shared subprocess environment.
     """
-    if spec.is_intervention:
+    if spec.is_intervention or spec.issue_number is None:
         subprocess.run(build_claude_argv(spec), env=env, cwd=str(cwd), check=False)
         return
 
@@ -371,8 +377,9 @@ def orchestrate(spec: SessionSpec, cwd: Path, env: dict[str, str]) -> None:
 def _claude_settings_ok(spec: SessionSpec, cwd: Path) -> bool:
     """Scan the Claude settings before a session that starts Claude.
 
-    A session with no commands and no intervention starts no Claude and is
-    not checked. No ``--settings`` file is scanned: ``build_claude_argv``
+    An issue session with no commands and no intervention starts no Claude
+    and is not checked. A repo session without an issue starts Claude and is
+    always checked. No ``--settings`` file is scanned: ``build_claude_argv``
     passes none. The own ``input()`` pause is needed because ``main`` pauses
     only on exceptions and the launcher only on a non-zero exit.
 
@@ -383,7 +390,7 @@ def _claude_settings_ok(spec: SessionSpec, cwd: Path) -> bool:
     Returns:
         False after printing the findings and pausing; True otherwise.
     """
-    if not (spec.is_intervention or spec.commands):
+    if spec.issue_number is not None and not (spec.is_intervention or spec.commands):
         return True
     errors, warnings = scan_claude_settings_env(
         cwd, settings_file=None, env=build_subprocess_env(spec, cwd)
