@@ -31,3 +31,20 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-08
+
+**Findings**:
+
+`pr_info/steps/step_5.md:27` — low — The WHAT block sets `order=50`, but `RUN_VERIFY` already uses `order=50` (`menu.py:113`). The fallback in the LLM prompt (lines 9–10, "pick the next free value below 100") will therefore always apply. State the final value (e.g. `order=60`) so the spec doesn't contradict itself.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_5.md (around line 27), change the WHAT block's `order=50` to a value not used by any existing menu action, e.g. `order=60`, since `RUN_VERIFY` already uses `order=50` (menu.py:113). Keep the 'next free value below 100' prompt text consistent with the value you choose.
+
+**Changes**:
+
+applied
+applied
