@@ -33,9 +33,10 @@ Make every MLflow step groupable and linkable:
    - `_run_tags(metadata)` — computed only when a run is *created* (not when resuming), in its
      own try/except so a failure (e.g. git remote lookup) never breaks the LLM call; `None` /
      empty values dropped; fixed env list, never an environment dump.
-   - `_archived_stream_url(stream_file)` — `<BUILD_URL>artifact/<path relative to WORKSPACE>`
+   - `_archived_stream_url(response_data)` — `<BUILD_URL>artifact/<path relative to WORKSPACE>`
      when `BUILD_URL` and `WORKSPACE` are set and the file lies under `WORKSPACE` (resolved,
-     case-folded path parts; works on Linux CI and Windows executors); never raises. Phase 2 puts
+     case-folded path parts; works on Linux CI and Windows executors); takes `response_data` and
+     reads `raw_response["stream_file"]` inside its guard; never raises. Phase 2 puts
      it into the metadata as `stream_file_url`, which the builder writes.
    - `mcp_coder_version` via `importlib.metadata.version("mcp-coder")` with the
      `"0.0.0.dev0+unknown"` fallback (as `_depcheck.py`), never `from mcp_coder import __version__`.
@@ -76,7 +77,6 @@ Created:
 - `tests/llm/test_mlflow_run_tags.py`
 - `tests/workflows/implement/test_step_names.py`
 - `tests/workflows/review/test_reviewer_step_names.py`
-- `tests/workflows/test_step_names.py`
 - `tests/workflow_steps/test_step_names.py`
 - `tests/tools/workflow_timing/test_logging_coverage.py`
 
@@ -95,6 +95,11 @@ Modified:
 - `tests/conftest.py`, `tests/cli/test_main.py`, `tests/llm/test_interface_mlflow.py`,
   `tests/llm/test_mlflow_conversation_logger.py`, plus existing workflow tests whose exact
   `prompt_llm` call assertions change.
+- Step-name tests in the existing files of their modules:
+  `tests/workflows/implement/test_check_loop_fix_turns.py`, `test_finalisation.py`,
+  `test_task_tracker_repair.py`; `tests/workflows/create_plan/test_prompt_execution.py`;
+  `tests/workflows/create_pr/test_generation.py`; `tests/workflows/rebase/test_llm_steps.py`;
+  `tests/workflow_utils/test_commit_operations.py`.
 
 ## Constraints (all steps)
 

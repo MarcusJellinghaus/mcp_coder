@@ -12,9 +12,12 @@
 - `src/mcp_coder/workflows/implement/check_loop.py` (~line 210)
 - `src/mcp_coder/workflows/implement/finalisation.py` (~line 92)
 - `src/mcp_coder/workflows/implement/task_tracker_prep.py` (`_ask_llm`, `prepare_task_tracker`, `_repair`)
-- New: `tests/workflows/implement/test_step_names.py`
-- Adjust only existing exact `prompt_llm` call assertions if any break
-  (`test_task_processing.py` is at 724/750 lines — edit, don't add tests there).
+- New: `tests/workflows/implement/test_step_names.py` — task_processing cases only
+  (`test_task_processing.py` is at 724/750 lines — edit existing assertions there, don't add tests).
+- Tests added to the existing files of their modules: `test_check_loop_fix_turns.py`
+  (check_loop), `test_finalisation.py` (finalisation), `test_task_tracker_repair.py`
+  (task_tracker_prep).
+- Adjust existing exact `prompt_llm` call assertions if any break.
 
 ## WHAT
 
@@ -59,15 +62,21 @@ _repair: no [x] tasks -> reset + _populate(ask) ; else -> _llm_rounds(repair_ask
 
 No return-type changes.
 
-## Tests (write first) — `tests/workflows/implement/test_step_names.py`
+## Tests (write first)
 
-Patch `prompt_llm` (and `store_session`) in each module; reuse the patterns of the existing tests
-in this folder (`test_task_processing.py`, `test_check_loop_fix_turns.py`, `test_finalisation.py`,
-`test_task_tracker_repair.py`) for setup.
+Patch `prompt_llm` (and `store_session`) in each module; reuse each target file's setup patterns
+(`test_task_processing.py` for the new file).
 
+`tests/workflows/implement/test_step_names.py`:
 - task processing step 2 → `prompt_llm` kwargs `step_name == "step_2"`.
+
+`tests/workflows/implement/test_check_loop_fix_turns.py`:
 - check-loop fix turn 1 of step 2 → `"step_2_check_1"`.
+
+`tests/workflows/implement/test_finalisation.py`:
 - finalisation → `"finalisation"`.
+
+`tests/workflows/implement/test_task_tracker_repair.py`:
 - `_ask_llm(..., step_name="task_tracker_repair")` passes the name to `prompt_llm` and
   `store_session`; default is `"task_tracker"`.
 - tracker with completed tasks and violations → every `prompt_llm` call made during the

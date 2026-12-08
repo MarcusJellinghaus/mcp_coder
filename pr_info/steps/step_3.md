@@ -13,6 +13,8 @@
 - `tach.toml` — add `{ path = "mcp_coder.mcp_workspace_git" }` to the `mcp_coder.llm` module's
   `depends_on` (with a short comment: repo identifier and issue number for run tags).
 - New: `tests/llm/test_mlflow_run_tags.py`.
+- Modify: `tests/llm/test_interface_mlflow.py`, `tests/llm/test_mlflow_conversation_logger.py`
+  (autouse `_run_tags` patch, see "Existing tests" below).
 
 ## WHAT
 
@@ -80,3 +82,13 @@ Every test: `monkeypatch.delenv(var, raising=False)` for `JOB_NAME`, `BUILD_NUMB
   `tags` containing `provider` and the `_run_tags` result.
 - resuming (`has_session` True): `_run_tags` not called (patch it and assert), tags only `provider`.
 - `_run_tags` raising → the call still completes, `start_run` called with `{"provider": ...}`.
+
+## Existing tests — same hygiene
+
+Existing tests that enter `mlflow_conversation` with an enabled mocked logger
+(`tests/llm/test_interface_mlflow.py`, `tests/llm/test_mlflow_conversation_logger.py`) now reach
+`_run_tags` on every new run. They must make no real git calls and get no `ci.*` tags under
+Jenkins: add a module-level autouse fixture in each of these two files that patches
+`mcp_coder.llm.mlflow_conversation_logger._run_tags` to return `{}`. (Tests in
+`test_mlflow_run_tags.py` exercise the real `_run_tags` with the env vars cleared/set and the
+`github_remote_repo` fixture or a stubbed `get_repository_identifier`.)

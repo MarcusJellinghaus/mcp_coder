@@ -16,15 +16,23 @@
 ## WHAT
 
 ```python
-def _archived_stream_url(stream_file: str | None) -> str | None:
-    """Jenkins artifact URL of a stream file archived under WORKSPACE, else None. Never raises."""
+def _archived_stream_url(response_data: dict[str, Any]) -> str | None:
+    """Jenkins artifact URL of the response's stream file archived under WORKSPACE, else None.
+
+    Reads raw_response["stream_file"] itself; never raises (also for a raw_response
+    that is not a dict).
+    """
 ```
 
 ## HOW
 
 - Imports: `from urllib.parse import quote` (plus `os`, `Path` from step 3).
 - Phase 2, success branch, before `log_conversation`:
-  `metadata["stream_file_url"] = _archived_stream_url(result["response_data"].get("raw_response", {}).get("stream_file"))`.
+  `metadata["stream_file_url"] = _archived_stream_url(result["response_data"])`.
+  The `raw_response` / `stream_file` lookup happens inside the helper's guard, so a malformed
+  response can never skip `log_conversation` or `end_run`. The existing `tool_trace` lookup
+  after `log_conversation` (`.get("raw_response", {}).get("tool_trace")`) has the same flaw;
+  guard it the same way (`raw if isinstance(raw, dict) else {}`) so `end_run` is reached.
   `step_params` (step 2) already writes `stream_file_url`.
 - Compare resolved, case-folded path parts — not `os.path.normcase` (no-op on Linux).
 
@@ -32,7 +40,9 @@ def _archived_stream_url(stream_file: str | None) -> str | None:
 
 ```
 build_url, workspace = os.environ.get("BUILD_URL"), os.environ.get("WORKSPACE")
-if not (stream_file and build_url and workspace): return None
+raw = response_data.get("raw_response")
+stream_file = raw.get("stream_file") if isinstance(raw, dict) else None
+if not (isinstance(stream_file, str) and stream_file and build_url and workspace): return None
 try: file_parts = Path(stream_file).resolve().parts; ws_parts = Path(workspace).resolve().parts
 except (OSError, ValueError): return None
 n = len(ws_parts)
@@ -50,15 +60,20 @@ stream file `C:\Jenkins\workspace\Windows-Agents\Executor@3\repo\logs\claude-ses
 ## Tests (write first)
 
 Build paths from `tmp_path.resolve()`; delenv/setenv all of `JOB_NAME`, `BUILD_NUMBER`,
-`BUILD_URL`, `WORKSPACE`, `EXECUTOR_NUMBER`.
+`BUILD_URL`, `WORKSPACE`, `EXECUTOR_NUMBER`. Call the helper with a response dict,
+`{"raw_response": {"stream_file": str(path)}}`.
 
 - file under `WORKSPACE` → expected URL with `/` separators;
 - same with `WORKSPACE` given in other letter case (`str(ws).upper()` / `.swapcase()`) → same URL;
 - file outside `WORKSPACE` → `None`;
-- `BUILD_URL` or `WORKSPACE` unset, or `stream_file` `None` → `None`;
+- `BUILD_URL` or `WORKSPACE` unset, no `stream_file`, or `raw_response` missing / not a dict
+  (e.g. `None`, a string) → `None`;
 - `mlflow_conversation` (mocked logger, env set, response with
   `raw_response={"stream_file": <path under ws>}`): `log_conversation` metadata has the URL;
   without env → `stream_file_url` is `None`.
+- `mlflow_conversation` with env set and a response whose `raw_response` is not a dict
+  (e.g. `None`): `log_conversation` is still called (metadata `stream_file_url` `None`) and
+  `end_run("FINISHED", ...)` is still called.
 - Adjust the phase-2 metadata expectations in `tests/llm/test_mlflow_conversation_logger.py`:
   on success the metadata now also carries `"stream_file_url": None` (env unset).
 

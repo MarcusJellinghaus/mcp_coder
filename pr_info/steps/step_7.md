@@ -14,7 +14,9 @@
   (`response_1` ~line 245, `response_2` ~321, `response_3` ~369).
 - `src/mcp_coder/workflows/create_pr/core.py` — `generate_pr_summary` (~line 262).
 - `src/mcp_coder/workflows/rebase.py` — `_prompt_in_session` (~line 303).
-- New: `tests/workflows/test_step_names.py`.
+- Tests, each in the package that mirrors its source module:
+  `tests/workflows/create_plan/test_prompt_execution.py`,
+  `tests/workflows/create_pr/test_generation.py`, `tests/workflows/rebase/test_llm_steps.py`.
 
 ## WHAT / HOW
 
@@ -34,14 +36,15 @@ None — one keyword argument per call.
 
 No signature or return changes.
 
-## Tests (write first) — `tests/workflows/test_step_names.py`
+## Tests (write first)
 
-Reuse the mocking patterns from `tests/workflows/create_plan/test_prompt_execution.py`,
-`tests/workflows/create_pr/test_generation.py` and `tests/workflows/rebase/test_llm_steps.py`.
+Add each test to the existing file of its module, reusing that file's mocking patterns:
 
-- `run_planning_prompts` happy path with `prompt_llm` patched → the three calls' `step_name`
-  kwargs are `["plan_analysis", "plan_simplify", "plan_create"]`.
-- `generate_pr_summary` → `step_name == "pr_summary"`.
-- `_prompt_in_session(..., step_name="conflict_1")` → `prompt_llm` gets `step_name="conflict_1"`.
+- `tests/workflows/create_plan/test_prompt_execution.py`: `run_planning_prompts` happy path with
+  `prompt_llm` patched → the three calls' `step_name` kwargs are
+  `["plan_analysis", "plan_simplify", "plan_create"]`.
+- `tests/workflows/create_pr/test_generation.py`: `generate_pr_summary` → `step_name == "pr_summary"`.
+- `tests/workflows/rebase/test_llm_steps.py`: `_prompt_in_session(..., step_name="conflict_1")` →
+  `prompt_llm` gets `step_name="conflict_1"`.
 
 Adjust existing exact-kwargs assertions in those test folders if they break.
