@@ -31,9 +31,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: `IssueRead.read_at` filled from the issue cache's last check — [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks (format, pylint, mypy, pytest) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks (format, pylint, mypy, pytest) — fix all issues
+- [x] Commit message prepared
 
 ### Step 3: Pure adapter `watch_stuck.py`, `Entry.status_first_seen_at`, `Entry.read_at` — [step_3.md](./steps/step_3.md)
 

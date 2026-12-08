@@ -184,6 +184,8 @@ class IssueRead:
     closed: bool
     updated_at: datetime | None  # timezone-aware UTC
     dependency_blocked: bool = False  # an open native "blocked by" issue
+    # When the issue cache was last refreshed (timezone-aware UTC), None when unknown.
+    read_at: datetime | None = None
 
 
 def status_labels(names: list[str]) -> list[str]:
@@ -215,8 +217,8 @@ def current_status(
         log_label: Label the newest build's log ended on, None without one
         log_end: When that build ended, None when unknown
         read: Result of GitHubCheck.read, None without one
-        read_at: When the issue was read (the caller's own read time, not
-            the issue cache's last_checked), None when unknown
+        read_at: When the issue was read, e.g. the issue cache's last
+            check; None when unknown. Never the issue's ``updated_at``.
 
     Returns:
         The status labels; None when no label is known

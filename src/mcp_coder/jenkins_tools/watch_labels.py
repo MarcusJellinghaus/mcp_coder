@@ -310,6 +310,7 @@ def read_issues(
                     _parse_time(raw["updated_at"]),
                     # .get(): cache entries from older tool envs lack the key.
                     (raw.get("blocked_by_open") or 0) > 0,
+                    read_at=checked,
                 )
             )
     except (KeyError, ValueError, TypeError) as e:

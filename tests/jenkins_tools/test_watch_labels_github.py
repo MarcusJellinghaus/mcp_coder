@@ -68,6 +68,7 @@ def test_read_returns_labels_state_and_aware_updated_at(
         ["bug", "status-07:code-review"],
         False,
         datetime(2026, 11, 30, 11, 58, tzinfo=UTC),
+        read_at=NOW - timedelta(minutes=1),
     )
     assert fake_cache["kwargs"] == {
         "additional_issues": [43],
@@ -206,12 +207,30 @@ def test_read_issues_reads_several_issues_in_one_call(
         ["bug", "status-07:code-review"],
         False,
         datetime(2026, 11, 30, 11, 58, tzinfo=UTC),
+        read_at=NOW - timedelta(minutes=1),
     )
     assert result[44] == IssueRead(
         ["status-10:pr-created"],
         True,
         datetime(2026, 11, 30, 11, 58, tzinfo=UTC),
+        read_at=NOW - timedelta(minutes=1),
     )
+
+
+def test_read_issues_read_at_is_the_cache_last_check(
+    fake_cache: dict[str, Any],
+) -> None:
+    checked = NOW - timedelta(seconds=30)
+    fake_cache["checked"] = checked
+    result = _read_issues([43])
+    assert result[43] is not None
+    assert result[43].read_at == checked
+
+
+def test_check_read_carries_read_at(fake_cache: dict[str, Any]) -> None:
+    checked = NOW - timedelta(seconds=45)
+    fake_cache["checked"] = checked
+    assert _check().read().read_at == checked
 
 
 @pytest.mark.parametrize(
