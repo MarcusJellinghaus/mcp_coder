@@ -25,9 +25,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 1: Producer side — analyst report, updater report, analysis check list ([step_1.md](./steps/step_1.md))
 
-- [ ] Implementation: edit `issue-analyst.md` Report section, `issue-updater.md` Report bullet, `issue_analyse/SKILL.md` Focus on list (no new tests; deploy tests are the guard)
-- [ ] Quality checks: deploy-neutral/path tests, fast unit suite, mypy, ruff, format — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: edit `issue-analyst.md` Report section, `issue-updater.md` Report bullet, `issue_analyse/SKILL.md` Focus on list (no new tests; deploy tests are the guard)
+- [x] Quality checks: deploy-neutral/path tests, fast unit suite, mypy, ruff, format — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: Consumer side — supervisor skill ([step_2.md](./steps/step_2.md))
 

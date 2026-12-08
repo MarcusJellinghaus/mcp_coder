@@ -63,13 +63,23 @@ You are a software engineer analysing a GitHub issue for a supervisor. Your prel
 
 ## Report
 
-Return, in this order (write "none" for an empty section):
+Return, in this order (write "none" for an empty section). Each item goes in one section only.
 
-1. **Claim check** — each claim that is wrong or stale: claim → what the code shows (path,
+Tag every finding **factual fix** (the issue text is wrong or stale), **design question**
+(several valid answers that change behaviour) or **constraint** (a gotcha the planner needs).
+A factual fix that invalidates a decision is a design question. Every design question carries a
+**recommended default** with a one-line reason: KISS, follows an existing structure, or a
+decision already in the issue or epic.
+
+1. **Blocks planning** — design, scope and blocker items a planner could not settle from the
+   code: open design questions that change behaviour, ambiguous requirements only the user can
+   answer, a missing blocker or dependency, scope.
+2. **Claim check** — each claim that is wrong or stale: claim → what the code shows (path,
    symbol). Also each claim marked "unverified" in your scope: confirmed, or wrong → what
    the code shows.
-2. **Questions** — open requirements or scope questions, with options (A/B/C) where possible.
-3. **Feasibility concerns**
-4. **Implementation ideas**
-5. **Constraints** — non-obvious gotchas and their reason.
-6. **Verdict** — "no new findings" when sections 1–5 are all "none".
+3. **Questions** — open questions a planner could settle from the code, with options (A/B/C)
+   where possible.
+4. **Feasibility concerns**
+5. **Implementation ideas**
+6. **Constraints** — non-obvious gotchas and their reason.
+7. **Verdict** — "no new findings" when every section before it is "none".

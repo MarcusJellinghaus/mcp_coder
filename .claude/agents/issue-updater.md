@@ -63,3 +63,5 @@ On top of that process:
   is one whose heading or text differs between the base body (as fetched in step 2, before
   you overwrite the file) and the new body — also after a full-body draft, so a rewrite lists
   only those headings, not every heading; "none" when no section differs.
+  Also report, under the heading **Differs from your brief**, every place where you wrote
+  something other than your brief, and why — or "none".
