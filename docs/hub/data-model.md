@@ -405,7 +405,7 @@ The favourite label (R-100) is not a `hub.json` key: it is a `labels.json` `hub_
 
 ### 4.13 Issue history (`HistoryEntry`, F10)
 
-Fetched only when the history view opens (R-52), never part of `HubSnapshot` and never cached: `build_history(label_events, builds) -> list[HistoryEntry]`, `HistoryEntry = StatusChange(at, from_label, to_label, actor) | BuildEntry(BuildInfo, step)`.
+Fetched only when the history view opens (R-52), never part of `HubSnapshot` and never cached: `build_history(label_events, builds) -> list[HistoryEntry]`, `HistoryEntry = StatusChange(at, from_label, to_label, actor) | StateChange(at, event, actor) | BuildEntry(BuildInfo, step)`. `StateChange` is the issue being closed or reopened. Events without a parseable time are skipped.
 
 ## 5. Rules
 

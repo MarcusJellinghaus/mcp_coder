@@ -17,21 +17,6 @@ pytest.importorskip("pytestqt")
 pytest.importorskip("PySide6.QtWidgets")
 
 
-@pytest.fixture(name="opened_urls")
-def fixture_opened_urls(monkeypatch: pytest.MonkeyPatch) -> list[Any]:
-    """Record every URL ``QDesktopServices.openUrl`` gets; report success."""
-    from PySide6.QtGui import QDesktopServices
-
-    urls: list[Any] = []
-
-    def open_url(url: Any) -> bool:
-        urls.append(url)
-        return True
-
-    monkeypatch.setattr(QDesktopServices, "openUrl", staticmethod(open_url))
-    return urls
-
-
 def test_open_path_opens_a_file_and_a_folder(
     opened_urls: list[Any], tmp_path: Path
 ) -> None:

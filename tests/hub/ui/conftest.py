@@ -1,4 +1,4 @@
-"""Hub UI test setup: offscreen Qt platform, the ``hub_window`` and tray fixtures.
+"""Hub UI test setup: offscreen Qt platform, window, tray and ``opened_urls`` fixtures.
 
 The platform is set at import, before pytest-qt creates the QApplication, so
 unattended runs (CI, executors, desktops) never open a window. No PySide6
@@ -50,6 +50,21 @@ def fixture_make_hub_window(qtbot: Any, tmp_path: Path) -> Callable[..., Any]:
 def fixture_hub_window(make_hub_window: Callable[..., Any]) -> Any:
     """A ``HubMainWindow`` over a default ``FakeEngine`` (not shown)."""
     return make_hub_window()
+
+
+@pytest.fixture(name="opened_urls")
+def fixture_opened_urls(monkeypatch: pytest.MonkeyPatch) -> list[Any]:
+    """Record every URL ``QDesktopServices.openUrl`` gets; report success."""
+    from PySide6.QtGui import QDesktopServices
+
+    urls: list[Any] = []
+
+    def open_url(url: Any) -> bool:
+        urls.append(url)
+        return True
+
+    monkeypatch.setattr(QDesktopServices, "openUrl", staticmethod(open_url))
+    return urls
 
 
 @pytest.fixture(autouse=True, name="_no_system_tray")
