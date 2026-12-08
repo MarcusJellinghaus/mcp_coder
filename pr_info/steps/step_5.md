@@ -35,16 +35,15 @@ VERIFY_REPO = Action(id="verify_repo", label="Verify", order=210,
                      scope="repo", applies=_repo_given, run=_verify_run, long_running=True)
 ```
 
-Reuse `VERIFY_COMMAND`, `VERIFY_TIMEOUT_SECONDS` from `.menu`; `execute_command` from `mcp_coder.utils.subprocess_runner`; `get_repo_folder_path`, `prepare_and_launch_repo_session`, `open_local_clone` from `workflows.vscodeclaude.repo_session`; `load_repo_vscodeclaude_config` from `workflows.vscodeclaude.config`; `get_config_values` from `mcp_coder.utils.user_config`.
+Reuse `VERIFY_COMMAND`, `VERIFY_TIMEOUT_SECONDS` from `.menu`; `execute_command` from `mcp_coder.utils.subprocess_runner`; `get_repo_folder_path`, `prepare_and_launch_repo_session`, `open_local_clone` from `workflows.vscodeclaude.repo_session`; `load_vscodeclaude_config`, `load_repo_vscodeclaude_config` from `workflows.vscodeclaude.config`; `get_config_values` from `mcp_coder.utils.user_config` (only for `local_path` in the `_disabled` callbacks).
 
 ## ALGORITHM
 
 ```
 resolve_repo_folder(repo, local_path):
   if local_path is not None: return RepoFolder(local_path, local=True)
-  base = get_config_values([("vscodeclaude", "workspace_base", None)])[...]
-  if not isinstance(base, str) or not base: return "no local_path and no [vscodeclaude] workspace_base"
-  if not Path(base).is_dir(): return f"workspace_base {base} does not exist"
+  try: base = load_vscodeclaude_config()["workspace_base"]
+  except ValueError as exc: return str(exc)   # not configured / path does not exist
   return RepoFolder(get_repo_folder_path(base, repo), local=False)
 
 *_disabled(repo): try: read local_path via get_config_values(section "coordinator.repos.<repo>")
@@ -73,10 +72,11 @@ _verify_run(ctx, row):
 
 ## Tests (write first)
 
-Build `ActionContext` like `tests/hub/core/actions/test_menu.py::_ctx` with `repo=RepoName("a")`; registry from `make_repo_ref` (use `dataclasses.replace(ref, local_path=...)`). Patch on `repo_extras`: `get_config_values`, `execute_command`, `prepare_and_launch_repo_session`, `open_local_clone`, `load_repo_vscodeclaude_config`.
+Build `ActionContext` like `tests/hub/core/actions/test_menu.py::_ctx` with `repo=RepoName("a")`; registry from `make_repo_ref` (use `dataclasses.replace(ref, local_path=...)`). Patch on `repo_extras`: `get_config_values` (for `local_path`), `load_vscodeclaude_config`, `execute_command`, `prepare_and_launch_repo_session`, `open_local_clone`, `load_repo_vscodeclaude_config`.
 
-- Both actions are in `ACTIONS`, `scope == "repo"`, `long_running is True` (per-repo busy slot = H1a engine).
-- `resolve_repo_folder`: local_path wins; standard folder `<base>/a_repo`; no base → reason; missing base dir → reason.
-- `_disabled` callbacks: no base → reason for both; local_path → open enabled, verify `LOCAL_PATH_VERIFY_REASON`; `get_config_values` raising → reason string, no exception.
+- Both actions are in `ACTIONS`, `scope == "repo"`, `long_running is True`.
+- One action per repo at a time (pattern of `tests/hub/core/test_engine_busy.py`, real engine, no wall-clock bounds): patch `repo_extras.execute_command` to block on a `threading.Event`; start `verify_repo` for repo `a`; once it is running, `run_action("open_repo_session", repo=a)` resolves `ok=False`, message `"repo is busy"`; an action on repo `b` (e.g. `open_repo_session` with `prepare_and_launch_repo_session` patched) is accepted and resolves `ok=True`; set the event in a `finally`, then the verify future resolves.
+- `resolve_repo_folder`: local_path wins (`load_vscodeclaude_config` not called); standard folder `<base>/a_repo`; `load_vscodeclaude_config` raising `ValueError("workspace_base not configured ...")` → that message is the reason, no exception.
+- `_disabled` callbacks: `load_vscodeclaude_config` raising → its message as reason for both; local_path → open enabled, verify `LOCAL_PATH_VERIFY_REASON`; `get_config_values` raising → reason string, no exception.
 - open: `--no-launch` → `ok=False`, nothing launched; local → `open_local_clone` only; standard → `prepare_and_launch_repo_session(folder, url, cfg)`.
 - verify: argv `[*VERIFY_COMMAND, "--project-dir", folder]`, `cwd=folder`, timeout 300; exit 0 → `ok=True`; exit 1 → `ok=False`, payload has the output; missing folder → `ok=False`, message "Open session first", `execute_command` not called; local → `ok=False`; timeout → `ok=False`.
