@@ -148,6 +148,12 @@ It also quantifies wasted retry loops (`retried_same`, `retry_count`) and the
 step cost/turns spent on them, and clusters events by tool, mcp_server,
 category, branch and day.
 
+## Duration analysis and log coverage
+
+MLflow events carry no timestamps. Time analysis (per workflow, per build) and
+the audit of which logs cover a run live in `tools/llm_analysis/`; they read
+Claude Code transcripts, Jenkins builds and the archived MCP server logs.
+
 ## Limitations
 
 The actual allow-list passed to the CLI (`--settings` → `permissions.allow`) is
