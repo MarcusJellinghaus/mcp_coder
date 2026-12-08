@@ -232,6 +232,44 @@ def _is_untrusted_body(issue_manager: IssueManager, issue: IssueData) -> bool:
     return untrusted
 
 
+def _prepare_checkout(
+    folder_path: Path,
+    repo_url: str,
+    branch_name: str | None,
+    repo_vscodeclaude_config: RepoVSCodeClaudeConfig,
+) -> None:
+    """Clone or update the checkout, validate it, run setup commands, update .gitignore.
+
+    The steps are looked up through this module's globals, so tests patch
+    ``session_launch.<name>``.
+
+    Args:
+        folder_path: Working folder for the checkout.
+        repo_url: Repository URL to clone.
+        branch_name: Branch to checkout (None = main).
+        repo_vscodeclaude_config: Per-repo setup commands.
+    """
+    setup_git_repo(folder_path, repo_url, branch_name)
+
+    # Validate the target-repo contract (.mcp.json is fatal, the rest warn)
+    validate_target_repo(folder_path)
+
+    # Run setup commands if configured
+    candidate_keys = _SETUP_COMMAND_KEYS.get(platform.system(), ())
+    setup_commands: list[str] = []
+    for key in candidate_keys:
+        value = cast(list[str] | None, repo_vscodeclaude_config.get(key))
+        if value:
+            setup_commands = value
+            break
+
+    if setup_commands:
+        validate_setup_commands(setup_commands)
+        run_setup_commands(folder_path, setup_commands)
+
+    update_gitignore(folder_path)
+
+
 def prepare_and_launch_session(
     issue: IssueData,
     repo_config: dict[str, str],
@@ -293,27 +331,7 @@ def prepare_and_launch_session(
     create_working_folder(folder_path)
 
     try:
-        # Setup git repo
-        setup_git_repo(folder_path, repo_url, branch_name)
-
-        # Validate the target-repo contract (.mcp.json is fatal, the rest warn)
-        validate_target_repo(folder_path)
-
-        # Run setup commands if configured
-        candidate_keys = _SETUP_COMMAND_KEYS.get(platform.system(), ())
-        setup_commands: list[str] = []
-        for key in candidate_keys:
-            value = cast(list[str] | None, repo_vscodeclaude_config.get(key))
-            if value:
-                setup_commands = value
-                break
-
-        if setup_commands:
-            validate_setup_commands(setup_commands)
-            run_setup_commands(folder_path, setup_commands)
-
-        # Update .gitignore
-        update_gitignore(folder_path)
+        _prepare_checkout(folder_path, repo_url, branch_name, repo_vscodeclaude_config)
 
         # Create workspace file
         folder_name = folder_path.name

@@ -40,9 +40,9 @@ See [step_2.md](./steps/step_2.md)
 ### Step 3: Extract `_prepare_checkout` in `session_launch.py`
 See [step_3.md](./steps/step_3.md)
 
-- [ ] Implementation: `_prepare_checkout` tests, then extract-function refactor in `prepare_and_launch_session` (behaviour unchanged)
-- [ ] Quality checks (pylint, mypy, fast pytest set, formatter) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: `_prepare_checkout` tests, then extract-function refactor in `prepare_and_launch_session` (behaviour unchanged)
+- [x] Quality checks (pylint, mypy, fast pytest set, formatter) — fix all issues
+- [x] Commit message prepared
 
 ### Step 4: `repo_session.py` — no-issue launch and `local_path` open
 See [step_4.md](./steps/step_4.md)
