@@ -12,7 +12,7 @@ from functools import partial
 from typing import Any, cast
 
 from PySide6.QtCore import QModelIndex, QPersistentModelIndex, QPoint, Qt, QTimer
-from PySide6.QtGui import QAction, QCloseEvent
+from PySide6.QtGui import QAction, QCloseEvent, QKeySequence
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -39,6 +39,7 @@ from .delegate import CellDelegate
 from .footer import FooterBar
 from .layout import TitleFitter
 from .tree_model import HubTreeModel
+from .zoom import WheelZoomFilter, step_zoom, zoom_level, zoomed_font
 
 __all__ = ["CloseHook", "HubMainWindow"]
 
@@ -93,6 +94,11 @@ class HubMainWindow(QMainWindow):
         # Set around every programmatic column resize: the header's
         # sectionResized handler then neither saves nor refits Title.
         self._programmatic_resize = False
+        self.zoom = 1.0
+        # Width of every column at zoom 1.0, by column id; shown = base × zoom.
+        self._base_widths: dict[str, float] = {
+            spec.id: float(spec.width) for spec in self._columns
+        }
         self.model = HubTreeModel(self._columns, actions.ACTIONS, self)
         self.tree = QTreeView(self)
         self._delegate = CellDelegate(self.tree)
@@ -114,10 +120,8 @@ class HubMainWindow(QMainWindow):
         self._build_docks()
         self.apply_default_layout()
         self._install_extensions()
-        # After the extensions, so it is the View menu's last entry.
-        view = self.menu("View")
-        view.addSeparator()
-        view.addAction("Reset layout").triggered.connect(self._on_reset_layout)
+        # After the extensions, so they are the View menu's last entries.
+        self._build_view_entries()
 
         bridge.snapshot_ready.connect(self._on_snapshot)
         # Last: the saved state applies on top of what an extension set up.
@@ -150,7 +154,7 @@ class HubMainWindow(QMainWindow):
         # Title takes the leftover width (TitleFitter), not the last section.
         header.setStretchLastSection(False)
         # Parented to the tree, which keeps it alive.
-        TitleFitter(tree, self._title_column, lambda: layout.TITLE_MIN_WIDTH)
+        TitleFitter(tree, self._title_column, lambda: layout.title_min_width(self.zoom))
         header.setSectionsMovable(False)
         header.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         header.customContextMenuRequested.connect(self._on_header_menu_requested)
@@ -169,6 +173,8 @@ class HubMainWindow(QMainWindow):
         tree.setMouseTracking(True)
         tree.viewport().installEventFilter(self._delegate)
         self._delegate.link_clicked.connect(self._on_link)
+        # Ctrl+wheel zooms instead of scrolling; parented to the tree.
+        tree.viewport().installEventFilter(WheelZoomFilter(self._on_zoom_step, tree))
 
     # ----------------------------------------------------------------- chrome
 
@@ -236,6 +242,28 @@ class HubMainWindow(QMainWindow):
             dock.setVisible(spec.default_visible)
             self.menu("View").addAction(dock.toggleViewAction())
             self.docks[spec.id] = dock
+
+    def _build_view_entries(self) -> None:
+        """Add Zoom in / Zoom out / Reset zoom and Reset layout to the View menu."""
+        view = self.menu("View")
+        view.addSeparator()
+        entries: tuple[tuple[str, tuple[str, ...], Callable[[], None]], ...] = (
+            ("Zoom in", ("Ctrl++", "Ctrl+="), partial(self._on_zoom_step, 1)),
+            ("Zoom out", ("Ctrl+-",), partial(self._on_zoom_step, -1)),
+            ("Reset zoom", ("Ctrl+0",), partial(self.set_zoom, 1.0)),
+        )
+        for label, keys, slot in entries:
+            act = view.addAction(label)
+            act.setShortcuts([QKeySequence(key) for key in keys])
+            act.triggered.connect(partial(self._on_view_entry, slot))
+        view.addSeparator()
+        reset = view.addAction("Reset layout")
+        reset.triggered.connect(partial(self._on_view_entry, self.reset_layout))
+
+    @staticmethod
+    def _on_view_entry(slot: Callable[[], None], _checked: bool = False) -> None:
+        """Slot of a View entry; ``triggered`` passes ``checked``."""
+        slot()
 
     def _install_extensions(self) -> None:
         """Run every UI extension's ``install`` on the built window."""
@@ -410,15 +438,53 @@ class HubMainWindow(QMainWindow):
         """Give Title the leftover viewport width, guarded against the save."""
         self._programmatic_resize = True
         try:
-            layout.fit_title(self.tree, self._title_column, layout.TITLE_MIN_WIDTH)
+            layout.fit_title(
+                self.tree, self._title_column, layout.title_min_width(self.zoom)
+            )
         finally:
             self._programmatic_resize = False
 
-    def _on_section_resized(self, logical: int, _old: int, _new: int) -> None:
-        """A user resize of a non-Title column: schedule the save, refit Title."""
+    def _on_section_resized(self, logical: int, _old: int, new: int) -> None:
+        """A user resize of a non-Title column: store its base width, save, refit.
+
+        Hiding a column reports width 0, which keeps the stored base width.
+        """
         if self._programmatic_resize or logical == self._title_column:
             return
+        if new > 0:
+            self._base_widths[self._columns[logical].id] = new / self.zoom
         self._schedule_save()
+        self._fit_title()
+
+    # ------------------------------------------------------------------- zoom
+
+    def set_zoom(self, level: float) -> None:
+        """Zoom the tree and the footer to ``level``; saved after the debounce."""
+        self._apply_zoom(level)
+        self._schedule_save()
+
+    def _on_zoom_step(self, direction: int) -> None:
+        """Zoom one step in (``direction > 0``) or out (``direction < 0``)."""
+        self.set_zoom(step_zoom(self.zoom, direction))
+
+    def _apply_zoom(self, level: float) -> None:
+        """Set the zoomed font and every non-Title width (base × ``level``).
+
+        The widths come from the stored base widths, never from the current
+        ones, so they are not recorded as user resizes.
+        """
+        self.zoom = level
+        font = zoomed_font(QApplication.font(), level)
+        self.tree.setFont(font)
+        self.footer.setFont(font)
+        self._programmatic_resize = True
+        try:
+            for column, spec in enumerate(self._columns):
+                if column != self._title_column:
+                    width = round(self._base_widths[spec.id] * level)
+                    self.tree.setColumnWidth(column, width)
+        finally:
+            self._programmatic_resize = False
         self._fit_title()
 
     def apply_default_layout(self) -> None:
@@ -431,8 +497,9 @@ class HubMainWindow(QMainWindow):
         self._programmatic_resize = True
         try:
             for column, spec in enumerate(self._columns):
+                self._base_widths[spec.id] = float(spec.width)
                 tree.setColumnHidden(column, not spec.default_visible)
-                tree.setColumnWidth(column, spec.width)
+                tree.setColumnWidth(column, round(spec.width * self.zoom))
         finally:
             self._programmatic_resize = False
         tree.header().setSortIndicator(-1, Qt.SortOrder.AscendingOrder)
@@ -452,15 +519,16 @@ class HubMainWindow(QMainWindow):
         self._save_timer.stop()
 
     def reset_layout(self) -> None:
-        """Forget the saved table and window state, then apply the defaults."""
+        """Forget the saved table, window and zoom, then apply zoom 1.0 and defaults."""
         settings = self._engine.settings
-        settings.update(persistence.TABLE_KEY, lambda _old: None, notify=False)
-        settings.update(persistence.WINDOW_KEY, lambda _old: None, notify=False)
+        for key in (
+            persistence.TABLE_KEY,
+            persistence.WINDOW_KEY,
+            persistence.ZOOM_KEY,
+        ):
+            settings.update(key, lambda _old: None, notify=False)
+        self._apply_zoom(1.0)
         self.apply_default_layout()
-
-    def _on_reset_layout(self, _checked: bool = False) -> None:
-        """Slot of View → Reset layout; ``triggered`` passes ``checked``."""
-        self.reset_layout()
 
     # ------------------------------------------------------------ persistence
 
@@ -469,12 +537,13 @@ class HubMainWindow(QMainWindow):
         self._save_timer.start()
 
     def save_table(self) -> None:
-        """Write the table state to ``hub.json`` (no re-publish)."""
+        """Write the table state and the zoom to ``hub.json`` (no re-publish)."""
         self._save_timer.stop()
         state = persistence.table_state(self.tree, self._columns)
-        self._engine.settings.update(
-            persistence.TABLE_KEY, lambda _old: state, notify=False
-        )
+        settings = self._engine.settings
+        settings.update(persistence.TABLE_KEY, lambda _old: state, notify=False)
+        zoom = self.zoom
+        settings.update(persistence.ZOOM_KEY, lambda _old: zoom, notify=False)
 
     def save_state(self) -> None:
         """Write the table and window state to ``hub.json`` (no re-publish)."""
@@ -485,20 +554,39 @@ class HubMainWindow(QMainWindow):
         )
 
     def _restore_state(self) -> None:
-        """Apply the saved window and table state; nothing saved keeps defaults."""
-        window = self._engine.settings.get(persistence.WINDOW_KEY)
+        """Apply the saved zoom, window and table state; nothing saved keeps defaults.
+
+        The zoom applies first; restored widths are taken as they are saved
+        and become base widths (width / zoom).
+        """
+        settings = self._engine.settings
+        self._apply_zoom(zoom_level(settings.get(persistence.ZOOM_KEY)))
+        window = settings.get(persistence.WINDOW_KEY)
         if isinstance(window, Mapping):
             persistence.restore_window(self, window)
-        table = self._engine.settings.get(persistence.TABLE_KEY)
+        table = settings.get(persistence.TABLE_KEY)
         if isinstance(table, Mapping):
             self._programmatic_resize = True
             try:
                 persistence.restore_table(self.tree, self._columns, table)
             finally:
                 self._programmatic_resize = False
+            self._rebase_widths()
         self._fit_title()
         # The restore itself resizes sections; that is not a user change.
         self._save_timer.stop()
+
+    def _rebase_widths(self) -> None:
+        """Take every restored non-Title width as base width × zoom.
+
+        A width that still equals its zoomed base width keeps the exact base.
+        """
+        for column, spec in enumerate(self._columns):
+            width = self.tree.columnWidth(column)
+            if column == self._title_column or width <= 0:
+                continue
+            if width != round(self._base_widths[spec.id] * self.zoom):
+                self._base_widths[spec.id] = width / self.zoom
 
     # -------------------------------------------------------------- snapshots
 

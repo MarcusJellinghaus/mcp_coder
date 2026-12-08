@@ -138,9 +138,9 @@ See [step_16.md](./steps/step_16.md)
 ### Step 17: Zoom
 See [step_17.md](./steps/step_17.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks (format, mypy, ruff, pytest incl. `hub_ui_integration`) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks (format, mypy, ruff, pytest incl. `hub_ui_integration`) — fix all issues
+- [x] Commit message prepared
 
 ### Step 18: Legend and Help → Legend
 See [step_18.md](./steps/step_18.md)

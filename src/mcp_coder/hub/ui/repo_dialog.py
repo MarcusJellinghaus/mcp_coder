@@ -40,6 +40,8 @@ from ..core.results import ActionResult
 from ..core.settings_ui import ChoreIssue, RepoSetting, setting_key
 from .base import HubEngineLike, RunAction, locked_by_no_launch
 from .keep_alive import keep_until_finished
+from .persistence import ZOOM_KEY
+from .zoom import zoom_level, zoomed_font
 
 __all__ = [
     "WIDGET_KINDS",
@@ -271,10 +273,13 @@ class RepoDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle(_TITLE)
         self.widgets: dict[tuple[RepoName, str], QWidget] = {}
+        settings = engine.settings.snapshot()
+        self.setFont(
+            zoomed_font(QApplication.font(), zoom_level(settings.get(ZOOM_KEY)))
+        )
 
         content = QWidget()
         column = QVBoxLayout(content)
-        settings = engine.settings.snapshot()
         repo_settings = sorted(settings_ui.REPO_SETTINGS, key=lambda s: s.order)
         for repo in payload.repos:
             box = QGroupBox(repo, content)

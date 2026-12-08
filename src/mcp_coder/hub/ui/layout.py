@@ -13,10 +13,21 @@ from collections.abc import Callable
 from PySide6.QtCore import QEvent, QObject, QRect
 from PySide6.QtWidgets import QStyle, QTreeView, QWidget
 
-__all__ = ["TITLE_MIN_WIDTH", "TitleFitter", "default_geometry", "fit_title"]
+__all__ = [
+    "TITLE_MIN_WIDTH",
+    "TitleFitter",
+    "default_geometry",
+    "fit_title",
+    "title_min_width",
+]
 
 TITLE_MIN_WIDTH = 200
-"""Title never shrinks below this; narrower viewports get a horizontal scroll bar."""
+"""Title's minimum width at zoom 1.0; narrower viewports get a scroll bar."""
+
+
+def title_min_width(zoom: float) -> int:
+    """Return Title's minimum width at ``zoom``: ``TITLE_MIN_WIDTH`` × zoom."""
+    return round(TITLE_MIN_WIDTH * zoom)
 
 
 def fit_title(tree: QTreeView, title_column: int, min_width: int) -> None:

@@ -23,6 +23,7 @@ __all__ = [
     "SAVE_DELAY_MS",
     "TABLE_KEY",
     "WINDOW_KEY",
+    "ZOOM_KEY",
     "restore_table",
     "restore_window",
     "table_state",
@@ -31,6 +32,8 @@ __all__ = [
 
 TABLE_KEY = "table"
 WINDOW_KEY = "window"
+ZOOM_KEY = "zoom"
+"""Zoom level (float), saved together with the table state."""
 SAVE_DELAY_MS = 500
 """Debounce of the table save after a header change."""
 FLEX_COLUMN = "title"
