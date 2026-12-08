@@ -76,6 +76,10 @@ Issues are built as `{**make_issue(n), "body": ...}`; facts via
 `make_row_facts`, contexts via `make_context()` (one call = one publish),
 `RowDraft()` per row. No edit to `tests/hub/conftest.py`.
 
+Every memo test creates its own `TasksContributor()`; never use the registered
+`CONTRIBUTORS[...]` instance: its memo persists across tests in an xdist
+worker, so call counts would depend on test order.
+
 - `test_contributor_spec`: `("tasks", 130)`.
 - body with tasks → `draft.cells["tasks"]` equals `count_tasks(body)`;
   body without tasks → no `"tasks"` key.

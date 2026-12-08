@@ -27,8 +27,10 @@ Design decisions (all from the issue, simplified per KISS review):
   shim `workflow_utils/task_tracker.py` (`mcp_workspace_isolation` contract);
   `CHECKBOX_PATTERN` is added to the shim.
 - **Parser algorithm (simplified):**
-  1. one regex removes HTML comments from the whole body (`<!--` to `-->`, or to
-     the end when unclosed);
+  1. one regex removes HTML comments from the whole body: a closed
+     `<!--…-->` always; an unclosed `<!--` to the end only when it starts a
+     line (as GitHub renders it), so a mid-line / inline-code `<!--` without
+     `-->` does not drop later tasks;
   2. `splitlines()`; each line is `lstrip(" \t>")`-ed, which removes both
      indentation and blockquote prefixes;
   3. the only state is "inside a ``` / ~~~ fence" (closing fence: same char, at
@@ -36,7 +38,9 @@ Design decisions (all from the issue, simplified per KISS review):
   4. a line needs a list marker (`-` / `*` / `+` / `1.` / `1)`), the text after
      it goes to `is_task_line`.
   Accepted edge cases (documented in the docstring): indented `- [ ]` counts;
-  `<!--` inside a code fence counts as a comment; whatever `is_task_line`
+  `<!--` inside a code fence counts as a comment (unclosed at a line start:
+  the rest of the body is dropped); a mid-line `<!--` closed by a later `-->`
+  removes the text between; whatever `is_task_line`
   accepts beyond GitHub (`- [ ]` with no text, `- [ ]x`) counts.
 - **Data:** `TaskCount(open, total, open_items: tuple[str, ...])` stored as the
   `TASKS` cell (`CellKey[TaskCount]`), set only when there is at least one task.
@@ -81,6 +85,8 @@ Modified:
 - `tests/hub/ui/test_main_window.py` (column-chooser check)
 - `docs/hub/data-model.md` (§4.2 `tasks` row)
 - `docs/hub/data-inventory/issue.md` (`tasks` row: `open_items`)
+- `docs/hub/data-inventory/row-view.md` (`cells` row: drop T1 from
+  "missing: F2, F3, T1")
 
 Not touched: `tests/hub/conftest.py` (file-size limit; tests build issues as
 `{**make_issue(n), "body": ...}`), `hub/core/columns/base.py`,
@@ -92,8 +98,8 @@ Not touched: `tests/hub/conftest.py` (file-size limit; tests build issues as
 2. `TasksContributor` + `TASKS` cell + memo + scale check; register; update
    `test_contributor_spec`.
 3. `TASKS_COLUMN`; register; update `test_basic` and `test_main_window`.
-4. `hub_ui_integration` test for the column chooser and persistence.
-5. Doc fixes.
+4. `hub_ui_integration` test for the column chooser and persistence + doc
+   fixes.
 
 ## Notes for every step
 

@@ -37,12 +37,20 @@ def count_tasks(body: str) -> TaskCount | None:
 - `from mcp_coder.workflow_utils.task_tracker import CHECKBOX_PATTERN, is_task_line`
   (never `mcp_workspace` directly: `mcp_workspace_isolation` contract).
 - Module-level compiled regexes:
-  - `_COMMENT = re.compile(r"<!--.*?(?:-->|\Z)", re.DOTALL)`
+  - `_COMMENT = re.compile(r"<!--.*?-->|^[ \t>]*<!--(?!.*?-->).*", re.DOTALL | re.MULTILINE)`:
+    a closed `<!--…-->` is always removed; an unclosed `<!--` is removed to
+    the end of the body only when it starts a line (after indentation /
+    `>`), as GitHub renders it. A mid-line or inline-code `<!--` with no
+    closing `-->` stays as text, so later tasks still count.
   - `_FENCE = re.compile(r"(`{3,}|~{3,})")`
   - `_MARKER = re.compile(r"(?:[-*+]|\d{1,9}[.)])\s+")`
 - Docstring lists the accepted edge cases: indented `- [ ]` counts (indented
-  code is not skipped); a `<!--` inside a code fence is treated as a comment;
-  `is_task_line` is reused as is, so e.g. `- [ ]` without text counts.
+  code is not skipped); comments are removed before fences are tracked, so a
+  `<!--` inside a code fence acts as a comment (closed: the comment is
+  removed; unclosed at a line start: the rest of the body is dropped); a
+  mid-line `<!--` closed by a later `-->` removes the text between, also
+  across lines and inline code; `is_task_line` is reused as is, so e.g.
+  `- [ ]` without text counts.
 
 ## ALGORITHM
 
@@ -78,8 +86,10 @@ One `pytest.mark.parametrize` table `(body, expected)` with readable ids,
 - upper-case `X` counts as done
 - ``` fence and ~~~ fence skipped; closing fence longer than the opening;
   a ~~~ line inside a ``` fence does not close it; unclosed fence skips to the end
-- single-line and multi-line HTML comment skipped; unclosed comment skips to the end;
-  `- [ ] a <!-- note -->` counts with text `a`
+- single-line and multi-line HTML comment skipped; an unclosed `<!--`
+  starting a line skips to the end; `- [ ] a <!-- note -->` counts with text
+  `a`; ``"- [ ] handle `<!--`\n- [ ] b"`` (mid-line,
+  unclosed) → total 2, `open_items == ("handle `<!--`", "b")`
 - 4-space indented `    - [ ] x` counts
 - CRLF body
 - bare `[ ] x` and `- [~] x` not counted

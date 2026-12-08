@@ -1,10 +1,11 @@
-# Step 4 — `hub_ui_integration` test for the Tasks column
+# Step 4 — `hub_ui_integration` test for the Tasks column + doc fixes
 
 ## LLM prompt
 
 > Read `pr_info/steps/summary.md`, then implement `pr_info/steps/step_4.md`:
-> add the one UI integration test. No production code changes. Run pylint,
-> pytest (fast unit tests, `-n auto`) and mypy; format; one commit.
+> add the one UI integration test and update the three doc rows. No
+> production code changes. Run pylint, pytest (fast unit tests, `-n auto`)
+> and mypy; format; one commit.
 
 ## Precondition
 
@@ -14,6 +15,9 @@
 ## WHERE
 
 - Create `tests/hub/ui/test_tasks_column.py`
+- Modify `docs/hub/data-model.md` (§4.2, row `tasks`)
+- Modify `docs/hub/data-inventory/issue.md` (row `tasks`)
+- Modify `docs/hub/data-inventory/row-view.md` (row `cells`)
 
 ## WHAT
 
@@ -50,6 +54,31 @@ assert model text == "2 open / 3"; wait until saved table.columns.tasks == {"vis
 ## DATA
 
 Saved state checked: `saved["table"]["columns"]["tasks"]["visible"] is True`.
+
+## Doc fixes
+
+`docs/hub/data-model.md` §4.2, row `tasks`:
+
+- type `TaskCount(open, total) \| None` → `TaskCount(open, total, open_items) \| None`;
+  add "`open_items` = stripped text after the checkbox of each open task, in
+  body order".
+- source `count_tasks(body)` (planned: T1) → `count_tasks(body)`
+  (`hub/core/tasks.py`), stored as the `TASKS` cell.
+
+`docs/hub/data-inventory/issue.md`, row `tasks`:
+
+- type → `TaskCount(open, total, open_items) \| None`.
+- existing-code column: now `count_tasks` (`mc:hub/core/tasks.py`), reusing
+  `is_task_line` / `CHECKBOX_PATTERN` through the
+  `workflow_utils/task_tracker.py` shim, adds `*` / `+` / ordered bullets,
+  blockquotes, fence and HTML-comment skipping.
+- status `missing: T1` → `exists: T1`.
+
+`docs/hub/data-inventory/row-view.md`, row `cells`: remove only T1 from
+"missing: F2, F3, T1".
+
+Keep the table pipes escaped (`\|`) as in the surrounding rows. No other doc
+changes (R-110 wording stays).
 
 ## Notes
 
