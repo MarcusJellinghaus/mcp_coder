@@ -31,9 +31,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: Timing tools — classify pytest calls, print the per-step split — [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation: tests first (`test_llm_timing.py`, new `test_analyze_llm_timing.py`, new `test_llm_time_report.py`), then `_pytest_columns` in `extract_llm_timing.py`, `print_pytest_split` in `analyze_llm_timing.py`, `--args-for pytest` in `llm_time_report.py`, README/docstring notes
-- [ ] Quality checks: mypy, ruff, targeted tests, then full unit suite once — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: tests first (`test_llm_timing.py`, new `test_analyze_llm_timing.py`, new `test_llm_time_report.py`), then `_pytest_columns` in `extract_llm_timing.py`, `print_pytest_split` in `analyze_llm_timing.py`, `--args-for pytest` in `llm_time_report.py`, README/docstring notes
+- [x] Quality checks: mypy, ruff, targeted tests, then full unit suite once — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 

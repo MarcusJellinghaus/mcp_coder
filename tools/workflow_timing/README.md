@@ -26,7 +26,7 @@ MLflow is not a timing source: its events carry no timestamps (see `logging_cove
 | `build_timeline.py <build>` | **End to end, one build:** LLM turns, gaps outside the LLM, and server-side check spans from the archived MCP logs. |
 | `logging_coverage.py` | **End to end, audit:** per workflow, which prompts reach MLflow and which fields they carry; with `--artifacts`, which builds archived stream files and MCP logs. |
 | `extract_llm_timing.py` | Building block: transcripts (+ `--jenkins` join) → `llm_timing_turns/api/tools/builds.csv`. |
-| `analyze_llm_timing.py` | Building block: tables from those CSVs (`--group-by`, `--repo`, `--workflow`, `--args-for`, `--outcomes`, `--detail`). |
+| `analyze_llm_timing.py` | Building block: tables from those CSVs (`--group-by`, `--repo`, `--workflow`, `--args-for`, `--outcomes`, `--detail`). With `--args-for pytest` (default), also the pytest split per step: targeted / unit suite / other, with calls per turn. |
 
 ```bash
 python tools/workflow_timing/llm_time_report.py --days 10          # extract + report
@@ -36,6 +36,22 @@ python tools/workflow_timing/analyze_llm_timing.py --repo mcp_coder --outcomes p
 ```
 
 Outputs go to `.ml_flow_analysis/` (git-ignored).
+
+### Tools CSV columns
+
+`llm_timing_tools.csv`, one row per tool call:
+
+- `session_id`, `turn_id`, `workflow`, `step`, `issue`, `repo`, `build`
+- `tool`, `bucket`, `start`, `duration_s`, `queued_s`, `is_error`
+- `args` – call arguments of checks and bash, cut at 200 chars
+- `result_head` – first 120 chars of a check/bash result
+- `test_paths` – pytest only: `True` when `extra_args` holds a relative test
+  path (absolute paths run the whole suite)
+- `pytest_kind` – pytest only: `targeted` (test paths), `unit_suite` (a
+  `not ...` marker filter, no paths, no `-k`) or `other`
+
+`test_paths` and `pytest_kind` are read from the full arguments, not from
+`args`, and are `""` on non-pytest rows.
 
 ## How time is attributed
 
