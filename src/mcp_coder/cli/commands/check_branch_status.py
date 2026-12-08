@@ -251,7 +251,11 @@ def execute_check_branch_status(args: argparse.Namespace) -> int:
             code = _pr_wait_outcome(pr_poll, current_branch, args.pr_timeout)
             if code is not None:
                 return code
-            report = pr_poll.report
+            # Without a wait context the poller skipped the wait and prepended
+            # a "Push branch…" recommendation; a PR was found, so that report
+            # is not reused and the plain collection below runs instead.
+            if pr_poll.wait_context is not None:
+                report = pr_poll.report
 
         # Wait for CI completion if a timeout is given. Skip the wait when no
         # GitHub token is present: the missing-token case degrades to the

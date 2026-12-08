@@ -277,6 +277,42 @@ class TestExecuteWaitForPr:
         assert mock_fmt.call_args.args[0] is pr_poll.report
         assert mock_fmt.call_args.kwargs == {"fail_on_reviews": False}
 
+    def test_pr_found_without_wait_context_recollects_report(
+        self,
+        _mock_resolve: Mock,
+        _mock_branch: Mock,
+        _mock_has_remote: Mock,
+        _mock_token: Mock,
+        mock_collect: Mock,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        skip_msg = "Push branch to remote before waiting for PR or CI"
+        pr_fields: dict[str, object] = {
+            "pr_found": True,
+            "pr_number": 42,
+            "pr_url": "https://github.com/org/repo/pull/42",
+        }
+        skipped = _make_report(
+            recommendations=[skip_msg, "Ready to merge"], **pr_fields
+        )
+        clean = _make_report(recommendations=["Ready to merge"], **pr_fields)
+        mock_collect.return_value = clean
+        with patch(
+            f"{_MODULE}.poll_branch_status",
+            new_callable=AsyncMock,
+            return_value=BranchStatusPollResult(skipped, None),
+        ) as mock_poll:
+            code = execute_check_branch_status(
+                _make_base_args(wait_for_pr=True, ci_timeout=0)
+            )
+
+        assert code == 0
+        mock_poll.assert_awaited_once()
+        mock_collect.assert_called_once()
+        out = capsys.readouterr().out
+        assert skip_msg not in out
+        assert "- Ready to merge" in out
+
     def test_no_pr_returns_1_without_report(
         self,
         _mock_resolve: Mock,
