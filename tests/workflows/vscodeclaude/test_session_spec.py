@@ -73,6 +73,27 @@ class TestSessionSpecRoundTrip:
         assert loaded.skip_github_install is True
         assert loaded.is_intervention is True
 
+    def test_round_trip_without_issue(self, tmp_path: Path) -> None:
+        """A repo session spec without an issue keeps ``issue_number=None``."""
+        spec = SessionSpec(
+            issue_number=None,
+            title="",
+            repo="coder",
+            status="",
+            issue_url="https://github.com/owner/coder",
+            emoji="📋",
+            commands=[],
+            timeout=300,
+            mcp_config=".mcp.json",
+            mcp_coder_install_path="/coord",
+            skip_github_install=False,
+            is_intervention=False,
+        )
+        write_session_spec(tmp_path, spec)
+        loaded = read_session_spec(tmp_path)
+        assert loaded == spec
+        assert loaded.issue_number is None
+
 
 class TestSessionSpecStaleKeys:
     """A spec JSON left behind by an older launcher still loads."""

@@ -260,6 +260,12 @@ class TestConfigSchema:
             assert field is not None, key
             assert field.field_type is list
 
+    def test_schema_repo_local_path(self) -> None:
+        """Repo sections declare the hub's open-only ``local_path`` as a string."""
+        field = _get_field_def("coordinator.repos.myrepo", "local_path")
+        assert field is not None
+        assert field.field_type is str
+
     def test_schema_langchain_endpoint_is_removed(self) -> None:
         """The retired 'endpoint' key is no longer a recognised config key."""
         assert "endpoint" not in _CONFIG_SCHEMA["llm.langchain"]

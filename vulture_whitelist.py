@@ -627,6 +627,10 @@ _.fixture_manager
 # bodies trusted and keeping IssueManager off GitHub.
 _._trusted_body
 
+# tests/workflows/vscodeclaude/test_repo_session.py - fixture registered via
+# @pytest.fixture(name="repo_folder") and injected by pytest.
+_.fixture_repo_folder
+
 # tests/workflows/vscodeclaude/test_workspace_untrusted.py - fixture forcing
 # the Windows launcher path, pulled in via usefixtures("_windows").
 _._windows
@@ -722,6 +726,10 @@ _.fixture_browser
 # tests/hub/core/actions/test_merge.py - fixture registered via
 # @pytest.fixture(name="fake"), injected by pytest.
 _.fixture_fake
+
+# tests/hub/core/test_settings_ui_repo_extras.py - fixtures registered via
+# @pytest.fixture(name="repo_url") and name="config_fails", injected by pytest.
+_.fixture_repo_url, _.fixture_config_fails
 
 # =============================================================================
 # Hub core — slots for later steps

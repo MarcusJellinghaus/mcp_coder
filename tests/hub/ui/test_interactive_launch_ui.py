@@ -13,6 +13,7 @@ from typing import Any
 import pytest
 
 from mcp_coder.hub.core import settings_ui
+from mcp_coder.hub.core.actions import repo_extras
 from mcp_coder.hub.core.actions.menu import ReposPayload
 from mcp_coder.hub.core.assess.interactive_session import (
     SESSION_CELL,
@@ -62,7 +63,16 @@ def test_repo_dialog_shows_launch_interactive_and_auto_merge(
     ) -> dict[tuple[str, str], Any]:
         return {(section, key): key == "auto_merge" for section, key, _env in keys}
 
+    def no_workspace_base() -> Any:
+        raise ValueError("workspace_base not configured")
+
     monkeypatch.setattr(settings_ui, "get_config_values", fake_get_config_values)
+    monkeypatch.setattr(
+        repo_extras,
+        "get_config_values",
+        lambda keys: {(section, key): None for section, key, _env in keys},
+    )
+    monkeypatch.setattr(repo_extras, "load_vscodeclaude_config", no_workspace_base)
     payload = ReposPayload(repos=(A,), no_launch=False, snapshot=make_snapshot())
     engine = FakeEngine(
         runner=FakeActionRunner({"repos": ActionResult(ok=True, payload=payload)}),

@@ -4,12 +4,13 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
 from mcp_coder.hub.core import actions as core_actions
 from mcp_coder.hub.core import settings_ui
+from mcp_coder.hub.core.actions import repo_extras
 from mcp_coder.hub.core.actions.base import Action, ActionContext
 from mcp_coder.hub.core.actions.menu import ReposPayload
 from mcp_coder.hub.core.cycles import launch_bot
@@ -49,14 +50,19 @@ def _setting(
 
 
 def _no_config_toml(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Make ``auto_merge`` read an unset value instead of the real config.toml."""
+    """Make every repo setting read unset values instead of the real config.toml."""
 
     def fake_get_config_values(
         keys: list[tuple[str, str, str | None]],
     ) -> dict[tuple[str, str], Any]:
         return {(section, key): None for section, key, _env in keys}
 
+    def no_workspace_base() -> Any:
+        raise ValueError("workspace_base not configured")
+
     monkeypatch.setattr(settings_ui, "get_config_values", fake_get_config_values)
+    monkeypatch.setattr(repo_extras, "get_config_values", fake_get_config_values)
+    monkeypatch.setattr(repo_extras, "load_vscodeclaude_config", no_workspace_base)
 
 
 def _payload(no_launch: bool = False) -> ReposPayload:
@@ -123,7 +129,19 @@ def test_settings_menu_opens_the_repo_dialog(
     assert dialog.windowTitle() == "Repos"
     assert not dialog.isModal()
     assert list(dialog.widgets) == [
-        (r, s) for r in (A, B) for s in ("show", "interactive", "bot", "auto_merge")
+        (r, s)
+        for r in (A, B)
+        for s in (
+            "show",
+            "interactive",
+            "bot",
+            "auto_merge",
+            "github",
+            "chores",
+            "chore_label",
+            "verify_repo",
+            "open_repo_session",
+        )
     ]
 
 
@@ -173,12 +191,16 @@ def test_readonly_shown_and_unknown_kind_skipped(
     monkeypatch.setattr(
         settings_ui,
         "REPO_SETTINGS",
-        [SHOW, _setting("info", "readonly"), _setting("link", "link")],
+        [
+            SHOW,
+            _setting("info", "readonly"),
+            _setting("other", cast(RepoSettingKind, "unregistered")),
+        ],
     )
     _window, dialog = open_dialog(_payload())
     assert dialog.widgets[(A, "info")].text() == "value of a"
     assert dialog.widgets[(B, "info")].toolTip() == "info tip"
-    assert (A, "link") not in dialog.widgets
+    assert (A, "other") not in dialog.widgets
 
 
 def test_registered_widget_kind_is_used(

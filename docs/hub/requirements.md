@@ -142,7 +142,7 @@ Levels come from the status label's `attention` field in `labels.json`, plus rul
 - **R-101** Repo settings dialog: link to the repo on GitHub.
 - **R-102** Chore issues per repo, found by a configurable label.
 - **R-103** "Verify" per repo: runs `mcp-coder verify` for that repo, in the repo's folder (D-19).
-- **R-104** "Open session" per repo without an issue, in the repo's folder (D-19), through the existing session launch; the folder is the user's own clone if `local_path` is configured, else one under `workspace_base`.
+- **R-104** "Open session" per repo without an issue, in the repo's folder (D-19). Without `local_path`: a session in a folder under `workspace_base`, prepared like an issue session. With `local_path`: only opens VS Code on the user's own clone.
 - **R-105** Tray icon and desktop notification when a row turns red or dark red, so the hub can run minimised.
 - **R-106** Analysed, awaiting blocker: status `status-01b:analysed-awaiting-blocker` between 01 and 02 (D-23; `/approve` targets D-09). The status is about incoming code changes: an issue analysed while it has an open native "blocked by" link is parked there instead of going to 02, by `/issue_approve` / `/issue_analyse_supervisor` and the `/approve` comment, and by the dispatch filter for a natively blocked `status-02` issue. An ignore label (`blocked`, `wait`, `Overview`, `Epic`) keeps today's meaning: skipped, never parked, no re-analysis. While blocked: no bot run, no session. When the last open blocker closes, a session re-runs `/issue_analyse_supervisor` against the merged code and approves to 02. The hub shows parked issues as "waiting on #N".
 - **R-108** Per-column Excel-like filters (custom header).

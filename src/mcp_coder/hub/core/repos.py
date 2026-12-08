@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import NewType
 
 from mcp_coder.mcp_workspace_github import RepoIdentifier
@@ -23,6 +24,7 @@ _REPO_KEYS = (
     "auto_merge",
     "update_issue_labels",
     "post_issue_comments",
+    "local_path",
 )
 
 
@@ -38,6 +40,7 @@ class RepoRef:
     auto_merge: bool
     update_issue_labels: bool
     post_issue_comments: bool
+    local_path: Path | None = None
 
 
 @dataclass(frozen=True)
@@ -86,6 +89,7 @@ def _load_ref(name: str, order: int) -> RepoRef:
     if not isinstance(url, str) or not url:
         raise ValueError("repo_url missing")
     job_path = values[(section, "executor_job_path")]
+    raw_local = values[(section, "local_path")]
     return RepoRef(
         name=RepoName(name),
         full_name=RepoIdentifier.from_repo_url(url).full_name,
@@ -95,6 +99,9 @@ def _load_ref(name: str, order: int) -> RepoRef:
         auto_merge=values[(section, "auto_merge")] is True,
         update_issue_labels=values[(section, "update_issue_labels")] is not False,
         post_issue_comments=values[(section, "post_issue_comments")] is not False,
+        local_path=Path(raw_local)
+        if isinstance(raw_local, str) and raw_local
+        else None,
     )
 
 

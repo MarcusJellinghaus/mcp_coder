@@ -6,14 +6,32 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Literal
 
+from mcp_coder.mcp_workspace_github import RepoIdentifier
 from mcp_coder.utils.user_config import get_config_values
+from mcp_coder.workflow_utils.issue_helpers import get_issue_status
 
+from .actions.repo_extras import open_repo_session_disabled, verify_repo_disabled
 from .cycles.launch_bot import bot_config_error
 from .model import HubSnapshot, RepoName
 from .settings import Settings
 from .ui_registry import LAUNCH_BOT_TOOLTIP
 
-RepoSettingKind = Literal["toggle", "readonly", "link", "button", "text"]
+RepoSettingKind = Literal["toggle", "readonly", "link", "button", "text", "chores"]
+
+DEFAULT_CHORE_LABEL = "chores"
+NO_CHORES = "–"
+"""Chores value when the repo is hidden or its issues cannot be read."""
+
+
+@dataclass(frozen=True)
+class ChoreIssue:
+    """One open issue of a repo carrying the repo's chore label."""
+
+    number: int
+    title: str
+    status: str
+    """The ``status-*`` label, ``""`` when none."""
+    url: str
 
 
 @dataclass(frozen=True)
@@ -116,4 +134,136 @@ AUTO_MERGE = RepoSetting(
     tooltip="From config.toml (read-only)",
 )
 
-REPO_SETTINGS: list[RepoSetting] = [SHOW, INTERACTIVE, LAUNCH_BOT, AUTO_MERGE]
+
+def _repo_identifier(repo: RepoName) -> RepoIdentifier:
+    """Return the identifier of the repo's config.toml ``repo_url``.
+
+    Raises:
+        ValueError: When ``repo_url`` is missing, not a string or not a GitHub URL.
+    """
+    section = f"coordinator.repos.{repo}"
+    url = get_config_values([(section, "repo_url", None)])[(section, "repo_url")]
+    if not isinstance(url, str):
+        raise ValueError(f"[{section}] repo_url is not set")
+    return RepoIdentifier.from_repo_url(url)
+
+
+def _github_value(
+    repo: RepoName, settings: Settings, snapshot: HubSnapshot
+) -> str | None:
+    """Return the repo's GitHub URL; ``None`` when ``repo_url`` is unusable."""
+    del settings, snapshot
+    try:
+        return _repo_identifier(repo).https_url
+    except Exception:  # pylint: disable=broad-exception-caught
+        return None
+
+
+def _chore_label_value(
+    repo: RepoName, settings: Settings, snapshot: HubSnapshot
+) -> str:
+    """Return ``repo_extras.<repo>.chore_label``; empty or unset = the default.
+
+    The default is passed explicitly: ``Settings`` defaults cover ``repos.*`` only.
+    """
+    del snapshot
+    label = settings.get(f"repo_extras.{repo}.chore_label", DEFAULT_CHORE_LABEL)
+    return label or DEFAULT_CHORE_LABEL
+
+
+def _chores_value(
+    repo: RepoName, settings: Settings, snapshot: HubSnapshot
+) -> tuple[ChoreIssue, ...] | str:
+    """Return the repo's open issues with the chore label, by number; never raises.
+
+    Repo name and label match ignoring case.
+
+    Returns:
+        The chore issues; ``NO_CHORES`` when Show is off (no issues are
+        polled) or the repo's config is unusable.
+    """
+    if settings.get(f"repos.{repo}.show") is False:
+        return NO_CHORES
+    try:
+        full_name = _repo_identifier(repo).full_name.casefold()
+        label = _chore_label_value(repo, settings, snapshot).casefold()
+        items = [
+            ChoreIssue(number, issue["title"], get_issue_status(issue), issue["url"])
+            for (name, number), issue in snapshot.issues.items()
+            if name.casefold() == full_name
+            and issue["state"] == "open"
+            and label in (on_issue.casefold() for on_issue in issue["labels"])
+        ]
+    except Exception:  # pylint: disable=broad-exception-caught
+        return NO_CHORES
+    return tuple(sorted(items, key=lambda item: item.number))
+
+
+def _no_value(repo: RepoName, settings: Settings, snapshot: HubSnapshot) -> None:
+    """Return nothing: a button has no value."""
+    del repo, settings, snapshot
+
+
+GITHUB_LINK = RepoSetting(
+    id="github",
+    label="GitHub",
+    order=40,
+    kind="link",
+    key=None,
+    value=_github_value,
+    tooltip="Open the repo on GitHub",
+)
+
+CHORES = RepoSetting(
+    id="chores",
+    label="Chore issues",
+    order=50,
+    kind="chores",
+    key=None,
+    value=_chores_value,
+    tooltip="Open issues with the chore label",
+)
+
+CHORE_LABEL = RepoSetting(
+    id="chore_label",
+    label="Chore label",
+    order=60,
+    kind="text",
+    key="repo_extras.{repo}.chore_label",
+    value=_chore_label_value,
+)
+
+# A button's id is the id of the action it triggers.
+VERIFY = RepoSetting(
+    id="verify_repo",
+    label="Verify",
+    order=70,
+    kind="button",
+    key=None,
+    value=_no_value,
+    tooltip="Run mcp-coder verify in the repo folder",
+    disabled=verify_repo_disabled,
+)
+
+OPEN_REPO_SESSION = RepoSetting(
+    id="open_repo_session",
+    label="Open session",
+    order=80,
+    kind="button",
+    key=None,
+    value=_no_value,
+    tooltip="Open a session without an issue in the repo folder",
+    disabled=open_repo_session_disabled,
+)
+
+REPO_SETTINGS: list[RepoSetting] = [
+    SHOW,
+    INTERACTIVE,
+    LAUNCH_BOT,
+    AUTO_MERGE,
+    GITHUB_LINK,
+    CHORES,
+    CHORE_LABEL,
+    VERIFY,
+    OPEN_REPO_SESSION,
+]

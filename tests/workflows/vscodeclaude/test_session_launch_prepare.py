@@ -5,12 +5,74 @@ from unittest.mock import MagicMock
 import pytest
 
 from mcp_coder.utils.subprocess_runner import CalledProcessError
-from mcp_coder.workflows.vscodeclaude.session_launch import prepare_and_launch_session
+from mcp_coder.workflows.vscodeclaude.session_launch import (
+    _prepare_checkout,
+    prepare_and_launch_session,
+)
 from mcp_coder.workflows.vscodeclaude.types import (
     RepoVSCodeClaudeConfig,
     VSCodeClaudeConfig,
 )
 from tests.github_factories import make_issue_data
+
+_SESSION_LAUNCH = "mcp_coder.workflows.vscodeclaude.session_launch"
+
+
+def _record_checkout_calls(
+    monkeypatch: pytest.MonkeyPatch,
+) -> list[tuple[str, tuple[Any, ...]]]:
+    """Patch the checkout steps on session_launch and record their calls in order."""
+    calls: list[tuple[str, tuple[Any, ...]]] = []
+    for name in (
+        "setup_git_repo",
+        "validate_target_repo",
+        "validate_setup_commands",
+        "run_setup_commands",
+        "update_gitignore",
+    ):
+
+        def _record(*args: Any, _name: str = name) -> None:
+            calls.append((_name, args))
+
+        monkeypatch.setattr(f"{_SESSION_LAUNCH}.{name}", _record)
+    monkeypatch.setattr(f"{_SESSION_LAUNCH}.platform.system", lambda: "Windows")
+    return calls
+
+
+class TestPrepareCheckout:
+    """Tests for _prepare_checkout() call order and setup-command selection."""
+
+    def test_calls_steps_in_order(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Clones, validates, runs the platform's setup commands, updates .gitignore."""
+        calls = _record_checkout_calls(monkeypatch)
+        url = "https://github.com/owner/repo.git"
+        repo_cfg: RepoVSCodeClaudeConfig = {
+            "setup_commands_windows": ["uv sync"],
+            "setup_commands_linux": ["make setup"],
+        }
+
+        _prepare_checkout(tmp_path, url, None, repo_cfg)
+
+        assert calls == [
+            ("setup_git_repo", (tmp_path, url, None)),
+            ("validate_target_repo", (tmp_path,)),
+            ("validate_setup_commands", (["uv sync"],)),
+            ("run_setup_commands", (tmp_path, ["uv sync"])),
+            ("update_gitignore", (tmp_path,)),
+        ]
+
+    def test_no_setup_commands_skips_run(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Without configured setup commands, run_setup_commands is not called."""
+        calls = _record_checkout_calls(monkeypatch)
+
+        _prepare_checkout(tmp_path, "https://github.com/owner/repo.git", None, {})
+
+        names = [name for name, _ in calls]
+        assert names == ["setup_git_repo", "validate_target_repo", "update_gitignore"]
 
 
 class TestPrepareAndLaunchSession:

@@ -68,6 +68,7 @@ UI_ACTIONS: dict[str, UiActionHandler] = {
     "open_config": open_config,
     "run_verify": show_verify_output,
     "history": open_history_dialog,
+    "verify_repo": show_verify_output,
 }
 DOCKS: list[DockSpec] = [
     DockSpec("log", "Log", 10, make_log_dock, default_visible=False)
