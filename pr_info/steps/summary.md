@@ -27,13 +27,13 @@ Display-only polish of the hub window plus one local action (reopen a closed ses
   - `link: Callable[[RowView], str | None] | None` — the `#N` link text inside the cell text; a link click runs the first applicable `double_click` action.
   - `chip: Callable[[RowView], str | None] | None` — `#rrggbb` chip colour (Status column).
   - `refusal: Callable[[RowView], str | None] | None` — text shown in the footer when a double-click finds no applicable action (Session column).
-- **Column order:** Repo 10, Issue 20, Title 30, Status 40, PR 45, Jenkins 45, Session 47, Next Action 50, Tasks 60.
+- **Column order:** Repo 10, Issue 20, Title 30, Status 40, PR 44, Jenkins 45, Session 47, Next Action 50, Tasks 60 (distinct orders; PR before Jenkins per the issue comment).
 - **Hold markers:** `⊘` = open blocker (`BlockerHold`), `⏸` = ignore label (`LabelHold` or plain `HoldReason`), both = `⊘⏸`. The Issue tooltip explains the hold, then the URL.
 - **Relation cell:** new `RelationsContributor` (`assess/relations.py`) writes `RELATIONS` (`↳` sub-issue of, `⇢` blocked by, `⇠` blocks), only for edges whose other end has the same `LinkIndex.components` group key. The tree model shows them on child rows outside Favourites.
 - **Footer:** `FooterItem` gains `id` and `zone` (`"left" | "centre" | "right"`). Zones: left = last fetch, engine state, rate limit; centre = sessions, bot, Jenkins; right = CPU, filters. Distinct orders.
 - **Bot summary:** `BOT_SUMMARY` becomes a structured `BotSummary` (kind + count + flags + detail); the footer segment renders text and one tooltip per case. Unhandled errors stay on `CycleState.last_error`.
 - **Session column:** `SessionCell` gains `known`, `text`, `lines` (Folder / Git / VS Code tooltip lines) and `refusal`; `open_mode` becomes `"show" | "reopen" | "launch" | "intervention"`. The Folder / Git / VS Code why-lines leave the Next Action tooltip (revises D-03).
-- **Actions:** new `SHOW_SESSION` (normal pool, allowed under `--no-launch`); `OPEN_SESSION` loses its `"workspace"` mode and gains `"reopen"` (long-running pool, hidden under `--no-launch`). Deliberate behaviour change per D-94 (stated in the issue).
+- **Actions:** new `SHOW_SESSION` (normal pool, allowed under `--no-launch`); `OPEN_SESSION` loses its `"workspace"` mode and applies only to `"launch"` / `"intervention"`; new `REOPEN_SESSION` (label "Open session", shares `_open_run` / `_open_confirm`, long-running pool) applies only to `"reopen"` (hidden under `--no-launch`). Session `double_click = (SHOW_SESSION.id, REOPEN_SESSION.id)`, so an empty Session cell runs nothing. Deliberate behaviour change per D-94 (stated in the issue).
 
 ### Orchestration (`workflows/vscodeclaude`)
 - `IssueState.is_ineligible` (additive), set in `assess_issue_state`.

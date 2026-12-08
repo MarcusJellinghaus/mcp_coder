@@ -28,12 +28,12 @@ def reopen_copy(session: VSCodeClaudeSession, status: str | None) -> VSCodeClaud
 def reopen_closed_session(session: VSCodeClaudeSession, assessment: SessionAssessment,
                           cached_issues_by_repo: dict[str, dict[int, IssueData]]) -> ReopenResult
 ```
-- `OpenMode = Literal["show", "reopen", "launch", "intervention"]`.
+- `OpenMode` already has `"reopen"` and `REOPEN_SESSION` already exists (step 8); this step makes the contributor produce `"reopen"` and adds `_open_run`'s reopen branch.
 
 ## HOW
 - `skip_reasons[folder] = <reason>` next to each existing skip log after the RESTART check (repo not configured, issue fetch failed, closed, status needs no session, ignore label, branch skip reason, workspace file missing, launch error). Not added to `outcomes`.
 - `_open_mode`: `"reopen"` for a known single live session that is not active, when `--no-launch` is off and `cell.refusal is None`. "Single live session" = exactly one part that is not `.to_be_deleted` (a `.to_be_deleted` sibling is ignored), the same part that supplies `SessionCell.folder` / `git`, text and refusal (step 7).
-- `OPEN_SESSION._open_run`, reopen branch (inside the existing `with SESSIONS_LOCK:`):
+- `_open_run` (run by `REOPEN_SESSION`), reopen branch (inside the existing `with SESSIONS_LOCK:`):
   ```
   session = stored session with cell.folder (load_sessions_strict) → else "session no longer exists"
   cache = snapshot_cache(ctx.snapshot, ctx.registry, [session])
@@ -44,7 +44,7 @@ def reopen_closed_session(session: VSCodeClaudeSession, assessment: SessionAsses
   result = reopen_closed_session(session, assessment, cache)
   ```
   Log a launch line on success. Return `ActionResult(ok, message, refresh=_REFRESH_SESSIONS)`.
-- `_open_confirm` for `"reopen"`: `"Reopen session for #N?\nFolder: <folder> · Git: <git> · VS Code and Claude will start in this folder."`
+- `_open_confirm` for `"reopen"`: `"Reopen session for #N?\nFolder: <folder> · Git: <git> · VS Code and Claude will start in this folder."`; when `cell.git == "Dirty"` it adds the line `"opened as is (uncommitted changes) — session files not updated"`. The confirm is where the user sees the dirty-path notice: `_action_done` shows only failed results, so the success `ActionResult` message is never displayed.
 
 ## ALGORITHM (`reopen_closed_session`)
 ```
@@ -71,6 +71,7 @@ return (False, skips.get(folder, "not reopened — see hub.log"))
 - Contributor: closed eligible → `"reopen"`; `--no-launch` → `None`; refused → `None` with refusal.
 - 1 live (closed, eligible) + 1 `.to_be_deleted`: `open_mode == "reopen"`, `cell.folder` / `cell.git` are the live part's values, and `_open_confirm` names that folder and does not contain `Git: None`.
 - Action: `DETECTION_LOCK` is held only during `build_assessments` (fakes record lock state); confirm text.
+- `_open_confirm` in `"reopen"` mode, parametrized over `cell.git`: `"Dirty"` → contains "opened as is (uncommitted changes) — session files not updated"; `"Clean"` → does not contain it.
 
 ## Commit
 `feat(hub): reopen a closed session from the Session column`

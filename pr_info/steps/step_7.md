@@ -17,7 +17,7 @@ Read `pr_info/steps/summary.md`, then implement this step (`pr_info/steps/step_7
 - `_session_text(known: bool, parts: Sequence[SessionPart]) -> str`
 - `_session_lines(parts: Sequence[SessionPart], status_row: StatusRow | None) -> tuple[str, ...]`
 - `ColumnSpec.refusal: Callable[[RowView], str | None] | None = None`
-- `SESSION_COLUMN = ColumnSpec(id="session", header="Session", order=47, width=90, default_visible=True, parts=frozenset({SESSIONS.name}), text=…, sort_key=…, background=…, tooltip=…, double_click=(OPEN_SESSION.id,), filter_values=…, refusal=…)`
+- `SESSION_COLUMN = ColumnSpec(id="session", header="Session", order=47, width=90, default_visible=True, parts=frozenset({SESSIONS.name}), text=…, sort_key=…, background=…, tooltip=…, double_click=(), filter_values=…, refusal=…)` — no double-click action yet; step 8 sets `(SHOW_SESSION.id, REOPEN_SESSION.id)`. `OPEN_SESSION` is never a Session double-click action: it also applies in `"launch"` / `"intervention"` modes (rows without a session), and an empty Session cell must do nothing (issue §5).
 - `HubMainWindow._show_message(self, text: str) -> None` — `statusBar().showMessage(text, _STATUS_TIMEOUT_MS)` for now (step 10 moves it to the footer); `_action_done` uses it too.
 
 ## HOW
@@ -44,8 +44,9 @@ Values: `▶ open`, `closed`, `dirty`, `missing`, `N sessions`, `deleting`, `?`,
 ## Tests
 - One live + one `.to_be_deleted` → the live session's state, and `cell.folder` / `cell.git` are the live part's folder and git status (not `None`); all `.to_be_deleted` → `deleting`; unknown summary → `?`; active dirty → `▶ open`; context rows get the cell.
 - Next Action tooltip no longer contains `Folder:`.
-- Session column: tooltip lines, filter values, order between Jenkins and Next Action.
+- Session column: tooltip lines, filter values; the column-order test from step 1 becomes `repo, issue, title, status, pr, jenkins, session, next_action` (the default-visible order).
 - UI: double-click on a refused Session cell shows the refusal text; nothing is sent to the engine.
+- UI: double-click on an empty Session cell of a row whose `open_mode` is `"launch"` (and one with `"intervention"`) sends no action and shows no message.
 
 ## Commit
 `feat(hub): Session column with folder, git and VS Code tooltip`

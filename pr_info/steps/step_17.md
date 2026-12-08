@@ -27,7 +27,7 @@ def set_zoom(self, level: float) -> None
 - View menu: Zoom in (`Ctrl++`, `Ctrl+=`), Zoom out (`Ctrl+-`), Reset zoom (`Ctrl+0`).
 
 ## HOW
-- `set_zoom`: font = `zoomed_font(app font, level)` on the tree and the footer; every non-Title column width = `round(base_widths[id] * level)` with header signals blocked; `fit_title` with `TITLE_MIN_WIDTH * level`; schedule the existing debounced table save, which now also writes `ZOOM_KEY` (`notify=False`).
+- `set_zoom`: font = `zoomed_font(app font, level)` on the tree and the footer; every non-Title column width = `round(base_widths[id] * level)` with `self._programmatic_resize` set (step 16's guard flag — header signals are not blocked, so the tree's own `columnResized` repaint and scroll-range update still run); `fit_title` with `TITLE_MIN_WIDTH * level`; schedule the existing debounced table save, which now also writes `ZOOM_KEY` (`notify=False`).
 - Base widths: start from spec widths; after `restore_table` set `base = width / zoom`; a user resize of a non-Title column sets `base = new / zoom`. Never rescale current widths by a ratio.
 - Startup: read `ZOOM_KEY` and apply the font before `restore_table`; restored widths are not rescaled.
 - `reset_layout` (step 16) sets zoom to 1.0 first.
@@ -40,7 +40,9 @@ def set_zoom(self, level: float) -> None
 set_zoom(level):
   self.zoom = level; font = zoomed_font(base_font, level)
   tree.setFont(font); footer.setFont(font)
-  block header signals; for id, col in non-title columns: setColumnWidth(col, round(base[id] * level)); unblock
+  self._programmatic_resize = True
+  try: for id, col in non-title columns: setColumnWidth(col, round(base[id] * level))
+  finally: self._programmatic_resize = False
   fit_title(...); self._schedule_save()
 ```
 
@@ -50,6 +52,7 @@ set_zoom(level):
 ## Tests
 - Ctrl+= / Ctrl+- / Ctrl+0 change the tree font point size; zoom in then out restores the exact original widths.
 - Ctrl+wheel event zooms and is consumed.
+- `tree.horizontalScrollBar().maximum()` changes after `set_zoom` changes the column widths (viewport narrower than the summed widths); `set_zoom` does not record its own resizes as user resizes (`_base_widths` unchanged).
 - Zoom is saved only after the debounce; startup with saved zoom 1.25 and saved widths keeps the saved widths exactly.
 - Reset layout returns to zoom 1.0.
 

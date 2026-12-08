@@ -11,7 +11,7 @@ Read `pr_info/steps/summary.md`, then implement this step (`pr_info/steps/step_1
 
 ## WHAT
 - `ColumnSpec.double_click: tuple[str, ...] = ()` (was `str | None = None`).
-- Orders: `REPO_COLUMN.order = 10`, `ISSUE_COLUMN.order = 20`, `TITLE_COLUMN.order = 30`; the rest unchanged. Reorder the `COLUMNS` list to match (cosmetic).
+- Orders: `REPO_COLUMN.order = 10`, `ISSUE_COLUMN.order = 20`, `TITLE_COLUMN.order = 30`, `PR_COLUMN.order = 44` (was 45, shared with Jenkins), `JENKINS_COLUMN.order = 45`; Status 40, Next Action 50, Tasks 60 unchanged. Reorder the `COLUMNS` list to match (cosmetic).
 - Tuples: Issue `(OPEN_ISSUE.id,)`, Status `(REFRESH_ISSUE.id,)`, PR `("open_pr",)`, Jenkins `("open_console",)`.
 - `HubMainWindow._first_applicable(self, row: RowView, action_ids: Sequence[str]) -> Action | None`
 - `_setup_tree`: `tree.setTreePosition(<title column index>)`, `tree.setIndentation(_INDENT)` with `_INDENT = 11`.
@@ -33,7 +33,7 @@ def _first_applicable(row, ids):
 - `double_click` empty tuple = no double-click action.
 
 ## Tests
-- Column order of `sorted(COLUMNS, key=order)` starts with `repo, issue, title`.
+- Column order of `sorted(COLUMNS, key=order)` starts with `repo, issue, title, status, pr, jenkins`; orders are unique. (Step 7 extends this test to `repo, issue, title, status, pr, jenkins, session, next_action`.)
 - Double-click ids are tuples (update existing asserts).
 - UI: double-click with `double_click=("missing", "go")` runs `go` (first applicable wins); `tree.treePosition()` equals the Title column; `tree.indentation() == 11`.
 
