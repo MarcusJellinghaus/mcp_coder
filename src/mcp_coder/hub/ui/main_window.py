@@ -53,8 +53,6 @@ CloseHook = Callable[[], bool]
 """Called on close; ``True`` keeps the window open (it is hidden instead)."""
 
 _TITLE = "mcp-coder hub"
-_TITLE_COLUMN = "title"
-"""Column id that carries the tree decoration (expand arrow, indentation)."""
 _INDENT = 11
 """Tree indentation per level, in pixels."""
 _MESSAGE_TIMEOUT_MS = 10_000
@@ -94,8 +92,11 @@ class HubMainWindow(QMainWindow):
         self.setWindowTitle(_TITLE)
 
         self._columns = tuple(sorted(engine.columns, key=lambda spec: spec.order))
+        # Title carries the tree decoration and takes the leftover width.
         self._title_column = next(
-            i for i, spec in enumerate(self._columns) if spec.id == _TITLE_COLUMN
+            i
+            for i, spec in enumerate(self._columns)
+            if spec.id == persistence.FLEX_COLUMN
         )
         # Set around every programmatic column resize: the header's
         # sectionResized handler then neither saves nor refits Title.
