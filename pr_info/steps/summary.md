@@ -42,7 +42,7 @@ Design choices (KISS):
 | `docs/processes-prompts/development-process.md` | `/epic_run` line (`:90`): epic order instead of "in sub-issue order", merges with the opt-in; PR merge row (`:104`): `/epic_run` merges with the opt-in |
 | `docs/processes-prompts/processes/10-pr-merge.md` | Actor: `/epic_run` merges with the run's opt-in |
 | `docs/repository-setup/claude-code.md` | `/epic_run` row: you review and merge, unless you allow merges for the run |
-| `docs/repository-setup/claude-permissions/tool-inventory.md` | Line 18: `git_branch` gets `S`; line 134: drop the `epic_run` `git rebase` grant |
+| `docs/repository-setup/claude-permissions/tool-inventory.md` | Line 18: `git_branch` gets `S`; line 34: `git_branch` guard row names `update=True`; line 134: drop the `epic_run` `git rebase` grant |
 
 No files are created besides these plan files. No folders or modules are created.
 

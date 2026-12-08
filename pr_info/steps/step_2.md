@@ -16,7 +16,7 @@ Step 1 is committed: `.claude/skills/epic_run/SKILL.md` no longer lists `"Bash(g
 - `docs/processes-prompts/development-process.md` (line ~90, `/epic_run` sentence; line ~104, PR merge row)
 - `docs/processes-prompts/processes/10-pr-merge.md` (line ~15, Actor)
 - `docs/repository-setup/claude-code.md` (line ~84, `/epic_run` row)
-- `docs/repository-setup/claude-permissions/tool-inventory.md` (line ~18 Git row, line ~134 Bash row)
+- `docs/repository-setup/claude-permissions/tool-inventory.md` (line ~18 Git row, line ~34 guards row, line ~134 Bash row)
 
 ## WHAT — exact edits
 
@@ -43,6 +43,9 @@ No functions. These are text replacements.
      | Git | git (…unchanged…), get_base_branch, check_branch_status | L | ✓ | git_branch | S | ✓ |
      | | | | | git_branch_delete | – | ✓ |
      ```
+   - Line 34 (guards table, `git_branch` row):
+     - old: ``| git_branch | switch, or create from HEAD / local / `origin/` base | — never fetches |``
+     - new: ``| git_branch | switch, or create from HEAD / local / `origin/` base; `update=True` fetches `origin`, then fast-forwards only (never merges, rebases or forces) | create when `origin/<name>` exists; any call during a rebase or merge |``
    - Line 134 (`git rebase/add/…` row), "Pre-approved by" cell:
      - old: `` `rebase` skill; `epic_run` skill (`git rebase` only) ``
      - new: `` `rebase` skill ``

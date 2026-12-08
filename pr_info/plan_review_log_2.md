@@ -61,3 +61,16 @@ User decision before round 1: keep the landed `## Merging` section and grant; ga
 
 **Status**: committed
 
+## Round 4 — 2026-12-08
+**Findings**: no critical or high; round 3 diff verified; whole-plan pass clean (precondition, keep targets, tool semantics, test, deploy-neutral prose, all Step 2 old strings).
+- M: `tool-inventory.md:34` guards row says `git_branch` "never fetches"; the skill now grants it and relies on `update=True` (fetch + fast-forward). Step 2 already edits that file.
+- Optional: add `epic_run` to the `git_branch` "Where" list at `tool-inventory.md:125`.
+
+**Decisions**: guard row accepted (A) — same file, one row, this PR introduces the reliance. Line 125 skipped (cosmetic).
+
+**User decisions**: none.
+
+**Changes**: `step_2.md` — item 6 adds the line 34 guard-row edit (`update=True` fetches `origin`, fast-forwards only; refuses create when `origin/<name>` exists and any call during a rebase or merge); WHERE line names line ~34. `summary.md` — files-table `tool-inventory.md` row names line 34.
+
+**Status**: committed
+
