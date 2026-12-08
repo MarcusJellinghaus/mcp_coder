@@ -1,12 +1,15 @@
-# Step 1 — `/epic_run` list mode in `SKILL.md`
+# Step 1 — `/epic_run` list mode in `SKILL.md` and the docs
 
 ## LLM prompt
 
-Read `pr_info/steps/summary.md`, then implement this step (`pr_info/steps/step_1.md`) only. Edit `.claude/skills/epic_run/SKILL.md` exactly as listed under "Edits": each edit names an existing anchor text and its replacement. Keep the rest of the skill unchanged, word for word. Then run the checks under "Checks" and commit once.
+Read `pr_info/steps/summary.md`, then implement this step (`pr_info/steps/step_1.md`). Edit `.claude/skills/epic_run/SKILL.md` and the three docs exactly as listed under "Edits" and "Doc edits": each edit names an existing anchor text and its replacement. Keep the rest of each file unchanged, word for word. Then run the checks under "Checks" and commit once.
 
 ## WHERE
 
-- `.claude/skills/epic_run/SKILL.md` (only this file).
+- `.claude/skills/epic_run/SKILL.md`
+- `docs/processes-prompts/claude_cheat_sheet.md`
+- `docs/processes-prompts/development-process.md`
+- `docs/repository-setup/claude-code.md`
 
 ## WHAT
 
@@ -15,7 +18,8 @@ Prose only: no functions, no signatures. `allowed-tools` stays unchanged.
 ## HOW
 
 - Use `edit_file` with the anchors below.
-- An anchor not found verbatim (the skill changed since planning) → write one line to `pr_info/.blocked.txt` naming the missing anchor, and stop.
+- An anchor not found verbatim (the file changed since planning) → write one line to `pr_info/.blocked.txt` naming the file and the missing anchor, and stop.
+- Inside a Markdown table cell, write `|` as `\|`.
 - Body text must not name Python tools (see `tests/cli/commands/test_init_deployed_neutral.py`). A backticked `docs/…` / `tools/…` path needs "in the mcp-coder repository" on the same line.
 
 ## ALGORITHM (list mode, as the edited skill describes it)
@@ -131,6 +135,23 @@ Insert directly after the bullet starting `- The epic carries the ignore label`:
   - Anchor: `- Bash log: `.scratch/logs/epic_run/<epic>_bash_commands.md`, one per epic, appended across runs.`
   - New: `- Bash log: `.scratch/logs/epic_run/<run key>_bash_commands.md`, one per run key, appended across runs.`
 
+## Doc edits
+
+**D1 — `docs/processes-prompts/claude_cheat_sheet.md`, the `/epic_run` table row**
+
+- Anchor: ``| `/epic_run <epic>` | Work through an epic's sub-issues in epic order, gated by native blockers:``
+- New: ``| `/epic_run <epic> \| --issues <N,N,...>` | Work through an epic's sub-issues in epic order, or a list of issues in list order, gated by native blockers:``
+
+**D2 — `docs/processes-prompts/development-process.md`, the `/epic_run` paragraph**
+
+- Anchor: ``/epic_run <epic>` runs an epic's sub-issues in one session, in epic order and gated by native blockers, merges``
+- New: ``/epic_run <epic>` runs an epic's sub-issues in one session, in epic order and gated by native blockers (`/epic_run --issues <N,N,...>`: a list of issues, in list order), merges``
+
+**D3 — `docs/repository-setup/claude-code.md`, the `/epic_run` table row**
+
+- Anchor: ``| `/epic_run` | Work through an epic's sub-issues in one session:``
+- New: ``| `/epic_run` | Work through an epic's sub-issues, or a list of issues (`--issues <N,N,...>`), in one session:``
+
 ## Tests
 
 None new (Markdown only). The guarding tests are listed in the summary.
@@ -143,4 +164,4 @@ None new (Markdown only). The guarding tests are listed in the summary.
    - `tests/icoder/test_repo_skills.py`
 2. `run_mypy_check`, `run_ruff_check`.
 3. Full unit suite once.
-4. `run_format_code`, then commit `.claude/skills/epic_run/SKILL.md` with the message `docs(epic_run): accept a list of issues (--issues)`.
+4. `run_format_code`, then commit `.claude/skills/epic_run/SKILL.md` and the three docs with the message `docs(epic_run): accept a list of issues (--issues)`.

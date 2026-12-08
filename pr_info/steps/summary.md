@@ -30,10 +30,10 @@ The detailed list-mode watcher rules already live in `.claude/skills/epic_run/wa
 
 | File | Change |
 |---|---|
-| `.claude/skills/epic_run/SKILL.md` | Frontmatter `description` / `argument-hint`; intro; "List mode" bullet in "Flow"; watcher restarts in "Flow" and "Branches"; idle-twice stop; "blocked by" column; "Watching" split by mode; run key in "Flow" and "Logs" (step 1) |
-| `docs/processes-prompts/claude_cheat_sheet.md` | `/epic_run` row shows `--issues` (step 2) |
-| `docs/processes-prompts/development-process.md` | `/epic_run` paragraph shows `--issues` (step 2) |
-| `docs/repository-setup/claude-code.md` | `/epic_run` row shows `--issues` (step 2) |
+| `.claude/skills/epic_run/SKILL.md` | Frontmatter `description` / `argument-hint`; intro; "List mode" bullet in "Flow"; watcher restarts in "Flow" and "Branches"; idle-twice stop; "blocked by" column; "Watching" split by mode; run key in "Flow" and "Logs" |
+| `docs/processes-prompts/claude_cheat_sheet.md` | `/epic_run` row shows `--issues` |
+| `docs/processes-prompts/development-process.md` | `/epic_run` paragraph shows `--issues` |
+| `docs/repository-setup/claude-code.md` | `/epic_run` row shows `--issues` |
 
 No files are created and no folders are added. `watch_list_mode.md`, the step skills and `allowed-tools` stay unchanged.
 
@@ -47,5 +47,4 @@ No new tests: the change is Markdown only, and these existing tests guard it:
 
 ## Steps
 
-1. `SKILL.md`: list mode (one commit).
-2. Docs: the `--issues` form in the three docs (one commit).
+1. `SKILL.md` list mode and the `--issues` form in the three docs (one commit).
