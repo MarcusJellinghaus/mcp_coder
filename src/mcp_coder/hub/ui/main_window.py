@@ -34,6 +34,7 @@ from ..core.results import ActionResult
 from . import extensions, persistence
 from .adapter import QtSnapshotBridge
 from .base import HubEngineLike, locked_by_no_launch
+from .chrome import apply_chrome
 from .delegate import InlineButtonDelegate
 from .footer import FooterBar
 from .tree_model import HubTreeModel
@@ -105,6 +106,7 @@ class HubMainWindow(QMainWindow):
         self.view_mode_combo = QComboBox(self.toolbar)
         self._build_toolbar()
         self._build_menus()
+        apply_chrome(self, self.toolbar)
         self._build_docks()
         self._install_extensions()
 
