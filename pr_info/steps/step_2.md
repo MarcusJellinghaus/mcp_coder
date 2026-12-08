@@ -17,6 +17,7 @@
 - `tools/workflow_timing/README.md`
 - `tests/tools/workflow_timing/test_llm_timing.py` (extend)
 - `tests/tools/workflow_timing/test_analyze_llm_timing.py` (new)
+- `tests/tools/workflow_timing/test_llm_time_report.py` (new)
 
 Tests import the scripts by bare name via `importlib.import_module`, as
 `test_llm_timing.py` does (`conftest.py` puts `tools/workflow_timing` on
@@ -69,18 +70,23 @@ Helper `_write_csvs(base: Path) -> None` writes with `csv.DictWriter`:
 
 No API CSV is needed (`read_csv` returns `[]`, `print_api` returns early).
 
-Tests:
+Test `test_pytest_split_per_step(tmp_path, capsys)`: `_write_csvs(tmp_path)`;
+`analyze_llm_timing.main(["--input", str(tmp_path), "--slowest", "0"])`
+(default `--args-for` is `pytest`). Find the output line containing
+`implement/implement_step` and `unit_suite`; `line.split()[1:]` ==
+`["unit_suite", "2", "3.0", "90.0", "1.00"]`. The `targeted` line ends in
+`0.50`. No line with kind `""`/read.
 
-1. `test_pytest_split_per_step(tmp_path, capsys)`: `_write_csvs(tmp_path)`;
-   `analyze_llm_timing.main(["--input", str(tmp_path), "--slowest", "0"])`
-   (default `--args-for` is `pytest`). Find the output line containing
-   `implement/implement_step` and `unit_suite`; `line.split()[1:]` ==
-   `["unit_suite", "2", "3.0", "90.0", "1.00"]`. The `targeted` line ends in
-   `0.50`. No line with kind `""`/read.
-2. `test_report_shows_pytest_split_without_jenkins(tmp_path)`: `_write_csvs(tmp_path)`;
-   `llm_time_report.main(["--output", str(tmp_path), "--skip-extract", "--no-jenkins"])`
-   returns 0; the single `llm_time_report_*.md` in `tmp_path` contains
-   `## pytest split` and `unit_suite`.
+### `test_llm_time_report.py` (new)
+
+Reuses the CSV helper: `from tests.tools.workflow_timing.test_analyze_llm_timing import _write_csvs`
+(`tests/tools/workflow_timing/` is a package). Imports `llm_time_report` by
+bare name via `importlib.import_module`.
+
+Test `test_report_shows_pytest_split_without_jenkins(tmp_path)`: `_write_csvs(tmp_path)`;
+`llm_time_report.main(["--output", str(tmp_path), "--skip-extract", "--no-jenkins"])`
+returns 0; the single `llm_time_report_*.md` in `tmp_path` contains
+`## pytest split` and `unit_suite`.
 
 ## 2. Implementation
 
@@ -170,10 +176,10 @@ calls per step split into targeted / unit_suite / other, with calls per turn.`
 ## Checks
 
 mypy, ruff, then the targeted tests
-(`markers=[<unit filter>]`, `extra_args=["tests/tools/workflow_timing/test_llm_timing.py", "tests/tools/workflow_timing/test_analyze_llm_timing.py"]`),
+(`markers=[<unit filter>]`, `extra_args=["tests/tools/workflow_timing/test_llm_timing.py", "tests/tools/workflow_timing/test_analyze_llm_timing.py", "tests/tools/workflow_timing/test_llm_time_report.py"]`),
 then the full unit suite once.
 
 ## Commit
 
 `feat(tools): classify pytest calls as targeted / unit suite in timing tools`
-(paths: the six files above).
+(paths: the seven files above).

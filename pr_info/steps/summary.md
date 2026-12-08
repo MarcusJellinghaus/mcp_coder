@@ -63,7 +63,8 @@ Modified:
 
 Created:
 
-- `tests/tools/workflow_timing/test_analyze_llm_timing.py` — split output of `analyze_llm_timing.main` and of the report
+- `tests/tools/workflow_timing/test_analyze_llm_timing.py` — split output of `analyze_llm_timing.main`
+- `tests/tools/workflow_timing/test_llm_time_report.py` — the report shows the split without Jenkins
 
 ## Unit filter (exact string, used in every copy)
 
