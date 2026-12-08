@@ -31,3 +31,29 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-08
+
+**Findings**:
+
+pr_info/steps/step_1.md:90 — high — The updater regex has two escaping layers and the plan never says which spelling reaches `search_files`. After a verbatim insert, the agent file holds `[\\ufeff\\u200b-\\u200d\\u2060]`. If that text reaches the tool without JSON decoding, the character class holds a reversed range (`b-\`). That makes the regex invalid, so `search_files` falls back to a literal-text search, which never matches. Every re-check would then pass without checking anything (reasoned from regex rules, not run). Line 91's "visible escaped text `\\ufeff`" also shows two backslashes, but the text in a real issue body has one. Fix: name the one exact pattern string the tool must receive. Then have the updater confirm the pattern finds a planted U+FEFF before relying on zero matches.
+pr_info/steps/step_1.md:235 — high — Check 4 passes only on zero matches and has no positive control. With the same ambiguity ("backslashes doubled inside the tool argument" on top of a spelling the plan already shows doubled), an invalid regex falls back to a literal search and passes every time. Fix: before trusting zero matches in the four files, run the pattern once against a `.scratch/` probe file that contains a real U+FEFF and require a match there. Delete the probe file afterwards.
+pr_info/steps/step_1.md:84 — medium — The new **Invisible characters** bullet ("never type escape sequences for invisible characters into tool arguments") contradicts the **Re-check** bullet at line 89, which requires typing `\ufeff`-style escapes into the `search_files` pattern. An updater that follows the first rule cannot run the second. Fix: scope the rule to body text written with `edit_file`/`save_file`, and name the regex argument as the one allowed exception, spelled exactly.
+pr_info/steps/step_1.md:160 — high — Unmeasured runtime questions have no way to reach the analyst. Step 3 (line 179) sends such a question "to the next analyst round to measure". But the new Workflow step 1 text passes only the changed-section headings, and `issue-analyst.md` (line 120) limits that round to those sections. A question outside the changed sections is never measured or reported as "not measurable". Step 6 (line 193) then keeps looping until the round-5 safety valve, which burns the very rounds the issue wants to save. Fix: step 1 also passes the open runtime questions from step 3, worded as questions to measure (a question is not a conclusion), and the analyst bullet allows that measurement outside the named sections.
+
+**Decisions**:
+
+tasks
+
+- pr_info/steps/step_1.md:~90-91: define one exact pattern string that search_files must receive, with exactly one backslash before each escape. In words, it is: open bracket, backslash-u-feff, backslash-u-200b, hyphen, backslash-u-200d, backslash-u-2060, close bracket. State that this single-backslash form is what the tool gets after JSON decoding. Fix the line 91 example so that it also shows one backslash. Add a step: before the updater trusts zero matches, it confirms the pattern matches a planted U+FEFF.
+- pr_info/steps/step_1.md:~235 (Check 4): add a positive control. Write a .scratch/ probe file that contains a real U+FEFF character. Run the same search_files pattern against it and require a match, then delete the probe file. Only after that, require zero matches in the four edited files.
+- pr_info/steps/step_1.md:~84: limit the **Invisible characters** bullet to body text written with edit_file/save_file. Name the search_files regex argument from the Re-check bullet as the only allowed exception, and refer to it by the exact pattern spelling defined there.
+- pr_info/steps/step_1.md:~160/179 and the issue-analyst.md edit (~line 120): have supervisor Workflow step 1 also pass the open runtime questions from step 3 to the analyst. Word them as questions to measure, not as conclusions. Change the analyst bullet so it may measure those questions outside the named changed sections and must report each one as either measured or not measurable.
+
+**Changes**:
+
+applied
+applied
+applied
+applied
+applied
