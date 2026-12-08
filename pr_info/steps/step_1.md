@@ -9,7 +9,7 @@
 
 ## Precondition
 
-`.claude/skills/epic_run/SKILL.md` still has the sections `## Flow`, `## Series and dependencies`, `## Per sub-issue`, `## Stops that need the user`, `## Status table`, `## Watching`, `## Trusted authors`, `## Writes without asking`, `## Logs`, `## Cross-repo`, and its frontmatter still lists `"Bash(git rebase *)"`. If not (e.g. #1557 or #1643 landed first and reshaped them), write one line to `pr_info/.blocked.txt` naming the missing section, and stop.
+`.claude/skills/epic_run/SKILL.md` still has the sections `## Flow`, `## Series and dependencies`, `## Per sub-issue`, `## Merging`, `## Stops that need the user`, `## Status table`, `## Watching`, `## Trusted authors`, `## Writes without asking`, `## Logs`, `## Cross-repo`, and its frontmatter still lists `"Bash(git rebase *)"` and `"Bash(mcp-coder gh-tool merge-pr *)"`. If not (e.g. #1557 or #1643 landed first and reshaped them), write one line to `pr_info/.blocked.txt` naming the missing section, and stop.
 
 ## WHERE
 
@@ -23,6 +23,7 @@ In `tests/icoder/test_repo_skills.py`:
 
 ```python
 GIT_BRANCH_TOOL = "mcp__mcp-workspace__git_branch"
+MERGE_PR_GRANT = "Bash(mcp-coder gh-tool merge-pr *)"
 
 
 def test_epic_run_is_user_only(repo_skills: dict[str, ClaudeSkill]) -> None:
@@ -32,9 +33,11 @@ def test_epic_run_is_user_only(repo_skills: dict[str, ClaudeSkill]) -> None:
 
 
 def test_epic_run_grants(repo_skills: dict[str, ClaudeSkill]) -> None:
-    """``epic_run`` switches branches through MCP and pre-approves no rebase."""
+    """``epic_run`` switches branches through MCP, may run ``merge-pr``
+    and pre-approves no rebase."""
     tools = [str(entry) for entry in repo_skills["epic_run"].allowed_tools]
     assert GIT_BRANCH_TOOL in tools
+    assert MERGE_PR_GRANT in tools
     assert not [entry for entry in tools if "git rebase" in entry]
 ```
 
@@ -57,6 +60,7 @@ on start / resume / each event:
     else released 01b (every open blocker at status-99:merged, no open session) and a free lane -> final round
     else first bot-blocking human step -> run it
     else first unanalysed status-01 with a free lane -> early analysis
+    status-10 row / PR created -> "Merging" (merge-pr if opt-in on and not merge-self, else ready-to-merge stop once)
     restart the watcher if the list isn't empty; every unheld sub-issue finished -> End
 ```
 
@@ -73,6 +77,7 @@ allowed-tools:
   - TaskStop
   - mcp__mcp-workspace__git_branch
   - mcp__mcp-workspace__github_issue_set_status
+  - "Bash(mcp-coder gh-tool merge-pr *)"
 ```
 
 The other frontmatter keys stay unchanged.
@@ -100,7 +105,7 @@ Replace "you work through the epic's sub-issues in order" with "you work through
   3. an unanalysed `status-01` sub-issue without an open question to the user → early analysis in a free lane.
 
   A pending branch step (any step that switches off `main`: a clear-cut fix, a failure-label step, `status-17f-tasks`, PR triage) overrides this order: launch no new lane, not even a released `status-01b` final round; wait until no analyst, updater or approver agent is running (a lane parked on an unanswered question to the user doesn't count), run the branch step, then resume the picker. No lane free → wait for the next event. Branch mechanics: "Branches".
-- Bot steps and `status-10` → the watcher ("Watching").
+- Bot steps and `status-10` → the watcher ("Watching"); at `status-10` also "Merging".
 - On each event: rebuild the table, act, run the work picker, restart the watcher if the list isn't empty. Every unheld sub-issue finished → "End".
 ```
 
@@ -125,7 +130,7 @@ Replace the whole section with the following. Bullets marked *(keep)* keep their
     - a clear-cut hand-off: the hand-off at `status-04`, `status-07` or a failure label names a fix that is concrete, small (one or two files) and uncontested (no options, no scope change) → make the fix on the issue branch ("Branches"), commit and push through `commit-pusher` (the launch prompt names the exact file paths and the commit message), then promote: `status-04` → `status-05:plan-ready`; `status-07` → `status-17:code-review-bot`, or `status-08:ready-pr` when the hand-off reason is already resolved and nothing needs fixing; a failure label → its retry label, found as for a transient failure. One clear-cut fix per sub-issue per hand-off kind, counted from the journal (also after a resume). Never commit through the GitHub contents API.
 - **Approvals:** only 01→02 or 01→01b, and 01b→02, through `issue-approver`. 04→05 and 07→08 are the user's, except after a clear-cut hand-off.
 - **Branches:**
-  - Switch to an issue's branch whenever a linked branch exists and the step's skill works on the current branch, including failure labels, `status-17f-tasks` and clear-cut fixes (`github_issue_view(include_linked_branches=True)`, then `git_branch(name, update=True)`). Never create one. A diverged branch (switched to but not updated) is a stop; never reset.
+  - Switch to an issue's branch whenever the step's skill works on the current branch, including failure labels, `status-17f-tasks`, PR triage and clear-cut fixes: the linked branch (`github_issue_view(include_linked_branches=True)`), else (GitHub removes it once a PR is open) the `Branch:` line of `check_branch_status(issue=N, ci_timeout=0)`; then `git_branch(name, update=True)`. Never create one. A diverged branch (switched to but not updated) is a stop; never reset.
   - Branch steps only while no analyst, updater or approver agent is running: they read the shared checkout. A lane parked on an unanswered question to the user doesn't count. A pending branch step blocks every new lane, a released `status-01b` final round included: wait until those agents have finished, run the branch step, then resume the work picker ("Flow"). No new lane starts while the checkout is on an issue branch.
   - Delete the local issue branch from `main` after each step (`git_branch_delete`). If it refuses, leave the branch and mention it. *(keep)*
   - Never rebase or force-push an issue branch unless the user asks. Rebasing is automated (rebase gate, `status-71` fix-conflict); its failure is a stop.
@@ -136,23 +141,37 @@ Replace the whole section with the following. Bullets marked *(keep)* keep their
   - Then `git_branch(name=<base>, update=True)`; not updated → stop.
   - Restart the watcher after updating or returning to `main`.
 - **After a merge:** a merge counts only once `github_pr_view` shows the PR as merged, or the issue carries `status-99`. Then update the base branch.
-- **Merge:** a PR is ready when `check_branch_status(issue=N, ci_timeout=0)` shows CI green, no non-green checks and `pr_mergeable_state` clean.
-  - The opt-in: off by default. The user switches it on (e.g. "merge on my own for this run") or off (e.g. "stop merging") at any point → a journal line each; the latest one counts, also on resume.
-  - `merge-self #N`: the user names a sub-issue they merge themselves (e.g. "I merge #N myself") → a journal line, read on resume. It keeps the "ready to merge" stop even while the opt-in is on.
-  - Merge a ready PR yourself only when the opt-in is on, the sub-issue is not `merge-self`, and a merge tool is available to this skill. Otherwise → the "ready to merge" stop. Never improvise a merge with Bash (`gh`) or direct API calls.
-  - Lookup failure (no linked branch and no open PR that closes the issue) → the "ready to merge" stop.
-  - Not ready yet → the "ready to merge" stop still goes out, with the readiness state (CI pending, CI red, or the mergeable state) ("Status table"); a red CI or a non-clean mergeable state is a stop.
 - **Merged-PR lookup** (closed blocker, or a `status-10` entry without an open PR): *(keep the three sub-bullets)*
 - **End:** every unheld sub-issue finished → report, listing the held ones; offer to close the epic only when none are held; delete the run folder.
 ```
 
-Removed: the `**Resume:**` bullet, "After its predecessor has merged …", "Continue with the next sub-issue", `git fetch` + `git rebase origin/<base>`.
+Removed: the `**Resume:**` bullet, "After its predecessor has merged …", "Continue with the next sub-issue", `git fetch` + `git rebase origin/<base>`, the **PR lookup** bullet (replaced by `check_branch_status(issue=N, ci_timeout=0)` in "Branches" and "Status table"). The merge rules live only in `## Merging`; "Per sub-issue" has no merge bullet.
+
+### `## Merging` — changes only
+
+Replace the **When** bullet with the bullets below. **How**, **Merged**, **Refused `dirty` / `ci-failed`** and **Any other refusal** stay unchanged (including "Watcher restarts … never stop a running `merge-pr` task" under **How**). The "Only this repo" bullet is dropped: its rule moves into the stop bullet.
+
+```markdown
+- **Opt-in:** off by default. The user switches it on (e.g. "merge on my own for this run") or off (e.g. "stop merging") at any point → a journal line each; the latest one counts, also on resume.
+- **`merge-self #N`:** the user names a sub-issue they merge themselves (e.g. "I merge #N myself") → a journal line, read on resume; the status table shows `merge-self`.
+- **Ready-to-merge stop instead of `merge-pr`:** opt-in off, a `merge-self` sub-issue, a child in another repo (the command works on the local repository only), or the installed `mcp-coder` has no `merge-pr` (its output says `invalid choice: 'merge-pr'`; match that text, not the exit code). Say "PR #N for #X is ready to merge" once per issue per session, with the readiness state from the status table's `check_branch_status` (CI pending or red, non-green checks, the mergeable state; none when the lookup fails). Never merge any other way (Bash `gh`, direct API calls).
+- **When:** otherwise `mcp-coder gh-tool merge-pr <N>` on the first `status-10` sighting of an issue in the session (switching the opt-in on counts as a new sighting for every sub-issue at `status-10`); again only after the issue was seen at another label and came back to `status-10`.
+  - Not on every `PR created` line: the watcher repeats it on each restart.
+  - Never while a `merge-pr` run for that issue is still running.
+  - At most 3 runs per issue per session, then a stop.
+- **Withdrawn while running:** the user switches the opt-in off or names the issue `merge-self` while its `merge-pr` task runs → `TaskStop` that task (it writes nothing before its final merge call). Its output already shows `merged PR #` → handle it as "Merged". This is the only reason to stop a running `merge-pr`; watcher restarts never do.
+```
 
 ### `## Stops that need the user` — changes only
 
 - **Plan / code review labels**: start with "Unless clear-cut ("Per sub-issue"): report and ask …", rest unchanged.
 - New bullet after it: `- **A second clear-cut hand-off** of the same kind on one sub-issue.`
-- **Merge**: `- **Merge:** the user merges unless you may merge ("Merge": opt-in on, not `merge-self`, merge tool available) — so always for a `merge-self` sub-issue. Say "PR #N for #X is ready to merge".`
+- **Merge**: replace the bullet and its two sub-bullets with:
+  ```markdown
+  - **Merge:**
+    - The ready-to-merge stop ("Merging").
+    - A `merge-pr` stop as in "Merging": a refusal other than `dirty` / `ci-failed`, exit 2, a 4th run.
+  ```
 - **A failure that isn't transient**: "… that isn't transient or clear-cut (failure label, `RESULT: problem`): diagnose, then ask."
 - New bullet: `- **Branch state:** the `git status --branch` check fails, a switch finds a diverged branch, or the automated rebase fails. Never reset.`
 - Replace "**Rebasing the issue's own branch:** ask first." with "**Rebasing an issue's branch:** only when the user asks."
@@ -165,11 +184,11 @@ Removed: the `**Resume:**` bullet, "After its predecessor has merged …", "Cont
 ## Status table
 
 - Columns: issue | state | status label | branch / PR. A held sub-issue shows `held` in `state`; a `merge-self` sub-issue shows `merge-self` there.
-- Show it at start and after each event, rebuilt from GitHub each time: `github_issue_view(include_comments=False, include_linked_branches=True)` per open sub-issue; from `status-10` on, `check_branch_status(issue=N, ci_timeout=0)` for the PR and its readiness ("Merge").
+- Show it at start and after each event, rebuilt from GitHub each time: `github_issue_view(include_comments=False, include_linked_branches=True)` per open sub-issue; from `status-10` on, `check_branch_status(issue=N, ci_timeout=0)` for the branch / PR column and the readiness state shown in the ready-to-merge stop (not a merge gate).
 - An open `status-99:merged` sub-issue is shown as finished and needs no step.
 - **Event:**
   - a watcher `RESULT:`, a finished step, a lane's approval returning, a user message, or the follower's `<entry> PR created` line;
-  - a `PR created` line or a `status-10` row: read readiness ("Merge"). Ready and "Merge" lets you merge → merge. Otherwise send the "PR #N for #X is ready to merge" stop once per issue per session, ready or not; a PR that isn't ready yet gets its readiness state added (CI pending, CI red, or its mergeable state). Merge only a ready PR; a red CI or a non-clean mergeable state is a stop;
+  - a `PR created` line or a `status-10` row → "Merging" (`merge-pr`, or the ready-to-merge stop); no other ready-to-merge message;
   - all other Monitor lines: one short line, no tool calls.
 ```
 
@@ -184,11 +203,11 @@ Unchanged.
 ```markdown
 - The flow's workflow status changes: the 01→02 or 01→01b approval and 01b→02 once no questions remain, the step skills' promotions, `status-17:code-review-bot` after `status-17f-tasks`, the promotions after a clear-cut fix.
 - The first retry label after a transient failure.
-- `status-99:merged` on a sub-issue still open after a confirmed merge (`watch_list_mode.md`).
+- `status-99:merged` — after a watcher-reported merge while the issue is open (`from_status` guard, `watch_list_mode.md`); after the session's own `merge-pr` merge, open or closed, without a guard.
 - The analysis's issue edits.
 - Clear-cut fixes on the issue branch, committed and pushed through `commit-pusher`.
 - Fast-forwarding the base branch ("Updating the base branch").
-- Merging a ready PR where "Merge" allows it (opt-in on, not `merge-self`, merge tool available).
+- The squash-merge by `merge-pr` while the opt-in is on ("Merging").
 - The journal and the Bash log.
 - What a step's own skill writes (commits, pushes, `pr_comment_triage`'s PR replies, comments and thread resolves).
 ```
@@ -216,7 +235,7 @@ Nothing else changes in this file.
 
 ## Self-check before the checks
 
-Search `SKILL.md` for: "strict", "at most one sub-issue", "next not-yet-analysed", "predecessor", "active sub-issue", "git rebase", "#15", "#16". None may remain, except "rebase" in "Rebasing is automated", "status-71 fix-conflict" and the `rebase` step-skill mentions.
+Search `SKILL.md` for: "strict", "at most one sub-issue", "next not-yet-analysed", "predecessor", "active sub-issue", "git rebase", "merge tool", "#15", "#16". None may remain, except "rebase" in "Rebasing is automated", "status-71 fix-conflict" and the `rebase` step-skill mentions. `merge-pr` must still appear in the frontmatter and in "Merging".
 
 ## Checks (all must pass)
 
