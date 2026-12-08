@@ -59,6 +59,8 @@ class FakeGitHub:
         item = self.reads.pop(0) if len(self.reads) > 1 else self.reads[0]
         if isinstance(item, Exception):
             raise item
+        if isinstance(item, IssueRead):
+            return dataclasses.replace(item, read_at=self.clock.utc())
         return item
 
     def waiting_build(self, _client: object) -> bool:
@@ -91,6 +93,7 @@ def run(
             options,
             sleep=clock.sleep,
             now=clock.time,
+            utcnow=clock.utc,
             github=cast(watch_labels.GitHubCheck, github),
         )
     )

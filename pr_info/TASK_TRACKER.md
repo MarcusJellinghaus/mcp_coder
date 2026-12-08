@@ -49,9 +49,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 5: Watch test harness — `FakeClock.utc()`, reads carry `read_at` — [step_5.md](./steps/step_5.md)
 
-- [ ] Implementation (test-only refactor)
-- [ ] Quality checks (format, pylint, mypy, pytest) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (test-only refactor)
+- [x] Quality checks (format, pylint, mypy, pytest) — fix all issues
+- [x] Commit message prepared
 
 ### Step 6: Wire `stuck_check` into the watch; rewrite the stuck tests — [step_6.md](./steps/step_6.md)
 

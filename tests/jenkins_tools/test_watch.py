@@ -4,17 +4,19 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
 
-from mcp_coder.jenkins_operations import BuildInfo, JenkinsError
+from mcp_coder.jenkins_operations import BuildInfo, JenkinsClient, JenkinsError
 from mcp_coder.jenkins_tools import watch as jenkins_watch
 from mcp_coder.jenkins_tools import watch_output
 
 FAILING_LOG = "2026-11-26 18:04:00 - ERROR - LLM timed out\nFinished: FAILURE"
+
+START = datetime(2026, 11, 26, tzinfo=UTC)  # build()'s start time
 
 
 def build(number: int, status: str, name: str | None = None) -> BuildInfo:
@@ -26,7 +28,7 @@ def build(number: int, status: str, name: str | None = None) -> BuildInfo:
         job_name="Executor",
         number=number,
         status=status,
-        timestamp=datetime(2026, 11, 26, tzinfo=UTC),
+        timestamp=START,
         duration_ms=None,
         url="",
         display_name=name,
@@ -34,16 +36,21 @@ def build(number: int, status: str, name: str | None = None) -> BuildInfo:
 
 
 class FakeClock:
-    """Monotonic clock that only moves when the watcher sleeps."""
+    """Monotonic and wall clock that only move when the watcher sleeps."""
 
-    def __init__(self) -> None:
+    def __init__(self, base: datetime = START) -> None:
         self.now = 0.0
+        self.base = base
 
     def sleep(self, seconds: float) -> None:
         self.now += seconds
 
     def time(self) -> float:
         return self.now
+
+    def utc(self) -> datetime:
+        """Wall clock: base plus the seconds slept, timezone-aware."""
+        return self.base + timedelta(seconds=self.now)
 
 
 def run_watch(
@@ -68,12 +75,16 @@ def run_watch(
         watch_only=watch_only,
         issue=issue,
     )
-    return str(jenkins_watch.watch(client, options, sleep=clock.sleep, now=clock.time))
+    return str(
+        jenkins_watch.watch(
+            client, options, sleep=clock.sleep, now=clock.time, utcnow=clock.utc
+        )
+    )
 
 
 def client_listing(*listings: list[BuildInfo]) -> MagicMock:
     """Client whose get_recent_builds returns the listings in turn, then the last forever."""
-    client = MagicMock()
+    client = MagicMock(spec=JenkinsClient)
     queue = list(listings)
     client.get_recent_builds.side_effect = lambda **_: (
         queue.pop(0) if len(queue) > 1 else queue[0]

@@ -27,6 +27,7 @@ from tests.jenkins_tools.test_watch_list import (
     B_NAME,
     FakeReads,
     a,
+    list_clock,
     pair,
     result_line,
     run,
@@ -537,7 +538,7 @@ def test_watch_merged_pr_is_done(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """A merged-PR verdict ends a status-10 entry with done."""
-    clock = FakeClock()
+    clock = list_clock()
     entry_a, _ = pair()
     fake = FakeCheck(sets("done", "merged #7 into main"))
     repos = [pr_repo(created(clock), fake, entry_a)]
@@ -552,7 +553,7 @@ def test_watch_no_open_pr_is_your_turn_without_next(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """A your-turn verdict prints its detail and no next: line."""
-    clock = FakeClock()
+    clock = list_clock()
     entry_a, _ = pair()
     fake = FakeCheck(sets("your-turn", f"{PR_CREATED} (no open PR)"))
     repos = [pr_repo(created(clock), fake, entry_a)]
@@ -568,7 +569,7 @@ def test_watch_prints_pr_check_lines_and_goes_on(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """The returned lines are printed; the watch goes on to the next read."""
-    clock = FakeClock()
+    clock = list_clock()
     entry_a, _ = pair()
     calls: list[float] = []
 
@@ -590,7 +591,7 @@ def test_watch_rate_limit_fails_the_repo_read(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """GitHubReadError from the PR check takes the GitHub check failed path."""
-    clock = FakeClock()
+    clock = list_clock()
     entry_a, _ = pair()
 
     def act(_entries: list[Any]) -> list[str]:
@@ -608,7 +609,7 @@ def test_watch_entry_with_running_build_is_not_checked(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """An entry whose own build runs is not passed to the PR check."""
-    clock = FakeClock()
+    clock = list_clock()
     entry_a, entry_b = pair()
     reads = FakeReads(
         clock,
@@ -628,7 +629,7 @@ def test_watch_closed_issue_wins_over_verdict(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """A stored verdict does not replace closed."""
-    clock = FakeClock()
+    clock = list_clock()
     entry_a, _ = pair()
     fake = FakeCheck(sets("your-turn", f"{PR_CREATED} (no open PR)"))
     repos = [pr_repo(created(clock, closed=True), fake, entry_a)]

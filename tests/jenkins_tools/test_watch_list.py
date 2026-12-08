@@ -72,7 +72,20 @@ class FakeReads:
         item = self.reads.pop(0) if len(self.reads) > 1 else self.reads[0]
         if isinstance(item, Exception):
             raise item
-        return dict(item)
+        read_at = self.clock.utc()
+        return {
+            number: (
+                dataclasses.replace(read, read_at=read_at)
+                if isinstance(read, IssueRead)
+                else read
+            )
+            for number, read in item.items()
+        }
+
+
+def list_clock() -> FakeClock:
+    """Clock whose wall time starts five minutes after the builds end."""
+    return FakeClock(base=BUILD_END + timedelta(minutes=5))
 
 
 def repo(reads: FakeReads, *entries: Any, name: str = "owner/repo") -> Any:
@@ -114,7 +127,7 @@ def run(
             options,
             sleep=clock.sleep,
             now=clock.time,
-            utcnow=lambda: BUILD_END + timedelta(minutes=5),
+            utcnow=clock.utc,
             issues=WatchList(entries, repos),
         )
     )
@@ -127,7 +140,7 @@ def result_line(out: str) -> str:
 def test_human_label_of_one_entry_is_your_turn_naming_it(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    clock = FakeClock()
+    clock = list_clock()
     entry_a, entry_b = pair()
     reads = FakeReads(
         clock,
@@ -151,7 +164,7 @@ def test_human_label_of_one_entry_is_your_turn_naming_it(
 def test_failures_of_two_entries_in_one_poll_name_both(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    clock = FakeClock()
+    clock = list_clock()
     entry_a, entry_b = pair()
     client = client_listing(
         [a(1, "running"), b(2, "running")], [a(1, "failure"), b(2, "unstable")]
@@ -165,7 +178,7 @@ def test_failures_of_two_entries_in_one_poll_name_both(
 def test_two_failures_of_one_entry_name_it_once(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    clock = FakeClock()
+    clock = list_clock()
     entry_a, entry_b = pair()
     client = client_listing(
         [a(1, "running"), a(2, "running")], [a(1, "failure"), a(2, "failure")]
@@ -179,7 +192,7 @@ def test_two_failures_of_one_entry_name_it_once(
 def test_stalled_build_names_its_entry(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    clock = FakeClock()
+    clock = list_clock()
     entry_a, entry_b = pair()
     client = client_listing([b(2, "running")])
     assert run(client, tmp_path, clock, [entry_a, entry_b], [], stall=10) == "stalled"
@@ -191,7 +204,7 @@ def test_stalled_build_names_its_entry(
 def test_closed_issue_is_done_naming_it(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    clock = FakeClock()
+    clock = list_clock()
     entry_a, _ = pair()
     reads = FakeReads(clock, [{1490: issue("status-06:implementing", closed=True)}])
     client = client_listing([])
@@ -204,7 +217,7 @@ def test_closed_issue_is_done_naming_it(
 def test_read_applies_only_to_an_entry_without_a_running_build(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    clock = FakeClock()
+    clock = list_clock()
     entry_a, entry_b = pair()
     closed = issue("status-06:implementing", closed=True)
     reads = FakeReads(clock, [{1490: closed, 12: closed}])
@@ -222,7 +235,7 @@ def test_read_applies_only_to_an_entry_without_a_running_build(
 def test_stuck_uses_the_entrys_own_timer(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    clock = FakeClock()
+    clock = list_clock()
     entry_a, entry_b = pair()
     reads = FakeReads(clock, [{12: issue("status-06:implementing")}])
     client = client_listing([a(1, "running")])
@@ -239,7 +252,7 @@ def test_stuck_uses_the_entrys_own_timer(
 
 
 def test_reads_every_two_minutes(tmp_path: Path) -> None:
-    clock = FakeClock()
+    clock = list_clock()
     entry_a, _ = pair()
     reads = FakeReads(clock, [{1490: issue("status-06:implementing")}])
     client = client_listing([])
@@ -250,7 +263,7 @@ def test_reads_every_two_minutes(tmp_path: Path) -> None:
 def test_pr_created_never_times_out_and_merged_is_done(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    clock = FakeClock()
+    clock = list_clock()
     _, entry_b = pair()
     created = {12: issue("status-10:pr-created")}
     reads = FakeReads(clock, [created] * 8 + [{12: issue("status-99:merged")}])
@@ -266,7 +279,7 @@ def test_pr_created_never_times_out_and_merged_is_done(
 def test_waiting_build_restarts_only_the_entrys_timer(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    clock = FakeClock()
+    clock = list_clock()
     entry_a, entry_b = pair()
     reads = FakeReads(clock, [{12: issue("status-06:implementing")}])
     waits: list[float] = []
@@ -292,7 +305,7 @@ def test_waiting_build_restarts_only_the_entrys_timer(
 
 
 def test_label_in_a_working_repo_blocks_idle(tmp_path: Path) -> None:
-    clock = FakeClock()
+    clock = list_clock()
     entry_a, entry_b = pair()
     reads_a = FakeReads(clock, [{1490: issue("status-06:implementing")}])
     reads_b = FakeReads(clock, [GitHubReadError("down")])
@@ -303,7 +316,7 @@ def test_label_in_a_working_repo_blocks_idle(tmp_path: Path) -> None:
 
 
 def test_label_in_a_failing_repo_does_not_block_idle(tmp_path: Path) -> None:
-    clock = FakeClock()
+    clock = list_clock()
     entry_a, _ = pair()
     reads = FakeReads(
         clock, [{1490: issue("status-06:implementing")}, GitHubReadError("down")]
@@ -319,7 +332,7 @@ def test_label_in_a_failing_repo_does_not_block_idle(tmp_path: Path) -> None:
 def test_entry_missing_from_the_cache_is_noted_once(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    clock = FakeClock()
+    clock = list_clock()
     entry_a, entry_b = pair()
     reads = FakeReads(clock, [{1490: issue("status-06:implementing"), 12: None}])
     client = client_listing([])
@@ -340,7 +353,7 @@ def test_entry_missing_from_the_cache_is_noted_once(
 def test_missing_entry_with_a_log_label_is_not_stuck_and_goes_idle(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    clock = FakeClock()
+    clock = list_clock()
     _, entry_b = pair()
     reads = FakeReads(clock, [{}])
     client = client_listing([b(2, "running")], [b(2, "success")])
@@ -355,7 +368,7 @@ def test_missing_entry_with_a_log_label_is_not_stuck_and_goes_idle(
 def test_unowned_failing_build_is_ignored(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    clock = FakeClock()
+    clock = list_clock()
     entry_a, _ = pair()
     client = client_listing([build(5, "running", "#5")], [build(5, "failure", "#5")])
     assert run(client, tmp_path, clock, [entry_a], [], idle=5) == "idle"
@@ -365,7 +378,7 @@ def test_unowned_failing_build_is_ignored(
 def test_owned_failure_next_to_an_unowned_one_names_only_its_entry(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    clock = FakeClock()
+    clock = list_clock()
     entry_a, _ = pair()
     client = client_listing(
         [build(5, "running", "#5"), a(1, "running")],
@@ -380,7 +393,7 @@ def test_owned_failure_next_to_an_unowned_one_names_only_its_entry(
 def test_no_entry_with_a_section_watches_labels_without_listing(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    clock = FakeClock()
+    clock = list_clock()
     entry = Entry(B_NAME, 12)
     reads = FakeReads(clock, [{12: issue("status-06:implementing")}])
     client = client_listing([])
@@ -401,7 +414,7 @@ UNWATCHED_NOTE = (
 def test_no_section_and_not_in_the_cache_is_unwatched_at_once(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    clock = FakeClock()
+    clock = list_clock()
     entry = Entry(B_NAME, 12)
     reads = FakeReads(clock, [{12: None}])
     client = client_listing([])
@@ -416,7 +429,7 @@ def test_no_section_and_not_in_the_cache_is_unwatched_at_once(
 def test_unwatched_entry_next_to_a_watched_one_is_only_noted(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    clock = FakeClock()
+    clock = list_clock()
     entry_a = Entry(A_NAME, 1490)
     entry_b = Entry(B_NAME, 12)
     reads = FakeReads(clock, [{1490: issue("status-06:implementing"), 12: None}])
@@ -433,7 +446,7 @@ def test_unwatched_entry_next_to_a_watched_one_is_only_noted(
 def test_read_failure_names_the_repo_once_with_the_list_interval(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    clock = FakeClock()
+    clock = list_clock()
     entry_a, _ = pair()
     reads = FakeReads(clock, [GitHubReadError("down")])
     client = client_listing([])
@@ -453,7 +466,7 @@ def test_read_failure_names_the_repo_once_with_the_list_interval(
 def test_since_names_the_unresolved_entries(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    clock = FakeClock()
+    clock = list_clock()
     entry_a, entry_b = pair()
     client = client_listing([a(1, "failure"), b(2, "failure")])
     result = run(client, tmp_path, clock, [entry_a, entry_b], [], since=60)
@@ -467,7 +480,7 @@ def test_since_names_the_unresolved_entries(
 def test_start_check_judges_each_entrys_newest_build(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    clock = FakeClock()
+    clock = list_clock()
     entry_a, entry_b = pair()
     client = client_listing([a(1, "failure"), b(2, "success")])
     assert run(client, tmp_path, clock, [entry_a, entry_b], []) == "problem"
