@@ -76,7 +76,6 @@ Created:
 - `tests/llm/test_mlflow_step_params.py`
 - `tests/llm/test_mlflow_run_tags.py`
 - `tests/workflows/implement/test_step_names.py`
-- `tests/workflows/review/test_reviewer_step_names.py`
 - `tests/workflow_steps/test_step_names.py`
 - `tests/tools/workflow_timing/test_logging_coverage.py`
 
@@ -99,6 +98,7 @@ Modified:
   `tests/workflows/implement/test_check_loop_fix_turns.py`, `test_finalisation.py`,
   `test_task_tracker_repair.py`; `tests/workflows/create_plan/test_prompt_execution.py`;
   `tests/workflows/create_pr/test_generation.py`; `tests/workflows/rebase/test_llm_steps.py`;
+  `tests/workflows/review/test_reviewer.py`; `tests/workflow_steps/test_pr_description.py`;
   `tests/workflow_utils/test_commit_operations.py`.
 
 ## Constraints (all steps)

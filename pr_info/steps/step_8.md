@@ -13,8 +13,10 @@
 - `src/mcp_coder/workflow_steps/ci.py` — `_run_ci_analysis` (~line 133), `_run_ci_fix` (~line 226).
 - `src/mcp_coder/workflow_steps/pr_description.py` — `refresh_pr_description` (~line 213).
 - `src/mcp_coder/workflow_utils/commit_operations.py` — `generate_commit_message_with_llm` (~line 186).
-- New: `tests/workflow_steps/test_step_names.py` — CI and PR description refresh cases
+- New: `tests/workflow_steps/test_step_names.py` — `ci.py` cases only
   (`tests/workflow_steps/test_ci.py` is at 744/750).
+- PR description refresh case: in the existing `tests/workflow_steps/test_pr_description.py`
+  (mirrors `workflow_steps/pr_description.py`).
 - Commit-message case: under `tests/workflow_utils/` (mirrors `workflow_utils/commit_operations.py`),
   in the existing `tests/workflow_utils/test_commit_operations.py`.
 
@@ -46,6 +48,8 @@ Reuse the mocking patterns of `tests/workflow_steps/test_ci.py`, the existing
 `tests/workflow_steps/test_step_names.py`:
 - `_run_ci_analysis` with `fix_attempt=0` → `step_name == "ci_analysis_1"`;
   `_run_ci_fix` with `fix_attempt=1` → `"ci_fix_2"`.
+
+`tests/workflow_steps/test_pr_description.py`:
 - `refresh_pr_description` → `"pr_description_refresh"`.
 
 `tests/workflow_utils/test_commit_operations.py`:

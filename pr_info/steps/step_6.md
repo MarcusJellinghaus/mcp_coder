@@ -12,7 +12,7 @@
 - `src/mcp_coder/workflows/review/reviewer.py` — `_run_reviewer` (new `retry` keyword) and
   `_get_verdict` (repair index).
 - `src/mcp_coder/workflows/review/core.py` — the empty-report loop (~line 211) only.
-- New: `tests/workflows/review/test_reviewer_step_names.py`.
+- Tests: the existing `tests/workflows/review/test_reviewer.py` (mirrors `reviewer.py`).
 
 ## WHAT
 
@@ -50,10 +50,10 @@ _get_verdict (inside the loop):
 Names: `review_round_2`, `review_round_2_retry_1`, `review_round_2_retry_2`,
 `review_round_2_apply`, `supervisor_round_2`, `supervisor_round_2_repair_1`.
 
-## Tests (write first) — `tests/workflows/review/test_reviewer_step_names.py`
+## Tests (write first) — in `tests/workflows/review/test_reviewer.py`
 
 Patch `mcp_coder.workflows.review.reviewer.prompt_llm` (and `get_prompt`,
-`prepare_llm_environment`, `get_branch_name_for_logging` as `tests/workflows/review/test_reviewer.py` does).
+`prepare_llm_environment`, `get_branch_name_for_logging`), reusing that file's existing patterns.
 
 - fresh review round 2, `retry=0` → `"review_round_2"`; `retry=1` → `"review_round_2_retry_1"`.
 - `tasks=["x"]`, `session_id="s"` → `"review_round_2_apply"`.
