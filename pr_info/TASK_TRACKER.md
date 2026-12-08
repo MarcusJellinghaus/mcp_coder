@@ -25,9 +25,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 1: `AwaitingBlockerContributor`, registration, table tests — [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation: tests (`test_awaiting_blocker.py`, `test_contributor_spec`) + `awaiting_blocker.py` and registration in `CONTRIBUTORS`
-- [ ] Quality checks (format, pylint, mypy, pytest) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: tests (`test_awaiting_blocker.py`, `test_contributor_spec`) + `awaiting_blocker.py` and registration in `CONTRIBUTORS`
+- [x] Quality checks (format, pylint, mypy, pytest) — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: Chained loop test — park → wait → re-analyse → approve — [step_2.md](./steps/step_2.md)
 
