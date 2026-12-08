@@ -91,7 +91,9 @@ pointer so the start check and the round-1 brief happen before the round-1 analy
    `issue-analyst` agent and repeat from step 1 only when:
    - a user answer to an escalated design, requirement or dependency question differs from
      the recommended default (an answer to such a question without a default always counts as
-     differing; an answer equal to the default never does);
+     differing; an answer equal to the default never does). Exception: the user agreeing to add
+     a missing native blocker link never loops — step 8's check before approval confirms the
+     link;
    - the round changed the scope (an adjacent finding noted under "Out of scope" is not a
      scope change);
    - the updater reports a deviation that changes a decision;
@@ -112,8 +114,9 @@ New bullet before "Launch the **issue-approver agent**":
 ```markdown
    - **Check before approval** — before every `issue-approver` launch, view the issue once
      (`github_issue_view`) and check: every decision of the last updater brief is present,
-     `## Decisions` and `## Dependencies / references` survive if the base body had them (a
-     section the issue never had is not missing), and every native blocker the
+     `## Decisions` and `## Dependencies / references` survive if the issue had them when this
+     run started (Setup step 2) or a brief of this run added them (a section the issue never
+     had is not missing), and every native blocker the
      user agreed to add shows on the `Blocked by:` line. A missing blocker link → ask the user to
      add it; no `issue-approver` launch before it is there. Other missing items → one more
      `issue-updater` launch (no new analyst round), then view again; still missing → stop and
