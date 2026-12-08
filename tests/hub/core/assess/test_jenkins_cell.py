@@ -1,0 +1,164 @@
+"""Tests for hub.core.assess.jenkins_cell: ``JenkinsCellContributor``."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from datetime import timedelta
+from typing import Any
+
+from mcp_coder.hub.core.assess.base import RowDraft
+from mcp_coder.hub.core.assess.jenkins_cell import (
+    JENKINS_CELL,
+    JenkinsCell,
+    JenkinsCellContributor,
+)
+from mcp_coder.hub.core.memory import RowMemory
+from mcp_coder.hub.core.model import CellMap, Fact, PartKey, RowFacts
+from mcp_coder.hub.core.sources.jenkins import EXECUTORS, JENKINS, JenkinsPart
+from mcp_coder.jenkins_operations.models import BuildInfo
+from tests.hub.conftest import (
+    DEFAULT_REPO,
+    NOW,
+    make_context,
+    make_issue,
+    make_row_facts,
+)
+
+KEY = (DEFAULT_REPO, 1)
+JOB = "Windows-Agents/Executor"
+
+
+def _build(
+    number: int,
+    *,
+    status: str = "success",
+    label: str | None = "repo - #1 - implement",
+    display_name: str | None = None,
+    minutes_ago: int = 30,
+) -> BuildInfo:
+    return BuildInfo(
+        job_path=JOB,
+        folder="Windows-Agents",
+        job_name="Executor",
+        number=number,
+        status=status,
+        timestamp=NOW - timedelta(minutes=minutes_ago),
+        duration_ms=None if status == "running" else 120_000,
+        url=f"https://jenkins/job/{JOB}/{number}/",
+        display_name=display_name if display_name is not None else f"#{number}",
+        label=label,
+    )
+
+
+def _facts(newest: BuildInfo | None = None, *, part: bool = True) -> RowFacts:
+    running = newest if newest is not None and newest.status == "running" else None
+    parts = (
+        {JENKINS.name: Fact(JenkinsPart(newest, {}, frozenset(), running), NOW)}
+        if part
+        else {}
+    )
+    return make_row_facts(make_issue(1), parts=parts)
+
+
+def _cell(
+    facts: RowFacts,
+    memory: RowMemory | None = None,
+    global_facts: Mapping[PartKey[Any], Fact[Any]] | None = None,
+) -> JenkinsCell | None:
+    ctx = make_context(
+        memory={KEY: memory} if memory is not None else {},
+        global_facts=global_facts or {},
+    )
+    draft = RowDraft()
+    JenkinsCellContributor().contribute(facts, ctx, draft)
+    return CellMap(draft.cells).get(JENKINS_CELL)
+
+
+def test_newest_build_of_part_wins_over_memory() -> None:
+    cell = _cell(_facts(_build(412)), RowMemory(last_build=_build(400)))
+    assert cell == JenkinsCell(
+        number=412,
+        status="success",
+        url=f"https://jenkins/job/{JOB}/412/",
+        waiting=False,
+        running_minutes=None,
+        step="implement",
+        start=NOW - timedelta(minutes=30),
+        duration_ms=120_000,
+        label="repo - #1 - implement",
+    )
+
+
+def test_falls_back_to_last_build_without_part() -> None:
+    cell = _cell(_facts(part=False), RowMemory(last_build=_build(400)))
+    assert cell is not None
+    assert cell.number == 400
+
+
+def test_falls_back_to_last_build_when_part_has_no_build() -> None:
+    cell = _cell(_facts(None), RowMemory(last_build=_build(400)))
+    assert cell is not None
+    assert cell.number == 400
+
+
+def test_running_build_from_memory_is_not_shown_when_not_configured() -> None:
+    not_configured: dict[PartKey[Any], Fact[Any]] = {EXECUTORS: Fact(None, NOW)}
+    running = _build(400, status="running", minutes_ago=90)
+    cell = _cell(_facts(part=False), RowMemory(last_build=running), not_configured)
+    assert cell is None
+
+
+def test_no_build_sets_no_cell() -> None:
+    assert _cell(_facts(part=False)) is None
+    assert _cell(_facts(None), RowMemory()) is None
+
+
+def test_running_minutes_from_ctx_now() -> None:
+    cell = _cell(
+        _facts(
+            _build(
+                412,
+                status="running",
+                display_name="repo - #1 - implement - #412",
+                minutes_ago=23,
+            )
+        )
+    )
+    assert cell is not None
+    assert cell.running_minutes == 23
+    assert cell.waiting is False
+
+
+def test_unnamed_running_build_is_waiting() -> None:
+    cell = _cell(_facts(_build(412, status="running", minutes_ago=1)))
+    assert cell is not None
+    assert cell.waiting is True
+
+
+def test_finished_unnamed_build_is_not_waiting() -> None:
+    cell = _cell(_facts(_build(412, status="failure")))
+    assert cell is not None
+    assert cell.waiting is False
+    assert cell.running_minutes is None
+
+
+def test_step_parsed_from_label() -> None:
+    cell = _cell(_facts(_build(412, label="repo - #1 - create_plan")))
+    assert cell is not None
+    assert cell.step == "create_plan"
+    assert cell.label == "repo - #1 - create_plan"
+
+
+def test_label_falls_back_to_display_name() -> None:
+    build = _build(412, label=None, display_name="repo - #1 - create_pr - #412")
+    cell = _cell(_facts(build))
+    assert cell is not None
+    assert cell.step == "create_pr"
+    assert cell.label == "repo - #1 - create_pr - #412"
+
+
+def test_unparsable_label_has_no_step() -> None:
+    cell = _cell(_facts(_build(412, label=None)))
+    assert cell is not None
+    assert cell.step is None
+    assert cell.label == "#412"

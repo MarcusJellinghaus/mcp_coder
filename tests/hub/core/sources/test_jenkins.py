@@ -1,0 +1,405 @@
+"""Tests for hub.core.sources.jenkins: requests, build mapping, executors, client cache."""
+
+from __future__ import annotations
+
+import dataclasses
+from collections.abc import Iterable
+from datetime import datetime, timedelta
+from typing import Any, cast
+
+import pytest
+
+from mcp_coder.hub.core.memory import RowMemory
+from mcp_coder.hub.core.model import Fact, RepoName, RepoRef
+from mcp_coder.hub.core.repos import RepoRegistry
+from mcp_coder.hub.core.settings import Settings
+from mcp_coder.hub.core.sources.base import PollContext
+from mcp_coder.hub.core.sources.jenkins import (
+    EXECUTORS,
+    RECENT_LIMIT,
+    JenkinsExecutors,
+    JenkinsPart,
+    JenkinsSource,
+    build_issue,
+)
+from mcp_coder.jenkins_operations.client import JenkinsClient, JenkinsError
+from mcp_coder.jenkins_operations.models import BuildInfo, ExecutorSummary
+from tests.hub.conftest import NOW, FakeClock, make_repo_ref, make_snapshot
+
+JOB = "Windows-Agents/Executor"
+KEY = ("owner/repo", 5)
+
+
+def _build(  # pylint: disable=too-many-arguments
+    number: int,
+    *,
+    status: str = "success",
+    label: str | None = None,
+    display_name: str | None = None,
+    minutes_ago: int = 0,
+    job_path: str = JOB,
+) -> BuildInfo:
+    folder, _, job_name = job_path.rpartition("/")
+    return BuildInfo(
+        job_path=job_path,
+        folder=folder,
+        job_name=job_name,
+        number=number,
+        status=status,
+        timestamp=NOW - timedelta(minutes=minutes_ago),
+        duration_ms=None if status in ("running", "unknown") else 1000,
+        url=f"https://jenkins/job/{job_path}/{number}/",
+        display_name=display_name if display_name is not None else f"#{number}",
+        label=label,
+    )
+
+
+def _ref(name: str, job_path: str | None, order: int = 0) -> RepoRef:
+    return dataclasses.replace(make_repo_ref(name, order), executor_job_path=job_path)
+
+
+class FakeClient:
+    """Records the calls of one poll; returns scripted summary and builds."""
+
+    def __init__(
+        self,
+        builds: Iterable[BuildInfo] = (),
+        summary: ExecutorSummary | None = None,
+        error: Exception | None = None,
+    ) -> None:
+        self.builds = list(builds)
+        self.summary = summary or ExecutorSummary(1, 4, 0)
+        self.error = error
+        self.calls: list[tuple[Any, ...]] = []
+
+    def get_executor_summary(self) -> ExecutorSummary:
+        """Record the call; raise ``error`` when set."""
+        self.calls.append(("summary",))
+        if self.error is not None:
+            raise self.error
+        return self.summary
+
+    def get_builds_overview(
+        self, paths: Iterable[str], recent_limit: int
+    ) -> list[BuildInfo]:
+        """Record the paths and limit; return the scripted builds."""
+        self.calls.append(("overview", list(paths), recent_limit))
+        return list(self.builds)
+
+
+class Factory:
+    """Client factory: returns ``client``, or raises ``ValueError`` when ``None``."""
+
+    def __init__(self, client: FakeClient | None) -> None:
+        self.client = client
+        self.calls = 0
+
+    def __call__(self) -> JenkinsClient:
+        self.calls += 1
+        if self.client is None:
+            raise ValueError("Jenkins not configured")
+        return cast(JenkinsClient, self.client)
+
+
+class Mtime:
+    """Scripted config.toml mtime."""
+
+    def __init__(self) -> None:
+        self.value: float | None = 1.0
+
+    def __call__(self) -> float | None:
+        return self.value
+
+
+def _ctx(
+    refs: Iterable[RepoRef] = (), settings: dict[str, Any] | None = None
+) -> PollContext:
+    registry = RepoRegistry(refs=tuple(refs) or (_ref("repo", JOB),))
+    return PollContext(
+        repos=registry,
+        settings=Settings(settings or {}),
+        snapshot=make_snapshot(),
+        active_keys=frozenset(),
+        full=False,
+    )
+
+
+def _source(
+    client: FakeClient | None, mtime: Mtime | None = None
+) -> tuple[JenkinsSource, Factory]:
+    factory = Factory(client)
+    source = JenkinsSource(
+        client_factory=factory, config_mtime=mtime or Mtime(), clock=FakeClock()
+    )
+    return source, factory
+
+
+def _part(result_facts: Any, key: tuple[str, int] = KEY) -> JenkinsPart:
+    value = result_facts[key].value
+    assert isinstance(value, JenkinsPart)
+    return value
+
+
+def test_source_attributes() -> None:
+    source = JenkinsSource()
+    assert source.name == "jenkins"
+    assert source.cost == "local"
+    assert source.interval == timedelta(seconds=10)
+    assert source.after == ()
+    assert source.enabled(Settings({})) is True
+
+
+def test_summary_first_then_one_overview_of_distinct_shown_paths() -> None:
+    client = FakeClient()
+    source, _ = _source(client)
+    refs = [
+        _ref("a", "J/One", 0),
+        _ref("b", "J/Two", 1),
+        _ref("c", "J/One", 2),
+        _ref("hidden", "J/Three", 3),
+        _ref("nojob", None, 4),
+    ]
+
+    source.poll(_ctx(refs, {"repos": {"hidden": {"show": False}}}))
+
+    assert client.calls == [
+        ("summary",),
+        ("overview", ["J/One", "J/Two"], RECENT_LIMIT),
+    ]
+    assert RECENT_LIMIT == 50
+
+
+def test_no_paths_no_overview_call() -> None:
+    client = FakeClient()
+    source, _ = _source(client)
+
+    result = source.poll(_ctx([_ref("repo", None)]))
+
+    assert client.calls == [("summary",)]
+    assert not result.facts
+    assert result.global_facts[EXECUTORS] == Fact(
+        JenkinsExecutors(client.summary, None), NOW
+    )
+
+
+def test_build_issue_from_label() -> None:
+    registry = RepoRegistry(refs=(_ref("repo", JOB),))
+    build = _build(7, status="running", label="repo - #5 - implement")
+
+    assert build_issue(build, registry) == (KEY, "implement")
+
+
+def test_build_issue_display_name_fallback() -> None:
+    registry = RepoRegistry(refs=(_ref("repo", JOB),))
+    build = _build(7, display_name="repo - #5 - implement - #7")
+
+    assert build_issue(build, registry) == (KEY, "implement")
+
+
+@pytest.mark.parametrize(
+    "build",
+    [
+        _build(7, display_name="repo - main - test"),
+        _build(7, display_name="other - #5 - implement - #7"),
+        _build(7, label="other - #5 - implement"),
+        _build(7),
+    ],
+    ids=["test-build", "unknown-repo-name", "unknown-repo-label", "unnamed"],
+)
+def test_build_issue_maps_nothing(build: BuildInfo) -> None:
+    registry = RepoRegistry(refs=(_ref("repo", JOB),))
+
+    assert build_issue(build, registry) is None
+
+
+def test_part_newest_finished_by_step_and_queued() -> None:
+    running = _build(12, status="running", label="repo - #5 - implement", minutes_ago=1)
+    impl_new = _build(
+        11, status="failure", label="repo - #5 - implement", minutes_ago=10
+    )
+    impl_old = _build(
+        9, status="success", label="repo - #5 - implement", minutes_ago=30
+    )
+    plan = _build(8, status="success", label="repo - #5 - plan", minutes_ago=40)
+    unknown = _build(10, status="unknown", label="repo - #5 - review", minutes_ago=20)
+    client = FakeClient(
+        [running, impl_new, unknown, impl_old, plan],
+        ExecutorSummary(2, 4, 1, ("repo - #5 - review",)),
+    )
+    source, _ = _source(client)
+
+    result = source.poll(_ctx())
+
+    assert result.facts[KEY] == Fact(
+        JenkinsPart(
+            newest=running,
+            finished_by_step={"implement": impl_new, "plan": plan},
+            queued=frozenset({"review"}),
+            running=running,
+        ),
+        NOW,
+    )
+
+
+def test_builds_of_unknown_repos_and_test_builds_give_no_facts() -> None:
+    client = FakeClient(
+        [
+            _build(1, display_name="repo - main - test"),
+            _build(2, label="other - #5 - implement"),
+        ]
+    )
+    source, _ = _source(client)
+
+    result = source.poll(_ctx())
+
+    assert not result.facts
+    assert not result.memory
+
+
+def test_queue_only_key_has_part_without_memory() -> None:
+    client = FakeClient(summary=ExecutorSummary(4, 4, 1, ("repo - #5 - implement",)))
+    source, _ = _source(client)
+
+    result = source.poll(_ctx())
+
+    assert result.facts[KEY] == Fact(
+        JenkinsPart(
+            newest=None,
+            finished_by_step={},
+            queued=frozenset({"implement"}),
+            running=None,
+        ),
+        NOW,
+    )
+    assert KEY not in result.memory
+
+
+def test_unnamed_running_build_with_label_maps_and_oldest_waits() -> None:
+    older = _build(20, status="running", label="repo - #5 - implement", minutes_ago=5)
+    newer = _build(21, status="running", label="repo - #6 - plan", minutes_ago=2)
+    named = _build(
+        19,
+        status="running",
+        display_name="repo - #7 - review - #19",
+        minutes_ago=30,
+    )
+    client = FakeClient([newer, older, named])
+    source, _ = _source(client)
+
+    result = source.poll(_ctx())
+
+    assert _part(result.facts).newest == older
+    assert _part(result.facts, ("owner/repo", 6)).newest == newer
+    executors = result.global_facts[EXECUTORS].value
+    assert isinstance(executors, JenkinsExecutors)
+    assert executors.waiting == older
+
+
+def test_memory_function_sets_last_build() -> None:
+    newest = _build(12, status="running", label="repo - #5 - implement")
+    older = _build(11, label="repo - #5 - implement", minutes_ago=10)
+    previous = _build(3)
+    client = FakeClient([newest, older])
+    source, _ = _source(client)
+
+    result = source.poll(_ctx())
+
+    updated = result.memory[KEY](RowMemory(last_build=previous, busy="x"))
+    assert updated == RowMemory(last_build=newest, busy="x")
+
+
+def test_not_configured_gives_executors_none_without_error() -> None:
+    mtime = Mtime()
+    source, factory = _source(None, mtime)
+
+    first = source.poll(_ctx())
+    second = source.poll(_ctx())
+
+    for result in (first, second):
+        assert result.global_facts == {EXECUTORS: Fact(None, NOW)}
+        assert not result.facts
+        assert not result.memory
+    assert factory.calls == 1
+
+    mtime.value = 2.0
+    source.poll(_ctx())
+    assert factory.calls == 2
+
+
+def test_client_reused_while_mtime_unchanged() -> None:
+    mtime = Mtime()
+    source, factory = _source(FakeClient(), mtime)
+
+    source.poll(_ctx())
+    source.poll(_ctx())
+    assert factory.calls == 1
+
+    mtime.value = None
+    source.poll(_ctx())
+    assert factory.calls == 2
+
+
+def test_credentials_removed_then_restored_resets_baseline() -> None:
+    # pylint: disable=protected-access
+    first = _build(1, label="repo - #5 - implement")
+    second = _build(2, label="repo - #5 - implement")
+    client = FakeClient([first])
+    mtime = Mtime()
+    source, factory = _source(client, mtime)
+
+    assert source._previous is None
+    assert source._previous_paths == frozenset()
+    source.poll(_ctx())
+    assert source._previous == [first]
+    assert source._previous_paths == frozenset({JOB})
+
+    factory.client = None
+    mtime.value = 2.0
+    source.poll(_ctx())
+    assert source._previous is None
+    assert source._previous_paths == frozenset()
+
+    client.builds = [second]
+    factory.client = client
+    mtime.value = 3.0
+    source.poll(_ctx())
+    assert source._previous == [second]
+    assert source._previous_paths == frozenset({JOB})
+    assert factory.calls == 3
+
+
+def test_jenkins_error_propagates() -> None:
+    # pylint: disable=protected-access
+    client = FakeClient(error=JenkinsError("Failed to read Jenkins executors: 500"))
+    source, _ = _source(client)
+
+    with pytest.raises(JenkinsError, match="executors"):
+        source.poll(_ctx())
+    assert source._previous is None
+
+
+def test_clock_time_on_facts() -> None:
+    clock = FakeClock(NOW + timedelta(hours=1))
+    source = JenkinsSource(
+        client_factory=Factory(FakeClient([_build(1, label="repo - #5 - plan")])),
+        config_mtime=Mtime(),
+        clock=clock,
+    )
+
+    result = source.poll(_ctx())
+
+    later: datetime = NOW + timedelta(hours=1)
+    assert result.facts[KEY].fetched_at == later
+    assert result.global_facts[EXECUTORS].fetched_at == later
+
+
+def test_repo_name_in_label_is_the_config_section() -> None:
+    ref = dataclasses.replace(
+        _ref("coder", JOB), full_name="Owner/MCP-Coder", name=RepoName("coder")
+    )
+    client = FakeClient([_build(1, label="coder - #9 - plan")])
+    source, _ = _source(client)
+
+    result = source.poll(_ctx([ref]))
+
+    assert set(result.facts) == {("Owner/MCP-Coder", 9)}

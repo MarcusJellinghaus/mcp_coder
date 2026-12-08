@@ -10,6 +10,7 @@ from .basic import (
     STATUS_COLUMN,
     TITLE_COLUMN,
 )
+from .jenkins import JENKINS_COLUMN
 from .pr import PR_COLUMN
 
 COLUMNS: list[ColumnSpec] = [
@@ -18,5 +19,6 @@ COLUMNS: list[ColumnSpec] = [
     REPO_COLUMN,
     STATUS_COLUMN,
     PR_COLUMN,
+    JENKINS_COLUMN,
     NEXT_ACTION_COLUMN,
 ]
