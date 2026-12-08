@@ -28,6 +28,7 @@ def test_toolbar_toggles_registered() -> None:
         ("show_bot", "Show bot", 10, "filters.show_bot"),
         ("show_human", "Show human", 20, "filters.show_human"),
         ("show_unassigned", "Show unassigned", 30, "filters.show_unassigned"),
+        ("launch_interactive", "Launch interactive", 35, "launch.interactive"),
         ("launch_bot", "Launch bot", 40, "launch.bot"),
     ]
     tooltips = {t.id: t.tooltip for t in TOOLBAR_TOGGLES}
@@ -111,4 +112,4 @@ def test_fake_toggle_and_menu_entry_are_listed(
     monkeypatch.setattr(ui_registry, "MENU_ENTRIES", [*ui_registry.MENU_ENTRIES, entry])
     assert ui_registry.TOOLBAR_TOGGLES[-1] is toggle
     assert ui_registry.MENU_ENTRIES[-1] is entry
-    assert len(ui_registry.TOOLBAR_TOGGLES) == 5
+    assert len(ui_registry.TOOLBAR_TOGGLES) == 6

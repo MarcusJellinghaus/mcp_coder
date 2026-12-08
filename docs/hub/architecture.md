@@ -101,7 +101,7 @@ The hub core step (H1a) defines these extension points (all Qt-free); the hub wi
 
 ### Threads
 
-- The engine runs sources, cycles and actions on worker threads, never on the UI thread. One `DaemonWorkers` class (queue + daemon threads → `Future`) backs every pool: sources (4 threads), one worker per cycle, actions (2), and the single-thread publish executor (1, FIFO) that runs every merge and publish. Daemon threads mean a hung worker never blocks interpreter exit; `stop()` joins the cycles fully and the other pools up to a short timeout.
+- The engine runs sources, cycles and actions on worker threads, never on the UI thread. One `DaemonWorkers` class (queue + daemon threads → `Future`) backs every pool: sources (4 threads), one worker per cycle, actions (2), long-running actions (2, `Action.long_running`, e.g. open / delete session), and the single-thread publish executor (1, FIFO) that runs every merge and publish. Daemon threads mean a hung worker never blocks interpreter exit; `stop()` joins the cycles fully and the other pools (both action pools included) up to the stop timeout.
 - A scheduler loop thread calls `HubEngine.tick()` about once a second: the pure `scheduler.due()` decides from the item states, the clock, the policy intervals and the rate-limit pause which sources and cycles run now; the interval policy is re-evaluated on every tick. Tests call `tick()` with a fake clock.
 - Each new snapshot is handed to a front-end callback. The Qt adapter forwards it with a queued signal; a Textual adapter would use `call_from_thread`. The core knows only the callback.
 - Actions (refresh issue, merge, launch session, dispatch) are submitted to the engine and return a future; their result updates the snapshot.
@@ -141,7 +141,7 @@ Bot work runs in one of three modes (R-63): hub only; scheduled `mcp-coder coord
 - **"Both" mode caveat**: the scheduled job dispatches every configured repo; the hub's per-repo Launch bot toggle doesn't stop it.
 - **Issue cache files** have no cross-process lock today (last writer wins), and the hub, the CLI and Jenkins jobs all write them. `get_all_cached_issues` loads, fetches over the network, then saves, so a lock alone is not enough: mcp-workspace W-2 reloads and merges under the lock before saving. Part of Phase 1.
 - **Single instance** (N-05): `~/.mcp_coder/hub.lock` through the same helper; a second `mcp-coder hub` exits with a message.
-- **Sessions file**: no lock (unchanged). Run either the `.bat` loop or the hub's Launch interactive, not both; the hub shows a duplicate session for one issue as dark red.
+- **Sessions file**: the hub serialises its own writers (the `interactive_launch` cycle, Open session, Force-delete session folder) with a process-local lock, taken before `DETECTION_LOCK`. There is still no lock across processes: run either the `.bat` loop or the hub's Launch interactive, not both; the hub shows a duplicate session for one issue as dark red.
 
 ## 5. Persistence
 

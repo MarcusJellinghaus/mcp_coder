@@ -2,13 +2,19 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import threading
+import time
+from collections.abc import Callable, Iterator
+from datetime import UTC, datetime
 from typing import Any
+
+import pytest
 
 from mcp_coder.hub.core.actions.base import Action, ActionContext, ActionScope
 from mcp_coder.hub.core.engine import HubEngine
-from mcp_coder.hub.core.model import HubSnapshot, RepoName, RowView
+from mcp_coder.hub.core.model import HubSnapshot, IssueKey, RepoName, RowView
 from mcp_coder.hub.core.results import ActionResult, SourceResult
+from mcp_coder.mcp_workspace_github import GitHubRateLimitError
 from tests.hub.conftest import (
     EngineFactory,
     FakeSource,
@@ -19,11 +25,20 @@ from tests.hub.conftest import (
 
 K1 = ("owner/repo", 1)
 K2 = ("owner/repo", 2)
+STOP_TIMEOUT = 0.5
+MARGIN = 0.5
 
 RunFn = Callable[[ActionContext, RowView | None], ActionResult]
 
 
-def _action(action_id: str, run: RunFn, scope: ActionScope = "row") -> Action:
+def _action(
+    action_id: str,
+    run: RunFn,
+    scope: ActionScope = "row",
+    *,
+    long_running: bool = False,
+    busy_label: str | None = None,
+) -> Action:
     return Action(
         id=action_id,
         label=action_id,
@@ -31,14 +46,54 @@ def _action(action_id: str, run: RunFn, scope: ActionScope = "row") -> Action:
         scope=scope,
         applies=lambda *_: True,
         run=run,
+        long_running=long_running,
+        busy_label=busy_label,
     )
 
 
+class Blocking:
+    """Action run that records its thread name and waits for ``release``."""
+
+    def __init__(self) -> None:
+        self.release = threading.Event()
+        self.threads: list[str] = []
+        self._lock = threading.Lock()
+
+    def __call__(self, ctx: ActionContext, row: RowView | None) -> ActionResult:
+        """Record the thread, wait, succeed."""
+        del ctx, row
+        with self._lock:
+            self.threads.append(threading.current_thread().name)
+        self.release.wait(10)
+        return ActionResult(ok=True)
+
+    @property
+    def runs(self) -> int:
+        """Number of runs started."""
+        with self._lock:
+            return len(self.threads)
+
+
+@pytest.fixture(name="blocking")
+def fixture_blocking() -> Iterator[Blocking]:
+    """A ``Blocking`` run, released at teardown."""
+    block = Blocking()
+    yield block
+    block.release.set()
+
+
+def _busy(snapshot: HubSnapshot, key: IssueKey) -> str | None:
+    return next(row.busy for row in snapshot.scope_rows if row.key == key)
+
+
 def _start(
-    factory: EngineFactory, actions: list[Action], **overrides: Any
+    factory: EngineFactory,
+    actions: list[Action],
+    recorder: SnapshotRecorder | None = None,
+    **overrides: Any,
 ) -> tuple[HubEngine, FakeSource]:
     """Start an engine with one source of issues 1 and 2; wait for its rows."""
-    recorder = SnapshotRecorder()
+    recorder = recorder if recorder is not None else SnapshotRecorder()
     src = FakeSource(result=SourceResult(issues=issue_facts(1, 2)))
     engine = factory(sources=[src], actions=actions, on_snapshot=recorder, **overrides)
     engine.start()
@@ -131,3 +186,128 @@ def test_unknown_action_resolves_not_ok(engine_factory: EngineFactory) -> None:
     result = engine.run_action("nope").result(5)
     assert result.ok is False
     assert "nope" in result.message
+
+
+def test_long_running_action_runs_on_the_long_running_pool(
+    engine_factory: EngineFactory,
+) -> None:
+    names: list[str] = []
+
+    def run(_c: ActionContext, _r: RowView | None) -> ActionResult:
+        names.append(threading.current_thread().name)
+        return ActionResult(ok=True)
+
+    actions = [
+        _action("long", run, "global", long_running=True),
+        _action("short", run, "global"),
+    ]
+    engine, _ = _start(engine_factory, actions)
+    assert engine.run_action("long").result(5).ok is True
+    assert engine.run_action("short").result(5).ok is True
+    assert names[0].startswith("hub-action-long-")
+    assert names[1].startswith("hub-action-")
+    assert not names[1].startswith("hub-action-long-")
+
+
+def test_blocked_long_running_actions_do_not_block_normal_actions(
+    engine_factory: EngineFactory, blocking: Blocking
+) -> None:
+    actions = [
+        _action("long", blocking, "global", long_running=True),
+        _action("short", lambda _c, _r: ActionResult(ok=True), "global"),
+    ]
+    engine, _ = _start(engine_factory, actions)
+    first = engine.run_action("long")
+    second = engine.run_action("long")
+    wait_for(lambda: blocking.runs == 2)
+    assert engine.run_action("short").result(5).ok is True
+    assert not first.done() and not second.done()
+    blocking.release.set()
+    assert first.result(5).ok is True
+    assert second.result(5).ok is True
+
+
+def test_at_most_two_long_running_actions_run_at_once(
+    engine_factory: EngineFactory,
+) -> None:
+    gates = [threading.Event() for _ in range(3)]
+    started = [threading.Event() for _ in range(3)]
+
+    def make(index: int) -> RunFn:
+        def run(_c: ActionContext, _r: RowView | None) -> ActionResult:
+            started[index].set()
+            gates[index].wait(10)
+            return ActionResult(ok=True)
+
+        return run
+
+    actions = [
+        _action(f"long{i}", make(i), "global", long_running=True) for i in range(3)
+    ]
+    try:
+        engine, _ = _start(engine_factory, actions)
+        futures = [engine.run_action(f"long{i}") for i in range(3)]
+        assert started[0].wait(5)
+        assert started[1].wait(5)
+        assert not started[2].wait(0.2)
+        gates[0].set()
+        assert futures[0].result(5).ok is True
+        assert started[2].wait(5)
+        gates[1].set()
+        gates[2].set()
+        assert futures[1].result(5).ok is True
+        assert futures[2].result(5).ok is True
+    finally:
+        for gate in gates:
+            gate.set()
+
+
+def test_long_running_row_action_holds_the_row_slot(
+    engine_factory: EngineFactory, blocking: Blocking
+) -> None:
+    recorder = SnapshotRecorder()
+    actions = [
+        _action("long", blocking, long_running=True, busy_label="opening"),
+        _action("short", lambda _c, _r: ActionResult(ok=True)),
+    ]
+    engine, _ = _start(engine_factory, actions, recorder=recorder)
+    future = engine.run_action("long", key=K1)
+    wait_for(lambda: blocking.runs == 1)
+    recorder.wait(lambda s: _busy(s, K1) == "opening")
+    for action_id in ("long", "short"):
+        rejected = engine.run_action(action_id, key=K1).result(1)
+        assert rejected.ok is False
+        assert rejected.message == "row is busy"
+    assert engine.run_action("short", key=K2).result(5).ok is True
+    blocking.release.set()
+    assert future.result(5).ok is True
+    assert _busy(engine.snapshot, K1) is None
+
+
+def test_stop_is_bounded_while_a_long_running_action_hangs(
+    engine_factory: EngineFactory, blocking: Blocking
+) -> None:
+    action = _action("long", blocking, "global", long_running=True)
+    engine, _ = _start(engine_factory, [action], stop_timeout=STOP_TIMEOUT)
+    engine.run_action("long")
+    wait_for(lambda: blocking.runs == 1)
+    started = time.monotonic()
+    engine.stop()
+    assert time.monotonic() - started < STOP_TIMEOUT + MARGIN
+
+
+def test_long_running_rate_limit_names_the_reset_and_never_pauses(
+    engine_factory: EngineFactory,
+) -> None:
+    def run(_c: ActionContext, _r: RowView | None) -> ActionResult:
+        raise GitHubRateLimitError(
+            "limit", reset_at=datetime(2026, 1, 1, 12, 34, tzinfo=UTC)
+        )
+
+    engine, _ = _start(
+        engine_factory, [_action("rl", run, "global", long_running=True)]
+    )
+    result = engine.run_action("rl").result(5)
+    assert result.ok is False
+    assert "12:34 UTC" in result.message
+    assert engine.snapshot.paused_until is None

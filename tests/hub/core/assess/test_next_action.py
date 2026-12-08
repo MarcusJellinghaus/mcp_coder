@@ -12,6 +12,9 @@ from mcp_coder.hub.core.assess.attention import AttentionContributor
 from mcp_coder.hub.core.assess.base import RowDraft, assess_row
 from mcp_coder.hub.core.assess.epic import EpicContributor
 from mcp_coder.hub.core.assess.hold import HoldContributor
+from mcp_coder.hub.core.assess.interactive_session import (
+    InteractiveSessionContributor,
+)
 from mcp_coder.hub.core.assess.next_action import NextActionContributor
 from mcp_coder.hub.core.assess.pr_cell import PrCellContributor
 from mcp_coder.hub.core.assess.priority import PriorityContributor
@@ -130,6 +133,7 @@ def test_contributor_spec() -> None:
         ("epic", 200),
         ("priority", 250),
         ("next_action", 300),
+        ("interactive_session", 310),
     ]
     assert isinstance(CONTRIBUTORS[0], StatusContributor)
     assert isinstance(CONTRIBUTORS[1], PrCellContributor)
@@ -138,6 +142,7 @@ def test_contributor_spec() -> None:
     assert isinstance(CONTRIBUTORS[4], EpicContributor)
     assert isinstance(CONTRIBUTORS[5], PriorityContributor)
     assert isinstance(CONTRIBUTORS[6], NextActionContributor)
+    assert isinstance(CONTRIBUTORS[7], InteractiveSessionContributor)
 
 
 def test_sessions_error_comes_first() -> None:

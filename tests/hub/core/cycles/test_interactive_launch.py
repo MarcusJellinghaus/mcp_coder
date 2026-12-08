@@ -1,0 +1,363 @@
+"""Tests for hub.core.cycles.interactive_launch: the Launch interactive cycle."""
+
+from __future__ import annotations
+
+import logging
+import threading
+from collections.abc import Sequence
+from datetime import timedelta
+from typing import Any
+
+import pytest
+
+from mcp_coder.hub.core.cycles import CYCLES
+from mcp_coder.hub.core.cycles.base import CycleContext
+from mcp_coder.hub.core.cycles.interactive_launch import (
+    CYCLE_NAME,
+    LAUNCH_CAPACITY,
+    LAUNCH_OUTCOMES,
+    InteractiveLaunchCycle,
+    LaunchCapacity,
+)
+from mcp_coder.hub.core.cycles.launch_log import LOGGER_NAME
+from mcp_coder.hub.core.detection_lock import DETECTION_LOCK
+from mcp_coder.hub.core.interactive import SESSIONS_LOCK
+from mcp_coder.hub.core.model import Fact, HubSnapshot, RepoName, RepoState
+from mcp_coder.hub.core.options import HubOptions
+from mcp_coder.hub.core.repos import RepoRegistry
+from mcp_coder.hub.core.settings import Settings
+from mcp_coder.mcp_workspace_github import GitHubRateLimitError
+from mcp_coder.workflows.vscodeclaude.types import (
+    LaunchCycleResult,
+    LaunchOutcome,
+    VSCodeClaudeConfig,
+    VSCodeClaudeSession,
+    VSCodeClaudeSessionStore,
+)
+from tests.hub.conftest import NOW, make_issue, make_registry, make_snapshot
+
+CONFIG: VSCodeClaudeConfig = {"workspace_base": "C:/w", "max_sessions": 4}
+PREV_CAPACITY = Fact(LaunchCapacity(1, 3), NOW)
+
+
+def _o(repo: str, issue: int | None, kind: Any = "started", reason: str = "") -> Any:
+    return LaunchOutcome(repo, issue, kind, reason, NOW)
+
+
+class FakeLaunch:
+    """``run_launch_cycle`` stand-in: records calls, appends scripted outcomes."""
+
+    def __init__(
+        self,
+        outcomes: Sequence[LaunchOutcome] = (),
+        *,
+        current: int = 2,
+        raises: Exception | None = None,
+    ) -> None:
+        self.outcomes = list(outcomes)
+        self.current = current
+        self.raises = raises
+        self.calls: list[tuple[tuple[Any, ...], dict[str, Any]]] = []
+        self.locks_held: list[tuple[bool, bool]] = []
+
+    def __call__(self, *args: Any, **kwargs: Any) -> LaunchCycleResult:
+        self.calls.append((args, kwargs))
+        self.locks_held.append((SESSIONS_LOCK.locked(), DETECTION_LOCK.locked()))
+        kwargs["outcomes"].extend(self.outcomes)
+        if self.raises is not None:
+            raise self.raises
+        return LaunchCycleResult(
+            restarted=[],
+            started=[],
+            current_count=self.current,
+            max_sessions=kwargs["max_sessions"],
+            active_folders=[],
+        )
+
+
+def _store(
+    sessions: Sequence[VSCodeClaudeSession] = (),
+) -> VSCodeClaudeSessionStore:
+    return {"sessions": list(sessions), "last_updated": "2026-01-01T00:00:00Z"}
+
+
+def _cycle(launch: FakeLaunch, **kwargs: Any) -> InteractiveLaunchCycle:
+    return InteractiveLaunchCycle(
+        launch=launch, load_config=lambda: CONFIG, load_store=_store, **kwargs
+    )
+
+
+def _snapshot(
+    delivered: Sequence[str] = ("a", "b"),
+    undelivered: Sequence[str] = (),
+    **overrides: Any,
+) -> HubSnapshot:
+    repos = {RepoName(n): RepoState(last_fetched=NOW) for n in delivered}
+    repos.update({RepoName(n): RepoState() for n in undelivered})
+    overrides.setdefault("issues", {})
+    return make_snapshot(repos=repos, **overrides)
+
+
+def _ctx(
+    snapshot: HubSnapshot,
+    repos: Sequence[str] = ("a", "b"),
+    registry: RepoRegistry | None = None,
+    stop: threading.Event | None = None,
+) -> CycleContext:
+    return CycleContext(
+        repos=tuple(RepoName(r) for r in repos),
+        registry=registry or make_registry("a", "b", "c"),
+        options=HubOptions(),
+        settings=Settings({}),
+        snapshot=snapshot,
+        stop=stop or threading.Event(),
+    )
+
+
+def _launch_lines(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [r.getMessage() for r in caplog.records if r.name == LOGGER_NAME]
+
+
+def test_cycle_properties_and_registration() -> None:
+    cycle = InteractiveLaunchCycle()
+    assert cycle.name == CYCLE_NAME == "interactive_launch"
+    assert LAUNCH_OUTCOMES.name == CYCLE_NAME
+    assert cycle.cost == "github"
+    assert cycle.interval == timedelta(minutes=3)
+    assert cycle.toggle == "interactive"
+    assert any(isinstance(c, InteractiveLaunchCycle) for c in CYCLES)
+
+
+def test_launch_parameters_with_every_enabled_repo_delivered() -> None:
+    launch = FakeLaunch()
+    _cycle(launch).run(_ctx(_snapshot()))
+
+    (args, kwargs) = launch.calls[0]
+    assert args == (["a", "b", "c"], CONFIG)
+    assert kwargs["enabled_repos"] == ["a", "b"]
+    assert kwargs["cleanup"] is True
+    assert kwargs["repo_filter"] is None
+    assert kwargs["skip_github_install"] is False
+    assert kwargs["log_level"] == logging.DEBUG
+    assert kwargs["max_sessions"] == 4
+
+
+def test_undelivered_enabled_repo_is_left_out_of_enabled_repos() -> None:
+    launch = FakeLaunch()
+    _cycle(launch).run(_ctx(_snapshot(delivered=("a",), undelivered=("b",))))
+
+    (args, kwargs) = launch.calls[0]
+    assert args[0] == ["a", "b", "c"]
+    assert kwargs["enabled_repos"] == ["a"]
+
+
+def test_cached_issues_come_from_the_snapshot() -> None:
+    launch = FakeLaunch()
+    issue = make_issue(5, repo="owner/a")
+    _cycle(launch).run(_ctx(_snapshot(issues={("owner/a", 5): issue})))
+
+    assert launch.calls[0][1]["cached_issues_by_repo"] == {
+        "owner/a": {5: issue},
+        "owner/b": {},
+    }
+
+
+@pytest.mark.parametrize("missing", [True, False], ids=["not-in-repos", "unfetched"])
+def test_no_delivered_repo_does_not_launch_and_carries_over(missing: bool) -> None:
+    launch = FakeLaunch([_o("owner/a", 1)])
+    cycle = _cycle(launch)
+    first = cycle.run(_ctx(_snapshot()))
+
+    snapshot = _snapshot(
+        delivered=(),
+        undelivered=() if missing else ("a", "b"),
+        global_facts={LAUNCH_CAPACITY: PREV_CAPACITY},
+    )
+    result = cycle.run(_ctx(snapshot))
+
+    assert len(launch.calls) == 1
+    assert result.facts == first.facts
+    assert result.global_facts == {LAUNCH_CAPACITY: PREV_CAPACITY}
+
+
+def test_no_delivered_repo_on_first_run_gives_empty_result() -> None:
+    launch = FakeLaunch()
+    result = _cycle(launch).run(_ctx(_snapshot(delivered=())))
+
+    assert not launch.calls
+    assert not result.facts
+    assert not result.global_facts
+
+
+def test_stop_set_does_not_launch_and_carries_over(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.INFO, logger=LOGGER_NAME)
+    launch = FakeLaunch([_o("owner/a", 1)])
+    cycle = _cycle(launch)
+    first = cycle.run(_ctx(_snapshot()))
+    caplog.clear()
+
+    stop = threading.Event()
+    stop.set()
+    snapshot = _snapshot(global_facts={LAUNCH_CAPACITY: PREV_CAPACITY})
+    result = cycle.run(_ctx(snapshot, stop=stop))
+
+    assert len(launch.calls) == 1
+    assert result.facts == first.facts
+    assert result.global_facts == {LAUNCH_CAPACITY: PREV_CAPACITY}
+    assert not _launch_lines(caplog)
+
+
+def test_stop_set_on_first_run_gives_no_facts() -> None:
+    launch = FakeLaunch()
+    stop = threading.Event()
+    stop.set()
+    result = _cycle(launch).run(_ctx(_snapshot(), stop=stop))
+
+    assert not launch.calls
+    assert not result.facts
+    assert not result.global_facts
+
+
+def test_stop_while_sessions_lock_is_held_returns_without_waiting() -> None:
+    held = threading.Event()
+    release = threading.Event()
+
+    def holder() -> None:
+        with SESSIONS_LOCK:
+            held.set()
+            release.wait(5)
+
+    thread = threading.Thread(target=holder, daemon=True)
+    thread.start()
+    assert held.wait(5)
+    launch = FakeLaunch()
+    stop = threading.Event()
+    stop.set()
+    try:
+        snapshot = _snapshot(global_facts={LAUNCH_CAPACITY: PREV_CAPACITY})
+        result = _cycle(launch, lock_poll=0.01).run(_ctx(snapshot, stop=stop))
+        assert SESSIONS_LOCK.locked()  # still held by the test thread
+    finally:
+        release.set()
+        thread.join(5)
+
+    assert not launch.calls
+    assert result.global_facts == {LAUNCH_CAPACITY: PREV_CAPACITY}
+
+
+def test_outcomes_become_canonical_row_facts() -> None:
+    launch = FakeLaunch(
+        [
+            _o("Owner/A", 1, "started"),
+            _o("owner/a", 1, "skipped", "HOLD"),
+            _o("owner/b", 2, "deleted"),
+            _o("owner/a", None, "skipped", "at capacity (2/2)"),
+            _o("other/x", 3, "started"),
+        ]
+    )
+    result = _cycle(launch).run(_ctx(_snapshot()))
+
+    assert set(result.facts) == {("owner/a", 1), ("owner/b", 2)}
+    fact_a = result.facts[("owner/a", 1)]
+    assert fact_a.value == (
+        launch.outcomes[0],
+        launch.outcomes[1],
+    )
+    assert fact_a.fetched_at is not None
+    assert result.facts[("owner/b", 2)].value == (launch.outcomes[2],)
+    assert result.log_lines == ()
+    assert result.rate_limit is None
+
+
+def test_outcomes_are_logged(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.INFO, logger=LOGGER_NAME)
+    launch = FakeLaunch([_o("owner/a", 1), _o("other/x", 3, "deleted")])
+    _cycle(launch).run(_ctx(_snapshot()))
+
+    assert _launch_lines(caplog) == ["owner/a#1 started", "other/x#3 deleted"]
+
+
+def test_launch_capacity_from_cycle_result() -> None:
+    launch = FakeLaunch(current=3)
+    result = _cycle(launch).run(_ctx(_snapshot()))
+
+    fact = result.global_facts[LAUNCH_CAPACITY]
+    assert fact.value == LaunchCapacity(current=3, max_sessions=4)
+    assert fact.fetched_at is not None
+
+
+def test_second_run_holds_only_its_own_facts() -> None:
+    launch = FakeLaunch([_o("owner/a", 1)])
+    cycle = _cycle(launch)
+    cycle.run(_ctx(_snapshot()))
+
+    launch.outcomes = [_o("owner/b", 2)]
+    result = cycle.run(_ctx(_snapshot()))
+
+    assert set(result.facts) == {("owner/b", 2)}
+
+
+def test_rate_limit_returns_partial_facts_and_previous_capacity(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.INFO, logger=LOGGER_NAME)
+    exc = GitHubRateLimitError("limit", reset_at=None)
+    launch = FakeLaunch([_o("owner/a", 1)], raises=exc)
+    snapshot = _snapshot(global_facts={LAUNCH_CAPACITY: PREV_CAPACITY})
+
+    result = _cycle(launch).run(_ctx(snapshot))
+
+    assert result.rate_limit is exc
+    assert set(result.facts) == {("owner/a", 1)}
+    assert result.global_facts == {LAUNCH_CAPACITY: PREV_CAPACITY}
+    assert _launch_lines(caplog) == ["owner/a#1 started"]
+
+
+def test_unchanged_capacity_skip_is_not_relogged_after_a_rate_limited_run(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.INFO, logger=LOGGER_NAME)
+    hold = _o("owner/a", 1, "skipped", "HOLD")
+    launch = FakeLaunch([hold, _o("owner/a", None, "skipped", "at capacity (2/2)")])
+    cycle = _cycle(launch)
+    cycle.run(_ctx(_snapshot()))
+    assert _launch_lines(caplog) == [
+        "owner/a#1 skipped: HOLD",
+        "owner/a skipped: at capacity (2/2)",
+    ]
+
+    caplog.clear()
+    launch.outcomes = [hold]
+    launch.raises = GitHubRateLimitError("limit", reset_at=None)
+    cycle.run(_ctx(_snapshot()))
+
+    launch.outcomes = [hold, _o("owner/a", None, "skipped", "at capacity (3/3)")]
+    launch.raises = None
+    cycle.run(_ctx(_snapshot()))
+
+    assert not _launch_lines(caplog)
+
+
+def test_other_errors_propagate_after_logging(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.INFO, logger=LOGGER_NAME)
+    launch = FakeLaunch([_o("owner/a", 1)], raises=OSError("disk"))
+
+    with pytest.raises(OSError, match="disk"):
+        _cycle(launch).run(_ctx(_snapshot()))
+
+    assert _launch_lines(caplog) == ["owner/a#1 started"]
+    assert not SESSIONS_LOCK.locked()
+    assert not DETECTION_LOCK.locked()
+
+
+def test_both_locks_are_held_while_launch_runs() -> None:
+    launch = FakeLaunch()
+    _cycle(launch).run(_ctx(_snapshot()))
+
+    assert launch.locks_held == [(True, True)]
+    assert not SESSIONS_LOCK.locked()
+    assert not DETECTION_LOCK.locked()

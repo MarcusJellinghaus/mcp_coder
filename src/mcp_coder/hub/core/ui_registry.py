@@ -56,6 +56,13 @@ TOOLBAR_TOGGLES: list[ToolbarToggle] = [
     ToolbarToggle("show_human", "Show human", 20, "filters.show_human"),
     ToolbarToggle("show_unassigned", "Show unassigned", 30, "filters.show_unassigned"),
     ToolbarToggle(
+        "launch_interactive",
+        "Launch interactive",
+        35,
+        "launch.interactive",
+        tooltip="Start, restart and clean up interactive sessions of the enabled repos",
+    ),
+    ToolbarToggle(
         "launch_bot", "Launch bot", 40, "launch.bot", tooltip=LAUNCH_BOT_TOOLTIP
     ),
 ]
