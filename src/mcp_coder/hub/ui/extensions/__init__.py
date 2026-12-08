@@ -13,7 +13,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from .. import favourites, tray
+from .. import favourites, filter_header, tray
 from ..base import HubEngineLike, RunAction, UiActionHandler
 from ..desktop import open_config
 from ..history_dialog import open_history_dialog
@@ -75,4 +75,5 @@ DOCKS: list[DockSpec] = [
 UI_EXTENSIONS: list[UiExtension] = [
     UiExtension("favourites", favourites.install),
     UiExtension("tray", tray.install),
+    UiExtension("column_filters", filter_header.install),
 ]

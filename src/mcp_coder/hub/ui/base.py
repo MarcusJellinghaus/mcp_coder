@@ -45,6 +45,9 @@ class HubEngineLike(ToggleTarget, Protocol):
     def set_view_mode(self, mode_id: str) -> Future[None]:
         """Save the view mode and re-publish without a poll."""
 
+    def set_column_filters(self, mapping: Mapping[str, Sequence[str]]) -> Future[None]:
+        """Save the column filters and re-publish without a poll."""
+
     def stop(self) -> None:
         """Stop the engine's threads."""
 

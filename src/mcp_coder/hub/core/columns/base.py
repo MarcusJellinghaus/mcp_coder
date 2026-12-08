@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -24,3 +24,5 @@ class ColumnSpec:  # pylint: disable=too-many-instance-attributes
     background: Callable[[RowView], str | None]
     tooltip: Callable[[RowView], str | None]
     double_click: str | None = None
+    filter_values: Callable[[RowView], Sequence[str]] | None = None
+    """Values a column filter matches; ``""`` = no value ("(Blanks)"). ``None``: no filter."""

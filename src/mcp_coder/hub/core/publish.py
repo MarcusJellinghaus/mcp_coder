@@ -3,7 +3,7 @@
 Pure apart from reading the bundled ``labels.json`` once per publish. Stages:
 Show filter → label catalogue → link index → pre-assess pass (``STATUS_ROWS``)
 → ``AssessContext`` → row selectors → ``assess_row`` → first-seen statuses →
-highlight → filters → grouper → favourites lift → footer.
+highlight → Show + column filters → grouper → favourites lift → footer.
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from mcp_coder.mcp_workspace_github import IssueData
 from mcp_coder.workflows.vscodeclaude.status import status_rows
@@ -24,7 +24,13 @@ from mcp_coder.workflows.vscodeclaude.types import (
 )
 
 from .assess.base import RowContributor, assess_row
-from .filters import Filters, apply_filters
+from .filters import (
+    COLUMN_FILTERS_KEY,
+    Filters,
+    apply_filters,
+    clean_column_filters,
+    filterable_columns,
+)
 from .footer.base import FooterSegment
 from .groups import Grouper, lift_favourites
 from .labels import load_label_catalogue
@@ -51,6 +57,9 @@ from .staleness import STALE_FACTOR, STATUS_ROWS_NAME, global_stale, row_stale
 from .state import StateView
 from .view_modes import apply_highlight, resolve_view_mode
 
+if TYPE_CHECKING:
+    from .columns.base import ColumnSpec
+
 STATUS_ROWS: PartKey[tuple[StatusRow, ...]] = PartKey(STATUS_ROWS_NAME)
 """Engine-derived global part: the raw ``status_rows`` result of the publish."""
 
@@ -65,6 +74,7 @@ class Registries:
     link_builders: Sequence[LinkIndexBuilder]
     grouper: Grouper
     segments: Sequence[FooterSegment]
+    columns: Sequence[ColumnSpec] = ()
 
 
 @dataclass(frozen=True)
@@ -273,7 +283,15 @@ def build_snapshot(  # pylint: disable=too-many-locals
             first_seen[row.key] = (status_name, now)
 
     scope_rows = apply_highlight(assessed, mode, links)
-    rows = apply_filters(scope_rows, Filters.from_settings(settings))
+    filterable = filterable_columns(registries.columns)
+    saved_filters = clean_column_filters(settings.get(COLUMN_FILTERS_KEY, {}))
+    column_filters = {cid: ex for cid, ex in saved_filters.items() if cid in filterable}
+    rows = apply_filters(
+        scope_rows,
+        Filters.from_settings(settings),
+        column_filters=column_filters,
+        columns=filterable,
+    )
     snapshot = HubSnapshot(
         issues=issues,
         global_facts=global_facts,
@@ -294,6 +312,7 @@ def build_snapshot(  # pylint: disable=too-many-locals
         taken_at=now,
         paused_until=inputs.paused_until,
         config_error=inputs.config_error,
+        column_filters=column_filters,
     )
     footer = tuple(
         item
