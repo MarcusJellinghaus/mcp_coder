@@ -19,6 +19,7 @@ from PySide6.QtWidgets import QMainWindow, QTreeView
 from ..core.columns.base import ColumnSpec
 
 __all__ = [
+    "FLEX_COLUMN",
     "SAVE_DELAY_MS",
     "TABLE_KEY",
     "WINDOW_KEY",
@@ -32,6 +33,8 @@ TABLE_KEY = "table"
 WINDOW_KEY = "window"
 SAVE_DELAY_MS = 500
 """Debounce of the table save after a header change."""
+FLEX_COLUMN = "title"
+"""Column sized from the viewport: its width is never saved nor restored."""
 
 _GEOMETRY = "geometry"
 _STATE = "state"
@@ -43,13 +46,14 @@ def table_state(tree: QTreeView, columns: Sequence[ColumnSpec]) -> dict[str, Any
     """Return the visibility, width and sort of ``tree``'s columns.
 
     A hidden column has no ``width``: Qt reports 0 for it, and the restore
-    keeps its spec width (or the width it had before it was hidden).
+    keeps its spec width (or the width it had before it was hidden). Neither
+    has ``FLEX_COLUMN``: its width follows the viewport.
     """
     saved: dict[str, dict[str, Any]] = {}
     for column, spec in enumerate(columns):
         hidden = tree.isColumnHidden(column)
         entry: dict[str, Any] = {"visible": not hidden}
-        if not hidden:
+        if not hidden and spec.id != FLEX_COLUMN:
             entry["width"] = tree.columnWidth(column)
         saved[spec.id] = entry
     header = tree.header()
@@ -65,7 +69,10 @@ def table_state(tree: QTreeView, columns: Sequence[ColumnSpec]) -> dict[str, Any
 def restore_table(
     tree: QTreeView, columns: Sequence[ColumnSpec], state: Mapping[str, Any]
 ) -> None:
-    """Apply a ``table_state`` dict to ``tree``; malformed parts are skipped."""
+    """Apply a ``table_state`` dict to ``tree``; malformed parts are skipped.
+
+    A saved ``FLEX_COLUMN`` width is ignored.
+    """
     saved = state.get("columns")
     if isinstance(saved, Mapping):
         for column, spec in enumerate(columns):
@@ -73,7 +80,12 @@ def restore_table(
             if not isinstance(entry, Mapping):
                 continue
             width = entry.get("width")
-            if isinstance(width, int) and not isinstance(width, bool) and width > 0:
+            if (
+                spec.id != FLEX_COLUMN
+                and isinstance(width, int)
+                and not isinstance(width, bool)
+                and width > 0
+            ):
                 tree.setColumnWidth(column, width)
             visible = entry.get("visible")
             if isinstance(visible, bool):

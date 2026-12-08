@@ -174,7 +174,8 @@ def test_column_hidden_by_default_and_initial_widths(
     assert window.tree.isColumnHidden(repo_col)
     entry = window._header_menu().actions()[repo_col]
     assert not entry.isChecked()
-    assert window.tree.columnWidth(TITLE_COL) == ORDERED_COLUMNS[TITLE_COL].width
+    status_col = [c.id for c in ORDERED_COLUMNS].index("status")
+    assert window.tree.columnWidth(status_col) == ORDERED_COLUMNS[status_col].width
 
     entry.setChecked(True)
     assert window.tree.columnWidth(repo_col) == 77

@@ -131,9 +131,9 @@ See [step_15.md](./steps/step_15.md)
 ### Step 16: Fit-to-screen and View → Reset layout
 See [step_16.md](./steps/step_16.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks (format, mypy, ruff, pytest incl. `hub_ui_integration`) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks (format, mypy, ruff, pytest incl. `hub_ui_integration`) — fix all issues
+- [x] Commit message prepared
 
 ### Step 17: Zoom
 See [step_17.md](./steps/step_17.md)

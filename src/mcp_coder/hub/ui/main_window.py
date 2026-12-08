@@ -31,12 +31,13 @@ from ..core.filters import Filters
 from ..core.model import FooterItem, HubSnapshot, IssueKey, RepoName, RowView
 from ..core.options import HubOptions
 from ..core.results import ActionResult
-from . import extensions, persistence
+from . import extensions, layout, persistence
 from .adapter import QtSnapshotBridge
 from .base import HubEngineLike, locked_by_no_launch
 from .chrome import apply_chrome
 from .delegate import CellDelegate
 from .footer import FooterBar
+from .layout import TitleFitter
 from .tree_model import HubTreeModel
 
 __all__ = ["CloseHook", "HubMainWindow"]
@@ -84,9 +85,14 @@ class HubMainWindow(QMainWindow):
         self.toggle_actions: dict[str, QAction] = {}
         self.docks: dict[str, QDockWidget] = {}
         self.setWindowTitle(_TITLE)
-        self.resize(1200, 700)
 
         self._columns = tuple(sorted(engine.columns, key=lambda spec: spec.order))
+        self._title_column = next(
+            i for i, spec in enumerate(self._columns) if spec.id == _TITLE_COLUMN
+        )
+        # Set around every programmatic column resize: the header's
+        # sectionResized handler then neither saves nor refits Title.
+        self._programmatic_resize = False
         self.model = HubTreeModel(self._columns, actions.ACTIONS, self)
         self.tree = QTreeView(self)
         self._delegate = CellDelegate(self.tree)
@@ -106,7 +112,12 @@ class HubMainWindow(QMainWindow):
         self._build_menus()
         apply_chrome(self, self.toolbar)
         self._build_docks()
+        self.apply_default_layout()
         self._install_extensions()
+        # After the extensions, so it is the View menu's last entry.
+        view = self.menu("View")
+        view.addSeparator()
+        view.addAction("Reset layout").triggered.connect(self._on_reset_layout)
 
         bridge.snapshot_ready.connect(self._on_snapshot)
         # Last: the saved state applies on top of what an extension set up.
@@ -132,22 +143,21 @@ class HubMainWindow(QMainWindow):
         # Tree-wide: the uniform row height comes from every column's size hint.
         tree.setItemDelegate(self._delegate)
         # Expand arrows and indentation sit in Title, so Repo and Issue stay aligned.
-        tree.setTreePosition(
-            next(i for i, spec in enumerate(self._columns) if spec.id == _TITLE_COLUMN)
-        )
+        tree.setTreePosition(self._title_column)
         tree.setIndentation(_INDENT)
-        for column, spec in enumerate(self._columns):
-            tree.setColumnWidth(column, spec.width)
-            tree.setColumnHidden(column, not spec.default_visible)
 
         header = tree.header()
+        # Title takes the leftover width (TitleFitter), not the last section.
+        header.setStretchLastSection(False)
+        # Parented to the tree, which keeps it alive.
+        TitleFitter(tree, self._title_column, lambda: layout.TITLE_MIN_WIDTH)
         header.setSectionsMovable(False)
         header.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         header.customContextMenuRequested.connect(self._on_header_menu_requested)
         # No indicator before sorting is enabled: the default order is the snapshot's.
         header.setSortIndicator(-1, Qt.SortOrder.AscendingOrder)
         tree.setSortingEnabled(True)
-        header.sectionResized.connect(self._schedule_save)
+        header.sectionResized.connect(self._on_section_resized)
         header.sortIndicatorChanged.connect(self._schedule_save)
 
         tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
@@ -392,6 +402,65 @@ class HubMainWindow(QMainWindow):
     def _set_column_visible(self, column: int, visible: bool) -> None:
         self.tree.setColumnHidden(column, not visible)
         self._schedule_save()
+        self._fit_title()
+
+    # ----------------------------------------------------------------- layout
+
+    def _fit_title(self) -> None:
+        """Give Title the leftover viewport width, guarded against the save."""
+        self._programmatic_resize = True
+        try:
+            layout.fit_title(self.tree, self._title_column, layout.TITLE_MIN_WIDTH)
+        finally:
+            self._programmatic_resize = False
+
+    def _on_section_resized(self, logical: int, _old: int, _new: int) -> None:
+        """A user resize of a non-Title column: schedule the save, refit Title."""
+        if self._programmatic_resize or logical == self._title_column:
+            return
+        self._schedule_save()
+        self._fit_title()
+
+    def apply_default_layout(self) -> None:
+        """Apply spec columns, no sort, default docks and toolbar, screen-fit size.
+
+        Never shows the window: it also runs during construction, and a
+        ``--minimized`` start keeps the window hidden.
+        """
+        tree = self.tree
+        self._programmatic_resize = True
+        try:
+            for column, spec in enumerate(self._columns):
+                tree.setColumnHidden(column, not spec.default_visible)
+                tree.setColumnWidth(column, spec.width)
+        finally:
+            self._programmatic_resize = False
+        tree.header().setSortIndicator(-1, Qt.SortOrder.AscendingOrder)
+        self.model.sort(-1)
+        for dock_spec in extensions.DOCKS:
+            dock = self.docks.get(dock_spec.id)
+            if dock is None:
+                continue
+            dock.setFloating(False)
+            self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, dock)
+            dock.setVisible(dock_spec.default_visible)
+        self.addToolBar(Qt.ToolBarArea.TopToolBarArea, self.toolbar)
+        self.toolbar.setVisible(True)
+        self.setGeometry(layout.default_geometry(self))
+        self._fit_title()
+        # Clearing the sort indicator scheduled a save; defaults are not saved.
+        self._save_timer.stop()
+
+    def reset_layout(self) -> None:
+        """Forget the saved table and window state, then apply the defaults."""
+        settings = self._engine.settings
+        settings.update(persistence.TABLE_KEY, lambda _old: None, notify=False)
+        settings.update(persistence.WINDOW_KEY, lambda _old: None, notify=False)
+        self.apply_default_layout()
+
+    def _on_reset_layout(self, _checked: bool = False) -> None:
+        """Slot of View → Reset layout; ``triggered`` passes ``checked``."""
+        self.reset_layout()
 
     # ------------------------------------------------------------ persistence
 
@@ -422,7 +491,12 @@ class HubMainWindow(QMainWindow):
             persistence.restore_window(self, window)
         table = self._engine.settings.get(persistence.TABLE_KEY)
         if isinstance(table, Mapping):
-            persistence.restore_table(self.tree, self._columns, table)
+            self._programmatic_resize = True
+            try:
+                persistence.restore_table(self.tree, self._columns, table)
+            finally:
+                self._programmatic_resize = False
+        self._fit_title()
         # The restore itself resizes sections; that is not a user change.
         self._save_timer.stop()
 
