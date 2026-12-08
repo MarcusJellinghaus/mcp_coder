@@ -54,9 +54,9 @@ See [step_4.md](./steps/step_4.md)
 ### Step 5: `step_name` in the implement workflow
 See [step_5.md](./steps/step_5.md)
 
-- [ ] Implementation: `step_name` in `task_processing.py`, `check_loop.py`, `finalisation.py`, `task_tracker_prep.py` (`repair_ask` binding); tests in `test_step_names.py` and existing implement test files
-- [ ] Quality checks (format, mypy, ruff, targeted pytest) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: `step_name` in `task_processing.py`, `check_loop.py`, `finalisation.py`, `task_tracker_prep.py` (`repair_ask` binding); tests in `test_step_names.py` and existing implement test files
+- [x] Quality checks (format, mypy, ruff, targeted pytest) — fix all issues
+- [x] Commit message prepared
 
 ### Step 6: `step_name` in the review workflows (reviewer, supervisor, retries)
 See [step_6.md](./steps/step_6.md)

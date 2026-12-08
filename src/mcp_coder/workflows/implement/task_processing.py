@@ -243,6 +243,7 @@ Please implement this task step by step."""
             settings_file=settings_file,
             branch_name=branch_name,
             bash_grants=bash_grants,
+            step_name=f"step_{step_num}",
         )
         response = llm_response["text"]
 

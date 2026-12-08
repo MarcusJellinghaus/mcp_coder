@@ -120,6 +120,14 @@ def prepare_task_tracker(
         mcp_config=mcp_config,
         settings_file=settings_file,
     )
+    repair_ask: AskLLM = partial(
+        _ask_llm,
+        project_dir=project_dir,
+        provider=provider,
+        mcp_config=mcp_config,
+        settings_file=settings_file,
+        step_name="task_tracker_repair",
+    )
     done = False
     # Files the formatter changed; None once it ran and before they are known
     formatted: list[str] | None = []
@@ -129,7 +137,7 @@ def prepare_task_tracker(
                 "Task tracker structure is invalid, repairing:\n%s",
                 "\n".join(violations),
             )
-            _repair(ask, project_dir, original.decode("utf-8"), violations)
+            _repair(ask, repair_ask, project_dir, original.decode("utf-8"), violations)
         else:
             logger.info(
                 "Task tracker has no implementation tasks."
@@ -214,6 +222,7 @@ def _ask_llm(
     provider: str,
     mcp_config: str | None,
     settings_file: str | None,
+    step_name: str = "task_tracker",
 ) -> str | None:
     """Send one task tracker prompt and store the session.
 
@@ -224,6 +233,7 @@ def _ask_llm(
         provider: LLM provider (e.g., 'claude')
         mcp_config: Optional path to MCP configuration file
         settings_file: Optional path to .claude/settings.local.json
+        step_name: Step name for MLflow and the stored session
 
     Returns:
         Session ID of the response, for the next call in the same session
@@ -240,13 +250,14 @@ def _ask_llm(
         mcp_config=mcp_config,
         settings_file=settings_file,
         branch_name=branch_name,
+        step_name=step_name,
     )
     try:
         store_session(
             llm_response,
             prompt,
             store_path=str(project_dir / ".mcp-coder" / "implement_sessions"),
-            step_name="task_tracker",
+            step_name=step_name,
             branch_name=branch_name,
         )
     except Exception as e:
@@ -361,7 +372,11 @@ def _populate(ask: AskLLM, project_dir: Path, reason: str) -> None:
 
 
 def _repair(
-    ask: AskLLM, project_dir: Path, original: str, violations: list[str]
+    ask: AskLLM,
+    repair_ask: AskLLM,
+    project_dir: Path,
+    original: str,
+    violations: list[str],
 ) -> None:
     """Repair an INVALID tracker: reset to the template or let the LLM restructure.
 
@@ -370,7 +385,9 @@ def _repair(
     ``original`` so no progress is lost.
 
     Args:
-        ask: Sends a prompt in a session and returns the new session ID
+        ask: Sends a prompt in a session and returns the new session ID;
+            used to populate the reset tracker
+        repair_ask: Like ``ask``, used for the restructure rounds
         project_dir: Path to the project directory
         original: Tracker content before the repair
         violations: Violations of the original tracker
@@ -402,7 +419,7 @@ def _repair(
     )
     try:
         _llm_rounds(
-            ask,
+            repair_ask,
             project_dir,
             prompt,
             lambda content: check_restructure(original, content),

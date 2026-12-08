@@ -70,6 +70,7 @@ class TestRunFinalisation:
         prompt = call_args[0][0] if call_args[0] else call_args[1].get("question", "")
         assert "TASK_TRACKER.md" in prompt
         assert "unchecked tasks" in prompt
+        assert call_args.kwargs["step_name"] == "finalisation"
         # Verify store_session called with finalisation step_name
         mock_store_session.assert_called_once()
         store_call_kwargs = mock_store_session.call_args[1]

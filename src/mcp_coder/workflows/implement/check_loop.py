@@ -218,6 +218,7 @@ def _fix_turn(  # pylint: disable=too-many-arguments,too-many-positional-argumen
             settings_file=settings_file,
             branch_name=branch_name,
             bash_grants=bash_grants,
+            step_name=f"step_{step_num}_check_{turn}",
         )
         response = llm_response["text"]
     except (LLMAuthError, LLMTimeoutError, McpServersUnavailableError) as e:
