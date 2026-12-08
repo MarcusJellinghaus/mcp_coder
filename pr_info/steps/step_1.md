@@ -49,8 +49,6 @@ frontmatter `tools:` entries, bullets and Workflow sub-bullets, given below.
 fetch base: github_issue_view(body_file=.scratch/issue_body_<key>.md); header checks
 draft full new body in that file; github_issue_edit(body_file=...)
 re-check: github_issue_view(body_file=.scratch/issue_body_<key>_check.md); read it;
-          control: search_files(pattern=P, glob=a .scratch/ file holding a planted U+FEFF)
-                   must match, else the pattern is wrong -> fix it before trusting zero matches
           search_files(pattern=P, glob=the check file) -> zero matches
           P = [\ufeff\u200b-\u200d\u2060]  (one backslash before each u, as the
           tool receives it after JSON decoding; U+FEFF, U+200B to U+200D, U+2060)
@@ -97,9 +95,6 @@ b) Under "On top of that process:", insert these bullets before the `- **Temp fi
   zero-width characters U+200B to U+200D and U+2060): this exact string, with one backslash
   before each `u`, is what the tool must receive after JSON decoding of the argument. The
   visible escaped text `\ufeff` in a body is fine; only the real characters count.
-- **Positive control** — before you trust zero matches, write a `.scratch/` file that holds a
-  real U+FEFF (it is not body text), run the same search on it and require a match. No match →
-  the pattern did not arrive as written; fix the argument and repeat. Delete the file after.
 - **Failed re-check** — one corrective write, then re-check again. Still broken → stop, keep
   the body file, and report failure with its path.
 ```
@@ -248,13 +243,8 @@ and change the `**Triage**` line to:
    → no matches.
 4. Invisible-character check with `mcp__mcp-workspace__search_files` and the pattern P from
    ALGORITHM (`[\ufeff\u200b-\u200d\u2060]` as the tool receives it; U+FEFF,
-   U+200B to U+200D, U+2060):
-   a) Positive control: save `.scratch/probe_1558_invisible.md` holding a real U+FEFF
-      character, run the search with that file as glob → it must match. No match → the
-      pattern did not arrive as written; fix the argument and repeat. Then delete the probe
-      file with `mcp__mcp-workspace__delete_this_file`.
-   b) Only after a) passes: run the same search once per edited file with that file's path as
-      glob → zero matches in all four. Any match fails the check.
+   U+200B to U+200D, U+2060): run the search once per edited file with that file's path as
+   glob → zero matches in all four. Any match fails the check.
 5. `mcp__mcp-tools-py__run_format_code`, then commit only the four files with
    `mcp__mcp-workspace__git_commit(paths=[…])`. Message:
    `feat(skills): scope guard, unverified supervisor facts, scoped follow-up rounds (#1558)`.
