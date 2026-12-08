@@ -43,9 +43,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 4: Repo-URL mode in `merge.py` — [step_4.md](./steps/step_4.md)
 
-- [ ] Implementation: tests (`test_merge_repo_url.py`) + `target` parameter, `manager_kwargs` managers, URL-mode branches and comment fields in `run_auto_merge` / `_check_alert_gate`
-- [ ] Quality checks (format, pylint, mypy, pytest, file size) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: tests (`test_merge_repo_url.py`) + `target` parameter, `manager_kwargs` managers, URL-mode branches and comment fields in `run_auto_merge` / `_check_alert_gate`
+- [x] Quality checks (format, pylint, mypy, pytest, file size) — fix all issues
+- [x] Commit message prepared
 
 ### Step 5: Hub `MERGE` action, registration and docs — [step_5.md](./steps/step_5.md)
 

@@ -48,7 +48,7 @@ from mcp_coder.workflow_utils.failure_handling import (
     exception_summary,
     post_issue_comment,
 )
-from mcp_coder.workflow_utils.github_target import Target
+from mcp_coder.workflow_utils.github_target import Target, manager_kwargs
 from mcp_coder.workflow_utils.label_transitions import apply_final_label
 from mcp_coder.workflow_utils.rate_limit import as_rate_limit, log_rate_limit_stop
 
@@ -151,17 +151,17 @@ def resolve_merge_issue_number(project_dir: Path, branch: str) -> int | None:
     return number
 
 
-def _pr_head_sha(project_dir: Path, branch: str) -> str | None:
+def _pr_head_sha(target: Target, branch: str) -> str | None:
     """Re-read the branch's PR and return its head SHA.
 
     Args:
-        project_dir: Path to the project directory.
+        target: Project directory or GitHub repo URL.
         branch: Head branch of the PR.
 
     Returns:
         The single open PR's ``head_sha``, or None when not exactly one PR.
     """
-    prs = PullRequestManager(project_dir).find_pull_request_by_head(branch)
+    prs = PullRequestManager(**manager_kwargs(target)).find_pull_request_by_head(branch)
     return prs[0]["head_sha"] if len(prs) == 1 else None
 
 
@@ -171,6 +171,7 @@ def _failed(
     rebase: RebaseOutcome | None = None,
     *,
     reason: MergeReason = "merge_failed",
+    extra: tuple[CommentField, ...] = (),
 ) -> MergeOutcome:
     """Build a ``merge_failed`` outcome from the merge (and rebase) results.
 
@@ -179,6 +180,7 @@ def _failed(
         state: The PR's mergeable_state, when it was polled.
         rebase: The failed rebase, if one was attempted.
         reason: The outcome's reason.
+        extra: Comment fields appended at the end (repo-URL mode: branch, PR).
 
     Returns:
         MergeOutcome with label ``merge_failed`` and its comment fields.
@@ -195,6 +197,7 @@ def _failed(
         fields += [("Reason", rebase.reason), ("Base", rebase.base_branch)]
         if rebase.reason == "branch_moved":
             fields.append(("Next step", BRANCH_MOVED_NEXT_STEP))
+    fields += extra
     logger.warning(
         "Auto-merge failed: %s (outcome=%s, status=%s, mergeable_state=%s)",
         result["message"],
@@ -222,7 +225,7 @@ def _conflict_fields(rebase: RebaseOutcome) -> tuple[CommentField, ...]:
     )
 
 
-def _wait_for_code_scanning(project_dir: Path, pr_number: int, sha: str) -> str | None:
+def _wait_for_code_scanning(target: Target, pr_number: int, sha: str) -> str | None:
     """Wait for the CodeQL run on the PR's head ref to finish.
 
     The auto-merge CI poll filters by branch, which never returns the CodeQL
@@ -230,14 +233,14 @@ def _wait_for_code_scanning(project_dir: Path, pr_number: int, sha: str) -> str 
     counts. A repo without CodeQL looks the same as a run not started yet.
 
     Args:
-        project_dir: Path to the project directory.
+        target: Project directory or GitHub repo URL.
         pr_number: Number of the PR.
         sha: Commit about to be merged.
 
     Returns:
         Why the alert check failed, or None to go on and read alerts.
     """
-    manager = CIResultsManager(project_dir)
+    manager = CIResultsManager(**manager_kwargs(target))
     no_run = lookup_failed = 0
     for attempt in range(CODE_SCANNING_MAX_POLL_ATTEMPTS):
         if attempt:
@@ -269,16 +272,20 @@ def _wait_for_code_scanning(project_dir: Path, pr_number: int, sha: str) -> str 
     return "code-scanning run did not complete successfully in time"
 
 
-def _alert_check_failed(reason: str) -> MergeOutcome:
-    """Build the ``merge_failed`` outcome for a failed alert check.
+def _alert_check_failed(reason: str, *, url_mode: bool = False) -> MergeOutcome:
+    """Build the outcome for a failed alert check.
 
     Args:
         reason: Why the alert check failed.
+        url_mode: Repo-URL mode: the issue keeps ``pr_created``, no comment.
 
     Returns:
-        MergeOutcome with label ``merge_failed`` and its comment fields.
+        MergeOutcome with label ``merge_failed`` and its comment fields, or
+        ``pr_created`` without fields in repo-URL mode.
     """
     logger.warning("Auto-merge alert check failed: %s", reason)
+    if url_mode:
+        return MergeOutcome("pr_created", reason="alert_check_failed")
     return MergeOutcome(
         "merge_failed",
         (("Stage", "Auto-merge alert check"), ("Error", reason)),
@@ -286,40 +293,44 @@ def _alert_check_failed(reason: str) -> MergeOutcome:
     )
 
 
-def _check_alert_gate(
-    project_dir: Path, pr_number: int, sha: str
-) -> MergeOutcome | None:
+def _check_alert_gate(target: Target, pr_number: int, sha: str) -> MergeOutcome | None:
     """Refuse the merge on an open code-scanning alert or a failed alert check.
 
     A rate limit or a 401/403 ``GithubException`` raised here propagates to the
-    handler in :func:`run_auto_merge`.
+    handler in :func:`run_auto_merge`. A failed alert check is ``merge_failed``
+    for a project directory and ``pr_created`` for a repo URL.
 
     Args:
-        project_dir: Path to the project directory.
+        target: Project directory or GitHub repo URL.
         pr_number: Number of the PR.
         sha: Commit about to be merged.
 
     Returns:
         The outcome that blocks the merge, or None to merge.
     """
+    url_mode = isinstance(target, str)
     try:
-        reason = _wait_for_code_scanning(project_dir, pr_number, sha)
+        reason = _wait_for_code_scanning(target, pr_number, sha)
         if reason is not None:
-            return _alert_check_failed(reason)
+            return _alert_check_failed(reason, url_mode=url_mode)
         # No include_alerts keyword: an unknown one on an old mcp-workspace would
         # be swallowed by its error handler into clean-looking feedback.
-        feedback = PullRequestManager(project_dir).get_pr_feedback(pr_number)
+        feedback = PullRequestManager(**manager_kwargs(target)).get_pr_feedback(
+            pr_number
+        )
     except Exception as exc:  # pylint: disable=broad-exception-caught
         status_code = exc.status if isinstance(exc, GithubException) else None
         if as_rate_limit(exc) is not None or status_code in (401, 403):
             raise
-        return _alert_check_failed(exception_summary(exc))
+        return _alert_check_failed(exception_summary(exc), url_mode=url_mode)
 
     unavailable = feedback["unavailable"].get("alerts")
     if unavailable is not None:
         rate_limit = as_rate_limit(unavailable)
         if rate_limit is None:
-            return _alert_check_failed(exception_summary(unavailable))
+            return _alert_check_failed(
+                exception_summary(unavailable), url_mode=url_mode
+            )
         log_rate_limit_stop(rate_limit)
         return MergeOutcome(
             "pr_created", reason="rate_limited", rate_limit_reset=rate_limit.reset_at
@@ -343,28 +354,44 @@ def _check_alert_gate(
 
 
 def run_auto_merge(  # pylint: disable=too-many-return-statements
-    project_dir: Path, branch: str, *, verified_sha: str | None = None
+    target: Target, branch: str, *, verified_sha: str | None = None
 ) -> MergeOutcome:
     """Squash-merge the branch's PR once CI really passed on its HEAD.
 
     Every merge attempt first passes the alert gate: an open code-scanning
     alert ends at ``pr_created``, a failed alert check at ``merge_failed``.
 
+    A repo-URL ``target`` never touches a checkout: it requires
+    ``verified_sha``, and a failed alert check, a 409 on the merge call or a
+    ``dirty`` / ``behind`` PR end at ``pr_created`` without a rebase. Its
+    ``merge_failed`` comment fields name the branch and the PR.
+
     A GitHub rate limit or a 401/403 ``GithubException`` is mapped to an
     outcome; any other exception propagates to the caller.
 
     Args:
-        project_dir: Path to the project directory.
+        target: Project directory or GitHub repo URL.
         branch: Head branch of the PR.
         verified_sha: Commit the caller already saw really green; skips the
-            first CI poll.
+            first CI poll. Required for a repo URL.
 
     Returns:
         MergeOutcome with label ``merged``, ``pr_created``, ``failing_ci``,
         ``pr_merge_conflict`` or ``merge_failed``.
+
+    Raises:
+        ValueError: If ``target`` is a repo URL and ``verified_sha`` is None.
     """
+    url_mode = isinstance(target, str)
+    extra: tuple[CommentField, ...] = ()
+    if url_mode:
+        if verified_sha is None:
+            raise ValueError("repo-URL mode needs verified_sha")
+        extra = (("Branch", f"{branch} @ {verified_sha[:7]}"),)
     try:
-        prs = PullRequestManager(project_dir).find_pull_request_by_head(branch)
+        prs = PullRequestManager(**manager_kwargs(target)).find_pull_request_by_head(
+            branch
+        )
         if len(prs) != 1 or not prs[0]["head_sha"]:
             logger.warning(
                 "Auto-merge skipped: expected one open PR with a head SHA for %s, "
@@ -374,12 +401,18 @@ def run_auto_merge(  # pylint: disable=too-many-return-statements
             )
             return MergeOutcome("pr_created", reason="pr_changed")
         pr = prs[0]
+        if url_mode:
+            extra += (("PR", f"#{pr['number']}"),)
         sha = verified_sha
         for attempt in (1, 2):
-            if sha is None:
-                sha = get_latest_commit_sha(project_dir)
+            # A repo URL always has a sha here: it is required and attempt 2
+            # is never reached.
+            if sha is None and isinstance(target, Path):
+                sha = get_latest_commit_sha(target)
                 status, ok = _poll_for_ci_completion(
-                    CIResultsManager(project_dir), branch, expected_sha=sha
+                    CIResultsManager(**manager_kwargs(target)),
+                    branch,
+                    expected_sha=sha,
                 )
                 if status is not None and not ok:
                     logger.log(OUTPUT, "Auto-merge: CI failed on %s", sha)
@@ -389,20 +422,20 @@ def run_auto_merge(  # pylint: disable=too-many-return-statements
                         "Auto-merge skipped: no passed CI run for %s (soft pass)", sha
                     )
                     return MergeOutcome("pr_created")
-            if sha is None or _pr_head_sha(project_dir, branch) != sha:
+            if sha is None or _pr_head_sha(target, branch) != sha:
                 logger.warning(
                     "Auto-merge skipped: PR head no longer matches verified %s", sha
                 )
                 return MergeOutcome("pr_created", reason="pr_changed")
 
-            blocked = _check_alert_gate(project_dir, pr["number"], sha)
+            blocked = _check_alert_gate(target, pr["number"], sha)
             if blocked is not None:
                 return blocked
 
             logger.log(
                 OUTPUT, "Auto-merge: squash-merging PR #%d at %s", pr["number"], sha
             )
-            result = PullRequestManager(project_dir).merge_pull_request(
+            result = PullRequestManager(**manager_kwargs(target)).merge_pull_request(
                 pr["number"],
                 "squash",
                 sha=sha,
@@ -414,25 +447,34 @@ def run_auto_merge(  # pylint: disable=too-many-return-statements
             if result["outcome"] == "error" and result["status"] == 429:
                 logger.warning("Auto-merge stopped: GitHub returned 429")
                 return MergeOutcome("pr_created", reason="rate_limited")
+            if url_mode and result["status"] == 409:
+                logger.warning("Auto-merge skipped: PR changed (409)")
+                return MergeOutcome("pr_created", reason="pr_changed")
             if result["outcome"] == "error" or result["status"] == 409 or attempt == 2:
                 return _failed(
                     result,
                     reason="pr_changed" if result["status"] == 409 else "merge_failed",
+                    extra=extra,
                 )
 
-            state = _poll_mergeable_state(project_dir, branch)
+            state = _poll_mergeable_state(target, branch)
             if state not in ("dirty", "behind"):
-                return _failed(result, state)
+                return _failed(result, state, extra=extra)
+            if not isinstance(target, Path):
+                logger.warning("Auto-merge skipped: PR is %s", state)
+                return MergeOutcome(
+                    "pr_created", reason="dirty" if state == "dirty" else "behind"
+                )
 
             logger.log(OUTPUT, "Auto-merge: PR is %s, rebasing once", state)
-            before = get_latest_commit_sha(project_dir)
-            rebase = _attempt_rebase_and_push(project_dir)
+            before = get_latest_commit_sha(target)
+            rebase = _attempt_rebase_and_push(target)
             if rebase.reason == "conflict":
                 logger.log(OUTPUT, "Auto-merge: rebase hit a conflict")
                 return MergeOutcome("pr_merge_conflict", _conflict_fields(rebase))
             if not rebase.ok:
                 if rebase.reason == "push_failed" and before:
-                    _reset_hard(project_dir, before)
+                    _reset_hard(target, before)
                 return _failed(result, state, rebase)
             sha = None  # re-poll CI on the new HEAD
     except Exception as exc:
@@ -449,7 +491,7 @@ def run_auto_merge(  # pylint: disable=too-many-return-statements
             logger.warning("Auto-merge failed: %s", exception_summary(exc))
             return MergeOutcome(
                 "merge_failed",
-                (("Stage", "Auto-merge"), ("Error", exception_summary(exc))),
+                (("Stage", "Auto-merge"), ("Error", exception_summary(exc))) + extra,
                 reason="merge_failed",
             )
         raise
