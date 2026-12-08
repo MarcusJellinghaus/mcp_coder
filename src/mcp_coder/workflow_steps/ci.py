@@ -140,6 +140,7 @@ def _run_ci_analysis(
             mcp_config=config.mcp_config,
             settings_file=config.settings_file,
             branch_name=branch_name,
+            step_name=f"ci_analysis_{fix_attempt + 1}",
         )
         analysis_response = llm_response["text"]
     except (LLMAuthError, LLMTimeoutError, McpServersUnavailableError):
@@ -234,6 +235,7 @@ def _run_ci_fix(
             settings_file=config.settings_file,
             branch_name=branch_name,
             bash_grants=bash_grants,
+            step_name=f"ci_fix_{fix_attempt + 1}",
         )
         fix_response = llm_response["text"]
     except LLMAuthError:

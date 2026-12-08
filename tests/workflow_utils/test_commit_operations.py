@@ -151,6 +151,7 @@ class TestGenerateCommitMessageWithLLM:
         assert call_kwargs["project_dir"] == str(project_dir)
         assert call_kwargs["mcp_config"] == "cfg.json"
         assert call_kwargs["settings_file"] == "s.json"
+        assert call_kwargs["step_name"] == "commit_message"
 
     @patch("mcp_coder.workflow_utils.commit_operations.prepare_llm_environment")
     @patch("mcp_coder.workflow_utils.commit_operations.stage_all_changes")

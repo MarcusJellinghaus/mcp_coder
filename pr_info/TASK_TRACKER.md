@@ -75,9 +75,9 @@ See [step_7.md](./steps/step_7.md)
 ### Step 8: `step_name` in the shared helpers: CI, PR description refresh, commit message
 See [step_8.md](./steps/step_8.md)
 
-- [ ] Implementation: one `step_name=` per call in `workflow_steps/ci.py`, `pr_description.py`, `commit_operations.py`; tests in `tests/workflow_steps/test_step_names.py`, `test_pr_description.py`, `test_commit_operations.py`
-- [ ] Quality checks (format, mypy, ruff, targeted pytest, check_file_size) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: one `step_name=` per call in `workflow_steps/ci.py`, `pr_description.py`, `commit_operations.py`; tests in `tests/workflow_steps/test_step_names.py`, `test_pr_description.py`, `test_commit_operations.py`
+- [x] Quality checks (format, mypy, ruff, targeted pytest, check_file_size) — fix all issues
+- [x] Commit message prepared
 
 ### Step 9: `tools/workflow_timing`: report workflow, step name, stream URL and tags
 See [step_9.md](./steps/step_9.md)
