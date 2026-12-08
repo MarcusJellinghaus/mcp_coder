@@ -26,3 +26,29 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-08
+
+**Findings**:
+
+`pr_info/steps/step_7.md:20` — high — The Session column gets `double_click=(OPEN_SESSION.id,)`, and step 8 (`step_8.md:22`) changes it to `(SHOW_SESSION.id, OPEN_SESSION.id)`. `OPEN_SESSION` still applies in `"launch"` and `"intervention"` modes (`step_8.md:27`), and `_open_mode` returns those modes for rows without a session. So a double-click on an empty Session cell starts a new session or an intervention. Issue §5 says "empty → nothing". The Session double-click must run Open session only in `"reopen"` mode, for example through a separate reopen action id, plus a test that a double-click on an empty Session cell sends nothing.
+`pr_info/steps/summary.md:30` — medium — The column order keeps PR 45 and Jenkins 45 (`step_1.md:14`: "the rest unchanged"). The issue comment (user decision after approval) requires PR before Jenkins and says "give them distinct `order` values". Step 1 needs distinct orders, for example PR 44 and Jenkins 45 or Jenkins 46, plus a test that the order is Repo, Issue, Title, Status, PR, Jenkins, Session, Next Action.
+`pr_info/steps/step_9.md:56` — medium — The dirty-path notice "opened as is (uncommitted changes) — session files not updated" is only the message of an `ok=True` `ActionResult`. `HubMainWindow._action_done` shows only failures, and `_open_confirm` (`step_9.md:47`) has one text for every reopen, so the user never sees the notice the issue requires. Either add it to the confirm text when `cell.git == "Dirty"`, or show the success message, and add a test for it.
+`pr_info/steps/step_16.md:43` — medium — `fit_title` (and `set_zoom` in `step_17.md:43`) calls `header.blockSignals(True)` around `setColumnWidth`. That also blocks the connection from `QHeaderView.sectionResized` to `QTreeView.columnResized`, which repaints the column and updates the horizontal scroll range, so cells and the scroll bar can fall out of sync with the header (analytical). Use a guard flag that the save handler checks, or have the handler ignore the Title section, instead of blocking signals. Add a test that the horizontal scroll range follows the new widths.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_7.md and step_8.md, change the Session column's double_click so that Open session can only run in "reopen" mode. Add a separate reopen action id that applies only when open_mode == "reopen", and use it in double_click as (SHOW_SESSION.id, <reopen id>) in place of OPEN_SESSION.id. This way a double-click on an empty Session cell never starts a launch or an intervention, as issue §5 requires ("empty → nothing"). Add a planned test that a double-click on an empty Session cell sends no action.
+- In pr_info/steps/step_1.md and summary.md, give PR and Jenkins distinct `order` values with PR before Jenkins, for example PR 44 and Jenkins 45. Add a planned test that the column order is Repo, Issue, Title, Status, PR, Jenkins, Session, Next Action.
+- In pr_info/steps/step_9.md, make sure the user sees the dirty-path notice. When cell.git == "Dirty", add "opened as is (uncommitted changes) — session files not updated" to the _open_confirm text, so it is not only in a success ActionResult message that is never shown. Add a planned test that the reopen confirm text contains the notice for a Dirty cell and does not contain it for a Clean cell.
+- In pr_info/steps/step_16.md (fit_title) and step_17.md (set_zoom), remove header.blockSignals(True/False) around setColumnWidth. Use an instance guard flag instead: set it during programmatic resizes and have the width-save handler return early while it is set. Blocking signals also stops QTreeView's own columnResized repaint and scroll-range update. Add a planned test that the horizontal scroll bar's maximum changes after fit_title or set_zoom changes the column widths.
+
+**Changes**:
+
+applied
+applied
+applied
+applied
+applied
