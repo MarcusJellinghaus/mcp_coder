@@ -76,6 +76,17 @@ def test_search_hides_non_matching_items(qtbot: Any) -> None:
     assert not any(item.isHidden() for item in _items(popup))
 
 
+def test_search_ignores_the_count(qtbot: Any) -> None:
+    del qtbot
+    popup, _ = _popup({"alpha": 12, "beta1": 3, "": 1})
+    popup.search.setText("1")
+    assert _item(popup, "alpha").isHidden()
+    assert not _item(popup, "beta1").isHidden()
+    assert _item(popup, "").isHidden()
+    popup.search.setText("blanks")
+    assert not _item(popup, "").isHidden()
+
+
 def test_select_all_with_search_affects_only_visible_items(qtbot: Any) -> None:
     del qtbot
     from PySide6.QtCore import Qt

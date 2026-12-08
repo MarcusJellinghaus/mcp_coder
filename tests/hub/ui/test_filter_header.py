@@ -152,6 +152,36 @@ def test_right_press_on_glyph_passes_through(
     assert _style(window).eventFilter(viewport, event) is False
 
 
+def test_release_on_glyph_after_press_elsewhere_passes_through(
+    qtbot: Any, make_hub_window: Builder
+) -> None:
+    from PySide6.QtCore import QEvent, QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+
+    from mcp_coder.hub.ui.filter_popup import FilterPopup
+
+    window = _open(qtbot, make_hub_window)
+    viewport = window.tree.header().viewport()
+
+    def event(kind: QEvent.Type, point: Any) -> QMouseEvent:
+        pos = QPointF(point)
+        return QMouseEvent(
+            kind,
+            pos,
+            QPointF(viewport.mapToGlobal(point)),
+            Qt.MouseButton.LeftButton,
+            Qt.MouseButton.LeftButton,
+            Qt.KeyboardModifier.NoModifier,
+        )
+
+    style = _style(window)
+    press = event(QEvent.Type.MouseButtonPress, _label_centre(window, REPO_COL))
+    release = event(QEvent.Type.MouseButtonRelease, _glyph(window, REPO_COL))
+    assert style.eventFilter(viewport, press) is False
+    assert style.eventFilter(viewport, release) is False
+    assert window.findChild(FilterPopup) is None
+
+
 def test_highlight_follows_snapshots(
     qtbot: Any, make_hub_window: Builder, tmp_path: Path
 ) -> None:

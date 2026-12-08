@@ -111,7 +111,9 @@ class FilterPopup(QFrame):
     def _on_search(self, text: str) -> None:
         needle = text.casefold()
         for item in self._items():
-            item.setHidden(needle not in item.text().casefold())
+            value = str(item.data(VALUE_ROLE))
+            label = BLANKS if value == "" else value
+            item.setHidden(needle not in label.casefold())
         self._sync_select_all()
 
     def _on_select_all(self) -> None:

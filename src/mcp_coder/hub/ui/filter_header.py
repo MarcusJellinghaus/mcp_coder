@@ -136,9 +136,11 @@ class FilterHeaderStyle(QProxyStyle):
         if event.type() == QEvent.Type.MouseButtonPress:
             self._pressed = section
             return True
-        if self._pressed == section:
-            self._on_click(section, viewport.mapToGlobal(icon.bottomLeft()))
-        self._pressed = None
+        pressed, self._pressed = self._pressed, None
+        if pressed != section:
+            # The press went to the header (label, resize grip): so does the release.
+            return False
+        self._on_click(section, viewport.mapToGlobal(icon.bottomLeft()))
         return True
 
 
