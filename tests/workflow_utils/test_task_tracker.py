@@ -11,6 +11,7 @@ import mcp_workspace.workflows.task_tracker as upstream
 import mcp_coder.workflow_utils.task_tracker as shim
 
 EXPECTED_NAMES = [
+    "CHECKBOX_PATTERN",
     "STEP_HEADER_PATTERN",
     "TASK_TRACKER_TEMPLATE",
     "TaskTrackerError",

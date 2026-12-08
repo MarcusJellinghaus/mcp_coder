@@ -26,9 +26,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 ### Step 1: Parser `count_tasks` / `TaskCount` + `CHECKBOX_PATTERN` in the shim
 See [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks (pylint, pytest, mypy, lint-imports, format) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks (pylint, pytest, mypy, lint-imports, format) — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: `TasksContributor`, `TASKS` cell and memo; register contributor
 See [step_2.md](./steps/step_2.md)
