@@ -666,3 +666,40 @@ def test_since_findings_are_unresolved_events_and_the_watch_goes_on(
     events = [e.split("; listed ")[0] for e in lines_with(out, "EVENT: unresolved")]
     assert events == ["EVENT: unresolved 10", "EVENT: unresolved 11"]
     assert "RESULT:" not in out
+
+
+def test_since_names_matching_no_open_candidate_print_no_result(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(jenkins_watch, "found_names", lambda _lines, _found: ["999"])
+    clock = list_clock()
+    client = client_listing([sub(10, 1, "failure")])
+    result, _ = run_epic(
+        client, tmp_path, clock, [cache((10, IMPL))], polls=2, since=30
+    )
+    assert result is None  # the watch went on until Stop
+    out = capsys.readouterr().out
+    assert "RESULT:" not in out
+    assert "EVENT: unresolved" not in out
+
+
+def test_a_status_change_of_a_left_candidates_build_does_not_rejoin_it(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    clock = list_clock()
+    # 10 carries an ignore label: your-turn at start while #1 runs; it leaves at
+    # the first poll's rebuild, then #1 (listed before) fails.
+    ignored = [raw(EPIC, sub_issues=refs(10)), raw(10, IMPL, "Overview")]
+    client = client_listing(
+        [sub(10, 1, "running")], [sub(10, 1, "running")], [sub(10, 1, "failure")]
+    )
+    result, epic = run_epic(client, tmp_path, clock, [ignored], polls=3)
+    assert result is None
+    out = capsys.readouterr().out
+    assert "EVENT: problem" not in out
+    assert not epic.repo.entries
+    lines = out.splitlines()
+    failed = next(i for i, line in enumerate(lines) if "failure  #1" in line)
+    assert not [line for line in lines[failed:] if "EVENT:" in line]

@@ -434,7 +434,7 @@ def test_join_builds_joins_an_open_candidate_with_a_build() -> None:
     assert world.entries == [six]
     builds = [build(6), build(7), build(5), build(5, 13)]
     joined = watch_epic.join_builds(
-        world.epic, world.entries, world.repos, builds, 200.0
+        world.epic, world.entries, world.repos, builds, [], 200.0
     )
     assert joined == [five]
     assert world.entries == [six, five]
@@ -442,6 +442,18 @@ def test_join_builds_joins_an_open_candidate_with_a_build() -> None:
     assert five.last_active == 200.0
     assert six.last_active == NOW
     assert five.last_read is None
+
+
+def test_join_builds_ignores_a_status_change_of_a_listed_build() -> None:
+    world = World(epic_issue(ref(5)), cached(5, HUMAN))
+    world.rebuild()
+    finished = replace(build(5), status="failure")
+    joined = watch_epic.join_builds(
+        world.epic, world.entries, world.repos, [finished], [build(5)], 200.0
+    )
+    assert joined == []
+    assert world.entries == []
+    assert world.repo.entries == []
 
 
 def test_fresh() -> None:

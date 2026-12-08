@@ -481,8 +481,6 @@ def watch(
     def apply_rebuild(start: bool = False) -> str | None:
         """Epic mode: rebuild the watched set, take its pattern, show the joined labels.
 
-        At start with --watch-only the joined entries only get their label.
-
         Returns:
             "done" after printing RESULT: done <epic>, else None
         """
@@ -557,7 +555,9 @@ def watch(
         if found:
             names = found_names(lines, found) if issues is not None else [str(found)]
             if epic is not None:  # an event per entry; the watch goes on
-                result("unresolved", hit=[e for e in epic.open if e.name in names])
+                # No hit would print a RESULT: line, which ends the follower.
+                if hit := [e for e in epic.open if e.name in names]:
+                    result("unresolved", hit=hit)
             elif ended := result("unresolved", f" {','.join(names)}"):
                 return ended
         start = last_active = now()  # --idle and --report count from here
@@ -616,7 +616,7 @@ def watch(
         nonlocal previous, listed
         changed = changed_builds(previous, current)
         if epic is not None:
-            join_builds(epic, entries, repos, changed, now())
+            join_builds(epic, entries, repos, changed, previous, now())
         finished: list[tuple[BuildInfo, str | None]] = []
         for build in changed:
             say(describe(build))

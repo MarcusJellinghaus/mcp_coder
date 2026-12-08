@@ -330,22 +330,27 @@ def join_builds(
     entries: list[Entry],
     repos: list[Repo],
     builds: list[BuildInfo],
+    previous: list[BuildInfo],
     now: float,
 ) -> list[Entry]:
-    """Join the open candidates with a build in the Jenkins listing.
+    """Join the open candidates with a new build in the Jenkins listing.
+
+    Only a build ``previous`` lacks counts: a status change of a build listed
+    before (e.g. running -> finished) must not bring back a candidate that left.
 
     Args:
         epic: The epic; its open candidates may join
         entries: The watched entries, changed in place
         repos: All repos; their entries are changed in place
-        builds: The listed builds
+        builds: The listed builds (new or changed)
+        previous: The builds of the previous listing
         now: The watch's monotonic clock, the joined entries' idle start
 
     Returns:
         The joined entries, in listing order
     """
     joined: list[Entry] = []
-    for build in builds:
+    for build in unseen(previous, builds):
         entry = entry_of(build, epic.open)
         if entry is None or entry in entries:
             continue
