@@ -23,6 +23,25 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: `AwaitingBlockerContributor`, registration, table tests — [step_1.md](./steps/step_1.md)
+
+- [ ] Implementation: tests (`test_awaiting_blocker.py`, `test_contributor_spec`) + `awaiting_blocker.py` and registration in `CONTRIBUTORS`
+- [ ] Quality checks (format, pylint, mypy, pytest) — fix all issues
+- [ ] Commit message prepared
+
+### Step 2: Chained loop test — park → wait → re-analyse → approve — [step_2.md](./steps/step_2.md)
+
+- [ ] Implementation: `tests/hub/test_awaiting_blocker_loop.py` (no production code changes)
+- [ ] Quality checks (format, pylint, mypy, pytest) — fix all issues
+- [ ] Commit message prepared
+
+### Step 3: Docs — drop `parked`, describe the `awaiting_blocker` contributor — [step_3.md](./steps/step_3.md)
+
+- [ ] Implementation: edit `docs/hub/data-model.md` (§4.3, §4.10) and `docs/hub/data-inventory/status-label.md`
+- [ ] Quality checks (format, pytest) — fix all issues
+- [ ] Commit message prepared
 
 ## Pull Request
+
+- [ ] PR review: review the full branch diff against the base branch and address findings
+- [ ] PR summary prepared
