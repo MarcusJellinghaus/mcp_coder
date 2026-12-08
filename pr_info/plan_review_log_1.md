@@ -51,3 +51,19 @@ applied
 applied
 applied
 applied
+
+## Round 3 — 2026-12-08
+
+**Findings**:
+
+No critical or high findings in round 3. One medium finding is below; the supervisor will only act on critical/high from this round.
+
+pr_info/steps/step_1.md:100 — medium — Work picker item 3 (and ALGORITHM line 59) says "an unanalysed `status-01` sub-issue". The `Resume` rule is dropped and a sub-issue stays at `status-01` until its approval returns, so this wording also matches a sub-issue that is already being analysed in the other lane. When a lane frees up, the picker can launch a second analysis on the same sub-issue. Fix: say "a `status-01` sub-issue not already in a lane".
+
+**Decisions**:
+
+dismiss
+
+**Changes**:
+
+dismiss
