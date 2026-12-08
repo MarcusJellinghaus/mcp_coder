@@ -35,16 +35,8 @@ IDLE_MINUTES (10) instead of --idle: a follow-up label is then your-turn
 (--issue), a bot label of an entry without a listing stuck; an executor build
 waiting for an agent restarts it.
 
---issues takes entries N (this repo: --repo's section, else the git remote)
-or owner/repo#N, comma-separated; duplicates count once. An entry without a
-[coordinator.repos.*] section is watched through its GitHub labels only
-(without a GitHub token not at all: dropped, or exit 2 if no entry is left); an
-issue not in the issue cache by its build logs only (no section: not watched).
-List only bot-step or status-10 issues: a human step returns your-turn at once;
-status-10 (PR created) never times out but ends at its PR: merged -> "done merged
-#<pr> into <base>"; closed, not found or ambiguous -> your-turn; a failed PR read
-prints "<entry> PR check failed" / "works again". The watch ends at the first entry's
-result; restart it with the remaining entries and --since <listed>.
+--issues (list mode): entries, results naming them; see watch_issues.
+--epic N: epic mode (EVENT: lines, the watch goes on); see watch_epic.
 
 --since (all builds or --issues, not --issue) looks back once instead of the
 start check, at each issue's newest build in the window: a bad status or a
@@ -69,14 +61,6 @@ The last line is the result:
 Watching all builds, every RESULT: line ends with "; listed HH:MM:SS" (the last
 successful listing); unresolved, problem, stalled, heartbeat and jenkins-error
 name no build; your-turn names one, idle names the newest.
-
-With --issues, results name the entries they are about, as passed and
-comma-separated: "RESULT: <name> <entries>[ <detail>]; listed HH:MM:SS" for
-your-turn, done, stuck, problem, stalled, unresolved and unwatched; heartbeat,
-idle and jenkins-error name none. No "; listed" when no Jenkins listing ran (no
-entry has a section); in a stuck line the reason comes before it. Event lines
-(label:, next:, PR created, waiting:, waiting build) start with the entry,
-GitHub-check lines with owner/repo.
 
 Exit codes: 0 for every result above except jenkins-error, which exits 3 like
 any other Jenkins or configuration failure; 2 for bad arguments.
@@ -108,7 +92,10 @@ from mcp_coder.jenkins_tools.watch_epic import (
     event_line,
     fresh,
     heartbeat_key,
+    join_builds,
+    rebuild,
     report,
+    unseen,
     waiting_detail,
     waiting_key,
 )
@@ -197,8 +184,9 @@ def watch(
     # Set only once the listing is judged: a listing dropped by a Jenkins error
     # must not move it, or a restart would skip the builds that listing held.
     listed: datetime | None = None
-    # List mode without any entry's display-name prefix: GitHub labels only.
-    unlisted = issues is not None and options.pattern is None
+    # The Jenkins name pattern; epic mode changes it with the open candidates.
+    pattern = options.pattern
+    baseline = False  # the next listing follows a pattern change
     # The newest listing, stored before poll() inspects its changed builds, so
     # download() sees a build that just finished as finished.
     latest: list[BuildInfo] = []
@@ -212,7 +200,7 @@ def watch(
             return [], None
         asked = utcnow()
         builds = client.get_recent_builds(
-            limit=limit or options.limit, path=options.job, name_pattern=options.pattern
+            limit=limit or options.limit, path=options.job, name_pattern=pattern
         )
         latest = builds
         return builds, asked
@@ -382,8 +370,10 @@ def watch(
             empty = current_status(entry.log_label, entry.log_end, entry.last_read)
             entry.empty_reads = entry.empty_reads + 1 if empty == [] else 0
 
-    def check_labels(entry: Entry) -> str | None:
+    def check_labels(entry: Entry, label_only: bool = False) -> str | None:
         """Apply the label rule to the log label merged with the last GitHub read.
+
+        With ``label_only`` the shown label is updated (and printed), not decided.
 
         Returns:
             The result when the rule ends the watch, else None
@@ -406,6 +396,8 @@ def watch(
             say(f"{tag(entry.name)}label: {','.join(status) or 'none'}")
             if any(labels.workflow.get(s, {}).get("bots_follow_up") for s in status):
                 say(f"{tag(entry.name)}PR created")
+        if label_only:
+            return None
         decision = decide(labels, status, closed, ignored)
         decision = pr_decision(labels, status, decision, entry.pr)
         return finish(decision, status, ignored, entry=entry)
@@ -486,6 +478,26 @@ def watch(
             counts = len(running(current)), len(running(job_builds))
             show(event_line("waiting", entry, waiting_detail(entry, *counts)))
 
+    def apply_rebuild(start: bool = False) -> str | None:
+        """Epic mode: rebuild the watched set, take its pattern, show the joined labels.
+
+        At start with --watch-only the joined entries only get their label.
+
+        Returns:
+            "done" after printing RESULT: done <epic>, else None
+        """
+        nonlocal pattern, baseline
+        if epic is None:
+            return None
+        found = rebuild(epic, entries, repos, labels, now())
+        if found.note:
+            say(found.note)
+        if pattern is None or found.pattern.pattern != pattern.pattern:
+            pattern, baseline = found.pattern, True
+        for entry in found.joined:
+            check_labels(entry, label_only=start and options.watch_only)
+        return result("done", f" {epic.number}") if found.end else None
+
     # Per running build: log length at the last check, and when it last grew.
     log_growth: dict[tuple[str, int], tuple[int, float]] = {}
     next_log_check = now()
@@ -514,13 +526,22 @@ def watch(
         return found
 
     failing_since: float | None = None
+    if epic is not None:  # also with --watch-only: the reads give the entries
+        for repo in repos:
+            read_repo(repo, skip=set())
+        if ended := apply_rebuild(start=True):
+            return ended
+    # List mode without any entry's display-name prefix: GitHub labels only.
+    unlisted = issues is not None and pattern is None
     previous, asked = list_builds(
         LOOK_BACK_LIMIT if options.since is not None else None
     )
+    baseline = False  # listed with the start pattern already
     stalled_builds(previous)
     for build in running(previous):
         say(describe(build))
     if options.since is not None:
+        looked = epic.open if epic is not None else entries
         lines, found = look_back(
             previous,
             options.since,
@@ -528,14 +549,16 @@ def watch(
             download,
             labels,
             PROBLEM_STATUSES,
-            {(e.prefix, str(e.issue)): e.name for e in entries if e.prefix},
+            {(e.prefix, str(e.issue)): e.name for e in looked if e.prefix},
         )
         for line in lines:
             say(line)
         listed = asked
         if found:
             names = found_names(lines, found) if issues is not None else [str(found)]
-            if ended := result("unresolved", f" {','.join(names)}"):
+            if epic is not None:  # an event per entry; the watch goes on
+                result("unresolved", hit=[e for e in epic.open if e.name in names])
+            elif ended := result("unresolved", f" {','.join(names)}"):
                 return ended
         start = last_active = now()  # --idle and --report count from here
         for entry in entries:
@@ -566,14 +589,14 @@ def watch(
     if not options.watch_only:
         # Also without builds: the issue may wait for a human already.
         busy = set(entries_in(map(owner_of, running(previous))))
-        for repo in repos:
-            if any(e not in busy for e in repo.entries):
+        for repo in repos:  # epic mode read them above
+            if epic is None and any(e not in busy for e in repo.entries):
                 read_repo(repo, skip=busy)
         for entry in entries:
             ended = check_labels(entry)
             if ended is not None:
                 return ended
-    target = options.pattern.pattern if options.pattern else "all builds"
+    target = pattern.pattern if pattern else "all builds"
     if unlisted:
         labelled = named(e for r in repos for e in r.entries)[1:]
         say(f"watching the GitHub labels of {labelled}; no Jenkins listing")
@@ -592,6 +615,8 @@ def watch(
         """
         nonlocal previous, listed
         changed = changed_builds(previous, current)
+        if epic is not None:
+            join_builds(epic, entries, repos, changed, now())
         finished: list[tuple[BuildInfo, str | None]] = []
         for build in changed:
             say(describe(build))
@@ -611,8 +636,10 @@ def watch(
         run = set(entries_in(map(owner_of, running(current))))
         for repo in repos:
             due = now() >= repo.next_read
-            # Reads and retries wait for running builds: their problem must win.
-            retry = due and any(e not in run for e in repo.entries)
+            # Reads wait for running builds (their problem must win); epic mode's don't.
+            retry = due and (
+                epic is not None or any(e not in run for e in repo.entries)
+            )
             if (fin.intersection(repo.entries) or retry) and (repo.ok or retry):
                 read_repo(repo, skip=run - fin)
             # Also without a working GitHub check: the log label still counts.
@@ -668,7 +695,7 @@ def watch(
                     (timeout_result(labels, shown[0]), shown[0]), shown, entry=entry
                 ):
                     return ended
-        return None
+        return apply_rebuild()  # after the current entries' events
 
     while True:
         # every entry: no section, not in the issue cache (epic mode: notes only)
@@ -705,6 +732,8 @@ def watch(
         sleep(options.interval)
         try:
             current, asked = list_builds()
+            if baseline:  # builds first seen under a new pattern are no news
+                previous, baseline = previous + unseen(previous, current), False
             stalled = stalled_builds(current)
             failing_since = None
             ended = poll(current, stalled, asked)

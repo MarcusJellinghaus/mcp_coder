@@ -6,6 +6,26 @@ section by the repo's ``owner/repo``, compared case-insensitively over https
 and ssh URLs; the section name is the entry's build display-name prefix. An
 entry without a section is watched through its GitHub labels only.
 
+--issues takes entries N (this repo: --repo's section, else the git remote)
+or owner/repo#N, comma-separated; duplicates count once. An entry without a
+[coordinator.repos.*] section is watched through its GitHub labels only
+(without a GitHub token not at all: dropped, or exit 2 if no entry is left); an
+issue not in the issue cache by its build logs only (no section: not watched).
+List only bot-step or status-10 issues: a human step returns your-turn at once;
+status-10 (PR created) never times out but ends at its PR: merged -> "done merged
+#<pr> into <base>"; closed, not found or ambiguous -> your-turn; a failed PR read
+prints "<entry> PR check failed" / "works again". In list mode the watch ends at
+the first entry's result; restart it with the remaining entries and --since
+<listed>.
+
+With --issues, results name the entries they are about, as passed and
+comma-separated: "RESULT: <name> <entries>[ <detail>]; listed HH:MM:SS" for
+your-turn, done, stuck, problem, stalled, unresolved and unwatched; heartbeat,
+idle and jenkins-error name none. No "; listed" when no Jenkins listing ran (no
+entry has a section); in a stuck line the reason comes before it. Event lines
+(label:, next:, PR created, waiting:, waiting build) start with the entry,
+GitHub-check lines with owner/repo.
+
 Entries of one GitHub repo share one ``Repo``: one issue-cache read covers all
 of them. Each read also checks the PR of the status-10 entries (watch_prs).
 Also holds the build helpers every watch mode uses (combined_pattern,

@@ -13,6 +13,25 @@ follow-up label. Also holds watch()'s event-mode decisions: the repeat check
 (fresh, report: an event prints once per entry state) and the per-issue
 waiting / heartbeat keys.
 
+Epic mode (--epic N): watch() reads every repo at start (also with
+--watch-only, also with no entry yet), then whenever a read is due, running
+builds or not. After the start read and at the end of every poll, rebuild
+updates the watched set: an entry leaves after its your-turn / done event, or
+silently when no longer a candidate; an open candidate joins when a read shows
+it at one bot or follow-up label other than the one it left at, or when a new
+build of it shows in the Jenkins listing. The listing's name pattern covers
+the open candidates (a pattern matching nothing when there are none); builds
+first seen after a pattern change are no news. Under --watch-only the entries
+joined at start get their label only; the first due read decides.
+
+A result about entries prints "EVENT: <name> <entry>[ <detail>]; listed
+HH:MM:SS" once per entry state (fresh, report) and the watch goes on; --since
+findings are unresolved events. Instead of idle and heartbeat results: per
+issue "EVENT: waiting <entry> <label> (<reason>; running builds: ...)" once
+per wait at a pickup label, and "EVENT: heartbeat <entry>" once per --report
+interval of a running build. Only "RESULT: done <epic>" (the epic closed, or
+every candidate closed or merged) and "RESULT: jenkins-error" end the watch.
+
 Pure: no printing, no clock. Never import watch here: that import would be
 circular.
 """
