@@ -40,3 +40,17 @@ tasks
 applied
 applied — one change from the literal wording: a build the old pattern matched still counts as already seen if it started before the previous listing. Without that, a narrower pattern would bring old builds back into the --limit window and raise problem again, which the issue rules out ("Any pattern change, not only a wider one"). Only matching builds that started after that listing go through problem and join. The logic is in watch_epic.no_news, with a table test. The watch test is in tests/jenkins_tools/test_watch_epic_polls.py.
 applied — In poll(), touch(entry) now runs before repo.waiting(client) / finish(), so after a timeout event in epic mode the entry's timer starts again. In list and single mode the watch ends at that result, so nothing changes there. The test is in tests/jenkins_tools/test_watch_epic_polls.py, and run_epic got a waiting parameter. With either fix reverted, its new test fails. With both fixes in, all unit tests pass (11541 passed, 11 skipped), and mypy, ruff, vulture and the file-size check are clean (watch.py stays at 750 lines).
+
+## Round 3 — 2026-12-08
+
+**Findings**:
+
+`src/mcp_coder/jenkins_tools/watch_epic.py:197` — medium — An entry keeps the same `Entry` for the whole run, and `_join` does not reset its `entry.pr`. `check_prs` clears only `verdict`, `pending` and `failing` when the entry is off `status-10`; the remembered PR `number` and `branch` stay. So if the old PR was closed unmerged and a new PR is opened on the same branch, the rejoined entry at `status-10` re-reads the old PR in `watch_prs._verdict`. That prints a false `EVENT: your-turn <entry> status-10 (PR #<old> closed)`, the entry leaves, and the merge of the new PR is never reported (the entry is not watched at `status-10` again). This only happens in epic mode, because list mode ends at the first result. Fix: reset `entry.pr = PrState()` in `_join`, or when a left entry rejoins.
+
+**Decisions**:
+
+dismiss
+
+**Changes**:
+
+dismiss
