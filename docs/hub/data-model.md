@@ -373,7 +373,7 @@ Built by `assess_row()` from `RowFacts` + `AssessContext`; memory only.
 | `links` | `LinkIndex` | layer 2a | R-12, R-21 |
 | `view_mode` | `ViewMode` | `hub.json` `view_mode` (§3) | R-05 |
 | `scope_rows` | `tuple[RowView, ...]` | rows of the view mode's scope before the filter stage; value lists of the column filters (F8) | R-108 |
-| `rows` | `tuple[RowView, ...]` | `scope_rows` that pass the Show filters (column filters: F8) | R-04, R-10 |
+| `rows` | `tuple[RowView, ...]` | `scope_rows` that pass the Show filters and the column filters (`row_passes`) | R-04, R-10 |
 | `groups` | `tuple[GroupNode, ...]` | grouper; the one tree every front-end renders | R-12 |
 | `repos` | `Mapping[RepoName, RepoState(last_fetched, stale, paused, error)]` | issue cache (`stale` from the age of `last_fetched`, §4.1), registry and `issue_cache` errors (§4.1), engine | R-16 |
 | `sources` | `Mapping[str, SourceState(last_ok, last_error, next_due, running, last_started)]` | engine; `last_error` = the error of the latest run (`None` after a successful one); `last_started` = start time of the latest run, set when it starts | N-01 |
@@ -382,6 +382,7 @@ Built by `assess_row()` from `RowFacts` + `AssessContext`; memory only.
 | `taken_at` | `datetime` | engine clock | N-01 |
 | `paused_until` | `datetime \| None` | engine: end of the current rate-limit pause; `engine_state` footer segment | N-01 |
 | `config_error` | `str \| None` | engine: config.toml unparseable (the registry stays empty at start, keeps its previous value on a rebuild); `engine_state` footer segment | N-01 |
+| `column_filters` | `Mapping[str, tuple[str, ...]]` | `hub.json` `column_filters` (§4.12), registered filterable columns only; filter-icon marks and the `filters_active` footer segment | R-108 |
 
 Notifications (attention transitions into red / dark red) are not part of `HubSnapshot`: F11's tray extension computes them with `notify.diff` over the non-context `scope_rows` of two delivered snapshots, only for keys present in both, and only once the start-up gate is open.
 

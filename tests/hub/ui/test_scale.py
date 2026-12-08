@@ -17,6 +17,7 @@ from typing import Any
 import pytest
 
 from mcp_coder.hub.core import assess, footer, groups, links, rows
+from mcp_coder.hub.core.columns import COLUMNS
 from mcp_coder.hub.core.model import Fact, HubSnapshot, IssueKey
 from mcp_coder.hub.core.options import HubOptions
 from mcp_coder.hub.core.publish import PublishInputs, Registries, build_snapshot
@@ -67,12 +68,12 @@ def _state_with_issues() -> StateView:
     )
 
 
-def _inputs() -> PublishInputs:
+def _inputs(settings: Settings | None = None) -> PublishInputs:
     return PublishInputs(
         state=_state_with_issues(),
         registry=make_registry(*REPO_NAMES),
         config_error=None,
-        settings=Settings({"view_mode": "all"}),
+        settings=settings if settings is not None else Settings({"view_mode": "all"}),
         options=HubOptions(),
         now=NOW,
     )
@@ -87,6 +88,7 @@ def _registries() -> Registries:
         link_builders=links.LINK_INDEX_BUILDERS,
         grouper=groups.GROUPER,
         segments=footer.SEGMENTS,
+        columns=COLUMNS,
     )
 
 
@@ -127,11 +129,25 @@ def test_publish_10k_rows_under_bound() -> None:
         assert elapsed < bound, f"publish took {elapsed:.3f} s (bound {bound} s)"
 
 
+def test_publish_10k_rows_with_column_filter_under_bound() -> None:
+    settings = Settings({"view_mode": "all", "column_filters": {"repo": ["repo0"]}})
+    inputs, registries = _inputs(settings), _registries()
+    bound = BOUND_SECONDS
+
+    start = time.perf_counter()
+    snapshot, _ = build_snapshot(inputs, registries)
+    elapsed = time.perf_counter() - start
+
+    assert len(snapshot.rows) == (REPOS - 1) * ISSUES_PER_REPO
+    assert len(snapshot.scope_rows) == REPOS * ISSUES_PER_REPO
+    if _timing_checked():
+        assert elapsed < bound, f"publish took {elapsed:.3f} s (bound {bound} s)"
+
+
 def test_model_update_and_sort_10k_rows_under_bound(qtbot: Any) -> None:
     del qtbot
     from PySide6.QtCore import QModelIndex, Qt
 
-    from mcp_coder.hub.core.columns import COLUMNS
     from mcp_coder.hub.ui.tree_model import HubTreeModel
 
     columns = sorted(COLUMNS, key=lambda c: c.order)
