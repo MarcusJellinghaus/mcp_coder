@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import contextlib
 import logging
-import threading
 from collections import deque
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -58,8 +57,12 @@ class RingBufferHandler(logging.Handler):
         self._formatter = logging.Formatter()
 
     @property
-    def _guard(self) -> threading.RLock:
+    def _guard(self) -> contextlib.AbstractContextManager[bool]:
         """Return the handler's own ``lock``; ``Handler.__init__`` always sets it.
+
+        Typed as a context manager: typeshed declares ``Handler.lock`` as
+        ``threading.Lock`` while CPython creates an ``RLock``; callers only
+        use it in ``with``.
 
         Raises:
             RuntimeError: If the handler has no lock.
