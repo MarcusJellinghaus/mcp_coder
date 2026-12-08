@@ -8,6 +8,8 @@ from typing import Any
 
 import pytest
 
+from mcp_coder.hub.core import settings_ui
+from mcp_coder.hub.core.actions import repo_extras
 from mcp_coder.hub.core.actions.menu import ReposPayload
 from mcp_coder.hub.core.cycles import launch_bot
 from mcp_coder.hub.core.model import RepoName
@@ -42,6 +44,22 @@ def _bot_config(monkeypatch: pytest.MonkeyPatch) -> None:
     """Repo ``a`` has a valid executor config, repo ``b`` misses its job path."""
     monkeypatch.setattr(launch_bot, "load_repo_config", _load_repo_config)
     monkeypatch.setattr(launch_bot, "validate_repo_config", _validate_repo_config)
+
+
+def _unset(keys: list[tuple[str, str, str | None]]) -> dict[tuple[str, str], Any]:
+    return {(section, key): None for section, key, _env in keys}
+
+
+def _no_workspace_base() -> Any:
+    raise ValueError("workspace_base not configured")
+
+
+@pytest.fixture(autouse=True)
+def _no_config_toml(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every other repo setting reads unset values, never the real config.toml."""
+    monkeypatch.setattr(settings_ui, "get_config_values", _unset)
+    monkeypatch.setattr(repo_extras, "get_config_values", _unset)
+    monkeypatch.setattr(repo_extras, "load_vscodeclaude_config", _no_workspace_base)
 
 
 def _dialogs() -> list[Any]:

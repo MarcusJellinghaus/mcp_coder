@@ -68,9 +68,9 @@ See [step_6.md](./steps/step_6.md)
 ### Step 7: Repo dialog widgets, chores list, Verify output, `hub_ui_integration` test
 See [step_7.md](./steps/step_7.md)
 
-- [ ] Implementation: `test_repo_extras_ui.py`, updated dialog tests and config isolation fixtures, then `link` / `button` / `text` / `chores` widgets, `show_chores_dialog`, `_LAUNCH_BUTTONS`, `UI_ACTIONS["verify_repo"]`
-- [ ] Quality checks (pylint, mypy, fast pytest set, `hub_ui_integration` pytest, formatter) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: `test_repo_extras_ui.py`, updated dialog tests and config isolation fixtures, then `link` / `button` / `text` / `chores` widgets, `show_chores_dialog`, `_LAUNCH_BUTTONS`, `UI_ACTIONS["verify_repo"]`
+- [x] Quality checks (pylint, mypy, fast pytest set, `hub_ui_integration` pytest, formatter) — fix all issues
+- [x] Commit message prepared
 
 ### Step 8: Docs
 See [step_8.md](./steps/step_8.md)
