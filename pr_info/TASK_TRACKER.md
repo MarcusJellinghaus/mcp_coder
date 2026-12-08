@@ -110,9 +110,9 @@ See [step_12.md](./steps/step_12.md)
 ### Step 13: Status chip
 See [step_13.md](./steps/step_13.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks (format, mypy, ruff, pytest incl. `hub_ui_integration`) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks (format, mypy, ruff, pytest incl. `hub_ui_integration`) — fix all issues
+- [x] Commit message prepared
 
 ### Step 14: Link cells
 See [step_14.md](./steps/step_14.md)

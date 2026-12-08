@@ -29,3 +29,5 @@ class ColumnSpec:  # pylint: disable=too-many-instance-attributes
     """Values a column filter matches; ``""`` = no value ("(Blanks)"). ``None``: no filter."""
     refusal: Callable[[RowView], str | None] | None = None
     """Message shown when a double-click finds no applicable action; ``None``: silent."""
+    chip: Callable[[RowView], str | None] | None = None
+    """``#rrggbb`` of a colour square drawn before the cell text; ``None``: no chip."""

@@ -88,8 +88,11 @@ def _status_sort(row: RowView) -> str:
     return row.status.short if row.status is not None else ""
 
 
-def _status_bg(row: RowView) -> str | None:
-    """Return the label colour as ``#rrggbb``; ``None`` without a status."""
+def _status_chip(row: RowView) -> str | None:
+    """Return the label colour as ``#rrggbb``; ``None`` without a status.
+
+    Drawn as a chip, so the attention tint stays visible across the cell.
+    """
     return f"#{row.status.color}" if row.status is not None else None
 
 
@@ -163,10 +166,11 @@ STATUS_COLUMN = ColumnSpec(
     parts=frozenset({ISSUE}),
     text=_status_text,
     sort_key=_status_sort,
-    background=_status_bg,
+    background=_none,
     tooltip=_status_tip,
     double_click=(REFRESH_ISSUE.id,),
     filter_values=lambda row: (_status_text(row),),
+    chip=_status_chip,
 )
 NEXT_ACTION_COLUMN = ColumnSpec(
     id="next_action",

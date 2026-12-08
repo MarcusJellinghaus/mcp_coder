@@ -172,15 +172,33 @@ def test_repo_column(row: RowView, expected: tuple[Any, ...]) -> None:
 @pytest.mark.parametrize(
     ("row", "expected"),
     [
-        (KNOWN, ("03:planning", "#a7f3d0", "Bot plans", "03")),
+        (KNOWN, ("03:planning", None, "Bot plans", "03")),
         (NO_STATUS, ("", None, None, "")),
         (TWO_LABELS, ("?", None, _TWO_LABELS, "")),
-        (BUSY, ("01:created", "#10b981", "Fresh issue", "01")),
-        (CONTEXT, ("01:created", "#10b981", "Fresh issue", "01")),
+        (BUSY, ("01:created", None, "Fresh issue", "01")),
+        (CONTEXT, ("01:created", None, "Fresh issue", "01")),
     ],
 )
 def test_status_column(row: RowView, expected: tuple[Any, ...]) -> None:
     assert _render(STATUS_COLUMN, row) == expected
+
+
+@pytest.mark.parametrize(
+    ("row", "chip"),
+    [
+        (KNOWN, "#a7f3d0"),
+        (BUSY, "#10b981"),
+        (NO_STATUS, None),
+        (TWO_LABELS, None),
+    ],
+)
+def test_status_chip_is_the_label_colour(row: RowView, chip: str | None) -> None:
+    assert STATUS_COLUMN.chip is not None
+    assert STATUS_COLUMN.chip(row) == chip
+
+
+def test_only_the_status_column_has_a_chip() -> None:
+    assert [column.id for column in COLUMNS if column.chip is not None] == ["status"]
 
 
 @pytest.mark.parametrize(

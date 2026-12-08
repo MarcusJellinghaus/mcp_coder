@@ -233,7 +233,7 @@ Polled per shown repo: incremental (default 3 min, D-08), full (`cache_refresh_m
 
 | Field | Type | Used by |
 |---|---|---|
-| `internal_id`, `name`, `description`, `color` | `str` | code rules by id; Status cell text, tooltip, background (`color` never decides attention, D-22) |
+| `internal_id`, `name`, `description`, `color` | `str` | code rules by id; Status cell text, tooltip, chip colour (`ColumnSpec.chip`; `color` never decides attention, D-22) |
 | `category` | `"human_action" \| "bot_pickup" \| "bot_busy"` | `category` filter, mismatch |
 | `failure` | `bool`, default `False` | `StatusInfo.failure`; priority rank 2 |
 | `vscodeclaude.commands` | `list[str]`, optional (absent on `merged`, verified) | `StatusInfo.session_eligible` = non-empty; priority rank 1 |

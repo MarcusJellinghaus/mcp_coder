@@ -37,6 +37,7 @@ from ..core.model import (
 __all__ = [
     "ATTENTION_COLOURS",
     "ATTENTION_LEGEND",
+    "CHIP_ROLE",
     "GREY",
     "INLINE_ACTION_ROLE",
     "KEY_ROLE",
@@ -49,6 +50,9 @@ KEY_ROLE: int = Qt.ItemDataRole.UserRole + 1
 
 INLINE_ACTION_ROLE: int = Qt.ItemDataRole.UserRole + 2
 """Role returning the row's inline ``Action`` (or ``None``); Next Action cells only."""
+
+CHIP_ROLE: int = Qt.ItemDataRole.UserRole + 3
+"""Role returning the cell's chip ``QColor`` (or ``None``); columns with a ``chip``."""
 
 GREY = QColor(128, 128, 128)
 """Text colour of dimmed rows and of cells reading a stale part."""
@@ -133,6 +137,12 @@ def _background(spec: ColumnSpec, row: RowView) -> QColor | None:
     if colour:
         return QColor(colour)
     return ATTENTION_COLOURS.get(row.attention)
+
+
+def _chip(spec: ColumnSpec, row: RowView) -> QColor | None:
+    """Return the column's chip colour; ``None`` without a chip."""
+    colour = spec.chip(row) if spec.chip is not None else None
+    return QColor(colour) if colour else None
 
 
 def _foreground(spec: ColumnSpec, row: RowView) -> QColor | None:
@@ -444,6 +454,8 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
             return _background(spec, row)
         if role == Qt.ItemDataRole.ForegroundRole:
             return _foreground(spec, row)
+        if role == CHIP_ROLE:
+            return _chip(spec, row)
         if role == Qt.ItemDataRole.ToolTipRole:
             tip = spec.tooltip(row)
             if relations:

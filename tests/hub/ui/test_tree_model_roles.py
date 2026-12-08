@@ -47,21 +47,36 @@ def _data(model: Any, column: str, role: Any, row: int = 0) -> Any:
     return model.data(model.index(row, COL[column]), role)
 
 
-def test_status_colour_wins_over_the_attention_tint(qtmodeltester: Any) -> None:
+def test_status_colour_is_a_chip_and_the_tint_spans_the_row(
+    qtmodeltester: Any,
+) -> None:
     from PySide6.QtCore import Qt
     from PySide6.QtGui import QColor
 
-    from mcp_coder.hub.ui.tree_model import ATTENTION_COLOURS
+    from mcp_coder.hub.ui.tree_model import ATTENTION_COLOURS, CHIP_ROLE
 
     assert STATUS is not None
     model = _model(_row(status=STATUS, attention=Attention.RED))
     qtmodeltester.check(model, force_py=True)
     bg = Qt.ItemDataRole.BackgroundRole
 
-    assert _data(model, "status", bg) == QColor(f"#{STATUS.color}")
+    assert _data(model, "status", CHIP_ROLE) == QColor(f"#{STATUS.color}")
     assert _data(model, "status", Qt.ItemDataRole.ToolTipRole) == STATUS.description
-    for column in ("issue", "title", "repo", "next_action"):
+    for column in ("issue", "title", "repo", "status", "next_action"):
         assert _data(model, column, bg) == ATTENTION_COLOURS[Attention.RED]
+
+
+def test_chip_role_is_set_on_status_cells_only(qtmodeltester: Any) -> None:
+    from mcp_coder.hub.ui.tree_model import CHIP_ROLE
+
+    assert STATUS is not None
+    model = _model(_row(1, status=STATUS), _row(2, status=None))
+    qtmodeltester.check(model, force_py=True)
+    for column in COL:
+        if column != "status":
+            assert _data(model, column, CHIP_ROLE) is None, column
+    assert _data(model, "status", CHIP_ROLE) is not None
+    assert _data(model, "status", CHIP_ROLE, row=1) is None
 
 
 def test_plain_row_has_no_colours(qtmodeltester: Any) -> None:
