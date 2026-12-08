@@ -51,3 +51,21 @@ tasks
 applied
 applied
 applied
+
+## Round 3 — 2026-12-08
+
+**Findings**:
+
+pr_info/steps/step_2.md:45 — high — The step says to reuse the patching style of `test_session_setup_flow.py`. That file's `_FakeRun` does `import subprocess` and returns `subprocess.CompletedProcess`. In `.importlinter`, the `subprocess_isolation` contract exempts only `tests.workflows.vscodeclaude.test_session_setup_flow`. So the new `tests/workflows/vscodeclaude/test_session_setup_no_issue.py` would break lint-imports. Step 2's checks are only pylint, mypy and pytest, so nothing catches this until CI. Fix: add the orchestrate, banner and settings-scan tests to `test_session_setup_flow.py`, which has room under 750 lines. Alternatively, say the new file must not import `subprocess` (use a `MagicMock` with `returncode`) and add lint-imports to the step's checks.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_2.md, put the orchestrate, banner and settings-scan tests in the existing `tests/workflows/vscodeclaude/test_session_setup_flow.py` instead of a new `test_session_setup_no_issue.py`. That file is the only one the `subprocess_isolation` contract exempts. Also add `mcp__mcp-tools-py__run_lint_imports_check` to the step's checks.
+
+**Changes**:
+
+push-failed
+
+**Escalate reason**: push-failed
