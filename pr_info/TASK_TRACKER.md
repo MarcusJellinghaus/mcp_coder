@@ -23,6 +23,19 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: Producer side — analyst report, updater report, analysis check list ([step_1.md](./steps/step_1.md))
+
+- [ ] Implementation: edit `issue-analyst.md` Report section, `issue-updater.md` Report bullet, `issue_analyse/SKILL.md` Focus on list (no new tests; deploy tests are the guard)
+- [ ] Quality checks: deploy-neutral/path tests, fast unit suite, mypy, ruff, format — fix all issues
+- [ ] Commit message prepared
+
+### Step 2: Consumer side — supervisor skill ([step_2.md](./steps/step_2.md))
+
+- [ ] Implementation: apply edits 0–8 to `issue_analyse_supervisor/SKILL.md` (no new tests; deploy tests are the guard)
+- [ ] Quality checks: deploy-neutral/path tests, fast unit suite, mypy, ruff, format — fix all issues
+- [ ] Commit message prepared
 
 ## Pull Request
+
+- [ ] PR review: review the full branch diff against the summary and step files
+- [ ] PR summary prepared
