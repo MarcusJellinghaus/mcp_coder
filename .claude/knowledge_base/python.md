@@ -4,7 +4,7 @@ For repos with the `mcp-tools-py` toolkit. Skills and agents name steps by purpo
 
 ## Tools by purpose
 
-- **Checks:** pylint, mypy, ruff (`run_pylint_check`, `run_mypy_check`, `run_ruff_check`).
+- **Checks:** pylint, mypy, ruff (`run_pylint_check`, `run_mypy_check`, `run_ruff_check`). pylint is not run per change: the final check gate and CI run it. Run it yourself only when either reports a pylint finding, or when the issue or the user asks for it.
 - **Tests:** pytest (`run_pytest_check`), with the arguments and marker filters CLAUDE.md requires.
 - **Format:** `run_format_code`.
 - **Dead code and architecture:** vulture (`run_vulture_check`), import-linter (`run_lint_imports_check`), tach (`run_tach_check`). The implementation-review supervisor runs vulture and lint-imports itself before its final status: import-contract violations go to the user (fixes may move code between layers); simple vulture whitelist additions go to `code-engineer`, then re-run until clean.
