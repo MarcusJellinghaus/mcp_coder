@@ -10,7 +10,7 @@ single / all-builds mode stay unchanged (existing tests unchanged). Run mypy, ru
 ## WHERE
 
 - `src/mcp_coder/jenkins_tools/watch.py` (hooks + module docstring)
-- `tests/jenkins_tools/test_watch_epic.py`
+- `tests/jenkins_tools/test_watch_epic_mode.py`
 
 ## WHAT
 
@@ -33,9 +33,14 @@ Hooks (all only when `epic is not None`):
    (`pattern` is never `None` in epic mode). The later start read in the `not options.watch_only` block is
    skipped in epic mode (`if epic is None and any(...)`); the start check and `check_labels` stay as today.
 2. **`--since`**: names map over `epic.open` instead of `entries`; findings →
-   `result("unresolved", hit=[e for e in epic.open if e.name in names])` (one event per entry).
+   `result("unresolved", hit=[e for e in epic.open if e.name in names])` (one event per entry). In epic
+   mode this returns `None`, so the `--since` branch does not `return result(...)`: it goes on as without
+   findings (`start = last_active = now()`, the entries' timers reset) and the watch continues (step 4
+   converted this call site).
 3. **Main loop, after each listing**: if `baseline`, add to `previous` the listed builds whose
-   `(job_path, number)` it lacks, then `baseline = False`.
+   `(job_path, number)` it lacks, then `baseline = False`. The start listing already uses the pattern of
+   the start `apply_rebuild()`: set `baseline = False` right after it, so the first main-loop listing is
+   not baselined and a build that starts and fails in the first interval still joins and raises `problem`.
 4. **`poll` start**: `join_builds(epic, entries, repos, changed, now())` before `mine(changed)` is used.
 5. **`poll` read gate**: `retry = due and (epic is not None or any(e not in run for e in repo.entries))`.
 6. **`poll` end** (after the `IDLE_MINUTES` block): `return apply_rebuild()`.
@@ -60,7 +65,7 @@ return None
 - Reads in epic mode: at start, then whenever `repo.next_read` is due, running builds or not; entries
   with a running build keep their last read (`skip=run - fin`, as today).
 
-## Tests (first) — `tests/jenkins_tools/test_watch_epic.py`
+## Tests (first) — `tests/jenkins_tools/test_watch_epic_mode.py`
 
 First remove step 4's pre-fill (`repo.read()` + `rebuild()`) from `run_epic`; step 4's tests must still pass.
 - read before the first listing: record call order of the fake read and `get_recent_builds`; also with
@@ -73,7 +78,9 @@ First remove step 4's pre-fill (`repo.read()` + `rebuild()`) from `run_epic`; st
   and adds B prints A's `your-turn` before B's `label:` line;
 - reads when due while all entries' builds run;
 - pattern change: an old failing build that enters the listing with the new pattern raises no `problem`;
+- no baseline after the start listing: a failing build of a candidate that first shows in the first
+  main-loop listing → the candidate joins and `EVENT: problem <entry>`;
 - zero candidates → `get_recent_builds` gets a non-`None` `name_pattern` that matches no build;
 - `RESULT: done <epic>` when the epic closes, and when every candidate is closed / at `status-99:merged`;
 - no candidates → one note, the watch goes on;
-- `--since`: `unresolved` events per entry, named by their candidate names.
+- `--since`: `unresolved` events per entry, named by their candidate names; no `RESULT:`, the watch goes on.

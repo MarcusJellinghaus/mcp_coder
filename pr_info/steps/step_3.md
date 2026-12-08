@@ -10,7 +10,7 @@ pytest (`extra_args=["-n", "auto"]`), format, and make one commit.
 
 - `src/mcp_coder/jenkins_tools/watch_epic.py`
 - `src/mcp_coder/jenkins_tools/watch_issues.py` (`Entry.reported`)
-- `tests/jenkins_tools/test_watch_epic_candidates.py`
+- `tests/jenkins_tools/test_watch_epic.py`
 
 ## WHAT
 
@@ -48,7 +48,10 @@ rebuild: last = epic.repo.last; found = candidates(last.cached if last else [], 
         raw = cached issue `key[1]` of the repo named key[0] (its repo.last); closed = (raw state if raw else ref_state) == "closed"; finished.append(closed or merged label in raw)
         if not closed: open.append(entry); if not watched and raw: read = issue_read(raw, repo.last.read_at) (skip on KeyError/ValueError/TypeError)
             status = current_status(entry.log_label, entry.log_end, read); join if status != entry.shown and one status label whose category is in KEEP_WATCHING or which has bots_follow_up
-    epic.open = open; end = last is not None and (epic raw closed or (found and all(finished))); note once when last is not None and not found
+    gone = [k for k in epic.known if k not in found and k not in epic.extras and no cached issue of its repo has number k[1]]
+        # a known candidate that left the cache (a full refresh lists only open issues): closed, counts as finished
+    epic.open = open; end = last is not None and (epic raw closed or ((found or gone) and all(finished)))   # finished: only found's
+    note once when last is not None and not found and not gone
 ```
 
 On join: `entry.last_read = read`, `entry.missing = False`, `entry.last_active = now`, append to
@@ -67,7 +70,7 @@ fresh: if key in entry.reported: return False; entry.reported.add(key); return T
   (mcp-workspace older than #453?)`.
 - `pattern` is never `None`.
 
-## Tests (first) — `test_watch_epic_candidates.py`
+## Tests (first) — `test_watch_epic.py`
 
 Build `Epic` / `Repo` / `Entry` directly; set `repo.last = IssueReads(..., cached=[plain dicts], read_at=...)`.
 - join at a bot label, at `status-10`; no join at a human label, when closed, or with several
@@ -78,6 +81,9 @@ Build `Epic` / `Repo` / `Entry` directly; set `repo.last = IssueReads(..., cache
 - cached state wins over the ref's state;
 - pattern over open candidates with a prefix; none → `NEVER` (matches no build name);
 - `end`: epic closed; all candidates closed or at `status-99:merged`; not with zero candidates;
+  `parent`-fallback-only children (no `sub_issues` key) seen on one rebuild, then all gone from the cache
+  on the next (closed, dropped by a full refresh) → `end` and no no-candidates note; a known child still
+  cached but no longer linked to the epic is not `gone` (no `end` from it alone);
 - note once, with the "no sub_issues / parent fields" variant;
 - `join_builds`: a build of an open candidate joins it; of an entry or a non-candidate does nothing;
 - `fresh`: first call True, repeat False, other key True.

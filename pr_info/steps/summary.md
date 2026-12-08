@@ -44,7 +44,10 @@ current entries always come before the rebuild.
 
 **One repeat mechanism:** `Entry.reported: set[tuple]`. An event prints only if its key is new:
 - most events: `(name, shown labels, newest build number)` — "once per entry state";
-- `waiting`: `("waiting", label)` — once per label;
+- `waiting`: `("waiting", label, status_first_seen_at)` — once per wait at a label. `Entry.reported`
+  lasts the whole run (entries are reused on rejoin), so the key holds the wait's start: a sub-issue back
+  at the same pickup label later waits again with a new event. Recorded only after the extra listing
+  succeeded and the event is printed;
 - `heartbeat`: `("heartbeat", build number, elapsed // --report)` — once per `--report` interval.
 
 **Output:** `result()` gains `before: str | None` (the `next:` line, printed just before the
@@ -70,8 +73,9 @@ when it finishes.
 
 Created:
 - `src/mcp_coder/jenkins_tools/watch_epic.py`
-- `tests/jenkins_tools/test_watch_epic_candidates.py` (pure helpers: `candidates`, `setup_epic`, `rebuild`, `join_builds`, `fresh`)
-- `tests/jenkins_tools/test_watch_epic.py` (epic-mode behaviour of `watch()`)
+- `tests/jenkins_tools/test_watch_epic.py` (the module `watch_epic.py`: `candidates`, `setup_epic`, `rebuild`, `join_builds`, `fresh`)
+- `tests/jenkins_tools/test_watch_epic_mode.py` (epic-mode behaviour of `watch()` in `watch.py`; a separate
+  file next to `test_watch.py` / `test_watch_list.py`, as list mode has its own; `test_watch_list.py` is ~670 lines)
 
 Modified:
 - `src/mcp_coder/jenkins_tools/watch_labels.py` — `IssueReads`, `issue_read()`, `read_issues` return value, `GitHubCheck.read`

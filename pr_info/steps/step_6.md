@@ -29,6 +29,11 @@ Hand-written checks (`--epic` can't join the `--issue` / `--issues` mutually exc
 - `--since` already accepts `--epic` (it rejects only `--issue`, `--list`, `--inspect`); update its help
   text to "all builds, --issues or --epic".
 
+Help texts (Scope 6, `--help`):
+- `--repo`: "... the repo of bare N with --issues and of --epic N";
+- `--watch-only`: add "; with --epic the start read still runs" (epic mode skips only the start check,
+  never the GitHub read).
+
 Setup:
 
 ```python

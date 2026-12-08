@@ -11,7 +11,7 @@ behave exactly as before (existing tests unchanged). Run mypy, ruff and pytest
 ## WHERE
 
 - `src/mcp_coder/jenkins_tools/watch.py`
-- New `tests/jenkins_tools/test_watch_epic.py`
+- New `tests/jenkins_tools/test_watch_epic_mode.py` (epic mode of `watch()`)
 
 ## WHAT
 
@@ -36,7 +36,9 @@ def result(name, detail="", hit=(), before: str | None = None) -> str | None:
 - `finish()`: passes the `next:` line as `before=` instead of printing it itself (list-mode output unchanged).
 - Callers that `return result(...)` / `return finish(...)` directly become
   `ended = ...; if ended is not None: return ended`: start-check `problem`, `problem` in `poll`,
-  `stalled`, and the `IDLE_MINUTES` timeout block at the end of `poll`.
+  `stalled`, the `IDLE_MINUTES` timeout block at the end of `poll`, and the `--since` `unresolved`
+  result. In epic mode `result("unresolved", …)` returns `None`: the `--since` branch then goes on as
+  without findings (`start = last_active = now()`, the entries' timers reset) instead of returning.
 - `stalled_build` returns `list[BuildInfo]`: every running build over `--stall`, each build at most
   once (a local `set` of reported builds); in list mode it stops at the first (`if epic is None: break`),
   so the log downloads stay as today. `poll` reports each: the "no new log output" line, `inspect`,
@@ -48,10 +50,17 @@ def result(name, detail="", hit=(), before: str | None = None) -> str | None:
     `fresh(owner, ("heartbeat", build.number, k))`: `still …` line, `inspect(build)`,
     `event("heartbeat", owner)`.
 - `poll`, after `stuck(entry, repo, current)` (epic mode): if `entry.wait_reason`, `entry.shown`,
-  `utcnow() - entry.status_first_seen_at >= --idle` and `fresh(entry, ("waiting", entry.shown[0]))`:
-  one extra listing `client.get_recent_builds(limit=options.limit, path=options.job, name_pattern=None)`,
-  then `event("waiting", entry, f" {label} ({entry.wait_reason}; running builds: epic {E}, executor job {X})")`
-  with `E = len(running(current))`, `X = len(running(<extra listing>))`.
+  `utcnow() - entry.status_first_seen_at >= --idle` and the key
+  `key = ("waiting", entry.shown[0], entry.status_first_seen_at)` is not in `entry.reported`:
+  first one extra listing `client.get_recent_builds(limit=options.limit, path=options.job, name_pattern=None)`;
+  only after it returned, `fresh(entry, key)` (records the key) and
+  `event("waiting", entry, f" {label} ({entry.wait_reason}; running builds: epic {E}, executor job {X})")`
+  with `E = len(running(current))`, `X = len(running(<extra listing>))`. A `JenkinsError` from the extra
+  listing drops the poll with the key unstored, so the next poll tries again. The key holds the wait's
+  start: `Entry.reported` lasts the whole run, so a sub-issue back at the same pickup label later (e.g. a
+  retry label) gets a new `waiting` event.
+- Name clash: `read_repo` has a local `fresh = [e for e in repo.entries ...]`; rename it to `readable`
+  so the module-level `fresh` import from `watch_epic` is not shadowed (pylint W0621).
 
 ## ALGORITHM (result in epic mode)
 
@@ -70,7 +79,7 @@ if before: say(before); say(f"RESULT: {name}{named(hit)}{detail}{suffix()}"); re
   `EVENT: stuck 1650 status-06:implementing (no build running, label is stuck); listed 10:02:15`.
 - `watch()` still returns `str` (it only returns on `RESULT:`).
 
-## Tests (first) — `tests/jenkins_tools/test_watch_epic.py`
+## Tests (first) — `tests/jenkins_tools/test_watch_epic_mode.py`
 
 Helpers (reuse `FakeClock`, `build`, `client_listing`, `label_log` from `test_watch.py`, and the
 `owned` / `issue` style of `test_watch_list.py`):
@@ -87,6 +96,8 @@ Cases:
 - two stalled builds → two `stalled` events, each once;
 - `heartbeat`: a build older than `--report` → one event per interval, timed from `BuildInfo.timestamp`;
 - `waiting`: pickup label without a build, after `--idle` → one event with both running counts;
-  the extra listing is called with `name_pattern=None`; not repeated;
+  the extra listing is called with `name_pattern=None`; not repeated; a `JenkinsError` from the extra
+  listing prints no event and the next poll prints it; the same pickup label waited at again later
+  (new `status_first_seen_at`) → a second event;
 - no `RESULT: idle` / `RESULT: heartbeat` / `RESULT: unwatched` in epic mode;
 - `jenkins-error` still ends with `RESULT: jenkins-error`.

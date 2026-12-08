@@ -11,7 +11,7 @@ tach, format, and make one commit.
 
 - New `src/mcp_coder/jenkins_tools/watch_epic.py` (module docstring: what epic mode is, the
   candidate sources, "pure, never import watch here").
-- New `tests/jenkins_tools/test_watch_epic_candidates.py`.
+- New `tests/jenkins_tools/test_watch_epic.py`.
 
 ## WHAT
 
@@ -67,7 +67,7 @@ propagates (the CLI turns it into exit 2).
   the `parent` fallback and the `--issues` extras. Missing / `None` `sub_issues` = not fetched.
 - Other-repo `sub_issues` refs are ignored (they come via `--issues`).
 
-## Tests (first) — `test_watch_epic_candidates.py`
+## Tests (first) — `test_watch_epic.py`
 
 Table test (`pytest.mark.parametrize`) of `candidates()` over plain dicts:
 - `sub_issues` missing, `None`, `[]`, refs of the epic's repo;
