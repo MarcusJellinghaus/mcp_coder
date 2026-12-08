@@ -1,7 +1,9 @@
-"""Delegate painting the inline action button in the Next Action cell.
+"""Tree-wide cell delegate: row height and the inline action button.
 
-The button is drawn with the style (no widget per row); a left-button
-release inside it emits ``inline_clicked``.
+Installed for every column, because the tree's uniform row height comes from
+the size hint of every column. The button is drawn with the style (no widget
+per row) only in cells whose ``INLINE_ACTION_ROLE`` holds an ``Action``; a
+left-button release inside it emits ``inline_clicked``.
 """
 
 from __future__ import annotations
@@ -12,6 +14,7 @@ from PySide6.QtCore import (
     QModelIndex,
     QPersistentModelIndex,
     QRect,
+    QSize,
     Qt,
     Signal,
 )
@@ -28,17 +31,29 @@ from PySide6.QtWidgets import (
 from ..core.actions.base import Action
 from .tree_model import INLINE_ACTION_ROLE, KEY_ROLE
 
-__all__ = ["InlineButtonDelegate"]
+__all__ = ["CellDelegate"]
 
 _PADDING = 16
 """Horizontal space added to the label's text advance, in pixels."""
+_ROW_PADDING = 10
+"""Vertical space added to the font height for every row, in pixels."""
 
 
-class InlineButtonDelegate(QStyledItemDelegate):
-    """Paints the cell's ``INLINE_ACTION_ROLE`` action as a right-aligned button."""
+class CellDelegate(QStyledItemDelegate):
+    """Sizes every cell; paints an ``INLINE_ACTION_ROLE`` action as a button."""
 
     inline_clicked = Signal(str, object)
     """Action id and the row's ``IssueKey``."""
+
+    def sizeHint(
+        self,
+        option: QStyleOptionViewItem,
+        index: QModelIndex | QPersistentModelIndex,
+    ) -> QSize:
+        """Return the base hint, at least font height + ``_ROW_PADDING`` tall."""
+        hint = super().sizeHint(option, index)
+        height = max(hint.height(), option.fontMetrics.height() + _ROW_PADDING)
+        return QSize(hint.width(), height)
 
     @staticmethod
     def button_rect(option: QStyleOptionViewItem, label: str) -> QRect:

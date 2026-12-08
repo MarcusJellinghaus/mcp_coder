@@ -35,7 +35,7 @@ from . import extensions, persistence
 from .adapter import QtSnapshotBridge
 from .base import HubEngineLike, locked_by_no_launch
 from .chrome import apply_chrome
-from .delegate import InlineButtonDelegate
+from .delegate import CellDelegate
 from .footer import FooterBar
 from .tree_model import HubTreeModel
 
@@ -45,8 +45,6 @@ CloseHook = Callable[[], bool]
 """Called on close; ``True`` keeps the window open (it is hidden instead)."""
 
 _TITLE = "mcp-coder hub"
-_NEXT_ACTION = "next_action"
-"""Column id whose cells get the inline-button delegate."""
 _TITLE_COLUMN = "title"
 """Column id that carries the tree decoration (expand arrow, indentation)."""
 _INDENT = 11
@@ -91,7 +89,7 @@ class HubMainWindow(QMainWindow):
         self._columns = tuple(sorted(engine.columns, key=lambda spec: spec.order))
         self.model = HubTreeModel(self._columns, actions.ACTIONS, self)
         self.tree = QTreeView(self)
-        self._delegate = InlineButtonDelegate(self.tree)
+        self._delegate = CellDelegate(self.tree)
         self._save_timer = QTimer(self)
         self._save_timer.setSingleShot(True)
         self._save_timer.setInterval(persistence.SAVE_DELAY_MS)
@@ -131,14 +129,14 @@ class HubMainWindow(QMainWindow):
         tree.setAlternatingRowColors(False)
         tree.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         tree.setModel(self.model)
+        # Tree-wide: the uniform row height comes from every column's size hint.
+        tree.setItemDelegate(self._delegate)
         # Expand arrows and indentation sit in Title, so Repo and Issue stay aligned.
         tree.setTreePosition(
             next(i for i, spec in enumerate(self._columns) if spec.id == _TITLE_COLUMN)
         )
         tree.setIndentation(_INDENT)
         for column, spec in enumerate(self._columns):
-            if spec.id == _NEXT_ACTION:
-                tree.setItemDelegateForColumn(column, self._delegate)
             tree.setColumnWidth(column, spec.width)
             tree.setColumnHidden(column, not spec.default_visible)
 
