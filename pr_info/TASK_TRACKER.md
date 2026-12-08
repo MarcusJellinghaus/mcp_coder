@@ -31,9 +31,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: Update `docs/cli-reference.md` for the new waiting behaviour — [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation: update the `### check branch-status` section (`--ci-timeout`, `--wait-for-pr`, failure conditions, behaviour notes)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: update the `### check branch-status` section (`--ci-timeout`, `--wait-for-pr`, failure conditions, behaviour notes)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 
