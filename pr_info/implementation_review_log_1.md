@@ -20,3 +20,26 @@ tasks
 applied
 applied
 applied
+
+## Round 2 — 2026-12-08
+
+**Findings**:
+
+The review found one high and one medium issue in `.claude/skills/epic_run/SKILL.md`. The deployed-prose and skill tests pass: 30 of 30.
+
+.claude/skills/epic_run/SKILL.md:46 — high — The final-round "When" rule treats an open blocker at `status-99:merged` as resolved. The issue says a sub-issue is released only when `blocked_by_open` is 0. The park gate moves any `status-02` issue with an open native blocker back to `status-01b` (`src/mcp_coder/workflows/coordinator/park.py:78`). So approving 01b→02 while that blocker is still open gets the issue parked again, and the picker re-analyses it in a loop. Release must stay `blocked_by_open` == 0.
+
+.claude/skills/epic_run/SKILL.md:58 — medium — A lane parked on an unanswered question doesn't count, so a branch step may move the shared checkout to an issue branch. When the user answers, that parked lane resumes and starts its updater or analyst. "No new lane starts while the checkout is on an issue branch" does not cover a lane that resumes, so its agents can read the wrong branch. Resuming a parked lane should also wait until the checkout is back on `main`.
+
+**Decisions**:
+
+tasks
+
+- In .claude/skills/epic_run/SKILL.md around line 46, change the final-round 'When' rule so a sub-issue is released only when blocked_by_open == 0. Do not treat an open blocker at status-99:merged as resolved. While any native blocker is still open, do not approve status-01b → status-02, because the park gate in src/mcp_coder/workflows/coordinator/park.py:78 would park the issue again and the picker would re-analyse it in a loop.
+- In .claude/skills/epic_run/SKILL.md around line 58, extend the rule 'no new lane starts while the checkout is on an issue branch' to cover parked lanes that resume. When the user answers, a lane parked on an unanswered question must wait until the shared checkout is back on main before it starts its updater or analyst.
+
+**Changes**:
+
+applied
+applied
+applied
