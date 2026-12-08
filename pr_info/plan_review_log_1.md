@@ -37,3 +37,29 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-08
+
+**Findings**:
+
+pr_info/steps/summary.md:105 — medium — `watch.py` is already 647 lines, and steps 4–5 add about 110–120 more: `suffix`/`event`/`newest`, five converted `return result(...)` sites, `stalled_build` returning a list, per-entry `heartbeat`, the `waiting` block with its extra listing, `apply_rebuild`, `pattern`/`baseline`, six hooks and the docstring section. That goes past the 750-line limit, and the only fallback (moving the ~10-line docstring section) does not bring it back under. The issue's "File sizes" constraint also puts event mode in `watch_epic.py`. Fix: from step 4 on, move the `heartbeat`/`waiting` decisions (due check, repeat key, detail text) into pure helpers in `watch_epic.py`, so `watch.py` keeps only the calls.
+pr_info/steps/step_4.md:58 — medium — A `JenkinsError` from the `waiting` extra listing escapes `poll()` after `previous, listed = current, asked` has already run. That drops the rest of the poll: later entries' `check_labels`/`stuck`, the `stalled` report for a build `stalled_build` has already recorded as reported (lost for good), the `IDLE_MINUTES` block and `apply_rebuild()`. It also counts as a failed poll for `jenkins-error`. Fix: catch `JenkinsError` around the extra listing only, skip the event and leave the key unstored, so the poll goes on.
+pr_info/steps/step_4.md:28 — low — `event()` adds to `epic.left` only when the event prints. Suppose an entry leaves after `your-turn`, rejoins, and returns to the same human label with no new build. The key matches, the event is suppressed, the entry never leaves, and it stays watched at a human label. Fix: in `result()`'s epic branch, add `your-turn`/`done` entries to `epic.left` whether or not `fresh()` passes.
+pr_info/steps/step_5.md:31 — low — The start `apply_rebuild()` runs `check_labels` on joined entries even with `--watch-only`. A joined entry with an ignore label or an open native blocker then prints `EVENT: your-turn` at start, but Scope 2 says `--watch-only` skips the start label `your-turn`. Fix: under `--watch-only`, set `shown` at start without deciding (or skip the decision), and add a test.
+
+**Decisions**:
+
+tasks
+
+- pr_info/steps/summary.md:105 and steps 4–5 — keep `watch.py` under the 750-line limit. Move the `heartbeat`/`waiting` decisions (due check, repeat key, detail text) and the other event-mode logic into pure helpers in `watch_epic.py`, as the issue's File sizes constraint asks, so `watch.py` keeps only the calls. Update the step files and summary.md with the new split and the expected line counts, and add helper tests to `test_watch_epic.py`.
+- pr_info/steps/step_4.md:58 — wrap only the `waiting` extra executor-job listing in a `try/except JenkinsError`. On error, skip the `waiting` event, leave the key unstored and let the poll go on (later entries' `check_labels`/`stuck`, the `stalled` report, the `IDLE_MINUTES` block, `apply_rebuild()`). It must not count as a failed poll for `jenkins-error`. Add a test.
+- pr_info/steps/step_4.md:28 — in the epic branch of `result()`, add `your-turn`/`done` entries to `epic.left` whether or not `fresh()` suppresses the printed event. Then a rejoined entry that returns to the same human label still leaves the watch. Add a test.
+- pr_info/steps/step_5.md:31 — under `--watch-only`, make the start `apply_rebuild()` set `shown` on joined entries without running the `check_labels` decision, so no start `your-turn` is printed (Scope 2). Add a test for a joined entry with an ignore label or an open blocker under `--watch-only`.
+
+**Changes**:
+
+applied
+applied
+applied
+applied
+applied
