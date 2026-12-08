@@ -31,9 +31,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: Docs — `/epic_run` descriptions and permission inventory ([step_2.md](./steps/step_2.md))
 
-- [ ] Implementation: update `claude_cheat_sheet.md`, `development-process.md`, `10-pr-merge.md`, `claude-code.md` and `tool-inventory.md`
-- [ ] Quality checks (pytest, pylint, mypy, stale-wording search) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: update `claude_cheat_sheet.md`, `development-process.md`, `10-pr-merge.md`, `claude-code.md` and `tool-inventory.md`
+- [x] Quality checks (pytest, pylint, mypy, stale-wording search) — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 
