@@ -23,6 +23,35 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: Pure core `hub/core/history.py` — entries, `build_history`, formatter; docs §4.13, R-10, D-03
+See [step_1.md](./steps/step_1.md)
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks (pylint, pytest, mypy, lint-imports) — fix all issues
+- [ ] Commit message prepared
+
+### Step 2: Shim export of `IssueIdentityMismatchError`; fetch part of `history.py` (`HistoryPayload`, `load_history`); docs `jenkins.md`
+See [step_2.md](./steps/step_2.md)
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks (pylint, pytest, mypy, lint-imports) — fix all issues
+- [ ] Commit message prepared
+
+### Step 3: Row action `HISTORY` and its registration
+See [step_3.md](./steps/step_3.md)
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks (pylint, pytest, mypy, lint-imports) — fix all issues
+- [ ] Commit message prepared
+
+### Step 4: History dialog, `UI_ACTIONS` handler, `hub_ui_integration` test
+See [step_4.md](./steps/step_4.md)
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks (pylint, pytest incl. `hub_ui_integration`, mypy, lint-imports) — fix all issues
+- [ ] Commit message prepared
 
 ## Pull Request
+
+- [ ] PR review: review all changes against `pr_info/steps/summary.md`
+- [ ] PR summary prepared
