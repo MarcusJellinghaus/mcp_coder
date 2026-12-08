@@ -11,6 +11,8 @@ from mcp_coder.icoder.skills import ClaudeSkill, load_skills
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 SET_STATUS_TOOL = "mcp__mcp-workspace__github_issue_set_status"
+GIT_BRANCH_TOOL = "mcp__mcp-workspace__git_branch"
+MERGE_PR_GRANT = "Bash(mcp-coder gh-tool merge-pr *)"
 
 STATUS_SKILLS = [
     "issue_approve",
@@ -42,8 +44,22 @@ def test_pr_comment_triage_is_user_only(repo_skills: dict[str, ClaudeSkill]) -> 
 
 
 def test_epic_run_is_user_only(repo_skills: dict[str, ClaudeSkill]) -> None:
-    """``epic_run`` writes statuses and runs rebases, so it must be user-only."""
+    """``epic_run`` writes statuses, commits and may merge, so it is user-only.
+
+    It commits through ``commit-pusher`` and merges after the run's opt-in.
+    """
     assert repo_skills["epic_run"].disable_model_invocation is True
+
+
+def test_epic_run_grants(repo_skills: dict[str, ClaudeSkill]) -> None:
+    """``epic_run`` switches branches through MCP and pre-approves no rebase.
+
+    It may run ``merge-pr``.
+    """
+    tools = [str(entry) for entry in repo_skills["epic_run"].allowed_tools]
+    assert GIT_BRANCH_TOOL in tools
+    assert MERGE_PR_GRANT in tools
+    assert not [entry for entry in tools if "git rebase" in entry]
 
 
 @pytest.mark.parametrize("forbidden", ["set-status", "remote get-url"])

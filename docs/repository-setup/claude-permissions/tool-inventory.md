@@ -15,7 +15,8 @@ Part 2 of 3 · [How Claude permissions work](how-it-works.md) · [Design concept
 |---|---|---|---|---|---|---|
 | Workspace files | read_file, list_directory, search_files, check_file_size | L | ✓ | save_file, edit_file, append_file, move_file, delete_this_file, delete_directory | L | ✓ |
 | Reference projects | get_reference_projects, list_reference_directory, read_reference_file, search_reference_files | L | ✓ | — | | |
-| Git | git (read-only allowlist; `fetch` touches network/refs), get_base_branch, check_branch_status | L | ✓ | git_branch, git_branch_delete | – | ✓ |
+| Git | git (read-only allowlist; `fetch` touches network/refs), get_base_branch, check_branch_status | L | ✓ | git_branch | S | ✓ |
+| | | | | git_branch_delete | – | ✓ |
 | | | | | git_commit, git_push | S, H | ✓ |
 | | | | | git_push_force | S | ✓ |
 | GitHub issues | github_issue_view, github_issue_list, github_search, github_label_list | L | ✓ | github_issue_create, github_issue_comment | S | ✓ |
@@ -31,7 +32,7 @@ GitHub writes accept `reference_name` → can write to sibling repos.
 
 | Tool | Does | Refuses |
 |---|---|---|
-| git_branch | switch, or create from HEAD / local / `origin/` base | — never fetches |
+| git_branch | switch, or create from HEAD / local / `origin/` base; `update=True` fetches `origin`, then fast-forwards only (never merges, rebases or forces) | create when `origin/<name>` exists; any call during a rebase or merge |
 | git_branch_delete | force-delete a local branch | unless its tip is on GitHub; current, default and remote branches |
 | git_commit | commit given `paths` or all | amend, hook bypass |
 | git_push | push current branch to `origin` with `-u` | default branch |
@@ -131,7 +132,7 @@ Write = publishes off-machine.
 
 | Bash left | Why | Pre-approved by |
 |---|---|---|
-| `git rebase/add/rm/restore/stash/checkout --ours/--theirs` | rebase conflict handling, no MCP tool (upstream: mcp-workspace #263) | `rebase` skill; `epic_run` skill (`git rebase` only) |
+| `git rebase/add/rm/restore/stash/checkout --ours/--theirs` | rebase conflict handling, no MCP tool (upstream: mcp-workspace #263) | `rebase` skill |
 | `git push --force-with-lease` | fallback when `git_push_force` refuses (no reflog, fresh clone) | `rebase` skill |
 | `tools/jenkins_builds.sh`, `jenkins_download_log.sh`, `jenkins_download_logs.sh` | Jenkins read, no MCP tool | `settings.local.json` |
 | `tools/jenkins_watch.sh` | Jenkins read, GitHub issue reads via the shared issue cache, no MCP tool; writes only its `.scratch/` run folder and the shared issue cache | `settings.local.json`, `jenkins_watch` and `epic_run` skills |
