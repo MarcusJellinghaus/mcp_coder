@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from .base import Action
 from .menu import OPEN_CONFIG, REPOS, RUN_VERIFY
+from .merge import MERGE
 from .open_console import OPEN_CONSOLE
 from .open_issue import OPEN_ISSUE
 from .open_pr import OPEN_PR
@@ -17,6 +18,7 @@ ACTIONS: list[Action] = [
     REPOS,
     OPEN_CONFIG,
     RUN_VERIFY,
+    MERGE,
     OPEN_PR,
     OPEN_ISSUE,
     REFRESH_ISSUE,

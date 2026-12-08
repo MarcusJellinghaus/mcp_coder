@@ -719,6 +719,10 @@ _._locks_free
 # @pytest.fixture(name="browser"), injected by pytest.
 _.fixture_browser
 
+# tests/hub/core/actions/test_merge.py - fixture registered via
+# @pytest.fixture(name="fake"), injected by pytest.
+_.fixture_fake
+
 # =============================================================================
 # Hub core — slots for later steps
 # =============================================================================

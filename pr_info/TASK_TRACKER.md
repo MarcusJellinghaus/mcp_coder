@@ -49,9 +49,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 5: Hub `MERGE` action, registration and docs — [step_5.md](./steps/step_5.md)
 
-- [ ] Implementation: tests (`tests/hub/core/actions/test_merge.py`) + `hub/core/actions/merge.py`, registration in `ACTIONS`, docs edits (D-26, architecture.md, data-model.md §5.2)
-- [ ] Quality checks (format, pylint, mypy, pytest, lint-imports, tach) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: tests (`tests/hub/core/actions/test_merge.py`) + `hub/core/actions/merge.py`, registration in `ACTIONS`, docs edits (D-26, architecture.md, data-model.md §5.2)
+- [x] Quality checks (format, pylint, mypy, pytest, lint-imports, tach) — fix all issues
+- [x] Commit message prepared
 
 ### Step 6: `hub_ui_integration` test for the Merge inline button and confirmation — [step_6.md](./steps/step_6.md)
 

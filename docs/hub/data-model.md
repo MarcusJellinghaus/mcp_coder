@@ -426,7 +426,7 @@ GitHub is the arbiter for issue facts; there are several writers by nature. **Th
 
 1. Write on GitHub (`update_workflow_label` / `apply_final_label`).
 2. On success, patch the cache: `update_issue_labels_in_cache(repo_identifier, number, old, new)` (one swap; verified; never raises). The patch touches only `labels`, so PR slot fingerprints stay valid.
-3. Clear the issue's `RowMemory.pending_label`, re-read the cache files (no GitHub call) and publish (R-72).
+3. Set the issue's `RowMemory.refreshed_at` (clears F2's `pending_label` overlay), re-read the cache files (no GitHub call) and publish (R-72).
 
 **Launch bot cycle** (F4): steps 1 and 2 happen inside the coordinator. The hub doesn't re-read the cache; it builds replacement `IssueData` from the dispatch records: `STARTED` / `NOT_STARTED` → the label's `next_label`, park → the blocked target; none for `STARTED_LABEL_RATE_LIMITED`. `fetched_at` is the repo's `last_fetched`, so the next `issue_cache` poll still wins. `NOT_STARTED`: the coordinator patches the cache to `next_label` although no job started, so the issue stays there until a full refresh and isn't retried meanwhile — existing coordinator behaviour, mirrored by the hub.
 
