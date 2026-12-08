@@ -18,7 +18,7 @@ mcp_coder.jenkins_operations.console_log.current_status.
 """
 
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -263,12 +263,43 @@ def _parse_time(value: str | None) -> datetime | None:
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
 
+class IssueReads(NamedTuple):
+    """One issue-cache read of a repo."""
+
+    reads: dict[int, IssueRead | None]  # requested number -> read; None: not cached
+    cached: list[Mapping[str, Any]]  # the raw cached issues (all of the repo)
+    read_at: datetime | None  # the cache's last check
+
+
+def issue_read(raw: Mapping[str, Any], read_at: datetime | None) -> IssueRead:
+    """Convert one raw cached issue.
+
+    Bad data propagates ``KeyError`` (a missing field), ``ValueError`` (a
+    malformed update time) or ``TypeError`` (a field of the wrong type).
+
+    Args:
+        raw: The issue as the issue cache holds it
+        read_at: The cache's last check
+
+    Returns:
+        The issue's labels, state, update time and dependency block
+    """
+    return IssueRead(
+        list(raw["labels"]),
+        raw["state"] == "closed",
+        _parse_time(raw["updated_at"]),
+        # .get(): cache entries from older tool envs lack the key.
+        (raw.get("blocked_by_open") or 0) > 0,
+        read_at=read_at,
+    )
+
+
 def read_issues(
     repo_id: RepoIdentifier,
     repo_url: str,
     issues: list[int],
     utcnow: Callable[[], datetime] = lambda: datetime.now(UTC),
-) -> dict[int, IssueRead | None]:
+) -> IssueReads:
     """Refresh the issue cache once and return each listed issue's read.
 
     The cache counts as fresh when any session refreshed it within
@@ -281,8 +312,9 @@ def read_issues(
         utcnow: Current time, timezone-aware UTC
 
     Returns:
-        Issue number -> IssueRead, or None when the issue is not in the
-        cache; one key per requested issue, in request order
+        The reads: issue number -> IssueRead, or None when the issue is not
+        in the cache, one key per requested issue in request order; the raw
+        cached issues of the repo; the cache's last check
 
     Raises:
         GitHubReadError: On an exception (rate limits included), a stale
@@ -305,21 +337,10 @@ def read_issues(
     try:
         for number in issues:
             raw = by_number.get(number)
-            result[number] = (
-                None
-                if raw is None
-                else IssueRead(
-                    list(raw["labels"]),
-                    raw["state"] == "closed",
-                    _parse_time(raw["updated_at"]),
-                    # .get(): cache entries from older tool envs lack the key.
-                    (raw.get("blocked_by_open") or 0) > 0,
-                    read_at=checked,
-                )
-            )
+            result[number] = None if raw is None else issue_read(raw, checked)
     except (KeyError, ValueError, TypeError) as e:
         raise GitHubReadError(f"unexpected issue data: {e}") from e
-    return result
+    return IssueReads(result, list(cached), checked)
 
 
 @dataclass(frozen=True)
@@ -342,9 +363,8 @@ class GitHubCheck:
             GitHubReadError: On any failure: an exception (rate limits
                 included), a stale cache, a missing issue or malformed data
         """
-        read = read_issues(self.repo_id, self.repo_url, [self.issue], self.utcnow)[
-            self.issue
-        ]
+        found = read_issues(self.repo_id, self.repo_url, [self.issue], self.utcnow)
+        read = found.reads[self.issue]
         if read is None:
             raise GitHubReadError(f"issue #{self.issue} not in the issue cache")
         return read

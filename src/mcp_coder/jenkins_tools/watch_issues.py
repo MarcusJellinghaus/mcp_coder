@@ -35,7 +35,7 @@ from mcp_coder.mcp_workspace_github import (
 )
 from mcp_coder.utils.user_config import load_config
 
-from .watch_labels import GitHubCheck, Labels, read_issues
+from .watch_labels import GitHubCheck, IssueReads, Labels, read_issues
 from .watch_prs import PrState, check_prs
 
 LIST_READ_MINUTES = 2  # list mode's GitHub read interval (single mode keeps 5)
@@ -88,6 +88,10 @@ class Repo:
         Callable[[list[Entry], dict[int, IssueRead | None], Labels, float], list[str]]
         | None
     ) = None
+    # Numbers read on every read besides the entries (epic mode: the epic and the
+    # --issues entries of this repo); empty in list mode.
+    always: list[int] = field(default_factory=list)
+    last: IssueReads | None = None  # the last successful read
 
 
 class WatchList(NamedTuple):
@@ -331,15 +335,36 @@ def _repo(group: _Group, job: str | None) -> Repo:
         The Repo
     """
     url = group.section.url if group.section else group.repo_id.https_url
-    issues = [entry.issue for entry in group.entries]
     executor = (group.section.job if group.section else None) or job
-    return Repo(
+    repo = Repo(
         group.name,
-        functools.partial(read_issues, group.repo_id, url, issues),
+        dict,
         functools.partial(_waiting, executor) if executor else None,
         group.entries,
         prs=functools.partial(check_prs, url),
     )
+    repo.read = functools.partial(_read, repo, group.repo_id, url)
+    return repo
+
+
+def _read(repo: Repo, repo_id: RepoIdentifier, url: str) -> dict[int, IssueRead | None]:
+    """Read repo.always plus the current entries; keep the whole read in repo.last.
+
+    A failed read propagates read_issues' ``GitHubReadError`` and leaves
+    repo.last unchanged.
+
+    Args:
+        repo: The repo; its entries may change between reads
+        repo_id: The repo's identifier
+        url: The repo's URL for the issue cache
+
+    Returns:
+        Issue number -> IssueRead, None when not in the issue cache
+    """
+    numbers = list(dict.fromkeys([*repo.always, *(e.issue for e in repo.entries)]))
+    found = read_issues(repo_id, url, numbers)
+    repo.last = found
+    return found.reads
 
 
 def combined_pattern(entries: list[Entry]) -> re.Pattern[str] | None:

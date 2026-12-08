@@ -200,7 +200,7 @@ def test_read_issues_reads_several_issues_in_one_call(
         return get_all(repo_id, manager, **kwargs)
 
     monkeypatch.setattr(labels, "get_all_cached_issues", counting)
-    result = _read_issues([43, 44])
+    result = _read_issues([43, 44]).reads
     assert calls == [{"additional_issues": [43, 44], "cache_refresh_minutes": 5}]
     assert list(result) == [43, 44]
     assert result[43] == IssueRead(
@@ -222,9 +222,22 @@ def test_read_issues_read_at_is_the_cache_last_check(
 ) -> None:
     checked = NOW - timedelta(seconds=30)
     fake_cache["checked"] = checked
-    result = _read_issues([43])
+    result = _read_issues([43]).reads
     assert result[43] is not None
     assert result[43].read_at == checked
+
+
+def test_read_issues_keeps_the_raw_cache_and_its_last_check(
+    fake_cache: dict[str, Any],
+) -> None:
+    checked = NOW - timedelta(seconds=20)
+    fake_cache["checked"] = checked
+    other = _issue(number=50, labels=["status-01:created"])
+    fake_cache["issues"] = [_issue(), other]
+    found = _read_issues([43])
+    assert list(found.reads) == [43]
+    assert found.cached == [_issue(), other]
+    assert found.read_at == checked
 
 
 def test_check_read_carries_read_at(fake_cache: dict[str, Any]) -> None:
@@ -246,11 +259,11 @@ def test_read_issues_dependency_blocked(
     fake_cache: dict[str, Any], fields: dict[str, Any], expected: bool
 ) -> None:
     fake_cache["issues"] = [_issue(**fields)]
-    assert _read_issues([43])[43].dependency_blocked is expected
+    assert _read_issues([43]).reads[43].dependency_blocked is expected
 
 
 def test_read_issues_missing_issue_is_none(fake_cache: dict[str, Any]) -> None:
-    result = _read_issues([44, 43])
+    result = _read_issues([44, 43]).reads
     assert list(result) == [44, 43]
     assert result[44] is None
     assert result[43] is not None

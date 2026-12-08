@@ -10,7 +10,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from mcp_coder.jenkins_operations.console_log import IssueRead
-from mcp_coder.jenkins_tools import watch_issues
+from mcp_coder.jenkins_tools import watch_issues, watch_labels
 from mcp_coder.mcp_workspace_github import RepoIdentifier
 from tests.jenkins_tools.test_watch import build
 
@@ -48,9 +48,9 @@ def fixture_fakes(monkeypatch: pytest.MonkeyPatch) -> Fakes:
     monkeypatch.setattr(watch_issues, "get_github_token", lambda: "token")
     monkeypatch.setattr(watch_issues, "set_traffic_log_context", fakes.contexts.append)
 
-    def read_issues(repo_id: Any, url: str, issues: list[int]) -> dict[int, Any]:
+    def read_issues(repo_id: Any, url: str, issues: list[int]) -> Any:
         fakes.reads.append((repo_id, url, issues))
-        return {}
+        return watch_labels.IssueReads({}, [], None)
 
     def find_waiting_build(_client: object, job: str) -> object:
         fakes.waits.append(job)
@@ -141,6 +141,20 @@ def test_one_repo_reads_all_its_issues(fakes: Fakes) -> None:
     assert issues == [1490, 12]
     assert watch.repos[0].entries == watch.entries
     assert fakes.contexts == ["jenkins_watch"]
+
+
+def test_read_asks_for_always_then_current_entries_and_keeps_the_read(
+    fakes: Fakes,
+) -> None:
+    watch, _ = setup("1490,me/mcp_coder#7")
+    repo = watch.repos[0]
+    assert repo.always == []
+    assert repo.last is None
+    repo.always = [7]
+    repo.entries.append(Entry("me/mcp_coder#12", 12, "mcp_coder"))
+    assert repo.read() == {}
+    assert fakes.reads[0][2] == [7, 1490, 12]
+    assert repo.last == watch_labels.IssueReads({}, [], None)
 
 
 @pytest.mark.usefixtures("fakes")
