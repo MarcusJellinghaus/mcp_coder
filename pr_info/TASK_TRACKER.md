@@ -23,6 +23,70 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: Workflow context variable, set by the CLI
+See [step_1.md](./steps/step_1.md)
+
+- [ ] Implementation: `llm/run_context.py`, `cli/main.py` sets workflow, autouse reset fixture in `tests/conftest.py`, tests in `tests/llm/test_run_context.py` and `tests/cli/test_main.py`
+- [ ] Quality checks (format, mypy, ruff, targeted pytest, lint-imports, tach) — fix all issues
+- [ ] Commit message prepared
+
+### Step 2: `step_name` in `prompt_llm`, workflow in metadata, per-step params in phase 1
+See [step_2.md](./steps/step_2.md)
+
+- [ ] Implementation: `step_params` in `mlflow_logger.py`, workflow `setdefault` + phase-1 `step_N_all_params.json` in `mlflow_conversation_logger.py`, `prompt_llm(step_name=...)`, tests in `tests/llm/`
+- [ ] Quality checks (format, mypy, ruff, targeted pytest, lint-imports, tach) — fix all issues
+- [ ] Commit message prepared
+
+### Step 3: Run tags on new MLflow runs
+See [step_3.md](./steps/step_3.md)
+
+- [ ] Implementation: `_run_tags` / `_mcp_coder_version` in `mlflow_conversation_logger.py`, `tach.toml` edge `mcp_coder.llm` → `mcp_coder.mcp_workspace_git`, `tests/llm/test_mlflow_run_tags.py`, autouse `_run_tags` patch in existing llm tests
+- [ ] Quality checks (format, mypy, ruff, targeted pytest, lint-imports, tach) — fix all issues
+- [ ] Commit message prepared
+
+### Step 4: Archived stream-file URL in `step_N_all_params.json` + docs
+See [step_4.md](./steps/step_4.md)
+
+- [ ] Implementation: `_archived_stream_url`, phase-2 `stream_file_url`, guarded `tool_trace` lookup, URL tests, `docs/configuration/mlflow-integration.md`
+- [ ] Quality checks (format, mypy, ruff, targeted pytest, lint-imports, tach) — fix all issues
+- [ ] Commit message prepared
+
+### Step 5: `step_name` in the implement workflow
+See [step_5.md](./steps/step_5.md)
+
+- [ ] Implementation: `step_name` in `task_processing.py`, `check_loop.py`, `finalisation.py`, `task_tracker_prep.py` (`repair_ask` binding); tests in `test_step_names.py` and existing implement test files
+- [ ] Quality checks (format, mypy, ruff, targeted pytest) — fix all issues
+- [ ] Commit message prepared
+
+### Step 6: `step_name` in the review workflows (reviewer, supervisor, retries)
+See [step_6.md](./steps/step_6.md)
+
+- [ ] Implementation: `_run_reviewer(retry=...)` and `_get_verdict` names in `reviewer.py`, retry index in `review/core.py` loop, tests in `tests/workflows/review/test_reviewer.py`
+- [ ] Quality checks (format, mypy, ruff, targeted pytest, check_file_size) — fix all issues
+- [ ] Commit message prepared
+
+### Step 7: `step_name` in create-plan, create-pr and rebase
+See [step_7.md](./steps/step_7.md)
+
+- [ ] Implementation: one `step_name=` per call in `create_plan/core.py`, `create_pr/core.py`, `rebase.py`; tests in the existing test files of those modules
+- [ ] Quality checks (format, mypy, ruff, targeted pytest, check_file_size) — fix all issues
+- [ ] Commit message prepared
+
+### Step 8: `step_name` in the shared helpers: CI, PR description refresh, commit message
+See [step_8.md](./steps/step_8.md)
+
+- [ ] Implementation: one `step_name=` per call in `workflow_steps/ci.py`, `pr_description.py`, `commit_operations.py`; tests in `tests/workflow_steps/test_step_names.py`, `test_pr_description.py`, `test_commit_operations.py`
+- [ ] Quality checks (format, mypy, ruff, targeted pytest, check_file_size) — fix all issues
+- [ ] Commit message prepared
+
+### Step 9: `tools/workflow_timing`: report workflow, step name, stream URL and tags
+See [step_9.md](./steps/step_9.md)
+
+- [ ] Implementation: `mlflow_steps` in `_sources.py`, `step_field_counts` and coverage output in `logging_coverage.py`, `tests/tools/workflow_timing/test_logging_coverage.py`
+- [ ] Quality checks (format, mypy, ruff, targeted pytest, full unit suite) — fix all issues
+- [ ] Commit message prepared
 
 ## Pull Request
+
+- [ ] PR review: review the full branch diff against the base branch, address findings
+- [ ] PR summary prepared
