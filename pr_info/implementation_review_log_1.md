@@ -31,3 +31,23 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-09
+
+**Findings**:
+
+`docs/hub/open-decisions.md:17` — low — D-03 still gives the column order as "Issue, Title, Repo, …". The code (`columns/basic.py` orders 10/20/30) and R-10 in `docs/hub/requirements.md` use Repo, Issue, Title, as the issue requires. The two docs now contradict each other.
+`src/mcp_coder/hub/ui/main_window.py:56` — low — The Title column id `"title"` is defined three times: `_TITLE_COLUMN` here, `FLEX_COLUMN` in `src/mcp_coder/hub/ui/persistence.py:39` and `_TITLE` in `tree_model.py`. The tree decoration, the fit-to-screen logic and the "width is never saved" rule all depend on these staying equal. `main_window` should reuse `persistence.FLEX_COLUMN` instead of keeping its own copy.
+
+**Decisions**:
+
+tasks
+
+- In docs/hub/open-decisions.md line 17, update D-03's column order to start with Repo, Issue, Title, matching R-10 in docs/hub/requirements.md and the 10/20/30 order in columns/basic.py.
+- In src/mcp_coder/hub/ui/main_window.py line 56, remove the local `_TITLE_COLUMN` constant. Import and use `FLEX_COLUMN` from src/mcp_coder/hub/ui/persistence.py instead, so the Title column id is defined in one place for the fit-to-screen logic and the rule that the Title width is never saved.
+
+**Changes**:
+
+applied
+applied
+applied
