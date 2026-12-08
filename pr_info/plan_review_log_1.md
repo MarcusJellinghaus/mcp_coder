@@ -31,3 +31,23 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-08
+
+**Findings**:
+
+pr_info/steps/step_5.md:78 — low — The busy-slot test doesn't say to create `<workspace_base>/a_repo` on disk. Without that folder, `_verify_run` returns "Open session first" before it reaches the event-blocked `execute_command`, so the repo slot is never held and the "repo is busy" assertion fails. State that the test creates the standard folder in `tmp_path` and that the patched `load_vscodeclaude_config` points `workspace_base` at it.
+pr_info/steps/step_7.md:43 — low — The generic `text` widget factory compares against `DEFAULT_CHORE_LABEL`, which ties every future `text` setting to the chores default. Compare against the value shown in the field instead: keep `str(value)` in a local and update it after each write. The "no write without an edit" behaviour stays the same.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_5.md, change the busy-slot test so it creates the standard repo folder `<workspace_base>/a_repo` under `tmp_path`, and the patched `load_vscodeclaude_config` returns that `tmp_path` as `workspace_base`. This way `_verify_run` reaches the event-blocked `execute_command` and holds the repo slot, instead of returning 'Open session first' early.
+- In pr_info/steps/step_7.md, make the `text` widget factory compare edits against the value shown in the field, not `DEFAULT_CHORE_LABEL`. Store `str(value)` in a local when the widget is built and update it after each successful write. An `editingFinished` without an edit must still not write.
+
+**Changes**:
+
+applied
+applied
+applied
