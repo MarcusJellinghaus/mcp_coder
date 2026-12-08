@@ -1,25 +1,30 @@
 """Tests for the LLM timing reconstruction, classification and joins."""
 
+import importlib
 import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import pytest
-from _jenkins_join import join_builds  # type: ignore[import-not-found]
-from _llm_timing_common import (  # type: ignore[import-not-found]
-    classify_prompt,
-    tool_bucket,
-)
-from _sources import server_check_spans  # type: ignore[import-not-found]
-from extract_llm_timing import (  # type: ignore[import-not-found]
-    _resolve_review_kind,
-    analyse_turn,
-    exclusive_seconds,
-    split_turns,
-)
 
 from mcp_coder.jenkins_operations import BuildInfo
+
+# The tool modules live in tools/llm_analysis (put on sys.path by conftest.py);
+# import them by name at runtime, as the scripts do.
+_extract = importlib.import_module("extract_llm_timing")
+_common = importlib.import_module("_llm_timing_common")
+_join = importlib.import_module("_jenkins_join")
+_sources = importlib.import_module("_sources")
+
+classify_prompt = _common.classify_prompt
+tool_bucket = _common.tool_bucket
+join_builds = _join.join_builds
+server_check_spans = _sources.server_check_spans
+analyse_turn = _extract.analyse_turn
+exclusive_seconds = _extract.exclusive_seconds
+split_turns = _extract.split_turns
+_resolve_review_kind = _extract._resolve_review_kind
 
 T0 = datetime(2026, 12, 1, 10, 0, 0, tzinfo=UTC)
 
