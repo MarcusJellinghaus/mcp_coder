@@ -19,3 +19,23 @@ tasks
 applied
 applied
 applied
+
+## Round 2 — 2026-12-08
+
+**Findings**:
+
+`src/mcp_coder/hub/core/tasks.py:54` — medium — HTML comments are removed before fences are tracked, so a `<!--` inside a fenced code block acts as a real comment. That breaks the issue's rule to skip fences and render as GitHub does. A probe confirmed it: `- [ ] a` + an html fence containing an unclosed `<!-- template start` + `- [ ] b` / `- [ ] c` after the fence returns `TaskCount(1, 1, ('a',))`, but GitHub renders 3 open tasks. The rest of the body is dropped silently. Fix: track fences first and strip comments only from text outside fences, then add a table test for it. The docstring currently lists this as an "accepted edge case", but the issue never accepted it.
+`src/mcp_coder/hub/core/tasks.py:10` — low — A mid-line `<!--` that is closed by a later `-->` is removed across lines and paragraphs, even inside inline code. A probe confirmed it: ``- [ ] strip `<!--` markers`` … ``- [ ] map `-->` arrows`` (4 tasks) gives `TaskCount(1, 1, ('strip `` arrows',))`, so 3 tasks are lost and the tooltip text is garbled. GitHub never lets an inline comment cross a blank line or a code span.
+
+**Decisions**:
+
+tasks
+
+- In src/mcp_coder/hub/core/tasks.py (~line 54), track code fences before removing HTML comments, and remove comments only from text outside fences. A '<!--' inside a fenced block must stay literal text. For example, '- [ ] a', then an html fence holding an unclosed '<!-- template start', then '- [ ] b' and '- [ ] c' after the fence must count 3 open tasks. Add a table test for this case, and delete the 'accepted edge case' wording about it from the docstring.
+- In src/mcp_coder/hub/core/tasks.py (~line 10), limit HTML comment removal the way GitHub renders it. A '<!--' or '-->' inside an inline code span (backticks) must not start or end a comment. An inline comment that opens mid-line must not run across a blank line. For example, four tasks where one contains '<!--' in backticks and a later one contains '-->' in backticks must count 4 tasks, with their text kept intact. Add a table test for this case.
+
+**Changes**:
+
+applied
+applied
+applied
