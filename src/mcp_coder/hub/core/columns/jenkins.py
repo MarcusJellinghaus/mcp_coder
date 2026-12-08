@@ -69,6 +69,17 @@ def jenkins_tooltip(row: RowView) -> str | None:
     return "\n".join(lines)
 
 
+def jenkins_filter_values(row: RowView) -> tuple[str, ...]:
+    """Return the build result, plus ``waiting`` for a waiting build; ``""`` without one.
+
+    Never the cell text: it carries the build number, one value per build.
+    """
+    cell = row.cells.get(JENKINS_CELL)
+    if cell is None:
+        return ("",)
+    return (cell.status, "waiting") if cell.waiting else (cell.status,)
+
+
 def jenkins_sort(row: RowView) -> tuple[int, int]:
     """Return ``(0, 0)`` without a build, else ``(1, build number)``."""
     cell = row.cells.get(JENKINS_CELL)
@@ -87,4 +98,5 @@ JENKINS_COLUMN = ColumnSpec(
     background=jenkins_background,
     tooltip=jenkins_tooltip,
     double_click="open_console",
+    filter_values=jenkins_filter_values,
 )

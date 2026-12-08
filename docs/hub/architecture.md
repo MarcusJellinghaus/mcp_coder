@@ -89,7 +89,7 @@ The hub core step (H1a) defines these extension points (all Qt-free); the hub wi
 | Cycles | `hub/core/cycles/` | Timed jobs with side effects (Launch interactive, Launch bot): interval, the toggle they follow, run, log line. The engine runs each cycle once per interval with the set of enabled repos (D-28). Separate from sources so the snapshot stays a pure read. |
 | Row-assessment contributors | `hub/core/assess/` | One contributor module per feature (attention, mismatch, blocking, next action); `assess_row()` composes them in a fixed order. |
 | Grouping hook | `hub/core/groups.py` (default) | A grouper turns rows into a one-level tree. H1a's default puts every row at the top level; F5 registers the work-group grouper. F11's favourites lift (`lift_favourites`) runs after the grouper and moves favourite rows into a label-only Favourites group (`FAVOURITES_KEY`), kept first under any sort. H1b's table model is a tree from the start. |
-| Column specs | `hub/core/columns/` | One module per column: header, cell text, colour, tooltip, sort key, double-click action (filter values: F8), as Qt-free functions of a `RowView`. `hub.ui` only maps them to Qt roles. |
+| Column specs | `hub/core/columns/` | One module per column: header, cell text, colour, tooltip, sort key, double-click action, `filter_values` (categorical columns, for the header filter), as Qt-free functions of a `RowView`. `hub.ui` only maps them to Qt roles. |
 | Action registry | `hub/core/actions/` | Context-menu entries and the candidate for the one inline button, each with an "applies to this row" check. H1b renders the context menu and the inline button from it. |
 | Toolbar toggles, menu entries | `hub/core/ui_registry.py` | Global checkboxes next to the filters (F1, F4) and menu entries bound to an action id (F8). Qt-free specs; H1b renders them. |
 | Docks, UI extensions | `hub/ui/extensions/` | Qt-side add-ons: docks (F6 log view) and window-level extensions (F8 filter header, F11 tray). H1b installs every registered one. |
@@ -182,7 +182,7 @@ Bot work runs in one of three modes (R-63): hub only; scheduled `mcp-coder coord
 
 ## 8. Testing
 
-- `hub.core`: pytest, no display. Sources take injected fetch functions, so tests feed facts and check snapshots. `assess_row`, row selectors, filters, groupers, cycles' decisions and every column's text / colour / tooltip / sort key (pure functions in `hub/core/columns/`; filter values: F8) are table-driven tests.
+- `hub.core`: pytest, no display. Sources take injected fetch functions, so tests feed facts and check snapshots. `assess_row`, row selectors, filters, groupers, cycles' decisions and every column's text / colour / tooltip / sort key (pure functions in `hub/core/columns/`; `filter_values`) are table-driven tests.
 - Front-end independence: one test drives the core with a minimal fake front end through the snapshot callback and `run_action` only.
 - Shared fixtures: `tests/hub/conftest.py` holds the snapshot builder, fake engine that delivers scripted snapshots and fake action runner (H1a, Qt-free); the window over the fake engine lives in `tests/hub/ui/conftest.py` (H1b).
 - Real-data probe (H1a): marker `hub_probe_integration`, excluded from the fast run and CI; builds one snapshot from the user's own issue cache, `labels.json`, config and sessions file and prints its rows, next actions and why-lines.

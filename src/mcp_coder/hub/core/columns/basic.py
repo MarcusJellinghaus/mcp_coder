@@ -117,6 +117,7 @@ REPO_COLUMN = ColumnSpec(
     sort_key=lambda row: row.repo_name,
     background=_none,
     tooltip=lambda row: row.key[0],
+    filter_values=lambda row: (row.repo_name,),
 )
 STATUS_COLUMN = ColumnSpec(
     id="status",
@@ -130,6 +131,7 @@ STATUS_COLUMN = ColumnSpec(
     background=_status_bg,
     tooltip=_status_tip,
     double_click=REFRESH_ISSUE.id,
+    filter_values=lambda row: (_status_text(row),),
 )
 NEXT_ACTION_COLUMN = ColumnSpec(
     id="next_action",

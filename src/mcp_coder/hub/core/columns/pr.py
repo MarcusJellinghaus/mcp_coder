@@ -44,6 +44,12 @@ def _sort_key(row: RowView) -> int:
     return cell.number or 0
 
 
+def _filter_values(row: RowView) -> tuple[str, ...]:
+    """Return the text of each flag; ``""`` without a PR cell or without flags."""
+    cell = row.cells.get(PR_CELL)
+    return tuple(flag.text for flag in cell.flags) if cell and cell.flags else ("",)
+
+
 def _none(row: RowView) -> str | None:
     """Return no background, so the row's attention tint shows."""
     del row
@@ -62,4 +68,5 @@ PR_COLUMN = ColumnSpec(
     background=_none,
     tooltip=_tooltip,
     double_click="open_pr",
+    filter_values=_filter_values,
 )
