@@ -1,15 +1,17 @@
-"""The repo settings dialog: one group per configured repo, one row per setting.
+"""The repo settings dialog: a table with one row per configured repo.
 
-Rows come from ``settings_ui.REPO_SETTINGS``; each setting ``kind`` is drawn
-by its ``WIDGET_KINDS`` factory (a kind without a factory is skipped). Both
-are read as module attributes when the dialog is built, so extensions and
-tests add kinds without changing this module. The chores entry opens a small
-non-modal list dialog of the repo's chore issues (``show_chores_dialog``).
-Never imports ``extensions``: ``extensions`` imports this module.
+Columns come from ``settings_ui.REPO_SETTINGS``, sorted by ``order``; each
+setting ``kind`` is drawn by its ``WIDGET_KINDS`` factory (a kind without a
+factory gets no column). Both are read as module attributes when the dialog
+is built, so extensions and tests add kinds without changing this module.
+The chores cell opens a small non-modal list dialog of the repo's chore
+issues (``show_chores_dialog``). Never imports ``extensions``: ``extensions``
+imports this module.
 """
 
 from __future__ import annotations
 
+import html
 import webbrowser
 from collections.abc import Callable, Sequence
 from functools import partial
@@ -17,18 +19,19 @@ from typing import Any
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
+    QAbstractItemView,
+    QAbstractScrollArea,
     QApplication,
     QCheckBox,
     QDialog,
     QDialogButtonBox,
-    QFormLayout,
-    QGroupBox,
     QLabel,
     QLineEdit,
     QListWidget,
     QListWidgetItem,
     QPushButton,
-    QScrollArea,
+    QTableWidget,
+    QTableWidgetItem,
     QVBoxLayout,
     QWidget,
 )
@@ -37,7 +40,7 @@ from ..core import settings_ui
 from ..core.actions.menu import ReposPayload
 from ..core.model import IssueKey, RepoName
 from ..core.results import ActionResult
-from ..core.settings_ui import ChoreIssue, RepoSetting, setting_key
+from ..core.settings_ui import ChoreIssue, RepoSetting, header_label, setting_key
 from .base import HubEngineLike, RunAction, locked_by_no_launch
 from .keep_alive import keep_until_finished
 from .persistence import ZOOM_KEY
@@ -61,8 +64,6 @@ _TITLE = "Repos"
 
 _LAUNCH_BUTTONS = frozenset({"open_repo_session"})
 """Button settings that start something, disabled under ``--no-launch``."""
-
-_NO_LINK = "–"
 
 
 def _write(engine: HubEngineLike, key: str, value: Any) -> None:
@@ -116,11 +117,16 @@ def _link(  # pylint: disable=too-many-arguments,too-many-positional-arguments
     run_action: RunAction,
     disabled: bool,
 ) -> QWidget:
-    """Return a label linking to ``value`` (opened in the browser); ``–`` without."""
-    del setting, repo, engine, run_action, disabled
+    """Return the repo name linking to ``value`` (opened in the browser).
+
+    Without a URL the repo name is plain text.
+    """
+    del setting, engine, run_action, disabled
     if not value:
-        return QLabel(_NO_LINK)
-    label = QLabel(f'<a href="{value}">{value}</a>')
+        plain = QLabel(repo)
+        plain.setTextFormat(Qt.TextFormat.PlainText)
+        return plain
+    label = QLabel(f'<a href="{html.escape(str(value))}">{html.escape(repo)}</a>')
     # pylint: disable-next=no-member  # inherited Qt signal
     label.linkActivated.connect(_open_url)
     return label
@@ -257,10 +263,26 @@ WIDGET_KINDS: dict[str, WidgetFactory] = {
 }
 
 
+def _disabled_reason(setting: RepoSetting, repo: RepoName) -> str | None:
+    """Return why ``setting`` is disabled for ``repo``; ``None`` when enabled."""
+    return setting.disabled(repo) if setting.disabled is not None else None
+
+
+def _locked(setting: RepoSetting, repo: RepoName, no_launch: bool) -> bool:
+    """Return whether ``--no-launch`` disables the setting's widget."""
+    if not no_launch:
+        return False
+    key = setting_key(setting, repo)
+    if key is not None and locked_by_no_launch(key):
+        return True
+    return setting.kind == "button" and setting.id in _LAUNCH_BUTTONS
+
+
 class RepoDialog(QDialog):
     """Per-repo settings of every configured repo, shown or hidden.
 
-    ``widgets`` maps ``(repo, setting id)`` to the widget built for it.
+    ``table`` has one row per repo and one column per setting with a widget
+    factory; ``widgets`` maps ``(repo, setting id)`` to the cell widget.
     """
 
     def __init__(
@@ -278,49 +300,44 @@ class RepoDialog(QDialog):
             zoomed_font(QApplication.font(), zoom_level(settings.get(ZOOM_KEY)))
         )
 
-        content = QWidget()
-        column = QVBoxLayout(content)
-        repo_settings = sorted(settings_ui.REPO_SETTINGS, key=lambda s: s.order)
-        for repo in payload.repos:
-            box = QGroupBox(repo, content)
-            form = QFormLayout(box)
-            for setting in repo_settings:
-                factory = WIDGET_KINDS.get(setting.kind)
-                if factory is None:
-                    continue
-                key = setting_key(setting, repo)
-                reason = (
-                    setting.disabled(repo) if setting.disabled is not None else None
-                )
-                disabled = reason is not None or (
-                    payload.no_launch
-                    and (
-                        (key is not None and locked_by_no_launch(key))
-                        or (setting.kind == "button" and setting.id in _LAUNCH_BUTTONS)
-                    )
+        columns = sorted(
+            (s for s in settings_ui.REPO_SETTINGS if s.kind in WIDGET_KINDS),
+            key=lambda s: s.order,
+        )
+        table = QTableWidget(len(payload.repos), len(columns), self)
+        self.table = table
+        table.verticalHeader().hide()
+        table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
+        table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        table.setSizeAdjustPolicy(QAbstractScrollArea.SizeAdjustPolicy.AdjustToContents)
+        for col, setting in enumerate(columns):
+            header = QTableWidgetItem(header_label(setting))
+            header.setToolTip(setting.label)
+            table.setHorizontalHeaderItem(col, header)
+        for row, repo in enumerate(payload.repos):
+            for col, setting in enumerate(columns):
+                reason = _disabled_reason(setting, repo)
+                disabled = reason is not None or _locked(
+                    setting, repo, payload.no_launch
                 )
                 value = setting.value(repo, settings, payload.snapshot)
+                factory = WIDGET_KINDS[setting.kind]
                 widget = factory(setting, repo, value, engine, run_action, disabled)
-                label = QLabel(setting.label, box)
                 # The disabled reason replaces the setting's own tooltip.
                 tooltip = reason or setting.tooltip
                 if tooltip:
-                    label.setToolTip(tooltip)
                     widget.setToolTip(tooltip)
-                form.addRow(label, widget)
+                table.setCellWidget(row, col, widget)
                 self.widgets[(repo, setting.id)] = widget
-            column.addWidget(box)
-        column.addStretch(1)
+        table.resizeColumnsToContents()
+        table.resizeRowsToContents()
 
-        scroll = QScrollArea(self)
-        scroll.setWidgetResizable(True)
-        scroll.setWidget(content)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close, self)
         buttons.rejected.connect(self.reject)  # pylint: disable=no-member
         layout = QVBoxLayout(self)
-        layout.addWidget(scroll)
+        layout.addWidget(table)
         layout.addWidget(buttons)
-        self.resize(420, 480)
+        self.adjustSize()
 
 
 def open_repo_dialog(

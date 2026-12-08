@@ -47,6 +47,13 @@ class RepoSetting:
     tooltip: str | None = None
     disabled: Callable[[RepoName], str | None] | None = None
     """Why the setting is disabled for the repo, or ``None`` when enabled."""
+    short_label: str | None = None
+    """Column header in the Repos table; ``None`` = ``label``."""
+
+
+def header_label(setting: RepoSetting) -> str:
+    """Return the setting's Repos table column header: ``short_label``, else ``label``."""
+    return setting.short_label or setting.label
 
 
 def setting_key(setting: RepoSetting, repo: RepoName) -> str | None:
@@ -69,7 +76,7 @@ def _show_value(repo: RepoName, settings: Settings, snapshot: HubSnapshot) -> An
 SHOW = RepoSetting(
     id="show",
     label="Show",
-    order=10,
+    order=20,
     kind="toggle",
     key="repos.{repo}.show",
     value=_show_value,
@@ -99,11 +106,12 @@ def _auto_merge_value(repo: RepoName, settings: Settings, snapshot: HubSnapshot)
 INTERACTIVE = RepoSetting(
     id="interactive",
     label="Launch interactive",
-    order=20,
+    order=30,
     kind="toggle",
     key="repos.{repo}.interactive",
     value=_interactive_value,
     tooltip="Start, restart and clean up this repo's interactive sessions",
+    short_label="Interactive",
 )
 
 
@@ -116,18 +124,19 @@ def _bot_value(repo: RepoName, settings: Settings, snapshot: HubSnapshot) -> Any
 LAUNCH_BOT = RepoSetting(
     id="bot",
     label="Launch bot",
-    order=30,
+    order=40,
     kind="toggle",
     key="repos.{repo}.bot",
     value=_bot_value,
     tooltip=LAUNCH_BOT_TOOLTIP,
     disabled=bot_config_error,
+    short_label="Bot",
 )
 
 AUTO_MERGE = RepoSetting(
     id="auto_merge",
     label="auto_merge",
-    order=30,
+    order=80,
     kind="readonly",
     key=None,
     value=_auto_merge_value,
@@ -207,11 +216,12 @@ def _no_value(repo: RepoName, settings: Settings, snapshot: HubSnapshot) -> None
 GITHUB_LINK = RepoSetting(
     id="github",
     label="GitHub",
-    order=40,
+    order=10,
     kind="link",
     key=None,
     value=_github_value,
     tooltip="Open the repo on GitHub",
+    short_label="Repo",
 )
 
 CHORES = RepoSetting(
@@ -222,12 +232,13 @@ CHORES = RepoSetting(
     key=None,
     value=_chores_value,
     tooltip="Open issues with the chore label",
+    short_label="Chores",
 )
 
 CHORE_LABEL = RepoSetting(
     id="chore_label",
     label="Chore label",
-    order=60,
+    order=90,
     kind="text",
     key="repo_extras.{repo}.chore_label",
     value=_chore_label_value,
@@ -237,7 +248,7 @@ CHORE_LABEL = RepoSetting(
 VERIFY = RepoSetting(
     id="verify_repo",
     label="Verify",
-    order=70,
+    order=60,
     kind="button",
     key=None,
     value=_no_value,
@@ -248,7 +259,7 @@ VERIFY = RepoSetting(
 OPEN_REPO_SESSION = RepoSetting(
     id="open_repo_session",
     label="Open session",
-    order=80,
+    order=70,
     kind="button",
     key=None,
     value=_no_value,
@@ -257,13 +268,14 @@ OPEN_REPO_SESSION = RepoSetting(
 )
 
 REPO_SETTINGS: list[RepoSetting] = [
+    GITHUB_LINK,
     SHOW,
     INTERACTIVE,
     LAUNCH_BOT,
-    AUTO_MERGE,
-    GITHUB_LINK,
     CHORES,
-    CHORE_LABEL,
     VERIFY,
     OPEN_REPO_SESSION,
+    AUTO_MERGE,
+    CHORE_LABEL,
 ]
+"""Repos table columns; the dialog sorts them by ``order``."""

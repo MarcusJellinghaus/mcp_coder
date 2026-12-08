@@ -71,7 +71,8 @@ def test_github_link_is_registered() -> None:
         "link",
         None,
     )
-    assert GITHUB_LINK.order == 40
+    assert GITHUB_LINK.order == 10
+    assert GITHUB_LINK.short_label == "Repo"
 
 
 def test_chore_label_defaults_to_chores() -> None:
@@ -149,12 +150,12 @@ def test_chores_is_registered() -> None:
 
 
 def test_buttons_are_registered_with_their_action_ids() -> None:
-    assert (VERIFY.id, VERIFY.kind, VERIFY.order) == ("verify_repo", "button", 70)
+    assert (VERIFY.id, VERIFY.kind, VERIFY.order) == ("verify_repo", "button", 60)
     assert VERIFY.disabled is verify_repo_disabled
     assert (OPEN_REPO_SESSION.id, OPEN_REPO_SESSION.kind, OPEN_REPO_SESSION.order) == (
         "open_repo_session",
         "button",
-        80,
+        70,
     )
     assert OPEN_REPO_SESSION.disabled is open_repo_session_disabled
     assert VERIFY.value(REPO, Settings({}), make_snapshot()) is None

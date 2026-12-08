@@ -152,9 +152,9 @@ See [step_18.md](./steps/step_18.md)
 ### Step 19: Repos dialog as a table
 See [step_19.md](./steps/step_19.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks (format, mypy, ruff, pytest incl. `hub_ui_integration`) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks (format, mypy, ruff, pytest incl. `hub_ui_integration`) — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 

@@ -23,6 +23,7 @@ from mcp_coder.hub.core.settings_ui import (
     VERIFY,
     RepoSetting,
     RepoSettingKind,
+    header_label,
     setting_key,
 )
 from mcp_coder.hub.core.ui_registry import LAUNCH_BOT_TOOLTIP
@@ -33,18 +34,40 @@ REPO = RepoName("coder")
 
 def test_repo_settings_registered() -> None:
     assert REPO_SETTINGS == [
+        GITHUB_LINK,
         SHOW,
         INTERACTIVE,
         LAUNCH_BOT,
-        AUTO_MERGE,
-        GITHUB_LINK,
         CHORES,
-        CHORE_LABEL,
         VERIFY,
         OPEN_REPO_SESSION,
+        AUTO_MERGE,
+        CHORE_LABEL,
     ]
-    extras = [GITHUB_LINK, CHORES, CHORE_LABEL, VERIFY, OPEN_REPO_SESSION]
-    assert [s.order for s in extras] == [40, 50, 60, 70, 80]
+
+
+def test_repo_settings_sort_into_the_table_column_order() -> None:
+    ordered = sorted(REPO_SETTINGS, key=lambda s: s.order)
+    assert [(s.id, s.order, header_label(s)) for s in ordered] == [
+        ("github", 10, "Repo"),
+        ("show", 20, "Show"),
+        ("interactive", 30, "Interactive"),
+        ("bot", 40, "Bot"),
+        ("chores", 50, "Chores"),
+        ("verify_repo", 60, "Verify"),
+        ("open_repo_session", 70, "Open session"),
+        ("auto_merge", 80, "auto_merge"),
+        ("chore_label", 90, "Chore label"),
+    ]
+    orders = [s.order for s in REPO_SETTINGS]
+    assert len(set(orders)) == len(orders)
+
+
+def test_header_label_prefers_the_short_label() -> None:
+    assert header_label(INTERACTIVE) == "Interactive"
+    assert INTERACTIVE.label == "Launch interactive"
+    assert SHOW.short_label is None
+    assert header_label(SHOW) == "Show"
 
 
 def test_show_is_registered() -> None:
@@ -57,13 +80,13 @@ def test_f1_settings_are_registered() -> None:
     assert (INTERACTIVE.id, INTERACTIVE.label, INTERACTIVE.order, INTERACTIVE.kind) == (
         "interactive",
         "Launch interactive",
-        20,
+        30,
         "toggle",
     )
     assert (AUTO_MERGE.id, AUTO_MERGE.label, AUTO_MERGE.order, AUTO_MERGE.kind) == (
         "auto_merge",
         "auto_merge",
-        30,
+        80,
         "readonly",
     )
     assert AUTO_MERGE.key is None
@@ -117,7 +140,7 @@ def test_launch_bot_is_registered() -> None:
     assert (LAUNCH_BOT.id, LAUNCH_BOT.label, LAUNCH_BOT.order) == (
         "bot",
         "Launch bot",
-        30,
+        40,
     )
     assert (LAUNCH_BOT.kind, LAUNCH_BOT.key) == ("toggle", "repos.{repo}.bot")
     assert LAUNCH_BOT.tooltip == LAUNCH_BOT_TOOLTIP
