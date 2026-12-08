@@ -357,3 +357,20 @@ def test_next_action_header_tooltip_is_the_legend() -> None:
     horizontal = Qt.Orientation.Horizontal
     assert model.headerData(COL["next_action"], horizontal, tip) == ATTENTION_LEGEND
     assert model.headerData(COL["title"], horizontal, tip) is None
+
+
+def test_legend_explains_grey_text_and_links() -> None:
+    from PySide6.QtCore import Qt
+
+    from mcp_coder.hub.ui.tree_model import HubTreeModel
+
+    model = HubTreeModel(ORDERED_COLUMNS)
+    legend = model.headerData(
+        COL["next_action"], Qt.Orientation.Horizontal, Qt.ItemDataRole.ToolTipRole
+    )
+    lines = legend.splitlines()
+    assert "Grey text = dimmed by the view mode, or data that is out of date." in lines
+    assert (
+        "Underlined numbers in the link colour (Issue, PR, Jenkins) open the issue,"
+        " PR or build on a click." in lines
+    )

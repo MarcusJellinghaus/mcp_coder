@@ -71,9 +71,12 @@ ATTENTION_COLOURS: dict[Attention, QColor] = {
 
 ATTENTION_LEGEND = (
     "Row colour = attention: yellow (low), red (high), dark red (highest).\n"
-    "The reasons are listed in each row's Next Action tooltip."
+    "The reasons are listed in each row's Next Action tooltip.\n"
+    "Grey text = dimmed by the view mode, or data that is out of date.\n"
+    "Underlined numbers in the link colour (Issue, PR, Jenkins) open the issue,"
+    " PR or build on a click."
 )
-"""Header tooltip of the Next Action column."""
+"""Header tooltip of the Next Action column and the text of Help → Legend."""
 
 _TITLE = "title"
 """Column id whose cells carry a group's label and summary."""

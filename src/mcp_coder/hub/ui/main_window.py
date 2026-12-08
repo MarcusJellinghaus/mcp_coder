@@ -38,7 +38,7 @@ from .chrome import apply_chrome
 from .delegate import CellDelegate
 from .footer import FooterBar
 from .layout import TitleFitter
-from .tree_model import HubTreeModel
+from .tree_model import ATTENTION_LEGEND, HubTreeModel
 from .zoom import WheelZoomFilter, step_zoom, zoom_level, zoomed_font
 
 __all__ = ["CloseHook", "HubMainWindow"]
@@ -120,8 +120,10 @@ class HubMainWindow(QMainWindow):
         self._build_docks()
         self.apply_default_layout()
         self._install_extensions()
-        # After the extensions, so they are the View menu's last entries.
+        # After the extensions, so they are the View menu's last entries
+        # and Help is the last menu.
         self._build_view_entries()
+        self._build_help_menu()
 
         bridge.snapshot_ready.connect(self._on_snapshot)
         # Last: the saved state applies on top of what an extension set up.
@@ -260,9 +262,18 @@ class HubMainWindow(QMainWindow):
         reset = view.addAction("Reset layout")
         reset.triggered.connect(partial(self._on_view_entry, self.reset_layout))
 
+    def _build_help_menu(self) -> None:
+        """Add Help → Legend; UI-only, so not a ``ui_registry.MenuEntry``."""
+        legend = self.menu("Help").addAction("Legend")
+        legend.triggered.connect(partial(self._on_view_entry, self.show_legend))
+
+    def show_legend(self) -> None:
+        """Show the attention, grey text and link legend in a message box."""
+        QMessageBox.information(self, "Legend", ATTENTION_LEGEND)
+
     @staticmethod
     def _on_view_entry(slot: Callable[[], None], _checked: bool = False) -> None:
-        """Slot of a View entry; ``triggered`` passes ``checked``."""
+        """Slot of a View or Help entry; ``triggered`` passes ``checked``."""
         slot()
 
     def _install_extensions(self) -> None:

@@ -167,3 +167,31 @@ def test_no_launch_disables_only_launch_toggles(
     for toggle_id, action in window.toggle_actions.items():
         expected = launch_enabled or toggle_id not in locked
         assert action.isEnabled() is expected, toggle_id
+
+
+def test_help_legend_is_the_last_menu_and_shows_the_legend(
+    make_hub_window: Callable[..., Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from PySide6.QtWidgets import QMessageBox
+
+    from mcp_coder.hub.ui.tree_model import ATTENTION_LEGEND
+
+    _patch_registries(monkeypatch)
+    window = make_hub_window()
+    shown: list[tuple[Any, str, str]] = []
+
+    def information(parent: Any, title: str, text: str) -> Any:
+        shown.append((parent, title, text))
+        return QMessageBox.StandardButton.Ok
+
+    monkeypatch.setattr(QMessageBox, "information", information)
+
+    last = window.menuBar().actions()[-1]
+    assert last.text() == "Help"
+    help_menu = last.menu()
+    assert help_menu is window.menu("Help")
+    entry = next(a for a in help_menu.actions() if a.text() == "Legend")
+    entry.trigger()
+
+    assert shown == [(window, "Legend", ATTENTION_LEGEND)]
