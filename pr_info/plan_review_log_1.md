@@ -27,3 +27,25 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-08
+
+**Findings**:
+
+Review is complete: the plan files, the four target prompt files, the knowledge base, issue #1642 and the skills it links (`issue_approve`, `epic_run`) are all read. Every anchor named in steps 1–2 exists in the current files. Only two findings remain.
+
+pr_info/steps/step_2.md:92 — medium — Loop trigger 1 says an answer to an escalated dependency question with no recommended default always loops. A missing native blocker is a dependency question with no default, so a user who answers "I'll add the link" always starts another full analyst round, even though step 8's check before approval already confirms the link (step_2.md:117). This goes against the one-pass intent (issue section 2: "the user adds the link before approval"). The fix is to state that the user agreeing to add a missing native blocker link does not loop, because step 8's check covers it.
+pr_info/steps/step_2.md:115 — low — "survive if the base body had them" uses the updater's own term. The supervisor never sees the updater's base body, so it cannot evaluate this condition. The fix is to say "if the issue had them when this run started (Setup step 2) or a brief of this run added them".
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_2.md (around line 92), add an exception to loop trigger 1: when the user agrees to add a missing native blocker link, that does not start another analyst round, because step 8's check before approval already confirms the link (step_2.md:117).
+- In pr_info/steps/step_2.md (around line 115), replace "survive if the base body had them" with a condition the supervisor can evaluate: the sections survive if the issue had them when this run started (Setup step 2) or a brief in this run added them.
+
+**Changes**:
+
+applied
+applied
+applied
