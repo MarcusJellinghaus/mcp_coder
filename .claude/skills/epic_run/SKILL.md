@@ -44,6 +44,7 @@ Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in th
   - Early analysis: every unheld `status-01` sub-issue, in epic order, as lanes free up. Approve as soon as no question remains: 01→01b while a native blocker is open (it waits at `status-01b:analysed-awaiting-blocker` and is not planned), else 01→02.
   - Final round: the re-analysis at `status-01b`, ending 01b→02. `issue_analyse_supervisor` defines what it checks.
     - When: once the sub-issue is released, i.e. its `blocked_by_open` count is 0 (no open blocker on its `Blocked by:` line). An open blocker at `status-99:merged` (merged into a non-default base) still holds it: never approve 01b→02 while any native blocker is open, since the park gate (02 with an open blocker → 01b) would park it again. The park gate only parks; it never releases.
+    - Every open blocker of a waiting `status-01b` sub-issue is at `status-99:merged` → a stop: ask the user to close that blocker. Don't wait for it to close by itself.
     - Who: you, in a free lane. Skip a sub-issue that already has an open session (hub / vscodeclaude).
     - Before it starts: each closed blocker has a merged PR ("Merged-PR lookup"; its not-found rule applies).
 - **Other human steps:** one at a time.
@@ -95,6 +96,7 @@ Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in th
 - **Analysis** raises a scope or design question.
 - **Plan / code review labels** (`status-04`, `status-07`), unless clear-cut ("Per sub-issue"): report and ask the user to review and approve themselves (e.g. an `/approve` comment on the issue, or their own session). Don't run the review supervisors. The re-read picks up the new label, or the user says "continue".
 - **A second clear-cut hand-off** of the same kind on one sub-issue.
+- **Merged blocker still open:** every open blocker of a `status-01b` sub-issue is at `status-99:merged` ("Analysis") → ask the user to close it; the sub-issue isn't released until then.
 - **Merge:**
   - The ready-to-merge stop ("Merging").
   - A `merge-pr` stop as in "Merging": a refusal other than `dirty` / `ci-failed`, exit 2, a 4th run.
