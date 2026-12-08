@@ -57,3 +57,23 @@ applied
 applied
 applied
 applied
+
+## Round 3 — 2026-12-08
+
+**Findings**:
+
+pr_info/steps/step_1.md:100 — high — The updater's **Positive control** bullet can loop forever and blames the wrong thing when it fails. To write a "real U+FEFF" into a `.scratch/` file, the updater must type an escape into a `save_file` argument. In this session, tool arguments arrived verbatim: a search for `\\ufeff` matched a single literal backslash in `pr_info/steps/step_1.md`. So the control file can end up holding the six visible characters `\ufeff` instead of U+FEFF. The search then finds nothing, the bullet says "the pattern did not arrive as written; fix the argument and repeat", and nothing limits how often it repeats. The control is also mostly redundant. Python's regex engine reads a single-backslash `\uXXXX` in the pattern whether the argument arrives verbatim or JSON-decoded into real characters (reasoned from how the regex engine handles escapes, not tested here). The only case it catches is doubled backslashes, and the plan already rules those out. Fix: drop the positive control (KISS; the issue only asks for the regex search). Or keep it with an exit: if the control file contains the visible text `ufeff`, the control file is at fault, not the pattern; after one retry, report failure the way the "Failed re-check" bullet does.
+pr_info/steps/step_1.md:252 — high — Check 4a has the same problem and blocks the commit. If `save_file` stores `.scratch/probe_1558_invisible.md` as the visible text `\ufeff` rather than a real U+FEFF, the control never matches. The implementer is told to "fix the argument and repeat", with no limit and no stop-and-report, so Step 1 cannot finish. Fix: confirm that the probe file actually contains the real character before blaming the pattern, and allow at most one retry. If it still fails, write `pr_info/.blocked.txt` the same way the Preconditions do. Or drop 4a and keep 4b's zero-match search, which uses the plan's single-backslash pattern.
+
+**Decisions**:
+
+tasks
+
+- pr_info/steps/step_1.md:~100: delete the updater's **Positive control** bullet, including its 'fix the argument and repeat' loop. Keep only the Re-check regex search using the single-backslash pattern already defined. Remove any other text in the updater bullets that points to the positive control.
+- pr_info/steps/step_1.md:~252: delete Check 4a, including the .scratch/probe_1558_invisible.md probe file and its 'fix the argument and repeat' instruction. Keep 4b's zero-match search over the four edited files using the single-backslash pattern, and renumber or reword Check 4 to match.
+
+**Changes**:
+
+applied
+applied
+applied
