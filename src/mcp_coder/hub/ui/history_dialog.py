@@ -115,6 +115,8 @@ def open_history_dialog(
         if parent is None:
             keep_until_finished(dialog)
     dialog.set_payload(payload)
+    # raise_() alone leaves a minimized dialog minimized: the rerun would show nothing.
+    dialog.setWindowState(dialog.windowState() & ~Qt.WindowState.WindowMinimized)
     dialog.show()
     dialog.raise_()
     dialog.activateWindow()

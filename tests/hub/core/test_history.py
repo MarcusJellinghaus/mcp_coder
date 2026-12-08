@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+import logging
 from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -622,6 +623,7 @@ def test_load_history_without_executor_job_path(fakes: Fakes) -> None:
 )
 def test_load_history_jenkins_errors(
     fakes: Fakes,
+    caplog: pytest.LogCaptureFixture,
     factory_error: Exception | None,
     client_error: Exception | None,
     expected: str,
@@ -629,12 +631,21 @@ def test_load_history_jenkins_errors(
     fakes.factory.error = factory_error
     fakes.client.error = client_error
 
-    payload = _load()
+    with caplog.at_level(logging.WARNING, logger=history.__name__):
+        payload = _load()
 
     assert payload.jenkins_error == expected
     assert payload.jenkins_note is None
     assert payload.github_error is None
     assert payload.entries == EXPECTED_EVENTS
+    warnings = [
+        r
+        for r in caplog.records
+        if r.name == history.__name__ and r.levelno == logging.WARNING
+    ]
+    assert len(warnings) == 1
+    assert JOB in warnings[0].getMessage()
+    assert expected in warnings[0].getMessage()
 
 
 def test_load_history_both_parts_failing(fakes: Fakes) -> None:

@@ -131,6 +131,33 @@ def test_running_again_replaces_the_content_of_the_same_dialog(
     assert len(DIALOGS) == 1
 
 
+def test_running_again_restores_a_minimized_dialog(
+    qtbot: Any, make_hub_window: Callable[..., Any], tmp_path: Path
+) -> None:
+    from PySide6.QtCore import Qt
+
+    from mcp_coder.hub.ui.history_dialog import DIALOGS
+
+    window = _window(qtbot, make_hub_window, tmp_path)
+    _trigger_history(window)
+    qtbot.waitUntil(lambda: KEY in DIALOGS, timeout=2000)
+    dialog = DIALOGS[KEY]
+    dialog.setWindowState(dialog.windowState() | Qt.WindowState.WindowMinimized)
+    assert dialog.windowState() & Qt.WindowState.WindowMinimized
+
+    window.engine.runner.results["history"] = ActionResult(
+        ok=True, payload=HistoryPayload((), "boom", None, NOTE)
+    )
+    _trigger_history(window)
+    qtbot.waitUntil(
+        lambda: "GitHub: boom" in DIALOGS[KEY].browser.toPlainText(), timeout=2000
+    )
+
+    assert DIALOGS[KEY] is dialog
+    assert not dialog.windowState() & Qt.WindowState.WindowMinimized
+    assert dialog.isVisible()
+
+
 def test_both_parts_failing_show_both_reasons(qtbot: Any, tmp_path: Path) -> None:
     from mcp_coder.hub.ui.history_dialog import DIALOGS, open_history_dialog
 

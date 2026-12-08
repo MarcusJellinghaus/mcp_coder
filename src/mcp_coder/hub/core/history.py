@@ -13,6 +13,7 @@ registry) nor ``mcp_coder.jenkins_tools`` (contract ``hub_no_jenkins_tools``).
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -31,6 +32,8 @@ from .footer.base import hhmm
 from .model import IssueKey, RepoName
 from .repos import RepoRef, RepoRegistry
 from .sources.jenkins import build_issue
+
+logger = logging.getLogger(__name__)
 
 BUILDS_SEARCHED = 100
 HISTORY_EVENT_TYPES = (
@@ -296,7 +299,9 @@ def _jenkins_part(
     try:
         builds = create_jenkins_client().get_builds_overview([job], BUILDS_SEARCHED)
     # Each part must fail on its own: any error greys only the Jenkins part.
+    # Neither call logs its own failure, so it is logged here.
     except Exception as exc:  # pylint: disable=broad-exception-caught
+        logger.warning("History: Jenkins builds of %s not loaded: %s", job, exc)
         return [], str(exc)
     entries = [
         BuildEntry(build, match[1])
