@@ -40,7 +40,7 @@ Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in th
 
   A pending branch step (any step that switches off `main`: a clear-cut fix, a failure-label step, `status-17f-tasks`, PR triage) overrides this order ("Branches"). No lane free → wait for the next event.
 - Bot steps and `status-10` → the watcher ("Watching"); at `status-10` also "Merging".
-- On each event: rebuild the table, act, run the work picker; in list mode, after a `RESULT:` line, a crash or a session resume, also rebuild the watch list and restart the watcher if it isn't empty (`watch_list_mode.md`, "Watch list"). The follower's `PR created` line never restarts it: each new watcher prints that line again. Every unheld sub-issue finished → "End". No lane running, no branch step pending and no sub-issue at a bot step or `status-10` in the status table, but unheld sub-issues still unfinished → the "Nothing left to run" stop.
+- On each event: rebuild the table, act, run the work picker; in list mode, also rebuild the `--issues` watch list (`watch_list_mode.md`, "Watch list") and restart the watcher if the list isn't empty and it differs from the running watcher's list (e.g. an issue moved onto a bot step by an approval or a retry label), or after a `RESULT:` line, a crash or a session resume; a list that goes from empty to non-empty starts a watcher. A `PR created` line alone leaves the list unchanged, so it never restarts the watcher: each new watcher prints that line again. Every unheld sub-issue finished → "End". No lane running, no branch step pending and no sub-issue at a bot step or `status-10` in the status table, but unheld sub-issues still unfinished → the "Nothing left to run" stop.
 
 ## Per sub-issue
 
@@ -61,7 +61,7 @@ Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in th
 - **Branches:**
   - Switch to an issue's branch whenever the step's skill works on the current branch, including failure labels, `status-17f-tasks`, PR triage and clear-cut fixes: the linked branch (`github_issue_view(include_linked_branches=True)`), else (GitHub removes it once a PR is open) the `Branch:` line of `check_branch_status(issue=N, ci_timeout=0)`; then `git_branch(name, update=True)`. Never create one. A diverged branch (switched to but not updated) is a stop; never reset.
   - Branch steps only while no analyst, updater or approver agent is running: they read the shared checkout. A lane parked on an unanswered question to the user doesn't count. A pending branch step blocks every new lane, a released `status-01b` final round included: wait until those agents have finished, run the branch step, then resume the work picker ("Flow"). No new lane starts while the checkout is on an issue branch; a parked lane whose question the user answers waits too, and starts its updater or analyst only once the checkout is back on `main`.
-  - Return to `main` after each branch step; back on `main`, re-arm the watcher's Monitor if it isn't armed; in list mode, rebuild the watch list and restart the watcher if it isn't empty.
+  - Return to `main` after each branch step; back on `main`, re-arm the watcher's Monitor if it isn't armed; in list mode, rebuild the watch list and restart or start the watcher as in "Flow" ("On each event").
   - Delete the local issue branch from `main` after each step (`git_branch_delete`). If it refuses, leave the branch and mention it.
   - Never rebase or force-push an issue branch unless the user asks. Rebasing is automated (rebase gate, `status-71` fix-conflict); its failure is a stop.
   - Between steps, delete only the untracked `pr_info/` files your own steps wrote. Any other untracked file is a stop.
@@ -130,7 +130,9 @@ Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in th
 
 - Epic mode: `/jenkins_watch`'s watcher (`tools/jenkins_watch.sh` in the mcp-coder repository): start it once per session with `--epic <epic>` (plus `--issues` for other-repo children), `--watch-only` at the first start. The rules are in `watch_list_mode.md`, section "Epic mode".
 - List mode: the watcher with `--issues` on the open listed issues at a bot step or `status-10` (an open `status-99:merged` one is not listed), `--watch-only` at the first start. The rules are in `watch_list_mode.md`, sections "Watch list" and "Results".
-- Epic mode: restart the watcher only after a `RESULT:` line, a crash or a session resume. Both modes: no restart after a fast-forward of `main`. A follower exit 3 or a Monitor expiry → re-arm the Monitor, never a watcher restart.
+- Epic mode: restart the watcher only after a `RESULT:` line, a crash or a session resume.
+- List mode: rebuild the watch list on every event; restart the watcher when the list changed, or after a `RESULT:` line, a crash or a session resume; start one when the list goes from empty to non-empty ("Flow", "On each event").
+- Both modes: no restart after a fast-forward of `main`. A follower exit 3 or a Monitor expiry → re-arm the Monitor, never a watcher restart.
 - Resume: `--since <listed>` from the last `EVENT:` or `RESULT:` line if it is under ~23 h old (combinable with `--watch-only`), else `--watch-only` alone.
 - Act on each `EVENT:` line as on the per-entry `RESULT:` row of the same name.
 - An event's details (the `log:` scan lines in the growing `watch_<n>.out`): `search_files` on that file or a `read_file` line range, never a full read.
