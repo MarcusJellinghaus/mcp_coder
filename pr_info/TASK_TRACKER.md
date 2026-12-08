@@ -47,9 +47,9 @@ See [step_3.md](./steps/step_3.md)
 ### Step 4: History dialog, `UI_ACTIONS` handler, `hub_ui_integration` test
 See [step_4.md](./steps/step_4.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks (pylint, pytest incl. `hub_ui_integration`, mypy, lint-imports) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks (pylint, pytest incl. `hub_ui_integration`, mypy, lint-imports) — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 

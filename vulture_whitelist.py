@@ -764,4 +764,4 @@ _.paint, _.editorEvent, _.closeEvent, _.eventFilter, _.messageClicked
 _.fixture_hub_window, _.fixture_make_hub_window, _.fixture_open_dialog
 _.fixture_run_engine, _.fixture_opened_urls, _.fixture_bot_logger_levels
 _.fixture_log_engine, _.fixture_log_dock, _._restore_root_level, _._restore_log_levels
-_.fixture_fake_tray, _.fixture_no_tray
+_.fixture_fake_tray, _.fixture_no_tray, _.fixture_clear_dialogs

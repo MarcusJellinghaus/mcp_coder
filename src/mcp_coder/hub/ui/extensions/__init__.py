@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING
 from .. import favourites, tray
 from ..base import HubEngineLike, RunAction, UiActionHandler
 from ..desktop import open_config
+from ..history_dialog import open_history_dialog
 from ..log_view import make_log_dock
 from ..repo_dialog import open_repo_dialog
 from ..text_dialog import show_verify_output
@@ -66,6 +67,7 @@ UI_ACTIONS: dict[str, UiActionHandler] = {
     "repos": open_repo_dialog,
     "open_config": open_config,
     "run_verify": show_verify_output,
+    "history": open_history_dialog,
 }
 DOCKS: list[DockSpec] = [
     DockSpec("log", "Log", 10, make_log_dock, default_visible=False)
