@@ -17,6 +17,7 @@ from mcp_coder.hub.core.cycles.base import CycleContext
 from mcp_coder.hub.core.cycles.launch_bot import (
     BOT_SUMMARY,
     CYCLE_NAME,
+    BotSummary,
     LaunchBotCycle,
     bot_config_error,
 )
@@ -136,6 +137,20 @@ def _summary(result: CycleResult) -> Any:
     return result.global_facts[BOT_SUMMARY].value
 
 
+def _dispatched_summary(
+    n: int, *, failed: bool = False, stopped: bool = False
+) -> BotSummary:
+    return BotSummary("dispatched", started=n, failed=failed, stopped=stopped)
+
+
+def _lock_held(owner: str) -> BotSummary:
+    return BotSummary("lock_held", detail=owner)
+
+
+def _failed(detail: str) -> BotSummary:
+    return BotSummary("failed", detail=detail)
+
+
 def _messages(log: pytest.LogCaptureFixture) -> list[tuple[int, str]]:
     return [(r.levelno, r.getMessage()) for r in log.records if r.name == LOGGER]
 
@@ -181,7 +196,7 @@ def test_dispatch_gets_the_repos_in_order_and_the_hub_arguments() -> None:
     assert kwargs["owner"] == "hub"
     assert kwargs["records"] == []
     assert isinstance(kwargs["records"], list)
-    assert _summary(result) == "2 started"
+    assert _summary(result) == _dispatched_summary(2)
     assert result.global_facts[BOT_SUMMARY].fetched_at is None
     assert result.rate_limit is None
     assert result.log_lines == ()
@@ -212,7 +227,7 @@ def test_no_usable_repo_calls_neither_dispatch_nor_client_factory(
     result = LaunchBotCycle(dispatch, factory).run(_ctx("a", "b"))
     assert not dispatch.calls
     assert factory.calls == 0
-    assert _summary(result) == "no usable repo"
+    assert _summary(result) == BotSummary("no_repos")
     assert result.log_lines == ()
 
 
@@ -223,22 +238,26 @@ def test_no_usable_repo_calls_neither_dispatch_nor_client_factory(
 @pytest.mark.parametrize(
     ("outcome", "summary"),
     [
-        (_started(3), "3 started"),
-        (DispatchCycleResult(started=1, failed=True), "1 started, failed"),
-        (_started(0, stopped=True), "0 started, stopped"),
+        (_started(3), _dispatched_summary(3)),
+        (_started(0), _dispatched_summary(0)),
+        (
+            DispatchCycleResult(started=1, failed=True),
+            _dispatched_summary(1, failed=True),
+        ),
+        (_started(0, stopped=True), _dispatched_summary(0, stopped=True)),
         (
             DispatchCycleResult(started=2, failed=True, stopped=True),
-            "2 started, failed, stopped",
+            _dispatched_summary(2, failed=True, stopped=True),
         ),
         (
             _skipped(LockHolder("coordinator", 12, "2026-01-01T12:00:00+01:00")),
-            "lock held by coordinator",
+            _lock_held("coordinator"),
         ),
-        (_skipped(None), "lock held by unknown holder"),
+        (_skipped(None), _lock_held("unknown holder")),
     ],
 )
 def test_summary_of_a_returned_dispatch(
-    outcome: DispatchCycleResult, summary: str
+    outcome: DispatchCycleResult, summary: BotSummary
 ) -> None:
     result = LaunchBotCycle(FakeDispatch(outcome), FakeClientFactory()).run(_ctx("a"))
     assert _summary(result) == summary
@@ -262,7 +281,7 @@ def test_failed_dispatch_logs_one_warning(bot_log: pytest.LogCaptureFixture) -> 
 )
 def test_handled_dispatch_error_ends_in_failed_summary(error: Exception) -> None:
     result = LaunchBotCycle(FakeDispatch(error), FakeClientFactory()).run(_ctx("a"))
-    assert _summary(result) == f"failed: {error}"
+    assert _summary(result) == _failed(str(error))
     assert result.rate_limit is None
     assert result.log_lines == ()
 
@@ -273,7 +292,7 @@ def test_value_error_from_client_factory_takes_no_dispatch() -> None:
     factory = FakeClientFactory(ValueError("Jenkins not configured"))
     result = LaunchBotCycle(dispatch, factory).run(_ctx("a"))
     assert not dispatch.calls
-    assert _summary(result) == "failed: Jenkins not configured"
+    assert _summary(result) == _failed("Jenkins not configured")
 
 
 @pytest.mark.usefixtures("config_errors")
@@ -283,7 +302,7 @@ def test_rate_limit_sets_cycle_result_rate_limit(
     error = GitHubRateLimitError("limit", reset_at=None)
     result = LaunchBotCycle(FakeDispatch(error), FakeClientFactory()).run(_ctx("a"))
     assert result.rate_limit is error
-    assert _summary(result) == "rate limited"
+    assert _summary(result) == BotSummary("rate_limited")
     assert result.log_lines == ()
     assert not _messages(bot_log)
 
@@ -311,12 +330,12 @@ def test_lock_skip_lines_only_on_change(bot_log: pytest.LogCaptureFixture) -> No
     cycle = LaunchBotCycle(dispatch, FakeClientFactory())
     summaries = [_summary(cycle.run(_ctx("a"))) for _ in range(6)]
     assert summaries == [
-        "lock held by coordinator",
-        "lock held by coordinator",
-        "lock held by hub",
-        "lock held by unknown holder",
-        "1 started",
-        "0 started",
+        _lock_held("coordinator"),
+        _lock_held("coordinator"),
+        _lock_held("hub"),
+        _lock_held("unknown holder"),
+        _dispatched_summary(1),
+        _dispatched_summary(0),
     ]
     assert _messages(bot_log) == [
         (logging.INFO, "lock held by coordinator"),
@@ -334,9 +353,9 @@ def test_no_usable_repo_run_ends_the_lock_skip_line(
     cycle = LaunchBotCycle(dispatch, FakeClientFactory())
     cycle.run(_ctx("a"))
     config_errors["a"] = "no executor"
-    assert _summary(cycle.run(_ctx("a"))) == "no usable repo"
+    assert _summary(cycle.run(_ctx("a"))) == BotSummary("no_repos")
     del config_errors["a"]
-    assert _summary(cycle.run(_ctx("a"))) == "lock held by coordinator"
+    assert _summary(cycle.run(_ctx("a"))) == _lock_held("coordinator")
     assert _messages(bot_log) == [
         (logging.INFO, "lock held by coordinator"),
         (logging.WARNING, "bot skips a: no executor"),
@@ -378,11 +397,11 @@ def test_handled_error_lines_only_on_change(bot_log: pytest.LogCaptureFixture) -
     cycle = LaunchBotCycle(dispatch, FakeClientFactory())
     summaries = [_summary(cycle.run(_ctx("a"))) for _ in range(5)]
     assert summaries == [
-        "failed: down",
-        "failed: down",
-        "failed: unauthorised",
-        "1 started",
-        "1 started",
+        _failed("down"),
+        _failed("down"),
+        _failed("unauthorised"),
+        _dispatched_summary(1),
+        _dispatched_summary(1),
     ]
     assert _messages(bot_log) == [
         (logging.WARNING, "bot cycle failed: down"),
@@ -689,7 +708,7 @@ def test_rate_limit_after_a_record_keeps_the_replacement() -> None:
     error = GitHubRateLimitError("limit", reset_at=None)
     result = _run([_dispatched(1)], {_key(1): _issue(1, S02)}, error)
     assert result.rate_limit is error
-    assert _summary(result) == "rate limited"
+    assert _summary(result) == BotSummary("rate_limited")
     assert _labels(result, 1) == [S03]
 
 
@@ -709,7 +728,7 @@ def test_jenkins_error_after_records_keeps_the_replacements(
 ) -> None:
     issues = {_key(n): _issue(n, S02) for n in (1, 2)}
     result = _run(records, issues, JenkinsError("down"), repos=repos)
-    assert _summary(result) == "failed: down"
+    assert _summary(result) == _failed("down")
     assert {key[1] for key in result.issues} == set(expected)
     for n, labels in expected.items():
         assert _labels(result, n) == labels

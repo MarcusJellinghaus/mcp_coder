@@ -50,10 +50,25 @@ def _facts(**facts: Fact[Any]) -> dict[PartKey[Any], Fact[Any]]:
     return {keys[name]: fact for name, fact in facts.items()}
 
 
+EXECUTORS_LINE = (
+    "Busy / total executors of the whole Jenkins server, online nodes only"
+    " (offline agents are not counted) — not only the nodes the executor job"
+    " can use."
+)
+
+
+def _queue_line(n: int) -> str:
+    return (
+        f"Queue: {n} items with build parameters (other queue items are not counted)."
+    )
+
+
 def test_executors_without_waiting_build_or_queue() -> None:
     snapshot = make_snapshot(global_facts=_facts(executors=_executors()))
     assert render_executors(snapshot) == FooterItem(
-        "Executors 2/4 · queue 0", "queue: 0", Attention.NONE
+        "Jenkins 2/4 busy · queue 0",
+        f"{EXECUTORS_LINE}\n{_queue_line(0)}",
+        Attention.NONE,
     )
 
 
@@ -64,8 +79,15 @@ def test_executors_with_waiting_build_queue_and_cpu() -> None:
         )
     )
     assert render_executors(snapshot) == FooterItem(
-        "Executors 4/4 · queue 3",
-        "executor job busy: build #42 waiting for an agent\nqueue: 3\nCPU 95 %",
+        "Jenkins 4/4 busy · queue 3",
+        "\n".join(
+            [
+                EXECUTORS_LINE,
+                _queue_line(3),
+                "executor job busy: build #42 waiting for an agent",
+                "CPU 95 %",
+            ]
+        ),
         Attention.NONE,
     )
 
