@@ -227,6 +227,14 @@ CASES = [
     ),
     pytest.param(
         Case(
+            _issue(open_count=3, refs=OPEN_2),
+            "waiting on #2 +2",
+            open_blockers=((DEFAULT_REPO, 2),),
+        ),
+        id="count_exceeds_refs",
+    ),
+    pytest.param(
+        Case(
             _issue(
                 open_count=2,
                 refs=[_ref(DEFAULT_REPO, 2, "closed"), _ref(DEFAULT_REPO, 3, "closed")],
