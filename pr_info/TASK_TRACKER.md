@@ -47,9 +47,9 @@ See [step_3.md](./steps/step_3.md)
 ### Step 4: `repo_session.py` — no-issue launch and `local_path` open
 See [step_4.md](./steps/step_4.md)
 
-- [ ] Implementation: `test_repo_session.py` (launch paths, remote check, cleanup survival), then `repo_session.py` (`get_repo_folder_path`, `prepare_and_launch_repo_session`, `open_local_clone`)
-- [ ] Quality checks (pylint, mypy, fast pytest set, formatter) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: `test_repo_session.py` (launch paths, remote check, cleanup survival), then `repo_session.py` (`get_repo_folder_path`, `prepare_and_launch_repo_session`, `open_local_clone`)
+- [x] Quality checks (pylint, mypy, fast pytest set, formatter) — fix all issues
+- [x] Commit message prepared
 
 ### Step 5: Hub actions `open_repo_session` / `verify_repo` and folder resolver
 See [step_5.md](./steps/step_5.md)
