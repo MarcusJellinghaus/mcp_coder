@@ -32,7 +32,7 @@ def reopen_closed_session(session: VSCodeClaudeSession, assessment: SessionAsses
 
 ## HOW
 - `skip_reasons[folder] = <reason>` next to each existing skip log after the RESTART check (repo not configured, issue fetch failed, closed, status needs no session, ignore label, branch skip reason, workspace file missing, launch error). Not added to `outcomes`.
-- `_open_mode`: `"reopen"` for a known single live session that is not active, when `--no-launch` is off and `cell.refusal is None`.
+- `_open_mode`: `"reopen"` for a known single live session that is not active, when `--no-launch` is off and `cell.refusal is None`. "Single live session" = exactly one part that is not `.to_be_deleted` (a `.to_be_deleted` sibling is ignored), the same part that supplies `SessionCell.folder` / `git`, text and refusal (step 7).
 - `OPEN_SESSION._open_run`, reopen branch (inside the existing `with SESSIONS_LOCK:`):
   ```
   session = stored session with cell.folder (load_sessions_strict) → else "session no longer exists"
@@ -69,6 +69,7 @@ return (False, skips.get(folder, "not reopened — see hub.log"))
 - `reopen_closed_session` with monkeypatched `restart_closed_sessions` / `launch_vscode` / `update_session_pid`: refused (no calls); dirty → launch + pid + `last_active` cleared, no restart; RESTART → restart called with the cached issues and `last_active` cleared; restart skipped → reason from `skip_reasons`.
 - `reopen_copy` sets `last_active=False` and the current status; original unchanged.
 - Contributor: closed eligible → `"reopen"`; `--no-launch` → `None`; refused → `None` with refusal.
+- 1 live (closed, eligible) + 1 `.to_be_deleted`: `open_mode == "reopen"`, `cell.folder` / `cell.git` are the live part's values, and `_open_confirm` names that folder and does not contain `Git: None`.
 - Action: `DETECTION_LOCK` is held only during `build_assessments` (fakes record lock state); confirm text.
 
 ## Commit

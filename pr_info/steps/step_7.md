@@ -12,7 +12,8 @@ Read `pr_info/steps/summary.md`, then implement this step (`pr_info/steps/step_7
 - Docs: `docs/hub/open-decisions.md` D-03 (Folder / Git / VS Code now in the Session column tooltip), `docs/hub/requirements.md` R-10, `docs/hub/data-inventory/session.md`
 
 ## WHAT
-- `SessionCell` new fields: `known: bool`, `text: str`, `lines: tuple[str, ...]`, `refusal: str | None`. Existing fields and `open_mode` logic unchanged in this step.
+- `SessionCell` new fields: `known: bool`, `text: str`, `lines: tuple[str, ...]`, `refusal: str | None`.
+- `SessionCell.folder` and `SessionCell.git` come from the single live part (`live[0]` when exactly one live part), the same part that supplies the text and the refusal — so one live session plus a `.to_be_deleted` sibling has a valid folder and git. `open_mode` logic otherwise unchanged in this step.
 - `_session_text(known: bool, parts: Sequence[SessionPart]) -> str`
 - `_session_lines(parts: Sequence[SessionPart], status_row: StatusRow | None) -> tuple[str, ...]`
 - `ColumnSpec.refusal: Callable[[RowView], str | None] | None = None`
@@ -41,7 +42,7 @@ Lines per part: `Folder: <folder>` (+ ` (to be deleted)`), `Git: <git_status>`, 
 Values: `▶ open`, `closed`, `dirty`, `missing`, `N sessions`, `deleting`, `?`, `""`.
 
 ## Tests
-- One live + one `.to_be_deleted` → the live session's state; all `.to_be_deleted` → `deleting`; unknown summary → `?`; active dirty → `▶ open`; context rows get the cell.
+- One live + one `.to_be_deleted` → the live session's state, and `cell.folder` / `cell.git` are the live part's folder and git status (not `None`); all `.to_be_deleted` → `deleting`; unknown summary → `?`; active dirty → `▶ open`; context rows get the cell.
 - Next Action tooltip no longer contains `Folder:`.
 - Session column: tooltip lines, filter values, order between Jenkins and Next Action.
 - UI: double-click on a refused Session cell shows the refusal text; nothing is sent to the engine.
