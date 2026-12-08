@@ -9,6 +9,8 @@ This module contains:
 import logging
 from enum import Enum
 
+from mcp_coder.config.workflow_mapping import WORKFLOW_MAPPING
+
 from ...config.label_config import (
     get_ignore_label_names,
     get_labels_config_path,
@@ -28,7 +30,6 @@ from ...workflow_utils.issue_helpers import ignore_reason
 from ...workflow_utils.rate_limit import as_rate_limit
 from .command_templates import PRIORITY_ORDER, WORKFLOW_TEMPLATES
 from .park import ParkCandidate, issues_to_park
-from .workflow_constants import WORKFLOW_MAPPING
 
 logger = logging.getLogger(__name__)
 

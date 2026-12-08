@@ -25,9 +25,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 1: Move `WORKFLOW_MAPPING` and lookups to `config/workflow_mapping.py` — [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks (format, pylint, mypy, pytest, tach, lint-imports, vulture) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks (format, pylint, mypy, pytest, tach, lint-imports, vulture) — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: `IssueRead.read_at` filled from the issue cache's last check — [step_2.md](./steps/step_2.md)
 

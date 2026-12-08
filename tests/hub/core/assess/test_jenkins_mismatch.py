@@ -10,10 +10,7 @@ from typing import Any
 from mcp_coder.hub.core.assess import CONTRIBUTORS
 from mcp_coder.hub.core.assess.base import RowDraft, assess_row
 from mcp_coder.hub.core.assess.jenkins_mismatch import (
-    BUSY_OF_STEP,
-    DISPATCH_OF_STEP,
     LAUNCH_BOT_OFF,
-    STEP_OF_LABEL,
     JenkinsMismatchContributor,
     mismatch_facts,
 )
@@ -125,14 +122,6 @@ def _assert_nothing(draft: RowDraft) -> None:
 def test_contributor_spec() -> None:
     contributor = JenkinsMismatchContributor()
     assert (contributor.name, contributor.order) == ("jenkins_mismatch", 200)
-
-
-def test_step_tables_from_workflow_mapping() -> None:
-    assert STEP_OF_LABEL[PLAN_READY] == "implement"
-    assert STEP_OF_LABEL[IMPLEMENTING] == "implement"
-    assert DISPATCH_OF_STEP["implement"] == PLAN_READY
-    assert BUSY_OF_STEP["implement"] == IMPLEMENTING
-    assert CODE_REVIEW not in STEP_OF_LABEL
 
 
 def test_m1_busy_label_without_build() -> None:

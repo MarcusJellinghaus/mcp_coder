@@ -83,7 +83,7 @@ _._repo_name
 # =============================================================================
 # FALSE POSITIVES - TypedDict Fields
 # =============================================================================
-# workflow_constants.py - WorkflowConfig TypedDict fields
+# config/workflow_mapping.py - WorkflowConfig TypedDict fields
 _.workflow
 _.branch_strategy
 _.next_label

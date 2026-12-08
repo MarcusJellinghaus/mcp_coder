@@ -3,9 +3,9 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from mcp_coder.config.workflow_mapping import WORKFLOW_MAPPING
 from mcp_coder.mcp_workspace_github import GithubException, IssueData
 from mcp_coder.workflows.coordinator import (
-    WORKFLOW_MAPPING,
     DispatchResult,
     dispatch_workflow,
 )

@@ -21,6 +21,7 @@ from mcp_coder.config.label_config import (
     get_promotions,
     load_labels_config,
 )
+from mcp_coder.config.workflow_mapping import WORKFLOW_MAPPING
 from mcp_coder.jenkins_operations.client import (
     JenkinsClient,
     JenkinsError,
@@ -35,7 +36,6 @@ from mcp_coder.workflows.coordinator.cycle import (
     DispatchRecord,
 )
 from mcp_coder.workflows.coordinator.dispatch_lock import DispatchLockError
-from mcp_coder.workflows.coordinator.workflow_constants import WORKFLOW_MAPPING
 
 from ..model import Cost, Fact, IssueKey, PartKey, RepoName
 from ..results import CycleResult
