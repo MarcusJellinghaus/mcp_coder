@@ -69,7 +69,7 @@ contribute:
   own = facts.key[0]
   if has_open_blocker(issue):
       draft.next_action = _waiting(ctx.links.open_blockers.get(facts.key, ()),
-                                   issue["blocked_by_open"], own); return
+                                   issue.get("blocked_by_open") or 0, own); return
   if issue.get("blocked_by_open") != 0 or ignore_reasons(issue["labels"], False,
                                                          ctx.labels.ignore_labels): return
   if draft.assignment == "me": draft.why.append(_released(issue, ctx, own))
@@ -131,7 +131,7 @@ present / absent):
 |---|---|---|
 | native_blocker | count 1, `open_blockers={KEY: ((DEFAULT_REPO, 2),)}` | next "waiting on #2" |
 | ignore_label_only | labels `S01B, "wait"`, count 0 | next starts "held: wait"; no contributor why-line |
-| both | `wait` + count 1 + open blocker #2 | next "waiting on #2"; "held: wait" why-line still present |
+| both | `wait` + count 1 + open blocker #2 | next "waiting on #2"; why-line "held: wait — Waiting" still present |
 | cross_repo | open blocker `("owner/other", 5)` | next "waiting on owner/other#5" |
 | no_hold | count 0, no refs, no ignore label, me, `_create_row()` | next "-> Create and start" (no "waiting on") |
 | not_01b | status `status-04:plan-review`, count 1 | next starts "held: " (contributor inert) |
@@ -143,6 +143,7 @@ present / absent):
 | more_than_3 | 5 open blockers, count 5 | "waiting on #2, #3, #4 +2" |
 | refs_closed_count_positive | count 2, refs closed, no `open_blockers` | "waiting on 2 blocker(s)" |
 | released_me_closed | count 0, refs #2 / #3 closed, me, `_create_row()` | why "blocker #2, #3 closed — re-analysis" |
+| released_me_cross_repo | count 0, ref `("owner/other", 5)` closed, me, `_create_row()` | why "blocker owner/other#5 closed — re-analysis" |
 | released_me_cleared | count 0, `blocked_by=[]`, me | why "blocker released — re-analysis" |
 | released_unassigned | count 0, no assignees | next "unassigned"; why "assign to re-analyse" |
 | released_other | count 0, assignees `("other",)` | next "assigned to @other"; no contributor why-line |
