@@ -63,6 +63,16 @@ FENCE = "```"
             id="unclosed-fence-to-end",
         ),
         pytest.param(
+            f"- {FENCE}bash\n  echo\n  {FENCE}\n- [ ] a\n- [ ] b\n",
+            TaskCount(2, 2, ("a", "b")),
+            id="fence-on-bullet-item",
+        ),
+        pytest.param(
+            f"1. {FENCE}sh\n   - [ ] x\n   {FENCE}\n2. [ ] a",
+            TaskCount(1, 1, ("a",)),
+            id="fence-on-ordered-item",
+        ),
+        pytest.param(
             f"{FENCE}x{FENCE}\n- [ ] a",
             TaskCount(1, 1, ("a",)),
             id="inline-code-not-a-fence",

@@ -16,6 +16,7 @@ import html
 from ..assess.tasks import TASKS
 from ..model import ISSUE, RowView
 from .base import ColumnSpec
+from .pr import _none
 
 _MAX_LINES = 5
 _MAX_CHARS = 80
@@ -55,12 +56,6 @@ def _tooltip(row: RowView) -> str | None:
     if (more := len(cell.open_items) - _MAX_LINES) > 0:
         lines.append(f"… {more} more")
     return "<qt>" + "<br>".join(html.escape(line) for line in lines)
-
-
-def _none(row: RowView) -> str | None:
-    """Return no background, so the row's attention tint shows."""
-    del row
-    return None
 
 
 TASKS_COLUMN = ColumnSpec(

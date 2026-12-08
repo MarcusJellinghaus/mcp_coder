@@ -53,12 +53,16 @@ def count_tasks(body: str) -> TaskCount | None:
     open_items: list[str] = []
     for line in _COMMENT.sub("", body).splitlines():
         text = line.lstrip(" \t>")
-        fence_match = _FENCE.match(text)
+        marker = _MARKER.match(text)
+        item = text[marker.end() :] if marker else text
+        # A fence may open right after a list marker (``- ```bash``).
+        fence_text = text if fence is not None else item
+        fence_match = _FENCE.match(fence_text)
         if (
             fence_match
             and fence is None
             and fence_match[1][0] == "`"
-            and "`" in text[fence_match.end() :]
+            and "`" in fence_text[fence_match.end() :]
         ):
             fence_match = None  # inline code, not a fence
         if fence_match:
@@ -67,16 +71,13 @@ def count_tasks(body: str) -> TaskCount | None:
             elif (
                 fence_match[1][0] == fence[0]
                 and len(fence_match[1]) >= len(fence)
-                and not text[fence_match.end() :].strip()
+                and not fence_text[fence_match.end() :].strip()
             ):
                 fence = None
             continue
-        if fence is not None:
+        if fence is not None or marker is None:
             continue
-        marker = _MARKER.match(text)
-        if marker is None:
-            continue
-        rest = text[marker.end() :].strip()
+        rest = item.strip()
         is_task, done = is_task_line(rest)
         checkbox = CHECKBOX_PATTERN.match(rest)
         if not is_task or checkbox is None:
