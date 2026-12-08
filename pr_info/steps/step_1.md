@@ -53,7 +53,7 @@ on start / resume / each event:
     rebuild status table from GitHub; from the journal: held set, latest merge opt-in,
         merge-self issues, clear-cut fixes made (sub-issue + hand-off kind)
     walk epic order, skipping finished and held sub-issues:
-    branch step pending -> no new lane; once no lane runs -> run it
+    branch step pending -> no new lane; once no analyst / updater / approver agent runs -> run it
     else released 01b (every open blocker at status-99:merged, no open session) and a free lane -> final round
     else first bot-blocking human step -> run it
     else first unanalysed status-01 with a free lane -> early analysis
@@ -89,7 +89,7 @@ Replace "you work through the epic's sub-issues in order" with "you work through
 - Read the epic's sub-issues with `github_subissue_list`, `max_results` above the default.
 - Children in other repos aren't linked; the epic's text lists them as `owner/repo#N`. They come in the order the text lists all children; if it lists only the other-repo ones, they come after the linked sub-issues.
 - The epic carries the ignore label `Epic` (or `Overview`) and is assigned to the user; sub-issues stay unassigned.
-- Build and show the status table ("Status table"). Start and resume are the same: the table comes from GitHub; from the journal come the held set, the latest merge opt-in line (on / off), the `merge-self` sub-issues and the clear-cut fixes made so far (sub-issue + hand-off kind); the first watcher start uses `--watch-only` (`watch_list_mode.md`).
+- Build and show the status table ("Status table"). Start and resume are the same: the table comes from GitHub; from the journals (all of the epic's dated `<epic>_<date>.md` journals, oldest first, the latest line wins; `<epic>_bash_commands.md` is not one of them) come the held set, the latest merge opt-in line (on / off), the `merge-self` sub-issues and the clear-cut fixes made so far (sub-issue + hand-off kind); the first watcher start uses `--watch-only` (`watch_list_mode.md`).
 - A sub-issue is finished when it is closed, or open at `status-99:merged`.
 - **Dependencies** are the native blockers (the `Blocked by:` line). The epic order only sets the order in which work is picked up. The bots run every approved sub-issue; you don't limit them (capacity is the coordinator's).
 - **Lanes:** a lane is one `issue_analyse_supervisor` run. It is busy from the analyst launch until the approval returns; the updater and approver phases count. At most two lanes at a time.
@@ -99,7 +99,7 @@ Replace "you work through the epic's sub-issues in order" with "you work through
   2. a human step that blocks the bots (failure label, `status-17f-tasks`, a clear-cut hand-off, a PR-triage step) → run it ("Per sub-issue");
   3. an unanalysed `status-01` sub-issue without an open question to the user → early analysis in a free lane.
 
-  A pending branch step (any step that switches off `main`: a clear-cut fix, a failure-label step, `status-17f-tasks`, PR triage) overrides this order: launch no new lane, not even a released `status-01b` final round; wait for the running lanes to drain, run the branch step, then resume the picker. No lane free → wait for the next event. Branch mechanics: "Branches".
+  A pending branch step (any step that switches off `main`: a clear-cut fix, a failure-label step, `status-17f-tasks`, PR triage) overrides this order: launch no new lane, not even a released `status-01b` final round; wait until no analyst, updater or approver agent is running (a lane parked on an unanswered question to the user doesn't count), run the branch step, then resume the picker. No lane free → wait for the next event. Branch mechanics: "Branches".
 - Bot steps and `status-10` → the watcher ("Watching").
 - On each event: rebuild the table, act, run the work picker, restart the watcher if the list isn't empty. Every unheld sub-issue finished → "End".
 ```
@@ -126,7 +126,7 @@ Replace the whole section with the following. Bullets marked *(keep)* keep their
 - **Approvals:** only 01→02 or 01→01b, and 01b→02, through `issue-approver`. 04→05 and 07→08 are the user's, except after a clear-cut hand-off.
 - **Branches:**
   - Switch to an issue's branch whenever a linked branch exists and the step's skill works on the current branch, including failure labels, `status-17f-tasks` and clear-cut fixes (`github_issue_view(include_linked_branches=True)`, then `git_branch(name, update=True)`). Never create one. A diverged branch (switched to but not updated) is a stop; never reset.
-  - Branch steps only while no lane runs: analysts read the shared checkout. A pending branch step blocks every new lane, a released `status-01b` final round included: let the running lanes drain, run the branch step, then resume the work picker ("Flow"). No new lane starts while the checkout is on an issue branch.
+  - Branch steps only while no analyst, updater or approver agent is running: they read the shared checkout. A lane parked on an unanswered question to the user doesn't count. A pending branch step blocks every new lane, a released `status-01b` final round included: wait until those agents have finished, run the branch step, then resume the work picker ("Flow"). No new lane starts while the checkout is on an issue branch.
   - Delete the local issue branch from `main` after each step (`git_branch_delete`). If it refuses, leave the branch and mention it. *(keep)*
   - Never rebase or force-push an issue branch unless the user asks. Rebasing is automated (rebase gate, `status-71` fix-conflict); its failure is a stop.
   - Between steps, delete only the untracked `pr_info/` files your own steps wrote. Any other untracked file is a stop. *(keep)*
@@ -141,6 +141,7 @@ Replace the whole section with the following. Bullets marked *(keep)* keep their
   - `merge-self #N`: the user names a sub-issue they merge themselves (e.g. "I merge #N myself") → a journal line, read on resume. It keeps the "ready to merge" stop even while the opt-in is on.
   - Merge a ready PR yourself only when the opt-in is on, the sub-issue is not `merge-self`, and a merge tool is available to this skill. Otherwise → the "ready to merge" stop. Never improvise a merge with Bash (`gh`) or direct API calls.
   - Lookup failure (no linked branch and no open PR that closes the issue) → the "ready to merge" stop.
+  - Not ready yet → the "ready to merge" stop still goes out, with the readiness state (CI pending, CI red, or the mergeable state) ("Status table"); a red CI or a non-clean mergeable state is a stop.
 - **Merged-PR lookup** (closed blocker, or a `status-10` entry without an open PR): *(keep the three sub-bullets)*
 - **End:** every unheld sub-issue finished → report, listing the held ones; offer to close the epic only when none are held; delete the run folder.
 ```
@@ -168,7 +169,7 @@ Removed: the `**Resume:**` bullet, "After its predecessor has merged …", "Cont
 - An open `status-99:merged` sub-issue is shown as finished and needs no step.
 - **Event:**
   - a watcher `RESULT:`, a finished step, a lane's approval returning, a user message, or the follower's `<entry> PR created` line;
-  - a `PR created` line or a `status-10` row: read readiness ("Merge"); send the ready-to-merge message once per issue per session, when ready;
+  - a `PR created` line or a `status-10` row: read readiness ("Merge"). Ready and "Merge" lets you merge → merge. Otherwise send the "PR #N for #X is ready to merge" stop once per issue per session, ready or not; a PR that isn't ready yet gets its readiness state added (CI pending, CI red, or its mergeable state). Merge only a ready PR; a red CI or a non-clean mergeable state is a stop;
   - all other Monitor lines: one short line, no tool calls.
 ```
 
@@ -199,7 +200,7 @@ The closing paragraph ("Everything under … doesn't apply here.") stays.
 ```markdown
 ## Logs
 
-- Journal: `.scratch/logs/epic_run/<epic>_<date>.md`, one line per action: `HH:MM | #N | action | reason`. These are journal lines too and are read on resume: `hold` / `release`, merge opt-in `on` / `off`, `merge-self #N`, and each clear-cut fix as `HH:MM | #N | clear-cut fix | <hand-off kind: status-04, status-07 or the failure label>`.
+- Journal: `.scratch/logs/epic_run/<epic>_<date>.md`, one line per action: `HH:MM | #N | action | reason`. These are journal lines too and are read on resume from the journals (all of the epic's dated `<epic>_<date>.md` journals, oldest first, the latest line wins; `<epic>_bash_commands.md` is not one of them): `hold` / `release`, merge opt-in `on` / `off`, `merge-self #N`, and each clear-cut fix as `HH:MM | #N | clear-cut fix | <hand-off kind: status-04, status-07 or the failure label>`.
 - Bash log: `.scratch/logs/epic_run/<epic>_bash_commands.md`, one per epic, appended across runs. One line per command run outside MCP tools: `HH:MM | category | command (shortened) | why no MCP tool`. Input for MCP-gap analysis.
 - Kept: no session deletes either.
 - Nothing is posted to GitHub as a log.
