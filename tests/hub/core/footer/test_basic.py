@@ -150,6 +150,26 @@ def test_segments_registered_in_order() -> None:
     ]
 
 
+def test_segment_orders_are_distinct_and_zones_as_listed() -> None:
+    orders = [s.order for s in footer.SEGMENTS]
+    assert len(orders) == len(set(orders))
+    assert [(s.id, s.order, s.zone) for s in footer.SEGMENTS] == [
+        ("last_fetch", 10, "left"),
+        ("engine_state", 20, "left"),
+        ("rate_limit", 30, "left"),
+        ("sessions", 35, "centre"),
+        ("launch_bot", 40, "centre"),
+        ("executors", 45, "centre"),
+        ("cpu", 50, "right"),
+        ("filters_active", 60, "right"),
+    ]
+
+
+def test_segment_zone_defaults_to_left() -> None:
+    assert FooterSegment("probe", 5, lambda _s: None).zone == "left"
+    assert FooterItem("text") == FooterItem("text", None, Attention.NONE, "", "left")
+
+
 def test_fake_segment_appears_in_snapshot_footer(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -170,7 +190,7 @@ def test_fake_segment_appears_in_snapshot_footer(
         engine.start()
         wait_for(lambda: bool(seen))
         items = seen[-1].footer
-        assert items[0] == FooterItem("1 repo(s)")
+        assert items[0] == FooterItem("1 repo(s)", id="probe")
         assert items[1].text == "Last fetch never"
     finally:
         engine.stop()

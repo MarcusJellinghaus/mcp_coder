@@ -32,4 +32,4 @@ def render_launch_bot(snapshot: HubSnapshot) -> FooterItem | None:
     return FooterItem(f"Bot {when} · {summary}")
 
 
-LAUNCH_BOT_SEGMENT = FooterSegment("launch_bot", 40, render_launch_bot)
+LAUNCH_BOT_SEGMENT = FooterSegment("launch_bot", 40, render_launch_bot, "centre")

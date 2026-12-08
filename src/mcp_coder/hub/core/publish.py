@@ -315,7 +315,7 @@ def build_snapshot(  # pylint: disable=too-many-locals
         column_filters=column_filters,
     )
     footer = tuple(
-        item
+        dataclasses.replace(item, id=segment.id, zone=segment.zone)
         for segment in sorted(registries.segments, key=lambda s: s.order)
         if (item := segment.render(snapshot)) is not None
     )

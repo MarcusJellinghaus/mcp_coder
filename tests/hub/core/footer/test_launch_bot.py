@@ -36,6 +36,7 @@ def _snapshot(state: CycleState | None, summary: str | None = None) -> HubSnapsh
 def test_segment_id_and_order() -> None:
     assert LAUNCH_BOT_SEGMENT.id == "launch_bot"
     assert LAUNCH_BOT_SEGMENT.order == 40
+    assert LAUNCH_BOT_SEGMENT.zone == "centre"
     assert LAUNCH_BOT_SEGMENT.render is render_launch_bot
 
 

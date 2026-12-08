@@ -46,6 +46,7 @@ def _tooltip(item: FooterItem) -> list[str]:
 def test_segment_id_and_order() -> None:
     assert RATE_LIMIT_SEGMENT.id == "rate_limit"
     assert RATE_LIMIT_SEGMENT.order == 30
+    assert RATE_LIMIT_SEGMENT.zone == "left"
     assert RATE_LIMIT_SEGMENT.render is render_rate_limit
 
 

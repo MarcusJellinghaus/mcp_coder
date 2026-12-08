@@ -25,4 +25,6 @@ def render_filters_active(snapshot: HubSnapshot) -> FooterItem | None:
     return FooterItem(text, "Filtered columns: " + ", ".join(ids))
 
 
-FILTERS_ACTIVE_SEGMENT = FooterSegment("filters_active", 60, render_filters_active)
+FILTERS_ACTIVE_SEGMENT = FooterSegment(
+    "filters_active", 60, render_filters_active, "right"
+)

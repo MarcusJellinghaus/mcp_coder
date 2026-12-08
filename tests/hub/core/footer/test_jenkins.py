@@ -111,5 +111,6 @@ def test_cpu_without_fact_is_hidden() -> None:
 
 
 def test_segment_ids_and_order() -> None:
-    assert (EXECUTORS_SEGMENT.id, EXECUTORS_SEGMENT.order) == ("executors", 40)
+    assert (EXECUTORS_SEGMENT.id, EXECUTORS_SEGMENT.order) == ("executors", 45)
     assert (CPU_SEGMENT.id, CPU_SEGMENT.order) == ("cpu", 50)
+    assert (EXECUTORS_SEGMENT.zone, CPU_SEGMENT.zone) == ("centre", "right")

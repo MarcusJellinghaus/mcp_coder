@@ -38,6 +38,7 @@ def _render(
 def test_segment_id_and_order() -> None:
     assert SESSIONS_SEGMENT.id == "sessions"
     assert SESSIONS_SEGMENT.order == 35
+    assert SESSIONS_SEGMENT.zone == "centre"
     assert SESSIONS_SEGMENT.render is render_sessions
 
 

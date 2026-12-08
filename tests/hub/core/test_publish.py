@@ -468,6 +468,28 @@ def test_globals_me_footer_and_repo_states(calls: Calls) -> None:
     assert snapshot.repos[RepoName("broken")].error == "no repo_url"
 
 
+def test_footer_items_carry_segment_id_and_zone(calls: Calls) -> None:
+    del calls
+    segments = [
+        FooterSegment("right_one", 20, lambda _s: FooterItem("r", id="x"), "right"),
+        FooterSegment("left_one", 10, lambda _s: FooterItem("l", "tip")),
+        FooterSegment(
+            "centre_one",
+            15,
+            lambda _s: FooterItem("c", attention=Attention.RED, zone="right"),
+            "centre",
+        ),
+    ]
+    snapshot, _ = build_snapshot(
+        _inputs(_view(issues=issue_facts(1))), _registries(segments=segments)
+    )
+    assert snapshot.footer == (
+        FooterItem("l", "tip", id="left_one", zone="left"),
+        FooterItem("c", attention=Attention.RED, id="centre_one", zone="centre"),
+        FooterItem("r", id="right_one", zone="right"),
+    )
+
+
 def _stale_state() -> StateView:
     """Issue 1 read 10 min ago, a fresh ``sessions`` part, an old ``me`` fact."""
     old = NOW - timedelta(minutes=10)

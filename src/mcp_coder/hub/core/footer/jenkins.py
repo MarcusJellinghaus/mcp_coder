@@ -69,5 +69,5 @@ def render_cpu(snapshot: HubSnapshot) -> FooterItem | None:
     return FooterItem(text) if text is not None else None
 
 
-EXECUTORS_SEGMENT = FooterSegment("executors", 40, render_executors)
-CPU_SEGMENT = FooterSegment("cpu", 50, render_cpu)
+EXECUTORS_SEGMENT = FooterSegment("executors", 45, render_executors, "centre")
+CPU_SEGMENT = FooterSegment("cpu", 50, render_cpu, "right")
