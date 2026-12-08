@@ -33,7 +33,10 @@ Step 1 is committed: `src/mcp_coder/cli/commands/check_branch_status.py` contain
    - `--wait-for-pr` with an upstream that is not `origin/<same name>` → 2;
    - `--wait-for-pr` plus `--ci-timeout` collects the report twice;
    - Ctrl+C may wait for the current GitHub call;
-   - the PR wait runs first, then the CI wait.
+   - the PR wait runs first, then the CI wait;
+   - three consecutive PR-lookup errors end the PR wait early;
+   - a transient lookup error with no PR found exits 1 before `--pr-timeout` runs out;
+   - the per-poll `WARNING` lines ("CI poll error…" / "PR poll error…") still show under `--llm-truncate`.
 
 ## HOW / ALGORITHM / DATA
 
