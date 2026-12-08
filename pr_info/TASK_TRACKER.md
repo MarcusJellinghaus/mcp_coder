@@ -23,6 +23,35 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: Parser `count_tasks` / `TaskCount` + `CHECKBOX_PATTERN` in the shim
+See [step_1.md](./steps/step_1.md)
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks (pylint, pytest, mypy, lint-imports, format) — fix all issues
+- [ ] Commit message prepared
+
+### Step 2: `TasksContributor`, `TASKS` cell and memo; register contributor
+See [step_2.md](./steps/step_2.md)
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks (pylint, pytest, mypy, lint-imports, format) — fix all issues
+- [ ] Commit message prepared
+
+### Step 3: Tasks column (`TASKS_COLUMN`); register column
+See [step_3.md](./steps/step_3.md)
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks (pylint, pytest, mypy, lint-imports, format) — fix all issues
+- [ ] Commit message prepared
+
+### Step 4: `hub_ui_integration` test for the Tasks column + doc fixes
+See [step_4.md](./steps/step_4.md)
+
+- [ ] Implementation (UI integration test + doc updates)
+- [ ] Quality checks (pylint, pytest, mypy, format) — fix all issues
+- [ ] Commit message prepared
 
 ## Pull Request
+
+- [ ] PR review: review the full branch diff against the base branch
+- [ ] PR summary prepared
