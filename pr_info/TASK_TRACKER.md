@@ -40,9 +40,9 @@ See [step_2.md](./steps/step_2.md)
 ### Step 3: Row action `HISTORY` and its registration
 See [step_3.md](./steps/step_3.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks (pylint, pytest, mypy, lint-imports) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks (pylint, pytest, mypy, lint-imports) — fix all issues
+- [x] Commit message prepared
 
 ### Step 4: History dialog, `UI_ACTIONS` handler, `hub_ui_integration` test
 See [step_4.md](./steps/step_4.md)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from .base import Action
+from .issue_history import HISTORY
 from .menu import OPEN_CONFIG, REPOS, RUN_VERIFY
 from .merge import MERGE
 from .open_console import OPEN_CONSOLE
@@ -25,4 +26,5 @@ ACTIONS: list[Action] = [
     DELETE_SESSION_FOLDER,
     OPEN_SESSION,
     OPEN_CONSOLE,
+    HISTORY,
 ]
