@@ -6,8 +6,8 @@
 > exactly. TDD: write `tests/hub/core/actions/test_merge.py` first, then the
 > code; then the three docs edits under "Docs". Run format, pylint, mypy, pytest
 > (fast marker set, `-n auto`), lint-imports and tach; commit once when all
-> pass. If another action already uses `order=50` in `ACTIONS`, pick the next
-> free value below 100.
+> pass. `order=60` is unused in `ACTIONS` (`RUN_VERIFY` has 50); if another
+> action already uses 60, pick the next free value below 100.
 
 ## WHERE
 
@@ -24,7 +24,7 @@
 
 ```python
 MERGE = Action(
-    id="merge", label="Merge", order=50, scope="row",
+    id="merge", label="Merge", order=60, scope="row",
     applies=_applies, run=_run, inline=True, confirm=_confirm,
     busy_label="merging…", long_running=True,
 )
