@@ -208,7 +208,7 @@ def run_review_workflow(
             # broadened `except` categorizes them and fails immediately.
             reviewer_sid: str | None = None
             report = ""
-            for _ in range(EMPTY_REPORT_RETRIES):
+            for retry in range(EMPTY_REPORT_RETRIES):
                 try:
                     report_response = reviewer._run_reviewer(
                         config,
@@ -224,6 +224,7 @@ def run_review_workflow(
                         tasks=None,
                         ci_note=pending_ci_note,
                         pr_note=pr_note,
+                        retry=retry,
                     )
                 except Exception as exc:  # pylint: disable=broad-exception-caught
                     return _fail(

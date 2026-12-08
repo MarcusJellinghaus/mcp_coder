@@ -26,7 +26,7 @@ import pytest
 
 from mcp_coder.llm.interface import LLMTimeoutError
 from mcp_coder.llm.providers.claude.claude_code_cli import McpServersUnavailableError
-from mcp_coder.workflows.review import core
+from mcp_coder.workflows.review import core, reviewer
 from mcp_coder.workflows.review.config import REVIEW_PLAN
 
 # --- verdict payloads -------------------------------------------------------
@@ -509,6 +509,31 @@ def test_empty_then_valid_report_recovers(env: SimpleNamespace, tmp_path: Path) 
 
     assert result == 0
     env.handle_workflow_failure.assert_not_called()
+
+
+def test_empty_report_retries_pass_retry_index(
+    env: SimpleNamespace, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Each fresh reviewer try gets its 0-based retry index and step name."""
+    run_reviewer = MagicMock(wraps=reviewer._run_reviewer)
+    monkeypatch.setattr(reviewer, "_run_reviewer", run_reviewer)
+    env.prompt_llm.side_effect = [
+        _reviewer(text="   "),
+        _reviewer(text="  "),
+        _reviewer(),
+        _resp(_DISMISS),
+    ]
+
+    assert _run(tmp_path) == 0
+
+    assert [c.kwargs["retry"] for c in run_reviewer.call_args_list] == [0, 1, 2]
+    names = [c.kwargs["step_name"] for c in env.prompt_llm.call_args_list]
+    assert names == [
+        "review_round_1",
+        "review_round_1_retry_1",
+        "review_round_1_retry_2",
+        "supervisor_round_1",
+    ]
 
 
 def test_body_escape_is_netted_by_guard(

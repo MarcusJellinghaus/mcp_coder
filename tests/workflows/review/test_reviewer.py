@@ -143,6 +143,32 @@ def test_reviewer_passes_branch_name(
     assert mock_llm.call_args.kwargs["branch_name"] == BRANCH
 
 
+@pytest.mark.parametrize(
+    ("overrides", "expected"),
+    [
+        ({"retry": 0}, "review_round_2"),
+        ({"retry": 1}, "review_round_2_retry_1"),
+        ({"session_id": "s", "tasks": ["x"]}, "review_round_2_apply"),
+        ({"session_id": "s", "tasks": ["x"], "retry": 1}, "review_round_2_apply"),
+    ],
+    ids=["fresh", "fresh_retry", "apply", "apply_ignores_retry"],
+)
+def test_reviewer_step_name(
+    mock_llm: MagicMock, overrides: dict[str, Any], expected: str
+) -> None:
+    """Each reviewer turn kind logs a distinct MLflow step name."""
+    _call(round_number=2, **overrides)
+
+    assert mock_llm.call_args.kwargs["step_name"] == expected
+
+
+def test_reviewer_step_name_defaults_to_first_try(mock_llm: MagicMock) -> None:
+    """Without ``retry`` a fresh review is the round's first try."""
+    _call(round_number=2)
+
+    assert mock_llm.call_args.kwargs["step_name"] == "review_round_2"
+
+
 # --- Supervisor header substitution ----------------------------------------
 
 
@@ -305,6 +331,27 @@ def test_verdict_repair_retry_passes_branch_name_on_every_call(
         c.kwargs["branch_name"] == BRANCH for c in mock_supervisor_llm.call_args_list
     )
     branch_mock.assert_called_once_with(Path("/p"))
+
+
+def test_supervisor_step_name_single_turn(mock_supervisor_llm: MagicMock) -> None:
+    """A parseable first answer is one call named after the round."""
+    _call_get_verdict(round_number=2)
+
+    assert mock_supervisor_llm.call_count == 1
+    assert mock_supervisor_llm.call_args.kwargs["step_name"] == "supervisor_round_2"
+
+
+def test_supervisor_step_name_repair_turn(mock_supervisor_llm: MagicMock) -> None:
+    """A repair turn carries its 1-based repair index in the step name."""
+    mock_supervisor_llm.side_effect = [
+        {"text": "no verdict here", "session_id": "sup-1"},
+        {"text": '```json\n{"decision": "dismiss"}\n```', "session_id": "sup-1"},
+    ]
+
+    _call_get_verdict(round_number=2)
+
+    names = [c.kwargs["step_name"] for c in mock_supervisor_llm.call_args_list]
+    assert names == ["supervisor_round_2", "supervisor_round_2_repair_1"]
 
 
 # --- PR-feedback note framing helpers --------------------------------------

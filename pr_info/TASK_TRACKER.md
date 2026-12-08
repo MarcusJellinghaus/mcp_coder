@@ -61,9 +61,9 @@ See [step_5.md](./steps/step_5.md)
 ### Step 6: `step_name` in the review workflows (reviewer, supervisor, retries)
 See [step_6.md](./steps/step_6.md)
 
-- [ ] Implementation: `_run_reviewer(retry=...)` and `_get_verdict` names in `reviewer.py`, retry index in `review/core.py` loop, tests in `tests/workflows/review/test_reviewer.py`
-- [ ] Quality checks (format, mypy, ruff, targeted pytest, check_file_size) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: `_run_reviewer(retry=...)` and `_get_verdict` names in `reviewer.py`, retry index in `review/core.py` loop, tests in `tests/workflows/review/test_reviewer.py`
+- [x] Quality checks (format, mypy, ruff, targeted pytest, check_file_size) — fix all issues
+- [x] Commit message prepared
 
 ### Step 7: `step_name` in create-plan, create-pr and rebase
 See [step_7.md](./steps/step_7.md)
