@@ -20,7 +20,7 @@ This document is the reference for the hub's core types and fields; the architec
 | `GroupKey` | `IssueKey` | the component's epic when it has exactly one, else its smallest open member key | Stable: changes only when the membership changes, not when priority or the chain head changes. The header is a separate field (§4.9). |
 | `LabelId` | `str` | `internal_id` in `labels.json` (verified) | New hub rules match by id (D-09); GitHub sees only `name`. Existing tables stay keyed by name (`WORKFLOW_MAPPING`, `PRIORITY_ORDER`, `PR_CREATED_LABEL`, verified). |
 
-**Repo registry** (`hub/core/repos.py`): one immutable `RepoRef(name, full_name, repo_url, executor_job_path, order, auto_merge, update_issue_labels, post_issue_comments)` per configured repo (`executor_job_path` optional: `str | None`), built from config.toml at start and rebuilt when the file's mtime changes (G-15); a section that cannot be loaded (e.g. `repo_url` missing, a wrongly typed field) gets no `RepoRef`, only an entry in `RepoRegistry.errors`, shown as its `RepoState.error`; lookups `by_name`, `by_full_name` (casefolded). Every source maps its own spelling through it; nothing else converts between section name, `owner/repo` and `cache_safe_name`. Dispatch settings (`github_credentials_id`, `executor_os`) are not in `RepoRef`: F4 reuses `run_dispatch_cycle`, which loads the repo config itself.
+**Repo registry** (`hub/core/repos.py`): one immutable `RepoRef(name, full_name, repo_url, executor_job_path, order, auto_merge, update_issue_labels, post_issue_comments, local_path)` per configured repo (`executor_job_path` optional: `str | None`; `local_path`: `Path | None`, default `None`), built from config.toml at start and rebuilt when the file's mtime changes (G-15); a section that cannot be loaded (e.g. `repo_url` missing, a wrongly typed field) gets no `RepoRef`, only an entry in `RepoRegistry.errors`, shown as its `RepoState.error`; lookups `by_name`, `by_full_name` (casefolded). Every source maps its own spelling through it; nothing else converts between section name, `owner/repo` and `cache_safe_name`. Dispatch settings (`github_credentials_id`, `executor_os`) are not in `RepoRef`: F4 reuses `run_dispatch_cycle`, which loads the repo config itself.
 
 ## 2. Entities and relationships
 
@@ -199,9 +199,9 @@ Notifications (F11) compare the new snapshot with the previous one; no extra mem
 | `auto_merge` | `bool`, unset = off | config.toml (verified) | repo dialog read-only; "auto-merge" PR flag (with an open PR) | R-64, R-41 |
 | `update_issue_labels`, `post_issue_comments` | `bool`, unset = on (`is not False`, verified `repo_config.py`) | config.toml | merge honours them (F9) | R-42 |
 | `show`, `interactive`, `bot` | `bool`, default on / off / off | `hub.json` `repos.<name>` (H1a, incl. Show; entries F1, F4) | dialog checkboxes; Show off = no polling, no rows | R-60 |
-| `chore_label` | `str`, default `chores` | `hub.json`, F12's key | repo dialog | R-102 |
-| `local_path` | `Path \| None` | config.toml `[coordinator.repos.<name>]`, optional (planned: F12) | repo folder when set, used as is (no git setup) | R-103, R-104 |
-| repo folder | `Path` | `local_path`, else `<workspace_base>/<sanitized repo>` prepared by the existing launch (planned: F12, D-19) | Verify `--project-dir`; no-issue session folder | R-103, R-104 |
+| `chore_label` | `str`, default `chores` | `hub.json` `repo_extras.<name>.chore_label` (F12) | repo dialog | R-102 |
+| `local_path` | `Path \| None` | config.toml `[coordinator.repos.<name>]`, optional; `RepoRef.local_path` (F12) | repo folder when set, open-only: VS Code on the clone, no git setup, nothing written; Verify disabled | R-103, R-104 |
+| repo folder | `Path` | `local_path`, else `<workspace_base>/<sanitize_folder_name(section)>_repo`, cloned on the first Open session (F12, D-19) | Verify `--project-dir` (standard folder only); no-issue session folder | R-103, R-104 |
 | `last_fetched` | `datetime \| None` | issue cache `last_checked` via `get_issue_cache_last_checked` (verified); moved by any process's poll | footer per repo; staleness of the repo's issue facts (age > 3 × poll interval → greyed rows) | R-16, N-01 |
 | `RepoState.error` | `str \| None` | registry (section cannot be loaded), `issue_cache` source (`failed_repos` of `build_cached_issues_by_repo`, or a shown repo missing from its result; previous facts stay) | footer per repo | R-16, N-01 |
 
@@ -399,7 +399,7 @@ Written only by `SettingsStore` (H1a); one owner per top-level key; unknown keys
 | `column_filters` | `{<column id>: list[str]}` excluded values | F8 | `{}` | R-108 |
 | `table`, `window` | sort, widths, visible columns; geometry | H1b | `ColumnSpec.default_visible` | R-14 |
 | `tray` | `{close_to_tray: bool}` | F11 | `{true}` | R-105 |
-| F12 key | `chore_label` per repo | F12 | `chores` | R-102 |
+| `repo_extras.<name>.chore_label` | `str` per repo; empty = default | F12 | `chores` | R-102 |
 | `log` | `{level}` | F6 | `INFO` | R-82 |
 
 The favourite label (R-100) is not a `hub.json` key: it is a `labels.json` `hub_labels` entry (`"favourite": true`).

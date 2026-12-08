@@ -75,9 +75,9 @@ See [step_7.md](./steps/step_7.md)
 ### Step 8: Docs
 See [step_8.md](./steps/step_8.md)
 
-- [ ] Implementation: update `docs/hub/` (open-decisions D-19, data-model, data-inventory, requirements R-104) to match steps 1–7
-- [ ] Quality checks (formatter, search `docs/hub` for contradicting wording) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: update `docs/hub/` (open-decisions D-19, data-model, data-inventory, requirements R-104) to match steps 1–7
+- [x] Quality checks (formatter, search `docs/hub` for contradicting wording) — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 
