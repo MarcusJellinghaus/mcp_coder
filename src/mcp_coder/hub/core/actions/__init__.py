@@ -12,7 +12,12 @@ from .open_pr import OPEN_PR
 from .refresh import FULL_REFRESH, REFRESH
 from .refresh_issue import REFRESH_ISSUE
 from .repo_extras import OPEN_REPO_SESSION, VERIFY_REPO
-from .sessions import DELETE_SESSION_FOLDER, OPEN_SESSION
+from .sessions import (
+    DELETE_SESSION_FOLDER,
+    OPEN_SESSION,
+    REOPEN_SESSION,
+    SHOW_SESSION,
+)
 
 ACTIONS: list[Action] = [
     REFRESH,
@@ -25,7 +30,9 @@ ACTIONS: list[Action] = [
     OPEN_ISSUE,
     REFRESH_ISSUE,
     DELETE_SESSION_FOLDER,
+    SHOW_SESSION,
     OPEN_SESSION,
+    REOPEN_SESSION,
     OPEN_CONSOLE,
     VERIFY_REPO,
     OPEN_REPO_SESSION,

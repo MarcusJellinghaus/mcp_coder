@@ -1,6 +1,6 @@
 """``interactive_session`` contributor: the session cell the session row actions read.
 
-Precomputes the Open session mode and whether the folder may be force-deleted,
+Precomputes the Show / Open session mode and whether the folder may be force-deleted,
 so the actions' ``applies`` / ``confirm`` are cell reads, plus the Session
 column's text, Folder / Git / VS Code tooltip lines and reopen refusal. Adds the
 "launches next cycle" (or "queued: …" when the free slots do not cover every
@@ -28,7 +28,7 @@ from ..model import AssessContext, CellKey, RepoName, RowFacts
 from ..sources.sessions import SESSIONS, SESSIONS_SUMMARY, SessionPart
 from .base import RowDraft
 
-OpenMode = Literal["workspace", "launch", "intervention"]
+OpenMode = Literal["show", "reopen", "launch", "intervention"]
 
 _LAUNCH_KINDS = ("create", "create_untrusted")
 
@@ -71,21 +71,27 @@ SESSION_CELL: CellKey[SessionCell] = CellKey("interactive_session")
 
 def _open_mode(  # pylint: disable=too-many-arguments,too-many-return-statements
     *,
+    known: bool,
     blocked: bool,
-    single: SessionPart | None,
+    sole: SessionPart | None,
     issue_open: bool,
     kind: str | None,
     bot_busy: bool,
 ) -> OpenMode | None:
-    """Return what Open session does for the row, or ``None`` when it does not apply.
+    """Return what the session actions do for the row, or ``None`` for nothing.
 
-    ``blocked`` covers ``--no-launch``, unknown sessions, a ``.to_be_deleted``
-    session and duplicate sessions.
+    ``"show"`` needs only a known, single live, active session (a
+    ``.to_be_deleted`` sibling is ignored): neither ``--no-launch`` nor a
+    closed issue blocks it. ``blocked`` covers ``--no-launch``, unknown
+    sessions, a ``.to_be_deleted`` session and duplicate sessions, and stops
+    every other mode.
     """
+    if known and sole is not None and sole.assessment.verdict.active:
+        return "show"
     if blocked or not issue_open:
         return None
-    if single is not None:
-        return "workspace" if single.assessment.verdict.active else None
+    if sole is not None:
+        return None
     if kind in _LAUNCH_KINDS:
         return "launch"
     if bot_busy:
@@ -211,8 +217,9 @@ class InteractiveSessionContributor:
             capacity_fact.value if capacity_fact is not None else None
         )
         open_mode = _open_mode(
+            known=known,
             blocked=no_launch or not known or tbd or len(parts) >= 2,
-            single=single,
+            sole=sole,
             issue_open=issue_open,
             kind=kind,
             bot_busy=draft.category == "bot_busy",

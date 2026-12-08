@@ -367,12 +367,92 @@ def _title_binds(
     if issue_number is None or not repo:
         return False
 
-    repo_name = repo.split("/")[-1].lower() if "/" in repo else repo.lower()
+    return any(
+        _title_matches(title, issue_number, repo)
+        for _pid, title in snapshot.window_titles
+    )
+
+
+def _title_matches(title: str, issue_number: int, repo: str) -> bool:
+    """Whether one window title shows ``[#N`` and the bounded repo name.
+
+    ``[#N`` must not be followed by a digit and the repo name (the part after
+    the last ``/``) must not be continued by a name character.
+
+    Returns:
+        ``True`` when the title binds to this issue + repo.
+    """
+    repo_name = repo.split("/")[-1].lower()
     issue_re = re.compile(re.escape(f"[#{issue_number}") + r"(?!\d)")
-    for _pid, title in snapshot.window_titles:
-        if issue_re.search(title) and _contains_bounded(title.lower(), repo_name):
-            return True
-    return False
+    return bool(issue_re.search(title)) and _contains_bounded(title.lower(), repo_name)
+
+
+_SW_RESTORE = 9
+"""``ShowWindow`` command that restores a minimised window."""
+
+
+def find_session_window(issue_number: int, repo: str) -> int | None:
+    """Return the handle of a visible VS Code window of this issue + repo.
+
+    Runs its own ``EnumWindows`` pass: no lock, no module cache is read or
+    written, so it is safe beside a running detection.
+
+    Returns:
+        The first matching window handle owned by a VS Code process, or
+        ``None`` without win32gui, on an enumeration failure or no match.
+    """
+    if not HAS_WIN32GUI:
+        return None
+    hwnds: list[int] = []
+
+    def enum_callback(hwnd: int, _: Any) -> bool:
+        """Collect visible windows whose title binds to the session.
+
+        Returns:
+            Always True to continue enumeration.
+        """
+        try:
+            if win32gui.IsWindowVisible(hwnd) and _title_matches(
+                win32gui.GetWindowText(hwnd), issue_number, repo
+            ):
+                hwnds.append(hwnd)
+        except (  # noqa: S110 -- one bad window must not abort the enumeration
+            Exception
+        ):  # pylint: disable=broad-exception-caught  # win32 raises pywintypes.error
+            pass
+        return True
+
+    try:
+        win32gui.EnumWindows(enum_callback, None)
+    except Exception as e:  # pylint: disable=broad-exception-caught  # win32 raises pywintypes.error
+        logger.debug("find_session_window: EnumWindows failed: %s", e)
+        return None
+
+    for hwnd in hwnds:
+        try:
+            _, pid = win32process.GetWindowThreadProcessId(hwnd)
+            if psutil.Process(pid).name().lower() in VSCODE_PROCESS_NAMES:
+                return hwnd
+        except Exception as e:  # pylint: disable=broad-exception-caught  # psutil.Error or pywintypes.error
+            logger.debug("find_session_window: owner of %s unreadable: %s", hwnd, e)
+            continue
+    return None
+
+
+def bring_window_to_front(hwnd: int) -> bool:
+    """Restore the window if minimised and make it the foreground window.
+
+    Returns:
+        ``True`` once ``SetForegroundWindow`` returned; ``False`` on any error.
+    """
+    try:
+        if win32gui.IsIconic(hwnd):
+            win32gui.ShowWindow(hwnd, _SW_RESTORE)
+        win32gui.SetForegroundWindow(hwnd)
+    except Exception as e:  # pylint: disable=broad-exception-caught  # win32 raises pywintypes.error
+        logger.debug("bring_window_to_front(%s) failed: %s", hwnd, e)
+        return False
+    return True
 
 
 def _cmdline_scan(

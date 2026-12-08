@@ -2,6 +2,11 @@
 
 from __future__ import annotations
 
+from mcp_coder.hub.core.actions.sessions import (
+    OPEN_SESSION,
+    REOPEN_SESSION,
+    SHOW_SESSION,
+)
 from mcp_coder.hub.core.assess.interactive_session import SESSION_CELL, SessionCell
 from mcp_coder.hub.core.columns.session import SESSION_COLUMN
 from mcp_coder.hub.core.model import CellMap, RowView
@@ -44,7 +49,8 @@ def test_spec() -> None:
     assert SESSION_COLUMN.order == 47
     assert SESSION_COLUMN.default_visible is True
     assert SESSION_COLUMN.parts == {SESSIONS.name}
-    assert SESSION_COLUMN.double_click == ()
+    assert SESSION_COLUMN.double_click == (SHOW_SESSION.id, REOPEN_SESSION.id)
+    assert OPEN_SESSION.id not in SESSION_COLUMN.double_click
 
 
 def test_text_and_sort_key() -> None:

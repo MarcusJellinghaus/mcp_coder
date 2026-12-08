@@ -1,11 +1,12 @@
-"""Session row actions: open a session, force-delete the session folder.
+"""Session row actions: show, open or reopen a session, force-delete its folder.
 
 Each reads the row's ``SESSION_CELL``: ``applies`` / ``confirm`` are cell reads,
-so every open / delete rule lives in the ``interactive_session`` contributor.
-The delete re-assesses under the shared session locks, because the cell's
-verdict can be one sessions poll old. The open holds ``SESSIONS_LOCK`` only:
-it runs no detection, and holding ``DETECTION_LOCK`` across git clone / setup
-would stall the sessions source.
+so every show / open / delete rule lives in the ``interactive_session``
+contributor. The delete re-assesses under the shared session locks, because the
+cell's verdict can be one sessions poll old. The open holds ``SESSIONS_LOCK``
+only: it runs no detection, and holding ``DETECTION_LOCK`` across git clone /
+setup would stall the sessions source. Show takes no lock: it only raises a
+window or opens an existing workspace file.
 """
 
 from __future__ import annotations
@@ -18,6 +19,10 @@ from types import MappingProxyType
 from mcp_coder.workflows.vscodeclaude.assessment import build_assessments
 from mcp_coder.workflows.vscodeclaude.cleanup import delete_session_folder
 from mcp_coder.workflows.vscodeclaude.config import load_vscodeclaude_config
+from mcp_coder.workflows.vscodeclaude.detection import (
+    bring_window_to_front,
+    find_session_window,
+)
 from mcp_coder.workflows.vscodeclaude.intervention import run_intervention
 from mcp_coder.workflows.vscodeclaude.session_launch import (
     launch_vscode,
@@ -42,6 +47,9 @@ from .base import Action, ActionContext
 
 _REFRESH_SESSIONS: Mapping[str, bool] = MappingProxyType({"sessions": False})
 """Refresh the sessions source at once (no full refresh) after an open / delete attempt."""
+
+_OPEN_MODES: frozenset[str] = frozenset({"launch", "intervention"})
+"""Open modes that start a new session (``OPEN_SESSION``)."""
 
 INTERVENTION_CONFIRM = (
     "Start an intervention session (automation disabled) on the linked branch "
@@ -131,13 +139,61 @@ def _delete_run(ctx: ActionContext, row: RowView | None) -> ActionResult:
     return ActionResult(ok=deleted, message=message, refresh=_REFRESH_SESSIONS)
 
 
+def _show_applies(
+    row: RowView | None, repo: RepoName | None, snapshot: HubSnapshot
+) -> bool:
+    """Return whether the row has a live, active session to bring to front."""
+    del repo, snapshot
+    cell = _cell(row)
+    return cell is not None and cell.open_mode == "show"
+
+
+def _show_run(ctx: ActionContext, row: RowView | None) -> ActionResult:
+    """Bring the session's VS Code window to front, else open its workspace file.
+
+    Takes no lock: the window search is uncached and opening a workspace file
+    that VS Code already shows only focuses that window.
+
+    Returns:
+        ``ok=True`` once the window was raised or the workspace file opened.
+    """
+    del ctx
+    cell = _cell(row)
+    if row is None or cell is None or cell.open_mode != "show":
+        return ActionResult(ok=False, message="nothing to show")
+    repo_full_name, number = row.key
+    hwnd = find_session_window(number, repo_full_name)
+    if hwnd is not None and bring_window_to_front(hwnd):
+        return ActionResult(
+            ok=True, message=f"brought #{number} to front", refresh=_REFRESH_SESSIONS
+        )
+    if cell.folder is None:
+        return ActionResult(ok=False, message="no session folder")
+    config = load_vscodeclaude_config()
+    launch_vscode(
+        get_workspace_file_path(config["workspace_base"], Path(cell.folder).name)
+    )
+    return ActionResult(
+        ok=True, message=f"opened {cell.folder}", refresh=_REFRESH_SESSIONS
+    )
+
+
 def _open_applies(
     row: RowView | None, repo: RepoName | None, snapshot: HubSnapshot
 ) -> bool:
-    """Return whether the row's session cell has an open mode."""
+    """Return whether the row's session cell starts a session (launch / intervention)."""
     del repo, snapshot
     cell = _cell(row)
-    return cell is not None and cell.open_mode is not None
+    return cell is not None and cell.open_mode in _OPEN_MODES
+
+
+def _reopen_applies(
+    row: RowView | None, repo: RepoName | None, snapshot: HubSnapshot
+) -> bool:
+    """Return whether the row's closed session can be reopened."""
+    del repo, snapshot
+    cell = _cell(row)
+    return cell is not None and cell.open_mode == "reopen"
 
 
 def _open_confirm(row: RowView | None) -> str | None:
@@ -212,29 +268,19 @@ def _open_run(ctx: ActionContext, row: RowView | None) -> ActionResult:
 
     Holds ``SESSIONS_LOCK`` for the whole run, so it waits for a running
     launch cycle. Each started session writes one launch-log line. A rate
-    limit propagates to the engine.
+    limit propagates to the engine. Any mode other than ``"launch"`` /
+    ``"intervention"`` (``"show"``, and ``"reopen"`` for now) opens nothing.
 
     Returns:
-        ``ok=True`` once VS Code was opened or a session started.
+        ``ok=True`` once a session started.
     """
     cell = _cell(row)
     ref = ctx.registry.by_full_name(row.key[0]) if row is not None else None
-    if row is None or cell is None or cell.open_mode is None or ref is None:
+    if row is None or cell is None or cell.open_mode not in _OPEN_MODES or ref is None:
         return ActionResult(ok=False, message="nothing to open")
     number = row.key[1]
     config = load_vscodeclaude_config()
     with SESSIONS_LOCK:
-        if cell.open_mode == "workspace":
-            if cell.folder is None:
-                return ActionResult(ok=False, message="no session folder")
-            launch_vscode(
-                get_workspace_file_path(
-                    config["workspace_base"], Path(cell.folder).name
-                )
-            )
-            return ActionResult(
-                ok=True, message=f"opened {cell.folder}", refresh=_REFRESH_SESSIONS
-            )
         if cell.open_mode == "launch":
             ok, message, outcomes = _open_launch(ctx, ref, row.key, config)
         else:
@@ -242,6 +288,16 @@ def _open_run(ctx: ActionContext, row: RowView | None) -> ActionResult:
         for outcome in outcomes:
             launch_logger.info("%s", format_outcome(outcome))
     return ActionResult(ok=ok, message=message, refresh=_REFRESH_SESSIONS)
+
+
+SHOW_SESSION = Action(
+    id="show_session",
+    label="Show session",
+    order=95,
+    scope="row",
+    applies=_show_applies,
+    run=_show_run,
+)
 
 
 OPEN_SESSION = Action(
@@ -255,6 +311,21 @@ OPEN_SESSION = Action(
     busy_label="opening…",
     long_running=True,
 )
+
+
+REOPEN_SESSION = Action(
+    id="reopen_session",
+    label="Open session",
+    order=100,
+    scope="row",
+    applies=_reopen_applies,
+    run=_open_run,
+    confirm=_open_confirm,
+    busy_label="opening…",
+    long_running=True,
+)
+"""Reopen a closed session; same label as ``OPEN_SESSION``, so the menu shows one
+"Open session" entry whatever the mode."""
 
 
 DELETE_SESSION_FOLDER = Action(

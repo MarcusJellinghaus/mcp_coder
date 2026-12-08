@@ -156,16 +156,29 @@ def test_no_session_closed_issue(kind: StatusRowKind | None) -> None:
 
 def test_one_active_session() -> None:
     cell, _ = _run(_facts(_part()), _ctx(SessionAction.KEEP_ACTIVE))
-    assert cell.open_mode == "workspace"
+    assert cell.open_mode == "show"
     assert cell.can_delete is False
     assert cell.active is True
     assert cell.kind == "keep_active"
 
 
-def test_active_session_of_closed_issue_has_no_open_mode() -> None:
+def test_active_session_of_closed_issue_is_shown() -> None:
     cell, _ = _run(_facts(_part(), state="closed"), _ctx(SessionAction.KEEP_ACTIVE))
-    assert cell.open_mode is None
+    assert cell.open_mode == "show"
     assert cell.active is True
+
+
+def test_active_session_under_no_launch_is_shown() -> None:
+    cell, _ = _run(_facts(_part()), _ctx(SessionAction.KEEP_ACTIVE, no_launch=True))
+    assert cell.open_mode == "show"
+    assert cell.can_delete is False
+
+
+def test_active_live_session_beside_to_be_deleted_is_shown() -> None:
+    parts = (_part(), _part("C:/w/repo_1b", active=False, tbd=True))
+    cell, _ = _run(_facts(*parts), _ctx())
+    assert cell.open_mode == "show"
+    assert cell.folder == "C:/w/repo_1"
 
 
 def test_one_inactive_session() -> None:
@@ -218,8 +231,8 @@ def test_to_be_deleted_flag() -> None:
 
 @pytest.mark.parametrize(
     "parts",
-    [(), (_part(),), (_part(active=False),)],
-    ids=["no session", "active", "inactive"],
+    [(), (_part(active=False),)],
+    ids=["no session", "inactive"],
 )
 def test_no_launch(parts: tuple[SessionPart, ...]) -> None:
     cell, _ = _run(_facts(*parts), _ctx("create", no_launch=True))

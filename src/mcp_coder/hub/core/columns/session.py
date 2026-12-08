@@ -6,6 +6,7 @@ the cell the ``interactive_session`` contributor sets.
 
 from __future__ import annotations
 
+from ..actions.sessions import REOPEN_SESSION, SHOW_SESSION
 from ..assess.interactive_session import SESSION_CELL
 from ..model import RowView
 from ..sources.sessions import SESSIONS
@@ -50,7 +51,7 @@ SESSION_COLUMN = ColumnSpec(
     sort_key=session_text,
     background=_none,
     tooltip=session_tooltip,
-    double_click=(),
+    double_click=(SHOW_SESSION.id, REOPEN_SESSION.id),
     filter_values=lambda row: (session_text(row),),
     refusal=session_refusal,
 )

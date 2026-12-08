@@ -75,9 +75,9 @@ See [step_7.md](./steps/step_7.md)
 ### Step 8: Show session (bring the VS Code window to front)
 See [step_8.md](./steps/step_8.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks (format, mypy, ruff, pytest incl. `hub_ui_integration`) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks (format, mypy, ruff, pytest incl. `hub_ui_integration`) — fix all issues
+- [x] Commit message prepared
 
 ### Step 9: Reopen a closed session
 See [step_9.md](./steps/step_9.md)
