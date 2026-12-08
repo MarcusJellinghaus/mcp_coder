@@ -66,6 +66,8 @@ class Entry:
         0.0  # idle timer: follow-up labels and entries without a Jenkins listing
     )
     pr: PrState = field(default_factory=PrState)
+    # Epic mode: keys of the events already printed for this issue (see watch_epic.fresh).
+    reported: set[tuple[object, ...]] = field(default_factory=set)
 
     @property
     def read_at(self) -> datetime | None:
