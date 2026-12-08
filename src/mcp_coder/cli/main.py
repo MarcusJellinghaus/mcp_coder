@@ -262,7 +262,9 @@ def _handle_gh_tool_command(args: argparse.Namespace) -> int:
 
             return execute_set_status(args)
         elif args.gh_tool_subcommand == "merge-pr":
-            from .commands.merge_pr import execute_merge_pr
+            from .commands.merge_pr import (  # noqa: PLC0415  # startup
+                execute_merge_pr,
+            )
 
             return execute_merge_pr(args)
         elif args.gh_tool_subcommand == "checkout-issue-branch":
