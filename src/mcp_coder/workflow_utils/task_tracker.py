@@ -5,6 +5,7 @@ mcp-coder uses are re-exported; TASK_TRACKER_TEMPLATE is mcp-coder's own.
 """
 
 from mcp_workspace.workflows.task_tracker import (
+    CHECKBOX_PATTERN,
     STEP_HEADER_PATTERN,
     TaskTrackerError,
     TaskTrackerFileNotFoundError,
@@ -53,6 +54,7 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 """
 
 __all__ = [
+    "CHECKBOX_PATTERN",
     "STEP_HEADER_PATTERN",
     "TASK_TRACKER_TEMPLATE",
     "TaskTrackerError",

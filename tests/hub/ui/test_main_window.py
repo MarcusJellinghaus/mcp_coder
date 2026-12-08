@@ -123,7 +123,10 @@ def test_column_chooser_lists_every_header_and_hides_columns(
     menu = hub_window._header_menu()
     entries = menu.actions()
     assert [entry.text() for entry in entries] == [c.header for c in ORDERED_COLUMNS]
-    assert all(entry.isCheckable() and entry.isChecked() for entry in entries)
+    assert all(entry.isCheckable() for entry in entries)
+    assert [entry.isChecked() for entry in entries] == [
+        c.default_visible for c in ORDERED_COLUMNS
+    ]
 
     entries[TITLE_COL].setChecked(False)
     assert hub_window.tree.isColumnHidden(TITLE_COL)

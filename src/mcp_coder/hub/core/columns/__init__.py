@@ -12,6 +12,7 @@ from .basic import (
 )
 from .jenkins import JENKINS_COLUMN
 from .pr import PR_COLUMN
+from .tasks import TASKS_COLUMN
 
 COLUMNS: list[ColumnSpec] = [
     ISSUE_COLUMN,
@@ -21,4 +22,5 @@ COLUMNS: list[ColumnSpec] = [
     PR_COLUMN,
     JENKINS_COLUMN,
     NEXT_ACTION_COLUMN,
+    TASKS_COLUMN,
 ]
