@@ -54,9 +54,9 @@ See [step_4.md](./steps/step_4.md)
 ### Step 5: Hub actions `open_repo_session` / `verify_repo` and folder resolver
 See [step_5.md](./steps/step_5.md)
 
-- [ ] Implementation: `tests/hub/core/actions/test_repo_extras.py`, then `hub/core/actions/repo_extras.py` and registration in `ACTIONS`
-- [ ] Quality checks (pylint, mypy, lint-imports, fast pytest set, formatter) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: `tests/hub/core/actions/test_repo_extras.py`, then `hub/core/actions/repo_extras.py` and registration in `ACTIONS`
+- [x] Quality checks (pylint, mypy, lint-imports, fast pytest set, formatter) — fix all issues
+- [x] Commit message prepared
 
 ### Step 6: Repo settings entries (`settings_ui.py`)
 See [step_6.md](./steps/step_6.md)
