@@ -26,9 +26,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 ### Step 1: `local_path` config and `RepoRef.local_path`
 See [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation: tests for schema / `RepoRef.local_path` loading, then `user_config.py` schema + template, `repos.py`, `docs/configuration/config.md` row
-- [ ] Quality checks (pylint, mypy, fast pytest set, formatter) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: tests for schema / `RepoRef.local_path` loading, then `user_config.py` schema + template, `repos.py`, `docs/configuration/config.md` row
+- [x] Quality checks (pylint, mypy, fast pytest set, formatter) — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: No-issue session spec at run time
 See [step_2.md](./steps/step_2.md)

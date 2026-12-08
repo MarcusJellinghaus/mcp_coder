@@ -143,6 +143,40 @@ def test_wrongly_typed_flag_is_an_error(config_path: Path) -> None:
     assert registry.by_name("utils") is not None
 
 
+def test_local_path_is_read_as_path(config_path: Path) -> None:
+    config_path.write_text(
+        '[coordinator.repos.coder]\nrepo_url = "https://github.com/o/coder"\n'
+        'local_path = "C:/clones/coder"\n',
+        encoding="utf-8",
+    )
+    ref = load_registry().by_name("coder")
+    assert ref is not None
+    assert ref.local_path == Path("C:/clones/coder")
+
+
+@pytest.mark.parametrize("extra", ["", 'local_path = ""\n'])
+def test_absent_or_empty_local_path_is_none(config_path: Path, extra: str) -> None:
+    config_path.write_text(
+        '[coordinator.repos.coder]\nrepo_url = "https://github.com/o/coder"\n' + extra,
+        encoding="utf-8",
+    )
+    ref = load_registry().by_name("coder")
+    assert ref is not None
+    assert ref.local_path is None
+
+
+def test_wrongly_typed_local_path_is_an_error(config_path: Path) -> None:
+    config_path.write_text(
+        '[coordinator.repos.bad]\nrepo_url = "https://github.com/o/bad"\n'
+        "local_path = 5\n",
+        encoding="utf-8",
+    )
+    registry = load_registry()
+    assert set(registry.errors) == {RepoName("bad")}
+    assert "local_path" in registry.errors[RepoName("bad")]
+    assert registry.refs == ()
+
+
 def test_invalid_repo_url_is_an_error(config_path: Path) -> None:
     config_path.write_text(
         '[coordinator.repos.bad]\nrepo_url = "not a url"\n', encoding="utf-8"

@@ -79,6 +79,7 @@ _CONFIG_SCHEMA: dict[str, dict[str, FieldDef]] = {
         "setup_commands_windows": FieldDef(list),
         "setup_commands_linux": FieldDef(list),
         "setup_commands_macos": FieldDef(list),
+        "local_path": FieldDef(str),
     },
     "vscodeclaude": {
         "workspace_base": FieldDef(str, required=True),
@@ -350,6 +351,7 @@ post_issue_comments = true
 # executor_job_path = "Tests/your-repo-coordinator-test"
 # github_credentials_id = "github-credentials-id"
 # executor_os = "linux"
+# local_path = "C:/path/to/your/clone"  # hub: open-only folder for "Open session"
 
 [vscodeclaude]
 # VSCodeClaude session configuration

@@ -655,6 +655,7 @@ executor_os = "windows"
 | `setup_commands_windows` | list | `vscodeclaude` only: shell commands run in the session's working folder after clone, before VSCode launches (Windows). Each must be on PATH; a failure aborts the launch. Not used by Jenkins executors. | No | — |
 | `setup_commands_linux` | list | Same as above, on Linux. Also the macOS fallback. | No | — |
 | `setup_commands_macos` | list | Same as above, on macOS. Falls back to `setup_commands_linux` if unset or empty. | No | — |
+| `local_path` | string | hub only: your own clone of the repo. "Open session" in the hub's repo dialog only opens VS Code on it (nothing written, no git command); Verify is disabled for it. | No | — |
 
 **Example:**
 
