@@ -87,12 +87,15 @@ Use an injected `parent_alive` and counted `sleep` calls; no clocks. For the idl
 | Test | Setup | Assert |
 |---|---|---|
 | `test_parent_gone_returns_3_before_reading` | file `[10:00:00] #12 running\n`, `parent_alive=lambda: False` | returns 3; stdout empty; no cursor file |
+| `test_parent_gone_mid_run_stops_before_new_line` | file `[10:00:00] one\n`; `parent_alive` returns True on the first poll and False on every later poll; the sleep appends `[10:00:01] two\n` on call 1 | returns 3; `len(calls) == 1`; stdout is `[10:00:00] one\n` only; the cursor file holds `len(b"[10:00:00] one\n")` |
 | `test_idle_limit_returns_3` | limit 3; file with one event line, no `RESULT:`; `parent_alive=lambda: True` | returns 3; `len(calls) == 3`; the event line printed once |
 | `test_new_bytes_reset_idle_count` | as above, and the sleep appends `[10:00:01] two\n` on call 2 | returns 3; `len(calls) == 5`; both lines printed |
 | `test_missing_file_at_cursor_0_returns_3_via_idle_limit` | limit 3; no file; `parent_alive=lambda: True` | returns 3; `len(calls) == 2`; no cursor file |
 | `test_default_parent_alive_is_true_while_parent_runs` | none | `jenkins_watch_follow.make_parent_alive()() is True` |
 
-A live follower printing every event and exiting 0 on `RESULT:`: add `parent_alive=lambda: True` to the existing `test_waits_for_missing_file_and_exits_only_after_result`. Its assertions stay. Leave the other existing tests unchanged.
+A live follower printing every event and exiting 0 on `RESULT:`: add `parent_alive=lambda: True` to the existing `test_waits_for_missing_file_and_exits_only_after_result`. Its assertions stay.
+
+Also add `parent_alive=lambda: True` to the existing `test_prints_only_event_lines_and_exits_after_result`, `test_cursor_resumes_without_skipping_or_repeating` (both `main()` calls), `test_file_gone_after_reading_returns_1` and `test_stdout_error_returns_1_without_saving_cursor`; their assertions stay. That leaves `test_default_parent_alive_is_true_while_parent_runs` as the only unit test that calls the real `make_parent_alive()`.
 
 ## Docs
 

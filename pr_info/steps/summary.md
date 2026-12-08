@@ -27,7 +27,7 @@ The skill treats exit 3 like any other non-zero follower exit: re-arm once.
 | File | Change |
 |---|---|
 | `tools/jenkins_watch_follow.py` | modify: `IDLE_LIMIT_SECONDS`, `make_parent_alive()`, `parent_alive` parameter and idle counter in `main()`, docstring (exit 3, cursor note) |
-| `tests/tools/test_jenkins_watch_follow.py` | modify: four new tests, a smoke test for `make_parent_alive()`, `parent_alive` passed in one existing test |
+| `tests/tools/test_jenkins_watch_follow.py` | modify: five new tests, a smoke test for `make_parent_alive()`, `parent_alive=lambda: True` passed in every existing test |
 | `.claude/skills/jenkins_watch/SKILL.md` | modify: notices-table row for follower exit 3; `IDLE_LIMIT_SECONDS` note at step 1.4 |
 | `docs/repository-setup/internal.md` | modify: the `tools/jenkins_watch_follow.py` row adds exit 3 |
 
