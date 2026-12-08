@@ -1,7 +1,7 @@
 ---
-description: Work through an epic's sub-issues in one session — analysis, human steps, Jenkins watching, follow-up after each merge
+description: Work through an epic's sub-issues, or a list of issues (--issues), in one session — analysis, human steps, Jenkins watching, follow-up after each merge
 disable-model-invocation: true
-argument-hint: "<epic-issue-number>"
+argument-hint: "<epic-issue-number> | --issues <N,N,...>"
 allowed-tools:
   - "Bash(tools/jenkins_watch.sh *)"
   - "Bash(tools/jenkins_watch_follow.sh *)"
@@ -13,7 +13,7 @@ allowed-tools:
 
 # Epic Run
 
-`$ARGUMENTS` is the epic's issue number. You are the manager: you work through the epic's sub-issues in epic order, run the human steps yourself and watch the bot steps.
+`$ARGUMENTS` is the epic's issue number, or `--issues <N,N,...>` for list mode (entries `N` or `owner/repo#N`, as in the watcher's list mode); an epic number and `--issues` exclude each other. In list mode, "sub-issues" (children) are the listed issues and "epic order" is the list order. You are the manager: you work through the epic's sub-issues in epic order, run the human steps yourself and watch the bot steps.
 
 The bots review plans and code. Everything runs without asking except the "Stops that need the user"; each stop names its issue, the question and what comes next.
 
@@ -24,7 +24,11 @@ Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in th
 - Read the epic's sub-issues with `github_subissue_list`, `max_results` above the default.
 - Children in other repos aren't linked; the epic's text lists them as `owner/repo#N`. They come in the order the text lists all children; if it lists only the other-repo ones, they come after the linked sub-issues.
 - The epic carries the ignore label `Epic` (or `Overview`) and is assigned to the user; sub-issues stay unassigned.
-- Build and show the status table ("Status table"). Start and resume are the same: the table comes from GitHub; from the journals (all of the epic's dated `<epic>_<date>.md` journals, oldest first, the latest line wins; `<epic>_bash_commands.md` is not one of them) come the held set, the latest merge opt-in line (on / off), the `merge-self` sub-issues and the clear-cut hand-offs handled so far (sub-issue + hand-off kind); the first watcher start uses `--watch-only` (`watch_list_mode.md`).
+- **List mode:**
+  - The list entries replace the `github_subissue_list` read and the other-repo children from the epic's text.
+  - Epic-only, not applied in list mode: the `Epic` / `Overview` ignore label and assignment (above), the offer to close the epic at "End", "untrusted GitHub text on the epic" and "closing the epic" under "Stops that need the user", the title check against the sub-issue list ("Unexpected state"), the epic in "Untrusted epic, …" under "Trusted authors", and "at the epic's end" under "Watching". The epic-mode watcher rules are replaced by the list-mode ones ("Watching").
+  - The journal holds the list: `list N,N,...` at the start; `add <entry>` / `drop <entry>` (`N` or `owner/repo#N`) only when the user changes the list. Issues created during the run join only on the user's word. Read them with the other journal lines at start and resume; the journal's list wins: a passed list that differs → say so in one line, the user can `add` / `drop`.
+- Build and show the status table ("Status table"). Start and resume are the same: the table comes from GitHub; from the journals (all of the run key's dated `<run key>_<date>.md` journals, oldest first, the latest line wins; `<run key>_bash_commands.md` is not one of them; run key as in "Logs") come the held set, the latest merge opt-in line (on / off), the `merge-self` sub-issues and the clear-cut hand-offs handled so far (sub-issue + hand-off kind); the first watcher start uses `--watch-only` (`watch_list_mode.md`).
 - A sub-issue is finished when it is closed, or open at `status-99:merged`.
 - **Dependencies** are the native blockers (the `Blocked by:` line). The epic order only sets the order in which work is picked up. The bots run every approved sub-issue; you don't limit them (capacity is the coordinator's).
 - **Lanes:** a lane is one `issue_analyse_supervisor` run. It is busy from the analyst launch until the approval returns; the updater and approver phases count. At most two lanes at a time.
@@ -36,7 +40,7 @@ Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in th
 
   A pending branch step (any step that switches off `main`: a clear-cut fix, a failure-label step, `status-17f-tasks`, PR triage) overrides this order ("Branches"). No lane free → wait for the next event.
 - Bot steps and `status-10` → the watcher ("Watching"); at `status-10` also "Merging".
-- On each event: rebuild the table, act, run the work picker. Every unheld sub-issue finished → "End". No lane running, no branch step pending and no sub-issue at a bot step or `status-10` in the status table, but unheld sub-issues still unfinished → the "Nothing left to run" stop.
+- On each event: rebuild the table, act, run the work picker; in list mode, also rebuild the watch list and restart the watcher if it isn't empty. Every unheld sub-issue finished → "End". No lane running, no branch step pending and no sub-issue at a bot step or `status-10` in the status table, but unheld sub-issues still unfinished → the "Nothing left to run" stop.
 
 ## Per sub-issue
 
@@ -57,7 +61,7 @@ Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in th
 - **Branches:**
   - Switch to an issue's branch whenever the step's skill works on the current branch, including failure labels, `status-17f-tasks`, PR triage and clear-cut fixes: the linked branch (`github_issue_view(include_linked_branches=True)`), else (GitHub removes it once a PR is open) the `Branch:` line of `check_branch_status(issue=N, ci_timeout=0)`; then `git_branch(name, update=True)`. Never create one. A diverged branch (switched to but not updated) is a stop; never reset.
   - Branch steps only while no analyst, updater or approver agent is running: they read the shared checkout. A lane parked on an unanswered question to the user doesn't count. A pending branch step blocks every new lane, a released `status-01b` final round included: wait until those agents have finished, run the branch step, then resume the work picker ("Flow"). No new lane starts while the checkout is on an issue branch; a parked lane whose question the user answers waits too, and starts its updater or analyst only once the checkout is back on `main`.
-  - Return to `main` after each branch step; back on `main`, re-arm the watcher's Monitor if it isn't armed.
+  - Return to `main` after each branch step; back on `main`, re-arm the watcher's Monitor if it isn't armed; in list mode, rebuild the watch list and restart the watcher if it isn't empty.
   - Delete the local issue branch from `main` after each step (`git_branch_delete`). If it refuses, leave the branch and mention it.
   - Never rebase or force-push an issue branch unless the user asks. Rebasing is automated (rebase gate, `status-71` fix-conflict); its failure is a stop.
   - Between steps, delete only the untracked `pr_info/` files your own steps wrote. Any other untracked file is a stop.
@@ -103,7 +107,7 @@ Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in th
 - **A failure that isn't transient or clear-cut** (failure label, `RESULT: problem` or `EVENT: problem`): diagnose, then ask.
 - **Branch state:** the `git status --branch` check fails, a switch finds a diverged branch, or the automated rebase fails. Never reset.
 - **`stuck`:** the bot label disagrees with its builds → report it with the label and the reason from the `RESULT:` or `EVENT: stuck` line, suggest checking the coordinator job and the step's last build; the user says "continue" after checking.
-- **Waiting pickup label:** an `EVENT: waiting` line with no running builds, as the `waiting` rule in `watch_list_mode.md`, section "Epic mode", says → report it with that line. The coordinator never dispatches an issue whose body is untrusted → name that cause when it applies.
+- **Waiting pickup label:** an `EVENT: waiting` line with no running builds, as the `waiting` rule in `watch_list_mode.md`, section "Epic mode", says → report it with that line. In list mode (no `EVENT:` lines): the same pickup label ending `idle` twice in a row (from your own re-read; `RESULT: idle` names no label) → report it with the last `waiting:` line instead of restarting (`idle` row, "Results"). The coordinator never dispatches an issue whose body is untrusted → name that cause when it applies.
 - **Rebasing an issue's branch:** only when the user asks.
 - **Untrusted GitHub text** on the epic or a sub-issue ("Trusted authors"): the user answers "proceed" or "skip"; the answer holds only for the current session and is asked again after a restart. "Proceed" covers watching and merge steps only.
 - **Writes outside the flow:** closing the epic or an issue; failure labels, other labels, sub-issue links; comments outside a PR-triage step; writes in another repo beyond analysis and 01→02 / 01→01b / 01b→02.
@@ -112,7 +116,7 @@ Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in th
 
 ## Status table
 
-- Columns: issue | state | status label | branch / PR. A held sub-issue shows `held` in `state`; a `merge-self` sub-issue shows `merge-self` there.
+- Columns: issue | state | status label | branch / PR, optionally blocked by. A held sub-issue shows `held` in `state`; a `merge-self` sub-issue shows `merge-self` there.
 - Show it at start and after each event, rebuilt from GitHub each time: `github_issue_view(include_comments=False, include_linked_branches=True)` per open sub-issue; from `status-10` on, `check_branch_status(issue=N, ci_timeout=0)` (`reference_name` for another repo's child) for the branch / PR column and the readiness state shown in the ready-to-merge stop (not a merge gate).
 - An open `status-99:merged` sub-issue is shown as finished and needs no step.
 - **Event:**
@@ -124,15 +128,16 @@ Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in th
 
 ## Watching
 
-- `/jenkins_watch`'s watcher (`tools/jenkins_watch.sh` in the mcp-coder repository): start it once per session with `--epic <epic>` (plus `--issues` for other-repo children), `--watch-only` at the first start. The rules are in `watch_list_mode.md`, section "Epic mode".
-- Restart the watcher only after a `RESULT:` line, a crash or a session resume — not after a fast-forward of `main`. A follower exit 3 or a Monitor expiry → re-arm the Monitor, never a watcher restart.
+- Epic mode: `/jenkins_watch`'s watcher (`tools/jenkins_watch.sh` in the mcp-coder repository): start it once per session with `--epic <epic>` (plus `--issues` for other-repo children), `--watch-only` at the first start. The rules are in `watch_list_mode.md`, section "Epic mode".
+- List mode: the watcher with `--issues` on the open listed issues at a bot step or `status-10` (an open `status-99:merged` one is not listed), `--watch-only` at the first start. The rules are in `watch_list_mode.md`, sections "Watch list" and "Results".
+- Epic mode: restart the watcher only after a `RESULT:` line, a crash or a session resume. Both modes: no restart after a fast-forward of `main`. A follower exit 3 or a Monitor expiry → re-arm the Monitor, never a watcher restart.
 - Resume: `--since <listed>` from the last `EVENT:` or `RESULT:` line if it is under ~23 h old (combinable with `--watch-only`), else `--watch-only` alone.
 - Act on each `EVENT:` line as on the per-entry `RESULT:` row of the same name.
 - An event's details (the `log:` scan lines in the growing `watch_<n>.out`): `search_files` on that file or a `read_file` line range, never a full read.
 - Sub-issues at a human step are re-read on each event and at each watcher start.
 - An event during a human step: note it, finish the step, then act.
 - An event while a question is open: handle it, then show the question again.
-- Run folder: `.scratch/jenkins_watch_epic<epic>_<start date>/`; the date doesn't roll over. Delete it at the epic's end or when the user stops the run.
+- Run folder: `.scratch/jenkins_watch_epic<epic>_<start date>/`, in list mode `.scratch/jenkins_watch_<run key>_<start date>/`; the date doesn't roll over. Delete it at the epic's end or when the user stops the run.
 - One watcher at a time: `TaskStop` the watcher task and its Monitor before a restart and before deleting the run folder.
 - A watcher restart never stops a running `merge-pr` task.
 - Restart the watcher and re-arm its Monitor only from `main`.
@@ -165,8 +170,9 @@ Everything under "Stops that need the user" is asked first. "Without asking" mea
 
 ## Logs
 
-- Journal: `.scratch/logs/epic_run/<epic>_<date>.md`, one line per action: `HH:MM | #N | action | reason`. These are journal lines too and are read on resume from the journals (all of the epic's dated `<epic>_<date>.md` journals, oldest first, the latest line wins; `<epic>_bash_commands.md` is not one of them): `hold` / `release`, merge opt-in `on` / `off` (`#N` = the epic), `merge-self #N`, and each clear-cut hand-off (a fix, or a `status-08` promotion without one) as `HH:MM | #N | clear-cut fix | <hand-off kind: status-04, status-07 or the failure label>`.
-- Bash log: `.scratch/logs/epic_run/<epic>_bash_commands.md`, one per epic, appended across runs. One line per command run outside MCP tools: `HH:MM | category | command (shortened) | why no MCP tool`. Input for MCP-gap analysis.
+- Run key: the epic number; in list mode `list<first entry>`, with `/` and `#` of the first entry replaced by `_` (`owner/repo#470` → `listowner_repo_470`). The first entry is that of the starting list, as recorded in the journal's `list` line; the key never changes on `add`, `drop` or a re-ordered resume, so a resume finds the same journal, Bash log and run folder. On resume the user passes the same first entry.
+- Journal: `.scratch/logs/epic_run/<run key>_<date>.md`, one line per action: `HH:MM | #N | action | reason`. These are journal lines too and are read on resume from the journals (all of the run key's dated `<run key>_<date>.md` journals, oldest first, the latest line wins; `<run key>_bash_commands.md` is not one of them; run key as in "Logs"): `hold` / `release`, merge opt-in `on` / `off` (`#N` = the run key), in list mode `list N,N,...` / `add <entry>` / `drop <entry>` (`#N` = the run key), `merge-self #N`, and each clear-cut hand-off (a fix, or a `status-08` promotion without one) as `HH:MM | #N | clear-cut fix | <hand-off kind: status-04, status-07 or the failure label>`.
+- Bash log: `.scratch/logs/epic_run/<run key>_bash_commands.md`, one per run key, appended across runs. One line per command run outside MCP tools: `HH:MM | category | command (shortened) | why no MCP tool`. Input for MCP-gap analysis.
 - Kept: no session deletes either.
 - Nothing is posted to GitHub as a log.
 
