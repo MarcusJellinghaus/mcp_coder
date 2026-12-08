@@ -39,8 +39,9 @@ class FakeClock:
 - `FakeGitHub.read` / `FakeReads.__call__`: return reads stamped with the read time:
   `dataclasses.replace(read, read_at=self.clock.utc())` for each `IssueRead` (leave `None` entries and
   exceptions as they are).
-- `client_listing`: `MagicMock(spec=JenkinsClient)` with `get_recent_builds` and
-  `get_console_output` set explicitly (as today). Any test that relies on an unset client method's
+- `client_listing`: change the bare `MagicMock()` (`tests/jenkins_tools/test_watch.py:76`) to
+  `MagicMock(spec=JenkinsClient)`, as the issue's explicit client setup requires; `get_recent_builds`
+  and `get_console_output` stay set explicitly. Any test that relies on an unset client method's
   `MagicMock` return value gets that method set explicitly.
 
 ## HOW

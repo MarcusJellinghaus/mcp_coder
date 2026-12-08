@@ -17,6 +17,7 @@ Precondition: `mcp_coder.jenkins_operations.label_mismatch` exports `check_label
 - `src/mcp_coder/jenkins_tools/watch_issues.py` — `Entry`
 - Create `src/mcp_coder/jenkins_tools/watch_stuck.py`
 - Create `tests/jenkins_tools/test_watch_stuck.py`
+- `tests/jenkins_tools/test_watch_issues.py` — `Entry.read_at` property test
 
 ## WHAT
 
@@ -119,6 +120,8 @@ Cases:
 - no `status_first_seen_at`, empty `shown`, or two shown labels → None
 - running / unknown / unnamed (`#5`) builds are ignored by `_finished`; the newest finished build of a
   step wins
+
+`tests/jenkins_tools/test_watch_issues.py` (mirrors `watch_issues.py`):
 - `Entry.read_at` property: None without `last_read`, else `last_read.read_at`
 
 ## DATA

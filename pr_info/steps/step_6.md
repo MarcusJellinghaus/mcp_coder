@@ -100,7 +100,10 @@ named `repo - #43 - …`):
 - pickup label waiting (`status-08:ready-pr`, no build, waiting False) → one
   `waiting: executors unknown` line (printed once over several reads), no `stuck`, ends
   `RESULT: idle` after `--idle` (replaces `test_waiting_executor_build_restarts_the_timer`).
-- pickup label with a waiting executor build → no waiting line, no stuck.
+- pickup label with a waiting executor build (`waiting=[True, False]`): the first evaluation finds
+  the build waiting → no waiting line, no stuck; the next read finds none → one
+  `waiting: executors unknown` line, then `RESULT: idle` after `--idle` (never `stuck`). The
+  `False` turn is the test's end condition: with `waiting()` True forever the watch never ends.
 - M3: dispatch label `status-05:plan-ready` read at start with no build, then an implement build runs
   and ends success without a label change, read after its end → `RESULT: stuck status-05:plan-ready
   (build #1 ended success, label still status-05:plan-ready)`.
