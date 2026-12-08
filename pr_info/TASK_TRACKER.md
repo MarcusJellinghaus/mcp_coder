@@ -37,9 +37,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 3: Finish core `finish_merge_outcome` → `(rc, label_written)` — [step_3.md](./steps/step_3.md)
 
-- [ ] Implementation: finish-core tests in `test_merge_finish.py` + `finish_merge_outcome`, `finish_auto_merge` delegating to it
-- [ ] Quality checks (format, pylint, mypy, pytest) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: finish-core tests in `test_merge_finish.py` + `finish_merge_outcome`, `finish_auto_merge` delegating to it
+- [x] Quality checks (format, pylint, mypy, pytest) — fix all issues
+- [x] Commit message prepared
 
 ### Step 4: Repo-URL mode in `merge.py` — [step_4.md](./steps/step_4.md)
 
