@@ -757,7 +757,7 @@ _.removed_issues, _.repo_fetched, _.repo_errors, _.RefreshOutcome, _.DONE
 # delegate.py (QStyledItemDelegate), main_window.py (QMainWindow) and
 # tests/hub/ui/ test_persistence.py (QObject), conftest.py (fake tray signal)
 _.index, _.parent, _.rowCount, _.columnCount, _.data, _.headerData, _.flags, _.sort
-_.paint, _.editorEvent, _.closeEvent, _.eventFilter, _.messageClicked
+_.paint, _.editorEvent, _.closeEvent, _.eventFilter, _.drawControl, _.messageClicked
 
 # tests/hub/ui/ conftest.py and test_*.py - fixtures registered via
 # @pytest.fixture(name=...) and autouse fixtures, injected by pytest
