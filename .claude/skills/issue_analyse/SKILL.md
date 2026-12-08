@@ -67,3 +67,6 @@ If the issue contains a `### Base Branch` section:
 - Potential implementation approaches
 - Questions that need clarification
 - Impact on existing code
+- Measure before deciding: a question that rests on runtime behaviour (speed, startup time,
+  resource use) gets a scratch test that times every variant inside one serial run — parallel
+  runs are noisy. Report what was measured; if it could not be measured, say so.
