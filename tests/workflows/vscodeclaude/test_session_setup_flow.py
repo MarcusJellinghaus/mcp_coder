@@ -193,6 +193,31 @@ class TestOrchestrateCommandShapes:
         assert last[last.index("--resume") + 1] == "sid-abc"
         assert last[-1] == "mcp-coder commit"
 
+    def test_one_command_check_branch_status_has_no_issue(
+        self, fake_run: _FakeRun
+    ) -> None:
+        session_setup.orchestrate(
+            _make_spec(commands=["/check_branch_status"]), Path("/proj"), {}
+        )
+        assert len(fake_run.calls) == 1
+        argv = fake_run.argvs()[0]
+        assert _is_claude(argv)
+        assert argv[-1] == "/check_branch_status"
+
+    def test_multi_command_first_check_branch_status_has_no_issue(
+        self, fake_run: _FakeRun
+    ) -> None:
+        spec = _make_spec(
+            commands=["/check_branch_status", "mcp-coder verify", "mcp-coder commit"]
+        )
+        session_setup.orchestrate(spec, Path("/proj"), {})
+
+        first = fake_run.argvs()[0]
+        assert _is_prompt(first)
+        assert "--output-format" in first
+        assert "/check_branch_status" in first
+        assert "/check_branch_status 123" not in first
+
 
 class TestSessionIdCapture:
     """``run_first_step`` parses stdout as the session id."""

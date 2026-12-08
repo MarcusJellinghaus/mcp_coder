@@ -107,7 +107,7 @@ Write = publishes off-machine.
 | `git diff/status/ls-tree:*` | U | read | `mcp-workspace__git` | ✓ |
 | `git mv:*` | U | write | `move_file` (git-aware) | ✓ |
 | `gh issue view:*` | U | read | `github_issue_view` (+ `reference_name`) | ✓ |
-| `gh run view:*` | U | read | `check_branch_status` (current branch CI + log) | ✓ partly |
+| `gh run view:*` | U | read | `check_branch_status` (CI + log of the current branch, or of an issue's branch with `issue` / `reference_name`) | ✓ partly |
 | `find:*` | U | **arbitrary exec** | `search_files`, `list_directory` | ✓ |
 | `python -m pytest:*` | U | arbitrary code | `run_pytest_check` | ✓ |
 | `./tools/lint_imports.sh`, `tach_check.sh`, `vulture_check.sh` | U | — | not in this repo → delete? | ✓ |

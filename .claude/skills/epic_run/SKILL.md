@@ -127,5 +127,6 @@ Everything under "Stops that need the user" is asked first. "Without asking" mea
 
 - Reads, status changes, analysis and watching work across repos.
 - The analysis skills take `--repo owner/repo`, resolved as in `issue_approve`'s "Cross-Repo Issues" section.
-- Branch-bound skills (`pr_comment_triage`, `check_branch_status`, `rebase`, `implementation_finalise`) aren't extended → for another repo's issue, one line to the user.
+- `check_branch_status` takes `<issue> --repo owner/repo`, resolved the same way.
+- Branch-bound skills (`pr_comment_triage`, `rebase`, `implementation_finalise`) aren't extended → for another repo's issue, one line to the user.
 - `/jenkins_watch`'s `--repo` is a coordinator section name, not `owner/repo`: don't mix the two.

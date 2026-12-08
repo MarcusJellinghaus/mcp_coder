@@ -129,6 +129,27 @@ def build_install_argv(spec: SessionSpec, cwd: Path) -> list[str]:
     return argv
 
 
+# Commands whose skill takes the issue number as an explicit target. The session
+# checks the checked-out branch, so no number is appended to these.
+_COMMANDS_WITHOUT_ISSUE: frozenset[str] = frozenset({"/check_branch_status"})
+
+
+def _first_prompt(command: str, issue_number: int | None) -> str:
+    """Return the first prompt of a session.
+
+    Args:
+        command: The command text of the first step.
+        issue_number: The session's issue number.
+
+    Returns:
+        ``"<cmd> <issue>"``, or the bare command for commands in
+        ``_COMMANDS_WITHOUT_ISSUE``.
+    """
+    if command in _COMMANDS_WITHOUT_ISSUE:
+        return command
+    return f"{command} {issue_number}"
+
+
 def build_step_argv(
     spec: SessionSpec,
     command: str,
@@ -139,7 +160,8 @@ def build_step_argv(
     """Build the ``mcp-coder prompt`` argv for one automated step.
 
     A ``session_id`` of ``None`` means the first step: it captures the session
-    ID (``--output-format session-id``) and prompts with ``"<cmd> <issue>"``.
+    ID (``--output-format session-id``) and prompts with ``"<cmd> <issue>"``,
+    or the bare ``<cmd>`` for commands in ``_COMMANDS_WITHOUT_ISSUE``.
     A non-``None`` ``session_id`` resumes an existing session and prompts with
     the bare ``<cmd>``.
 
@@ -147,12 +169,13 @@ def build_step_argv(
         spec: The session spec (absolute exe, ``mcp_config``, ``timeout``).
         command: The command text for this step.
         session_id: Existing session ID to resume, or ``None`` for the first step.
-        issue_number: The issue number appended to the first-step prompt.
+        issue_number: The issue number appended to the first-step prompt, except
+            for commands in ``_COMMANDS_WITHOUT_ISSUE``.
 
     Returns:
         The argv list for ``mcp-coder prompt``.
     """
-    prompt = f"{command} {issue_number}" if session_id is None else command
+    prompt = _first_prompt(command, issue_number) if session_id is None else command
     argv = [str(_mcp_coder_exe(spec)), "prompt", prompt, "--llm-method", "claude"]
     if session_id is None:
         argv += ["--output-format", "session-id"]
@@ -290,9 +313,9 @@ def orchestrate(spec: SessionSpec, cwd: Path, env: dict[str, str]) -> None:
     Mirrors the flow shapes of the retired shell templates: intervention →
     bare ``claude``; 0 commands → nothing (venv-only); untrusted issue body →
     one interactive ``claude`` with the fixed ``UNTRUSTED_REVIEW_PROMPT`` (no
-    automated steps); 1 command → one interactive ``claude``; multi → first
-    automated step (session-id capture), non-fatal middle steps, then a resumed
-    interactive ``claude``.
+    automated steps); 1 command → one interactive ``claude`` prompted with
+    ``_first_prompt``; multi → first automated step (session-id capture),
+    non-fatal middle steps, then a resumed interactive ``claude``.
 
     Args:
         spec: The session spec.
@@ -317,7 +340,7 @@ def orchestrate(spec: SessionSpec, cwd: Path, env: dict[str, str]) -> None:
         return
 
     if len(cmds) == 1:
-        prompt = f"{cmds[0]} {spec.issue_number}"
+        prompt = _first_prompt(cmds[0], spec.issue_number)
         subprocess.run(
             build_claude_argv(spec, prompt=prompt),
             env=env,
