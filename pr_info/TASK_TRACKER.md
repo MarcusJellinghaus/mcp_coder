@@ -82,9 +82,9 @@ See [step_8.md](./steps/step_8.md)
 ### Step 9: `tools/workflow_timing`: report workflow, step name, stream URL and tags
 See [step_9.md](./steps/step_9.md)
 
-- [ ] Implementation: `mlflow_steps` in `_sources.py`, `step_field_counts` and coverage output in `logging_coverage.py`, `tests/tools/workflow_timing/test_logging_coverage.py`
-- [ ] Quality checks (format, mypy, ruff, targeted pytest, full unit suite) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: `mlflow_steps` in `_sources.py`, `step_field_counts` and coverage output in `logging_coverage.py`, `tests/tools/workflow_timing/test_logging_coverage.py`
+- [x] Quality checks (format, mypy, ruff, targeted pytest, full unit suite) — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 

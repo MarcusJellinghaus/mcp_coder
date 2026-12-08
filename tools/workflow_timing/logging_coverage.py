@@ -4,8 +4,9 @@ End to end over the four places a headless run leaves traces:
 
 1. Claude Code transcripts (``~/.claude/projects``) - the turns CSV from
    ``extract_llm_timing.py --jenkins`` (run it first, same ``--days``).
-2. MLflow - is there a step for the turn's Claude session, does it carry a
-   step name, workflow/issue/build tags and a ``duration_ms`` metric?
+2. MLflow - is there a step for the turn's Claude session; how many steps
+   per workflow; on Jenkins-workflow steps, are step name, branch, stream-file
+   URL, workflow/repo/issue/version/CI tags and a ``duration_ms`` metric set?
 3. Jenkins artifacts (``--artifacts``, one API call per build) - are the
    stream NDJSON files and the MCP server logs archived?
 4. Jenkins builds - which builds ran no LLM turn at all.
@@ -33,12 +34,34 @@ from _sources import (  # type: ignore[import-not-found]  # noqa: E402
     mlflow_steps,
 )
 
+# Workflows that run on Jenkins; field coverage is measured over their steps
+# only, as interactive ``prompt`` sessions carry no CI context.
+_JENKINS_WORKFLOWS = (
+    "create-plan",
+    "review-plan",
+    "implement",
+    "review-implementation",
+    "create-pr",
+    "fix-conflict",
+    "fix-ci",
+)
 _WANTED_TAGS = (
     "workflow",
-    "issue_number",
     "repo",
-    "ci.build_number",
+    "issue_number",
+    "branch_name",
     "mcp_coder_version",
+    "ci.job_name",
+    "ci.build_number",
+    "ci.build_url",
+    "ci.executor",
+)
+_STEP_FIELDS = (
+    ("step_name set", "step_name"),
+    ("branch_name set", "branch_name"),
+    ("session_id set", "session_id"),
+    ("stream_file_url set", "stream_file_url"),
+    ("duration_ms metric", "has_duration_metric"),
 )
 
 
@@ -51,6 +74,31 @@ def _read(path: Path) -> list[dict[str, str]]:
 
 def _pct(part: int, whole: int) -> str:
     return f"{100 * part / whole:5.1f}%" if whole else "    -"
+
+
+def step_field_counts(
+    steps: list[dict[str, Any]],
+) -> tuple[Counter[str], Counter[str], int]:
+    """Count MLflow steps per workflow and the fields set on Jenkins-workflow steps.
+
+    Args:
+        steps: Rows from ``_sources.mlflow_steps``.
+
+    Returns:
+        Steps per workflow (no workflow -> ``"unknown"``), how many
+        Jenkins-workflow steps have each field set (keys as printed, e.g.
+        ``"step_name set"``, ``"tag ci.build_url"``), and the number of
+        Jenkins-workflow steps.
+    """
+    per_wf = Counter(str(s["workflow"] or "unknown") for s in steps)
+    wf_steps = [s for s in steps if s["workflow"] in _JENKINS_WORKFLOWS]
+    fields: Counter[str] = Counter()
+    for step in wf_steps:
+        for label, key in _STEP_FIELDS:
+            fields[label] += int(bool(step[key]))
+        for tag in _WANTED_TAGS:
+            fields[f"tag {tag}"] += int(bool(step["tags"].get(tag)))
+    return per_wf, fields, len(wf_steps)
 
 
 def mlflow_coverage(turns: list[dict[str, str]], days: float) -> None:
@@ -78,20 +126,16 @@ def mlflow_coverage(turns: list[dict[str, str]], days: float) -> None:
     for wf, c in sorted(per_wf.items(), key=lambda kv: -kv[1]["turns"]):
         print(f"{wf:16s} {c['turns']:6d} {_pct(c['mlflow'], c['turns']):>10s}")
 
-    n = len(steps) or 1
-    print(f"\n## MLflow: fields on the {len(steps)} steps in range")
-    print(f"  step_name set         {_pct(sum(1 for s in steps if s['step_name']), n)}")
-    print(
-        f"  branch_name set       {_pct(sum(1 for s in steps if s['branch_name']), n)}"
-    )
-    print(
-        f"  session_id set        {_pct(sum(1 for s in steps if s['session_id']), n)}"
-    )
-    print(
-        f"  duration_ms metric    {_pct(sum(1 for s in steps if s['has_duration_metric']), n)}"
-    )
-    for tag in _WANTED_TAGS:
-        print(f"  tag {tag:18s}{_pct(sum(1 for s in steps if tag in s['tags']), n)}")
+    step_wf, fields, n = step_field_counts(steps)
+    print(f"\n## MLflow: steps per workflow ({len(steps)} steps in range)")
+    for wf, count in step_wf.most_common():
+        print(f"{wf:24s} {count:6d}")
+
+    print(f"\n## MLflow: fields on the {n} Jenkins-workflow steps")
+    labels = [label for label, _key in _STEP_FIELDS]
+    labels += [f"tag {tag}" for tag in _WANTED_TAGS]
+    for label in labels:
+        print(f"  {label:24s}{_pct(fields[label], n)}")
 
 
 def artifact_coverage(
