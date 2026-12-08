@@ -1,8 +1,17 @@
 """Thin shim re-exporting GitHub operations.
 
 Centralises all GitHub operation imports into a single module.
-All symbols are re-exported from mcp_workspace.github_operations.
+Most symbols come from mcp_workspace.github_operations; the exceptions are
+get_github_token (mcp_workspace.config), set_traffic_log_context
+(mcp_workspace.traffic_log), and check_linked_branch / LinkedBranchStatus
+(mcp_workspace.checks).
 """
+
+# Sourced from mcp_workspace.checks (not github_operations): the linked-branch check
+# for an explicit issue. Re-exported here because workflow_utils can't import
+# mcp_coder.checks.
+from mcp_workspace.checks.branch_status_rendering import LinkedBranchStatus
+from mcp_workspace.checks.linked_branch import check_linked_branch
 
 # Sourced from mcp_workspace.config (not github_operations): GitHub token resolver
 # (env var → config file → None). Re-exported here so callers obey the CLAUDE.md rule
@@ -140,6 +149,8 @@ __all__: list[str] = [
     "get_issue_cache_last_checked",
     "update_issue_labels_in_cache",
     "refresh_issue_in_cache",
+    "check_linked_branch",
+    "LinkedBranchStatus",
     # Base branch detection
     "detect_base_branch",
     "detect_base_branch_with_source",

@@ -10,6 +10,8 @@ from mcp_coder.workflow_utils.branch_linkage import is_branch_linked_to_issue
 
 LOGGER_NAME = "mcp_coder.workflow_utils.branch_linkage"
 
+B = "123-feature"
+
 
 def _manager(return_value: object) -> MagicMock:
     manager = MagicMock()
@@ -20,59 +22,97 @@ def _manager(return_value: object) -> MagicMock:
 class TestIsBranchLinkedToIssue:
     """Tests for is_branch_linked_to_issue."""
 
-    def test_linked_branch_match(self, caplog: pytest.LogCaptureFixture) -> None:
-        """A linked branch with the same name returns True."""
-        manager = _manager((["123-feature"], []))
+    @pytest.mark.parametrize(
+        ("lookup", "expected", "level", "text"),
+        [
+            pytest.param(
+                ([B], []),
+                True,
+                logging.INFO,
+                "linked branch",
+                id="one-linked-is-branch",
+            ),
+            pytest.param(
+                (["other"], []),
+                False,
+                logging.WARNING,
+                "not linked",
+                id="one-linked-other-no-pr",
+            ),
+            pytest.param(
+                (["other"], [ClosingPRRef(42, B)]),
+                True,
+                logging.INFO,
+                "#42",
+                id="one-linked-other-branch-heads-pr",
+            ),
+            pytest.param(
+                (["other", B], []),
+                True,
+                logging.INFO,
+                "linked branch",
+                id="many-linked-branch-among",
+            ),
+            pytest.param(
+                (["a", "b"], [ClosingPRRef(42, B)]),
+                True,
+                logging.INFO,
+                "#42",
+                id="many-linked-branch-heads-pr",
+            ),
+            pytest.param(
+                (["a", "b"], []),
+                False,
+                logging.WARNING,
+                "Linked branches: ['a', 'b'], closing PRs: []",
+                id="many-linked-no-match",
+            ),
+            pytest.param(
+                ([], []),
+                False,
+                logging.WARNING,
+                "not linked",
+                id="none-linked-no-pr",
+            ),
+            pytest.param(
+                ([], [ClosingPRRef(42, B)]),
+                True,
+                logging.INFO,
+                "#42",
+                id="none-linked-branch-heads-pr",
+            ),
+            pytest.param(
+                ([], [ClosingPRRef(42, "other-branch")]),
+                False,
+                logging.WARNING,
+                "not linked",
+                id="none-linked-pr-other",
+            ),
+            pytest.param(
+                None,
+                None,
+                logging.ERROR,
+                "Could not determine linkage",
+                id="lookup-failed",
+            ),
+        ],
+    )
+    def test_verdict(
+        self,
+        lookup: tuple[list[str], list[ClosingPRRef]] | None,
+        expected: bool | None,
+        level: int,
+        text: str,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        """Each row of mcp-workspace#457's verdict table maps to the expected bool | None and log record."""
+        manager = _manager(lookup)
 
         with caplog.at_level(logging.INFO, logger=LOGGER_NAME):
-            result = is_branch_linked_to_issue(manager, 123, "123-feature")
+            result = is_branch_linked_to_issue(manager, 123, B)
 
-        assert result is True
+        assert result is expected
         assert any(
-            r.levelno == logging.INFO and "linked branch" in r.getMessage()
-            for r in caplog.records
-        )
-        manager.get_linked_branch_and_closing_prs_or_none.assert_called_once_with(123)
-
-    def test_closing_pr_head_match(self, caplog: pytest.LogCaptureFixture) -> None:
-        """An open closing PR whose head ref matches returns True."""
-        manager = _manager(([], [ClosingPRRef(42, "123-feature")]))
-
-        with caplog.at_level(logging.INFO, logger=LOGGER_NAME):
-            result = is_branch_linked_to_issue(manager, 123, "123-feature")
-
-        assert result is True
-        assert any(
-            r.levelno == logging.INFO and "#42" in r.getMessage()
-            for r in caplog.records
-        )
-        manager.get_linked_branch_and_closing_prs_or_none.assert_called_once_with(123)
-
-    def test_closing_prs_none_matching(self, caplog: pytest.LogCaptureFixture) -> None:
-        """Closing PRs with other head refs return False."""
-        manager = _manager(([], [ClosingPRRef(42, "other-branch")]))
-
-        with caplog.at_level(logging.INFO, logger=LOGGER_NAME):
-            result = is_branch_linked_to_issue(manager, 123, "123-feature")
-
-        assert result is False
-        assert any(
-            r.levelno == logging.WARNING and "not linked" in r.getMessage()
-            for r in caplog.records
-        )
-        manager.get_linked_branch_and_closing_prs_or_none.assert_called_once_with(123)
-
-    def test_lookup_failed(self, caplog: pytest.LogCaptureFixture) -> None:
-        """A failed lookup returns None and logs an error."""
-        manager = _manager(None)
-
-        with caplog.at_level(logging.INFO, logger=LOGGER_NAME):
-            result = is_branch_linked_to_issue(manager, 123, "123-feature")
-
-        assert result is None
-        assert any(
-            r.levelno == logging.ERROR
-            and "Could not determine linkage" in r.getMessage()
-            for r in caplog.records
+            r.levelno == level and text in r.getMessage() for r in caplog.records
         )
         manager.get_linked_branch_and_closing_prs_or_none.assert_called_once_with(123)
