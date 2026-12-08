@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import importlib
-import subprocess
 import sys
 import textwrap
 import time
@@ -11,6 +10,8 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+
+from mcp_coder.utils.subprocess_runner import CommandOptions, execute_subprocess
 
 jenkins_watch_follow = importlib.import_module("jenkins_watch_follow")
 
@@ -316,7 +317,7 @@ _INTERMEDIATE = textwrap.dedent(
 
 def test_default_parent_alive_turns_false_when_parent_exits(tmp_path: Path) -> None:
     tools_dir = str(Path(str(jenkins_watch_follow.__file__)).parent)
-    subprocess.run(
+    run = execute_subprocess(
         [
             sys.executable,
             "-c",
@@ -325,11 +326,12 @@ def test_default_parent_alive_turns_false_when_parent_exits(tmp_path: Path) -> N
             tools_dir,
             str(tmp_path),
         ],
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        check=True,
-        timeout=60,
+        CommandOptions(timeout_seconds=60),
+    )
+    assert not run.timed_out, "intermediate process timed out"
+    assert run.return_code == 0, (
+        f"intermediate process failed: {run.return_code} "
+        f"{run.execution_error or ''} {run.stderr}"
     )
     result = tmp_path / "result"
     deadline = time.monotonic() + 60
