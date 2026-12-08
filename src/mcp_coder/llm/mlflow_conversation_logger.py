@@ -8,16 +8,69 @@ Provides a context manager that wraps LLM calls with automatic MLflow logging:
 
 import json
 import logging
+import os
 from collections.abc import Generator
 from contextlib import contextmanager
+from importlib.metadata import PackageNotFoundError, version
+from pathlib import Path
 from typing import Any
 
+from ..mcp_workspace_git import (
+    extract_issue_number_from_branch,
+    get_repository_identifier,
+)
 from .mlflow_logger import get_mlflow_logger, step_params
 from .run_context import get_workflow
 
 logger = logging.getLogger(__name__)
 
 __all__ = ["mlflow_conversation"]
+
+# Run tag -> Jenkins environment variable. A fixed list, never an env dump.
+_CI_ENV_TAGS = {
+    "ci.job_name": "JOB_NAME",
+    "ci.build_number": "BUILD_NUMBER",
+    "ci.build_url": "BUILD_URL",
+    "ci.executor": "EXECUTOR_NUMBER",
+}
+
+
+def _mcp_coder_version() -> str:
+    """Return the installed mcp-coder version.
+
+    Read from the distribution metadata: ``from mcp_coder import __version__``
+    would import the package root, which imports ``llm`` (import cycle).
+    """
+    try:
+        return version("mcp-coder")
+    except PackageNotFoundError:
+        return "0.0.0.dev0+unknown"
+
+
+def _run_tags(metadata: dict[str, Any]) -> dict[str, str]:
+    """Build the tags for a new MLflow run.
+
+    Args:
+        metadata: Conversation metadata (``branch_name``, ``working_directory``,
+            ``workflow``).
+
+    Returns:
+        Tag dict with string values; missing or empty values are dropped.
+        ``ci.*`` tags appear only when the Jenkins variables are set.
+    """
+    branch = metadata.get("branch_name")
+    workdir = metadata.get("working_directory")
+    repo = get_repository_identifier(Path(workdir)) if workdir else None
+    issue = extract_issue_number_from_branch(branch) if branch else None
+    tags: dict[str, Any] = {
+        "workflow": metadata.get("workflow"),
+        "repo": repo.full_name if repo else None,
+        "issue_number": str(issue) if issue is not None else None,
+        "branch_name": branch,
+        "mcp_coder_version": _mcp_coder_version(),
+    }
+    tags.update({tag: os.environ.get(var) for tag, var in _CI_ENV_TAGS.items()})
+    return {key: str(value) for key, value in tags.items() if value}
 
 
 @contextmanager
@@ -52,9 +105,14 @@ def mlflow_conversation(
     # Phase 1: persist prompt and step params immediately (survives timeout/kill)
     is_resuming = session_id is not None and mlflow_logger.has_session(session_id)
     run_name = f"{provider}_{'resuming' if is_resuming else 'new'}"
-    mlflow_logger.start_run(
-        session_id=session_id, run_name=run_name, tags={"provider": provider}
-    )
+    tags = {"provider": provider}
+    if not is_resuming:  # start_run ignores tags when resuming
+        try:
+            tags.update(_run_tags(metadata))
+        except Exception:  # pylint: disable=broad-exception-caught
+            # A failed lookup (e.g. git remote) must never break the LLM call
+            logger.warning("Computing MLflow run tags failed", exc_info=True)
+    mlflow_logger.start_run(session_id=session_id, run_name=run_name, tags=tags)
     step = mlflow_logger.current_step()
     mlflow_logger.log_artifact(prompt, f"step_{step}_prompt.txt")
     mlflow_logger.log_artifact(

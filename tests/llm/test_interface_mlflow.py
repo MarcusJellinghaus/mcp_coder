@@ -9,6 +9,15 @@ from mcp_coder.utils.subprocess_runner import TimeoutExpired
 from tests.llm.test_interface import PROJECT_DIR
 
 
+@pytest.fixture(autouse=True)
+def _no_run_tags() -> Any:
+    """Keep new runs free of real git calls and the build's ci.* tags."""
+    with patch(
+        "mcp_coder.llm.mlflow_conversation_logger._run_tags", return_value={}
+    ) as mock_run_tags:
+        yield mock_run_tags
+
+
 class TestMlflowConversationIntegration:
     """Tests for mlflow_conversation context manager wiring in prompt_llm."""
 

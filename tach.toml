@@ -229,6 +229,7 @@ depends_on = [
     { path = "mcp_coder.utils" },     # subprocess_runner for CLI execution
     { path = "mcp_coder.config" },    # LLM configuration (API keys, models)
     { path = "mcp_coder.constants" }, # LLM-related constants
+    { path = "mcp_coder.mcp_workspace_git" }, # Repo identifier and issue number for MLflow run tags
 ]
 
 

@@ -10,6 +10,15 @@ from mcp_coder.llm.mlflow_conversation_logger import mlflow_conversation
 from mcp_coder.llm.run_context import set_workflow
 
 
+@pytest.fixture(autouse=True)
+def _no_run_tags() -> Any:
+    """Keep new runs free of real git calls and the build's ci.* tags."""
+    with patch(
+        "mcp_coder.llm.mlflow_conversation_logger._run_tags", return_value={}
+    ) as mock_run_tags:
+        yield mock_run_tags
+
+
 class TestMlflowConversationHappyPath:
     """Test normal operation of the context manager."""
 

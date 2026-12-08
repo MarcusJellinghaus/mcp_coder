@@ -40,9 +40,9 @@ See [step_2.md](./steps/step_2.md)
 ### Step 3: Run tags on new MLflow runs
 See [step_3.md](./steps/step_3.md)
 
-- [ ] Implementation: `_run_tags` / `_mcp_coder_version` in `mlflow_conversation_logger.py`, `tach.toml` edge `mcp_coder.llm` → `mcp_coder.mcp_workspace_git`, `tests/llm/test_mlflow_run_tags.py`, autouse `_run_tags` patch in existing llm tests
-- [ ] Quality checks (format, mypy, ruff, targeted pytest, lint-imports, tach) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: `_run_tags` / `_mcp_coder_version` in `mlflow_conversation_logger.py`, `tach.toml` edge `mcp_coder.llm` → `mcp_coder.mcp_workspace_git`, `tests/llm/test_mlflow_run_tags.py`, autouse `_run_tags` patch in existing llm tests
+- [x] Quality checks (format, mypy, ruff, targeted pytest, lint-imports, tach) — fix all issues
+- [x] Commit message prepared
 
 ### Step 4: Archived stream-file URL in `step_N_all_params.json` + docs
 See [step_4.md](./steps/step_4.md)
