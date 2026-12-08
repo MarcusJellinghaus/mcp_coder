@@ -23,6 +23,14 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: Prompt-text changes — scope guard, supervisor-added facts, scoped follow-up rounds, robust updater
+See [step_1.md](./steps/step_1.md)
+
+- [ ] Implementation: edit `issue-updater.md`, `issue-analyst.md`, `issue_analyse/SKILL.md` and `issue_analyse_supervisor/SKILL.md` per step 1
+- [ ] Quality checks (targeted tests, fast unit tests, mypy, ruff, "final round" search, invisible-character search) — fix all issues
+- [ ] Commit message prepared
 
 ## Pull Request
+
+- [ ] PR review: review all changes against the summary and step plan
+- [ ] PR summary prepared
