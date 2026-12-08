@@ -15,7 +15,7 @@ Per-entry results name the entries as passed: `RESULT: <name> <entries>[ <detail
 
 | `RESULT:` | Meaning | Action |
 |---|---|---|
-| `your-turn <entries>` | The next step is a human's | As `SKILL.md` "Per sub-issue": run the step, or stop where "Stops that need the user" says so (`status-04`, `status-07`, failure labels) |
+| `your-turn <entries>` | The next step is a human's | As `SKILL.md` "Per sub-issue": run the step, or stop where "Stops that need the user" says so (`status-04`, `status-07`, failure labels, unless the hand-off is clear-cut) |
 | `your-turn <entry> status-10:pr-created (no open PR)` | No open PR on two reads, e.g. merged before or between runs | Merged-PR lookup (`SKILL.md`): merged → as `done … merged`; not found → ask |
 | `your-turn <entry> status-10:pr-created (PR #N closed)` | The PR closed without a merge | Stop and ask |
 | `your-turn <entry> status-10:pr-created (PR lookup ambiguous)` | Several branches or open PRs for the issue | Stop and ask |
