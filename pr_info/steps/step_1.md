@@ -84,7 +84,7 @@ def apply_labels(project_dir: Path, workflow_labels: list[tuple[str, str, str]],
 
 ```
 search_files(pattern=r"define_labels_sync\.", glob="src/**/*.py")    -> no match
-search_files(pattern=r"define_labels_sync\.", glob="tests/**/*.py")  -> only patch strings
+search_files(pattern=r"define_labels_sync\.(?!py)", glob="tests/**/*.py")  -> only patch strings
 search_files(pattern=r"define_labels\.LabelsManager", glob="src/**/*.py")    -> no match
 search_files(pattern=r"define_labels\.LabelsManager", glob="tests/**/*.py")  -> no match
 search_files(pattern=r"from mcp_coder\.cli\.commands\.define_labels import logger", glob="src/**/*.py")   -> no match

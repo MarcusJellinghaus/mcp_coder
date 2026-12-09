@@ -112,7 +112,7 @@ def validate_issues(issues: list[IssueData], labels_config: dict[str, Any],
 
 ```
 search_files(pattern=r"define_labels_(sync|validation)\.", glob="src/**/*.py")   -> no match
-search_files(pattern=r"define_labels_(sync|validation)\.", glob="tests/**/*.py") -> only LabelsManager patch strings
+search_files(pattern=r"define_labels_(sync|validation)\.(?!py)", glob="tests/**/*.py") -> only LabelsManager patch strings
 search_files(pattern=r"from mcp_coder\.cli\.commands\.define_labels import logger", glob="src/**/*.py")   -> no match
 search_files(pattern=r"from mcp_coder\.cli\.commands\.define_labels import logger", glob="tests/**/*.py") -> no match
 search_files(pattern=r"define_labels\.py:", glob="docs/hub/**")  -> only the holds.md row
