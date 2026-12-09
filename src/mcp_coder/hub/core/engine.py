@@ -260,6 +260,8 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
     def stop(self) -> None:
         """Stop the loop and join the cycles; join the other pools up to the timeout.
 
+        The settings store is closed (pending ``hub.json`` writes flushed)
+        right after the loop ends, before the cycles are joined.
         Sources, actions and publishes share one ``stop_timeout``; their
         daemon threads never block interpreter exit. Then the log handlers are
         detached and closed, the root level ``start`` changed is restored, the
@@ -269,6 +271,7 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
         self._stopping.set()
         if self._thread is not None:
             self._thread.join()
+        self._store.close()
         self._cycle_runner.stop_all()
         deadline = time.monotonic() + self._stop_timeout
         self._source_runner.shutdown(max(0.0, deadline - time.monotonic()))

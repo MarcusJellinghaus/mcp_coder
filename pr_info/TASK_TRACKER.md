@@ -89,9 +89,9 @@ See [step_9.md](./steps/step_9.md)
 ### Step 10: Settings writes off the UI thread (rule U6)
 See [step_10.md](./steps/step_10.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 11: Stall logger (rule U7)
 See [step_11.md](./steps/step_11.md)
