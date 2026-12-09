@@ -23,6 +23,21 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: Move the CI polling code to `ci_polling.py` and retarget the tests
+See [step_1.md](./steps/step_1.md)
+
+- [ ] Implementation: retarget tests (part A), move `_short_sha`, `_poll_for_ci_completion`, `_wait_for_new_ci_run` to `ci_polling.py` and fix up imports (part B)
+- [ ] Quality checks (search for stale `ci.time` targets, targeted pytest, mypy, ruff, lint-imports, tach) — fix all issues
+- [ ] Commit message prepared
+
+### Step 2: Split the polling tests out of `test_ci.py`
+See [step_2.md](./steps/step_2.md)
+
+- [ ] Implementation: move the 4 polling test classes into `test_ci_polling.py` and `test_ci_polling_budgets.py`, fix up imports
+- [ ] Quality checks (per-class test counts match baseline, file size ≤ 650, compact diff, mypy, ruff, pylint, vulture, lint-imports, tach, full unit suite) — fix all issues
+- [ ] Commit message prepared
 
 ## Pull Request
+
+- [ ] PR review: compact diff against base shows only moves, imports and allowed edits
+- [ ] PR summary prepared
