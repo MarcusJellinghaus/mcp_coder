@@ -23,6 +23,13 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: `UNASSIGN_ME` row action, tests and R-50 docs — [step_1.md](./steps/step_1.md)
+
+- [ ] Implementation: unassign tests in `tests/hub/core/actions/test_assign.py`, `_editable` / `_applies_unassign` / `_edit_me` / `UNASSIGN_ME` in `assign.py`, registry entry in `actions/__init__.py`, R-50 in `docs/hub/requirements.md`
+- [ ] Quality checks (mypy, ruff, pytest targeted then full unit suite) — fix all issues
+- [ ] Commit message prepared
 
 ## Pull Request
+
+- [ ] PR review: review all changes against the plan and fix any findings
+- [ ] PR summary prepared
