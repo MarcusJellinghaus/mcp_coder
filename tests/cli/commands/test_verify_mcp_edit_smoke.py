@@ -1,4 +1,4 @@
-"""Tests for the _run_mcp_edit_smoke_test function in verify."""
+"""Tests for the _run_mcp_edit_smoke_test function in verify_mcp_edit_smoke."""
 
 import argparse
 from pathlib import Path
@@ -7,10 +7,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from mcp_coder.cli.commands.verify import (
-    _run_mcp_edit_smoke_test,
-    execute_verify,
-)
+from mcp_coder.cli.commands.verify import execute_verify
+from mcp_coder.cli.commands.verify_mcp_edit_smoke import _run_mcp_edit_smoke_test
 
 _LC_VERIFY = "mcp_coder.llm.providers.langchain.verification"
 _VERIFY = "mcp_coder.cli.commands.verify"
@@ -97,7 +95,7 @@ class TestMcpEditSmokeTest:
     def _symbols(self) -> dict[str, str]:
         return {"success": "[OK]", "failure": "[FAIL]", "warning": "[WARN]"}
 
-    @patch("mcp_coder.cli.commands.verify.prompt_llm")
+    @patch("mcp_coder.cli.commands.verify_mcp_edit_smoke.prompt_llm")
     def test_smoke_test_pass_displays_ok(
         self,
         mock_prompt_llm: MagicMock,
@@ -119,7 +117,7 @@ class TestMcpEditSmokeTest:
         assert result.marker == "[OK]"
         assert "edit verified" in result.value
 
-    @patch("mcp_coder.cli.commands.verify.prompt_llm")
+    @patch("mcp_coder.cli.commands.verify_mcp_edit_smoke.prompt_llm")
     def test_smoke_test_prompt_uses_posix_scratch_path(
         self,
         mock_prompt_llm: MagicMock,
@@ -135,7 +133,7 @@ class TestMcpEditSmokeTest:
         prompt = mock_prompt_llm.call_args.args[0]
         assert ".scratch/mcp_coder_verify.md" in prompt
 
-    @patch("mcp_coder.cli.commands.verify.prompt_llm")
+    @patch("mcp_coder.cli.commands.verify_mcp_edit_smoke.prompt_llm")
     def test_smoke_test_keeps_existing_scratch_dir(
         self,
         mock_prompt_llm: MagicMock,
@@ -156,7 +154,7 @@ class TestMcpEditSmokeTest:
         assert other.exists()
         assert not (scratch_dir / "mcp_coder_verify.md").exists()
 
-    @patch("mcp_coder.cli.commands.verify.prompt_llm")
+    @patch("mcp_coder.cli.commands.verify_mcp_edit_smoke.prompt_llm")
     def test_smoke_test_removes_scratch_dir_it_created(
         self,
         mock_prompt_llm: MagicMock,
@@ -171,7 +169,7 @@ class TestMcpEditSmokeTest:
 
         assert not (tmp_path / ".scratch").exists()
 
-    @patch("mcp_coder.cli.commands.verify.prompt_llm")
+    @patch("mcp_coder.cli.commands.verify_mcp_edit_smoke.prompt_llm")
     def test_smoke_test_keeps_created_scratch_dir_when_not_empty(
         self,
         mock_prompt_llm: MagicMock,
@@ -197,7 +195,7 @@ class TestMcpEditSmokeTest:
         assert agent_file.exists()
         assert not test_file.exists()
 
-    @patch("mcp_coder.cli.commands.verify.prompt_llm")
+    @patch("mcp_coder.cli.commands.verify_mcp_edit_smoke.prompt_llm")
     def test_smoke_test_skipped_when_scratch_gitignored_without_rule(
         self,
         mock_prompt_llm: MagicMock,
@@ -215,7 +213,7 @@ class TestMcpEditSmokeTest:
         mock_prompt_llm.assert_not_called()
         assert not (tmp_path / ".scratch").exists()
 
-    @patch("mcp_coder.cli.commands.verify.prompt_llm")
+    @patch("mcp_coder.cli.commands.verify_mcp_edit_smoke.prompt_llm")
     def test_smoke_test_runs_when_scratch_gitignored_with_rule(
         self,
         mock_prompt_llm: MagicMock,
@@ -242,7 +240,7 @@ class TestMcpEditSmokeTest:
         assert result.marker == "[OK]"
         assert not (tmp_path / ".scratch").exists()
 
-    @patch("mcp_coder.cli.commands.verify.prompt_llm")
+    @patch("mcp_coder.cli.commands.verify_mcp_edit_smoke.prompt_llm")
     def test_smoke_test_skipped_when_read_only_rule(
         self,
         mock_prompt_llm: MagicMock,
@@ -262,7 +260,7 @@ class TestMcpEditSmokeTest:
         mock_prompt_llm.assert_not_called()
         assert not (tmp_path / ".scratch").exists()
 
-    @patch("mcp_coder.cli.commands.verify.prompt_llm")
+    @patch("mcp_coder.cli.commands.verify_mcp_edit_smoke.prompt_llm")
     def test_smoke_test_skipped_when_rules_file_invalid(
         self,
         mock_prompt_llm: MagicMock,
@@ -281,7 +279,7 @@ class TestMcpEditSmokeTest:
         assert result.value == "skipped: invalid .mcp-file-access (see FILE ACCESS)"
         mock_prompt_llm.assert_not_called()
 
-    @patch("mcp_coder.cli.commands.verify.prompt_llm")
+    @patch("mcp_coder.cli.commands.verify_mcp_edit_smoke.prompt_llm")
     def test_smoke_test_fail_displays_warning(
         self,
         mock_prompt_llm: MagicMock,
@@ -297,7 +295,7 @@ class TestMcpEditSmokeTest:
         assert result.marker == "[WARN]"
         assert "edit not verified" in result.value
 
-    @patch("mcp_coder.cli.commands.verify.prompt_llm")
+    @patch("mcp_coder.cli.commands.verify_mcp_edit_smoke.prompt_llm")
     def test_smoke_test_error_displays_warning(
         self,
         mock_prompt_llm: MagicMock,
@@ -344,7 +342,7 @@ class TestMcpEditSmokeTest:
         mock_claude.return_value = _claude_ok()
         mock_lc.return_value = _langchain_ok()
         mock_mlflow.return_value = _mlflow_not_installed()
-        # prompt_llm returns OK for test prompt but does not edit file
+        # prompt_llm returns OK for test prompt but _mock_smoke_test_prompt_llm does not edit file
         mock_prompt_llm.return_value = _minimal_llm_response()
         mock_mcp_servers.return_value = _mcp_ok()
         mock_verify_config.return_value = {
@@ -358,7 +356,7 @@ class TestMcpEditSmokeTest:
 
         assert exit_code == 0
 
-    @patch("mcp_coder.cli.commands.verify.prompt_llm")
+    @patch("mcp_coder.cli.commands.verify_mcp_edit_smoke.prompt_llm")
     def test_smoke_test_gitignore_check_error_displays_warning(
         self,
         mock_prompt_llm: MagicMock,
@@ -366,7 +364,7 @@ class TestMcpEditSmokeTest:
     ) -> None:
         """An error from the access check becomes a warning row."""
         with patch(
-            f"{_VERIFY}.get_file_access",
+            "mcp_coder.cli.commands.verify_mcp_edit_smoke.get_file_access",
             side_effect=OSError("gitignore unreadable"),
         ):
             result = _run_mcp_edit_smoke_test(
@@ -378,7 +376,10 @@ class TestMcpEditSmokeTest:
         mock_prompt_llm.assert_not_called()
         assert not (tmp_path / ".scratch").exists()
 
-    @patch(f"{_VERIFY}.get_file_access", side_effect=OSError("gitignore unreadable"))
+    @patch(
+        "mcp_coder.cli.commands.verify_mcp_edit_smoke.get_file_access",
+        side_effect=OSError("gitignore unreadable"),
+    )
     @patch(f"{_VERIFY}.verify_config")
     @patch(f"{_VERIFY}.log_to_mlflow", create=True)
     @patch(f"{_VERIFY}.prompt_llm")
@@ -427,7 +428,7 @@ class TestMcpEditSmokeTest:
         assert "MCP edit smoke test" in output
         assert "edit not verified (gitignore unreadable)" in output
 
-    @patch("mcp_coder.cli.commands.verify.prompt_llm")
+    @patch("mcp_coder.cli.commands.verify_mcp_edit_smoke.prompt_llm")
     def test_smoke_test_cleans_up_file(
         self,
         mock_prompt_llm: MagicMock,

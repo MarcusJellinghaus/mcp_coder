@@ -8,7 +8,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from mcp_coder.cli.commands import verify, verify_sections
+from mcp_coder.cli.commands import verify_file_access_section, verify_sections
 from mcp_coder.cli.commands.verify import execute_verify
 from mcp_coder.mcp_workspace import verify_file_access
 from mcp_coder.utils.verify_render import SectionBuilder
@@ -180,13 +180,15 @@ class TestLookupReferenceProjects:
 @pytest.fixture
 def real_file_access() -> Generator[None, None, None]:
     """Use the real ``verify_file_access`` instead of the conftest default."""
-    with patch(f"{verify.__name__}.verify_file_access", verify_file_access):
+    with patch(
+        f"{verify_file_access_section.__name__}.verify_file_access", verify_file_access
+    ):
         yield
 
 
 def _section(workspace: Path, capsys: pytest.CaptureFixture[str]) -> tuple[bool, str]:
     """Run the FILE ACCESS printer; return its result and the printed text."""
-    ok = verify._print_file_access_section(
+    ok = verify_file_access_section._print_file_access_section(
         workspace, "/fake/.mcp.json", {}, _SYMBOLS, SectionBuilder()
     )
     return ok, capsys.readouterr().out

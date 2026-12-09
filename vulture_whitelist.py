@@ -188,6 +188,9 @@ _._mock_github_security_rows
 # cli/commands/conftest.py - Autouse fixture to mock verify_file_access
 _._mock_verify_file_access
 
+# cli/commands/conftest.py - Autouse fixture keeping the smoke test's prompt_llm off the real LLM
+_._mock_smoke_test_prompt_llm
+
 # test_verify_file_access_section.py - Opt-in fixture restoring the real
 # verify_file_access, pulled in via usefixtures("real_file_access")
 _.real_file_access
@@ -226,9 +229,9 @@ _._mock_enable_crash_logging
 # [jenkins] configured
 _._neutral_jenkins_verify
 
-# test_verify_jenkins.py - Per-class autouse fixture overriding the neutraliser
-# above with a configured (both-sections-pass) result, so TestJenkinsOrchestration
-# can assert where the sections print
+# test_verify_jenkins_orchestration.py - Per-class autouse fixture overriding
+# the neutraliser above with a configured (both-sections-pass) result, so
+# TestJenkinsOrchestration can assert where the sections print
 _._live_jenkins_verify
 
 # test_diagnostics.py - Fixture supplying the hostile Jenkins 403 error page
