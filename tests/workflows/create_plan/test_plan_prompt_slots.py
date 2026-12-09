@@ -6,7 +6,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from mcp_coder.workflows.create_plan import run_planning_prompts
-from tests.workflows.create_plan.test_prompt_execution import _make_issue_data
+from tests.workflows.create_plan.test_prompts import _make_issue_data
 
 _PROMPTS_MODULE = "mcp_coder.workflows.create_plan.prompts"
 

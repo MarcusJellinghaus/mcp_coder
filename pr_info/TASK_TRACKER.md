@@ -35,9 +35,9 @@ See [step_1.md](./steps/step_1.md)
 
 See [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation: rename `test_prompt_execution.py` → `test_prompts.py`, fix its importer, move `TestValidateOutputFiles` to `test_prerequisites.py`
-- [ ] Quality checks (22 + 5 tests pass, file sizes, silent-mock search, compact diff, mypy, ruff, pylint, vulture, lint-imports, tach, full unit suite) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: rename `test_prompt_execution.py` → `test_prompts.py`, fix its importer, move `TestValidateOutputFiles` to `test_prerequisites.py`
+- [x] Quality checks (22 + 5 tests pass, file sizes, silent-mock search, compact diff, mypy, ruff, pylint, vulture, lint-imports, tach, full unit suite) — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 

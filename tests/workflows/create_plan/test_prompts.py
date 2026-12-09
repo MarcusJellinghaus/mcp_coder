@@ -13,7 +13,6 @@ from mcp_coder.workflows.create_plan import (
     _load_prompt_or_exit,
     format_initial_prompt,
     run_planning_prompts,
-    validate_output_files,
 )
 from tests.github_factories import make_issue_data
 
@@ -520,61 +519,3 @@ class TestRunPlanningPrompts:
         assert result[1] is not None
         assert result[1].category == "planning_llm_timeout"
         assert result[1].stage == "Prompt 3 (timeout)"
-
-
-class TestValidateOutputFiles:
-    """Test validate_output_files function."""
-
-    def test_validate_output_files_both_exist(self, tmp_path: Path) -> None:
-        """Test validate_output_files when both required files exist."""
-        steps_dir = tmp_path / "pr_info" / "steps"
-        steps_dir.mkdir(parents=True)
-
-        summary_file = steps_dir / "summary.md"
-        summary_file.write_text("Summary content")
-
-        step_1_file = steps_dir / "step_1.md"
-        step_1_file.write_text("Step 1 content")
-
-        result = validate_output_files(tmp_path)
-
-        assert result is True
-
-    def test_validate_output_files_missing_summary(self, tmp_path: Path) -> None:
-        """Test validate_output_files when summary.md is missing."""
-        steps_dir = tmp_path / "pr_info" / "steps"
-        steps_dir.mkdir(parents=True)
-
-        step_1_file = steps_dir / "step_1.md"
-        step_1_file.write_text("Step 1 content")
-
-        result = validate_output_files(tmp_path)
-
-        assert result is False
-
-    def test_validate_output_files_missing_step_1(self, tmp_path: Path) -> None:
-        """Test validate_output_files when step_1.md is missing."""
-        steps_dir = tmp_path / "pr_info" / "steps"
-        steps_dir.mkdir(parents=True)
-
-        summary_file = steps_dir / "summary.md"
-        summary_file.write_text("Summary content")
-
-        result = validate_output_files(tmp_path)
-
-        assert result is False
-
-    def test_validate_output_files_both_missing(self, tmp_path: Path) -> None:
-        """Test validate_output_files when both files are missing."""
-        steps_dir = tmp_path / "pr_info" / "steps"
-        steps_dir.mkdir(parents=True)
-
-        result = validate_output_files(tmp_path)
-
-        assert result is False
-
-    def test_validate_output_files_directory_missing(self, tmp_path: Path) -> None:
-        """Test validate_output_files when pr_info/steps directory doesn't exist."""
-        result = validate_output_files(tmp_path)
-
-        assert result is False
