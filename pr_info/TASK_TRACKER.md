@@ -31,9 +31,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: Move issue validation to `define_labels_validation.py`, update docs rows — [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation: record baseline test count, move validation symbols to `define_labels_validation.py`, fix up imports/logger/docstring, rename and retarget the three test files, update `test_define_labels_format.py` import, update the five docs references
-- [ ] Quality checks — fix all issues (format, mypy, ruff, pytest full unit suite, pylint, vulture, lint-imports, tach, file size, leftover check, compact diff)
-- [ ] Commit message prepared
+- [x] Implementation: record baseline test count, move validation symbols to `define_labels_validation.py`, fix up imports/logger/docstring, rename and retarget the three test files, update `test_define_labels_format.py` import, update the five docs references
+- [x] Quality checks — fix all issues (format, mypy, ruff, pytest full unit suite, pylint, vulture, lint-imports, tach, file size, leftover check, compact diff)
+- [x] Commit message prepared
 
 ## Pull Request
 

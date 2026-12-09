@@ -8,7 +8,7 @@ Tests cover:
 from datetime import UTC, datetime, timedelta
 from unittest.mock import MagicMock
 
-from mcp_coder.cli.commands.define_labels import (
+from mcp_coder.cli.commands.define_labels_validation import (
     calculate_elapsed_minutes,
     check_stale_bot_process,
 )

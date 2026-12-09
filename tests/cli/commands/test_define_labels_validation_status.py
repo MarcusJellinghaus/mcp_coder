@@ -7,7 +7,7 @@ Tests cover:
 
 from unittest.mock import MagicMock
 
-from mcp_coder.cli.commands.define_labels import (
+from mcp_coder.cli.commands.define_labels_validation import (
     check_status_labels,
     initialize_issues,
 )
