@@ -31,9 +31,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: Move verify_sections helper tests to test_verify_sections.py — [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation: move `TestPromptSource`, `TestEnvironmentSection`, `TestProjectSection`; fix imports and module docstrings
-- [ ] Quality checks (mypy, ruff, pytest unit 21 + 15, collection count 472, file size ≤ 650) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: move `TestPromptSource`, `TestEnvironmentSection`, `TestProjectSection`; fix imports and module docstrings
+- [x] Quality checks (mypy, ruff, pytest unit 21 + 15, collection count 472, file size ≤ 650) — fix all issues
+- [x] Commit message prepared
 
 ### Step 3: Move MCP config warning tests to test_verify_mcp_config_warnings.py — [step_3.md](./steps/step_3.md)
 
