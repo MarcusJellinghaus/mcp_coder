@@ -25,3 +25,26 @@ applied
 applied
 applied: would_delete and its test_assessment_layers.py cases moved into step 3, so no renumbering was needed. TASK_TRACKER.md has no task entries yet (they are filled in automatically), so it was not changed. summary.md step list and test-file list updated.
 applied
+
+## Round 2 — 2026-12-09
+
+**Findings**:
+
+pr_info/steps/step_6.md:10 — medium — `tests/hub/core/columns/test_filter_values.py:61` asserts the exact set of filterable columns (`{"repo", "status", "pr", "jenkins", "session"}`). The new `assigned_to` column has `filter_values`, so this test breaks. Step 6 does not list the file, so the step's targeted test run misses the failure. Add the file and extend the expected set.
+pr_info/steps/step_4.md:51 — low — The new `bot_pickup` why-line `Launch bot is off for this repo` duplicates `LAUNCH_BOT_OFF`, which `jenkins_mismatch.py:141-144` already appends for waiting rows. The tooltip then shows two "bot off" lines. Reuse `LAUNCH_BOT_OFF`, or add the line only when the mismatch contributor did not.
+pr_info/steps/step_4.md:48 — low — The why-line `re-analysis once it closes` is added to every held `status-01b` row, including rows held only by an ignore label (`on hold: label wait`), where "once it closes" makes no sense. Add it only when `_hold_text` found blocker refs or a `BlockerHold`.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_6.md (around line 10), add tests/hub/core/columns/test_filter_values.py to the step's file and test list, and instruct the step to add "assigned_to" to the expected set of filterable columns asserted at line 61.
+- In pr_info/steps/step_4.md (around line 51), drop the separate `Launch bot is off for this repo` why-line for `bot_pickup` and reuse `LAUNCH_BOT_OFF`, or add it only when the jenkins_mismatch contributor did not already add it, so the tooltip shows a single bot-off line. Plan a test that asserts the tooltip has exactly one bot-off line.
+- In pr_info/steps/step_4.md (around line 48), add the `re-analysis once it closes` why-line only when `_hold_text` found blocker refs or a `BlockerHold`, not for rows held only by an ignore label. Plan a test for the label-only hold case.
+
+**Changes**:
+
+applied
+applied
+applied
+applied
