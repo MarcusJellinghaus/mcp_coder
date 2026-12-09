@@ -14,7 +14,7 @@ Part 2 of 3 · [How Claude permissions work](how-it-works.md) · [Design concept
 | Topic | Read | A | C | Write | A | C |
 |---|---|---|---|---|---|---|
 | Workspace files | read_file, list_directory, search_files, check_file_size | L | ✓ | save_file, edit_file, append_file, move_file, delete_this_file, delete_directory | L | ✓ |
-| Reference projects | get_reference_projects, list_reference_directory, read_reference_file, search_reference_files | L | ✓ | — | | |
+| Reference projects | get_reference_projects, list_reference_directory, read_reference_file, search_reference_files | L | ✓ | copy_reference_files | L | ✓ |
 | Git | git (read-only allowlist; `fetch` touches network/refs), get_base_branch, check_branch_status | L | ✓ | git_branch | S | ✓ |
 | | | | | git_branch_delete | – | ✓ |
 | | | | | git_commit, git_push | S, H | ✓ |

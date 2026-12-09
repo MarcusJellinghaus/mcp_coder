@@ -35,6 +35,7 @@ If you can't name the gap, use the MCP tool. Exempt: the approved commands under
 | List reference dir | `mcp__mcp-workspace__list_reference_directory` |
 | Get reference projects | `mcp__mcp-workspace__get_reference_projects` |
 | Search reference files | `mcp__mcp-workspace__search_reference_files` |
+| Copy files from a reference project | `mcp__mcp-workspace__copy_reference_files` |
 | Get base branch | `mcp__mcp-workspace__get_base_branch` |
 | Check file size | `mcp__mcp-workspace__check_file_size` |
 | Check branch status | `mcp__mcp-workspace__check_branch_status` |
