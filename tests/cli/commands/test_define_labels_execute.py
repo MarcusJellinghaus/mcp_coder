@@ -417,7 +417,7 @@ class TestExecuteDefineLabelsIgnoreLabels:
         assert mock_apply_labels.call_args.kwargs["ignore_labels"] == expected_ignore
 
     @patch("mcp_coder.cli.commands.define_labels.validate_labels_config")
-    @patch("mcp_coder.cli.commands.define_labels.LabelsManager")
+    @patch("mcp_coder.cli.commands.define_labels_sync.LabelsManager")
     @patch("mcp_coder.cli.commands.define_labels.load_labels_config")
     @patch("mcp_coder.cli.commands.define_labels.get_labels_config_path")
     @patch("mcp_coder.cli.commands.define_labels.resolve_project_dir")
@@ -451,7 +451,7 @@ class TestExecuteDefineLabelsIgnoreLabels:
         assert result == 1
         mock_manager.create_label.assert_called_once_with("wait", "fbca04", "Parked")
 
-    @patch("mcp_coder.cli.commands.define_labels.LabelsManager")
+    @patch("mcp_coder.cli.commands.define_labels_sync.LabelsManager")
     @patch("mcp_coder.cli.commands.define_labels.resolve_project_dir")
     def test_bundled_config_creates_missing_epic(
         self,
@@ -532,7 +532,10 @@ class TestExecuteDefineLabelsHubLabels:
             patch(f"{prefix}.get_labels_config_path"),
             patch(f"{prefix}.validate_labels_config"),
             patch(f"{prefix}.load_labels_config", return_value=config),
-            patch(f"{prefix}.LabelsManager", return_value=mock_manager),
+            patch(
+                "mcp_coder.cli.commands.define_labels_sync.LabelsManager",
+                return_value=mock_manager,
+            ),
         ):
             result = execute_define_labels(_make_namespace(project_dir=str(tmp_path)))
         return result, mock_manager

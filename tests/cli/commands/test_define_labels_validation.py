@@ -12,7 +12,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from mcp_coder.cli.commands.define_labels import validate_issues
+from mcp_coder.cli.commands.define_labels_validation import validate_issues
 from mcp_coder.mcp_workspace_github import IssueData
 from tests.github_factories import make_issue_data
 

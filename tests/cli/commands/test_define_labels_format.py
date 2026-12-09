@@ -6,10 +6,8 @@ Tests cover:
 
 import pytest
 
-from mcp_coder.cli.commands.define_labels import (
-    ValidationResults,
-    format_validation_summary,
-)
+from mcp_coder.cli.commands.define_labels import format_validation_summary
+from mcp_coder.cli.commands.define_labels_validation import ValidationResults
 
 
 def _empty_validation() -> ValidationResults:

@@ -11,7 +11,7 @@ from unittest.mock import MagicMock, call, patch
 
 import pytest
 
-from mcp_coder.cli.commands.define_labels import (
+from mcp_coder.cli.commands.define_labels_sync import (
     apply_labels,
     calculate_ignore_label_changes,
 )
@@ -78,7 +78,7 @@ class TestApplyLabelsIgnore:
         ("wait", "fbca04", "Parked"),
     ]
 
-    @patch("mcp_coder.cli.commands.define_labels.LabelsManager")
+    @patch("mcp_coder.cli.commands.define_labels_sync.LabelsManager")
     def test_creates_only_missing_ignore_labels(
         self,
         mock_manager_class: MagicMock,
@@ -109,7 +109,7 @@ class TestApplyLabelsIgnore:
         assert result["ignore_unchanged"] == []
         assert result["ignore_differs"] == ["blocked"]
 
-    @patch("mcp_coder.cli.commands.define_labels.LabelsManager")
+    @patch("mcp_coder.cli.commands.define_labels_sync.LabelsManager")
     def test_empty_create_result_raises(
         self,
         mock_manager_class: MagicMock,
@@ -123,7 +123,7 @@ class TestApplyLabelsIgnore:
         with pytest.raises(RuntimeError, match="Failed to create label 'wait'"):
             apply_labels(tmp_path, [], ignore_labels=[_WAIT])
 
-    @patch("mcp_coder.cli.commands.define_labels.LabelsManager")
+    @patch("mcp_coder.cli.commands.define_labels_sync.LabelsManager")
     def test_dry_run_does_not_create(
         self,
         mock_manager_class: MagicMock,
@@ -140,7 +140,7 @@ class TestApplyLabelsIgnore:
         mock_labels_manager.create_label.assert_not_called()
         assert result["ignore_created"] == ["wait"]
 
-    @patch("mcp_coder.cli.commands.define_labels.LabelsManager")
+    @patch("mcp_coder.cli.commands.define_labels_sync.LabelsManager")
     def test_ignore_labels_omitted_has_no_ignore_keys(
         self,
         mock_manager_class: MagicMock,
