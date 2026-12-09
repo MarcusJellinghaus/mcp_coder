@@ -45,7 +45,7 @@ from .model import (
     empty_snapshot,
 )
 from .options import HubOptions
-from .publish import PublishInputs, Registries, build_snapshot
+from .publish import PublishInputs, Registries, build_snapshot, reuse_previous
 from .rate_budget import utc_now
 from .repos import RepoRegistry
 from .results import ActionResult, CycleResult, RefreshOutcome
@@ -532,6 +532,7 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
             )
             snapshot, first_seen = build_snapshot(inputs, self._registries)
             self._state.record_first_seen(first_seen)
+            snapshot = reuse_previous(self._snapshot, snapshot)
         except Exception:  # pylint: disable=broad-exception-caught
             logger.exception("Hub publish failed; keeping the previous snapshot")
             return

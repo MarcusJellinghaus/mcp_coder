@@ -201,6 +201,43 @@ def _filter_lookups(ids: Iterable[str]) -> dict[str, ValueFn]:
     return {cid: functools.partial(_filter_value, column_id=cid) for cid in ids}
 
 
+def reuse_previous(prev: HubSnapshot, new: HubSnapshot) -> HubSnapshot:
+    """Swap rows equal to ``prev``'s for ``prev``'s objects; reuse ``prev.groups`` when all nodes are equal.
+
+    Front-ends decide "unchanged" by identity, so a row or group tree that did
+    not change between two publishes must be the same object. Equality is
+    ``RowView.__eq__``: the render fields follow from the compared fields and
+    the fixed column set, so they are left out.
+
+    Returns:
+        A snapshot equal to ``new``; only object identities differ.
+    """
+    old = {row.key: row for row in prev.scope_rows}
+    scope_rows = tuple(
+        old[row.key] if row.key in old and old[row.key] == row else row
+        for row in new.scope_rows
+    )
+    by_key = {row.key: row for row in scope_rows}
+
+    def pick(row: RowView) -> RowView:
+        return by_key.get(row.key, row)
+
+    rows = tuple(pick(row) for row in new.rows)
+    groups = tuple(
+        dataclasses.replace(
+            node,
+            row=pick(node.row) if node.row is not None else None,
+            children=[pick(child) for child in node.children],
+        )
+        for node in new.groups
+    )
+    if len(groups) == len(prev.groups) and all(
+        a == b for a, b in zip(groups, prev.groups, strict=True)
+    ):
+        groups = prev.groups
+    return dataclasses.replace(new, scope_rows=scope_rows, rows=rows, groups=groups)
+
+
 def build_snapshot(  # pylint: disable=too-many-locals
     inputs: PublishInputs, registries: Registries
 ) -> tuple[HubSnapshot, dict[IssueKey, tuple[str | None, datetime]]]:
