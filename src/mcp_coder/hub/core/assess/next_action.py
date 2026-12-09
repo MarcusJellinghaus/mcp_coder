@@ -47,12 +47,22 @@ MISSING_OFF_WHY = (
 )
 WAITS_FOR_BOT_WHY = "waits for the Launch bot"
 
+_SHOWN_BLOCKERS = 3
+"""Blockers named in the hold text; the rest are counted as ``+K``."""
+
 
 def _hold_text(key: IssueKey, reasons: Sequence[HoldReason]) -> str:
-    """Return ``on hold: blocked by #N[, #M]``, ``on hold: label <name>`` or the reason."""
+    """Return ``on hold: blocked by #N[, #M]``, ``on hold: label <name>`` or the reason.
+
+    At most ``_SHOWN_BLOCKERS`` refs are named; ``+K`` counts the other open
+    blockers, known refs and a ``+K more`` remainder alike.
+    """
     refs = blocker_refs(key, reasons)
     if refs:
-        return "on hold: blocked by " + ", ".join(refs)
+        more = sum(r.more for r in reasons if isinstance(r, BlockerHold))
+        extra = max(len(refs) - _SHOWN_BLOCKERS, 0) + more
+        text = "on hold: blocked by " + ", ".join(refs[:_SHOWN_BLOCKERS])
+        return text + (f" +{extra}" if extra > 0 else "")
     first = reasons[0] if reasons else None
     if isinstance(first, LabelHold):
         return f"on hold: label {first.text}"

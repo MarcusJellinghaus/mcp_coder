@@ -38,6 +38,7 @@ from .status import get_folder_git_state, is_session_stale
 from .types import (
     Decision,
     DetectionSignals,
+    DirtyReason,
     IssueState,
     LivenessRule,
     LivenessVerdict,
@@ -351,7 +352,7 @@ def assess_session(
     git_status: str,
     directory_empty: bool,
     prior_last_active: bool | None,
-    dirty_reason: str | None = None,
+    dirty_reason: DirtyReason | None = None,
 ) -> SessionAssessment:
     """Pure composer: liveness -> issue-state -> transition -> decision.
 

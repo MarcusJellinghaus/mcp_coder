@@ -107,6 +107,10 @@ class Decision:
     destructive: bool
 
 
+DirtyReason = Literal["uncommitted", "unpushed", "stash"]
+"""Why a folder is Dirty: the first of these found, in this order."""
+
+
 @dataclass(frozen=True)
 class SessionAssessment:
     """Aggregated, frozen assessment built once per session per run.
@@ -126,8 +130,8 @@ class SessionAssessment:
     # "No Git"/"Error"). Carried so status display reads the SAME snapshot that
     # fed ``decide`` instead of re-running git (TOCTOU-free determinism).
     git_status: str = ""
-    # "uncommitted" | "unpushed" | "stash" when git_status == "Dirty", else None.
-    dirty_reason: str | None = None
+    # Set only when git_status == "Dirty".
+    dirty_reason: DirtyReason | None = None
 
     def _flatten(self) -> dict[str, Any]:
         """Flatten signals + the four typed sub-results into a JSON-safe dict.

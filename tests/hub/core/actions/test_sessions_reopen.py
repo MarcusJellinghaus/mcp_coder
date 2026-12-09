@@ -27,6 +27,7 @@ from mcp_coder.workflows.vscodeclaude.session_reopen import (
     dirty_reopen_message,
 )
 from mcp_coder.workflows.vscodeclaude.types import (
+    DirtyReason,
     LivenessRule,
     LivenessVerdict,
     SessionAssessment,
@@ -55,7 +56,7 @@ def _locks_free() -> Iterator[None]:
 
 
 def _row(
-    git: str = "Clean", *, dirty_reason: str | None = None, **overrides: Any
+    git: str = "Clean", *, dirty_reason: DirtyReason | None = None, **overrides: Any
 ) -> RowView:
     cell = SessionCell(
         folder=FOLDER,
@@ -253,7 +254,7 @@ def test_reopen_confirm_dirty_notice(git: str, notice: bool) -> None:
 
 
 @pytest.mark.parametrize("reason", ["unpushed", "stash"])
-def test_reopen_confirm_dirty_notice_names_the_reason(reason: str) -> None:
+def test_reopen_confirm_dirty_notice_names_the_reason(reason: DirtyReason) -> None:
     assert REOPEN_SESSION.confirm is not None
 
     text = REOPEN_SESSION.confirm(_row("Dirty", dirty_reason=reason))

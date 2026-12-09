@@ -7,7 +7,7 @@ import logging
 import threading
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args
 
 import pytest
 
@@ -29,7 +29,9 @@ from mcp_coder.hub.core.model import CellMap, RowView
 from mcp_coder.hub.core.options import HubOptions
 from mcp_coder.hub.core.settings import Settings
 from mcp_coder.mcp_workspace_github import GitHubRateLimitError, IssueData
+from mcp_coder.workflows.vscodeclaude.status import DIRTY_REASON_TEXT
 from mcp_coder.workflows.vscodeclaude.types import (
+    DirtyReason,
     LaunchOutcome,
     LivenessRule,
     LivenessVerdict,
@@ -230,6 +232,20 @@ def test_confirm_warning_names_the_dirty_reason(
     text = DELETE_SESSION_FOLDER.confirm(_row(_cell(git="Dirty", dirty_reason=reason)))
     assert text is not None
     assert text.endswith(f"\nGit: Dirty\n{warning}")
+
+
+def test_every_dirty_reason_has_its_own_warning() -> None:
+    assert set(DIRTY_REASON_TEXT) == set(get_args(DirtyReason))
+    assert DELETE_SESSION_FOLDER.confirm is not None
+    warnings = set()
+    for reason in get_args(DirtyReason):
+        text = DELETE_SESSION_FOLDER.confirm(
+            _row(_cell(git="Dirty", dirty_reason=reason))
+        )
+        assert text is not None
+        assert text.endswith(" will be lost.")
+        warnings.add(text.rsplit("\n", 1)[1])
+    assert len(warnings) == len(get_args(DirtyReason))
 
 
 # ------------------------------------------------------------------------- run

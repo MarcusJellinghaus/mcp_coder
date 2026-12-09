@@ -2,7 +2,6 @@
 
 import logging
 from pathlib import Path
-from typing import Literal
 
 from tabulate import tabulate
 
@@ -18,6 +17,7 @@ from ...workflow_utils.rate_limit import raise_if_rate_limited
 from .helpers import load_to_be_deleted
 from .issues import is_status_eligible_for_session, status_requires_linked_branch
 from .types import (
+    DirtyReason,
     SessionAction,
     SessionAssessment,
     StatusRow,
@@ -27,10 +27,7 @@ from .types import (
 
 logger = logging.getLogger(__name__)
 
-DirtyReason = Literal["uncommitted", "unpushed", "stash"]
-"""Why a folder is Dirty: the first of these found, in this order."""
-
-DIRTY_REASON_TEXT: dict[str, str] = {
+DIRTY_REASON_TEXT: dict[DirtyReason, str] = {
     "uncommitted": "uncommitted changes",
     "unpushed": "unpushed commits",
     "stash": "stashed changes",

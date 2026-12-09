@@ -245,15 +245,33 @@ def test_run_success_without_cache_entry_patches_snapshot_issue(
     assert result.refresh == {ISSUE_CACHE: False}
 
 
+def test_run_refresh_failure_after_assign_is_still_ok(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _patch(
+        monkeypatch,
+        edited=make_issue(1, assignees=[LOGIN]),
+        refreshed=RuntimeError("cache"),
+    )
+    row = _row()
+    result = ASSIGN_ME.run(_ctx(row), row)
+
+    assert result.ok is True
+    assert result.message == f"assigned #1 to @{LOGIN} — cache refresh failed: cache"
+    expected = {**make_issue(1), "assignees": [LOGIN]}
+    assert result.issues[KEY].value == expected
+    assert result.refresh == {ISSUE_CACHE: False}
+    assert KEY in result.memory
+
+
 @pytest.mark.parametrize(
     ("edited", "refreshed"),
     [
         (RuntimeError("boom"), None),
         (make_issue(0, assignees=[LOGIN]), None),
         (make_issue(1, assignees=["other"]), None),
-        (make_issue(1, assignees=[LOGIN]), RuntimeError("cache")),
     ],
-    ids=["edit-raises", "number-zero", "me-missing", "refresh-raises"],
+    ids=["edit-raises", "number-zero", "me-missing"],
 )
 def test_run_failures(
     monkeypatch: pytest.MonkeyPatch,

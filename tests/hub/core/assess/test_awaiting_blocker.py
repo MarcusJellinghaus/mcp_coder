@@ -243,7 +243,7 @@ CASES = [
                 open_count=5,
                 refs=[_ref(DEFAULT_REPO, n, "open") for n in range(2, 7)],
             ),
-            "on hold: blocked by #2, #3, #4, #5, #6",
+            "on hold: blocked by #2, #3, #4 +2",
             open_blockers=tuple((DEFAULT_REPO, n) for n in range(2, 7)),
             reanalysis=True,
         ),
@@ -252,7 +252,7 @@ CASES = [
     pytest.param(
         Case(
             _issue(open_count=3, refs=OPEN_2),
-            "on hold: blocked by #2",
+            "on hold: blocked by #2 +2",
             open_blockers=((DEFAULT_REPO, 2),),
             why_also=("held: +2 more",),
             reanalysis=True,

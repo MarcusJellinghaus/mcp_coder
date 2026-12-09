@@ -19,13 +19,18 @@ from .session_launch import launch_vscode
 from .session_restart import restart_closed_sessions
 from .sessions import clear_session_last_active, update_session_pid
 from .status import DIRTY_REASON_TEXT
-from .types import SessionAction, SessionAssessment, VSCodeClaudeSession
+from .types import (
+    DirtyReason,
+    SessionAction,
+    SessionAssessment,
+    VSCodeClaudeSession,
+)
 from .workspace import get_workspace_file_path
 
 logger = logging.getLogger(__name__)
 
 
-def dirty_reopen_message(reason: str | None) -> str:
+def dirty_reopen_message(reason: DirtyReason | None) -> str:
     """Result of reopening a dirty folder: VS Code starts, nothing is regenerated.
 
     Args:

@@ -88,7 +88,7 @@ def test_issue_ref_text() -> None:
             (X5,),
             [
                 BlockerHold("blocked by #5 (owner/x)", ref=IssueRef(X5, "open")),
-                BlockerHold("+2 more"),
+                BlockerHold("+2 more", more=2),
             ],
         ),
     ],

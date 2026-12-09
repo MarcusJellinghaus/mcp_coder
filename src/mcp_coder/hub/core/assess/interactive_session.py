@@ -17,7 +17,7 @@ from typing import Literal
 
 from mcp_coder.workflows.vscodeclaude.session_reopen import reopen_refusal
 from mcp_coder.workflows.vscodeclaude.status import DIRTY_REASON_TEXT
-from mcp_coder.workflows.vscodeclaude.types import StatusRow
+from mcp_coder.workflows.vscodeclaude.types import DirtyReason, StatusRow
 
 from ..cycles.base import cycle_repos
 from ..cycles.interactive_launch import (
@@ -69,9 +69,9 @@ class SessionCell:  # pylint: disable=too-many-instance-attributes
     """Folder / Git / VS Code tooltip lines, three per session."""
     refusal: str | None = None
     """Why the single live, closed session cannot be reopened; ``None`` otherwise."""
-    dirty_reason: str | None = None
-    """The single live session's dirty reason (``"uncommitted"`` /
-    ``"unpushed"`` / ``"stash"``); ``None`` when not dirty or not a sole session."""
+    dirty_reason: DirtyReason | None = None
+    """The single live session's dirty reason; ``None`` when not dirty or not a
+    sole session."""
     launch_interactive: bool = False
     """D-28: Launch interactive runs for the row's repo
     (``cycle_repos("interactive", …)``)."""
@@ -164,7 +164,7 @@ def _session_lines(
             vscode = status_row.vscode
         git = part.assessment.git_status
         reason = part.assessment.dirty_reason
-        if reason is not None and reason in DIRTY_REASON_TEXT:
+        if reason is not None:
             git = f"{git} ({DIRTY_REASON_TEXT[reason]})"
         lines.extend(
             [

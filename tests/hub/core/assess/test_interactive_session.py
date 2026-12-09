@@ -32,6 +32,7 @@ from mcp_coder.hub.core.sources.sessions import (
     SessionPart,
 )
 from mcp_coder.workflows.vscodeclaude.types import (
+    DirtyReason,
     LaunchOutcome,
     LivenessRule,
     LivenessVerdict,
@@ -65,7 +66,7 @@ def _part(
     tbd: bool = False,
     git: str = "Clean",
     is_open: bool = True,
-    dirty_reason: str | None = None,
+    dirty_reason: DirtyReason | None = None,
 ) -> SessionPart:
     assessment = replace(
         make_assessment(folder, is_open=is_open),

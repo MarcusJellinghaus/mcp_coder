@@ -74,7 +74,9 @@ def _confirm(row: RowView | None) -> str | None:
 def _run(ctx: ActionContext, row: RowView | None) -> ActionResult:
     """Assign the row's issue to the current user and re-read it into the cache.
 
-    GitHub errors are logged and returned as a not-ok result.
+    Errors of the assign itself are logged and returned as a not-ok result.
+    A failed cache re-read after a successful assign keeps ``ok=True``: the
+    snapshot issue patched with the returned assignees is the fact.
 
     Returns:
         ``ok=True`` with the refreshed issue as replacement fact, a
@@ -104,13 +106,19 @@ def _run(ctx: ActionContext, row: RowView | None) -> ActionResult:
             return ActionResult(ok=False, message="assign failed — see hub.log")
         if me.casefold() not in {login.casefold() for login in edited["assignees"]}:
             return ActionResult(ok=False, message=f"GitHub did not assign @{me}")
-        data = refresh_issue_in_cache(
-            RepoIdentifier.from_full_name(ref.full_name), manager, number
-        )
     except Exception as exc:  # pylint: disable=broad-exception-caught
         logger.warning("Hub assign: issue #%d to @%s failed: %s", number, me, exc)
         return ActionResult(ok=False, message=f"assign error: {exc}")
     logger.info("Hub assign: issue #%d assigned to @%s", number, me)
+    message = f"assigned #{number} to @{me}"
+    try:
+        data = refresh_issue_in_cache(
+            RepoIdentifier.from_full_name(ref.full_name), manager, number
+        )
+    except Exception as exc:  # pylint: disable=broad-exception-caught
+        logger.warning("Hub assign: cache refresh of issue #%d failed: %s", number, exc)
+        data = None
+        message += f" — cache refresh failed: {exc}"
     fact = (
         data
         if data is not None
@@ -118,7 +126,7 @@ def _run(ctx: ActionContext, row: RowView | None) -> ActionResult:
     )
     return ActionResult(
         ok=True,
-        message=f"assigned #{number} to @{me}",
+        message=message,
         refresh={ISSUE_CACHE: False},
         issues={key: Fact(fact, read_at)},
         memory={key: lambda m: dataclasses.replace(m, refreshed_at=read_at)},

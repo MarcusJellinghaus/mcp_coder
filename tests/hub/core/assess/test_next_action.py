@@ -59,6 +59,7 @@ from mcp_coder.hub.core.sources.sessions import (
 )
 from mcp_coder.workflows.vscodeclaude.types import (
     Decision,
+    DirtyReason,
     IssueState,
     LivenessRule,
     LivenessVerdict,
@@ -142,7 +143,7 @@ def _assessment(  # pylint: disable=too-many-arguments
     eligible: bool = True,
     stale: bool = False,
     dependency_blocked: bool = False,
-    dirty_reason: str | None = None,
+    dirty_reason: DirtyReason | None = None,
 ) -> SessionAssessment:
     base = make_assessment("C:/w/repo_1")
     return replace(
@@ -292,7 +293,7 @@ class SessionCase:
 
 
 def _closed_issue(
-    git: str = "Clean", reason: str = "", dirty_reason: str | None = None
+    git: str = "Clean", reason: str = "", dirty_reason: DirtyReason | None = None
 ) -> SessionAssessment:
     """Return a closed session of a closed, no longer eligible issue."""
     return _assessment(
@@ -518,6 +519,24 @@ def test_held_by_blocker(blocker: IssueKey, text: str) -> None:
 
 def test_held_by_blocker_count_only() -> None:
     assert _row(_facts(blocked_by_open=2)).next_action == "on hold: blocked by 2"
+
+
+def test_held_by_more_than_three_blockers_names_three_and_counts_the_rest() -> None:
+    blockers = tuple((DEFAULT_REPO, n) for n in (2, 3, 4, 5, 6))
+    row = _row(_facts(blocked_by_open=5), _ctx(blockers=blockers))
+    assert row.next_action == "on hold: blocked by #2, #3, #4 +2"
+
+
+def test_held_by_known_blockers_plus_count_only_remainder() -> None:
+    blockers = ((DEFAULT_REPO, 2), (DEFAULT_REPO, 3))
+    row = _row(_facts(blocked_by_open=4), _ctx(blockers=blockers))
+    assert row.next_action == "on hold: blocked by #2, #3 +2"
+
+
+def test_held_by_many_known_blockers_plus_remainder_counts_both() -> None:
+    blockers = tuple((DEFAULT_REPO, n) for n in (2, 3, 4, 5))
+    row = _row(_facts(blocked_by_open=6), _ctx(blockers=blockers))
+    assert row.next_action == "on hold: blocked by #2, #3, #4 +3"
 
 
 def test_awaiting_blocker_held_by_blocker_adds_reanalysis_why() -> None:

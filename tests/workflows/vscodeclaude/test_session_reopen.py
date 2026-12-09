@@ -22,6 +22,7 @@ from mcp_coder.workflows.vscodeclaude.sessions import (
 )
 from mcp_coder.workflows.vscodeclaude.types import (
     Decision,
+    DirtyReason,
     IssueState,
     SessionAction,
     SessionAssessment,
@@ -299,7 +300,10 @@ def test_reopen_refused_calls_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
     ],
 )
 def test_reopen_dirty_launches_as_is(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, reason: str | None, text: str
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    reason: DirtyReason | None,
+    text: str,
 ) -> None:
     """A dirty folder gets VS Code on its workspace file, no restart flow."""
     fake = _FakeReopen(monkeypatch)
