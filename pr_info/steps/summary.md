@@ -24,7 +24,7 @@ The issue body is the requirements source. Its §2 table defines every Next Acti
 | `retrying — see tooltip` | Same trigger conditions as today's `sessions error` / `sessions unknown` texts. Only the wording and the yellow level change. |
 | `--no-launch` | Needs no code: `cycle_repos` returns `()`, so the rows show the "(off)" texts. |
 | Assigned-to cell | A plain `tuple[str, ...]` of logins, with the current user shown as `me`. The `status` contributor writes it. |
-| Bot queued tooltip | One why-line: `Launch bot is off for this repo`, else `waits for the Launch bot`. |
+| Bot queued tooltip | One why-line: `LAUNCH_BOT_OFF` (from `jenkins_mismatch`, added only if not already there), else `waits for the Launch bot`. |
 | CLI | `ACTION_DISPLAY`, the CLI status strings and `Decision.reason` stay (D-94). |
 
 ## Architectural / design changes
@@ -86,6 +86,7 @@ Modified (tests):
 - `tests/hub/test_real_data_probe.py`
 - `tests/hub/core/assess/test_status.py`
 - `tests/hub/core/columns/test_basic.py`
+- `tests/hub/core/columns/test_filter_values.py`
 - `tests/hub/core/actions/test_merge.py` (only if its order list needs it)
 
 Modified (docs):

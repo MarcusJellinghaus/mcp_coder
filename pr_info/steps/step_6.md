@@ -11,6 +11,7 @@ Read `pr_info/steps/summary.md` and §3 of issue #1661, then implement this step
   - `tests/hub/core/assess/test_status.py`
   - new: `tests/hub/core/columns/test_assignees.py`
   - `tests/hub/core/columns/test_basic.py` (registry list)
+  - `tests/hub/core/columns/test_filter_values.py` (set of filterable columns)
   - `tests/hub/ui/test_main_window.py` (only if a count or order assertion breaks)
 
 ## WHAT
@@ -47,3 +48,4 @@ ASSIGNED_TO_COLUMN = ColumnSpec(
 - `test_basic.py`:
   - The registry order includes `"assigned_to"` before `"tasks"`.
   - The hidden list is `["assigned_to", "tasks"]`.
+- `test_filter_values.py`: `test_filterable_columns_are_repo_status_pr_jenkins_session` expects `{"repo", "status", "pr", "jenkins", "session", "assigned_to"}`. Rename the test to match.

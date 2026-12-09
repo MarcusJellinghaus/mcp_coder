@@ -45,10 +45,10 @@ fact error, or (row and row.folder is None and sessions unknown) → Y "retrying
 len(live parts) >= 2 → DR "close the extra sessions"            (keep reason "2+ sessions for this issue")
 one live part → _session_action(...)
 status None and status_labels → "fix status labels"            (DR already raised by `status`)
-draft.held → _hold_text(...); for status-01b add why "re-analysis once it closes"
+draft.held → _hold_text(...); for status-01b add why "re-analysis once it closes" only when a BlockerHold is among draft.hold_reasons (not for a label-only hold)
 status.internal_id == "merged" → "merged"
 category bot_busy → f"bot: {step} running" (step None → "bot: running")
-category bot_pickup → "bot: queued"; why "Launch bot is off for this repo" if repo not in cycle_repos("bot", …) else "waits for the Launch bot"
+category bot_pickup → "bot: queued"; why: repo not in cycle_repos("bot", …) → append LAUNCH_BOT_OFF (import from .jenkins_mismatch) unless draft.why already has it; else "waits for the Launch bot"
 status and not status.session_eligible (human status, e.g. status-10) → "waiting for merge"
 row.kind needs_branch → Y "link a branch"
 row.kind create_untrusted → Y "your turn: review only (untrusted body)"
@@ -84,8 +84,8 @@ Stale clean closed session: on → `folder will be removed`; off → falls to `d
 - would delete on / off; stale on / off; reopenable on / off
 - skip (`unverified git status`)
 - 2+ sessions, retrying (a fact error puts `sessions error: <error>` into `why`; unknown sessions put `sessions unknown`)
-- fix status labels, held label, held blocker (short ref), 01b why-line
-- merged, bot running with step, bot queued (both why-lines)
+- fix status labels, held label, held blocker (short ref), 01b why-line for a blocker hold; a `status-01b` row held only by an ignore label (`on hold: label wait`) gets no `re-analysis once it closes` why-line
+- merged, bot running with step, bot queued (both why-lines); with the Launch bot off and a jenkins_mismatch "waiting" result, `why` contains `LAUNCH_BOT_OFF` exactly once
 - waiting for merge for another user's `status-10`
 - link a branch, untrusted, create on / queued / off
 - assign to a human, your turn with and without step, waiting for @x
