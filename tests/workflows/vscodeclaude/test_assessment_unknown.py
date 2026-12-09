@@ -31,7 +31,7 @@ from tests.workflows.vscodeclaude.conftest import (
 
 _SNAP = "mcp_coder.workflows.vscodeclaude.assessment.capture_detection_snapshot"
 _GATHER = "mcp_coder.workflows.vscodeclaude.assessment.gather_signals"
-_GIT_STATUS = "mcp_coder.workflows.vscodeclaude.assessment.get_folder_git_status"
+_GIT_STATUS = "mcp_coder.workflows.vscodeclaude.assessment.get_folder_git_state"
 _IGNORE = "mcp_coder.workflows.vscodeclaude.assessment.get_ignore_labels"
 _USERNAME = "mcp_coder.workflows.vscodeclaude.assessment.get_github_username"
 _FETCH = "mcp_coder.workflows.vscodeclaude.assessment._fetch_issue_individually"
@@ -136,7 +136,7 @@ class TestDecideUnknownFacts:
         assert decision.action == SessionAction.RESTART
 
 
-@patch(_GIT_STATUS, return_value="Clean")
+@patch(_GIT_STATUS, return_value=("Clean", None))
 @patch(_GATHER)
 @patch(_SNAP)
 @patch(_USERNAME, return_value="testuser")
@@ -210,7 +210,7 @@ class TestBuildAssessmentsFetchMissing:
         assert result["C:/work/a"].issue_state.unknown is False
 
 
-@patch(_GIT_STATUS, return_value="Clean")
+@patch(_GIT_STATUS, return_value=("Clean", None))
 @patch(_GATHER)
 @patch(_SNAP)
 @patch(_USERNAME, return_value="testuser")

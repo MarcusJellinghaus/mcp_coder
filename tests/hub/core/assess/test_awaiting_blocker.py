@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any, cast
@@ -11,6 +12,8 @@ import pytest
 from mcp_coder.hub.core.assess import CONTRIBUTORS
 from mcp_coder.hub.core.assess.awaiting_blocker import AwaitingBlockerContributor
 from mcp_coder.hub.core.assess.base import assess_row
+from mcp_coder.hub.core.assess.next_action import REANALYSIS_WHY
+from mcp_coder.hub.core.labels import LabelCatalogue, catalogue_from_config
 from mcp_coder.hub.core.model import Fact, IssueKey, LinkIndex, PartKey, RowView
 from mcp_coder.hub.core.sources.sessions import (
     SESSIONS,
@@ -19,6 +22,7 @@ from mcp_coder.hub.core.sources.sessions import (
 )
 from mcp_coder.mcp_workspace_github import IssueData
 from mcp_coder.workflows.vscodeclaude.types import SessionAction, StatusRow
+from tests.hub.catalogue_config import CATALOGUE_CONFIG
 from tests.hub.conftest import (
     DEFAULT_REPO,
     NOW,
@@ -31,10 +35,23 @@ from tests.hub.conftest import (
 
 S01B = "status-01b:analysed-awaiting-blocker"
 S04 = "status-04:plan-review"
+STEP = "/issue_analyse_supervisor"
 KEY: IssueKey = (DEFAULT_REPO, 1)
 OTHER_REPO = "owner/other"
 SUMMARY_OK: dict[PartKey[Any], Fact[Any]] = {SESSIONS_SUMMARY: Fact(1, NOW)}
-CREATE = "-> Create and start"
+YOUR_TURN = f"your turn: {STEP}"
+
+
+def _catalogue() -> LabelCatalogue:
+    """Fixture catalogue with ``status-01b`` session-eligible, as in labels.json."""
+    config = copy.deepcopy(CATALOGUE_CONFIG)
+    for entry in config["workflow_labels"]:
+        if entry["name"] == S01B:
+            entry["vscodeclaude"] = {"commands": [STEP]}
+    return catalogue_from_config(config)
+
+
+CATALOGUE = _catalogue()
 
 
 def _ref(repo: str, number: int, state: str) -> dict[str, Any]:
@@ -63,7 +80,7 @@ def _create_row() -> StatusRow:
         status=S01B,
         git="-",
         vscode="-",
-        action=CREATE,
+        action="-> Create and start",
     )
 
 
@@ -91,8 +108,6 @@ class Case:
 
     issue: IssueData
     next_action: str
-    prefix: bool = False
-    """Match ``next_action`` as a prefix instead of exactly."""
     open_blockers: tuple[IssueKey, ...] = ()
     status_row: StatusRow | None = None
     sessions: Fact[tuple[SessionPart, ...]] | None = None
@@ -101,6 +116,8 @@ class Case:
     """The contributor's why-line; ``None`` means it adds none."""
     why_also: tuple[str, ...] = field(default_factory=tuple)
     """Other why-lines that must still be present."""
+    reanalysis: bool = False
+    """The held row carries the ``re-analysis once it closes`` why-line."""
 
 
 def _row(case: Case) -> RowView:
@@ -108,6 +125,7 @@ def _row(case: Case) -> RowView:
         open_blockers={KEY: case.open_blockers} if case.open_blockers else {}
     )
     ctx = make_context(
+        labels=CATALOGUE,
         links=links,
         status_rows={KEY: case.status_row} if case.status_row is not None else {},
         global_facts=SUMMARY_OK,
@@ -129,49 +147,52 @@ CASES = [
     pytest.param(
         Case(
             _issue(refs=OPEN_2),
-            "waiting on #2",
+            "on hold: blocked by #2",
             open_blockers=((DEFAULT_REPO, 2),),
+            reanalysis=True,
         ),
         id="native_blocker",
     ),
     pytest.param(
-        Case(_issue(labels=(S01B, "wait"), open_count=0), "held: wait", prefix=True),
+        Case(_issue(labels=(S01B, "wait"), open_count=0), "on hold: label wait"),
         id="ignore_label_only",
     ),
     pytest.param(
         Case(
             _issue(labels=(S01B, "wait"), refs=OPEN_2),
-            "waiting on #2",
+            "on hold: blocked by #2",
             open_blockers=((DEFAULT_REPO, 2),),
             why_also=("held: wait — Waiting",),
+            reanalysis=True,
         ),
         id="both",
     ),
     pytest.param(
         Case(
             _issue(refs=[_ref(OTHER_REPO, 5, "open")]),
-            "waiting on owner/other#5",
+            "on hold: blocked by #5 (owner/other)",
             open_blockers=((OTHER_REPO, 5),),
+            reanalysis=True,
         ),
         id="cross_repo",
     ),
     pytest.param(
         Case(
             _issue(open_count=0),
-            CREATE,
+            YOUR_TURN,
             status_row=_create_row(),
             why="blocker released — re-analysis",
         ),
         id="no_hold",
     ),
     pytest.param(
-        Case(_issue(labels=(S04,)), "held: ", prefix=True),
+        Case(_issue(labels=(S04,)), "on hold: blocked by 1"),
         id="not_01b",
     ),
     pytest.param(
         Case(
             _issue(open_count=0, refs=CLOSED_2),
-            CREATE,
+            YOUR_TURN,
             status_row=_create_row(),
             why="blocker #2 closed — re-analysis",
         ),
@@ -180,7 +201,7 @@ CASES = [
     pytest.param(
         Case(
             _issue(refs=OPEN_2),
-            "(active)",
+            "continue in VS Code",
             open_blockers=((DEFAULT_REPO, 2),),
             status_row=_session_row(),
             sessions=Fact((_part(),), NOW),
@@ -190,18 +211,20 @@ CASES = [
     pytest.param(
         Case(
             _issue(refs=OPEN_2),
-            "waiting on #2",
+            "on hold: blocked by #2",
             open_blockers=((DEFAULT_REPO, 2),),
             sessions=Fact((_part(tbd=True),), NOW),
+            reanalysis=True,
         ),
         id="tbd_session_only",
     ),
     pytest.param(
         Case(
             _issue(refs=OPEN_2),
-            "sessions error: locked",
+            "retrying — see tooltip",
             open_blockers=((DEFAULT_REPO, 2),),
             sessions=Fact((), NOW, error="locked"),
+            why_also=("sessions error: locked",),
         ),
         id="sessions_error",
     ),
@@ -220,16 +243,19 @@ CASES = [
                 open_count=5,
                 refs=[_ref(DEFAULT_REPO, n, "open") for n in range(2, 7)],
             ),
-            "waiting on #2, #3, #4 +2",
+            "on hold: blocked by #2, #3, #4 +2",
             open_blockers=tuple((DEFAULT_REPO, n) for n in range(2, 7)),
+            reanalysis=True,
         ),
         id="more_than_3",
     ),
     pytest.param(
         Case(
             _issue(open_count=3, refs=OPEN_2),
-            "waiting on #2 +2",
+            "on hold: blocked by #2 +2",
             open_blockers=((DEFAULT_REPO, 2),),
+            why_also=("held: +2 more",),
+            reanalysis=True,
         ),
         id="count_exceeds_refs",
     ),
@@ -239,7 +265,8 @@ CASES = [
                 open_count=2,
                 refs=[_ref(DEFAULT_REPO, 2, "closed"), _ref(DEFAULT_REPO, 3, "closed")],
             ),
-            "waiting on 2 blocker(s)",
+            "on hold: blocked by 2",
+            reanalysis=True,
         ),
         id="refs_closed_count_positive",
     ),
@@ -249,7 +276,7 @@ CASES = [
                 open_count=0,
                 refs=[_ref(DEFAULT_REPO, 2, "closed"), _ref(DEFAULT_REPO, 3, "closed")],
             ),
-            CREATE,
+            YOUR_TURN,
             status_row=_create_row(),
             why="blocker #2, #3 closed — re-analysis",
         ),
@@ -258,16 +285,16 @@ CASES = [
     pytest.param(
         Case(
             _issue(open_count=0, refs=[_ref(OTHER_REPO, 5, "closed")]),
-            CREATE,
+            YOUR_TURN,
             status_row=_create_row(),
-            why="blocker owner/other#5 closed — re-analysis",
+            why="blocker #5 (owner/other) closed — re-analysis",
         ),
         id="released_me_cross_repo",
     ),
     pytest.param(
         Case(
             _issue(open_count=0, refs=[]),
-            "assigned to @me",
+            YOUR_TURN,
             why="blocker released — re-analysis",
         ),
         id="released_me_cleared",
@@ -275,17 +302,17 @@ CASES = [
     pytest.param(
         Case(
             _issue(assignees=(), open_count=0),
-            "unassigned",
+            "assign to a human",
             why="assign to re-analyse",
         ),
         id="released_unassigned",
     ),
     pytest.param(
-        Case(_issue(assignees=("other",), open_count=0), "assigned to @other"),
+        Case(_issue(assignees=("other",), open_count=0), "waiting for @other"),
         id="released_other",
     ),
     pytest.param(
-        Case(_issue(open_count=None), "assigned to @me"),
+        Case(_issue(open_count=None), YOUR_TURN),
         id="count_none",
     ),
 ]
@@ -294,15 +321,12 @@ CASES = [
 @pytest.mark.parametrize("case", CASES)
 def test_awaiting_blocker_rows(case: Case) -> None:
     row = _row(case)
-    if case.prefix:
-        assert row.next_action.startswith(case.next_action)
-    else:
-        assert row.next_action == case.next_action
-    assert "waiting on" not in row.next_action or case.next_action.startswith(
-        "waiting on"
-    )
-    own_lines = [line for line in row.why if "re-analys" in line]
+    assert row.next_action == case.next_action
+    own_lines = [
+        line for line in row.why if "re-analys" in line and line != REANALYSIS_WHY
+    ]
     assert own_lines == ([case.why] if case.why is not None else [])
+    assert (REANALYSIS_WHY in row.why) is case.reanalysis
     for line in case.why_also:
         assert line in row.why
 

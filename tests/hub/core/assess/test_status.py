@@ -7,7 +7,11 @@ from collections.abc import Sequence
 import pytest
 
 from mcp_coder.hub.core.assess.base import RowDraft
-from mcp_coder.hub.core.assess.status import StatusContributor
+from mcp_coder.hub.core.assess.status import (
+    ASSIGNEES,
+    StatusContributor,
+    assignee_names,
+)
 from mcp_coder.hub.core.memory import PendingLabel, RowMemory
 from mcp_coder.hub.core.model import AssessContext, Attention
 from tests.hub.conftest import (
@@ -95,3 +99,29 @@ def test_no_status_label() -> None:
 def test_assignment(me: str | None, assignees: list[str], assignment: str) -> None:
     draft = _draft([S04], assignees=assignees, ctx=make_context(me=me))
     assert draft.assignment == assignment
+
+
+@pytest.mark.parametrize(
+    ("me", "assignees", "names"),
+    [
+        ("alice", ["Alice", "bob"], ("me", "bob")),
+        ("alice", ["bob"], ("bob",)),
+        (None, ["bob"], ("bob",)),
+        ("alice", [], ()),
+    ],
+    ids=["me", "other", "no_me", "none"],
+)
+def test_assignee_names(
+    me: str | None, assignees: list[str], names: tuple[str, ...]
+) -> None:
+    assert assignee_names(assignees, me) == names
+
+
+@pytest.mark.parametrize(
+    ("assignees", "names"),
+    [(["Alice", "bob"], ("me", "bob")), (["bob"], ("bob",)), ([], ())],
+    ids=["me", "other", "none"],
+)
+def test_assignees_cell(assignees: list[str], names: tuple[str, ...]) -> None:
+    draft = _draft([S04], assignees=assignees, ctx=make_context(me="alice"))
+    assert draft.cells[ASSIGNEES.name] == names

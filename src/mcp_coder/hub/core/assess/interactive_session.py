@@ -16,7 +16,8 @@ from dataclasses import dataclass
 from typing import Literal
 
 from mcp_coder.workflows.vscodeclaude.session_reopen import reopen_refusal
-from mcp_coder.workflows.vscodeclaude.types import StatusRow
+from mcp_coder.workflows.vscodeclaude.status import DIRTY_REASON_TEXT
+from mcp_coder.workflows.vscodeclaude.types import DirtyReason, StatusRow
 
 from ..cycles.base import cycle_repos
 from ..cycles.interactive_launch import (
@@ -68,6 +69,15 @@ class SessionCell:  # pylint: disable=too-many-instance-attributes
     """Folder / Git / VS Code tooltip lines, three per session."""
     refusal: str | None = None
     """Why the single live, closed session cannot be reopened; ``None`` otherwise."""
+    dirty_reason: DirtyReason | None = None
+    """The single live session's dirty reason; ``None`` when not dirty or not a
+    sole session."""
+    launch_interactive: bool = False
+    """D-28: Launch interactive runs for the row's repo
+    (``cycle_repos("interactive", …)``)."""
+    queued: bool = False
+    """A launchable row whose why-line is a ``queued: …`` text
+    (not ``launches next cycle``)."""
 
 
 SESSION_CELL: CellKey[SessionCell] = CellKey("interactive_session")
@@ -135,6 +145,7 @@ def _session_lines(
 ) -> tuple[str, ...]:
     """Return Folder / Git / VS Code lines for every session of the issue.
 
+    A dirty session's Git line names the reason, e.g. ``Dirty (unpushed commits)``.
     The VS Code line of the sole live session reads the status row when one
     exists for its folder; otherwise it is ``open`` / ``closed`` from the verdict.
     """
@@ -151,10 +162,14 @@ def _session_lines(
             and status_row.folder == folder
         ):
             vscode = status_row.vscode
+        git = part.assessment.git_status
+        reason = part.assessment.dirty_reason
+        if reason is not None:
+            git = f"{git} ({DIRTY_REASON_TEXT[reason]})"
         lines.extend(
             [
                 f"Folder: {folder}{suffix}",
-                f"Git: {part.assessment.git_status}",
+                f"Git: {git}",
                 f"VS Code: {vscode}",
             ]
         )
@@ -245,6 +260,14 @@ class InteractiveSessionContributor:
             and single is not None
             and not single.assessment.verdict.active
         )
+        enabled = cycle_repos("interactive", ctx.repos, ctx.settings, ctx.options)
+        launch_interactive = facts.repo.name in enabled
+        launch_why = (
+            _launch_why(capacity, _launch_candidates(ctx, enabled))
+            if launch_interactive and open_mode == "launch"
+            else None
+        )
+        queued = launch_why is not None and launch_why != LAUNCHES_NEXT_CYCLE
         draft.set_cell(
             SESSION_CELL,
             SessionCell(
@@ -262,13 +285,15 @@ class InteractiveSessionContributor:
                 text=_session_text(known, parts),
                 lines=_session_lines(parts, row),
                 refusal=refusal,
+                dirty_reason=sole.assessment.dirty_reason if sole else None,
+                launch_interactive=launch_interactive,
+                queued=queued,
             ),
         )
-        enabled = cycle_repos("interactive", ctx.repos, ctx.settings, ctx.options)
-        if facts.repo.name not in enabled:
+        if not launch_interactive:
             return
-        if open_mode == "launch":
-            draft.why.append(_launch_why(capacity, _launch_candidates(ctx, enabled)))
+        if launch_why is not None:
+            draft.why.append(launch_why)
         outcomes = facts.get(LAUNCH_OUTCOMES)
         for outcome in (outcomes.value or ()) if outcomes is not None else ():
             if outcome.kind == "skipped":

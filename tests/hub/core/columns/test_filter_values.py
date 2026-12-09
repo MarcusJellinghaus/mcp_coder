@@ -56,9 +56,9 @@ def _pr_row(cell: PrCell | None) -> RowView:
     return make_row(cells=CellMap(values))
 
 
-def test_filterable_columns_are_repo_status_pr_jenkins_session() -> None:
+def test_filterable_columns_are_repo_status_pr_jenkins_session_assigned_to() -> None:
     ids = {spec.id for spec in COLUMNS if spec.filter_values is not None}
-    assert ids == {"repo", "status", "pr", "jenkins", "session"}
+    assert ids == {"repo", "status", "pr", "jenkins", "session", "assigned_to"}
 
 
 def test_repo_values() -> None:

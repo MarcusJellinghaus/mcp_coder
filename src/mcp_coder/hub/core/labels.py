@@ -19,6 +19,7 @@ from mcp_coder.config.label_config import (
     ignore_labels_by_name,
     load_labels_config,
 )
+from mcp_coder.config.workflow_mapping import STEP_OF_LABEL
 
 logger = logging.getLogger(__name__)
 
@@ -47,6 +48,8 @@ class StatusInfo:
     failure: bool = False
     # Non-empty vscodeclaude.commands: a VSCodeClaude session can start here
     session_eligible: bool = False
+    # First vscodeclaude.commands entry; for bot statuses, the STEP_OF_LABEL workflow
+    step: str | None = None
 
 
 @dataclass(frozen=True)
@@ -87,6 +90,8 @@ def _attention(value: object) -> AttentionLevel | None:
 def _status_info(entry: Mapping[str, Any]) -> StatusInfo:
     name = str(entry["name"])
     category = entry.get("category")
+    commands = (entry.get("vscodeclaude") or {}).get("commands") or []
+    step = str(commands[0]) if commands else STEP_OF_LABEL.get(name)
     return StatusInfo(
         name=name,
         internal_id=str(entry.get("internal_id", "")),
@@ -97,7 +102,8 @@ def _status_info(entry: Mapping[str, Any]) -> StatusInfo:
         default=bool(entry.get("default", False)),
         attention=_attention(entry.get("attention")),
         failure=bool(entry.get("failure", False)),
-        session_eligible=bool((entry.get("vscodeclaude") or {}).get("commands")),
+        session_eligible=bool(commands),
+        step=step,
     )
 
 

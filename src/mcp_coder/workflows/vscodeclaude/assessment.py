@@ -34,10 +34,11 @@ from .issues import (
     is_status_eligible_for_session,
 )
 from .sessions import load_sessions, save_sessions
-from .status import get_folder_git_status, is_session_stale
+from .status import get_folder_git_state, is_session_stale
 from .types import (
     Decision,
     DetectionSignals,
+    DirtyReason,
     IssueState,
     LivenessRule,
     LivenessVerdict,
@@ -328,6 +329,22 @@ def _decide_unguarded(
     )
 
 
+def would_delete(assessment: SessionAssessment) -> bool:
+    """Whether the launch cycle deletes this closed session once its guard passes.
+
+    Returns:
+        True when ``_decide_unguarded`` (no confirmation guard) returns DELETE;
+        never for unknown facts or a ``NO_WINDOW`` verdict.
+    """
+    a = assessment
+    if a.issue_state.unknown or a.verdict.rule == LivenessRule.NO_WINDOW:
+        return False
+    decision = _decide_unguarded(
+        a.verdict, a.issue_state, a.transition, a.git_status, a.signals.directory_empty
+    )
+    return decision.action == SessionAction.DELETE
+
+
 def assess_session(
     folder: str,
     signals: DetectionSignals,
@@ -335,12 +352,14 @@ def assess_session(
     git_status: str,
     directory_empty: bool,
     prior_last_active: bool | None,
+    dirty_reason: DirtyReason | None = None,
 ) -> SessionAssessment:
     """Pure composer: liveness -> issue-state -> transition -> decision.
 
     Aggregates the four pure layers into one frozen :class:`SessionAssessment`
     that EMBEDS the typed sub-results, so cleanup and status can never disagree
-    on the same snapshot.
+    on the same snapshot. ``dirty_reason`` is carried along for display only;
+    the decision reads ``git_status``.
 
     Returns:
         A frozen :class:`SessionAssessment` embedding the verdict, issue-state,
@@ -358,6 +377,7 @@ def assess_session(
         transition=transition,
         decision=decision,
         git_status=git_status,
+        dirty_reason=dirty_reason,
     )
 
 
@@ -441,7 +461,7 @@ def build_assessments(
                 stale_target=None,
             )
 
-        git_status = get_folder_git_status(Path(session["folder"]))
+        git_status, dirty_reason = get_folder_git_state(Path(session["folder"]))
 
         assessment = assess_session(
             folder=session["folder"],
@@ -450,6 +470,7 @@ def build_assessments(
             git_status=git_status,
             directory_empty=signals.directory_empty,
             prior_last_active=session.get("last_active"),
+            dirty_reason=dirty_reason,
         )
         assessments[session["folder"]] = assessment
         _log_assessment(session, signals, assessment, decision_log_level)

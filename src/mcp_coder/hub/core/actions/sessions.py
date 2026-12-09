@@ -31,12 +31,13 @@ from mcp_coder.workflows.vscodeclaude.session_launch import (
     process_eligible_issues,
 )
 from mcp_coder.workflows.vscodeclaude.session_reopen import (
-    DIRTY_REOPEN_MESSAGE,
+    dirty_reopen_message,
     reopen_closed_session,
     reopen_copy,
 )
 from mcp_coder.workflows.vscodeclaude.sessions import load_sessions_strict
 from mcp_coder.workflows.vscodeclaude.types import (
+    DirtyReason,
     LaunchOutcome,
     VSCodeClaudeConfig,
     record_outcome,
@@ -59,6 +60,15 @@ _REFRESH_SESSIONS: Mapping[str, bool] = MappingProxyType({"sessions": False})
 
 _OPEN_MODES: frozenset[str] = frozenset({"launch", "intervention"})
 """Open modes that start a new session (``OPEN_SESSION``)."""
+
+_LOSS_TEXT: Mapping[DirtyReason, str] = MappingProxyType(
+    {
+        "uncommitted": "Uncommitted changes will be lost.",
+        "unpushed": "Unpushed commits will be lost.",
+        "stash": "Stashed changes will be lost.",
+    }
+)
+"""Force-delete warning per dirty reason; same keys as ``DIRTY_REASON_TEXT``."""
 
 INTERVENTION_CONFIRM = (
     "Start an intervention session (automation disabled) on the linked branch "
@@ -86,15 +96,16 @@ def _delete_confirm(row: RowView | None) -> str | None:
     """Return the confirm text: folder and git status; reads the cell only.
 
     Returns:
-        The question with folder and git status, plus a data-loss warning for
-        a dirty folder; ``None`` without a session cell.
+        The question with folder and git status, plus a data-loss warning
+        naming the dirty reason for a dirty folder; ``None`` without a
+        session cell.
     """
     cell = _cell(row)
     if cell is None:
         return None
     lines = ["Delete session folder?", f"{cell.folder}", f"Git: {cell.git}"]
     if cell.git == "Dirty":
-        lines.append("Uncommitted changes will be lost.")
+        lines.append(_LOSS_TEXT[cell.dirty_reason or "uncommitted"])
     return "\n".join(lines)
 
 
@@ -226,7 +237,7 @@ def _open_confirm(row: RowView | None) -> str | None:
             "VS Code and Claude will start in this folder.",
         ]
         if cell.git == "Dirty":
-            lines.append(DIRTY_REOPEN_MESSAGE)
+            lines.append(dirty_reopen_message(cell.dirty_reason))
         return "\n".join(lines)
     if cell.open_mode == "intervention":
         return INTERVENTION_CONFIRM

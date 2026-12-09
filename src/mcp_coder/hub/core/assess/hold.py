@@ -1,7 +1,7 @@
 """``hold`` contributor: why a row is held (ignore labels, open blockers).
 
 Runs on context rows too, so their held marker and tooltip show. Must run
-before ``next_action`` (300), which turns ``draft.held`` into its text for
+before ``next_action`` (330), which turns ``draft.held`` into its text for
 rows without a session. "dependencies unknown" is a why-line, never a hold.
 """
 
@@ -31,9 +31,13 @@ class LabelHold(HoldReason):
 
 @dataclass(frozen=True)
 class BlockerHold(HoldReason):
-    """Held by an open blocker; ``ref`` is ``None`` for count-only lines."""
+    """Held by an open blocker; ``ref`` is ``None`` for count-only lines.
+
+    ``more`` is the number of open blockers a ``+K more`` line stands for.
+    """
 
     ref: IssueRef | None = None
+    more: int = 0
 
 
 def issue_ref_text(key: IssueKey) -> str:
@@ -67,7 +71,8 @@ def blocker_holds(count: int, blockers: Sequence[IssueKey]) -> list[BlockerHold]
         for key in blockers
     ]
     if len(blockers) < count:
-        holds.append(BlockerHold(f"+{count - len(blockers)} more"))
+        more = count - len(blockers)
+        holds.append(BlockerHold(f"+{more} more", more=more))
     return holds
 
 

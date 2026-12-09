@@ -18,13 +18,29 @@ from .config import _get_configured_repos
 from .session_launch import launch_vscode
 from .session_restart import restart_closed_sessions
 from .sessions import clear_session_last_active, update_session_pid
-from .types import SessionAction, SessionAssessment, VSCodeClaudeSession
+from .status import DIRTY_REASON_TEXT
+from .types import (
+    DirtyReason,
+    SessionAction,
+    SessionAssessment,
+    VSCodeClaudeSession,
+)
 from .workspace import get_workspace_file_path
 
 logger = logging.getLogger(__name__)
 
-DIRTY_REOPEN_MESSAGE = "opened as is (uncommitted changes) — session files not updated"
-"""Result of reopening a dirty folder: VS Code starts, nothing is regenerated."""
+
+def dirty_reopen_message(reason: DirtyReason | None) -> str:
+    """Result of reopening a dirty folder: VS Code starts, nothing is regenerated.
+
+    Args:
+        reason: The assessment's ``dirty_reason``; None reads as uncommitted.
+
+    Returns:
+        ``opened as is (<reason text>) — session files not updated``.
+    """
+    text = DIRTY_REASON_TEXT[reason or "uncommitted"]
+    return f"opened as is ({text}) — session files not updated"
 
 
 class ReopenResult(NamedTuple):
@@ -156,7 +172,7 @@ def reopen_closed_session(
         update_session_pid(folder, pid, restarted_at=datetime.now(UTC).isoformat())
         clear_session_last_active(folder)
         logger.info("Reopened dirty session for issue #%d as is", issue_number)
-        return ReopenResult(True, DIRTY_REOPEN_MESSAGE)
+        return ReopenResult(True, dirty_reopen_message(assessment.dirty_reason))
     if assessment.decision.action != SessionAction.RESTART:
         return ReopenResult(False, assessment.decision.reason)
     skips: dict[str, str] = {}

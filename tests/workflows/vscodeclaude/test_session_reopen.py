@@ -10,8 +10,8 @@ import pytest
 from mcp_coder.mcp_workspace_github import IssueData
 from mcp_coder.workflows.vscodeclaude import session_reopen
 from mcp_coder.workflows.vscodeclaude.session_reopen import (
-    DIRTY_REOPEN_MESSAGE,
     ReopenResult,
+    dirty_reopen_message,
     reopen_closed_session,
     reopen_copy,
     reopen_refusal,
@@ -22,6 +22,7 @@ from mcp_coder.workflows.vscodeclaude.sessions import (
 )
 from mcp_coder.workflows.vscodeclaude.types import (
     Decision,
+    DirtyReason,
     IssueState,
     SessionAction,
     SessionAssessment,
@@ -290,8 +291,19 @@ def test_reopen_refused_calls_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
     assert not fake.called()
 
 
+@pytest.mark.parametrize(
+    ("reason", "text"),
+    [
+        (None, "uncommitted changes"),
+        ("uncommitted", "uncommitted changes"),
+        ("unpushed", "unpushed commits"),
+    ],
+)
 def test_reopen_dirty_launches_as_is(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    reason: DirtyReason | None,
+    text: str,
 ) -> None:
     """A dirty folder gets VS Code on its workspace file, no restart flow."""
     fake = _FakeReopen(monkeypatch)
@@ -302,11 +314,12 @@ def test_reopen_dirty_launches_as_is(
 
     result = reopen_closed_session(
         make_session_at(str(folder)),
-        _reopenable(str(folder), git_status="Dirty"),
+        replace(_reopenable(str(folder), git_status="Dirty"), dirty_reason=reason),
         CACHE,
     )
 
-    assert result == ReopenResult(True, DIRTY_REOPEN_MESSAGE)
+    assert result == ReopenResult(True, dirty_reopen_message(reason))
+    assert result.message == f"opened as is ({text}) — session files not updated"
     assert fake.launch_calls == [(workspace_file, folder)]
     assert len(fake.pid_calls) == 1
     assert fake.pid_calls[0][:2] == (str(folder), 4321)

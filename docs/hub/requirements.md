@@ -25,8 +25,8 @@ Goal: Jenkins never needs to be opened. Its summary lives in the hub; the consol
 
 | Where | What |
 |---|---|
-| Hub | Things done often or needing live state: status, sessions, Jenkins, PR health, refresh, merge, opening the issue / PR / console link. |
-| GitHub (browser) | Browsing, reading, assigning and editing issues. |
+| Hub | Things done often or needing live state: status, sessions, Jenkins, PR health, refresh, merge, assigning an issue to me, opening the issue / PR / console link. |
+| GitHub (browser) | Browsing, reading and editing issues. |
 | By hand | `config.toml`. The hub offers at most "Open config" (opens the editor) and "Run verify". |
 
 The hub is not a GitHub client and not a config editor.
@@ -65,7 +65,7 @@ The steps are the sub-issues of epic [#1561](https://github.com/MarcusJellinghau
 
 ### Main view
 
-- **R-10** Columns: Repo, Issue, Title, Status, PR, Jenkins, Session, Next Action (D-03). The tree's expand arrows and indentation sit in the Title column. The Session column shows the issue's session state (`▶ open`, `closed`, `dirty`, `missing`, `N sessions`, `deleting`, `?`); Folder, Git and VS Code state are its tooltip, plus why a closed session cannot be reopened.
+- **R-10** Columns: Repo, Issue, Title, Status, PR, Jenkins, Session, Next Action (D-03). The tree's expand arrows and indentation sit in the Title column. The Session column shows the issue's session state (`▶ open`, `closed`, `dirty`, `missing`, `N sessions`, `deleting`, `?`); Folder, Git and VS Code state are its tooltip, plus why a closed session cannot be reopened. Next Action says what to do or what happens next (e.g. `continue in VS Code`, `reopens automatically`, `your turn: <step>`, `on hold: blocked by #N`, `bot: queued`, `waiting for @x`); it never restates the session state. An optional **Assigned to** column, hidden by default, lists the assignees' logins (`me` for the current user); it is sortable and filterable.
 - **R-11** Status column shows number and name (`01: created`) after a small square chip in the label colour from `labels.json`; the cell keeps the row's attention tint. The label description is the tooltip.
 - **R-12** Tree grouped by work group, one level deep. Standalone issues sit alongside. Repo is a column, not a grouping, so a cross-repo chain is never split.
 - **R-13** Epic rows show progress ("3 of 10 done"), only when the issue has sub-issues (`sub_issues_total > 0`). An epic-flagged issue without sub-issues is shown as an ordinary issue: no group, no progress.
@@ -103,7 +103,7 @@ Levels come from the status label's `attention` field in `labels.json`, plus rul
 
 ### Actions
 
-- **R-50** Context menu per row with every action that applies: open issue, open PR, open console, refresh, merge, open session, history.
+- **R-50** Context menu per row with every action that applies: open issue, open PR, open console, refresh, merge, assign to me, open session, history. **Assign to me** applies to unassigned open rows once the hub knows the current user; it asks for confirmation when assigning can start a session (Launch interactive on for the repo, session-eligible status, row not held). Hidden and refused under `--no-launch`.
 - **R-51** Double-click: issue number → GitHub issue; Status cell → quick refresh of that issue; Jenkins cell → console; PR cell → PR.
 - **R-52** Issue history (detail view): one timeline of status changes (time, from → to) and Jenkins builds (step, number, start, duration, result, console link). GitHub timeline is fetched only when the view opens.
 
@@ -144,7 +144,7 @@ Levels come from the status label's `attention` field in `labels.json`, plus rul
 - **R-103** "Verify" per repo: runs `mcp-coder verify` for that repo, in the repo's folder (D-19).
 - **R-104** "Open session" per repo without an issue, in the repo's folder (D-19). Without `local_path`: a session in a folder under `workspace_base`, prepared like an issue session. With `local_path`: only opens VS Code on the user's own clone.
 - **R-105** Tray icon and desktop notification when a row turns red or dark red, so the hub can run minimised.
-- **R-106** Analysed, awaiting blocker: status `status-01b:analysed-awaiting-blocker` between 01 and 02 (D-23; `/approve` targets D-09). The status is about incoming code changes: an issue analysed while it has an open native "blocked by" link is parked there instead of going to 02, by `/issue_approve` / `/issue_analyse_supervisor` and the `/approve` comment, and by the dispatch filter for a natively blocked `status-02` issue. An ignore label (`blocked`, `wait`, `Overview`, `Epic`) keeps today's meaning: skipped, never parked, no re-analysis. While blocked: no bot run, no session. When the last open blocker closes, a session re-runs `/issue_analyse_supervisor` against the merged code and approves to 02. The hub shows parked issues as "waiting on #N".
+- **R-106** Analysed, awaiting blocker: status `status-01b:analysed-awaiting-blocker` between 01 and 02 (D-23; `/approve` targets D-09). The status is about incoming code changes: an issue analysed while it has an open native "blocked by" link is parked there instead of going to 02, by `/issue_approve` / `/issue_analyse_supervisor` and the `/approve` comment, and by the dispatch filter for a natively blocked `status-02` issue. An ignore label (`blocked`, `wait`, `Overview`, `Epic`) keeps today's meaning: skipped, never parked, no re-analysis. While blocked: no bot run, no session. When the last open blocker closes, a session re-runs `/issue_analyse_supervisor` against the merged code and approves to 02. The hub shows parked issues as "on hold: blocked by #N", with the why-line "re-analysis once it closes".
 - **R-108** Per-column Excel-like filters (custom header).
 - **R-109** GitHub rate-limit budget in the footer; poll intervals stretch when it runs low.
 
@@ -164,5 +164,5 @@ Levels come from the status label's `attention` field in `labels.json`, plus rul
 
 ## 8. Out of scope
 
-- Browsing, editing and assigning issues (GitHub does that).
+- Browsing and editing issues (GitHub does that).
 - Editing `config.toml`.

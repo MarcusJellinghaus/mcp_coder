@@ -327,9 +327,13 @@ def test_registry_lists_columns_by_order() -> None:
         "jenkins",
         "session",
         "next_action",
+        "assigned_to",
         "tasks",
     ]
     assert [column.order for column in COLUMNS] == sorted(
         column.order for column in COLUMNS
     )
-    assert [c.id for c in COLUMNS if not c.default_visible] == ["tasks"]
+    assert [c.id for c in COLUMNS if not c.default_visible] == [
+        "assigned_to",
+        "tasks",
+    ]

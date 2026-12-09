@@ -28,7 +28,7 @@ CONTRIBUTORS: list[RowContributor] = [
     JenkinsMismatchContributor(),
     EpicContributor(),
     PriorityContributor(),
-    NextActionContributor(),
     InteractiveSessionContributor(),
     AwaitingBlockerContributor(),
+    NextActionContributor(),
 ]

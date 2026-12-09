@@ -32,6 +32,7 @@ from mcp_coder.hub.core.sources.sessions import (
     SessionPart,
 )
 from mcp_coder.workflows.vscodeclaude.types import (
+    DirtyReason,
     LaunchOutcome,
     LivenessRule,
     LivenessVerdict,
@@ -65,8 +66,13 @@ def _part(
     tbd: bool = False,
     git: str = "Clean",
     is_open: bool = True,
+    dirty_reason: DirtyReason | None = None,
 ) -> SessionPart:
-    assessment = replace(make_assessment(folder, is_open=is_open), git_status=git)
+    assessment = replace(
+        make_assessment(folder, is_open=is_open),
+        git_status=git,
+        dirty_reason=dirty_reason,
+    )
     if not active:
         assessment = replace(
             assessment,
@@ -363,6 +369,54 @@ def test_no_launches_next_cycle(
     assert LAUNCHES not in why
 
 
+def test_launch_interactive_when_the_repo_is_enabled() -> None:
+    cell, _ = _run(_facts(), _ctx("create", settings=TOGGLES_ON))
+    assert cell.launch_interactive is True
+
+
+@pytest.mark.parametrize(
+    ("settings", "no_launch"),
+    [
+        (TOGGLES_ON, True),
+        (Settings({"launch": {"interactive": True}}), False),
+        (Settings({}), False),
+    ],
+    ids=["no-launch", "repo off", "all off"],
+)
+def test_no_launch_interactive(settings: Settings, no_launch: bool) -> None:
+    cell, _ = _run(_facts(), _ctx("create", settings=settings, no_launch=no_launch))
+    assert cell.launch_interactive is False
+
+
+def test_queued_at_full_capacity() -> None:
+    global_facts = dict(SUMMARY_OK)
+    global_facts[LAUNCH_CAPACITY] = Fact(LaunchCapacity(3, 3), NOW)
+    cell, _ = _run(
+        _facts(), _ctx("create", global_facts=global_facts, settings=TOGGLES_ON)
+    )
+    assert cell.queued is True
+
+
+@pytest.mark.parametrize(
+    "capacity", [None, LaunchCapacity(2, 3)], ids=["unknown", "free slot"]
+)
+def test_not_queued_with_free_slots(capacity: LaunchCapacity | None) -> None:
+    global_facts = dict(SUMMARY_OK)
+    if capacity is not None:
+        global_facts[LAUNCH_CAPACITY] = Fact(capacity, NOW)
+    cell, _ = _run(
+        _facts(), _ctx("create", global_facts=global_facts, settings=TOGGLES_ON)
+    )
+    assert cell.queued is False
+
+
+def test_not_queued_without_launch_interactive() -> None:
+    global_facts = dict(SUMMARY_OK)
+    global_facts[LAUNCH_CAPACITY] = Fact(LaunchCapacity(3, 3), NOW)
+    cell, _ = _run(_facts(), _ctx("create", global_facts=global_facts))
+    assert cell.queued is False
+
+
 def test_no_launches_next_cycle_for_other_modes() -> None:
     _, why = _run(_facts(), _ctx(settings=TOGGLES_ON))
     assert why == []
@@ -470,6 +524,29 @@ def test_lines_without_status_row_use_the_verdict() -> None:
         "Git: Clean",
         "VS Code: open",
     )
+
+
+def test_dirty_reason_reaches_the_cell_and_the_git_line() -> None:
+    part = _part(active=False, git="Dirty", dirty_reason="stash")
+    cell, _ = _run(_facts(part), _ctx())
+    assert cell.dirty_reason == "stash"
+    assert "Git: Dirty (stashed changes)" in cell.lines
+
+
+def test_clean_session_has_no_dirty_reason() -> None:
+    cell, _ = _run(_facts(_part(active=False)), _ctx())
+    assert cell.dirty_reason is None
+    assert "Git: Clean" in cell.lines
+
+
+def test_no_dirty_reason_without_a_sole_session() -> None:
+    parts = (
+        _part(active=False, git="Dirty", dirty_reason="unpushed"),
+        _part("C:/w/repo_1b", active=False, git="Dirty", dirty_reason="unpushed"),
+    )
+    cell, _ = _run(_facts(*parts), _ctx())
+    assert cell.dirty_reason is None
+    assert cell.lines.count("Git: Dirty (unpushed commits)") == 2
 
 
 def test_no_lines_without_session() -> None:

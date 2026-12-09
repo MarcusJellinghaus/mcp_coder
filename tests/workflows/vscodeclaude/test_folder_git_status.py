@@ -62,6 +62,13 @@ class TestGetFolderGitStatus:
                 f"{_MODULE}.get_working_tree_status",
                 return_value=_status(success=True, clean=True),
             ) as mock_status,
+            patch(
+                f"{_MODULE}.git_status",
+                return_value=(
+                    "# branch.oid abc\n# branch.head main\n"
+                    "# branch.upstream origin/main\n# branch.ab +0 -0"
+                ),
+            ),
         ):
             result = get_folder_git_status(tmp_path)
 
