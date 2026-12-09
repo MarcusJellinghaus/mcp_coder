@@ -21,6 +21,7 @@ import pytest
 
 from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.workflows import rebase as rebase_module
+from mcp_coder.workflows import rebase_guards as guards_module
 from mcp_coder.workflows.rebase_checks import CheckRunError
 from tests.workflows.rebase.conftest import (
     _COMPLETED,
@@ -54,12 +55,14 @@ def test_formatter_config_error_returns_2_without_llm(
 ) -> None:
     """A formatter config error in the real pre-flight maps to ``2``, no LLM."""
     monkeypatch.setattr(rebase_module, "_preflight", _REAL_PREFLIGHT)
-    monkeypatch.setattr(rebase_module, "get_current_branch_name", lambda _pd: "feature")
+    monkeypatch.setattr(guards_module, "get_working_tree_status", patched.status)
+    monkeypatch.setattr(guards_module, "is_rebase_in_progress", patched.mid_rebase)
+    monkeypatch.setattr(guards_module, "get_current_branch_name", lambda _pd: "feature")
     monkeypatch.setattr(
-        rebase_module, "get_remote_url", lambda _pd: "https://example.com/r.git"
+        guards_module, "get_remote_url", lambda _pd: "https://example.com/r.git"
     )
     monkeypatch.setattr(
-        rebase_module,
+        guards_module,
         "check_formatter_config",
         lambda _pd, warn_legacy_key=False: "No formatter declared: ...",
     )
@@ -150,7 +153,7 @@ def test_pr_info_listing_failure_returns_2(
         rebase_module, "_check_pr_info_absent_on_base", _REAL_PR_INFO_GUARD
     )
     monkeypatch.setattr(
-        rebase_module,
+        guards_module,
         "list_tree",
         lambda _pd, _ref, _path: {
             "success": False,

@@ -18,12 +18,14 @@ from mcp_coder.workflow_steps import rebase as rebase_step_module
 from mcp_coder.workflows import rebase as rebase_module
 from mcp_coder.workflows.rebase import (
     RebaseRunResult,
-    _check_pr_info_absent_on_base,
-    _preflight,
     _rebase_success_shape,
     run_rebase_workflow,
 )
 from mcp_coder.workflows.rebase_checks import FailureKey
+from mcp_coder.workflows.rebase_guards import (
+    _check_pr_info_absent_on_base,
+    _preflight,
+)
 
 
 def setup_git_config(repo: Repo) -> None:

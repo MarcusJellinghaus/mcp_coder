@@ -31,9 +31,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: Move pre-rebase guards to `rebase_guards.py` — [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation: switch `test_guards.py` to `rebase_guards`, retarget `test_workflow.py` patches, update `conftest.py` imports; move guards via `move_symbol` and fix up
-- [ ] Quality checks (format, ruff, mypy, pytest unit + `git_integration` on `tests/workflows/rebase`) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: switch `test_guards.py` to `rebase_guards`, retarget `test_workflow.py` patches, update `conftest.py` imports; move guards via `move_symbol` and fix up
+- [x] Quality checks (format, ruff, mypy, pytest unit + `git_integration` on `tests/workflows/rebase`) — fix all issues
+- [x] Commit message prepared
 
 ### Step 3: Move conflict scan + conflict prompt to `rebase_conflicts.py` — [step_3.md](./steps/step_3.md)
 
