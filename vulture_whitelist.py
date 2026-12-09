@@ -218,6 +218,9 @@ _._mock_langchain_config
 # cli/commands/conftest.py - Autouse fixture to mock resolve_claude_settings_path
 _._mock_resolve_claude_settings_path
 
+# cli/commands/conftest.py - Autouse fixture to mock enable_crash_logging
+_._mock_enable_crash_logging
+
 # cli/commands/conftest.py - Autouse fixture neutralising verify_jenkins so the
 # verify tests never probe a real Jenkins from a developer machine with
 # [jenkins] configured

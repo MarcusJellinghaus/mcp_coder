@@ -31,9 +31,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: Mock `enable_crash_logging` in CLI command unit tests — [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation (tests + production code): autouse `_mock_enable_crash_logging` fixture in `tests/cli/commands/conftest.py`; whitelist entry in `vulture_whitelist.py`
-- [ ] Quality checks (pytest, mypy, ruff, vulture, full unit suite) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code): autouse `_mock_enable_crash_logging` fixture in `tests/cli/commands/conftest.py`; whitelist entry in `vulture_whitelist.py`
+- [x] Quality checks (pytest, mypy, ruff, vulture, full unit suite) — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 
