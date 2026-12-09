@@ -23,6 +23,15 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: Move the full-suite-once rule from CLAUDE.md into the implementation prompt
+
+See [step_1.md](./steps/step_1.md)
+
+- [ ] Implementation: add `_IMPLEMENT_FULL_SUITE_ONCE` + test in `tests/prompts/test_workflow_prompt_text.py` (see it fail), add bullet to `src/mcp_coder/prompts/prompts.md`, trim Pytest paragraph in `.claude/CLAUDE.md`, reword bullet in `docs/processes-prompts/processes/05-implementation.md`
+- [ ] Quality checks (mypy, ruff, targeted pytest, full unit suite once, format) — fix all issues
+- [ ] Commit message prepared
 
 ## Pull Request
+
+- [ ] PR review: review all changes against the plan in `pr_info/steps/`
+- [ ] PR summary prepared
