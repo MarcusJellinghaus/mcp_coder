@@ -38,10 +38,6 @@ def dirty_reopen_message(reason: str | None) -> str:
     return f"opened as is ({text}) — session files not updated"
 
 
-DIRTY_REOPEN_MESSAGE = dirty_reopen_message("uncommitted")
-"""The reopen message for uncommitted changes."""
-
-
 class ReopenResult(NamedTuple):
     """Outcome of :func:`reopen_closed_session`."""
 

@@ -10,7 +10,6 @@ import pytest
 from mcp_coder.mcp_workspace_github import IssueData
 from mcp_coder.workflows.vscodeclaude import session_reopen
 from mcp_coder.workflows.vscodeclaude.session_reopen import (
-    DIRTY_REOPEN_MESSAGE,
     ReopenResult,
     dirty_reopen_message,
     reopen_closed_session,
@@ -317,7 +316,6 @@ def test_reopen_dirty_launches_as_is(
 
     assert result == ReopenResult(True, dirty_reopen_message(reason))
     assert result.message == f"opened as is ({text}) — session files not updated"
-    assert (result.message == DIRTY_REOPEN_MESSAGE) is (reason != "unpushed")
     assert fake.launch_calls == [(workspace_file, folder)]
     assert len(fake.pid_calls) == 1
     assert fake.pid_calls[0][:2] == (str(folder), 4321)

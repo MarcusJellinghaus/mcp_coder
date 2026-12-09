@@ -22,7 +22,10 @@ from mcp_coder.hub.core.model import CellMap, RowView
 from mcp_coder.hub.core.options import HubOptions
 from mcp_coder.hub.core.settings import Settings
 from mcp_coder.mcp_workspace_github import IssueData
-from mcp_coder.workflows.vscodeclaude.session_reopen import ReopenResult
+from mcp_coder.workflows.vscodeclaude.session_reopen import (
+    ReopenResult,
+    dirty_reopen_message,
+)
 from mcp_coder.workflows.vscodeclaude.types import (
     LivenessRule,
     LivenessVerdict,
@@ -51,10 +54,13 @@ def _locks_free() -> Iterator[None]:
     assert not DETECTION_LOCK.locked()
 
 
-def _row(git: str = "Clean", **overrides: Any) -> RowView:
+def _row(
+    git: str = "Clean", *, dirty_reason: str | None = None, **overrides: Any
+) -> RowView:
     cell = SessionCell(
         folder=FOLDER,
         git=git,
+        dirty_reason=dirty_reason,
         active=False,
         to_be_deleted=False,
         session_count=1,
@@ -244,3 +250,14 @@ def test_reopen_confirm_dirty_notice(git: str, notice: bool) -> None:
     assert (
         "opened as is (uncommitted changes) — session files not updated" in text
     ) is notice
+
+
+@pytest.mark.parametrize("reason", ["unpushed", "stash"])
+def test_reopen_confirm_dirty_notice_names_the_reason(reason: str) -> None:
+    assert REOPEN_SESSION.confirm is not None
+
+    text = REOPEN_SESSION.confirm(_row("Dirty", dirty_reason=reason))
+
+    assert text is not None
+    assert text.endswith("\n" + dirty_reopen_message(reason))
+    assert "uncommitted" not in text

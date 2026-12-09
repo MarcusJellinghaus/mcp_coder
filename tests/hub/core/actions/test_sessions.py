@@ -214,6 +214,24 @@ def test_confirm_warns_about_uncommitted_changes_when_dirty(
     assert text.endswith("Uncommitted changes will be lost.")
 
 
+@pytest.mark.parametrize(
+    ("reason", "warning"),
+    [
+        (None, "Uncommitted changes will be lost."),
+        ("uncommitted", "Uncommitted changes will be lost."),
+        ("unpushed", "Unpushed commits will be lost."),
+        ("stash", "Stashed changes will be lost."),
+    ],
+)
+def test_confirm_warning_names_the_dirty_reason(
+    reason: str | None, warning: str
+) -> None:
+    assert DELETE_SESSION_FOLDER.confirm is not None
+    text = DELETE_SESSION_FOLDER.confirm(_row(_cell(git="Dirty", dirty_reason=reason)))
+    assert text is not None
+    assert text.endswith(f"\nGit: Dirty\n{warning}")
+
+
 # ------------------------------------------------------------------------- run
 
 

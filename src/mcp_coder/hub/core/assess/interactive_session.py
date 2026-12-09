@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from mcp_coder.workflows.vscodeclaude.session_reopen import reopen_refusal
+from mcp_coder.workflows.vscodeclaude.status import DIRTY_REASON_TEXT
 from mcp_coder.workflows.vscodeclaude.types import StatusRow
 
 from ..cycles.base import cycle_repos
@@ -68,6 +69,9 @@ class SessionCell:  # pylint: disable=too-many-instance-attributes
     """Folder / Git / VS Code tooltip lines, three per session."""
     refusal: str | None = None
     """Why the single live, closed session cannot be reopened; ``None`` otherwise."""
+    dirty_reason: str | None = None
+    """The single live session's dirty reason (``"uncommitted"`` /
+    ``"unpushed"`` / ``"stash"``); ``None`` when not dirty or not a sole session."""
 
 
 SESSION_CELL: CellKey[SessionCell] = CellKey("interactive_session")
@@ -135,6 +139,7 @@ def _session_lines(
 ) -> tuple[str, ...]:
     """Return Folder / Git / VS Code lines for every session of the issue.
 
+    A dirty session's Git line names the reason, e.g. ``Dirty (unpushed commits)``.
     The VS Code line of the sole live session reads the status row when one
     exists for its folder; otherwise it is ``open`` / ``closed`` from the verdict.
     """
@@ -151,10 +156,14 @@ def _session_lines(
             and status_row.folder == folder
         ):
             vscode = status_row.vscode
+        git = part.assessment.git_status
+        reason = part.assessment.dirty_reason
+        if reason is not None and reason in DIRTY_REASON_TEXT:
+            git = f"{git} ({DIRTY_REASON_TEXT[reason]})"
         lines.extend(
             [
                 f"Folder: {folder}{suffix}",
-                f"Git: {part.assessment.git_status}",
+                f"Git: {git}",
                 f"VS Code: {vscode}",
             ]
         )
@@ -262,6 +271,7 @@ class InteractiveSessionContributor:
                 text=_session_text(known, parts),
                 lines=_session_lines(parts, row),
                 refusal=refusal,
+                dirty_reason=sole.assessment.dirty_reason if sole else None,
             ),
         )
         enabled = cycle_repos("interactive", ctx.repos, ctx.settings, ctx.options)
