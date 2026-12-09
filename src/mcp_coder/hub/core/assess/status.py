@@ -7,8 +7,11 @@ from __future__ import annotations
 
 from mcp_coder.jenkins_operations.console_log import status_labels
 
-from ..model import AssessContext, Assignment, Attention, RowFacts
+from ..model import AssessContext, Assignment, Attention, CellKey, RowFacts
 from .base import RowDraft
+
+ASSIGNEES: CellKey[tuple[str, ...]] = CellKey("assignees")
+"""The issue's assignee logins; the current user (casefolded match) shows as ``me``."""
 
 TWO_LABELS_REASON = "2+ status labels"
 """Start of the attention reason for an issue with 2+ status labels."""
@@ -31,6 +34,12 @@ def assignment_of(assignees: list[str], me: str | None) -> Assignment:
     return "other"
 
 
+def assignee_names(assignees: list[str], me: str | None) -> tuple[str, ...]:
+    """Return the assignee logins in order, with my login (casefolded) as ``me``."""
+    mine = me.casefold() if me else None
+    return tuple("me" if login.casefold() == mine else login for login in assignees)
+
+
 class StatusContributor:
     """Pending label, else the cached ``status-*`` labels, via the catalogue."""
 
@@ -38,7 +47,7 @@ class StatusContributor:
     order = 100
 
     def contribute(self, facts: RowFacts, ctx: AssessContext, draft: RowDraft) -> None:
-        """Set the status labels, status, category and assignment.
+        """Set the status labels, status, category, assignment and assignees.
 
         2+ or unknown status labels leave the status ``None`` and raise a dark
         red reason.
@@ -66,3 +75,4 @@ class StatusContributor:
                 draft.status = info
                 draft.category = info.category
         draft.assignment = assignment_of(issue["assignees"], ctx.me)
+        draft.set_cell(ASSIGNEES, assignee_names(issue["assignees"], ctx.me))
