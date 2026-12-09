@@ -50,7 +50,7 @@ def _check_pr_info_absent_on_base(project_dir: Path, base_branch: str) -> str | 
 3. `conftest.py`: import `_check_pr_info_absent_on_base` and `_preflight` from
    `mcp_coder.workflows.rebase_guards`; `RebaseRunResult`, `_rebase_success_shape`,
    `run_rebase_workflow` stay imported from `rebase`. (mypy strict rejects re-imported names:
-   "does not explicitly export attribute".) Check whether `move_symbol` already did this.
+   "does not explicitly export attribute".)
 
 ### Source
 
