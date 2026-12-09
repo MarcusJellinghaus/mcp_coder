@@ -1,62 +1,215 @@
 """``next_action`` contributor: one next-action text per row; first match wins.
 
-Owns the duplicate-sessions rule (dark red). Runs after the ``status`` and the
-hold contributors; context rows get no next action.
+The text step of the row: ordered after ``interactive_session`` (310) and
+``awaiting_blocker`` (320), it reads the session cell, the session assessment,
+the status label and the assignment. The Session column carries the session
+state; Next Action says what to do or what happens next (issue #1661 §2):
+
+- sessions unknown / error → ``retrying — see tooltip`` (yellow)
+- 2+ live sessions → ``close the extra sessions`` (dark red)
+- one live session → the session texts of ``_session_action``
+- unknown or 2+ status labels → ``fix status labels``
+- held → ``on hold: blocked by #N`` / ``on hold: label <name>``
+- ``status-99`` → ``merged``; bot statuses → ``bot: <step> running`` /
+  ``bot: queued``; a status that needs no session → ``waiting for merge``
+- launch rows → ``link a branch``, ``your turn: review only (untrusted body)``,
+  ``your turn: <step> — session starts``, ``queued: no free session slot``,
+  ``your turn: <step>``
+- assignment → ``assign to a human``, ``your turn: <step>``, ``waiting for @x``
+
+Context rows get no next action.
 """
 
 from __future__ import annotations
 
-from mcp_coder.workflows.vscodeclaude.types import StatusRow
+from collections.abc import Sequence
 
-from ..model import AssessContext, Attention, Fact, RowFacts
+from mcp_coder.workflows.vscodeclaude.assessment import would_delete
+from mcp_coder.workflows.vscodeclaude.types import SessionAction, StatusRow
+
+from ..cycles.base import cycle_repos
+from ..model import AssessContext, Attention, Fact, HoldReason, IssueKey, RowFacts
 from ..sources.sessions import SESSIONS, SESSIONS_SUMMARY, SessionPart
+from .awaiting_blocker import AWAITING_BLOCKER_ID
 from .base import RowDraft
+from .hold import BlockerHold, LabelHold, blocker_refs
+from .interactive_session import NO_LAUNCH_REFUSAL, SESSION_CELL, SessionCell
+from .jenkins_mismatch import LAUNCH_BOT_OFF
+
+MERGED_ID = "merged"
+"""``internal_id`` of the ``status-99`` label."""
+
+REANALYSIS_WHY = "re-analysis once it closes"
+"""Why-line of a ``status-01b`` row held by an open blocker."""
+
+MISSING_OFF_WHY = (
+    "Launch interactive is off for this repo — the entry stays until it is on"
+)
+WAITS_FOR_BOT_WHY = "waits for the Launch bot"
 
 
-def _action(  # pylint: disable=too-many-return-statements
+def _hold_text(key: IssueKey, reasons: Sequence[HoldReason]) -> str:
+    """Return ``on hold: blocked by #N[, #M]``, ``on hold: label <name>`` or the reason."""
+    refs = blocker_refs(key, reasons)
+    if refs:
+        return "on hold: blocked by " + ", ".join(refs)
+    first = reasons[0] if reasons else None
+    if isinstance(first, LabelHold):
+        return f"on hold: label {first.text}"
+    if first is not None:
+        return f"on hold: {first.text}"
+    return "on hold"
+
+
+def _your_turn(step: str | None) -> str:
+    """Return ``your turn: <step>``, or ``your turn`` without a step."""
+    return f"your turn: {step}" if step else "your turn"
+
+
+def _session_action(  # pylint: disable=too-many-return-statements
+    part: SessionPart, cell: SessionCell | None, draft: RowDraft, key: IssueKey
+) -> str:
+    """Return the text of a row with exactly one live session.
+
+    A stale clean closed session is both reopenable and no longer needed:
+    with Launch interactive on, ``folder will be removed`` wins (the cycle
+    deletes it); off, it reads ``double-click Session to reopen``.
+    """
+    a = part.assessment
+    st = a.issue_state
+    on = cell is not None and cell.launch_interactive
+    reopenable = cell is not None and cell.refusal in (None, NO_LAUNCH_REFUSAL)
+    if a.decision.action == SessionAction.INVESTIGATE_ZOMBIE:
+        draft.raise_attention(Attention.RED, "stray VS Code window")
+        return "close the stray VS Code window"
+    if a.verdict.active:
+        return "continue in VS Code"
+    if a.git_status == "Missing":
+        draft.raise_attention(Attention.YELLOW, "session folder missing")
+        if not on:
+            draft.why.append(MISSING_OFF_WHY)
+        return "entry is cleaned up automatically"
+    if st.dependency_blocked and st.is_eligible:
+        return _hold_text(key, draft.hold_reasons)
+    if a.git_status == "Dirty":
+        if reopenable:
+            return "double-click Session to reopen"
+        if not st.unknown and not st.is_eligible:
+            draft.raise_attention(Attention.YELLOW, "session folder has local work")
+            if a.dirty_reason in (None, "uncommitted"):
+                return "commit/push or discard changes"
+            return "push or drop local commits/stash"
+    if would_delete(a):
+        if on:
+            return "folder will be removed"
+        if not reopenable:
+            return "remove folder (right-click)"
+    if reopenable:
+        return "reopens automatically" if on else "double-click Session to reopen"
+    if a.decision.action == SessionAction.SKIP:
+        draft.raise_attention(Attention.YELLOW, "session skipped")
+        return f"session skipped: {a.decision.reason}"
+    return f"session: {a.decision.reason}"
+
+
+def _bot_queued_why(facts: RowFacts, ctx: AssessContext, draft: RowDraft) -> None:
+    """Append what a ``bot_pickup`` row waits for; ``LAUNCH_BOT_OFF`` only once."""
+    if facts.repo.name not in cycle_repos("bot", ctx.repos, ctx.settings, ctx.options):
+        if LAUNCH_BOT_OFF not in draft.why:
+            draft.why.append(LAUNCH_BOT_OFF)
+    else:
+        draft.why.append(WAITS_FOR_BOT_WHY)
+
+
+def _launch_action(
+    kind: str, step: str | None, cell: SessionCell | None, draft: RowDraft
+) -> str | None:
+    """Return the text of a launch row kind; ``None`` for any other kind."""
+    if kind == "needs_branch":
+        draft.raise_attention(Attention.YELLOW, "linked branch missing")
+        return "link a branch"
+    if kind == "create_untrusted":
+        draft.raise_attention(Attention.YELLOW, "untrusted issue body")
+        return "your turn: review only (untrusted body)"
+    if kind == "create":
+        if cell is None or not cell.launch_interactive:
+            return _your_turn(step)
+        if cell.queued:
+            return "queued: no free session slot"
+        return f"{_your_turn(step)} — session starts"
+    return None
+
+
+def _action(  # pylint: disable=too-many-arguments,too-many-positional-arguments,too-many-return-statements
     facts: RowFacts,
     ctx: AssessContext,
     draft: RowDraft,
     fact: Fact[tuple[SessionPart, ...]] | None,
     parts: list[SessionPart],
     row: StatusRow | None,
+    cell: SessionCell | None,
 ) -> str:
-    """Return the first matching next-action text."""
-    if fact is not None and fact.error is not None:
-        return f"sessions error: {fact.error}"
-    if len(parts) >= 2:
-        draft.raise_attention(Attention.DARK_RED, "2+ sessions for this issue")
-        return "duplicate sessions"
+    """Return the first matching next-action text and raise its attention."""
     summary = ctx.global_facts.get(SESSIONS_SUMMARY)
     sessions_unknown = summary is None or summary.error is not None
-    if row is not None and row.folder is None and sessions_unknown:
-        return "sessions unknown"
-    if row is not None:
-        return row.action
+    fact_error = fact.error if fact is not None else None
+    if fact_error is not None or (
+        row is not None and row.folder is None and sessions_unknown
+    ):
+        draft.raise_attention(Attention.YELLOW, "sessions unknown")
+        draft.why.append(
+            f"sessions error: {fact_error}"
+            if fact_error is not None
+            else "sessions unknown"
+        )
+        return "retrying — see tooltip"
+    if len(parts) >= 2:
+        draft.raise_attention(Attention.DARK_RED, "2+ sessions for this issue")
+        return "close the extra sessions"
+    if len(parts) == 1:
+        return _session_action(parts[0], cell, draft, facts.key)
+    status = draft.status
+    if status is None and draft.status_labels:
+        return "fix status labels"
     if draft.held:
-        reason = draft.hold_reasons[0].text if draft.hold_reasons else "held"
-        return f"held: {reason}"
-    if draft.status is None and draft.status_labels:
-        return "check status labels"
-    if draft.category == "bot_pickup":
-        return "bot: waiting"
+        if (
+            status is not None
+            and status.internal_id == AWAITING_BLOCKER_ID
+            and any(isinstance(reason, BlockerHold) for reason in draft.hold_reasons)
+        ):
+            draft.why.append(REANALYSIS_WHY)
+        return _hold_text(facts.key, draft.hold_reasons)
+    step = status.step if status is not None else None
+    if status is not None and status.internal_id == MERGED_ID:
+        return "merged"
     if draft.category == "bot_busy":
-        return "bot: running"
+        return f"bot: {step} running" if step else "bot: running"
+    if draft.category == "bot_pickup":
+        _bot_queued_why(facts, ctx, draft)
+        return "bot: queued"
+    if status is not None and not status.session_eligible:
+        return "waiting for merge"
+    if row is not None:
+        text = _launch_action(str(row.kind), step, cell, draft)
+        if text is not None:
+            return text
+    if draft.assignment == "none":
+        return "assign to a human"
+    if draft.assignment == "me":
+        return _your_turn(step)
     issue = facts.issue.value
     assignees = issue["assignees"] if issue is not None else []
-    if assignees:
-        return "assigned to " + ", ".join(f"@{login}" for login in assignees)
-    return "unassigned"
+    return "waiting for " + ", ".join(f"@{login}" for login in assignees)
 
 
 class NextActionContributor:
-    """Sets ``next_action`` and the assessment why-lines.
+    """Sets ``next_action``, its attention and the assessment why-lines.
 
     Folder / Git / VS Code live in the Session column tooltip, not here.
     """
 
     name = "next_action"
-    order = 300
+    order = 330
 
     def contribute(self, facts: RowFacts, ctx: AssessContext, draft: RowDraft) -> None:
         """Set the next action and append the why-lines; skip context rows."""
@@ -69,6 +222,8 @@ class NextActionContributor:
             else []
         )
         row = ctx.status_rows.get(facts.key)
-        draft.next_action = _action(facts, ctx, draft, fact, parts, row)
+        found = draft.cells.get(SESSION_CELL.name)
+        cell = found if isinstance(found, SessionCell) else None
+        draft.next_action = _action(facts, ctx, draft, fact, parts, row, cell)
         for part in parts:
             draft.why.extend(part.assessment.to_explain().splitlines())

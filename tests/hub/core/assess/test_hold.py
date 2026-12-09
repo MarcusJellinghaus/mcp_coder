@@ -27,15 +27,21 @@ from mcp_coder.hub.core.model import (
     PartKey,
     RowFacts,
 )
-from mcp_coder.hub.core.sources.sessions import SESSIONS_SUMMARY
+from mcp_coder.hub.core.sources.sessions import (
+    SESSIONS,
+    SESSIONS_SUMMARY,
+    SessionPart,
+)
 from mcp_coder.workflows.vscodeclaude.types import SessionAction, StatusRow
 from tests.hub.catalogue_config import CATALOGUE_CONFIG
 from tests.hub.conftest import (
     DEFAULT_REPO,
     NOW,
+    make_assessment,
     make_context,
     make_issue,
     make_row_facts,
+    make_session,
 )
 
 KEY = (DEFAULT_REPO, 1)
@@ -207,17 +213,23 @@ def test_held_row_without_session_through_contributors() -> None:
     )
     assert row.held is True
     assert row.hold_reasons == (LabelHold("wait", "cccccc", "Waiting"),)
-    assert row.next_action == "held: wait"
+    assert row.next_action == "on hold: label wait"
 
 
-def test_held_row_with_session_keeps_its_action() -> None:
+def test_held_row_with_session_keeps_its_session_text() -> None:
     ctx = make_context(status_rows={KEY: _status_row()}, global_facts=SUMMARY_OK)
+    folder = "C:/w/repo_1"
+    part = SessionPart(make_session(1, folder=folder), make_assessment(folder), False)
+    facts = make_row_facts(
+        make_issue(1, labels=["wait"]),
+        parts={SESSIONS.name: Fact((part,), NOW)},
+    )
     row = assess_row(
-        _facts(["wait"]),
+        facts,
         ctx,
         CONTRIBUTORS,
         selected_by=("active",),
         stale=frozenset(),
     )
     assert row.held is True
-    assert row.next_action == "(active)"
+    assert row.next_action == "continue in VS Code"

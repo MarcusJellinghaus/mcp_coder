@@ -31,7 +31,7 @@ from mcp_coder.hub.core.publish import STATUS_ROWS
 from mcp_coder.hub.core.settings import default_settings_path
 from mcp_coder.utils.user_config import get_config_file_path, get_config_values
 from mcp_coder.workflows.vscodeclaude.config import load_vscodeclaude_config
-from mcp_coder.workflows.vscodeclaude.types import StatusRow
+from mcp_coder.workflows.vscodeclaude.types import SessionAction, StatusRow
 
 pytestmark = pytest.mark.hub_probe_integration
 
@@ -41,7 +41,32 @@ WAIT_SECONDS = 600
 
 ISSUE_CACHE = "issue_cache"
 SESSIONS = "sessions"
-DUPLICATE_SESSIONS = "duplicate sessions"
+DUPLICATE_SESSIONS = "close the extra sessions"
+
+_CLOSED_SESSION_TEXTS = (
+    "reopens automatically",
+    "double-click Session to reopen",
+    "folder will be removed",
+    "remove folder (right-click)",
+    "commit/push or discard changes",
+    "push or drop local commits/stash",
+    "on hold",
+)
+
+ALLOWED_NEXT_ACTIONS: dict[str, tuple[str, ...]] = {
+    "create": ("your turn", "queued"),
+    "create_untrusted": ("your turn: review only",),
+    "needs_branch": ("link a branch",),
+    "awaiting_merge": ("waiting for merge",),
+    SessionAction.KEEP_ACTIVE: ("continue in VS Code",),
+    SessionAction.INVESTIGATE_ZOMBIE: ("close the stray VS Code window",),
+    SessionAction.REMOVE_MISSING: ("entry is cleaned up automatically",),
+    SessionAction.RESTART: _CLOSED_SESSION_TEXTS,
+    SessionAction.DELETE: _CLOSED_SESSION_TEXTS,
+    SessionAction.HOLD: ("on hold",),
+    SessionAction.SKIP: (*_CLOSED_SESSION_TEXTS, "session skipped"),
+}
+"""Next-action prefixes the hub may show for each ``StatusRow.kind``."""
 
 
 def _skip_without_user_data() -> None:
@@ -197,8 +222,11 @@ def test_real_data_probe(tmp_path: Path) -> None:
     if duplicates:
         print(f"duplicate sessions (not compared): {duplicates}")
     mismatches = {
-        key: (rows_by_key[key].next_action, status_row.action)
+        key: (rows_by_key[key].next_action, str(status_row.kind))
         for key, status_row in expected.items()
-        if key not in duplicates and rows_by_key[key].next_action != status_row.action
+        if key not in duplicates
+        and not rows_by_key[key].next_action.startswith(
+            ALLOWED_NEXT_ACTIONS.get(str(status_row.kind), ())
+        )
     }
-    assert not mismatches, f"next action (hub, vscodeclaude status): {mismatches}"
+    assert not mismatches, f"next action (hub, status row kind): {mismatches}"

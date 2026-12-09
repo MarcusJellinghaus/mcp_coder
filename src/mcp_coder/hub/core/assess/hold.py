@@ -1,7 +1,7 @@
 """``hold`` contributor: why a row is held (ignore labels, open blockers).
 
 Runs on context rows too, so their held marker and tooltip show. Must run
-before ``next_action`` (300), which turns ``draft.held`` into its text for
+before ``next_action`` (330), which turns ``draft.held`` into its text for
 rows without a session. "dependencies unknown" is a why-line, never a hold.
 """
 

@@ -132,7 +132,9 @@ def test_park_wait_reanalyse_approve_loop() -> None:
 
     # Wait: no session while the blocker is open; the hub names the blocker.
     assert not _filter_eligible_vscodeclaude_issues([issue], "me")
-    assert _hub_row(issue, blocker, []).next_action == "waiting on #2"
+    held = _hub_row(issue, blocker, [])
+    assert held.next_action == "on hold: blocked by #2"
+    assert "re-analysis once it closes" in held.why
 
     # Release: the blocker closes, vscodeclaude starts a re-analysis session.
     blocker = make_issue(2, state="closed")
@@ -153,7 +155,7 @@ def test_park_wait_reanalyse_approve_loop() -> None:
     assert vscodeclaude is not None
     assert vscodeclaude["commands"][0] == "/issue_analyse_supervisor"
     row = _hub_row(issue, blocker, rows)
-    assert row.next_action == CREATE
+    assert row.next_action == "your turn: /issue_analyse_supervisor"
     assert "blocker #2 closed — re-analysis" in row.why
 
     # Approve: stays parked while blocked, else moves on to the coordinator.

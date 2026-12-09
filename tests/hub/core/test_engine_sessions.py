@@ -40,6 +40,8 @@ K2 = (DEFAULT_REPO, 2)
 LABEL = "status-07:code-review"
 RESET = NOW + timedelta(minutes=10)
 CREATE = "-> Create and start"
+"""The CLI's ``StatusRow.action`` of a launch row."""
+RETRYING = "retrying — see tooltip"
 
 
 @dataclass
@@ -113,8 +115,8 @@ def _start(
     recorder.wait(lambda s: K1 in _rows(s) and K2 in _rows(s))
     assert engine.refresh("sessions").result(5) is RefreshOutcome.DONE
     rows = _rows(engine.snapshot)
-    assert rows[K1].next_action != CREATE
-    assert rows[K2].next_action == CREATE
+    assert rows[K1].next_action == "continue in VS Code"
+    assert rows[K2].next_action == "your turn: /implementation_review_supervisor"
     return engine, recorder
 
 
@@ -130,11 +132,13 @@ def test_unreadable_sessions_file_keeps_the_previous_session_facts(
     assert snapshot.sources["sessions"].last_error == "locked"
     row = _rows(snapshot)[K1]
     assert row.cells.get(PART_CELL) == (good[0], "locked")
-    assert row.next_action == "sessions error: locked"
+    assert row.next_action == RETRYING
+    assert "sessions error: locked" in row.why
     status_rows = snapshot.global_facts[STATUS_ROWS].value or ()
     assert [r.action for r in status_rows if r.number == 1] != [CREATE]
     assert all(r.folder is not None for r in status_rows if r.number == 1)
-    assert _rows(snapshot)[K2].next_action == "sessions unknown"
+    assert _rows(snapshot)[K2].next_action == RETRYING
+    assert "sessions unknown" in _rows(snapshot)[K2].why
 
 
 def test_rate_limit_from_the_sessions_source_pauses_github_sources(
