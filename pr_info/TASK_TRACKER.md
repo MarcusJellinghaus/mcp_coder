@@ -31,9 +31,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: Move `watch_cli --issues` tests out of `test_watch_list.py` — [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation: record collect-only count, move `NOTE` .. EOF into new `test_watch_cli_issues.py`, drop `watch_cli` import and section comment (tests + production code)
-- [ ] Quality checks: format, ruff, mypy, collect-only count before == after, unit tests of `tests/jenkins_tools`, then final checks (full unit suite, pylint, vulture, lint-imports, tach, file size ≤ 650, diff review) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: record collect-only count, move `NOTE` .. EOF into new `test_watch_cli_issues.py`, drop `watch_cli` import and section comment (tests + production code)
+- [x] Quality checks: format, ruff, mypy, collect-only count before == after, unit tests of `tests/jenkins_tools`, then final checks (full unit suite, pylint, vulture, lint-imports, tach, file size ≤ 650, diff review) — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 
