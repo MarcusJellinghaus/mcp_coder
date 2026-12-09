@@ -260,7 +260,7 @@ def test_run_refresh_failure_after_assign_is_still_ok(
     assert result.message == f"assigned #1 to @{LOGIN} — cache refresh failed: cache"
     expected = {**make_issue(1), "assignees": [LOGIN]}
     assert result.issues[KEY].value == expected
-    assert result.refresh == {ISSUE_CACHE: False}
+    assert not result.refresh
     assert KEY in result.memory
 
 

@@ -76,7 +76,8 @@ def _run(ctx: ActionContext, row: RowView | None) -> ActionResult:
 
     Errors of the assign itself are logged and returned as a not-ok result.
     A failed cache re-read after a successful assign keeps ``ok=True``: the
-    snapshot issue patched with the returned assignees is the fact.
+    snapshot issue patched with the returned assignees is the fact, and no
+    ``issue_cache`` refresh is requested.
 
     Returns:
         ``ok=True`` with the refreshed issue as replacement fact, a
@@ -111,6 +112,7 @@ def _run(ctx: ActionContext, row: RowView | None) -> ActionResult:
         return ActionResult(ok=False, message=f"assign error: {exc}")
     logger.info("Hub assign: issue #%d assigned to @%s", number, me)
     message = f"assigned #{number} to @{me}"
+    refresh: dict[str, bool] = {ISSUE_CACHE: False}
     try:
         data = refresh_issue_in_cache(
             RepoIdentifier.from_full_name(ref.full_name), manager, number
@@ -119,6 +121,9 @@ def _run(ctx: ActionContext, row: RowView | None) -> ActionResult:
         logger.warning("Hub assign: cache refresh of issue #%d failed: %s", number, exc)
         data = None
         message += f" — cache refresh failed: {exc}"
+        # The disk cache still holds the unassigned entry; re-reading it would
+        # overwrite the patched fact.
+        refresh = {}
     fact = (
         data
         if data is not None
@@ -127,7 +132,7 @@ def _run(ctx: ActionContext, row: RowView | None) -> ActionResult:
     return ActionResult(
         ok=True,
         message=message,
-        refresh={ISSUE_CACHE: False},
+        refresh=refresh,
         issues={key: Fact(fact, read_at)},
         memory={key: lambda m: dataclasses.replace(m, refreshed_at=read_at)},
     )
