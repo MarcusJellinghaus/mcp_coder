@@ -27,9 +27,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 See [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation: add `_IMPLEMENT_FULL_SUITE_ONCE` + test in `tests/prompts/test_workflow_prompt_text.py` (see it fail), add bullet to `src/mcp_coder/prompts/prompts.md`, trim Pytest paragraph in `.claude/CLAUDE.md`, reword bullet in `docs/processes-prompts/processes/05-implementation.md`
-- [ ] Quality checks (mypy, ruff, targeted pytest, full unit suite once, format) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: add `_IMPLEMENT_FULL_SUITE_ONCE` + test in `tests/prompts/test_workflow_prompt_text.py` (see it fail), add bullet to `src/mcp_coder/prompts/prompts.md`, trim Pytest paragraph in `.claude/CLAUDE.md`, reword bullet in `docs/processes-prompts/processes/05-implementation.md`
+- [x] Quality checks (mypy, ruff, targeted pytest, full unit suite once, format) — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 
