@@ -32,8 +32,10 @@ def apply_labels(project_dir: Path, workflow_labels: list[tuple[str, str, str]],
 ## HOW
 
 1. **Baseline (tests first):** collect the tests of the two files to be renamed and note the count:
-   `run_pytest_check(markers=[<unit filter>], extra_args=["--collect-only", "-q", "tests/cli/commands/test_define_labels_label_changes.py", "tests/cli/commands/test_define_labels_ignore.py"])`.
-   If they do not all pass in a normal run, write one line to `pr_info/.blocked.txt` and stop.
+   `run_pytest_check(markers=[<unit filter>], extra_args=["--collect-only", "-q", "tests/cli/commands/test_define_labels_label_changes.py", "tests/cli/commands/test_define_labels_ignore.py"])`,
+   then run them normally:
+   `run_pytest_check(markers=[<unit filter>], extra_args=["tests/cli/commands/test_define_labels_label_changes.py", "tests/cli/commands/test_define_labels_ignore.py"])`.
+   If they do not all pass in that normal run, write one line to `pr_info/.blocked.txt` and stop.
 2. `mcp__mcp-tools-py__move_symbol(source_file="src/mcp_coder/cli/commands/define_labels.py", symbol_names=["_log_dry_run_changes", "calculate_label_changes", "calculate_ignore_label_changes", "apply_labels"], dest_file="src/mcp_coder/cli/commands/define_labels_sync.py")` — dry run first, then apply.
 3. Fix up `define_labels_sync.py` — final header:
    ```python
@@ -83,8 +85,10 @@ def apply_labels(project_dir: Path, workflow_labels: list[tuple[str, str, str]],
 ```
 search_files(pattern=r"define_labels_sync\.", glob="src/**/*.py")    -> no match
 search_files(pattern=r"define_labels_sync\.", glob="tests/**/*.py")  -> only patch strings
-search_files(pattern=r"define_labels\.LabelsManager")                -> no match
-search_files(pattern=r"from mcp_coder\.cli\.commands\.define_labels import logger") -> no match
+search_files(pattern=r"define_labels\.LabelsManager", glob="src/**/*.py")    -> no match
+search_files(pattern=r"define_labels\.LabelsManager", glob="tests/**/*.py")  -> no match
+search_files(pattern=r"from mcp_coder\.cli\.commands\.define_labels import logger", glob="src/**/*.py")   -> no match
+search_files(pattern=r"from mcp_coder\.cli\.commands\.define_labels import logger", glob="tests/**/*.py") -> no match
 collect-only count of the two renamed files == baseline count
 ```
 
@@ -100,6 +104,9 @@ No data-structure change. `apply_labels` still returns the dict with `created`, 
 - `run_pytest_check` with the unit filter from `.claude/CLAUDE.md` on
   `tests/cli/commands/` `test_define_labels.py`, `_execute.py`, `_format.py`, `_summary.py`,
   `_sync.py`, `_sync_ignore.py`, `_validate.py`, `_status.py`, `_staleness.py`
+- Then once, before completing the step: `run_pytest_check` full unit suite (unit filter from
+  `.claude/CLAUDE.md`, no path arguments); on failure re-run only the failed tests and the
+  files above
 - `run_lint_imports_check`, `run_tach_check`, `run_vulture_check`
 - `check_file_size(max_lines=650)` reports none of `define_labels.py`, `define_labels_sync.py`,
   `tests/cli/commands/test_define_labels*.py`
