@@ -210,6 +210,36 @@ def test_session_eligible_flag(extra: dict[str, Any], expected: bool) -> None:
     assert info.session_eligible is expected
 
 
+@pytest.mark.parametrize(
+    ("name", "step"),
+    [
+        ("status-01:created", "/issue_analyse"),
+        ("status-03:planning", "create-plan"),
+        ("status-06:implementing", "implement"),
+        ("status-10:pr-created", None),
+    ],
+)
+def test_bundled_catalogue_step(name: str, step: str | None) -> None:
+    info = load_label_catalogue().status(name)
+    assert info is not None
+    assert info.step == step
+
+
+def test_step_without_commands_or_mapping_is_none() -> None:
+    info = catalogue_from_config(_flag_config()).status(
+        "status-06f:implementing-failed"
+    )
+    assert info is not None
+    assert info.step is None
+
+
+def test_step_is_the_first_command() -> None:
+    config = _flag_config(vscodeclaude={"commands": ["/first", "/second"]})
+    info = catalogue_from_config(config).status("status-06f:implementing-failed")
+    assert info is not None
+    assert info.step == "/first"
+
+
 def test_ignore_specs_keyed_lower_case() -> None:
     config: dict[str, Any] = {
         "workflow_labels": [],

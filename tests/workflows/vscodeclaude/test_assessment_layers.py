@@ -9,6 +9,7 @@ can be produced.
 """
 
 from dataclasses import replace
+from typing import Any
 
 import pytest
 
@@ -22,6 +23,7 @@ from mcp_coder.workflows.vscodeclaude.assessment import (
     assess_transition,
     decide,
     guard_reason,
+    would_delete,
 )
 from mcp_coder.workflows.vscodeclaude.types import (
     Decision,
@@ -487,6 +489,56 @@ class TestAssessSession:
         assert isinstance(assessment.issue_state, IssueState)
         assert isinstance(assessment.transition, Transition)
         assert isinstance(assessment.decision, Decision)
+
+
+def _closed_session(
+    *,
+    git_status: str = "Clean",
+    no_window: bool = False,
+    eligible: bool = False,
+    unknown: bool = False,
+) -> SessionAssessment:
+    """A closed session: past grace, no title match, folder present."""
+    signals = make_signals(
+        title_authoritative=True, pid_alive=no_window, within_grace=False
+    )
+    facts = make_issue_facts() if eligible else make_issue_facts(is_closed=True)
+    if unknown:
+        facts = replace(facts, unknown=True)
+    return assess_session(
+        folder="C:/work/issue-42",
+        signals=signals,
+        issue_facts=facts,
+        git_status=git_status,
+        directory_empty=False,
+        prior_last_active=None,
+    )
+
+
+class TestWouldDelete:
+    """Whether the launch cycle deletes a closed session once its guard passes."""
+
+    def test_ineligible_clean_session(self) -> None:
+        assessment = _closed_session()
+        # The confirmation guard holds the delete back this cycle only.
+        assert assessment.decision.action == SessionAction.SKIP
+        assert would_delete(assessment) is True
+
+    @pytest.mark.parametrize(
+        "kwargs",
+        [
+            {"no_window": True},
+            {"unknown": True},
+            {"git_status": "Dirty"},
+            {"eligible": True},
+        ],
+        ids=["no window", "unknown facts", "dirty", "eligible"],
+    )
+    def test_not_deleted(self, kwargs: dict[str, Any]) -> None:
+        assert would_delete(_closed_session(**kwargs)) is False
+
+    def test_no_window_verdict(self) -> None:
+        assert _closed_session(no_window=True).verdict.rule == LivenessRule.NO_WINDOW
 
 
 class TestSerializer:

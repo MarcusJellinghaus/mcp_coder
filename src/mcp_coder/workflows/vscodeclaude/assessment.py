@@ -328,6 +328,29 @@ def _decide_unguarded(
     )
 
 
+def would_delete(assessment: SessionAssessment) -> bool:
+    """Whether the launch cycle deletes this closed session once its guard passes.
+
+    Reuses ``_decide_unguarded``; unknown facts and ``NO_WINDOW`` never delete.
+
+    Returns:
+        True when the unguarded decision is DELETE, ignoring the confirmation
+        guard that holds a delete back for one cycle.
+    """
+    if assessment.issue_state.unknown:
+        return False
+    if assessment.verdict.rule == LivenessRule.NO_WINDOW:
+        return False
+    decision = _decide_unguarded(
+        assessment.verdict,
+        assessment.issue_state,
+        assessment.transition,
+        assessment.git_status,
+        assessment.signals.directory_empty,
+    )
+    return decision.action == SessionAction.DELETE
+
+
 def assess_session(
     folder: str,
     signals: DetectionSignals,

@@ -72,6 +72,12 @@ class SessionCell:  # pylint: disable=too-many-instance-attributes
     dirty_reason: str | None = None
     """The single live session's dirty reason (``"uncommitted"`` /
     ``"unpushed"`` / ``"stash"``); ``None`` when not dirty or not a sole session."""
+    launch_interactive: bool = False
+    """D-28: Launch interactive runs for the row's repo
+    (``cycle_repos("interactive", …)``)."""
+    queued: bool = False
+    """A launchable row whose why-line is a ``queued: …`` text
+    (not ``launches next cycle``)."""
 
 
 SESSION_CELL: CellKey[SessionCell] = CellKey("interactive_session")
@@ -254,6 +260,14 @@ class InteractiveSessionContributor:
             and single is not None
             and not single.assessment.verdict.active
         )
+        enabled = cycle_repos("interactive", ctx.repos, ctx.settings, ctx.options)
+        launch_interactive = facts.repo.name in enabled
+        launch_why = (
+            _launch_why(capacity, _launch_candidates(ctx, enabled))
+            if launch_interactive and open_mode == "launch"
+            else None
+        )
+        queued = launch_why is not None and launch_why != LAUNCHES_NEXT_CYCLE
         draft.set_cell(
             SESSION_CELL,
             SessionCell(
@@ -272,13 +286,14 @@ class InteractiveSessionContributor:
                 lines=_session_lines(parts, row),
                 refusal=refusal,
                 dirty_reason=sole.assessment.dirty_reason if sole else None,
+                launch_interactive=launch_interactive,
+                queued=queued,
             ),
         )
-        enabled = cycle_repos("interactive", ctx.repos, ctx.settings, ctx.options)
-        if facts.repo.name not in enabled:
+        if not launch_interactive:
             return
-        if open_mode == "launch":
-            draft.why.append(_launch_why(capacity, _launch_candidates(ctx, enabled)))
+        if launch_why is not None:
+            draft.why.append(launch_why)
         outcomes = facts.get(LAUNCH_OUTCOMES)
         for outcome in (outcomes.value or ()) if outcomes is not None else ():
             if outcome.kind == "skipped":

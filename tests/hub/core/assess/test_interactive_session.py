@@ -368,6 +368,54 @@ def test_no_launches_next_cycle(
     assert LAUNCHES not in why
 
 
+def test_launch_interactive_when_the_repo_is_enabled() -> None:
+    cell, _ = _run(_facts(), _ctx("create", settings=TOGGLES_ON))
+    assert cell.launch_interactive is True
+
+
+@pytest.mark.parametrize(
+    ("settings", "no_launch"),
+    [
+        (TOGGLES_ON, True),
+        (Settings({"launch": {"interactive": True}}), False),
+        (Settings({}), False),
+    ],
+    ids=["no-launch", "repo off", "all off"],
+)
+def test_no_launch_interactive(settings: Settings, no_launch: bool) -> None:
+    cell, _ = _run(_facts(), _ctx("create", settings=settings, no_launch=no_launch))
+    assert cell.launch_interactive is False
+
+
+def test_queued_at_full_capacity() -> None:
+    global_facts = dict(SUMMARY_OK)
+    global_facts[LAUNCH_CAPACITY] = Fact(LaunchCapacity(3, 3), NOW)
+    cell, _ = _run(
+        _facts(), _ctx("create", global_facts=global_facts, settings=TOGGLES_ON)
+    )
+    assert cell.queued is True
+
+
+@pytest.mark.parametrize(
+    "capacity", [None, LaunchCapacity(2, 3)], ids=["unknown", "free slot"]
+)
+def test_not_queued_with_free_slots(capacity: LaunchCapacity | None) -> None:
+    global_facts = dict(SUMMARY_OK)
+    if capacity is not None:
+        global_facts[LAUNCH_CAPACITY] = Fact(capacity, NOW)
+    cell, _ = _run(
+        _facts(), _ctx("create", global_facts=global_facts, settings=TOGGLES_ON)
+    )
+    assert cell.queued is False
+
+
+def test_not_queued_without_launch_interactive() -> None:
+    global_facts = dict(SUMMARY_OK)
+    global_facts[LAUNCH_CAPACITY] = Fact(LaunchCapacity(3, 3), NOW)
+    cell, _ = _run(_facts(), _ctx("create", global_facts=global_facts))
+    assert cell.queued is False
+
+
 def test_no_launches_next_cycle_for_other_modes() -> None:
     _, why = _run(_facts(), _ctx(settings=TOGGLES_ON))
     assert why == []
