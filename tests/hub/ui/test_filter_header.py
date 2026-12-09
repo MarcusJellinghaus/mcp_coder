@@ -201,6 +201,38 @@ def test_highlight_follows_snapshots(
     assert style.active == set()
 
 
+def test_header_repaints_only_on_filter_changes(
+    qtbot: Any,
+    make_hub_window: Builder,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    first = make_snapshot(column_filters={"repo": ("b",)})
+    same = make_snapshot(column_filters={"repo": ("c",)})
+    other = make_snapshot(column_filters={"status": ("x",)})
+    engine = FakeEngine([first, same, other], settings_path=tmp_path / "hub.json")
+    window = _open(qtbot, make_hub_window, engine)
+    style = _style(window)
+    updates: list[None] = []
+    monkeypatch.setattr(
+        window.tree.header().viewport(), "update", lambda: updates.append(None)
+    )
+
+    engine.emit_next()
+    qtbot.waitUntil(lambda: window.model.snapshot is first, timeout=2000)
+    assert len(updates) == 1
+    assert style.active == {"repo"}
+
+    engine.emit_next()
+    qtbot.waitUntil(lambda: window.model.snapshot is same, timeout=2000)
+    assert len(updates) == 1
+
+    engine.emit_next()
+    qtbot.waitUntil(lambda: window.model.snapshot is other, timeout=2000)
+    assert len(updates) == 2
+    assert style.active == {"status"}
+
+
 def test_view_menu_clears_all_filters(qtbot: Any, make_hub_window: Builder) -> None:
     window = _open(qtbot, make_hub_window)
     entry = next(

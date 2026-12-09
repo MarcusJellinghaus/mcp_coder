@@ -166,7 +166,12 @@ def install(
 
     # This closure is the Python reference keeping ``style`` alive.
     def on_snapshot(snapshot: HubSnapshot) -> None:
-        style.active = set(snapshot.column_filters)
+        # Repaint only when the set of filtered columns changes: most snapshots
+        # keep it, and a header repaint per snapshot costs UI thread time.
+        active = set(snapshot.column_filters)
+        if active == style.active:
+            return
+        style.active = active
         header.viewport().update()
 
     bridge.snapshot_ready.connect(on_snapshot)
