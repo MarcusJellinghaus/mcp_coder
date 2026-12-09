@@ -43,9 +43,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 4: Move LLM session turn to `rebase_session.py` — [step_4.md](./steps/step_4.md)
 
-- [ ] Implementation: create `test_session.py` with retargeted patches / logger names, trim `test_llm_steps.py`; move `_prompt_in_session` via `move_symbol` and fix up (own logger)
-- [ ] Quality checks (format, ruff, mypy, pytest unit + `git_integration` on `tests/workflows/rebase`) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: create `test_session.py` with retargeted patches / logger names, trim `test_llm_steps.py`; move `_prompt_in_session` via `move_symbol` and fix up (own logger)
+- [x] Quality checks (format, ruff, mypy, pytest unit + `git_integration` on `tests/workflows/rebase`) — fix all issues
+- [x] Commit message prepared
 
 ### Step 5: Move prompt tests to `test_prompt.py`, delete `test_llm_steps.py`, final verification — [step_5.md](./steps/step_5.md)
 
