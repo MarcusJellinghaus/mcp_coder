@@ -390,14 +390,16 @@ from .workspace import (
     create_startup_script,
     create_status_file,
     create_vscode_task,
-    create_working_folder,
     create_workspace_file,
-    get_working_folder_path,
     run_setup_commands,
-    setup_git_repo,
     update_gitignore,
     validate_mcp_json,
     validate_setup_commands,
+)
+from .workspace_git import (
+    create_working_folder,
+    get_working_folder_path,
+    setup_git_repo,
 )
 
 __all__ = [

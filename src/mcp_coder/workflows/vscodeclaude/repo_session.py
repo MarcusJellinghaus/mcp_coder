@@ -17,12 +17,11 @@ from .config import get_repo_short_name, sanitize_folder_name
 from .session_launch import _prepare_checkout, launch_vscode
 from .types import RepoVSCodeClaudeConfig
 from .workspace import (
-    _remove_readonly,
     create_startup_script,
     create_vscode_task,
-    create_working_folder,
     get_workspace_file_path,
 )
+from .workspace_git import _remove_readonly, create_working_folder
 
 logger = logging.getLogger(__name__)
 
