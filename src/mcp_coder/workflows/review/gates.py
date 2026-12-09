@@ -80,7 +80,7 @@ def check_open_tasks_gate(
     """
     if not config.enforce_implementation_gates:
         return None, None
-    with log_phase("open_tasks_gate"):
+    with log_phase("open_tasks_gate") as phase:
         try:
             tasks = get_incomplete_tasks(str(project_dir / "pr_info"))
         except TaskTrackerFileNotFoundError:
@@ -91,6 +91,7 @@ def check_open_tasks_gate(
             # other read failure: block, naming the cause.
             # `/implementation_finalise` operates on a well-formed tracker and
             # will not repair the structure.
+            phase.fail()
             return "tasks", (
                 f"`pr_info/TASK_TRACKER.md` could not be read as a task list "
                 f"({exc}) — fix the tracker structure; "
@@ -101,6 +102,7 @@ def check_open_tasks_gate(
         shown = tasks[:MAX_LISTED_TASKS]
         more = len(tasks) - len(shown)
         listing = ", ".join(shown) + (f" … and {more} more" if more else "")
+        phase.fail()
         return "tasks", (
             f"{len(tasks)} open task(s) in `pr_info/TASK_TRACKER.md`: "
             f"{listing} — run `/implementation_finalise`."

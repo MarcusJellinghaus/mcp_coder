@@ -10,11 +10,14 @@ asserted here.
 from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 import pytest
 
 from mcp_coder.checks.branch_status import CIStatus
-from mcp_coder.workflows.review.config import REVIEW_PLAN
+from mcp_coder.workflow_utils.task_tracker import TaskTrackerSectionNotFoundError
+from mcp_coder.workflows.review import gates
+from mcp_coder.workflows.review.config import REVIEW_IMPLEMENTATION, REVIEW_PLAN
 from mcp_coder.workflows.review.gates import check_open_tasks_gate
 from mcp_coder.workflows.review.steps import _after_steps
 from tests.workflows.review.conftest import (
@@ -138,6 +141,36 @@ def test_plan_dismiss_logs_no_implementation_phases(
     assert rounds[1]["status"] == "ok"
     for phase in ("open_tasks_gate", "after_steps", "branch_status", "ci_proven_gate"):
         assert not _of(lines, phase)
+
+
+@pytest.mark.parametrize(
+    ("tasks", "status"),
+    [
+        ([], "ok"),
+        (["Task A"], "error"),
+        (TaskTrackerSectionNotFoundError("no ## Tasks"), "error"),
+    ],
+)
+def test_open_tasks_gate_status(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    phase_lines: PhaseLines,
+    tasks: list[str] | Exception,
+    status: str,
+) -> None:
+    """A blocking ``open_tasks_gate`` ends ``error``; a passing one ``ok``."""
+    get_tasks = (
+        MagicMock(side_effect=tasks)
+        if isinstance(tasks, Exception)
+        else MagicMock(return_value=tasks)
+    )
+    monkeypatch.setattr(gates, "get_incomplete_tasks", get_tasks)
+
+    reason, _ = check_open_tasks_gate(REVIEW_IMPLEMENTATION, tmp_path)
+
+    assert (reason == "tasks") == (status == "error")
+    own = _assert_pairs(phase_lines(), "open_tasks_gate")
+    assert own[1]["status"] == status
 
 
 def test_plan_config_gates_log_nothing(tmp_path: Path, phase_lines: PhaseLines) -> None:

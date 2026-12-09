@@ -97,9 +97,11 @@ phase=<name> event=end status=<ok|error|exit> duration_s=<n.n> workflow=<w>[ ste
   for a start without an end (ends at the last phase line): a Jenkins abort on
   Windows kills the process tree without SIGTERM, so no end line is written.
 - Decorator-wrapped phases take their status from exceptions only. The
-  create-pr and create-plan phases log `status=ok` even when the helper
-  returns a failure value (`False`, `(None, err)`, `None`); implement's
-  `prerequisites` (a `with` block calling `phase.fail()`) logs `error`.
+  create-pr phases and create-plan's decorator phases (`prerequisites`,
+  `branch`, `pr_info_setup`, `output_validation`) log `status=ok` even when
+  the helper returns a failure value (`False`, `(None, err)`, `None`).
+  `with` blocks that call `phase.fail()` log `error` on failure: create-plan's
+  `plan_commit` and `plan_push`, implement's `prerequisites`.
 - An end line without its start starts `duration_s` before the end.
 
 `build_timeline.py` infers nesting from containment (a phase inside a longer
