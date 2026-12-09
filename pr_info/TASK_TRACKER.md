@@ -25,9 +25,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 1: Move the python-jenkins message helpers to `diagnostics.py` — [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation: move `_AUTH_FAIL_RE`, `_clean_jenkins_message`, `_http_error_hint` to `diagnostics.py` as public names; move `TestHttpErrorHint` to `test_diagnostics.py`
-- [ ] Quality checks (pytest targeted, mypy, ruff, format) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: move `_AUTH_FAIL_RE`, `_clean_jenkins_message`, `_http_error_hint` to `diagnostics.py` as public names; move `TestHttpErrorHint` to `test_diagnostics.py`
+- [x] Quality checks (pytest targeted, mypy, ruff, format) — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: Move the Jenkins credentials code to a new `credentials.py` — [step_2.md](./steps/step_2.md)
 

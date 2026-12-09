@@ -50,10 +50,13 @@ from .builds import (
     validate_statuses,
 )
 from .diagnostics import (
+    AUTH_FAIL_RE,
+    clean_jenkins_message,
     diagnose_403,
     diagnose_404,
     diagnose_build_404,
     extract_jenkins_error,
+    http_error_hint,
     job_path_from_build_url,
     job_url_path,
 )
@@ -63,50 +66,6 @@ from .models import BuildInfo, ExecutorSummary, JobStatus
 logger = logging.getLogger(__name__)
 
 _T = TypeVar("_T")
-
-# The literal message python-jenkins builds in jenkins_request() for 401/403/500
-# before it discards the response object: it captures the status and the reason
-# but labels all three "Possibly authentication failed".
-_AUTH_FAIL_RE = re.compile(r"Possibly authentication failed \[(\d+)\](?::[ \t]*(.*))?")
-
-
-def _clean_jenkins_message(text: str) -> str:
-    """Reduce a python-jenkins message to one accurate line plus any error sentence.
-
-    Two things need removing. python-jenkins appends the whole response body -
-    typically a ~60-line Jenkins HTML error page - to its own one-line message,
-    and that message guesses "Possibly authentication failed" for every one of
-    401, 403 and 500. The guess is wrong for all three: 403 is authorization
-    and 500 is a server fault. Keep the status and the reason, drop the guess.
-
-    Args:
-        text: The exception message, i.e. str(JenkinsException).
-
-    Returns:
-        A single line - "<status> <reason>" for the messages python-jenkins
-        builds from a response, the original first line otherwise - with the
-        error sentence extracted from the body appended in quotes when there
-        is one.
-    """
-    head, _sep, body = text.partition("\n")
-    if match := _AUTH_FAIL_RE.search(head):
-        reason = (match.group(2) or "").strip()
-        head = f"{match.group(1)} {reason}".strip()
-    extracted = extract_jenkins_error(body) if body else None
-    return f'{head} - "{extracted}"' if extracted else head
-
-
-def _http_error_hint(status_code: int) -> str:
-    """Return a human-readable hint for known HTTP status codes.
-
-    Args:
-        status_code: HTTP status code from the response.
-
-    Returns:
-        Hint string with leading space and parens, or empty string if unknown.
-    """
-    hints = {409: " (job may be disabled, already queued, or running)"}
-    return hints.get(status_code, "")
 
 
 class JenkinsError(Exception):
@@ -363,7 +322,7 @@ class JenkinsClient:
                         "404 - the queue item was not found (it may have expired) "
                         "or is not readable"
                     )
-            elif (match := _AUTH_FAIL_RE.search(str(exc))) and match.group(1) in (
+            elif (match := AUTH_FAIL_RE.search(str(exc))) and match.group(1) in (
                 "401",
                 "403",
             ):
@@ -378,11 +337,11 @@ class JenkinsClient:
                 )
             else:
                 # 500 and everything else: no permission question to answer.
-                detail = _clean_jenkins_message(str(exc))
+                detail = clean_jenkins_message(str(exc))
         except Exception:  # pylint: disable=broad-exception-caught
             # A diagnostic must never replace a real error with its own stack trace.
             logger.debug("Jenkins diagnosis failed", exc_info=True)
-            detail = _clean_jenkins_message(str(exc))
+            detail = clean_jenkins_message(str(exc))
 
         return JenkinsError(f"{context}: {detail}")
 
@@ -440,7 +399,7 @@ class JenkinsClient:
             if e.response is not None:
                 code = e.response.status_code
                 reason = e.response.reason
-                hint = _http_error_hint(code)
+                hint = http_error_hint(code)
                 msg = f"Failed to start job '{job_path}': {code} {reason}{hint}"
             else:
                 msg = f"Failed to start job '{job_path}': {str(e)}"
