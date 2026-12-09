@@ -2,7 +2,7 @@
 
 ## LLM prompt
 
-> Read `pr_info/steps/summary.md` and this file (`pr_info/steps/step_12.md`). Steps 2–11 are done. Implement only this step (tests only, no production code unless a bound fails). Run the checks, then commit once.
+> Read `pr_info/steps/summary.md` and this file (`pr_info/steps/step_12.md`). Steps 2–11 are done. Implement only this step (tests only, no production code; if a bound fails, follow the Tests section: write `pr_info/.blocked.txt` and stop). Run the checks, then commit once.
 
 ## WHERE
 

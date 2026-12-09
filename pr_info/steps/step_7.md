@@ -11,9 +11,10 @@
 
 ## WHAT
 
-`HubTray` gets two fields and `on_snapshot` uses them:
+`HubTray` gets three fields and `on_snapshot` uses them:
 
 ```python
+self._level = Attention.NONE                      # last worst_level
 self._count = 0                                   # last attention_count
 self._icon_state: tuple[Attention, int] | None = None   # last painted (level, count)
 def on_snapshot(self, snapshot: HubSnapshot) -> None

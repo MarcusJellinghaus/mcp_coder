@@ -58,7 +58,9 @@ def apply_highlight(rows, mode, links, finish: Finisher | None = None) -> tuple[
 - `apply_filters(..., columns=_filter_lookups(filterable))` with
 
 ```python
-def _filter_lookups(ids: Iterable[str]) -> dict[str, ValueFn]   # cid -> lambda row: row.render[cid].filter_values or ()
+def _filter_lookups(ids: Iterable[str]) -> dict[str, ValueFn]
+    # {cid: lambda row, cid=cid: row.render[cid].filter_values or () for cid in ids}
+    # bind cid per lambda (default argument or functools.partial) — no late binding of the last id
 ```
 
 ### `filters.py`
@@ -114,6 +116,8 @@ make_finisher(columns) -> finish(row, dimmed):
 `tests/hub/core/test_view_modes.py`: `apply_highlight(..., finish=...)` calls the finisher with the computed `dimmed` per row.
 
 `tests/hub/core/test_filters.py`: `distinct_values` gives the same counts for rows with and without `render`.
+
+`tests/hub/core/test_publish.py`: `build_snapshot` with column filters on two filterable columns, each excluding a value only its own column has → each filter drops exactly the rows with that value in its own column (catches `_filter_lookups` binding every lookup to one column id).
 
 ## Checks
 

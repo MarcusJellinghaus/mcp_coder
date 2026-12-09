@@ -28,7 +28,7 @@ Unchanged on purpose: core stays Qt-free (D-90, D-97); column specs stay the sin
 - No new delegate role: existing roles become lookups.
 - UI "unchanged" decisions by identity only (`is`); a non-identical but equal row just gets a harmless `dataChanged`.
 - `GroupNode.summary` already is the per-group overlay; nothing new.
-- Stale deadline computed once per full build (equivalent: `tick()` forces a full build whenever intervals change).
+- Stale deadline computed once per full build (`tick()` forces a full build whenever intervals change). It leaves out the facts of footer-only producers (`cpu`): footer-only publishes refresh them, so a deadline frozen at the full build would go stale. The per-publish stale-globals comparison catches their staleness instead.
 - One stack sample per stall.
 - Header band refreshed per applied snapshot (theme change shows at the next snapshot).
 - `render.cell(row, spec)` falls back to computing the value when a row lacks it (hand-built test rows with custom columns); production rows always carry every registered column (asserted by a test).
