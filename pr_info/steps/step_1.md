@@ -11,7 +11,7 @@
 
 ## TDD order
 
-Pure move, so the existing tests are the spec. First apply the test-side changes (B–E), which point the tests at the new modules. Then do the source move (A). Then run the tests. Everything lands in one commit: without the fixture (C), 15 tests would call the real LLM.
+Pure move, so the existing tests are the spec. First do the source move (A), dry run included, so rope rewrites the imports project-wide and the dry run shows every file it touches (tests included). Then apply the test-side changes (B–E) as fix-ups on top of rope's output: where rope already rewrote an import or call that B or D names, bring it to the exact form given there (plain by-name imports, no module-qualified calls). Then run the tests. Do not commit between A and B–E: everything lands in one commit. Without the fixture (C), 15 tests would call the real LLM.
 
 ## A. Source move
 
@@ -73,7 +73,7 @@ def _print_file_access_section(project_dir: Path, mcp_config_path: str | None,
 - Change the 13 literal `"mcp_coder.cli.commands.verify.prompt_llm"` patches (on the tests that call `_run_mcp_edit_smoke_test` directly) to `"mcp_coder.cli.commands.verify_mcp_edit_smoke.prompt_llm"`.
 - Change the 2 `f"{_VERIFY}.get_file_access"` patches (in `test_smoke_test_gitignore_check_error_displays_warning` and on `test_gitignore_check_error_does_not_stop_verify`) to the literal `"mcp_coder.cli.commands.verify_mcp_edit_smoke.get_file_access"`.
 - Keep the 3 `f"{_VERIFY}.prompt_llm"` patches on the `execute_verify` tests, the `_VERIFY` constant and the class fixture `_mock_validate_mcp`.
-- The comment `# prompt_llm returns OK for test prompt but does not edit file` names no module, so there is nothing to replace: leave it unchanged.
+- In `test_smoke_test_does_not_affect_exit_code`, the comment `# prompt_llm returns OK for test prompt but does not edit file` is stale after the move: `mock_prompt_llm` (`verify.prompt_llm`) now serves only the test prompt, and the smoke test's `prompt_llm` comes from the conftest autouse fixture `_mock_smoke_test_prompt_llm` (C). Per the issue's Decisions table (replace names only), change it to `# prompt_llm returns OK for test prompt but _mock_smoke_test_prompt_llm does not edit file`.
 
 ## C. `tests/cli/commands/conftest.py`
 
