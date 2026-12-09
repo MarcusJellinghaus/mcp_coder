@@ -21,11 +21,13 @@ from mcp_coder.mcp_workspace_github import (
 from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.workflow_steps.prerequisites import check_git_clean
 from mcp_coder.workflow_steps.rebase import _attempt_rebase_and_push, _reset_hard
+from mcp_coder.workflow_utils.phase_log import log_phase
 from mcp_coder.workflows.create_pr.helpers import PR_CREATION_LABEL
 
 logger = logging.getLogger(__name__)
 
 
+@log_phase("pr_resume_lookup")
 def _find_open_pr(project_dir: Path) -> PullRequestData | None:
     """Open PR whose head is the current branch, or None (also on lookup error).
 
@@ -68,6 +70,7 @@ def _resume_cleanup(
     return cleanup_commit_push(project_dir)
 
 
+@log_phase("rebase_precheck")
 def _rebase_if_needed(project_dir: Path) -> None:
     """Rebase onto the base branch and push, only when the branch is behind.
 

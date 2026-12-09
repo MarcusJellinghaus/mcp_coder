@@ -41,6 +41,7 @@ from mcp_coder.workflow_utils.failure_handling import (
     llm_failure_reason,
     run_guarded,
 )
+from mcp_coder.workflow_utils.phase_log import log_phase
 from mcp_coder.workflow_utils.task_tracker import (
     TaskTrackerFileNotFoundError,
     get_incomplete_tasks,
@@ -146,6 +147,7 @@ def clean_profiler_output(project_dir: Path) -> bool:
 # (imported from helpers above)
 
 
+@log_phase("prerequisites")
 def check_prerequisites(project_dir: Path) -> bool:
     """Validate prerequisites for PR creation workflow.
 
@@ -201,6 +203,7 @@ def check_prerequisites(project_dir: Path) -> bool:
     return True
 
 
+@log_phase("pr_summary")
 def generate_pr_summary(
     project_dir: Path,
     provider: str,
@@ -322,6 +325,7 @@ def cleanup_repository(project_dir: Path) -> bool:
     return success
 
 
+@log_phase("pr_create")
 def create_pull_request(
     project_dir: Path, title: str, body: str
 ) -> tuple[PullRequestData | None, str | None]:
@@ -375,6 +379,7 @@ def create_pull_request(
         return None, f"Error creating pull request: {e}"
 
 
+@log_phase("branch_linkage")
 def validate_branch_issue_linkage(project_dir: Path) -> int | None:
     """Validate current branch is linked to an issue.
 
@@ -420,6 +425,7 @@ def validate_branch_issue_linkage(project_dir: Path) -> int | None:
 _handle_create_pr_failure = _handle_create_pr_failure_impl
 
 
+@log_phase("pr_assignee")
 def _add_pr_assignee_best_effort(project_dir: Path, pr_number: int) -> None:
     """Assign the PR to the authenticated user on the auto-review path only.
 
@@ -441,6 +447,7 @@ def _add_pr_assignee_best_effort(project_dir: Path, pr_number: int) -> None:
         logger.warning("assignee-add failed (non-blocking): %s", e)
 
 
+@log_phase("cleanup")
 def _cleanup_commit_push(project_dir: Path) -> tuple[str, str] | None:
     """Clean up pr_info/ and profiler output, commit, push.
 
@@ -490,6 +497,7 @@ def _cleanup_commit_push(project_dir: Path) -> tuple[str, str] | None:
     return None
 
 
+@log_phase("closing_refs_fallback")
 def _resolve_issue_from_pr(project_dir: Path, pr_number: int) -> int | None:
     """Closing-references fallback: first issue the PR closes, or None. Never raises.
 
