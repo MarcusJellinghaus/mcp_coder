@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+import dataclasses
 import itertools
 
 import pytest
 
-from mcp_coder.hub.core.filters import Filters, apply_filters
+from mcp_coder.hub.core.columns.basic import REPO_COLUMN
+from mcp_coder.hub.core.filters import Filters, apply_filters, distinct_values
 from mcp_coder.hub.core.labels import Category, StatusInfo
-from mcp_coder.hub.core.model import Assignment
+from mcp_coder.hub.core.model import Assignment, RepoName
 from mcp_coder.hub.core.settings import Settings
 from tests.hub.conftest import make_catalogue, make_row
 
@@ -132,3 +134,23 @@ def test_apply_filters_keeps_order() -> None:
     result = apply_filters(rows, Filters(show_bot=False))
     assert [row.key[1] for row in result] == [2, 3]
     assert apply_filters([], Filters()) == ()
+
+
+def test_distinct_values_same_with_and_without_render() -> None:
+    rendered = [
+        make_row(key=("owner/repo", 1), repo_name=RepoName("a")),
+        make_row(key=("owner/repo", 2), repo_name=RepoName("b")),
+        make_row(key=("owner/repo", 3), repo_name=RepoName("a")),
+    ]
+    plain = [dataclasses.replace(row, render={}) for row in rendered]
+    assert all(REPO_COLUMN.id in row.render for row in rendered)
+    expected = {"a": 2, "b": 1}
+    assert distinct_values(rendered, REPO_COLUMN) == expected
+    assert distinct_values(plain, REPO_COLUMN) == expected
+
+
+def test_distinct_values_reads_the_render_values() -> None:
+    row = make_row(repo_name=RepoName("a"))
+    stored = dataclasses.replace(row.render[REPO_COLUMN.id], filter_values=("x",))
+    row = dataclasses.replace(row, render={REPO_COLUMN.id: stored})
+    assert distinct_values([row], REPO_COLUMN) == {"x": 1}

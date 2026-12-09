@@ -13,6 +13,7 @@ import pytest
 from mcp_coder.hub.core import publish
 from mcp_coder.hub.core.assess import CONTRIBUTORS
 from mcp_coder.hub.core.assess.base import RowContributor, RowDraft
+from mcp_coder.hub.core.columns.basic import REPO_COLUMN
 from mcp_coder.hub.core.footer.base import FooterSegment
 from mcp_coder.hub.core.footer.basic import LAST_FETCH
 from mcp_coder.hub.core.groups import FAVOURITES_KEY, FlatGrouper
@@ -563,3 +564,26 @@ def test_hidden_repo_does_not_affect_repo_states_or_footer(calls: Calls) -> None
     assert item.attention is Attention.NONE
     assert item.text == f"Last fetch {NOW.astimezone():%H:%M}"
     assert "other" not in (item.tooltip or "")
+
+
+def test_each_column_filter_reads_its_own_column(calls: Calls) -> None:
+    del calls
+    title_column = dataclasses.replace(
+        REPO_COLUMN,
+        id="title",
+        text=lambda row: row.title,
+        filter_values=lambda row: (row.title,),
+    )
+    registry = make_registry("repo", "other")
+    issues = {
+        KEY1: Fact(make_issue(1, title="one"), NOW),
+        ("owner/other", 2): Fact(make_issue(2, repo="owner/other", title="two"), NOW),
+        (KEY1[0], 3): Fact(make_issue(3, title="three"), NOW),
+    }
+    settings = Settings({"column_filters": {"repo": ["other"], "title": ["three"]}})
+    snapshot, _ = build_snapshot(
+        _inputs(_view(issues=issues), registry=registry, settings=settings),
+        _registries(columns=[REPO_COLUMN, title_column]),
+    )
+    assert [row.key for row in snapshot.rows] == [KEY1]
+    assert len(snapshot.scope_rows) == 3

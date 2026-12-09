@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import dataclasses
+
 import pytest
 
-from mcp_coder.hub.core.model import Highlight, LinkIndex, ViewMode
+from mcp_coder.hub.core.model import Highlight, IssueKey, LinkIndex, RowView, ViewMode
 from mcp_coder.hub.core.view_modes import (
     ACTIVE,
     ACTIVE_GROUPS,
@@ -80,6 +82,23 @@ def test_apply_highlight(
     assert result.dimmed is dimmed
     assert result.key == key
     assert result.context is context
+
+
+def test_apply_highlight_passes_dimmed_to_the_finisher() -> None:
+    links = LinkIndex(next_to_pick=frozenset({PICK}))
+    rows = [make_row(key=PICK), make_row(key=OTHER)]
+    calls: list[tuple[IssueKey, bool]] = []
+
+    def finish(row: RowView, dimmed: bool) -> RowView:
+        calls.append((row.key, dimmed))
+        return dataclasses.replace(row, dimmed=dimmed, title="finished")
+
+    result = apply_highlight(rows, _mode("next"), links, finish=finish)
+    assert calls == [(PICK, False), (OTHER, True)]
+    assert [(row.dimmed, row.title) for row in result] == [
+        (False, "finished"),
+        (True, "finished"),
+    ]
 
 
 def test_apply_highlight_keeps_order_and_returns_tuple() -> None:

@@ -3,13 +3,15 @@
 Pure apart from reading the bundled ``labels.json`` once per publish. Stages:
 Show filter → label catalogue → link index → pre-assess pass (``STATUS_ROWS``)
 → ``AssessContext`` → row selectors → ``assess_row`` → first-seen statuses →
-highlight → Show + column filters → grouper → favourites lift → footer.
+highlight + render values → Show + column filters → grouper → favourites lift
+→ footer.
 """
 
 from __future__ import annotations
 
 import dataclasses
-from collections.abc import Mapping, Sequence
+import functools
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -27,6 +29,7 @@ from .assess.base import RowContributor, assess_row
 from .filters import (
     COLUMN_FILTERS_KEY,
     Filters,
+    ValueFn,
     apply_filters,
     clean_column_filters,
     filterable_columns,
@@ -45,9 +48,11 @@ from .model import (
     RepoRef,
     RepoState,
     RowFacts,
+    RowView,
     ViewMode,
 )
 from .options import HubOptions
+from .render import make_finisher
 from .repos import RepoRegistry
 from .rows.base import RowSelector, run_selectors
 from .settings import Settings
@@ -179,6 +184,16 @@ def _repo_states(inputs: PublishInputs) -> dict[RepoName, RepoState]:
     return repos
 
 
+def _filter_value(row: RowView, column_id: str) -> Sequence[str]:
+    """Return the precomputed filter values of ``column_id`` (``()`` for none)."""
+    return row.render[column_id].filter_values or ()
+
+
+def _filter_lookups(ids: Iterable[str]) -> dict[str, ValueFn]:
+    """Return per filterable column id a lookup of the rendered filter values."""
+    return {cid: functools.partial(_filter_value, column_id=cid) for cid in ids}
+
+
 def build_snapshot(  # pylint: disable=too-many-locals
     inputs: PublishInputs, registries: Registries
 ) -> tuple[HubSnapshot, dict[IssueKey, tuple[str | None, datetime]]]:
@@ -282,7 +297,9 @@ def build_snapshot(  # pylint: disable=too-many-locals
         if stored is None or stored[0] != status_name:
             first_seen[row.key] = (status_name, now)
 
-    scope_rows = apply_highlight(assessed, mode, links)
+    scope_rows = apply_highlight(
+        assessed, mode, links, finish=make_finisher(registries.columns)
+    )
     filterable = filterable_columns(registries.columns)
     saved_filters = clean_column_filters(settings.get(COLUMN_FILTERS_KEY, {}))
     column_filters = {cid: ex for cid, ex in saved_filters.items() if cid in filterable}
@@ -290,7 +307,7 @@ def build_snapshot(  # pylint: disable=too-many-locals
         scope_rows,
         Filters.from_settings(settings),
         column_filters=column_filters,
-        columns=filterable,
+        columns=_filter_lookups(filterable),
     )
     snapshot = HubSnapshot(
         issues=issues,

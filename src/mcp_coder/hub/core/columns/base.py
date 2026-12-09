@@ -11,7 +11,11 @@ from ..model import RowView
 
 @dataclass(frozen=True)
 class ColumnSpec:  # pylint: disable=too-many-instance-attributes
-    """One table column; ``parts`` are the part names its cells read."""
+    """One table column; ``parts`` are the part names its cells read.
+
+    The render stage calls these once per snapshot; cell functions do not read
+    ``dimmed`` (greying is the render stage's ``grey`` flag).
+    """
 
     id: str
     header: str

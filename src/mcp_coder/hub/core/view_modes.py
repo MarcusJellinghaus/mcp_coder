@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import dataclasses
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 from .model import LinkIndex, RowView, ViewMode
+
+Finisher = Callable[[RowView, bool], RowView]
+"""Render-stage hook: returns the row with ``dimmed`` and its render values set."""
 
 ACTIVE = ViewMode("active", "Active", 10, "active", "colours")
 ACTIVE_GROUPS = ViewMode("active_groups", "Active groups", 20, "groups", "colours")
@@ -30,7 +33,12 @@ def resolve_view_mode(modes: Sequence[ViewMode], mode_id: str | None) -> ViewMod
     return by_id.get(ACTIVE.id, ACTIVE)
 
 
-def _dimmed(row: RowView, mode: ViewMode, links: LinkIndex) -> bool:
+def is_dimmed(row: RowView, mode: ViewMode, links: LinkIndex) -> bool:
+    """Return whether the mode's highlight dims ``row``.
+
+    ``colours`` dims nothing, ``active`` dims context rows, ``next`` dims rows
+    outside ``links.next_to_pick``.
+    """
     if mode.highlight == "active":
         return row.context
     if mode.highlight == "next":
@@ -39,16 +47,22 @@ def _dimmed(row: RowView, mode: ViewMode, links: LinkIndex) -> bool:
 
 
 def apply_highlight(
-    rows: Sequence[RowView], mode: ViewMode, links: LinkIndex
+    rows: Sequence[RowView],
+    mode: ViewMode,
+    links: LinkIndex,
+    finish: Finisher | None = None,
 ) -> tuple[RowView, ...]:
-    """Set ``dimmed`` per the mode's highlight.
+    """Set ``dimmed`` per the mode's highlight (see ``is_dimmed``).
 
-    ``colours`` dims nothing, ``active`` dims context rows, ``next`` dims rows
-    outside ``links.next_to_pick``.
+    With ``finish`` (the render stage), each row is passed to it with its
+    ``dimmed`` value instead, so one replace sets ``dimmed`` and the render
+    values.
 
     Returns:
         The rows in the same order with ``dimmed`` set.
     """
+    if finish is not None:
+        return tuple(finish(row, is_dimmed(row, mode, links)) for row in rows)
     return tuple(
-        dataclasses.replace(row, dimmed=_dimmed(row, mode, links)) for row in rows
+        dataclasses.replace(row, dimmed=is_dimmed(row, mode, links)) for row in rows
     )

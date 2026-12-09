@@ -56,6 +56,7 @@ from mcp_coder.hub.core.model import (
     ViewMode,
 )
 from mcp_coder.hub.core.options import HubOptions
+from mcp_coder.hub.core.render import render_row
 from mcp_coder.hub.core.repos import RepoRegistry
 from mcp_coder.hub.core.results import ActionResult, CycleResult, SourceResult
 from mcp_coder.hub.core.rows.base import RowSelector
@@ -239,7 +240,11 @@ def make_row_facts(
 
 
 def make_row(**overrides: Any) -> RowView:
-    """Return a plain non-context row of issue 1; keywords replace fields."""
+    """Return a rendered non-context row of issue 1; keywords replace fields.
+
+    ``columns`` (default ``COLUMNS``) are the columns rendered into ``render``.
+    """
+    columns: Sequence[ColumnSpec] = overrides.pop("columns", COLUMNS)
     values: dict[str, Any] = {
         "key": (DEFAULT_REPO, 1),
         "repo_name": RepoName("repo"),
@@ -265,7 +270,7 @@ def make_row(**overrides: Any) -> RowView:
         "busy": None,
     }
     values.update(overrides)
-    return RowView(**values)
+    return render_row(RowView(**values), columns)
 
 
 def make_snapshot(
