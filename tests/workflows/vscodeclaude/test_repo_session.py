@@ -10,7 +10,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from mcp_coder.mcp_workspace_github import RepoIdentifier
-from mcp_coder.workflows.vscodeclaude import repo_session, workspace
+from mcp_coder.workflows.vscodeclaude import repo_session, startup_script
 from mcp_coder.workflows.vscodeclaude.cleanup import (
     _retry_to_be_deleted,
     cleanup_stale_sessions,
@@ -52,7 +52,7 @@ def fixture_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Launch:
         "mcp_coder.workflows.vscodeclaude.sessions.get_sessions_file_path",
         lambda: sessions_file,
     )
-    monkeypatch.setattr(workspace, "get_mcp_coder_install_path", lambda: tmp_path)
+    monkeypatch.setattr(startup_script, "get_mcp_coder_install_path", lambda: tmp_path)
     monkeypatch.setattr(
         "mcp_coder.workflows.vscodeclaude.workspace.platform.system", lambda: "Windows"
     )

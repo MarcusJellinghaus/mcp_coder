@@ -7,14 +7,9 @@ from typing import Any
 import pytest
 
 from mcp_coder.utils.subprocess_runner import CalledProcessError, CommandResult
-from mcp_coder.workflows.vscodeclaude.types import read_session_spec
 from mcp_coder.workflows.vscodeclaude.workspace import (
-    create_startup_script,
-    create_status_file,
     create_vscode_task,
-    create_working_folder,
     create_workspace_file,
-    get_working_folder_path,
     get_workspace_file_path,
     run_setup_commands,
     update_gitignore,
@@ -40,46 +35,6 @@ class TestGetWorkspaceFilePath:
 
 class TestWorkspaceSetup:
     """Test workspace creation and setup."""
-
-    def test_get_working_folder_path(self) -> None:
-        """Constructs correct folder path."""
-        path = get_working_folder_path(
-            workspace_base="/home/user/projects",
-            repo_name="mcp-coder",
-            issue_number=123,
-        )
-        assert str(path).endswith("mcp-coder_123")
-
-    def test_get_working_folder_path_sanitizes_repo_name(self) -> None:
-        """Sanitizes repo name in folder path."""
-        path = get_working_folder_path(
-            workspace_base="/home/user/projects",
-            repo_name="my repo!@#$",
-            issue_number=456,
-        )
-        # Should sanitize to 'my-repo'
-        assert "my-repo_456" in str(path)
-
-    def test_create_working_folder_new(self, tmp_path: Path) -> None:
-        """Creates folder when doesn't exist."""
-        folder = tmp_path / "new_folder"
-        result = create_working_folder(folder)
-        assert result is True
-        assert folder.exists()
-
-    def test_create_working_folder_exists(self, tmp_path: Path) -> None:
-        """Returns False when folder exists."""
-        folder = tmp_path / "existing"
-        folder.mkdir()
-        result = create_working_folder(folder)
-        assert result is False
-
-    def test_create_working_folder_nested(self, tmp_path: Path) -> None:
-        """Creates nested directories."""
-        folder = tmp_path / "a" / "b" / "c"
-        result = create_working_folder(folder)
-        assert result is True
-        assert folder.exists()
 
     def test_validate_mcp_json_exists(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -349,61 +304,6 @@ class TestWorkspaceSetup:
         assert "C:\\path" in window_title
         assert content["folders"][0]["path"] == "./mcp-coder_123"
 
-    def test_create_startup_script_windows(
-        self,
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
-        mock_vscodeclaude_config: None,
-    ) -> None:
-        """Creates .bat script on Windows."""
-        monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.workspace.platform.system",
-            lambda: "Windows",
-        )
-
-        script_path = create_startup_script(
-            folder_path=tmp_path,
-            issue_number=123,
-            issue_title="Test issue",
-            status="status-07:code-review",
-            repo_name="test-repo",
-            issue_url="https://github.com/owner/test-repo/issues/123",
-            is_intervention=False,
-        )
-
-        assert script_path.suffix == ".bat"
-        assert script_path.exists()
-        # The command now lives in the written session spec, not the launcher.
-        spec = read_session_spec(tmp_path)
-        assert spec.commands == ["/implementation_review_supervisor"]
-        assert spec.is_intervention is False
-
-    def test_create_startup_script_intervention(
-        self,
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
-        mock_vscodeclaude_config: None,
-    ) -> None:
-        """Intervention mode is recorded on the spec, not the launcher text."""
-        monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.workspace.platform.system",
-            lambda: "Windows",
-        )
-
-        create_startup_script(
-            folder_path=tmp_path,
-            issue_number=123,
-            issue_title="Test issue",
-            status="status-06:implementing",  # bot_busy status
-            repo_name="test-repo",
-            issue_url="https://github.com/owner/test-repo/issues/123",
-            is_intervention=True,
-        )
-
-        # The intervention warning is rendered at runtime by session_setup; the
-        # workspace layer only records the flag on the spec.
-        assert read_session_spec(tmp_path).is_intervention is True
-
     def test_create_vscode_task(self, tmp_path: Path) -> None:
         """Creates tasks.json with a single startup task that runs on folderOpen."""
         script_path = tmp_path / ".vscodeclaude_start.bat"
@@ -455,139 +355,6 @@ class TestWorkspaceSetup:
         for task in auto_tasks:
             assert task["command"] != "code"
             assert "code" not in task.get("args", [])
-
-    def test_create_status_file(
-        self, tmp_path: Path, mock_vscodeclaude_config: None
-    ) -> None:
-        """Creates status txt file with plain text banner format."""
-        create_status_file(
-            folder_path=tmp_path,
-            issue_number=123,
-            issue_title="Add feature",
-            status="status-07:code-review",
-            repo_full_name="owner/repo",
-            branch_name="feature-123",
-            issue_url="https://github.com/owner/repo/issues/123",
-            is_intervention=False,
-        )
-
-        status_file = tmp_path / ".vscodeclaude_status.txt"
-        assert status_file.exists()
-
-        content = status_file.read_text(encoding="utf-8")
-        assert "#123" in content
-        assert "Add feature" in content
-        assert "Branch:" in content
-        assert "feature-123" in content
-        assert "Started:" in content
-
-    def test_create_status_file_intervention(
-        self, tmp_path: Path, mock_vscodeclaude_config: None
-    ) -> None:
-        """Status file includes intervention warning when set."""
-        create_status_file(
-            folder_path=tmp_path,
-            issue_number=123,
-            issue_title="Test",
-            status="status-07:code-review",
-            repo_full_name="owner/repo",
-            branch_name="main",
-            issue_url="https://github.com/owner/repo/issues/123",
-            is_intervention=True,
-        )
-
-        status_file = tmp_path / ".vscodeclaude_status.txt"
-        assert status_file.exists()
-        content = status_file.read_text(encoding="utf-8")
-        assert "INTERVENTION" in content
-
-
-class TestGetWorkingFolderPathSuffixAware:
-    """Test suffix-aware folder naming in get_working_folder_path."""
-
-    def test_returns_base_when_available(self, tmp_path: Path) -> None:
-        """No conflict, returns workspace_base/repo_123."""
-        path = get_working_folder_path(
-            workspace_base=str(tmp_path),
-            repo_name="repo",
-            issue_number=123,
-        )
-        assert path == tmp_path / "repo_123"
-
-    def test_suffix_when_base_exists_on_disk(self, tmp_path: Path) -> None:
-        """Base folder exists on disk, returns -folder2 suffix."""
-        (tmp_path / "repo_123").mkdir()
-        path = get_working_folder_path(
-            workspace_base=str(tmp_path),
-            repo_name="repo",
-            issue_number=123,
-        )
-        assert path == tmp_path / "repo_123-folder2"
-
-    def test_suffix_when_base_in_to_be_deleted(self, tmp_path: Path) -> None:
-        """Base name in .to_be_deleted file, returns -folder2 suffix."""
-        (tmp_path / ".to_be_deleted").write_text("repo_123\n")
-        path = get_working_folder_path(
-            workspace_base=str(tmp_path),
-            repo_name="repo",
-            issue_number=123,
-        )
-        assert path == tmp_path / "repo_123-folder2"
-
-    def test_skips_occupied_suffixes(self, tmp_path: Path) -> None:
-        """Base + folder2 occupied, returns -folder3."""
-        (tmp_path / "repo_123").mkdir()
-        (tmp_path / "repo_123-folder2").mkdir()
-        path = get_working_folder_path(
-            workspace_base=str(tmp_path),
-            repo_name="repo",
-            issue_number=123,
-        )
-        assert path == tmp_path / "repo_123-folder3"
-
-    def test_checks_both_disk_and_registry(self, tmp_path: Path) -> None:
-        """Base on disk, folder2 in .to_be_deleted, returns folder3."""
-        (tmp_path / "repo_123").mkdir()
-        (tmp_path / ".to_be_deleted").write_text("repo_123-folder2\n")
-        path = get_working_folder_path(
-            workspace_base=str(tmp_path),
-            repo_name="repo",
-            issue_number=123,
-        )
-        assert path == tmp_path / "repo_123-folder3"
-
-    def test_raises_when_all_slots_exhausted(self, tmp_path: Path) -> None:
-        """Base + folder2-9 all occupied, raises ValueError."""
-        (tmp_path / "repo_123").mkdir()
-        for i in range(2, 10):
-            (tmp_path / f"repo_123-folder{i}").mkdir()
-        with pytest.raises(ValueError, match="All folder slots exhausted"):
-            get_working_folder_path(
-                workspace_base=str(tmp_path),
-                repo_name="repo",
-                issue_number=123,
-            )
-
-    def test_unchanged_when_no_conflicts(self) -> None:
-        """Clean workspace with no .to_be_deleted file returns base name."""
-        path = get_working_folder_path(
-            workspace_base="/nonexistent/workspace",
-            repo_name="mcp-coder",
-            issue_number=42,
-        )
-        assert str(path).endswith("mcp-coder_42")
-
-    def test_with_sanitized_repo_name(self, tmp_path: Path) -> None:
-        """Repo name with special chars sanitized, suffix logic works."""
-        # sanitize_folder_name turns "my repo!@#$" into "my-repo"
-        sanitized = "my-repo"
-        (tmp_path / f"{sanitized}_456").mkdir()
-        path = get_working_folder_path(
-            workspace_base=str(tmp_path),
-            repo_name="my repo!@#$",
-            issue_number=456,
-        )
-        assert path == tmp_path / f"{sanitized}_456-folder2"
 
 
 @pytest.mark.parametrize(

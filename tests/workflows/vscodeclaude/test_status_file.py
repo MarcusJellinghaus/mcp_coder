@@ -4,7 +4,7 @@ from typing import Any
 import pytest
 
 from mcp_coder.mcp_workspace_github import CommentData
-from mcp_coder.workflows.vscodeclaude.workspace import (
+from mcp_coder.workflows.vscodeclaude.status_file import (
     _find_marked_comment,
     create_status_file,
 )
@@ -32,7 +32,7 @@ def _untrusted(body: str) -> CommentData:
 def _empty_allowlist(monkeypatch: pytest.MonkeyPatch) -> None:
     """Keep tests from reading the developer's trusted_commenters config."""
     monkeypatch.setattr(
-        "mcp_coder.workflows.vscodeclaude.workspace.get_trusted_commenters",
+        "mcp_coder.workflows.vscodeclaude.status_file.get_trusted_commenters",
         frozenset,
     )
 
@@ -149,7 +149,7 @@ class TestCreateStatusFileNote:
                 return comments
 
         monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.workspace.IssueManager",
+            "mcp_coder.workflows.vscodeclaude.status_file.IssueManager",
             FakeIssueManager,
         )
 
@@ -175,7 +175,7 @@ class TestCreateStatusFileNote:
                 return comments
 
         monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.workspace.IssueManager",
+            "mcp_coder.workflows.vscodeclaude.status_file.IssueManager",
             FakeIssueManager,
         )
 
@@ -197,7 +197,7 @@ class TestCreateStatusFileNote:
                 raise RuntimeError("boom")
 
         monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.workspace.IssueManager",
+            "mcp_coder.workflows.vscodeclaude.status_file.IssueManager",
             FailingIssueManager,
         )
 
@@ -225,7 +225,7 @@ class TestCreateStatusFileNote:
                 return comments
 
         monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.workspace.IssueManager",
+            "mcp_coder.workflows.vscodeclaude.status_file.IssueManager",
             FakeIssueManager,
         )
 
@@ -252,11 +252,11 @@ class TestCreateStatusFileNote:
                 return comments
 
         monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.workspace.IssueManager",
+            "mcp_coder.workflows.vscodeclaude.status_file.IssueManager",
             FakeIssueManager,
         )
         monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.workspace.get_trusted_commenters",
+            "mcp_coder.workflows.vscodeclaude.status_file.get_trusted_commenters",
             lambda: frozenset({"friend"}),
         )
 
@@ -264,3 +264,52 @@ class TestCreateStatusFileNote:
 
         assert "❌ Last automated note:" in content
         assert marked_body in content
+
+
+class TestCreateStatusFile:
+    """Test status banner file creation."""
+
+    def test_create_status_file(
+        self, tmp_path: Path, mock_vscodeclaude_config: None
+    ) -> None:
+        """Creates status txt file with plain text banner format."""
+        create_status_file(
+            folder_path=tmp_path,
+            issue_number=123,
+            issue_title="Add feature",
+            status="status-07:code-review",
+            repo_full_name="owner/repo",
+            branch_name="feature-123",
+            issue_url="https://github.com/owner/repo/issues/123",
+            is_intervention=False,
+        )
+
+        status_file = tmp_path / ".vscodeclaude_status.txt"
+        assert status_file.exists()
+
+        content = status_file.read_text(encoding="utf-8")
+        assert "#123" in content
+        assert "Add feature" in content
+        assert "Branch:" in content
+        assert "feature-123" in content
+        assert "Started:" in content
+
+    def test_create_status_file_intervention(
+        self, tmp_path: Path, mock_vscodeclaude_config: None
+    ) -> None:
+        """Status file includes intervention warning when set."""
+        create_status_file(
+            folder_path=tmp_path,
+            issue_number=123,
+            issue_title="Test",
+            status="status-07:code-review",
+            repo_full_name="owner/repo",
+            branch_name="main",
+            issue_url="https://github.com/owner/repo/issues/123",
+            is_intervention=True,
+        )
+
+        status_file = tmp_path / ".vscodeclaude_status.txt"
+        assert status_file.exists()
+        content = status_file.read_text(encoding="utf-8")
+        assert "INTERVENTION" in content

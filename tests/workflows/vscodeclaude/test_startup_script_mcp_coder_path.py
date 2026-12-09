@@ -12,8 +12,8 @@ from pathlib import Path
 
 import pytest
 
+from mcp_coder.workflows.vscodeclaude.startup_script import create_startup_script
 from mcp_coder.workflows.vscodeclaude.types import read_session_spec
-from mcp_coder.workflows.vscodeclaude.workspace import create_startup_script
 
 
 class TestStartupScriptMCPCoderPath:
@@ -27,7 +27,7 @@ class TestStartupScriptMCPCoderPath:
     ) -> None:
         """An explicit mcp_coder_install_path is stored on the spec verbatim."""
         monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.workspace.platform.system",
+            "mcp_coder.workflows.vscodeclaude.startup_script.platform.system",
             lambda: "Windows",
         )
 

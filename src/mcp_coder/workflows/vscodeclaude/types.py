@@ -315,7 +315,7 @@ DEFAULT_PROMPT_TIMEOUT: int = 300  # 5 minutes
 class SessionSpec:
     """Typed launch-time/run-time contract for a vscodeclaude session.
 
-    Written by ``workspace.create_startup_script`` at launch time and consumed
+    Written by ``startup_script.create_startup_script`` at launch time and consumed
     by ``session_setup`` at run time. Ephemeral and gitignored: regenerated on
     every restart, so it carries no version field.
     """

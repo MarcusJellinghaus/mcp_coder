@@ -11,7 +11,7 @@ from mcp_coder.workflows.vscodeclaude.session_launch import (
     launch_vscode,
     prepare_and_launch_session,
 )
-from mcp_coder.workflows.vscodeclaude.workspace import create_status_file
+from mcp_coder.workflows.vscodeclaude.status_file import create_status_file
 from tests.github_factories import make_issue_data
 
 

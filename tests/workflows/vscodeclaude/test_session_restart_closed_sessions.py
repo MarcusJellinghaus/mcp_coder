@@ -323,13 +323,13 @@ class TestRestartClosedSessionsBranchHandling:
         def mock_create_status(**kwargs: Any) -> None:
             status_file_calls.append(kwargs)
 
-        # Patch create_status_file in both orchestrator and workspace modules
+        # Patch create_status_file in both orchestrator and status_file modules
         monkeypatch.setattr(
             "mcp_coder.workflows.vscodeclaude.session_launch.create_status_file",
             mock_create_status,
         )
         monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.workspace.create_status_file",
+            "mcp_coder.workflows.vscodeclaude.status_file.create_status_file",
             mock_create_status,
         )
 
@@ -340,7 +340,7 @@ class TestRestartClosedSessionsBranchHandling:
             lambda **kwargs: mock_script_path,
         )
         monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.workspace.create_startup_script",
+            "mcp_coder.workflows.vscodeclaude.startup_script.create_startup_script",
             lambda **kwargs: mock_script_path,
         )
 
@@ -503,9 +503,9 @@ class TestRestartClosedSessionsBranchHandling:
             "mcp_coder.workflows.vscodeclaude.session_launch.create_status_file",
             mock_create_status,
         )
-        # Also patch in workspace module since that's where it's imported from
+        # Also patch in status_file module since that's where it's imported from
         monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.workspace.create_status_file",
+            "mcp_coder.workflows.vscodeclaude.status_file.create_status_file",
             mock_create_status,
         )
 
@@ -516,7 +516,7 @@ class TestRestartClosedSessionsBranchHandling:
             lambda **kwargs: mock_script_path,
         )
         monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.workspace.create_startup_script",
+            "mcp_coder.workflows.vscodeclaude.startup_script.create_startup_script",
             lambda **kwargs: mock_script_path,
         )
 

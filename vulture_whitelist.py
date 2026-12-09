@@ -499,7 +499,7 @@ _.user
 # MCP protocol by the cold-start integration test, never called directly in Python.
 _.reveal_sentinel
 
-# workflows/vscodeclaude/workspace.py - create_startup_script parameter retained
+# workflows/vscodeclaude/startup_script.py - create_startup_script parameter retained
 # for signature stability (see pr_info/steps/Decisions.md); no longer used in the
 # body since the thin launcher no longer bakes the session folder path.
 _.session_folder_path
@@ -605,7 +605,7 @@ _._no_pr_health
 # get_trusted_commenters so tests never read the user's trusted_commenters config.
 _._no_allowlist
 
-# tests/workflows/vscodeclaude/test_status_note.py - autouse fixture stubbing
+# tests/workflows/vscodeclaude/test_status_file.py - autouse fixture stubbing
 # get_trusted_commenters so tests never read the user's trusted_commenters config.
 _._empty_allowlist
 

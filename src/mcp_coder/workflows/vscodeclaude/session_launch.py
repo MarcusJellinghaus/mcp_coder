@@ -33,6 +33,8 @@ from .helpers import (
 from .sessions import (
     add_session,
 )
+from .startup_script import create_startup_script
+from .status_file import create_status_file, get_status_file_path
 from .types import (
     DEFAULT_PROMPT_TIMEOUT,
     RepoVSCodeClaudeConfig,
@@ -40,19 +42,18 @@ from .types import (
     VSCodeClaudeSession,
 )
 from .workspace import (
-    _remove_readonly,
-    create_startup_script,
-    create_status_file,
     create_vscode_task,
-    create_working_folder,
     create_workspace_file,
-    get_status_file_path,
-    get_working_folder_path,
     run_setup_commands,
-    setup_git_repo,
     update_gitignore,
     validate_mcp_json,
     validate_setup_commands,
+)
+from .workspace_git import (
+    _remove_readonly,
+    create_working_folder,
+    get_working_folder_path,
+    setup_git_repo,
 )
 
 logger = logging.getLogger(__name__)

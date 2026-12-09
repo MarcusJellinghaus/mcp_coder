@@ -6,14 +6,18 @@ from typing import Any
 import pytest
 
 from mcp_coder.utils.subprocess_runner import CalledProcessError
-from mcp_coder.workflows.vscodeclaude.workspace import setup_git_repo
+from mcp_coder.workflows.vscodeclaude.workspace_git import (
+    create_working_folder,
+    get_working_folder_path,
+    setup_git_repo,
+)
 
-_MODULE = "mcp_coder.workflows.vscodeclaude.workspace"
+_MODULE = "mcp_coder.workflows.vscodeclaude.workspace_git"
 _URL = "https://github.com/owner/repo.git"
 
 
 class _GitFakes:
-    """Records calls to the shim functions patched into workspace.py."""
+    """Records calls to the shim functions patched into workspace_git.py."""
 
     def __init__(self) -> None:
         self.calls: list[str] = []
@@ -56,7 +60,7 @@ class _GitFakes:
 
 @pytest.fixture
 def git_fakes(monkeypatch: pytest.MonkeyPatch) -> _GitFakes:
-    """Patch the shim functions in workspace.py with recording fakes."""
+    """Patch the shim functions in workspace_git.py with recording fakes."""
     fakes = _GitFakes()
     for name in (
         "is_git_repository",
@@ -226,3 +230,135 @@ class TestGitOperations:
         assert exc_info.value.cmd == "pull"
         assert exc_info.value.output == "git pull failed (exit 1)"
         assert exc_info.value.stderr == "fatal: conflict"
+
+
+class TestWorkingFolder:
+    """Test working folder path and creation."""
+
+    def test_get_working_folder_path(self) -> None:
+        """Constructs correct folder path."""
+        path = get_working_folder_path(
+            workspace_base="/home/user/projects",
+            repo_name="mcp-coder",
+            issue_number=123,
+        )
+        assert str(path).endswith("mcp-coder_123")
+
+    def test_get_working_folder_path_sanitizes_repo_name(self) -> None:
+        """Sanitizes repo name in folder path."""
+        path = get_working_folder_path(
+            workspace_base="/home/user/projects",
+            repo_name="my repo!@#$",
+            issue_number=456,
+        )
+        # Should sanitize to 'my-repo'
+        assert "my-repo_456" in str(path)
+
+    def test_create_working_folder_new(self, tmp_path: Path) -> None:
+        """Creates folder when doesn't exist."""
+        folder = tmp_path / "new_folder"
+        result = create_working_folder(folder)
+        assert result is True
+        assert folder.exists()
+
+    def test_create_working_folder_exists(self, tmp_path: Path) -> None:
+        """Returns False when folder exists."""
+        folder = tmp_path / "existing"
+        folder.mkdir()
+        result = create_working_folder(folder)
+        assert result is False
+
+    def test_create_working_folder_nested(self, tmp_path: Path) -> None:
+        """Creates nested directories."""
+        folder = tmp_path / "a" / "b" / "c"
+        result = create_working_folder(folder)
+        assert result is True
+        assert folder.exists()
+
+
+class TestGetWorkingFolderPathSuffixAware:
+    """Test suffix-aware folder naming in get_working_folder_path."""
+
+    def test_returns_base_when_available(self, tmp_path: Path) -> None:
+        """No conflict, returns workspace_base/repo_123."""
+        path = get_working_folder_path(
+            workspace_base=str(tmp_path),
+            repo_name="repo",
+            issue_number=123,
+        )
+        assert path == tmp_path / "repo_123"
+
+    def test_suffix_when_base_exists_on_disk(self, tmp_path: Path) -> None:
+        """Base folder exists on disk, returns -folder2 suffix."""
+        (tmp_path / "repo_123").mkdir()
+        path = get_working_folder_path(
+            workspace_base=str(tmp_path),
+            repo_name="repo",
+            issue_number=123,
+        )
+        assert path == tmp_path / "repo_123-folder2"
+
+    def test_suffix_when_base_in_to_be_deleted(self, tmp_path: Path) -> None:
+        """Base name in .to_be_deleted file, returns -folder2 suffix."""
+        (tmp_path / ".to_be_deleted").write_text("repo_123\n")
+        path = get_working_folder_path(
+            workspace_base=str(tmp_path),
+            repo_name="repo",
+            issue_number=123,
+        )
+        assert path == tmp_path / "repo_123-folder2"
+
+    def test_skips_occupied_suffixes(self, tmp_path: Path) -> None:
+        """Base + folder2 occupied, returns -folder3."""
+        (tmp_path / "repo_123").mkdir()
+        (tmp_path / "repo_123-folder2").mkdir()
+        path = get_working_folder_path(
+            workspace_base=str(tmp_path),
+            repo_name="repo",
+            issue_number=123,
+        )
+        assert path == tmp_path / "repo_123-folder3"
+
+    def test_checks_both_disk_and_registry(self, tmp_path: Path) -> None:
+        """Base on disk, folder2 in .to_be_deleted, returns folder3."""
+        (tmp_path / "repo_123").mkdir()
+        (tmp_path / ".to_be_deleted").write_text("repo_123-folder2\n")
+        path = get_working_folder_path(
+            workspace_base=str(tmp_path),
+            repo_name="repo",
+            issue_number=123,
+        )
+        assert path == tmp_path / "repo_123-folder3"
+
+    def test_raises_when_all_slots_exhausted(self, tmp_path: Path) -> None:
+        """Base + folder2-9 all occupied, raises ValueError."""
+        (tmp_path / "repo_123").mkdir()
+        for i in range(2, 10):
+            (tmp_path / f"repo_123-folder{i}").mkdir()
+        with pytest.raises(ValueError, match="All folder slots exhausted"):
+            get_working_folder_path(
+                workspace_base=str(tmp_path),
+                repo_name="repo",
+                issue_number=123,
+            )
+
+    def test_unchanged_when_no_conflicts(self) -> None:
+        """Clean workspace with no .to_be_deleted file returns base name."""
+        path = get_working_folder_path(
+            workspace_base="/nonexistent/workspace",
+            repo_name="mcp-coder",
+            issue_number=42,
+        )
+        assert str(path).endswith("mcp-coder_42")
+
+    def test_with_sanitized_repo_name(self, tmp_path: Path) -> None:
+        """Repo name with special chars sanitized, suffix logic works."""
+        # sanitize_folder_name turns "my repo!@#$" into "my-repo"
+        sanitized = "my-repo"
+        (tmp_path / f"{sanitized}_456").mkdir()
+        path = get_working_folder_path(
+            workspace_base=str(tmp_path),
+            repo_name="my repo!@#$",
+            issue_number=456,
+        )
+        assert path == tmp_path / f"{sanitized}_456-folder2"
