@@ -22,3 +22,20 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-09
+
+**Findings**:
+
+`pr_info/steps/step_2.md:53` — low — Step 2 says to edit the `conftest.py` imports first ("Tests first"), before `move_symbol` runs in HOW 4, and then to "Check whether `move_symbol` already did this", which can't happen in that order. Fix: drop the sentence, or run `move_symbol` first and hand-edit only the imports it did not rewrite.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_2.md:53, remove the contradictory sentence "Check whether `move_symbol` already did this". The conftest.py imports are edited before `move_symbol` runs in HOW 4, so that check can't happen at that point.
+
+**Changes**:
+
+applied
+applied
