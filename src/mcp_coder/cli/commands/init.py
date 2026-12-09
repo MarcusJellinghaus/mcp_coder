@@ -8,7 +8,8 @@ from pathlib import Path
 
 from ...utils.log_utils import OUTPUT
 from ...utils.toolkit_runner import PYTHON_TOOLKIT, load_toolkit_config
-from ...utils.user_config import create_default_config, get_config_file_path
+from ...utils.user_config import get_config_file_path
+from ...utils.user_config_template import create_default_config
 from ...workflows.vscodeclaude.workspace import update_gitignore
 from .init_file_access import (
     append_gitignore_block,

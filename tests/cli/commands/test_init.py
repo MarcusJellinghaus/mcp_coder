@@ -129,13 +129,13 @@ class TestInitCommand:
         """Test that created config is valid TOML with expected sections."""
         from pathlib import Path
 
-        from mcp_coder.utils.user_config import (
+        from mcp_coder.utils.user_config_template import (
             create_default_config,
         )
 
         config_path = Path(str(tmp_path)) / ".mcp_coder" / "config.toml"
         monkeypatch.setattr(
-            "mcp_coder.utils.user_config.get_config_file_path",
+            "mcp_coder.utils.user_config_template.get_config_file_path",
             lambda: config_path,
         )
 

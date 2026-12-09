@@ -9,10 +9,10 @@ import logging
 
 from ....utils.log_utils import OUTPUT
 from ....utils.user_config import (
-    create_default_config,
     get_config_file_path,
     load_config,
 )
+from ....utils.user_config_template import create_default_config
 from ....workflow_utils.rate_limit import log_rate_limit_stop
 from ....workflows.vscodeclaude import (
     load_sessions,

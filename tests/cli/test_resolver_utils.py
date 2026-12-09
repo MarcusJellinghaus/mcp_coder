@@ -9,7 +9,7 @@ from mcp_coder.cli.utils import (
     resolve_claude_settings_path,
     resolve_mcp_config_path,
 )
-from mcp_coder.utils.user_config import _CONFIG_SCHEMA
+from mcp_coder.utils.user_config_schema import _CONFIG_SCHEMA
 
 
 class TestResolveMcpConfigPath:

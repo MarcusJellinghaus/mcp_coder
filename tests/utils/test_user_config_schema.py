@@ -1,14 +1,14 @@
-"""Tests for config schema and type validation in user_config module."""
+"""Tests for config schema and type validation in user_config_schema and user_config modules."""
 
 from pathlib import Path
 
 import pytest
 
-from mcp_coder.utils.user_config import (
+from mcp_coder.utils.user_config import get_config_values
+from mcp_coder.utils.user_config_schema import (
     _CONFIG_SCHEMA,
     FieldDef,
     _get_field_def,
-    get_config_values,
 )
 
 

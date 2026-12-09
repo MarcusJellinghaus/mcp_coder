@@ -12,9 +12,9 @@ import pytest
 
 from mcp_coder.utils.user_config import (
     DEFAULT_DISPATCH_DELAY_SECONDS,
-    _get_field_def,
     get_dispatch_delay_seconds,
 )
+from mcp_coder.utils.user_config_schema import _get_field_def
 
 _LOAD_CONFIG = "mcp_coder.utils.user_config.load_config"
 

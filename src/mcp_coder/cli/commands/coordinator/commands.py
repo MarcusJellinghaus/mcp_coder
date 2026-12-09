@@ -12,11 +12,11 @@ from ....jenkins_operations.credentials import get_jenkins_credentials
 from ....mcp_workspace_github import GitHubRateLimitError
 from ....utils.log_utils import OUTPUT
 from ....utils.user_config import (
-    create_default_config,
     get_config_file_path,
     get_dispatch_delay_seconds,
     load_config,
 )
+from ....utils.user_config_template import create_default_config
 from ....workflow_utils.rate_limit import as_rate_limit, log_rate_limit_stop
 from ....workflows.coordinator.cycle import run_dispatch_cycle
 from ....workflows.coordinator.dispatch_lock import DispatchLockError

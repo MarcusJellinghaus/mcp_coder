@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from mcp_coder.utils.user_config import create_default_config
+from mcp_coder.utils.user_config_template import create_default_config
 
 
 class TestCreateDefaultConfig:
@@ -25,7 +25,8 @@ class TestCreateDefaultConfig:
 
         # Mock get_config_file_path to return test location
         monkeypatch.setattr(
-            "mcp_coder.utils.user_config.get_config_file_path", lambda: config_file
+            "mcp_coder.utils.user_config_template.get_config_file_path",
+            lambda: config_file,
         )
 
         # Execute
@@ -46,7 +47,8 @@ class TestCreateDefaultConfig:
 
         # Mock get_config_file_path to return test location
         monkeypatch.setattr(
-            "mcp_coder.utils.user_config.get_config_file_path", lambda: config_file
+            "mcp_coder.utils.user_config_template.get_config_file_path",
+            lambda: config_file,
         )
 
         # Execute
@@ -67,7 +69,8 @@ class TestCreateDefaultConfig:
 
         # Mock get_config_file_path to return test location
         monkeypatch.setattr(
-            "mcp_coder.utils.user_config.get_config_file_path", lambda: config_file
+            "mcp_coder.utils.user_config_template.get_config_file_path",
+            lambda: config_file,
         )
 
         # Execute
@@ -89,7 +92,8 @@ class TestCreateDefaultConfig:
 
         # Mock get_config_file_path to return test location
         monkeypatch.setattr(
-            "mcp_coder.utils.user_config.get_config_file_path", lambda: config_file
+            "mcp_coder.utils.user_config_template.get_config_file_path",
+            lambda: config_file,
         )
 
         # Execute
@@ -121,7 +125,8 @@ class TestCreateDefaultConfig:
 
         # Mock get_config_file_path to return test location
         monkeypatch.setattr(
-            "mcp_coder.utils.user_config.get_config_file_path", lambda: config_file
+            "mcp_coder.utils.user_config_template.get_config_file_path",
+            lambda: config_file,
         )
 
         # Execute
@@ -154,7 +159,8 @@ class TestCreateDefaultConfig:
         # Setup
         config_file = tmp_path / ".mcp_coder" / "config.toml"
         monkeypatch.setattr(
-            "mcp_coder.utils.user_config.get_config_file_path", lambda: config_file
+            "mcp_coder.utils.user_config_template.get_config_file_path",
+            lambda: config_file,
         )
 
         # Execute
@@ -172,7 +178,8 @@ class TestCreateDefaultConfig:
         # Setup
         config_file = tmp_path / ".mcp_coder" / "config.toml"
         monkeypatch.setattr(
-            "mcp_coder.utils.user_config.get_config_file_path", lambda: config_file
+            "mcp_coder.utils.user_config_template.get_config_file_path",
+            lambda: config_file,
         )
 
         # Execute
@@ -192,7 +199,8 @@ class TestCreateDefaultConfig:
         # Setup
         config_file = tmp_path / ".mcp_coder" / "config.toml"
         monkeypatch.setattr(
-            "mcp_coder.utils.user_config.get_config_file_path", lambda: config_file
+            "mcp_coder.utils.user_config_template.get_config_file_path",
+            lambda: config_file,
         )
 
         # Execute
@@ -214,7 +222,8 @@ class TestCreateDefaultConfig:
         # Setup
         config_file = tmp_path / ".mcp_coder" / "config.toml"
         monkeypatch.setattr(
-            "mcp_coder.utils.user_config.get_config_file_path", lambda: config_file
+            "mcp_coder.utils.user_config_template.get_config_file_path",
+            lambda: config_file,
         )
 
         # Execute
@@ -238,7 +247,8 @@ class TestCreateDefaultConfig:
 
         # Mock get_config_file_path to return test location
         monkeypatch.setattr(
-            "mcp_coder.utils.user_config.get_config_file_path", lambda: config_file
+            "mcp_coder.utils.user_config_template.get_config_file_path",
+            lambda: config_file,
         )
 
         # Mock Path.write_text to raise PermissionError
