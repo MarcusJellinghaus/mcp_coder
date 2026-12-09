@@ -14,7 +14,7 @@ from pathlib import Path
 from mcp_coder.mcp_workspace_git import get_latest_commit_sha
 from mcp_coder.mcp_workspace_github import CIResultsManager
 from mcp_coder.utils.log_utils import OUTPUT
-from mcp_coder.workflow_steps.ci import _poll_for_ci_completion
+from mcp_coder.workflow_steps.ci_polling import _poll_for_ci_completion
 from mcp_coder.workflow_steps.merge import (
     finish_auto_merge,
     is_real_green,

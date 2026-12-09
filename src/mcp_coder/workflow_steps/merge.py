@@ -29,7 +29,7 @@ from mcp_coder.mcp_workspace_github import (
     PullRequestManager,
 )
 from mcp_coder.utils.log_utils import OUTPUT
-from mcp_coder.workflow_steps.ci import _poll_for_ci_completion
+from mcp_coder.workflow_steps.ci_polling import _poll_for_ci_completion
 from mcp_coder.workflow_steps.constants import (
     CI_EXPECTED_SHA_MAX_POLL_ATTEMPTS,
     CI_LOOKUP_FAILED_MAX_POLL_ATTEMPTS,
