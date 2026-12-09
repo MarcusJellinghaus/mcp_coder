@@ -31,9 +31,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: Move toolbar, menus and Help → Legend into `WindowChrome` (`window_chrome.py`) — [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation: create `window_chrome.py` with `WindowChrome(WindowActions)` and move `_FILTERS_PREFIX`, `_toggle_checked` and the 8 chrome methods unchanged; `HubMainWindow(WindowChrome)`; fix imports
-- [ ] Quality checks: format, mypy, ruff, pytest (`hub_ui_integration`, `tests/hub/ui`), final verification (file size ≤ 650, no test lost, compact diff, full unit suite, pylint, vulture, lint-imports, tach) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: create `window_chrome.py` with `WindowChrome(WindowActions)` and move `_FILTERS_PREFIX`, `_toggle_checked` and the 8 chrome methods unchanged; `HubMainWindow(WindowChrome)`; fix imports
+- [x] Quality checks: format, mypy, ruff, pytest (`hub_ui_integration`, `tests/hub/ui`), final verification (file size ≤ 650, no test lost, compact diff, full unit suite, pylint, vulture, lint-imports, tach) — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 
