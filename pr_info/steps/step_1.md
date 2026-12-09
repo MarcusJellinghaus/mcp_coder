@@ -88,6 +88,10 @@ edited = IssueManager(repo_url).edit_issue(n, remove_assignees=[me] if remove el
 re-read via refresh_issue_in_cache; on error: patched snapshot issue as fact, refresh = {}, message += " — cache refresh failed: …"
 ```
 
+The fallback comment from today's `_run` (`assign.py:124`) moves into
+`_edit_me` with verb-neutral wording: replace "still holds the unassigned
+entry" with "still holds the pre-edit entry".
+
 Success messages: assign keeps `f"assigned #{n} to @{me}"`; unassign uses
 `f"unassigned @{me} from #{n}"`. Log lines: `"Hub {verb}: …"` (assign's
 existing wording kept: `"Hub assign: issue #%d assigned to @%s"`; unassign:
@@ -132,7 +136,11 @@ already covered by the assign tests.
    `[LOGIN.lower()]` → `ok is False`, no facts/memory/refresh.
 5. `test_unassign_run_no_launch` — `ok is False`, message
    `"unassign disabled (--no-launch)"`, no manager / edit / refresh calls.
-6. Registry: extend `test_assign_me_follows_refresh_issue_in_actions` (or add a
+6. `test_unassign_run_nothing_to_unassign` — parametrized over the
+   `_applies_unassign` gate: `_row(assignment="none")`,
+   `_row(assignment="me", repo_name="other")` (unconfigured repo), `None`;
+   `ok is False`, message `"nothing to unassign"`, `edit_calls` empty.
+7. Registry: extend `test_assign_me_follows_refresh_issue_in_actions` (or add a
    sibling test): `ACTIONS[ACTIONS.index(ASSIGN_ME) + 1] is UNASSIGN_ME`;
    `UNASSIGN_ME.id == "unassign_me"`, `label == "Unassign me"`,
    `scope == "row"`, `inline is False`, `confirm is None`,
