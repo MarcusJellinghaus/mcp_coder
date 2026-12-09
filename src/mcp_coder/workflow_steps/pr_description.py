@@ -12,6 +12,7 @@ from mcp_coder.mcp_workspace_github import PullRequestManager, detect_base_branc
 from mcp_coder.prompt_manager import get_prompt_with_substitutions
 from mcp_coder.utils.git_utils import get_branch_name_for_logging
 from mcp_coder.workflow_utils.commit_operations import strip_claude_footers
+from mcp_coder.workflow_utils.phase_log import log_phase
 
 logger = logging.getLogger(__name__)
 
@@ -152,6 +153,7 @@ def get_pr_diff(project_dir: Path, base_branch: str) -> str:
         )
 
 
+@log_phase("pr_description_refresh")
 def refresh_pr_description(
     project_dir: Path,
     branch: str,

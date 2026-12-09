@@ -33,6 +33,7 @@ from mcp_coder.workflow_steps.commit import push_changes
 from mcp_coder.workflow_utils.base_branch import check_base_branch_on_origin
 from mcp_coder.workflow_utils.failure_handling import SHORT_SHA_LENGTH
 from mcp_coder.workflow_utils.github_target import Target, manager_kwargs
+from mcp_coder.workflow_utils.phase_log import log_phase
 
 logger = logging.getLogger(__name__)
 
@@ -287,6 +288,7 @@ def _up_to_date_branch(project_dir: Path) -> str | None:
     return branch if head and head == remote else None
 
 
+@log_phase("rebase")
 def _attempt_rebase_and_push(project_dir: Path) -> RebaseOutcome:
     """Attempt to rebase onto parent branch and push. Never fails workflow.
 
@@ -395,6 +397,7 @@ def _reset_hard(project_dir: Path, sha: str) -> bool:
     return True
 
 
+@log_phase("mergeable_wait")
 def _poll_mergeable_state(target: Target, branch_name: str) -> str | None:
     """Poll ``find_pull_request_by_head`` for a settled mergeable_state.
 
