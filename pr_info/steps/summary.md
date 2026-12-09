@@ -46,6 +46,9 @@ Modified (tests, import lines only — no test moves, no patch strings change):
 - split into an `assessment` and an `assessment_layers` import:
   `test_assessment_hold.py`, `test_assessment_unknown.py`,
   `test_assessment_orchestration.py`, `test_assessment_issue_facts.py`
+  — `test_assessment_issue_facts.py` deliberately keeps its import of `_issue_facts`
+  (as `_produce_issue_facts`) from `assessment.py`, because `_issue_facts` stays there.
+  This departs from the issue's wording ("re-pointed fully"); do not change it back.
 - unchanged: `test_rate_limit_reraise.py`, `test_status_unknown.py`, `test_explain.py`,
   `test_sessions.py`
 

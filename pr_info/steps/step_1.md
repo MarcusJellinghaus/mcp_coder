@@ -85,6 +85,11 @@ from .types import (
 )
 ```
 
+If `move_symbol` was used: delete any `from .assessment import ...` line (absolute
+form too) and any `logger` import or `logger = ...` definition it wrote into
+`assessment_layers.py` (epic #1629, "Cross-cutting: `move_symbol` output needs a
+fix-up"). After that cleanup the header must match the block above exactly.
+
 `assessment.py`:
 - Docstring: new summary line `IO side of the vscodeclaude session assessment.`, then
   the "The IssueFacts producer ..." paragraph, verbatim. The "pure layers" paragraph
