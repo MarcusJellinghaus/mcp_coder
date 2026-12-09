@@ -49,14 +49,14 @@ def create_startup_script(folder_path: Path, issue_number: int | None, issue_tit
      - Module docstring: `"""Test POSIX launcher and MCP config flags of create_startup_script."""`.
      - Imports it needs: `stat`, `sys`, `Path`, `pytest`, `build_claude_argv`, `read_session_spec`, `create_startup_script`.
      - Keep the `skipif` on `test_executable_bit_set`.
-   - Cut `test_create_startup_script_windows` and `test_create_startup_script_intervention` from `TestWorkspaceSetup` in `test_workspace.py`. Paste them unchanged at the end of `test_startup_script.py` in:
+   - Cut `test_create_startup_script_windows` and `test_create_startup_script_intervention` from `TestWorkspaceSetup` in `test_workspace.py`. Paste them as-is at the end of `test_startup_script.py` (step 8's `platform.system` retarget then applies to them too) in:
      ```python
      class TestCreateStartupScriptBasics:
          """Basic Windows and intervention launcher generation."""
      ```
    - Run `run_ruff_check` and remove unused imports in `test_workspace.py` (`create_startup_script`, `read_session_spec`) and `test_startup_script.py`.
 8. Patch targets (by hand; the tool doesn't rewrite strings):
-   - In `test_startup_script.py`, `test_startup_script_posix.py`, `test_startup_script_github.py` and `test_startup_script_mcp_coder_path.py`: replace `mcp_coder.workflows.vscodeclaude.workspace.platform.system` with `…startup_script.platform.system` (`replace_all`).
+   - In `test_startup_script.py`, `test_startup_script_posix.py`, `test_startup_script_github.py` and `test_startup_script_mcp_coder_path.py`: replace `mcp_coder.workflows.vscodeclaude.workspace.platform.system` with `…startup_script.platform.system` (`replace_all`). In `test_startup_script.py` this includes the two methods moved in from `test_workspace.py` (`test_create_startup_script_windows`, `test_create_startup_script_intervention`): the issue's retarget rule covers every startup-script test file.
    - In `test_startup_script.py`: `…workspace.get_vscodeclaude_config` (5×) → `…startup_script.get_vscodeclaude_config`; `…workspace.get_mcp_coder_install_path` → `…startup_script.get_mcp_coder_install_path`.
    - `test_repo_session.py`:
      - `from mcp_coder.workflows.vscodeclaude import repo_session, workspace` → `import repo_session, startup_script`.
