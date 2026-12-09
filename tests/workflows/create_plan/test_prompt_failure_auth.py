@@ -1,7 +1,7 @@
 """create-plan classifies an auth failure under the general label (#33)."""
 
 from mcp_coder.llm.interface import LLMAuthError
-from mcp_coder.workflows.create_plan.core import _prompt_failure
+from mcp_coder.workflows.create_plan.prompts import _prompt_failure
 from tests.logged_out_capture import AUTH_HINT, AUTH_MESSAGE
 
 

@@ -6,9 +6,9 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from mcp_coder.workflows.create_plan import run_planning_prompts
-from tests.workflows.create_plan.test_prompt_execution import _make_issue_data
+from tests.workflows.create_plan.test_prompts import _make_issue_data
 
-_CORE = "mcp_coder.workflows.create_plan.core"
+_PROMPTS_MODULE = "mcp_coder.workflows.create_plan.prompts"
 
 _PROMPTS = {
     "Initial Analysis": "Prompt 1",
@@ -21,13 +21,18 @@ def _run(tmp_path: Path, slot_value: str) -> tuple[str, MagicMock]:
     """Run the planning prompts; return the plan request and the slot mock."""
     response = {"text": "Response", "session_id": "test-session-123"}
     with (
-        patch(f"{_CORE}.get_prompt", side_effect=lambda _, header: _PROMPTS[header]),
         patch(
-            f"{_CORE}.resolve_prompt_slots",
+            f"{_PROMPTS_MODULE}.get_prompt",
+            side_effect=lambda _, header: _PROMPTS[header],
+        ),
+        patch(
+            f"{_PROMPTS_MODULE}.resolve_prompt_slots",
             return_value={"language_context": slot_value},
         ) as mock_slots,
-        patch(f"{_CORE}.prompt_llm", return_value=response) as mock_prompt_llm,
-        patch(f"{_CORE}.store_session", return_value="/fake/path.json"),
+        patch(
+            f"{_PROMPTS_MODULE}.prompt_llm", return_value=response
+        ) as mock_prompt_llm,
+        patch(f"{_PROMPTS_MODULE}.store_session", return_value="/fake/path.json"),
     ):
         assert run_planning_prompts(tmp_path, _make_issue_data(), "claude") == (
             True,
