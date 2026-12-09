@@ -48,3 +48,17 @@ applied
 applied
 applied
 applied
+
+## Round 3 — 2026-12-09
+
+**Findings**:
+
+pr_info/steps/step_4.md:9 — medium — The step says to delete `_ref_text` from `awaiting_blocker.py`, but `_released` still calls `_ref_text(key, own_repo)`, and the step keeps `_released` (step_4.md:65). Following the step as written breaks the kept why-line. Keep `_ref_text`, or switch `_released` to `hold.short_ref`.
+
+**Decisions**:
+
+dismiss
+
+**Changes**:
+
+dismiss
