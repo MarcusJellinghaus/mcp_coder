@@ -25,9 +25,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 1: Reorganise the create_pr tests to mirror the coming modules — [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation: rename `test_file_operations.py` → `test_cleanup.py` and `test_generation.py` → `test_summary.py`, move `TestCleanupRepository` into `test_cleanup.py`, fix imports (test count unchanged)
-- [ ] Quality checks — fix all issues (pytest targeted, mypy, ruff, file size, compact diff)
-- [ ] Commit message prepared
+- [x] Implementation: rename `test_file_operations.py` → `test_cleanup.py` and `test_generation.py` → `test_summary.py`, move `TestCleanupRepository` into `test_cleanup.py`, fix imports (test count unchanged)
+- [x] Quality checks — fix all issues (pytest targeted, mypy, ruff, file size, compact diff)
+- [x] Commit message prepared
 
 ### Step 2: Move the step functions out of `create_pr/core.py` — [step_2.md](./steps/step_2.md)
 

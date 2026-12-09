@@ -247,3 +247,112 @@ class TestCleanupRepositorySimplified:
             # Assert: returns False due to failure
             assert result is False
             mock_clean_profiler.assert_called_once_with(project_dir)
+
+
+class TestCleanupRepository:
+    """Test cleanup_repository function."""
+
+    @patch("mcp_coder.workflows.create_pr.core.clean_profiler_output")
+    @patch("mcp_coder.workflows.create_pr.core.delete_pr_info_directory")
+    def test_cleanup_repository_success(
+        self,
+        mock_delete_pr_info: MagicMock,
+        mock_clean_profiler: MagicMock,
+    ) -> None:
+        """Test successful repository cleanup."""
+        mock_delete_pr_info.return_value = True
+        mock_clean_profiler.return_value = True
+
+        result = cleanup_repository(Path("/test/project"))
+
+        assert result is True
+        mock_delete_pr_info.assert_called_once_with(Path("/test/project"))
+        mock_clean_profiler.assert_called_once_with(Path("/test/project"))
+
+    @patch("mcp_coder.workflows.create_pr.core.clean_profiler_output")
+    @patch("mcp_coder.workflows.create_pr.core.delete_pr_info_directory")
+    def test_cleanup_repository_delete_pr_info_fails(
+        self,
+        mock_delete_pr_info: MagicMock,
+        mock_clean_profiler: MagicMock,
+    ) -> None:
+        """Test repository cleanup when delete_pr_info_directory fails."""
+        mock_delete_pr_info.return_value = False
+        mock_clean_profiler.return_value = True
+
+        result = cleanup_repository(Path("/test/project"))
+
+        assert result is False
+        mock_delete_pr_info.assert_called_once_with(Path("/test/project"))
+        # Should still call clean_profiler even if delete fails
+        mock_clean_profiler.assert_called_once_with(Path("/test/project"))
+
+    @patch("mcp_coder.workflows.create_pr.core.clean_profiler_output")
+    @patch("mcp_coder.workflows.create_pr.core.delete_pr_info_directory")
+    def test_cleanup_repository_clean_profiler_fails(
+        self,
+        mock_delete_pr_info: MagicMock,
+        mock_clean_profiler: MagicMock,
+    ) -> None:
+        """Test repository cleanup when clean_profiler_output fails."""
+        mock_delete_pr_info.return_value = True
+        mock_clean_profiler.return_value = False
+
+        result = cleanup_repository(Path("/test/project"))
+
+        assert result is False
+        mock_delete_pr_info.assert_called_once_with(Path("/test/project"))
+        mock_clean_profiler.assert_called_once_with(Path("/test/project"))
+
+    @patch("mcp_coder.workflows.create_pr.core.clean_profiler_output")
+    @patch("mcp_coder.workflows.create_pr.core.delete_pr_info_directory")
+    def test_cleanup_repository_both_fail(
+        self,
+        mock_delete_pr_info: MagicMock,
+        mock_clean_profiler: MagicMock,
+    ) -> None:
+        """Test repository cleanup when both operations fail."""
+        mock_delete_pr_info.return_value = False
+        mock_clean_profiler.return_value = False
+
+        result = cleanup_repository(Path("/test/project"))
+
+        assert result is False
+        mock_delete_pr_info.assert_called_once_with(Path("/test/project"))
+        mock_clean_profiler.assert_called_once_with(Path("/test/project"))
+
+    @patch("mcp_coder.workflows.create_pr.core.clean_profiler_output")
+    @patch("mcp_coder.workflows.create_pr.core.delete_pr_info_directory")
+    def test_cleanup_repository_calls_both_cleanup_functions(
+        self,
+        mock_delete_pr_info: MagicMock,
+        mock_clean_profiler: MagicMock,
+    ) -> None:
+        """Test that cleanup_repository calls both cleanup functions."""
+        mock_delete_pr_info.return_value = True
+        mock_clean_profiler.return_value = True
+
+        result = cleanup_repository(Path("/test/project"))
+
+        assert result is True
+        # Verify both cleanup functions are called
+        mock_delete_pr_info.assert_called_once_with(Path("/test/project"))
+        mock_clean_profiler.assert_called_once_with(Path("/test/project"))
+
+    @patch("mcp_coder.workflows.create_pr.core.clean_profiler_output")
+    @patch("mcp_coder.workflows.create_pr.core.delete_pr_info_directory")
+    def test_cleanup_repository_continues_on_first_failure(
+        self,
+        mock_delete_pr_info: MagicMock,
+        mock_clean_profiler: MagicMock,
+    ) -> None:
+        """Test repository cleanup continues even when first operation fails."""
+        mock_delete_pr_info.return_value = False
+        mock_clean_profiler.return_value = True
+
+        result = cleanup_repository(Path("/test/project"))
+
+        assert result is False
+        # Both functions should still be called even if first one fails
+        mock_delete_pr_info.assert_called_once_with(Path("/test/project"))
+        mock_clean_profiler.assert_called_once_with(Path("/test/project"))
