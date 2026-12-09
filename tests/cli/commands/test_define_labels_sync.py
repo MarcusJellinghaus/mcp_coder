@@ -10,7 +10,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from mcp_coder.cli.commands.define_labels import (
+from mcp_coder.cli.commands.define_labels_sync import (
     apply_labels,
     calculate_label_changes,
 )
@@ -261,7 +261,7 @@ class TestApplyLabels:
 
         return mock
 
-    @patch("mcp_coder.cli.commands.define_labels.LabelsManager")
+    @patch("mcp_coder.cli.commands.define_labels_sync.LabelsManager")
     def test_apply_labels_success_flow(
         self,
         mock_manager_class: MagicMock,
@@ -322,7 +322,7 @@ class TestApplyLabels:
         # Verify: delete_label was called with correct parameters
         mock_labels_manager.delete_label.assert_called_once_with("status-99:obsolete")
 
-    @patch("mcp_coder.cli.commands.define_labels.LabelsManager")
+    @patch("mcp_coder.cli.commands.define_labels_sync.LabelsManager")
     def test_apply_labels_dry_run_mode(
         self,
         mock_manager_class: MagicMock,
@@ -370,7 +370,7 @@ class TestApplyLabels:
         mock_labels_manager.update_label.assert_not_called()
         mock_labels_manager.delete_label.assert_not_called()
 
-    @patch("mcp_coder.cli.commands.define_labels.LabelsManager")
+    @patch("mcp_coder.cli.commands.define_labels_sync.LabelsManager")
     def test_apply_labels_api_error_raises_runtime_error(
         self,
         mock_manager_class: MagicMock,

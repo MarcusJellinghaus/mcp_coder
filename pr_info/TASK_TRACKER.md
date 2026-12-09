@@ -25,9 +25,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 1: Move label sync to `define_labels_sync.py` — [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation: record baseline test count, move sync symbols to `define_labels_sync.py`, fix up imports/logger/docstring, rename and retarget the two test files, update `LabelsManager` patch targets and docstring name
-- [ ] Quality checks — fix all issues (format, mypy, ruff, pytest targeted + full unit suite, lint-imports, tach, vulture, file size, leftover check, compact diff)
-- [ ] Commit message prepared
+- [x] Implementation: record baseline test count, move sync symbols to `define_labels_sync.py`, fix up imports/logger/docstring, rename and retarget the two test files, update `LabelsManager` patch targets and docstring name
+- [x] Quality checks — fix all issues (format, mypy, ruff, pytest targeted + full unit suite, lint-imports, tach, vulture, file size, leftover check, compact diff)
+- [x] Commit message prepared
 
 ### Step 2: Move issue validation to `define_labels_validation.py`, update docs rows — [step_2.md](./steps/step_2.md)
 

@@ -9,7 +9,7 @@ Tests cover:
 
 Note: Additional tests are split into separate modules:
 - test_define_labels_validation.py - Validation and staleness detection tests
-- test_define_labels_label_changes.py - Label change calculation tests
+- test_define_labels_sync.py - Label change calculation tests
 - test_define_labels_summary.py - Summary output tests
 """
 
