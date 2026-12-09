@@ -41,6 +41,7 @@
       "mcp__mcp-workspace__save_file",
       "mcp__mcp-workspace__search_files",
       "mcp__mcp-workspace__search_reference_files",
+      "mcp__mcp-workspace__copy_reference_files",
       "mcp__mcp-workspace__check_branch_status",
       "mcp__mcp-workspace__check_file_size",
       "mcp__mcp-workspace__get_base_branch",
