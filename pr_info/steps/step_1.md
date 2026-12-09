@@ -18,7 +18,7 @@ Both come from `mcp_workspace.git_operations.read_operations`. Assert that neith
 - `src/mcp_coder/workflows/vscodeclaude/session_reopen.py`
 - Tests:
   - new: `tests/workflows/vscodeclaude/test_folder_git_state.py`
-  - update: `test_folder_git_status.py`, `test_assessment_orchestration.py`, `test_assessment_unknown.py`, `test_session_reopen.py` (all in `tests/workflows/vscodeclaude/`)
+  - update: `test_folder_git_status.py`, `test_status_display.py`, `test_assessment_orchestration.py`, `test_assessment_unknown.py`, `test_session_reopen.py` (all in `tests/workflows/vscodeclaude/`)
 
 ## WHAT
 
@@ -94,6 +94,7 @@ _local_work:
 
 Updates:
 - In `test_folder_git_status.py`, the "Clean" test also patches `git_status` to return a clean header.
+- In `test_status_display.py`, `test_check_folder_dirty_clean` also patches `status.git_status` (a clean header with `# branch.upstream` and `# branch.ab +0 -0`) and `status.git_branch`. Otherwise the new wrapper runs real git on the non-repo `tmp_path`, gets `"Error"` and the test fails.
 - In `test_assessment_orchestration.py` and `test_assessment_unknown.py`, `_GIT_STATUS` now points at `assessment.get_folder_git_state`, with `return_value=("Clean", None)`.
 - Add a test that `build_assessments` copies `dirty_reason` into the assessment.
 - In `test_session_reopen.py`, the dirty reopen expects `dirty_reopen_message(...)` for the assessment's reason. Add one case for `"unpushed"`.

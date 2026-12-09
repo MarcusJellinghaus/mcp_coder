@@ -1,16 +1,14 @@
 # Step 4 — Next Action texts
 
 ## LLM prompt
-Read `pr_info/steps/summary.md` and the §2 table of issue #1661 (`github_issue_view(1661)`), then implement this step (`pr_info/steps/step_4.md`). Steps 1–3 are done: `SessionAssessment.dirty_reason`, and `SessionCell.dirty_reason` / `launch_interactive` / `queued`, and `StatusInfo.step` exist. Write the tests first, then the code. Run format, mypy, ruff, and pytest with the unit filter on the test files below. Also run `tests/hub/test_real_data_probe.py` with `markers=["hub_probe_integration"]` only if it runs locally without network; otherwise just keep it type-correct. Make one commit.
+Read `pr_info/steps/summary.md` and the §2 table of issue #1661 (`github_issue_view(1661)`), then implement this step (`pr_info/steps/step_4.md`). Steps 1–3 are done: `SessionAssessment.dirty_reason`, `would_delete` (vscodeclaude `assessment.py`), `SessionCell.dirty_reason` / `launch_interactive` / `queued`, and `StatusInfo.step` exist. This step changes only the hub Next Action texts. Write the tests first, then the code. Run format, mypy, ruff, and pytest with the unit filter on the test files below. Also run `tests/hub/test_real_data_probe.py` with `markers=["hub_probe_integration"]` only if it runs locally without network; otherwise just keep it type-correct. Make one commit.
 
 ## WHERE
-- `src/mcp_coder/workflows/vscodeclaude/assessment.py` — `would_delete`
 - `src/mcp_coder/hub/core/assess/next_action.py` — rewrite `_action`; `order = 330`
 - `src/mcp_coder/hub/core/assess/__init__.py` — move `NextActionContributor()` to the end of `CONTRIBUTORS`
 - `src/mcp_coder/hub/core/assess/awaiting_blocker.py` — stop writing `next_action`; delete `_waiting`, `_ref_text`, `_SHOWN`; update the module docstring
 - `src/mcp_coder/hub/core/assess/hold.py` — docstring: "before ``next_action`` (330)"
 - Tests:
-  - `tests/workflows/vscodeclaude/test_assessment_layers.py`
   - `tests/hub/core/assess/test_next_action.py`
   - `tests/hub/core/assess/test_awaiting_blocker.py`
   - `tests/hub/core/assess/test_hold.py`
@@ -19,15 +17,6 @@ Read `pr_info/steps/summary.md` and the §2 table of issue #1661 (`github_issue_
   - `tests/hub/test_real_data_probe.py`
 
 ## WHAT
-
-`assessment.py`:
-```python
-def would_delete(assessment: SessionAssessment) -> bool:
-    """Whether the launch cycle deletes this closed session once its guard passes.
-
-    Reuses ``_decide_unguarded``; unknown facts and ``NO_WINDOW`` never delete.
-    """
-```
 
 `next_action.py` (module docstring: the text step, ordered after `interactive_session`; the §2 table):
 ```python
@@ -51,6 +40,8 @@ LabelHold → f"on hold: label {first.text}"; other → f"on hold: {first.text}"
 `_action` (first match wins; Y = yellow, R = red, DR = dark red, raised with `draft.raise_attention`):
 ```
 fact error, or (row and row.folder is None and sessions unknown) → Y "retrying — see tooltip"
+    why-line: f"sessions error: {fact.error}" when the fact has an error, else "sessions unknown"
+    so the error stays visible in the Next Action tooltip
 len(live parts) >= 2 → DR "close the extra sessions"            (keep reason "2+ sessions for this issue")
 one live part → _session_action(...)
 status None and status_labels → "fix status labels"            (DR already raised by `status`)
@@ -92,15 +83,13 @@ Stale clean closed session: on → `folder will be removed`; off → falls to `d
 - dirty reopenable; dirty no-longer-needed, uncommitted and unpushed
 - would delete on / off; stale on / off; reopenable on / off
 - skip (`unverified git status`)
-- 2+ sessions, retrying
+- 2+ sessions, retrying (a fact error puts `sessions error: <error>` into `why`; unknown sessions put `sessions unknown`)
 - fix status labels, held label, held blocker (short ref), 01b why-line
 - merged, bot running with step, bot queued (both why-lines)
 - waiting for merge for another user's `status-10`
 - link a branch, untrusted, create on / queued / off
 - assign to a human, your turn with and without step, waiting for @x
 - the contributor spec: `next_action` at 330 is the last contributor
-
-`test_assessment_layers.py`: `would_delete` is True for an ineligible Clean closed session, and False for `NO_WINDOW`, unknown facts, Dirty, or an eligible session.
 
 Update the expectations in `test_awaiting_blocker.py`, `test_hold.py`, `test_awaiting_blocker_loop.py` and `test_engine_sessions.py` to the new texts.
 

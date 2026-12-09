@@ -45,7 +45,7 @@ _run: no_launch → fail "assign disabled (--no-launch)"; not _applies / no repo
 ```
 
 ## DATA
-- Success: `ActionResult(ok=True, message=f"assigned #{n} to @{me}", issues={key: Fact(fact, read_at)}, memory={key: lambda m: dataclasses.replace(m, refreshed_at=read_at)})`. This is the same memory stamp as `refresh_issue`.
+- Success: `ActionResult(ok=True, message=f"assigned #{n} to @{me}", issues={key: Fact(fact, read_at)}, memory={key: lambda m: dataclasses.replace(m, refreshed_at=read_at)}, refresh={ISSUE_CACHE: False})`. This is the same memory stamp as `refresh_issue`. The `issue_cache` refresh rebuilds `LAUNCH_PREVIEW` and the status rows from the cache that `refresh_issue_in_cache` just wrote, so the row shows its create texts right after assigning. Import it as `actions/refresh.py` does: `from ..sources.issue_cache import SOURCE_NAME as ISSUE_CACHE` (together with `ME`).
 - Failure: `ActionResult(ok=False, message=...)` with no facts.
 
 ## Tests (`test_assign.py`, patching `assign.IssueManager` and `assign.refresh_issue_in_cache`)
@@ -57,6 +57,7 @@ _run: no_launch → fail "assign disabled (--no-launch)"; not _applies / no repo
   - `None` when any one of those is missing.
 - `run`:
   - Success returns the refreshed entry, and `edit_issue` was called with `add_assignees=[me]`.
+  - Success requests `refresh == {ISSUE_CACHE: False}`; a failed result requests no refresh.
   - `refresh_issue_in_cache` returns `None` → the snapshot issue patched with the returned assignees.
   - `edit_issue` raises → `ok=False`.
   - `number == 0` → `ok=False`.

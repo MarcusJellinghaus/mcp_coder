@@ -1,4 +1,4 @@
-# Step 3 — Next Action inputs: Launch interactive, queued, status step
+# Step 3 — Next Action inputs: Launch interactive, queued, status step, would-delete
 
 ## LLM prompt
 Read `pr_info/steps/summary.md`, then implement this step (`pr_info/steps/step_3.md`) of issue #1661. It adds the data that the Next Action texts (step 4) and the Assign confirm (step 5) read. No text changes yet. Write the tests first, then the code. Run format, mypy, ruff, `run_lint_imports_check`, and pytest with the unit filter on the test files below. Make one commit.
@@ -6,7 +6,8 @@ Read `pr_info/steps/summary.md`, then implement this step (`pr_info/steps/step_3
 ## WHERE
 - `src/mcp_coder/hub/core/assess/interactive_session.py`
 - `src/mcp_coder/hub/core/labels.py`
-- Tests: `tests/hub/core/assess/test_interactive_session.py`, `tests/hub/core/test_labels.py`
+- `src/mcp_coder/workflows/vscodeclaude/assessment.py` — `would_delete`
+- Tests: `tests/hub/core/assess/test_interactive_session.py`, `tests/hub/core/test_labels.py`, `tests/workflows/vscodeclaude/test_assessment_layers.py`
 
 ## WHAT
 
@@ -39,6 +40,16 @@ step = str(commands[0]) if commands else STEP_OF_LABEL.get(name)
 - `session_eligible` stays `bool(commands)`.
 - Import `STEP_OF_LABEL` from `mcp_coder.config.workflow_mapping`. The module stays a leaf: no import from `hub.core`.
 
+`assessment.py` (vscodeclaude):
+```python
+def would_delete(assessment: SessionAssessment) -> bool:
+    """Whether the launch cycle deletes this closed session once its guard passes.
+
+    Reuses ``_decide_unguarded``; unknown facts and ``NO_WINDOW`` never delete.
+    """
+```
+Algorithm: `issue_state.unknown` → False; `verdict.rule == NO_WINDOW` → False; else `_decide_unguarded(verdict, issue_state, transition, git_status, signals.directory_empty).action == DELETE`. The Next Action texts (step 4) read it for the "no longer needed" rows.
+
 ## DATA
 - `status-01:created` → `step == "/issue_analyse"`
 - `status-03:planning` → `step == "create-plan"`
@@ -51,3 +62,4 @@ step = str(commands[0]) if commands else STEP_OF_LABEL.get(name)
   - `launch_interactive` is True when the repo is enabled (settings `launch.interactive` plus the repo toggles on), and False under `options.no_launch` or with the repo toggle off.
   - `queued` is True with `LAUNCH_CAPACITY` at `current == max_sessions` and a `create` status row, and False when slots are free.
   - The existing why-line tests still pass unchanged.
+- `test_assessment_layers.py`: `would_delete` is True for an ineligible Clean closed session, and False for `NO_WINDOW`, unknown facts, Dirty, or an eligible session.

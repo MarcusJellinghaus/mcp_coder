@@ -69,6 +69,7 @@ Modified (source):
 
 Modified (tests):
 - `tests/workflows/vscodeclaude/test_folder_git_status.py`
+- `tests/workflows/vscodeclaude/test_status_display.py`
 - `tests/workflows/vscodeclaude/test_assessment_orchestration.py`
 - `tests/workflows/vscodeclaude/test_assessment_unknown.py`
 - `tests/workflows/vscodeclaude/test_assessment_layers.py`
@@ -98,8 +99,8 @@ Modified (docs):
 
 1. `step_1.md` — Stronger clean check in vscodeclaude (`get_folder_git_state`, `SessionAssessment.dirty_reason`, reopen message).
 2. `step_2.md` — The hub shows the dirty reason (`SessionCell.dirty_reason`, Session tooltip, Force-delete / reopen confirms).
-3. `step_3.md` — Next Action inputs: `SessionCell.launch_interactive` / `queued`, `StatusInfo.step`.
-4. `step_4.md` — Next Action texts (`would_delete`, new chain, order 330, `awaiting_blocker` trimmed).
+3. `step_3.md` — Next Action inputs: `SessionCell.launch_interactive` / `queued`, `StatusInfo.step`, vscodeclaude `would_delete`.
+4. `step_4.md` — Next Action texts (new chain, order 330, `awaiting_blocker` trimmed).
 5. `step_5.md` — "Assign to me" row action.
 6. `step_6.md` — "Assigned to" column.
 7. `step_7.md` — Docs.
