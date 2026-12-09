@@ -25,11 +25,9 @@ from mcp_coder.workflows.vscodeclaude.detection import (
     bring_window_to_front,
     find_session_window,
 )
+from mcp_coder.workflows.vscodeclaude.eligible_launch import process_eligible_issues
 from mcp_coder.workflows.vscodeclaude.intervention import run_intervention
-from mcp_coder.workflows.vscodeclaude.session_launch import (
-    launch_vscode,
-    process_eligible_issues,
-)
+from mcp_coder.workflows.vscodeclaude.session_launch import launch_vscode
 from mcp_coder.workflows.vscodeclaude.session_reopen import (
     dirty_reopen_message,
     reopen_closed_session,

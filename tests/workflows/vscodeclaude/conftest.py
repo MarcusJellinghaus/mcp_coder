@@ -70,6 +70,9 @@ def _trusted_body(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         "mcp_coder.workflows.vscodeclaude.session_launch.IssueManager", MagicMock()
     )
+    monkeypatch.setattr(
+        "mcp_coder.workflows.vscodeclaude.eligible_launch.IssueManager", MagicMock()
+    )
 
 
 def patch_branch_cache(

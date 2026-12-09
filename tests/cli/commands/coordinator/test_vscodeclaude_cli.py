@@ -571,7 +571,7 @@ class TestAtCapacityDiagnosticLog:
         caplog: pytest.LogCaptureFixture,
     ) -> None:
         """The per-repo 'Already at max sessions' log is emitted at DEBUG, not INFO."""
-        from mcp_coder.workflows.vscodeclaude.session_launch import (
+        from mcp_coder.workflows.vscodeclaude.eligible_launch import (
             process_eligible_issues,
         )
 

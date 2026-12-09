@@ -24,8 +24,8 @@ from ...workflow_utils.rate_limit import as_rate_limit, raise_if_rate_limited
 from .assessment import apply_assessments, build_assessments
 from .cleanup import cleanup_stale_sessions
 from .config import repo_full_name_from_url
+from .eligible_launch import process_eligible_issues
 from .issues import build_eligible_issues_with_branch_check, find_untrusted_launch_keys
-from .session_launch import process_eligible_issues
 from .session_restart import restart_closed_sessions
 from .sessions import load_sessions
 from .types import (

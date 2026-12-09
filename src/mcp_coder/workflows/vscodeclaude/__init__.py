@@ -301,6 +301,9 @@ from .detection import (
     gather_signals,
 )
 
+# Per-repo launch batch
+from .eligible_launch import process_eligible_issues
+
 # Helpers (re-exported for backward compatibility)
 from .helpers import (
     TO_BE_DELETED_FILENAME,
@@ -326,7 +329,6 @@ from .issues import (
 from .session_launch import (
     launch_vscode,
     prepare_and_launch_session,
-    process_eligible_issues,
     regenerate_session_files,
     validate_target_repo,
 )

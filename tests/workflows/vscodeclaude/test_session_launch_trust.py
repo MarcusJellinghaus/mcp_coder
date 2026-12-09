@@ -14,12 +14,11 @@ from mcp_coder.mcp_workspace_github import (
 )
 from mcp_coder.workflows.vscodeclaude.session_launch import (
     prepare_and_launch_session,
-    process_eligible_issues,
     regenerate_session_files,
 )
 from mcp_coder.workflows.vscodeclaude.types import VSCodeClaudeSession
 from tests.github_factories import make_issue_data
-from tests.workflows.vscodeclaude.conftest import make_session_at, patch_branch_cache
+from tests.workflows.vscodeclaude.conftest import make_session_at
 
 LAUNCH = "mcp_coder.workflows.vscodeclaude.session_launch"
 TITLE = "Real title"
@@ -185,38 +184,3 @@ class TestRestartTrust:
 
         manager_cls.assert_called_once_with(repo_url="https://github.com/owner/repo")
         assert trust.call_args.args[0] is manager_cls.return_value
-
-
-class TestProcessEligibleIssuesTrust:
-    """process_eligible_issues hands its issue manager to the launch."""
-
-    def test_passes_issue_manager(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        issue = make_issue_data(
-            number=123,
-            title="Test Issue",
-            labels=["status-01:created"],
-            assignees=["testuser"],
-        )
-        issue_manager = MagicMock()
-        monkeypatch.setattr(f"{LAUNCH}.IssueManager", lambda **_kw: issue_manager)
-        patch_branch_cache(monkeypatch, LAUNCH)
-        monkeypatch.setattr(
-            f"{LAUNCH}._filter_eligible_vscodeclaude_issues", lambda *_a: [issue]
-        )
-        monkeypatch.setattr(f"{LAUNCH}.get_session_for_issue", lambda *_a, **_kw: None)
-        monkeypatch.setattr(f"{LAUNCH}.get_github_username", lambda: "testuser")
-        monkeypatch.setattr(f"{LAUNCH}.load_repo_vscodeclaude_config", lambda _n: {})
-        launch = MagicMock()
-        monkeypatch.setattr(f"{LAUNCH}.prepare_and_launch_session", launch)
-
-        process_eligible_issues(
-            repo_name="test-repo",
-            repo_config={"repo_url": "https://github.com/owner/repo"},
-            vscodeclaude_config={"workspace_base": "/tmp", "max_sessions": 3},
-            max_sessions=3,
-            current_count=0,
-            all_cached_issues=[issue],
-        )
-
-        launch.assert_called_once()
-        assert launch.call_args.kwargs["issue_manager"] is issue_manager

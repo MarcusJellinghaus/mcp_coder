@@ -13,7 +13,7 @@ from mcp_coder.mcp_workspace_github import (
     GitHubRateLimitError,
     IssueData,
 )
-from mcp_coder.workflows.vscodeclaude.session_launch import process_eligible_issues
+from mcp_coder.workflows.vscodeclaude.eligible_launch import process_eligible_issues
 from mcp_coder.workflows.vscodeclaude.session_restart import (
     BranchPrepResult,
     _prepare_restart_branch,
@@ -169,17 +169,17 @@ class TestBranchHandlingIntegration:
 
         # Test process_eligible_issues skipping
         monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.session_launch.get_github_username",
+            "mcp_coder.workflows.vscodeclaude.eligible_launch.get_github_username",
             lambda: "testuser",
         )
 
         mock_issue_manager = type("MockIssueManager", (), {})()
         monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.session_launch.IssueManager",
+            "mcp_coder.workflows.vscodeclaude.eligible_launch.IssueManager",
             lambda **kwargs: mock_issue_manager,
         )
         patch_branch_cache(
-            monkeypatch, "mcp_coder.workflows.vscodeclaude.session_launch"
+            monkeypatch, "mcp_coder.workflows.vscodeclaude.eligible_launch"
         )
 
         # Mock issue at status-04
@@ -194,19 +194,19 @@ class TestBranchHandlingIntegration:
         ]
 
         monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.session_launch.get_all_cached_issues",
+            "mcp_coder.workflows.vscodeclaude.eligible_launch.get_all_cached_issues",
             lambda *args, **kwargs: mock_issues,
         )
         monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.session_launch._filter_eligible_vscodeclaude_issues",
+            "mcp_coder.workflows.vscodeclaude.eligible_launch._filter_eligible_vscodeclaude_issues",
             lambda issues, user: issues,
         )
         monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.session_launch.get_session_for_issue",
+            "mcp_coder.workflows.vscodeclaude.eligible_launch.get_session_for_issue",
             lambda _repo, _num, **_kwargs: None,
         )
         monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.session_launch.load_repo_vscodeclaude_config",
+            "mcp_coder.workflows.vscodeclaude.eligible_launch.load_repo_vscodeclaude_config",
             lambda name: {},
         )
         with caplog.at_level(logging.ERROR):

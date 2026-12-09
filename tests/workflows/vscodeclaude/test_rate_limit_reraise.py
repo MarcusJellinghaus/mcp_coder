@@ -16,10 +16,10 @@ from mcp_coder.workflows.vscodeclaude.assessment import (
     _fetch_issue_individually,
     build_assessments,
 )
+from mcp_coder.workflows.vscodeclaude.eligible_launch import process_eligible_issues
 from mcp_coder.workflows.vscodeclaude.issues import (
     build_eligible_issues_with_branch_check,
 )
-from mcp_coder.workflows.vscodeclaude.session_launch import process_eligible_issues
 from mcp_coder.workflows.vscodeclaude.session_restart import (
     BranchPrepResult,
     restart_closed_sessions,
@@ -34,7 +34,7 @@ from tests.workflows.vscodeclaude.conftest import (
 )
 
 ISSUES = "mcp_coder.workflows.vscodeclaude.issues"
-LAUNCH = "mcp_coder.workflows.vscodeclaude.session_launch"
+LAUNCH = "mcp_coder.workflows.vscodeclaude.eligible_launch"
 RESTART = "mcp_coder.workflows.vscodeclaude.session_restart"
 ASSESSMENT = "mcp_coder.workflows.vscodeclaude.assessment"
 WORKSPACE = "mcp_coder.workflows.vscodeclaude.workspace"
