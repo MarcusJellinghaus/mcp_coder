@@ -15,9 +15,9 @@ from mcp_coder.mcp_workspace_github import RepoIdentifier
 
 from .config import get_repo_short_name, sanitize_folder_name
 from .session_launch import _prepare_checkout, launch_vscode
+from .startup_script import create_startup_script
 from .types import RepoVSCodeClaudeConfig
 from .workspace import (
-    create_startup_script,
     create_vscode_task,
     get_workspace_file_path,
 )

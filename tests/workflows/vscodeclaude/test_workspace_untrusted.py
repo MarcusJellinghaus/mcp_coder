@@ -10,8 +10,8 @@ from mcp_coder.workflows.vscodeclaude.detection import (
     DetectionSnapshot,
     _title_binds,
 )
+from mcp_coder.workflows.vscodeclaude.startup_script import create_startup_script
 from mcp_coder.workflows.vscodeclaude.workspace import (
-    create_startup_script,
     create_status_file,
     create_workspace_file,
 )

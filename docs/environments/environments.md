@@ -72,7 +72,7 @@ The thin launcher runs `python -m mcp_coder.workflows.vscodeclaude.session_setup
    - `VIRTUAL_ENV` → `<CWD>/.venv`, and its bin dir second on `PATH` — only when `.venv` has an interpreter (non-Python repos get neither)
    - `PATH` → tool env first (Jenkins, Python 3.13), then project env
 
-The coordinator knows the tool env path because it **runs from it** — `get_mcp_coder_install_path()` in `workspace.py` detects the installation directory at generation time and bakes it into the startup script.
+The coordinator knows the tool env path because it **runs from it** — `get_mcp_coder_install_path()` in `startup_script.py` detects the installation directory at generation time and bakes it into the startup script.
 
 ### How `env.py` Does It (Python Path)
 

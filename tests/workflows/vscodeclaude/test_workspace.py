@@ -7,9 +7,7 @@ from typing import Any
 import pytest
 
 from mcp_coder.utils.subprocess_runner import CalledProcessError, CommandResult
-from mcp_coder.workflows.vscodeclaude.types import read_session_spec
 from mcp_coder.workflows.vscodeclaude.workspace import (
-    create_startup_script,
     create_status_file,
     create_vscode_task,
     create_workspace_file,
@@ -306,61 +304,6 @@ class TestWorkspaceSetup:
         assert '"quoted"' in window_title
         assert "C:\\path" in window_title
         assert content["folders"][0]["path"] == "./mcp-coder_123"
-
-    def test_create_startup_script_windows(
-        self,
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
-        mock_vscodeclaude_config: None,
-    ) -> None:
-        """Creates .bat script on Windows."""
-        monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.workspace.platform.system",
-            lambda: "Windows",
-        )
-
-        script_path = create_startup_script(
-            folder_path=tmp_path,
-            issue_number=123,
-            issue_title="Test issue",
-            status="status-07:code-review",
-            repo_name="test-repo",
-            issue_url="https://github.com/owner/test-repo/issues/123",
-            is_intervention=False,
-        )
-
-        assert script_path.suffix == ".bat"
-        assert script_path.exists()
-        # The command now lives in the written session spec, not the launcher.
-        spec = read_session_spec(tmp_path)
-        assert spec.commands == ["/implementation_review_supervisor"]
-        assert spec.is_intervention is False
-
-    def test_create_startup_script_intervention(
-        self,
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
-        mock_vscodeclaude_config: None,
-    ) -> None:
-        """Intervention mode is recorded on the spec, not the launcher text."""
-        monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.workspace.platform.system",
-            lambda: "Windows",
-        )
-
-        create_startup_script(
-            folder_path=tmp_path,
-            issue_number=123,
-            issue_title="Test issue",
-            status="status-06:implementing",  # bot_busy status
-            repo_name="test-repo",
-            issue_url="https://github.com/owner/test-repo/issues/123",
-            is_intervention=True,
-        )
-
-        # The intervention warning is rendered at runtime by session_setup; the
-        # workspace layer only records the flag on the spec.
-        assert read_session_spec(tmp_path).is_intervention is True
 
     def test_create_vscode_task(self, tmp_path: Path) -> None:
         """Creates tasks.json with a single startup task that runs on folderOpen."""

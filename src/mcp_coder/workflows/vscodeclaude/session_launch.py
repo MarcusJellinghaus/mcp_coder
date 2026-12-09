@@ -33,6 +33,7 @@ from .helpers import (
 from .sessions import (
     add_session,
 )
+from .startup_script import create_startup_script
 from .types import (
     DEFAULT_PROMPT_TIMEOUT,
     RepoVSCodeClaudeConfig,
@@ -40,7 +41,6 @@ from .types import (
     VSCodeClaudeSession,
 )
 from .workspace import (
-    create_startup_script,
     create_status_file,
     create_vscode_task,
     create_workspace_file,

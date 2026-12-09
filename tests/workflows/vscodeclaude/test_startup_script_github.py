@@ -14,8 +14,8 @@ from pathlib import Path
 import pytest
 
 from mcp_coder.workflows.vscodeclaude.session_setup import build_install_argv
+from mcp_coder.workflows.vscodeclaude.startup_script import create_startup_script
 from mcp_coder.workflows.vscodeclaude.types import read_session_spec
-from mcp_coder.workflows.vscodeclaude.workspace import create_startup_script
 
 
 def _write_mcp_config(tmp_path: Path, system: str) -> None:
@@ -35,7 +35,7 @@ class TestInstallEnvDelegationWindows:
     ) -> None:
         """Without skip_github_install, overrides stay on (no --skip-overrides)."""
         monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.workspace.platform.system",
+            "mcp_coder.workflows.vscodeclaude.startup_script.platform.system",
             lambda: "Windows",
         )
 
@@ -61,7 +61,7 @@ class TestInstallEnvDelegationWindows:
     ) -> None:
         """skip_github_install=True is recorded and yields --skip-overrides."""
         monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.workspace.platform.system",
+            "mcp_coder.workflows.vscodeclaude.startup_script.platform.system",
             lambda: "Windows",
         )
 
@@ -94,7 +94,7 @@ class TestInstallEnvDelegationPosix:
     ) -> None:
         """Without skip_github_install, overrides stay on (no --skip-overrides)."""
         monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.workspace.platform.system",
+            "mcp_coder.workflows.vscodeclaude.startup_script.platform.system",
             lambda: system,
         )
         _write_mcp_config(tmp_path, system)
@@ -123,7 +123,7 @@ class TestInstallEnvDelegationPosix:
     ) -> None:
         """skip_github_install=True appends --skip-overrides on POSIX too."""
         monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.workspace.platform.system",
+            "mcp_coder.workflows.vscodeclaude.startup_script.platform.system",
             lambda: system,
         )
         _write_mcp_config(tmp_path, system)
@@ -160,7 +160,7 @@ class TestSkipGithubInstallRoundTrip:
     ) -> None:
         """create_startup_script(..., skip_github_install=True) -> --skip-overrides."""
         monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.workspace.platform.system",
+            "mcp_coder.workflows.vscodeclaude.startup_script.platform.system",
             lambda: "Windows",
         )
 
@@ -187,7 +187,7 @@ class TestSkipGithubInstallRoundTrip:
     ) -> None:
         """Default (overrides on) -> install argv omits --skip-overrides."""
         monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.workspace.platform.system",
+            "mcp_coder.workflows.vscodeclaude.startup_script.platform.system",
             lambda: "Windows",
         )
 

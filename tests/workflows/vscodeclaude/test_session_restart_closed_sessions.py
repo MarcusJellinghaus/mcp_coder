@@ -340,7 +340,7 @@ class TestRestartClosedSessionsBranchHandling:
             lambda **kwargs: mock_script_path,
         )
         monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.workspace.create_startup_script",
+            "mcp_coder.workflows.vscodeclaude.startup_script.create_startup_script",
             lambda **kwargs: mock_script_path,
         )
 
@@ -516,7 +516,7 @@ class TestRestartClosedSessionsBranchHandling:
             lambda **kwargs: mock_script_path,
         )
         monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.workspace.create_startup_script",
+            "mcp_coder.workflows.vscodeclaude.startup_script.create_startup_script",
             lambda **kwargs: mock_script_path,
         )
 

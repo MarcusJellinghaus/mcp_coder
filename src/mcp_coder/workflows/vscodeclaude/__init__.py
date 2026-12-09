@@ -351,6 +351,9 @@ from .sessions import (
     warn_orphan_folders,
 )
 
+# Session spec and launcher
+from .startup_script import create_startup_script
+
 # Status
 from .status import (
     check_folder_dirty,
@@ -387,7 +390,6 @@ from .types import (
 
 # Workspace setup
 from .workspace import (
-    create_startup_script,
     create_status_file,
     create_vscode_task,
     create_workspace_file,
