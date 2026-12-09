@@ -12,7 +12,7 @@
 
 ## Tests (TDD note)
 
-No new tests: the issue requires the same test count, and the existing `tests/hub/core/test_engine_*.py` files cover every source path through `HubEngine`'s public API. They are the safety net and stay unedited. Run them first to get a green baseline and record the passed count.
+No new tests: the issue requires the same test count, and the existing `tests/hub/core/test_engine_*.py` files cover every source path through `HubEngine`'s public API. They are the safety net and stay unedited. Before any edit, take a green baseline with the same command as check 3 (`mcp__mcp-tools-py__run_pytest_check` with the unit-filter markers from `.claude/CLAUDE.md` and `extra_args=["tests/hub"]`) and record the passed count.
 
 ## WHERE
 
@@ -68,7 +68,7 @@ class SourceRunner:  # pylint: disable=too-many-instance-attributes
 - `refresh`: the whole body and docstring of today's `HubEngine.refresh`. `self._store.snapshot()` → `self._settings()`; `self._start_source(` → `self.start_source(`.
 - `due_locked`: docstring "Return the due sources; the caller holds the scheduler lock." Body: `return due(self._items, intervals, now, paused=paused, github=self._github)`. It must **not** take `self._lock`.
 - `start_source`: today's `_start_source`, renamed to public. The rename is an allowed edit.
-- `shutdown`: `self._workers.shutdown(timeout)`.
+- `shutdown`: docstring "Shut down the ``hub-source`` workers, waiting up to ``timeout`` seconds." Body: `self._workers.shutdown(timeout)`.
 - `_run_source`, `_finish_source`, `_release_source`, `_trigger_followers`: moved as-is.
 
 ### Reference rewrites (the only edits inside moved bodies)
