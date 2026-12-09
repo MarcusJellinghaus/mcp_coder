@@ -57,7 +57,7 @@ Undoing that output costs more edits than the hand move. The compact diff verifi
 - Rename `tests/utils/test_user_config_create_default.py` → `tests/utils/test_user_config_template.py` (`move_file`, keeps history).
 - Stale test module docstrings:
   - `tests/utils/test_user_config_schema.py`: "… in user_config module." → "… in user_config_schema and user_config modules."
-  - `tests/utils/test_user_config_template.py`: keep the first line, delete the stale "Split out of ``test_user_config.py``, following …" sentence.
+  - `tests/utils/test_user_config_template.py`: keep the whole docstring, including the "Split out of ``test_user_config.py``, following …" sentence; replace only stale file/module names in it with the new ones (issue #1689: "replace the stale names only"). The sentence is not deleted.
 
 ## Files created / modified
 

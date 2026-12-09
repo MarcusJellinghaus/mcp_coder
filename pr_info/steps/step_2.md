@@ -32,7 +32,7 @@ def create_default_config() -> bool: ...   # True if created, False if config.to
 
 1. `mcp__mcp-workspace__move_file("tests/utils/test_user_config_create_default.py", "tests/utils/test_user_config_template.py")`
 2. `tests/utils/test_user_config_template.py`
-   - Module docstring (lines 1–5) becomes one line: `"""Tests for the create_default_config config-template writer."""` (the stale "Split out of …" sentence is deleted).
+   - Module docstring (lines 1–5): keep all of it, including the "Split out of ``test_user_config.py``, following the existing ``test_user_config_schema`` / ``test_user_config_repo_matching`` convention." sentence. Replace only a file/module name in it that no longer exists after this PR, with its new name; change nothing else. Do not delete the sentence. (All three names it cites still exist after this PR, so the expected result is an unchanged docstring.)
    - `from mcp_coder.utils.user_config import create_default_config` → `from mcp_coder.utils.user_config_template import create_default_config`
    - All 10 `"mcp_coder.utils.user_config.get_config_file_path"` → `"mcp_coder.utils.user_config_template.get_config_file_path"` (`edit_file` with `replace_all=True`).
 3. `tests/cli/commands/test_init.py`, `test_init_template_content_valid_toml_with_sections` (stays in `TestInitCommand`):
