@@ -6,7 +6,7 @@
 
 ## WHERE
 
-- Modify: `src/mcp_coder/hub/core/staleness.py`, `publish.py`, `engine_sources.py`, `engine.py`
+- Modify: `src/mcp_coder/hub/core/staleness.py`, `publish.py` (defines `FOOTER_ONLY_SOURCES`), `engine_sources.py` (imports it from `publish`), `engine.py`. Dependency direction: `engine_sources` → `publish`, never `publish` → `engine_*`.
 - New tests: `tests/hub/core/test_publish_footer_only.py`, `tests/hub/core/test_engine_footer_only.py`
 
 ## WHAT
@@ -25,6 +25,9 @@ def next_stale_at(
 ### `publish.py`
 
 ```python
+FOOTER_ONLY_SOURCES: frozenset[str] = frozenset({CPU_SOURCE})   # from .sources.cpu import SOURCE_NAME as CPU_SOURCE; not rate_limit
+"""Sources whose successful polls only change the footer (no row reads their facts)."""
+
 FULL_BUILD_FLOOR = timedelta(seconds=30)
 """Contributors read ``now`` (Jenkins running minutes, mismatch rules): rebuild at least this often."""
 
@@ -49,7 +52,7 @@ def _merged_globals(state: StateView) -> dict[PartKey[Any], Fact[Any]]          
 ### `engine_sources.py`
 
 ```python
-FOOTER_ONLY_SOURCES: frozenset[str] = frozenset({CPU_SOURCE})   # sources.cpu.SOURCE_NAME; not rate_limit
+from .publish import FOOTER_ONLY_SOURCES   # defined in publish.py; publish never imports an engine_* module
 
 class PublishFn(Protocol):
     def __call__(self, *, footer_only: bool = False) -> None: ...

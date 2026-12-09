@@ -12,7 +12,7 @@
 
 ```python
 def _rebuilt(snapshot: HubSnapshot, changed: set[IssueKey]) -> HubSnapshot
-    """New RowView objects for every row (as build_snapshot produces); ``next_action`` changed on ``changed``."""
+    """New RowView objects for every row (as build_snapshot produces); ``next_action`` changed and re-rendered on ``changed``."""
 
 def _view(model: HubTreeModel) -> QTreeView   # attached, resized, shown offscreen
 
@@ -34,7 +34,10 @@ def test_footer_only_snapshot_10k_rows_under_bound(qtbot) -> None
 ## ALGORITHM
 
 ```text
-_rebuilt: new = {r.key: replace(r, next_action="changed") if r.key in changed else replace(r) for r in rows}
+_rebuilt: new = {r.key: render_row(replace(r, next_action="changed"), COLUMNS) if r.key in changed else replace(r)
+                 for r in rows}
+          # render_row (hub/core/render.py) recomputes `render` for changed rows, as build_snapshot would;
+          # unchanged rows keep equal render values
           rebuild scope_rows, rows, groups (row + children) from new
 ```
 

@@ -40,6 +40,7 @@ Handler ids: `HUB_FILE_ID`, `LOG_BUFFER_ID` from `hub/core/log_buffer.py`; read 
 - `ui_ident` defaults to `threading.get_ident()` at construction (constructed on the UI thread in `run_hub`).
 - `run_hub`: after `engine.start()` and `_apply_saved_log_level`, inside the `try` that owns the event loop: `stall = StallWatch(engine.log_handlers); stall.start()`; in that `finally` (next to `timer.stop()`): `stall.stop()`. `test_app.py` calls `run_hub` many times in one process, so no thread or timer may outlive it. Not a UI extension (`UI_EXTENSIONS` runs per test window).
 - Nested event loops (modal dialogs, `QMenu.exec`) keep timers running → not flagged.
+- **Known limitation: quit-time stalls are not logged.** `on_quit` runs from `aboutToQuit`, after the event loop has exited, so the heartbeat never resumes. The stall that matters there (`_cycle_runner.stop_all()` joining cycle workers) happens inside `engine.stop()`, which detaches the `hub.log` / log-dock handlers in the same call. Logging it would need a hook inside `engine.stop()` between the joins and the handler detach, which is out of scope. `stop()` therefore drops a stall still in progress, and a docstring note on `StallWatch.stop` says so.
 - `sys._current_frames` is a private API: `# pylint: disable=protected-access` with a one-line reason.
 
 ## ALGORITHM
