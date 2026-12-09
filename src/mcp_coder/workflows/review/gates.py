@@ -109,7 +109,6 @@ def check_open_tasks_gate(
         )
 
 
-@log_phase("ci_proven_gate")
 def check_ci_proven_gate(project_dir: Path) -> tuple[str | None, str | None]:
     """Exit guard: refuse the success label unless CI is *proven* green.
 
@@ -136,14 +135,16 @@ def check_ci_proven_gate(project_dir: Path) -> tuple[str | None, str | None]:
         ``("ci_unknown", <details>)`` when it could not be proven green — where
         ``<details>`` names the observed CI status.
     """
-    status = collect_branch_status(project_dir).ci_status
-    verdict = assess_ci(status, require_proven=True)
-    if verdict == "ok":
-        return None, None
-    if verdict == "failed":
-        return "ci", (
-            f"CI status is `{status.value}` — CI ran and failed. "
-            f"Fix the failing code, then re-run the review."
-        )
-    message = _CI_UNKNOWN_MESSAGES.get(status, _CI_UNKNOWN_GENERIC_MESSAGE)
-    return "ci_unknown", f"CI status is `{status.value}` — {message}"
+    with log_phase("ci_proven_gate") as phase:
+        status = collect_branch_status(project_dir).ci_status
+        verdict = assess_ci(status, require_proven=True)
+        if verdict == "ok":
+            return None, None
+        phase.fail()
+        if verdict == "failed":
+            return "ci", (
+                f"CI status is `{status.value}` — CI ran and failed. "
+                f"Fix the failing code, then re-run the review."
+            )
+        message = _CI_UNKNOWN_MESSAGES.get(status, _CI_UNKNOWN_GENERIC_MESSAGE)
+        return "ci_unknown", f"CI status is `{status.value}` — {message}"

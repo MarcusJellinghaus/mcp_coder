@@ -18,7 +18,10 @@ from mcp_coder.checks.branch_status import CIStatus
 from mcp_coder.workflow_utils.task_tracker import TaskTrackerSectionNotFoundError
 from mcp_coder.workflows.review import gates
 from mcp_coder.workflows.review.config import REVIEW_IMPLEMENTATION, REVIEW_PLAN
-from mcp_coder.workflows.review.gates import check_open_tasks_gate
+from mcp_coder.workflows.review.gates import (
+    check_ci_proven_gate,
+    check_open_tasks_gate,
+)
 from mcp_coder.workflows.review.steps import _after_steps
 from tests.workflows.review.conftest import (
     _DISMISS,
@@ -170,6 +173,34 @@ def test_open_tasks_gate_status(
 
     assert (reason == "tasks") == (status == "error")
     own = _assert_pairs(phase_lines(), "open_tasks_gate")
+    assert own[1]["status"] == status
+
+
+@pytest.mark.parametrize(
+    ("ci_status", "reason", "status"),
+    [
+        (CIStatus.PASSED, None, "ok"),
+        (CIStatus.FAILED, "ci", "error"),
+        (CIStatus.PENDING, "ci_unknown", "error"),
+    ],
+)
+def test_ci_proven_gate_status(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    phase_lines: PhaseLines,
+    ci_status: CIStatus,
+    reason: str | None,
+    status: str,
+) -> None:
+    """A blocking ``ci_proven_gate`` ends ``error``; a passing one ``ok``."""
+    monkeypatch.setattr(
+        gates,
+        "collect_branch_status",
+        MagicMock(return_value=_status(ci_status=ci_status)),
+    )
+
+    assert check_ci_proven_gate(tmp_path)[0] == reason
+    own = _assert_pairs(phase_lines(), "ci_proven_gate")
     assert own[1]["status"] == status
 
 
