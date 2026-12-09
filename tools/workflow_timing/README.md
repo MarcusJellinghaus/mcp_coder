@@ -13,6 +13,7 @@ compare a new run against).
 |---|---|---|
 | Claude Code transcripts | `~/.claude/projects/C--Jenkins-workspace-*/<session>.jsonl` (machine that ran the build) | per-block and per-tool timestamps, thinking/tool-input durations, tokens |
 | Jenkins executor builds | mcp-coder's Jenkins config (`mcp-coder verify`) | repo, issue, workflow (display name `<repo> - #<issue> - <workflow> - #<n>`), build duration, archived `logs/**` |
+| Jenkins console (`get_console_output`) | the build's console log | phase lines: start/end of each workflow phase (see [Phase lines](#phase-lines)) |
 | Archived MCP server logs | build artifacts `repo/logs/mcp_tools_py_*.log` | server-side start/end of each check |
 | MLflow | DB + artifacts from mcp-coder's MLflow config | which prompts were logged and with which fields (coverage audit only) |
 
@@ -23,7 +24,7 @@ MLflow is not a timing source: its events carry no timestamps (see `logging_cove
 | Script | Purpose |
 |---|---|
 | `llm_time_report.py` | **End to end:** extract + analyse → `.ml_flow_analysis/llm_time_report_<date>.md` (per workflow, per repo, checks, outcomes, builds, slowest turns). |
-| `build_timeline.py <build>` | **End to end, one build:** LLM turns, gaps outside the LLM, and server-side check spans from the archived MCP logs. |
+| `build_timeline.py <build>` | **End to end, one build:** LLM turns, workflow phases from the console with depth and self-time, pipeline time and unexplained gaps (without phase lines: gaps outside the LLM), and server-side check spans from the archived MCP logs. |
 | `logging_coverage.py` | **End to end, audit:** per workflow, which prompts reach MLflow and which fields they carry; with `--artifacts`, which builds archived stream files and MCP logs. |
 | `extract_llm_timing.py` | Building block: transcripts (+ `--jenkins` join) → `llm_timing_turns/api/tools/builds.csv`. |
 | `analyze_llm_timing.py` | Building block: tables from those CSVs (`--group-by`, `--repo`, `--workflow`, `--args-for`, `--outcomes`, `--detail`). With `--args-for pytest` (default), also the pytest split per step: targeted / unit suite / other, with calls per turn. |
@@ -74,6 +75,45 @@ cross-checks against the server-side spans.
 Prompts map to `(workflow, step)` in `_llm_timing_common.py` by their opening
 text (templates in `src/mcp_coder/prompts/prompts.md`). A new template shows up
 as `other/<first words>` until a rule is added. Tools map to buckets there too.
+
+## Phase lines
+
+Every workflow phase (`mcp_coder.workflow_utils.phase_log.log_phase`) logs
+two lines to the console:
+
+```
+phase=<name> event=start workflow=<w>[ step=<s>]
+phase=<name> event=end status=<ok|error|exit> duration_s=<n.n> workflow=<w>[ step=<s>]
+```
+
+- Both are INFO, also for `status=error`: a run at OUTPUT log level has none,
+  and `build_timeline.py` falls back to the gaps between LLM turns.
+- `workflow` is the CLI command (spaces → `-`); `unknown` on hub worker
+  threads, which do not see the main thread's workflow.
+- `step` only where the caller passes it (implement task, review round,
+  CI fix attempt).
+- Status: `exit` on `SystemExit` / `KeyboardInterrupt`, `error` on any other
+  exception or after `phase.fail()`, else `ok`. The parser adds `unfinished`
+  for a start without an end (ends at the last phase line): a Jenkins abort on
+  Windows kills the process tree without SIGTERM, so no end line is written.
+- Decorator-wrapped phases take their status from exceptions only. The
+  create-pr phases and create-plan's decorator phases (`prerequisites`,
+  `branch`, `pr_info_setup`, `output_validation`) log `status=ok` even when
+  the helper returns a failure value (`False`, `(None, err)`, `None`).
+  `with` blocks that call `phase.fail()` log `error` on failure: create-plan's
+  `plan_commit` and `plan_push`, implement's `prerequisites`.
+- An end line without its start starts `duration_s` before the end.
+
+`build_timeline.py` infers nesting from containment (a phase inside a longer
+one, start within 0.1 s tolerance). A phase's **self-time** is its interval
+minus the union of the phases it contains and the LLM turns overlapping it.
+Time before the first and after the last phase line is **pipeline time**
+(Jenkins checkout, venv, start-up, archiving); holes between phases and LLM
+turns are **unexplained**. The summary line adds pipeline time, phase
+self-time, LLM turns and unexplained time up to the build duration.
+
+asctime is local time without zone: run `build_timeline.py` in the executor's
+time zone.
 
 ## Limits
 

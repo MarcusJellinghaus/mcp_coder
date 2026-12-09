@@ -35,6 +35,7 @@ from ...workflow_steps.commit import (
     check_formatter_config,
 )
 from ...workflow_steps.constants import CI_MAX_FIX_ATTEMPTS
+from ...workflow_utils.phase_log import log_phase
 from ...workflows.utils import resolve_project_dir
 from ..utils import (
     parse_llm_method_from_args,
@@ -125,18 +126,19 @@ async def _poll_ci(
     Returns:
         The poll result (final report and wait context).
     """
-    if llm_mode:
-        return await poll_branch_status(
-            project_dir, ci_timeout=ci_timeout, pr_timeout=0
-        )
-    logger.log(OUTPUT, "Waiting for CI completion (timeout: %ds)...", ci_timeout)
-    ticker = asyncio.create_task(_ci_heartbeat(ci_timeout))
-    try:
-        return await poll_branch_status(
-            project_dir, ci_timeout=ci_timeout, pr_timeout=0
-        )
-    finally:
-        ticker.cancel()
+    with log_phase("ci_wait"):
+        if llm_mode:
+            return await poll_branch_status(
+                project_dir, ci_timeout=ci_timeout, pr_timeout=0
+            )
+        logger.log(OUTPUT, "Waiting for CI completion (timeout: %ds)...", ci_timeout)
+        ticker = asyncio.create_task(_ci_heartbeat(ci_timeout))
+        try:
+            return await poll_branch_status(
+                project_dir, ci_timeout=ci_timeout, pr_timeout=0
+            )
+        finally:
+            ticker.cancel()
 
 
 def _exit_code(report: BranchStatusReport, fail_on_reviews: bool) -> int:

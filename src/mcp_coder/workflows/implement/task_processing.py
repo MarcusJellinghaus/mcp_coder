@@ -28,6 +28,7 @@ from mcp_coder.workflow_utils.failure_handling import (
     exception_summary,
     llm_failure_reason,
 )
+from mcp_coder.workflow_utils.phase_log import log_phase
 from mcp_coder.workflow_utils.task_tracker import (
     TaskTrackerError,
     get_incomplete_tasks,
@@ -192,6 +193,62 @@ def process_single_task(
         # Without a step the start line already names the task
         logger.info(f"Found next task: {next_task}")
 
+    with log_phase("task", step=step_num) as phase:
+        outcome = _run_task(
+            project_dir,
+            provider,
+            mcp_config=mcp_config,
+            settings_file=settings_file,
+            attempt=attempt,
+            previous_reason=previous_reason,
+            env_vars=env_vars,
+            next_task=next_task,
+            tasks_before=tasks_before,
+            step_num=step_num,
+            commit_label=commit_label,
+        )
+        # A retried attempt is not a failure: the next attempt decides
+        retried = (
+            outcome.reason in ("no_changes", "no_progress")
+            and attempt < MAX_NO_CHANGE_RETRIES
+        )
+        if not outcome.success and not retried:
+            phase.fail()
+    return outcome
+
+
+def _run_task(  # pylint: disable=too-many-arguments
+    project_dir: Path,
+    provider: str,
+    *,
+    mcp_config: str | None,
+    settings_file: str | None,
+    attempt: int,
+    previous_reason: str | None,
+    env_vars: dict[str, str],
+    next_task: str,
+    tasks_before: int,
+    step_num: int,
+    commit_label: str,
+) -> TaskOutcome:
+    """Run one task attempt: LLM turn, checks, format, commit, push, progress gate.
+
+    Args:
+        project_dir: Path to the project directory
+        provider: LLM provider (e.g., 'claude')
+        mcp_config: Optional path to MCP configuration file
+        settings_file: Optional path to .claude/settings.local.json
+        attempt: 1-based attempt number; appends retry reminder when > 1
+        previous_reason: Reason the previous attempt returned
+        env_vars: Environment variables for the LLM subprocess
+        next_task: The task line taken from the tracker
+        tasks_before: Incomplete-task count before this attempt
+        step_num: Tracker step number (1 when no step was found)
+        commit_label: Stage label for the commit message
+
+    Returns:
+        TaskOutcome as documented on ``process_single_task``.
+    """
     # Step 3: Get implementation prompt template
     logger.debug("Loading implementation prompt template...")
     try:

@@ -28,6 +28,7 @@ from mcp_coder.mcp_workspace_github import IssueManager
 from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.workflow_utils.github_target import Target, manager_kwargs
 from mcp_coder.workflow_utils.label_transitions import update_workflow_label
+from mcp_coder.workflow_utils.phase_log import log_phase
 
 logger = logging.getLogger(__name__)
 
@@ -254,6 +255,7 @@ def build_failure_comment(
     return "\n".join(lines)
 
 
+@log_phase("failure_comment")
 def handle_workflow_failure(
     failure: WorkflowFailure,
     comment_body: str,
@@ -328,6 +330,7 @@ def handle_workflow_failure(
                 logger.warning("Failed to post failure comment: %s", exc)
 
 
+@log_phase("failure_comment")
 def post_issue_comment(target: Target, issue_number: int, body: str) -> None:
     """Post a comment on the issue. Best-effort: logs a warning on failure, never raises.
 

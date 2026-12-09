@@ -34,6 +34,7 @@ from mcp_coder.workflow_utils.failure_handling import (
     run_guarded,
 )
 from mcp_coder.workflow_utils.label_transitions import apply_final_label
+from mcp_coder.workflow_utils.phase_log import log_phase
 from mcp_coder.workflows.rebase_automated import rebase_with_llm_fallback
 
 logger = logging.getLogger(__name__)
@@ -130,7 +131,10 @@ def run_fix_conflict_workflow(
     """
 
     def body() -> int:
-        branch = get_current_branch_name(project_dir)
+        with log_phase("branch_lookup") as phase:
+            branch = get_current_branch_name(project_dir)
+            if branch is None:
+                phase.fail()
         if branch is None:
             logger.error("Could not determine current branch")
             return 1
@@ -140,21 +144,23 @@ def run_fix_conflict_workflow(
         )
         logger.log(OUTPUT, "Rebase result: %s", outcome.reason)
 
-        state = _poll_mergeable_state(project_dir, branch)
-        # "dirty" is GitHub's only verdict for a real unresolved merge conflict.
-        verdict: str | None
-        if state == "dirty":
-            verdict = "still conflicting"
-        elif state is None:
-            verdict = "no open PR found for branch"
-        elif state == "unknown" and not outcome.ok:
-            verdict = "mergeable state unknown, rebase did not complete"
-        else:
-            verdict = None
+        with log_phase("merge_verdict") as phase:
+            state = _poll_mergeable_state(project_dir, branch)
+            # "dirty" is GitHub's only verdict for a real unresolved merge conflict.
+            verdict: str | None
+            if state == "dirty":
+                verdict = "still conflicting"
+            elif state is None:
+                verdict = "no open PR found for branch"
+            elif state == "unknown" and not outcome.ok:
+                verdict = "mergeable state unknown, rebase did not complete"
+            else:
+                verdict = None
 
-        if verdict:
-            _fail(project_dir, verdict, outcome)
-            return 1
+            if verdict:
+                phase.fail()
+                _fail(project_dir, verdict, outcome)
+                return 1
         if outcome.reason == "branch_moved":
             _post_branch_moved_comment(project_dir, branch, outcome)
         if state == "unknown":

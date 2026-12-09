@@ -52,6 +52,7 @@ from mcp_coder.workflow_utils.failure_handling import (
 )
 from mcp_coder.workflow_utils.github_target import Target, manager_kwargs
 from mcp_coder.workflow_utils.label_transitions import apply_final_label
+from mcp_coder.workflow_utils.phase_log import log_phase
 from mcp_coder.workflow_utils.rate_limit import as_rate_limit, log_rate_limit_stop
 
 logger = logging.getLogger(__name__)
@@ -164,6 +165,7 @@ def check_ci_on_sha(target: Target, branch: str, sha: str | None) -> CiVerdict:
     return "green" if is_real_green(status, ok, sha) else "soft"
 
 
+@log_phase("issue_resolution")
 def resolve_merge_issue_number(project_dir: Path, branch: str) -> int | None:
     """Resolve the issue whose label an auto-merge should write. Never raises.
 
@@ -272,6 +274,7 @@ def _conflict_fields(rebase: RebaseOutcome) -> tuple[CommentField, ...]:
     )
 
 
+@log_phase("code_scanning_wait")
 def _wait_for_code_scanning(target: Target, pr_number: int, sha: str) -> str | None:
     """Wait for the CodeQL run on the PR's head ref to finish.
 
@@ -451,6 +454,7 @@ def squash_merge(target: Target, pr: PullRequestData, sha: str) -> MergeResult:
     return result
 
 
+@log_phase("auto_merge")
 def run_auto_merge(  # pylint: disable=too-many-return-statements
     target: Target, branch: str, *, verified_sha: str | None = None
 ) -> MergeOutcome:

@@ -32,6 +32,7 @@ from mcp_coder.workflow_steps.commit import (
     push_changes,
     run_formatters,
 )
+from mcp_coder.workflow_utils.phase_log import log_phase
 
 from .ci_errors import _classify_ci_exception
 from .ci_fix_helpers import (
@@ -292,6 +293,7 @@ def _run_ci_fix(
     return True
 
 
+@log_phase("ci_wait")
 def _poll_for_ci_completion(
     ci_manager: CIResultsManager,
     branch: str,
@@ -678,45 +680,46 @@ def check_and_fix_ci(
     state = CIFixState()
 
     for fix_attempt in range(max_fix_attempts):
-        run_sha = ci_status.get("run", {}).get("commit_sha") or "unknown"
-        logger.log(
-            OUTPUT,
-            f"CI fix attempt {fix_attempt + 1}/{max_fix_attempts} (sha: {_short_sha(run_sha)})",
-        )
+        with log_phase("ci_fix", step=fix_attempt + 1):
+            run_sha = ci_status.get("run", {}).get("commit_sha") or "unknown"
+            logger.log(
+                OUTPUT,
+                f"CI fix attempt {fix_attempt + 1}/{max_fix_attempts} (sha: {_short_sha(run_sha)})",
+            )
 
-        should_continue, return_value = _run_ci_analysis_and_fix(
-            config,
-            ci_status,
-            ci_manager,
-            fix_attempt,
-            state=state,
-        )
+            should_continue, return_value = _run_ci_analysis_and_fix(
+                config,
+                ci_status,
+                ci_manager,
+                fix_attempt,
+                state=state,
+            )
 
-        if return_value is not None:
-            return return_value
-        if should_continue:
-            continue
+            if return_value is not None:
+                return return_value
+            if should_continue:
+                continue
 
-        # Successfully pushed, wait for new CI run
-        new_status, new_run_detected = _wait_for_new_ci_run(
-            ci_manager, branch, failed_run_ids
-        )
+            # Successfully pushed, wait for new CI run
+            new_status, new_run_detected = _wait_for_new_ci_run(
+                ci_manager, branch, failed_run_ids
+            )
 
-        if not new_run_detected:
-            return True  # Graceful exit per Decision 17
+            if not new_run_detected:
+                return True  # Graceful exit per Decision 17
 
-        # Wait for new CI run to complete
-        logger.info("Waiting for new CI run to complete...")
-        new_status, ci_passed = _poll_for_ci_completion(
-            ci_manager, branch, log_level=OUTPUT
-        )
+            # Wait for new CI run to complete
+            logger.info("Waiting for new CI run to complete...")
+            new_status, ci_passed = _poll_for_ci_completion(
+                ci_manager, branch, log_level=OUTPUT
+            )
 
-        if new_status is None or ci_passed:
-            return True  # CI passed or graceful exit
+            if new_status is None or ci_passed:
+                return True  # CI passed or graceful exit
 
-        # CI still failing, update for next attempt
-        ci_status = new_status
-        failed_run_ids = set(ci_status.get("run", {}).get("run_ids", []))
+            # CI still failing, update for next attempt
+            ci_status = new_status
+            failed_run_ids = set(ci_status.get("run", {}).get("run_ids", []))
 
     # Max fix attempts exhausted
     final_sha = ci_status.get("run", {}).get("commit_sha") or "unknown"

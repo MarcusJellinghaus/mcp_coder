@@ -33,6 +33,7 @@ from mcp_coder.workflow_utils.failure_handling import (
     run_guarded,
 )
 from mcp_coder.workflow_utils.label_transitions import apply_final_label
+from mcp_coder.workflow_utils.phase_log import log_phase
 
 logger = logging.getLogger(__name__)
 
@@ -112,7 +113,10 @@ def run_fix_ci_workflow(
                 post_issue_comments=post_issue_comments,
             )
 
-        branch = get_current_branch_name(project_dir)
+        with log_phase("branch_lookup") as phase:
+            branch = get_current_branch_name(project_dir)
+            if branch is None:
+                phase.fail()
         if branch is None:
             logger.error("Could not determine current branch")
             return 1
@@ -128,9 +132,12 @@ def run_fix_ci_workflow(
                 )
 
         try:
-            ci_ok = check_and_fix_ci(
-                project_dir, branch, provider, mcp_config, settings_file
-            )
+            with log_phase("ci_fix_flow") as phase:
+                ci_ok = check_and_fix_ci(
+                    project_dir, branch, provider, mcp_config, settings_file
+                )
+                if not ci_ok:
+                    phase.fail()
         except (LLMAuthError, LLMTimeoutError, McpServersUnavailableError) as exc:
             _refresh_if_pushed()
             reason = llm_failure_reason(exc) or "general"

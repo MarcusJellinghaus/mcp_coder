@@ -8,11 +8,15 @@
   MLflow config. Read per step: the step params (workflow, step name, branch,
   archived stream-file URL) and the Claude session id; per run: the tag values
   and whether a ``duration_ms`` metric exists. Not the conversation content.
+- Jenkins console: the ``log_phase`` start/end lines
+  (``phase=<name> event=start|end ...``) paired into phase spans.
 """
 
 import json
 import re
 import sqlite3
+from collections import defaultdict
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -92,6 +96,76 @@ def server_check_spans(log_text: str) -> list[tuple[float, float, str, str]]:
     for check, start in open_checks.items():
         spans.append((start, start, check, "no completion line (killed or timed out?)"))
     return sorted(spans)
+
+
+# Optional Timestamper prefix, the asctime, anything, then the phase fields.
+_PHASE_LINE = re.compile(
+    r"^(?:\[[^\]]*\] )?(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2},\d{3}) "
+    r".*?\bphase=(\S+) event=(start|end)(.*)$"
+)
+
+
+@dataclass(frozen=True)
+class PhaseSpan:
+    """One phase from the console: epoch seconds, status ok|error|exit|unfinished."""
+
+    name: str
+    start: float
+    end: float
+    status: str
+    workflow: str
+    step: str | None
+
+
+def phase_spans(console_text: str) -> list[PhaseSpan]:
+    """Pair the log_phase start/end lines of a console log into spans.
+
+    An end line pairs with the latest open start of the same name; an end
+    without a start starts ``duration_s`` before it; a start without an end
+    is ``unfinished`` and ends at the last phase line.
+
+    Returns:
+        The spans sorted by start, longer first on ties.
+    """
+    open_starts: dict[str, list[tuple[float, dict[str, str]]]] = defaultdict(list)
+    spans: list[PhaseSpan] = []
+    last: float | None = None
+    for line in console_text.splitlines():
+        m = _PHASE_LINE.match(line)
+        if not m:
+            continue
+        ts = datetime.strptime(m.group(1), "%Y-%m-%d %H:%M:%S,%f").timestamp()
+        last = ts
+        name, event = m.group(2), m.group(3)
+        fields = dict(kv.split("=", 1) for kv in m.group(4).split() if "=" in kv)
+        if event == "start":
+            open_starts[name].append((ts, fields))
+            continue
+        stack = open_starts[name]
+        start = stack.pop()[0] if stack else ts - float(fields["duration_s"])
+        spans.append(
+            PhaseSpan(
+                name,
+                start,
+                ts,
+                fields["status"],
+                fields["workflow"],
+                fields.get("step"),
+            )
+        )
+    for name, stack in open_starts.items():
+        for start, fields in stack:
+            spans.append(
+                PhaseSpan(
+                    name,
+                    start,
+                    last if last is not None else start,
+                    "unfinished",
+                    fields["workflow"],
+                    fields.get("step"),
+                )
+            )
+    return sorted(spans, key=lambda p: (p.start, -p.end))
 
 
 def mlflow_db() -> Path | None:

@@ -22,6 +22,7 @@ from mcp_coder.utils.text_io import write_repo_text
 from mcp_coder.workflow_utils.base_branch import check_base_branch_on_origin
 from mcp_coder.workflow_utils.issue_trust import evaluate_body_trust
 from mcp_coder.workflow_utils.label_transitions import apply_final_label
+from mcp_coder.workflow_utils.phase_log import log_phase
 from mcp_coder.workflow_utils.task_tracker import TASK_TRACKER_TEMPLATE
 
 # Setup logger
@@ -32,6 +33,7 @@ class BaseBranchMissingError(Exception):
     """The issue's base branch does not exist on origin."""
 
 
+@log_phase("prerequisites")
 def check_prerequisites(project_dir: Path, issue_number: int) -> tuple[bool, IssueData]:
     """Validate prerequisites for plan creation workflow.
 
@@ -97,6 +99,7 @@ def check_prerequisites(project_dir: Path, issue_number: int) -> tuple[bool, Iss
     return (True, issue_data)
 
 
+@log_phase("branch")
 def manage_branch(
     project_dir: Path,
     issue_number: int,
@@ -179,6 +182,7 @@ def check_pr_info_not_exists(project_dir: Path) -> bool:
     return not pr_info_dir.exists()
 
 
+@log_phase("output_validation")
 def validate_output_files(project_dir: Path) -> bool:
     """Validate required output files exist.
 
@@ -205,6 +209,7 @@ def validate_output_files(project_dir: Path) -> bool:
     return True
 
 
+@log_phase("pr_info_setup")
 def create_pr_info_structure(project_dir: Path) -> bool:
     """Create pr_info/ directory structure and TASK_TRACKER.md.
 

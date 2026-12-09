@@ -24,6 +24,7 @@ from mcp_coder.workflow_utils.commit_operations import (
     parse_llm_commit_response,
     strip_claude_footers,
 )
+from mcp_coder.workflow_utils.phase_log import log_phase
 
 from .constants import COMMIT_MESSAGE_FILE
 
@@ -70,6 +71,7 @@ class PushRejectedError(Exception):
     """The remote rejected a push because the branch has moved."""
 
 
+@log_phase("formatter_config")
 def check_formatter_config(
     project_dir: Path, warn_legacy_key: bool = False
 ) -> str | None:
@@ -108,6 +110,7 @@ def check_formatter_config(
     return "\n".join(errors) or None
 
 
+@log_phase("formatter")
 def run_formatters(project_dir: Path) -> bool:
     """Run the commit binding's format requests and return success status.
 
@@ -208,6 +211,7 @@ def _apply_label(message: str, label: str) -> str:
     return f"{label}: {first}{sep}{rest}"
 
 
+@log_phase("commit")
 def commit_changes(
     project_dir: Path,
     provider: str = "claude",
@@ -319,6 +323,7 @@ def _rejected_status_line(error: str) -> str | None:
     return match.group(0).strip() if match else None
 
 
+@log_phase("push")
 def push_changes(
     project_dir: Path,
     force_with_lease: bool = False,
