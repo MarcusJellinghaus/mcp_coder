@@ -188,6 +188,9 @@ _._mock_github_security_rows
 # cli/commands/conftest.py - Autouse fixture to mock verify_file_access
 _._mock_verify_file_access
 
+# cli/commands/conftest.py - Autouse fixture keeping the smoke test's prompt_llm off the real LLM
+_._mock_smoke_test_prompt_llm
+
 # test_verify_file_access_section.py - Opt-in fixture restoring the real
 # verify_file_access, pulled in via usefixtures("real_file_access")
 _.real_file_access

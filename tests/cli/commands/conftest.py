@@ -307,14 +307,30 @@ def _mock_verify_file_access() -> Generator[MagicMock, None, None]:
         },
         "overall_ok": True,
     }
-    with patch(f"{_VERIFY}.verify_file_access", return_value=default) as mock:
+    with patch(
+        "mcp_coder.cli.commands.verify_file_access_section.verify_file_access",
+        return_value=default,
+    ) as mock:
         yield mock
 
 
 @pytest.fixture(autouse=True)
 def _mock_lookup_reference_projects() -> Generator[MagicMock, None, None]:
     """Keep execute_verify off the real .mcp.json and reference repos (no GitPython)."""
-    with patch(f"{_VERIFY}._lookup_reference_projects", return_value=([], [])) as mock:
+    with patch(
+        "mcp_coder.cli.commands.verify_file_access_section._lookup_reference_projects",
+        return_value=([], []),
+    ) as mock:
+        yield mock
+
+
+@pytest.fixture(autouse=True)
+def _mock_smoke_test_prompt_llm() -> Generator[MagicMock, None, None]:
+    """Keep the MCP edit smoke test inside execute_verify off the real LLM."""
+    with patch(
+        "mcp_coder.cli.commands.verify_mcp_edit_smoke.prompt_llm",
+        return_value={"text": "done"},
+    ) as mock:
         yield mock
 
 

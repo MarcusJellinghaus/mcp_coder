@@ -25,9 +25,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 1: Move smoke test and FILE ACCESS section out of verify.py — [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation: new modules `verify_mcp_edit_smoke.py` and `verify_file_access_section.py`, conftest fixture `_mock_smoke_test_prompt_llm`, 18 patch retargets, vulture whitelist entry
-- [ ] Quality checks (mypy, ruff, lint-imports, tach, vulture, pylint, pytest unit, collection count 472, file size ≤ 650) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: new modules `verify_mcp_edit_smoke.py` and `verify_file_access_section.py`, conftest fixture `_mock_smoke_test_prompt_llm`, 18 patch retargets, vulture whitelist entry
+- [x] Quality checks (mypy, ruff, lint-imports, tach, vulture, pylint, pytest unit, collection count 472, file size ≤ 650) — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: Move verify_sections helper tests to test_verify_sections.py — [step_2.md](./steps/step_2.md)
 
