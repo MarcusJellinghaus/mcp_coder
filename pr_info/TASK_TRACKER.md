@@ -23,6 +23,15 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: Move the pure assessment layers into `assessment_layers.py`
+
+See [step_1.md](./steps/step_1.md)
+
+- [ ] Implementation (move 13 symbols to `assessment_layers.py`, re-point consumer and test imports, update docs line)
+- [ ] Quality checks — fix all issues (format, mypy, ruff, pylint, vulture, lint-imports, tach, pytest, test count unchanged, file size)
+- [ ] Commit message prepared
 
 ## Pull Request
+
+- [ ] PR review: review full branch diff against base branch
+- [ ] PR summary prepared
