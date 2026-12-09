@@ -178,7 +178,7 @@ Sessions can be in different states, shown in the `status` command:
 | Closed | Closed | Exists, Clean | VSCode closed, can restart | `-> Restart` |
 | Stale | Closed | Exists, Clean | Issue status changed | `-> Delete (with --cleanup)` |
 | Blocked (dependency) | Closed | Exists | Open native "blocked by" issue; restarts once the blocker closes | Blocked (dependency) |
-| Dirty | Closed | Has changes | Uncommitted work | `!! Manual` - commit or discard changes |
+| Dirty | Closed | Has local work | Uncommitted changes, unpushed commits or a stash | `!! dirty` - commit/push or discard |
 | Orphaned | Closed | Missing | Folder deleted externally | `-> Remove` |
 
 **Automatic behavior:**
@@ -186,7 +186,7 @@ Sessions can be in different states, shown in the `status` command:
 - **Orphaned sessions** are automatically removed when you run the main command
 - **Stale sessions** require `--cleanup` flag to delete
 - **Natively blocked sessions** (open "blocked by" issue) are neither restarted nor deleted by `--cleanup`; a label-blocked, stale, closed or unassigned session is still deleted
-- **Dirty sessions** require manual intervention (commit or discard changes)
+- **Dirty sessions** require manual intervention. A folder is Dirty when it has uncommitted changes, unpushed commits (ahead of upstream, or a never-pushed branch with commits on no remote branch) or a stash; a gone upstream (e.g. the branch was deleted after a squash-merge) counts as pushed, and ignored files are not checked. A dirty folder is never deleted automatically (also not by `--cleanup`) and never restarted automatically. Only the checked-out branch is checked
 - **Restart and delete wait one run**: a closed or stale session is restarted or deleted one `launch` run after it first goes inactive. On the first run it shows `!! just went inactive, confirming next run`, and cleanup prints a `Skipping` line for it
 - **Window closed, folder still referenced (Windows)**: VSCode's shared main process keeps the command line it was started with, so a session whose window is closed can still be referenced by it. Such a session shows `Closed (no_window)`. It is never deleted, only restarted if eligible. To clear it, close all VSCode windows
 - **Zombie sessions**: a live session whose folder is missing shows `Running (zombie: <rule>)`. With `title` it means the window is still open; close it
@@ -242,11 +242,11 @@ This means the session folder was deleted but the session is still tracked. Run 
 mcp-coder vscodeclaude launch
 ```
 
-### Sessions showing "!! Manual"
+### Sessions showing "!! dirty"
 
-The folder has uncommitted changes. Either:
-1. Open the folder and commit/push your changes
-2. Or discard changes: `cd <folder> && git checkout .`
+The folder is Dirty: uncommitted changes, unpushed commits or a stash (see [Session States](#session-states)). Either:
+1. Open the folder, commit and push your changes
+2. Or discard them: `git checkout .` for uncommitted changes, `git stash drop` for a stash, `git reset --hard @{u}` for unpushed commits on a branch with an upstream
 
 Then run `mcp-coder vscodeclaude launch --cleanup` to remove the session.
 
