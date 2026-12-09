@@ -1,18 +1,13 @@
-"""Create pull request workflow script for repository cleanup operations.
+"""Create pull request workflow script.
 
-This module provides utility functions for cleaning up repository state
-after feature implementation is complete and orchestrates the complete
-PR creation workflow.
+This module orchestrates the complete PR creation workflow.
 """
 
 import logging
-import shutil
 import time
 from pathlib import Path
 
-from mcp_coder.constants import DEFAULT_IGNORED_BUILD_ARTIFACTS, PROMPTS_FILE_PATH
-from mcp_coder.llm.env import prepare_llm_environment
-from mcp_coder.llm.interface import prompt_llm
+from mcp_coder.constants import DEFAULT_IGNORED_BUILD_ARTIFACTS
 from mcp_coder.llm.providers.claude.claude_code_cli import McpServersUnavailableError
 from mcp_coder.mcp_workspace_git import (
     commit_all_changes,
@@ -28,12 +23,8 @@ from mcp_coder.mcp_workspace_github import (
     detect_base_branch,
     get_authenticated_username,
 )
-from mcp_coder.prompt_manager import get_prompt
-from mcp_coder.utils.git_utils import get_branch_name_for_logging
 from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.utils.repo_config import get_repo_flag
-from mcp_coder.workflow_steps.pr_description import get_pr_diff
-from mcp_coder.workflow_steps.prerequisites import check_git_clean, is_branch_not_base
 from mcp_coder.workflow_utils.base_branch import check_base_branch_on_origin
 from mcp_coder.workflow_utils.branch_linkage import is_branch_linked_to_issue
 from mcp_coder.workflow_utils.failure_handling import (
@@ -42,10 +33,7 @@ from mcp_coder.workflow_utils.failure_handling import (
     run_guarded,
 )
 from mcp_coder.workflow_utils.phase_log import log_phase
-from mcp_coder.workflow_utils.task_tracker import (
-    TaskTrackerFileNotFoundError,
-    get_incomplete_tasks,
-)
+from mcp_coder.workflows.create_pr.cleanup import cleanup_repository
 from mcp_coder.workflows.create_pr.helpers import (
     PR_CREATION_LABEL,
 )
@@ -65,264 +53,15 @@ from mcp_coder.workflows.create_pr.pre_creation import (
     _rebase_if_needed,
     _resume_cleanup,
 )
-
-# Note: PROMPTS_FILE_PATH imported from constants
+from mcp_coder.workflows.create_pr.prerequisites import check_prerequisites
+from mcp_coder.workflows.create_pr.summary import generate_pr_summary
 
 # Setup logger
 logger = logging.getLogger(__name__)
 
 
-def delete_pr_info_directory(project_dir: Path) -> bool:
-    """Delete the entire pr_info/ directory and all its contents.
-
-    Args:
-        project_dir: Path to the project root directory
-
-    Returns:
-        True if successful or directory doesn't exist, False on error
-    """
-    pr_info_dir = project_dir / "pr_info"
-
-    # If directory doesn't exist, consider it success (no-op)
-    if not pr_info_dir.exists():
-        logger.info(f"Directory {pr_info_dir} does not exist - nothing to delete")
-        return True
-
-    try:
-        # Remove the entire directory tree
-        shutil.rmtree(pr_info_dir)
-        logger.info(f"Successfully deleted directory: {pr_info_dir}")
-        return True
-
-    except PermissionError as e:
-        logger.error(f"Permission error deleting {pr_info_dir}: {e}")
-        return False
-    except Exception as e:  # pylint: disable=broad-exception-caught  # TODO: narrow exception type
-        logger.error(f"Error deleting {pr_info_dir}: {e}")
-        return False
-
-
-def clean_profiler_output(project_dir: Path) -> bool:
-    """Clean up profiler output files from docs/tests/performance_data/prof/ directory.
-
-    Removes all files from the profiler output directory while keeping the directory itself.
-    This prevents temporary profiler output from being included in pull requests.
-
-    Args:
-        project_dir: Path to the project root directory
-
-    Returns:
-        True if successful or directory doesn't exist, False on error
-    """
-    prof_dir = project_dir / "docs" / "tests" / "performance_data" / "prof"
-
-    # If directory doesn't exist, consider it success (no-op)
-    if not prof_dir.exists():
-        logger.info(f"Directory {prof_dir} does not exist - nothing to clean")
-        return True
-
-    try:
-        # Remove all files in the directory
-        file_count = 0
-        for file_path in prof_dir.iterdir():
-            if file_path.is_file():
-                file_path.unlink()
-                file_count += 1
-
-        if file_count > 0:
-            logger.info(f"Successfully deleted {file_count} file(s) from {prof_dir}")
-        else:
-            logger.info(f"Directory {prof_dir} is already empty")
-        return True
-
-    except PermissionError as e:
-        logger.error(f"Permission error cleaning {prof_dir}: {e}")
-        return False
-    except Exception as e:  # pylint: disable=broad-exception-caught  # TODO: narrow exception type
-        logger.error(f"Error cleaning {prof_dir}: {e}")
-        return False
-
-
 # Re-export parse_pr_summary for backward compatibility
 # (imported from helpers above)
-
-
-@log_phase("prerequisites")
-def check_prerequisites(project_dir: Path) -> bool:
-    """Validate prerequisites for PR creation workflow.
-
-    Checks:
-    1. Git working directory is clean
-    2. No incomplete tasks exist
-    3. Current branch is not the parent branch
-    4. Current branch can be determined
-
-    Args:
-        project_dir: Path to project directory
-
-    Returns:
-        True if all prerequisites pass, False otherwise
-    """
-    logger.info("Checking prerequisites for PR creation...")
-
-    # Check if git working directory is clean (shared workflow step)
-    if not check_git_clean(project_dir):
-        return False
-
-    # Check for incomplete tasks
-    try:
-        pr_info_dir = str(project_dir / "pr_info")
-        incomplete_tasks = get_incomplete_tasks(pr_info_dir)
-        if incomplete_tasks:
-            logger.error(f"Found {len(incomplete_tasks)} incomplete tasks:")
-            for task in incomplete_tasks:
-                logger.error(f"  - {task}")
-            logger.error("Please complete all tasks before creating PR.")
-            return False
-        logger.info("✓ No incomplete tasks found")
-    except TaskTrackerFileNotFoundError:
-        logger.info("TASK_TRACKER.md not found - skipping task completeness check")
-        # Continue with other prerequisites - task tracker is optional
-    except Exception as e:  # pylint: disable=broad-exception-caught  # TODO: narrow exception type
-        logger.error(f"Error checking incomplete tasks: {e}")
-        return False
-
-    # Check current branch (custom base resolved by the orchestrator; the
-    # shared step only compares current vs base).
-    try:
-        current_branch = get_current_branch_name(project_dir)
-        base_branch = detect_base_branch(project_dir, current_branch=current_branch)
-    except Exception as e:  # pylint: disable=broad-exception-caught  # TODO: narrow exception type
-        logger.error(f"Error checking branch status: {e}")
-        return False
-
-    if not is_branch_not_base(current_branch, base_branch):
-        return False
-
-    logger.info("All prerequisites passed")
-    return True
-
-
-@log_phase("pr_summary")
-def generate_pr_summary(
-    project_dir: Path,
-    provider: str,
-    mcp_config: str | None = None,
-    settings_file: str | None = None,
-) -> tuple[str, str]:
-    """Generate PR title and body using LLM and git diff.
-
-    Args:
-        project_dir: Path to project directory
-        provider: LLM provider (e.g., 'claude')
-        mcp_config: Optional path to MCP configuration file
-        settings_file: Optional path to .claude/settings.local.json; forwarded to prompt_llm.
-
-    Returns:
-        Tuple of (title, body) strings
-
-    Raises:
-        ValueError: If LLM returns an empty response.
-        FileNotFoundError: If the prompt template file cannot be found.
-    """
-    logger.info("Generating PR summary...")
-
-    # Get base branch for diff
-    current_branch = get_current_branch_name(project_dir)
-    base_branch = detect_base_branch(project_dir, current_branch=current_branch)
-    if base_branch is None:
-        logger.error("Could not detect base branch for PR summary generation")
-        return "Pull Request", "Could not generate summary - base branch unknown"
-
-    # Get branch diff
-    logger.info("Getting branch diff...")
-    diff_content = get_pr_diff(project_dir, base_branch)
-
-    if not diff_content or not diff_content.strip():
-        logger.warning("No diff content found, using fallback PR summary")
-        return "Pull Request", "Pull Request"
-
-    # Load prompt template
-    logger.info("Loading PR summary prompt template...")
-    try:
-        prompt_template = get_prompt(str(PROMPTS_FILE_PATH), "PR Summary Generation")
-    except (FileNotFoundError, ValueError) as e:
-        logger.error(
-            f"Critical error: Cannot load prompt 'PR Summary Generation' from {PROMPTS_FILE_PATH}: {e}"
-        )
-        raise
-    except Exception as e:  # pylint: disable=broad-exception-caught  # TODO: narrow exception type
-        logger.error(f"Unexpected error loading prompt 'PR Summary Generation': {e}")
-        raise
-
-    # Generate summary
-    full_prompt = prompt_template.replace("[git_diff_content]", diff_content)
-
-    logger.info(f"Calling LLM for PR summary using provider={provider}...")
-    try:
-        branch_name = get_branch_name_for_logging(project_dir)
-        env_vars = prepare_llm_environment(project_dir)
-        llm_response = prompt_llm(
-            full_prompt,
-            provider=provider,
-            # Inactivity budget (was wall-clock), kept below the CI step cap.
-            timeout=300,
-            env_vars=env_vars,
-            project_dir=str(project_dir),
-            mcp_config=mcp_config,
-            settings_file=settings_file,
-            branch_name=branch_name,
-            step_name="pr_summary",
-        )["text"]
-
-        if not llm_response or not llm_response.strip():
-            logger.error(
-                "LLM returned empty response - cannot generate meaningful PR summary"
-            )
-            logger.error("This indicates a configuration issue with the LLM provider.")
-            raise ValueError("LLM returned empty response")
-
-        title, body = parse_pr_summary(llm_response)
-        logger.info("PR summary generated successfully")
-        return title, body
-
-    except Exception as e:  # pylint: disable=broad-exception-caught  # TODO: narrow exception type
-        logger.error(f"Critical error: LLM API failed: {e}")
-        logger.error("Cannot generate PR summary without working LLM connection.")
-        logger.error("Please fix LLM configuration before creating PR.")
-        raise
-
-
-def cleanup_repository(project_dir: Path) -> bool:
-    """Clean up repository by deleting pr_info/ directory and profiler output.
-
-    Args:
-        project_dir: Path to project directory
-
-    Returns:
-        True if all cleanup operations succeed, False otherwise
-    """
-    logger.info("Cleaning up repository...")
-    success = True
-
-    # Delete entire pr_info/ directory
-    logger.info("Deleting pr_info/ directory...")
-    if not delete_pr_info_directory(project_dir):
-        logger.error("Failed to delete pr_info directory")
-        success = False
-
-    # Clean profiler output (outside pr_info/)
-    logger.info("Cleaning profiler output files...")
-    if not clean_profiler_output(project_dir):
-        logger.error("Failed to clean profiler output")
-        success = False
-
-    if success:
-        logger.info("Repository cleanup completed successfully")
-    else:
-        logger.error("Repository cleanup completed with errors")
-
-    return success
 
 
 @log_phase("pr_create")
