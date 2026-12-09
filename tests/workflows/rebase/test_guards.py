@@ -1,4 +1,4 @@
-"""Git-backed tests for the three deterministic guards in ``workflows/rebase.py``.
+"""Git-backed tests for the three deterministic guards in ``workflows/rebase_guards.py``.
 
 Covers ``_preflight``, ``_resolve_base_branch`` and
 ``_check_pr_info_absent_on_base``. ``_preflight`` and the pr_info guard touch a
@@ -15,8 +15,8 @@ import pytest
 from git import Repo
 
 from mcp_coder.mcp_workspace_git import BaseBranchSource
-from mcp_coder.workflows import rebase as rebase_module
-from mcp_coder.workflows.rebase import (
+from mcp_coder.workflows import rebase_guards as guards_module
+from mcp_coder.workflows.rebase_guards import (
     _check_pr_info_absent_on_base,
     _preflight,
     _resolve_base_branch,
@@ -68,7 +68,7 @@ class TestResolveBaseBranch:
         def _fail(*_args: Any, **_kwargs: Any) -> str:
             raise AssertionError("detect_base_branch_with_source must not be called")
 
-        monkeypatch.setattr(rebase_module, "detect_base_branch_with_source", _fail)
+        monkeypatch.setattr(guards_module, "detect_base_branch_with_source", _fail)
 
         base, error = _resolve_base_branch(tmp_path, "develop")
 
@@ -80,7 +80,7 @@ class TestResolveBaseBranch:
     ) -> None:
         """A detected standard base ``main`` is accepted without an error."""
         monkeypatch.setattr(
-            rebase_module,
+            guards_module,
             "detect_base_branch_with_source",
             lambda _p: ("main", BaseBranchSource.DEFAULT),
         )
@@ -95,7 +95,7 @@ class TestResolveBaseBranch:
     ) -> None:
         """A non-standard base named in the issue is trusted."""
         monkeypatch.setattr(
-            rebase_module,
+            guards_module,
             "detect_base_branch_with_source",
             lambda _p: ("epic/x", BaseBranchSource.ISSUE),
         )
@@ -116,7 +116,7 @@ class TestResolveBaseBranch:
     ) -> None:
         """A non-standard base not named in the issue is refused."""
         monkeypatch.setattr(
-            rebase_module,
+            guards_module,
             "detect_base_branch_with_source",
             lambda _p: ("develop", source),
         )
@@ -135,7 +135,7 @@ class TestResolveBaseBranch:
     ) -> None:
         """Failed detection (``None``) yields a ``--base-branch`` request."""
         monkeypatch.setattr(
-            rebase_module, "detect_base_branch_with_source", lambda _p: None
+            guards_module, "detect_base_branch_with_source", lambda _p: None
         )
 
         base, error = _resolve_base_branch(tmp_path, None)
@@ -161,15 +161,15 @@ _CLEAN_STATUS: dict[str, Any] = {
 def preflight_passing(monkeypatch: pytest.MonkeyPatch) -> pytest.MonkeyPatch:
     """Patch every ``_preflight`` shim call to a passing default."""
     monkeypatch.setattr(
-        rebase_module, "get_working_tree_status", lambda _pd: dict(_CLEAN_STATUS)
+        guards_module, "get_working_tree_status", lambda _pd: dict(_CLEAN_STATUS)
     )
-    monkeypatch.setattr(rebase_module, "is_rebase_in_progress", lambda _pd: False)
-    monkeypatch.setattr(rebase_module, "get_current_branch_name", lambda _pd: "feature")
+    monkeypatch.setattr(guards_module, "is_rebase_in_progress", lambda _pd: False)
+    monkeypatch.setattr(guards_module, "get_current_branch_name", lambda _pd: "feature")
     monkeypatch.setattr(
-        rebase_module, "get_remote_url", lambda _pd: "https://example.com/r.git"
+        guards_module, "get_remote_url", lambda _pd: "https://example.com/r.git"
     )
     monkeypatch.setattr(
-        rebase_module,
+        guards_module,
         "check_formatter_config",
         lambda _pd, warn_legacy_key=False: None,
     )
@@ -188,7 +188,7 @@ class TestPreflightMocked:
     ) -> None:
         """A failed ``git status`` fails closed with its own message and stderr."""
         preflight_passing.setattr(
-            rebase_module,
+            guards_module,
             "get_working_tree_status",
             lambda _pd: {
                 **_CLEAN_STATUS,
@@ -210,7 +210,7 @@ class TestPreflightMocked:
     ) -> None:
         """Without stderr, the status failure message falls back to ``error``."""
         preflight_passing.setattr(
-            rebase_module,
+            guards_module,
             "get_working_tree_status",
             lambda _pd: {
                 **_CLEAN_STATUS,
@@ -230,7 +230,7 @@ class TestPreflightMocked:
     ) -> None:
         """A successful status that is not clean keeps the not-clean message."""
         preflight_passing.setattr(
-            rebase_module,
+            guards_module,
             "get_working_tree_status",
             lambda _pd: {**_CLEAN_STATUS, "clean": False, "untracked": ["x.txt"]},
         )
@@ -242,7 +242,7 @@ class TestPreflightMocked:
     ) -> None:
         """A rebase in progress is refused."""
         preflight_passing.setattr(
-            rebase_module, "is_rebase_in_progress", lambda _pd: True
+            guards_module, "is_rebase_in_progress", lambda _pd: True
         )
 
         assert _preflight(tmp_path) == "Repository is mid-rebase/merge"
@@ -251,7 +251,7 @@ class TestPreflightMocked:
         self, tmp_path: Path, preflight_passing: pytest.MonkeyPatch
     ) -> None:
         """``get_remote_url`` returning ``None`` means no ``origin``."""
-        preflight_passing.setattr(rebase_module, "get_remote_url", lambda _pd: None)
+        preflight_passing.setattr(guards_module, "get_remote_url", lambda _pd: None)
 
         assert _preflight(tmp_path) == "Remote 'origin' not found"
 
@@ -279,7 +279,7 @@ class TestCheckPrInfoAbsentOnBaseMocked:
             calls.append((pd, ref, path))
             return self._listing(False, [])
 
-        monkeypatch.setattr(rebase_module, "list_tree", _list)
+        monkeypatch.setattr(guards_module, "list_tree", _list)
 
         message = _check_pr_info_absent_on_base(tmp_path, "main")
 
@@ -294,7 +294,7 @@ class TestCheckPrInfoAbsentOnBaseMocked:
         """Git's stderr is preferred over the generic error in the message."""
         stderr = "fatal: Not a valid object name origin/main"
         monkeypatch.setattr(
-            rebase_module,
+            guards_module,
             "list_tree",
             lambda _pd, _ref, _path: {
                 **self._listing(False, []),
@@ -311,7 +311,7 @@ class TestCheckPrInfoAbsentOnBaseMocked:
     ) -> None:
         """Any entry under ``pr_info/`` is refused."""
         monkeypatch.setattr(
-            rebase_module,
+            guards_module,
             "list_tree",
             lambda _pd, _ref, _path: self._listing(True, ["pr_info/a.md"]),
         )
@@ -326,7 +326,7 @@ class TestCheckPrInfoAbsentOnBaseMocked:
     ) -> None:
         """An empty listing passes the guard."""
         monkeypatch.setattr(
-            rebase_module, "list_tree", lambda _pd, _ref, _path: self._listing(True, [])
+            guards_module, "list_tree", lambda _pd, _ref, _path: self._listing(True, [])
         )
 
         assert _check_pr_info_absent_on_base(tmp_path, "main") is None
@@ -393,7 +393,7 @@ class TestPreflight:
             calls.append((pd, warn_legacy_key))
             return "No formatter declared: add [tool.ruff.format]"
 
-        monkeypatch.setattr(rebase_module, "check_formatter_config", _check)
+        monkeypatch.setattr(guards_module, "check_formatter_config", _check)
 
         assert (
             _preflight(project_dir) == "No formatter declared: add [tool.ruff.format]"
@@ -408,7 +408,7 @@ class TestPreflight:
         """A resolvable formatter config lets pre-flight pass."""
         _, project_dir = feature_repo_with_origin
         monkeypatch.setattr(
-            rebase_module,
+            guards_module,
             "check_formatter_config",
             lambda _pd, warn_legacy_key=False: None,
         )

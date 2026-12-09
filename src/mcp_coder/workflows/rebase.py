@@ -12,30 +12,21 @@ self-reports an outcome.
 
 import logging
 from collections import Counter
-from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from mcp_coder.constants import PROMPTS_FILE_PATH
 from mcp_coder.llm.env import prepare_llm_environment
-from mcp_coder.llm.interface import prompt_llm
-from mcp_coder.llm.storage.session_storage import store_session
 from mcp_coder.mcp_workspace_git import (
-    BaseBranchSource,
     RebaseResult,
     commit_all_changes,
     fetch_remote,
     get_conflict_blob_info,
-    get_current_branch_name,
     get_latest_commit_sha,
-    get_remote_url,
     get_working_tree_status,
     git_push,
     has_staged_changes,
     is_rebase_in_progress,
-    list_tree,
     needs_rebase,
-    read_conflict_stage,
     rebase_abort,
     rebase_continue,
     rebase_skip,
@@ -43,13 +34,10 @@ from mcp_coder.mcp_workspace_git import (
     resolve_take_theirs_or_remove,
     stage_all_changes,
 )
-from mcp_coder.mcp_workspace_github import detect_base_branch_with_source
-from mcp_coder.prompt_manager import get_prompt
 from mcp_coder.utils.git_utils import get_branch_name_for_logging
 from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.utils.toolkit_runner import bash_grants_of, llm_permissions
-from mcp_coder.workflow_steps.commit import check_formatter_config, run_formatters
-from mcp_coder.workflow_steps.constants import LLM_INACTIVITY_TIMEOUT_SECONDS
+from mcp_coder.workflow_steps.commit import run_formatters
 from mcp_coder.workflow_steps.rebase import (
     BranchCheck,
     _check_branch_not_moved,
@@ -58,14 +46,24 @@ from mcp_coder.workflow_steps.rebase import (
 from mcp_coder.workflow_utils.base_branch import check_base_branch_on_origin
 from mcp_coder.workflows.rebase_checks import (
     CheckRunError,
-    FailureKey,
+    _format_failure_keys,
     _run_all_checks,
+)
+from mcp_coder.workflows.rebase_conflicts import (
+    _build_conflict_prompt,
+    _has_conflict_markers,
+)
+from mcp_coder.workflows.rebase_guards import (
+    _check_pr_info_absent_on_base,
+    _preflight,
+    _resolve_base_branch,
 )
 from mcp_coder.workflows.rebase_prompt import (
     _build_regression_fix_prompt,
     _check_tool_texts,
     _marker_filter_text,
 )
+from mcp_coder.workflows.rebase_session import _prompt_in_session
 
 logger = logging.getLogger(__name__)
 
@@ -134,31 +132,6 @@ def _rebase_success_shape(project_dir: Path, pre_sha: str) -> bool:
 # --- Conflict handling ---
 
 
-def _has_conflict_markers(project_dir: Path, file: str) -> bool:
-    """Return True if ``file`` still contains git conflict marker lines.
-
-    Only the seven-char ``<<<<<<< `` / ``>>>>>>> `` line prefixes count — a
-    bare ``=======`` appears in legitimate text (e.g. markdown underlines).
-    A missing file is marker-free (legitimately deleted during resolution).
-    """
-    path = project_dir / file
-    if not path.is_file():
-        return False
-    text = path.read_text(encoding="utf-8", errors="replace")
-    return any(line.startswith(("<<<<<<< ", ">>>>>>> ")) for line in text.splitlines())
-
-
-def _show_stage(project_dir: Path, stage: int, file: str) -> str | None:
-    """Return the content of ``:<stage>:<file>``, or ``None`` when absent.
-
-    Stages: 1 = common ancestor (merge base), 2 = ours (the base branch being
-    rebased onto), 3 = theirs (the feature commits being replayed). A missing
-    side (e.g. delete/modify), a binary blob or a read failure yields ``None``.
-    """
-    result = read_conflict_stage(project_dir, stage, file)
-    return result["content"] if result["success"] else None
-
-
 def _stage_all_and_continue(project_dir: Path) -> RebaseResult:
     """Stage everything and run the non-interactive ``rebase --continue``.
 
@@ -177,199 +150,12 @@ def _stage_all_and_continue(project_dir: Path) -> RebaseResult:
 # --- Check baseline / comparison: extracted to rebase_checks.py ---
 
 
-_STANDARD_BASES = {"main", "master"}
-
-
-def _preflight(project_dir: Path) -> str | None:
-    """Return ``None`` if the repo is safe to rebase, else an error message.
-
-    Checks, in order: a clean working tree, no rebase/merge in progress, HEAD not
-    on ``main``/``master``, an ``origin`` remote present, and a resolvable
-    formatter configuration. Each failing check
-    short-circuits with a human-readable reason (the caller maps this to exit
-    code ``2``).
-    """
-    status = get_working_tree_status(project_dir)
-    if not status["success"]:
-        detail = (status["stderr"] or "").strip() or status["error"]
-        return f"Could not read working tree status: {detail}"
-    if not status["clean"]:
-        return "Working tree not clean"
-
-    if is_rebase_in_progress(project_dir):
-        return "Repository is mid-rebase/merge"
-
-    if get_current_branch_name(project_dir) in _STANDARD_BASES:
-        return "Refusing to rebase main/master"
-
-    if get_remote_url(project_dir) is None:
-        return "Remote 'origin' not found"
-
-    return check_formatter_config(project_dir, warn_legacy_key=True)
-
-
-def _resolve_base_branch(
-    project_dir: Path, base_branch_arg: str | None
-) -> tuple[str | None, str | None]:
-    """Return ``(base_branch, error)`` — exactly one side is non-``None``.
-
-    An explicit ``base_branch_arg`` wins verbatim (no detection). Otherwise
-    ``detect_base_branch_with_source`` runs; a base named in the issue's
-    ``### Base Branch`` is accepted as-is — that section is only used when the
-    issue body is trusted, otherwise detection falls back to the PR,
-    merge-base or default heuristics — and a base found by those heuristics
-    is accepted only when it is ``main``/``master``. Any
-    other or undetectable base returns an error asking for ``--base-branch``.
-    """
-    if base_branch_arg:
-        return (base_branch_arg, None)
-
-    detected = detect_base_branch_with_source(project_dir)
-    if detected is None:
-        return (None, "Could not detect base branch; pass --base-branch")
-    branch, source = detected
-    if source is BaseBranchSource.ISSUE or branch in _STANDARD_BASES:
-        return (branch, None)
-    return (
-        None,
-        f"Base '{branch}' was detected from {source.value}, not named in the "
-        "issue; add '### Base Branch' to the issue (only honoured when the issue "
-        "body is trusted — see docs/repository-setup/github.md) or pass "
-        "--base-branch",
-    )
-
-
-def _check_pr_info_absent_on_base(project_dir: Path, base_branch: str) -> str | None:
-    """Return ``None`` if ``pr_info/`` is absent on ``origin/<base>``, else an error.
-
-    Any entry under ``pr_info/`` on the base branch is refused (the base must not
-    already carry ``pr_info/``). A failed listing (e.g. missing
-    ``origin/<base>``) is an error too — never read as "absent".
-    """
-    listing = list_tree(project_dir, f"origin/{base_branch}", "pr_info")
-    if not listing["success"]:
-        detail = (listing["stderr"] or "").strip() or listing["error"]
-        return f"Could not list pr_info/ on origin/{base_branch}: {detail}"
-    return f"pr_info/ present on origin/{base_branch}" if listing["entries"] else None
-
-
 # --- LLM steps ---
-
-_CONFLICT_PROMPT_HEADER = "Rebase Conflict Resolution"
-
-_ABSENT_SIDE_NOTE = "(absent — file does not exist on this side)"
 
 _MARKER_RETRY_PROMPT = (
     "Conflict markers remain in: {files}. Edit these files so they contain the "
     "final merged content with no conflict markers. Same tools and rules as before."
 )
-
-# Stage labels mirror the wording of the "Rebase Conflict Resolution" prompt.
-_STAGE_LABELS: tuple[tuple[int, str], ...] = (
-    (1, "common ancestor (merge base)"),
-    (2, "ours (base branch)"),
-    (3, "theirs (feature branch)"),
-)
-
-
-def _prompt_in_session(
-    prompt: str,
-    session_id: str | None,
-    *,
-    project_dir: Path,
-    provider: str,
-    env_vars: dict[str, str],
-    mcp_config: str | None,
-    settings_file: str | None,
-    step_name: str,
-    bash_grants: Sequence[str] | None = None,
-) -> tuple[str, str | None]:
-    """Send one prompt in the resumable rebase LLM session.
-
-    Issues a single ``prompt_llm`` call (``session_id=None`` starts the
-    session; a previous id resumes it), then best-effort persists the exchange
-    under ``.mcp-coder/rebase_sessions``. LLM errors/timeouts propagate to the
-    orchestrator, which maps them to a needs-human exit. ``bash_grants`` are
-    passed on regression-fix turns only.
-
-    Returns:
-        ``(response_text, new_session_id)`` — the caller threads the session
-        id into the next call. A provider that reports no session id (the turn
-        was not recorded, e.g. langchain drops an id nothing was stored under)
-        never clears the id passed in: that conversation is still on disk, so
-        the next step resumes it rather than silently starting a blank one.
-    """
-    branch_name = get_branch_name_for_logging(project_dir)
-    response = prompt_llm(
-        prompt,
-        provider=provider,
-        session_id=session_id,
-        # Tool-using site (conflict/regression edits): inactivity budget, not wall-clock.
-        timeout=LLM_INACTIVITY_TIMEOUT_SECONDS,
-        env_vars=env_vars,
-        project_dir=str(project_dir),
-        mcp_config=mcp_config,
-        settings_file=settings_file,
-        branch_name=branch_name,
-        bash_grants=bash_grants,
-        step_name=step_name,
-    )
-    try:
-        store_session(
-            response_data=response,
-            prompt=prompt,
-            store_path=str(project_dir / ".mcp-coder" / "rebase_sessions"),
-            step_name=step_name,
-            branch_name=branch_name,
-        )
-    except Exception as exc:  # pylint: disable=broad-exception-caught
-        logger.warning("Failed to store rebase session: %s", exc)
-    new_session_id = response.get("session_id")
-    if new_session_id is None:
-        logger.warning(
-            "Step %s returned no resumable session id; keeping the current one",
-            step_name,
-        )
-        new_session_id = session_id
-    return response.get("text", "") or "", new_session_id
-
-
-def _build_conflict_prompt(project_dir: Path, files: list[str]) -> str:
-    """Build the conflict-resolution prompt with three-stage content inlined.
-
-    Each conflicted file contributes a block: its path, then the common
-    ancestor (merge base) / ours / theirs contents in fenced blocks. A side
-    absent from the index (delete/modify conflict) renders an absence note
-    instead of content.
-
-    Returns:
-        The assembled conflict-resolution prompt string.
-    """
-    blocks: list[str] = []
-    for file in files:
-        parts = [f"### `{file}`"]
-        for stage, label in _STAGE_LABELS:
-            content = _show_stage(project_dir, stage, file)
-            if content is None:
-                parts.append(f"**{label}:** {_ABSENT_SIDE_NOTE}")
-            else:
-                parts.append(f"**{label}:**\n```\n{content}\n```")
-        blocks.append("\n\n".join(parts))
-    template = get_prompt(str(PROMPTS_FILE_PATH), _CONFLICT_PROMPT_HEADER)
-    return template.replace("[conflict_context]", "\n\n".join(blocks))
-
-
-def _format_failure_keys(keys: set[FailureKey]) -> str:
-    """Render failure keys as sorted, one-per-line text ("" for an empty set).
-
-    Sorted output is required for determinism: besides feeding the regression
-    prompt, this string doubles as the stall-guard comparison value.
-
-    Returns:
-        The sorted, newline-joined text rendering of the keys, or an empty
-        string for an empty set.
-    """
-    return "\n".join(sorted(keys))
 
 
 # --- Orchestrator --------------------------------------------------------------

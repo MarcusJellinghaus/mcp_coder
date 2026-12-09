@@ -13,7 +13,12 @@ import pytest
 from mcp_coder.utils.toolkit import ActionResult, Finding
 from mcp_coder.utils.toolkit_runner import LoadedToolkit, load_toolkit_config
 from mcp_coder.workflows import rebase_checks
-from mcp_coder.workflows.rebase_checks import CheckRunError, _run_all_checks
+from mcp_coder.workflows.rebase_checks import (
+    CheckRunError,
+    FailureKey,
+    _format_failure_keys,
+    _run_all_checks,
+)
 
 _LOAD = "mcp_coder.workflows.rebase_checks.load_toolkit"
 _RUN = "mcp_coder.workflows.rebase_checks.run_binding"
@@ -192,3 +197,34 @@ def test_real_toolkit_failing_test(tmp_path: Path) -> None:
         keys, fix_texts = _run_all_checks(tmp_path)
     assert keys == {"test: tests/test_fail.py::test_fail"}
     assert "test_fail" in fix_texts["test"]
+
+
+class TestFormatFailureKeys:
+    """Deterministic sorted rendering (doubles as the stall-guard string)."""
+
+    def test_sorted_one_per_line(self) -> None:
+        """Keys render sorted, one per line."""
+        keys: set[FailureKey] = {
+            "test: tests/test_a.py::test_new",
+            "check: src/mod.py|W0611|Unused import os",
+            "check: src/mod.py|arg-type|Bad argument",
+        }
+        assert _format_failure_keys(keys) == (
+            "check: src/mod.py|W0611|Unused import os\n"
+            "check: src/mod.py|arg-type|Bad argument\n"
+            "test: tests/test_a.py::test_new"
+        )
+
+    def test_stable_across_set_ordering(self) -> None:
+        """Insertion order never changes the rendered string."""
+        items: list[FailureKey] = [
+            "test: tests/test_b.py::test_two",
+            "check: src/mod.py|arg-type|Bad argument",
+            "test: tests/test_a.py::test_one",
+        ]
+        reordered = [items[2], items[0], items[1]]
+        assert _format_failure_keys(set(items)) == _format_failure_keys(set(reordered))
+
+    def test_empty_set_returns_empty_string(self) -> None:
+        """An empty key set renders as ""."""
+        assert _format_failure_keys(set()) == ""
