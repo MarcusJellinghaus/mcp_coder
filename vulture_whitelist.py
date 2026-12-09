@@ -229,9 +229,9 @@ _._mock_enable_crash_logging
 # [jenkins] configured
 _._neutral_jenkins_verify
 
-# test_verify_jenkins.py - Per-class autouse fixture overriding the neutraliser
-# above with a configured (both-sections-pass) result, so TestJenkinsOrchestration
-# can assert where the sections print
+# test_verify_jenkins_orchestration.py - Per-class autouse fixture overriding
+# the neutraliser above with a configured (both-sections-pass) result, so
+# TestJenkinsOrchestration can assert where the sections print
 _._live_jenkins_verify
 
 # test_diagnostics.py - Fixture supplying the hostile Jenkins 403 error page

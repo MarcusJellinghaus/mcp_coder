@@ -49,9 +49,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 5: Move Jenkins orchestration tests to test_verify_jenkins_orchestration.py — [step_5.md](./steps/step_5.md)
 
-- [ ] Implementation: move `TestJenkinsOrchestration`, helpers, `TestJenkinsExitCodeWiring`; fix imports, module docstrings and vulture whitelist comment
-- [ ] Quality checks (mypy, ruff, vulture, pytest unit 22 + 5, collection count 472, file size ≤ 650) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: move `TestJenkinsOrchestration`, helpers, `TestJenkinsExitCodeWiring`; fix imports, module docstrings and vulture whitelist comment
+- [x] Quality checks (mypy, ruff, vulture, pytest unit 22 + 5, collection count 472, file size ≤ 650) — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 
