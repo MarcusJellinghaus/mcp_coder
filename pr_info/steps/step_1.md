@@ -16,10 +16,6 @@ all 12 methods listed under WHAT, in one contiguous block under
 `# ------------------------------------------------------------ action path`.
 If not: write one line to `pr_info/.blocked.txt` and stop.
 
-Before editing, record the baseline test count:
-`run_pytest_check(markers=["hub_ui_integration"], extra_args=["tests/hub/ui", "--collect-only", "-q"])`.
-Keep the number for step 2.
-
 ## WHERE
 
 - Create `src/mcp_coder/hub/ui/window_actions.py`
@@ -125,7 +121,7 @@ Rules:
 ## ALGORITHM
 
 ```
-check precondition; record baseline test count
+check precondition
 create window_actions.py: docstring, imports, __all__, _MESSAGE_TIMEOUT_MS
 add class WindowActions(QMainWindow) with docstring + 6 annotations
 cut the 12 methods from HubMainWindow into it unchanged (same order, same indentation)

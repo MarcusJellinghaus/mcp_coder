@@ -156,8 +156,9 @@ write one line to `pr_info/.blocked.txt` and stop.
 
 - `mcp__mcp-workspace__check_file_size(max_lines=650)` passes. `main_window.py` (~437),
   `window_actions.py` (~175) and `window_chrome.py` (~110) are not listed.
-- Test count: `run_pytest_check(markers=["hub_ui_integration"], extra_args=["tests/hub/ui", "--collect-only", "-q"])`
-  equals the step 1 baseline. `git diff main -- tests` is empty.
+- No test lost: `git diff main -- tests` is empty, and
+  `run_pytest_check(markers=["hub_ui_integration"], extra_args=["tests/hub/ui", "--collect-only", "-q"])`
+  reports no collection errors.
 - Compact diff: `mcp__mcp-workspace__git(command="diff", args=["main...HEAD"])` after the
   commit (or `["main"]` before it). It must show only moved blocks, import lines and the
   allowed edits from the summary.
