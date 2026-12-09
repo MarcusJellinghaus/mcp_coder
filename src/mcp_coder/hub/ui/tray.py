@@ -151,6 +151,12 @@ class HubTray(QObject):
         # The window's model still holds the old snapshot when this runs first,
         # so the extension keeps the previous delivered snapshot itself.
         self._prev: HubSnapshot | None = None
+        self._level = Attention.NONE
+        """Worst level of ``self._prev``."""
+        self._count = 0
+        """Attention count of ``self._prev``."""
+        self._icon_state: tuple[Attention, int] | None = None
+        """``(level, count)`` last painted from a snapshot."""
         self._first_taken_at: datetime | None = None
         self._gate_open = False
         self._target: IssueKey | None = None
@@ -201,21 +207,31 @@ class HubTray(QObject):
         opens it notifies one summary of the rows needing attention. After
         that, each snapshot notifies the rows that rose since the previous
         delivered one, coalesced into one message.
+
+        A snapshot sharing ``scope_rows`` with the previous one (a footer-only
+        publish) reuses the previous level and count and notifies no rows; the
+        icon is repainted only when ``(level, count)`` changes.
         """
-        if self.icon is not None:
-            count = attention_count(snapshot)
-            self.icon.setIcon(paint_icon(worst_level(snapshot), count))
+        same_rows = (
+            self._prev is not None and snapshot.scope_rows is self._prev.scope_rows
+        )
+        if not same_rows:
+            self._level = worst_level(snapshot)
+            self._count = attention_count(snapshot)
+        level, count = self._level, self._count
+        if self.icon is not None and (level, count) != self._icon_state:
+            self.icon.setIcon(paint_icon(level, count))
             self.icon.setToolTip(tooltip_text(count))
+            self._icon_state = (level, count)
         if self._first_taken_at is None:
             self._first_taken_at = snapshot.taken_at
         if not self._gate_open:
             if gate_open(snapshot, self._first_taken_at):
                 self._gate_open = True
-                count = attention_count(snapshot)
                 if count:
                     title = summary_text(count)
                     self._notify(title, [title], None)
-        elif self._prev is not None:
+        elif self._prev is not None and not same_rows:
             notes = diff(self._prev, snapshot)
             if notes:
                 self._notify(

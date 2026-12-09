@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import logging
 from collections.abc import Callable
@@ -460,6 +461,88 @@ def test_view_switch_does_not_notify_rows_new_to_the_view(
     )
     _emit_all(qtbot, window, engine, 2)
     assert fake_tray.instances[0].messages == []
+
+
+# ------------------------------------------------------- unchanged snapshots
+
+
+def _counting(
+    monkeypatch: pytest.MonkeyPatch, name: str
+) -> list[tuple[HubSnapshot, ...]]:
+    """Wrap ``tray.<name>`` so each call is recorded; return the call list."""
+    from mcp_coder.hub.ui import tray
+
+    calls: list[tuple[HubSnapshot, ...]] = []
+    original = getattr(tray, name)
+
+    def wrapper(*args: Any) -> Any:
+        calls.append(args)
+        return original(*args)
+
+    monkeypatch.setattr(tray, name, wrapper)
+    return calls
+
+
+def test_equal_level_and_count_paint_once(
+    fake_tray: Any, make_hub_window: Callable[..., Any], tmp_path: Path
+) -> None:
+    window, _engine = _window(make_hub_window, tmp_path / "hub.json")
+    hub_tray = _hub_tray(window)
+    icon = fake_tray.instances[0]
+    hub_tray.on_snapshot(
+        make_snapshot(rows=(_row(1, Attention.RED), _row(2, Attention.NONE)))
+    )
+    hub_tray.on_snapshot(
+        make_snapshot(rows=(_row(1, Attention.NONE), _row(2, Attention.RED)))
+    )
+    assert len(icon.icons) == 2
+    assert icon.tooltips == [_tooltip(0), _tooltip(1)]
+
+
+def test_same_scope_rows_skip_diff_and_repaint(
+    fake_tray: Any,
+    make_hub_window: Callable[..., Any],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    diffs = _counting(monkeypatch, "diff")
+    window, _engine = _window(make_hub_window, tmp_path / "hub.json")
+    hub_tray = _hub_tray(window)
+    icon = fake_tray.instances[0]
+    first = make_snapshot(rows=(_row(1, Attention.NONE),))
+    hub_tray.on_snapshot(first)
+    hub_tray.on_snapshot(
+        dataclasses.replace(first, taken_at=NOW + timedelta(seconds=3))
+    )
+    assert not diffs
+    assert len(icon.icons) == 2
+
+    hub_tray.on_snapshot(make_snapshot(rows=(_row(1, Attention.RED),)))
+    assert len(diffs) == 1
+    assert len(icon.icons) == 3
+    assert icon.messages[-1] == ("mcp-coder hub", _line(1, Attention.RED))
+
+
+def test_same_scope_rows_open_gate_with_cached_count(
+    fake_tray: Any,
+    make_hub_window: Callable[..., Any],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    counts = _counting(monkeypatch, "attention_count")
+    window, _engine = _window(make_hub_window, tmp_path / "hub.json")
+    hub_tray = _hub_tray(window)
+    icon = fake_tray.instances[0]
+    first = make_snapshot(
+        rows=(_row(1, Attention.RED), _row(2, Attention.RED)), sources=NOT_RUN
+    )
+    hub_tray.on_snapshot(first)
+    assert icon.messages == []
+
+    hub_tray.on_snapshot(dataclasses.replace(first, sources=RAN))
+    summary = "2 issues need attention"
+    assert icon.messages == [(summary, summary)]
+    assert len(counts) == 1
 
 
 def test_long_messages_are_clipped(
