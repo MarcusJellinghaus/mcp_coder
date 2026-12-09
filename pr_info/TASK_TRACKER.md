@@ -49,9 +49,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 5: Move prompt tests to `test_prompt.py`, delete `test_llm_steps.py`, final verification — [step_5.md](./steps/step_5.md)
 
-- [ ] Implementation: append the three `rebase_prompt` test classes to `test_prompt.py`; delete `test_llm_steps.py`; run final verification (stale patch targets, no test lost, compact diff, file size)
-- [ ] Quality checks (format, ruff, mypy, full unit suite, `git_integration`, pylint, vulture, lint-imports, tach) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: append the three `rebase_prompt` test classes to `test_prompt.py`; delete `test_llm_steps.py`; run final verification (stale patch targets, no test lost, compact diff, file size)
+- [x] Quality checks (format, ruff, mypy, full unit suite, `git_integration`, pylint, vulture, lint-imports, tach) — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 
