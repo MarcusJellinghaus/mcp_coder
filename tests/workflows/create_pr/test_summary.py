@@ -5,17 +5,17 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from mcp_coder.workflows.create_pr.core import generate_pr_summary
+from mcp_coder.workflows.create_pr.summary import generate_pr_summary
 
 
 class TestGeneratePrSummary:
     """Test generate_pr_summary function."""
 
-    @patch("mcp_coder.workflows.create_pr.core.detect_base_branch")
-    @patch("mcp_coder.workflows.create_pr.core.get_current_branch_name")
-    @patch("mcp_coder.workflows.create_pr.core.get_pr_diff")
-    @patch("mcp_coder.workflows.create_pr.core.get_prompt")
-    @patch("mcp_coder.workflows.create_pr.core.prompt_llm")
+    @patch("mcp_coder.workflows.create_pr.summary.detect_base_branch")
+    @patch("mcp_coder.workflows.create_pr.summary.get_current_branch_name")
+    @patch("mcp_coder.workflows.create_pr.summary.get_pr_diff")
+    @patch("mcp_coder.workflows.create_pr.summary.get_prompt")
+    @patch("mcp_coder.workflows.create_pr.summary.prompt_llm")
     def test_generate_pr_summary_success(
         self,
         mock_prompt_llm: MagicMock,
@@ -47,11 +47,11 @@ class TestGeneratePrSummary:
         mock_prompt_llm.assert_called_once()
         assert mock_prompt_llm.call_args.kwargs["step_name"] == "pr_summary"
 
-    @patch("mcp_coder.workflows.create_pr.core.detect_base_branch")
-    @patch("mcp_coder.workflows.create_pr.core.get_current_branch_name")
-    @patch("mcp_coder.workflows.create_pr.core.get_pr_diff")
-    @patch("mcp_coder.workflows.create_pr.core.get_prompt")
-    @patch("mcp_coder.workflows.create_pr.core.prompt_llm")
+    @patch("mcp_coder.workflows.create_pr.summary.detect_base_branch")
+    @patch("mcp_coder.workflows.create_pr.summary.get_current_branch_name")
+    @patch("mcp_coder.workflows.create_pr.summary.get_pr_diff")
+    @patch("mcp_coder.workflows.create_pr.summary.get_prompt")
+    @patch("mcp_coder.workflows.create_pr.summary.prompt_llm")
     def test_generate_pr_summary_structured_response(
         self,
         mock_prompt_llm: MagicMock,
@@ -89,9 +89,9 @@ Implements comprehensive user management functionality.
         assert "User registration and authentication" in body
         assert "Role-based access control" in body
 
-    @patch("mcp_coder.workflows.create_pr.core.detect_base_branch")
-    @patch("mcp_coder.workflows.create_pr.core.get_current_branch_name")
-    @patch("mcp_coder.workflows.create_pr.core.get_pr_diff")
+    @patch("mcp_coder.workflows.create_pr.summary.detect_base_branch")
+    @patch("mcp_coder.workflows.create_pr.summary.get_current_branch_name")
+    @patch("mcp_coder.workflows.create_pr.summary.get_pr_diff")
     def test_generate_pr_summary_no_diff(
         self,
         mock_get_diff: MagicMock,
@@ -108,9 +108,9 @@ Implements comprehensive user management functionality.
         assert title == "Pull Request"
         assert body == "Pull Request"
 
-    @patch("mcp_coder.workflows.create_pr.core.detect_base_branch")
-    @patch("mcp_coder.workflows.create_pr.core.get_current_branch_name")
-    @patch("mcp_coder.workflows.create_pr.core.get_pr_diff")
+    @patch("mcp_coder.workflows.create_pr.summary.detect_base_branch")
+    @patch("mcp_coder.workflows.create_pr.summary.get_current_branch_name")
+    @patch("mcp_coder.workflows.create_pr.summary.get_pr_diff")
     def test_generate_pr_summary_whitespace_diff(
         self,
         mock_get_diff: MagicMock,
@@ -127,11 +127,11 @@ Implements comprehensive user management functionality.
         assert title == "Pull Request"
         assert body == "Pull Request"
 
-    @patch("mcp_coder.workflows.create_pr.core.detect_base_branch")
-    @patch("mcp_coder.workflows.create_pr.core.get_current_branch_name")
-    @patch("mcp_coder.workflows.create_pr.core.get_pr_diff")
-    @patch("mcp_coder.workflows.create_pr.core.get_prompt")
-    @patch("mcp_coder.workflows.create_pr.core.prompt_llm")
+    @patch("mcp_coder.workflows.create_pr.summary.detect_base_branch")
+    @patch("mcp_coder.workflows.create_pr.summary.get_current_branch_name")
+    @patch("mcp_coder.workflows.create_pr.summary.get_pr_diff")
+    @patch("mcp_coder.workflows.create_pr.summary.get_prompt")
+    @patch("mcp_coder.workflows.create_pr.summary.prompt_llm")
     def test_generate_pr_summary_llm_failure(
         self,
         mock_prompt_llm: MagicMock,
@@ -158,11 +158,11 @@ Implements comprehensive user management functionality.
         with pytest.raises(ValueError, match="LLM returned empty response"):
             generate_pr_summary(Path("/test/project"), "claude", "cli")
 
-    @patch("mcp_coder.workflows.create_pr.core.detect_base_branch")
-    @patch("mcp_coder.workflows.create_pr.core.get_current_branch_name")
-    @patch("mcp_coder.workflows.create_pr.core.get_pr_diff")
-    @patch("mcp_coder.workflows.create_pr.core.get_prompt")
-    @patch("mcp_coder.workflows.create_pr.core.prompt_llm")
+    @patch("mcp_coder.workflows.create_pr.summary.detect_base_branch")
+    @patch("mcp_coder.workflows.create_pr.summary.get_current_branch_name")
+    @patch("mcp_coder.workflows.create_pr.summary.get_pr_diff")
+    @patch("mcp_coder.workflows.create_pr.summary.get_prompt")
+    @patch("mcp_coder.workflows.create_pr.summary.prompt_llm")
     def test_generate_pr_summary_llm_exception(
         self,
         mock_prompt_llm: MagicMock,
@@ -182,11 +182,11 @@ Implements comprehensive user management functionality.
         with pytest.raises(Exception, match="LLM API error"):
             generate_pr_summary(Path("/test/project"), "claude", "cli")
 
-    @patch("mcp_coder.workflows.create_pr.core.detect_base_branch")
-    @patch("mcp_coder.workflows.create_pr.core.get_current_branch_name")
-    @patch("mcp_coder.workflows.create_pr.core.get_pr_diff")
-    @patch("mcp_coder.workflows.create_pr.core.get_prompt")
-    @patch("mcp_coder.workflows.create_pr.core.prompt_llm")
+    @patch("mcp_coder.workflows.create_pr.summary.detect_base_branch")
+    @patch("mcp_coder.workflows.create_pr.summary.get_current_branch_name")
+    @patch("mcp_coder.workflows.create_pr.summary.get_pr_diff")
+    @patch("mcp_coder.workflows.create_pr.summary.get_prompt")
+    @patch("mcp_coder.workflows.create_pr.summary.prompt_llm")
     def test_generate_pr_summary_empty_llm_response(
         self,
         mock_prompt_llm: MagicMock,
@@ -213,11 +213,11 @@ Implements comprehensive user management functionality.
         with pytest.raises(ValueError, match="LLM returned empty response"):
             generate_pr_summary(Path("/test/project"), "claude", "cli")
 
-    @patch("mcp_coder.workflows.create_pr.core.detect_base_branch")
-    @patch("mcp_coder.workflows.create_pr.core.get_current_branch_name")
-    @patch("mcp_coder.workflows.create_pr.core.get_pr_diff")
-    @patch("mcp_coder.workflows.create_pr.core.get_prompt")
-    @patch("mcp_coder.workflows.create_pr.core.prompt_llm")
+    @patch("mcp_coder.workflows.create_pr.summary.detect_base_branch")
+    @patch("mcp_coder.workflows.create_pr.summary.get_current_branch_name")
+    @patch("mcp_coder.workflows.create_pr.summary.get_pr_diff")
+    @patch("mcp_coder.workflows.create_pr.summary.get_prompt")
+    @patch("mcp_coder.workflows.create_pr.summary.prompt_llm")
     def test_generate_pr_summary_whitespace_llm_response(
         self,
         mock_prompt_llm: MagicMock,
@@ -244,10 +244,10 @@ Implements comprehensive user management functionality.
         with pytest.raises(ValueError, match="LLM returned empty response"):
             generate_pr_summary(Path("/test/project"), "claude", "cli")
 
-    @patch("mcp_coder.workflows.create_pr.core.detect_base_branch")
-    @patch("mcp_coder.workflows.create_pr.core.get_current_branch_name")
-    @patch("mcp_coder.workflows.create_pr.core.get_pr_diff")
-    @patch("mcp_coder.workflows.create_pr.core.get_prompt")
+    @patch("mcp_coder.workflows.create_pr.summary.detect_base_branch")
+    @patch("mcp_coder.workflows.create_pr.summary.get_current_branch_name")
+    @patch("mcp_coder.workflows.create_pr.summary.get_pr_diff")
+    @patch("mcp_coder.workflows.create_pr.summary.get_prompt")
     def test_generate_pr_summary_prompt_failure(
         self,
         mock_get_prompt: MagicMock,

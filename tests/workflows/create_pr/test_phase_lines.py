@@ -11,14 +11,16 @@ from mcp_coder.workflows.create_pr.core import (
     _add_pr_assignee_best_effort,
     _cleanup_commit_push,
     _resolve_issue_from_pr,
-    check_prerequisites,
     create_pull_request,
-    generate_pr_summary,
     validate_branch_issue_linkage,
 )
 from mcp_coder.workflows.create_pr.pre_creation import _find_open_pr, _rebase_if_needed
+from mcp_coder.workflows.create_pr.prerequisites import check_prerequisites
+from mcp_coder.workflows.create_pr.summary import generate_pr_summary
 
 _CORE = "mcp_coder.workflows.create_pr.core"
+_PREREQ = "mcp_coder.workflows.create_pr.prerequisites"
+_SUMMARY = "mcp_coder.workflows.create_pr.summary"
 _PRE = "mcp_coder.workflows.create_pr.pre_creation"
 _PROJECT = Path("/test/project")
 
@@ -40,10 +42,10 @@ def _assert_one_pair(lines: list[dict[str, str]], phase: str, status: str) -> No
 def test_check_prerequisites_logs_one_pair(phase_lines: PhaseLines) -> None:
     """Passing prerequisites log one prerequisites pair with status ok."""
     with (
-        patch(f"{_CORE}.check_git_clean", return_value=True),
-        patch(f"{_CORE}.get_incomplete_tasks", return_value=[]),
-        patch(f"{_CORE}.get_current_branch_name", return_value="feature-branch"),
-        patch(f"{_CORE}.detect_base_branch", return_value="main"),
+        patch(f"{_PREREQ}.check_git_clean", return_value=True),
+        patch(f"{_PREREQ}.get_incomplete_tasks", return_value=[]),
+        patch(f"{_PREREQ}.get_current_branch_name", return_value="feature-branch"),
+        patch(f"{_PREREQ}.detect_base_branch", return_value="main"),
     ):
         assert check_prerequisites(_PROJECT) is True
 
@@ -53,13 +55,13 @@ def test_check_prerequisites_logs_one_pair(phase_lines: PhaseLines) -> None:
 def test_generate_pr_summary_llm_failure_logs_error(phase_lines: PhaseLines) -> None:
     """An LLM failure logs pr_summary error and propagates."""
     with (
-        patch(f"{_CORE}.get_current_branch_name", return_value="feature-branch"),
-        patch(f"{_CORE}.detect_base_branch", return_value="main"),
-        patch(f"{_CORE}.get_pr_diff", return_value="diff content"),
-        patch(f"{_CORE}.get_prompt", return_value="template [git_diff_content]"),
-        patch(f"{_CORE}.get_branch_name_for_logging", return_value="feature-branch"),
-        patch(f"{_CORE}.prepare_llm_environment", return_value={}),
-        patch(f"{_CORE}.prompt_llm", side_effect=RuntimeError("llm down")),
+        patch(f"{_SUMMARY}.get_current_branch_name", return_value="feature-branch"),
+        patch(f"{_SUMMARY}.detect_base_branch", return_value="main"),
+        patch(f"{_SUMMARY}.get_pr_diff", return_value="diff content"),
+        patch(f"{_SUMMARY}.get_prompt", return_value="template [git_diff_content]"),
+        patch(f"{_SUMMARY}.get_branch_name_for_logging", return_value="feature-branch"),
+        patch(f"{_SUMMARY}.prepare_llm_environment", return_value={}),
+        patch(f"{_SUMMARY}.prompt_llm", side_effect=RuntimeError("llm down")),
         pytest.raises(RuntimeError, match="llm down"),
     ):
         generate_pr_summary(_PROJECT, "claude")

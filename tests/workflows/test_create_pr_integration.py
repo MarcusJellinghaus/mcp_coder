@@ -36,7 +36,7 @@ class TestCreatePRWorkflowIntegration:
         test_file.write_text("uncommitted content")
 
         # Import and test the prerequisite check
-        from mcp_coder.workflows.create_pr.core import check_prerequisites
+        from mcp_coder.workflows.create_pr.prerequisites import check_prerequisites
 
         # Should fail with dirty working directory
         assert not check_prerequisites(project_dir)
@@ -60,7 +60,7 @@ class TestCreatePRWorkflowIntegration:
         # Import workflow functions (get_current_branch_name and is_working_directory_clean already imported at module level)
         from mcp_coder.mcp_workspace_github import detect_base_branch
         from mcp_coder.workflow_utils.task_tracker import get_incomplete_tasks
-        from mcp_coder.workflows.create_pr.core import check_prerequisites
+        from mcp_coder.workflows.create_pr.prerequisites import check_prerequisites
 
         # Test each prerequisite individually
         is_clean = is_working_directory_clean(project_dir)
@@ -94,7 +94,7 @@ class TestCreatePRWorkflowIntegration:
         self._setup_project_with_steps(project_dir)
 
         # Import cleanup functions
-        from mcp_coder.workflows.create_pr.core import (
+        from mcp_coder.workflows.create_pr.cleanup import (
             cleanup_repository,
             delete_pr_info_directory,
         )
@@ -132,7 +132,9 @@ class TestCreatePRWorkflowIntegration:
         repo.index.commit("Add new feature")
 
         # Mock LLM response for PR summary
-        with patch("mcp_coder.workflows.create_pr.core.prompt_llm") as mock_prompt_llm:
+        with patch(
+            "mcp_coder.workflows.create_pr.summary.prompt_llm"
+        ) as mock_prompt_llm:
             mock_prompt_llm.return_value = {
                 "text": "feat: Add new feature\n\nThis PR adds a new feature function.",
                 "session_id": None,
@@ -142,7 +144,7 @@ class TestCreatePRWorkflowIntegration:
                 "raw_response": None,
             }
 
-            from mcp_coder.workflows.create_pr.core import generate_pr_summary
+            from mcp_coder.workflows.create_pr.summary import generate_pr_summary
 
             title, body = generate_pr_summary(project_dir, provider="claude")
 
@@ -297,10 +299,8 @@ class TestWorkflowErrorHandling:
         project_dir = tmp_path / "empty_project"
         project_dir.mkdir()
 
-        from mcp_coder.workflows.create_pr.core import (
-            check_prerequisites,
-            cleanup_repository,
-        )
+        from mcp_coder.workflows.create_pr.cleanup import cleanup_repository
+        from mcp_coder.workflows.create_pr.prerequisites import check_prerequisites
 
         # Should handle missing files without crashing
         assert not check_prerequisites(project_dir)  # Should return False, not crash
@@ -323,10 +323,12 @@ class TestWorkflowErrorHandling:
 
         (pr_info_dir / "TASK_TRACKER.md").write_text("# Task Tracker")
 
-        from mcp_coder.workflows.create_pr.core import delete_pr_info_directory
+        from mcp_coder.workflows.create_pr.cleanup import delete_pr_info_directory
 
         # Mock permission error
-        with patch("mcp_coder.workflows.create_pr.core.shutil.rmtree") as mock_rmtree:
+        with patch(
+            "mcp_coder.workflows.create_pr.cleanup.shutil.rmtree"
+        ) as mock_rmtree:
             mock_rmtree.side_effect = PermissionError("Access denied")
 
             # Should return False and log error, not crash

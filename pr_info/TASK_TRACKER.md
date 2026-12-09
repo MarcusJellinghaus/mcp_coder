@@ -31,9 +31,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: Move the step functions out of `create_pr/core.py` — [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation: move functions into `cleanup.py`, `summary.py`, `prerequisites.py`; update `core.py` imports/docstring; retarget test imports and patch strings; update docs line numbers
-- [ ] Quality checks — fix all issues (pytest targeted + git_integration + full unit suite, mypy, ruff, pylint, vulture, lint-imports, tach, file size, compact diff)
-- [ ] Commit message prepared
+- [x] Implementation: move functions into `cleanup.py`, `summary.py`, `prerequisites.py`; update `core.py` imports/docstring; retarget test imports and patch strings; update docs line numbers
+- [x] Quality checks — fix all issues (pytest targeted + git_integration + full unit suite, mypy, ruff, pylint, vulture, lint-imports, tach, file size, compact diff)
+- [x] Commit message prepared
 
 ## Pull Request
 
