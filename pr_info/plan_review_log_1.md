@@ -71,3 +71,20 @@ tasks
 
 applied
 applied
+
+## Round 4 — 2026-12-09
+
+**Findings**:
+
+pr_info/steps/step_6.md:38 — high — The ALGORITHM line `structural = remove | any(sync children) | insert`, written the obvious way as `any(self._sync_children(g, …) for g in self._groups)`, short-circuits. After the first group that returns True, the remaining groups' `_sync_children` never runs. `_store_values` then does `fresh[old.key]` on a child that is still stored but was removed from the snapshot, and raises KeyError; any added children of those groups are dropped. This happens whenever one snapshot adds or removes children in two or more groups. Fix: say explicitly that `_sync_children` runs for every group before combining the results (e.g. build a list first, then `any(list)`). Add a test to `tests/hub/ui/test_tree_model_apply.py` that adds and removes children in two groups in the same snapshot.
+
+**Decisions**:
+
+tasks
+
+- pr_info/steps/step_6.md:38 — Change the ALGORITHM so _sync_children runs for every group before the results are combined (e.g. `changed = [self._sync_children(g, ...) for g in self._groups]; structural = removed or any(changed) or inserted`), and state that a short-circuiting any() over a generator is not allowed here. Add a test to tests/hub/ui/test_tree_model_apply.py that adds and removes children in two groups in one snapshot and asserts both groups end up matching the snapshot with no KeyError.
+
+**Changes**:
+
+applied
+applied
