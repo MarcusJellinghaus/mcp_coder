@@ -25,9 +25,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 1: Move the action path into `WindowActions` (`window_actions.py`) — [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation: create `window_actions.py` with `WindowActions(QMainWindow)` and move `_MESSAGE_TIMEOUT_MS` plus the 12 action-path methods unchanged; `HubMainWindow(WindowActions)`; fix imports
-- [ ] Quality checks: format, mypy, ruff, pytest (`hub_ui_integration`, `tests/hub/ui`) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: create `window_actions.py` with `WindowActions(QMainWindow)` and move `_MESSAGE_TIMEOUT_MS` plus the 12 action-path methods unchanged; `HubMainWindow(WindowActions)`; fix imports
+- [x] Quality checks: format, mypy, ruff, pytest (`hub_ui_integration`, `tests/hub/ui`) — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: Move toolbar, menus and Help → Legend into `WindowChrome` (`window_chrome.py`) — [step_2.md](./steps/step_2.md)
 
