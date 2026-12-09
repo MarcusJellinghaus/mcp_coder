@@ -43,9 +43,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 4: Move main() exit-code tests to test_verify_exit_code_orchestration.py — [step_4.md](./steps/step_4.md)
 
-- [ ] Implementation: move constants, `_MOCK_LLM_RESPONSE`, `TestExitCodeMatrix`, `TestContractViolationExitCode`; fix imports and module docstrings
-- [ ] Quality checks (mypy, ruff, pytest unit 18 + 11, collection count 472, file size ≤ 650) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: move constants, `_MOCK_LLM_RESPONSE`, `TestExitCodeMatrix`, `TestContractViolationExitCode`; fix imports and module docstrings
+- [x] Quality checks (mypy, ruff, pytest unit 18 + 11, collection count 472, file size ≤ 650) — fix all issues
+- [x] Commit message prepared
 
 ### Step 5: Move Jenkins orchestration tests to test_verify_jenkins_orchestration.py — [step_5.md](./steps/step_5.md)
 
