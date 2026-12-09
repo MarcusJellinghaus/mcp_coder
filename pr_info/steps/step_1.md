@@ -109,6 +109,9 @@ No data structures change. `_poll_for_ci_completion` and `_wait_for_new_ci_run` 
    - `tests/workflows/create_pr/test_post_creation.py`
    - `tests/workflow_steps/test_merge_alerts.py`
    - `tests/workflow_steps/test_merge_helpers.py`
+   - `tests/workflow_steps/test_merge.py`
+   - `tests/workflow_steps/test_merge_reasons.py`
+   - `tests/workflow_steps/test_merge_repo_url.py`
 4. `mcp__mcp-tools-py__run_mypy_check`, `mcp__mcp-tools-py__run_ruff_check`, `mcp__mcp-tools-py__run_lint_imports_check`, `mcp__mcp-tools-py__run_tach_check`.
 5. `mcp__mcp-tools-py__run_format_code`, then commit.
 
