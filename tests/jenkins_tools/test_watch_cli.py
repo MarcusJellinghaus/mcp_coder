@@ -14,6 +14,7 @@ import pytest
 
 from mcp_coder.jenkins_operations import JenkinsError
 from mcp_coder.jenkins_operations import client as client_module
+from mcp_coder.jenkins_operations import credentials as credentials_module
 from mcp_coder.jenkins_tools import watch as jenkins_watch
 from mcp_coder.jenkins_tools import watch_cli
 from mcp_coder.jenkins_tools.watch_output import Options
@@ -352,7 +353,7 @@ def test_blank_token_exits_3(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setattr(
-        client_module,
+        credentials_module,
         "get_jenkins_config",
         lambda: {"server_url": "https://j", "username": "u", "api_token": "  "},
     )

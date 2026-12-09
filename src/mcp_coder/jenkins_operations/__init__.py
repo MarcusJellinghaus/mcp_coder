@@ -19,7 +19,7 @@ Example:
     Job #42: running
 
 Configuration:
-    See client.py for configuration details.
+    See credentials.py for configuration details.
 """
 
 # Client and exception

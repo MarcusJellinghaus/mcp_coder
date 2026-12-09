@@ -37,17 +37,17 @@ from .conftest import (
 )
 
 _JENKINS = "mcp_coder.cli.commands.verify_jenkins"
-_CLIENT = "mcp_coder.jenkins_operations.client"
+_CREDENTIALS = "mcp_coder.jenkins_operations.credentials"
 _DIAGNOSTICS = "mcp_coder.jenkins_operations.diagnostics"
 
 _BASE_URL = "https://jenkins:8080"
 _DOCS = "docs/repository-setup/jenkins.md"
 
 _UNPATCHED = object()
-"""Sentinel: leave ``client.get_jenkins_config`` in place so the real env path runs.
+"""Sentinel: leave ``credentials.get_jenkins_config`` in place so the real env path runs.
 
 ``verify_jenkins`` reads credentials through ``get_jenkins_credentials``, which
-calls ``get_jenkins_config`` in ``jenkins_operations.client``; that is the
+calls ``get_jenkins_config`` in ``jenkins_operations.credentials``; that is the
 binding the other tests replace.
 """
 
@@ -140,7 +140,7 @@ def _patch_env(
         if creds is not _UNPATCHED:
             mocks["get_jenkins_config"] = stack.enter_context(
                 patch(
-                    f"{_CLIENT}.get_jenkins_config",
+                    f"{_CREDENTIALS}.get_jenkins_config",
                     side_effect=creds_error,
                     return_value=creds if creds is not None else _full_creds(),
                 )
@@ -230,7 +230,7 @@ class TestCredentialResolution:
             "username": "job_manager",
             "api_token": "secret-token",
         }
-        with patch(f"{_CLIENT}.get_jenkins_config", return_value=creds):
+        with patch(f"{_CREDENTIALS}.get_jenkins_config", return_value=creds):
             server_result, jobs_result = verify_jenkins()
 
         server_row = server_result["server"]

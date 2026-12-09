@@ -1,6 +1,6 @@
 """Tests for the error messages JenkinsClient produces.
 
-Split out of ``test_client.py`` (which covers config, construction, the probe
+Split out of ``test_client.py`` (which covers construction, the probe
 seam and the happy paths) to keep both modules under the repo file-size limit.
 """
 

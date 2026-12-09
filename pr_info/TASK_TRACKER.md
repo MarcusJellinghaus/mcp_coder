@@ -31,9 +31,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: Move the Jenkins credentials code to a new `credentials.py` — [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation: move `get_jenkins_config`, `ENV_NAMES`, `JenkinsCredentialsError`, `get_jenkins_credentials` to `credentials.py`; rename `test_client_credentials.py` → `test_credentials.py`, move test classes and `_config`, update the 21 patch targets
-- [ ] Quality checks (pytest targeted + 18-test count + full unit suite, mypy, ruff, pylint, vulture, lint-imports, tach, file size ≤ 650, compact diff, format) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: move `get_jenkins_config`, `ENV_NAMES`, `JenkinsCredentialsError`, `get_jenkins_credentials` to `credentials.py`; rename `test_client_credentials.py` → `test_credentials.py`, move test classes and `_config`, update the 21 patch targets
+- [x] Quality checks (pytest targeted + 18-test count + full unit suite, mypy, ruff, pylint, vulture, lint-imports, tach, file size ≤ 650, compact diff, format) — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 
