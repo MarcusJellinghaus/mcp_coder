@@ -25,3 +25,23 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-09
+
+**Findings**:
+
+pr_info/steps/step_1.md:87 — low — The leftover check `define_labels_sync\.` in `tests/**/*.py` is expected to return "only patch strings". It will also match the edited docstring line `test_define_labels_sync.py` in `tests/cli/commands/test_define_labels.py:12`, so the expected result is wrong. List that docstring line as an expected match, or change the pattern to `define_labels_sync\.(?!py)`.
+pr_info/steps/step_2.md:115 — low — Same false positive: the check `define_labels_(sync|validation)\.` in `tests/**/*.py` is expected to return "only LabelsManager patch strings". It will also match the existing docstring lines 11–12 of `tests/cli/commands/test_define_labels.py` (`test_define_labels_validation.py`, `test_define_labels_sync.py`). Exclude `.py` filenames from the pattern or list those lines as expected matches.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_1.md (around line 87), change the leftover-check pattern from `define_labels_sync\.` to `define_labels_sync\.(?!py)`. As written, it also matches the docstring reference to `test_define_labels_sync.py` in tests/cli/commands/test_define_labels.py, so the expected result 'only patch strings' is wrong.
+- In pr_info/steps/step_2.md (around line 115), change the leftover-check pattern from `define_labels_(sync|validation)\.` to `define_labels_(sync|validation)\.(?!py)`. As written, it also matches the docstring references to `test_define_labels_validation.py` and `test_define_labels_sync.py` in tests/cli/commands/test_define_labels.py, so the expected result 'only LabelsManager patch strings' is wrong.
+
+**Changes**:
+
+applied
+applied
+applied
