@@ -86,7 +86,7 @@ retarget tests: replace_all time.sleep targets; _CI sleeps; setattr(ci_polling,"
 move_symbol dry run -> check decorator -> move_symbol
 fix up ci_polling.py (docstring, own logger, imports) and ci.py (import from .ci_polling)
 ruff_fix F401
-search "workflow_steps\.ci\.time|ci, \"time\"" -> must be empty; "^import time" absent in ci.py
+search "workflow_steps\.ci\.time|\{_CI\}\.time|ci, \"time\"" in **/*.py -> must be empty; "^import time" absent in ci.py
 run checks
 ```
 
@@ -94,7 +94,7 @@ run checks
 No data structures change. `_poll_for_ci_completion` and `_wait_for_new_ci_run` still return `tuple[CIStatusData | None, bool]`, and `_short_sha` still returns `str`.
 
 ## Checks (all must pass before the commit)
-1. `mcp__mcp-workspace__search_files(pattern="workflow_steps\\.ci\\.time|setattr\\(ci, \"time\"")` returns no matches. `src/mcp_coder/workflow_steps/ci.py` has no `import time`.
+1. `mcp__mcp-workspace__search_files(pattern="workflow_steps\\.ci\\.time|\\{_CI\\}\\.time|setattr\\(ci, \"time\"", glob="**/*.py")` returns no matches. `src/mcp_coder/workflow_steps/ci.py` has no `import time`.
 2. The 3 `TestCIPhases` tests pass. They guard the `ci_wait` decorator: `run_pytest_check(markers=[<unit filter>], extra_args=["tests/workflow_steps/test_phase_lines_commit_ci.py::TestCIPhases"])`.
 3. Targeted unit tests, with the unit filter from CLAUDE.md:
    - `tests/workflow_steps/test_ci.py`
@@ -112,6 +112,9 @@ No data structures change. `_poll_for_ci_completion` and `_wait_for_new_ci_run` 
    - `tests/workflow_steps/test_merge.py`
    - `tests/workflow_steps/test_merge_reasons.py`
    - `tests/workflow_steps/test_merge_repo_url.py`
+   - `tests/workflow_steps/test_phase_lines_rebase_merge.py`
+   - `tests/cli/commands/test_check_branch_status_auto_fixes.py`
+   - `tests/workflows/fix_ci/test_core.py`
 4. `mcp__mcp-tools-py__run_mypy_check`, `mcp__mcp-tools-py__run_ruff_check`, `mcp__mcp-tools-py__run_lint_imports_check`, `mcp__mcp-tools-py__run_tach_check`.
 5. `mcp__mcp-tools-py__run_format_code`, then commit.
 
