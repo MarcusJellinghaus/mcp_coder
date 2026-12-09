@@ -96,9 +96,9 @@ See [step_10.md](./steps/step_10.md)
 ### Step 11: Stall logger (rule U7)
 See [step_11.md](./steps/step_11.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 12: `test_scale.py` rework — new-object snapshots, view attached
 See [step_12.md](./steps/step_12.md)
