@@ -36,6 +36,7 @@ from mcp_coder.workflow_utils.failure_handling import (
     llm_failure_reason,
     run_guarded,
 )
+from mcp_coder.workflow_utils.phase_log import log_phase
 
 from .prerequisites import (
     BaseBranchMissingError,
@@ -671,7 +672,10 @@ def run_create_plan_workflow(
         logger.info("Committing generated plan...")
         commit_message = f"{PLAN_CREATION_LABEL}: add plan for issue #{issue_number}"
         format_best_effort(project_dir, "plan commit")
-        commit_result = commit_all_changes(commit_message, project_dir)
+        with log_phase("plan_commit") as phase:
+            commit_result = commit_all_changes(commit_message, project_dir)
+            if not commit_result["success"]:
+                phase.fail()
         if not commit_result["success"]:
             commit_error = commit_result.get("error") or "unknown error"
             logger.error(f"Commit failed: {commit_error}")
@@ -693,7 +697,10 @@ def run_create_plan_workflow(
 
         # Push changes
         logger.info("Pushing changes to remote...")
-        push_result = git_push(project_dir)
+        with log_phase("plan_push") as phase:
+            push_result = git_push(project_dir)
+            if not push_result["success"]:
+                phase.fail()
         if not push_result["success"]:
             push_error = push_result.get("error") or "unknown error"
             logger.error(f"Push failed: {push_error}")
