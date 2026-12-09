@@ -22,6 +22,7 @@ from mcp_coder.workflow_utils.commit_operations import (
     generate_commit_message_with_llm,
     strip_claude_footers,
 )
+from mcp_coder.workflow_utils.phase_log import log_phase
 from mcp_coder.workflow_utils.task_tracker import (
     TaskTrackerFileNotFoundError,
     has_incomplete_work,
@@ -38,6 +39,7 @@ from .constants import (
 logger = logging.getLogger(__name__)
 
 
+@log_phase("finalisation")
 def run_finalisation(
     project_dir: Path,
     provider: str,

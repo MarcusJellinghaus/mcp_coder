@@ -38,6 +38,7 @@ from mcp_coder.workflow_utils.failure_handling import (
     run_guarded,
 )
 from mcp_coder.workflow_utils.label_transitions import apply_final_label
+from mcp_coder.workflow_utils.phase_log import log_phase
 from mcp_coder.workflow_utils.task_tracker import get_step_progress, get_step_states
 
 from .blocked import read_and_clear_blocked
@@ -153,13 +154,16 @@ def run_implement_workflow(
     start_time = time.time()
 
     # Step 1: Check git status and prerequisites (early returns, no safety net needed)
-    if not check_git_clean(project_dir):
-        return 1
-
-    if not check_main_branch(project_dir):
-        return 1
-
-    if not check_prerequisites(project_dir):
+    with log_phase("prerequisites") as phase:
+        # Short-circuit: the checks run in order and stop at the first failure
+        ok = (
+            check_git_clean(project_dir)
+            and check_main_branch(project_dir)
+            and check_prerequisites(project_dir)
+        )
+        if not ok:
+            phase.fail()
+    if not ok:
         return 1
 
     # Step 1.5: Attempt rebase onto parent branch (never blocks workflow)
@@ -192,10 +196,12 @@ def run_implement_workflow(
             )
 
         # Step 2: Prepare task tracker if needed
-        try:
-            prepare_task_tracker(project_dir, provider, mcp_config, settings_file)
-        except TrackerPrepError as exc:
-            return fail(exc.reason, stage=exc.stage, message=str(exc))
+        with log_phase("task_tracker_prep") as phase:
+            try:
+                prepare_task_tracker(project_dir, provider, mcp_config, settings_file)
+            except TrackerPrepError as exc:
+                phase.fail()
+                return fail(exc.reason, stage=exc.stage, message=str(exc))
 
         # Step 3: Show initial progress summary
         log_progress_summary(project_dir)
