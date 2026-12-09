@@ -146,7 +146,7 @@ Implement ONE step from the task tracker.
 - Read linked files in `pr_info/steps/` if referenced
 - Implement only what's described
 - Run the project's quality checks when required
-- Run the full unit suite once per step, in its "Quality checks" sub-task. In the other sub-tasks, run only the changed modules' tests, where the project's checks can select them.
+- Run the full test suite, as the project's rules define it, only in the step's "Quality checks" sub-task. In the other sub-tasks, run the fast tests covering the code you changed (all fast tests if the project can't select them), plus only those slow or integration tests that exercise this change directly.
 - Fix all issues before proceeding
 - Mark sub-task complete: `- [ ]` → `- [x]`
 
