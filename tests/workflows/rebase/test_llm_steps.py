@@ -1,7 +1,7 @@
 """Unit tests for the rebase LLM session helper and prompt builders.
 
-Pure unit tests — ``prompt_llm``, ``store_session``,
-``get_branch_name_for_logging`` and ``_show_stage`` are mocked; only
+Pure unit tests — ``prompt_llm``, ``store_session`` and
+``get_branch_name_for_logging`` are mocked; only
 ``get_prompt`` runs for real against the packaged ``prompts.md``.
 """
 
@@ -13,17 +13,12 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from mcp_coder.workflow_steps.constants import LLM_INACTIVITY_TIMEOUT_SECONDS
-from mcp_coder.workflows.rebase import (
-    _build_conflict_prompt,
-    _prompt_in_session,
-)
+from mcp_coder.workflows.rebase import _prompt_in_session
 from mcp_coder.workflows.rebase_prompt import (
     _build_regression_fix_prompt,
     _check_tool_texts,
     _marker_filter_text,
 )
-
-_ABSENT_NOTE = "(absent — file does not exist on this side)"
 
 
 def _response(text: str = "done", session_id: str | None = "sid-new") -> dict[str, Any]:
@@ -185,46 +180,6 @@ class TestPromptInSession:
             )
         assert result == ("done", "sid-new")
         assert any("disk full" in record.message for record in caplog.records)
-
-
-class TestBuildConflictPrompt:
-    """Conflict prompt: three-stage content inlined per file."""
-
-    def test_includes_path_and_all_three_versions(self, tmp_path: Path) -> None:
-        """File path and ancestor/ours/theirs contents all appear."""
-        with patch(
-            "mcp_coder.workflows.rebase._show_stage",
-            side_effect=lambda _dir, stage, file: f"content-{stage}-{file}",
-        ):
-            prompt = _build_conflict_prompt(tmp_path, ["src/a.py"])
-        assert "src/a.py" in prompt
-        for stage in (1, 2, 3):
-            assert f"content-{stage}-src/a.py" in prompt
-        assert "[conflict_context]" not in prompt
-
-    def test_absent_side_renders_absence_note(self, tmp_path: Path) -> None:
-        """A missing side (delete/modify) renders the absence note."""
-        with patch(
-            "mcp_coder.workflows.rebase._show_stage",
-            side_effect=lambda _dir, stage, file: (
-                None if stage == 3 else f"content-{stage}"
-            ),
-        ):
-            prompt = _build_conflict_prompt(tmp_path, ["src/gone.py"])
-        assert _ABSENT_NOTE in prompt
-        assert "content-1" in prompt
-        assert "content-2" in prompt
-        assert "content-3" not in prompt
-
-    def test_multiple_files_each_get_a_block(self, tmp_path: Path) -> None:
-        """Every conflicted file appears in the built prompt."""
-        with patch(
-            "mcp_coder.workflows.rebase._show_stage",
-            side_effect=lambda _dir, stage, file: f"{file}@{stage}",
-        ):
-            prompt = _build_conflict_prompt(tmp_path, ["src/a.py", "src/b.py"])
-        assert "src/a.py" in prompt
-        assert "src/b.py" in prompt
 
 
 class TestBuildRegressionFixPrompt:

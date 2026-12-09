@@ -16,7 +16,6 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from mcp_coder.constants import PROMPTS_FILE_PATH
 from mcp_coder.llm.env import prepare_llm_environment
 from mcp_coder.llm.interface import prompt_llm
 from mcp_coder.llm.storage.session_storage import store_session
@@ -31,7 +30,6 @@ from mcp_coder.mcp_workspace_git import (
     has_staged_changes,
     is_rebase_in_progress,
     needs_rebase,
-    read_conflict_stage,
     rebase_abort,
     rebase_continue,
     rebase_skip,
@@ -39,7 +37,6 @@ from mcp_coder.mcp_workspace_git import (
     resolve_take_theirs_or_remove,
     stage_all_changes,
 )
-from mcp_coder.prompt_manager import get_prompt
 from mcp_coder.utils.git_utils import get_branch_name_for_logging
 from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.utils.toolkit_runner import bash_grants_of, llm_permissions
@@ -55,6 +52,10 @@ from mcp_coder.workflows.rebase_checks import (
     CheckRunError,
     _format_failure_keys,
     _run_all_checks,
+)
+from mcp_coder.workflows.rebase_conflicts import (
+    _build_conflict_prompt,
+    _has_conflict_markers,
 )
 from mcp_coder.workflows.rebase_guards import (
     _check_pr_info_absent_on_base,
@@ -134,31 +135,6 @@ def _rebase_success_shape(project_dir: Path, pre_sha: str) -> bool:
 # --- Conflict handling ---
 
 
-def _has_conflict_markers(project_dir: Path, file: str) -> bool:
-    """Return True if ``file`` still contains git conflict marker lines.
-
-    Only the seven-char ``<<<<<<< `` / ``>>>>>>> `` line prefixes count — a
-    bare ``=======`` appears in legitimate text (e.g. markdown underlines).
-    A missing file is marker-free (legitimately deleted during resolution).
-    """
-    path = project_dir / file
-    if not path.is_file():
-        return False
-    text = path.read_text(encoding="utf-8", errors="replace")
-    return any(line.startswith(("<<<<<<< ", ">>>>>>> ")) for line in text.splitlines())
-
-
-def _show_stage(project_dir: Path, stage: int, file: str) -> str | None:
-    """Return the content of ``:<stage>:<file>``, or ``None`` when absent.
-
-    Stages: 1 = common ancestor (merge base), 2 = ours (the base branch being
-    rebased onto), 3 = theirs (the feature commits being replayed). A missing
-    side (e.g. delete/modify), a binary blob or a read failure yields ``None``.
-    """
-    result = read_conflict_stage(project_dir, stage, file)
-    return result["content"] if result["success"] else None
-
-
 def _stage_all_and_continue(project_dir: Path) -> RebaseResult:
     """Stage everything and run the non-interactive ``rebase --continue``.
 
@@ -179,20 +155,9 @@ def _stage_all_and_continue(project_dir: Path) -> RebaseResult:
 
 # --- LLM steps ---
 
-_CONFLICT_PROMPT_HEADER = "Rebase Conflict Resolution"
-
-_ABSENT_SIDE_NOTE = "(absent — file does not exist on this side)"
-
 _MARKER_RETRY_PROMPT = (
     "Conflict markers remain in: {files}. Edit these files so they contain the "
     "final merged content with no conflict markers. Same tools and rules as before."
-)
-
-# Stage labels mirror the wording of the "Rebase Conflict Resolution" prompt.
-_STAGE_LABELS: tuple[tuple[int, str], ...] = (
-    (1, "common ancestor (merge base)"),
-    (2, "ours (base branch)"),
-    (3, "theirs (feature branch)"),
 )
 
 
@@ -256,31 +221,6 @@ def _prompt_in_session(
         )
         new_session_id = session_id
     return response.get("text", "") or "", new_session_id
-
-
-def _build_conflict_prompt(project_dir: Path, files: list[str]) -> str:
-    """Build the conflict-resolution prompt with three-stage content inlined.
-
-    Each conflicted file contributes a block: its path, then the common
-    ancestor (merge base) / ours / theirs contents in fenced blocks. A side
-    absent from the index (delete/modify conflict) renders an absence note
-    instead of content.
-
-    Returns:
-        The assembled conflict-resolution prompt string.
-    """
-    blocks: list[str] = []
-    for file in files:
-        parts = [f"### `{file}`"]
-        for stage, label in _STAGE_LABELS:
-            content = _show_stage(project_dir, stage, file)
-            if content is None:
-                parts.append(f"**{label}:** {_ABSENT_SIDE_NOTE}")
-            else:
-                parts.append(f"**{label}:**\n```\n{content}\n```")
-        blocks.append("\n\n".join(parts))
-    template = get_prompt(str(PROMPTS_FILE_PATH), _CONFLICT_PROMPT_HEADER)
-    return template.replace("[conflict_context]", "\n\n".join(blocks))
 
 
 # --- Orchestrator --------------------------------------------------------------

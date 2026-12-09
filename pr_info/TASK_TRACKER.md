@@ -37,9 +37,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 3: Move conflict scan + conflict prompt to `rebase_conflicts.py` — [step_3.md](./steps/step_3.md)
 
-- [ ] Implementation: move conflict-repo helpers to `conftest.py`, create `test_conflicts.py`, trim `test_git_helpers.py` / `test_llm_steps.py`; move conflict symbols via `move_symbol` and fix up
-- [ ] Quality checks (format, ruff, mypy, pytest unit + `git_integration` on `tests/workflows/rebase`) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: move conflict-repo helpers to `conftest.py`, create `test_conflicts.py`, trim `test_git_helpers.py` / `test_llm_steps.py`; move conflict symbols via `move_symbol` and fix up
+- [x] Quality checks (format, ruff, mypy, pytest unit + `git_integration` on `tests/workflows/rebase`) — fix all issues
+- [x] Commit message prepared
 
 ### Step 4: Move LLM session turn to `rebase_session.py` — [step_4.md](./steps/step_4.md)
 
