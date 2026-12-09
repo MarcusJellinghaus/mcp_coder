@@ -16,3 +16,20 @@ tasks
 
 applied
 applied
+
+## Round 2 — 2026-12-09
+
+**Findings**:
+
+`src/mcp_coder/workflows/review/steps.py:168` — medium — The `after_steps` `with log_phase("after_steps")` block never calls `phase.fail()`. Its failure returns therefore log `status=ok`: `"rebase"` (needs-human), `"branch_moved"`, the swallowed CI-gate exception (`timeout`/`auth`/`mcp_unavailable`/`general`, line 206), and the terminal `"ci"` on the dismiss gate. This breaks the issue's rule that a workflow's own phase is `error` when its outcome fails the workflow, and the same rule was already applied to `open_tasks_gate` and `ci_proven_gate`. Fix: call `phase.fail()` on those returns, but not on a mid-loop `"ci"` (`is_dismiss=False`), which is only a finding. Then add a `caplog` test in `tests/workflows/review/test_phase_lines.py` asserting `status=error` for a blocking after-steps result.
+
+**Decisions**:
+
+tasks
+
+- In src/mcp_coder/workflows/review/steps.py (the `with log_phase("after_steps") as phase:` block around line 168), call `phase.fail()` before every return that fails the workflow: the `"rebase"` needs-human return, the `"branch_moved"` return, the swallowed CI-gate exception path (timeout/auth/mcp_unavailable/general, around line 206), and the terminal `"ci"` return on the dismiss gate (`is_dismiss=True`). Do NOT call `phase.fail()` for a mid-loop `"ci"` result (`is_dismiss=False`), which is only a finding. Add a caplog test in tests/workflows/review/test_phase_lines.py asserting the after_steps phase line logs status=error for a blocking after-steps result, and status=ok for a mid-loop `"ci"` finding.
+
+**Changes**:
+
+applied
+applied
