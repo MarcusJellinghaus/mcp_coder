@@ -34,6 +34,7 @@ from mcp_coder.workflow_utils.failure_handling import (
     exception_summary,
     llm_failure_reason,
 )
+from mcp_coder.workflow_utils.phase_log import log_phase
 from mcp_coder.workflows.rebase_automated import rebase_with_llm_fallback
 
 from .config import ReviewConfig
@@ -79,6 +80,7 @@ def round_applied(project_dir: Path, sha_before: str | None) -> bool:
     )
 
 
+@log_phase("context")
 def _resolve_context(
     config: ReviewConfig, project_dir: Path
 ) -> tuple[int | None, str | None]:
@@ -163,49 +165,52 @@ def _after_steps(
     if not config.run_after_steps:
         return None, None, None
 
-    # --- rebase gate (mandated: never success on an unresolved rebase) ---
-    logger.log(OUTPUT, "%s: rebase", round_label)
-    outcome = rebase_with_llm_fallback(project_dir, provider, mcp_config)
-    if not outcome.ok:
-        logger.warning(
-            "Rebase gate did not pass (%s); routing to needs-human", outcome.reason
-        )
-        return "rebase", outcome, None
+    with log_phase("after_steps"):
+        # --- rebase gate (mandated: never success on an unresolved rebase) ---
+        logger.log(OUTPUT, "%s: rebase", round_label)
+        outcome = rebase_with_llm_fallback(project_dir, provider, mcp_config)
+        if not outcome.ok:
+            logger.warning(
+                "Rebase gate did not pass (%s); routing to needs-human",
+                outcome.reason,
+            )
+            return "rebase", outcome, None
 
-    # --- CI gate ---
-    branch = get_current_branch_name(project_dir)
-    if not branch:
-        return None, outcome, None
-    # After the rebase step, origin/<branch> holds local HEAD (pushed by it, or
-    # already there) - including the round-log commit the loop lands at its
-    # entry, which on a dismiss round is the only thing pushed. Correlate the
-    # CI poll with that SHA: the newest run on the branch is still the
-    # *previous* commit's for the first seconds after a push, and taking its
-    # green would hand check_ci_proven_gate a branch whose newest run is the
-    # queued one it reads as PENDING -> "ci_unknown".
-    pushed_sha = get_latest_commit_sha(project_dir)
-    logger.log(OUTPUT, "%s: CI check", round_label)
-    try:
-        ci_ok = check_and_fix_ci(
-            project_dir=project_dir,
-            branch=branch,
-            provider=provider,
-            mcp_config=mcp_config,
-            settings_file=settings_file,
-            session_dir_name=config.session_dir_name,
-            expected_sha=pushed_sha,
-        )
-    except PushRejectedError as exc:
-        logger.error("CI fix push was rejected; failing the review: %s", exc)
-        return "branch_moved", outcome, comment_safe(str(exc))
-    except Exception as exc:  # pylint: disable=broad-exception-caught
-        logger.error("CI gate raised; failing the review: %s", exc, exc_info=True)
-        reason = llm_failure_reason(exc) or "general"
-        return reason, outcome, comment_safe(exception_summary(exc))
-    if ci_ok:
-        return None, outcome, None
-    if not is_dismiss:
-        logger.log(
-            OUTPUT, "CI is red mid-loop; carrying it forward as a review finding"
-        )
-    return "ci", outcome, None
+        # --- CI gate ---
+        branch = get_current_branch_name(project_dir)
+        if not branch:
+            return None, outcome, None
+        # After the rebase step, origin/<branch> holds local HEAD (pushed by
+        # it, or already there) - including the round-log commit the loop
+        # lands at its entry, which on a dismiss round is the only thing
+        # pushed. Correlate the CI poll with that SHA: the newest run on the
+        # branch is still the *previous* commit's for the first seconds after a
+        # push, and taking its green would hand check_ci_proven_gate a branch
+        # whose newest run is the queued one it reads as PENDING ->
+        # "ci_unknown".
+        pushed_sha = get_latest_commit_sha(project_dir)
+        logger.log(OUTPUT, "%s: CI check", round_label)
+        try:
+            ci_ok = check_and_fix_ci(
+                project_dir=project_dir,
+                branch=branch,
+                provider=provider,
+                mcp_config=mcp_config,
+                settings_file=settings_file,
+                session_dir_name=config.session_dir_name,
+                expected_sha=pushed_sha,
+            )
+        except PushRejectedError as exc:
+            logger.error("CI fix push was rejected; failing the review: %s", exc)
+            return "branch_moved", outcome, comment_safe(str(exc))
+        except Exception as exc:  # pylint: disable=broad-exception-caught
+            logger.error("CI gate raised; failing the review: %s", exc, exc_info=True)
+            reason = llm_failure_reason(exc) or "general"
+            return reason, outcome, comment_safe(exception_summary(exc))
+        if ci_ok:
+            return None, outcome, None
+        if not is_dismiss:
+            logger.log(
+                OUTPUT, "CI is red mid-loop; carrying it forward as a review finding"
+            )
+        return "ci", outcome, None

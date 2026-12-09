@@ -1,0 +1,156 @@
+"""Phase lines of the review workflows (review-implementation and review-plan).
+
+``context``, ``open_tasks_gate``, ``review_round`` (per round), and inside a
+round ``branch_status``, ``after_steps``, ``ci_proven_gate`` and
+``round_log_flush``. The ``env`` fixture patches ``core.commit_changes`` and
+``core.push_changes``, so the shared ``commit`` / ``push`` lines are not
+asserted here.
+"""
+
+from collections.abc import Callable
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from mcp_coder.checks.branch_status import CIStatus
+from mcp_coder.workflows.review.config import REVIEW_PLAN
+from mcp_coder.workflows.review.gates import check_open_tasks_gate
+from mcp_coder.workflows.review.steps import _after_steps
+from tests.workflows.review.conftest import (
+    _DISMISS,
+    _TASKS,
+    _resp,
+    _reviewer,
+    _run,
+    _status,
+)
+
+PhaseLines = Callable[[], list[dict[str, str]]]
+
+
+def _of(lines: list[dict[str, str]], phase: str) -> list[dict[str, str]]:
+    """Return the lines of one phase, in log order."""
+    return [line for line in lines if line["phase"] == phase]
+
+
+def _index(lines: list[dict[str, str]], phase: str, event: str) -> int:
+    """Return the position of the first ``phase`` line with ``event``."""
+    return next(
+        i
+        for i, line in enumerate(lines)
+        if line["phase"] == phase and line["event"] == event
+    )
+
+
+def _assert_pairs(
+    lines: list[dict[str, str]], phase: str, count: int = 1
+) -> list[dict[str, str]]:
+    """Assert ``count`` start/end pairs of ``phase``, in alternating order."""
+    own = _of(lines, phase)
+    assert [line["event"] for line in own] == ["start", "end"] * count
+    return own
+
+
+def test_impl_dismiss_logs_round_and_nested_phases(
+    env: SimpleNamespace, tmp_path: Path, phase_lines: PhaseLines
+) -> None:
+    """A round-1 dismiss logs the pre-loop phases and the round's nested ones."""
+    env.prompt_llm.side_effect = [_reviewer(), _resp(_DISMISS)]
+
+    assert _run(tmp_path) == 0
+
+    lines = phase_lines()
+    _assert_pairs(lines, "context")
+    _assert_pairs(lines, "open_tasks_gate")
+    rounds = _assert_pairs(lines, "review_round")
+    assert [line["step"] for line in rounds] == ["1", "1"]
+    assert rounds[1]["status"] == "ok"
+
+    round_start = _index(lines, "review_round", "start")
+    round_end = _index(lines, "review_round", "end")
+    assert _index(lines, "context", "end") < round_start
+    assert _index(lines, "open_tasks_gate", "end") < round_start
+    for phase in ("branch_status", "after_steps", "ci_proven_gate"):
+        _assert_pairs(lines, phase)
+        assert round_start < _index(lines, phase, "start")
+        assert _index(lines, phase, "end") < round_end
+        assert "step" not in _of(lines, phase)[0]
+    flushes = [i for i, line in enumerate(lines) if line["phase"] == "round_log_flush"]
+    assert flushes
+    assert all(round_start < i < round_end for i in flushes)
+
+
+def test_impl_tasks_then_dismiss_logs_two_rounds(
+    env: SimpleNamespace, tmp_path: Path, phase_lines: PhaseLines
+) -> None:
+    """A ``tasks`` round followed by a dismiss logs rounds with step 1 and 2."""
+    env.prompt_llm.side_effect = [
+        _reviewer(),  # round 1 fresh reviewer
+        _resp(_TASKS),  # round 1 supervisor -> tasks
+        _reviewer(session_id="rev-1"),  # round 1 apply-tasks resume
+        _reviewer(),  # round 2 fresh reviewer
+        _resp(_DISMISS),  # round 2 supervisor -> dismiss
+    ]
+
+    assert _run(tmp_path) == 0
+
+    rounds = _assert_pairs(phase_lines(), "review_round", count=2)
+    assert [line["step"] for line in rounds] == ["1", "1", "2", "2"]
+    assert [line["status"] for line in rounds if line["event"] == "end"] == [
+        "ok",
+        "ok",
+    ]
+
+
+@pytest.mark.parametrize("failure", ["ci_proven_gate", "reviewer_raises"])
+def test_failing_round_logs_error(
+    env: SimpleNamespace,
+    tmp_path: Path,
+    phase_lines: PhaseLines,
+    failure: str,
+) -> None:
+    """A round that ends in ``_fail`` logs its ``review_round`` end as ``error``."""
+    if failure == "ci_proven_gate":
+        env.gate_collect_branch_status.return_value = _status(ci_status=CIStatus.FAILED)
+        env.prompt_llm.side_effect = [_reviewer(), _resp(_DISMISS)]
+    else:
+        env.prompt_llm.side_effect = RuntimeError("reviewer crashed")
+
+    assert _run(tmp_path) == 1
+
+    rounds = _assert_pairs(phase_lines(), "review_round")
+    assert rounds[1]["status"] == "error"
+    assert rounds[1]["step"] == "1"
+
+
+def test_plan_dismiss_logs_no_implementation_phases(
+    env: SimpleNamespace, tmp_path: Path, phase_lines: PhaseLines
+) -> None:
+    """review-plan logs ``context`` and ``review_round`` only, not the impl gates."""
+    env.prompt_llm.side_effect = [_reviewer(), _resp(_DISMISS)]
+
+    assert _run(tmp_path, config=REVIEW_PLAN) == 0
+
+    lines = phase_lines()
+    _assert_pairs(lines, "context")
+    rounds = _assert_pairs(lines, "review_round")
+    assert rounds[1]["status"] == "ok"
+    for phase in ("open_tasks_gate", "after_steps", "branch_status", "ci_proven_gate"):
+        assert not _of(lines, phase)
+
+
+def test_plan_config_gates_log_nothing(tmp_path: Path, phase_lines: PhaseLines) -> None:
+    """The flag-gated helpers return before their phase opens on the plan lane."""
+    assert check_open_tasks_gate(REVIEW_PLAN, tmp_path) == (None, None)
+    assert _after_steps(
+        REVIEW_PLAN,
+        tmp_path,
+        "claude",
+        None,
+        None,
+        is_dismiss=True,
+        round_label="Plan Review round 1",
+    ) == (None, None, None)
+
+    assert not phase_lines()

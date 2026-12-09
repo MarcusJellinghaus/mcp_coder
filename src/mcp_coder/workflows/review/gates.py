@@ -21,6 +21,7 @@ from pathlib import Path
 
 from mcp_coder.checks.branch_status import CIStatus, collect_branch_status
 from mcp_coder.checks.ci_policy import assess_ci
+from mcp_coder.workflow_utils.phase_log import log_phase
 from mcp_coder.workflow_utils.task_tracker import (
     TaskTrackerFileNotFoundError,
     get_incomplete_tasks,
@@ -79,31 +80,34 @@ def check_open_tasks_gate(
     """
     if not config.enforce_implementation_gates:
         return None, None
-    try:
-        tasks = get_incomplete_tasks(str(project_dir / "pr_info"))
-    except TaskTrackerFileNotFoundError:
-        # No tracker → nothing to enforce; mirrors create_pr's skip behaviour.
-        return None, None
-    except Exception as exc:  # pylint: disable=broad-exception-caught
-        # No ``## Tasks`` section (TaskTrackerSectionNotFoundError) or any other
-        # read failure: block, naming the cause. `/implementation_finalise`
-        # operates on a well-formed tracker and will not repair the structure.
+    with log_phase("open_tasks_gate"):
+        try:
+            tasks = get_incomplete_tasks(str(project_dir / "pr_info"))
+        except TaskTrackerFileNotFoundError:
+            # No tracker → nothing to enforce; mirrors create_pr's skip behaviour.
+            return None, None
+        except Exception as exc:  # pylint: disable=broad-exception-caught
+            # No ``## Tasks`` section (TaskTrackerSectionNotFoundError) or any
+            # other read failure: block, naming the cause.
+            # `/implementation_finalise` operates on a well-formed tracker and
+            # will not repair the structure.
+            return "tasks", (
+                f"`pr_info/TASK_TRACKER.md` could not be read as a task list "
+                f"({exc}) — fix the tracker structure; "
+                f"`/implementation_finalise` will not repair this."
+            )
+        if not tasks:
+            return None, None
+        shown = tasks[:MAX_LISTED_TASKS]
+        more = len(tasks) - len(shown)
+        listing = ", ".join(shown) + (f" … and {more} more" if more else "")
         return "tasks", (
-            f"`pr_info/TASK_TRACKER.md` could not be read as a task list "
-            f"({exc}) — fix the tracker structure; "
-            f"`/implementation_finalise` will not repair this."
+            f"{len(tasks)} open task(s) in `pr_info/TASK_TRACKER.md`: "
+            f"{listing} — run `/implementation_finalise`."
         )
-    if not tasks:
-        return None, None
-    shown = tasks[:MAX_LISTED_TASKS]
-    more = len(tasks) - len(shown)
-    listing = ", ".join(shown) + (f" … and {more} more" if more else "")
-    return "tasks", (
-        f"{len(tasks)} open task(s) in `pr_info/TASK_TRACKER.md`: "
-        f"{listing} — run `/implementation_finalise`."
-    )
 
 
+@log_phase("ci_proven_gate")
 def check_ci_proven_gate(project_dir: Path) -> tuple[str | None, str | None]:
     """Exit guard: refuse the success label unless CI is *proven* green.
 

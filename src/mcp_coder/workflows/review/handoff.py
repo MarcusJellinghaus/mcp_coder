@@ -42,6 +42,7 @@ from mcp_coder.workflow_utils.failure_handling import (
     handle_workflow_failure,
 )
 from mcp_coder.workflow_utils.label_transitions import apply_final_label
+from mcp_coder.workflow_utils.phase_log import log_phase
 
 from .config import ReviewConfig
 from .verdict import Verdict
@@ -269,6 +270,7 @@ def round_log_message(config: ReviewConfig, run_number: int, round_number: int) 
     return f"{config.round_label(run_number, round_number)}: add review log"
 
 
+@log_phase("round_log_flush")
 def _flush_round_log(
     project_dir: Path,
     message: str,
