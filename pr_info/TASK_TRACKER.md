@@ -33,9 +33,9 @@ See [step_1.md](./steps/step_1.md)
 ### Step 2: Split the polling tests out of `test_ci.py`
 See [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation: move the 4 polling test classes into `test_ci_polling.py` and `test_ci_polling_budgets.py`, fix up imports
-- [ ] Quality checks (per-class test counts match baseline, file size ≤ 650, compact diff, mypy, ruff, pylint, vulture, lint-imports, tach, full unit suite) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: move the 4 polling test classes into `test_ci_polling.py` and `test_ci_polling_budgets.py`, fix up imports
+- [x] Quality checks (per-class test counts match baseline, file size ≤ 650, compact diff, mypy, ruff, pylint, vulture, lint-imports, tach, full unit suite) — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 
