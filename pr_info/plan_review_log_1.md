@@ -23,3 +23,18 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-09
+
+**Findings**:
+
+`pr_info/steps/step_2.md:148` — low — "Import `check_prerequisites` from `.prerequisites` and `generate_pr_summary` from `.summary`" can be read as a relative import, but test imports must be absolute. Write the full paths: `mcp_coder.workflows.create_pr.prerequisites` and `mcp_coder.workflows.create_pr.summary`. This was flagged in round 1 and is still unfixed.
+`pr_info/steps/step_2.md:112` — low — In `core.py` the `# Re-export parse_pr_summary …` comment sits between `clean_profiler_output` and `check_prerequisites` (core.py:146-147). So the cleanup-trio `move_symbol` call might carry it into `cleanup.py` as a trailing comment, not only into `prerequisites.py`. The restore instruction only covers `prerequisites.py`; it should cover any new module.
+
+**Decisions**:
+
+dismiss
+
+**Changes**:
+
+dismiss
