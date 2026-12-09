@@ -16,6 +16,7 @@ from mcp_coder.workflow_steps.merge import (
 )
 
 _MODULE = "mcp_coder.workflow_steps.merge"
+_ALERTS = "mcp_coder.workflow_steps.merge_alerts"
 URL = "https://github.com/o/r"
 _BRANCH = "123-feature"
 _SHA = "a" * 40
@@ -84,10 +85,11 @@ def _mocks() -> Iterator[Mocks]:
         patch(
             f"{_MODULE}.PullRequestManager", return_value=pr_manager
         ) as pr_manager_cls,
-        patch(f"{_MODULE}.CIResultsManager") as ci_manager_cls,
+        patch(f"{_ALERTS}.PullRequestManager", pr_manager_cls),
+        patch(f"{_ALERTS}.CIResultsManager") as ci_manager_cls,
         patch(f"{_MODULE}._poll_mergeable_state", return_value="blocked") as poll,
-        patch(f"{_MODULE}._wait_for_code_scanning", return_value=None),
-        patch(f"{_MODULE}.time.sleep"),
+        patch(f"{_ALERTS}._wait_for_code_scanning", return_value=None),
+        patch(f"{_ALERTS}.time.sleep"),
         patch.multiple(_MODULE, **local_only),
     ):
         yield Mocks(pr_manager, pr_manager_cls, ci_manager_cls, poll, local_only)
@@ -220,7 +222,7 @@ class TestRunAutoMergeRepoUrl:
 
     def test_alert_check_failed_is_pr_created(self, mocks: Mocks) -> None:
         with patch(
-            f"{_MODULE}._wait_for_code_scanning", return_value="code-scanning failed"
+            f"{_ALERTS}._wait_for_code_scanning", return_value="code-scanning failed"
         ):
             outcome = run_auto_merge(URL, _BRANCH, verified_sha=_SHA)
 
@@ -251,15 +253,15 @@ class TestCheckAlertGateRepoUrl:
         pr_manager = MagicMock()
         pr_manager.get_pr_feedback.return_value = _feedback()
         with (
-            patch(f"{_MODULE}.PullRequestManager", return_value=pr_manager),
-            patch(f"{_MODULE}.CIResultsManager"),
-            patch(f"{_MODULE}._wait_for_code_scanning", return_value=None),
+            patch(f"{_ALERTS}.PullRequestManager", return_value=pr_manager),
+            patch(f"{_ALERTS}.CIResultsManager"),
+            patch(f"{_ALERTS}._wait_for_code_scanning", return_value=None),
         ):
             yield pr_manager
 
     def test_failed_scanning_run(self, pr_manager: MagicMock) -> None:
         with patch(
-            f"{_MODULE}._wait_for_code_scanning", return_value="code-scanning failed"
+            f"{_ALERTS}._wait_for_code_scanning", return_value="code-scanning failed"
         ):
             outcome = _check_alert_gate(URL, 7, _SHA)
 

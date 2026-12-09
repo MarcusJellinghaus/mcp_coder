@@ -11,15 +11,11 @@ import pytest
 from requests.exceptions import RetryError
 
 from mcp_coder.mcp_workspace_github import GithubException
-from mcp_coder.workflow_steps.merge import (
-    AlertGateResult,
-    check_ci_on_sha,
-    pr_head_sha,
-    run_alert_gate,
-    squash_merge,
-)
+from mcp_coder.workflow_steps.merge import check_ci_on_sha, pr_head_sha, squash_merge
+from mcp_coder.workflow_steps.merge_alerts import AlertGateResult, run_alert_gate
 
 _MODULE = "mcp_coder.workflow_steps.merge"
+_ALERTS = "mcp_coder.workflow_steps.merge_alerts"
 _PROJECT = Path("/fake/project")
 _BRANCH = "123-feature"
 _SHA = "a" * 40
@@ -123,9 +119,9 @@ def _gate() -> Iterator[GateMocks]:
     pr_manager = MagicMock()
     pr_manager.get_pr_feedback.return_value = _feedback()
     with (
-        patch(f"{_MODULE}.PullRequestManager", return_value=pr_manager),
-        patch(f"{_MODULE}.CIResultsManager") as ci_cls,
-        patch(f"{_MODULE}.time.sleep"),
+        patch(f"{_ALERTS}.PullRequestManager", return_value=pr_manager),
+        patch(f"{_ALERTS}.CIResultsManager") as ci_cls,
+        patch(f"{_ALERTS}.time.sleep"),
     ):
         ci_cls.return_value.get_latest_ci_status.return_value = _run()
         yield GateMocks(pr_manager=pr_manager, ci_manager=ci_cls.return_value)

@@ -15,11 +15,8 @@ from mcp_coder.mcp_workspace_git import (
     get_current_branch_name,
 )
 from mcp_coder.utils.log_utils import OUTPUT
-from mcp_coder.workflow_steps.merge import (
-    finish_auto_merge,
-    resolve_merge_issue_number,
-    run_auto_merge,
-)
+from mcp_coder.workflow_steps.merge import resolve_merge_issue_number, run_auto_merge
+from mcp_coder.workflow_steps.merge_finish import finish_auto_merge
 from mcp_coder.workflow_steps.rebase import (
     BRANCH_MOVED_NEXT_STEP,
     BRANCH_MOVED_REASON,

@@ -25,9 +25,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 1: Move the alert gate and the finish functions out of `merge.py` — [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation: create `merge_alerts.py` / `merge_finish.py`, update `merge.py`, consumers, test patch targets and docs
-- [ ] Quality checks (format, ruff, mypy, targeted + full unit pytest) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: create `merge_alerts.py` / `merge_finish.py`, update `merge.py`, consumers, test patch targets and docs
+- [x] Quality checks (format, ruff, mypy, targeted + full unit pytest) — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: Move the alert-gate tests into `test_merge_alerts.py` — [step_2.md](./steps/step_2.md)
 

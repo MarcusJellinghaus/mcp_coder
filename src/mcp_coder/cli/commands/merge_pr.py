@@ -14,12 +14,8 @@ from pathlib import Path
 
 from ...mcp_workspace_git import list_remote_branches
 from ...mcp_workspace_github import PRFeedback, PullRequestData, PullRequestManager
-from ...workflow_steps.merge import (
-    check_ci_on_sha,
-    pr_head_sha,
-    run_alert_gate,
-    squash_merge,
-)
+from ...workflow_steps.merge import check_ci_on_sha, pr_head_sha, squash_merge
+from ...workflow_steps.merge_alerts import run_alert_gate
 from ...workflow_steps.rebase import _poll_mergeable_state
 from ...workflow_utils.rate_limit import as_rate_limit
 from ...workflows.utils import resolve_project_dir

@@ -10,11 +10,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from mcp_coder.workflow_steps.merge import (
-    _wait_for_code_scanning,
-    resolve_merge_issue_number,
-    run_auto_merge,
-)
+from mcp_coder.workflow_steps.merge import resolve_merge_issue_number, run_auto_merge
+from mcp_coder.workflow_steps.merge_alerts import _wait_for_code_scanning
 from mcp_coder.workflow_steps.pr_description import refresh_pr_description
 from mcp_coder.workflow_steps.rebase import (
     _attempt_rebase_and_push,
@@ -25,6 +22,7 @@ PhaseLines = Callable[[], list[dict[str, str]]]
 
 _REBASE = "mcp_coder.workflow_steps.rebase"
 _MERGE = "mcp_coder.workflow_steps.merge"
+_ALERTS = "mcp_coder.workflow_steps.merge_alerts"
 _PR_DESC = "mcp_coder.workflow_steps.pr_description"
 
 _SHA = "a" * 40
@@ -99,8 +97,8 @@ class TestMergePhases:
             "run": {"commit_sha": _SHA, "status": "completed", "conclusion": "success"}
         }
         with (
-            patch(f"{_MERGE}.CIResultsManager", return_value=manager),
-            patch(f"{_MERGE}.time.sleep"),
+            patch(f"{_ALERTS}.CIResultsManager", return_value=manager),
+            patch(f"{_ALERTS}.time.sleep"),
         ):
             assert _wait_for_code_scanning(tmp_path, 7, _SHA) is None
 

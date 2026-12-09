@@ -6,14 +6,14 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from mcp_coder.workflow_steps.merge import (
-    MergeOutcome,
+from mcp_coder.workflow_steps.merge import MergeOutcome
+from mcp_coder.workflow_steps.merge_finish import (
     finish_auto_merge,
     finish_merge_outcome,
 )
 from mcp_coder.workflow_utils.github_target import Target
 
-_MOD = "mcp_coder.workflow_steps.merge"
+_MOD = "mcp_coder.workflow_steps.merge_finish"
 _FIELDS = (("Stage", "Auto-merge"), ("Error", "refused"))
 
 

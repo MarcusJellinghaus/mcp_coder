@@ -21,6 +21,7 @@ from tests.section_pattern import SECTION_PATTERN
 
 _MODULE = "mcp_coder.workflows.fix_ci.core"
 _MERGE = "mcp_coder.workflow_steps.merge"
+_ALERTS = "mcp_coder.workflow_steps.merge_alerts"
 _LABELS = "mcp_coder.workflow_utils.label_transitions"
 _ISSUE = 123
 _BRANCH = f"{_ISSUE}-fix-something"
@@ -130,6 +131,8 @@ def test_fix_ci_output_line_set(
         patch(f"{_MERGE}.PullRequestManager", pr_manager),
         patch(f"{_MERGE}.CIResultsManager", merge_ci),
         patch(f"{_MERGE}.get_latest_commit_sha", return_value=_SHA2),
+        patch(f"{_ALERTS}.PullRequestManager", pr_manager),
+        patch(f"{_ALERTS}.CIResultsManager", merge_ci),
         patch(f"{_LABELS}.IssueManager", issue_manager_cls),
     ):
         rc = run_fix_ci_workflow(

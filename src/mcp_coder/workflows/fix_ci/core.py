@@ -18,11 +18,8 @@ from mcp_coder.workflow_steps.commit import (
     PushRejectedError,
     check_formatter_config,
 )
-from mcp_coder.workflow_steps.merge import (
-    finish_auto_merge,
-    resolve_merge_issue_number,
-    run_auto_merge,
-)
+from mcp_coder.workflow_steps.merge import resolve_merge_issue_number, run_auto_merge
+from mcp_coder.workflow_steps.merge_finish import finish_auto_merge
 from mcp_coder.workflow_steps.pr_description import refresh_pr_description
 from mcp_coder.workflow_utils.failure_handling import (
     WorkflowFailure,

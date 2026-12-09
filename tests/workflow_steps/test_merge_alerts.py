@@ -20,6 +20,7 @@ from mcp_coder.workflow_steps.merge import (
 from mcp_coder.workflow_steps.rebase import RebaseOutcome
 
 _MODULE = "mcp_coder.workflow_steps.merge"
+_ALERTS = "mcp_coder.workflow_steps.merge_alerts"
 _PROJECT = Path("/fake/project")
 _BRANCH = "123-feature"
 _SHA = "a" * 40
@@ -101,8 +102,10 @@ def _mocks() -> Iterator[Mocks]:
     pr_manager.merge_pull_request.return_value = MERGED
     pr_manager.get_pr_feedback.return_value = _feedback()
     with (
-        patch(f"{_MODULE}.PullRequestManager", return_value=pr_manager),
+        patch(f"{_MODULE}.PullRequestManager", return_value=pr_manager) as pr_cls,
+        patch(f"{_ALERTS}.PullRequestManager", pr_cls),
         patch(f"{_MODULE}.CIResultsManager") as ci_cls,
+        patch(f"{_ALERTS}.CIResultsManager", ci_cls),
         patch(f"{_MODULE}.get_latest_commit_sha", return_value=_SHA) as latest_sha,
         patch(
             f"{_MODULE}._poll_for_ci_completion",
@@ -114,7 +117,7 @@ def _mocks() -> Iterator[Mocks]:
             return_value=RebaseOutcome("ok", "main", "1234567"),
         ),
         patch(f"{_MODULE}._reset_hard", return_value=True),
-        patch(f"{_MODULE}.time.sleep") as sleep,
+        patch(f"{_ALERTS}.time.sleep") as sleep,
     ):
         ci_cls.return_value.get_latest_ci_status.return_value = SUCCESS
         yield Mocks(
@@ -213,7 +216,7 @@ class TestWaitForCodeScanning:
     ) -> None:
         mocks.ci_manager.get_latest_ci_status.side_effect = [NO_RUN] * 8
 
-        with caplog.at_level(logging.WARNING, logger=_MODULE):
+        with caplog.at_level(logging.WARNING, logger=_ALERTS):
             _check_alert_gate(_PROJECT, 7, _SHA)
 
         assert any(
@@ -244,7 +247,7 @@ class TestCheckAlertGate:
     ) -> None:
         mocks.pr_manager.get_pr_feedback.return_value = _feedback(alerts=[ALERT, ALERT])
 
-        with caplog.at_level(logging.DEBUG, logger=_MODULE):
+        with caplog.at_level(logging.DEBUG, logger=_ALERTS):
             outcome = _check_alert_gate(_PROJECT, 7, _SHA)
 
         assert outcome == MergeOutcome("pr_created")
@@ -308,7 +311,7 @@ class TestCheckAlertGate:
             skipped={"alerts": exc}
         )
 
-        with caplog.at_level(logging.WARNING, logger=_MODULE):
+        with caplog.at_level(logging.WARNING, logger=_ALERTS):
             outcome = _check_alert_gate(_PROJECT, 7, _SHA)
 
         assert outcome is None
