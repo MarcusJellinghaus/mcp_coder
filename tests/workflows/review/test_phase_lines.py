@@ -15,8 +15,9 @@ from unittest.mock import MagicMock
 import pytest
 
 from mcp_coder.checks.branch_status import CIStatus
+from mcp_coder.workflow_steps.commit import PushRejectedError
 from mcp_coder.workflow_utils.task_tracker import TaskTrackerSectionNotFoundError
-from mcp_coder.workflows.review import gates
+from mcp_coder.workflows.review import gates, steps
 from mcp_coder.workflows.review.config import REVIEW_IMPLEMENTATION, REVIEW_PLAN
 from mcp_coder.workflows.review.gates import (
     check_ci_proven_gate,
@@ -201,6 +202,62 @@ def test_ci_proven_gate_status(
 
     assert check_ci_proven_gate(tmp_path)[0] == reason
     own = _assert_pairs(phase_lines(), "ci_proven_gate")
+    assert own[1]["status"] == status
+
+
+@pytest.mark.parametrize(
+    ("rebase_ok", "ci", "is_dismiss", "reason", "status"),
+    [
+        (True, True, True, None, "ok"),
+        (True, False, False, "ci", "ok"),
+        (True, False, True, "ci", "error"),
+        (False, True, True, "rebase", "error"),
+        (True, PushRejectedError("moved"), False, "branch_moved", "error"),
+        (True, RuntimeError("boom"), False, "general", "error"),
+    ],
+)
+def test_after_steps_status(  # pylint: disable=too-many-arguments
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    phase_lines: PhaseLines,
+    rebase_ok: bool,
+    ci: bool | Exception,
+    is_dismiss: bool,
+    reason: str | None,
+    status: str,
+) -> None:
+    """A blocking ``after_steps`` ends ``error``; a mid-loop red CI finding ``ok``."""
+    monkeypatch.setattr(
+        steps,
+        "rebase_with_llm_fallback",
+        MagicMock(return_value=SimpleNamespace(ok=rebase_ok, reason="conflict")),
+    )
+    monkeypatch.setattr(
+        steps, "get_current_branch_name", MagicMock(return_value="feature")
+    )
+    monkeypatch.setattr(steps, "get_latest_commit_sha", MagicMock(return_value="abc"))
+    monkeypatch.setattr(
+        steps,
+        "check_and_fix_ci",
+        (
+            MagicMock(side_effect=ci)
+            if isinstance(ci, Exception)
+            else MagicMock(return_value=ci)
+        ),
+    )
+
+    result = _after_steps(
+        REVIEW_IMPLEMENTATION,
+        tmp_path,
+        "claude",
+        None,
+        None,
+        is_dismiss=is_dismiss,
+        round_label="Code review round 1",
+    )
+
+    assert result[0] == reason
+    own = _assert_pairs(phase_lines(), "after_steps")
     assert own[1]["status"] == status
 
 

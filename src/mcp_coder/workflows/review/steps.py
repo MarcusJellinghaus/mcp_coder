@@ -165,7 +165,7 @@ def _after_steps(
     if not config.run_after_steps:
         return None, None, None
 
-    with log_phase("after_steps"):
+    with log_phase("after_steps") as phase:
         # --- rebase gate (mandated: never success on an unresolved rebase) ---
         logger.log(OUTPUT, "%s: rebase", round_label)
         outcome = rebase_with_llm_fallback(project_dir, provider, mcp_config)
@@ -174,6 +174,7 @@ def _after_steps(
                 "Rebase gate did not pass (%s); routing to needs-human",
                 outcome.reason,
             )
+            phase.fail()
             return "rebase", outcome, None
 
         # --- CI gate ---
@@ -202,14 +203,19 @@ def _after_steps(
             )
         except PushRejectedError as exc:
             logger.error("CI fix push was rejected; failing the review: %s", exc)
+            phase.fail()
             return "branch_moved", outcome, comment_safe(str(exc))
         except Exception as exc:  # pylint: disable=broad-exception-caught
             logger.error("CI gate raised; failing the review: %s", exc, exc_info=True)
             reason = llm_failure_reason(exc) or "general"
+            phase.fail()
             return reason, outcome, comment_safe(exception_summary(exc))
         if ci_ok:
             return None, outcome, None
-        if not is_dismiss:
+        if is_dismiss:
+            # Red CI on the dismiss gate is terminal; mid-loop it is a finding
+            phase.fail()
+        else:
             logger.log(
                 OUTPUT, "CI is red mid-loop; carrying it forward as a review finding"
             )
