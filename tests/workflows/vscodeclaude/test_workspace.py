@@ -8,7 +8,6 @@ import pytest
 
 from mcp_coder.utils.subprocess_runner import CalledProcessError, CommandResult
 from mcp_coder.workflows.vscodeclaude.workspace import (
-    create_status_file,
     create_vscode_task,
     create_workspace_file,
     get_workspace_file_path,
@@ -356,51 +355,6 @@ class TestWorkspaceSetup:
         for task in auto_tasks:
             assert task["command"] != "code"
             assert "code" not in task.get("args", [])
-
-    def test_create_status_file(
-        self, tmp_path: Path, mock_vscodeclaude_config: None
-    ) -> None:
-        """Creates status txt file with plain text banner format."""
-        create_status_file(
-            folder_path=tmp_path,
-            issue_number=123,
-            issue_title="Add feature",
-            status="status-07:code-review",
-            repo_full_name="owner/repo",
-            branch_name="feature-123",
-            issue_url="https://github.com/owner/repo/issues/123",
-            is_intervention=False,
-        )
-
-        status_file = tmp_path / ".vscodeclaude_status.txt"
-        assert status_file.exists()
-
-        content = status_file.read_text(encoding="utf-8")
-        assert "#123" in content
-        assert "Add feature" in content
-        assert "Branch:" in content
-        assert "feature-123" in content
-        assert "Started:" in content
-
-    def test_create_status_file_intervention(
-        self, tmp_path: Path, mock_vscodeclaude_config: None
-    ) -> None:
-        """Status file includes intervention warning when set."""
-        create_status_file(
-            folder_path=tmp_path,
-            issue_number=123,
-            issue_title="Test",
-            status="status-07:code-review",
-            repo_full_name="owner/repo",
-            branch_name="main",
-            issue_url="https://github.com/owner/repo/issues/123",
-            is_intervention=True,
-        )
-
-        status_file = tmp_path / ".vscodeclaude_status.txt"
-        assert status_file.exists()
-        content = status_file.read_text(encoding="utf-8")
-        assert "INTERVENTION" in content
 
 
 @pytest.mark.parametrize(

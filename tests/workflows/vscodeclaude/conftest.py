@@ -120,6 +120,10 @@ def mock_vscodeclaude_config(monkeypatch: pytest.MonkeyPatch) -> None:
         "mcp_coder.workflows.vscodeclaude.startup_script.get_vscodeclaude_config",
         _mock_get_vscodeclaude_config,
     )
+    monkeypatch.setattr(
+        "mcp_coder.workflows.vscodeclaude.status_file.get_vscodeclaude_config",
+        _mock_get_vscodeclaude_config,
+    )
 
 
 # ---------------------------------------------------------------------------

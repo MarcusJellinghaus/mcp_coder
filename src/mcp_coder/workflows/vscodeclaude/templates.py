@@ -163,7 +163,7 @@ INTERVENTION_LINE = """Mode:    ⚠️ INTERVENTION
 """
 
 # Status-file block surfacing the most recent automated failure/handoff
-# comment (see workspace._find_marked_comment), appended after the banner.
+# comment (see status_file._find_marked_comment), appended after the banner.
 STATUS_NOTE_TEMPLATE = (
     "❌ Last automated note:\n"
     "--------------------------------------------------------------------------\n"
@@ -171,7 +171,7 @@ STATUS_NOTE_TEMPLATE = (
     "--------------------------------------------------------------------------\n"
 )
 
-# Name of the per-session status file, shared with `workspace.get_status_file_path`
+# Name of the per-session status file, shared with `status_file.get_status_file_path`
 # so the gitignore block and the path helper cannot drift apart.
 STATUS_FILE_NAME = ".vscodeclaude_status.txt"
 

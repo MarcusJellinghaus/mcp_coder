@@ -366,6 +366,9 @@ from .status import (
     status_rows,
 )
 
+# Status banner file
+from .status_file import create_status_file
+
 # Types and constants
 from .types import (
     DEFAULT_MAX_SESSIONS,
@@ -390,7 +393,6 @@ from .types import (
 
 # Workspace setup
 from .workspace import (
-    create_status_file,
     create_vscode_task,
     create_workspace_file,
     run_setup_commands,

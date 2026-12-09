@@ -132,7 +132,7 @@ On a PR whose author is untrusted, neither review feedback nor alerts are read. 
 An account that posts PRs or ❌ notes on the owner's behalf (e.g. a Jenkins machine user via `github_credentials_id`) must be `COLLABORATOR` or listed in `[github] trusted_commenters` on both hosts:
 
 - the Jenkins coordinator agent (PR-health) — otherwise its PRs never reach `status-91`;
-- the vscodeclaude host (❌ notes in the status file, `workflows/vscodeclaude/workspace.py`) — otherwise its ❌ notes are dropped from the status file.
+- the vscodeclaude host (❌ notes in the status file, `workflows/vscodeclaude/status_file.py`) — otherwise its ❌ notes are dropped from the status file.
 
 An open issue with more than one `status-*` label is logged as ERROR on every coordinator run (→ UNSTABLE build) until fixed.
 

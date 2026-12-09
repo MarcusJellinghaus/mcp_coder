@@ -605,7 +605,7 @@ _._no_pr_health
 # get_trusted_commenters so tests never read the user's trusted_commenters config.
 _._no_allowlist
 
-# tests/workflows/vscodeclaude/test_status_note.py - autouse fixture stubbing
+# tests/workflows/vscodeclaude/test_status_file.py - autouse fixture stubbing
 # get_trusted_commenters so tests never read the user's trusted_commenters config.
 _._empty_allowlist
 

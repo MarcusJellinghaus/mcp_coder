@@ -11,10 +11,8 @@ from mcp_coder.workflows.vscodeclaude.detection import (
     _title_binds,
 )
 from mcp_coder.workflows.vscodeclaude.startup_script import create_startup_script
-from mcp_coder.workflows.vscodeclaude.workspace import (
-    create_status_file,
-    create_workspace_file,
-)
+from mcp_coder.workflows.vscodeclaude.status_file import create_status_file
+from mcp_coder.workflows.vscodeclaude.workspace import create_workspace_file
 
 WORKSPACE = "mcp_coder.workflows.vscodeclaude.workspace"
 ISSUE_URL = "https://github.com/owner/repo/issues/123"
@@ -81,7 +79,10 @@ class TestStatusFileUntrusted:
         note: str | None = None,
         is_intervention: bool = False,
     ) -> str:
-        monkeypatch.setattr(f"{WORKSPACE}._fetch_marked_comment", lambda *_args: note)
+        monkeypatch.setattr(
+            "mcp_coder.workflows.vscodeclaude.status_file._fetch_marked_comment",
+            lambda *_args: note,
+        )
         create_status_file(
             folder_path=tmp_path,
             issue_number=123,

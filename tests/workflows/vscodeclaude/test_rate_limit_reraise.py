@@ -24,8 +24,8 @@ from mcp_coder.workflows.vscodeclaude.session_restart import (
     BranchPrepResult,
     restart_closed_sessions,
 )
+from mcp_coder.workflows.vscodeclaude.status_file import _fetch_marked_comment
 from mcp_coder.workflows.vscodeclaude.types import VSCodeClaudeSession
-from mcp_coder.workflows.vscodeclaude.workspace import _fetch_marked_comment
 from tests.github_factories import make_issue_data
 from tests.workflows.vscodeclaude.conftest import (
     make_assessment,
@@ -37,7 +37,7 @@ ISSUES = "mcp_coder.workflows.vscodeclaude.issues"
 LAUNCH = "mcp_coder.workflows.vscodeclaude.eligible_launch"
 RESTART = "mcp_coder.workflows.vscodeclaude.session_restart"
 ASSESSMENT = "mcp_coder.workflows.vscodeclaude.assessment"
-WORKSPACE = "mcp_coder.workflows.vscodeclaude.workspace"
+STATUS_FILE = "mcp_coder.workflows.vscodeclaude.status_file"
 
 
 def _rate_limit() -> GithubException:
@@ -315,7 +315,7 @@ class TestFetchMarkedCommentRateLimit:
     ) -> None:
         manager = Mock()
         manager.get_comments.side_effect = _rate_limit()
-        monkeypatch.setattr(f"{WORKSPACE}.IssueManager", lambda **kw: manager)
+        monkeypatch.setattr(f"{STATUS_FILE}.IssueManager", lambda **kw: manager)
 
         with caplog.at_level(logging.WARNING):
             assert _fetch_marked_comment(tmp_path, 5) is None
