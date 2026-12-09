@@ -7,6 +7,16 @@ from unittest.mock import MagicMock, call, patch
 import pytest
 
 from mcp_coder.llm.mlflow_conversation_logger import mlflow_conversation
+from mcp_coder.llm.run_context import set_workflow
+
+
+@pytest.fixture(autouse=True)
+def _no_run_tags() -> Any:
+    """Keep new runs free of real git calls and the build's ci.* tags."""
+    with patch(
+        "mcp_coder.llm.mlflow_conversation_logger._run_tags", return_value={}
+    ) as mock_run_tags:
+        yield mock_run_tags
 
 
 class TestMlflowConversationHappyPath:
@@ -31,17 +41,20 @@ class TestMlflowConversationHappyPath:
             session_id=None,
             metadata={"model": "claude-3"},
         ) as result:
-            # Verify Phase 1 happened: start_run and log_artifact called
+            # Verify Phase 1 happened: start_run, prompt and step params artifacts
             mock_logger.start_run.assert_called_once()
-            mock_logger.log_artifact.assert_called_once_with(
-                "What is Python?", "step_0_prompt.txt"
-            )
+            artifact_calls = mock_logger.log_artifact.call_args_list
+            assert len(artifact_calls) == 2
+            assert artifact_calls[0] == call("What is Python?", "step_0_prompt.txt")
+            assert artifact_calls[1][0][1] == "step_0_all_params.json"
             # Caller sets response_data
             result["response_data"] = response_data
 
         # Verify Phase 2: log_conversation called with prompt and response
         mock_logger.log_conversation.assert_called_once_with(
-            "What is Python?", response_data, {"model": "claude-3"}
+            "What is Python?",
+            response_data,
+            {"model": "claude-3", "workflow": None, "stream_file_url": None},
         )
         mock_logger.end_run.assert_called_once_with("FINISHED", session_id="sid-1")
 
@@ -242,13 +255,14 @@ class TestMlflowConversationToolTrace:
         ) as result:
             result["response_data"] = response_data
 
-        # prompt.txt artifact + tool_trace.json artifact
+        # prompt.txt + all_params.json (phase 1) + tool_trace.json (phase 2)
         artifact_calls = mock_logger.log_artifact.call_args_list
-        assert len(artifact_calls) == 2
+        assert len(artifact_calls) == 3
         assert artifact_calls[0] == call("test", "step_0_prompt.txt")
+        assert artifact_calls[1][0][1] == "step_0_all_params.json"
         # Verify tool_trace.json content
-        trace_content = artifact_calls[1][0][0]
-        assert artifact_calls[1][0][1] == "step_0_tool_trace.json"
+        trace_content = artifact_calls[2][0][0]
+        assert artifact_calls[2][0][1] == "step_0_tool_trace.json"
         assert json.loads(trace_content) == tool_trace
 
     @patch("mcp_coder.llm.mlflow_conversation_logger.get_mlflow_logger")
@@ -272,10 +286,12 @@ class TestMlflowConversationToolTrace:
         ) as result:
             result["response_data"] = response_data
 
-        # Only prompt.txt artifact, no tool_trace.json
+        # Only the phase-1 artifacts, no tool_trace.json
         artifact_calls = mock_logger.log_artifact.call_args_list
-        assert len(artifact_calls) == 1
-        assert artifact_calls[0] == call("test", "step_0_prompt.txt")
+        assert [c[0][1] for c in artifact_calls] == [
+            "step_0_prompt.txt",
+            "step_0_all_params.json",
+        ]
 
     @patch("mcp_coder.llm.mlflow_conversation_logger.get_mlflow_logger")
     def test_no_tool_trace_artifact_when_empty_list(self, mock_get_logger: Any) -> None:
@@ -298,7 +314,105 @@ class TestMlflowConversationToolTrace:
         ) as result:
             result["response_data"] = response_data
 
-        # Only step_0_prompt.txt artifact
+        # Only the phase-1 artifacts, no tool_trace.json
         artifact_calls = mock_logger.log_artifact.call_args_list
-        assert len(artifact_calls) == 1
-        assert artifact_calls[0] == call("test", "step_0_prompt.txt")
+        assert [c[0][1] for c in artifact_calls] == [
+            "step_0_prompt.txt",
+            "step_0_all_params.json",
+        ]
+
+
+def _enabled_logger() -> MagicMock:
+    mock_logger = MagicMock()
+    mock_logger._is_enabled.return_value = True
+    mock_logger.has_session.return_value = False
+    mock_logger.current_step.return_value = 0
+    return mock_logger
+
+
+def _phase1_params(mock_logger: MagicMock) -> dict[str, Any]:
+    """Return the parsed step_0_all_params.json logged by phase 1."""
+    params_calls = [
+        c
+        for c in mock_logger.log_artifact.call_args_list
+        if c[0][1] == "step_0_all_params.json"
+    ]
+    assert len(params_calls) == 1
+    parsed: dict[str, Any] = json.loads(params_calls[0][0][0])
+    return parsed
+
+
+class TestMlflowConversationWorkflowAndStepParams:
+    """Workflow fallback from the run context and the phase-1 params artifact."""
+
+    @patch("mcp_coder.llm.mlflow_conversation_logger.get_mlflow_logger")
+    def test_workflow_from_context_in_phase1_params(self, mock_get_logger: Any) -> None:
+        """The context workflow lands in phase-1 params and phase-2 metadata."""
+        mock_logger = _enabled_logger()
+        mock_get_logger.return_value = mock_logger
+        set_workflow("implement")
+
+        with mlflow_conversation(
+            prompt="go",
+            provider="claude",
+            metadata={"step_name": "step_1", "branch_name": "b"},
+        ) as result:
+            result["response_data"] = {"text": "ok", "provider": "claude"}
+
+        params = _phase1_params(mock_logger)
+        assert params["workflow"] == "implement"
+        assert params["step_name"] == "step_1"
+        assert params["branch_name"] == "b"
+        assert params["provider"] == "claude"
+        assert params["prompt_length"] == 2
+        assert params["stream_file_url"] is None
+        assert mock_logger.log_conversation.call_args[0][2]["workflow"] == "implement"
+
+    @patch("mcp_coder.llm.mlflow_conversation_logger.get_mlflow_logger")
+    def test_explicit_metadata_workflow_wins(self, mock_get_logger: Any) -> None:
+        """An explicit metadata workflow is not replaced by the context value."""
+        mock_logger = _enabled_logger()
+        mock_get_logger.return_value = mock_logger
+        set_workflow("implement")
+
+        with mlflow_conversation(
+            prompt="go", provider="claude", metadata={"workflow": "custom"}
+        ) as result:
+            result["response_data"] = {"text": "ok", "provider": "claude"}
+
+        assert _phase1_params(mock_logger)["workflow"] == "custom"
+        assert mock_logger.log_conversation.call_args[0][2]["workflow"] == "custom"
+
+    @patch("mcp_coder.llm.mlflow_conversation_logger.get_mlflow_logger")
+    def test_failed_step_keeps_phase1_params(self, mock_get_logger: Any) -> None:
+        """A failing body still leaves workflow and step_name in phase-1 params."""
+        mock_logger = _enabled_logger()
+        mock_get_logger.return_value = mock_logger
+        set_workflow("review-implementation")
+
+        with pytest.raises(RuntimeError, match="boom"):
+            with mlflow_conversation(
+                prompt="go",
+                provider="claude",
+                metadata={"step_name": "review_round_1"},
+            ):
+                raise RuntimeError("boom")
+
+        params = _phase1_params(mock_logger)
+        assert params["workflow"] == "review-implementation"
+        assert params["step_name"] == "review_round_1"
+        mock_logger.log_conversation.assert_not_called()
+
+    @patch("mcp_coder.llm.mlflow_conversation_logger.get_mlflow_logger")
+    def test_caller_metadata_not_mutated(self, mock_get_logger: Any) -> None:
+        """The caller's metadata dict is copied, not modified."""
+        mock_get_logger.return_value = _enabled_logger()
+        set_workflow("implement")
+        metadata: dict[str, Any] = {"step_name": "s"}
+
+        with mlflow_conversation(
+            prompt="go", provider="claude", metadata=metadata
+        ) as result:
+            result["response_data"] = {"text": "ok", "provider": "claude"}
+
+        assert metadata == {"step_name": "s"}

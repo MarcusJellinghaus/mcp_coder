@@ -238,6 +238,16 @@ def reset_logging() -> Generator[None, None, None]:
 
 
 @pytest.fixture(autouse=True)
+def reset_workflow_context() -> Generator[None, None, None]:
+    """Clear the workflow context variable around every test (it outlives a test on a worker)."""
+    from mcp_coder.llm.run_context import set_workflow
+
+    set_workflow(None)
+    yield
+    set_workflow(None)
+
+
+@pytest.fixture(autouse=True)
 def _resolvable_formatter(
     request: pytest.FixtureRequest,
 ) -> Generator[None, None, None]:

@@ -220,6 +220,7 @@ def refresh_pr_description(
             mcp_config=mcp_config,
             settings_file=settings_file,
             branch_name=get_branch_name_for_logging(project_dir),
+            step_name="pr_description_refresh",
         )["text"].strip()
 
         if text.upper().startswith("UNCHANGED"):

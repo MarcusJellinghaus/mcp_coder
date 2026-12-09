@@ -253,6 +253,7 @@ def run_planning_prompts(
             mcp_config=mcp_config,
             settings_file=settings_file,
             branch_name=branch_name,
+            step_name="plan_analysis",
         )
 
         if not response_1 or not response_1.get("text"):
@@ -329,6 +330,7 @@ def run_planning_prompts(
             mcp_config=mcp_config,
             settings_file=settings_file,
             branch_name=branch_name,
+            step_name="plan_simplify",
         )
 
         if not response_2 or not response_2.get("text"):
@@ -376,6 +378,7 @@ def run_planning_prompts(
             mcp_config=mcp_config,
             settings_file=settings_file,
             branch_name=branch_name,
+            step_name="plan_create",
         )
 
         if not response_3 or not response_3.get("text"):

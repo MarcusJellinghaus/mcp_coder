@@ -218,6 +218,12 @@ class TestRefreshPrDescription:
 
         assert _refresh() is False
 
+    def test_llm_call_named_for_step_log(self, mocks: dict[str, MagicMock]) -> None:
+        """The LLM call is logged under the step name pr_description_refresh."""
+        _refresh()
+
+        assert mocks["llm"].call_args.kwargs["step_name"] == "pr_description_refresh"
+
 
 def test_refresh_prompt_has_placeholders() -> None:
     """The refresh prompt loads from prompts.md with all placeholders."""

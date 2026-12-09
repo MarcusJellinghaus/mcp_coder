@@ -192,6 +192,7 @@ def generate_commit_message_with_llm(  # pylint: disable=too-many-statements
             mcp_config=mcp_config,
             settings_file=settings_file,
             branch_name=branch_name,
+            step_name="commit_message",
         )["text"]
 
         if not response or not response.strip():

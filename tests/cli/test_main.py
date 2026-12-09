@@ -16,6 +16,7 @@ from mcp_coder.cli.main import (
     create_parser,
     main,
 )
+from mcp_coder.llm.run_context import get_workflow
 from mcp_coder.utils.subprocess_runner import execute_subprocess
 
 
@@ -360,6 +361,42 @@ class TestTrafficLogContext:
         assert rc == 0
         assert parent.mock_calls[0] == call.set_context("vscodeclaude status")
         assert parent.execute.call_count == 1
+
+    @pytest.mark.parametrize(
+        ("argv", "handler", "expected"),
+        [
+            (
+                ["mcp-coder", "check", "branch-status"],
+                "mcp_coder.cli.commands.check_branch_status.execute_check_branch_status",
+                "check-branch-status",
+            ),
+            (
+                ["mcp-coder", "implement"],
+                "mcp_coder.cli.main.execute_implement",
+                "implement",
+            ),
+        ],
+    )
+    def test_main_sets_workflow_before_dispatch(
+        self, argv: list[str], handler: str, expected: str
+    ) -> None:
+        """main() sets the hyphenated command name as workflow before dispatch."""
+        seen: list[str | None] = []
+
+        def _record(*_args: object, **_kwargs: object) -> int:
+            seen.append(get_workflow())
+            return 0
+
+        with (
+            patch(handler, side_effect=_record),
+            patch("mcp_coder.cli.main.set_traffic_log_context"),
+            patch("mcp_coder.cli.main.ensure_truststore"),
+            patch("sys.argv", argv),
+        ):
+            rc = main()
+
+        assert rc == 0
+        assert seen == [expected]
 
 
 class TestCLIEntryPoint:

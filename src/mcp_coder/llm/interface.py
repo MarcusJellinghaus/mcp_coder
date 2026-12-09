@@ -113,6 +113,7 @@ def prompt_llm(
     branch_name: str | None = None,
     inject_prompts: bool = False,
     bash_grants: Sequence[str] | None = None,
+    step_name: str | None = None,
 ) -> LLMResponseDict:
     """Ask a question to an LLM provider with full session management.
 
@@ -142,6 +143,8 @@ def prompt_llm(
             runs inject nothing.
         bash_grants: Exact `Bash(...)` grants; enables the Bash tool only when
             non-empty. Claude provider only; ignored for other providers.
+        step_name: Workflow step label logged to MLflow; unrelated to MLflow's
+            step_N artifact counter.
 
     Returns:
         LLMResponseDict containing:
@@ -214,7 +217,11 @@ def prompt_llm(
         )
 
     cwd = str(project_path)
-    metadata = {"branch_name": branch_name, "working_directory": cwd}
+    metadata = {
+        "branch_name": branch_name,
+        "working_directory": cwd,
+        "step_name": step_name,
+    }
 
     with mlflow_conversation(question, provider, session_id, metadata) as mlflow_ctx:
         if provider == "langchain":

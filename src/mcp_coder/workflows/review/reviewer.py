@@ -243,6 +243,7 @@ def _run_reviewer(
     tasks: list[str] | None,
     ci_note: str | None = None,
     pr_note: str | None = None,
+    retry: int = 0,
 ) -> LLMResponseDict:
     """Run one reviewer turn — a fresh review, or a resume that applies tasks.
 
@@ -274,6 +275,8 @@ def _run_reviewer(
         pr_note: Optional PR-feedback-as-findings note appended to a *fresh*
             reviewer prompt (see ``_pr_feedback_note``); ignored on a
             task-application resume.
+        retry: 0-based index of this fresh review in the empty-report retry
+            loop; ignored when ``tasks`` is set.
 
     Returns:
         The reviewer's :class:`LLMResponseDict`.
@@ -304,6 +307,13 @@ def _run_reviewer(
             f"report:\n{task_lines}"
         )
 
+    if tasks is not None:
+        step_name = f"review_round_{round_number}_apply"
+    elif retry:
+        step_name = f"review_round_{round_number}_retry_{retry}"
+    else:
+        step_name = f"review_round_{round_number}"
+
     return prompt_llm(
         prompt,
         provider=provider,
@@ -314,6 +324,7 @@ def _run_reviewer(
         mcp_config=mcp_config,
         settings_file=settings_file,
         branch_name=branch_name,
+        step_name=step_name,
     )
 
 
@@ -386,6 +397,8 @@ def _get_verdict(
             mcp_config=mcp_config,
             settings_file=settings_file,
             branch_name=branch_name,
+            step_name=f"supervisor_round_{round_number}"
+            + (f"_repair_{attempts}" if attempts else ""),
         )
         new_sid = response["session_id"]
         if new_sid is None:

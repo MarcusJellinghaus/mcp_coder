@@ -5,8 +5,9 @@
   the artifact text. Executor builds archive ``repo/logs/**``: the Claude
   stream NDJSON files (``logs/claude-sessions/``) and the MCP server logs.
 - MLflow: the SQLite DB and the local artifact folders named in mcp-coder's
-  MLflow config. Only Claude session ids, step names and metric/tag keys are
-  read, not conversation content.
+  MLflow config. Read per step: the step params (workflow, step name, branch,
+  archived stream-file URL) and the Claude session id; per run: the tag values
+  and whether a ``duration_ms`` metric exists. Not the conversation content.
 """
 
 import json
@@ -20,7 +21,7 @@ from urllib.parse import unquote, urlparse
 from mcp_coder.jenkins_operations import JenkinsClient
 from mcp_coder.utils.mlflow_config_loader import load_mlflow_config
 
-_STEP_FILE = re.compile(r"^step_(\d+)_conversation\.json$")
+_STEP_FILE = re.compile(r"^step_(\d+)_prompt\.txt$")
 
 
 def jenkins_handle(client: JenkinsClient) -> Any:
@@ -112,13 +113,26 @@ def _artifact_dir(uri: str) -> Path | None:
     return folder if folder.is_dir() else None
 
 
+def _load_json(path: Path) -> dict[str, Any]:
+    """A JSON object file, or ``{}`` when missing, unreadable or not an object."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
 def mlflow_steps(since: float) -> list[dict[str, Any]]:
-    """One row per MLflow conversation step started after ``since``.
+    """One row per MLflow conversation step in runs started after ``since``.
+
+    Steps are listed from ``step_N_prompt.txt``, written before the LLM call,
+    so steps that failed or timed out are included (``session_id`` None).
 
     Returns:
-        Rows with ``run_id``, ``step``, ``session_id``, ``step_name``,
-        ``branch_name``, the run's tag keys and whether a ``duration_ms``
-        metric was logged.
+        Rows with ``run_id``, ``step``, ``session_id``, ``workflow``,
+        ``step_name``, ``branch_name``, ``stream_file_url`` (from
+        ``step_N_all_params.json``), ``tags`` (the run's tag values by key)
+        and whether a ``duration_ms`` metric was logged.
     """
     db = mlflow_db()
     if db is None or not db.is_file():
@@ -130,9 +144,9 @@ def mlflow_steps(since: float) -> list[dict[str, Any]]:
             "WHERE lifecycle_stage='active' AND start_time >= ?",
             (int(since * 1000),),
         ).fetchall()
-        tags: dict[str, set[str]] = {}
-        for run_id, key in conn.execute("SELECT run_uuid, key FROM tags"):
-            tags.setdefault(run_id, set()).add(key)
+        tags: dict[str, dict[str, str]] = {}
+        for run_id, key, value in conn.execute("SELECT run_uuid, key, value FROM tags"):
+            tags.setdefault(run_id, {})[key] = value
         duration_runs = {
             r
             for (r,) in conn.execute(
@@ -151,20 +165,20 @@ def mlflow_steps(since: float) -> list[dict[str, Any]]:
             match = _STEP_FILE.match(path.name)
             if not match:
                 continue
-            try:
-                data = json.loads(path.read_text(encoding="utf-8"))
-            except (OSError, json.JSONDecodeError):
-                continue
-            meta = data.get("metadata") or {}
-            response = data.get("response_data") or {}
+            n = int(match.group(1))
+            params = _load_json(folder / f"step_{n}_all_params.json")
+            conv = _load_json(folder / f"step_{n}_conversation.json")
+            response = conv.get("response_data") or {}
             rows.append(
                 {
                     "run_id": run_id,
-                    "step": int(match.group(1)),
+                    "step": n,
                     "session_id": response.get("session_id"),
-                    "step_name": meta.get("step_name"),
-                    "branch_name": meta.get("branch_name"),
-                    "tags": sorted(tags.get(run_id, set())),
+                    "workflow": params.get("workflow"),
+                    "step_name": params.get("step_name"),
+                    "branch_name": params.get("branch_name"),
+                    "stream_file_url": params.get("stream_file_url"),
+                    "tags": tags.get(run_id, {}),
                     "has_duration_metric": run_id in duration_runs,
                 }
             )

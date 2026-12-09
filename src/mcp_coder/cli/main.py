@@ -13,6 +13,7 @@ import sys
 faulthandler.enable(file=sys.stderr, all_threads=True)
 
 from .. import __version__
+from ..llm.run_context import set_workflow
 from ..mcp_workspace_github import set_traffic_log_context
 from ..utils.log_utils import OUTPUT, setup_logging
 from ..utils.ssl_setup import ensure_truststore
@@ -338,7 +339,9 @@ def main() -> int:
     parser = create_parser()
     args = parser.parse_args()
     if args.command:
-        set_traffic_log_context(_command_name(args))
+        command = _command_name(args)
+        set_traffic_log_context(command)
+        set_workflow(command.replace(" ", "-"))
 
     # Initialize logging with resolved level
     log_level = _resolve_log_level(args)

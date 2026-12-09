@@ -100,6 +100,7 @@ def run_finalisation(
             settings_file=settings_file,
             branch_name=branch_name,
             bash_grants=bash_grants,
+            step_name="finalisation",
         )
     finally:
         # Never let a marker reach a commit: commit_all_changes stages everything.

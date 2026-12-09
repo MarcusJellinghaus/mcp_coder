@@ -365,6 +365,7 @@ _.temp_log_file
 _.isolated_temp_dir
 _.session_temp_dir
 _.reset_logging
+_.reset_workflow_context
 _.cleanup_test_artifacts
 _.mock_labels_config
 _.git_repo_with_files
@@ -781,3 +782,7 @@ _.fixture_hub_window, _.fixture_make_hub_window, _.fixture_open_dialog
 _.fixture_run_engine, _.fixture_opened_urls, _.fixture_bot_logger_levels
 _.fixture_log_engine, _.fixture_log_dock, _._restore_root_level, _._restore_log_levels
 _.fixture_fake_tray, _.fixture_no_tray, _.fixture_clear_dialogs
+
+# tests/llm/ test_interface_mlflow.py, test_mlflow_conversation_logger.py and
+# test_mlflow_run_tags.py - autouse fixtures keeping run tags and Jenkins env out
+_._no_run_tags, _._clear_ci_env

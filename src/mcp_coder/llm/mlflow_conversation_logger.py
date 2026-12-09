@@ -1,21 +1,113 @@
 """Two-phase MLflow conversation logging context manager.
 
 Provides a context manager that wraps LLM calls with automatic MLflow logging:
-- Phase 1 (before yield): starts run, logs prompt artifact (survives timeout/kill)
+- Phase 1 (before yield): starts run, logs prompt and step params artifacts
+  (survive timeout/kill)
 - Phase 2 (finally): logs response, metrics, artifacts, ends run
 """
 
 import json
 import logging
+import os
 from collections.abc import Generator
 from contextlib import contextmanager
+from importlib.metadata import PackageNotFoundError, version
+from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
-from .mlflow_logger import get_mlflow_logger
+from ..mcp_workspace_git import (
+    extract_issue_number_from_branch,
+    get_repository_identifier,
+)
+from .mlflow_logger import get_mlflow_logger, step_params
+from .run_context import get_workflow
 
 logger = logging.getLogger(__name__)
 
 __all__ = ["mlflow_conversation"]
+
+# Run tag -> Jenkins environment variable. A fixed list, never an env dump.
+_CI_ENV_TAGS = {
+    "ci.job_name": "JOB_NAME",
+    "ci.build_number": "BUILD_NUMBER",
+    "ci.build_url": "BUILD_URL",
+    "ci.executor": "EXECUTOR_NUMBER",
+}
+
+
+def _mcp_coder_version() -> str:
+    """Return the installed mcp-coder version.
+
+    Read from the distribution metadata: ``from mcp_coder import __version__``
+    would import the package root, which imports ``llm`` (import cycle).
+    """
+    try:
+        return version("mcp-coder")
+    except PackageNotFoundError:
+        return "0.0.0.dev0+unknown"
+
+
+def _run_tags(metadata: dict[str, Any]) -> dict[str, str]:
+    """Build the tags for a new MLflow run.
+
+    Args:
+        metadata: Conversation metadata (``branch_name``, ``working_directory``,
+            ``workflow``).
+
+    Returns:
+        Tag dict with string values; missing or empty values are dropped.
+        ``ci.*`` tags appear only when the Jenkins variables are set.
+    """
+    branch = metadata.get("branch_name")
+    workdir = metadata.get("working_directory")
+    repo = get_repository_identifier(Path(workdir)) if workdir else None
+    issue = extract_issue_number_from_branch(branch) if branch else None
+    tags: dict[str, Any] = {
+        "workflow": metadata.get("workflow"),
+        "repo": repo.full_name if repo else None,
+        "issue_number": str(issue) if issue is not None else None,
+        "branch_name": branch,
+        "mcp_coder_version": _mcp_coder_version(),
+    }
+    tags.update({tag: os.environ.get(var) for tag, var in _CI_ENV_TAGS.items()})
+    return {key: str(value) for key, value in tags.items() if value}
+
+
+def _archived_stream_url(response_data: dict[str, Any]) -> str | None:
+    """Return the Jenkins artifact URL of the response's stream file.
+
+    Jenkins archives files relative to ``WORKSPACE``, so the URL is
+    ``<BUILD_URL>artifact/<path relative to WORKSPACE>``. Path parts are
+    compared resolved and case-folded so that the match works on Windows
+    executors (case-insensitive) and Linux alike.
+
+    Args:
+        response_data: LLM response dict; ``raw_response["stream_file"]`` is read.
+
+    Returns:
+        The artifact URL, or None when ``BUILD_URL`` / ``WORKSPACE`` are unset,
+        the response has no stream file, or the file lies outside ``WORKSPACE``.
+        Never raises, also for a ``raw_response`` that is not a dict.
+    """
+    build_url = os.environ.get("BUILD_URL")
+    workspace = os.environ.get("WORKSPACE")
+    raw = response_data.get("raw_response")
+    stream_file = raw.get("stream_file") if isinstance(raw, dict) else None
+    if not (isinstance(stream_file, str) and stream_file and build_url and workspace):
+        return None
+    try:
+        file_parts = Path(stream_file).resolve().parts
+        ws_parts = Path(workspace).resolve().parts
+    except (OSError, ValueError):
+        return None
+    n = len(ws_parts)
+    if len(file_parts) <= n or [p.casefold() for p in file_parts[:n]] != [
+        p.casefold() for p in ws_parts
+    ]:
+        return None
+    # Jenkins' BUILD_URL ends with "/"
+    return f"{build_url}artifact/{quote('/'.join(file_parts[n:]))}"
 
 
 @contextmanager
@@ -43,14 +135,27 @@ def mlflow_conversation(
         yield {"response_data": None, "error": None}
         return
 
-    # Phase 1: persist prompt immediately (survives timeout/kill)
+    # Copy: the caller's dict stays untouched; an explicit workflow wins
+    metadata = {**(metadata or {})}
+    metadata.setdefault("workflow", get_workflow())
+
+    # Phase 1: persist prompt and step params immediately (survives timeout/kill)
     is_resuming = session_id is not None and mlflow_logger.has_session(session_id)
     run_name = f"{provider}_{'resuming' if is_resuming else 'new'}"
-    mlflow_logger.start_run(
-        session_id=session_id, run_name=run_name, tags={"provider": provider}
-    )
+    tags = {"provider": provider}
+    if not is_resuming:  # start_run ignores tags when resuming
+        try:
+            tags.update(_run_tags(metadata))
+        except Exception:  # pylint: disable=broad-exception-caught
+            # A failed lookup (e.g. git remote) must never break the LLM call
+            logger.warning("Computing MLflow run tags failed", exc_info=True)
+    mlflow_logger.start_run(session_id=session_id, run_name=run_name, tags=tags)
     step = mlflow_logger.current_step()
     mlflow_logger.log_artifact(prompt, f"step_{step}_prompt.txt")
+    mlflow_logger.log_artifact(
+        json.dumps(step_params(prompt, metadata, provider), indent=2, default=str),
+        f"step_{step}_all_params.json",
+    )
 
     result: dict[str, Any] = {"response_data": None, "error": None}
     try:
@@ -62,13 +167,15 @@ def mlflow_conversation(
         # Phase 2: log response or error, end run
         try:
             if result["response_data"]:
+                metadata["stream_file_url"] = _archived_stream_url(
+                    result["response_data"]
+                )
                 mlflow_logger.log_conversation(
-                    prompt, result["response_data"], metadata or {}
+                    prompt, result["response_data"], metadata
                 )
                 # Log tool trace artifact if present (any provider that emits tool events)
-                tool_trace = (
-                    result["response_data"].get("raw_response", {}).get("tool_trace")
-                )
+                raw = result["response_data"].get("raw_response")
+                tool_trace = (raw if isinstance(raw, dict) else {}).get("tool_trace")
                 if tool_trace:
                     mlflow_logger.log_artifact(
                         json.dumps(tool_trace, indent=2, default=str),

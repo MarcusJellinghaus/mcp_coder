@@ -312,6 +312,7 @@ def _prompt_in_session(
         settings_file=settings_file,
         branch_name=branch_name,
         bash_grants=bash_grants,
+        step_name=step_name,
     )
     try:
         store_session(

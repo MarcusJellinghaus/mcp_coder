@@ -12,6 +12,7 @@ from mcp_coder.llm.interface import LLMTimeoutError
 from mcp_coder.workflow_utils.task_tracker import TASK_TRACKER_TEMPLATE
 from mcp_coder.workflows.implement.task_tracker_prep import (
     TrackerPrepError,
+    _ask_llm,
     prepare_task_tracker,
 )
 
@@ -422,3 +423,50 @@ class TestRestructureRepair:
             prepare_task_tracker(mocks.tracker.parents[1], "claude")
 
         assert mocks.tracker.read_bytes() == original
+
+
+class TestStepNames:
+    """MLflow / session step names of the task tracker LLM calls."""
+
+    @pytest.mark.parametrize(
+        ("kwargs", "expected"),
+        [
+            ({}, "task_tracker"),
+            ({"step_name": "task_tracker_repair"}, "task_tracker_repair"),
+        ],
+    )
+    def test_ask_llm_passes_step_name(
+        self, mocks: RoundMocks, kwargs: dict[str, str], expected: str
+    ) -> None:
+        mocks.prompt_llm.return_value = _response()
+
+        with patch(f"{PREP}.store_session") as store:
+            _ask_llm(
+                "PROMPT",
+                None,
+                project_dir=mocks.tracker.parents[1],
+                provider="claude",
+                mcp_config=None,
+                settings_file=None,
+                **kwargs,
+            )
+
+        assert mocks.prompt_llm.call_args.kwargs["step_name"] == expected
+        assert store.call_args.kwargs["step_name"] == expected
+
+    def test_restructure_uses_repair_name(self, mocks: RoundMocks) -> None:
+        _set_original(mocks, STEP_TRACKER)
+        mocks.llm_writes(STEP_TRACKER, RESTRUCTURED)
+
+        prepare_task_tracker(mocks.tracker.parents[1], "claude")
+
+        calls = mocks.prompt_llm.call_args_list
+        assert len(calls) == 2
+        assert all(c.kwargs["step_name"] == "task_tracker_repair" for c in calls)
+
+    def test_populate_uses_task_tracker_name(self, mocks: RoundMocks) -> None:
+        mocks.llm_writes(POPULATED)
+
+        prepare_task_tracker(mocks.tracker.parents[1], "claude")
+
+        assert mocks.prompt_llm.call_args.kwargs["step_name"] == "task_tracker"

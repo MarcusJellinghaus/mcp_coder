@@ -101,6 +101,11 @@ class TestSuccess:
         assert kwargs["step_name"] == "step_2_check_3"
         assert "implement_sessions" in kwargs["store_path"]
 
+    def test_llm_step_name_uses_step_and_turn(self, mocks: _Mocks) -> None:
+        assert _turn(1) is None
+
+        assert mocks.prompt_llm.call_args.kwargs["step_name"] == "step_2_check_1"
+
     def test_success_with_marker_returns_blocked(self, mocks: _Mocks) -> None:
         mocks.blocked.return_value = "Need the API key"
 

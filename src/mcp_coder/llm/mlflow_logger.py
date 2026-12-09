@@ -21,10 +21,39 @@ logger = logging.getLogger(__name__)
 __all__ = [
     "MLflowLogger",
     "is_mlflow_available",
+    "step_params",
 ]
 
 # Global flag to track MLflow availability (cached after first check)
 _mlflow_available: bool | None = None
+
+
+def step_params(prompt: str, metadata: dict[str, Any], provider: str) -> dict[str, Any]:
+    """Per-step fields written to step_N_all_params.json (phase 1 and phase 2).
+
+    Both phases use this one builder, so a rewrite in phase 2 cannot drop a
+    field that phase 1 wrote.
+
+    Args:
+        prompt: The user prompt.
+        metadata: Conversation metadata (model, working_directory, branch_name,
+            workflow, step_name, stream_file_url); a missing model becomes
+            "unknown", other missing keys None.
+        provider: LLM provider name.
+
+    Returns:
+        Dict of the per-step fields, in a fixed key order.
+    """
+    return {
+        "model": metadata.get("model", "unknown"),
+        "provider": provider,
+        "working_directory": metadata.get("working_directory"),
+        "branch_name": metadata.get("branch_name"),
+        "workflow": metadata.get("workflow"),
+        "step_name": metadata.get("step_name"),
+        "stream_file_url": metadata.get("stream_file_url"),
+        "prompt_length": len(prompt),
+    }
 
 
 def is_mlflow_available() -> bool:
@@ -368,14 +397,9 @@ class MLflowLogger:
             self.log_params(stable_params)
 
         # All param values as step artifact
-        all_params = {
-            "model": metadata.get("model", "unknown"),
-            "provider": response_data.get("provider", "unknown"),
-            "working_directory": metadata.get("working_directory"),
-            "branch_name": metadata.get("branch_name"),
-            "step_name": metadata.get("step_name"),
-            "prompt_length": len(prompt),
-        }
+        all_params = step_params(
+            prompt, metadata, response_data.get("provider", "unknown")
+        )
         self.log_artifact(
             json.dumps(all_params, indent=2, default=str),
             f"step_{step}_all_params.json",
