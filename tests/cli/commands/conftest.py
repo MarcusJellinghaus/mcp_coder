@@ -181,6 +181,30 @@ def _mock_resolve_claude_settings_path() -> Generator[None, None, None]:
 
 
 @pytest.fixture(autouse=True)
+def _mock_enable_crash_logging() -> Generator[None, None, None]:
+    """Auto-mock enable_crash_logging across the workflow command modules.
+
+    Keeps tests from writing empty crash logs to the real filesystem and from
+    repointing the pytest worker's faulthandler. Tests can override by patching
+    the function explicitly.
+    """
+    modules = [
+        "mcp_coder.cli.commands.create_plan",
+        "mcp_coder.cli.commands.create_pr",
+        "mcp_coder.cli.commands.fix_ci",
+        "mcp_coder.cli.commands.fix_conflict",
+        "mcp_coder.cli.commands.implement",
+        "mcp_coder.cli.commands.review",
+    ]
+    from contextlib import ExitStack
+
+    with ExitStack() as stack:
+        for mod in modules:
+            stack.enter_context(patch(f"{mod}.enable_crash_logging"))
+        yield
+
+
+@pytest.fixture(autouse=True)
 def _clear_retired_env_vars(monkeypatch: pytest.MonkeyPatch) -> None:
     """Keep CONFIG width independent of the developer's environment."""
     monkeypatch.delenv("MCP_CODER_LLM_LANGCHAIN_ENDPOINT", raising=False)
