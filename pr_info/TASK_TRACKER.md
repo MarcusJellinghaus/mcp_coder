@@ -23,6 +23,19 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: Move the alert gate and the finish functions out of `merge.py` — [step_1.md](./steps/step_1.md)
+
+- [ ] Implementation: create `merge_alerts.py` / `merge_finish.py`, update `merge.py`, consumers, test patch targets and docs
+- [ ] Quality checks (format, ruff, mypy, targeted + full unit pytest) — fix all issues
+- [ ] Commit message prepared
+
+### Step 2: Move the alert-gate tests into `test_merge_alerts.py` — [step_2.md](./steps/step_2.md)
+
+- [ ] Implementation: move `GateMocks`, `_gate`, `TestRunAlertGate`; clean up `test_merge_helpers.py`; update vulture comment
+- [ ] Quality checks (format, ruff, mypy, pytest, pylint, vulture, lint-imports, tach, file size) — fix all issues
+- [ ] Commit message prepared
 
 ## Pull Request
+
+- [ ] PR review: compact diff `main...HEAD` shows only moves, imports and allowed edits
+- [ ] PR summary prepared
