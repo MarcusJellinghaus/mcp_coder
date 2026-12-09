@@ -11,7 +11,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from mcp_coder.workflow_steps import ci
+from mcp_coder.workflow_steps import ci, ci_polling
 from mcp_coder.workflow_steps.commit import (
     PushRejectedError,
     check_formatter_config,
@@ -143,7 +143,7 @@ class TestCIPhases:
         manager = MagicMock()
         manager.get_latest_ci_status.return_value = _PASSED_RUN
 
-        status, passed = ci._poll_for_ci_completion(manager, "feature")
+        status, passed = ci_polling._poll_for_ci_completion(manager, "feature")
 
         assert status == _PASSED_RUN
         assert passed is True
@@ -159,7 +159,7 @@ class TestCIPhases:
             patch(f"{_CI}.CIResultsManager", return_value=manager),
             patch(f"{_CI}.prepare_llm_environment", return_value={}),
             patch(f"{_CI}._run_ci_analysis_and_fix", return_value=(True, None)),
-            patch(f"{_CI}.time.sleep"),
+            patch("mcp_coder.workflow_steps.ci_polling.time.sleep"),
         ):
             result = ci.check_and_fix_ci(
                 tmp_path, "feature", "claude", max_fix_attempts=2
@@ -187,7 +187,7 @@ class TestCIPhases:
         manager.get_latest_ci_status.return_value = _PASSED_RUN
         with (
             patch(f"{_CI}.CIResultsManager", return_value=manager),
-            patch(f"{_CI}.time.sleep"),
+            patch("mcp_coder.workflow_steps.ci_polling.time.sleep"),
         ):
             assert ci.check_and_fix_ci(tmp_path, "feature", "claude") is True
 

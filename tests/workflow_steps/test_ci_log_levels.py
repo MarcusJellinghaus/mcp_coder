@@ -13,9 +13,9 @@ from unittest.mock import MagicMock
 import pytest
 
 from mcp_coder.utils.log_utils import OUTPUT
-from mcp_coder.workflow_steps import ci
+from mcp_coder.workflow_steps import ci, ci_polling
 
-_LOGGER = "mcp_coder.workflow_steps.ci"
+_LOGGER = "mcp_coder.workflow_steps"
 
 
 def _run(conclusion: str, run_id: int = 1, status: str = "completed") -> dict[str, Any]:
@@ -38,7 +38,7 @@ def _levels(caplog: pytest.LogCaptureFixture, prefix: str) -> list[int]:
 
 def _manager(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     """Skip the polling sleeps and return a CI manager mock."""
-    monkeypatch.setattr("mcp_coder.workflow_steps.ci.time.sleep", MagicMock())
+    monkeypatch.setattr("mcp_coder.workflow_steps.ci_polling.time.sleep", MagicMock())
     return MagicMock()
 
 
@@ -53,7 +53,7 @@ class TestPollForCiCompletion:
         manager.get_latest_ci_status.return_value = _run("success")
         caplog.set_level(logging.DEBUG, logger=_LOGGER)
 
-        ci._poll_for_ci_completion(manager, "main")
+        ci_polling._poll_for_ci_completion(manager, "main")
 
         assert _levels(caplog, "CI_PASSED") == [logging.INFO]
 
@@ -77,7 +77,7 @@ class TestPollForCiCompletion:
         manager.get_latest_ci_status.return_value = status
         caplog.set_level(logging.DEBUG, logger=_LOGGER)
 
-        ci._poll_for_ci_completion(manager, "main", log_level=OUTPUT)
+        ci_polling._poll_for_ci_completion(manager, "main", log_level=OUTPUT)
 
         assert _levels(caplog, prefix) == [OUTPUT]
 
@@ -89,7 +89,7 @@ class TestPollForCiCompletion:
         manager.get_latest_ci_status.side_effect = RuntimeError("boom")
         caplog.set_level(logging.DEBUG, logger=_LOGGER)
 
-        ci._poll_for_ci_completion(manager, "main", log_level=OUTPUT)
+        ci_polling._poll_for_ci_completion(manager, "main", log_level=OUTPUT)
 
         assert _levels(caplog, "CI_API_ERROR") == [OUTPUT]
 
@@ -103,7 +103,7 @@ class TestPollForCiCompletion:
         ] * 8 + [_run("success")]
         caplog.set_level(logging.DEBUG, logger=_LOGGER)
 
-        ci._poll_for_ci_completion(manager, "main", log_level=OUTPUT)
+        ci_polling._poll_for_ci_completion(manager, "main", log_level=OUTPUT)
 
         assert _levels(caplog, "CI polling heartbeat") == [logging.INFO]
         assert _levels(caplog, "CI_PASSED") == [OUTPUT]
@@ -117,7 +117,7 @@ def test_wait_for_new_ci_run_lookup_error_at_output(
     manager.get_latest_ci_status.side_effect = RuntimeError("boom")
     caplog.set_level(logging.DEBUG, logger=_LOGGER)
 
-    ci._wait_for_new_ci_run(manager, "main", {1})
+    ci_polling._wait_for_new_ci_run(manager, "main", {1})
 
     assert _levels(caplog, "CI_API_ERROR") == [OUTPUT]
 

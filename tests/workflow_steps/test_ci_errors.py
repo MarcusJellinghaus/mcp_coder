@@ -1,4 +1,4 @@
-"""Tests for exception classification and no-retry behavior in workflow_steps/ci.py."""
+"""Tests for exception classification and no-retry behavior in workflow_steps/ci_polling.py."""
 
 import logging
 from unittest.mock import MagicMock, patch
@@ -6,11 +6,11 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from mcp_coder.mcp_workspace_github import GithubException
-from mcp_coder.workflow_steps.ci import (
+from mcp_coder.workflow_steps.ci_errors import _classify_ci_exception
+from mcp_coder.workflow_steps.ci_polling import (
     _poll_for_ci_completion,
     _wait_for_new_ci_run,
 )
-from mcp_coder.workflow_steps.ci_errors import _classify_ci_exception
 from mcp_coder.workflow_steps.constants import CI_NEW_RUN_MAX_POLL_ATTEMPTS
 
 
@@ -87,7 +87,7 @@ class TestPollExceptionClassification:
             status=403, data=None, headers={"Retry-After": "10"}
         )
 
-        with patch("mcp_coder.workflow_steps.ci.time.sleep"):
+        with patch("mcp_coder.workflow_steps.ci_polling.time.sleep"):
             with caplog.at_level(logging.INFO):
                 status, passed = _poll_for_ci_completion(mock_ci_manager, "main")
 
@@ -105,7 +105,7 @@ class TestPollExceptionClassification:
             status=401, data=None, headers=None
         )
 
-        with patch("mcp_coder.workflow_steps.ci.time.sleep"):
+        with patch("mcp_coder.workflow_steps.ci_polling.time.sleep"):
             with caplog.at_level(logging.INFO):
                 status, passed = _poll_for_ci_completion(mock_ci_manager, "main")
 
@@ -121,7 +121,7 @@ class TestPollExceptionClassification:
         mock_ci_manager = MagicMock()
         mock_ci_manager.get_latest_ci_status.side_effect = ValueError("boom")
 
-        with patch("mcp_coder.workflow_steps.ci.time.sleep"):
+        with patch("mcp_coder.workflow_steps.ci_polling.time.sleep"):
             with caplog.at_level(logging.INFO):
                 status, passed = _poll_for_ci_completion(mock_ci_manager, "main")
 
@@ -145,7 +145,7 @@ class TestWaitForNewCiRunNoRetryOnException:
             status=403, data=None, headers={"Retry-After": "5"}
         )
 
-        with patch("mcp_coder.workflow_steps.ci.time.sleep"):
+        with patch("mcp_coder.workflow_steps.ci_polling.time.sleep"):
             with caplog.at_level(logging.INFO):
                 result = _wait_for_new_ci_run(
                     mock_ci_manager, "main", previous_run_ids=set()
@@ -162,7 +162,7 @@ class TestWaitForNewCiRunNoRetryOnException:
         mock_ci_manager = MagicMock()
         mock_ci_manager.get_latest_ci_status.side_effect = ValueError("boom")
 
-        with patch("mcp_coder.workflow_steps.ci.time.sleep"):
+        with patch("mcp_coder.workflow_steps.ci_polling.time.sleep"):
             with caplog.at_level(logging.INFO):
                 result = _wait_for_new_ci_run(
                     mock_ci_manager, "main", previous_run_ids=set()
@@ -183,7 +183,7 @@ class TestWaitForNewCiRunNoRetryOnException:
             "jobs": [],
         }
 
-        with patch("mcp_coder.workflow_steps.ci.time.sleep"):
+        with patch("mcp_coder.workflow_steps.ci_polling.time.sleep"):
             with caplog.at_level(logging.WARNING):
                 result = _wait_for_new_ci_run(
                     mock_ci_manager, "main", previous_run_ids=set()

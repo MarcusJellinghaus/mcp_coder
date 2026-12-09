@@ -15,7 +15,7 @@ from types import SimpleNamespace
 import pytest
 
 from mcp_coder.checks.branch_status import CIStatus
-from mcp_coder.workflow_steps import ci
+from mcp_coder.workflow_steps import ci, ci_polling
 from mcp_coder.workflow_steps.commit import (
     BRANCH_MOVED_NEXT_STEP,
     PUSH_REJECTED_ERROR,
@@ -94,7 +94,9 @@ def test_dismiss_round_waits_for_the_flush_commit_s_own_ci_run(
         ]
     )
     monkeypatch.setattr(ci, "CIResultsManager", lambda _project_dir: ci_results)
-    monkeypatch.setattr(ci, "time", SimpleNamespace(time=time.time, sleep=lambda _s: 0))
+    monkeypatch.setattr(
+        ci_polling, "time", SimpleNamespace(time=time.time, sleep=lambda _s: 0)
+    )
     # The real CI step, so the poll's SHA correlation is what is under test.
     monkeypatch.setattr(steps, "check_and_fix_ci", ci.check_and_fix_ci)
     env.steps_get_latest_commit_sha.side_effect = ["SHA_R1", "SHA_R2"]

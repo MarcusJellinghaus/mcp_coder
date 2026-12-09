@@ -49,7 +49,7 @@ def patch_ci_fix_externals(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     monkeypatch.setattr(
         ci, "get_branch_name_for_logging", MagicMock(return_value="feature")
     )
-    monkeypatch.setattr("mcp_coder.workflow_steps.ci.time.sleep", MagicMock())
+    monkeypatch.setattr("mcp_coder.workflow_steps.ci_polling.time.sleep", MagicMock())
     commit_changes = MagicMock(return_value=True)
     monkeypatch.setattr(ci, "commit_changes", commit_changes)
     monkeypatch.setattr(ci, "push_changes", MagicMock(return_value=True))

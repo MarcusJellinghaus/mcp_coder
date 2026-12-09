@@ -9,7 +9,7 @@ class TestCheckAndFixCI:
     """Tests for check_and_fix_ci function."""
 
     @patch("mcp_coder.workflow_steps.ci.CIResultsManager")
-    @patch("mcp_coder.workflow_steps.ci.time.sleep")
+    @patch("mcp_coder.workflow_steps.ci_polling.time.sleep")
     def test_ci_passes_first_check_returns_true(
         self, mock_sleep: MagicMock, mock_ci_manager: MagicMock
     ) -> None:
@@ -34,7 +34,7 @@ class TestCheckAndFixCI:
         mock_sleep.assert_not_called()  # No polling needed
 
     @patch("mcp_coder.workflow_steps.ci.CIResultsManager")
-    @patch("mcp_coder.workflow_steps.ci.time.sleep")
+    @patch("mcp_coder.workflow_steps.ci_polling.time.sleep")
     def test_ci_not_found_warns_and_returns_true(
         self, mock_sleep: MagicMock, mock_ci_manager: MagicMock
     ) -> None:
@@ -60,7 +60,7 @@ class TestCheckAndFixCI:
     @patch("mcp_coder.workflow_steps.ci.run_formatters")
     @patch("mcp_coder.workflow_steps.ci.commit_changes")
     @patch("mcp_coder.workflow_steps.ci.push_changes")
-    @patch("mcp_coder.workflow_steps.ci.time.sleep")
+    @patch("mcp_coder.workflow_steps.ci_polling.time.sleep")
     def test_ci_fails_fix_succeeds_returns_true(
         self,
         mock_sleep: MagicMock,
@@ -133,7 +133,7 @@ class TestCheckAndFixCI:
     @patch("mcp_coder.workflow_steps.ci.run_formatters")
     @patch("mcp_coder.workflow_steps.ci.commit_changes")
     @patch("mcp_coder.workflow_steps.ci.push_changes")
-    @patch("mcp_coder.workflow_steps.ci.time.sleep")
+    @patch("mcp_coder.workflow_steps.ci_polling.time.sleep")
     def test_max_attempts_exhausted_returns_false(
         self,
         mock_sleep: MagicMock,
@@ -230,7 +230,7 @@ class TestCheckAndFixCI:
     @patch("mcp_coder.workflow_steps.ci.run_formatters")
     @patch("mcp_coder.workflow_steps.ci.commit_changes")
     @patch("mcp_coder.workflow_steps.ci.push_changes")
-    @patch("mcp_coder.workflow_steps.ci.time.sleep")
+    @patch("mcp_coder.workflow_steps.ci_polling.time.sleep")
     def test_git_push_error_returns_false(
         self,
         mock_sleep: MagicMock,
@@ -284,7 +284,7 @@ class TestCheckAndFixCI:
         assert result is False  # Fail fast on git errors
 
     @patch("mcp_coder.workflow_steps.ci.CIResultsManager")
-    @patch("mcp_coder.workflow_steps.ci.time.sleep")
+    @patch("mcp_coder.workflow_steps.ci_polling.time.sleep")
     def test_ci_in_progress_waits_for_completion(
         self, mock_sleep: MagicMock, mock_ci_manager: MagicMock
     ) -> None:

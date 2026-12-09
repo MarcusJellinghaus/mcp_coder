@@ -11,10 +11,10 @@ from mcp_coder.llm.interface import LLMTimeoutError
 from mcp_coder.llm.providers.claude.claude_code_cli import McpServersUnavailableError
 from mcp_coder.workflow_steps.ci import (
     CIFixConfig,
-    _poll_for_ci_completion,
     _run_ci_analysis,
     _run_ci_fix,
 )
+from mcp_coder.workflow_steps.ci_polling import _poll_for_ci_completion
 from mcp_coder.workflow_steps.constants import (
     CI_EXPECTED_SHA_MAX_POLL_ATTEMPTS,
     CI_LOOKUP_FAILED_MAX_POLL_ATTEMPTS,
@@ -52,8 +52,10 @@ class TestPollForCiCompletionHeartbeat:
             completed
         ]
 
-        with patch("mcp_coder.workflow_steps.ci.time.sleep"):
-            with caplog.at_level(logging.INFO, logger="mcp_coder.workflow_steps.ci"):
+        with patch("mcp_coder.workflow_steps.ci_polling.time.sleep"):
+            with caplog.at_level(
+                logging.INFO, logger="mcp_coder.workflow_steps.ci_polling"
+            ):
                 _poll_for_ci_completion(mock_ci_manager, "main")
 
         heartbeat_logs = [
@@ -88,8 +90,10 @@ class TestPollForCiCompletionHeartbeat:
             completed
         ]
 
-        with patch("mcp_coder.workflow_steps.ci.time.sleep"):
-            with caplog.at_level(logging.INFO, logger="mcp_coder.workflow_steps.ci"):
+        with patch("mcp_coder.workflow_steps.ci_polling.time.sleep"):
+            with caplog.at_level(
+                logging.INFO, logger="mcp_coder.workflow_steps.ci_polling"
+            ):
                 _poll_for_ci_completion(mock_ci_manager, "main")
 
         heartbeat_logs = [
@@ -119,8 +123,10 @@ class TestPollForCiCompletionHeartbeat:
         }
         mock_ci_manager.get_latest_ci_status.side_effect = [in_progress, completed]
 
-        with patch("mcp_coder.workflow_steps.ci.time.sleep"):
-            with caplog.at_level(logging.DEBUG, logger="mcp_coder.workflow_steps.ci"):
+        with patch("mcp_coder.workflow_steps.ci_polling.time.sleep"):
+            with caplog.at_level(
+                logging.DEBUG, logger="mcp_coder.workflow_steps.ci_polling"
+            ):
                 _poll_for_ci_completion(mock_ci_manager, "main")
 
         debug_logs = [
@@ -147,8 +153,10 @@ class TestPollForCiCompletionHeartbeat:
         }
         mock_ci_manager.get_latest_ci_status.side_effect = [empty_status, completed]
 
-        with patch("mcp_coder.workflow_steps.ci.time.sleep"):
-            with caplog.at_level(logging.DEBUG, logger="mcp_coder.workflow_steps.ci"):
+        with patch("mcp_coder.workflow_steps.ci_polling.time.sleep"):
+            with caplog.at_level(
+                logging.DEBUG, logger="mcp_coder.workflow_steps.ci_polling"
+            ):
                 _poll_for_ci_completion(mock_ci_manager, "main")
 
         no_run_logs = [
@@ -184,8 +192,10 @@ class TestPollForCiCompletionHeartbeat:
             completed
         ]
 
-        with patch("mcp_coder.workflow_steps.ci.time.sleep"):
-            with caplog.at_level(logging.INFO, logger="mcp_coder.workflow_steps.ci"):
+        with patch("mcp_coder.workflow_steps.ci_polling.time.sleep"):
+            with caplog.at_level(
+                logging.INFO, logger="mcp_coder.workflow_steps.ci_polling"
+            ):
                 _poll_for_ci_completion(mock_ci_manager, "main")
 
         heartbeat_logs = [
@@ -225,7 +235,7 @@ class TestPollForCiCompletionShaCorrelation:
             self._run("completed", "NEWSHA", conclusion="success"),
         ]
 
-        with patch("mcp_coder.workflow_steps.ci.time.sleep"):
+        with patch("mcp_coder.workflow_steps.ci_polling.time.sleep"):
             status, passed = _poll_for_ci_completion(
                 mock_ci_manager, "main", expected_sha="NEWSHA"
             )
@@ -243,7 +253,7 @@ class TestPollForCiCompletionShaCorrelation:
             self._run("completed", "NEWSHA", conclusion="success"),
         ]
 
-        with patch("mcp_coder.workflow_steps.ci.time.sleep"):
+        with patch("mcp_coder.workflow_steps.ci_polling.time.sleep"):
             status, passed = _poll_for_ci_completion(
                 mock_ci_manager, "main", expected_sha="NEWSHA"
             )
@@ -259,7 +269,7 @@ class TestPollForCiCompletionShaCorrelation:
             self._run("completed", "OLDSHA", conclusion="success"),
         ]
 
-        with patch("mcp_coder.workflow_steps.ci.time.sleep"):
+        with patch("mcp_coder.workflow_steps.ci_polling.time.sleep"):
             status, passed = _poll_for_ci_completion(mock_ci_manager, "main")
 
         assert passed is True
@@ -281,7 +291,7 @@ class TestPollForCiCompletionShaCorrelation:
             "completed", "OLDSHA", conclusion="success"
         )
 
-        with patch("mcp_coder.workflow_steps.ci.time.sleep"):
+        with patch("mcp_coder.workflow_steps.ci_polling.time.sleep"):
             with caplog.at_level(logging.INFO):
                 status, passed = _poll_for_ci_completion(
                     mock_ci_manager, "main", expected_sha="NEWSHA"
@@ -304,7 +314,7 @@ class TestPollForCiCompletionShaCorrelation:
             "jobs": [],
         }
 
-        with patch("mcp_coder.workflow_steps.ci.time.sleep"):
+        with patch("mcp_coder.workflow_steps.ci_polling.time.sleep"):
             status, passed = _poll_for_ci_completion(
                 mock_ci_manager, "main", expected_sha="NEWSHA"
             )
@@ -342,7 +352,7 @@ class TestPollForCiCompletionNoRunWithExpectedSha:
         mock_ci_manager = MagicMock()
         mock_ci_manager.get_latest_ci_status.return_value = self._no_run()
 
-        with patch("mcp_coder.workflow_steps.ci.time.sleep"):
+        with patch("mcp_coder.workflow_steps.ci_polling.time.sleep"):
             with caplog.at_level(logging.INFO):
                 status, passed = _poll_for_ci_completion(
                     mock_ci_manager, "main", expected_sha="NEWSHA"
@@ -368,7 +378,7 @@ class TestPollForCiCompletionNoRunWithExpectedSha:
             for i in range(CI_MAX_POLL_ATTEMPTS)
         ]
 
-        with patch("mcp_coder.workflow_steps.ci.time.sleep"):
+        with patch("mcp_coder.workflow_steps.ci_polling.time.sleep"):
             status, passed = _poll_for_ci_completion(
                 mock_ci_manager, "main", expected_sha="NEWSHA"
             )
@@ -389,7 +399,7 @@ class TestPollForCiCompletionNoRunWithExpectedSha:
             self._run("completed", "NEWSHA", conclusion="success"),
         ]
 
-        with patch("mcp_coder.workflow_steps.ci.time.sleep"):
+        with patch("mcp_coder.workflow_steps.ci_polling.time.sleep"):
             status, passed = _poll_for_ci_completion(
                 mock_ci_manager, "main", expected_sha="NEWSHA"
             )
@@ -410,7 +420,7 @@ class TestPollForCiCompletionNoRunWithExpectedSha:
             + [self._run("completed", "NEWSHA", conclusion="success")]
         )
 
-        with patch("mcp_coder.workflow_steps.ci.time.sleep"):
+        with patch("mcp_coder.workflow_steps.ci_polling.time.sleep"):
             with caplog.at_level(logging.INFO):
                 status, passed = _poll_for_ci_completion(
                     mock_ci_manager, "main", expected_sha="NEWSHA"
@@ -428,7 +438,7 @@ class TestPollForCiCompletionNoRunWithExpectedSha:
         mock_ci_manager = MagicMock()
         mock_ci_manager.get_latest_ci_status.return_value = self._no_run()
 
-        with patch("mcp_coder.workflow_steps.ci.time.sleep"):
+        with patch("mcp_coder.workflow_steps.ci_polling.time.sleep"):
             with caplog.at_level(logging.INFO):
                 status, passed = _poll_for_ci_completion(mock_ci_manager, "main")
 
@@ -468,7 +478,7 @@ class TestPollForCiCompletionLookupFailed:
             self._run("completed", "SHA1", conclusion="success"),
         ]
 
-        with patch("mcp_coder.workflow_steps.ci.time.sleep") as mock_sleep:
+        with patch("mcp_coder.workflow_steps.ci_polling.time.sleep") as mock_sleep:
             status, passed = _poll_for_ci_completion(mock_ci_manager, "main")
 
         assert mock_ci_manager.get_latest_ci_status.call_count == 3
@@ -484,7 +494,7 @@ class TestPollForCiCompletionLookupFailed:
         mock_ci_manager = MagicMock()
         mock_ci_manager.get_latest_ci_status.return_value = self._lookup_failed_run()
 
-        with patch("mcp_coder.workflow_steps.ci.time.sleep"):
+        with patch("mcp_coder.workflow_steps.ci_polling.time.sleep"):
             with caplog.at_level(logging.INFO):
                 status, passed = _poll_for_ci_completion(mock_ci_manager, "main")
 
@@ -509,7 +519,7 @@ class TestPollForCiCompletionLookupFailed:
             self._lookup_failed_run(),
         ]
 
-        with patch("mcp_coder.workflow_steps.ci.time.sleep"):
+        with patch("mcp_coder.workflow_steps.ci_polling.time.sleep"):
             status, passed = _poll_for_ci_completion(mock_ci_manager, "main")
 
         assert mock_ci_manager.get_latest_ci_status.call_count == 6
@@ -523,7 +533,7 @@ class TestPollForCiCompletionLookupFailed:
         mock_ci_manager = MagicMock()
         mock_ci_manager.get_latest_ci_status.return_value = self._lookup_failed_run()
 
-        with patch("mcp_coder.workflow_steps.ci.time.sleep"):
+        with patch("mcp_coder.workflow_steps.ci_polling.time.sleep"):
             with caplog.at_level(logging.INFO):
                 status, passed = _poll_for_ci_completion(
                     mock_ci_manager, "main", expected_sha="abc1234567890"
@@ -547,7 +557,7 @@ class TestPollForCiCompletionLookupFailed:
             "jobs": [],
         }
 
-        with patch("mcp_coder.workflow_steps.ci.time.sleep"):
+        with patch("mcp_coder.workflow_steps.ci_polling.time.sleep"):
             with caplog.at_level(logging.INFO):
                 status, passed = _poll_for_ci_completion(mock_ci_manager, "main")
 
@@ -565,7 +575,7 @@ class TestPollForCiCompletionLookupFailed:
             self._run("completed", "SHA1", conclusion="success"),
         ]
 
-        with patch("mcp_coder.workflow_steps.ci.time.sleep"):
+        with patch("mcp_coder.workflow_steps.ci_polling.time.sleep"):
             status, passed = _poll_for_ci_completion(mock_ci_manager, "main")
 
         assert mock_ci_manager.get_latest_ci_status.call_count == 2

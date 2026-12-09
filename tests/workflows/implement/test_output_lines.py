@@ -16,7 +16,7 @@ from mcp_coder.config.label_config import (
 )
 from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.utils.toolkit import ActionResult, Finding
-from mcp_coder.workflow_steps.ci import _short_sha
+from mcp_coder.workflow_steps.ci_polling import _short_sha
 from mcp_coder.workflow_steps.rebase import RebaseOutcome
 from mcp_coder.workflow_utils.task_tracker import TASK_TRACKER_TEMPLATE
 from mcp_coder.workflows.implement.check_loop import CheckOutcome
@@ -580,7 +580,7 @@ def test_implement_output_line_set(
             stack.enter_context(patch(target, return_value=value))
         stack.enter_context(patch(f"{_TP}.prompt_llm", side_effect=implement_task))
         stack.enter_context(patch(f"{_CL}.run_request", side_effect=run_request))
-        stack.enter_context(patch(f"{_CI}.time.sleep"))
+        stack.enter_context(patch("mcp_coder.workflow_steps.ci_polling.time.sleep"))
         check_clock = stack.enter_context(patch(f"{_CL}.time"))
         check_clock.perf_counter.return_value = 0.0
         clock = stack.enter_context(patch(f"{_CORE}.time"))
