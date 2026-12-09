@@ -74,9 +74,15 @@ Import `_cleanup` alongside the existing private imports, and `faulthandler`.
    `("sys.exit(1)", 1)`:
    - script: `import sys`, `from pathlib import Path`,
      `from mcp_coder.utils.crash_logging import enable_crash_logging`,
-     `enable_crash_logging(Path(r"{tmp_path}"), "test")`, then `exit_line`
+     `print(enable_crash_logging(Path(r"{tmp_path}"), "test"), flush=True)`,
+     then `exit_line`
    - assert `result.return_code == expected_code`
-   - assert `list((tmp_path / "logs" / "faulthandler").glob("crash_*.log")) == []`
+   - `printed = Path(result.stdout.strip())`; assert `result.stdout.strip()`
+     is non-empty and not `"None"`, and `printed.parent == tmp_path / "logs" /
+     "faulthandler"` with `printed.name.startswith("crash_test_")` — proves a
+     crash log was created, not that creation failed silently
+   - assert `not printed.exists()` and
+     `list((tmp_path / "logs" / "faulthandler").glob("crash_*.log")) == []`
    - assert the `logs/faulthandler` folder still exists
 4. `test_crash_log_captures_real_segfault` stays unchanged and must still pass
    (a real crash kills the process before atexit; the non-empty file is kept).
