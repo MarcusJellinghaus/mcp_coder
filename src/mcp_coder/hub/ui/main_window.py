@@ -7,38 +7,33 @@ The window only renders snapshots and dispatches; every decision stays in
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
-from concurrent.futures import Future
 from functools import partial
 from typing import Any, cast
 
-from PySide6.QtCore import QModelIndex, QPersistentModelIndex, QPoint, Qt, QTimer
+from PySide6.QtCore import QPoint, Qt, QTimer
 from PySide6.QtGui import QAction, QCloseEvent, QKeySequence
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
     QComboBox,
     QDockWidget,
-    QMainWindow,
     QMenu,
-    QMessageBox,
     QToolBar,
     QTreeView,
 )
 
-from ..core import actions, ui_registry, view_modes
-from ..core.actions.base import Action, applicable_actions
-from ..core.filters import Filters
-from ..core.model import FooterItem, HubSnapshot, IssueKey, RepoName, RowView
+from ..core import actions
+from ..core.model import FooterItem, HubSnapshot, IssueKey
 from ..core.options import HubOptions
-from ..core.results import ActionResult
 from . import extensions, layout, persistence
 from .adapter import QtSnapshotBridge
-from .base import HubEngineLike, locked_by_no_launch
+from .base import HubEngineLike
 from .chrome import apply_chrome
 from .delegate import CellDelegate
 from .footer import FooterBar
 from .layout import TitleFitter
-from .tree_model import ATTENTION_LEGEND, HubTreeModel
+from .tree_model import HubTreeModel
+from .window_chrome import WindowChrome
 from .zoom import (
     WheelZoomFilter,
     ZoomController,
@@ -55,20 +50,9 @@ CloseHook = Callable[[], bool]
 _TITLE = "mcp-coder hub"
 _INDENT = 11
 """Tree indentation per level, in pixels."""
-_MESSAGE_TIMEOUT_MS = 10_000
-"""How long a failed action's message or a refusal stays in the footer."""
-_FILTERS_PREFIX = "filters."
 
 
-def _toggle_checked(engine: HubEngineLike, toggle: ui_registry.ToolbarToggle) -> bool:
-    """Return the saved state of ``toggle``; ``filters.*`` use the filter defaults."""
-    if toggle.key.startswith(_FILTERS_PREFIX):
-        filters = Filters.from_settings(engine.settings.snapshot())
-        return bool(getattr(filters, toggle.key.removeprefix(_FILTERS_PREFIX)))
-    return bool(engine.settings.get(toggle.key))
-
-
-class HubMainWindow(QMainWindow):
+class HubMainWindow(WindowChrome):
     """One window over an engine: tree of ``HubSnapshot.groups`` plus footer.
 
     ``close_hooks`` run on every close request; any hook returning ``True``
@@ -191,60 +175,6 @@ class HubMainWindow(QMainWindow):
 
     # ----------------------------------------------------------------- chrome
 
-    def _build_toolbar(self) -> None:
-        """Add the view mode combo and one checkable action per toolbar toggle."""
-        toolbar = self.toolbar
-        self.addToolBar(Qt.ToolBarArea.TopToolBarArea, toolbar)
-
-        modes = sorted(view_modes.VIEW_MODES, key=lambda mode: mode.order)
-        current = view_modes.resolve_view_mode(
-            modes, self._engine.settings.get("view_mode")
-        ).id
-        combo = self.view_mode_combo
-        for mode in modes:
-            combo.addItem(mode.label, mode.id)
-        combo.setCurrentIndex(max(combo.findData(current), 0))
-        # pylint: disable-next=no-member  # inherited Qt signal
-        combo.currentIndexChanged.connect(self._on_view_mode_changed)
-        toolbar.addWidget(combo)
-
-        for toggle in sorted(ui_registry.TOOLBAR_TOGGLES, key=lambda t: t.order):
-            act = QAction(toggle.label, self)
-            act.setCheckable(True)
-            act.setChecked(_toggle_checked(self._engine, toggle))
-            if toggle.tooltip:
-                act.setToolTip(toggle.tooltip)
-            act.setEnabled(
-                not (self._options.no_launch and locked_by_no_launch(toggle.key))
-            )
-            # pylint: disable-next=no-member  # inherited Qt signal
-            act.toggled.connect(partial(ui_registry.apply_toggle, self._engine, toggle))
-            toolbar.addAction(act)
-            self.toggle_actions[toggle.id] = act
-
-    def _on_view_mode_changed(self, index: int) -> None:
-        mode_id = self.view_mode_combo.itemData(index)
-        if isinstance(mode_id, str):
-            self._engine.set_view_mode(mode_id)
-
-    def menu(self, title: str) -> QMenu:
-        """Return the menu-bar menu ``title``, creating it on first use."""
-        found = self._menus.get(title)
-        if found is None:
-            found = self.menuBar().addMenu(title)
-            self._menus[title] = found
-        return found
-
-    def _build_menus(self) -> None:
-        """Add the menu entries, grouped by menu in order of first appearance."""
-        for entry in sorted(ui_registry.MENU_ENTRIES, key=lambda e: e.order):
-            act = self.menu(entry.menu).addAction(entry.label)
-            act.triggered.connect(partial(self._on_menu_action, entry.action_id))
-
-    def _on_menu_action(self, action_id: str, _checked: bool = False) -> None:
-        """Slot of a menu-bar entry; ``triggered`` passes ``checked``."""
-        self.run_action(action_id)
-
     def _build_docks(self) -> None:
         """Add one right-side dock per ``DockSpec``, toggled from the View menu."""
         for spec in sorted(extensions.DOCKS, key=lambda s: s.order):
@@ -273,163 +203,11 @@ class HubMainWindow(QMainWindow):
         reset = view.addAction("Reset layout")
         reset.triggered.connect(partial(self._on_view_entry, self.reset_layout))
 
-    def _build_help_menu(self) -> None:
-        """Add Help → Legend; UI-only, so not a ``ui_registry.MenuEntry``."""
-        legend = self.menu("Help").addAction("Legend")
-        legend.triggered.connect(partial(self._on_view_entry, self.show_legend))
-
-    def show_legend(self) -> None:
-        """Show the attention, grey text and link legend in a message box."""
-        QMessageBox.information(self, "Legend", ATTENTION_LEGEND)
-
-    @staticmethod
-    def _on_view_entry(slot: Callable[[], None], _checked: bool = False) -> None:
-        """Slot of a View or Help entry; ``triggered`` passes ``checked``."""
-        slot()
-
     def _install_extensions(self) -> None:
         """Run every UI extension's ``install`` on the built window."""
         app = cast(QApplication, QApplication.instance())
         for ext in extensions.UI_EXTENSIONS:
             ext.install(self, self._bridge, app, self._engine)
-
-    # ------------------------------------------------------------ action path
-
-    def run_action(
-        self,
-        action_id: str,
-        key: IssueKey | None = None,
-        repo: RepoName | None = None,
-    ) -> None:
-        """Send an action to the engine; the result is handled on the UI thread.
-
-        Never blocks: the future's callback may run on a worker thread, so it
-        hops to the UI thread through ``bridge.invoke``.
-        """
-        future = self._engine.run_action(action_id, key, repo)
-
-        def done(finished: Future[ActionResult]) -> None:
-            result = finished.result()
-            self._bridge.invoke.emit(
-                lambda: self._action_done(action_id, key, repo, result)
-            )
-
-        future.add_done_callback(done)
-
-    def _action_done(
-        self,
-        action_id: str,
-        key: IssueKey | None,
-        repo: RepoName | None,
-        result: ActionResult,
-    ) -> None:
-        """Show a failure in the footer; hand every result to its UI handler."""
-        if not result.ok:
-            self._show_message(result.message)
-        handler = extensions.UI_ACTIONS.get(action_id)
-        if handler is not None:
-            handler(result, key, repo, self._engine, self.run_action)
-
-    def _show_message(self, text: str) -> None:
-        """Show ``text`` in the footer's message slot for ``_MESSAGE_TIMEOUT_MS``."""
-        self.footer.show_message(text, _MESSAGE_TIMEOUT_MS)
-
-    def _row_actions(self, row: RowView) -> list[Action]:
-        snapshot = self.model.snapshot
-        if snapshot is None:
-            return []
-        return applicable_actions(
-            actions.ACTIONS, row=row, repo=None, snapshot=snapshot, scope="row"
-        )
-
-    def _trigger(self, action: Action, row: RowView) -> None:
-        """Ask the action's confirmation (if any), then run it on ``row``."""
-        text = action.confirm(row) if action.confirm else None
-        if text:
-            answer = QMessageBox.question(self, action.label, text)
-            if answer != QMessageBox.StandardButton.Yes:
-                return
-        self.run_action(action.id, row.key, None)
-
-    def row_menu(self, index: QModelIndex | QPersistentModelIndex) -> QMenu | None:
-        """Return the context menu of the row at ``index`` (built, not shown).
-
-        Returns:
-            One entry per applying row action in registry order; ``None`` for a
-            label-only group, an invalid index or no applying action.
-        """
-        row = self.model.row_view(index)
-        if row is None:
-            return None
-        row_actions = self._row_actions(row)
-        if not row_actions:
-            return None
-        menu = QMenu(self)
-        for action in row_actions:
-            entry = menu.addAction(action.label)
-            entry.triggered.connect(partial(self._on_menu_entry, action, row))
-        return menu
-
-    def _on_menu_entry(
-        self, action: Action, row: RowView, _checked: bool = False
-    ) -> None:
-        """Slot of a row menu entry; ``triggered`` passes ``checked``."""
-        self._trigger(action, row)
-
-    def _on_row_menu_requested(self, pos: QPoint) -> None:
-        menu = self.row_menu(self.tree.indexAt(pos))
-        if menu is not None:
-            menu.exec(self.tree.viewport().mapToGlobal(pos))
-            # One menu per right-click: without this they pile up on the window.
-            menu.deleteLater()
-
-    def _on_inline(self, action_id: str, key: IssueKey) -> None:
-        """Run the inline button's action through ``_trigger`` (honours confirm)."""
-        action = next((a for a in actions.ACTIONS if a.id == action_id), None)
-        row = self.model.row_view(self.model.index_of(key))
-        if action is None or row is None:
-            return
-        self._trigger(action, row)
-
-    def _on_link(self, column: int, key: IssueKey) -> None:
-        """Run the column's first applicable ``double_click`` action on row ``key``."""
-        row = self.model.row_view(self.model.index_of(key))
-        if row is None or not 0 <= column < len(self._columns):
-            return
-        action = self._first_applicable(row, self._columns[column].double_click)
-        if action is not None:
-            self._trigger(action, row)
-
-    def _first_applicable(
-        self, row: RowView, action_ids: Sequence[str]
-    ) -> Action | None:
-        """Return the first of ``action_ids`` that applies to ``row``, else ``None``.
-
-        The order of ``action_ids`` decides, not the registry order.
-        """
-        applicable = {action.id: action for action in self._row_actions(row)}
-        for action_id in action_ids:
-            if action_id in applicable:
-                return applicable[action_id]
-        return None
-
-    def _on_double_click(self, index: QModelIndex | QPersistentModelIndex) -> None:
-        """Run the column's first applicable ``double_click`` action on the row.
-
-        Without one, show the column's refusal text (if any); never sends an
-        action to the engine then.
-        """
-        row = self.model.row_view(index)
-        if row is None:
-            return
-        spec = self._columns[index.column()]
-        action = self._first_applicable(row, spec.double_click)
-        if action is not None:
-            self._trigger(action, row)
-            return
-        text = spec.refusal(row) if spec.refusal is not None else None
-        if text:
-            self._show_message(text)
 
     # ---------------------------------------------------------- column chooser
 
