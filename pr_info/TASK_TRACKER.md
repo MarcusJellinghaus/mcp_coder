@@ -26,9 +26,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 ### Step 1: Docs — the UI thread budget (design first)
 See [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation (docs: architecture UI thread budget section, §3/§4/§5, data-model §4.10)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (docs: architecture UI thread budget section, §3/§4/§5, data-model §4.10)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: Core render values (rule U1, core side)
 See [step_2.md](./steps/step_2.md)

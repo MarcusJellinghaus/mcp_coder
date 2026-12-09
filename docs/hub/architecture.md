@@ -64,8 +64,8 @@ Added by G0, before any hub code (with empty `hub`, `hub.core`, `hub.ui` package
 The engine produces an immutable **snapshot**; front-ends render it. Front-ends talk back only through **actions**. Types, fields, keys and rules: [data-model.md](data-model.md) (the reference; this section only summarises).
 
 ```
-Sources ──> RowFacts (typed parts) ──> LinkIndex ──> row selectors (scope) ──> assess_row() ──> highlight ──> filter stage ──> grouper ──> HubSnapshot ──> UI
-                    RowMemory (engine-owned) ──────────────────────────────────────┘                                                  (rows, groups, footer)
+Sources ──> RowFacts (typed parts) ──> LinkIndex ──> row selectors (scope) ──> assess_row() ──> highlight + render ──> filter stage ──> grouper ──> HubSnapshot ──> UI
+                    RowMemory (engine-owned) ──────────────────────────────────────┘                                                           (rows, groups, footer)
 ```
 
 - **Layers** (data model §3): stores → raw facts per issue (`Fact[T]`, typed parts declared by each feature module as `PartKey[T]`, so no step edits a central type) → reference data (repo registry, label catalogue, `me`) → `RowMemory` (engine-owned memory per issue: first-seen times, the pending-label overlay, last build, busy markers) → `LinkIndex` (2a: open-issue graph, inverted blocking, components, next-in-epic, next-to-pick, computed before the row selectors) → per-row contributors (2b) → view (`RowView`, `GroupNode`, cells under `CellKey[T]`).
@@ -73,7 +73,7 @@ Sources ──> RowFacts (typed parts) ──> LinkIndex ──> row selectors (
 - **View modes** (D-04, R-05). One toolbar list (`VIEW_MODES`); a mode = **scope** (which selectors run: Active / Groups / All) + **highlight** (which rows stand out, the rest `dimmed`: Colours = none dimmed / Active = context rows dimmed / Next = rows outside `LinkIndex.next_to_pick` dimmed). A new mode is one registry entry. H1a: Active, All; F5: Active groups, Next tasks in groups.
 - **One status owner.** H1a's `status` contributor resolves the status once: the pending-label overlay (the label a just-finished build's log set, held until the quick refresh lands) else the cached `status-*` labels. Every later contributor reads that resolved status.
 - **assess_row()** is pure, like `vscodeclaude/assessment_layers.py`: attention (label `attention` field plus code rules, D-22), next action, "why" lines, mismatch, holds (`ignore_labels` plus open native blockers). It reuses vscodeclaude's `decide` rules for session actions.
-- **Filters hide, highlight greys** (D-04). The highlight stage sets `RowView.dimmed`; the filter stage then drops rows failing the Show filters (column filters: F8), so the grouper and the UI never see them (a group with no passing member disappears). `HubSnapshot.scope_rows` keeps the pre-filter rows for F8's column filter values. The UI has no proxy model: the source model sorts (a Python sort per level plus `layoutChanged`), the engine filters.
+- **Filters hide, highlight greys** (D-04). The highlight stage sets `RowView.dimmed`; the filter stage then drops rows failing the Show filters (column filters: F8), so the grouper and the UI never see them (a group with no passing member disappears). `HubSnapshot.scope_rows` keeps the pre-filter rows for F8's column filter values. The UI has no proxy model: the source model sorts (a Python sort per level on the precomputed sort keys; `layoutChanged` only per rule U3), the engine filters.
 - **Work groups**: the grouper maps rows onto the `LinkIndex` components; group keys are stable across snapshots. Epic rules: D-20.
 - **HubSnapshot** carries rows, the group tree, footer, per-repo last fetch, source / cycle state and the global facts (incl. `STATUS_ROWS`). Notifications are not a snapshot field: F11's tray extension diffs delivered snapshots with `hub/core/notify.py`. Front-ends never compute decisions; a Textual UI renders the same `HubSnapshot`.
 
@@ -89,7 +89,7 @@ The hub core step (H1a) defines these extension points (all Qt-free); the hub wi
 | Cycles | `hub/core/cycles/` | Timed jobs with side effects (Launch interactive, Launch bot): interval, the toggle they follow, run, log line. The engine runs each cycle once per interval with the set of enabled repos (D-28). Separate from sources so the snapshot stays a pure read. |
 | Row-assessment contributors | `hub/core/assess/` | One contributor module per feature (attention, mismatch, blocking, next action); `assess_row()` composes them in a fixed order. |
 | Grouping hook | `hub/core/groups.py` (default) | A grouper turns rows into a one-level tree. H1a's default puts every row at the top level; F5 registers the work-group grouper. F11's favourites lift (`lift_favourites`) runs after the grouper and moves favourite rows into a label-only Favourites group (`FAVOURITES_KEY`), kept first under any sort. H1b's table model is a tree from the start. |
-| Column specs | `hub/core/columns/` | One module per column: header, cell text, colour, tooltip, sort key, double-click action, `filter_values` (categorical columns, for the header filter), as Qt-free functions of a `RowView`. `hub.ui` only maps them to Qt roles. |
+| Column specs | `hub/core/columns/` | One module per column: header, cell text, colour, tooltip, sort key, double-click action, `filter_values` (categorical columns, for the header filter), as Qt-free functions of a `RowView`. The render stage calls them once per snapshot; `hub.ui` looks the values up (tooltips stay lazy). |
 | Action registry | `hub/core/actions/` | Context-menu entries and the candidate for the one inline button, each with an "applies to this row" check. H1b renders the context menu and the inline button from it. |
 | Toolbar toggles, menu entries | `hub/core/ui_registry.py` | Global checkboxes next to the filters (F1, F4) and menu entries bound to an action id. Qt-free specs; H1b renders them. |
 | Docks, UI extensions | `hub/ui/extensions/` | Qt-side add-ons: docks (F6 log view) and window-level extensions (F8 filter header, F11 tray). H1b installs every registered one. |
@@ -101,7 +101,7 @@ The hub core step (H1a) defines these extension points (all Qt-free); the hub wi
 
 ### Threads
 
-- The engine runs sources, cycles and actions on worker threads, never on the UI thread. One `DaemonWorkers` class (queue + daemon threads → `Future`) backs every pool: sources (4 threads), one worker per cycle, actions (2), long-running actions (2, `Action.long_running`, e.g. open / delete session), and the single-thread publish executor (1, FIFO) that runs every merge and publish. Daemon threads mean a hung worker never blocks interpreter exit; `stop()` joins the cycles fully and the other pools (both action pools included) up to the stop timeout.
+- The engine runs sources, cycles and actions on worker threads, never on the UI thread. One `DaemonWorkers` class (queue + daemon threads → `Future`) backs every pool: sources (4 threads), one worker per cycle, actions (2), long-running actions (2, `Action.long_running`, e.g. open / delete session), and the single-thread publish executor (1, FIFO) that runs every merge and publish. Outside `DaemonWorkers`, the `hub-settings` writer thread (one daemon thread inside `SettingsStore`, started by `build_engine`, flushed and ended by `stop()`) writes `hub.json` (U6). A successful `cpu` poll publishes footer-only (U4). Daemon threads mean a hung worker never blocks interpreter exit; `stop()` joins the cycles fully and the other pools (both action pools included) up to the stop timeout.
 - A scheduler loop thread calls `HubEngine.tick()` about once a second: the pure `scheduler.due()` decides from the item states, the clock, the policy intervals and the rate-limit pause which sources and cycles run now; the interval policy is re-evaluated on every tick. Tests call `tick()` with a fake clock.
 - Each new snapshot is handed to a front-end callback. The Qt adapter forwards it with a queued signal; a Textual adapter would use `call_from_thread`. The core knows only the callback.
 - Actions (refresh issue, merge, launch session, dispatch) are submitted to the engine and return a future; their result updates the snapshot.
@@ -143,12 +143,28 @@ Bot work runs in one of three modes (R-63): hub only; scheduled `mcp-coder coord
 - **Single instance** (N-05): `~/.mcp_coder/hub.lock` through the same helper; a second `mcp-coder hub` exits with a message.
 - **Sessions file**: the hub serialises its own writers (the `interactive_launch` cycle, Open session, Force-delete session folder) with a process-local lock, taken before `DETECTION_LOCK`. There is still no lock across processes: run either the `.bat` loop or the hub's Launch interactive, not both; the hub shows a duplicate session for one issue as dark red.
 
+### UI thread budget
+
+The UI thread renders; it does not compute row values, wait for workers or write files. Budget: per snapshot, UI work grows with the rows that changed, not with the row count; per paint, cell values are lookups. Target: no UI stall above 200 ms at 10,000 rows (UAT).
+
+| Rule | What | Where |
+|---|---|---|
+| U1 Render-ready values | Once per snapshot, on the publish worker, right after the highlight stage: per row and column the text, the column's own colour (hex), a grey flag, the sort key, the filter values, the link text and the chip colour (`RowView.render`), the relation prefix and tooltip lines, and `RowView.inline_action`. `HubTreeModel.data()` and `CellDelegate` only look them up; the UI resolves hex, attention tints, `GREY` and palette colours through a cache. Tooltips and `refusal` stay lazy (read one at a time). | `hub/core/render.py`, `hub/ui/tree_model.py` |
+| U2 Object reuse | After a full build, a row equal to the previous published row is the previous object; equal group nodes reuse the previous `groups` tuple. The UI infers "unchanged" only from identity (`is`). | `publish.reuse_previous` |
+| U3 Model apply | `snapshot.groups is previous.groups`: no model work. Otherwise `dataChanged` for rows that are new objects; `layoutChanged` only when membership, a header row, the snapshot order or a value of the active sort column changed. | `HubTreeModel.apply_snapshot` |
+| U4 Footer-only publishes | A successful `cpu` poll republishes the previous rows and groups with a fresh envelope and footer. A full build runs instead when the global stale set or the pause state changed, a fact the rows read reached its stale deadline, or the last full build is 30 s old (contributors read `now`). `tick()` publishes in full when the registry, the intervals or the pause change. `rate_limit` is not footer-only (it drives the intervals). | `SourceRunner`, `HubEngine._publish`, `publish.footer_snapshot` |
+| U5 Extensions | The tray repaints only when (worst level, count) changes and diffs only new `scope_rows`; the filter header repaints only when the filtered columns change. | `hub/ui/tray.py`, `hub/ui/filter_header.py` |
+| U6 No file I/O | `SettingsStore.update` changes memory synchronously; the `hub-settings` writer thread writes `hub.json`, coalescing writes; `engine.stop()` flushes it. | `hub/core/settings.py` |
+| U7 Verification | The stall logger logs each UI stall above 500 ms (200 ms while the `hub.log` / log-dock level is DEBUG) to `mcp_coder.hub.ui.stall`, with the stacks of the UI thread and every `hub-*` thread; gaps above 30 s (sleep / resume) are dropped. Installed by `run_hub` only. Not covered: stalls during quit (`engine.stop()` joining the cycle workers), because the event loop has already ended and `engine.stop()` detaches the log handlers. | `hub/ui/stall.py` |
+
+Not done: moving the engine into a separate process. It would remove GIL contention between workers and the UI thread, but it serialises snapshots and actions and revises D-18; revisit only if the stall logger shows GIL contention as the cause.
+
 ## 5. Persistence
 
 | What | Where | Why |
 |---|---|---|
 | Repos, Jenkins, `auto_merge`, `workspace_base` | `config.toml` (unchanged, hand-edited) | Source of truth stays as today. |
-| Repo toggles, global toggles, view mode, filters, sort, column widths, geometry | `hub.json` in the user app data folder | The engine needs the toggles too (not only the UI), so not `QSettings`. One toggle schema (D-28): `repos.<name>` = `{show, interactive, bot}`, `launch` = `{interactive, bot}`; owned by H1a, entries registered by F1 / F4. |
+| Repo toggles, global toggles, view mode, filters, sort, column widths, geometry | `hub.json` in the user app data folder | The engine needs the toggles too (not only the UI), so not `QSettings`. One toggle schema (D-28): `repos.<name>` = `{show, interactive, bot}`, `launch` = `{interactive, bot}`; owned by H1a, entries registered by F1 / F4. Written by the `hub-settings` thread (U6). |
 | Issue cache, PR cache, branch cache | mcp-workspace cache folder (unchanged) | Shared with CLI commands. |
 | vscodeclaude sessions | existing sessions file (unchanged) | Shared with CLI commands. |
 | Jenkins console logs | new log cache folder in the user app data folder | Shared with Jenkins watch. |
