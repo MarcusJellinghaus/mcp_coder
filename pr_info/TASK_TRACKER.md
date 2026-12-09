@@ -25,9 +25,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 1: `UNASSIGN_ME` row action, tests and R-50 docs — [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation: unassign tests in `tests/hub/core/actions/test_assign.py`, `_editable` / `_applies_unassign` / `_edit_me` / `UNASSIGN_ME` in `assign.py`, registry entry in `actions/__init__.py`, R-50 in `docs/hub/requirements.md`
-- [ ] Quality checks (mypy, ruff, pytest targeted then full unit suite) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: unassign tests in `tests/hub/core/actions/test_assign.py`, `_editable` / `_applies_unassign` / `_edit_me` / `UNASSIGN_ME` in `assign.py`, registry entry in `actions/__init__.py`, R-50 in `docs/hub/requirements.md`
+- [x] Quality checks (mypy, ruff, pytest targeted then full unit suite) — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 

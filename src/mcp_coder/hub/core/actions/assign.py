@@ -1,10 +1,12 @@
-"""Row action ``assign_me``: assign the row's unassigned issue to the current user.
+"""Row actions ``assign_me`` / ``unassign_me``: add or remove the current user.
 
 Menu only. The write goes through ``IssueManager.edit_issue``; the issue is then
 re-read into the shared issue cache, and the ``issue_cache`` refresh rebuilds
 the launch preview and status rows from it, so the row shows its create texts
 right after assigning. Assigning can start a VS Code session on the next
 Launch interactive cycle, which the confirm says when that is likely.
+Unassigning makes the issue's session ineligible, so the Launch interactive
+cycle later removes a clean, inactive session folder.
 """
 
 from __future__ import annotations
@@ -39,16 +41,29 @@ def _me(snapshot: HubSnapshot) -> str | None:
     return fact.value if fact is not None else None
 
 
-def _applies(row: RowView | None, repo: RepoName | None, snapshot: HubSnapshot) -> bool:
-    """Return whether the row's open, unassigned issue can be assigned to me."""
-    del repo
-    if row is None or row.assignment != "none":
+def _editable(row: RowView | None, snapshot: HubSnapshot) -> bool:
+    """Return whether the row's open issue can have my assignment changed."""
+    if row is None:
         return False
     issue = snapshot.issues.get(row.key)
     if issue is None or issue["state"] != "open" or not _me(snapshot):
         return False
     cell = row.cells.get(SESSION_CELL)
     return cell is not None and not cell.no_launch
+
+
+def _applies(row: RowView | None, repo: RepoName | None, snapshot: HubSnapshot) -> bool:
+    """Return whether the row's open, unassigned issue can be assigned to me."""
+    del repo
+    return row is not None and row.assignment == "none" and _editable(row, snapshot)
+
+
+def _applies_unassign(
+    row: RowView | None, repo: RepoName | None, snapshot: HubSnapshot
+) -> bool:
+    """Return whether I can be removed from the row's open issue."""
+    del repo
+    return row is not None and row.assignment == "me" and _editable(row, snapshot)
 
 
 def _confirm(row: RowView | None) -> str | None:
@@ -71,11 +86,11 @@ def _confirm(row: RowView | None) -> str | None:
     return None
 
 
-def _run(ctx: ActionContext, row: RowView | None) -> ActionResult:
-    """Assign the row's issue to the current user and re-read it into the cache.
+def _edit_me(ctx: ActionContext, row: RowView | None, *, remove: bool) -> ActionResult:
+    """Assign or unassign the current user and re-read the issue into the cache.
 
-    Errors of the assign itself are logged and returned as a not-ok result.
-    A failed cache re-read after a successful assign keeps ``ok=True``: the
+    Errors of the edit itself are logged and returned as a not-ok result.
+    A failed cache re-read after a successful edit keeps ``ok=True``: the
     snapshot issue patched with the returned assignees is the fact, and no
     ``issue_cache`` refresh is requested.
 
@@ -84,8 +99,10 @@ def _run(ctx: ActionContext, row: RowView | None) -> ActionResult:
         ``refreshed_at`` memory stamp and an ``issue_cache`` refresh; else
         ``ok=False`` with the reason and no facts.
     """
+    verb = "unassign" if remove else "assign"
     if ctx.options.no_launch:
-        return ActionResult(ok=False, message="assign disabled (--no-launch)")
+        return ActionResult(ok=False, message=f"{verb} disabled (--no-launch)")
+    applies = _applies_unassign if remove else _applies
     me = _me(ctx.snapshot)
     ref = ctx.registry.by_name(row.repo_name) if row is not None else None
     issue = ctx.snapshot.issues.get(row.key) if row is not None else None
@@ -94,34 +111,52 @@ def _run(ctx: ActionContext, row: RowView | None) -> ActionResult:
         or ref is None
         or issue is None
         or not me
-        or not _applies(row, None, ctx.snapshot)
+        or not applies(row, None, ctx.snapshot)
     ):
-        return ActionResult(ok=False, message="nothing to assign")
+        return ActionResult(ok=False, message=f"nothing to {verb}")
     key = row.key
     number = key[1]
     read_at = utc_now()
     try:
         manager = IssueManager(repo_url=ref.repo_url)
-        edited = manager.edit_issue(number, add_assignees=[me])
+        edited = (
+            manager.edit_issue(number, remove_assignees=[me])
+            if remove
+            else manager.edit_issue(number, add_assignees=[me])
+        )
         if edited["number"] == 0:
-            return ActionResult(ok=False, message="assign failed — see hub.log")
-        if me.casefold() not in {login.casefold() for login in edited["assignees"]}:
-            return ActionResult(ok=False, message=f"GitHub did not assign @{me}")
+            return ActionResult(ok=False, message=f"{verb} failed — see hub.log")
+        assigned = me.casefold() in {login.casefold() for login in edited["assignees"]}
+        if assigned == remove:
+            return ActionResult(ok=False, message=f"GitHub did not {verb} @{me}")
     except Exception as exc:  # pylint: disable=broad-exception-caught
-        logger.warning("Hub assign: issue #%d to @%s failed: %s", number, me, exc)
-        return ActionResult(ok=False, message=f"assign error: {exc}")
-    logger.info("Hub assign: issue #%d assigned to @%s", number, me)
-    message = f"assigned #{number} to @{me}"
+        logger.warning(
+            "Hub %s: issue #%d %s @%s failed: %s",
+            verb,
+            number,
+            "from" if remove else "to",
+            me,
+            exc,
+        )
+        return ActionResult(ok=False, message=f"{verb} error: {exc}")
+    if remove:
+        logger.info("Hub unassign: @%s removed from issue #%d", me, number)
+        message = f"unassigned @{me} from #{number}"
+    else:
+        logger.info("Hub assign: issue #%d assigned to @%s", number, me)
+        message = f"assigned #{number} to @{me}"
     refresh: dict[str, bool] = {ISSUE_CACHE: False}
     try:
         data = refresh_issue_in_cache(
             RepoIdentifier.from_full_name(ref.full_name), manager, number
         )
     except Exception as exc:  # pylint: disable=broad-exception-caught
-        logger.warning("Hub assign: cache refresh of issue #%d failed: %s", number, exc)
+        logger.warning(
+            "Hub %s: cache refresh of issue #%d failed: %s", verb, number, exc
+        )
         data = None
         message += f" — cache refresh failed: {exc}"
-        # The disk cache still holds the unassigned entry; re-reading it would
+        # The disk cache still holds the pre-edit entry; re-reading it would
         # overwrite the patched fact.
         refresh = {}
     fact = (
@@ -138,6 +173,24 @@ def _run(ctx: ActionContext, row: RowView | None) -> ActionResult:
     )
 
 
+def _run(ctx: ActionContext, row: RowView | None) -> ActionResult:
+    """Assign the row's issue to the current user.
+
+    Returns:
+        The result of ``_edit_me`` with ``remove=False``.
+    """
+    return _edit_me(ctx, row, remove=False)
+
+
+def _run_unassign(ctx: ActionContext, row: RowView | None) -> ActionResult:
+    """Remove the current user from the row's issue's assignees.
+
+    Returns:
+        The result of ``_edit_me`` with ``remove=True``.
+    """
+    return _edit_me(ctx, row, remove=True)
+
+
 ASSIGN_ME = Action(
     id="assign_me",
     label="Assign to me",
@@ -147,4 +200,14 @@ ASSIGN_ME = Action(
     run=_run,
     confirm=_confirm,
     busy_label="assigning…",
+)
+
+UNASSIGN_ME = Action(
+    id="unassign_me",
+    label="Unassign me",
+    order=125,
+    scope="row",
+    applies=_applies_unassign,
+    run=_run_unassign,
+    busy_label="unassigning…",
 )

@@ -1,4 +1,4 @@
-"""Tests for hub.core.actions.assign: the "Assign to me" row action."""
+"""Tests for hub.core.actions.assign: the "Assign to me" / "Unassign me" actions."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 
 from mcp_coder.hub.core.actions import ACTIONS, assign
-from mcp_coder.hub.core.actions.assign import ASSIGN_CONFIRM, ASSIGN_ME
+from mcp_coder.hub.core.actions.assign import ASSIGN_CONFIRM, ASSIGN_ME, UNASSIGN_ME
 from mcp_coder.hub.core.actions.base import ActionContext
 from mcp_coder.hub.core.actions.refresh_issue import REFRESH_ISSUE
 from mcp_coder.hub.core.assess.interactive_session import SESSION_CELL, SessionCell
@@ -317,6 +317,100 @@ def test_run_nothing_to_assign(
     assert not fake.edit_calls
 
 
+# --- unassign ----------------------------------------------------------------
+
+
+def test_unassign_applies_to_my_open_row() -> None:
+    row = _row(assignment="me")
+    assert UNASSIGN_ME.applies(row, None, _snapshot(row)) is True
+
+
+@pytest.mark.parametrize(
+    ("row", "snapshot_kwargs"),
+    [
+        (_row(assignment="none"), {}),
+        (_row(assignment="other"), {}),
+        (_row(assignment="me"), {"state": "closed"}),
+        (_row(assignment="me"), {"with_me": False}),
+        (_row(assignment="me"), {"me": ""}),
+        (_row(_cell(no_launch=True), assignment="me"), {}),
+        (_row(assignment="me", cells=CellMap()), {}),
+    ],
+    ids=[
+        "unassigned",
+        "assigned-other",
+        "closed",
+        "no-me-fact",
+        "empty-me",
+        "no-launch",
+        "no-session-cell",
+    ],
+)
+def test_unassign_applies_false(row: RowView, snapshot_kwargs: dict[str, Any]) -> None:
+    assert UNASSIGN_ME.applies(row, None, _snapshot(row, **snapshot_kwargs)) is False
+
+
+def test_unassign_run_success(monkeypatch: pytest.MonkeyPatch) -> None:
+    refreshed = make_issue(1, assignees=["other"], title="Fresh")
+    fake = _patch(
+        monkeypatch, edited=make_issue(1, assignees=["other"]), refreshed=refreshed
+    )
+    row = _row(assignment="me")
+    result = UNASSIGN_ME.run(_ctx(row), row)
+
+    assert result.ok is True
+    assert result.message == f"unassigned @{LOGIN} from #1"
+    assert fake.edit_calls == [(1, {"remove_assignees": [LOGIN]})]
+    assert len(fake.refresh_calls) == 1
+    fact = result.issues[KEY]
+    assert fact.value == refreshed
+    assert result.refresh == {ISSUE_CACHE: False}
+    updated = result.memory[KEY](RowMemory())
+    assert updated.refreshed_at == fact.fetched_at
+
+
+def test_unassign_run_fails_when_still_assigned(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _patch(monkeypatch, edited=make_issue(1, assignees=[LOGIN.lower()]))
+    row = _row(assignment="me")
+    result = UNASSIGN_ME.run(_ctx(row), row)
+
+    assert result.ok is False
+    assert result.message == f"GitHub did not unassign @{LOGIN}"
+    assert not result.issues
+    assert not result.memory
+    assert not result.refresh
+
+
+def test_unassign_run_no_launch(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake = _patch(monkeypatch)
+    row = _row(assignment="me")
+    result = UNASSIGN_ME.run(_ctx(row, no_launch=True), row)
+
+    assert result.ok is False
+    assert result.message == "unassign disabled (--no-launch)"
+    assert not fake.managers
+    assert not fake.edit_calls
+    assert not fake.refresh_calls
+
+
+@pytest.mark.parametrize(
+    "row",
+    [None, _row(assignment="none"), _row(assignment="me", repo_name="other")],
+    ids=["no-row", "unassigned", "unconfigured-repo"],
+)
+def test_unassign_run_nothing_to_unassign(
+    monkeypatch: pytest.MonkeyPatch, row: RowView | None
+) -> None:
+    fake = _patch(monkeypatch)
+    result = UNASSIGN_ME.run(_ctx(_row(assignment="me")), row)
+
+    assert result.ok is False
+    assert result.message == "nothing to unassign"
+    assert not fake.edit_calls
+
+
 # --- registry ----------------------------------------------------------------
 
 
@@ -329,4 +423,14 @@ def test_assign_me_follows_refresh_issue_in_actions() -> None:
     assert ASSIGN_ME.inline is False
     assert ASSIGN_ME.busy_label == "assigning…"
     orders = [action.order for action in ACTIONS]
-    assert orders.count(ASSIGN_ME.order) == 1
+    assert orders.count(ASSIGN_ME.order) == 2
+
+
+def test_unassign_me_follows_assign_me_in_actions() -> None:
+    assert ACTIONS[ACTIONS.index(ASSIGN_ME) + 1] is UNASSIGN_ME
+    assert UNASSIGN_ME.id == "unassign_me"
+    assert UNASSIGN_ME.label == "Unassign me"
+    assert UNASSIGN_ME.scope == "row"
+    assert UNASSIGN_ME.inline is False
+    assert UNASSIGN_ME.confirm is None
+    assert UNASSIGN_ME.busy_label == "unassigning…"

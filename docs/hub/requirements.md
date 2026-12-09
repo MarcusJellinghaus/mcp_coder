@@ -103,7 +103,7 @@ Levels come from the status label's `attention` field in `labels.json`, plus rul
 
 ### Actions
 
-- **R-50** Context menu per row with every action that applies: open issue, open PR, open console, refresh, merge, assign to me, open session, history. **Assign to me** applies to unassigned open rows once the hub knows the current user; it asks for confirmation when assigning can start a session (Launch interactive on for the repo, session-eligible status, row not held). Hidden and refused under `--no-launch`.
+- **R-50** Context menu per row with every action that applies: open issue, open PR, open console, refresh, merge, assign to me, unassign me, open session, history. **Assign to me** applies to unassigned open rows once the hub knows the current user; it asks for confirmation when assigning can start a session (Launch interactive on for the repo, session-eligible status, row not held). Hidden and refused under `--no-launch`. **Unassign me** applies to open rows where the current user is an assignee (also when others are assigned); no confirmation. The issue's session then becomes ineligible and is removed by the Launch interactive cycle once it is inactive and clean. Hidden and refused under `--no-launch`.
 - **R-51** Double-click: issue number → GitHub issue; Status cell → quick refresh of that issue; Jenkins cell → console; PR cell → PR.
 - **R-52** Issue history (detail view): one timeline of status changes (time, from → to) and Jenkins builds (step, number, start, duration, result, console link). GitHub timeline is fetched only when the view opens.
 
