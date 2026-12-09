@@ -38,11 +38,12 @@ def http_error_hint(status_code: int) -> str: ...  # was client._http_error_hint
    - `_clean_jenkins_message` → `clean_jenkins_message`
    - `_http_error_hint` → `http_error_hint`
 4. Tests, by hand:
+   - `move_symbol` may have rewritten call sites in `test_client_errors.py` to module-qualified names (e.g. `diagnostics._http_error_hint(409)`). Inside `TestHttpErrorHint`, change them back to the plain imported name (`http_error_hint(...)`), and check that the import headers of both test files import exactly the names used.
    - Cut the whole `class TestHttpErrorHint` from `test_client_errors.py` and append it to the end of `test_diagnostics.py`.
    - Add `http_error_hint` to `test_diagnostics.py`'s `from mcp_coder.jenkins_operations.diagnostics import (...)`.
    - In `test_client_errors.py`, the client import becomes `from mcp_coder.jenkins_operations.client import JenkinsClient, JenkinsError`.
    - Update the class docstring "Tests for _http_error_hint helper." to "Tests for http_error_hint helper." (stale name only).
-5. Search for leftovers: `mcp__mcp-workspace__search_files(pattern="_AUTH_FAIL_RE|_clean_jenkins_message|_http_error_hint")` must return no matches.
+5. Search for leftovers, one call per directory so the plan files under `pr_info/` cannot match: `mcp__mcp-workspace__search_files(pattern="_AUTH_FAIL_RE|_clean_jenkins_message|_http_error_hint", glob="src/**/*.py")` and the same with `glob="tests/**/*.py"`. Both must return no matches.
 
 ## ALGORITHM
 

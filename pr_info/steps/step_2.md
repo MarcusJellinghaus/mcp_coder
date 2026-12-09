@@ -81,6 +81,8 @@ No `logger`: nothing in `credentials.py` logs.
 
 ### B. Tests (classes and helper moved by hand, whole statements only)
 
+0. `move_symbol` in A.1 may have rewritten call sites in `test_client.py` and `test_client_credentials.py` to module-qualified names (e.g. `credentials.get_jenkins_config()`). Inside `TestGetJenkinsConfig`, `TestGetJenkinsCredentials` and `TestCreateJenkinsClient`, change them back to the plain imported names. After steps 1–6 below, check that each test file's import header imports exactly the names its classes use.
+
 1. Run `mcp__mcp-workspace__move_file("tests/jenkins_operations/test_client_credentials.py", "tests/jenkins_operations/test_credentials.py")`.
 2. Move `_config` from `test_credentials.py` to the end of `tests/jenkins_operations/conftest.py`, unchanged. Both test files import it with `from .conftest import _config`.
 3. Move `class TestCreateJenkinsClient` from `test_credentials.py` to `test_client.py`, directly after the imports and constants.
@@ -92,7 +94,7 @@ No `logger`: nothing in `credentials.py` logs.
 5. `test_credentials.py` header:
    - **Docstring:** `"""Tests for get_jenkins_config, get_jenkins_credentials and JenkinsCredentialsError."""`
    - **Imports:** `from pathlib import Path`, `from unittest.mock import MagicMock, patch`, `import pytest`, `from mcp_coder.jenkins_operations.credentials import JenkinsCredentialsError, get_jenkins_config, get_jenkins_credentials`, `from .conftest import _config`.
-   - **Constant:** `_CLIENT = ...` becomes `_CREDENTIALS = "mcp_coder.jenkins_operations.credentials"`, and every `f"{_CLIENT}.` there becomes `f"{_CREDENTIALS}.`. That is 1 `get_config_values` and 5 `get_jenkins_config` patches.
+   - **Constant:** `_CLIENT = ...` becomes `_CREDENTIALS = "mcp_coder.jenkins_operations.credentials"`, and every `f"{_CLIENT}.` there becomes `f"{_CREDENTIALS}.`. That is 1 `get_config_values` and 4 `get_jenkins_config` patches.
 6. `test_client.py` header:
    - **Docstring:** "Covers config resolution, construction, …" → "Covers construction (including create_jenkins_client), …". The rest of the docstring stays.
    - **Dropped imports:** `from pathlib import Path` and `get_jenkins_config`.
@@ -110,7 +112,7 @@ No `logger`: nothing in `credentials.py` logs.
    - `test_watch_cli.py` ×1
 
    `client_module` stays for the `JenkinsClient` patches.
-10. Search for leftovers: `mcp__mcp-workspace__search_files(pattern="client\\.get_jenkins_config|client\\.get_config_values|client_module,\\s*$|_ENV_NAMES|test_client_credentials")` must return no matches that still patch these names in `client`. Check each `client_module,` hit is followed by `"JenkinsClient"`.
+10. Search for leftovers, one call per directory so the plan files under `pr_info/` cannot match: `mcp__mcp-workspace__search_files(pattern="client\\.get_jenkins_config|client\\.get_config_values|client_module,\\s*$|_ENV_NAMES|test_client_credentials", glob="src/**/*.py")` and the same with `glob="tests/**/*.py"`. Neither may return a match that still patches these names in `client`. Check each `client_module,` hit is followed by `"JenkinsClient"`.
 
 ## ALGORITHM
 
