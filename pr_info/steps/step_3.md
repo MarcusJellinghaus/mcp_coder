@@ -28,7 +28,7 @@ def make_finisher(
     snapshot: HubSnapshot | None = None,
 ) -> Callable[[RowView, bool], RowView]
 ```
-The finisher also sets `inline_action=(action.id if action else None)` where `action = inline_action(actions, row, snapshot)` when `actions` and `snapshot` are given, else `None`.
+When `actions` and `snapshot` are given, the finisher also sets `inline_action=(action.id if action else None)` where `action = inline_action(actions, row, snapshot)`. Without them it keeps the row's existing `inline_action` unchanged, so `render_row` (no actions) keeps the value given to `make_row(..., inline_action=...)` and to step 12's `_rebuilt` rows.
 
 ### `publish.py`
 
@@ -64,9 +64,13 @@ Remove `RowDraft.inline_action` and `inline_action=draft.inline_action` in `asse
 
 ```text
 finish(row, dimmed):
-    action = inline_action(actions, row, snapshot) if actions and snapshot else None
+    if actions and snapshot:
+        action = inline_action(actions, row, snapshot)
+        inline = action.id if action else None
+    else:
+        inline = row.inline_action          # unchanged without actions (render_row, make_row)
     return replace(row, dimmed=..., render=..., relation_prefix=..., relation_lines=...,
-                   inline_action=action.id if action else None)
+                   inline_action=inline)
 ```
 
 ## DATA
@@ -76,7 +80,7 @@ finish(row, dimmed):
 ## Tests (write first)
 
 - `tests/hub/core/actions/test_base.py`: move `test_inline_action_picks_the_lowest_order_applicable_inline_action` and `test_inline_action_none_without_candidates` from `tests/hub/ui/test_delegate.py` (import from `mcp_coder.hub.core.actions.base`; no Qt).
-- `tests/hub/core/test_render.py`: finisher with actions + provisional snapshot sets `inline_action` to the lowest-order applicable inline id; `None` without actions.
+- `tests/hub/core/test_render.py`: finisher with actions + provisional snapshot sets `inline_action` to the lowest-order applicable inline id; without actions `inline_action` is unchanged (`render_row(make_row(inline_action="merge"), COLUMNS).inline_action == "merge"`, and `None` stays `None`).
 - `tests/hub/core/test_publish.py`: replace `assert row.inline_action is None` with a test that `Registries(actions=[<inline always-applies action>])` gives every scope row that id, and that `applies` receives a snapshot with the build's `issues` / `links` and no rows; without actions `inline_action` stays `None`.
 - `tests/hub/core/assess/test_base.py`: drop the `draft.inline_action = "launch"` case; `assess_row` gives `inline_action is None`.
 - `tests/hub/ui/test_merge_ui.py`: use `actions.base.inline_action`.

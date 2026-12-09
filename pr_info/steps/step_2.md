@@ -73,7 +73,7 @@ Docstring of `ColumnSpec`: "The render stage calls these once per snapshot; cell
 
 ### `tests/hub/conftest.py`
 
-`make_row(**overrides)`: pop an optional `columns` keyword (default `COLUMNS`), build the `RowView`, `return render_row(row, columns)`. Keep the change to a few lines (file is at 736 of 750 lines).
+`make_row(**overrides)`: pop an optional `columns` keyword (default `COLUMNS`), build the `RowView`, `return render_row(row, columns)`. `render_row` changes only `render`, `relation_prefix` and `relation_lines` (and `dimmed` to its own value), so an `inline_action=...` override is kept. Keep the change to a few lines (file is at 736 of 750 lines).
 
 ## HOW
 

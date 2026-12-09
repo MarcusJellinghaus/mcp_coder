@@ -37,7 +37,7 @@ def test_footer_only_snapshot_10k_rows_under_bound(qtbot) -> None
 _rebuilt: new = {r.key: render_row(replace(r, next_action="changed"), COLUMNS) if r.key in changed else replace(r)
                  for r in rows}
           # render_row (hub/core/render.py) recomputes `render` for changed rows, as build_snapshot would;
-          # unchanged rows keep equal render values
+          # unchanged rows keep equal render values; render_row (no actions) keeps each row's inline_action
           rebuild scope_rows, rows, groups (row + children) from new
 ```
 
