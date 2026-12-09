@@ -21,7 +21,7 @@ from PySide6.QtCore import (
 )
 from PySide6.QtGui import QColor, QFont, QGuiApplication, QPalette
 
-from ..core.actions.base import Action, applicable_actions
+from ..core.actions.base import Action
 from ..core.assess.relations import RELATIONS, Relation
 from ..core.columns.base import ColumnSpec
 from ..core.groups import FAVOURITES_KEY
@@ -44,7 +44,6 @@ __all__ = [
     "LINK_ROLE",
     "HubTreeModel",
     "header_band",
-    "inline_action",
 ]
 
 KEY_ROLE: int = Qt.ItemDataRole.UserRole + 1
@@ -125,20 +124,6 @@ def _node_changed(old: GroupNode, new: GroupNode) -> bool:
     return old.row != new.row or old.label != new.label or old.summary != new.summary
 
 
-def inline_action(
-    actions: Sequence[Action], row: RowView, snapshot: HubSnapshot
-) -> Action | None:
-    """Return the applicable inline row action with the lowest ``order``."""
-    candidates = [
-        action
-        for action in applicable_actions(
-            actions, row=row, repo=None, snapshot=snapshot, scope="row"
-        )
-        if action.inline
-    ]
-    return min(candidates, key=lambda action: action.order, default=None)
-
-
 def header_band(palette: QPalette) -> QColor:
     """Return the group header background: the palette's base, slightly darker.
 
@@ -214,7 +199,8 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
     """Groups as top-level nodes, their children one level below.
 
     ``columns`` are in display order (the window sorts by ``ColumnSpec.order``);
-    ``actions`` are the candidates of the Next Action cell's inline button.
+    ``actions`` resolve each row's ``inline_action`` id (set at publish time)
+    to the Next Action cell's inline button.
     """
 
     def __init__(
@@ -225,7 +211,7 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
     ) -> None:
         super().__init__(parent)
         self._columns = tuple(columns)
-        self._actions = tuple(actions)
+        self._action_by_id = {action.id: action for action in actions}
         self._groups: list[_Group] = []
         self._by_key: dict[GroupKey, _Group] = {}
         self._by_id: dict[int, _Group] = {}
@@ -515,8 +501,9 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
                 return "\n".join([*lines, tip] if tip else lines)
             return tip
         if role == INLINE_ACTION_ROLE and spec.id == _NEXT_ACTION:
-            snapshot = self._snapshot
-            return inline_action(self._actions, row, snapshot) if snapshot else None
+            if not row.inline_action:
+                return None
+            return self._action_by_id.get(row.inline_action)
         return None
 
     @staticmethod

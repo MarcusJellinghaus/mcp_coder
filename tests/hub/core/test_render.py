@@ -8,11 +8,18 @@ from typing import Any
 import pytest
 
 from mcp_coder.hub.core import publish
+from mcp_coder.hub.core.actions.base import Action, ActionContext
 from mcp_coder.hub.core.assess.relations import RELATIONS, Relation
 from mcp_coder.hub.core.columns import COLUMNS
 from mcp_coder.hub.core.columns.base import ColumnSpec
 from mcp_coder.hub.core.groups import FlatGrouper
-from mcp_coder.hub.core.model import CellMap, CellRender, LinkIndex, RowView
+from mcp_coder.hub.core.model import (
+    CellMap,
+    CellRender,
+    LinkIndex,
+    RowView,
+    empty_snapshot,
+)
 from mcp_coder.hub.core.options import HubOptions
 from mcp_coder.hub.core.publish import PublishInputs, Registries, build_snapshot
 from mcp_coder.hub.core.render import (
@@ -23,6 +30,7 @@ from mcp_coder.hub.core.render import (
     render_row,
     render_values,
 )
+from mcp_coder.hub.core.results import ActionResult
 from mcp_coder.hub.core.settings import Settings
 from mcp_coder.hub.core.state import StateView
 from mcp_coder.hub.core.view_modes import VIEW_MODES
@@ -170,6 +178,51 @@ def test_render_row_uses_the_row_dimmed_flag() -> None:
 
 def test_make_row_carries_every_registered_column() -> None:
     assert set(make_row().render) == {spec.id for spec in COLUMNS}
+
+
+# --- inline action ------------------------------------------------------------
+
+
+def _noop(ctx: ActionContext, row: RowView | None) -> ActionResult:
+    del ctx, row
+    return ActionResult(ok=True)
+
+
+def _row_action(action_id: str, order: int, *, inline: bool = True) -> Action:
+    return Action(
+        action_id,
+        action_id,
+        order,
+        "row",
+        applies=lambda *_: True,
+        run=_noop,
+        inline=inline,
+    )
+
+
+def test_make_finisher_sets_the_lowest_order_inline_action_id() -> None:
+    actions = [
+        _row_action("late", 20),
+        _row_action("early", 10),
+        _row_action("m", 1, inline=False),
+    ]
+    provisional = empty_snapshot(VIEW_MODES[0], NOW)
+    finished = make_finisher([_spec()], actions, provisional)(_plain_row(), False)
+    assert finished.inline_action == "early"
+
+
+def test_make_finisher_sets_none_without_an_applicable_inline_action() -> None:
+    actions = [_row_action("m", 1, inline=False)]
+    provisional = empty_snapshot(VIEW_MODES[0], NOW)
+    row = _plain_row(inline_action="stale")
+    finished = make_finisher([_spec()], actions, provisional)(row, False)
+    assert finished.inline_action is None
+
+
+@pytest.mark.parametrize("inline", ["merge", None])
+def test_render_row_keeps_the_inline_action(inline: str | None) -> None:
+    row = make_row(inline_action=inline)
+    assert render_row(row, COLUMNS).inline_action == inline
 
 
 # --- build_snapshot -----------------------------------------------------------

@@ -25,6 +25,7 @@ from mcp_coder.workflows.vscodeclaude.types import (
     VSCodeClaudeSession,
 )
 
+from .actions.base import Action
 from .assess.base import RowContributor, assess_row
 from .filters import (
     COLUMN_FILTERS_KEY,
@@ -50,6 +51,7 @@ from .model import (
     RowFacts,
     RowView,
     ViewMode,
+    empty_snapshot,
 )
 from .options import HubOptions
 from .render import make_finisher
@@ -70,8 +72,12 @@ STATUS_ROWS: PartKey[tuple[StatusRow, ...]] = PartKey(STATUS_ROWS_NAME)
 
 
 @dataclass(frozen=True)
-class Registries:
-    """The registered stages a publish runs."""
+class Registries:  # pylint: disable=too-many-instance-attributes
+    """The registered stages a publish runs.
+
+    ``actions`` are the candidates of each row's inline action. Nothing under
+    ``actions/`` or ``assess/`` may import this module (runtime import here).
+    """
 
     selectors: Sequence[RowSelector]
     contributors: Sequence[RowContributor]
@@ -80,6 +86,7 @@ class Registries:
     grouper: Grouper
     segments: Sequence[FooterSegment]
     columns: Sequence[ColumnSpec] = ()
+    actions: Sequence[Action] = ()
 
 
 @dataclass(frozen=True)
@@ -297,9 +304,15 @@ def build_snapshot(  # pylint: disable=too-many-locals
         if stored is None or stored[0] != status_name:
             first_seen[row.key] = (status_name, now)
 
-    scope_rows = apply_highlight(
-        assessed, mode, links, finish=make_finisher(registries.columns)
+    # Inline actions' ``applies`` see the build's data, not yet its rows.
+    provisional = dataclasses.replace(
+        empty_snapshot(mode, now),
+        issues=issues,
+        global_facts=global_facts,
+        links=links,
     )
+    finish = make_finisher(registries.columns, registries.actions, provisional)
+    scope_rows = apply_highlight(assessed, mode, links, finish=finish)
     filterable = filterable_columns(registries.columns)
     saved_filters = clean_column_filters(settings.get(COLUMN_FILTERS_KEY, {}))
     column_filters = {cid: ex for cid, ex in saved_filters.items() if cid in filterable}

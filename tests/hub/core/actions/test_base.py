@@ -1,12 +1,15 @@
-"""Tests for hub.core.actions.base: ``applicable_actions``."""
+"""Tests for hub.core.actions.base: ``applicable_actions``, ``inline_action``."""
 
 from __future__ import annotations
+
+from typing import Any
 
 from mcp_coder.hub.core.actions.base import (
     Action,
     ActionContext,
     ActionScope,
     applicable_actions,
+    inline_action,
 )
 from mcp_coder.hub.core.model import HubSnapshot, RepoName, RowView
 from mcp_coder.hub.core.results import ActionResult
@@ -78,3 +81,55 @@ def test_keeps_registry_order_and_drops_non_applying() -> None:
     )
     assert found == [late, early]
     assert [call[0] for call in calls] == ["c"]
+
+
+# ----------------------------------------------------------- inline_action
+
+
+def _always(row: RowView | None, repo: RepoName | None, snap: HubSnapshot) -> bool:
+    del row, repo, snap
+    return True
+
+
+def _never(row: RowView | None, repo: RepoName | None, snap: HubSnapshot) -> bool:
+    del row, repo, snap
+    return False
+
+
+def _inline(
+    action_id: str,
+    order: int,
+    *,
+    inline: bool = True,
+    scope: ActionScope = "row",
+    applies: Any = _always,
+) -> Action:
+    return Action(
+        action_id, action_id, order, scope, applies=applies, run=_noop, inline=inline
+    )
+
+
+def test_inline_action_picks_the_lowest_order_applicable_inline_action() -> None:
+    row = make_row()
+    actions = [
+        _inline("late", 20),
+        _inline("early", 10),
+        _inline("menu_only", 5, inline=False),
+        _inline("skipped", 1, applies=_never),
+        _inline("global", 0, scope="global"),
+    ]
+    chosen = inline_action(actions, row, make_snapshot(rows=[row]))
+    assert chosen is not None
+    assert chosen.id == "early"
+
+
+def test_inline_action_none_without_candidates() -> None:
+    row = make_row()
+    snapshot = make_snapshot(rows=[row])
+    actions = [
+        _inline("menu_only", 5, inline=False),
+        _inline("skipped", 1, applies=_never),
+        _inline("global", 0, scope="global"),
+    ]
+    assert inline_action(actions, row, snapshot) is None
+    assert inline_action([], row, snapshot) is None

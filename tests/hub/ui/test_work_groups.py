@@ -153,6 +153,7 @@ def _row(number: int) -> RowView:
         key=(R, number),
         title=f"Issue {number}",
         url=f"https://github.com/{R}/issues/{number}",
+        inline_action="go",
     )
 
 

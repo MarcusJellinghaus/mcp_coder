@@ -16,7 +16,7 @@ from typing import Any
 
 import pytest
 
-from mcp_coder.hub.core import assess, footer, groups, links, rows
+from mcp_coder.hub.core import actions, assess, footer, groups, links, rows
 from mcp_coder.hub.core.columns import COLUMNS
 from mcp_coder.hub.core.model import Fact, HubSnapshot, IssueKey
 from mcp_coder.hub.core.options import HubOptions
@@ -89,6 +89,7 @@ def _registries() -> Registries:
         grouper=groups.GROUPER,
         segments=footer.SEGMENTS,
         columns=COLUMNS,
+        actions=actions.ACTIONS,
     )
 
 

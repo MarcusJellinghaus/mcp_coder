@@ -86,12 +86,18 @@ def _ask(row: RowView | None) -> str | None:
     return f"Really for #{row.key[1]}?"
 
 
-def _row(number: int = 1) -> RowView:
+def _row(number: int = 1, **overrides: Any) -> RowView:
     return make_row(
         key=(DEFAULT_REPO, number),
         title=f"Issue {number}",
         url=f"https://github.com/{DEFAULT_REPO}/issues/{number}",
+        **overrides,
     )
+
+
+def _inline_snapshot(action_id: str) -> HubSnapshot:
+    """Return a snapshot whose row shows ``action_id`` as its inline button."""
+    return make_snapshot(rows=[_row(1, inline_action=action_id)])
 
 
 KEY = (DEFAULT_REPO, 1)
@@ -258,7 +264,12 @@ def test_inline_click_sends_the_action(
     tmp_path: Path,
 ) -> None:
     window = _window(
-        qtbot, make_hub_window, monkeypatch, tmp_path, [_action("go", inline=True)]
+        qtbot,
+        make_hub_window,
+        monkeypatch,
+        tmp_path,
+        [_action("go", inline=True)],
+        snapshot=_inline_snapshot("go"),
     )
     window._delegate.inline_clicked.emit("go", KEY)
     assert window.engine.runner.calls == [("go", KEY, None)]
@@ -275,7 +286,14 @@ def test_inline_click_with_confirm_runs_only_on_yes(  # pylint: disable=too-many
 ) -> None:
     asked = _patch_question(monkeypatch, answer)
     registered = [_action("merge", inline=True, confirm=_ask)]
-    window = _window(qtbot, make_hub_window, monkeypatch, tmp_path, registered)
+    window = _window(
+        qtbot,
+        make_hub_window,
+        monkeypatch,
+        tmp_path,
+        registered,
+        snapshot=_inline_snapshot("merge"),
+    )
     window._delegate.inline_clicked.emit("merge", KEY)
     assert asked == ["Really for #1?"]
     assert window.engine.runner.calls == ([("merge", KEY, None)] if sent else [])
@@ -288,7 +306,12 @@ def test_inline_click_with_unknown_id_or_key_sends_nothing(
     tmp_path: Path,
 ) -> None:
     window = _window(
-        qtbot, make_hub_window, monkeypatch, tmp_path, [_action("go", inline=True)]
+        qtbot,
+        make_hub_window,
+        monkeypatch,
+        tmp_path,
+        [_action("go", inline=True)],
+        snapshot=_inline_snapshot("go"),
     )
     window._delegate.inline_clicked.emit("missing", KEY)
     window._delegate.inline_clicked.emit("go", (DEFAULT_REPO, 404))

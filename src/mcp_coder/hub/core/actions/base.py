@@ -65,3 +65,17 @@ def applicable_actions(
         for action in actions
         if action.scope == scope and action.applies(row, target, snapshot)
     ]
+
+
+def inline_action(
+    actions: Sequence[Action], row: RowView, snapshot: HubSnapshot
+) -> Action | None:
+    """Return the applicable inline row action with the lowest ``order``."""
+    candidates = [
+        action
+        for action in applicable_actions(
+            actions, row=row, repo=None, snapshot=snapshot, scope="row"
+        )
+        if action.inline
+    ]
+    return min(candidates, key=lambda action: action.order, default=None)

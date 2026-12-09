@@ -11,6 +11,7 @@ from typing import Any, cast
 import pytest
 
 from mcp_coder.hub.core import publish
+from mcp_coder.hub.core.actions.base import Action, ActionContext
 from mcp_coder.hub.core.assess import CONTRIBUTORS
 from mcp_coder.hub.core.assess.base import RowContributor, RowDraft
 from mcp_coder.hub.core.columns.basic import REPO_COLUMN
@@ -27,10 +28,12 @@ from mcp_coder.hub.core.model import (
     CycleState,
     Fact,
     FooterItem,
+    HubSnapshot,
     IssueKey,
     LinkIndex,
     RepoName,
     RowFacts,
+    RowView,
 )
 from mcp_coder.hub.core.options import HubOptions
 from mcp_coder.hub.core.publish import (
@@ -41,6 +44,7 @@ from mcp_coder.hub.core.publish import (
     pre_assess,
 )
 from mcp_coder.hub.core.repos import RepoRegistry
+from mcp_coder.hub.core.results import ActionResult
 from mcp_coder.hub.core.rows import ROW_SELECTORS
 from mcp_coder.hub.core.rows.base import RowSelector
 from mcp_coder.hub.core.settings import Settings
@@ -332,7 +336,41 @@ def test_favourite_label_never_triggers_a_session_or_bot_run(
     assert row.selected_by == ("favourites",)
     assert row.context is True
     assert row.next_action == ""
-    assert row.inline_action is None
+
+
+def test_inline_action_set_from_registered_actions(calls: Calls) -> None:
+    del calls
+    seen: list[HubSnapshot] = []
+
+    def applies(
+        row: RowView | None, repo: RepoName | None, snapshot: HubSnapshot
+    ) -> bool:
+        del row, repo
+        seen.append(snapshot)
+        return True
+
+    def run(ctx: ActionContext, row: RowView | None) -> ActionResult:
+        del ctx, row
+        return ActionResult(ok=True)
+
+    go = Action("go", "Go", 10, "row", applies=applies, run=run, inline=True)
+    snapshot, _ = build_snapshot(
+        _inputs(_view(issues=issue_facts(1, 2))), _registries(actions=[go])
+    )
+    assert [row.inline_action for row in snapshot.scope_rows] == ["go", "go"]
+    assert seen
+    for provisional in seen:
+        assert provisional.issues == snapshot.issues
+        assert provisional.links is snapshot.links
+        assert provisional.global_facts is snapshot.global_facts
+        assert provisional.scope_rows == () and provisional.rows == ()
+        assert provisional.groups == ()
+
+
+def test_inline_action_none_without_actions(calls: Calls) -> None:
+    del calls
+    snapshot, _ = build_snapshot(_inputs(_view(issues=issue_facts(1))), _registries())
+    assert [row.inline_action for row in snapshot.scope_rows] == [None]
 
 
 def _favourite_publish(
