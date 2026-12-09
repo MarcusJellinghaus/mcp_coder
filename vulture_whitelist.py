@@ -310,7 +310,7 @@ _._dirty_status
 _._mock_commit
 _._mock_generate
 
-# workflow_steps/test_merge_helpers.py - Fixture registered under alias
+# workflow_steps/test_merge_alerts.py - Fixture registered under alias
 # name="gate", never requested by function name
 _._gate
 

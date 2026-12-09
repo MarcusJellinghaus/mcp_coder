@@ -31,9 +31,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: Move the alert-gate tests into `test_merge_alerts.py` — [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation: move `GateMocks`, `_gate`, `TestRunAlertGate`; clean up `test_merge_helpers.py`; update vulture comment
-- [ ] Quality checks (format, ruff, mypy, pytest, pylint, vulture, lint-imports, tach, file size) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: move `GateMocks`, `_gate`, `TestRunAlertGate`; clean up `test_merge_helpers.py`; update vulture comment
+- [x] Quality checks (format, ruff, mypy, pytest, pylint, vulture, lint-imports, tach, file size) — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 

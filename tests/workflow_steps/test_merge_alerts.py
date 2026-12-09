@@ -17,6 +17,7 @@ from mcp_coder.workflow_steps.merge import (
     _check_alert_gate,
     run_auto_merge,
 )
+from mcp_coder.workflow_steps.merge_alerts import AlertGateResult, run_alert_gate
 from mcp_coder.workflow_steps.rebase import RebaseOutcome
 
 _MODULE = "mcp_coder.workflow_steps.merge"
@@ -132,6 +133,92 @@ def _mocks() -> Iterator[Mocks]:
 def _fields(outcome: MergeOutcome | None) -> dict[str, str | None]:
     assert outcome is not None
     return dict(outcome.comment_fields)
+
+
+@dataclass
+class GateMocks:
+    """Patched collaborators of the alert gate."""
+
+    pr_manager: MagicMock
+    ci_manager: MagicMock
+
+
+@pytest.fixture(name="gate")
+def _gate() -> Iterator[GateMocks]:
+    pr_manager = MagicMock()
+    pr_manager.get_pr_feedback.return_value = _feedback()
+    with (
+        patch(f"{_ALERTS}.PullRequestManager", return_value=pr_manager),
+        patch(f"{_ALERTS}.CIResultsManager") as ci_cls,
+        patch(f"{_ALERTS}.time.sleep"),
+    ):
+        ci_cls.return_value.get_latest_ci_status.return_value = _run()
+        yield GateMocks(pr_manager=pr_manager, ci_manager=ci_cls.return_value)
+
+
+class TestRunAlertGate:
+    """Verdicts of the alert gate."""
+
+    def test_clear(self, gate: GateMocks) -> None:
+        result = run_alert_gate(_PROJECT, 7, _SHA)
+
+        assert result.verdict == "clear"
+        assert result.detail is None
+        assert result.feedback is gate.pr_manager.get_pr_feedback.return_value
+
+    def test_open_alert(self, gate: GateMocks) -> None:
+        feedback = _feedback(alerts=[ALERT])
+        gate.pr_manager.get_pr_feedback.return_value = feedback
+
+        result = run_alert_gate(_PROJECT, 7, _SHA)
+
+        assert result == AlertGateResult("alerts", None, feedback)  # type: ignore[arg-type]
+
+    def test_unavailable_error_is_check_failed(self, gate: GateMocks) -> None:
+        feedback = _feedback(unavailable={"alerts": _github_error(500)})
+        gate.pr_manager.get_pr_feedback.return_value = feedback
+
+        result = run_alert_gate(_PROJECT, 7, _SHA)
+
+        assert result.verdict == "check_failed"
+        assert result.detail
+        assert result.feedback is feedback
+
+    @pytest.mark.parametrize(
+        "exc",
+        [
+            pytest.param(_github_error(429), id="raw_429"),
+            pytest.param(RetryError("retries exhausted"), id="retry_error"),
+        ],
+    )
+    def test_unavailable_rate_limit(
+        self, gate: GateMocks, caplog: pytest.LogCaptureFixture, exc: Exception
+    ) -> None:
+        feedback = _feedback(unavailable={"alerts": exc})
+        gate.pr_manager.get_pr_feedback.return_value = feedback
+
+        with caplog.at_level(logging.DEBUG):
+            result = run_alert_gate(_PROJECT, 7, _SHA)
+
+        assert result.verdict == "rate_limited"
+        assert result.feedback is feedback
+        assert any("GitHub rate limit hit" in message for message in caplog.messages)
+
+    def test_code_scanning_failure_is_check_failed(self, gate: GateMocks) -> None:
+        gate.ci_manager.get_latest_ci_status.return_value = _run(conclusion="failure")
+
+        result = run_alert_gate(_PROJECT, 7, _SHA)
+
+        assert result.verdict == "check_failed"
+        assert result.detail is not None and "failure" in result.detail
+        assert result.feedback is None
+        gate.pr_manager.get_pr_feedback.assert_not_called()
+
+    def test_auth_error_propagates(self, gate: GateMocks) -> None:
+        gate.pr_manager.get_pr_feedback.side_effect = _github_error(401)
+
+        with pytest.raises(GithubException):
+            run_alert_gate(_PROJECT, 7, _SHA)
 
 
 class TestWaitForCodeScanning:
