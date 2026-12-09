@@ -33,9 +33,9 @@ See [step_1.md](./steps/step_1.md)
 ### Step 2: Move PR-feedback tests out of `test_core_after_steps.py`
 See [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation: create `test_core_pr_feedback.py`; move `test_rebase_slot_has_no_stale_follow_up_markers` to `test_steps.py`; trim `test_core_after_steps.py` (collect-only count unchanged)
-- [ ] Quality checks: format, mypy, ruff, targeted + full unit pytest, pylint, vulture, lint-imports, tach, file size, empty diff vs main on `core.py`/`conftest.py` — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: create `test_core_pr_feedback.py`; move `test_rebase_slot_has_no_stale_follow_up_markers` to `test_steps.py`; trim `test_core_after_steps.py` (collect-only count unchanged)
+- [x] Quality checks: format, mypy, ruff, targeted + full unit pytest, pylint, vulture, lint-imports, tach, file size, empty diff vs main on `core.py`/`conftest.py` — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 

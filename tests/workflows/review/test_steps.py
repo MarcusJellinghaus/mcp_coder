@@ -3,6 +3,7 @@
 The shared ``env`` fixture in ``conftest`` mocks the rebase and CI steps.
 """
 
+import inspect
 import logging
 from pathlib import Path
 from types import SimpleNamespace
@@ -59,3 +60,11 @@ def test_ci_gate_auth_error_returns_auth_reason(
     assert reason == "auth"
     assert detail is not None
     assert detail.startswith(f"LLMAuthError: {AUTH_HINT}")
+
+
+def test_rebase_slot_has_no_stale_follow_up_markers() -> None:
+    """The rebase gate carries no #1066 / #1266 follow-up placeholders."""
+    source = inspect.getsource(steps._after_steps)
+    assert "#1266" not in source
+    assert "#1066" not in source
+    assert "NotYetImplemented" not in source
