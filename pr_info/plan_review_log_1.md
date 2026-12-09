@@ -54,3 +54,20 @@ applied
 applied
 not applied: ordering can't be done without changing engine.stop(). The quit stall happens inside engine.stop() (stop_all join), and the same call then detaches the hub.log and log-dock handlers. Logging it would need a hook inside engine.stop(), which is out of scope. The limitation is now stated in step_11.md (HOW) and in the U7 row of step_1.md, as the task's fallback allows.
 applied
+
+## Round 3 — 2026-12-09
+
+**Findings**:
+
+pr_info/steps/step_3.md:31 — high — Contradiction between steps 2 and 3 on test rows with an inline action. From step 3, the finisher always sets `inline_action=None` when it gets no `actions`/`snapshot`. `make_row` passes every row through `render_row(row, columns)` (step_2.md:71), and the natural way to write `render_row` is through `make_finisher(columns)`. So `make_row(..., inline_action="<id>")`, which step 3 relies on for `test_delegate.py`, `test_window_actions.py`, `test_work_groups.py` and `test_merge_ui.py`, would silently get `inline_action=None` back, and those inline-button tests fail. Step 12's `_rebuilt` (which calls `render_row`) has the same problem. Fix: make the finisher, or at least `render_row`, keep the row's existing `inline_action` when no `actions` are given, and change the step-3 `test_render.py` case "`None` without actions" to "unchanged without actions".
+
+**Decisions**:
+
+tasks
+
+- pr_info/steps/step_3.md:31 — Change the finisher (or at least render_row) so it keeps the row's existing inline_action when no actions/snapshot are given, instead of forcing it to None. Rewrite the step-3 test_render.py case '`None` without actions' as 'unchanged without actions'. Check that make_row(..., inline_action=...) in step 2 (step_2.md:71) and _rebuilt in step 12 keep the inline_action they were given.
+
+**Changes**:
+
+applied
+applied
