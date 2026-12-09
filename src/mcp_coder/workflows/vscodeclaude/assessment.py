@@ -34,7 +34,7 @@ from .issues import (
     is_status_eligible_for_session,
 )
 from .sessions import load_sessions, save_sessions
-from .status import get_folder_git_status, is_session_stale
+from .status import get_folder_git_state, is_session_stale
 from .types import (
     Decision,
     DetectionSignals,
@@ -335,12 +335,14 @@ def assess_session(
     git_status: str,
     directory_empty: bool,
     prior_last_active: bool | None,
+    dirty_reason: str | None = None,
 ) -> SessionAssessment:
     """Pure composer: liveness -> issue-state -> transition -> decision.
 
     Aggregates the four pure layers into one frozen :class:`SessionAssessment`
     that EMBEDS the typed sub-results, so cleanup and status can never disagree
-    on the same snapshot.
+    on the same snapshot. ``dirty_reason`` is carried along for display only;
+    the decision reads ``git_status``.
 
     Returns:
         A frozen :class:`SessionAssessment` embedding the verdict, issue-state,
@@ -358,6 +360,7 @@ def assess_session(
         transition=transition,
         decision=decision,
         git_status=git_status,
+        dirty_reason=dirty_reason,
     )
 
 
@@ -441,7 +444,7 @@ def build_assessments(
                 stale_target=None,
             )
 
-        git_status = get_folder_git_status(Path(session["folder"]))
+        git_status, dirty_reason = get_folder_git_state(Path(session["folder"]))
 
         assessment = assess_session(
             folder=session["folder"],
@@ -450,6 +453,7 @@ def build_assessments(
             git_status=git_status,
             directory_empty=signals.directory_empty,
             prior_last_active=session.get("last_active"),
+            dirty_reason=dirty_reason,
         )
         assessments[session["folder"]] = assessment
         _log_assessment(session, signals, assessment, decision_log_level)

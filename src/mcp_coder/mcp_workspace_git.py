@@ -63,9 +63,11 @@ from mcp_workspace.git_operations.parent_branch_detection import (
 
 # Read operations
 from mcp_workspace.git_operations.read_operations import (
+    git_branch,
     git_check_ignore,
     git_diff,
     git_merge_base,
+    git_status,
 )
 
 # Rebase
@@ -152,6 +154,8 @@ __all__ = [
     "git_diff",
     "git_check_ignore",
     "git_merge_base",
+    "git_branch",
+    "git_status",
     "probe_origin_branch",
     "list_remote_branches",
     "commit_paths",

@@ -126,6 +126,8 @@ class SessionAssessment:
     # "No Git"/"Error"). Carried so status display reads the SAME snapshot that
     # fed ``decide`` instead of re-running git (TOCTOU-free determinism).
     git_status: str = ""
+    # "uncommitted" | "unpushed" | "stash" when git_status == "Dirty", else None.
+    dirty_reason: str | None = None
 
     def _flatten(self) -> dict[str, Any]:
         """Flatten signals + the four typed sub-results into a JSON-safe dict.

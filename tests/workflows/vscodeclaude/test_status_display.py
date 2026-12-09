@@ -267,6 +267,17 @@ class TestStatusDisplay:
             "mcp_coder.workflows.vscodeclaude.status.get_working_tree_status",
             lambda _path: {"success": True, "clean": True},
         )
+        monkeypatch.setattr(
+            "mcp_coder.workflows.vscodeclaude.status.git_status",
+            lambda _path, _args: (
+                "# branch.oid abc\n# branch.head main\n"
+                "# branch.upstream origin/main\n# branch.ab +0 -0"
+            ),
+        )
+        monkeypatch.setattr(
+            "mcp_coder.workflows.vscodeclaude.status.git_branch",
+            lambda _path, _args: "  origin/main",
+        )
 
         assert check_folder_dirty(tmp_path) is False
 

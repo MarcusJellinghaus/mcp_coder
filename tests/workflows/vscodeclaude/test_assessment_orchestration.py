@@ -20,7 +20,7 @@ from tests.workflows.vscodeclaude.conftest import (
 
 _SNAP = "mcp_coder.workflows.vscodeclaude.assessment.capture_detection_snapshot"
 _GATHER = "mcp_coder.workflows.vscodeclaude.assessment.gather_signals"
-_GIT_STATUS = "mcp_coder.workflows.vscodeclaude.assessment.get_folder_git_status"
+_GIT_STATUS = "mcp_coder.workflows.vscodeclaude.assessment.get_folder_git_state"
 _IGNORE = "mcp_coder.workflows.vscodeclaude.assessment.get_ignore_labels"
 _USERNAME = "mcp_coder.workflows.vscodeclaude.assessment.get_github_username"
 _LOAD = "mcp_coder.workflows.vscodeclaude.assessment.load_sessions"
@@ -32,7 +32,7 @@ class TestBuildAssessments:
     """READ-ONLY builder: snapshot once, no disk writes, one entry per session."""
 
     @patch(_SAVE)
-    @patch(_GIT_STATUS, return_value="Clean")
+    @patch(_GIT_STATUS, return_value=("Clean", None))
     @patch(_GATHER)
     @patch(_SNAP)
     @patch(_USERNAME, return_value="testuser")
@@ -57,7 +57,7 @@ class TestBuildAssessments:
         mock_save.assert_not_called()
 
     @patch(_SAVE)
-    @patch(_GIT_STATUS, return_value="Clean")
+    @patch(_GIT_STATUS, return_value=("Clean", None))
     @patch(_GATHER)
     @patch(_SNAP)
     @patch(_USERNAME, return_value="testuser")
@@ -85,7 +85,7 @@ class TestBuildAssessments:
         assert mock_gather.call_count == len(sessions)
         assert set(result) == {"C:/work/a", "C:/work/b", "C:/work/c"}
 
-    @patch(_GIT_STATUS, return_value="Clean")
+    @patch(_GIT_STATUS, return_value=("Clean", None))
     @patch(_GATHER)
     @patch(_SNAP)
     @patch(_USERNAME, return_value="testuser")
@@ -105,7 +105,7 @@ class TestBuildAssessments:
 
         mock_username.assert_not_called()
 
-    @patch(_GIT_STATUS, return_value="Clean")
+    @patch(_GIT_STATUS, return_value=("Clean", None))
     @patch(_GATHER)
     @patch(_SNAP)
     @patch(_USERNAME, return_value="testuser")
@@ -129,6 +129,27 @@ class TestBuildAssessments:
             build_assessments(sessions, {"owner/repo": {}})
 
         mock_username.assert_called_once()
+
+    @patch(_GIT_STATUS, return_value=("Dirty", "unpushed"))
+    @patch(_GATHER)
+    @patch(_SNAP)
+    @patch(_USERNAME, return_value="testuser")
+    @patch(_IGNORE, return_value=set())
+    def test_dirty_reason_is_copied_into_the_assessment(
+        self,
+        mock_ignore: object,
+        mock_username: object,
+        mock_snap: object,
+        mock_gather: Mock,
+        mock_git: object,
+    ) -> None:
+        """The git state's reason lands on the assessment next to the status."""
+        mock_gather.return_value = make_signals()
+
+        result = build_assessments([make_session_at("C:/work/a", 1)], None)
+
+        assert result["C:/work/a"].git_status == "Dirty"
+        assert result["C:/work/a"].dirty_reason == "unpushed"
 
 
 class TestApplyAssessments:
@@ -349,7 +370,7 @@ class TestBuildAssessmentsLogging:
     """Decision + transition logging emitted by build_assessments."""
 
     @patch(_SAVE)
-    @patch(_GIT_STATUS, return_value="Clean")
+    @patch(_GIT_STATUS, return_value=("Clean", None))
     @patch(_GATHER)
     @patch(_SNAP)
     @patch(_USERNAME, return_value="testuser")
@@ -379,7 +400,7 @@ class TestBuildAssessmentsLogging:
         assert "was rule=title" in caplog.text  # type: ignore[attr-defined]
 
     @patch(_SAVE)
-    @patch(_GIT_STATUS, return_value="Clean")
+    @patch(_GIT_STATUS, return_value=("Clean", None))
     @patch(_GATHER)
     @patch(_SNAP)
     @patch(_USERNAME, return_value="testuser")
@@ -407,7 +428,7 @@ class TestBuildAssessmentsLogging:
         assert "flipped active->inactive" not in caplog.text  # type: ignore[attr-defined]
 
     @patch(_SAVE)
-    @patch(_GIT_STATUS, return_value="Clean")
+    @patch(_GIT_STATUS, return_value=("Clean", None))
     @patch(_GATHER)
     @patch(_SNAP)
     @patch(_USERNAME, return_value="testuser")

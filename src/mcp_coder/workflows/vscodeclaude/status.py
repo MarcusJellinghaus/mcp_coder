@@ -2,10 +2,16 @@
 
 import logging
 from pathlib import Path
+from typing import Literal
 
 from tabulate import tabulate
 
-from ...mcp_workspace_git import get_working_tree_status, is_git_repository
+from ...mcp_workspace_git import (
+    get_working_tree_status,
+    git_branch,
+    git_status,
+    is_git_repository,
+)
 from ...mcp_workspace_github import IssueData, IssueManager
 from ...workflow_utils.issue_helpers import get_issue_status
 from ...workflow_utils.rate_limit import raise_if_rate_limited
@@ -20,6 +26,15 @@ from .types import (
 )
 
 logger = logging.getLogger(__name__)
+
+DirtyReason = Literal["uncommitted", "unpushed", "stash"]
+"""Why a folder is Dirty: the first of these found, in this order."""
+
+DIRTY_REASON_TEXT: dict[str, str] = {
+    "uncommitted": "uncommitted changes",
+    "unpushed": "unpushed commits",
+    "stash": "stashed changes",
+}
 
 # Static mapping from a decided ``SessionAction`` to its status-table label.
 # ``SKIP`` is excluded: it renders ``!! <reason>`` from ``decision.reason`` so the
@@ -187,6 +202,71 @@ def is_session_stale(
     return current_status != session_status
 
 
+def get_folder_git_state(folder_path: Path) -> tuple[str, DirtyReason | None]:
+    """Get the folder's git status and, when dirty, the first reason found.
+
+    Local work that exists nowhere else makes a folder Dirty: uncommitted
+    changes, commits not on any remote branch, or a non-empty stash. The
+    reasons are checked in that order and the first hit wins. No network.
+
+    Args:
+        folder_path: Path to check
+
+    Returns:
+        ``(status, reason)``: status is one of "Clean", "Dirty", "Missing",
+        "No Git", "Error"; reason is set only when the status is "Dirty".
+    """
+    if not folder_path.exists():
+        return "Missing", None
+
+    if not is_git_repository(folder_path):
+        return "No Git", None
+
+    status = get_working_tree_status(folder_path)
+    if not status["success"]:
+        # Never read a git failure as clean
+        return "Error", None
+    if not status["clean"]:
+        return "Dirty", "uncommitted"
+
+    try:
+        reason = _local_work(folder_path)
+    except Exception as e:  # pylint: disable=broad-exception-caught  # GitPython errors are not importable here
+        logger.debug("Branch/stash check failed for %s: %s", folder_path, e)
+        return "Error", None
+    if reason is not None:
+        return "Dirty", reason
+    return "Clean", None
+
+
+def _local_work(folder_path: Path) -> DirtyReason | None:
+    """Return "unpushed" or "stash" for committed local work, else None.
+
+    A gone upstream (``# branch.upstream`` without ``# branch.ab``) counts
+    as pushed: the branch was merged and deleted on the remote.
+
+    Args:
+        folder_path: Path to a git repository with a clean working tree
+
+    Returns:
+        The dirty reason, or None when nothing is local only.
+    """
+    lines = git_status(
+        folder_path, ["--porcelain=v2", "--branch", "--show-stash"]
+    ).splitlines()
+    ahead_behind = next((ln for ln in lines if ln.startswith("# branch.ab ")), None)
+    has_upstream = any(ln.startswith("# branch.upstream ") for ln in lines)
+    if ahead_behind is not None and ahead_behind.split()[2] != "+0":
+        return "unpushed"
+    if not has_upstream and (
+        git_branch(folder_path, ["-r", "--contains", "HEAD"]) == "No branches found."
+    ):
+        return "unpushed"
+    if any(ln.startswith("# stash ") for ln in lines):
+        return "stash"
+    return None
+
+
 def get_folder_git_status(folder_path: Path) -> str:
     """Get git working directory status for display.
 
@@ -196,17 +276,7 @@ def get_folder_git_status(folder_path: Path) -> str:
     Returns:
         One of: "Clean", "Dirty", "Missing", "No Git", "Error"
     """
-    if not folder_path.exists():
-        return "Missing"
-
-    if not is_git_repository(folder_path):
-        return "No Git"
-
-    status = get_working_tree_status(folder_path)
-    if not status["success"]:
-        # Never read a git failure as clean
-        return "Error"
-    return "Clean" if status["clean"] else "Dirty"
+    return get_folder_git_state(folder_path)[0]
 
 
 def check_folder_dirty(folder_path: Path) -> bool:
