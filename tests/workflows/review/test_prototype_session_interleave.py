@@ -25,7 +25,7 @@ The Claude CLI may return a **new** ``session_id`` on every resumed turn. Two
 disciplines are possible when resuming a multi-turn supervisor:
 
 - ``reuse_original_id``  — always resume with the turn-1 id (the ``create_plan`` /
-  ``core.py`` style).
+  ``prompts.py`` style).
 - ``recapture_returned_id`` — resume with the id returned by the *previous* turn.
 
 ``test_reuse_original_id_vs_recapture_returned_id`` runs the A-B-A flow under
@@ -35,7 +35,7 @@ both disciplines and pins the winner. The engine uses
 NOTE (create_plan context-loss finding — fix out of scope for #1072):
     If ``reuse_original_id`` fails to recall the token taught on turn 2, then
     every production resume site that reuses the *original* session id
-    (``create_plan`` / ``core.py``) silently loses intermediate-turn context.
+    (``create_plan`` / ``prompts.py``) silently loses intermediate-turn context.
     This test records that finding (asserting the ``recapture_returned_id``
     discipline works); repairing the production sites is tracked separately and
     is not part of issue #1072.
@@ -221,7 +221,7 @@ def test_reuse_original_id_vs_recapture_returned_id() -> None:
 
     The ``recapture_returned_id`` discipline (:data:`WINNING_SESSION_DISCIPLINE`,
     used by Step 7) is asserted to preserve context unconditionally. If
-    ``reuse_original_id`` drops BETA, that is the ``create_plan`` / ``core.py``
+    ``reuse_original_id`` drops BETA, that is the ``create_plan`` / ``prompts.py``
     context-loss finding documented in this module's docstring NOTE (fix out of
     scope for #1072).
     """
@@ -260,6 +260,6 @@ def test_reuse_original_id_vs_recapture_returned_id() -> None:
     else:
         logger.warning(
             "session-discipline finding: reuse-original-id DROPPED BETA — "
-            "create_plan/core.py reuse-original resume sites silently lose "
+            "create_plan/prompts.py reuse-original resume sites silently lose "
             "prompt-2 context in production (fix out of scope for #1072)"
         )

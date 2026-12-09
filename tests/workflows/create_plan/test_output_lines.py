@@ -19,6 +19,7 @@ from tests.github_factories import make_issue_data
 from tests.section_pattern import SECTION_PATTERN
 
 _CORE = "mcp_coder.workflows.create_plan.core"
+_PROMPTS_MODULE = "mcp_coder.workflows.create_plan.prompts"
 _PREREQ = "mcp_coder.workflows.create_plan.prerequisites"
 _LT = "mcp_coder.workflow_utils.label_transitions"
 _GUARD = "mcp_coder.workflow_utils.failure_handling"
@@ -61,8 +62,8 @@ def run_env(tmp_path: Path, issue_manager: MagicMock) -> Iterator[MagicMock]:
         f"{_CORE}.check_formatter_config": None,
         f"{_CORE}.check_pr_info_not_exists": True,
         f"{_CORE}.create_pr_info_structure": True,
-        f"{_CORE}.get_prompt": "Test prompt",
-        f"{_CORE}.store_session": "/fake/path.json",
+        f"{_PROMPTS_MODULE}.get_prompt": "Test prompt",
+        f"{_PROMPTS_MODULE}.store_session": "/fake/path.json",
         f"{_CORE}.validate_output_files": True,
         f"{_CORE}.format_best_effort": None,
         f"{_CORE}.commit_all_changes": {"success": True, "commit_hash": "abc123"},
@@ -76,7 +77,7 @@ def run_env(tmp_path: Path, issue_manager: MagicMock) -> Iterator[MagicMock]:
             stack.enter_context(patch(target, return_value=value))
         stack.enter_context(
             patch(
-                f"{_CORE}.prompt_llm",
+                f"{_PROMPTS_MODULE}.prompt_llm",
                 side_effect=[_llm_response(n) for n in (1, 2, 3)],
             )
         )

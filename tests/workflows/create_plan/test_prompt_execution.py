@@ -17,7 +17,7 @@ from mcp_coder.workflows.create_plan import (
 )
 from tests.github_factories import make_issue_data
 
-_CORE = "mcp_coder.workflows.create_plan.core"
+_PROMPTS_MODULE = "mcp_coder.workflows.create_plan.prompts"
 
 
 class TestLoadPromptOrExit:
@@ -27,7 +27,7 @@ class TestLoadPromptOrExit:
         """Test _load_prompt_or_exit with successful prompt loading."""
         mock_prompt = "This is a test prompt template"
 
-        with patch(f"{_CORE}.get_prompt", return_value=mock_prompt):
+        with patch(f"{_PROMPTS_MODULE}.get_prompt", return_value=mock_prompt):
             result = _load_prompt_or_exit("Test Header")
 
         assert result == mock_prompt
@@ -35,7 +35,7 @@ class TestLoadPromptOrExit:
     def test_load_prompt_or_exit_file_not_found(self) -> None:
         """Test _load_prompt_or_exit when prompt file is not found."""
         with patch(
-            f"{_CORE}.get_prompt",
+            f"{_PROMPTS_MODULE}.get_prompt",
             side_effect=FileNotFoundError("Prompt file not found"),
         ):
             with pytest.raises(SystemExit) as exc_info:
@@ -46,7 +46,7 @@ class TestLoadPromptOrExit:
     def test_load_prompt_or_exit_value_error(self) -> None:
         """Test _load_prompt_or_exit when prompt header is invalid."""
         with patch(
-            f"{_CORE}.get_prompt",
+            f"{_PROMPTS_MODULE}.get_prompt",
             side_effect=ValueError("Invalid prompt header"),
         ):
             with pytest.raises(SystemExit) as exc_info:
@@ -57,7 +57,7 @@ class TestLoadPromptOrExit:
     def test_load_prompt_or_exit_unexpected_error(self) -> None:
         """Test _load_prompt_or_exit with unexpected error."""
         with patch(
-            f"{_CORE}.get_prompt",
+            f"{_PROMPTS_MODULE}.get_prompt",
             side_effect=RuntimeError("Unexpected error"),
         ):
             with pytest.raises(SystemExit) as exc_info:
@@ -160,12 +160,12 @@ class TestRunPlanningPrompts:
         mock_response_2 = {"text": "Response 2", "session_id": "test-session-123"}
         mock_response_3 = {"text": "Response 3", "session_id": "test-session-123"}
 
-        with patch(f"{_CORE}.get_prompt") as mock_get_prompt:
+        with patch(f"{_PROMPTS_MODULE}.get_prompt") as mock_get_prompt:
             mock_get_prompt.side_effect = lambda _, header: mock_prompts[header]
 
-            with patch(f"{_CORE}.prompt_llm") as mock_prompt_llm:
+            with patch(f"{_PROMPTS_MODULE}.prompt_llm") as mock_prompt_llm:
                 with patch(
-                    f"{_CORE}.store_session",
+                    f"{_PROMPTS_MODULE}.store_session",
                     return_value="/fake/path.json",
                 ):
                     mock_prompt_llm.side_effect = [
@@ -217,9 +217,9 @@ class TestRunPlanningPrompts:
             return responses[len(calls) - 1]
 
         with (
-            patch(f"{_CORE}.get_prompt", return_value="Test prompt"),
-            patch(f"{_CORE}.prompt_llm", side_effect=fake_llm),
-            patch(f"{_CORE}.store_session", return_value="/fake/path.json"),
+            patch(f"{_PROMPTS_MODULE}.get_prompt", return_value="Test prompt"),
+            patch(f"{_PROMPTS_MODULE}.prompt_llm", side_effect=fake_llm),
+            patch(f"{_PROMPTS_MODULE}.store_session", return_value="/fake/path.json"),
             caplog.at_level(logging.INFO),
         ):
             result = run_planning_prompts(tmp_path, issue_data, "claude")
@@ -242,9 +242,9 @@ class TestRunPlanningPrompts:
         """Test run_planning_prompts when first prompt fails."""
         issue_data = _make_issue_data()
 
-        with patch(f"{_CORE}.get_prompt", return_value="Test prompt"):
+        with patch(f"{_PROMPTS_MODULE}.get_prompt", return_value="Test prompt"):
             with patch(
-                f"{_CORE}.prompt_llm",
+                f"{_PROMPTS_MODULE}.prompt_llm",
                 side_effect=Exception("LLM error"),
             ):
                 result = run_planning_prompts(tmp_path, issue_data, "claude")
@@ -258,9 +258,9 @@ class TestRunPlanningPrompts:
         """Test run_planning_prompts when first prompt times out."""
         issue_data = _make_issue_data()
 
-        with patch(f"{_CORE}.get_prompt", return_value="Test prompt"):
+        with patch(f"{_PROMPTS_MODULE}.get_prompt", return_value="Test prompt"):
             with patch(
-                f"{_CORE}.prompt_llm",
+                f"{_PROMPTS_MODULE}.prompt_llm",
                 side_effect=LLMTimeoutError("LLM request timed out after 600s"),
             ):
                 result = run_planning_prompts(tmp_path, issue_data, "claude")
@@ -274,9 +274,9 @@ class TestRunPlanningPrompts:
         """Test run_planning_prompts routes MCP failures to planning_mcp."""
         issue_data = _make_issue_data()
 
-        with patch(f"{_CORE}.get_prompt", return_value="Test prompt"):
+        with patch(f"{_PROMPTS_MODULE}.get_prompt", return_value="Test prompt"):
             with patch(
-                f"{_CORE}.prompt_llm",
+                f"{_PROMPTS_MODULE}.prompt_llm",
                 side_effect=McpServersUnavailableError(
                     "boom", unavailable_servers={"mcp-tools-py": "failed"}
                 ),
@@ -293,9 +293,9 @@ class TestRunPlanningPrompts:
         """Test run_planning_prompts routes generic errors to planning_failed."""
         issue_data = _make_issue_data()
 
-        with patch(f"{_CORE}.get_prompt", return_value="Test prompt"):
+        with patch(f"{_PROMPTS_MODULE}.get_prompt", return_value="Test prompt"):
             with patch(
-                f"{_CORE}.prompt_llm",
+                f"{_PROMPTS_MODULE}.prompt_llm",
                 side_effect=RuntimeError("boom"),
             ):
                 result = run_planning_prompts(tmp_path, issue_data, "claude")
@@ -315,10 +315,10 @@ class TestRunPlanningPrompts:
         mock_response_2 = {"text": "Response 2", "session_id": mock_session_id}
         mock_response_3 = {"text": "Response 3", "session_id": mock_session_id}
 
-        with patch(f"{_CORE}.get_prompt", return_value="Test prompt"):
-            with patch(f"{_CORE}.prompt_llm") as mock_prompt_llm:
+        with patch(f"{_PROMPTS_MODULE}.get_prompt", return_value="Test prompt"):
+            with patch(f"{_PROMPTS_MODULE}.prompt_llm") as mock_prompt_llm:
                 with patch(
-                    f"{_CORE}.store_session",
+                    f"{_PROMPTS_MODULE}.store_session",
                     return_value="/fake/path.json",
                 ):
                     mock_prompt_llm.side_effect = [
@@ -343,9 +343,9 @@ class TestRunPlanningPrompts:
 
         mock_response = {"text": "", "session_id": "test-session"}
 
-        with patch(f"{_CORE}.get_prompt", return_value="Test prompt"):
+        with patch(f"{_PROMPTS_MODULE}.get_prompt", return_value="Test prompt"):
             with patch(
-                f"{_CORE}.prompt_llm",
+                f"{_PROMPTS_MODULE}.prompt_llm",
                 return_value=mock_response,
             ):
                 result = run_planning_prompts(tmp_path, issue_data, "claude")
@@ -365,9 +365,9 @@ class TestRunPlanningPrompts:
 
         mock_response = {"text": "Response text"}  # Missing session_id
 
-        with patch(f"{_CORE}.get_prompt", return_value="Test prompt"):
+        with patch(f"{_PROMPTS_MODULE}.get_prompt", return_value="Test prompt"):
             with patch(
-                f"{_CORE}.prompt_llm",
+                f"{_PROMPTS_MODULE}.prompt_llm",
                 return_value=mock_response,
             ) as mock_prompt_llm:
                 result = run_planning_prompts(tmp_path, issue_data, "claude")
@@ -393,9 +393,9 @@ class TestRunPlanningPrompts:
 
         mock_response = {"text": "Response 1", "session_id": None}
 
-        with patch(f"{_CORE}.get_prompt", return_value="Test prompt"):
+        with patch(f"{_PROMPTS_MODULE}.get_prompt", return_value="Test prompt"):
             with patch(
-                f"{_CORE}.prompt_llm",
+                f"{_PROMPTS_MODULE}.prompt_llm",
                 return_value=mock_response,
             ) as mock_prompt_llm:
                 result = run_planning_prompts(tmp_path, issue_data, "langchain")
@@ -410,9 +410,9 @@ class TestRunPlanningPrompts:
         """Test run_planning_prompts with invalid LLM method."""
         issue_data = _make_issue_data()
 
-        with patch(f"{_CORE}.get_prompt", return_value="Test prompt"):
+        with patch(f"{_PROMPTS_MODULE}.get_prompt", return_value="Test prompt"):
             with patch(
-                f"{_CORE}.prompt_llm",
+                f"{_PROMPTS_MODULE}.prompt_llm",
                 side_effect=ValueError("Unsupported provider: invalid_method"),
             ):
                 result = run_planning_prompts(tmp_path, issue_data, "invalid_method")
@@ -427,10 +427,10 @@ class TestRunPlanningPrompts:
 
         mock_response_1 = {"text": "Response 1", "session_id": "test-session"}
 
-        with patch(f"{_CORE}.get_prompt", return_value="Test prompt"):
-            with patch(f"{_CORE}.prompt_llm") as mock_prompt_llm:
+        with patch(f"{_PROMPTS_MODULE}.get_prompt", return_value="Test prompt"):
+            with patch(f"{_PROMPTS_MODULE}.prompt_llm") as mock_prompt_llm:
                 with patch(
-                    f"{_CORE}.store_session",
+                    f"{_PROMPTS_MODULE}.store_session",
                     return_value="/fake/path.json",
                 ):
                     mock_prompt_llm.side_effect = [
@@ -451,10 +451,10 @@ class TestRunPlanningPrompts:
 
         mock_response_1 = {"text": "Response 1", "session_id": "test-session"}
 
-        with patch(f"{_CORE}.get_prompt", return_value="Test prompt"):
-            with patch(f"{_CORE}.prompt_llm") as mock_prompt_llm:
+        with patch(f"{_PROMPTS_MODULE}.get_prompt", return_value="Test prompt"):
+            with patch(f"{_PROMPTS_MODULE}.prompt_llm") as mock_prompt_llm:
                 with patch(
-                    f"{_CORE}.store_session",
+                    f"{_PROMPTS_MODULE}.store_session",
                     return_value="/fake/path.json",
                 ):
                     mock_prompt_llm.side_effect = [
@@ -476,10 +476,10 @@ class TestRunPlanningPrompts:
         mock_response_1 = {"text": "Response 1", "session_id": "test-session"}
         mock_response_2 = {"text": "Response 2", "session_id": "test-session"}
 
-        with patch(f"{_CORE}.get_prompt", return_value="Test prompt"):
-            with patch(f"{_CORE}.prompt_llm") as mock_prompt_llm:
+        with patch(f"{_PROMPTS_MODULE}.get_prompt", return_value="Test prompt"):
+            with patch(f"{_PROMPTS_MODULE}.prompt_llm") as mock_prompt_llm:
                 with patch(
-                    f"{_CORE}.store_session",
+                    f"{_PROMPTS_MODULE}.store_session",
                     return_value="/fake/path.json",
                 ):
                     mock_prompt_llm.side_effect = [
@@ -502,10 +502,10 @@ class TestRunPlanningPrompts:
         mock_response_1 = {"text": "Response 1", "session_id": "test-session"}
         mock_response_2 = {"text": "Response 2", "session_id": "test-session"}
 
-        with patch(f"{_CORE}.get_prompt", return_value="Test prompt"):
-            with patch(f"{_CORE}.prompt_llm") as mock_prompt_llm:
+        with patch(f"{_PROMPTS_MODULE}.get_prompt", return_value="Test prompt"):
+            with patch(f"{_PROMPTS_MODULE}.prompt_llm") as mock_prompt_llm:
                 with patch(
-                    f"{_CORE}.store_session",
+                    f"{_PROMPTS_MODULE}.store_session",
                     return_value="/fake/path.json",
                 ):
                     mock_prompt_llm.side_effect = [

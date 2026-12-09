@@ -27,9 +27,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 See [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation: move `FAILURE_LABELS`/`PLAN_CREATION_LABEL` to `constants.py` and the prompt chain to `prompts.py`; fix imports, `__init__.py`, test patch targets and texts
-- [ ] Quality checks (format, mypy, ruff, lint-imports, tach, pytest `tests/workflows/create_plan`, silent-mock and no-`.core`-import searches) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: move `FAILURE_LABELS`/`PLAN_CREATION_LABEL` to `constants.py` and the prompt chain to `prompts.py`; fix imports, `__init__.py`, test patch targets and texts
+- [x] Quality checks (format, mypy, ruff, lint-imports, tach, pytest `tests/workflows/create_plan`, silent-mock and no-`.core`-import searches) — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: Make the create_plan tests mirror the source, then verify everything
 
