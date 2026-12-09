@@ -28,11 +28,8 @@ from mcp_coder.mcp_workspace_github import (
     RepoIdentifier,
     update_issue_labels_in_cache,
 )
-from mcp_coder.workflow_steps.merge import (
-    MergeOutcome,
-    finish_merge_outcome,
-    run_auto_merge,
-)
+from mcp_coder.workflow_steps.merge import MergeOutcome, run_auto_merge
+from mcp_coder.workflow_steps.merge_finish import finish_merge_outcome
 
 from ..assess.interactive_session import SESSION_CELL
 from ..assess.pr_cell import PR_CELL

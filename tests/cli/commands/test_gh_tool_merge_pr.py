@@ -13,7 +13,7 @@ from requests.exceptions import RetryError
 
 from mcp_coder.cli.commands.merge_pr import execute_merge_pr
 from mcp_coder.mcp_workspace_github import GithubException
-from mcp_coder.workflow_steps.merge import AlertGateResult
+from mcp_coder.workflow_steps.merge_alerts import AlertGateResult
 
 _MODULE = "mcp_coder.cli.commands.merge_pr"
 _PROJECT = Path("/test/project")

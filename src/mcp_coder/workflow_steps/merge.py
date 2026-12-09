@@ -8,7 +8,6 @@ and fix-conflict.
 """
 
 import logging
-import time
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -24,18 +23,12 @@ from mcp_coder.mcp_workspace_github import (
     GithubException,
     IssueBranchManager,
     MergeResult,
-    PRFeedback,
     PullRequestData,
     PullRequestManager,
 )
 from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.workflow_steps.ci_polling import _poll_for_ci_completion
-from mcp_coder.workflow_steps.constants import (
-    CI_EXPECTED_SHA_MAX_POLL_ATTEMPTS,
-    CI_LOOKUP_FAILED_MAX_POLL_ATTEMPTS,
-    CI_POLL_INTERVAL_SECONDS,
-    CODE_SCANNING_MAX_POLL_ATTEMPTS,
-)
+from mcp_coder.workflow_steps.merge_alerts import run_alert_gate
 from mcp_coder.workflow_steps.rebase import (
     BRANCH_MOVED_NEXT_STEP,
     RebaseOutcome,
@@ -44,30 +37,20 @@ from mcp_coder.workflow_steps.rebase import (
     _reset_hard,
 )
 from mcp_coder.workflow_utils.branch_linkage import is_branch_linked_to_issue
-from mcp_coder.workflow_utils.failure_handling import (
-    CommentField,
-    build_failure_comment,
-    exception_summary,
-    post_issue_comment,
-)
+from mcp_coder.workflow_utils.failure_handling import CommentField, exception_summary
 from mcp_coder.workflow_utils.github_target import Target, manager_kwargs
-from mcp_coder.workflow_utils.label_transitions import apply_final_label
 from mcp_coder.workflow_utils.phase_log import log_phase
 from mcp_coder.workflow_utils.rate_limit import as_rate_limit, log_rate_limit_stop
 
 logger = logging.getLogger(__name__)
 
 __all__ = [
-    "AlertGateResult",
     "MergeOutcome",
     "MergeReason",
     "check_ci_on_sha",
-    "finish_auto_merge",
-    "finish_merge_outcome",
     "is_real_green",
     "pr_head_sha",
     "resolve_merge_issue_number",
-    "run_alert_gate",
     "run_auto_merge",
     "squash_merge",
 ]
@@ -82,7 +65,6 @@ MergeReason = Literal[
     "merge_failed",
 ]
 CiVerdict = Literal["green", "failed", "soft"]
-AlertVerdict = Literal["clear", "alerts", "check_failed", "rate_limited"]
 
 
 @dataclass(frozen=True)
@@ -104,24 +86,6 @@ class MergeOutcome:
     comment_fields: tuple[CommentField, ...] = ()
     reason: MergeReason | None = field(default=None, compare=False)
     rate_limit_reset: datetime | None = field(default=None, compare=False)
-
-
-@dataclass(frozen=True)
-class AlertGateResult:
-    """Verdict of the alert gate; each caller maps it to its own result.
-
-    Attributes:
-        verdict: ``clear``, ``alerts``, ``check_failed`` or ``rate_limited``.
-        detail: Why the alert check failed, for ``check_failed``.
-        feedback: The ``get_pr_feedback`` result, when it was read.
-        rate_limit_reset: When the GitHub rate limit resets, if known, for
-            ``rate_limited``.
-    """
-
-    verdict: AlertVerdict
-    detail: str | None = None
-    feedback: PRFeedback | None = None
-    rate_limit_reset: datetime | None = None
 
 
 def is_real_green(
@@ -274,54 +238,6 @@ def _conflict_fields(rebase: RebaseOutcome) -> tuple[CommentField, ...]:
     )
 
 
-@log_phase("code_scanning_wait")
-def _wait_for_code_scanning(target: Target, pr_number: int, sha: str) -> str | None:
-    """Wait for the CodeQL run on the PR's head ref to finish.
-
-    The auto-merge CI poll filters by branch, which never returns the CodeQL
-    run, so it is looked up by ``refs/pull/N/head``. Only a run on ``sha``
-    counts. A repo without CodeQL looks the same as a run not started yet.
-
-    Args:
-        target: Project directory or GitHub repo URL.
-        pr_number: Number of the PR.
-        sha: Commit about to be merged.
-
-    Returns:
-        Why the alert check failed, or None to go on and read alerts.
-    """
-    manager = CIResultsManager(**manager_kwargs(target))
-    no_run = lookup_failed = 0
-    for attempt in range(CODE_SCANNING_MAX_POLL_ATTEMPTS):
-        if attempt:
-            time.sleep(CI_POLL_INTERVAL_SECONDS)
-        ci_status = manager.get_latest_ci_status(f"refs/pull/{pr_number}/head")
-        # Checked first: a failed lookup also has an empty run.
-        if ci_status.get("lookup_failed"):
-            lookup_failed += 1
-            if lookup_failed >= CI_LOOKUP_FAILED_MAX_POLL_ATTEMPTS:
-                error = ci_status.get("lookup_error", "unknown error")
-                return f"code-scanning run lookup failed: {error}"
-            continue
-        lookup_failed = 0
-        run = ci_status["run"]
-        if run.get("commit_sha") != sha:
-            no_run += 1
-            if no_run >= CI_EXPECTED_SHA_MAX_POLL_ATTEMPTS:
-                logger.warning(
-                    "Auto-merge: no code-scanning run found for %s; "
-                    "reading alerts anyway",
-                    sha,
-                )
-                return None
-        elif run.get("status") == "completed":
-            conclusion = run.get("conclusion")
-            if conclusion == "success":
-                return None
-            return f"code-scanning run concluded {conclusion}"
-    return "code-scanning run did not complete successfully in time"
-
-
 def _alert_check_failed(reason: str, *, url_mode: bool = False) -> MergeOutcome:
     """Build the outcome for a failed alert check.
 
@@ -341,65 +257,6 @@ def _alert_check_failed(reason: str, *, url_mode: bool = False) -> MergeOutcome:
         (("Stage", "Auto-merge alert check"), ("Error", reason)),
         reason="alert_check_failed",
     )
-
-
-def run_alert_gate(target: Target, pr_number: int, sha: str) -> AlertGateResult:
-    """Wait for CodeQL on ``sha``, then read the PR's code-scanning alerts.
-
-    A rate limit or a 401/403 ``GithubException`` raised here propagates to
-    the caller; a rate limit reported in the alerts section is logged here.
-
-    Args:
-        target: Project directory or GitHub repo URL.
-        pr_number: Number of the PR.
-        sha: Commit about to be merged.
-
-    Returns:
-        ``clear`` to merge; ``alerts`` for an open alert; ``check_failed``
-        with the reason; ``rate_limited`` for a rate limit on the alerts read.
-    """
-    try:
-        reason = _wait_for_code_scanning(target, pr_number, sha)
-        if reason is not None:
-            return AlertGateResult("check_failed", reason)
-        # No include_alerts keyword: an unknown one on an old mcp-workspace would
-        # be swallowed by its error handler into clean-looking feedback.
-        feedback = PullRequestManager(**manager_kwargs(target)).get_pr_feedback(
-            pr_number
-        )
-    except Exception as exc:  # pylint: disable=broad-exception-caught
-        status_code = exc.status if isinstance(exc, GithubException) else None
-        if as_rate_limit(exc) is not None or status_code in (401, 403):
-            raise
-        return AlertGateResult("check_failed", exception_summary(exc))
-
-    unavailable = feedback["unavailable"].get("alerts")
-    if unavailable is not None:
-        rate_limit = as_rate_limit(unavailable)
-        if rate_limit is None:
-            return AlertGateResult(
-                "check_failed", exception_summary(unavailable), feedback
-            )
-        log_rate_limit_stop(rate_limit)
-        return AlertGateResult(
-            "rate_limited", None, feedback, rate_limit_reset=rate_limit.reset_at
-        )
-    if feedback["alerts"]:
-        logger.log(
-            OUTPUT,
-            "Auto-merge: %d open code-scanning alert(s) on PR #%d — not merging",
-            len(feedback["alerts"]),
-            pr_number,
-        )
-        return AlertGateResult("alerts", None, feedback)
-    skipped = feedback["skipped"].get("alerts")
-    if skipped is not None:
-        logger.warning(
-            "alerts not checked (status %s); the token may lack "
-            "`Code scanning alerts: Read`, or code scanning is not enabled",
-            getattr(skipped, "status", None),
-        )
-    return AlertGateResult("clear", None, feedback)
 
 
 def _check_alert_gate(target: Target, pr_number: int, sha: str) -> MergeOutcome | None:
@@ -586,91 +443,3 @@ def run_auto_merge(  # pylint: disable=too-many-return-statements
         raise
     # Unreachable: attempt 2 always returns; kept for type checkers.
     return MergeOutcome("pr_created")  # pragma: no cover
-
-
-_EXIT_1_LABELS = frozenset({"pr_merge_conflict", "merge_failed"})
-
-
-def finish_merge_outcome(
-    target: Target,
-    outcome: MergeOutcome,
-    *,
-    from_label_id: str,
-    issue_number: int | None,
-    update_issue_labels: bool,
-    post_issue_comments: bool,
-) -> tuple[int, bool]:
-    """Write the outcome's label and failure comment; return (rc, label_written).
-
-    The label is written before the comment; the comment is best-effort.
-
-    Args:
-        target: Project directory or GitHub repo URL.
-        outcome: Result of :func:`run_auto_merge`.
-        from_label_id: Internal id of the workflow's busy label.
-        issue_number: Issue whose label is written; None skips the label
-            write and the comment.
-        update_issue_labels: Whether to write the final label.
-        post_issue_comments: Whether to post the failure comment.
-
-    Returns:
-        ``rc``: 1 when the label write failed or the outcome is
-        ``pr_merge_conflict`` / ``merge_failed``, otherwise 0;
-        ``label_written``: True only when the label write succeeded.
-    """
-    rc = 0
-    label_written = False
-    if update_issue_labels:
-        if issue_number is None:
-            logger.warning("Skipping label update: branch not linked to an issue")
-        else:
-            rc = apply_final_label(
-                target, from_label_id, outcome.label_id, issue_number
-            )
-            label_written = rc == 0
-    if outcome.comment_fields and post_issue_comments and issue_number is not None:
-        body = build_failure_comment(
-            target,
-            title="Auto-merge",
-            kind="Failed",
-            fields=outcome.comment_fields,
-        )
-        post_issue_comment(target, issue_number, body)
-    logger.log(OUTPUT, "Auto-merge outcome: %s", outcome.label_id)
-    return rc or (1 if outcome.label_id in _EXIT_1_LABELS else 0), label_written
-
-
-def finish_auto_merge(
-    project_dir: Path,
-    outcome: MergeOutcome,
-    *,
-    from_label_id: str,
-    issue_number: int | None,
-    update_issue_labels: bool,
-    post_issue_comments: bool,
-) -> int:
-    """Apply the outcome's label, post its failure comment, map the exit code.
-
-    The label is written before the comment; the comment is best-effort.
-
-    Args:
-        project_dir: Path to the project directory.
-        outcome: Result of :func:`run_auto_merge`.
-        from_label_id: Internal id of the workflow's busy label.
-        issue_number: Issue whose label is written; None skips the label
-            write and the comment.
-        update_issue_labels: Whether to write the final label.
-        post_issue_comments: Whether to post the failure comment.
-
-    Returns:
-        1 when the label write failed or the outcome is ``pr_merge_conflict``
-        / ``merge_failed``; otherwise 0.
-    """
-    return finish_merge_outcome(
-        project_dir,
-        outcome,
-        from_label_id=from_label_id,
-        issue_number=issue_number,
-        update_issue_labels=update_issue_labels,
-        post_issue_comments=post_issue_comments,
-    )[0]

@@ -17,6 +17,7 @@ from mcp_coder.workflow_steps.merge import (
 from mcp_coder.workflow_steps.rebase import RebaseOutcome
 
 _MODULE = "mcp_coder.workflow_steps.merge"
+_ALERTS = "mcp_coder.workflow_steps.merge_alerts"
 _PROJECT = Path("/fake/project")
 _BRANCH = "123-feature"
 _SHA = "a" * 40
@@ -71,7 +72,7 @@ def _pr_manager() -> Iterator[MagicMock]:
         ),
         patch(f"{_MODULE}._reset_hard", return_value=True),
         patch(f"{_MODULE}._check_alert_gate", return_value=None),
-        patch(f"{_MODULE}.time.sleep"),
+        patch(f"{_ALERTS}.time.sleep"),
     ):
         yield pr_manager
 
@@ -240,8 +241,8 @@ class TestCheckAlertGateReasons:
         pr_manager = MagicMock()
         pr_manager.get_pr_feedback.return_value = _feedback()
         with (
-            patch(f"{_MODULE}.PullRequestManager", return_value=pr_manager),
-            patch(f"{_MODULE}._wait_for_code_scanning", return_value=None),
+            patch(f"{_ALERTS}.PullRequestManager", return_value=pr_manager),
+            patch(f"{_ALERTS}._wait_for_code_scanning", return_value=None),
         ):
             yield pr_manager.get_pr_feedback
 
@@ -269,7 +270,7 @@ class TestCheckAlertGateReasons:
 
     def test_alert_check_failed(self, feedback: MagicMock) -> None:
         with patch(
-            f"{_MODULE}._wait_for_code_scanning", return_value="code-scanning failed"
+            f"{_ALERTS}._wait_for_code_scanning", return_value="code-scanning failed"
         ):
             outcome = _check_alert_gate(_PROJECT, 7, _SHA)
 
