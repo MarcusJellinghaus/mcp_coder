@@ -22,7 +22,12 @@ formatting, write one line to `pr_info/.blocked.txt` and stop.
 
 ## WHAT / HOW
 
-Decorators only (status from exceptions only):
+Decorators only (status from exceptions only): a failing return value —
+`check_prerequisites` → `False`, `create_pull_request` → `(None, err)`,
+`validate_branch_issue_linkage` → `None` — still logs `status=ok`; only a
+raise logs `error`. This differs from implement's `prerequisites` (a `with`
+block calling `phase.fail()`, logs `error`) and is documented in the README's
+"Phase lines" section (step 11).
 
 ```python
 # core.py

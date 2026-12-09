@@ -47,6 +47,10 @@ phase=<name> event=end status=<ok|error|exit> duration_s=<n.n> workflow=<w>[ ste
 3. **Status:** `exit` on `SystemExit` / `KeyboardInterrupt`; `error` on any
    other exception or after `phase.fail()`; else `ok`. Shared-helper phases are
    `ok` unless the helper raises. A retried implement task attempt is `ok`.
+   The create-pr and create-plan phases use the decorator form, so a failing
+   return value (`False`, `(None, err)`, `None`) still logs `status=ok`;
+   implement's `prerequisites` uses `phase.fail()` and logs `error`. The
+   README's "Phase lines" section states this.
 4. **LLM calls are not wrapped** (transcripts time them); phases that contain
    LLM calls are wrapped as a whole.
 5. **Timeline tooling:** a pure parser `phase_spans()` in
@@ -58,8 +62,9 @@ phase=<name> event=end status=<ok|error|exit> duration_s=<n.n> workflow=<w>[ ste
    - `implement/task_processing.py`: the part of `process_single_task` after
      the tracker read moves into `_run_task(...)` so the task phase's status
      is decided in one place.
-   - Review round: the loop body is re-indented under `with` (fits the
-     750-line limit; no module split).
+   - Review round: the loop body is re-indented under `with` (expected to fit
+     the 750-line limit; if not, the round body moves into
+     `review/round.py` — see step 6).
 
 ## Phase catalogue
 

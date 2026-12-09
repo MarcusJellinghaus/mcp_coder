@@ -12,7 +12,12 @@
 
 `src/mcp_coder/workflows/review/core.py` must be ≤ 750 lines after this step
 (it is 719 before; the plan adds about 18). If `check_file_size` reports it
-above 750 after formatting, write one line to `pr_info/.blocked.txt` and stop.
+above 750 after formatting, extract the review round body into a new module
+`src/mcp_coder/workflows/review/round.py` (a function taking the round's
+inputs and returning the round's result, with the `with log_phase(...)` block
+and its `phase.fail()` calls inside it), as the issue's 750-line constraint
+names. Do not add an allowlist entry. Tests that patch names on `core` must
+then patch them where `round.py` looks them up.
 
 ## WHERE
 
