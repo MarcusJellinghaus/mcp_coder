@@ -12,9 +12,9 @@ from unittest.mock import MagicMock, Mock, patch
 import pytest
 
 from mcp_coder.mcp_workspace_github import IssueData
-from mcp_coder.workflows.vscodeclaude.assessment import (
+from mcp_coder.workflows.vscodeclaude.assessment import build_assessments
+from mcp_coder.workflows.vscodeclaude.assessment_layers import (
     UNKNOWN_FACTS_REASON,
-    build_assessments,
     decide,
 )
 from mcp_coder.workflows.vscodeclaude.types import SessionAction

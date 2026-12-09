@@ -7,7 +7,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from mcp_coder.mcp_workspace_github import BodyTrust, BodyTrustResult, BranchLookup
-from mcp_coder.workflows.vscodeclaude.assessment import (
+from mcp_coder.workflows.vscodeclaude.assessment_layers import (
     IssueFacts,
     assess_issue_state,
     assess_session,

@@ -27,9 +27,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 See [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation (move 13 symbols to `assessment_layers.py`, re-point consumer and test imports, update docs line)
-- [ ] Quality checks — fix all issues (format, mypy, ruff, pylint, vulture, lint-imports, tach, pytest, test count unchanged, file size)
-- [ ] Commit message prepared
+- [x] Implementation (move 13 symbols to `assessment_layers.py`, re-point consumer and test imports, update docs line)
+- [x] Quality checks — fix all issues (format, mypy, ruff, pylint, vulture, lint-imports, tach, pytest, test count unchanged, file size)
+- [x] Commit message prepared
 
 ## Pull Request
 

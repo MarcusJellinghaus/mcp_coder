@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from mcp_coder.workflows.vscodeclaude.assessment import (
+from mcp_coder.workflows.vscodeclaude.assessment_layers import (
     CONFIRMING_REASON,
     NO_WINDOW_REASON,
     _ineligibility_reasons,

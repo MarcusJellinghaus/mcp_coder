@@ -247,16 +247,18 @@ PR CREATED (status-10:pr-created)
 
 # Assessment (pure layers + orchestration)
 from .assessment import (
-    IssueFacts,
     apply_assessments,
+    build_active_session_set,
+    build_assessments,
+    render_explain,
+)
+from .assessment_layers import (
+    IssueFacts,
     assess_issue_state,
     assess_liveness,
     assess_session,
     assess_transition,
-    build_active_session_set,
-    build_assessments,
     decide,
-    render_explain,
 )
 
 # Audit trail

@@ -1,11 +1,4 @@
-"""Assessment layers for vscodeclaude session state.
-
-This module is the ``assess`` stage of the detect -> assess -> decide ->
-render/apply pipeline. The layer functions (:func:`assess_liveness`,
-:func:`assess_issue_state`, :func:`assess_transition`, :func:`decide`,
-:func:`assess_session`) are PURE: they import only ``types`` (no
-``sessions``/``psutil``/``win32``), so the rule matrix is unit-testable without
-Windows.
+"""IO side of the vscodeclaude session assessment.
 
 The IssueFacts producer (:func:`_issue_facts`) is the one issue-data IO boundary
 here: it reuses the cached-issue eligibility logic of ``get_stale_sessions`` so the
@@ -13,7 +6,6 @@ pure issue-state layer classifies issues identically to today's cleanup path.
 """
 
 import logging
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -23,8 +15,9 @@ from ...mcp_workspace_github import (
     RepoIdentifier,
     get_all_cached_issues,
 )
-from ...workflow_utils.issue_helpers import BLOCKED_BY_DEPENDENCY, has_open_blocker
+from ...workflow_utils.issue_helpers import has_open_blocker
 from ...workflow_utils.rate_limit import raise_if_rate_limited
+from .assessment_layers import IssueFacts, assess_session
 from .audit import append_run, assessment_to_record
 from .config import get_github_username
 from .detection import capture_detection_snapshot, gather_signals
@@ -36,41 +29,14 @@ from .issues import (
 from .sessions import load_sessions, save_sessions
 from .status import get_folder_git_state, is_session_stale
 from .types import (
-    Decision,
     DetectionSignals,
-    DirtyReason,
-    IssueState,
-    LivenessRule,
-    LivenessVerdict,
-    SessionAction,
     SessionAssessment,
-    Transition,
     VSCodeClaudeSession,
 )
 
 logger = logging.getLogger(__name__)
 
 
-@dataclass(frozen=True)
-class IssueFacts:
-    """Immutable issue inputs injected into the pure issue-state layer.
-
-    Produced at the IO boundary (Step 5 ``_issue_facts``); kept separate from
-    :class:`IssueState` so :func:`assess_issue_state` stays pure and unit-testable.
-    """
-
-    is_closed: bool
-    is_stale: bool
-    is_blocked: bool
-    is_unassigned: bool
-    is_ineligible: bool
-    stale_target: str | None = None  # e.g. "status-05:bot-pickup" for the reason
-    blocked_label: str | None = None  # matching ignore label, as written on the issue
-    dependency_blocked: bool = False  # open native "blocked by" issue
-    unknown: bool = False  # issue facts not available (fetch_missing=False)
-
-
-UNKNOWN_FACTS_REASON = "issue facts unknown"
 _UNKNOWN_FACTS = IssueFacts(
     is_closed=False,
     is_stale=False,
@@ -79,306 +45,6 @@ _UNKNOWN_FACTS = IssueFacts(
     is_ineligible=False,
     unknown=True,
 )
-
-
-def assess_liveness(signals: DetectionSignals) -> LivenessVerdict:
-    """Pure liveness verdict. Returns a frozen ``LivenessVerdict(active, rule)``.
-
-    Ordering is the contract:
-
-    - A title match always wins (``TITLE``).
-    - Past launch grace with an authoritative title, a title miss is decisive:
-      ``NO_ARTIFACTS`` when the folder is gone, ``NO_WINDOW`` when only VSCode's
-      shared main process still references the folder (pid/cmdline), else
-      ``NO_MATCH``.
-    - Otherwise pid -> cmdline -> folder-existence fallback. There is no
-      folder-gone short-circuit before the title/pid checks, so a live process
-      for a deleted folder stays reachable as the zombie precursor.
-
-    Returns:
-        A frozen :class:`LivenessVerdict` carrying ``active`` and the winning
-        :class:`LivenessRule`.
-    """
-    if signals.title_match:
-        return LivenessVerdict(active=True, rule=LivenessRule.TITLE)
-    if signals.title_authoritative and not signals.within_grace:
-        if not signals.folder_exists:
-            return LivenessVerdict(active=False, rule=LivenessRule.NO_ARTIFACTS)
-        if signals.pid_alive or signals.cmdline_match:
-            return LivenessVerdict(active=False, rule=LivenessRule.NO_WINDOW)
-        return LivenessVerdict(active=False, rule=LivenessRule.NO_MATCH)
-    if signals.pid_alive:
-        return LivenessVerdict(active=True, rule=LivenessRule.PID)
-    if signals.cmdline_match:
-        return LivenessVerdict(active=True, rule=LivenessRule.CMDLINE)
-    if not signals.folder_exists:
-        return LivenessVerdict(active=False, rule=LivenessRule.NO_ARTIFACTS)
-    return LivenessVerdict(active=False, rule=LivenessRule.NO_MATCH)
-
-
-def assess_issue_state(issue_facts: IssueFacts) -> IssueState:
-    """Pure: classify the issue (open/stale/blocked/unassigned/eligible).
-
-    Eligible means none of the disqualifiers (closed/stale/blocked/unassigned/
-    ineligible) are set, i.e. the issue is a candidate for keep/restart rather
-    than a destruction candidate. ``dependency_blocked`` is carried through but
-    does not affect eligibility: a natively blocked session is kept, not deleted.
-
-    Returns:
-        A frozen :class:`IssueState` with the per-flag classification and the
-        derived ``is_eligible``.
-    """
-    is_eligible = not (
-        issue_facts.is_closed
-        or issue_facts.is_stale
-        or issue_facts.is_blocked
-        or issue_facts.is_unassigned
-        or issue_facts.is_ineligible
-    )
-    return IssueState(
-        is_open=not issue_facts.is_closed,
-        is_stale=issue_facts.is_stale,
-        is_blocked=issue_facts.is_blocked,
-        is_unassigned=issue_facts.is_unassigned,
-        is_eligible=is_eligible,
-        stale_target=issue_facts.stale_target,
-        blocked_label=issue_facts.blocked_label,
-        dependency_blocked=issue_facts.dependency_blocked,
-        unknown=issue_facts.unknown,
-        is_ineligible=issue_facts.is_ineligible,
-    )
-
-
-def assess_transition(
-    prior_last_active: bool | None, verdict: LivenessVerdict
-) -> Transition:
-    """Pure: the active->inactive flip flag.
-
-    A ``None`` prior (never observed under the new system, e.g. a backfilled
-    session) is a blind spot, so it can never be a flip.
-
-    Returns:
-        A frozen :class:`Transition` whose ``flipped_to_inactive`` marks an
-        active->inactive flip, carrying the ``prior_last_active`` baseline.
-    """
-    flipped = prior_last_active is True and not verdict.active
-    return Transition(flipped_to_inactive=flipped, prior_last_active=prior_last_active)
-
-
-def _ineligibility_reasons(issue_state: IssueState) -> str:
-    """Join the reasons an issue is ineligible into one human/audit string.
-
-    Returns:
-        Comma-separated reason string (e.g. ``"stale, blocked (label: wait)"``),
-        defaulting to ``"ineligible"`` when no specific reason applies.
-    """
-    reasons: list[str] = []
-    if issue_state.is_stale:
-        if issue_state.stale_target:
-            reasons.append(f"stale ({issue_state.stale_target})")
-        else:
-            reasons.append("stale")
-    if not issue_state.is_open:
-        reasons.append("closed")
-    if issue_state.is_blocked:
-        if issue_state.blocked_label:
-            reasons.append(f"blocked (label: {issue_state.blocked_label})")
-        else:
-            reasons.append("blocked")
-    if issue_state.is_unassigned:
-        reasons.append("unassigned")
-    if not reasons:
-        reasons.append("ineligible")
-    return ", ".join(reasons)
-
-
-NO_WINDOW_REASON = (
-    "no window, but VSCode main process still references folder"
-    " — close all VSCode windows to release it"
-)
-CONFIRMING_REASON = "just went inactive, confirming next run"
-
-
-def guard_reason(
-    verdict: LivenessVerdict, transition: Transition, action: SessionAction
-) -> str | None:
-    """Reason to hold back a DELETE/RESTART, or None if it may proceed.
-
-    Two guards, shared by :func:`decide` and the ``.to_be_deleted`` retry loop:
-
-    - Override guard: a ``NO_WINDOW`` verdict never deletes (the VSCode main
-      process may still hold the folder).
-    - Confirmation guard: DELETE/RESTART only once the session was already
-      inactive on the previous run (``prior_last_active is False``).
-
-    Returns:
-        The SKIP reason, or ``None`` when the action may proceed.
-    """
-    if action == SessionAction.DELETE and verdict.rule == LivenessRule.NO_WINDOW:
-        return NO_WINDOW_REASON
-    if transition.prior_last_active is not False:
-        return CONFIRMING_REASON
-    return None
-
-
-def decide(
-    verdict: LivenessVerdict,
-    issue_state: IssueState,
-    transition: Transition,
-    git_status: str,  # "Clean"|"Dirty"|"Missing"|"No Git"|"Error"
-    directory_empty: bool,
-) -> Decision:
-    """Pure: the decision matrix of :func:`_decide_unguarded`, then the guards.
-
-    A DELETE or RESTART from :func:`_decide_unguarded` is turned into a SKIP
-    when :func:`guard_reason` holds it back. Existing SKIP reasons (dirty,
-    unverified git status) keep precedence because those branches never return
-    DELETE or RESTART. DELETE is still produced only in
-    :func:`_decide_unguarded`.
-
-    A RESTART that passes the guards becomes HOLD when the issue has an open
-    native blocker: the session is kept but not restarted until the blocker
-    closes. Every other decision is unchanged, so a natively blocked session
-    that is stale, closed, unassigned or label-blocked is still deleted.
-
-    Unknown issue facts turn any DELETE or RESTART (and so any HOLD) into a
-    SKIP with :data:`UNKNOWN_FACTS_REASON`, ahead of the guards.
-
-    Returns:
-        A frozen :class:`Decision` carrying the resolved :class:`SessionAction`,
-        a human reason, and the ``destructive`` flag.
-    """
-    decision = _decide_unguarded(
-        verdict, issue_state, transition, git_status, directory_empty
-    )
-    if decision.action not in (SessionAction.DELETE, SessionAction.RESTART):
-        return decision
-    if issue_state.unknown:
-        return Decision(
-            action=SessionAction.SKIP, reason=UNKNOWN_FACTS_REASON, destructive=False
-        )
-    reason = guard_reason(verdict, transition, decision.action)
-    if reason is not None:
-        return Decision(action=SessionAction.SKIP, reason=reason, destructive=False)
-    if decision.action == SessionAction.RESTART and issue_state.dependency_blocked:
-        return Decision(
-            action=SessionAction.HOLD, reason=BLOCKED_BY_DEPENDENCY, destructive=False
-        )
-    return decision
-
-
-def _decide_unguarded(
-    verdict: LivenessVerdict,
-    issue_state: IssueState,
-    transition: Transition,
-    git_status: str,  # "Clean"|"Dirty"|"Missing"|"No Git"|"Error"
-    directory_empty: bool,
-) -> Decision:
-    """Pure: owns the FULL git-status safety matrix + zombie/keep/restart actions.
-
-    DELETE is the ONLY destructive branch, and it requires ``git_status == "Clean"``
-    OR ``directory_empty`` — never destruction on weak evidence ("No Git"/"Error"
-    on a non-empty folder). This single place is covered by the invariant test.
-    :func:`decide` applies the guards on top; this function does not.
-
-    Returns:
-        A frozen :class:`Decision` carrying the resolved :class:`SessionAction`,
-        a human reason, and the ``destructive`` flag.
-    """
-    if verdict.active and git_status == "Missing":
-        alive = (
-            "window still open"
-            if verdict.rule == LivenessRule.TITLE
-            else "process alive"
-        )
-        return Decision(
-            action=SessionAction.INVESTIGATE_ZOMBIE,
-            reason=f"folder missing, {alive}",
-            destructive=False,
-        )
-    if verdict.active:
-        return Decision(
-            action=SessionAction.KEEP_ACTIVE,
-            reason=f"active ({verdict.rule.value})",
-            destructive=False,
-        )
-    if git_status == "Missing":
-        return Decision(
-            action=SessionAction.REMOVE_MISSING,
-            reason="folder missing",
-            destructive=False,
-        )
-    if git_status == "Dirty":
-        return Decision(action=SessionAction.SKIP, reason="dirty", destructive=False)
-    if not issue_state.is_eligible:
-        # Destruction candidate (stale/closed/blocked/unassigned/ineligible).
-        if git_status == "Clean" or directory_empty:
-            return Decision(
-                action=SessionAction.DELETE,
-                reason=_ineligibility_reasons(issue_state),
-                destructive=True,  # the ONLY destructive branch
-            )
-        # "No Git"/"Error" on a NON-empty folder -> weak evidence: refuse to delete.
-        return Decision(
-            action=SessionAction.SKIP,
-            reason=f"unverified git status ({git_status}), non-empty",
-            destructive=False,
-        )
-    return Decision(
-        action=SessionAction.RESTART, reason="restartable", destructive=False
-    )
-
-
-def would_delete(assessment: SessionAssessment) -> bool:
-    """Whether the launch cycle deletes this closed session once its guard passes.
-
-    Returns:
-        True when ``_decide_unguarded`` (no confirmation guard) returns DELETE;
-        never for unknown facts or a ``NO_WINDOW`` verdict.
-    """
-    a = assessment
-    if a.issue_state.unknown or a.verdict.rule == LivenessRule.NO_WINDOW:
-        return False
-    decision = _decide_unguarded(
-        a.verdict, a.issue_state, a.transition, a.git_status, a.signals.directory_empty
-    )
-    return decision.action == SessionAction.DELETE
-
-
-def assess_session(
-    folder: str,
-    signals: DetectionSignals,
-    issue_facts: IssueFacts,
-    git_status: str,
-    directory_empty: bool,
-    prior_last_active: bool | None,
-    dirty_reason: DirtyReason | None = None,
-) -> SessionAssessment:
-    """Pure composer: liveness -> issue-state -> transition -> decision.
-
-    Aggregates the four pure layers into one frozen :class:`SessionAssessment`
-    that EMBEDS the typed sub-results, so cleanup and status can never disagree
-    on the same snapshot. ``dirty_reason`` is carried along for display only;
-    the decision reads ``git_status``.
-
-    Returns:
-        A frozen :class:`SessionAssessment` embedding the verdict, issue-state,
-        transition, and decision for the session.
-    """
-    verdict = assess_liveness(signals)
-    issue_state = assess_issue_state(issue_facts)
-    transition = assess_transition(prior_last_active, verdict)
-    decision = decide(verdict, issue_state, transition, git_status, directory_empty)
-    return SessionAssessment(
-        folder=folder,
-        signals=signals,
-        verdict=verdict,
-        issue_state=issue_state,
-        transition=transition,
-        decision=decision,
-        git_status=git_status,
-        dirty_reason=dirty_reason,
-    )
 
 
 def _github_username() -> str | None:

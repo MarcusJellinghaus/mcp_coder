@@ -13,12 +13,12 @@ import pytest
 
 from mcp_coder.mcp_workspace_github import IssueData
 from mcp_coder.workflows.vscodeclaude.assessment import (
+    _issue_facts as _produce_issue_facts,
+)
+from mcp_coder.workflows.vscodeclaude.assessment_layers import (
     IssueFacts,
     assess_issue_state,
     decide,
-)
-from mcp_coder.workflows.vscodeclaude.assessment import (
-    _issue_facts as _produce_issue_facts,
 )
 from mcp_coder.workflows.vscodeclaude.types import SessionAction, VSCodeClaudeSession
 from tests.github_factories import BLOCKER_CASES, make_issue_data

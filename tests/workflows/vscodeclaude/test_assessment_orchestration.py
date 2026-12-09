@@ -9,9 +9,9 @@ from unittest.mock import Mock, patch
 
 from mcp_coder.workflows.vscodeclaude.assessment import (
     apply_assessments,
-    assess_session,
     build_assessments,
 )
+from mcp_coder.workflows.vscodeclaude.assessment_layers import assess_session
 from tests.workflows.vscodeclaude.conftest import (
     make_issue_facts,
     make_session_at,
