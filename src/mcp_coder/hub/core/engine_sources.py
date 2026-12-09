@@ -11,12 +11,14 @@ import threading
 from collections.abc import Callable, Mapping
 from concurrent.futures import Future
 from datetime import datetime, timedelta
+from typing import Protocol
 
 from mcp_coder.mcp_workspace_github import GitHubRateLimitError
 from mcp_coder.workflow_utils.rate_limit import as_rate_limit
 
 from .engine_futures import combine, resolved
 from .model import HubSnapshot, IssueKey
+from .publish import FOOTER_ONLY_SOURCES
 from .repos import RepoRegistry
 from .results import RefreshOutcome, SourceResult
 from .scheduler import IntervalPolicy, ItemState, current_intervals, due
@@ -28,6 +30,12 @@ from .workers import DaemonWorkers
 __all__ = ["SourceRunner"]
 
 logger = logging.getLogger(__name__)
+
+
+class PublishFn(Protocol):
+    """The engine's publish; ``footer_only`` asks to keep the previous rows if they hold."""
+
+    def __call__(self, *, footer_only: bool = False) -> None: ...
 
 
 class SourceRunner:  # pylint: disable=too-many-instance-attributes
@@ -47,7 +55,7 @@ class SourceRunner:  # pylint: disable=too-many-instance-attributes
         settings: Callable[[], Settings],
         snapshot: Callable[[], HubSnapshot],
         active_keys: Callable[[], frozenset[IssueKey]],
-        publish: Callable[[], None],
+        publish: PublishFn,
         active_pause: Callable[[datetime], datetime | None],
         pause: Callable[[GitHubRateLimitError], None],
     ) -> None:
@@ -157,7 +165,11 @@ class SourceRunner:  # pylint: disable=too-many-instance-attributes
     def _finish_source(
         self, name: str, result: SourceResult | None, error: BaseException | None
     ) -> None:
-        """Merge (or mark the failure), reset the bookkeeping, publish, resolve."""
+        """Merge (or mark the failure), reset the bookkeeping, publish, resolve.
+
+        A successful poll of a ``FOOTER_ONLY_SOURCES`` source that carries
+        nothing but global facts asks for a footer-only publish.
+        """
         outcome = RefreshOutcome.ERROR
         try:
             now = self._clock()
@@ -180,7 +192,13 @@ class SourceRunner:  # pylint: disable=too-many-instance-attributes
             outcome = RefreshOutcome.ERROR
         finally:
             waiters, rerun = self._release_source(name)
-        self._publish()
+        footer_only = (
+            outcome is RefreshOutcome.DONE
+            and name in FOOTER_ONLY_SOURCES
+            and result is not None
+            and result == SourceResult(global_facts=result.global_facts)
+        )
+        self._publish(footer_only=footer_only)
         for waiter in waiters:
             if not waiter.done():
                 waiter.set_result(outcome)
