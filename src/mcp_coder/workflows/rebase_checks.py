@@ -31,6 +31,19 @@ Texts of several requests for the same action are joined by a blank line.
 """
 
 
+def _format_failure_keys(keys: set[FailureKey]) -> str:
+    """Render failure keys as sorted, one-per-line text ("" for an empty set).
+
+    Sorted output is required for determinism: besides feeding the regression
+    prompt, this string doubles as the stall-guard comparison value.
+
+    Returns:
+        The sorted, newline-joined text rendering of the keys, or an empty
+        string for an empty set.
+    """
+    return "\n".join(sorted(keys))
+
+
 def _run_all_checks(
     project_dir: Path, automated: bool = False
 ) -> tuple[set[FailureKey], FixTexts]:

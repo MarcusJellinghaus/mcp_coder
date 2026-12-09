@@ -15,10 +15,8 @@ import pytest
 from mcp_coder.workflow_steps.constants import LLM_INACTIVITY_TIMEOUT_SECONDS
 from mcp_coder.workflows.rebase import (
     _build_conflict_prompt,
-    _format_failure_keys,
     _prompt_in_session,
 )
-from mcp_coder.workflows.rebase_checks import FailureKey
 from mcp_coder.workflows.rebase_prompt import (
     _build_regression_fix_prompt,
     _check_tool_texts,
@@ -343,34 +341,3 @@ class TestMarkerFilterText:
             assert _marker_filter_text(tmp_path, True, []) == ""
         mock_perms.assert_called_once_with(tmp_path, "claude", "rebase_automated")
         mock_fragment.assert_not_called()
-
-
-class TestFormatFailureKeys:
-    """Deterministic sorted rendering (doubles as the stall-guard string)."""
-
-    def test_sorted_one_per_line(self) -> None:
-        """Keys render sorted, one per line."""
-        keys: set[FailureKey] = {
-            "test: tests/test_a.py::test_new",
-            "check: src/mod.py|W0611|Unused import os",
-            "check: src/mod.py|arg-type|Bad argument",
-        }
-        assert _format_failure_keys(keys) == (
-            "check: src/mod.py|W0611|Unused import os\n"
-            "check: src/mod.py|arg-type|Bad argument\n"
-            "test: tests/test_a.py::test_new"
-        )
-
-    def test_stable_across_set_ordering(self) -> None:
-        """Insertion order never changes the rendered string."""
-        items: list[FailureKey] = [
-            "test: tests/test_b.py::test_two",
-            "check: src/mod.py|arg-type|Bad argument",
-            "test: tests/test_a.py::test_one",
-        ]
-        reordered = [items[2], items[0], items[1]]
-        assert _format_failure_keys(set(items)) == _format_failure_keys(set(reordered))
-
-    def test_empty_set_returns_empty_string(self) -> None:
-        """An empty key set renders as ""."""
-        assert _format_failure_keys(set()) == ""

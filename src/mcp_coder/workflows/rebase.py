@@ -58,7 +58,7 @@ from mcp_coder.workflow_steps.rebase import (
 from mcp_coder.workflow_utils.base_branch import check_base_branch_on_origin
 from mcp_coder.workflows.rebase_checks import (
     CheckRunError,
-    FailureKey,
+    _format_failure_keys,
     _run_all_checks,
 )
 from mcp_coder.workflows.rebase_prompt import (
@@ -357,19 +357,6 @@ def _build_conflict_prompt(project_dir: Path, files: list[str]) -> str:
         blocks.append("\n\n".join(parts))
     template = get_prompt(str(PROMPTS_FILE_PATH), _CONFLICT_PROMPT_HEADER)
     return template.replace("[conflict_context]", "\n\n".join(blocks))
-
-
-def _format_failure_keys(keys: set[FailureKey]) -> str:
-    """Render failure keys as sorted, one-per-line text ("" for an empty set).
-
-    Sorted output is required for determinism: besides feeding the regression
-    prompt, this string doubles as the stall-guard comparison value.
-
-    Returns:
-        The sorted, newline-joined text rendering of the keys, or an empty
-        string for an empty set.
-    """
-    return "\n".join(sorted(keys))
 
 
 # --- Orchestrator --------------------------------------------------------------

@@ -25,9 +25,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 1: Move `_format_failure_keys` to `rebase_checks.py` — [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation: move `TestFormatFailureKeys` to `test_checks.py`; move `_format_failure_keys` to `rebase_checks.py` via `move_symbol` and fix up imports
-- [ ] Quality checks (format, ruff, mypy, pytest unit + `git_integration` on `tests/workflows/rebase`) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: move `TestFormatFailureKeys` to `test_checks.py`; move `_format_failure_keys` to `rebase_checks.py` via `move_symbol` and fix up imports
+- [x] Quality checks (format, ruff, mypy, pytest unit + `git_integration` on `tests/workflows/rebase`) — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: Move pre-rebase guards to `rebase_guards.py` — [step_2.md](./steps/step_2.md)
 
