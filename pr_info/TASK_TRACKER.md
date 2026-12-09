@@ -26,9 +26,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 ### Step 1: Split `test_core.py` into helper module, failures and severity-floor tests
 See [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation: create `plan_lane_helpers.py`, `test_core_failures.py`, `test_core_severity_floor.py`; trim `test_core.py` (collect-only count unchanged)
-- [ ] Quality checks: format, mypy, ruff, targeted pytest, file size, empty diff on `core.py`/`conftest.py` — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: create `plan_lane_helpers.py`, `test_core_failures.py`, `test_core_severity_floor.py`; trim `test_core.py` (collect-only count unchanged)
+- [x] Quality checks: format, mypy, ruff, targeted pytest, file size, empty diff on `core.py`/`conftest.py` — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: Move PR-feedback tests out of `test_core_after_steps.py`
 See [step_2.md](./steps/step_2.md)
