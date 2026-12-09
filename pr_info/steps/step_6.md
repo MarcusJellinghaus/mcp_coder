@@ -104,10 +104,11 @@ Use `phase_lines` and the `env` fixture / `_run` helper of
 `tests/workflows/review/conftest.py` (note: `env` patches `core.commit_changes`
 etc., so no shared `commit`/`push` lines there — do not assert them).
 
-1. Implementation lane, round 1 `dismiss` → `context` once, `open_tasks_gate`
-   once, `review_round step=1` `ok`, `branch_status` once (inside the round),
-   `after_steps` once, `ci_proven_gate` once, `round_log_flush` ≥ 1, all
-   inside the round by line order.
+1. Implementation lane, round 1 `dismiss` → `context` once and
+   `open_tasks_gate` once (both before the round loop, so not nested),
+   `review_round step=1` `ok`, and `branch_status` once, `after_steps` once,
+   `ci_proven_gate` once, `round_log_flush` ≥ 1 — these four inside the round
+   by line order.
 2. Implementation lane, round 1 `tasks`, round 2 `dismiss` → `review_round`
    pairs with `step=1` and `step=2`.
 3. A failing round (e.g. unparseable verdict after repairs, or the CI-proven

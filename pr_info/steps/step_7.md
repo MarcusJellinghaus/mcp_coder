@@ -12,8 +12,12 @@
 
 `src/mcp_coder/workflows/create_plan/core.py` is 738 lines and must stay
 ≤ 750 (this step adds 7: one import, two 3-line `with` blocks). If
-`check_file_size` reports it above 750 after formatting, write one line to
-`pr_info/.blocked.txt` and stop.
+`check_file_size` reports it above 750 after formatting, extract code into a
+new module as the issue's 750-line constraint names: move the commit/push
+block (both `with log_phase(...)` blocks and their failure handling) into a
+helper in `create_plan/prerequisites.py` that `core.py` calls. Do not add an
+allowlist entry. Tests that patch `commit_all_changes` / `git_push` on `core`
+must then patch them where the helper looks them up.
 
 ## WHERE
 
@@ -82,6 +86,9 @@ the file system via `tmp_path`).
 4. Same with a successful commit and `git_push` returning `success=False` →
    `plan_commit` `ok`, `plan_push` `error`.
 5. Successful run → `plan_commit` and `plan_push` `ok`, each exactly once.
+6. `manage_branch` (real) with `checkout_branch` and the GitHub externals
+   (e.g. `IssueBranchManager` / `IssueManager` as used in `prerequisites.py`)
+   patched → exactly one `branch` start/end pair.
 
 ## Checks
 

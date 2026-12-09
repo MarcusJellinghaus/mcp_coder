@@ -12,7 +12,11 @@
 
 `src/mcp_coder/workflows/create_pr/core.py` is 720 lines and must stay ≤ 750
 (this step adds 8). If `check_file_size` reports it above 750 after
-formatting, write one line to `pr_info/.blocked.txt` and stop.
+formatting, extract code into a new module as the issue's 750-line constraint
+names: move decorated helpers (e.g. `_add_pr_assignee_best_effort`,
+`_resolve_issue_from_pr`) into `create_pr/pre_creation.py`, keeping their
+decorators. Do not add an allowlist entry. Tests that patch names on `core`
+must then patch them where the moved helpers look them up.
 
 ## WHERE
 
@@ -82,6 +86,12 @@ decorated helpers for real with their externals patched.
 5. `_resolve_issue_from_pr` with closing issues `[7]` → one
    `closing_refs_fallback` pair, returns 7.
 6. `validate_branch_issue_linkage` → one `branch_linkage` pair.
+7. `create_pull_request` (real) with `PullRequestManager` patched → exactly
+   one `pr_create` start/end pair.
+8. `_cleanup_commit_push` (real) with its cleanup, commit and push externals
+   patched → exactly one `cleanup` start/end pair.
+9. `_rebase_if_needed` (real, in `pre_creation`) with its rebase externals
+   patched → exactly one `rebase_precheck` start/end pair.
 
 ## Checks
 
