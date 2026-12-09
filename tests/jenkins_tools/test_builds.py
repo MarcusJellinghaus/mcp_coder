@@ -11,6 +11,7 @@ import pytest
 
 from mcp_coder.jenkins_operations import BuildInfo, JenkinsError
 from mcp_coder.jenkins_operations import client as client_module
+from mcp_coder.jenkins_operations import credentials as credentials_module
 from mcp_coder.jenkins_operations.builds import VALID_STATUSES
 from mcp_coder.jenkins_tools import builds as jenkins_builds
 from tests.jenkins_tools.conftest import _FULL_CONFIG
@@ -205,7 +206,7 @@ def test_main_missing_token(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setattr(
-        client_module,
+        credentials_module,
         "get_jenkins_config",
         lambda: {**_FULL_CONFIG, "api_token": None},
     )
@@ -222,7 +223,7 @@ def test_main_blank_token(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setattr(
-        client_module,
+        credentials_module,
         "get_jenkins_config",
         lambda: {**_FULL_CONFIG, "api_token": "  "},
     )
@@ -240,7 +241,7 @@ def test_main_malformed_url(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setattr(
-        client_module,
+        credentials_module,
         "get_jenkins_config",
         lambda: {**_FULL_CONFIG, "server_url": "not a url"},
     )

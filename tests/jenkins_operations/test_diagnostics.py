@@ -18,6 +18,7 @@ from mcp_coder.jenkins_operations.diagnostics import (
     diagnose_404,
     diagnose_build_404,
     extract_jenkins_error,
+    http_error_hint,
     job_path_from_build_url,
     job_url_path,
     probe,
@@ -588,3 +589,19 @@ class TestDiagnoseBuild404:
         assert "no folder in that path is readable" not in message
         assert "lacks Job/Read" not in message
         assert "build #42" not in message
+
+
+class TestHttpErrorHint:
+    """Tests for http_error_hint helper."""
+
+    def test_known_status_409(self) -> None:
+        """409 returns hint about disabled/queued/running."""
+        assert (
+            http_error_hint(409) == " (job may be disabled, already queued, or running)"
+        )
+
+    def test_unknown_status_returns_empty(self) -> None:
+        """Unknown status codes return empty string."""
+        assert http_error_hint(500) == ""
+        assert http_error_hint(404) == ""
+        assert http_error_hint(200) == ""

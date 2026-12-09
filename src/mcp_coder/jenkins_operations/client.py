@@ -3,16 +3,6 @@
 This module provides the JenkinsClient class for interacting with Jenkins
 to start jobs, check status, and monitor the queue.
 
-Configuration:
-    ~/.mcp_coder/config.toml:
-        [jenkins]
-        server_url = "https://jenkins.example.com:8080"
-        username = "jenkins-user"
-        api_token = "your-api-token"
-
-    Environment Variables (override config):
-        JENKINS_URL, JENKINS_USER, JENKINS_TOKEN
-
 Limitations:
     - All errors wrapped as JenkinsError (check error message for details)
     - Queue items may expire if queried long after job completion
@@ -36,7 +26,6 @@ from requests import Request, Session
 from requests.exceptions import HTTPError
 
 from ..utils.log_utils import log_function_call
-from ..utils.user_config import get_config_values
 from .builds import (
     BUILDS_CAP,
     EXECUTORS_QUERY,
@@ -49,11 +38,15 @@ from .builds import (
     select_overview,
     validate_statuses,
 )
+from .credentials import ENV_NAMES, JenkinsCredentialsError, get_jenkins_credentials
 from .diagnostics import (
+    AUTH_FAIL_RE,
+    clean_jenkins_message,
     diagnose_403,
     diagnose_404,
     diagnose_build_404,
     extract_jenkins_error,
+    http_error_hint,
     job_path_from_build_url,
     job_url_path,
 )
@@ -64,50 +57,6 @@ logger = logging.getLogger(__name__)
 
 _T = TypeVar("_T")
 
-# The literal message python-jenkins builds in jenkins_request() for 401/403/500
-# before it discards the response object: it captures the status and the reason
-# but labels all three "Possibly authentication failed".
-_AUTH_FAIL_RE = re.compile(r"Possibly authentication failed \[(\d+)\](?::[ \t]*(.*))?")
-
-
-def _clean_jenkins_message(text: str) -> str:
-    """Reduce a python-jenkins message to one accurate line plus any error sentence.
-
-    Two things need removing. python-jenkins appends the whole response body -
-    typically a ~60-line Jenkins HTML error page - to its own one-line message,
-    and that message guesses "Possibly authentication failed" for every one of
-    401, 403 and 500. The guess is wrong for all three: 403 is authorization
-    and 500 is a server fault. Keep the status and the reason, drop the guess.
-
-    Args:
-        text: The exception message, i.e. str(JenkinsException).
-
-    Returns:
-        A single line - "<status> <reason>" for the messages python-jenkins
-        builds from a response, the original first line otherwise - with the
-        error sentence extracted from the body appended in quotes when there
-        is one.
-    """
-    head, _sep, body = text.partition("\n")
-    if match := _AUTH_FAIL_RE.search(head):
-        reason = (match.group(2) or "").strip()
-        head = f"{match.group(1)} {reason}".strip()
-    extracted = extract_jenkins_error(body) if body else None
-    return f'{head} - "{extracted}"' if extracted else head
-
-
-def _http_error_hint(status_code: int) -> str:
-    """Return a human-readable hint for known HTTP status codes.
-
-    Args:
-        status_code: HTTP status code from the response.
-
-    Returns:
-        Hint string with leading space and parens, or empty string if unknown.
-    """
-    hints = {409: " (job may be disabled, already queued, or running)"}
-    return hints.get(status_code, "")
-
 
 class JenkinsError(Exception):
     """Base exception for Jenkins operations.
@@ -117,104 +66,6 @@ class JenkinsError(Exception):
 
     The original exception is preserved via exception chaining for debugging.
     """
-
-
-def get_jenkins_config() -> dict[str, str | None]:
-    """Get Jenkins configuration from environment or config file.
-
-    Priority: Environment variables > Config file > None
-
-    Environment Variables:
-        JENKINS_URL: Jenkins server URL with port
-        JENKINS_USER: Jenkins username
-        JENKINS_TOKEN: Jenkins API token
-
-    Config File (~/.mcp_coder/config.toml):
-        [jenkins]
-        server_url = "https://jenkins.example.com:8080"
-        username = "user"
-        api_token = "token"
-
-    Returns:
-        Dict with keys: server_url, username, api_token
-        Values are None if not configured
-
-    Note:
-        test_job is NOT included here - it's only for integration tests
-        and is handled separately in the test fixture.
-    """
-    # get_config_values automatically checks environment variables first
-    config = get_config_values(
-        [
-            ("jenkins", "server_url", None),
-            ("jenkins", "username", None),
-            ("jenkins", "api_token", None),
-        ]
-    )
-
-    return {
-        "server_url": (
-            config[("jenkins", "server_url")]
-            if isinstance(config[("jenkins", "server_url")], str)
-            else None
-        ),
-        "username": (
-            config[("jenkins", "username")]
-            if isinstance(config[("jenkins", "username")], str)
-            else None
-        ),
-        "api_token": (
-            config[("jenkins", "api_token")]
-            if isinstance(config[("jenkins", "api_token")], str)
-            else None
-        ),
-    }
-
-
-# Setting key -> the environment variable that overrides it.
-_ENV_NAMES = {
-    "server_url": "JENKINS_URL",
-    "username": "JENKINS_USER",
-    "api_token": "JENKINS_TOKEN",  # nosec B105 - a variable name, not a secret
-}
-
-
-class JenkinsCredentialsError(ValueError):
-    """Jenkins settings missing; ``missing`` names the setting keys."""
-
-    def __init__(self, missing: list[str]) -> None:
-        """Build the error from the missing setting keys.
-
-        Args:
-            missing: Setting keys (``server_url``, ``username``, ``api_token``)
-                that are absent or blank, in that order.
-        """
-        self.missing = missing
-        super().__init__(
-            f"Jenkins configuration incomplete. Missing: {', '.join(missing)}\n"
-            "Set via environment variables (JENKINS_URL, JENKINS_USER, JENKINS_TOKEN) "
-            "or config file [jenkins] section"
-        )
-
-
-def get_jenkins_credentials() -> tuple[str, str, str]:
-    """Get Jenkins credentials from environment or config file.
-
-    Priority: Environment variables > Config file. Values are stripped; absent,
-    empty and whitespace-only values count as missing.
-
-    Returns:
-        Tuple of (server_url, username, api_token).
-
-    Raises:
-        JenkinsCredentialsError: If any credential is missing.
-    """
-    config = get_jenkins_config()
-    values = {key: (config.get(key) or "").strip() for key in _ENV_NAMES}
-    missing = [key for key, value in values.items() if not value]
-    if missing:
-        raise JenkinsCredentialsError(missing)
-    return values["server_url"], values["username"], values["api_token"]
 
 
 def create_jenkins_client() -> "JenkinsClient":
@@ -230,7 +81,7 @@ def create_jenkins_client() -> "JenkinsClient":
     try:
         server_url, username, api_token = get_jenkins_credentials()
     except JenkinsCredentialsError as e:
-        names = ", ".join(_ENV_NAMES[key] for key in e.missing)
+        names = ", ".join(ENV_NAMES[key] for key in e.missing)
         raise ValueError(
             f"Jenkins not configured: missing {names}. "
             "Set the environment variables or ~/.mcp_coder/config.toml [jenkins]."
@@ -363,7 +214,7 @@ class JenkinsClient:
                         "404 - the queue item was not found (it may have expired) "
                         "or is not readable"
                     )
-            elif (match := _AUTH_FAIL_RE.search(str(exc))) and match.group(1) in (
+            elif (match := AUTH_FAIL_RE.search(str(exc))) and match.group(1) in (
                 "401",
                 "403",
             ):
@@ -378,11 +229,11 @@ class JenkinsClient:
                 )
             else:
                 # 500 and everything else: no permission question to answer.
-                detail = _clean_jenkins_message(str(exc))
+                detail = clean_jenkins_message(str(exc))
         except Exception:  # pylint: disable=broad-exception-caught
             # A diagnostic must never replace a real error with its own stack trace.
             logger.debug("Jenkins diagnosis failed", exc_info=True)
-            detail = _clean_jenkins_message(str(exc))
+            detail = clean_jenkins_message(str(exc))
 
         return JenkinsError(f"{context}: {detail}")
 
@@ -440,7 +291,7 @@ class JenkinsClient:
             if e.response is not None:
                 code = e.response.status_code
                 reason = e.response.reason
-                hint = _http_error_hint(code)
+                hint = http_error_hint(code)
                 msg = f"Failed to start job '{job_path}': {code} {reason}{hint}"
             else:
                 msg = f"Failed to start job '{job_path}': {str(e)}"

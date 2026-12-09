@@ -373,3 +373,48 @@ def diagnose_build_404(
             "permission problem (builds are discarded by log rotation)"
         )
     return diagnose_404(session, base_url, job_path)
+
+
+# The literal message python-jenkins builds in jenkins_request() for 401/403/500
+# before it discards the response object: it captures the status and the reason
+# but labels all three "Possibly authentication failed".
+AUTH_FAIL_RE = re.compile(r"Possibly authentication failed \[(\d+)\](?::[ \t]*(.*))?")
+
+
+def clean_jenkins_message(text: str) -> str:
+    """Reduce a python-jenkins message to one accurate line plus any error sentence.
+
+    Two things need removing. python-jenkins appends the whole response body -
+    typically a ~60-line Jenkins HTML error page - to its own one-line message,
+    and that message guesses "Possibly authentication failed" for every one of
+    401, 403 and 500. The guess is wrong for all three: 403 is authorization
+    and 500 is a server fault. Keep the status and the reason, drop the guess.
+
+    Args:
+        text: The exception message, i.e. str(JenkinsException).
+
+    Returns:
+        A single line - "<status> <reason>" for the messages python-jenkins
+        builds from a response, the original first line otherwise - with the
+        error sentence extracted from the body appended in quotes when there
+        is one.
+    """
+    head, _sep, body = text.partition("\n")
+    if match := AUTH_FAIL_RE.search(head):
+        reason = (match.group(2) or "").strip()
+        head = f"{match.group(1)} {reason}".strip()
+    extracted = extract_jenkins_error(body) if body else None
+    return f'{head} - "{extracted}"' if extracted else head
+
+
+def http_error_hint(status_code: int) -> str:
+    """Return a human-readable hint for known HTTP status codes.
+
+    Args:
+        status_code: HTTP status code from the response.
+
+    Returns:
+        Hint string with leading space and parens, or empty string if unknown.
+    """
+    hints = {409: " (job may be disabled, already queued, or running)"}
+    return hints.get(status_code, "")

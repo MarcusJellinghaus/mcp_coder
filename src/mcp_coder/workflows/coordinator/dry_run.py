@@ -3,7 +3,8 @@
 import logging
 from typing import NamedTuple
 
-from ...jenkins_operations.client import JenkinsClient, get_jenkins_credentials
+from ...jenkins_operations.client import JenkinsClient
+from ...jenkins_operations.credentials import get_jenkins_credentials
 from ...jenkins_operations.executor import build_jenkins_label
 from ...utils.repo_config import load_repo_config, validate_repo_config
 from .command_templates import TEST_COMMAND_TEMPLATES

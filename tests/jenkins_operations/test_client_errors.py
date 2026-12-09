@@ -1,6 +1,6 @@
 """Tests for the error messages JenkinsClient produces.
 
-Split out of ``test_client.py`` (which covers config, construction, the probe
+Split out of ``test_client.py`` (which covers construction, the probe
 seam and the happy paths) to keep both modules under the repo file-size limit.
 """
 
@@ -12,11 +12,7 @@ import pytest
 from jenkins import JenkinsException, NotFoundException
 from requests.exceptions import HTTPError
 
-from mcp_coder.jenkins_operations.client import (
-    JenkinsClient,
-    JenkinsError,
-    _http_error_hint,
-)
+from mcp_coder.jenkins_operations.client import JenkinsClient, JenkinsError
 
 from .conftest import (
     BASE_URL,
@@ -95,23 +91,6 @@ class TestStartJobHttpErrorMessages:
             JenkinsError, match="Failed to start job 'test-job': Connection failed"
         ):
             client.start_job("test-job")
-
-
-class TestHttpErrorHint:
-    """Tests for _http_error_hint helper."""
-
-    def test_known_status_409(self) -> None:
-        """409 returns hint about disabled/queued/running."""
-        assert (
-            _http_error_hint(409)
-            == " (job may be disabled, already queued, or running)"
-        )
-
-    def test_unknown_status_returns_empty(self) -> None:
-        """Unknown status codes return empty string."""
-        assert _http_error_hint(500) == ""
-        assert _http_error_hint(404) == ""
-        assert _http_error_hint(200) == ""
 
 
 class TestJenkinsExceptionMessages:

@@ -11,6 +11,7 @@ import pytest
 
 from mcp_coder.jenkins_operations import BuildInfo, JenkinsClient, JenkinsError
 from mcp_coder.jenkins_operations import client as client_module
+from mcp_coder.jenkins_operations import credentials as credentials_module
 from mcp_coder.jenkins_operations.builds import VALID_STATUSES
 from mcp_coder.jenkins_tools import download_logs as jenkins_download_logs
 from tests.jenkins_tools.conftest import _FULL_CONFIG
@@ -161,7 +162,7 @@ def test_missing_config_returns_1(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     monkeypatch.setattr(
-        client_module,
+        credentials_module,
         "get_jenkins_config",
         lambda: {**_FULL_CONFIG, "username": None},
     )
@@ -178,7 +179,7 @@ def test_blank_token_returns_1(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     monkeypatch.setattr(
-        client_module,
+        credentials_module,
         "get_jenkins_config",
         lambda: {**_FULL_CONFIG, "api_token": "  "},
     )

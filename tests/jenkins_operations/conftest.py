@@ -78,3 +78,18 @@ def _mock_jenkins(
     session.get.side_effect = _get
     mock_client._session = session
     return mock_client
+
+
+def _config(**overrides: str | None) -> dict[str, str | None]:
+    """Full Jenkins config with selected keys overridden.
+
+    Returns:
+        Dict shaped like ``get_jenkins_config()``'s result.
+    """
+    config: dict[str, str | None] = {
+        "server_url": "https://j",
+        "username": "u",
+        "api_token": "t",
+    }
+    config.update(overrides)
+    return config
