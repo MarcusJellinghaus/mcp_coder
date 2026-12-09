@@ -107,6 +107,7 @@ No new module imports `mcp_coder.workflows.create_pr.core`. Any `logger` or `par
   - `from mcp_coder.workflows.create_pr.summary import generate_pr_summary`
 
   If `move_symbol` rewrote call sites to `module.func(...)` or added `import … as module`, revert to the plain names. The call sites in `core.py` keep their original text.
+- The same applies to the test files that import a moved name: `test_phase_lines.py`, `test_cleanup.py`, `test_summary.py`, `test_prerequisites.py` and the function-local imports in `tests/workflows/test_create_pr_integration.py`. Any call site in a test body that `move_symbol` rewrote (e.g. `prerequisites.check_prerequisites(...)`) goes back to the plain name, imported with the plain `from … import name` lines listed in Step 4.
 - Keep both re-exports: `from mcp_coder.workflows.create_pr.helpers import parse_pr_summary as parse_pr_summary` and `ensure_closing_reference as ensure_closing_reference`.
 - Keep the comment `# Re-export parse_pr_summary for backward compatibility` / `# (imported from helpers above)` in `core.py`. If `move_symbol` carried it into `prerequisites.py`, put it back in `core.py` in its original place, right after `logger = logging.getLogger(__name__)` and before `create_pull_request`, and remove it from `prerequisites.py`.
 - Trim the module docstring to:
@@ -163,6 +164,10 @@ String targets are not rewritten by `move_symbol`. Abbreviations: `P = "mcp_code
 Use `mcp__mcp-workspace__search_files` with
 `pattern="create_pr\.core\.(shutil|logger|delete_pr_info_directory|clean_profiler_output|get_prompt|get_pr_diff|prompt_llm|prepare_llm_environment|get_branch_name_for_logging|check_git_clean|get_incomplete_tasks|is_branch_not_base|TaskTrackerFileNotFoundError|PROMPTS_FILE_PATH)"`
 over `tests/**/*.py`. Expect no match.
+
+Then search the f-string patches with
+`pattern="_CORE\}\.(shutil|logger|delete_pr_info_directory|clean_profiler_output|get_prompt|get_pr_diff|prompt_llm|prepare_llm_environment|get_branch_name_for_logging|check_git_clean|get_incomplete_tasks|is_branch_not_base|TaskTrackerFileNotFoundError|PROMPTS_FILE_PATH)"`
+over `tests/workflows/create_pr/test_phase_lines.py`. Expect no match.
 
 Then check by reading that no `core.get_current_branch_name` or `core.detect_base_branch` patch remains in:
 

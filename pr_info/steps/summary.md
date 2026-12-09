@@ -92,4 +92,4 @@ Not touched:
 1. `step_1.md`: test-only reorganisation. Rename the two test files and move `TestCleanupRepository` into `test_cleanup.py`. Green before and after, with no source change.
 2. `step_2.md`: source move into `cleanup.py` / `summary.py` / `prerequisites.py`, all patch-target updates, the allowed `core.py` edits and the docs line numbers. This must be one step, because nothing is green between moving the source and retargeting the patches.
 
-Steps 1 and 2 are independent, so they are separate commits. Step 1 comes first, so every patch string is edited once, in its final file.
+Step 2 depends on Step 1 being committed (see the precondition in `step_2.md`). They are separate commits. Step 1 comes first, so every patch string is edited once, in its final file.
