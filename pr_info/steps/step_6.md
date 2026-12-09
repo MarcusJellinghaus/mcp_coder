@@ -35,7 +35,12 @@ def _store_values(self, nodes) -> tuple[list[tuple[GroupKey, IssueKey | None]], 
 prev = self._snapshot; self._snapshot = snapshot
 if prev is not None and snapshot.groups is prev.groups: return
 self._band = None; nodes = {n.key: n for n in snapshot.groups}
-structural = remove | any(sync children) | insert
+removed = self._remove_groups(nodes)
+synced = [self._sync_children(g, nodes[g.key]) for g in self._groups]   # every group, always
+inserted = self._insert_groups([n for n in snapshot.groups if n.key not in self._by_key])
+structural = removed or any(synced) or inserted
+    # no short-circuiting any() over a generator here: every group must be synced,
+    # else _store_values hits a removed child (KeyError) and added children are lost
 changed, values_reorder = self._store_values(nodes)
 order = [n.key for n in snapshot.groups]; structural |= order != self._snapshot_order; self._snapshot_order = order
 if structural or values_reorder: self._reorder()
@@ -53,6 +58,7 @@ Signals only: `rowsRemoved` / `rowsInserted` as today, `layoutChanged` only per 
 - One row replaced by a new object with another `next_action`, no sort → one `dataChanged`, no `layoutChanged`.
 - Same, with a sort active on a column whose sort key did not change → no `layoutChanged`; on the sort column with a changed key → `layoutChanged` and new order.
 - Row added / removed → `layoutChanged` (and Favourites group appearing still expands, via existing `tests/hub/ui/test_favourites.py`).
+- One snapshot adds a child to one group and removes a child from another (two groups changed at once) → no exception; both groups' children in the model match the snapshot (keys and `rowCount`).
 - Group order change in the snapshot → `layoutChanged`.
 - Header change (`GroupNode.row` to another issue, and to `None` as after `lift_favourites`) → `layoutChanged`; `index_of` / `select_issue` find the new header and the old header as child.
 
