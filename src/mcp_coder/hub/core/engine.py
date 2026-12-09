@@ -27,7 +27,7 @@ from .columns.base import ColumnSpec
 from .cycles.base import Cycle, CycleContext, cycle_repos
 from .engine_actions import ActionRunner, as_utc
 from .engine_cycles import CycleRunner
-from .engine_futures import combine, resolved
+from .engine_sources import SourceRunner
 from .filters import (
     COLUMN_FILTERS_KEY,
     Filters,
@@ -48,11 +48,11 @@ from .options import HubOptions
 from .publish import PublishInputs, Registries, build_snapshot
 from .rate_budget import utc_now
 from .repos import RepoRegistry
-from .results import ActionResult, CycleResult, RefreshOutcome, SourceResult
+from .results import ActionResult, CycleResult, RefreshOutcome
 from .rows.base import RowSelector
-from .scheduler import IntervalPolicy, ItemState, current_intervals, due, next_due
+from .scheduler import IntervalPolicy, ItemState, current_intervals, next_due
 from .settings import Settings, SettingsStore
-from .sources.base import FactSource, PollContext
+from .sources.base import FactSource
 from .sources.issue_cache import SOURCE_NAME as ISSUE_CACHE
 from .state import EngineState
 from .view_modes import resolve_view_mode
@@ -128,7 +128,6 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
         )
         self._log_handlers = dict(log_handlers or {})
         self._sources = {source.name: source for source in sources}
-        self._github = frozenset(s.name for s in sources if s.cost == "github")
         self._cycles = list(cycles)
         self._columns = tuple(columns)
         self._registries = Registries(
@@ -159,8 +158,23 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
         mode = resolve_view_mode(view_modes, settings.get("view_mode"))
         self._snapshot = empty_snapshot(mode, clock())
 
-        self._source_workers = DaemonWorkers("hub-source", 4)
         self._publish_workers = DaemonWorkers("hub-publish", 1)
+        self._source_runner = SourceRunner(
+            self._sources,
+            self._items,
+            self._state,
+            self._publish_workers,
+            self._sched_lock,
+            clock=clock,
+            policy=self._policy,
+            registry=lambda: self._registry[0],
+            settings=settings.snapshot,
+            snapshot=lambda: self._snapshot,
+            active_keys=lambda: self._active_keys,
+            publish=self._publish,
+            active_pause=self._active_pause,
+            pause=self._pause,
+        )
         self._action_runner = ActionRunner(
             actions,
             self._state,
@@ -243,7 +257,7 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
             self._thread.join()
         self._cycle_runner.stop_all()
         deadline = time.monotonic() + self._stop_timeout
-        self._source_workers.shutdown(max(0.0, deadline - time.monotonic()))
+        self._source_runner.shutdown(max(0.0, deadline - time.monotonic()))
         self._action_runner.shutdown(max(0.0, deadline - time.monotonic()))
         self._publish_workers.shutdown(max(0.0, deadline - time.monotonic()))
         root = logging.getLogger()
@@ -281,11 +295,9 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
                 if resumed:
                     self._paused_until = None
                 paused = self._paused_until is not None
-                names = due(
-                    self._items, intervals, now, paused=paused, github=self._github
-                )
+                names = self._source_runner.due_locked(intervals, now, paused=paused)
             for name in names:
-                self._start_source(name, full=False, waiters=[])
+                self._source_runner.start_source(name, full=False, waiters=[])
             self._cycle_runner.start_due(
                 now, cycle_intervals, self._make_cycle_ctx, paused=paused
             )
@@ -333,133 +345,7 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
             if any ``github`` source was skipped for the pause, else ``DONE``;
             an unknown source name resolves to ``ERROR`` at once.
         """
-        if source is not None and source not in self._sources:
-            return resolved(RefreshOutcome.ERROR)
-        if source is not None:
-            names = [source]
-        else:
-            settings = self._store.snapshot()
-            names = [s.name for s in self._sources.values() if s.enabled(settings)]
-        subs: list[Future[RefreshOutcome]] = []
-        for name in names:
-            sub: Future[RefreshOutcome] = Future()
-            subs.append(sub)
-            self._start_source(name, full=full, waiters=[sub])
-        return combine(subs)
-
-    def _start_source(
-        self, name: str, *, full: bool, waiters: list[Future[RefreshOutcome]]
-    ) -> None:
-        """Start the source, or queue one re-run when it is running.
-
-        During a rate-limit pause a ``github`` source does not start; its
-        waiters resolve to ``PAUSED`` at once.
-        """
-        now = self._clock()
-        if name in self._github and self._active_pause(now) is not None:
-            for waiter in waiters:
-                if not waiter.done():
-                    waiter.set_result(RefreshOutcome.PAUSED)
-            return
-        with self._sched_lock:
-            item = self._items[name]
-            if item.running:
-                item.rerun = True
-                item.rerun_full = item.rerun_full or full
-                item.next_waiters.extend(waiters)
-                return
-            item.running = True
-            item.last_started = now
-            item.waiters = list(waiters)
-            active_keys = self._active_keys
-        self._state.update_source(name, running=True, last_started=now)
-        ctx = PollContext(
-            repos=self._registry[0],
-            settings=self._store.snapshot(),
-            snapshot=self._snapshot,
-            active_keys=active_keys,
-            full=full,
-        )
-        self._source_workers.submit(self._run_source, name, ctx)
-
-    def _run_source(self, name: str, ctx: PollContext) -> None:
-        """Poll on a source worker; hand the outcome to the publish worker."""
-        result: SourceResult | None = None
-        error: BaseException | None = None
-        try:
-            result = self._sources[name].poll(ctx)
-        except Exception as exc:  # pylint: disable=broad-exception-caught
-            error = exc
-        self._publish_workers.submit(self._finish_source, name, result, error)
-
-    def _finish_source(
-        self, name: str, result: SourceResult | None, error: BaseException | None
-    ) -> None:
-        """Merge (or mark the failure), reset the bookkeeping, publish, resolve."""
-        outcome = RefreshOutcome.ERROR
-        try:
-            now = self._clock()
-            if result is None:
-                message = str(error)
-                rate_limit = as_rate_limit(error) if error is not None else None
-                if rate_limit is not None:
-                    self._pause(rate_limit)
-                logger.warning("Hub source %s failed: %s", name, message)
-                self._state.mark_error(name, message)
-                self._state.update_source(name, last_error=message)
-            else:
-                self._state.merge(
-                    name, result, registry=self._registry[0], replace_globals=False
-                )
-                self._state.update_source(name, last_ok=now, last_error=None)
-                outcome = RefreshOutcome.DONE
-        except Exception:  # pylint: disable=broad-exception-caught
-            logger.exception("Hub source %s: merge failed", name)
-            outcome = RefreshOutcome.ERROR
-        finally:
-            waiters, rerun = self._release_source(name)
-        self._publish()
-        for waiter in waiters:
-            if not waiter.done():
-                waiter.set_result(outcome)
-        if rerun is not None:
-            self._start_source(name, full=rerun[0], waiters=rerun[1])
-        if outcome is RefreshOutcome.DONE:
-            self._trigger_followers(name)
-
-    def _release_source(
-        self, name: str
-    ) -> tuple[
-        list[Future[RefreshOutcome]],
-        tuple[bool, list[Future[RefreshOutcome]]] | None,
-    ]:
-        """Mark the source not running.
-
-        Returns:
-            The waiters of the ended run, and ``(full, waiters)`` of the queued
-            re-run (``None`` when none is queued).
-        """
-        rerun: tuple[bool, list[Future[RefreshOutcome]]] | None = None
-        with self._sched_lock:
-            item = self._items[name]
-            item.running = False
-            waiters, item.waiters = item.waiters, []
-            if item.rerun:
-                rerun = (item.rerun_full, item.next_waiters)
-                item.rerun, item.rerun_full, item.next_waiters = False, False, []
-        self._state.update_source(name, running=False)
-        return waiters, rerun
-
-    def _trigger_followers(self, name: str) -> None:
-        """Start the followers of ``name``; one paused by the policy is skipped."""
-        settings = self._store.snapshot()
-        for follower in self._sources.values():
-            if name not in follower.after or not follower.enabled(settings):
-                continue
-            intervals = current_intervals([follower], self._policy, self._snapshot)
-            if intervals[follower.name] is None:
-                continue
-            self._start_source(follower.name, full=False, waiters=[])
+        return self._source_runner.refresh(source, full)
 
     # ------------------------------------------------------------------ cycles
 
