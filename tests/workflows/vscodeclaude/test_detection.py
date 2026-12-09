@@ -20,7 +20,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from mcp_coder.workflows.vscodeclaude.assessment import assess_liveness
+from mcp_coder.workflows.vscodeclaude.assessment_layers import assess_liveness
 from mcp_coder.workflows.vscodeclaude.detection import (
     capture_detection_snapshot,
     clear_vscode_window_cache,

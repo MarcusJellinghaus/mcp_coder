@@ -18,7 +18,10 @@ from typing import Any
 import pytest
 
 from mcp_coder.utils.folder_deletion import DeletionResult
-from mcp_coder.workflows.vscodeclaude.assessment import CONFIRMING_REASON, decide
+from mcp_coder.workflows.vscodeclaude.assessment_layers import (
+    CONFIRMING_REASON,
+    decide,
+)
 from mcp_coder.workflows.vscodeclaude.cleanup import (
     cleanup_stale_sessions,
     delete_session_folder,

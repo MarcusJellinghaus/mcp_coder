@@ -13,7 +13,7 @@ from ...utils.folder_deletion import (
     DeletionFailureReason,
     safe_delete_folder,
 )
-from .assessment import guard_reason
+from .assessment_layers import guard_reason
 from .helpers import (
     add_to_be_deleted,
     load_to_be_deleted,

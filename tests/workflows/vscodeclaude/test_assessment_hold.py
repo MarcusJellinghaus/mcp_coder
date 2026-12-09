@@ -10,9 +10,9 @@ from unittest.mock import patch
 import pytest
 
 from mcp_coder.workflow_utils.issue_helpers import BLOCKED_BY_DEPENDENCY
-from mcp_coder.workflows.vscodeclaude.assessment import (
+from mcp_coder.workflows.vscodeclaude.assessment import _issue_facts
+from mcp_coder.workflows.vscodeclaude.assessment_layers import (
     CONFIRMING_REASON,
-    _issue_facts,
     assess_issue_state,
     decide,
 )

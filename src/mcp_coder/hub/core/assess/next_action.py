@@ -24,7 +24,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from mcp_coder.workflows.vscodeclaude.assessment import would_delete
+from mcp_coder.workflows.vscodeclaude.assessment_layers import would_delete
 from mcp_coder.workflows.vscodeclaude.types import SessionAction, StatusRow
 
 from ..cycles.base import cycle_repos
