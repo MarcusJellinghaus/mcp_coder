@@ -1,5 +1,6 @@
 """Tests for crash_logging utility."""
 
+import faulthandler
 import sys
 import textwrap
 from collections.abc import Generator
@@ -9,6 +10,7 @@ from unittest.mock import patch
 import pytest
 
 from mcp_coder.utils.crash_logging import (
+    _cleanup,
     _reset_for_testing,
     _state,
     enable_crash_logging,
@@ -77,6 +79,7 @@ class TestEnableCrashLogging:
 
         assert first == second
         assert _state["handle"] is first_handle
+        assert len(list((tmp_path / "logs" / "faulthandler").iterdir())) == 1
 
     def test_enable_swallows_error(
         self, tmp_path: Path, caplog: pytest.LogCaptureFixture
@@ -110,6 +113,69 @@ class TestEnableCrashLogging:
         assert second is not None
         assert second.exists()
         assert _state["handle"] is not first_handle
+
+
+class TestCleanup:
+    """Tests for _cleanup."""
+
+    @pytest.mark.parametrize("write_traceback", [False, True])
+    def test_cleanup_deletes_only_empty_log(
+        self, tmp_path: Path, write_traceback: bool
+    ) -> None:
+        """Empty log is deleted, non-empty log kept; faulthandler stays on."""
+        path = enable_crash_logging(tmp_path, "test")
+        assert path is not None
+
+        if write_traceback:
+            faulthandler.dump_traceback(file=_state["handle"])
+
+        _cleanup()
+
+        assert path.exists() is write_traceback
+        assert path.parent.is_dir()
+        assert faulthandler.is_enabled()
+        assert _state["handle"] is None
+        assert _state["path"] is None
+
+    def test_cleanup_without_log_is_noop(self) -> None:
+        """Without an open crash log, _cleanup does nothing."""
+        _cleanup()
+
+        assert _state["handle"] is None
+        assert _state["path"] is None
+
+
+@pytest.mark.parametrize(
+    ("exit_line", "expected_code"),
+    [("", 0), ("sys.exit(1)", 1)],
+)
+def test_empty_crash_log_deleted_at_exit(
+    tmp_path: Path, exit_line: str, expected_code: int
+) -> None:
+    """A subprocess that exits without crashing leaves no crash log behind."""
+    script = textwrap.dedent(f"""\
+        import sys
+        from pathlib import Path
+        from mcp_coder.utils.crash_logging import enable_crash_logging
+        print(enable_crash_logging(Path(r"{tmp_path}"), "test"), flush=True)
+        {exit_line}
+    """)
+
+    result = execute_subprocess([sys.executable, "-c", script])
+
+    assert result.return_code == expected_code
+
+    crash_dir = tmp_path / "logs" / "faulthandler"
+    printed_text = result.stdout.strip()
+    assert printed_text
+    assert printed_text != "None"
+    printed = Path(printed_text)
+    assert printed.parent == crash_dir
+    assert printed.name.startswith("crash_test_")
+
+    assert not printed.exists()
+    assert list(crash_dir.glob("crash_*.log")) == []
+    assert crash_dir.is_dir()
 
 
 def test_crash_log_captures_real_segfault(tmp_path: Path) -> None:

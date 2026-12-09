@@ -25,9 +25,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 1: Delete an empty crash log at interpreter exit — [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation (tests + production code): `_cleanup()`, atexit registration, `_reset_for_testing()`, docstrings in `crash_logging.py`; new cleanup tests in `tests/utils/test_crash_logging.py`
-- [ ] Quality checks (pytest, mypy, ruff) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code): `_cleanup()`, atexit registration, `_reset_for_testing()`, docstrings in `crash_logging.py`; new cleanup tests in `tests/utils/test_crash_logging.py`
+- [x] Quality checks (pytest, mypy, ruff) — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: Mock `enable_crash_logging` in CLI command unit tests — [step_2.md](./steps/step_2.md)
 
