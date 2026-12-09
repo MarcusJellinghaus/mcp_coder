@@ -23,6 +23,19 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: Delete an empty crash log at interpreter exit — [step_1.md](./steps/step_1.md)
+
+- [ ] Implementation (tests + production code): `_cleanup()`, atexit registration, `_reset_for_testing()`, docstrings in `crash_logging.py`; new cleanup tests in `tests/utils/test_crash_logging.py`
+- [ ] Quality checks (pytest, mypy, ruff) — fix all issues
+- [ ] Commit message prepared
+
+### Step 2: Mock `enable_crash_logging` in CLI command unit tests — [step_2.md](./steps/step_2.md)
+
+- [ ] Implementation (tests + production code): autouse `_mock_enable_crash_logging` fixture in `tests/cli/commands/conftest.py`; whitelist entry in `vulture_whitelist.py`
+- [ ] Quality checks (pytest, mypy, ruff, vulture, full unit suite) — fix all issues
+- [ ] Commit message prepared
 
 ## Pull Request
+
+- [ ] PR review: review the full branch diff against the base branch
+- [ ] PR summary prepared
