@@ -1,0 +1,24 @@
+# review-plan review log 1
+
+## Round 1 — 2026-12-09
+
+**Findings**:
+
+`pr_info/steps/step_5.md:37` — medium — The "No test lost" check runs `git diff <base>...HEAD` before step 5 is committed, so step 5's own changes (the 11 prompt tests moved to `test_prompt.py` and the deletion of `test_llm_steps.py`) are not in the diff. It would find 20 matching removed/added tests, not the 27 + 4 that line 40 expects, and step 5's own move would go unchecked. Fix: diff `<base>` against the working tree (`git diff <base> -- tests/workflows/rebase`), or run this check after the commit.
+`pr_info/steps/step_5.md:42` — medium — The compact-diff check has the same `<base>...HEAD` range, so the step 5 changes are not reviewed. Fix: diff `<base>` against the working tree, or run it after the commit.
+`pr_info/steps/step_4.md:55` — low — The list of imports to remove from `test_llm_steps.py` is wrong. It names `MagicMock`, which `TestMarkerFilterText` still uses. It leaves out `pytest`, whose only remaining use (`pytest.LogCaptureFixture`) is in the session tests that move out. Fix: drop the hand list and remove whatever ruff reports as unused (F401), as `summary.md:41` already says for `rebase.py`.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_5.md:37, change the 'No test lost' check so it covers step 5's own uncommitted changes: diff `<base>` against the working tree (e.g. `git diff <base> -- tests/workflows/rebase`) instead of `<base>...HEAD`, and make sure the expected counts at line 40 match that range.
+- In pr_info/steps/step_5.md:42, change the compact-diff review check the same way: diff `<base>` against the working tree instead of `<base>...HEAD`, so step 5's changes get reviewed.
+- In pr_info/steps/step_4.md:55, remove the hand-written list of imports to drop from `test_llm_steps.py` (it wrongly names `MagicMock` and leaves out `pytest`). Replace it with an instruction to remove whatever imports ruff reports as unused (F401), matching summary.md:41.
+
+**Changes**:
+
+applied
+applied
+applied
+applied
