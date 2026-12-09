@@ -6,7 +6,7 @@ import os
 import shutil
 import sys
 import tempfile
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from importlib.resources.abc import Traversable
 from pathlib import Path
 from types import SimpleNamespace
@@ -245,6 +245,29 @@ def reset_workflow_context() -> Generator[None, None, None]:
     set_workflow(None)
     yield
     set_workflow(None)
+
+
+@pytest.fixture
+def phase_lines(
+    caplog: pytest.LogCaptureFixture,
+) -> Callable[[], list[dict[str, str]]]:
+    """Return a reader of the phase lines logged so far (INFO captured).
+
+    Each ``phase=...`` record is parsed into a dict of its ``key=value``
+    pairs (``phase``, ``event``, ``status``, ``duration_s``, ``workflow``,
+    ``step``).
+    """
+    caplog.set_level(logging.INFO, logger="mcp_coder.workflow_utils.phase_log")
+
+    def _read() -> list[dict[str, str]]:
+        lines: list[dict[str, str]] = []
+        for record in caplog.records:
+            msg = record.getMessage()
+            if msg.startswith("phase="):
+                lines.append(dict(kv.split("=", 1) for kv in msg.split()))
+        return lines
+
+    return _read
 
 
 @pytest.fixture(autouse=True)
