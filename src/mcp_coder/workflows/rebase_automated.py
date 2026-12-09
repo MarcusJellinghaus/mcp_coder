@@ -14,6 +14,7 @@ from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.workflow_steps.commit import push_changes
 from mcp_coder.workflow_steps.rebase import RebaseOutcome, _attempt_rebase_and_push
 from mcp_coder.workflow_utils.failure_handling import exception_summary
+from mcp_coder.workflow_utils.phase_log import log_phase
 from mcp_coder.workflows.rebase import run_rebase_workflow
 from mcp_coder.workflows.rebase_permissions import rebase_settings_file
 
@@ -85,43 +86,46 @@ def rebase_with_llm_fallback(
         logger.warning("%s", problem)
         return replace(outcome, llm_detail=problem)
 
-    logger.log(
-        OUTPUT, "Git-only rebase ended with %s - trying the LLM rebase", outcome.reason
-    )
-    try:
-        with rebase_settings_file(
-            project_dir, "rebase_automated", settings_override
-        ) as settings:
-            result = run_rebase_workflow(
-                project_dir,
-                provider,
-                outcome.base_branch,
-                mcp_config,
-                settings,
-                automated=True,
+    with log_phase("rebase_llm"):
+        logger.log(
+            OUTPUT,
+            "Git-only rebase ended with %s - trying the LLM rebase",
+            outcome.reason,
+        )
+        try:
+            with rebase_settings_file(
+                project_dir, "rebase_automated", settings_override
+            ) as settings:
+                result = run_rebase_workflow(
+                    project_dir,
+                    provider,
+                    outcome.base_branch,
+                    mcp_config,
+                    settings,
+                    automated=True,
+                )
+        except Exception as exc:  # pylint: disable=broad-exception-caught
+            logger.error("LLM rebase crashed: %s", exc, exc_info=True)
+            return replace(
+                outcome, llm_detail=f"LLM rebase crashed: {exception_summary(exc)}"
             )
-    except Exception as exc:  # pylint: disable=broad-exception-caught
-        logger.error("LLM rebase crashed: %s", exc, exc_info=True)
-        return replace(
-            outcome, llm_detail=f"LLM rebase crashed: {exception_summary(exc)}"
-        )
 
-    if result.push_rejected or result.branch_check == "error":
-        return replace(
-            outcome, reason="push_failed", files=(), llm_detail=result.reason
-        )
-    if result.branch_check == "moved":
-        return replace(
-            outcome, reason="branch_moved", files=(), llm_detail=result.reason
-        )
-    if result.exit_code != 0:
-        return replace(outcome, llm_detail=result.reason)
-    if not push_changes(project_dir):
-        logger.warning("LLM rebase succeeded, but the plain push was rejected")
-        return replace(
-            outcome,
-            reason="push_failed",
-            files=(),
-            llm_detail="LLM rebase succeeded, but the plain push was rejected",
-        )
-    return replace(outcome, reason="ok", files=(), llm_detail=result.reason)
+        if result.push_rejected or result.branch_check == "error":
+            return replace(
+                outcome, reason="push_failed", files=(), llm_detail=result.reason
+            )
+        if result.branch_check == "moved":
+            return replace(
+                outcome, reason="branch_moved", files=(), llm_detail=result.reason
+            )
+        if result.exit_code != 0:
+            return replace(outcome, llm_detail=result.reason)
+        if not push_changes(project_dir):
+            logger.warning("LLM rebase succeeded, but the plain push was rejected")
+            return replace(
+                outcome,
+                reason="push_failed",
+                files=(),
+                llm_detail="LLM rebase succeeded, but the plain push was rejected",
+            )
+        return replace(outcome, reason="ok", files=(), llm_detail=result.reason)

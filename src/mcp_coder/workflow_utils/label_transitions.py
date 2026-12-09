@@ -24,6 +24,7 @@ from mcp_coder.mcp_workspace_github import (
 from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.workflow_utils.branch_linkage import is_branch_linked_to_issue
 from mcp_coder.workflow_utils.github_target import Target, manager_kwargs
+from mcp_coder.workflow_utils.phase_log import log_phase
 from mcp_coder.workflow_utils.rate_limit import raise_if_rate_limited
 
 logger = logging.getLogger(__name__)
@@ -168,6 +169,7 @@ def update_workflow_label(
         return False
 
 
+@log_phase("label")
 def apply_final_label(
     target: Target,
     from_label_id: str,

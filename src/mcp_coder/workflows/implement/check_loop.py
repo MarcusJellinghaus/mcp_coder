@@ -37,6 +37,7 @@ from mcp_coder.workflow_utils.failure_handling import (
     exception_summary,
     llm_failure_reason,
 )
+from mcp_coder.workflow_utils.phase_log import log_phase
 
 from .blocked import read_and_clear_blocked
 from .constants import COMMIT_MESSAGE_FILE, LLM_INACTIVITY_TIMEOUT_SECONDS
@@ -109,6 +110,7 @@ def _one_line(summary: str) -> str:
     return text[: _SUMMARY_MAX - 1] + "…"
 
 
+@log_phase("check_gate")
 def _run_group(
     loaded: LoadedToolkit, project_dir: Path, requests: list[str], level: int
 ) -> str | None:
