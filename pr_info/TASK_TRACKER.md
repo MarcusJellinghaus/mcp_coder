@@ -23,6 +23,21 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: Split `test_core.py` into helper module, failures and severity-floor tests
+See [step_1.md](./steps/step_1.md)
+
+- [ ] Implementation: create `plan_lane_helpers.py`, `test_core_failures.py`, `test_core_severity_floor.py`; trim `test_core.py` (collect-only count unchanged)
+- [ ] Quality checks: format, mypy, ruff, targeted pytest, file size, empty diff on `core.py`/`conftest.py` — fix all issues
+- [ ] Commit message prepared
+
+### Step 2: Move PR-feedback tests out of `test_core_after_steps.py`
+See [step_2.md](./steps/step_2.md)
+
+- [ ] Implementation: create `test_core_pr_feedback.py`; move `test_rebase_slot_has_no_stale_follow_up_markers` to `test_steps.py`; trim `test_core_after_steps.py` (collect-only count unchanged)
+- [ ] Quality checks: format, mypy, ruff, targeted + full unit pytest, pylint, vulture, lint-imports, tach, file size, empty diff vs main on `core.py`/`conftest.py` — fix all issues
+- [ ] Commit message prepared
 
 ## Pull Request
+
+- [ ] PR review: review the full branch diff against the base branch (pure move only)
+- [ ] PR summary prepared, including the `core.py` 737-line exception note from `summary.md`
