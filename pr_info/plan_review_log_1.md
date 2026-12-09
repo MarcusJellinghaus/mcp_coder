@@ -31,3 +31,26 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-09
+
+**Findings**:
+
+pr_info/steps/step_9.md:76 — medium — `publish.full_build` has to leave out `FOOTER_ONLY_SOURCES` producers, but step 9 (line 52) defines that constant in `engine_sources.py`. `publish.py` would then import the source-scheduling module. That flips the dependency direction: today nothing in `publish` imports `engine_*`. Define the set in `publish.py` or `staleness.py` and import it into `engine_sources.py`, or pass it to `full_build` as a parameter.
+pr_info/steps/step_11.md:41 — medium — The issue says the quit-time `stop_all` join stall "will show" in the stall logger, but this design cannot log it. `on_quit` runs from `aboutToQuit`, after the event loop has exited, so the heartbeat never fires again. `engine.stop()` has also already detached and closed the hub.log and log-dock handlers by then. Either state this limitation in the plan and the docs (U7 row in step 1), or have `StallWatch.stop()` log a stall that is still in progress, ordered so the handlers are still attached.
+pr_info/steps/step_12.md:37 — low — `_rebuilt` uses `replace(r, next_action="changed")`, which copies the old `render`. The changed rows then show stale text and sort keys, unlike what `build_snapshot` produces, so the scale test measures an unrealistic follow-up. Re-render the changed rows with `render_row(..., COLUMNS)`.
+
+**Decisions**:
+
+tasks
+
+- pr_info/steps/step_9.md:52/76 — Move FOOTER_ONLY_SOURCES out of engine_sources.py into publish.py (or staleness.py) and import it into engine_sources.py, so publish never imports an engine_* module. Update the WHERE/WHAT sections to match.
+- pr_info/steps/step_11.md:41 — Make the quit-time stop_all join stall show up in the logs. Have StallWatch.stop() log a stall that is still in progress, and order on_quit so this happens before engine.stop() detaches the hub.log and log-dock handlers. Add a test for it. If that ordering can't be done, state the limitation in step 11 and in the U7 row of step 1 instead.
+- pr_info/steps/step_12.md:37 — In _rebuilt, re-render changed rows with render_row(..., COLUMNS) instead of replace(r, next_action="changed") on the old render, so the scale test's follow-up snapshot matches what build_snapshot produces.
+
+**Changes**:
+
+applied
+applied
+not applied: ordering can't be done without changing engine.stop(). The quit stall happens inside engine.stop() (stop_all join), and the same call then detaches the hub.log and log-dock handlers. Logging it would need a hook inside engine.stop(), which is out of scope. The limitation is now stated in step_11.md (HOW) and in the U7 row of step_1.md, as the task's fallback allows.
+applied
