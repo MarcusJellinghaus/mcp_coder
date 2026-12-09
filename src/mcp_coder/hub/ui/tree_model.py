@@ -223,24 +223,44 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
     # ------------------------------------------------------------------ apply
 
     def apply_snapshot(self, snapshot: HubSnapshot) -> None:
-        """Bring the model to ``snapshot`` with row signals and ``layoutChanged``."""
+        """Bring the model to ``snapshot``, signalling only what changed.
+
+        The same ``groups`` object as the last snapshot means no model work.
+        Otherwise rows and nodes that are new objects get ``dataChanged``;
+        ``layoutChanged`` follows only when membership, a header row, the
+        snapshot order or a sort key of the active sort column changed.
+        """
+        prev = self._snapshot
+        self._snapshot = snapshot
+        if prev is not None and snapshot.groups is prev.groups:
+            return
         self._band = None
         nodes = {node.key: node for node in snapshot.groups}
-        self._remove_groups(nodes)
-        for group in self._groups:
-            self._sync_children(group, nodes[group.key])
-        self._insert_groups([n for n in snapshot.groups if n.key not in self._by_key])
-        changed = self._store_values(nodes)
-        self._snapshot = snapshot
-        self._snapshot_order = [node.key for node in snapshot.groups]
-        self._reorder()
+        removed = self._remove_groups(nodes)
+        # a list, not a generator: every group must be synced before storing
+        synced = [self._sync_children(g, nodes[g.key]) for g in self._groups]
+        inserted = self._insert_groups(
+            [n for n in snapshot.groups if n.key not in self._by_key]
+        )
+        changed, values_reorder = self._store_values(nodes)
+        order = [node.key for node in snapshot.groups]
+        structural = removed or any(synced) or inserted
+        structural = structural or order != self._snapshot_order
+        self._snapshot_order = order
+        if structural or values_reorder:
+            self._reorder()
         last = len(self._columns) - 1
         for group_key, child_key in changed:
             first = self._index_at((group_key, child_key, 0))
             # pylint: disable-next=no-member  # inherited Qt signal
             self.dataChanged.emit(first, first.siblingAtColumn(last))
 
-    def _remove_groups(self, nodes: dict[GroupKey, GroupNode]) -> None:
+    def _remove_groups(self, nodes: dict[GroupKey, GroupNode]) -> bool:
+        """Remove the groups missing from ``nodes``.
+
+        Returns:
+            Whether a group was removed.
+        """
         gone = [i for i, group in enumerate(self._groups) if group.key not in nodes]
         for first, last in _runs(gone):
             self.beginRemoveRows(QModelIndex(), first, last)
@@ -250,8 +270,14 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
             del self._groups[first : last + 1]
             self._rebuild_pos()
             self.endRemoveRows()
+        return bool(gone)
 
-    def _sync_children(self, group: _Group, node: GroupNode) -> None:
+    def _sync_children(self, group: _Group, node: GroupNode) -> bool:
+        """Remove and append ``group``'s children by key to match ``node``.
+
+        Returns:
+            Whether a child was removed or added.
+        """
         keys = {child.key for child in node.children}
         parent = self.createIndex(self._pos[group.key], 0)
         gone = [i for i, child in enumerate(group.children) if child.key not in keys]
@@ -266,10 +292,16 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
             self.beginInsertRows(parent, start, start + len(added) - 1)
             group.children.extend(added)
             self.endInsertRows()
+        return bool(gone or added)
 
-    def _insert_groups(self, nodes: list[GroupNode]) -> None:
+    def _insert_groups(self, nodes: list[GroupNode]) -> bool:
+        """Append the groups of ``nodes``.
+
+        Returns:
+            Whether a group was inserted.
+        """
         if not nodes:
-            return
+            return False
         start = len(self._groups)
         self.beginInsertRows(QModelIndex(), start, start + len(nodes) - 1)
         for node in nodes:
@@ -279,28 +311,53 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
             self._by_id[group.id] = group
         self._rebuild_pos()
         self.endInsertRows()
+        return True
 
     def _store_values(
         self, nodes: dict[GroupKey, GroupNode]
-    ) -> list[tuple[GroupKey, IssueKey | None]]:
+    ) -> tuple[list[tuple[GroupKey, IssueKey | None]], bool]:
         """Store the snapshot's nodes and rows in the kept structure.
 
+        A row counts as changed when it is a new object (identity only).
+
         Returns:
-            ``(group key, child key | None)`` of every node whose values differ.
+            ``(group key, child key | None)`` of every changed node or row, and
+            whether a header row key, a child order or a sort key of the active
+            sort column changed (the display order needs ``_reorder``).
         """
+        spec = self._columns[self._sort[0]] if self._sort is not None else None
+
+        def resorts(old: RowView | None, new: RowView | None) -> bool:
+            if spec is None or old is None or new is None or old is new:
+                return False
+            return bool(cell(old, spec).sort_key != cell(new, spec).sort_key)
+
         changed: list[tuple[GroupKey, IssueKey | None]] = []
+        reorder = False
         for group in self._groups:
             node = nodes[group.key]
-            if group.node is not node and _node_changed(group.node, node):
-                changed.append((group.key, None))
+            old_node = group.node
+            if old_node is not node:
+                if _node_changed(old_node, node):
+                    changed.append((group.key, None))
+                old_head = old_node.row.key if old_node.row is not None else None
+                new_head = node.row.key if node.row is not None else None
+                reorder = (
+                    reorder
+                    or old_head != new_head
+                    or resorts(old_node.row, node.row)
+                    or [c.key for c in old_node.children]
+                    != [c.key for c in node.children]
+                )
             group.node = node
             fresh = {child.key: child for child in node.children}
             for i, old in enumerate(group.children):
                 new = fresh[old.key]
-                if new is not old and new != old:
+                if new is not old:
                     changed.append((group.key, old.key))
+                    reorder = reorder or resorts(old, new)
                 group.children[i] = new
-        return changed
+        return changed, reorder
 
     # ---------------------------------------------------------------- reorder
 
