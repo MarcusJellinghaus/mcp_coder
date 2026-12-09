@@ -23,6 +23,14 @@ class ColumnSpec:  # pylint: disable=too-many-instance-attributes
     sort_key: Callable[[RowView], Any]
     background: Callable[[RowView], str | None]
     tooltip: Callable[[RowView], str | None]
-    double_click: str | None = None
+    double_click: tuple[str, ...] = ()
+    """Action ids tried in order on double-click; the first applicable runs. ``()``: none."""
     filter_values: Callable[[RowView], Sequence[str]] | None = None
     """Values a column filter matches; ``""`` = no value ("(Blanks)"). ``None``: no filter."""
+    refusal: Callable[[RowView], str | None] | None = None
+    """Message shown when a double-click finds no applicable action; ``None``: silent."""
+    chip: Callable[[RowView], str | None] | None = None
+    """``#rrggbb`` of a colour square drawn before the cell text; ``None``: no chip."""
+    link: Callable[[RowView], str | None] | None = None
+    """Link text inside the cell text (e.g. ``#7``); a click on it runs the first
+    applicable ``double_click`` action. ``None`` (or a ``None`` result): no link."""

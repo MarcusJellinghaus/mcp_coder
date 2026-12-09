@@ -132,17 +132,71 @@ def test_settings_menu_opens_the_repo_dialog(
         (r, s)
         for r in (A, B)
         for s in (
+            "github",
             "show",
             "interactive",
             "bot",
-            "auto_merge",
-            "github",
             "chores",
-            "chore_label",
             "verify_repo",
             "open_repo_session",
+            "auto_merge",
+            "chore_label",
         )
     ]
+
+
+def test_dialog_is_a_table_with_one_row_per_repo(
+    open_dialog: Callable[..., tuple[Any, Any]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _no_config_toml(monkeypatch)
+    _window, dialog = open_dialog(_payload())
+    table = dialog.table
+    assert table.rowCount() == 2
+    assert table.verticalHeader().isHidden()
+    headers = [table.horizontalHeaderItem(c) for c in range(table.columnCount())]
+    assert [h.text() for h in headers] == [
+        "Repo",
+        "Show",
+        "Interactive",
+        "Bot",
+        "Chores",
+        "Verify",
+        "Open session",
+        "auto_merge",
+        "Chore label",
+    ]
+    assert [h.toolTip() for h in headers] == [
+        "GitHub",
+        "Show",
+        "Launch interactive",
+        "Launch bot",
+        "Chore issues",
+        "Verify",
+        "Open session",
+        "auto_merge",
+        "Chore label",
+    ]
+    assert table.cellWidget(1, 3) is dialog.widgets[(B, "bot")]
+    assert table.cellWidget(0, 0) is dialog.widgets[(A, "github")]
+    assert dialog.widgets[(A, "verify_repo")].text() == "Verify"
+    assert dialog.widgets[(A, "open_repo_session")].text() == "Open session"
+
+
+def test_no_launch_disables_the_launch_toggle_cells_with_their_tooltips(
+    open_dialog: Callable[..., tuple[Any, Any]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from mcp_coder.hub.core.settings_ui import INTERACTIVE, LAUNCH_BOT
+
+    _no_config_toml(monkeypatch)
+    _window, dialog = open_dialog(_payload(no_launch=True))
+    for repo in (A, B):
+        interactive = dialog.widgets[(repo, "interactive")]
+        bot = dialog.widgets[(repo, "bot")]
+        assert not interactive.isEnabled()
+        assert not bot.isEnabled()
+        assert interactive.toolTip() == INTERACTIVE.tooltip
+        assert bot.toolTip() == LAUNCH_BOT.tooltip
+        assert dialog.widgets[(repo, "show")].isEnabled()
 
 
 def test_failed_repos_result_opens_no_dialog(qtbot: Any, tmp_path: Path) -> None:

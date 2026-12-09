@@ -19,9 +19,10 @@ from PySide6.QtCore import (
     QPersistentModelIndex,
     Qt,
 )
-from PySide6.QtGui import QColor
+from PySide6.QtGui import QColor, QFont, QGuiApplication, QPalette
 
 from ..core.actions.base import Action, applicable_actions
+from ..core.assess.relations import RELATIONS, Relation
 from ..core.columns.base import ColumnSpec
 from ..core.groups import FAVOURITES_KEY
 from ..core.model import (
@@ -36,10 +37,13 @@ from ..core.model import (
 __all__ = [
     "ATTENTION_COLOURS",
     "ATTENTION_LEGEND",
+    "CHIP_ROLE",
     "GREY",
     "INLINE_ACTION_ROLE",
     "KEY_ROLE",
+    "LINK_ROLE",
     "HubTreeModel",
+    "header_band",
     "inline_action",
 ]
 
@@ -48,6 +52,12 @@ KEY_ROLE: int = Qt.ItemDataRole.UserRole + 1
 
 INLINE_ACTION_ROLE: int = Qt.ItemDataRole.UserRole + 2
 """Role returning the row's inline ``Action`` (or ``None``); Next Action cells only."""
+
+CHIP_ROLE: int = Qt.ItemDataRole.UserRole + 3
+"""Role returning the cell's chip ``QColor`` (or ``None``); columns with a ``chip``."""
+
+LINK_ROLE: int = Qt.ItemDataRole.UserRole + 4
+"""Role returning the cell's link text (e.g. ``#7``); ``None`` without a link."""
 
 GREY = QColor(128, 128, 128)
 """Text colour of dimmed rows and of cells reading a stale part."""
@@ -61,9 +71,12 @@ ATTENTION_COLOURS: dict[Attention, QColor] = {
 
 ATTENTION_LEGEND = (
     "Row colour = attention: yellow (low), red (high), dark red (highest).\n"
-    "The reasons are listed in each row's Next Action tooltip."
+    "The reasons are listed in each row's Next Action tooltip.\n"
+    "Grey text = dimmed by the view mode, or data that is out of date.\n"
+    "Underlined numbers in the link colour (Issue, PR, Jenkins) open the issue,"
+    " PR or build on a click."
 )
-"""Header tooltip of the Next Action column."""
+"""Header tooltip of the Next Action column and the text of Help → Legend."""
 
 _TITLE = "title"
 """Column id whose cells carry a group's label and summary."""
@@ -126,6 +139,33 @@ def inline_action(
     return min(candidates, key=lambda action: action.order, default=None)
 
 
+def header_band(palette: QPalette) -> QColor:
+    """Return the group header background: the palette's base, slightly darker.
+
+    Derived from the palette, so a dark theme gets a dark band.
+    """
+    return palette.color(QPalette.ColorRole.Base).darker(105)
+
+
+def _is_header(group: _Group) -> bool:
+    """Return whether a top-level node is a group header, not a standalone row.
+
+    Headers: a node with children, a label-only node, or Favourites.
+    """
+    return bool(group.children) or group.node.row is None or group.key == FAVOURITES_KEY
+
+
+def _bold() -> QFont:
+    """Return a font that sets only the weight.
+
+    Its resolve mask holds only the weight, so the view's font (family, zoomed
+    size) still applies to the rest when the delegate resolves it.
+    """
+    font = QFont()
+    font.setBold(True)
+    return font
+
+
 def _background(spec: ColumnSpec, row: RowView) -> QColor | None:
     """Return the column's own colour, else the row's attention tint."""
     colour = spec.background(row)
@@ -134,9 +174,40 @@ def _background(spec: ColumnSpec, row: RowView) -> QColor | None:
     return ATTENTION_COLOURS.get(row.attention)
 
 
+def _header_background(spec: ColumnSpec, row: RowView | None) -> QColor:
+    """Return a header cell's own colour or attention tint, else the band."""
+    colour = _background(spec, row) if row is not None else None
+    return colour if colour is not None else header_band(QGuiApplication.palette())
+
+
+def _chip(spec: ColumnSpec, row: RowView) -> QColor | None:
+    """Return the column's chip colour; ``None`` without a chip."""
+    colour = spec.chip(row) if spec.chip is not None else None
+    return QColor(colour) if colour else None
+
+
 def _foreground(spec: ColumnSpec, row: RowView) -> QColor | None:
     """Return grey for a dimmed row or a cell reading a stale part."""
     return GREY if row.dimmed or (row.stale & spec.parts) else None
+
+
+def _relations(row: RowView) -> tuple[Relation, ...]:
+    """Return the row's relations to the other rows of its group."""
+    return row.cells.get(RELATIONS) or ()
+
+
+def _shown_relations(
+    group: _Group | None, spec: ColumnSpec, row: RowView | None
+) -> tuple[Relation, ...]:
+    """Return the relations a cell shows: Title cells of group children only.
+
+    Favourites children are no work group, so they show none.
+    """
+    if group is None or row is None or spec.id != _TITLE:
+        return ()
+    if group.key == FAVOURITES_KEY:
+        return ()
+    return _relations(row)
 
 
 class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-attributes
@@ -397,7 +468,11 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
         return len(self._columns)
 
     def data(self, index: _AnyIndex, role: int = Qt.ItemDataRole.DisplayRole) -> Any:
-        """Return the node key, cell text, colours, tooltip or inline action."""
+        """Return the node key, cell text, colours, font, tooltip or inline action.
+
+        Group headers are bold on ``header_band``, unless the cell has its own
+        colour or the row an attention tint.
+        """
         if not index.isValid():
             return None
         parent_group = self._group_of(index)
@@ -410,8 +485,17 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
         spec = self._columns[index.column()]
         if role == KEY_ROLE:
             return row.key if row is not None else node.key if node else None
+        if parent_group is None and _is_header(self._groups[index.row()]):
+            if role == Qt.ItemDataRole.FontRole:
+                return _bold()
+            if role == Qt.ItemDataRole.BackgroundRole:
+                return _header_background(spec, row)
+        relations = _shown_relations(parent_group, spec, row)
         if role == Qt.ItemDataRole.DisplayRole:
-            return self._text(spec, row, node)
+            text = self._text(spec, row, node)
+            if relations:
+                return "".join(r.symbol for r in relations) + " " + text
+            return text
         if row is None:
             if role == Qt.ItemDataRole.ToolTipRole and node and spec.id == _TITLE:
                 return node.summary
@@ -420,8 +504,16 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
             return _background(spec, row)
         if role == Qt.ItemDataRole.ForegroundRole:
             return _foreground(spec, row)
+        if role == CHIP_ROLE:
+            return _chip(spec, row)
+        if role == LINK_ROLE:
+            return spec.link(row) if spec.link is not None else None
         if role == Qt.ItemDataRole.ToolTipRole:
-            return spec.tooltip(row)
+            tip = spec.tooltip(row)
+            if relations:
+                lines = [r.text for r in relations]
+                return "\n".join([*lines, tip] if tip else lines)
+            return tip
         if role == INLINE_ACTION_ROLE and spec.id == _NEXT_ACTION:
             snapshot = self._snapshot
             return inline_action(self._actions, row, snapshot) if snapshot else None

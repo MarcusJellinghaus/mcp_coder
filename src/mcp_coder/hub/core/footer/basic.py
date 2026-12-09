@@ -67,5 +67,5 @@ def render_engine_state(snapshot: HubSnapshot) -> FooterItem | None:
     return None
 
 
-LAST_FETCH = FooterSegment("last_fetch", 10, render_last_fetch)
-ENGINE_STATE = FooterSegment("engine_state", 20, render_engine_state)
+LAST_FETCH = FooterSegment("last_fetch", 10, render_last_fetch, "left")
+ENGINE_STATE = FooterSegment("engine_state", 20, render_engine_state, "left")

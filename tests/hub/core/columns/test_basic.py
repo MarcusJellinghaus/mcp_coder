@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 
+from mcp_coder.hub.core.assess.hold import BlockerHold, LabelHold
 from mcp_coder.hub.core.columns import COLUMNS
 from mcp_coder.hub.core.columns.base import ColumnSpec
 from mcp_coder.hub.core.columns.basic import (
@@ -14,7 +15,9 @@ from mcp_coder.hub.core.columns.basic import (
     REPO_COLUMN,
     STATUS_COLUMN,
     TITLE_COLUMN,
+    hold_markers,
 )
+from mcp_coder.hub.core.links import IssueRef
 from mcp_coder.hub.core.model import ISSUE, Attention, HoldReason, RowView
 from mcp_coder.hub.core.publish import STATUS_ROWS
 from mcp_coder.hub.core.sources.issue_cache import LAUNCH_PREVIEW
@@ -74,18 +77,74 @@ def test_issue_column(row: RowView, expected: tuple[Any, ...]) -> None:
     assert _render(ISSUE_COLUMN, row) == expected
 
 
-@pytest.mark.parametrize(
-    ("row", "text"),
-    [
-        (make_row(held=False), "#1"),
-        (make_row(held=True, hold_reasons=(HoldReason("wait"),)), "⏸ #1"),
-    ],
-    ids=["not held", "held"],
+_BLOCKER = BlockerHold(
+    "blocked by #1588 (owner/repo)", ref=IssueRef(("owner/repo", 1588), "open")
 )
-def test_issue_column_held_marker(row: RowView, text: str) -> None:
+_COUNT_ONLY = BlockerHold("blocked by 2")
+_WAIT = LabelHold("wait", "ededed", "Waiting on something")
+_BARE_LABEL = LabelHold("Overview")
+_HELD = "Held — the bot will not start work on this issue."
+
+
+def _held_row(*reasons: HoldReason) -> RowView:
+    return make_row(held=bool(reasons), hold_reasons=reasons)
+
+
+@pytest.mark.parametrize(
+    ("reasons", "text", "tip_lines"),
+    [
+        ((), "#1", []),
+        (
+            (_BLOCKER,),
+            "⊘ #1",
+            [_HELD, "  ⊘ blocked by #1588 (owner/repo) — open"],
+        ),
+        ((_COUNT_ONLY,), "⊘ #1", [_HELD, "  ⊘ blocked by 2"]),
+        (
+            (_WAIT,),
+            "⏸ #1",
+            [_HELD, '  ⏸ label "wait" — Waiting on something'],
+        ),
+        ((_BARE_LABEL,), "⏸ #1", [_HELD, '  ⏸ label "Overview"']),
+        ((HoldReason("wait"),), "⏸ #1", [_HELD, '  ⏸ label "wait"']),
+        (
+            (_BLOCKER, _WAIT),
+            "⊘⏸ #1",
+            [
+                _HELD,
+                "  ⊘ blocked by #1588 (owner/repo) — open",
+                '  ⏸ label "wait" — Waiting on something',
+            ],
+        ),
+        (
+            (_WAIT, _COUNT_ONLY),
+            "⊘⏸ #1",
+            [
+                _HELD,
+                '  ⏸ label "wait" — Waiting on something',
+                "  ⊘ blocked by 2",
+            ],
+        ),
+    ],
+    ids=[
+        "not held",
+        "blocker",
+        "count-only blocker",
+        "label with description",
+        "label without description",
+        "plain hold reason",
+        "blocker and label",
+        "reasons keep their order",
+    ],
+)
+def test_issue_column_hold_markers_and_tooltip(
+    reasons: tuple[HoldReason, ...], text: str, tip_lines: list[str]
+) -> None:
+    row = _held_row(*reasons)
     assert ISSUE_COLUMN.text(row) == text
+    assert hold_markers(row) == text.removesuffix("#1")
     assert ISSUE_COLUMN.sort_key(row) == row.key
-    assert ISSUE_COLUMN.tooltip(row) == row.url
+    assert ISSUE_COLUMN.tooltip(row) == "\n".join([*tip_lines, row.url])
 
 
 @pytest.mark.parametrize(
@@ -113,15 +172,33 @@ def test_repo_column(row: RowView, expected: tuple[Any, ...]) -> None:
 @pytest.mark.parametrize(
     ("row", "expected"),
     [
-        (KNOWN, ("03:planning", "#a7f3d0", "Bot plans", "03")),
+        (KNOWN, ("03:planning", None, "Bot plans", "03")),
         (NO_STATUS, ("", None, None, "")),
         (TWO_LABELS, ("?", None, _TWO_LABELS, "")),
-        (BUSY, ("01:created", "#10b981", "Fresh issue", "01")),
-        (CONTEXT, ("01:created", "#10b981", "Fresh issue", "01")),
+        (BUSY, ("01:created", None, "Fresh issue", "01")),
+        (CONTEXT, ("01:created", None, "Fresh issue", "01")),
     ],
 )
 def test_status_column(row: RowView, expected: tuple[Any, ...]) -> None:
     assert _render(STATUS_COLUMN, row) == expected
+
+
+@pytest.mark.parametrize(
+    ("row", "chip"),
+    [
+        (KNOWN, "#a7f3d0"),
+        (BUSY, "#10b981"),
+        (NO_STATUS, None),
+        (TWO_LABELS, None),
+    ],
+)
+def test_status_chip_is_the_label_colour(row: RowView, chip: str | None) -> None:
+    assert STATUS_COLUMN.chip is not None
+    assert STATUS_COLUMN.chip(row) == chip
+
+
+def test_only_the_status_column_has_a_chip() -> None:
+    assert [column.id for column in COLUMNS if column.chip is not None] == ["status"]
 
 
 @pytest.mark.parametrize(
@@ -194,21 +271,61 @@ def test_column_parts() -> None:
 
 
 def test_double_click_ids() -> None:
-    assert ISSUE_COLUMN.double_click == "open_issue"
-    assert STATUS_COLUMN.double_click == "refresh_issue"
-    assert TITLE_COLUMN.double_click is None
-    assert REPO_COLUMN.double_click is None
-    assert NEXT_ACTION_COLUMN.double_click is None
+    assert ISSUE_COLUMN.double_click == ("open_issue",)
+    assert STATUS_COLUMN.double_click == ("refresh_issue",)
+    assert TITLE_COLUMN.double_click == ()
+    assert REPO_COLUMN.double_click == ()
+    assert NEXT_ACTION_COLUMN.double_click == ()
+
+
+def test_issue_link_is_the_number_without_hold_markers() -> None:
+    held = make_row(key=("owner/repo", 12), hold_reasons=(HoldReason("hold"),))
+    assert ISSUE_COLUMN.link is not None
+    assert ISSUE_COLUMN.link(KNOWN) == "#7"
+    assert ISSUE_COLUMN.text(held).startswith("⏸ ")
+    assert ISSUE_COLUMN.link(held) == "#12"
+
+
+def test_only_issue_pr_and_jenkins_have_links() -> None:
+    linked = {column.id for column in COLUMNS if column.link is not None}
+    assert linked == {"issue", "pr", "jenkins"}
+
+
+def test_basic_column_orders() -> None:
+    assert (REPO_COLUMN.order, ISSUE_COLUMN.order, TITLE_COLUMN.order) == (10, 20, 30)
+    assert (STATUS_COLUMN.order, NEXT_ACTION_COLUMN.order) == (40, 50)
+
+
+def test_default_visible_columns_by_order() -> None:
+    ordered = [
+        c.id for c in sorted(COLUMNS, key=lambda c: c.order) if c.default_visible
+    ]
+    assert ordered == [
+        "repo",
+        "issue",
+        "title",
+        "status",
+        "pr",
+        "jenkins",
+        "session",
+        "next_action",
+    ]
+
+
+def test_column_orders_are_unique() -> None:
+    orders = [column.order for column in COLUMNS]
+    assert len(orders) == len(set(orders))
 
 
 def test_registry_lists_columns_by_order() -> None:
     assert [column.id for column in COLUMNS] == [
+        "repo",
         "issue",
         "title",
-        "repo",
         "status",
         "pr",
         "jenkins",
+        "session",
         "next_action",
         "tasks",
     ]

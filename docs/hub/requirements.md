@@ -65,8 +65,8 @@ The steps are the sub-issues of epic [#1561](https://github.com/MarcusJellinghau
 
 ### Main view
 
-- **R-10** Columns: Issue, Title, Repo, Status, Jenkins, PR, Next Action (D-03). Folder, Git and VS Code state move into the Next Action tooltip.
-- **R-11** Status column shows number and name (`01: created`), coloured with the label colour from `labels.json`; the label description is the tooltip.
+- **R-10** Columns: Repo, Issue, Title, Status, PR, Jenkins, Session, Next Action (D-03). The tree's expand arrows and indentation sit in the Title column. The Session column shows the issue's session state (`▶ open`, `closed`, `dirty`, `missing`, `N sessions`, `deleting`, `?`); Folder, Git and VS Code state are its tooltip, plus why a closed session cannot be reopened.
+- **R-11** Status column shows number and name (`01: created`) after a small square chip in the label colour from `labels.json`; the cell keeps the row's attention tint. The label description is the tooltip.
 - **R-12** Tree grouped by work group, one level deep. Standalone issues sit alongside. Repo is a column, not a grouping, so a cross-repo chain is never split.
 - **R-13** Epic rows show progress ("3 of 10 done"), only when the issue has sub-issues (`sub_issues_total > 0`). An epic-flagged issue without sub-issues is shown as an ordinary issue: no group, no progress.
 - **R-14** Click a column header to sort (within work groups). Right-click the header to show or hide columns; a column can be hidden by default. Sort, filters, visible columns, column widths and window geometry are remembered between runs.

@@ -196,6 +196,11 @@ class TestAssessIssueState:
             is False
         )
 
+    def test_ineligible_flag_is_carried(self) -> None:
+        """The status-ineligible fact is copied onto the issue state."""
+        assert assess_issue_state(make_issue_facts(is_ineligible=True)).is_ineligible
+        assert not assess_issue_state(make_issue_facts()).is_ineligible
+
     def test_dependency_blocked_stays_eligible(self) -> None:
         """An open native blocker alone does not make the issue ineligible."""
         state = assess_issue_state(make_issue_facts(dependency_blocked=True))

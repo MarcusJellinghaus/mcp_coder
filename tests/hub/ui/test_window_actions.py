@@ -1,4 +1,4 @@
-"""HubMainWindow action path: row menu, inline, double-click, status bar, UI_ACTIONS."""
+"""HubMainWindow action path: row menu, inline, double-click, footer, UI_ACTIONS."""
 
 from __future__ import annotations
 
@@ -12,8 +12,14 @@ import pytest
 
 from mcp_coder.hub.core import actions as core_actions
 from mcp_coder.hub.core.actions.base import Action, ActionContext, ActionScope
+from mcp_coder.hub.core.assess.interactive_session import (
+    SESSION_CELL,
+    OpenMode,
+    SessionCell,
+)
 from mcp_coder.hub.core.columns import COLUMNS
 from mcp_coder.hub.core.model import (
+    CellMap,
     GroupNode,
     HubSnapshot,
     IssueKey,
@@ -292,9 +298,9 @@ def test_inline_click_with_unknown_id_or_key_sends_nothing(
 # ---------------------------------------------------------- double-click
 
 
-def _double_click_columns() -> list[Any]:
+def _double_click_columns(ids: tuple[str, ...] = ("go",)) -> list[Any]:
     return [
-        dataclasses.replace(spec, double_click="go") if spec.id == "title" else spec
+        dataclasses.replace(spec, double_click=ids) if spec.id == "title" else spec
         for spec in COLUMNS
     ]
 
@@ -337,6 +343,37 @@ def test_double_click_with_non_applying_action_sends_nothing(
     assert not window.engine.runner.calls
 
 
+def test_double_click_runs_the_first_applicable_action_of_the_tuple(
+    qtbot: Any,
+    make_hub_window: Callable[..., Any],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    # Registry order puts "later" first: the tuple order decides, not the registry.
+    registered = [_action("later", 10), _action("go", 20)]
+    window = _window(
+        qtbot,
+        make_hub_window,
+        monkeypatch,
+        tmp_path,
+        registered,
+        columns=_double_click_columns(("missing", "go", "later")),
+    )
+    window.tree.doubleClicked.emit(window.model.index(0, COL["title"]))
+    assert window.engine.runner.calls == [("go", KEY, None)]
+
+
+def test_tree_decoration_sits_in_the_title_column(
+    qtbot: Any,
+    make_hub_window: Callable[..., Any],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    window = _window(qtbot, make_hub_window, monkeypatch, tmp_path, [_action("go")])
+    assert window.tree.treePosition() == COL["title"]
+    assert window.tree.indentation() == 11
+
+
 def test_double_click_issue_and_status_run_open_and_refresh_issue(
     qtbot: Any,
     make_hub_window: Callable[..., Any],
@@ -354,10 +391,73 @@ def test_double_click_issue_and_status_run_open_and_refresh_issue(
     ]
 
 
+def _session_row(
+    *, text: str, open_mode: OpenMode | None, refusal: str | None
+) -> RowView:
+    cell = SessionCell(
+        folder="C:/w/repo_1" if text else None,
+        git="Clean" if text else None,
+        active=False if text else None,
+        to_be_deleted=False,
+        session_count=1 if text else 0,
+        kind="create" if open_mode == "launch" else None,
+        no_launch=False,
+        capacity=None,
+        open_mode=open_mode,
+        can_delete=bool(text),
+        text=text,
+        refusal=refusal,
+    )
+    return make_row(cells=CellMap({SESSION_CELL.name: cell}))
+
+
+def test_double_click_on_refused_session_cell_shows_the_refusal(
+    qtbot: Any,
+    make_hub_window: Callable[..., Any],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    row = _session_row(text="closed", open_mode=None, refusal="issue closed")
+    window = _window(
+        qtbot,
+        make_hub_window,
+        monkeypatch,
+        tmp_path,
+        core_actions.ACTIONS,
+        snapshot=make_snapshot(rows=[row]),
+    )
+    window.tree.doubleClicked.emit(window.model.index(0, COL["session"]))
+    assert window.footer.message.text() == "issue closed"
+    assert window.footer.message.isVisibleTo(window.footer)
+    assert not window.engine.runner.calls
+
+
+@pytest.mark.parametrize("open_mode", ["launch", "intervention"])
+def test_double_click_on_empty_session_cell_does_nothing(  # pylint: disable=too-many-arguments
+    qtbot: Any,
+    make_hub_window: Callable[..., Any],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    open_mode: OpenMode,
+) -> None:
+    row = _session_row(text="", open_mode=open_mode, refusal=None)
+    window = _window(
+        qtbot,
+        make_hub_window,
+        monkeypatch,
+        tmp_path,
+        core_actions.ACTIONS,
+        snapshot=make_snapshot(rows=[row]),
+    )
+    window.tree.doubleClicked.emit(window.model.index(0, COL["session"]))
+    assert window.footer.message.text() == ""
+    assert not window.engine.runner.calls
+
+
 # ------------------------------------------------------ result handling
 
 
-def test_failed_result_shows_message_in_status_bar(
+def test_failed_result_shows_message_in_footer(
     qtbot: Any,
     make_hub_window: Callable[..., Any],
     monkeypatch: pytest.MonkeyPatch,
@@ -372,7 +472,8 @@ def test_failed_result_shows_message_in_status_bar(
         results={"go": ActionResult(ok=False, message="boom")},
     )
     window.run_action("go", KEY)
-    qtbot.waitUntil(lambda: window.statusBar().currentMessage() == "boom", timeout=2000)
+    qtbot.waitUntil(lambda: window.footer.message.text() == "boom", timeout=2000)
+    assert window.footer.message.isVisibleTo(window.footer)
 
 
 Call = tuple[ActionResult, IssueKey | None, RepoName | None, HubEngineLike, RunAction]
@@ -465,4 +566,4 @@ def test_ui_action_handler_runs_for_failed_result(
     qtbot.waitUntil(lambda: len(received) == 1, timeout=2000)
     assert received[0].ok is False
     assert received[0].payload == "out"
-    assert window.statusBar().currentMessage() == "nope"
+    assert window.footer.message.text() == "nope"

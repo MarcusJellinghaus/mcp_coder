@@ -7,8 +7,11 @@ from typing import Any
 
 import pytest
 
+from mcp_coder.hub.core.actions.sessions import REOPEN_SESSION
 from mcp_coder.hub.core.assess.base import RowDraft
+from mcp_coder.hub.core.assess.hold import BlockerHold
 from mcp_coder.hub.core.assess.interactive_session import (
+    NO_LAUNCH_REFUSAL,
     SESSION_CELL,
     InteractiveSessionContributor,
     SessionCell,
@@ -19,7 +22,8 @@ from mcp_coder.hub.core.cycles.interactive_launch import (
     LaunchCapacity,
 )
 from mcp_coder.hub.core.labels import Category
-from mcp_coder.hub.core.model import AssessContext, Fact, PartKey, RowFacts
+from mcp_coder.hub.core.links import IssueRef
+from mcp_coder.hub.core.model import AssessContext, CellMap, Fact, PartKey, RowFacts
 from mcp_coder.hub.core.options import HubOptions
 from mcp_coder.hub.core.settings import Settings
 from mcp_coder.hub.core.sources.sessions import (
@@ -41,6 +45,7 @@ from tests.hub.conftest import (
     make_assessment,
     make_context,
     make_issue,
+    make_row,
     make_row_facts,
     make_session,
 )
@@ -54,9 +59,14 @@ LAUNCHES = "launches next cycle"
 
 
 def _part(
-    folder: str = "C:/w/repo_1", *, active: bool = True, tbd: bool = False
+    folder: str = "C:/w/repo_1",
+    *,
+    active: bool = True,
+    tbd: bool = False,
+    git: str = "Clean",
+    is_open: bool = True,
 ) -> SessionPart:
-    assessment = make_assessment(folder)
+    assessment = replace(make_assessment(folder, is_open=is_open), git_status=git)
     if not active:
         assessment = replace(
             assessment,
@@ -151,21 +161,35 @@ def test_no_session_closed_issue(kind: StatusRowKind | None) -> None:
 
 def test_one_active_session() -> None:
     cell, _ = _run(_facts(_part()), _ctx(SessionAction.KEEP_ACTIVE))
-    assert cell.open_mode == "workspace"
+    assert cell.open_mode == "show"
     assert cell.can_delete is False
     assert cell.active is True
     assert cell.kind == "keep_active"
 
 
-def test_active_session_of_closed_issue_has_no_open_mode() -> None:
+def test_active_session_of_closed_issue_is_shown() -> None:
     cell, _ = _run(_facts(_part(), state="closed"), _ctx(SessionAction.KEEP_ACTIVE))
-    assert cell.open_mode is None
+    assert cell.open_mode == "show"
     assert cell.active is True
+
+
+def test_active_session_under_no_launch_is_shown() -> None:
+    cell, _ = _run(_facts(_part()), _ctx(SessionAction.KEEP_ACTIVE, no_launch=True))
+    assert cell.open_mode == "show"
+    assert cell.can_delete is False
+
+
+def test_active_live_session_beside_to_be_deleted_is_shown() -> None:
+    parts = (_part(), _part("C:/w/repo_1b", active=False, tbd=True))
+    cell, _ = _run(_facts(*parts), _ctx())
+    assert cell.open_mode == "show"
+    assert cell.folder == "C:/w/repo_1"
 
 
 def test_one_inactive_session() -> None:
     cell, _ = _run(_facts(_part(active=False)), _ctx(SessionAction.RESTART))
-    assert cell.open_mode is None
+    assert cell.open_mode == "reopen"
+    assert cell.refusal is None
     assert cell.can_delete is True
     assert cell.folder == "C:/w/repo_1"
     assert cell.git == "Clean"
@@ -178,17 +202,49 @@ def test_one_inactive_session() -> None:
     "parts",
     [
         (_part(), _part("C:/w/repo_1b")),
-        (_part(active=False), _part("C:/w/repo_1b", tbd=True)),
         (_part(active=False, tbd=True),),
     ],
-    ids=["two", "one plus to_be_deleted", "only to_be_deleted"],
+    ids=["two", "only to_be_deleted"],
 )
 def test_duplicate_or_to_be_deleted(parts: tuple[SessionPart, ...]) -> None:
     cell, _ = _run(_facts(*parts), _ctx())
     assert cell.open_mode is None
     assert cell.can_delete is False
     assert cell.folder is None
+    assert cell.git is None
     assert cell.session_count == len(parts)
+
+
+def test_one_live_plus_to_be_deleted_uses_the_live_session() -> None:
+    parts = (
+        _part(active=False, git="Dirty"),
+        _part("C:/w/repo_1b", active=False, tbd=True),
+    )
+    cell, _ = _run(_facts(*parts), _ctx())
+    assert cell.text == "dirty"
+    assert cell.folder == "C:/w/repo_1"
+    assert cell.git == "Dirty"
+    assert cell.refusal is None
+    assert cell.open_mode == "reopen"
+    assert cell.can_delete is False
+    assert cell.session_count == 2
+
+
+def test_reopen_beside_to_be_deleted_confirms_the_live_folder() -> None:
+    parts = (
+        _part(active=False),
+        _part("C:/w/repo_1b", active=False, tbd=True),
+    )
+    cell, _ = _run(_facts(*parts), _ctx())
+    assert cell.open_mode == "reopen"
+    assert cell.folder == "C:/w/repo_1"
+    assert cell.git == "Clean"
+    assert REOPEN_SESSION.confirm is not None
+    text = REOPEN_SESSION.confirm(make_row(cells=CellMap({SESSION_CELL.name: cell})))
+    assert text is not None
+    assert "Folder: C:/w/repo_1 ·" in text
+    assert "repo_1b" not in text
+    assert "Git: None" not in text
 
 
 def test_to_be_deleted_flag() -> None:
@@ -198,8 +254,8 @@ def test_to_be_deleted_flag() -> None:
 
 @pytest.mark.parametrize(
     "parts",
-    [(), (_part(),), (_part(active=False),)],
-    ids=["no session", "active", "inactive"],
+    [(), (_part(active=False),)],
+    ids=["no session", "inactive"],
 )
 def test_no_launch(parts: tuple[SessionPart, ...]) -> None:
     cell, _ = _run(_facts(*parts), _ctx("create", no_launch=True))
@@ -337,3 +393,165 @@ def test_runs_for_context_rows() -> None:
     assert isinstance(cell, SessionCell)
     assert cell.open_mode == "launch"
     assert draft.next_action == ""
+
+
+@pytest.mark.parametrize(
+    ("parts", "text"),
+    [
+        ((), ""),
+        ((_part(),), "▶ open"),
+        ((_part(git="Dirty"),), "▶ open"),
+        ((_part(active=False),), "closed"),
+        ((_part(active=False, git="Dirty"),), "dirty"),
+        ((_part(active=False, git="Missing"),), "missing"),
+        ((_part(), _part("C:/w/repo_1b", active=False)), "2 sessions"),
+        ((_part(active=False, tbd=True),), "deleting"),
+        (
+            (_part(tbd=True), _part("C:/w/repo_1b", active=False, tbd=True)),
+            "deleting",
+        ),
+    ],
+    ids=[
+        "none",
+        "open",
+        "active dirty",
+        "closed",
+        "dirty",
+        "missing",
+        "two",
+        "deleting",
+        "all deleting",
+    ],
+)
+def test_session_text(parts: tuple[SessionPart, ...], text: str) -> None:
+    cell, _ = _run(_facts(*parts), _ctx())
+    assert cell.text == text
+    assert cell.known is True
+
+
+@pytest.mark.parametrize(
+    ("global_facts", "sessions_error"),
+    [({}, None), (SUMMARY_OK, "locked")],
+    ids=["summary missing", "row errored"],
+)
+def test_session_text_unknown(
+    global_facts: dict[PartKey[Any], Fact[Any]], sessions_error: str | None
+) -> None:
+    facts = _facts(_part(), sessions_error=sessions_error)
+    cell, _ = _run(facts, _ctx(global_facts=global_facts))
+    assert cell.text == "?"
+    assert cell.known is False
+
+
+def test_lines_of_the_live_session_read_the_status_row() -> None:
+    row = _status_row(SessionAction.KEEP_ACTIVE)._replace(
+        folder="C:/w/repo_1", git="Clean", vscode="Running (title)"
+    )
+    ctx = make_context(status_rows={KEY: row}, global_facts=SUMMARY_OK)
+    cell, _ = _run(_facts(_part()), ctx)
+    assert cell.lines == (
+        "Folder: C:/w/repo_1",
+        "Git: Clean",
+        "VS Code: Running (title)",
+    )
+
+
+def test_lines_without_status_row_use_the_verdict() -> None:
+    parts = (
+        _part(active=False, git="Dirty"),
+        _part("C:/w/repo_1b", tbd=True),
+    )
+    cell, _ = _run(_facts(*parts), _ctx())
+    assert cell.lines == (
+        "Folder: C:/w/repo_1",
+        "Git: Dirty",
+        "VS Code: closed",
+        "Folder: C:/w/repo_1b (to be deleted)",
+        "Git: Clean",
+        "VS Code: open",
+    )
+
+
+def test_no_lines_without_session() -> None:
+    cell, _ = _run(_facts(), _ctx("create"))
+    assert cell.lines == ()
+
+
+def test_refusal_of_a_closed_session() -> None:
+    cell, _ = _run(_facts(_part(active=False, is_open=False)), _ctx())
+    assert cell.text == "closed"
+    assert cell.refusal == "issue closed"
+    assert cell.open_mode is None
+
+
+@pytest.mark.parametrize("git", ["Clean", "Dirty"])
+def test_closed_eligible_session_reopens(git: str) -> None:
+    cell, _ = _run(_facts(_part(active=False, git=git)), _ctx())
+    assert cell.open_mode == "reopen"
+
+
+def test_closed_session_under_no_launch_is_refused() -> None:
+    """Under --no-launch the refusal explains why a double-click does nothing."""
+    cell, _ = _run(_facts(_part(active=False)), _ctx(no_launch=True))
+    assert cell.open_mode is None
+    assert cell.refusal == NO_LAUNCH_REFUSAL
+
+
+def test_issue_refusal_wins_over_no_launch() -> None:
+    cell, _ = _run(_facts(_part(active=False, is_open=False)), _ctx(no_launch=True))
+    assert cell.refusal == "issue closed"
+
+
+def test_active_session_under_no_launch_has_no_refusal() -> None:
+    cell, _ = _run(_facts(_part()), _ctx(no_launch=True))
+    assert cell.refusal is None
+
+
+def test_refusal_names_the_open_blockers() -> None:
+    part = _part(active=False)
+    blocked = replace(
+        part.assessment,
+        issue_state=replace(part.assessment.issue_state, dependency_blocked=True),
+    )
+    draft = RowDraft()
+    draft.hold_reasons.append(
+        BlockerHold("blocked by #1588", ref=IssueRef((DEFAULT_REPO, 1588), "open"))
+    )
+    InteractiveSessionContributor().contribute(
+        _facts(replace(part, assessment=blocked)), _ctx(), draft
+    )
+    cell = draft.cells[SESSION_CELL.name]
+    assert isinstance(cell, SessionCell)
+    assert cell.refusal == "on hold: blocked by #1588"
+    assert cell.open_mode is None
+
+
+def test_missing_folder_does_not_reopen() -> None:
+    cell, _ = _run(_facts(_part(active=False, git="Missing")), _ctx())
+    assert cell.open_mode is None
+    assert cell.refusal == "folder missing"
+
+
+@pytest.mark.parametrize(
+    "parts",
+    [
+        (_part(),),
+        (_part(active=False),),
+        (_part(active=False), _part("C:/w/repo_1b", active=False)),
+        (_part(active=False, tbd=True),),
+    ],
+    ids=["active", "reopenable", "two", "only to_be_deleted"],
+)
+def test_no_refusal(parts: tuple[SessionPart, ...]) -> None:
+    cell, _ = _run(_facts(*parts), _ctx())
+    assert cell.refusal is None
+
+
+def test_context_rows_get_the_session_text() -> None:
+    draft = RowDraft(context=True)
+    facts = _facts(_part(active=False, git="Dirty"))
+    InteractiveSessionContributor().contribute(facts, _ctx(), draft)
+    cell = draft.cells[SESSION_CELL.name]
+    assert isinstance(cell, SessionCell)
+    assert cell.text == "dirty"
+    assert cell.lines[0] == "Folder: C:/w/repo_1"

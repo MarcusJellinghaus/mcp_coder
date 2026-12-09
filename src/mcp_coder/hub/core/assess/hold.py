@@ -41,6 +41,20 @@ def issue_ref_text(key: IssueKey) -> str:
     return f"#{key[1]} ({key[0]})"
 
 
+def short_ref(key: IssueKey, other: IssueKey) -> str:
+    """Return ``#N`` for an issue of ``key``'s repo, else ``#N (owner/repo)``."""
+    return f"#{other[1]}" if other[0] == key[0] else issue_ref_text(other)
+
+
+def blocker_refs(key: IssueKey, reasons: Sequence[HoldReason]) -> tuple[str, ...]:
+    """Return the short reference of every known open blocker among ``reasons``."""
+    return tuple(
+        short_ref(key, reason.ref.key)
+        for reason in reasons
+        if isinstance(reason, BlockerHold) and reason.ref is not None
+    )
+
+
 def blocker_holds(count: int, blockers: Sequence[IssueKey]) -> list[BlockerHold]:
     """Return one reason per known open blocker, plus ``+K more`` for the rest.
 

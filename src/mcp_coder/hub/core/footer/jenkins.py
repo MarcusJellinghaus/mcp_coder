@@ -26,9 +26,9 @@ def render_executors(snapshot: HubSnapshot) -> FooterItem | None:
     Returns:
         ``Jenkins unreachable`` (yellow, the error as tooltip) while the
         ``jenkins`` source fails, ``Jenkins: not configured`` without
-        credentials, else ``Executors <busy>/<total> · queue <n>`` with the
-        build waiting for an agent, the queue and the CPU load as tooltip;
-        ``None`` before the first poll.
+        credentials, else ``Jenkins <busy>/<total> busy · queue <n>`` with a
+        tooltip saying what is counted, the build waiting for an agent and the
+        CPU load; ``None`` before the first poll.
     """
     state = snapshot.sources.get(JENKINS_SOURCE)
     if state is not None and state.last_error is not None:
@@ -42,18 +42,23 @@ def render_executors(snapshot: HubSnapshot) -> FooterItem | None:
     if fact.value is None:
         return FooterItem("Jenkins: not configured")
     summary = fact.value.summary
-    lines: list[str] = []
+    lines = [
+        "Busy / total executors of the whole Jenkins server, online nodes only"
+        " (offline agents are not counted) — not only the nodes the executor"
+        " job can use.",
+        f"Queue: {summary.queued} items with build parameters (other queue"
+        " items are not counted).",
+    ]
     if fact.value.waiting is not None:
         lines.append(
             f"executor job busy: build #{fact.value.waiting.number}"
             " waiting for an agent"
         )
-    lines.append(f"queue: {summary.queued}")
     cpu = _cpu_text(snapshot)
     if cpu is not None:
         lines.append(cpu)
     return FooterItem(
-        f"Executors {summary.busy}/{summary.total} · queue {summary.queued}",
+        f"Jenkins {summary.busy}/{summary.total} busy · queue {summary.queued}",
         "\n".join(lines),
         Attention.NONE,
     )
@@ -69,5 +74,5 @@ def render_cpu(snapshot: HubSnapshot) -> FooterItem | None:
     return FooterItem(text) if text is not None else None
 
 
-EXECUTORS_SEGMENT = FooterSegment("executors", 40, render_executors)
-CPU_SEGMENT = FooterSegment("cpu", 50, render_cpu)
+EXECUTORS_SEGMENT = FooterSegment("executors", 45, render_executors, "centre")
+CPU_SEGMENT = FooterSegment("cpu", 50, render_cpu, "right")

@@ -6,7 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 
-from ..model import FooterItem, HubSnapshot
+from ..model import FooterItem, FooterZone, HubSnapshot
 
 
 def hhmm(when: datetime) -> str:
@@ -16,8 +16,12 @@ def hhmm(when: datetime) -> str:
 
 @dataclass(frozen=True)
 class FooterSegment:
-    """One footer item; ``render`` returns ``None`` to hide it."""
+    """One footer item; ``render`` returns ``None`` to hide it.
+
+    ``zone`` places the item in the footer's left, centre or right zone.
+    """
 
     id: str
     order: int
     render: Callable[[HubSnapshot], FooterItem | None]
+    zone: FooterZone = "left"

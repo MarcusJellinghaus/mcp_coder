@@ -5,9 +5,58 @@ Times are shown in local time.
 
 from __future__ import annotations
 
-from ..cycles.launch_bot import BOT_SUMMARY, CYCLE_NAME
+from ..cycles.launch_bot import BOT_SUMMARY, CYCLE_NAME, BotSummary
 from ..model import Attention, FooterItem, HubSnapshot
 from .base import FooterSegment, hhmm
+
+
+def _plural(n: int) -> str:
+    return "" if n == 1 else "s"
+
+
+def _bot_text(summary: BotSummary, when: str) -> tuple[str, str]:
+    """Return the text after ``Bot HH:MM · `` and the tooltip of ``summary``.
+
+    Args:
+        summary: The last run's ``BOT_SUMMARY``.
+        when: The run's local ``HH:MM``.
+
+    Returns:
+        ``(text, tooltip)``.
+    """
+    if summary.kind == "lock_held":
+        return (
+            f"lock held by {summary.detail}",
+            f"Skipped: {summary.detail} holds the dispatch lock.",
+        )
+    if summary.kind == "rate_limited":
+        return (
+            "rate limited",
+            "Stopped by the GitHub rate limit; dispatch resumes after the pause.",
+        )
+    if summary.kind == "no_repos":
+        return (
+            "no usable repo",
+            "No repo with Launch bot on has a usable config — see hub.log.",
+        )
+    if summary.kind == "failed":
+        return f"failed: {summary.detail}", f"Dispatch failed: {summary.detail}"
+    n, s = summary.started, _plural(summary.started)
+    text = f"{n} build{s} started"
+    lines = [
+        f"The Launch bot ran its dispatch cycle at {when} and started {n}"
+        f" Jenkins workflow build{s}. 0 can also mean the executor job was"
+        " busy: the coordinator then skips the repo while work waits."
+    ]
+    if summary.failed:
+        text += ", failed"
+        lines.append("Failed: the dispatch stopped after an error — see hub.log.")
+    if summary.stopped:
+        text += ", stopped"
+        lines.append(
+            "Stopped: the run was interrupted (Launch bot switched off or hub closing)."
+        )
+    return text, "\n".join(lines)
 
 
 def render_launch_bot(snapshot: HubSnapshot) -> FooterItem | None:
@@ -17,9 +66,9 @@ def render_launch_bot(snapshot: HubSnapshot) -> FooterItem | None:
     previous run's summary, which no longer describes the last run.
 
     Returns:
-        ``Bot HH:MM · <summary>`` (``ran`` without a summary), or
-        ``Bot HH:MM · error`` in yellow with the error as tooltip; ``None``
-        until the cycle has run.
+        ``Bot HH:MM · <summary>`` with a tooltip explaining it (``ran``
+        without a summary), or ``Bot HH:MM · error`` in yellow with the error
+        as tooltip; ``None`` until the cycle has run.
     """
     state = snapshot.cycles.get(CYCLE_NAME)
     if state is None or state.last_run is None:
@@ -28,8 +77,10 @@ def render_launch_bot(snapshot: HubSnapshot) -> FooterItem | None:
     if state.last_error:
         return FooterItem(f"Bot {when} · error", state.last_error, Attention.YELLOW)
     fact = snapshot.global_facts.get(BOT_SUMMARY)
-    summary = fact.value if fact is not None and fact.value else "ran"
-    return FooterItem(f"Bot {when} · {summary}")
+    if fact is None or fact.value is None:
+        return FooterItem(f"Bot {when} · ran")
+    text, tooltip = _bot_text(fact.value, when)
+    return FooterItem(f"Bot {when} · {text}", tooltip)
 
 
-LAUNCH_BOT_SEGMENT = FooterSegment("launch_bot", 40, render_launch_bot)
+LAUNCH_BOT_SEGMENT = FooterSegment("launch_bot", 40, render_launch_bot, "centre")

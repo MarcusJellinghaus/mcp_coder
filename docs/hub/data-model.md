@@ -233,7 +233,7 @@ Polled per shown repo: incremental (default 3 min, D-08), full (`cache_refresh_m
 
 | Field | Type | Used by |
 |---|---|---|
-| `internal_id`, `name`, `description`, `color` | `str` | code rules by id; Status cell text, tooltip, background (`color` never decides attention, D-22) |
+| `internal_id`, `name`, `description`, `color` | `str` | code rules by id; Status cell text, tooltip, chip colour (`ColumnSpec.chip`; `color` never decides attention, D-22) |
 | `category` | `"human_action" \| "bot_pickup" \| "bot_busy"` | `category` filter, mismatch |
 | `failure` | `bool`, default `False` | `StatusInfo.failure`; priority rank 2 |
 | `vscodeclaude.commands` | `list[str]`, optional (absent on `merged`, verified) | `StatusInfo.session_eligible` = non-empty; priority rank 1 |
@@ -259,7 +259,7 @@ Polled per shown repo: incremental (default 3 min, D-08), full (`cache_refresh_m
 |---|---|---|---|---|
 | ignore-label spec | `name`, `color`, `description`, `epic` (planned: G4) | `labels.json` `ignore_labels[]` | tooltip per reason; epics | R-21, R-90 |
 | `hold_reasons` | `tuple[LabelHold(name, color, description) \| BlockerHold(ref: IssueRef \| None), ...]` | one `LabelHold` per ignore label, except an `epic: true` label on an `is_parent` issue; one `BlockerHold(ref)` per `LinkIndex.open_blockers` key ("blocked by #N (owner/repo)"), plus "+K more" when the count exceeds the known blockers; one count-only "blocked by N" while no blocker is known (F5) | why-lines | R-21 |
-| `held` | `bool` | `bool(hold_reasons)` | held marker `⏸ ` before the Issue cell text; no launch or bot action (a session row keeps its vscodeclaude decision) | R-20, R-21 |
+| `held` | `bool` | `bool(hold_reasons)` | hold markers before the Issue cell text: `⊘` open blocker (`BlockerHold`), `⏸` ignore label (`LabelHold` or plain `HoldReason`), `⊘⏸` both; the Issue tooltip explains each reason (`⊘ blocked by #N (owner/repo) — <state>`, `⏸ label "<name>" — <description>`), then the URL; no launch or bot action (a session row keeps its vscodeclaude decision) | R-20, R-21 |
 
 Rule: **the hold decision uses the count** `blocked_by_open` (`has_open_blocker`, verified), as the coordinator and vscodeclaude do; refs only explain it. `blocked_by_open is None` adds the why-line "dependencies unknown", never a hold reason.
 
@@ -383,6 +383,18 @@ Built by `assess_row()` from `RowFacts` + `AssessContext`; memory only.
 | `paused_until` | `datetime \| None` | engine: end of the current rate-limit pause; `engine_state` footer segment | N-01 |
 | `config_error` | `str \| None` | engine: config.toml unparseable (the registry stays empty at start, keeps its previous value on a rebuild); `engine_state` footer segment | N-01 |
 | `column_filters` | `Mapping[str, tuple[str, ...]]` | `hub.json` `column_filters` (§4.12), registered filterable columns only; filter-icon marks and the `filters_active` footer segment | R-108 |
+
+`FooterItem` — one footer segment's rendered text:
+
+| Field | Type | Source | Req |
+|---|---|---|---|
+| `text` | `str` | the segment's renderer | R-32 |
+| `tooltip` | `str \| None` | the segment's renderer | R-32 |
+| `attention` | `Attention` | the segment's renderer; colours the text | R-32 |
+| `id` | `str` | `FooterSegment.id`, copied by `build_snapshot`; the UI updates the item in place by it | R-32 |
+| `zone` | `FooterZone = Literal["left", "centre", "right"]` | `FooterSegment.zone`, copied by `build_snapshot`; renderers never set `id` or `zone` | R-32 |
+
+Footer segments (`id`, `order`, `zone`): `last_fetch` 10, `engine_state` 20, `rate_limit` 30 — left; `sessions` 35, `launch_bot` 40, `executors` 45 — centre; `cpu` 50, `filters_active` 60 — right. Orders are distinct.
 
 Notifications (attention transitions into red / dark red) are not part of `HubSnapshot`: F11's tray extension computes them with `notify.diff` over the non-context `scope_rows` of two delivered snapshots, only for keys present in both, and only once the start-up gate is open.
 

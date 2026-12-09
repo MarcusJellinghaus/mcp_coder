@@ -1,0 +1,161 @@
+"""FooterBar: zones, in-place label updates and the message slot."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+
+from mcp_coder.hub.core.model import Attention, FooterItem, FooterZone
+
+pytestmark = pytest.mark.hub_ui_integration
+
+pytest.importorskip("pytestqt")
+pytest.importorskip("PySide6.QtWidgets")
+
+
+def _item(
+    item_id: str,
+    zone: FooterZone,
+    text: str | None = None,
+    attention: Attention = Attention.NONE,
+) -> FooterItem:
+    return FooterItem(
+        text or item_id, f"tip {item_id}", attention, id=item_id, zone=zone
+    )
+
+
+ITEMS = (
+    _item("last_fetch", "left"),
+    _item("engine", "left"),
+    _item("sessions", "centre"),
+    _item("bot", "centre"),
+    _item("cpu", "right"),
+)
+
+
+def _footer(qtbot: Any) -> Any:
+    from mcp_coder.hub.ui.footer import FooterBar
+
+    footer = FooterBar()
+    qtbot.addWidget(footer)
+    return footer
+
+
+def _zone_ids(footer: Any, zone: FooterZone) -> list[str]:
+    """Ids of the visible labels of ``zone``, in layout order."""
+    layout = footer._zones[zone]
+    by_widget = {id(label): item_id for item_id, label in footer.labels.items()}
+    ids = []
+    for index in range(layout.count()):
+        widget = layout.itemAt(index).widget()
+        if (
+            widget is not None
+            and id(widget) in by_widget
+            and widget.isVisibleTo(footer)
+        ):
+            ids.append(by_widget[id(widget)])
+    return ids
+
+
+def test_items_land_in_their_zone_in_order(qtbot: Any) -> None:
+    footer = _footer(qtbot)
+    footer.update_items(ITEMS)
+
+    assert _zone_ids(footer, "left") == ["last_fetch", "engine"]
+    assert _zone_ids(footer, "centre") == ["sessions", "bot"]
+    assert _zone_ids(footer, "right") == ["cpu"]
+    assert footer._zones["left"].indexOf(footer.message) == 0
+    assert footer.labels["cpu"].toolTip() == "tip cpu"
+
+
+def test_second_snapshot_updates_the_same_labels(qtbot: Any) -> None:
+    from mcp_coder.hub.ui.tree_model import ATTENTION_COLOURS
+
+    footer = _footer(qtbot)
+    footer.update_items(ITEMS)
+    before = dict(footer.labels)
+
+    footer.update_items(
+        (
+            _item("last_fetch", "left", "Last fetch 12:05", Attention.RED),
+            _item("engine", "left"),
+            _item("sessions", "centre", "2 sessions"),
+            _item("bot", "centre"),
+            _item("cpu", "right"),
+        )
+    )
+
+    assert all(footer.labels[key] is label for key, label in before.items())
+    assert footer.labels["last_fetch"].text() == "Last fetch 12:05"
+    assert footer.labels["sessions"].text() == "2 sessions"
+    colour = ATTENTION_COLOURS[Attention.RED].name()
+    assert colour in footer.labels["last_fetch"].styleSheet()
+
+    footer.update_items(ITEMS)
+    assert footer.labels["last_fetch"].styleSheet() == ""
+
+
+def test_missing_id_hides_its_label_and_returns_in_place(qtbot: Any) -> None:
+    footer = _footer(qtbot)
+    footer.update_items(ITEMS)
+    sessions = footer.labels["sessions"]
+
+    footer.update_items(tuple(item for item in ITEMS if item.id != "sessions"))
+    assert footer.labels["sessions"] is sessions
+    assert not sessions.isVisibleTo(footer)
+    assert _zone_ids(footer, "centre") == ["bot"]
+
+    footer.update_items(ITEMS)
+    assert footer.labels["sessions"] is sessions
+    assert _zone_ids(footer, "centre") == ["sessions", "bot"]
+
+
+def test_message_is_red_hides_last_fetch_and_clears_after_timeout(
+    qtbot: Any,
+) -> None:
+    from mcp_coder.hub.ui.footer import MESSAGE_STYLE
+
+    footer = _footer(qtbot)
+    footer.update_items(ITEMS)
+    assert not footer.message.isVisibleTo(footer)
+
+    footer.show_message("boom", timeout_ms=50)
+    assert footer.message.text() == "boom"
+    assert footer.message.styleSheet() == MESSAGE_STYLE
+    assert "#c00000" in MESSAGE_STYLE
+    assert footer.message.isVisibleTo(footer)
+    assert not footer.labels["last_fetch"].isVisibleTo(footer)
+
+    # A snapshot while the message shows keeps last_fetch hidden.
+    footer.update_items(ITEMS)
+    assert not footer.labels["last_fetch"].isVisibleTo(footer)
+
+    qtbot.waitUntil(lambda: not footer.message.isVisibleTo(footer), timeout=2000)
+    assert footer.message.text() == ""
+    assert footer.labels["last_fetch"].isVisibleTo(footer)
+
+
+def test_new_message_restarts_the_timeout(qtbot: Any) -> None:
+    footer = _footer(qtbot)
+    footer.update_items(ITEMS)
+    footer.show_message("first", timeout_ms=10_000)
+    footer.show_message("second", timeout_ms=50)
+    assert footer.message.text() == "second"
+    qtbot.waitUntil(lambda: footer.message.text() == "", timeout=2000)
+
+
+def test_message_does_not_show_a_missing_last_fetch(qtbot: Any) -> None:
+    footer = _footer(qtbot)
+    footer.update_items(tuple(item for item in ITEMS if item.id != "last_fetch"))
+    footer.show_message("boom", timeout_ms=10_000)
+    footer.clear_message()
+    assert "last_fetch" not in footer.labels
+    assert not footer.message.isVisibleTo(footer)
+
+
+def test_window_footer_is_one_permanent_status_bar_widget(hub_window: Any) -> None:
+    from mcp_coder.hub.ui.footer import FooterBar
+
+    bars = hub_window.statusBar().findChildren(FooterBar)
+    assert bars == [hub_window.footer]

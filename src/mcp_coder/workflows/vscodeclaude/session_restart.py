@@ -211,6 +211,7 @@ def restart_closed_sessions(
     cached_issues_by_repo: dict[str, dict[int, IssueData]] | None = None,
     restarted: list[VSCodeClaudeSession] | None = None,
     outcomes: list[LaunchOutcome] | None = None,
+    skip_reasons: dict[str, str] | None = None,
 ) -> list[VSCodeClaudeSession]:
     """Restart sessions where VSCode was closed.
 
@@ -245,6 +246,11 @@ def restart_closed_sessions(
         outcomes: Optional caller-owned sink; gets one ``restarted`` outcome
             per relaunch and one ``removed_missing`` outcome per orphaned
             session removed here.
+        skip_reasons: Optional caller-owned sink; gets ``folder -> reason`` for
+            each RESTART candidate skipped after the RESTART check (repo not
+            configured, issue fetch failed, issue closed, status needs no
+            session, on hold, branch check, workspace file missing, launch
+            error). Not mirrored into ``outcomes``.
 
     Before restarting, regenerates all session files with fresh issue data.
 
@@ -253,6 +259,8 @@ def restart_closed_sessions(
     """
     if restarted is None:
         restarted = []
+    if skip_reasons is None:
+        skip_reasons = {}
 
     store = load_sessions()
 
@@ -328,6 +336,7 @@ def restart_closed_sessions(
                     session["issue_number"],
                     repo_full_name,
                 )
+                skip_reasons[session["folder"]] = f"repo {repo_full_name} not in config"
                 continue
 
             # Get cached issues for this repo (if available)
@@ -369,6 +378,7 @@ def restart_closed_sessions(
                             "Failed to fetch issue #%d, skipping restart",
                             issue_number,
                         )
+                        skip_reasons[session["folder"]] = "issue fetch failed"
                         continue
                     issue = fetched_dict[issue_number]
 
@@ -377,12 +387,14 @@ def restart_closed_sessions(
                         "Failed to fetch issue #%d, skipping file regeneration",
                         issue_number,
                     )
+                    skip_reasons[session["folder"]] = "issue fetch failed"
                     continue
 
                 # Skip closed issues for restart (they shouldn't be restarted)
                 # but they should still appear in status display with (Closed) marker
                 if issue["state"] != "open":
                     logger.info("Skipping closed issue #%d for restart", issue_number)
+                    skip_reasons[session["folder"]] = "issue closed"
                     continue
 
                 # Check if status is eligible for session
@@ -392,6 +404,9 @@ def restart_closed_sessions(
                         "Skipping issue #%d: status %s doesn't need session",
                         issue_number,
                         current_status,
+                    )
+                    skip_reasons[session["folder"]] = (
+                        f"status {current_status} needs no session"
                     )
                     continue
 
@@ -403,6 +418,7 @@ def restart_closed_sessions(
                         issue_number,
                         blocked_reason,
                     )
+                    skip_reasons[session["folder"]] = f"on hold: {blocked_reason}"
                     continue
 
                 # Update session status if changed (current_status computed above)
@@ -435,6 +451,9 @@ def restart_closed_sessions(
                         issue_number,
                         branch_result.skip_reason,
                     )
+                    skip_reasons[session["folder"]] = (
+                        f"branch check: {branch_result.skip_reason}"
+                    )
                     continue
 
                 # Regenerate all session files with fresh data
@@ -459,6 +478,7 @@ def restart_closed_sessions(
                     session["issue_number"],
                     workspace_file,
                 )
+                skip_reasons[session["folder"]] = "workspace file missing"
                 continue
 
             # Relaunch VSCode
@@ -500,6 +520,7 @@ def restart_closed_sessions(
                     session["issue_number"],
                     str(e),
                 )
+                skip_reasons[session["folder"]] = f"launch failed: {e}"
     finally:
         for cache in branch_caches.values():
             cache.save()

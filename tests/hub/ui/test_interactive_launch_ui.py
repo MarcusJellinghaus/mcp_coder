@@ -99,7 +99,7 @@ def _session_row(
     cell = SessionCell(
         folder=folder,
         git="Clean",
-        active=open_mode == "workspace",
+        active=open_mode == "show",
         to_be_deleted=False,
         session_count=1,
         kind=None,
@@ -119,22 +119,25 @@ def _session_row(
 def test_row_menu_offers_open_and_delete_session(
     qtbot: Any, make_hub_window: Callable[..., Any], tmp_path: Path
 ) -> None:
-    row_open = _session_row(1, open_mode="workspace", can_delete=False)
+    row_show = _session_row(1, open_mode="show", can_delete=False)
     row_delete = _session_row(2, open_mode=None, can_delete=True)
+    row_launch = _session_row(3, open_mode="launch", can_delete=False)
     engine = FakeEngine(
-        [make_snapshot(rows=[row_open, row_delete])],
+        [make_snapshot(rows=[row_show, row_delete, row_launch])],
         settings_path=tmp_path / "hub.json",
     )
     window = make_hub_window(engine)
     engine.emit_next()
     qtbot.waitUntil(lambda: window.model.snapshot is not None, timeout=2000)
 
-    for row, label, absent in (
-        (row_open, "Open session", "Force-delete session folder"),
-        (row_delete, "Force-delete session folder", "Open session"),
+    session_labels = {"Show session", "Open session", "Force-delete session folder"}
+    for row, label in (
+        (row_show, "Show session"),
+        (row_delete, "Force-delete session folder"),
+        (row_launch, "Open session"),
     ):
         menu = window.row_menu(window.model.index_of(row.key))
         assert menu is not None
         labels = [entry.text() for entry in menu.actions()]
         assert label in labels
-        assert absent not in labels
+        assert not (session_labels - {label}) & set(labels)

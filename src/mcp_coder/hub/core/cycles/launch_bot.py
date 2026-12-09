@@ -2,7 +2,8 @@
 
 One ``run_dispatch_cycle`` call per run over the enabled repos with executor
 settings, in config order, with ``owner="hub"`` on the shared dispatch lock.
-The run's outcome is the plain-text global fact ``BOT_SUMMARY``.
+The run's outcome is the structured global fact ``BOT_SUMMARY``; the footer
+renders its text, no one parses it.
 
 Every collected ``DispatchRecord`` becomes one log line and, when its label
 swap resolves, a replacement issue mirroring the coordinator's cache patch.
@@ -13,8 +14,9 @@ from __future__ import annotations
 import copy
 import logging
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Any
+from typing import Any, Literal
 
 from mcp_coder.config.label_config import (
     get_labels_config_path,
@@ -44,9 +46,30 @@ from .base import CycleContext, Toggle
 logger = logging.getLogger("mcp_coder.hub.bot")
 
 CYCLE_NAME = "launch_bot"
-BOT_SUMMARY: PartKey[str] = PartKey("bot_summary")
 
-NO_REPOS = "no usable repo"
+BotKind = Literal["dispatched", "lock_held", "rate_limited", "no_repos", "failed"]
+
+
+@dataclass(frozen=True)
+class BotSummary:
+    """Outcome of one bot cycle run.
+
+    Attributes:
+        kind: Which path the run took.
+        started: Workflow builds started (``dispatched`` only).
+        failed: The dispatch stopped fail-fast after an error (``dispatched``).
+        stopped: The dispatch was stopped by the stop event (``dispatched``).
+        detail: The lock owner (``lock_held``) or the error text (``failed``).
+    """
+
+    kind: BotKind
+    started: int = 0
+    failed: bool = False
+    stopped: bool = False
+    detail: str = ""
+
+
+BOT_SUMMARY: PartKey[BotSummary] = PartKey("bot_summary")
 
 DispatchFn = Callable[..., DispatchCycleResult]
 ClientFactory = Callable[[], JenkinsClient]
@@ -70,15 +93,16 @@ def bot_config_error(repo: RepoName) -> str | None:
     return None
 
 
-def _summary(outcome: DispatchCycleResult) -> str:
-    """Return ``"<n> started"`` plus ``", failed"`` / ``", stopped"``."""
-    text = f"{outcome.started} started"
+def _summary(outcome: DispatchCycleResult) -> BotSummary:
+    """Return the ``dispatched`` summary of a returned dispatch; warn on failure."""
     if outcome.failed:
         logger.warning("bot cycle failed: dispatch stopped after an error")
-        text += ", failed"
-    if outcome.stopped:
-        text += ", stopped"
-    return text
+    return BotSummary(
+        "dispatched",
+        started=outcome.started,
+        failed=outcome.failed,
+        stopped=outcome.stopped,
+    )
 
 
 class LaunchBotCycle:
@@ -101,7 +125,7 @@ class LaunchBotCycle:
         """Dispatch once over the usable repos of ``ctx.repos``.
 
         Rate limits pause the engine via ``CycleResult.rate_limit``; Jenkins,
-        lock and config errors end in a ``"failed: ..."`` summary; any other
+        lock and config errors end in a ``failed`` summary; any other
         exception propagates to the engine (``CycleState.last_error``).
 
         The collected records are logged on every path, a raising one included;
@@ -120,9 +144,10 @@ class LaunchBotCycle:
             # Neither skipped nor failed: end both line states as a normal run does.
             self._log_error(None)
             self._log_skip_line(None)
-            return _result(NO_REPOS)
+            return _result(BotSummary("no_repos"))
         records: list[DispatchRecord] = []
         rate_limit: GitHubRateLimitError | None = None
+        summary: BotSummary
         try:
             outcome = self._dispatch(
                 list(names),
@@ -135,14 +160,18 @@ class LaunchBotCycle:
                 owner="hub",
             )
             self._log_error(None)
-            summary = self._log_lock_skip(outcome) or _summary(outcome)
+            owner = self._log_lock_skip(outcome)
+            if owner is not None:
+                summary = BotSummary("lock_held", detail=owner)
+            else:
+                summary = _summary(outcome)
         except Exception as exc:  # pylint: disable=broad-exception-caught
             rate_limit = as_rate_limit(exc)
             if rate_limit is not None:
-                summary = "rate limited"
+                summary = BotSummary("rate_limited")
             elif isinstance(exc, (JenkinsError, DispatchLockError, ValueError)):
                 self._log_error(f"bot cycle failed: {exc}")
-                summary = f"failed: {exc}"
+                summary = BotSummary("failed", detail=str(exc))
             else:
                 raise
         finally:
@@ -171,14 +200,16 @@ class LaunchBotCycle:
         """Log the lock-skip line when it changed since the last run.
 
         Returns:
-            ``"lock held by <owner>"`` when the run was skipped, else None.
+            The lock owner (``"unknown holder"`` without one) when the run was
+            skipped, else None.
         """
+        owner: str | None = None
         line: str | None = None
         if outcome.lock_skipped:
             owner = outcome.holder.owner if outcome.holder else "unknown holder"
             line = f"lock held by {owner}"
         self._log_skip_line(line)
-        return line
+        return owner
 
     def _log_skip_line(self, line: str | None) -> None:
         """Log a lock-skip line, or the lock being free, only when it changed."""
@@ -198,7 +229,7 @@ class LaunchBotCycle:
 
 
 def _result(
-    summary: str,
+    summary: BotSummary,
     rate_limit: GitHubRateLimitError | None = None,
     issues: dict[IssueKey, Fact[IssueData]] | None = None,
 ) -> CycleResult:

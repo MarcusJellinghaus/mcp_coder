@@ -87,6 +87,7 @@ class IssueState:
     blocked_label: str | None = None  # matching ignore label, as written on the issue
     dependency_blocked: bool = False  # open native "blocked by" issue
     unknown: bool = False  # issue facts not available (fetch_missing=False)
+    is_ineligible: bool = False  # current status needs no session
 
 
 @dataclass(frozen=True)

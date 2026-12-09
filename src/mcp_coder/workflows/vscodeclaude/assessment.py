@@ -144,6 +144,7 @@ def assess_issue_state(issue_facts: IssueFacts) -> IssueState:
         blocked_label=issue_facts.blocked_label,
         dependency_blocked=issue_facts.dependency_blocked,
         unknown=issue_facts.unknown,
+        is_ineligible=issue_facts.is_ineligible,
     )
 
 

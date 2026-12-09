@@ -19,6 +19,7 @@ pytest.importorskip("PySide6.QtWidgets")
 
 ORDERED_COLUMNS = sorted(COLUMNS, key=lambda c: c.order)
 TITLE_COL = [c.id for c in ORDERED_COLUMNS].index("title")
+ISSUE_COL = [c.id for c in ORDERED_COLUMNS].index("issue")
 
 
 def _row(number: int, title: str | None = None, **overrides: Any) -> RowView:
@@ -216,7 +217,7 @@ def test_row_group_summary_is_appended_to_the_title(qtmodeltester: Any) -> None:
     qtmodeltester.check(model, force_py=True)
 
     assert _title(model, 0) == "Issue 1 (1/2)"
-    assert model.data(model.index(0, 0)) == "#1"
+    assert model.data(model.index(0, ISSUE_COL)) == "#1"
 
 
 def test_default_order_sort_and_sort_cleared(qtmodeltester: Any) -> None:

@@ -1,7 +1,8 @@
 """``interactive_session`` contributor: the session cell the session row actions read.
 
-Precomputes the Open session mode and whether the folder may be force-deleted,
-so the actions' ``applies`` / ``confirm`` are cell reads. Adds the
+Precomputes the Show / Open session mode and whether the folder may be force-deleted,
+so the actions' ``applies`` / ``confirm`` are cell reads, plus the Session
+column's text, Folder / Git / VS Code tooltip lines and reopen refusal. Adds the
 "launches next cycle" (or "queued: …" when the free slots do not cover every
 eligible issue or none is free) and "skipped: <reason>" why-lines while Launch
 interactive is on for the row's repo. Runs for context rows too; never changes
@@ -10,8 +11,12 @@ the next action or the attention.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal
+
+from mcp_coder.workflows.vscodeclaude.session_reopen import reopen_refusal
+from mcp_coder.workflows.vscodeclaude.types import StatusRow
 
 from ..cycles.base import cycle_repos
 from ..cycles.interactive_launch import (
@@ -22,8 +27,12 @@ from ..cycles.interactive_launch import (
 from ..model import AssessContext, CellKey, RepoName, RowFacts
 from ..sources.sessions import SESSIONS, SESSIONS_SUMMARY, SessionPart
 from .base import RowDraft
+from .hold import blocker_refs
 
-OpenMode = Literal["workspace", "launch", "intervention"]
+OpenMode = Literal["show", "reopen", "launch", "intervention"]
+
+NO_LAUNCH_REFUSAL = "launch disabled (--no-launch)"
+"""Refusal of an otherwise reopenable closed session under ``--no-launch``."""
 
 _LAUNCH_KINDS = ("create", "create_untrusted")
 
@@ -35,9 +44,9 @@ class SessionCell:  # pylint: disable=too-many-instance-attributes
     """What the session row actions read; the decisions are precomputed here."""
 
     folder: str | None
-    """The single session's folder."""
+    """The single live session's folder (a ``.to_be_deleted`` sibling is ignored)."""
     git: str | None
-    """The single session's git status."""
+    """The single live session's git status."""
     active: bool | None
     """Whether the single session is active."""
     to_be_deleted: bool
@@ -50,6 +59,15 @@ class SessionCell:  # pylint: disable=too-many-instance-attributes
     capacity: LaunchCapacity | None
     open_mode: OpenMode | None
     can_delete: bool
+    known: bool = True
+    """The sessions of the issue are known (summary and row fact without error)."""
+    text: str = ""
+    """Session column text: ``▶ open``, ``closed``, ``dirty``, ``missing``,
+    ``N sessions``, ``deleting``, ``?`` or ``""``."""
+    lines: tuple[str, ...] = ()
+    """Folder / Git / VS Code tooltip lines, three per session."""
+    refusal: str | None = None
+    """Why the single live, closed session cannot be reopened; ``None`` otherwise."""
 
 
 SESSION_CELL: CellKey[SessionCell] = CellKey("interactive_session")
@@ -57,26 +75,90 @@ SESSION_CELL: CellKey[SessionCell] = CellKey("interactive_session")
 
 def _open_mode(  # pylint: disable=too-many-arguments,too-many-return-statements
     *,
+    known: bool,
     blocked: bool,
-    single: SessionPart | None,
+    sole: SessionPart | None,
+    refusal: str | None,
     issue_open: bool,
     kind: str | None,
     bot_busy: bool,
 ) -> OpenMode | None:
-    """Return what Open session does for the row, or ``None`` when it does not apply.
+    """Return what the session actions do for the row, or ``None`` for nothing.
 
-    ``blocked`` covers ``--no-launch``, unknown sessions, a ``.to_be_deleted``
-    session and duplicate sessions.
+    ``"show"`` needs only a known, single live, active session (a
+    ``.to_be_deleted`` sibling is ignored): neither ``--no-launch`` nor a
+    closed issue blocks it. ``"reopen"`` needs the same single live session,
+    closed, without a reopen refusal (``--no-launch`` is one). ``blocked``
+    covers ``--no-launch``, unknown sessions, a ``.to_be_deleted`` session and
+    duplicate sessions, and stops the launch / intervention modes.
     """
+    if known and sole is not None:
+        if sole.assessment.verdict.active:
+            return "show"
+        if refusal is None:
+            return "reopen"
+        return None
     if blocked or not issue_open:
         return None
-    if single is not None:
-        return "workspace" if single.assessment.verdict.active else None
+    if sole is not None:
+        return None
     if kind in _LAUNCH_KINDS:
         return "launch"
     if bot_busy:
         return None
     return "intervention"
+
+
+def _session_text(known: bool, parts: Sequence[SessionPart]) -> str:
+    """Return the Session column text of the issue's sessions."""
+    if not known:
+        return "?"
+    if not parts:
+        return ""
+    live = [part for part in parts if not part.to_be_deleted]
+    if not live:
+        return "deleting"
+    if len(live) >= 2:
+        return f"{len(live)} sessions"
+    assessment = live[0].assessment
+    if assessment.verdict.active:
+        return "▶ open"
+    if assessment.git_status == "Missing":
+        return "missing"
+    if assessment.git_status == "Dirty":
+        return "dirty"
+    return "closed"
+
+
+def _session_lines(
+    parts: Sequence[SessionPart], status_row: StatusRow | None
+) -> tuple[str, ...]:
+    """Return Folder / Git / VS Code lines for every session of the issue.
+
+    The VS Code line of the sole live session reads the status row when one
+    exists for its folder; otherwise it is ``open`` / ``closed`` from the verdict.
+    """
+    live = [part for part in parts if not part.to_be_deleted]
+    lines: list[str] = []
+    for part in parts:
+        folder = part.session["folder"]
+        suffix = " (to be deleted)" if part.to_be_deleted else ""
+        vscode = "open" if part.assessment.verdict.active else "closed"
+        if (
+            len(live) == 1
+            and part is live[0]
+            and status_row is not None
+            and status_row.folder == folder
+        ):
+            vscode = status_row.vscode
+        lines.extend(
+            [
+                f"Folder: {folder}{suffix}",
+                f"Git: {part.assessment.git_status}",
+                f"VS Code: {vscode}",
+            ]
+        )
+    return tuple(lines)
 
 
 def _launch_candidates(ctx: AssessContext, enabled: tuple[RepoName, ...]) -> int:
@@ -128,18 +210,31 @@ class InteractiveSessionContributor:
         )
         tbd = any(part.to_be_deleted for part in parts)
         single = parts[0] if len(parts) == 1 and not tbd else None
+        live = [part for part in parts if not part.to_be_deleted]
+        sole = live[0] if len(live) == 1 else None
+        no_launch = ctx.options.no_launch
+        refusal: str | None = None
+        if sole is not None and not sole.assessment.verdict.active:
+            refusal = reopen_refusal(
+                sole.assessment,
+                facts.key[1],
+                blocker_refs(facts.key, draft.hold_reasons),
+            )
+            if refusal is None and no_launch:
+                refusal = NO_LAUNCH_REFUSAL
         row = ctx.status_rows.get(facts.key)
         kind = str(row.kind) if row is not None else None
         issue = facts.issue.value
         issue_open = issue is not None and issue["state"] == "open"
-        no_launch = ctx.options.no_launch
         capacity_fact = ctx.global_facts.get(LAUNCH_CAPACITY)
         capacity: LaunchCapacity | None = (
             capacity_fact.value if capacity_fact is not None else None
         )
         open_mode = _open_mode(
+            known=known,
             blocked=no_launch or not known or tbd or len(parts) >= 2,
-            single=single,
+            sole=sole,
+            refusal=refusal,
             issue_open=issue_open,
             kind=kind,
             bot_busy=draft.category == "bot_busy",
@@ -153,8 +248,8 @@ class InteractiveSessionContributor:
         draft.set_cell(
             SESSION_CELL,
             SessionCell(
-                folder=single.session["folder"] if single else None,
-                git=single.assessment.git_status if single else None,
+                folder=sole.session["folder"] if sole else None,
+                git=sole.assessment.git_status if sole else None,
                 active=single.assessment.verdict.active if single else None,
                 to_be_deleted=tbd,
                 session_count=len(parts),
@@ -163,6 +258,10 @@ class InteractiveSessionContributor:
                 capacity=capacity,
                 open_mode=open_mode,
                 can_delete=can_delete,
+                known=known,
+                text=_session_text(known, parts),
+                lines=_session_lines(parts, row),
+                refusal=refusal,
             ),
         )
         enabled = cycle_repos("interactive", ctx.repos, ctx.settings, ctx.options)

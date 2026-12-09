@@ -30,6 +30,7 @@ __all__ = [
     "CycleState",
     "Fact",
     "FooterItem",
+    "FooterZone",
     "GroupKey",
     "GroupNode",
     "Highlight",
@@ -62,6 +63,7 @@ Cost = Literal["github", "local"]
 Scope = Literal["active", "groups", "all"]
 Highlight = Literal["colours", "active", "next"]
 Assignment = Literal["me", "other", "none"]
+FooterZone = Literal["left", "centre", "right"]
 
 
 @dataclass(frozen=True)
@@ -202,11 +204,17 @@ class GroupNode:
 
 @dataclass(frozen=True)
 class FooterItem:
-    """One footer segment's text."""
+    """One footer segment's text.
+
+    ``id`` and ``zone`` are copied from the rendering segment by
+    ``publish.build_snapshot``; renderers leave them at their defaults.
+    """
 
     text: str
     tooltip: str | None = None
     attention: Attention = Attention.NONE
+    id: str = ""
+    zone: FooterZone = "left"
 
 
 @dataclass(frozen=True)

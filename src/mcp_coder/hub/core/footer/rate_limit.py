@@ -93,4 +93,4 @@ def render_rate_limit(snapshot: HubSnapshot) -> FooterItem:
     return FooterItem(text, "\n".join(lines), attention)
 
 
-RATE_LIMIT_SEGMENT = FooterSegment("rate_limit", 30, render_rate_limit)
+RATE_LIMIT_SEGMENT = FooterSegment("rate_limit", 30, render_rate_limit, "left")

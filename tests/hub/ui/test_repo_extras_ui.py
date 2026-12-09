@@ -158,7 +158,8 @@ def test_dialog_shows_the_extras_and_the_chores_list(
 
     github = dialog.widgets[(A, "github")]
     assert isinstance(github, QLabel)
-    assert "https://github.com/owner/a" in github.text()
+    assert github.text() == '<a href="https://github.com/owner/a">a</a>'
+    assert dialog.table.cellWidget(0, 0) is github
     assert isinstance(dialog.widgets[(A, "chore_label")], QLineEdit)
     assert dialog.widgets[(A, "chore_label")].text() == "chores"
     assert isinstance(dialog.widgets[(A, "verify_repo")], QPushButton)
@@ -190,12 +191,24 @@ def test_link_activation_opens_the_browser_without_an_action(
     assert window.engine.runner.calls == [("repos", None, None)]
 
 
-def test_link_without_url_is_a_dash(
+def test_link_without_url_is_the_plain_repo_name(
     open_dialog: Callable[..., tuple[Any, Any]], monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    from PySide6.QtCore import Qt
+
     monkeypatch.setattr(settings_ui, "get_config_values", _unset)
     _window, dialog = open_dialog(_payload())
-    assert dialog.widgets[(A, "github")].text() == "–"
+    github = dialog.widgets[(A, "github")]
+    assert github.text() == "a"
+    assert github.textFormat() == Qt.TextFormat.PlainText
+
+
+def test_no_url_column(open_dialog: Callable[..., tuple[Any, Any]]) -> None:
+    _window, dialog = open_dialog(_payload())
+    table = dialog.table
+    texts = [table.horizontalHeaderItem(c).text() for c in range(table.columnCount())]
+    assert "GitHub" not in texts
+    assert texts.count("Repo") == 1
 
 
 def test_chores_is_a_disabled_dash_when_show_is_off(
@@ -251,7 +264,9 @@ def test_no_launch_disables_open_session_only(
 ) -> None:
     _window, dialog = open_dialog(_payload(no_launch=True))
     for repo in (A, B):
-        assert not dialog.widgets[(repo, "open_repo_session")].isEnabled()
+        session = dialog.widgets[(repo, "open_repo_session")]
+        assert not session.isEnabled()
+        assert session.toolTip() == settings_ui.OPEN_REPO_SESSION.tooltip
         assert dialog.widgets[(repo, "verify_repo")].isEnabled()
         assert dialog.widgets[(repo, "chore_label")].isEnabled()
 

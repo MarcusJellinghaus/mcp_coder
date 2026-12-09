@@ -107,6 +107,7 @@ def test_glyphs_are_painted_for_the_filterable_columns(
         "status",
         "pr",
         "jenkins",
+        "session",
     }
 
 
@@ -217,7 +218,7 @@ def test_table_state_still_restores(
     path = tmp_path / "state_hub.json"
     first = _open(qtbot, make_hub_window, FakeEngine(settings_path=path))
     first.tree.sortByColumn(TITLE_COL, Qt.SortOrder.DescendingOrder)
-    first.tree.setColumnWidth(TITLE_COL, 211)
+    first.tree.setColumnWidth(REPO_COL, 211)
     first.tree.setColumnHidden(STATUS_COL, True)
     first.save_table()
 
@@ -225,7 +226,7 @@ def test_table_state_still_restores(
     header = second.tree.header()
     assert header.sortIndicatorSection() == TITLE_COL
     assert header.sortIndicatorOrder() == Qt.SortOrder.DescendingOrder
-    assert second.tree.columnWidth(TITLE_COL) == 211
+    assert second.tree.columnWidth(REPO_COL) == 211
     assert second.tree.isColumnHidden(STATUS_COL)
 
 

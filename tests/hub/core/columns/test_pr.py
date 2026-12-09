@@ -72,6 +72,23 @@ def test_sort_key(row: RowView, expected: int) -> None:
     assert PR_COLUMN.sort_key(row) == expected
 
 
+@pytest.mark.parametrize(
+    ("row", "expected"),
+    [
+        (FULL, "#518"),
+        (NUMBER_ONLY, "#518"),
+        (NO_PR, None),
+        (MERGED_ROW, None),
+        (NO_CELL, None),
+    ],
+)
+def test_link_is_the_pr_number_without_flags(
+    row: RowView, expected: str | None
+) -> None:
+    assert PR_COLUMN.link is not None
+    assert PR_COLUMN.link(row) == expected
+
+
 @pytest.mark.parametrize("row", ALL_ROWS)
 def test_background_is_none_so_attention_tint_shows(row: RowView) -> None:
     assert PR_COLUMN.background(row) is None
@@ -80,8 +97,8 @@ def test_background_is_none_so_attention_tint_shows(row: RowView) -> None:
 def test_column_spec() -> None:
     assert PR_COLUMN.id == "pr"
     assert PR_COLUMN.header == "PR"
-    assert PR_COLUMN.order == 45
+    assert PR_COLUMN.order == 44
     assert PR_COLUMN.width == 200
     assert PR_COLUMN.default_visible is True
     assert PR_COLUMN.parts == {"pr_health", "issue"}
-    assert PR_COLUMN.double_click == "open_pr"
+    assert PR_COLUMN.double_click == ("open_pr",)

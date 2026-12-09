@@ -55,4 +55,4 @@ def render_sessions(snapshot: HubSnapshot) -> FooterItem | None:
     return FooterItem(text, tooltip, attention)
 
 
-SESSIONS_SEGMENT = FooterSegment("sessions", 35, render_sessions)
+SESSIONS_SEGMENT = FooterSegment("sessions", 35, render_sessions, "centre")

@@ -21,8 +21,10 @@ from mcp_coder.hub.core.assess.jenkins_mismatch import JenkinsMismatchContributo
 from mcp_coder.hub.core.assess.next_action import NextActionContributor
 from mcp_coder.hub.core.assess.pr_cell import PrCellContributor
 from mcp_coder.hub.core.assess.priority import PriorityContributor
+from mcp_coder.hub.core.assess.relations import RelationsContributor
 from mcp_coder.hub.core.assess.status import StatusContributor
 from mcp_coder.hub.core.assess.tasks import TasksContributor
+from mcp_coder.hub.core.columns.basic import NEXT_ACTION_COLUMN
 from mcp_coder.hub.core.model import (
     AssessContext,
     Attention,
@@ -135,6 +137,7 @@ def test_contributor_spec() -> None:
         ("attention", 120),
         ("tasks", 130),
         ("hold", 150),
+        ("relations", 160),
         ("jenkins_cell", 150),
         ("jenkins_mismatch", 200),
         ("epic", 200),
@@ -148,13 +151,14 @@ def test_contributor_spec() -> None:
     assert isinstance(CONTRIBUTORS[2], AttentionContributor)
     assert isinstance(CONTRIBUTORS[3], TasksContributor)
     assert isinstance(CONTRIBUTORS[4], HoldContributor)
-    assert isinstance(CONTRIBUTORS[5], JenkinsCellContributor)
-    assert isinstance(CONTRIBUTORS[6], JenkinsMismatchContributor)
-    assert isinstance(CONTRIBUTORS[7], EpicContributor)
-    assert isinstance(CONTRIBUTORS[8], PriorityContributor)
-    assert isinstance(CONTRIBUTORS[9], NextActionContributor)
-    assert isinstance(CONTRIBUTORS[10], InteractiveSessionContributor)
-    assert isinstance(CONTRIBUTORS[11], AwaitingBlockerContributor)
+    assert isinstance(CONTRIBUTORS[5], RelationsContributor)
+    assert isinstance(CONTRIBUTORS[6], JenkinsCellContributor)
+    assert isinstance(CONTRIBUTORS[7], JenkinsMismatchContributor)
+    assert isinstance(CONTRIBUTORS[8], EpicContributor)
+    assert isinstance(CONTRIBUTORS[9], PriorityContributor)
+    assert isinstance(CONTRIBUTORS[10], NextActionContributor)
+    assert isinstance(CONTRIBUTORS[11], InteractiveSessionContributor)
+    assert isinstance(CONTRIBUTORS[12], AwaitingBlockerContributor)
 
 
 def test_sessions_error_comes_first() -> None:
@@ -249,10 +253,13 @@ def test_why_lines() -> None:
     part = _part()
     ctx = make_context(status_rows={KEY: _session_row()}, global_facts=SUMMARY_OK)
     row = _row(_facts(sessions=_sessions(part)), ctx)
-    expected = [
-        *part.assessment.to_explain().splitlines(),
-        "Folder: C:/w/repo_1",
-        "Git: Clean",
-        "VS Code: Running (title)",
-    ]
-    assert list(row.why) == expected
+    assert list(row.why) == part.assessment.to_explain().splitlines()
+
+
+def test_next_action_tooltip_has_no_session_lines() -> None:
+    ctx = make_context(status_rows={KEY: _session_row()}, global_facts=SUMMARY_OK)
+    row = _row(_facts(sessions=_sessions(_part())), ctx)
+    tooltip = NEXT_ACTION_COLUMN.tooltip(row)
+    assert tooltip is not None
+    assert "Folder:" not in tooltip
+    assert "VS Code:" not in tooltip
