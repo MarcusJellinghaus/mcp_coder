@@ -37,9 +37,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 3: Move MCP config warning tests to test_verify_mcp_config_warnings.py — [step_3.md](./steps/step_3.md)
 
-- [ ] Implementation: move `TestMcpConfigWarnings`, `TestMcpConfigWarningsDynamicWidth`; fix imports and module docstrings
-- [ ] Quality checks (mypy, ruff, pytest unit 7 + 19, collection count 472, file size ≤ 650) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: move `TestMcpConfigWarnings`, `TestMcpConfigWarningsDynamicWidth`; fix imports and module docstrings
+- [x] Quality checks (mypy, ruff, pytest unit 7 + 19, collection count 472, file size ≤ 650) — fix all issues
+- [x] Commit message prepared
 
 ### Step 4: Move main() exit-code tests to test_verify_exit_code_orchestration.py — [step_4.md](./steps/step_4.md)
 
