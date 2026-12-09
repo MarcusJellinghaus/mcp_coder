@@ -34,12 +34,14 @@ No source change.
    (`list_symbols` / read its imports). Confirm `get_working_tree_status`, `is_rebase_in_progress`
    and `get_branch_name_for_logging` still resolve there, and that no test patches a guard / session
    collaborator on `rebase_module` while running the real moved function.
-2. **No test lost:** base branch via `get_base_branch`; `git diff <base>...HEAD --
-   tests/workflows/rebase` with `compact=False`, `search="^[+-]\s*(def test_|@pytest\.mark\.)"`.
-   The set of removed `def test_*` names must equal the set of added ones (27 from
-   `test_llm_steps.py` + `TestShowStage`/`TestHasConflictMarkers`'s 4 from `test_git_helpers.py`), and
-   every removed `@pytest.mark.git_integration` reappears.
-3. **Compact diff:** `git diff <base>...HEAD` (compact) shows only moves, imports, patch-target /
+2. **No test lost:** base branch via `get_base_branch`; `git diff <base> -- tests/workflows/rebase`
+   (base against the working tree, so step 5's uncommitted changes are included) with
+   `compact=False`, `search="^[+-]\s*(def test_|@pytest\.mark\.)"`.
+   The set of removed `def test_*` names must equal the set of added ones: 31 each — all 27 from
+   `test_llm_steps.py` + `TestShowStage`/`TestHasConflictMarkers`'s 4 from `test_git_helpers.py` —
+   and every removed `@pytest.mark.git_integration` reappears.
+3. **Compact diff:** `git diff <base>` (compact; base against the working tree, so step 5's
+   uncommitted changes are reviewed too) shows only moves, imports, patch-target /
    logger-name retargets, the two added patches in `test_workflow.py`, new-module docstrings /
    logger and the docstring name edits.
 4. **File size:** `check_file_size(max_lines=650)` — none of the files listed in `summary.md` is

@@ -52,10 +52,10 @@ Test-side moves (verbatim) from `test_llm_steps.py` to `test_session.py`: `_resp
    silently.)
 3. Both `caplog.at_level(logging.WARNING, logger="mcp_coder.workflows.rebase")` in the moved tests →
    `logger="mcp_coder.workflows.rebase_session"` (a miss can pass silently via the root handler).
-4. `test_llm_steps.py`: delete the moved code; remove now-unused imports (`logging`, `Any`,
-   `MagicMock` if unused, `LLM_INACTIVITY_TIMEOUT_SECONDS`, `_prompt_in_session`, the empty
-   `from mcp_coder.workflows.rebase import (...)`); remove the session names from its docstring
-   (names only).
+4. `test_llm_steps.py`: delete the moved code; remove `_prompt_in_session` from the
+   `from mcp_coder.workflows.rebase import (...)` (delete that statement once empty), then delete
+   whatever other imports `mcp__mcp-tools-py__run_ruff_check` reports unused (F401) — no hand list;
+   remove the session names from its docstring (names only).
 
 ### Source
 
