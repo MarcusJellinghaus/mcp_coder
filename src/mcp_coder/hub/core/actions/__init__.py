@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from .assign import ASSIGN_ME
 from .base import Action
 from .issue_history import HISTORY
 from .menu import OPEN_CONFIG, REPOS, RUN_VERIFY
@@ -29,6 +30,7 @@ ACTIONS: list[Action] = [
     OPEN_PR,
     OPEN_ISSUE,
     REFRESH_ISSUE,
+    ASSIGN_ME,
     DELETE_SESSION_FOLDER,
     SHOW_SESSION,
     OPEN_SESSION,
