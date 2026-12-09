@@ -23,6 +23,19 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: Reorganise the create_pr tests to mirror the coming modules — [step_1.md](./steps/step_1.md)
+
+- [ ] Implementation: rename `test_file_operations.py` → `test_cleanup.py` and `test_generation.py` → `test_summary.py`, move `TestCleanupRepository` into `test_cleanup.py`, fix imports (test count unchanged)
+- [ ] Quality checks — fix all issues (pytest targeted, mypy, ruff, file size, compact diff)
+- [ ] Commit message prepared
+
+### Step 2: Move the step functions out of `create_pr/core.py` — [step_2.md](./steps/step_2.md)
+
+- [ ] Implementation: move functions into `cleanup.py`, `summary.py`, `prerequisites.py`; update `core.py` imports/docstring; retarget test imports and patch strings; update docs line numbers
+- [ ] Quality checks — fix all issues (pytest targeted + git_integration + full unit suite, mypy, ruff, pylint, vulture, lint-imports, tach, file size, compact diff)
+- [ ] Commit message prepared
 
 ## Pull Request
+
+- [ ] PR review: review the full branch diff against the base branch
+- [ ] PR summary prepared
