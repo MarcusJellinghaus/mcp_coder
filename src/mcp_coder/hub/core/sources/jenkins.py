@@ -12,6 +12,11 @@ its job path) gets its console log read once; the label the log ended on
 overlays the cached labels (``pending_label``) until a GitHub read taken after
 the build's end holds it. Such builds are published as ``FINISHED_BUILDS``
 for ``KEEP_FINISHED`` after their end.
+
+Started builds: an ``(issue, step)`` pair that is queued or running and was not
+seen by the previous poll is published as ``STARTED_BUILDS`` while it stays
+queued or running. Pairs already there on the first poll of their job path are
+baseline only.
 """
 
 from __future__ import annotations
@@ -98,6 +103,13 @@ class FinishedBuild:
 
 FINISHED_BUILDS: PartKey[tuple[FinishedBuild, ...]] = PartKey("finished_builds")
 """Global fact: builds that finished after the baseline, kept ``KEEP_FINISHED``."""
+
+StartKey = tuple[IssueKey, str]
+"""``(issue key, step)`` of a queued or running build."""
+
+STARTED_BUILDS: PartKey[frozenset[StartKey]] = PartKey("started_builds")
+"""Global fact: queued / running ``(issue, step)`` pairs that appeared after the
+baseline; a pair leaves once neither a queue item nor a running build of it is seen."""
 
 
 def pending_update(
@@ -236,6 +248,21 @@ def _waiting(builds: Iterable[BuildInfo]) -> BuildInfo | None:
     return min(unnamed, key=lambda b: (b.timestamp, b.number), default=None)
 
 
+def _start_pairs(
+    by_issue: Mapping[IssueKey, list[tuple[str, BuildInfo]]],
+    queued: Mapping[IssueKey, set[str]],
+) -> set[StartKey]:
+    """Return the pairs of the running builds and the queue items."""
+    pairs = {
+        (key, step)
+        for key, builds in by_issue.items()
+        for step, build in builds
+        if build.status == "running"
+    }
+    pairs.update((key, step) for key, steps in queued.items() for step in steps)
+    return pairs
+
+
 class JenkinsSource:
     """Reads executors, queue and recent builds of the shown repos' job paths."""
 
@@ -266,6 +293,10 @@ class JenkinsSource:
         self._finished: list[FinishedBuild] = []
         self._overlays: dict[IssueKey, datetime] = {}
         """Keys whose ``pending_label`` this source set, to that build's end."""
+        self._seen: frozenset[StartKey] = frozenset()
+        """Queued / running pairs of the previous poll."""
+        self._started: frozenset[StartKey] = frozenset()
+        """Pairs published as ``STARTED_BUILDS``."""
 
     def enabled(self, settings: Settings) -> bool:
         """Return ``True``; without credentials the poll reports not configured."""
@@ -384,12 +415,31 @@ class JenkinsSource:
         if end is not None and fetched is not None and fetched > end:
             del self._overlays[key]
 
+    def _update_started(self, ctx: PollContext, current: set[StartKey]) -> None:
+        """Keep the listed pairs still seen; add the new ones of job paths read before.
+
+        Must run before ``_previous_paths`` is overwritten by this poll.
+        """
+
+        def path_read_before(key: IssueKey) -> bool:
+            ref = ctx.repos.by_full_name(key[0])
+            return ref is not None and ref.executor_job_path in self._previous_paths
+
+        self._started = frozenset(
+            pair
+            for pair in current
+            if pair in self._started
+            or (pair not in self._seen and path_read_before(pair[0]))
+        )
+        self._seen = frozenset(current)
+
     def poll(self, ctx: PollContext) -> SourceResult:  # pylint: disable=too-many-locals
         """Read executors, queue and builds; map the builds to their issues.
 
         Returns:
-            ``JENKINS`` per issue with a build or a queue item, ``EXECUTORS``
-            and ``FINISHED_BUILDS`` as global facts, and per issue one memory
+            ``JENKINS`` per issue with a build or a queue item, ``EXECUTORS``,
+            ``FINISHED_BUILDS`` and ``STARTED_BUILDS`` as global facts, and per
+            issue one memory
             update writing ``last_build`` and setting / clearing
             ``pending_label``. Not configured: ``EXECUTORS`` = ``Fact(None)``
             and the clearing updates of the overlays this source set.
@@ -402,6 +452,8 @@ class JenkinsSource:
         if client is None:
             self._previous = None
             self._previous_paths = frozenset()
+            self._seen = frozenset()
+            self._started = frozenset()
             not_configured: dict[PartKey[Any], Fact[Any]] = {EXECUTORS: Fact(None, now)}
             return SourceResult(
                 global_facts=not_configured, memory=self._clear_overlays(ctx)
@@ -451,11 +503,13 @@ class JenkinsSource:
             if entry.log_label and end is not None:
                 self._overlays[entry.key] = max(end, self._overlays.get(entry.key, end))
         memory = self._overlay_memory(ctx, new, memory)
+        self._update_started(ctx, _start_pairs(by_issue, queued))
 
         self._previous = builds
         self._previous_paths = frozenset(paths)
         global_facts: dict[PartKey[Any], Fact[Any]] = {
             EXECUTORS: Fact(JenkinsExecutors(summary, _waiting(builds)), now),
             FINISHED_BUILDS: Fact(tuple(self._finished), now),
+            STARTED_BUILDS: Fact(self._started, now),
         }
         return SourceResult(facts=facts, global_facts=global_facts, memory=memory)

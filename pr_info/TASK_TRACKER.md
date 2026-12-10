@@ -31,9 +31,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: `jenkins` source publishes `STARTED_BUILDS` ([step_2.md](./steps/step_2.md))
 
-- [ ] Implementation: move fakes to `tests/hub/core/sources/jenkins_fakes.py`, `test_jenkins_started.py`; `StartKey`, `STARTED_BUILDS`, `_start_pairs`, pair tracking in `JenkinsSource`; docs (data-model §3 row)
-- [ ] Quality checks (mypy, ruff, targeted pytest) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: move fakes to `tests/hub/core/sources/jenkins_fakes.py`, `test_jenkins_started.py`; `StartKey`, `STARTED_BUILDS`, `_start_pairs`, pair tracking in `JenkinsSource`; docs (data-model §3 row)
+- [x] Quality checks (mypy, ruff, targeted pytest) — fix all issues
+- [x] Commit message prepared
 
 ### Step 3: `build_refresh` re-reads the issue of a started build ([step_3.md](./steps/step_3.md))
 
