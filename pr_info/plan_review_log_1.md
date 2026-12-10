@@ -28,3 +28,26 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-10
+
+**Findings**:
+
+pr_info/steps/step_8.md:82 — high — The timer (fallback) path still calls `run_launch_cycle` unchanged, and its capacity is still `sum(verdict.active) + len(restarted)` (`workflows/vscodeclaude/cycle.py:315`). Step 3's `due()` applies `min_gap` only to requests, so a timer run can start seconds after a requested run that just launched a session. That session can assess as inactive inside `LAUNCH_GRACE_SECONDS` (the stored PID is the short-lived cmd.exe), so the timer run does not count it and launches past `max_sessions`. The issue requires a capacity helper that counts sessions in grace as occupied, "else fast runs over-launch", but the plan uses `occupied_count` (step_7.md:63) only on the requested path. Fix: make `run_launch_cycle`'s `current_count` count active-or-within-grace sessions (put the helper in vscodeclaude so both paths share it), or apply the gap to timer runs too. Add a test where a within-grace inactive session blocks a timer-path launch at capacity.
+pr_info/steps/step_9.md:41 — medium — `bot_work_pending` and `bot_signature` read all of `snapshot.issues`, which covers every shown repo, not only the bot-enabled repos in `ctx.repos`. A shown repo with `bot` off that has a `WORKFLOW_MAPPING`/`status-10` issue keeps the 1-min timer dispatching forever, which defeats the step's timer gate and costs one incremental GitHub list per bot repo on each run. Status-label changes in non-bot repos also trigger bot runs. Fix: limit the pending check (step_9.md:44) to issues of `ctx.repos`, and filter the signature the same way.
+pr_info/steps/step_8.md:87 — low — The timer path honours the back-off (`skip_issues`) but never updates it. When a timer run retries an expired key and it fails again, the key gets no renewed back-off and `failures` does not grow. When it succeeds, the stale entry is not popped. Fix: derive the per-key result from the timer run's outcomes (as `_run_op` does), or state that only requested runs update the back-off.
+
+**Decisions**:
+
+tasks
+
+- pr_info/steps/step_8.md:82 — move the capacity helper (active or within `LAUNCH_GRACE_SECONDS` counts as occupied) into vscodeclaude so both paths share it. Use it for `current_count` in `run_launch_cycle` (workflows/vscodeclaude/cycle.py:315) in place of `sum(verdict.active) + len(restarted)`, and in place of `occupied_count` on the requested path (step_7.md:63). Add a test where an inactive session still within grace blocks a timer-path launch at `max_sessions`.
+- pr_info/steps/step_9.md:41 — limit `bot_work_pending` and `bot_signature` to issues of the bot-enabled repos in `ctx.repos`, not all of `snapshot.issues`, so a shown repo with bot off neither keeps the 1-min timer dispatching nor triggers bot runs. Add a test where a pending-status issue in a non-bot repo does not make the bot due and does not change the signature.
+- pr_info/steps/step_8.md:87 — have the timer path update `self._backoff` from its own launch and restart outcomes, the same way `_run_op` does: a failure renews the back-off and increases `failures`, a success pops the entry. Add a test that a failed retry on the timer path extends the back-off and a successful one clears it.
+
+**Changes**:
+
+applied
+applied
+applied
+applied
