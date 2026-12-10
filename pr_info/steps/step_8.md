@@ -42,6 +42,8 @@ def _reconcile(self, ctx: CycleContext) -> CycleResult     # requested run
 def _run_op(self, op: Op, ctx, config, cache, occupied: int,
             outcomes: list[LaunchOutcome]) -> OpResult     # one operation under the locks
 def _merge_outcomes(self, outcomes, registry, now) -> RowFactMap
+def _settle_timer_backoff(self, retried: Mapping[IssueKey, OpKind],
+                          outcomes: Sequence[LaunchOutcome], registry, now) -> None  # timer path
 def wake_at(self) -> datetime | None   # returns self._next_wake (one attribute read, thread-safe)
 
 OpResult = Literal["done", "failed", "skipped", "capacity"]
@@ -56,10 +58,11 @@ def due(..., min_gaps=None, wakes: Mapping[str, datetime | None] | None = None) 
 
 ## HOW
 - `run`: `if not ctx.requested:` today's full path (unchanged apart from `_merge_outcomes`), else
-  `_reconcile`. `_carry_over` returns the accumulated facts (expired ones dropped).
-- `_reconcile` imports and reuses: `plan_ops`, `occupied_count`, `next_backoff`
-  (`interactive_plan`); `build_assessments`, `stamp_inactive_since`, `append_assessment_audit`
-  (`workflows.vscodeclaude.assessment`); `cleanup_session` (`cleanup`); `restart_closed_sessions`
+  `_reconcile`. `_carry_over` returns the accumulated facts (expired ones dropped). The timer path
+  additionally settles the back-off of the keys it retried (see below).
+- `_reconcile` imports and reuses: `plan_ops`, `next_backoff` (`interactive_plan`);
+  `build_assessments`, `stamp_inactive_since`, `append_assessment_audit`, `occupied_count`
+  (`workflows.vscodeclaude.assessment`, step 6 — the same grace-aware count the timer path uses); `cleanup_session` (`cleanup`); `restart_closed_sessions`
   (`session_restart`); `process_eligible_issues` (`eligible_launch`); `snapshot_cache`,
   `session_change_locks`, `sessions_lock` (`..interactive`); `DETECTION_LOCK`; the `STATUS_ROWS_KEY`
   from step 4.
@@ -84,6 +87,19 @@ def due(..., min_gaps=None, wakes: Mapping[str, datetime | None] | None = None) 
   `restart_assessments` and those issues from the issues `_launch_for_repos` sees (a filtered copy of
   the launch cache; assessments, cleanup and housekeeping keep the full cache). Default
   `frozenset()` keeps the CLI call shape unchanged.
+- Timer path updates the back-off from its own outcomes, as `_run_op` does
+  (`_settle_timer_backoff(retried, outcomes, now)`):
+  - `retried` = the keys whose back-off had expired at run start (`retry_at <= now`, so not in
+    `skip_issues`) **and** that `plan_ops(rows, ..., backoff={}, now)` plans from the run's
+    `STATUS_ROWS` — the retries this run attempts, with their op kind.
+  - success: the run's outcomes hold a `started` / `restarted` / `deleted` / `removed_missing`
+    outcome for the key (canonical key via the registry) → `self._backoff.pop(key)`.
+  - otherwise failure → `self._backoff[key] = next_backoff(self._backoff[key], now)` (failures + 1,
+    longer delay) — except a `launch` key when the run recorded a repo-level `at capacity` outcome
+    for its repo (capacity is not a failure, as `"capacity"` in `_run_op`; entry kept as is).
+  - expired keys that are not planned any more (row gone, issue closed) are popped, so they stop
+    waking the cycle.
+  On a rate limit (partial run) the back-off is left unchanged.
 - Retry of an expired back-off: at the end of every run (both paths) the cycle sets
   `self._next_wake = min(b.retry_at for b in self._backoff.values() if b.retry_at > now)` (else
   `None`). `CycleRunner.start_due` passes `wakes = {name: cycle.wake_at()}` (cycles without
@@ -136,6 +152,10 @@ return CycleResult(facts=_merge_outcomes(...), global_facts={LAUNCH_CAPACITY: Fa
   gets `skip_issues=frozenset()`;
 - timer run skips an issue in back-off: the injected `launch` gets `skip_issues` with that key while
   `retry_at > now`, and without it once expired;
+- timer-path back-off update: an expired key retried by the timer run whose fake `launch` records no
+  success outcome → back-off renewed with `failures` + 1 and a later `retry_at`; the same retry with
+  a `started` / `restarted` outcome → entry removed; a launch key with a repo-level `at capacity`
+  outcome → entry unchanged; an expired key no longer planned → entry removed;
 - `wake_at()` is the earliest future `retry_at` after a failing run, `None` once the back-off is
   cleared.
 - `run_launch_cycle` tests: a session / eligible issue in `skip_issues` is neither restarted nor

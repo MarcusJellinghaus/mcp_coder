@@ -1,4 +1,4 @@
-# Step 6 — Split stamping from the audit write; audit only on change
+# Step 6 — Split stamping from the audit write; audit only on change; grace-aware capacity
 
 Phase 3, preparation. See `pr_info/steps/summary.md`, sections "1." (audit) and "3.".
 
@@ -11,6 +11,12 @@ Phase 3, preparation. See `pr_info/steps/summary.md`, sections "1." (audit) and 
 `vscodeclaude_audit.json` keeps a fixed number of runs (`MAX_AUDIT_RUNS`), so a run block is appended
 only when the run changed state: it acted (cleanup delete/removal, restart) or stamped/cleared an
 `inactive_since`. The stamping is callable on its own (the reconciler in step 8 uses it).
+
+The session capacity counts a session as occupied when it is active **or within
+`LAUNCH_GRACE_SECONDS`**, in one vscodeclaude helper shared by the timer path (`run_launch_cycle`)
+and the reconciler's requested path (step 8). A just-launched session can assess as inactive during
+grace (the stored PID is the short-lived `cmd.exe`); a timer run that starts seconds after a
+requested launch must not count it as free and launch past `max_sessions`.
 
 ## WHERE
 - `src/mcp_coder/workflows/vscodeclaude/assessment.py`
@@ -43,6 +49,11 @@ def apply_assessments(assessments, sessions, *, write_audit: bool,
     The audit still covers every assessment, excluded folders included.
 
     Returns: whether a stamp changed."""
+
+def occupied_count(assessments: Mapping[str, SessionAssessment]) -> int:
+    """Count the sessions holding a slot: active, or inactive but within launch grace.
+
+    Returns: the number of occupied session slots."""
 ```
 
 ## HOW
@@ -61,6 +72,12 @@ def apply_assessments(assessments, sessions, *, write_audit: bool,
   the assessments were taken before the restart, so stamping them would write `inactive_since` again
   right after `update_session_pid(restarted_at=...)` cleared it ("restart clears `inactive_since`",
   summary and step 2). Compare folders as `_in_folders` does (as given or `str(Path(folder))`).
+- `occupied_count(assessments)` = `sum(1 for a in assessments.values() if a.verdict.active or
+  a.signals.within_grace)`.
+- `run_launch_cycle`: `current_count = occupied_count(assessments) + len(restarted)` in place of
+  `sum(... a.verdict.active ...) + len(restarted)`. `len(restarted)` stays: the assessments predate
+  the restarts, and a RESTART decision needs ≥ `INACTIVE_CONFIRM_SECONDS` inactive (> grace), so a
+  restarted session is never counted twice. Update the comment above it.
 
 ## ALGORITHM
 ```
@@ -89,7 +106,12 @@ stamp_inactive_since(assessments, exclude):
     `last_active` advance) while the audit still records it.
 - `run_launch_cycle` tests: a run that neither acts nor stamps appends no audit run; a run that
   restarts or deletes appends one; a session restarted in the cycle (assessed inactive outside
-  grace before the restart) has no `inactive_since` in the store after the cycle.
+  grace before the restart) has no `inactive_since` in the store after the cycle;
+  at `max_sessions` with one session counted only because it is inactive but within grace (plus
+  active ones up to the limit), an eligible issue is **not** launched (capacity `skipped` outcome) —
+  the timer-path over-launch guard; the same setup with the session outside grace launches.
+- `test_assessment_orchestration.py`: `occupied_count` counts active and within-grace sessions only
+  (parametrized: active, inactive within grace, inactive outside grace).
 
 ## Checks
 mypy, ruff, pytest (unit filter) on the changed test files.

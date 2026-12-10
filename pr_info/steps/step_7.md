@@ -9,7 +9,8 @@ Phase 3. See `pr_info/steps/summary.md`, section "3. Interactive reconciler".
 
 ## Goal
 Pure, Qt-free, IO-free functions that turn the published snapshot's `STATUS_ROWS` into per-issue
-operations, count occupied session slots, and compute per-issue back-off.
+operations and compute per-issue back-off. (Slot counting is `occupied_count` in
+`workflows/vscodeclaude/assessment.py`, step 6, shared with the timer path.)
 
 ## WHERE
 - New `src/mcp_coder/hub/core/cycles/interactive_plan.py`
@@ -41,7 +42,6 @@ def plan_ops(
     now: datetime,
 ) -> list[Op]
 
-def occupied_count(assessments: Mapping[str, SessionAssessment]) -> int
 def next_backoff(prev: Backoff | None, now: datetime) -> Backoff
 ```
 
@@ -60,8 +60,6 @@ def next_backoff(prev: Backoff | None, now: datetime) -> Backoff
   `(repo_order[repo], -stage(issue))`, stable — "repo config order, later stage first" as
   `_filter_eligible_vscodeclaude_issues`. `stage` = numeric prefix of `get_issue_status(issue)`
   (`status-07:...` → 7; no status → 0). Cleanups/restarts keep row order.
-- `occupied_count`: sessions whose assessment is active or within launch grace (a just-launched
-  session can assess inactive during grace; counting it prevents over-launching).
 - `next_backoff`: failures = prev.failures + 1 (1 without prev); delay =
   `min(BACKOFF_BASE * 2 ** (failures - 1), BACKOFF_MAX)`; `retry_at = now + delay`.
 
@@ -77,7 +75,7 @@ return cleanups + restarts + sorted(launches, key=(repo_order, -stage))
 ```
 
 ## DATA
-`list[Op]`; `int`; `Backoff`.
+`list[Op]`; `Backoff`.
 
 ## Tests (write first)
 - each row kind → expected op / no op; uncovered repo skipped; back-off active skipped, expired
@@ -85,7 +83,6 @@ return cleanups + restarts + sorted(launches, key=(repo_order, -stage))
 - duplicate sessions: two session rows (SKIP) plus a `create` row for the same key → no launch;
 - order: cleanups before restarts before launches; launches by repo order then later stage first;
 - `canonical` returning `None` skips the row; case-insensitive repo match;
-- `occupied_count` counts active and within-grace sessions only;
 - `next_backoff`: 1, 2, 4 min …, capped at 30 min.
 
 ## Checks

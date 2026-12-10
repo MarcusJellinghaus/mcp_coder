@@ -45,8 +45,10 @@ it has been inactive for at least `INACTIVE_CONFIRM_SECONDS` (5 min), measured f
 - A run that starts clears the request; a request while running stays and yields one follow-up run;
   a request without a context (`--no-launch`, toggles off, no repos) stays pending.
 - `CycleContext.requested: bool` tells a requested run from a timer (fallback) run.
-- New optional protocol `TriggeredCycle` (`signature(snapshot) -> object`). In the **full-build
-  branch** of `HubEngine._publish` the engine computes `(cycle_repos(...), cycle.signature(snapshot))`
+- New optional protocol `TriggeredCycle` (`signature(snapshot, repos, registry) -> object`; `repos` is
+  the cycle's `cycle_repos(...)`, so a signature covers only the repos the cycle acts on). In the
+  **full-build branch** of `HubEngine._publish` the engine computes
+  `(repos, cycle.signature(snapshot, repos, registry))`
   per triggered cycle and calls `CycleRunner.request` when it differs from the previous one.
   `cycle_repos` in the signature makes settings/toggle changes trigger at the same single point;
   footer-only publishes never trigger. The first publish only records the signature.
@@ -54,11 +56,13 @@ it has been inactive for at least `INACTIVE_CONFIRM_SECONDS` (5 min), measured f
   engine-derived `STATUS_ROWS` global fact (`repo, number, folder, kind` per row — `kind` is the
   decided `SessionAction` or the launch-preview kind), so its own facts (`LAUNCH_OUTCOMES`,
   `LAUNCH_CAPACITY`) and bookkeeping fields never enter it. The bot projects the status labels and
-  open-blocker flag of `snapshot.issues`.
+  open-blocker flag of the `snapshot.issues` of its repos.
 
 ### 3. Interactive reconciler (phase 3)
 - Timer run = fallback = today's full `run_launch_cycle` (housekeeping: `.to_be_deleted` retry, orphan
-  warnings), unchanged except for the audit rule.
+  warnings), unchanged except for the audit rule and its capacity: `current_count` uses the shared
+  grace-aware `occupied_count` (`workflows/vscodeclaude/assessment.py`) + `len(restarted)`, so a
+  timer run right after a requested launch does not over-launch.
 - Requested run = per-issue operations planned by the pure `plan_ops` (new
   `hub/core/cycles/interactive_plan.py`) from `STATUS_ROWS`: `cleanup` (DELETE / REMOVE_MISSING),
   `restart` (RESTART), `launch` (`create` / `create_untrusted` without any session row for the key).
@@ -68,20 +72,24 @@ it has been inactive for at least `INACTIVE_CONFIRM_SECONDS` (5 min), measured f
   `process_eligible_issues(all_cached_issues=[issue])`.
 - Safety: per-issue gap = the re-assessment's `signals.within_grace` (age since
   `max(started_at, restarted_at)` < `LAUNCH_GRACE_SECONDS`, so user launches/reopens are covered);
-  capacity = `occupied_count` over a fresh assessment of **all** sessions (active or within grace
-  count as occupied); restarts stay capacity-ungated; failures get exponential back-off per issue
-  (dict on the cycle instance) and a `skipped` outcome. The timer path honours the back-off too
-  (`run_launch_cycle(skip_issues=...)`: no restart/launch for those issues); an expired back-off
-  makes the cycle due (`due(wakes=...)` from the cycle's `wake_at()`), as a requested run.
+  capacity = the shared `occupied_count` over a fresh assessment of **all** sessions (active or
+  within grace count as occupied); restarts stay capacity-ungated; failures get exponential back-off
+  per issue (dict on the cycle instance) and a `skipped` outcome. The timer path honours the back-off
+  too (`run_launch_cycle(skip_issues=...)`: no restart/launch for those issues) and updates it from
+  its own outcomes for the expired keys it retried (failure renews, success clears, capacity keeps);
+  an expired back-off makes the cycle due (`due(wakes=...)` from the cycle's `wake_at()`), as a
+  requested run.
 - Outcomes accumulate per issue on the cycle instance and expire after 2 × the cycle interval (below
   the 3 × `STALE_FACTOR` staleness); `LAUNCH_CAPACITY` is emitted with `now` on every run.
 - Interactive `min_gap` = `LAUNCH_GRACE_SECONDS` (phase 2 over-launch guard).
 
 ### 4. Bot trigger (phase 4)
-- `LaunchBotCycle` becomes a `TriggeredCycle`. Requested runs always dispatch. Timer runs (1 min, as
-  today) dispatch only while bot work is pending (an open issue carrying a `WORKFLOW_MAPPING` label or
-  `status-10:pr-created`) and no lock-skip back-off is running; otherwise they return the previous
-  `BOT_SUMMARY`. A lock-skipped run sets an exponential back-off (1 → 8 min).
+- `LaunchBotCycle` becomes a `TriggeredCycle`. Its signature and pending check cover only the issues
+  of the bot-enabled repos (`ctx.repos` / the engine's `cycle_repos`), so a shown repo with `bot` off
+  neither triggers nor keeps the timer dispatching. Requested runs always dispatch. Timer runs (1 min,
+  as today) dispatch only while bot work is pending (an open issue of a bot repo carrying a
+  `WORKFLOW_MAPPING` label or `status-10:pr-created`) and no lock-skip back-off is running; otherwise
+  they return the previous `BOT_SUMMARY`. A lock-skipped run sets an exponential back-off (1 → 8 min).
 - `run_dispatch_cycle`, its own `get_all_cached_issues` read and the dispatch lock are unchanged (D-01).
 
 ### 5. Docs (phase 5)
@@ -102,7 +110,7 @@ in `docs/hub/open-decisions.md`, interval-free texts (`LAUNCHES_NEXT_CYCLE`, `at
 ## Files
 
 ### Created
-- `src/mcp_coder/hub/core/cycles/interactive_plan.py` — pure `plan_ops`, `occupied_count`, back-off.
+- `src/mcp_coder/hub/core/cycles/interactive_plan.py` — pure `plan_ops`, back-off.
 - `tests/hub/core/cycles/test_interactive_plan.py`
 - `tests/hub/core/cycles/test_interactive_reconcile.py`
 
@@ -110,11 +118,11 @@ in `docs/hub/open-decisions.md`, interval-free texts (`LAUNCHES_NEXT_CYCLE`, `at
 - `src/mcp_coder/workflows/vscodeclaude/types.py` — `inactive_since`, `DetectionSignals.inactive_seconds`, `Transition.inactive_seconds`, `_flatten`.
 - `src/mcp_coder/workflows/vscodeclaude/detection.py` — `gather_signals`.
 - `src/mcp_coder/workflows/vscodeclaude/assessment_layers.py` — time guard, `user_requested`, `CONFIRMING_REASON` text.
-- `src/mcp_coder/workflows/vscodeclaude/assessment.py` — `user_requested`, stamping, audit split.
+- `src/mcp_coder/workflows/vscodeclaude/assessment.py` — `user_requested`, stamping, audit split, `occupied_count`.
 - `src/mcp_coder/workflows/vscodeclaude/sessions.py` — `update_session_pid` clears the stamp; `clear_session_last_active` removed.
 - `src/mcp_coder/workflows/vscodeclaude/session_reopen.py` — `reopen_copy`, no more clear call.
 - `src/mcp_coder/workflows/vscodeclaude/cleanup.py` — `cleanup_session` extracted.
-- `src/mcp_coder/workflows/vscodeclaude/cycle.py` — audit only on change; restarted folders not stamped; `skip_issues`.
+- `src/mcp_coder/workflows/vscodeclaude/cycle.py` — audit only on change; restarted folders not stamped; grace-aware `current_count`; `skip_issues`.
 - `src/mcp_coder/workflows/vscodeclaude/__init__.py` — docstring.
 - `src/mcp_coder/hub/core/actions/sessions.py` — reopen passes `user_requested=True`.
 - `src/mcp_coder/hub/core/scheduler.py` — `DEBOUNCE`, `ItemState.requested_at` / `last_timer_run`, `due(min_gaps=..., wakes=...)`.
@@ -144,8 +152,8 @@ in `docs/hub/open-decisions.md`, interval-free texts (`LAUNCHES_NEXT_CYCLE`, `at
 | 3 | 2 | Engine run requests: `requested_at`, `due()`, `CycleRunner.request`, `CycleContext.requested` |
 | 4 | 2 | Change signatures in `_publish`; interactive signature + `min_gap` |
 | 5 | 3 | Extract `cleanup_session` |
-| 6 | 3 | Split stamping from audit; audit only on change; restarted folders not stamped |
-| 7 | 3 | Pure planner: `plan_ops`, `occupied_count`, back-off |
+| 6 | 3 | Split stamping from audit; audit only on change; restarted folders not stamped; grace-aware `occupied_count` for `run_launch_cycle` |
+| 7 | 3 | Pure planner: `plan_ops`, back-off |
 | 8 | 3 | Interactive requested-run path (per-issue ops, queue, outcomes); back-off on both paths, wake on expiry |
 | 9 | 4 | Bot trigger |
 | 10 | 5 | Docs and texts |

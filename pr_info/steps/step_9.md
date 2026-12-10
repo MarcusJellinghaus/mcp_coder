@@ -8,8 +8,8 @@ Phase 4. See `pr_info/steps/summary.md`, section "4. Bot trigger".
 > changed modules. One commit.
 
 ## Goal
-`LaunchBotCycle` runs on snapshot changes in bot-relevant data, plus on its 1-minute timer **only
-while bot work is pending**; lock-skipped runs are retried with back-off. *Whether* to run changes,
+`LaunchBotCycle` runs on snapshot changes in bot-relevant data of its bot-enabled repos, plus on its
+1-minute timer **only while bot work is pending in those repos**; lock-skipped runs are retried with back-off. *Whether* to run changes,
 not *what* runs: `run_dispatch_cycle`, its own `get_all_cached_issues` read inside the dispatch lock
 (double-dispatch protection, D-01) and the lock itself stay unchanged.
 
@@ -22,14 +22,19 @@ not *what* runs: `run_dispatch_cycle`, its own `get_all_cached_issues` read insi
 LOCK_BACKOFF_BASE = timedelta(minutes=1)
 LOCK_BACKOFF_MAX = timedelta(minutes=8)
 
-def bot_signature(issues: Mapping[IssueKey, IssueData]) -> frozenset[tuple[IssueKey, frozenset[str], bool]]
-def bot_work_pending(issues: Mapping[IssueKey, IssueData]) -> bool
+def bot_signature(issues: Mapping[IssueKey, IssueData], covered: frozenset[str]
+                  ) -> frozenset[tuple[IssueKey, frozenset[str], bool]]
+def bot_work_pending(issues: Mapping[IssueKey, IssueData], covered: frozenset[str]) -> bool
+# covered = casefolded full names of the bot-enabled repos (repo_full_names from step 4);
+# issues whose key[0].casefold() is not in covered are ignored.
 
 class LaunchBotCycle:
     ...
     self._lock_skips: int = 0
     self._retry_at: datetime | None = None
-    def signature(self, snapshot: HubSnapshot) -> object   # -> bot_signature(snapshot.issues)
+    def signature(self, snapshot: HubSnapshot, repos: tuple[RepoName, ...],
+                  registry: RepoRegistry) -> object
+        # -> bot_signature(snapshot.issues, repo_full_names(repos, registry))
     def run(self, ctx: CycleContext) -> CycleResult         # timer-run gate added at the top
 ```
 
@@ -38,10 +43,14 @@ class LaunchBotCycle:
   labels drive dispatch/escalation, the blocker flag drives parking (D-23). Own label swaps come back
   as replacement issues (`CycleResult.issues`) and trigger one follow-up run — accepted (issue
   decision "Bot self-trigger").
-- `bot_work_pending`: any open issue with a label in `WORKFLOW_MAPPING` or equal to
+- Both functions look only at issues of the bot-enabled repos (`covered`): `snapshot.issues` holds
+  every shown repo, and a shown repo with `bot` off must neither trigger bot runs nor keep the
+  1-min timer dispatching (each dispatch costs an incremental GitHub list per bot repo).
+- `bot_work_pending`: any open issue of a covered repo with a label in `WORKFLOW_MAPPING` or equal to
   `PR_CREATED_LABEL` (`mcp_coder.workflows.pr_health.checks`). The timer covers PR-health escalations
   without a label change, executor jobs becoming free and lock-skipped retries.
-- `run`: at the top, `if not ctx.requested and (not bot_work_pending(ctx.snapshot.issues) or
+- `run`: at the top, with `covered = repo_full_names(ctx.repos, ctx.registry)`,
+  `if not ctx.requested and (not bot_work_pending(ctx.snapshot.issues, covered) or
   (self._retry_at is not None and now < self._retry_at)):` return the previous `BOT_SUMMARY`
   (`ctx.snapshot.global_facts.get(BOT_SUMMARY)`, as `{}` when absent) without dispatching and
   without log lines. Requested runs always dispatch.
@@ -59,7 +68,8 @@ class LaunchBotCycle:
 run(ctx):
     now = datetime.now(UTC)
     if not ctx.requested:
-        if not bot_work_pending(ctx.snapshot.issues) or (self._retry_at and now < self._retry_at):
+        covered = repo_full_names(ctx.repos, ctx.registry)
+        if not bot_work_pending(ctx.snapshot.issues, covered) or (self._retry_at and now < self._retry_at):
             return _carry_summary(ctx)                     # previous BOT_SUMMARY, no dispatch
     ... existing dispatch body ...
     update _lock_skips / _retry_at from summary.kind
@@ -74,6 +84,9 @@ run(ctx):
   label swap and on the open-blocker flag;
 - `bot_work_pending`: true for `status-05:plan-ready` and `status-10:pr-created`, false for
   `status-06:implementing` / closed issues;
+- non-bot repo: a `status-05:plan-ready` (or `status-10:pr-created`) issue of a shown repo that is not
+  in `ctx.repos` / `repos` → `bot_work_pending` false, a timer run does not dispatch, and a status
+  label swap on that issue leaves the signature unchanged;
 - timer run without pending work → dispatch fake not called, previous summary returned;
 - timer run with pending work → dispatched; requested run without pending work → dispatched;
 - lock-skipped run → next timer run within 1 min skipped, after it dispatched; second skip → 2 min;
