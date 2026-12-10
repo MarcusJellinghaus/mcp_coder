@@ -62,6 +62,23 @@ logger = logging.getLogger(__name__)
 _T = TypeVar("_T")
 
 
+def _info_item(job_path: str, build_number: int | None = None) -> str:
+    """Build the ``get_info`` item for a job, or for one of its builds.
+
+    Segments stay unencoded: ``get_info`` applies ``quote()`` to the item itself,
+    so ``feature%2Fx`` reaches Jenkins as ``feature%252Fx``.
+
+    Args:
+        job_path: Full job path from the root, e.g. "A/Executor".
+        build_number: Build number, or None for the job itself.
+
+    Returns:
+        The item, e.g. "job/A/job/Executor" or "job/A/job/Executor/7".
+    """
+    item = "/".join(f"job/{part}" for part in job_path.split("/") if part)
+    return item if build_number is None else f"{item}/{build_number}"
+
+
 class JenkinsError(Exception):
     """Base exception for Jenkins operations.
 
@@ -553,11 +570,11 @@ class JenkinsClient:
             JenkinsError: For any Jenkins or transport failure (a 404 carries the
                 diagnose_404 diagnosis), or when the path is not a job (e.g. a folder).
         """
-        # Unencoded on purpose: get_info applies quote() to item itself.
-        item = "/".join(f"job/{part}" for part in job_path.split("/") if part)
         context = f"Failed to look up job '{job_path}'"
         try:
-            info = self._client.get_info(item=item, query="?tree=url,buildable")
+            info = self._client.get_info(
+                item=_info_item(job_path), query="?tree=url,buildable"
+            )
         except JenkinsException as e:
             raise self._wrap_jenkins_error(e, context, job_path=job_path) from None
         except Exception as e:  # pylint: disable=broad-exception-caught  # TODO: narrow exception type
@@ -624,10 +641,8 @@ class JenkinsClient:
         Raises:
             JenkinsError: For any Jenkins or transport failure.
         """  # noqa: DOC502 - raised by _get_json, part of this contract
-        # Unencoded on purpose: get_info applies quote() to item itself.
-        item = "/".join(f"job/{p}" for p in job_path.split("/") if p)
         return self._get_json(
-            item + f"/{build_number}",
+            _info_item(job_path, build_number),
             BUILD_QUERY,
             f"Failed to get build '{job_path}' #{build_number}",
             lambda build: parse_build(build, job_path),
@@ -650,10 +665,8 @@ class JenkinsClient:
         Raises:
             JenkinsError: For any Jenkins or transport failure.
         """  # noqa: DOC502 - raised by _get_json, part of this contract
-        # Unencoded on purpose: get_info applies quote() to item itself.
-        item = "/".join(f"job/{p}" for p in job_path.split("/") if p)
         return self._get_json(
-            item + f"/{build_number}",
+            _info_item(job_path, build_number),
             "?tree=artifacts[relativePath]",
             f"Failed to list artifacts of '{job_path}' #{build_number}",
             lambda info: [str(a["relativePath"]) for a in info.get("artifacts") or []],
