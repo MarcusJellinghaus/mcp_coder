@@ -241,6 +241,30 @@ def test_replace_fails_twice_with_existing_file_keeps_memory(
     assert not list(hub_json.parent.glob("*.tmp"))
 
 
+def test_failed_backup_replace_still_writes_hub_json(
+    hub_json: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    hub_json.write_text(json.dumps({"view_mode": "all"}), encoding="utf-8")
+    real_replace = os.replace
+
+    def replace_failing_for_backup(src: Any, dst: Any) -> None:
+        if Path(dst).name == "hub.json.bak":
+            raise OSError(5, "I/O error")
+        real_replace(src, dst)
+
+    monkeypatch.setattr(os, "replace", replace_failing_for_backup)
+    store = SettingsStore(hub_json)
+    with caplog.at_level(logging.WARNING, logger=settings_module.__name__):
+        store.update("view_mode", lambda _old: "active")
+
+    assert json.loads(hub_json.read_text(encoding="utf-8")) == {"view_mode": "active"}
+    assert not hub_json.with_name("hub.json.bak").exists()
+    assert "Could not save hub settings" in caplog.text
+    assert not list(hub_json.parent.glob("*.tmp"))
+
+
 def test_replace_fails_twice_keeps_memory(
     hub_json: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -345,6 +369,16 @@ def test_unreadable_file_without_good_backup_loads_defaults(
     assert str(hub_json) in details
     assert problem.error in details
     assert "hub.json.bak" in problem.error
+
+
+def test_restored_without_backup_time_still_says_restored() -> None:
+    problem = settings_module.SettingsLoadProblem(
+        "restored", Path("hub.json"), "Expecting value", None
+    )
+    assert problem.text() == "Hub settings were unreadable — restored from backup"
+    assert "defaults" not in problem.text()
+    assert "Launch bot" not in problem.text()
+    assert "Loaded from hub.json.bak" in problem.details()
 
 
 def test_restored_settings_are_saved_on_next_write(hub_json: Path) -> None:

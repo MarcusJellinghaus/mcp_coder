@@ -111,7 +111,9 @@ class SettingsLoadProblem:
 
     def text(self) -> str:
         """Return the one-line footer / log text."""
-        if self.kind == "restored" and self.backup_time is not None:
+        if self.kind == "restored":
+            if self.backup_time is None:
+                return "Hub settings were unreadable — restored from backup"
             return (
                 "Hub settings were unreadable — restored from backup of "
                 f"{self.backup_time:%Y-%m-%d %H:%M}"
@@ -124,11 +126,13 @@ class SettingsLoadProblem:
     def details(self) -> str:
         """Return the multi-line tooltip: file names and error."""
         lines = [f"Unreadable: {self.file} ({self.error})"]
-        if self.kind == "restored" and self.backup_time is not None:
-            lines.append(
-                f"Loaded from {self.file.name}.bak, saved "
-                f"{self.backup_time:%Y-%m-%d %H:%M}"
+        if self.kind == "restored":
+            saved = (
+                ""
+                if self.backup_time is None
+                else f", saved {self.backup_time:%Y-%m-%d %H:%M}"
             )
+            lines.append(f"Loaded from {self.file.name}.bak{saved}")
         lines.append(
             f"The unreadable file is kept as {self.file.name}.corrupt-<time> "
             "on the next save."
@@ -168,16 +172,14 @@ def _read_object(path: Path) -> tuple[dict[str, Any] | None, str | None]:
     return loaded, None
 
 
-def _write_durable(path: Path, text: str) -> bool:
+def _write_durable(path: Path, text: str) -> None:
     """Write ``text`` to ``path`` via a fsynced temp file and ``os.replace``.
 
     The fsync before the replace keeps a crash from leaving ``path`` with its
     new size but zero-filled data. A ``PermissionError`` on the replace (a
     reader holding the file on Windows) is retried once. Failures log a
-    warning.
-
-    Returns:
-        ``True`` when ``path`` now holds ``text``.
+    warning and are not raised, so a failed ``.bak`` write never stops the
+    ``hub.json`` write that follows it.
     """
     tmp = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
     try:
@@ -189,18 +191,16 @@ def _write_durable(path: Path, text: str) -> bool:
     except OSError as exc:
         logger.warning("Could not write hub settings %s: %s", tmp, exc)
         tmp.unlink(missing_ok=True)
-        return False
+        return
     try:
-        os.replace(tmp, path)
-    except PermissionError:
-        time.sleep(_REPLACE_RETRY_DELAY)
         try:
             os.replace(tmp, path)
-        except PermissionError as exc:
-            logger.warning("Could not save hub settings %s: %s", path, exc)
-            tmp.unlink(missing_ok=True)
-            return False
-    return True
+        except PermissionError:
+            time.sleep(_REPLACE_RETRY_DELAY)
+            os.replace(tmp, path)
+    except OSError as exc:
+        logger.warning("Could not save hub settings %s: %s", path, exc)
+        tmp.unlink(missing_ok=True)
 
 
 def _copy_corrupt(path: Path) -> None:
