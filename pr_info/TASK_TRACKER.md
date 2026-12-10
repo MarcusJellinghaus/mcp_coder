@@ -33,9 +33,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: `diagnostics.diagnose_artifact_404` — [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation: `TestDiagnoseArtifact404` in `test_diagnostics.py` (build 200 / build 404 delegating / probe error), then `diagnose_artifact_404` in `diagnostics.py`
-- [ ] Quality checks: mypy, ruff, targeted pytest (`tests/jenkins_operations/test_diagnostics.py`), full unit suite once — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: `TestDiagnoseArtifact404` in `test_diagnostics.py` (build 200 / build 404 delegating / probe error), then `diagnose_artifact_404` in `diagnostics.py`
+- [x] Quality checks: mypy, ruff, targeted pytest (`tests/jenkins_operations/test_diagnostics.py`), full unit suite once — fix all issues
+- [x] Commit message prepared
 
 ### Step 3: `JenkinsClient.get_build`, `get_build_artifacts`, `download_artifact` — [step_3.md](./steps/step_3.md)
 
