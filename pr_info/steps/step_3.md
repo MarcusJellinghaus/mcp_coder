@@ -49,10 +49,11 @@ message starting with `SettingsLoadProblem.text()`.
 ## Tests (write first, `tests/hub/core/test_engine_log_handlers.py`)
 
 - `test_settings_load_problem_reaches_hub_handlers_after_start`:
-  - write `tmp_path / "hub.json"` with `b"\x00" * 16` (no `.bak`);
+  - write `tmp_path / "hub0.json"` (the file the first `engine_factory` engine
+    loads) with `b"\x00" * 16` (no `.bak`); do not pass `settings=` — the
+    factory's `settings` is a `Mapping` it `json.dumps` into that file;
   - a list-collecting `logging.Handler` subclass (level NOTSET) passed as
-    `log_handlers={"capture": handler}`; `settings=SettingsStore(path)` via
-    `engine_factory(...)`;
+    `engine_factory(log_handlers={"capture": handler})`;
   - before `start()`: the handler holds no record; after `start()`: exactly one
     WARNING record from `mcp_coder.hub.core.settings` whose message contains
     `defaults loaded`.

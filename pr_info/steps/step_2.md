@@ -91,6 +91,9 @@ _load():
 - Same contents with `.bak` missing / all-NUL → defaults, `kind == "defaults"`,
   `text()` ends with `Launch bot and Launch interactive are off`; `details()`
   names `hub.json` and the error.
+- Update step 1's `test_corrupt_file_is_copied_and_good_backup_kept`: the
+  store now holds the values restored from `.bak` (not defaults) before the
+  `update`; the rest of its assertions stay.
 - `test_restored_settings_are_saved_on_next_write`: corrupt `hub.json` + good
   `.bak` → `update(...)` → `hub.json` holds the `.bak` data plus the update, one
   `hub.json.corrupt-*` exists, `.bak` unchanged.
