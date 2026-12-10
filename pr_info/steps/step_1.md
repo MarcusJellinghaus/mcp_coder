@@ -20,7 +20,8 @@ hand-edited `hub.json` entry works end to end.
 - `src/mcp_coder/hub/core/rows/favourites.py` — key helpers, selector, `is_favourite`
 - `src/mcp_coder/hub/core/rows/__init__.py` — register the selector
 - `src/mcp_coder/hub/core/columns/basic.py` — `TITLE_COLUMN` text and tooltip
-- Tests: `tests/hub/core/rows/test_favourites.py`, `tests/hub/core/columns/test_basic.py`
+- Tests: `tests/hub/core/rows/test_favourites.py`, `tests/hub/core/columns/test_basic.py`,
+  `tests/hub/core/rows/test_basic.py` (`test_selector_specs` pins `ROW_SELECTORS`)
 
 ## WHAT
 
@@ -100,6 +101,11 @@ select_local_favourites: for entry in clean(ctx.settings.get(KEY, [])): parsed =
 - `is_favourite`: label only, local only, both, neither; `is_local_favourite`.
 - `ROW_SELECTORS` contains `LOCAL_FAVOURITES_SELECTOR`, scopes active/groups/all.
 - `run_selectors` in scope `active`: a local favourite at the default status is picked.
+
+`tests/hub/core/rows/test_basic.py`:
+- `test_selector_specs`: update the pin to `ROW_SELECTORS == [ACTIVE_SELECTOR, GROUP_MEMBERS_SELECTOR,
+  ALL_OPEN_SELECTOR, FAVOURITES_SELECTOR, LOCAL_FAVOURITES_SELECTOR]`; import
+  `LOCAL_FAVOURITES_SELECTOR` from `mcp_coder.hub.core.rows.favourites` if the file doesn't yet.
 
 `tests/hub/core/columns/test_basic.py`:
 - Title text with/without `★ `; sort key unchanged; tooltip lines for local, label and both.
