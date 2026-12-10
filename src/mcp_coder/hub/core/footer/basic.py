@@ -2,12 +2,15 @@
 
 ``settings_notice`` shows when ``hub.json`` was unreadable at start (restored
 from ``hub.json.bak`` or defaults loaded); it stays until the next restart.
+``kept_merged`` counts the scope rows kept because they were merged during
+this hub run, including rows the Show toggles hide.
 Times are shown in local time.
 """
 
 from __future__ import annotations
 
 from ..model import Attention, FooterItem, HubSnapshot
+from ..rows.merged import is_kept_merged
 from .base import FooterSegment, hhmm
 
 
@@ -82,6 +85,25 @@ def render_settings_notice(snapshot: HubSnapshot) -> FooterItem | None:
     return FooterItem(problem.text(), problem.details(), Attention.YELLOW)
 
 
+def render_kept_merged(snapshot: HubSnapshot) -> FooterItem | None:
+    """Render the number of rows kept because they were merged during this run.
+
+    Counts ``scope_rows``, so rows hidden by the Show toggles still count.
+
+    Returns:
+        ``merged: N`` with a tooltip naming View → Clear merged rows; ``None``
+        when no scope row is kept.
+    """
+    count = sum(1 for row in snapshot.scope_rows if is_kept_merged(row))
+    if count == 0:
+        return None
+    return FooterItem(
+        f"merged: {count}",
+        "Issues merged during this hub run — View → Clear merged rows removes them",
+    )
+
+
 LAST_FETCH = FooterSegment("last_fetch", 10, render_last_fetch, "left")
 ENGINE_STATE = FooterSegment("engine_state", 20, render_engine_state, "left")
 SETTINGS_NOTICE = FooterSegment("settings_notice", 25, render_settings_notice, "left")
+KEPT_MERGED_SEGMENT = FooterSegment("kept_merged", 32, render_kept_merged, "left")

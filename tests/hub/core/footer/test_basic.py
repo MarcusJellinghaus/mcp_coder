@@ -1,4 +1,7 @@
-"""Tests for hub.core.footer.basic: ``last_fetch``, ``engine_state``, ``settings_notice``."""
+"""Tests for hub.core.footer.basic.
+
+Segments: ``last_fetch``, ``engine_state``, ``settings_notice``, ``kept_merged``.
+"""
 
 from __future__ import annotations
 
@@ -12,9 +15,11 @@ from mcp_coder.hub.core.app import build_engine
 from mcp_coder.hub.core.footer.base import FooterSegment
 from mcp_coder.hub.core.footer.basic import (
     ENGINE_STATE,
+    KEPT_MERGED_SEGMENT,
     LAST_FETCH,
     SETTINGS_NOTICE,
     render_engine_state,
+    render_kept_merged,
     render_last_fetch,
     render_settings_notice,
 )
@@ -29,13 +34,22 @@ from mcp_coder.hub.core.model import (
     HubSnapshot,
     RepoName,
     RepoState,
+    RowView,
     SourceState,
 )
 from mcp_coder.hub.core.options import HubOptions
 from mcp_coder.hub.core.settings import SettingsLoadProblem
-from tests.hub.conftest import NOW, make_registry, make_snapshot, wait_for
+from tests.hub.conftest import (
+    DEFAULT_REPO,
+    NOW,
+    make_registry,
+    make_row,
+    make_snapshot,
+    wait_for,
+)
 
 EARLIER = NOW - timedelta(minutes=30)
+KEPT = ("kept_merged",)
 
 
 def _hhmm(when: datetime) -> str:
@@ -152,12 +166,51 @@ def test_settings_notice_defaults() -> None:
     assert "Launch bot and Launch interactive are off" in item.text
 
 
+def _row(number: int, selected_by: tuple[str, ...]) -> RowView:
+    return make_row(
+        key=(DEFAULT_REPO, number),
+        url=f"https://github.com/{DEFAULT_REPO}/issues/{number}",
+        selected_by=selected_by,
+        context="active" not in selected_by,
+    )
+
+
+def test_kept_merged_counts_kept_scope_rows() -> None:
+    rows = [_row(1, KEPT), _row(2, KEPT), _row(3, ("active",))]
+    item = render_kept_merged(make_snapshot(rows=rows))
+    assert item == FooterItem(
+        "merged: 2",
+        "Issues merged during this hub run — View → Clear merged rows removes them",
+        Attention.NONE,
+    )
+
+
+def test_kept_merged_hidden_without_kept_rows() -> None:
+    snapshot = make_snapshot(rows=[_row(1, ("active",))])
+    assert render_kept_merged(snapshot) is None
+
+
+def test_kept_merged_counts_rows_hidden_from_view() -> None:
+    kept = _row(1, KEPT)
+    active = _row(2, ("active",))
+    snapshot = make_snapshot(rows=[active], scope_rows=(kept, active))
+    item = render_kept_merged(snapshot)
+    assert item is not None
+    assert item.text == "merged: 1"
+
+
+def test_kept_merged_ignores_rows_active_also_picked() -> None:
+    snapshot = make_snapshot(rows=[_row(1, ("active", "kept_merged"))])
+    assert render_kept_merged(snapshot) is None
+
+
 def test_segments_registered_in_order() -> None:
     assert footer.SEGMENTS == [
         LAST_FETCH,
         ENGINE_STATE,
         SETTINGS_NOTICE,
         RATE_LIMIT_SEGMENT,
+        KEPT_MERGED_SEGMENT,
         SESSIONS_SEGMENT,
         LAUNCH_BOT_SEGMENT,
         EXECUTORS_SEGMENT,
@@ -169,6 +222,7 @@ def test_segments_registered_in_order() -> None:
         "engine_state",
         "settings_notice",
         "rate_limit",
+        "kept_merged",
         "sessions",
         "launch_bot",
         "executors",
@@ -185,6 +239,7 @@ def test_segment_orders_are_distinct_and_zones_as_listed() -> None:
         ("engine_state", 20, "left"),
         ("settings_notice", 25, "left"),
         ("rate_limit", 30, "left"),
+        ("kept_merged", 32, "left"),
         ("sessions", 35, "centre"),
         ("launch_bot", 40, "centre"),
         ("executors", 45, "centre"),
