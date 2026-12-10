@@ -60,7 +60,7 @@ from .options import HubOptions
 from .render import make_finisher
 from .repos import RepoRegistry
 from .rows.base import RowSelector, run_selectors
-from .settings import Settings
+from .settings import Settings, SettingsLoadProblem
 from .sources.cpu import SOURCE_NAME as CPU_SOURCE
 from .sources.issue_cache import LAUNCH_PREVIEW, ME, SOURCE_NAME, LaunchPreview
 from .sources.sessions import SESSIONS, SessionPart
@@ -115,6 +115,7 @@ class PublishInputs:  # pylint: disable=too-many-instance-attributes
     now: datetime
     intervals: Mapping[str, timedelta | None] = field(default_factory=dict)
     paused_until: datetime | None = None
+    settings_problem: SettingsLoadProblem | None = None
 
 
 def _global_value(state: StateView, producer: str, key: PartKey[Any]) -> Any:
@@ -400,6 +401,7 @@ def _envelope(inputs: PublishInputs) -> dict[str, Any]:
         "taken_at": inputs.now,
         "paused_until": inputs.paused_until,
         "config_error": inputs.config_error,
+        "settings_problem": inputs.settings_problem,
     }
 
 

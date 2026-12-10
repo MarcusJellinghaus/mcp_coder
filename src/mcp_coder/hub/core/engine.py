@@ -571,6 +571,7 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
                 now=now,
                 intervals=intervals,
                 paused_until=self._active_pause(now),
+                settings_problem=self._store.load_problem,
             )
             last = self._last_full
             if footer_only and last is not None and rows_reusable(last, inputs):

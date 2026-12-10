@@ -1,4 +1,4 @@
-"""Tests for hub.core.footer.basic: ``last_fetch`` and ``engine_state``."""
+"""Tests for hub.core.footer.basic: ``last_fetch``, ``engine_state``, ``settings_notice``."""
 
 from __future__ import annotations
 
@@ -13,8 +13,10 @@ from mcp_coder.hub.core.footer.base import FooterSegment
 from mcp_coder.hub.core.footer.basic import (
     ENGINE_STATE,
     LAST_FETCH,
+    SETTINGS_NOTICE,
     render_engine_state,
     render_last_fetch,
+    render_settings_notice,
 )
 from mcp_coder.hub.core.footer.filters import FILTERS_ACTIVE_SEGMENT
 from mcp_coder.hub.core.footer.jenkins import CPU_SEGMENT, EXECUTORS_SEGMENT
@@ -30,6 +32,7 @@ from mcp_coder.hub.core.model import (
     SourceState,
 )
 from mcp_coder.hub.core.options import HubOptions
+from mcp_coder.hub.core.settings import SettingsLoadProblem
 from tests.hub.conftest import NOW, make_registry, make_snapshot, wait_for
 
 EARLIER = NOW - timedelta(minutes=30)
@@ -127,10 +130,33 @@ def test_engine_state_healthy_is_hidden() -> None:
     assert render_engine_state(snapshot) is None
 
 
+def test_settings_notice_hidden_without_problem() -> None:
+    assert render_settings_notice(make_snapshot()) is None
+
+
+def test_settings_notice_restored() -> None:
+    problem = SettingsLoadProblem(
+        "restored", Path("hub.json"), "Expecting value", EARLIER
+    )
+    item = render_settings_notice(make_snapshot(settings_problem=problem))
+    assert item == FooterItem(problem.text(), problem.details(), Attention.YELLOW)
+    assert item is not None
+    assert "restored from backup of" in item.text
+
+
+def test_settings_notice_defaults() -> None:
+    problem = SettingsLoadProblem("defaults", Path("hub.json"), "Expecting value", None)
+    item = render_settings_notice(make_snapshot(settings_problem=problem))
+    assert item == FooterItem(problem.text(), problem.details(), Attention.YELLOW)
+    assert item is not None
+    assert "Launch bot and Launch interactive are off" in item.text
+
+
 def test_segments_registered_in_order() -> None:
     assert footer.SEGMENTS == [
         LAST_FETCH,
         ENGINE_STATE,
+        SETTINGS_NOTICE,
         RATE_LIMIT_SEGMENT,
         SESSIONS_SEGMENT,
         LAUNCH_BOT_SEGMENT,
@@ -141,6 +167,7 @@ def test_segments_registered_in_order() -> None:
     assert [s.id for s in footer.SEGMENTS] == [
         "last_fetch",
         "engine_state",
+        "settings_notice",
         "rate_limit",
         "sessions",
         "launch_bot",
@@ -156,6 +183,7 @@ def test_segment_orders_are_distinct_and_zones_as_listed() -> None:
     assert [(s.id, s.order, s.zone) for s in footer.SEGMENTS] == [
         ("last_fetch", 10, "left"),
         ("engine_state", 20, "left"),
+        ("settings_notice", 25, "left"),
         ("rate_limit", 30, "left"),
         ("sessions", 35, "centre"),
         ("launch_bot", 40, "centre"),

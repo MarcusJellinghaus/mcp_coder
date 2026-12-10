@@ -1,5 +1,7 @@
-"""H1a footer segments: last fetch per repo and the engine state.
+"""H1a footer segments: last fetch per repo, the engine state and the settings notice.
 
+``settings_notice`` shows when ``hub.json`` was unreadable at start (restored
+from ``hub.json.bak`` or defaults loaded); it stays until the next restart.
 Times are shown in local time.
 """
 
@@ -67,5 +69,19 @@ def render_engine_state(snapshot: HubSnapshot) -> FooterItem | None:
     return None
 
 
+def render_settings_notice(snapshot: HubSnapshot) -> FooterItem | None:
+    """Render why the hub settings did not come from a readable ``hub.json``.
+
+    Returns:
+        The restored / defaults notice (yellow, tooltip with the file details);
+        ``None`` when the settings loaded normally.
+    """
+    problem = snapshot.settings_problem
+    if problem is None:
+        return None
+    return FooterItem(problem.text(), problem.details(), Attention.YELLOW)
+
+
 LAST_FETCH = FooterSegment("last_fetch", 10, render_last_fetch, "left")
 ENGINE_STATE = FooterSegment("engine_state", 20, render_engine_state, "left")
+SETTINGS_NOTICE = FooterSegment("settings_notice", 25, render_settings_notice, "left")

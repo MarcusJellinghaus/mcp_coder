@@ -18,7 +18,7 @@ from .labels import Category, LabelCatalogue, StatusInfo
 from .memory import RowMemory
 from .options import HubOptions
 from .repos import RepoName, RepoRef, RepoRegistry
-from .settings import Settings
+from .settings import Settings, SettingsLoadProblem
 
 __all__ = [
     "ISSUE",
@@ -315,6 +315,8 @@ class HubSnapshot:
     config_error: str | None = None
     column_filters: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
     """Excluded values per registered filterable column (dormant filters left out)."""
+    settings_problem: SettingsLoadProblem | None = None
+    """Why the settings did not come from a readable hub.json; ``settings_notice`` footer."""
 
 
 def empty_snapshot(view_mode: ViewMode, now: datetime) -> HubSnapshot:

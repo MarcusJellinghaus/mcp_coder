@@ -43,9 +43,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 4: Show the settings notice in the footer — [step_4.md](./steps/step_4.md)
 
-- [ ] Implementation: tests in `footer/test_basic.py` / `test_publish_footer_only.py`, then `HubSnapshot.settings_problem`, `PublishInputs.settings_problem` + `_envelope`, `HubEngine._publish` wiring, `render_settings_notice` / `SETTINGS_NOTICE` registered after `ENGINE_STATE`; docs §4.11
-- [ ] Quality checks (pytest targeted + full unit suite once, mypy, ruff) — fix all issues
-- [ ] Commit message prepared: `feat(hub): footer notice when hub settings were restored or reset`
+- [x] Implementation: tests in `footer/test_basic.py` / `test_publish_footer_only.py`, then `HubSnapshot.settings_problem`, `PublishInputs.settings_problem` + `_envelope`, `HubEngine._publish` wiring, `render_settings_notice` / `SETTINGS_NOTICE` registered after `ENGINE_STATE`; docs §4.11
+- [x] Quality checks (pytest targeted + full unit suite once, mypy, ruff) — fix all issues
+- [x] Commit message prepared: `feat(hub): footer notice when hub settings were restored or reset`
 
 ## Pull Request
 

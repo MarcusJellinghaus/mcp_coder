@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import dataclasses
 from datetime import timedelta
+from pathlib import Path
 from typing import Any
 
 from mcp_coder.hub.core import actions, assess, footer, groups, links, rows
@@ -31,7 +32,7 @@ from mcp_coder.hub.core.publish import (
     rows_reusable,
 )
 from mcp_coder.hub.core.repos import RepoRegistry
-from mcp_coder.hub.core.settings import Settings
+from mcp_coder.hub.core.settings import Settings, SettingsLoadProblem
 from mcp_coder.hub.core.sources.cpu import CPU
 from mcp_coder.hub.core.sources.cpu import SOURCE_NAME as CPU_SOURCE
 from mcp_coder.hub.core.sources.issue_cache import ME
@@ -300,3 +301,16 @@ def test_footer_snapshot_keeps_rows_and_refreshes_the_envelope() -> None:
     for f in dataclasses.fields(full):
         if f.name not in {"global_facts"}:
             assert getattr(result, f.name) == getattr(full, f.name), f.name
+
+
+def test_settings_problem_reaches_snapshot_and_footer() -> None:
+    problem = SettingsLoadProblem("defaults", Path("hub.json"), "Expecting value", None)
+    registries = _real_registries()
+    inputs = _inputs(_view(), settings_problem=problem)
+    prev, _ = build_snapshot(inputs, registries)
+    assert prev.settings_problem is problem
+    assert "settings_notice" in [item.id for item in prev.footer]
+    later = _inputs(_view(), settings_problem=problem, now=NOW + SECONDS_3)
+    result = footer_snapshot(prev, later, registries)
+    assert result.settings_problem is problem
+    assert "settings_notice" in [item.id for item in result.footer]

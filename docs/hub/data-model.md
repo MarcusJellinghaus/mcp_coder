@@ -387,6 +387,7 @@ Built by `assess_row()` from `RowFacts` + `AssessContext`; the highlight and ren
 | `taken_at` | `datetime` | engine clock | N-01 |
 | `paused_until` | `datetime \| None` | engine: end of the current rate-limit pause; `engine_state` footer segment | N-01 |
 | `config_error` | `str \| None` | engine: config.toml unparseable (the registry stays empty at start, keeps its previous value on a rebuild); `engine_state` footer segment | N-01 |
+| `settings_problem` | `SettingsLoadProblem \| None` | `SettingsStore.load_problem`: hub.json unreadable at start, restored from hub.json.bak or defaults; `settings_notice` footer segment | N-01 |
 | `column_filters` | `Mapping[str, tuple[str, ...]]` | `hub.json` `column_filters` (§4.12), registered filterable columns only; filter-icon marks and the `filters_active` footer segment | R-108 |
 
 `FooterItem` — one footer segment's rendered text:
@@ -399,7 +400,7 @@ Built by `assess_row()` from `RowFacts` + `AssessContext`; the highlight and ren
 | `id` | `str` | `FooterSegment.id`, copied by `build_snapshot`; the UI updates the item in place by it | R-32 |
 | `zone` | `FooterZone = Literal["left", "centre", "right"]` | `FooterSegment.zone`, copied by `build_snapshot`; renderers never set `id` or `zone` | R-32 |
 
-Footer segments (`id`, `order`, `zone`): `last_fetch` 10, `engine_state` 20, `rate_limit` 30 — left; `sessions` 35, `launch_bot` 40, `executors` 45 — centre; `cpu` 50, `filters_active` 60 — right. Orders are distinct.
+Footer segments (`id`, `order`, `zone`): `last_fetch` 10, `engine_state` 20, `settings_notice` 25, `rate_limit` 30 — left; `sessions` 35, `launch_bot` 40, `executors` 45 — centre; `cpu` 50, `filters_active` 60 — right. Orders are distinct.
 
 Notifications (attention transitions into red / dark red) are not part of `HubSnapshot`: F11's tray extension computes them with `notify.diff` over the non-context `scope_rows` of two delivered snapshots, only for keys present in both, and only once the start-up gate is open.
 
