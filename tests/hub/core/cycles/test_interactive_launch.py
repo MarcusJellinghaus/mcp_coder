@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from mcp_coder.hub.core.cycles import CYCLES
+from mcp_coder.hub.core.cycles import CYCLES, interactive_launch
 from mcp_coder.hub.core.cycles.base import CycleContext, TriggeredCycle
 from mcp_coder.hub.core.cycles.interactive_launch import (
     CYCLE_NAME,
@@ -392,15 +392,29 @@ def test_launch_capacity_from_cycle_result() -> None:
     assert fact.fetched_at is not None
 
 
-def test_second_run_holds_only_its_own_facts() -> None:
-    launch = FakeLaunch([_o("owner/a", 1)])
+def test_timer_runs_accumulate_outcomes_until_they_expire(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    clock = [NOW]
+    monkeypatch.setattr(interactive_launch, "_now", lambda: clock[0])
+    launch = FakeLaunch([_o("owner/a", 1), _o("owner/b", 2)])
     cycle = _cycle(launch)
     cycle.run(_ctx(_snapshot()))
 
-    launch.outcomes = [_o("owner/b", 2)]
-    result = cycle.run(_ctx(_snapshot()))
+    clock[0] = NOW + timedelta(minutes=1)
+    launch.outcomes = [_o("owner/b", 2, "deleted")]
+    second = cycle.run(_ctx(_snapshot()))
 
-    assert set(result.facts) == {("owner/b", 2)}
+    assert set(second.facts) == {("owner/a", 1), ("owner/b", 2)}
+    assert second.facts[("owner/a", 1)].fetched_at == NOW
+    assert second.facts[("owner/b", 2)].value == (launch.outcomes[0],)
+    assert second.facts[("owner/b", 2)].fetched_at == clock[0]
+
+    clock[0] = NOW + timedelta(minutes=6)  # 2 × interval after the first run
+    launch.outcomes = []
+    third = cycle.run(_ctx(_snapshot()))
+
+    assert set(third.facts) == {("owner/b", 2)}
 
 
 def test_rate_limit_returns_partial_facts_and_previous_capacity(

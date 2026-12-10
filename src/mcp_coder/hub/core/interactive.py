@@ -27,22 +27,21 @@ LOCK_POLL = 0.5
 
 
 @contextmanager
-def session_change_locks(
+def sessions_lock(
     stop: threading.Event | None = None, poll: float = LOCK_POLL
 ) -> Iterator[bool]:
-    """Hold ``SESSIONS_LOCK`` then ``DETECTION_LOCK`` (always this order).
+    """Hold ``SESSIONS_LOCK``.
 
-    Yields ``True`` with both locks held. With ``stop``, ``SESSIONS_LOCK`` is
-    awaited in ``poll``-second waits; once ``stop`` is set while waiting, it
-    yields ``False`` without taking either lock.
+    Yields ``True`` with the lock held. With ``stop``, the lock is awaited in
+    ``poll``-second waits; once ``stop`` is set while waiting, it yields
+    ``False`` without taking the lock.
 
     Args:
-        stop: Event that ends the wait for ``SESSIONS_LOCK``; ``None`` waits
-            without a limit.
+        stop: Event that ends the wait; ``None`` waits without a limit.
         poll: Seconds per wait before ``stop`` is checked again.
 
     Yields:
-        Whether both locks are held.
+        Whether ``SESSIONS_LOCK`` is held.
     """
     if stop is None:
         SESSIONS_LOCK.acquire()  # pylint: disable=consider-using-with
@@ -54,10 +53,35 @@ def session_change_locks(
                 yield False
                 return
     try:
-        with DETECTION_LOCK:
-            yield True
+        yield True
     finally:
         SESSIONS_LOCK.release()
+
+
+@contextmanager
+def session_change_locks(
+    stop: threading.Event | None = None, poll: float = LOCK_POLL
+) -> Iterator[bool]:
+    """Hold ``SESSIONS_LOCK`` then ``DETECTION_LOCK`` (always this order).
+
+    Yields ``True`` with both locks held. With ``stop``, ``SESSIONS_LOCK`` is
+    awaited as in :func:`sessions_lock`; once ``stop`` is set while waiting,
+    it yields ``False`` without taking either lock.
+
+    Args:
+        stop: Event that ends the wait for ``SESSIONS_LOCK``; ``None`` waits
+            without a limit.
+        poll: Seconds per wait before ``stop`` is checked again.
+
+    Yields:
+        Whether both locks are held.
+    """
+    with sessions_lock(stop, poll) as held:
+        if not held:
+            yield False
+            return
+        with DETECTION_LOCK:
+            yield True
 
 
 def snapshot_cache(
