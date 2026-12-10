@@ -34,7 +34,6 @@ from tests.hub.conftest import (
     FakeClock,
     FakeCycle,
     FakeSource,
-    FakeTriggeredCycle,
     SnapshotRecorder,
     issue_facts,
     make_registry,
@@ -431,6 +430,39 @@ def test_launch_toggle_off_stops_the_run_and_on_starts_fresh(
 
 
 # ---------------------------------------------------------------- run requests on change
+
+
+class FakeTriggeredCycle(FakeCycle):
+    """``FakeCycle`` with a ``signature``: returns ``sig`` (raising it when it is an exception).
+
+    ``signature_repos`` records the ``repos`` of every ``signature`` call.
+    """
+
+    def __init__(self, name: str = "cyc", **kwargs: Any) -> None:
+        super().__init__(name, **kwargs)
+        self.sig: object = "initial"
+        self.signature_repos: list[tuple[RepoName, ...]] = []
+
+    def signature(
+        self,
+        snapshot: HubSnapshot,
+        repos: tuple[RepoName, ...],
+        registry: RepoRegistry,
+    ) -> object:
+        """Record ``repos``; return or raise ``sig``."""
+        del snapshot, registry
+        with self._lock:
+            self.signature_repos.append(repos)
+            sig = self.sig
+        if isinstance(sig, Exception):
+            raise sig
+        return sig
+
+    @property
+    def signature_calls(self) -> int:
+        """Number of ``signature`` calls."""
+        with self._lock:
+            return len(self.signature_repos)
 
 
 def _flush(engine: HubEngine) -> None:

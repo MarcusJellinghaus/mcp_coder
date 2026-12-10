@@ -586,39 +586,6 @@ class FakeCycle:  # pylint: disable=too-many-instance-attributes
                 self.running -= 1
 
 
-class FakeTriggeredCycle(FakeCycle):
-    """``FakeCycle`` with a ``signature``: returns ``sig`` (raising it when it is an exception).
-
-    ``signature_repos`` records the ``repos`` of every ``signature`` call.
-    """
-
-    def __init__(self, name: str = "cyc", **kwargs: Any) -> None:
-        super().__init__(name, **kwargs)
-        self.sig: object = "initial"
-        self.signature_repos: list[tuple[RepoName, ...]] = []
-
-    def signature(
-        self,
-        snapshot: HubSnapshot,
-        repos: tuple[RepoName, ...],
-        registry: RepoRegistry,
-    ) -> object:
-        """Record ``repos``; return or raise ``sig``."""
-        del snapshot, registry
-        with self._lock:
-            self.signature_repos.append(repos)
-            sig = self.sig
-        if isinstance(sig, Exception):
-            raise sig
-        return sig
-
-    @property
-    def signature_calls(self) -> int:
-        """Number of ``signature`` calls."""
-        with self._lock:
-            return len(self.signature_repos)
-
-
 class SnapshotRecorder:
     """``on_snapshot`` callback recording every snapshot and its thread name."""
 
