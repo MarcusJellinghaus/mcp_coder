@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from .assign import ASSIGN_ME, UNASSIGN_ME
 from .base import Action
+from .favourites import ADD_FAVOURITE, REMOVE_FAVOURITE
 from .issue_history import HISTORY
 from .kept_merged import CLEAR_MERGED, DISMISS_MERGED
 from .menu import OPEN_CONFIG, REPOS, RUN_VERIFY
@@ -34,6 +35,8 @@ ACTIONS: list[Action] = [
     REFRESH_ISSUE,
     ASSIGN_ME,
     UNASSIGN_ME,
+    ADD_FAVOURITE,
+    REMOVE_FAVOURITE,
     DELETE_SESSION_FOLDER,
     SHOW_SESSION,
     OPEN_SESSION,
