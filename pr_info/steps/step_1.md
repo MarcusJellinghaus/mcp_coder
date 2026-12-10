@@ -13,7 +13,7 @@
 - `src/mcp_coder/hub/core/settings.py`
 - `src/mcp_coder/hub/ui/theme.py` (new)
 - `src/mcp_coder/hub/ui/app.py`
-- `docs/hub/data-model.md`, `docs/hub/data-inventory/hub-memory-and-settings.md`
+- `docs/hub/data-model.md`, `docs/hub/data-inventory/hub-memory-and-settings.md`, `docs/hub/architecture.md`
 - Tests: `tests/hub/core/test_settings.py`, `tests/hub/ui/test_theme.py` (new), `tests/hub/ui/test_app.py`
 
 ## WHAT
@@ -86,3 +86,5 @@ _warn_invalid_theme(engine):
 `docs`: add a row to `docs/hub/data-model.md` §4.12 table:
 `| ui | {theme: "system" \| "light" \| "dark"} | hub UI (#1732) | system; unknown value → system | — |`
 and one row to `docs/hub/data-inventory/hub-memory-and-settings.md` for `hub.json` `ui.theme` (View → Theme, applied at start and on change, invalid → `system` + one warning).
+
+`docs/hub/architecture.md` (~line 193): change "Extra `hub = [\"PySide6\"]` (D-10)." to "Extra `hub = [\"PySide6>=6.8\"]` (D-10; 6.8+ for `QStyleHints.setColorScheme`)." to match `pyproject.toml`.

@@ -18,7 +18,7 @@ Part of epic #1719. Blocks #1729. Builds on #1721 (must be merged into this bran
 | Light / dark decision | `is_dark(palette)` = `Window.lightness() < 128`. Same rule #1729 will use. |
 | Backgrounds (attention tints, Jenkins cells) | One explicit lookup table `DARK_BACKGROUNDS` (light hex → dark hex) applied by `background(colour, dark)` in the UI. `hub/core` stays Qt- and theme-free; `ATTENTION_COLOURS` and the core `*_BG` constants stay the light colours (tray keeps them). A test pins that every light colour has a dark entry. |
 | Text colours | Footer message and log warning / error lines: light constant + dark constant, picked with `is_dark`. Filter glyph of a filtered column: palette `Link` (replaces `ACTIVE_COLOUR`). `GREY` unchanged (≈4:1 contrast on both white and Fusion dark base — analytical, confirmed by screenshot). Status chips unchanged (darkest shipped label colour `#b60205` stays visible on dark — screenshot check). |
-| Palette-derived chrome | `header_band`: `Base.darker(105)` light, `Base.lighter(135)` dark. Chrome tint: `Window.darker(106)` light, `Window.darker(130)` dark. |
+| Palette-derived chrome | `header_band`: `Base.darker(105)` light, `Base.lighter(135)` dark. Chrome tint: `Window.darker(106)` light, `Window.lighter(160)` dark (`#1e1e1e` → `#303030`, a visible step; `darker` on near-black changes lightness by ~7 only). |
 | Header | `FilterHeaderStyle.__init__` → `super().__init__("Fusion")`. `drawControl(CE_HeaderSection)`: base draws, then a 1-px `Mid` line at `rect.right()`, inset 4 px top/bottom; skipped when `option.position` is `End` / `OnlyOneSection`. |
 | Live re-apply | `HubMainWindow.changeEvent(PaletteChange)` defers (`QTimer.singleShot(0, …)`, so child widgets have their new palette) `_apply_palette`: re-run `apply_chrome`, `model.reset_palette_cache()` + tree viewport update, header viewport update, re-render the footer from `model.snapshot.footer`. The log list needs nothing: its model reads the palette in `data()` and the view repaints itself. |
 | Dependencies | `PySide6>=6.8` (`hub`), `PySide6-Essentials>=6.8` (`hub-test`) — applied to `pyproject.toml` during planning. |
@@ -46,6 +46,7 @@ Part of epic #1719. Blocks #1729. Builds on #1721 (must be merged into this bran
 - `src/mcp_coder/hub/ui/chrome.py` — dark tint factor
 - `src/mcp_coder/hub/ui/log_view.py` — dark warning / error colours
 - `docs/hub/data-model.md`, `docs/hub/data-inventory/hub-memory-and-settings.md` — `ui.theme` key
+- `docs/hub/architecture.md` — extra `hub = ["PySide6>=6.8"]` (line ~193)
 - Tests: `tests/hub/core/test_settings.py`, `tests/hub/ui/test_app.py`, `tests/hub/ui/test_filter_header.py`, `tests/hub/ui/test_tree_model_roles.py`, `tests/hub/ui/test_footer.py`, `tests/hub/ui/test_chrome.py`, `tests/hub/ui/test_log_view.py`, `tests/hub/ui/test_main_window.py`
 
 ## Steps

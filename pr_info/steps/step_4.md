@@ -43,7 +43,7 @@ class HubTreeModel:
 
 `footer.py`: `_style(item: FooterItem, dark: bool) -> str`.
 
-`chrome.py`: `_DARK_TINT_FACTOR = 130`; `chrome_colours` picks the factor.
+`chrome.py`: `_DARK_TINT_FACTOR = 160` (a `QColor.lighter` factor); `chrome_colours` lightens the window in dark, darkens it in light. A multiplicative `darker` on a near-black window (`#1e1e1e` → `#171717`) changes lightness by ~7 only; `lighter(160)` gives `#303030` (~18 steps).
 
 ## HOW
 
@@ -68,7 +68,7 @@ _row_data BackgroundRole:
 ```
 
 `_is_dark()`: `if self._dark is None: self._dark = is_dark(QGuiApplication.palette())`; return it.
-`chrome_colours`: `factor = _DARK_TINT_FACTOR if is_dark(palette) else _TINT_FACTOR`; `tint = Window.darker(factor)`.
+`chrome_colours`: `window = palette.color(Window)`; `tint = window.lighter(_DARK_TINT_FACTOR) if is_dark(palette) else window.darker(_TINT_FACTOR)`. Update the `_TINT_FACTOR` docstring ("darker of dark keeps dark mode working" is no longer the rule).
 `footer._style`: `""` for `Attention.NONE`, else `f"background-color: {background(ATTENTION_COLOURS[item.attention], dark).name()};"`.
 
 ## DATA
@@ -93,5 +93,5 @@ _row_data BackgroundRole:
 - New: `footer.setPalette(dark palette)`; `update_items` with a RED item → the label's stylesheet contains the dark red hex, not `#f9c9c9`. Existing light tests unchanged.
 
 `tests/hub/ui/test_chrome.py`:
-- Existing tests stay (dark tint still darker than the window).
-- New: dark palette → `tint == QColor(window).darker(130)`; light → `darker(106)`.
+- `test_tint_is_darker_than_the_window_and_line_is_mid`: keep the light case; the dark case (`#2d2d2d`) now asserts the tint is lighter than the window (rename the test to cover both, e.g. `test_tint_differs_from_the_window_and_line_is_mid`). `test_stylesheets_carry_tint_and_line` and `test_window_applies_chrome_on_widgets_only` stay unchanged.
+- New: dark palette with `Window` `#1e1e1e` (the Windows dark window colour) → `abs(tint.lightness() - QColor("#1e1e1e").lightness()) >= 15`; light palette `#f0f0f0` → `tint == QColor("#f0f0f0").darker(106)`.
