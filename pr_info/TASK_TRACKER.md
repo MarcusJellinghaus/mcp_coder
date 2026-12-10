@@ -23,6 +23,73 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: vscodeclaude time rule (`inactive_since`) — [step_1.md](./steps/step_1.md)
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks (mypy, ruff, pytest) — fix all issues
+- [ ] Commit message prepared
+
+### Step 2: Reopen migration, phase 1 texts and docs — [step_2.md](./steps/step_2.md)
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks (mypy, ruff, pytest) — fix all issues
+- [ ] Commit message prepared
+
+### Step 3: Engine run requests — [step_3.md](./steps/step_3.md)
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks (mypy, ruff, pytest) — fix all issues
+- [ ] Commit message prepared
+
+### Step 4: Change signatures in `_publish`; interactive signature — [step_4.md](./steps/step_4.md)
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks (mypy, ruff, pytest) — fix all issues
+- [ ] Commit message prepared
+
+### Step 5: Extract `cleanup_session` — [step_5.md](./steps/step_5.md)
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks (mypy, ruff, pytest) — fix all issues
+- [ ] Commit message prepared
+
+### Step 6: Split stamping from the audit write; audit only on change; grace-aware capacity — [step_6.md](./steps/step_6.md)
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks (mypy, ruff, pytest) — fix all issues
+- [ ] Commit message prepared
+
+### Step 7: Pure planner for the interactive reconciler — [step_7.md](./steps/step_7.md)
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks (mypy, ruff, pytest) — fix all issues
+- [ ] Commit message prepared
+
+### Step 8: Interactive reconciler: the requested-run path — [step_8.md](./steps/step_8.md)
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks (mypy, ruff, pytest) — fix all issues
+- [ ] Commit message prepared
+
+### Step 9: Interactive reconciler: back-off on the timer path, wake on expiry — [step_9.md](./steps/step_9.md)
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks (mypy, ruff, pytest) — fix all issues
+- [ ] Commit message prepared
+
+### Step 10: Bot trigger — [step_10.md](./steps/step_10.md)
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks (mypy, ruff, pytest) — fix all issues
+- [ ] Commit message prepared
+
+### Step 11: Docs and interval-free texts — [step_11.md](./steps/step_11.md)
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks (mypy, ruff, pytest) — fix all issues
+- [ ] Commit message prepared
 
 ## Pull Request
+
+- [ ] PR review: review the full branch diff against the base branch, address findings
+- [ ] PR summary prepared
