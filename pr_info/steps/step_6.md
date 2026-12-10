@@ -79,12 +79,20 @@ def open_add_favourite_dialog(result, key, repo, engine, run_action) -> None   #
   with `http` and `parse_issue_input` returns a key.
 - Lookup source: `window.model.snapshot.issues` at the moment OK is pressed (no GitHub request).
 - Thread hop: `engine.set_local_favourite(key, True).add_done_callback(lambda _f: self.added.emit(key))`;
-  `added` is connected to `_on_added` (auto connection → queued, the dialog lives on the UI
-  thread). The engine's snapshot is handed over through the bridge's queued `_wake` signal
-  before the future resolves, and `snapshot_ready` is connected directly to the window, so the
-  model holds the new row when `_on_added` runs. No change to `UiActionHandler`, no bridge access.
-  If a test shows the row is still missing from the model when `_on_added` runs (snapshot
-  delivery not ordered as described), write one line to `pr_info/.blocked.txt` and stop.
+  `added` is connected to `_on_added` with an explicit `Qt.ConnectionType.QueuedConnection`.
+  Ordering, which holds for both engines: (1) the engine hands the snapshot holding the new row
+  to `on_snapshot`, and the bridge posts its queued `_wake`; (2) only then does the future
+  resolve, and `added` posts `_on_added`; (3) the UI thread runs `_wake` first, so
+  `snapshot_ready` (connected directly to the window) puts the row into the model; (4) then
+  `_on_added` runs and finds the row through `select_issue`. The real engine does (1) before
+  (2) inside `_publish`. `FakeEngine.set_local_favourite` (step 2) does the same: it emits the
+  next scripted snapshot and only then returns its resolved future. The done callback then runs
+  synchronously on the UI thread, which is why the connection must be queued, not auto (auto
+  would be a direct call that runs ahead of the posted `_wake`). No change to `UiActionHandler`,
+  no bridge access.
+  If a test shows the row is still missing from the model when `_on_added` runs, even though the
+  fake emitted the snapshot holding the row before returning, write one line to
+  `pr_info/.blocked.txt` and stop.
 - `_on_added(key)`: `if not window.select_issue(key): window.footer.show_message(HIDDEN_MESSAGE, 10_000)`;
   then `self.accept()`. The OK button is disabled while waiting, so the dialog stays alive until then.
 
@@ -118,8 +126,11 @@ its `shortcut == "Ctrl+Shift+F"`; other entries have `shortcut is None`.
 `tests/hub/ui/test_favourite_dialog.py` (`hub_ui_integration`, `FakeEngine`, `make_hub_window`):
 - repo combo lists the payload repos; defaults to the selected row's repo, else the first.
 - clipboard with an issue URL → prefilled; with other text → empty.
-- open issue in `window.model.snapshot.issues` → `local_favourites_set == [(key, True)]`, and
-  after the next snapshot containing the row, the row is selected and the dialog is closed.
+- open issue in `window.model.snapshot.issues`, with a `FakeEngine` scripted with a next
+  snapshot that holds the row in Favourites: pressing OK → `local_favourites_set == [(key, True)]`,
+  and the fake emits that snapshot before returning. Then (`qtbot.waitUntil`) the row is
+  selected (`window.tree.currentIndex()` maps to `key`), the dialog is closed, and the footer
+  does not show `HIDDEN_MESSAGE`, because the row is visible.
 - `select_issue` returns `False` → footer message `HIDDEN_MESSAGE`.
 - closed issue / unknown issue / PR URL → message in `error`, `set_local_favourite` not called.
 - failed result or wrong payload: no dialog / `TypeError`.

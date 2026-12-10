@@ -49,7 +49,11 @@ def set_local_favourite(self, key: IssueKey, on: bool) -> Future[None]
   `self._store.update(LOCAL_FAVOURITES_KEY, lambda old: toggle_local_favourite(old, key, on), notify=False)`,
   then `return self._publish_workers.submit(self._publish)`. `notify=False` because the change
   callback may refresh `issue_cache` and stop cycles.
-- `FakeEngine.set_local_favourite` writes the same way, records `(key, on)`, returns `_resolved_none()`.
+- `FakeEngine.set_local_favourite` writes the same way and records `(key, on)`. Then, in this
+  order: if a scripted snapshot is pending, it emits it (`self.emit_next()`; in the dialog test
+  that is the snapshot holding the newly added row), and only after that returns
+  `_resolved_none()`. With nothing pending it emits nothing. This mirrors the real engine, whose
+  publish hands the snapshot to `on_snapshot` before the returned future resolves.
 - In `_publish`, inside the existing `if full:` branch after `_request_changed`, call
   `self._prune_local_favourites(snapshot, registry)` in its own `try/except Exception` with
   `logger.exception("Hub local favourites prune failed")`. No publish after it: a pruned key
@@ -96,5 +100,7 @@ _prune_local_favourites: current = clean(store.get(KEY, [])); kept = prune(curre
   a key of a hidden repo stays; nothing is written when nothing changed (file mtime / content unchanged).
 - restart: a second engine on the same `hub.json` lists the favourite.
 
-`tests/hub/test_fixtures.py`: `FakeEngine.set_local_favourite` writes the store and records the call.
+`tests/hub/test_fixtures.py`: `FakeEngine.set_local_favourite` writes the store and records the call;
+with a pending scripted snapshot it is emitted to `on_snapshot` before the call returns; with none
+pending nothing is emitted.
 `tests/hub/ui/test_engine_protocol.py` already checks both engines satisfy `HubEngineLike`; it must still pass.
