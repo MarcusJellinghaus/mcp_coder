@@ -25,9 +25,11 @@ def _bot_text(summary: BotSummary, when: str) -> tuple[str, str]:
         ``(text, tooltip)``.
     """
     if summary.kind == "lock_held":
+        pid_part = f" (pid {summary.pid})" if summary.pid is not None else ""
+        since_part = f" since {hhmm(summary.since)}" if summary.since is not None else ""
         return (
-            f"lock held by {summary.detail}",
-            f"Skipped: {summary.detail} holds the dispatch lock.",
+            f"lock held by {summary.detail}{pid_part}{since_part}",
+            f"Skipped: {summary.detail}{pid_part} holds the dispatch lock{since_part}.",
         )
     if summary.kind == "rate_limited":
         return (
@@ -37,7 +39,7 @@ def _bot_text(summary: BotSummary, when: str) -> tuple[str, str]:
     if summary.kind == "no_repos":
         return (
             "no usable repo",
-            "No repo with Launch bot on has a usable config — see hub.log.",
+            "No repo with Launch bot on has a usable config — see hub-launch.log.",
         )
     if summary.kind == "failed":
         return f"failed: {summary.detail}", f"Dispatch failed: {summary.detail}"
@@ -50,11 +52,23 @@ def _bot_text(summary: BotSummary, when: str) -> tuple[str, str]:
     ]
     if summary.failed:
         text += ", failed"
-        lines.append("Failed: the dispatch stopped after an error — see hub.log.")
+        lines.append("Failed: the dispatch stopped after an error — see hub-launch.log.")
     if summary.stopped:
         text += ", stopped"
         lines.append(
             "Stopped: the run was interrupted (Launch bot switched off or hub closing)."
+        )
+    if summary.skipped_config:
+        sc = len(summary.skipped_config)
+        text += f" · {sc} repo{_plural(sc)} skipped (config)"
+        lines.append(
+            "Skipped (config): "
+            + "; ".join(f"{r}: {err}" for r, err in summary.skipped_config)
+        )
+    if summary.waiting_issues:
+        text += f" · {len(summary.waiting_issues)} waiting"
+        lines.append(
+            "Waiting >10m with idle executors: " + ", ".join(summary.waiting_issues)
         )
     return text, "\n".join(lines)
 
@@ -70,6 +84,12 @@ def render_launch_bot(snapshot: HubSnapshot) -> FooterItem | None:
         without a summary), or ``Bot HH:MM · error`` in yellow with the error
         as tooltip; ``None`` until the cycle has run.
     """
+    if "bot" in snapshot.launch_repos and not snapshot.launch_repos["bot"]:
+        return FooterItem(
+            "Bot · no repo enabled",
+            "No repo enabled for Launch bot — enable repos in Settings → Repos….",
+            Attention.YELLOW,
+        )
     state = snapshot.cycles.get(CYCLE_NAME)
     if state is None or state.last_run is None:
         return None
@@ -80,7 +100,12 @@ def render_launch_bot(snapshot: HubSnapshot) -> FooterItem | None:
     if fact is None or fact.value is None:
         return FooterItem(f"Bot {when} · ran")
     text, tooltip = _bot_text(fact.value, when)
-    return FooterItem(f"Bot {when} · {text}", tooltip)
+    attention = (
+        Attention.YELLOW
+        if fact.value.lock_warned or fact.value.waiting_issues
+        else Attention.NONE
+    )
+    return FooterItem(f"Bot {when} · {text}", tooltip, attention)
 
 
 LAUNCH_BOT_SEGMENT = FooterSegment("launch_bot", 40, render_launch_bot, "centre")

@@ -168,6 +168,7 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
         self._active_keys: frozenset[IssueKey] = frozenset()
         self._registry: tuple[RepoRegistry, str | None] = (RepoRegistry(), None)
         self._shown: set[RepoName] = set()
+        self._empty_launch: set[str] = set()
         mode = resolve_view_mode(view_modes, settings.get("view_mode"))
         self._snapshot = empty_snapshot(mode, clock())
         # Publish worker only: the marks of the last full build.
@@ -248,6 +249,8 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
             self.tick()
         except Exception:  # pylint: disable=broad-exception-caught
             logger.exception("Hub scheduler tick failed")
+        self._log_launch_notices()
+        self._check_empty_launch_repos()
         self._shown = self._shown_repos(self._registry[0], self._store.snapshot())
         self._publish_workers.submit(self._publish)
         self._thread = threading.Thread(
@@ -421,6 +424,14 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
         try:
             if result is None:
                 logger.warning("Hub cycle %s failed: %s", name, last_error)
+                cycle_logger_name = (
+                    "mcp_coder.hub.bot"
+                    if name == "launch_bot"
+                    else "mcp_coder.hub.launch"
+                )
+                logging.getLogger(cycle_logger_name).warning(
+                    "Hub cycle %s failed: %s", name, last_error
+                )
                 rate_limit = as_rate_limit(error) if error is not None else None
                 if rate_limit is not None:
                     self._pause(rate_limit)
@@ -541,6 +552,49 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
                 for cycle in self._cycles
             }
         )
+        self._check_empty_launch_repos()
+
+    def _log_launch_notices(self) -> None:
+        """Log settings load/migration notices after log handlers are attached."""
+        launch_log = logging.getLogger("mcp_coder.hub.launch")
+        if self._store.load_warning is not None:
+            launch_log.warning("%s", self._store.load_warning)
+        registry, config_error = self._registry
+        if config_error is None:
+            repo_names = [ref.name for ref in registry.refs] + list(
+                registry.errors.keys()
+            )
+            migrated = self._store.migrate_repo_defaults(repo_names)
+            if migrated:
+                launch_log.info(
+                    "Migrated hub settings (v2): set bot/interactive=false for %s",
+                    ", ".join(migrated),
+                )
+
+    def _check_empty_launch_repos(self) -> None:
+        """Warn once when an active launch toggle has no enabled repos."""
+        if self._options.no_launch:
+            self._empty_launch.clear()
+            return
+        registry = self._registry[0]
+        settings = self._store.snapshot()
+        now_empty: set[str] = set()
+        for toggle in ("bot", "interactive"):
+            if not settings.get(f"launch.{toggle}"):
+                continue
+            if not cycle_repos(toggle, registry, settings, self._options):
+                now_empty.add(toggle)
+                if toggle not in self._empty_launch:
+                    log_name = (
+                        "mcp_coder.hub.bot"
+                        if toggle == "bot"
+                        else "mcp_coder.hub.launch"
+                    )
+                    logging.getLogger(log_name).warning(
+                        "Launch %s is on, but no repo is enabled (check Settings -> Repos...)",
+                        toggle,
+                    )
+        self._empty_launch = now_empty
 
     # ------------------------------------------------------------------ publish
 

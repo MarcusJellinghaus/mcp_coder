@@ -315,6 +315,8 @@ class HubSnapshot:
     config_error: str | None = None
     column_filters: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
     """Excluded values per registered filterable column (dormant filters left out)."""
+    launch_repos: Mapping[str, tuple[RepoName, ...]] = field(default_factory=dict)
+    """Enabled repos per active launch toggle (key present iff toggle is on and not ``--no-launch``)."""
 
 
 def empty_snapshot(view_mode: ViewMode, now: datetime) -> HubSnapshot:

@@ -21,6 +21,7 @@ swap resolves, a replacement issue mirroring the coordinator's cache patch.
 from __future__ import annotations
 
 import copy
+import dataclasses
 import logging
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -53,6 +54,8 @@ from mcp_coder.workflows.pr_health.checks import PR_CREATED_LABEL
 from ..model import Cost, Fact, HubSnapshot, IssueKey, PartKey, RepoName
 from ..repos import RepoRegistry
 from ..results import CycleResult
+from ..settings import Settings
+from ..sources.jenkins import EXECUTORS
 from .base import CycleContext, Toggle, repo_full_names
 
 logger = logging.getLogger("mcp_coder.hub.bot")
@@ -78,6 +81,11 @@ class BotSummary:
         failed: The dispatch stopped fail-fast after an error (``dispatched``).
         stopped: The dispatch was stopped by the stop event (``dispatched``).
         detail: The lock owner (``lock_held``) or the error text (``failed``).
+        pid: Lock holder PID (``lock_held``).
+        since: First skipped run time in a row (``lock_held``).
+        lock_warned: True when lock held >= 5 min with pending work.
+        skipped_config: Repos skipped due to invalid executor config.
+        waiting_issues: Pickup issues waiting > 10 min with idle executors.
     """
 
     kind: BotKind
@@ -85,6 +93,11 @@ class BotSummary:
     failed: bool = False
     stopped: bool = False
     detail: str = ""
+    pid: int | None = None
+    since: datetime | None = None
+    lock_warned: bool = False
+    skipped_config: tuple[tuple[RepoName, str], ...] = ()
+    waiting_issues: tuple[str, ...] = ()
 
 
 BOT_SUMMARY: PartKey[BotSummary] = PartKey("bot_summary")
@@ -204,6 +217,12 @@ class LaunchBotCycle:
         self._error_line: str | None = None  # last handled-error line
         self._lock_skips = 0  # lock-skipped runs in a row
         self._retry_at: datetime | None = None  # timer runs wait until then
+        self._lock_since: datetime | None = None
+        self._lock_warned = False
+        self._pickup_first_seen: dict[IssueKey, datetime] = {}
+        self._zero_started_runs = 0
+        self._waiting_warned: tuple[str, ...] = ()
+        self._last_outcome: str | None = None
 
     def signature(
         self,
@@ -241,13 +260,32 @@ class LaunchBotCycle:
                 ``DispatchLockError`` or ``ValueError``.
         """  # noqa: DOC502 - re-raised from the dispatch call
         now = _now()
+        covered = repo_full_names(ctx.repos, ctx.registry)
+        pending = bot_work_pending(ctx.snapshot.issues, covered)
         if not ctx.requested:
-            covered = repo_full_names(ctx.repos, ctx.registry)
-            if not bot_work_pending(ctx.snapshot.issues, covered) or (
-                self._retry_at is not None and now < self._retry_at
-            ):
+            if not pending:
+                self._lock_since = None
+                self._lock_warned = False
                 return _carry_over(ctx)
-        result = self._dispatch_once(ctx)
+            if self._retry_at is not None and now < self._retry_at:
+                prev_fact = ctx.snapshot.global_facts.get(BOT_SUMMARY)
+                if (
+                    prev_fact is not None
+                    and prev_fact.value is not None
+                    and prev_fact.value.kind == "lock_held"
+                    and self._lock_since is not None
+                    and now - self._lock_since >= timedelta(minutes=5)
+                    and not self._lock_warned
+                ):
+                    self._lock_warned = True
+                    self._warn_lock_held(
+                        prev_fact.value.detail, prev_fact.value.pid, self._lock_since
+                    )
+                    return _result(
+                        dataclasses.replace(prev_fact.value, lock_warned=True)
+                    )
+                return _carry_over(ctx)
+        result = self._dispatch_once(ctx, now, covered, pending)
         self._update_backoff(result, now)
         return result
 
@@ -268,21 +306,29 @@ class LaunchBotCycle:
             self._lock_skips = 0
             self._retry_at = None
 
-    def _dispatch_once(self, ctx: CycleContext) -> CycleResult:
+    def _dispatch_once(
+        self,
+        ctx: CycleContext,
+        now: datetime,
+        covered: frozenset[str],
+        pending: bool,
+    ) -> CycleResult:
         """Dispatch once over the usable repos of ``ctx.repos`` (see ``run``).
 
         Returns:
             The run's result.
         """  # noqa: DOC502 - re-raised from the dispatch call
-        names = self._usable_repos(ctx.repos)
+        names, skipped_config = self._usable_repos(ctx.repos, ctx.settings)
         if not names:
             # Neither skipped nor failed: end both line states as a normal run does.
             self._log_error(None)
             self._log_skip_line(None)
-            return _result(BotSummary("no_repos"))
+            self._clear_lock_warning()
+            summary = BotSummary("no_repos", skipped_config=skipped_config)
+            self._log_outcome(summary)
+            return _result(summary)
         records: list[DispatchRecord] = []
         rate_limit: GitHubRateLimitError | None = None
-        summary: BotSummary
         try:
             outcome = self._dispatch(
                 list(names),
@@ -297,39 +343,167 @@ class LaunchBotCycle:
             self._log_error(None)
             owner = self._log_lock_skip(outcome)
             if owner is not None:
-                summary = BotSummary("lock_held", detail=owner)
+                pid = outcome.holder.pid if outcome.holder else None
+                if self._lock_since is None:
+                    self._lock_since = now
+                if (
+                    pending
+                    and now - self._lock_since >= timedelta(minutes=5)
+                    and not self._lock_warned
+                ):
+                    self._lock_warned = True
+                    self._warn_lock_held(owner, pid, self._lock_since)
+                summary = BotSummary(
+                    "lock_held",
+                    detail=owner,
+                    pid=pid,
+                    since=self._lock_since,
+                    lock_warned=self._lock_warned,
+                    skipped_config=skipped_config,
+                )
             else:
-                summary = _summary(outcome)
+                self._clear_lock_warning()
+                summary = dataclasses.replace(
+                    _summary(outcome), skipped_config=skipped_config
+                )
+                summary = self._update_waiting_work(summary, ctx, covered, now)
         except Exception as exc:  # pylint: disable=broad-exception-caught
             rate_limit = as_rate_limit(exc)
             if rate_limit is not None:
-                summary = BotSummary("rate_limited")
+                self._clear_lock_warning()
+                summary = BotSummary("rate_limited", skipped_config=skipped_config)
             elif isinstance(exc, (JenkinsError, DispatchLockError, ValueError)):
+                self._clear_lock_warning()
                 self._log_error(f"bot cycle failed: {exc}")
-                summary = BotSummary("failed", detail=str(exc))
+                summary = BotSummary(
+                    "failed", detail=str(exc), skipped_config=skipped_config
+                )
             else:
                 raise
         finally:
             # The coordinator has patched its cache for every collected record.
             issues = _apply_records(records, ctx)
+        self._log_outcome(summary)
         return _result(summary, rate_limit, issues)
 
-    def _usable_repos(self, repos: tuple[RepoName, ...]) -> list[RepoName]:
+    @staticmethod
+    def _warn_lock_held(owner: str, pid: int | None, since: datetime) -> None:
+        since_str = f"{since.astimezone():%H:%M}"
+        pid_str = f" (pid {pid})" if pid is not None else ""
+        logger.warning(
+            "Launch bot has not dispatched since %s: the dispatch lock is held by %s%s. "
+            "The scheduled coordinator job dispatches meanwhile; disable it to let the hub dispatch.",
+            since_str,
+            owner,
+            pid_str,
+        )
+
+    def _clear_lock_warning(self) -> None:
+        if self._lock_warned:
+            logger.info("Launch bot dispatch lock warning cleared")
+        self._lock_since = None
+        self._lock_warned = False
+
+    def _update_waiting_work(
+        self,
+        summary: BotSummary,
+        ctx: CycleContext,
+        covered: frozenset[str],
+        now: datetime,
+    ) -> BotSummary:
+        if summary.started > 0:
+            self._zero_started_runs = 0
+            self._pickup_first_seen.clear()
+            self._waiting_warned = ()
+            return summary
+        self._zero_started_runs += 1
+        active_pickup: set[IssueKey] = set()
+        for key, issue in _covered(ctx.snapshot.issues, covered):
+            if issue["state"] == "open" and any(
+                label in WORKFLOW_MAPPING for label in issue["labels"]
+            ):
+                active_pickup.add(key)
+                self._pickup_first_seen.setdefault(key, now)
+        for key in list(self._pickup_first_seen):
+            if key not in active_pickup:
+                del self._pickup_first_seen[key]
+        exec_fact = ctx.snapshot.global_facts.get(EXECUTORS)
+        idle = (
+            exec_fact is not None
+            and exec_fact.error is None
+            and exec_fact.value is not None
+            and exec_fact.value.summary.busy_executors == 0
+            and exec_fact.value.summary.queue_length == 0
+        )
+        if idle and self._zero_started_runs >= 1:
+            over_10m = tuple(
+                f"{k[0]}#{k[1]}"
+                for k, seen in sorted(self._pickup_first_seen.items())
+                if now - seen > timedelta(minutes=10)
+            )
+            if over_10m:
+                if over_10m != self._waiting_warned:
+                    self._waiting_warned = over_10m
+                    logger.warning(
+                        "Launch bot has work waiting >10m with idle executors and 0 started: %s",
+                        ", ".join(over_10m),
+                    )
+                return dataclasses.replace(summary, waiting_issues=over_10m)
+        self._waiting_warned = ()
+        return summary
+
+    def _log_outcome(self, summary: BotSummary) -> None:
+        if summary.kind == "dispatched":
+            text = f"started {summary.started}" if summary.started > 0 else "0 started"
+        elif summary.kind == "lock_held":
+            text = f"lock held by {summary.detail}"
+        elif summary.kind == "no_repos":
+            text = "no usable repo"
+        elif summary.kind == "failed":
+            text = f"failed: {summary.detail}"
+        else:
+            text = "rate limited"
+        if text != self._last_outcome:
+            logger.info("bot cycle: %s", text)
+            self._last_outcome = text
+
+    def _usable_repos(
+        self, repos: tuple[RepoName, ...], settings: Settings
+    ) -> tuple[list[RepoName], tuple[tuple[RepoName, str], ...]]:
         """Return the repos without a config error; warn once per (repo, message).
 
+        Repos without ``executor_job_path`` are skipped quietly (INFO, not counted)
+        unless ``repos.<repo>.bot`` was explicitly set to ``True``.
+
         Returns:
-            The usable repos, in the order of ``repos``.
+            ``(usable, skipped_config)`` in the order of ``repos``.
         """
         usable: list[RepoName] = []
+        skipped: list[tuple[RepoName, str]] = []
+        repos_data = settings.data.get("repos", {})
         for repo in repos:
+            cfg = load_repo_config(repo)
+            explicit_bot = (
+                isinstance(repos_data, Mapping)
+                and isinstance(repos_data.get(repo), Mapping)
+                and repos_data[repo].get("bot") is True
+            )
+            if not cfg.get("executor_job_path") and not explicit_bot:
+                if (repo, "no_executor") not in self._warned:
+                    self._warned.add((repo, "no_executor"))
+                    logger.info(
+                        "bot skips %s: no executor_job_path configured", repo
+                    )
+                continue
             error = bot_config_error(repo)
             if error is None:
                 usable.append(repo)
                 continue
+            skipped.append((repo, error))
             if (repo, error) not in self._warned:
                 self._warned.add((repo, error))
                 logger.warning("bot skips %s: %s", repo, error)
-        return usable
+        return usable, tuple(skipped)
 
     def _log_lock_skip(self, outcome: DispatchCycleResult) -> str | None:
         """Log the lock-skip line when it changed since the last run.

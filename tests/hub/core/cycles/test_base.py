@@ -46,6 +46,7 @@ def _with(path: str, value: Any) -> dict[str, Any]:
         (ALL_ON, HubOptions(), ("a", "b", "late")),
         (_with("launch.interactive", False), HubOptions(), ()),
         ({}, HubOptions(), ()),
+        ({"launch": {"interactive": True}}, HubOptions(), ("a", "b", "late")),
         (ALL_ON, HubOptions(no_launch=True), ()),
         (_with("repos.b.show", False), HubOptions(), ("a", "late")),
         (_with("repos.a.interactive", False), HubOptions(), ("b", "late")),
@@ -54,6 +55,7 @@ def _with(path: str, value: Any) -> dict[str, Any]:
         "all-on-config-order",
         "global-toggle-off",
         "defaults-off",
+        "per-repo-defaults-on",
         "no-launch",
         "show-off",
         "repo-toggle-off",
@@ -66,7 +68,7 @@ def test_cycle_repos_table(
 
 
 def test_cycle_repos_reads_the_cycles_own_toggle() -> None:
-    data = {"launch": {"bot": True}, "repos": {"a": {"bot": True}}}
+    data = {"launch": {"bot": True}}
     settings = Settings(data)
-    assert cycle_repos("bot", REGISTRY, settings, HubOptions()) == ("a",)
+    assert cycle_repos("bot", REGISTRY, settings, HubOptions()) == ("a", "b", "late")
     assert not cycle_repos("interactive", REGISTRY, settings, HubOptions())

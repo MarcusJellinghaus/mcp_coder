@@ -26,6 +26,12 @@ def render_sessions(snapshot: HubSnapshot) -> FooterItem | None:
         tooltip gives the last cycle run and its result (ok, rate-limited or
         the error). ``None`` before the first run without a capacity fact.
     """
+    if "interactive" in snapshot.launch_repos and not snapshot.launch_repos["interactive"]:
+        return FooterItem(
+            "sessions · no repo enabled",
+            "No repo enabled for Launch interactive — enable repos in Settings → Repos….",
+            Attention.YELLOW,
+        )
     state = snapshot.cycles.get(CYCLE_NAME)
     fact = snapshot.global_facts.get(LAUNCH_CAPACITY)
     last_run = None if state is None else state.last_run

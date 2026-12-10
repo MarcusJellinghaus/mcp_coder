@@ -11,6 +11,7 @@ from PySide6.QtWidgets import QComboBox, QMenu, QMessageBox, QToolBar
 
 from ..core import ui_registry, view_modes
 from ..core.filters import Filters
+from ..core.model import HubSnapshot
 from ..core.options import HubOptions
 from .base import HubEngineLike, locked_by_no_launch
 from .tree_model import ATTENTION_LEGEND
@@ -71,6 +72,23 @@ class WindowChrome(WindowActions):
             act.toggled.connect(partial(ui_registry.apply_toggle, self._engine, toggle))
             toolbar.addAction(act)
             self.toggle_actions[toggle.id] = act
+
+    def _update_launch_tooltips(self, snapshot: HubSnapshot) -> None:
+        """Update Launch bot / interactive toolbar action tooltips with enabled repos."""
+        for toggle in ui_registry.TOOLBAR_TOGGLES:
+            if not toggle.key.startswith("launch."):
+                continue
+            name = toggle.key.removeprefix("launch.")
+            act = self.toggle_actions.get(toggle.id)
+            if act is None:
+                continue
+            repos = snapshot.launch_repos.get(name)
+            if repos:
+                act.setToolTip(f"{toggle.label}: {', '.join(repos)}")
+            elif name in snapshot.launch_repos:
+                act.setToolTip(f"{toggle.label}: no repo enabled (Settings → Repos…)")
+            elif toggle.tooltip:
+                act.setToolTip(toggle.tooltip)
 
     def _on_view_mode_changed(self, index: int) -> None:
         mode_id = self.view_mode_combo.itemData(index)

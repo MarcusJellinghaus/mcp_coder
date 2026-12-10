@@ -30,6 +30,7 @@ from mcp_coder.workflows.vscodeclaude.types import (
 
 from .actions.base import Action
 from .assess.base import RowContributor, assess_row
+from .cycles.base import cycle_repos
 from .filters import (
     COLUMN_FILTERS_KEY,
     Filters,
@@ -400,6 +401,14 @@ def _envelope(inputs: PublishInputs) -> dict[str, Any]:
         "taken_at": inputs.now,
         "paused_until": inputs.paused_until,
         "config_error": inputs.config_error,
+        "launch_repos": {
+            toggle: cycle_repos(
+                toggle, inputs.registry, inputs.settings, inputs.options
+            )
+            for toggle in ("bot", "interactive")
+            if not inputs.options.no_launch
+            and inputs.settings.get(f"launch.{toggle}")
+        },
     }
 
 

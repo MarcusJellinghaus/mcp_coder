@@ -87,7 +87,7 @@ SHOW = RepoSetting(
 def _interactive_value(
     repo: RepoName, settings: Settings, snapshot: HubSnapshot
 ) -> Any:
-    """Return ``repos.<repo>.interactive`` (default ``False``)."""
+    """Return ``repos.<repo>.interactive`` (default ``True``)."""
     del snapshot
     return settings.get(f"repos.{repo}.interactive")
 
@@ -116,7 +116,7 @@ INTERACTIVE = RepoSetting(
 
 
 def _bot_value(repo: RepoName, settings: Settings, snapshot: HubSnapshot) -> Any:
-    """Return ``repos.<repo>.bot`` (default ``False``)."""
+    """Return ``repos.<repo>.bot`` (default ``True``)."""
     del snapshot
     return settings.get(f"repos.{repo}.bot")
 

@@ -13,7 +13,7 @@ import os
 import threading
 import time
 import uuid
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
@@ -23,11 +23,13 @@ from mcp_coder.utils.user_app_data import get_user_app_data_dir
 
 logger = logging.getLogger(__name__)
 
+SETTINGS_VERSION = 2
+
 DEFAULTS: Mapping[str, Any] = {
     "view_mode": "active",
     "filters": {"show_bot": True, "show_human": True, "show_unassigned": True},
     "launch": {"interactive": False, "bot": False},
-    "repos": {"*": {"show": True, "interactive": False, "bot": False}},
+    "repos": {"*": {"show": True, "interactive": True, "bot": True}},
     "log": {"level": "INFO"},
     "tray": {"close_to_tray": True},
 }
@@ -139,30 +141,77 @@ class SettingsStore:
         self._lock = threading.Condition()
         self._callback: ChangeCallback | None = None
         self._corrupt = False
+        self._load_warning: str | None = None
+        self._existed_on_load = False
         self._thread: threading.Thread | None = None
         self._dirty = False
         self._writing = False
         self._closing = False
         self._data: dict[str, Any] = self._load()
 
+    @property
+    def load_warning(self) -> str | None:
+        """Warning recorded when ``hub.json`` was unreadable or invalid on load."""
+        return self._load_warning
+
     def _load(self) -> dict[str, Any]:
         if not self._path.exists():
-            return {}
+            return {"settings_version": SETTINGS_VERSION}
         try:
             loaded = json.loads(self._path.read_text(encoding="utf-8"))
         except (OSError, ValueError) as exc:
-            logger.warning(
-                "Unreadable hub settings %s, using defaults: %s", self._path, exc
-            )
+            msg = f"Unreadable hub settings {self._path}, using defaults: {exc}"
+            logger.warning(msg)
+            self._load_warning = msg
             self._corrupt = True
-            return {}
+            return {"settings_version": SETTINGS_VERSION}
         if not isinstance(loaded, dict):
-            logger.warning(
-                "Hub settings %s is not a JSON object, using defaults", self._path
-            )
+            msg = f"Hub settings {self._path} is not a JSON object, using defaults"
+            logger.warning(msg)
+            self._load_warning = msg
             self._corrupt = True
-            return {}
+            return {"settings_version": SETTINGS_VERSION}
+        self._existed_on_load = True
         return loaded
+
+    def migrate_repo_defaults(self, repo_names: Sequence[str]) -> list[str]:
+        """Write explicit ``False`` for untouched ``bot``/``interactive`` on v1 ``hub.json``.
+
+        Runs once when an existing ``hub.json`` lacks ``settings_version: 2``.
+
+        Returns:
+            The names of repos that received at least one explicit ``False``.
+        """
+        with self._lock:
+            if (
+                not self._existed_on_load
+                or self._data.get("settings_version", 0) >= SETTINGS_VERSION
+            ):
+                return []
+            repos_dict = self._data.get("repos")
+            if not isinstance(repos_dict, dict):
+                repos_dict = {}
+                self._data["repos"] = repos_dict
+            migrated: list[str] = []
+            for name in repo_names:
+                entry = repos_dict.get(name)
+                if not isinstance(entry, dict):
+                    entry = {}
+                    repos_dict[name] = entry
+                changed = False
+                for key in ("bot", "interactive"):
+                    if key not in entry:
+                        entry[key] = False
+                        changed = True
+                if changed:
+                    migrated.append(name)
+            self._data["settings_version"] = SETTINGS_VERSION
+            if self._thread is not None:
+                self._dirty = True
+                self._lock.notify_all()
+            else:
+                self._save()
+            return migrated
 
     def get(self, path: str, default: Any = None) -> Any:
         """Return the current value at a dotted path (see ``Settings.get``)."""

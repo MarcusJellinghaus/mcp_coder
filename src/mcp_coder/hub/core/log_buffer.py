@@ -18,6 +18,9 @@ HUB_FILE_ID = "hub_file"
 LOG_BUFFER_ID = "log_buffer"
 """Handler id of the in-memory :class:`RingBufferHandler`."""
 
+LAUNCH_LOG_ID = "hub_launch"
+"""Handler id of the rotating ``hub-launch.log`` file handler."""
+
 _LEVELS: dict[str, int] = {
     "DEBUG": logging.DEBUG,
     "INFO": logging.INFO,
@@ -150,6 +153,10 @@ def set_log_level(handlers: Mapping[str, logging.Handler], level: int) -> None:
         if handler is not None:
             handler.setLevel(level)
     root = logging.getLogger()
-    ours = list(handlers.values())
-    others = [handler.level for handler in root.handlers if handler not in ours]
+    leveled = {
+        handlers[hid]
+        for hid in (HUB_FILE_ID, LOG_BUFFER_ID)
+        if hid in handlers
+    }
+    others = [handler.level for handler in root.handlers if handler not in leveled]
     root.setLevel(min([level, *others]))
