@@ -1,4 +1,10 @@
-"""Hub settings: ``hub.json`` with defaults, atomic writes and corrupt-file fallback.
+"""Hub settings: ``hub.json`` with defaults and durable writes.
+
+Every write fsyncs a temp file before ``os.replace``. Before each write the
+last readable ``hub.json`` is kept as ``hub.json.bak``; an unreadable one is
+copied to ``hub.json.corrupt-<YYYYmmdd-HHMMSS>``. An unreadable ``hub.json``
+is loaded from ``hub.json.bak`` when that is readable, else from defaults;
+``SettingsStore.load_problem`` records which.
 
 Leaf module: imports nothing from ``hub.core``. Each feature owns one
 top-level key; keys the code does not know survive a save.
@@ -10,14 +16,16 @@ import copy
 import json
 import logging
 import os
+import shutil
 import threading
 import time
 import uuid
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any
+from typing import Any, Literal
 
 from mcp_coder.utils.user_app_data import get_user_app_data_dir
 
@@ -88,40 +96,134 @@ class Settings:
         return _lookup(self.data, path, default)
 
 
+@dataclass(frozen=True)
+class SettingsLoadProblem:
+    """Why the settings did not come from a readable ``hub.json``.
+
+    ``restored``: loaded from ``hub.json.bak``; ``defaults``: no readable
+    backup either, so ``DEFAULTS`` apply.
+    """
+
+    kind: Literal["restored", "defaults"]
+    file: Path
+    error: str
+    backup_time: datetime | None
+
+    def text(self) -> str:
+        """Return the one-line footer / log text."""
+        if self.kind == "restored":
+            if self.backup_time is None:
+                return "Hub settings were unreadable — restored from backup"
+            return (
+                "Hub settings were unreadable — restored from backup of "
+                f"{self.backup_time:%Y-%m-%d %H:%M}"
+            )
+        return (
+            "Hub settings were unreadable — defaults loaded; "
+            "Launch bot and Launch interactive are off"
+        )
+
+    def details(self) -> str:
+        """Return the multi-line tooltip: file names and error."""
+        lines = [f"Unreadable: {self.file} ({self.error})"]
+        if self.kind == "restored":
+            saved = (
+                ""
+                if self.backup_time is None
+                else f", saved {self.backup_time:%Y-%m-%d %H:%M}"
+            )
+            lines.append(f"Loaded from {self.file.name}.bak{saved}")
+        lines.append(
+            f"The unreadable file is kept as {self.file.name}.corrupt-<time> "
+            "on the next save."
+        )
+        return "\n".join(lines)
+
+
 def default_settings_path() -> Path:
     """Return the user's ``hub.json`` path."""
     return get_user_app_data_dir("mcp_coder") / "hub.json"
 
 
-def _write_file(path: Path, text: str, backup_corrupt: bool) -> None:
-    """Write ``text`` to ``path`` atomically; on failure log a warning.
+def _read_object(path: Path) -> tuple[dict[str, Any] | None, str | None]:
+    """Read ``path`` as a JSON object.
 
-    With ``backup_corrupt`` an existing ``path`` is first moved to
-    ``<name>.bak``. A ``PermissionError`` on the final replace (a reader
-    holding the file on Windows) is retried once.
+    A ``PermissionError`` (a writer replacing the file on Windows) is retried
+    once.
+
+    Returns:
+        ``(data, None)`` for a readable JSON object, ``(None, None)`` when
+        ``path`` is missing, ``(None, error)`` when it is unreadable (this
+        includes zero-byte and all-NUL files).
     """
-    if backup_corrupt and path.exists():
+    if not path.exists():
+        return None, None
+    try:
         try:
-            os.replace(path, path.with_name(path.name + ".bak"))
-        except OSError as exc:
-            logger.warning("Could not back up corrupt %s: %s", path, exc)
+            text = path.read_text(encoding="utf-8")
+        except PermissionError:
+            time.sleep(_REPLACE_RETRY_DELAY)
+            text = path.read_text(encoding="utf-8")
+        loaded = json.loads(text)
+    except (OSError, ValueError) as exc:
+        return None, str(exc)
+    if not isinstance(loaded, dict):
+        return None, "not a JSON object"
+    return loaded, None
+
+
+def _write_durable(path: Path, text: str) -> None:
+    """Write ``text`` to ``path`` via a fsynced temp file and ``os.replace``.
+
+    The fsync before the replace keeps a crash from leaving ``path`` with its
+    new size but zero-filled data. A ``PermissionError`` on the replace (a
+    reader holding the file on Windows) is retried once. Failures log a
+    warning and are not raised, so a failed ``.bak`` write never stops the
+    ``hub.json`` write that follows it.
+    """
     tmp = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        tmp.write_text(text, encoding="utf-8")
+        with open(tmp, "w", encoding="utf-8") as handle:
+            handle.write(text)
+            handle.flush()
+            os.fsync(handle.fileno())
     except OSError as exc:
         logger.warning("Could not write hub settings %s: %s", tmp, exc)
         tmp.unlink(missing_ok=True)
         return
     try:
-        os.replace(tmp, path)
-    except PermissionError:
-        time.sleep(_REPLACE_RETRY_DELAY)
         try:
             os.replace(tmp, path)
-        except PermissionError as exc:
-            logger.warning("Could not save hub settings %s: %s", path, exc)
-            tmp.unlink(missing_ok=True)
+        except PermissionError:
+            time.sleep(_REPLACE_RETRY_DELAY)
+            os.replace(tmp, path)
+    except OSError as exc:
+        logger.warning("Could not save hub settings %s: %s", path, exc)
+        tmp.unlink(missing_ok=True)
+
+
+def _copy_corrupt(path: Path) -> None:
+    """Copy an unreadable ``path`` to ``<name>.corrupt-<YYYYmmdd-HHMMSS>``."""
+    target = path.with_name(f"{path.name}.corrupt-{time.strftime('%Y%m%d-%H%M%S')}")
+    try:
+        shutil.copy2(path, target)
+    except OSError as exc:
+        logger.warning("Could not copy corrupt hub settings %s: %s", path, exc)
+
+
+def _write_file(path: Path, text: str) -> None:
+    """Keep the current ``path`` as a backup, then write ``text`` durably.
+
+    A readable ``path`` becomes ``<name>.bak``; an unreadable one is copied to
+    ``<name>.corrupt-<ts>`` and the existing ``.bak`` is left alone.
+    """
+    data, error = _read_object(path)
+    if data is not None:
+        _write_durable(path.with_name(path.name + ".bak"), json.dumps(data, indent=2))
+    elif error is not None:
+        _copy_corrupt(path)
+    _write_durable(path, text)
 
 
 class SettingsStore:
@@ -138,31 +240,71 @@ class SettingsStore:
         self._path = path
         self._lock = threading.Condition()
         self._callback: ChangeCallback | None = None
-        self._corrupt = False
         self._thread: threading.Thread | None = None
         self._dirty = False
         self._writing = False
         self._closing = False
+        self._load_problem: SettingsLoadProblem | None = None
         self._data: dict[str, Any] = self._load()
 
     def _load(self) -> dict[str, Any]:
-        if not self._path.exists():
+        """Load ``hub.json``, falling back to ``hub.json.bak``, then to ``{}``.
+
+        A missing ``hub.json`` is a fresh install: no record, even with a
+        ``.bak``. An unreadable one sets ``_load_problem``. Logs at DEBUG
+        only: the hub's handlers are not attached yet, so the WARNING is
+        emitted later by ``log_load_problem``. Writes nothing.
+
+        Returns:
+            The loaded settings data; ``{}`` when defaults apply.
+        """
+        data, error = _read_object(self._path)
+        if data is not None:
+            return data
+        if error is None:
             return {}
-        try:
-            loaded = json.loads(self._path.read_text(encoding="utf-8"))
-        except (OSError, ValueError) as exc:
-            logger.warning(
-                "Unreadable hub settings %s, using defaults: %s", self._path, exc
+        bak = self._path.with_name(self._path.name + ".bak")
+        bak_data, bak_error = _read_object(bak)
+        if bak_data is not None:
+            try:
+                backup_time: datetime | None = datetime.fromtimestamp(
+                    bak.stat().st_mtime
+                ).astimezone()
+            except OSError:
+                backup_time = None
+            self._load_problem = SettingsLoadProblem(
+                "restored", self._path, error, backup_time
             )
-            self._corrupt = True
-            return {}
-        if not isinstance(loaded, dict):
-            logger.warning(
-                "Hub settings %s is not a JSON object, using defaults", self._path
+            logger.debug(
+                "Unreadable hub settings %s (%s), restored from %s",
+                self._path,
+                error,
+                bak,
             )
-            self._corrupt = True
-            return {}
-        return loaded
+            return bak_data
+        self._load_problem = SettingsLoadProblem(
+            "defaults",
+            self._path,
+            f"{error}; backup {bak.name}: {bak_error or 'missing'}",
+            None,
+        )
+        logger.debug(
+            "Unreadable hub settings %s, using defaults: %s",
+            self._path,
+            self._load_problem.error,
+        )
+        return {}
+
+    @property
+    def load_problem(self) -> SettingsLoadProblem | None:
+        """Why the settings were not loaded from ``hub.json``; ``None`` if they were."""
+        return self._load_problem
+
+    def log_load_problem(self) -> None:
+        """Log the load problem as one WARNING; no-op without one."""
+        problem = self._load_problem
+        if problem is not None:
+            logger.warning("%s\n%s", problem.text(), problem.details())
 
     def get(self, path: str, default: Any = None) -> Any:
         """Return the current value at a dotted path (see ``Settings.get``)."""
@@ -206,9 +348,7 @@ class SettingsStore:
 
     def _save(self) -> None:
         """Write synchronously; on failure keep the in-memory values. Holds the lock."""
-        backup = self._corrupt
-        self._corrupt = False
-        _write_file(self._path, json.dumps(self._data, indent=2), backup)
+        _write_file(self._path, json.dumps(self._data, indent=2))
 
     # ------------------------------------------------------------------ writer
 
@@ -259,12 +399,10 @@ class SettingsStore:
                 if not self._dirty:
                     return
                 text = json.dumps(self._data, indent=2)
-                backup = self._corrupt
-                self._corrupt = False
                 self._dirty = False
                 self._writing = True
             try:
-                _write_file(self._path, text, backup)
+                _write_file(self._path, text)
             except Exception:  # pylint: disable=broad-exception-caught
                 logger.exception("Hub settings writer: write failed")
             finally:

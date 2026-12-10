@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 
 import pytest
 
@@ -10,6 +11,27 @@ from mcp_coder.hub.core.engine import HubEngine
 from mcp_coder.hub.core.log_handlers import LogHandlerSpec, build_log_handlers
 from mcp_coder.hub.core.settings import Settings
 from tests.hub.conftest import EngineFactory
+
+SETTINGS_LOGGER = "mcp_coder.hub.core.settings"
+
+
+class _Collect(logging.Handler):
+    """Keeps every record it handles."""
+
+    def __init__(self) -> None:
+        super().__init__(logging.NOTSET)
+        self.records: list[logging.LogRecord] = []
+
+    def emit(self, record: logging.LogRecord) -> None:
+        self.records.append(record)
+
+
+def _settings_warnings(handler: _Collect) -> list[logging.LogRecord]:
+    return [
+        r
+        for r in handler.records
+        if r.name == SETTINGS_LOGGER and r.levelno >= logging.WARNING
+    ]
 
 
 def _specs() -> list[LogHandlerSpec]:
@@ -75,3 +97,35 @@ def test_root_level_lowered_to_info_while_running_and_restored(
         assert root.level == before
     finally:
         root.setLevel(saved)
+
+
+def test_settings_load_problem_reaches_hub_handlers_after_start(
+    engine_factory: EngineFactory, tmp_path: Path
+) -> None:
+    (tmp_path / "hub0.json").write_bytes(b"\x00" * 16)
+    handler = _Collect()
+    engine = engine_factory(log_handlers={"capture": handler})
+    assert not handler.records
+    engine.start()
+    try:
+        found = _settings_warnings(handler)
+    finally:
+        engine.stop()
+    assert len(found) == 1
+    assert found[0].levelno == logging.WARNING
+    assert "defaults loaded" in found[0].getMessage()
+
+
+@pytest.mark.parametrize("valid", [True, False])
+def test_no_settings_notice_without_load_problem(
+    engine_factory: EngineFactory, valid: bool
+) -> None:
+    handler = _Collect()
+    settings: dict[str, object] | None = {} if valid else None
+    engine = engine_factory(settings=settings, log_handlers={"capture": handler})
+    engine.start()
+    try:
+        found = _settings_warnings(handler)
+    finally:
+        engine.stop()
+    assert not found

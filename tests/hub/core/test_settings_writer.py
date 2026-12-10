@@ -59,10 +59,10 @@ def test_many_updates_coalesce_and_the_last_state_wins(
     release = threading.Event()
     writes: list[str] = []
 
-    def slow_write(path: Path, text: str, backup_corrupt: bool) -> None:
+    def slow_write(path: Path, text: str) -> None:
         release.wait(5)
         writes.append(text)
-        real_write(path, text, backup_corrupt)
+        real_write(path, text)
 
     monkeypatch.setattr(settings_module, "_write_file", slow_write)
     store = SettingsStore(tmp_path / "hub.json")
@@ -108,7 +108,7 @@ def test_without_writer_updates_are_synchronous(tmp_path: Path) -> None:
     assert set(_settings_threads()) <= before
 
 
-def test_corrupt_file_is_backed_up_on_the_first_write(tmp_path: Path) -> None:
+def test_corrupt_file_is_copied_on_the_first_write(tmp_path: Path) -> None:
     path = tmp_path / "hub.json"
     path.write_text("{not json", encoding="utf-8")
     corrupt = SettingsStore(path)
@@ -116,13 +116,15 @@ def test_corrupt_file_is_backed_up_on_the_first_write(tmp_path: Path) -> None:
     try:
         corrupt.update("view_mode", lambda _old: "all")
         corrupt.flush()
-        backup = tmp_path / "hub.json.bak"
-        assert backup.read_text(encoding="utf-8") == "{not json"
-        assert _saved(path)["view_mode"] == "all"
-        backup.unlink()
+        copies = list(tmp_path.glob("hub.json.corrupt-*"))
+        assert len(copies) == 1
+        assert copies[0].read_text(encoding="utf-8") == "{not json"
+        first_state = _saved(path)
+        assert first_state["view_mode"] == "all"
         corrupt.update("view_mode", lambda _old: "active")
         corrupt.flush()
-        assert not backup.exists()
+        assert _saved(tmp_path / "hub.json.bak") == first_state
+        assert len(list(tmp_path.glob("hub.json.corrupt-*"))) == 1
     finally:
         corrupt.close()
 
@@ -133,7 +135,7 @@ def test_writer_error_is_logged_and_flush_returns(
     store: SettingsStore,
     tmp_path: Path,
 ) -> None:
-    def broken_write(_path: Path, _text: str, _backup: bool) -> None:
+    def broken_write(_path: Path, _text: str) -> None:
         raise RuntimeError("boom")
 
     monkeypatch.setattr(settings_module, "_write_file", broken_write)

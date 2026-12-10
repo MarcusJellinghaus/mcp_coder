@@ -387,6 +387,7 @@ Built by `assess_row()` from `RowFacts` + `AssessContext`; the highlight and ren
 | `taken_at` | `datetime` | engine clock | N-01 |
 | `paused_until` | `datetime \| None` | engine: end of the current rate-limit pause; `engine_state` footer segment | N-01 |
 | `config_error` | `str \| None` | engine: config.toml unparseable (the registry stays empty at start, keeps its previous value on a rebuild); `engine_state` footer segment | N-01 |
+| `settings_problem` | `SettingsLoadProblem \| None` | `SettingsStore.load_problem`: hub.json unreadable at start, restored from hub.json.bak or defaults; `settings_notice` footer segment | N-01 |
 | `column_filters` | `Mapping[str, tuple[str, ...]]` | `hub.json` `column_filters` (§4.12), registered filterable columns only; filter-icon marks and the `filters_active` footer segment | R-108 |
 
 `FooterItem` — one footer segment's rendered text:
@@ -399,13 +400,15 @@ Built by `assess_row()` from `RowFacts` + `AssessContext`; the highlight and ren
 | `id` | `str` | `FooterSegment.id`, copied by `build_snapshot`; the UI updates the item in place by it | R-32 |
 | `zone` | `FooterZone = Literal["left", "centre", "right"]` | `FooterSegment.zone`, copied by `build_snapshot`; renderers never set `id` or `zone` | R-32 |
 
-Footer segments (`id`, `order`, `zone`): `last_fetch` 10, `engine_state` 20, `rate_limit` 30 — left; `sessions` 35, `launch_bot` 40, `executors` 45 — centre; `cpu` 50, `filters_active` 60 — right. Orders are distinct.
+Footer segments (`id`, `order`, `zone`): `last_fetch` 10, `engine_state` 20, `settings_notice` 25, `rate_limit` 30 — left; `sessions` 35, `launch_bot` 40, `executors` 45 — centre; `cpu` 50, `filters_active` 60 — right. Orders are distinct.
 
 Notifications (attention transitions into red / dark red) are not part of `HubSnapshot`: F11's tray extension computes them with `notify.diff` over the non-context `scope_rows` of two delivered snapshots, only for keys present in both, and only once the start-up gate is open.
 
 ### 4.12 Hub settings (`hub.json`)
 
 Written only by `SettingsStore` (H1a); one owner per top-level key; unknown keys survive a save.
+
+An unreadable `hub.json` (not a JSON object, zero bytes, NUL bytes) → the settings are loaded from `hub.json.bak` if that is readable, else from defaults. Either case is recorded as `SettingsStore.load_problem` (`SettingsLoadProblem`, kind `restored` / `defaults`), shows the `settings_notice` footer item until the next restart and logs one WARNING after start. Nothing is written at load; the next save rewrites `hub.json`. A missing `hub.json` means a fresh install: defaults, no notice, even with a `.bak` present.
 
 | Key | Type | Owner | Default | Req |
 |---|---|---|---|---|
@@ -438,7 +441,7 @@ GitHub is the arbiter for issue facts; there are several writers by nature. **Th
 | PR, branch caches | hub `pr_health` source, coordinator `check_pr_health` | `PullRequestCache` / `BranchLookupCache` `save()` | newer snapshot wins; expired slots dropped (verified). |
 | Sessions file | vscodeclaude (CLI and F1's cycle), F1's `delete_session_folder` and `open_session` (through G2) | vscodeclaude functions | a process-local `SESSIONS_LOCK` serialises the hub's writers; no lock across processes (G-14): run only one of `.bat` loop / Launch interactive. |
 | Log cache | G5 helper (hub, Jenkins watch) | G5 | finished builds only; never rewritten. |
-| `hub.json` | hub | `SettingsStore` | atomic write. |
+| `hub.json` | hub | `SettingsStore` | durable write (temp file + fsync + `os.replace`); the last readable `hub.json` is kept as `hub.json.bak`, an unreadable one is copied to `hub.json.corrupt-<YYYYmmdd-HHMMSS>`. |
 | `labels.json`, `config.toml` | release / human | none | read-only for the hub. |
 
 ### 5.2 Label writes by hub actions
