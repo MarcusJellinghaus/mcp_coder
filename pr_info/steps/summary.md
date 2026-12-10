@@ -58,7 +58,7 @@
 | modify | `tests/jenkins_operations/test_builds.py` — `parse_build` tests |
 | modify | `tests/jenkins_operations/test_diagnostics.py` — `diagnose_artifact_404` tests |
 | create | `tests/jenkins_operations/test_client_artifacts.py` — client method tests |
-| modify | `tests/tools/workflow_timing/test_build_timeline.py` — `artifact_text` fake-client test |
+| create | `tests/tools/workflow_timing/test_sources.py` — `artifact_text` fake-client test |
 
 ## Steps
 

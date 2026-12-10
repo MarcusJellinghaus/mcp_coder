@@ -4,7 +4,8 @@
 
 > Read `pr_info/steps/summary.md`, then implement this step (`pr_info/steps/step_1.md`)
 > only. TDD: write the tests first, then the code. Run mypy, ruff and the targeted
-> pytest (unit filter from the summary) until they pass, format the code, and make one commit.
+> pytest (unit filter from the summary) until they pass. Then run the full unit suite
+> once, format the code, and make one commit.
 
 ## WHERE
 
@@ -61,4 +62,5 @@ return BuildInfo(job_path, folder, job_name, build["number"], status, timestamp,
 
 `run_mypy_check`, `run_ruff_check`,
 `run_pytest_check(markers=UNIT, extra_args=["tests/jenkins_operations/test_builds.py"])`,
-`run_format_code`, then commit `builds.py` and `test_builds.py`.
+then the full unit suite once: `run_pytest_check(markers=UNIT)` (`flatten_builds` is
+also used outside `builds.py`), then `run_format_code`, then commit `builds.py` and `test_builds.py`.

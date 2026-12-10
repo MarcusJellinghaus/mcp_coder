@@ -6,7 +6,7 @@
 > only. Steps 1 and 2 are done (`builds.parse_build`, `builds.BUILD_QUERY` and
 > `diagnostics.diagnose_artifact_404` exist). TDD: write the tests first, then the
 > code. Run mypy, ruff and the targeted pytest (unit filter from the summary) until
-> they pass, format the code, and make one commit.
+> they pass. Then run the full unit suite once, format the code, and make one commit.
 
 ## Precondition
 
@@ -108,7 +108,10 @@ Job `"A/mb/feature%2Fx"`, build 7.
 
 `run_mypy_check`, `run_ruff_check`,
 `run_pytest_check(markers=UNIT, extra_args=["tests/jenkins_operations/"])` (the existing
-client tests must pass unchanged), then `check_file_size(max_lines=750)`. If `client.py`
+client tests must pass unchanged), then the full unit suite once:
+`run_pytest_check(markers=UNIT)`. It covers `tests/jenkins_tools/`, which must pass
+unchanged after the `_wrap_jenkins_error` / `_get_json` changes. Then
+`check_file_size(max_lines=750)`. If `client.py`
 is over 750 lines, shorten the docstrings of the new methods; do not move code out and
 do not touch `.large-files-allowlist`. Then `run_format_code` and commit `client.py`
 and `test_client_artifacts.py`.

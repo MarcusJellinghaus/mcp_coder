@@ -19,7 +19,7 @@ If `JenkinsClient` in `src/mcp_coder/jenkins_operations/client.py` has no
 - `tools/workflow_timing/_sources.py`
 - `tools/workflow_timing/build_timeline.py`
 - `tools/workflow_timing/logging_coverage.py`
-- `tests/tools/workflow_timing/test_build_timeline.py`
+- `tests/tools/workflow_timing/test_sources.py` (new)
 
 ## WHAT
 
@@ -68,7 +68,11 @@ print(f"{build.display_name}  {build.status}")   # status is lowercase now
 - `build_timeline` output is unchanged except that the status prints lowercase
   (`success`, `running`, ...).
 
-## Tests (`test_build_timeline.py`, `_sources` is already imported via `importlib`)
+## Tests (`test_sources.py`, new; mirrors `_sources.py`)
+
+Import the module as `test_llm_timing.py` does:
+`_sources = importlib.import_module("_sources")` (the folder's `conftest.py` puts
+`tools/workflow_timing/` on `sys.path`).
 
 - `artifact_text` with a fake client (a small class or `MagicMock`) whose
   `download_artifact` returns `b"ok \xff\n"`:
@@ -81,7 +85,7 @@ print(f"{build.display_name}  {build.status}")   # status is lowercase now
   `run_pytest_check(markers=UNIT, extra_args=["tests/tools/workflow_timing/"])`.
 - Then the full unit suite once: `run_pytest_check(markers=UNIT)`. The
   `tests/jenkins_operations/` and `tests/jenkins_tools/` tests must pass unchanged.
-- `run_format_code`, then commit the three tool files and `test_build_timeline.py`.
+- `run_format_code`, then commit the three tool files and `test_sources.py`.
 
 Manual verification against live Jenkins (`python tools/workflow_timing/build_timeline.py <build>`)
 is done by the user after merge; it is not part of this step.

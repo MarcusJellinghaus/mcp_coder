@@ -4,7 +4,8 @@
 
 > Read `pr_info/steps/summary.md`, then implement this step (`pr_info/steps/step_2.md`)
 > only. TDD: write the tests first, then the code. Run mypy, ruff and the targeted
-> pytest (unit filter from the summary) until they pass, format the code, and make one commit.
+> pytest (unit filter from the summary) until they pass. Then run the full unit suite
+> once, format the code, and make one commit.
 
 ## WHERE
 
@@ -68,4 +69,5 @@ Build probe URL: `f"{BASE_URL}/job/Windows-Agents/job/Executor/42/api/json"`.
 
 `run_mypy_check`, `run_ruff_check`,
 `run_pytest_check(markers=UNIT, extra_args=["tests/jenkins_operations/test_diagnostics.py"])`,
+then the full unit suite once: `run_pytest_check(markers=UNIT)`, then
 `run_format_code`, then commit `diagnostics.py` and `test_diagnostics.py`.
