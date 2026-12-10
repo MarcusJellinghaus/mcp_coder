@@ -438,7 +438,11 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
         rate_limited = result is not None and result.rate_limit is not None
         try:
             if result is None:
-                logger.warning("Hub cycle %s failed: %s", name, last_error)
+                # On the cycle's own logger: a launch cycle's failure must
+                # reach ``hub-launch.log``.
+                logging.getLogger(getattr(cycle, "log_name", __name__)).warning(
+                    "Hub cycle %s failed: %s", name, last_error
+                )
                 rate_limit = as_rate_limit(error) if error is not None else None
                 if rate_limit is not None:
                     self._pause(rate_limit)

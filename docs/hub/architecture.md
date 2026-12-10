@@ -95,7 +95,7 @@ The hub core step (H1a) defines these extension points (all Qt-free); the hub wi
 | Docks, UI extensions | `hub/ui/extensions/` | Qt-side add-ons: docks (F6 log view) and window-level extensions (F8 filter header, F11 tray). H1b installs every registered one. |
 | Settings contributions | `hub/core/settings_ui.py` | Per-repo toggles and read-only fields for the repo settings dialog. H1a registers Show; H1b builds the dialog from the registrations; F1 adds Launch interactive, F4 adds Launch bot, F12 adds the per-repo extras. |
 | Footer segments | `hub/core/footer/` | One segment per feature (executors, queue, CPU, rate-limit budget). |
-| Log handlers | `hub/core/log_handlers.py` | Handlers `build_engine` builds and `HubEngine.start()` attaches to the root logger (`stop()` detaches and closes them): H1b's rotating `hub.log`, F6's ring buffer. |
+| Log handlers | `hub/core/log_handlers.py` | Handlers `build_engine` builds and `HubEngine.start()` attaches to the root logger (`stop()` detaches and closes them): H1b's rotating `hub.log`, F6's ring buffer, the rotating `hub-launch.log`. |
 
 ## 4. Runtime
 
@@ -169,21 +169,24 @@ Not done: moving the engine into a separate process. It would remove GIL content
 | vscodeclaude sessions | existing sessions file (unchanged) | Shared with CLI commands. |
 | Jenkins console logs | new log cache folder in the user app data folder | Shared with Jenkins watch. |
 | Hub log | `logs/hub.log`, rotating, in the user app data folder | R-80. |
+| Hub launch log | `logs/hub-launch.log`, rotating (1 MB × 3), in the user app data folder | Bot and launch lines only, at INFO. |
 
 ## 6. Logging
 
 - `setup_logging` (mcp-coder-utils shim) configures levels and suppression; it only adds a plain `FileHandler`, so the hub adds its own `RotatingFileHandler` for `hub.log`.
-- **Ring buffer:** `RingBufferHandler` (`hub/core/log_buffer.py`, Qt-free) keeps the last 2000 lines as sequence-numbered `LogLine`s. F6's log dock pulls newer lines with `snapshot_since` after one bridge `invoke` per burst. It filters by minimum level, text and "launches only" (`mcp_coder.hub.launch`, `mcp_coder.hub.bot`), copies lines and opens `hub.log` or its folder.
+- **Ring buffer:** `RingBufferHandler` (`hub/core/log_buffer.py`, Qt-free) keeps the last 2000 lines as sequence-numbered `LogLine`s. F6's log dock pulls newer lines with `snapshot_since` after one bridge `invoke` per burst. It filters by minimum level, text and "launches only" (`LAUNCH_LOGGERS` of `log_handlers.py`: `mcp_coder.hub.launch`, `mcp_coder.hub.bot`), copies lines and opens `hub.log` or its folder.
+- **Launch log:** the `launch_file` handler writes `hub-launch.log` (1 MB × 3, `hub.log`'s line format). It is fixed at INFO, whatever `log.level`, and accepts only records of the `LAUNCH_LOGGERS` and their children, so the bot / launch lines survive a DEBUG-level `hub.log` rotation. A failed cycle run is logged on the cycle's own logger (its `log_name`, else the engine's), so a failed bot or launch run lands there too.
 - **Runtime level (R-82):** setting the root logger level alone does not set the log level, for two reasons:
   - loggers with an explicit level ignore it;
   - the console handler has its own level.
 
   The rule (`set_log_level`):
-  - the `hub_file` and `log_buffer` handler levels are set to the chosen level;
-  - the root level is set to `min(chosen, console level)`, where the console level is the lowest level among the other root handlers, or the chosen level when there are none.
+  - only the `hub_file` and `log_buffer` handler levels are set to the chosen level;
+  - every other root handler (the console, `launch_file`) keeps its level;
+  - the root level is set to the minimum of the chosen level and those other handlers' levels, so `hub-launch.log` still gets INFO while the chosen level is WARNING.
 
   The file keeps what was already written. Choices: DEBUG / INFO / WARNING / ERROR, set from the log dock's level combo.
-- **Start level:** each handler factory sets its own handler's level from `hub.json` `log.level`. `run_hub` calls `set_log_level` right after `engine.start()`. An invalid saved value means INFO plus one warning. The saved level always wins for `hub.log` and the buffer; `--log-level` sets the console only.
+- **Start level:** the `hub_file` and `log_buffer` factories set their handler's level from `hub.json` `log.level`; `launch_file` starts at INFO. `run_hub` calls `set_log_level` right after `engine.start()`. An invalid saved value means INFO plus one warning. The saved level always wins for `hub.log` and the buffer; `--log-level` sets the console only.
 - **Pinned loggers:** F4's four loggers (`mcp_coder.workflows.coordinator`, `…jenkins_operations.executor`, `…workflows.pr_health.checks`, `…workflow_utils.branch_linkage`) stay at WARNING whatever level is chosen. DEBUG or INFO in the dock does not show their lower records.
 - **Buffer size:** a Jenkins outage (F2, one WARNING per 10 s) can push older lines out of the 2000-line buffer within hours. `hub.log` keeps everything.
 - Launch logs of interactive sessions and Jenkins console logs stay where they are; the hub links to them.

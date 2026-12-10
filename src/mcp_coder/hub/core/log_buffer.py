@@ -18,6 +18,9 @@ HUB_FILE_ID = "hub_file"
 LOG_BUFFER_ID = "log_buffer"
 """Handler id of the in-memory :class:`RingBufferHandler`."""
 
+LAUNCH_FILE_ID = "launch_file"
+"""Handler id of the rotating ``hub-launch.log`` file handler (fixed INFO)."""
+
 _LEVELS: dict[str, int] = {
     "DEBUG": logging.DEBUG,
     "INFO": logging.INFO,
@@ -138,18 +141,21 @@ def parse_log_level(value: object) -> int | None:
 
 
 def set_log_level(handlers: Mapping[str, logging.Handler], level: int) -> None:
-    """Apply ``level`` to the hub's own handlers and lower the root as needed.
+    """Apply ``level`` to ``hub_file`` and ``log_buffer`` and lower the root as needed.
 
-    The ``hub_file`` and ``log_buffer`` handlers get ``level``; levels are set
-    on the handlers because loggers with an explicit level ignore the root.
-    The root level becomes ``min(level, console level)``, where the console
-    level is the lowest level of the root handlers not in ``handlers``.
+    Only those two follow ``log.level``; levels are set on the handlers
+    because loggers with an explicit level ignore the root. Every other root
+    handler (the console, the fixed-INFO ``launch_file``) keeps its level, and
+    the root level becomes the minimum of ``level`` and their levels, so none
+    of them loses records it accepts.
     """
-    for handler_id in (HUB_FILE_ID, LOG_BUFFER_ID):
-        handler = handlers.get(handler_id)
-        if handler is not None:
-            handler.setLevel(level)
+    own = [
+        handler
+        for handler_id in (HUB_FILE_ID, LOG_BUFFER_ID)
+        if (handler := handlers.get(handler_id)) is not None
+    ]
+    for handler in own:
+        handler.setLevel(level)
     root = logging.getLogger()
-    ours = list(handlers.values())
-    others = [handler.level for handler in root.handlers if handler not in ours]
+    others = [handler.level for handler in root.handlers if handler not in own]
     root.setLevel(min([level, *others]))

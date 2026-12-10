@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+import logging
 import threading
 import time
 from datetime import datetime, timedelta
@@ -413,6 +414,32 @@ def test_raising_cycle_sets_last_error_and_keeps_its_facts(
     snapshot = recorder.wait(_ran("cyc", later))
     assert snapshot.cycles["cyc"].last_error == "broke"
     assert snapshot.global_facts[G1] == Fact(1, NOW)
+
+
+def test_raising_cycle_logs_the_failure_on_its_own_logger(
+    engine_factory: EngineFactory, caplog: pytest.LogCaptureFixture
+) -> None:
+    cycle = FakeCycle(results=[RuntimeError("broke")])
+    cycle.log_name = "mcp_coder.hub.bot"  # type: ignore[attr-defined]
+    engine, recorder, _ = _engine(engine_factory, cycle)
+    with caplog.at_level(logging.WARNING, logger="mcp_coder.hub.bot"):
+        engine.start()
+        recorder.wait(_ran("cyc"))
+    failures = [r for r in caplog.records if "Hub cycle cyc failed" in r.getMessage()]
+    assert [r.name for r in failures] == ["mcp_coder.hub.bot"]
+    assert failures[0].getMessage() == "Hub cycle cyc failed: broke"
+
+
+def test_raising_cycle_without_log_name_logs_on_the_engine_logger(
+    engine_factory: EngineFactory, caplog: pytest.LogCaptureFixture
+) -> None:
+    cycle = FakeCycle(results=[RuntimeError("broke")])
+    engine, recorder, _ = _engine(engine_factory, cycle)
+    with caplog.at_level(logging.WARNING, logger="mcp_coder.hub.core.engine"):
+        engine.start()
+        recorder.wait(_ran("cyc"))
+    failures = [r for r in caplog.records if "Hub cycle cyc failed" in r.getMessage()]
+    assert [r.name for r in failures] == ["mcp_coder.hub.core.engine"]
 
 
 def test_cycle_refresh_request_polls_the_source(engine_factory: EngineFactory) -> None:

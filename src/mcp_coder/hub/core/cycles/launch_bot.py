@@ -55,7 +55,8 @@ from ..repos import RepoRegistry
 from ..results import CycleResult
 from .base import CycleContext, Toggle, repo_full_names
 
-logger = logging.getLogger("mcp_coder.hub.bot")
+LOGGER_NAME = "mcp_coder.hub.bot"
+logger = logging.getLogger(LOGGER_NAME)
 
 CYCLE_NAME = "launch_bot"
 
@@ -221,6 +222,8 @@ class LaunchBotCycle:
     cost: Cost = "github"
     interval = timedelta(minutes=1)  # as the scheduled job: cron('* * * * *')
     toggle: Toggle = "bot"
+    log_name = LOGGER_NAME
+    """Logger of the engine's "cycle failed" line, so it reaches ``hub-launch.log``."""
 
     def __init__(self, dispatch: DispatchFn, client_factory: ClientFactory) -> None:
         self._dispatch = dispatch
