@@ -1,4 +1,4 @@
-"""Tests for hub.core.cycles.base: ``cycle_repos`` (D-28)."""
+"""Tests for hub.core.cycles.base: ``cycle_repos`` (D-28) and the launch repo sets."""
 
 from __future__ import annotations
 
@@ -8,7 +8,11 @@ from unittest.mock import patch
 
 import pytest
 
-from mcp_coder.hub.core.cycles.base import cycle_repos
+from mcp_coder.hub.core.cycles.base import (
+    cycle_repos,
+    launch_repo_sets,
+    no_executor_repos,
+)
 from mcp_coder.hub.core.options import HubOptions
 from mcp_coder.hub.core.repos import RepoRegistry
 from mcp_coder.hub.core.settings import Settings
@@ -123,3 +127,52 @@ def test_cycle_repos_bot_never_validates_the_executor_section() -> None:
     ):
         result = cycle_repos("bot", JOB_REGISTRY, Settings(BOT_ON), HubOptions())
     assert result == ("a",)
+
+
+BOTH_ON: dict[str, Any] = {"launch": {"bot": True, "interactive": True}}
+
+
+def test_launch_repo_sets_global_off_leaves_the_key_out() -> None:
+    sets = launch_repo_sets(
+        JOB_REGISTRY, Settings({"launch": {"bot": True}}), HubOptions(), None
+    )
+    assert sets == {"bot": ("a",)}
+
+
+def test_launch_repo_sets_both_on() -> None:
+    sets = launch_repo_sets(JOB_REGISTRY, Settings(BOTH_ON), HubOptions(), None)
+    assert sets == {"interactive": ("a", "b"), "bot": ("a",)}
+
+
+def test_launch_repo_sets_no_launch_is_empty() -> None:
+    options = HubOptions(no_launch=True)
+    assert not launch_repo_sets(JOB_REGISTRY, Settings(BOTH_ON), options, None)
+
+
+def test_launch_repo_sets_config_error_is_empty() -> None:
+    sets = launch_repo_sets(
+        RepoRegistry(), Settings(BOTH_ON), HubOptions(), "config.toml unreadable"
+    )
+    assert sets == {}
+
+
+def test_launch_repo_sets_all_repos_excluded_is_empty_tuple() -> None:
+    data = {
+        "launch": {"bot": True, "interactive": True},
+        "repos": {"a": {"bot": False, "interactive": False}, "b": {"show": False}},
+    }
+    sets = launch_repo_sets(JOB_REGISTRY, Settings(data), HubOptions(), None)
+    assert sets == {"interactive": (), "bot": ()}
+
+
+def test_no_executor_repos_lists_default_bot_without_job_path() -> None:
+    registry = RepoRegistry(
+        refs=(*JOB_REGISTRY.refs, make_repo_ref("c", 2), make_repo_ref("d", 3))
+    )
+    data = {"repos": {"c": {"bot": False}, "d": {"show": False}}}
+    assert no_executor_repos(registry, Settings(data)) == ("b",)
+
+
+def test_no_executor_repos_skips_saved_true() -> None:
+    data = {"repos": {"b": {"bot": True}}}
+    assert not no_executor_repos(JOB_REGISTRY, Settings(data))

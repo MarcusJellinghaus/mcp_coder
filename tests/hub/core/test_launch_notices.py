@@ -1,7 +1,8 @@
-"""Tests for hub.core.launch_notices: settings load problem and launch migration."""
+"""Tests for hub.core.launch_notices: settings notices and launch repo set changes."""
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import logging
 from pathlib import Path
@@ -10,21 +11,26 @@ import pytest
 
 from mcp_coder.hub.core.launch_notices import (
     apply_settings_notices,
+    log_launch_changes,
     log_settings_problem,
 )
 from mcp_coder.hub.core.repos import RepoName, RepoRegistry
 from mcp_coder.hub.core.settings import (
     SETTINGS_VERSION,
     SETTINGS_VERSION_KEY,
+    Settings,
     SettingsStore,
 )
-from tests.hub.conftest import make_registry
+from tests.hub.conftest import make_registry, make_repo_ref
 
 LAUNCH_LOGGER = "mcp_coder.hub.launch"
+BOT_LOGGER = "mcp_coder.hub.bot"
 
 
-def _records(caplog: pytest.LogCaptureFixture) -> list[logging.LogRecord]:
-    return [r for r in caplog.records if r.name == LAUNCH_LOGGER]
+def _records(
+    caplog: pytest.LogCaptureFixture, name: str = LAUNCH_LOGGER
+) -> list[logging.LogRecord]:
+    return [r for r in caplog.records if r.name == name]
 
 
 def test_config_error_skips_migration(
@@ -97,3 +103,79 @@ def test_nothing_logged_for_current_file(
     with caplog.at_level(logging.INFO, logger=LAUNCH_LOGGER):
         apply_settings_notices(store, make_registry("a"), None)
     assert not _records(caplog)
+
+
+JOB_REGISTRY = RepoRegistry(
+    refs=(
+        dataclasses.replace(make_repo_ref("a", 0), executor_job_path="Folder/a"),
+        make_repo_ref("b", 1),
+    )
+)
+A, B = RepoName("a"), RepoName("b")
+
+
+def _log_changes(
+    caplog: pytest.LogCaptureFixture,
+    old: dict[str, tuple[RepoName, ...]],
+    new: dict[str, tuple[RepoName, ...]],
+    settings: Settings | None = None,
+) -> None:
+    with caplog.at_level(logging.INFO):
+        log_launch_changes(
+            old, new, JOB_REGISTRY, settings if settings is not None else Settings({})
+        )
+
+
+def test_first_empty_bot_set_logs_one_warning(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    _log_changes(caplog, {}, {"bot": ()})
+    records = _records(caplog, BOT_LOGGER)
+    assert [r.levelno for r in records] == [logging.WARNING]
+    assert records[0].getMessage() == (
+        "Launch bot is on but no repo is enabled: tick repos in Settings → Repos…"
+    )
+    assert not _records(caplog)
+
+
+def test_unchanged_set_logs_nothing(caplog: pytest.LogCaptureFixture) -> None:
+    _log_changes(
+        caplog, {"bot": (), "interactive": (A,)}, {"bot": (), "interactive": (A,)}
+    )
+    assert not caplog.records
+
+
+def test_non_empty_bot_set_logs_repos_and_left_out(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    _log_changes(caplog, {"bot": ()}, {"bot": (A,)})
+    (record,) = _records(caplog, BOT_LOGGER)
+    assert record.levelno == logging.INFO
+    assert record.getMessage() == ("Launch bot: a; left out (no executor_job_path): b")
+
+
+def test_non_empty_bot_set_without_left_out(caplog: pytest.LogCaptureFixture) -> None:
+    settings = Settings({"repos": {"b": {"bot": True}}})
+    _log_changes(caplog, {}, {"bot": (A, B)}, settings)
+    (record,) = _records(caplog, BOT_LOGGER)
+    assert record.getMessage() == "Launch bot: a, b"
+
+
+def test_interactive_uses_the_launch_logger(caplog: pytest.LogCaptureFixture) -> None:
+    _log_changes(caplog, {}, {"interactive": (A, B)})
+    _log_changes(caplog, {"interactive": (A, B)}, {"interactive": ()})
+    records = _records(caplog)
+    assert [(r.levelno, r.getMessage()) for r in records] == [
+        (logging.INFO, "Launch interactive: a, b"),
+        (
+            logging.WARNING,
+            "Launch interactive is on but no repo is enabled:"
+            " tick repos in Settings → Repos…",
+        ),
+    ]
+    assert not _records(caplog, BOT_LOGGER)
+
+
+def test_key_disappearing_logs_nothing(caplog: pytest.LogCaptureFixture) -> None:
+    _log_changes(caplog, {"bot": (A,), "interactive": ()}, {})
+    assert not caplog.records

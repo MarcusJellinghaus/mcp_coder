@@ -7,7 +7,12 @@ from __future__ import annotations
 
 from ..cycles.launch_bot import BOT_SUMMARY, CYCLE_NAME, BotSummary
 from ..model import Attention, FooterItem, HubSnapshot
-from .base import FooterSegment, hhmm
+from .base import NO_REPO_TEXT, FooterSegment, hhmm
+
+NO_REPO_TOOLTIP = (
+    "Launch bot is on, but no shown repo is enabled for it: tick repos in"
+    " Settings → Repos… (a repo needs executor_job_path in config.toml)."
+)
 
 
 def _plural(n: int) -> str:
@@ -62,14 +67,19 @@ def _bot_text(summary: BotSummary, when: str) -> tuple[str, str]:
 def render_launch_bot(snapshot: HubSnapshot) -> FooterItem | None:
     """Render the last bot cycle run: time and summary, or its error.
 
-    The error branch comes first: when a run raises, the engine keeps the
-    previous run's summary, which no longer describes the last run.
+    An empty bot repo set wins over any run: an older run no longer says why
+    nothing is dispatched. The error branch comes next: when a run raises,
+    the engine keeps the previous run's summary, which no longer describes
+    the last run.
 
     Returns:
-        ``Bot HH:MM · <summary>`` with a tooltip explaining it (``ran``
-        without a summary), or ``Bot HH:MM · error`` in yellow with the error
-        as tooltip; ``None`` until the cycle has run.
+        ``Bot · no repo enabled`` in yellow while Launch bot is on without a
+        repo; else ``Bot HH:MM · <summary>`` with a tooltip explaining it
+        (``ran`` without a summary), or ``Bot HH:MM · error`` in yellow with
+        the error as tooltip; ``None`` until the cycle has run.
     """
+    if snapshot.launch_repos.get("bot") == ():
+        return FooterItem(f"Bot · {NO_REPO_TEXT}", NO_REPO_TOOLTIP, Attention.YELLOW)
     state = snapshot.cycles.get(CYCLE_NAME)
     if state is None or state.last_run is None:
         return None

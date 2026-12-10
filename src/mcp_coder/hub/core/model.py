@@ -317,6 +317,12 @@ class HubSnapshot:
     """Excluded values per registered filterable column (dormant filters left out)."""
     settings_problem: SettingsLoadProblem | None = None
     """Why the settings did not come from a readable hub.json; ``settings_notice`` footer."""
+    launch_repos: Mapping[str, tuple[RepoName, ...]] = field(default_factory=dict)
+    """Repo set per launch toggle (``"bot"``, ``"interactive"``).
+
+    A key only while the global toggle is on, without ``--no-launch`` and
+    without a ``config_error``; ``()`` = no repo enabled.
+    """
 
 
 def empty_snapshot(view_mode: ViewMode, now: datetime) -> HubSnapshot:

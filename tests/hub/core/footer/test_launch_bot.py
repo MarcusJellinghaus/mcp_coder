@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 from datetime import datetime, timedelta
 
 import pytest
@@ -143,6 +144,37 @@ def test_summary_text_and_tooltip(summary: BotSummary, text: str, tooltip: str) 
 def test_missing_summary_says_ran() -> None:
     item = render_launch_bot(_snapshot(CycleState(last_run=LAST_RUN)))
     assert item == FooterItem(f"Bot {_hhmm(LAST_RUN)} · ran")
+
+
+NO_REPO = FooterItem(
+    "Bot · no repo enabled",
+    "Launch bot is on, but no shown repo is enabled for it: tick repos in"
+    " Settings → Repos… (a repo needs executor_job_path in config.toml).",
+    Attention.YELLOW,
+)
+
+
+def test_empty_bot_set_says_no_repo_enabled() -> None:
+    assert render_launch_bot(make_snapshot(launch_repos={"bot": ()})) == NO_REPO
+
+
+def test_empty_bot_set_wins_over_an_older_run() -> None:
+    snapshot = dataclasses.replace(
+        _snapshot(CycleState(last_run=LAST_RUN, last_error="boom"), TWO_STARTED),
+        launch_repos={"bot": ()},
+    )
+    assert render_launch_bot(snapshot) == NO_REPO
+
+
+def test_missing_bot_key_keeps_the_run_summary() -> None:
+    snapshot = dataclasses.replace(
+        _snapshot(CycleState(last_run=LAST_RUN), TWO_STARTED),
+        launch_repos={"interactive": ()},
+    )
+    item = render_launch_bot(snapshot)
+    assert item is not None
+    assert item.text == f"Bot {_hhmm(LAST_RUN)} · 2 builds started"
+    assert render_launch_bot(make_snapshot(launch_repos={"bot": ("a",)})) is None
 
 
 def test_last_error_wins_over_summary() -> None:

@@ -36,7 +36,11 @@ from .filters import (
 )
 from .footer.base import FooterSegment
 from .groups import Grouper
-from .launch_notices import apply_settings_notices, log_settings_problem
+from .launch_notices import (
+    apply_settings_notices,
+    log_launch_changes,
+    log_settings_problem,
+)
 from .links import LinkIndexBuilder
 from .model import (
     HubSnapshot,
@@ -626,7 +630,14 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
         except Exception:  # pylint: disable=broad-exception-caught
             logger.exception("Hub publish failed; keeping the previous snapshot")
             return
+        prev = self._snapshot
         self._snapshot = snapshot
+        try:
+            log_launch_changes(
+                prev.launch_repos, snapshot.launch_repos, registry, inputs.settings
+            )
+        except Exception:  # pylint: disable=broad-exception-caught
+            logger.exception("Hub launch change notice failed")
         with self._sched_lock:
             self._active_keys = frozenset(
                 row.key for row in snapshot.scope_rows if "active" in row.selected_by

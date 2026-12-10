@@ -30,6 +30,7 @@ from mcp_coder.workflows.vscodeclaude.types import (
 
 from .actions.base import Action
 from .assess.base import RowContributor, assess_row
+from .cycles.base import launch_repo_sets
 from .filters import (
     COLUMN_FILTERS_KEY,
     Filters,
@@ -403,6 +404,9 @@ def _envelope(inputs: PublishInputs) -> dict[str, Any]:
         "paused_until": inputs.paused_until,
         "config_error": inputs.config_error,
         "settings_problem": inputs.settings_problem,
+        "launch_repos": launch_repo_sets(
+            inputs.registry, inputs.settings, inputs.options, inputs.config_error
+        ),
     }
 
 

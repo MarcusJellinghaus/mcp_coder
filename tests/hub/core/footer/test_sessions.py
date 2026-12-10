@@ -119,6 +119,28 @@ def test_fact_without_value_shows_dash() -> None:
     assert item.text == "sessions –"
 
 
+def test_empty_interactive_set_says_no_repo_enabled() -> None:
+    item = _render(
+        LaunchCapacity(1, 3),
+        CycleState(last_run=LAST_RUN),
+        launch_repos={"interactive": ()},
+    )
+    assert item == FooterItem(
+        "sessions · no repo enabled",
+        "Launch interactive is on, but no shown repo is enabled for it:"
+        " tick repos in Settings → Repos….",
+        Attention.YELLOW,
+    )
+
+
+def test_empty_bot_set_keeps_the_session_count() -> None:
+    item = _render(
+        LaunchCapacity(1, 3), CycleState(last_run=LAST_RUN), launch_repos={"bot": ()}
+    )
+    assert item is not None
+    assert item.text == "sessions 1 / 3"
+
+
 def test_sessions_segment_order_is_unique_and_registered() -> None:
     assert SESSIONS_SEGMENT in footer.SEGMENTS
     others = [s.order for s in footer.SEGMENTS if s is not SESSIONS_SEGMENT]
