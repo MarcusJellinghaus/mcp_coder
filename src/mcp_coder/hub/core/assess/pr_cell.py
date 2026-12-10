@@ -15,7 +15,7 @@ from mcp_coder.workflow_utils.issue_helpers import ignore_reason
 from mcp_coder.workflows.pr_health.assess import PrHealth
 
 from ..model import AssessContext, CellKey, RowFacts
-from ..sources.pr_health import PR
+from ..sources.pr_health import PR, PR_RANGE_IDS
 from .base import RowDraft
 
 
@@ -53,6 +53,11 @@ def is_held(facts: RowFacts, ctx: AssessContext) -> bool:
     if issue is None:
         return False
     return ignore_reason(issue, ctx.labels.ignore_labels) is not None
+
+
+def in_pr_range(draft: RowDraft) -> bool:
+    """Return whether the row's resolved status is in the PR range; no status = outside."""
+    return draft.status is not None and draft.status.internal_id in PR_RANGE_IDS
 
 
 def merge_ready(health: PrHealth, held: bool) -> bool:
@@ -138,7 +143,10 @@ class PrCellContributor:
     order = 110
 
     def contribute(self, facts: RowFacts, ctx: AssessContext, draft: RowDraft) -> None:
-        """Set the PR cell; append a why-line when the branch is not resolved."""
+        """Set the PR cell; append a why-line when the branch is not resolved.
+
+        The why-line needs the status to be in the PR range as well.
+        """
         label_flags = _label_flags(draft)
         fact = facts.get(PR)
         health = fact.value if fact is not None else None
@@ -146,7 +154,7 @@ class PrCellContributor:
             if label_flags:
                 draft.set_cell(PR_CELL, PrCell(flags=tuple(label_flags)))
             return
-        if health.branch_status in ("not_found", "ambiguous"):
+        if health.branch_status in ("not_found", "ambiguous") and in_pr_range(draft):
             draft.why.append(f"no PR: branch {health.branch_status}")
         if health.pr_number is None:
             flags = [_ci_failing(health)] if health.ci_failed else []

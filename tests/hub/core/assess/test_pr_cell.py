@@ -31,6 +31,7 @@ from tests.hub.conftest import (
     make_row_facts,
 )
 
+S07 = "status-07:code-review"
 S10 = "status-10:pr-created"
 S71 = "status-71:merge-conflict"
 S99 = "status-99:merged"
@@ -50,6 +51,7 @@ def _label(internal_id: str, name: str, category: str) -> dict[str, Any]:
 
 CONFIG: dict[str, Any] = {
     "workflow_labels": [
+        _label("code_review", S07, "human_action"),
         _label("pr_created", S10, "human_action"),
         _label("merge_conflict", S71, "bot_pickup"),
         _label("merged", S99, "human_action"),
@@ -324,11 +326,18 @@ def test_no_pr_ci_green_gives_no_cell() -> None:
     assert _cell(_row(health)) is None
 
 
+@pytest.mark.parametrize(
+    ("labels", "shown"),
+    [((S10,), True), ((S07,), False), ((), False)],
+    ids=["status-10", "status-07", "no status"],
+)
 @pytest.mark.parametrize("branch_status", ["ambiguous", "not_found"])
-def test_branch_not_resolved(branch_status: str) -> None:
-    row = _row(PrHealth(1, branch_status=branch_status))
+def test_branch_not_resolved(
+    branch_status: str, labels: tuple[str, ...], shown: bool
+) -> None:
+    row = _row(PrHealth(1, branch_status=branch_status), labels)
     assert _cell(row) is None
-    assert f"no PR: branch {branch_status}" in row.why
+    assert (f"no PR: branch {branch_status}" in row.why) is shown
 
 
 def test_merged_without_pr_fact() -> None:

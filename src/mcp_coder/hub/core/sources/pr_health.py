@@ -1,11 +1,13 @@
-"""``pr_health`` source: read-only PR health of the active issues in the PR range.
+"""``pr_health``: read-only PR health of every active, open issue that is not a parent.
 
-Runs G3's ``assess_pr`` in full mode and stores the ``PrHealth`` under ``PR``.
-Read-only: never writes labels or comments. A final result is re-assessed on
-every run (served from mcp-workspace's cache slots); a non-final one (no PR
-yet, a failed lookup, CI running, GitHub still computing) only once its
-``next_due`` has passed. The source returns a fact for every selected key on
-every run because its results replace the previous run's facts.
+Parents (issues with sub-issues, ``snapshot.links.is_parent``) are skipped
+because child PRs mention their epic. Runs G3's ``assess_pr`` in full mode and
+stores the ``PrHealth`` under ``PR``. Read-only: never writes labels or
+comments. A final result is re-assessed on every run (served from
+mcp-workspace's cache slots); a non-final one (no PR yet, a failed lookup, CI
+running, GitHub still computing) only once its ``next_due`` has passed. The
+source returns a fact for every selected key on every run because its results
+replace the previous run's facts.
 
 Errors are isolated per issue and per repo; only ``GitHubRateLimitError``
 escapes ``poll``, so the engine pauses.
@@ -68,7 +70,11 @@ PR_RANGE_IDS: frozenset[str] = frozenset(
         "merge_failed",
     }
 )
-"""Internal ids of the status labels whose issues have (or had) a PR."""
+"""Internal ids of the status labels whose issues have (or had) a PR.
+
+Gates the ``no PR: branch …`` why-line and the held rule; it does not select
+the issues this source assesses.
+"""
 
 
 def is_final(health: PrHealth) -> bool:
@@ -96,7 +102,7 @@ class _Entry:
 
 
 class PrHealthSource:
-    """Assesses the PR of every active, open issue in the PR range."""
+    """Assesses the PR of every active, open issue that is not a parent."""
 
     name = SOURCE_NAME
     cost: Literal["github"] = "github"
@@ -117,8 +123,7 @@ class PrHealthSource:
         """Assess the due PRs; serve the others from memory.
 
         Returns:
-            A ``PR`` fact for every active, open issue carrying a PR-range
-            status label.
+            A ``PR`` fact for every active, open issue that is not a parent.
 
         Raises:
             GitHubRateLimitError: A GitHub call hit a rate limit.
@@ -127,15 +132,11 @@ class PrHealthSource:
         names = build_label_lookups(load_labels_config(get_labels_config_path()))[
             "id_to_name"
         ]
-        pr_names = {names[i] for i in PR_RANGE_IDS if i in names}
+        parents = ctx.snapshot.links.is_parent
         selected: dict[IssueKey, IssueData] = {}
         for key in sorted(ctx.active_keys):
             issue = ctx.snapshot.issues.get(key)
-            if (
-                issue is not None
-                and issue["state"] == "open"
-                and pr_names & set(issue["labels"])
-            ):
+            if issue is not None and issue["state"] == "open" and key not in parents:
                 selected[key] = issue
         for key in set(self._memory) - set(selected):
             del self._memory[key]

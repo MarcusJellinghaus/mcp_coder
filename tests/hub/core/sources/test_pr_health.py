@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from mcp_coder.hub.core.model import Fact, IssueKey
+from mcp_coder.hub.core.model import Fact, IssueKey, LinkIndex
 from mcp_coder.hub.core.settings import Settings
 from mcp_coder.hub.core.sources import pr_health as pr_health_module
 from mcp_coder.hub.core.sources.base import PollContext
@@ -160,11 +160,12 @@ def _ctx(
     active: set[IssueKey] | None = None,
     *,
     repos: tuple[str, ...] = ("repo",),
+    links: LinkIndex | None = None,
 ) -> PollContext:
     return PollContext(
         repos=make_registry(*repos),
         settings=Settings({}),
-        snapshot=make_snapshot(issues=issues),
+        snapshot=make_snapshot(issues=issues, links=links or LinkIndex()),
         active_keys=frozenset(issues if active is None else active),
         full=False,
     )
@@ -201,7 +202,7 @@ def test_is_final_true(health: PrHealth) -> None:
     assert is_final(health) is True
 
 
-def test_selects_active_open_pr_range_issues(env: Env) -> None:
+def test_selects_active_open_non_parent_issues(env: Env) -> None:
     issues = dict(
         [
             _issue(1),
@@ -209,19 +210,23 @@ def test_selects_active_open_pr_range_issues(env: Env) -> None:
             _issue(3, CODE_REVIEW),
             _issue(4, state="closed"),
             _issue(5),
+            ((REPO, 6), make_issue(6, repo=REPO, labels=())),
+            _issue(7),
+            _issue(8, CODE_REVIEW),
         ]
     )
-    ctx = _ctx(issues, {(REPO, 1), (REPO, 2), (REPO, 3), (REPO, 4)})
+    active = set(issues) - {(REPO, 5)}
+    links = LinkIndex(is_parent=frozenset({(REPO, 7), (REPO, 8)}))
 
-    result = PrHealthSource(clock=FakeClock()).poll(ctx)
+    result = PrHealthSource(clock=FakeClock()).poll(_ctx(issues, active, links=links))
 
-    assert set(result.facts) == {(REPO, 1), (REPO, 2)}
-    assert sorted(env.assessed()) == [1, 2]
+    assert set(result.facts) == {(REPO, 1), (REPO, 2), (REPO, 3), (REPO, 6)}
+    assert sorted(env.assessed()) == [1, 2, 3, 6]
     assert env.trusted_calls == 1
 
 
 def test_nothing_selected_reads_nothing(env: Env) -> None:
-    ctx = _ctx(dict([_issue(3, CODE_REVIEW)]))
+    ctx = _ctx(dict([_issue(3, CODE_REVIEW, state="closed")]))
 
     result = PrHealthSource(clock=FakeClock()).poll(ctx)
 
