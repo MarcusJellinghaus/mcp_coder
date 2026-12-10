@@ -181,6 +181,32 @@ def test_update_states_and_first_seen() -> None:
     assert view.memory[KEY1].status_first_seen_at == ("status-01:created", NOW)
 
 
+def test_row_memory_defaults() -> None:
+    memory = RowMemory()
+    assert memory.seen_active_open is False
+    assert memory.last_pr_number is None
+
+
+def test_record_seen_active_sets_flag_and_keeps_other_fields() -> None:
+    state = EngineState()
+    state.record_first_seen({KEY1: ("status-04:plan-review", NOW)})
+    state.record_seen_active({KEY1})
+    memory = state.view().memory[KEY1]
+    assert memory.seen_active_open is True
+    assert memory.status_first_seen_at == ("status-04:plan-review", NOW)
+    state.record_seen_active([KEY1])
+    assert state.view().memory[KEY1].seen_active_open is True
+    assert KEY2 not in state.view().memory
+
+
+def test_record_seen_active_empty_changes_nothing() -> None:
+    state = EngineState()
+    state.record_first_seen({KEY1: ("x", NOW)})
+    before = state.view().memory
+    state.record_seen_active(())
+    assert state.view().memory == before
+
+
 def test_view_is_a_copy() -> None:
     state = EngineState()
     _merge(

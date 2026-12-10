@@ -28,3 +28,10 @@ class RowMemory:
     refreshed_at: datetime | None = None
     last_build: BuildInfo | None = None
     busy: str | None = None
+    seen_active_open: bool = False
+    """This hub run saw the issue open and picked by ``active``.
+
+    Dismiss / Clear reset it.
+    """
+    last_pr_number: int | None = None
+    """Last open PR number ``pr_health`` reported; never cleared."""

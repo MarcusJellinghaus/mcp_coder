@@ -37,6 +37,7 @@ from tests.hub.conftest import (
     FnContributor,
     SnapshotRecorder,
     issue_facts,
+    make_issue,
     make_registry,
     part_cell,
     select_all,
@@ -45,6 +46,7 @@ from tests.hub.conftest import (
 
 K1 = ("owner/repo", 1)
 K2 = ("owner/repo", 2)
+K3 = ("owner/repo", 3)
 COUNT: PartKey[int] = PartKey("count")
 VALUE: CellKey[Any] = CellKey("value")
 DONE = RefreshOutcome.DONE
@@ -333,6 +335,45 @@ def test_active_keys_are_the_active_selector_picks(
     assert {row.key for row in engine.snapshot.scope_rows} == {K1, K2}
     engine.refresh("src").result(5)
     assert src.contexts[-1].active_keys == {K1}
+
+
+def test_publish_marks_open_active_rows_as_seen_active(
+    engine_factory: EngineFactory,
+) -> None:
+    def labelled(issues: Any, *_: Any) -> set[Any]:
+        return {key for key, issue in issues.items() if issue["labels"]}
+
+    active = RowSelector("active", 10, frozenset({"active", "all"}), labelled)
+    other = RowSelector(
+        "other", 20, frozenset({"active", "all"}), lambda issues, *_: set(issues)
+    )
+    status = ["status-04:plan-review"]
+    src = FakeSource(
+        result=SourceResult(
+            issues={
+                K1: Fact(make_issue(1, labels=status), NOW),
+                K2: Fact(make_issue(2, labels=status, state="closed"), NOW),
+                K3: Fact(make_issue(3), NOW),
+            }
+        )
+    )
+    seen: list[AssessContext] = []
+
+    def record(_f: RowFacts, ctx: AssessContext, _d: RowDraft) -> None:
+        seen.append(ctx)
+
+    engine, _, _ = _start(
+        engine_factory,
+        src,
+        selectors=[active, other],
+        contributors=[FnContributor("rec", 1, record)],
+    )
+    assert {row.key for row in engine.snapshot.scope_rows} == {K1, K2, K3}
+    engine.set_filters(Filters()).result(5)
+    memory = seen[-1].memory
+    assert memory[K1].seen_active_open is True
+    assert K2 not in memory or memory[K2].seen_active_open is False
+    assert K3 not in memory or memory[K3].seen_active_open is False
 
 
 def test_raising_contributor_keeps_snapshot_and_resets_the_source(
