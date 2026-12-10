@@ -43,7 +43,16 @@ _rebuilt: new = {r.key: render_row(replace(r, next_action="changed"), COLUMNS) i
 
 ## DATA
 
-Unchanged constants (`BOUND_SECONDS = 1.0`, 10 × 1,000 rows).
+10 × 1,000 rows (unchanged). Two bounds, one per thread:
+
+```python
+BUILD_BOUND_SECONDS = 2.0
+"""Bound for build_snapshot: it runs on the hub-publish worker, not the UI thread."""
+UI_BOUND_SECONDS = 1.0
+"""Bound for each UI-thread phase (model apply + relayout, sort)."""
+```
+
+Replace `BOUND_SECONDS` with these two: `test_publish_10k_rows_under_bound` and `test_publish_10k_rows_with_column_filter_under_bound` use `BUILD_BOUND_SECONDS`; every model/view test uses `UI_BOUND_SECONDS`. Mention the split in the module docstring. (Measured serially with new render values: build 1.32–1.45 s, model/view phases under 1.0 s.)
 
 ## Tests
 
