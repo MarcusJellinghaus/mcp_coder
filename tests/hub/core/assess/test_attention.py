@@ -300,6 +300,26 @@ def test_label_level_follows_config() -> None:
             Attention.NONE,
             (),
         ),
+        (
+            replace(GREEN, mergeable_state="dirty", ci_conclusion="failure"),
+            (S07,),
+            Attention.NONE,
+            (),
+        ),
+        (PrHealth(1, branch_status="not_found"), (S07,), Attention.NONE, ()),
+        (PrHealth(1, branch_status="ambiguous"), (S07,), Attention.NONE, ()),
+        (
+            replace(
+                GREEN,
+                mergeable_state="dirty",
+                ci_conclusion="failure",
+                alerts=(ALERT,),
+                trusted_feedback=True,
+            ),
+            (BLOCKED,),
+            Attention.NONE,
+            (),
+        ),
         (GREEN, (S10,), Attention.NONE, ()),
     ],
     ids=[
@@ -318,6 +338,10 @@ def test_label_level_follows_config() -> None:
         "status-07 untrusted author",
         "status-07 untrusted feedback",
         "status-07 held problems ignored",
+        "status-07 automated problems not escalated",
+        "status-07 branch not_found",
+        "status-07 branch ambiguous",
+        "no status held problems ignored",
         "green",
     ],
 )
