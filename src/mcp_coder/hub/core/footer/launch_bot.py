@@ -19,6 +19,41 @@ def _plural(n: int) -> str:
     return "" if n == 1 else "s"
 
 
+def _with_skipped(summary: BotSummary, text: str, tooltip: str) -> tuple[str, str]:
+    """Append the repos the run skipped for their config to text and tooltip.
+
+    Returns:
+        ``(text, tooltip)``: `` · N repo(s) skipped (config)`` on the text and
+        one ``repo: reason`` line per skipped repo on the tooltip.
+    """
+    if not summary.skipped:
+        return text, tooltip
+    n = len(summary.skipped)
+    lines = [tooltip, *(f"{repo}: {reason}" for repo, reason in summary.skipped)]
+    return f"{text} · {n} repo{_plural(n)} skipped (config)", "\n".join(lines)
+
+
+def _lock_text(summary: BotSummary) -> tuple[str, str]:
+    """Return text and tooltip of a ``lock_held`` run; pid and since when known.
+
+    Returns:
+        ``(text, tooltip)``.
+    """
+    holder = summary.detail
+    if summary.pid is not None:
+        holder += f" (pid {summary.pid})"
+    if summary.since is None:
+        return (
+            f"lock held by {holder}",
+            f"Skipped: {holder} holds the dispatch lock.",
+        )
+    since = hhmm(summary.since)
+    return (
+        f"lock held by {holder} since {since}",
+        f"Skipped: {holder} has held the dispatch lock since {since}.",
+    )
+
+
 def _bot_text(summary: BotSummary, when: str) -> tuple[str, str]:
     """Return the text after ``Bot HH:MM · `` and the tooltip of ``summary``.
 
@@ -27,13 +62,10 @@ def _bot_text(summary: BotSummary, when: str) -> tuple[str, str]:
         when: The run's local ``HH:MM``.
 
     Returns:
-        ``(text, tooltip)``.
+        ``(text, tooltip)``, without the skipped repos.
     """
     if summary.kind == "lock_held":
-        return (
-            f"lock held by {summary.detail}",
-            f"Skipped: {summary.detail} holds the dispatch lock.",
-        )
+        return _lock_text(summary)
     if summary.kind == "rate_limited":
         return (
             "rate limited",
@@ -42,7 +74,7 @@ def _bot_text(summary: BotSummary, when: str) -> tuple[str, str]:
     if summary.kind == "no_repos":
         return (
             "no usable repo",
-            "No repo with Launch bot on has a usable config — see hub.log.",
+            "No repo with Launch bot on has a usable config — see hub-launch.log.",
         )
     if summary.kind == "failed":
         return f"failed: {summary.detail}", f"Dispatch failed: {summary.detail}"
@@ -89,7 +121,7 @@ def render_launch_bot(snapshot: HubSnapshot) -> FooterItem | None:
     fact = snapshot.global_facts.get(BOT_SUMMARY)
     if fact is None or fact.value is None:
         return FooterItem(f"Bot {when} · ran")
-    text, tooltip = _bot_text(fact.value, when)
+    text, tooltip = _with_skipped(fact.value, *_bot_text(fact.value, when))
     return FooterItem(f"Bot {when} · {text}", tooltip)
 
 

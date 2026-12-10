@@ -12,7 +12,8 @@ settings, in config order, with ``owner="hub"`` on the shared dispatch lock.
 The dispatch reads its own issue cache inside that lock, so the snapshot only
 decides whether to run, never what is dispatched.
 The run's outcome is the structured global fact ``BOT_SUMMARY``; the footer
-renders its text, no one parses it.
+renders its text, no one parses it. Every run but a carry-over also logs its
+``outcome_line`` on ``mcp_coder.hub.bot`` when the text changed.
 
 Every collected ``DispatchRecord`` becomes one log line and, when its label
 swap resolves, a replacement issue mirroring the coordinator's cache patch.
@@ -23,7 +24,7 @@ from __future__ import annotations
 import copy
 import logging
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal, NamedTuple
 
@@ -79,6 +80,9 @@ class BotSummary:
         failed: The dispatch stopped fail-fast after an error (``dispatched``).
         stopped: The dispatch was stopped by the stop event (``dispatched``).
         detail: The lock owner (``lock_held``) or the error text (``failed``).
+        skipped: ``(repo, config error)`` of every repo this run left out.
+        pid: The lock holder's pid (``lock_held``), when known.
+        since: Time of the first lock-skipped run in a row (``lock_held``).
     """
 
     kind: BotKind
@@ -86,6 +90,9 @@ class BotSummary:
     failed: bool = False
     stopped: bool = False
     detail: str = ""
+    skipped: tuple[tuple[str, str], ...] = ()
+    pid: int | None = None
+    since: datetime | None = None
 
 
 BOT_SUMMARY: PartKey[BotSummary] = PartKey("bot_summary")
@@ -215,6 +222,33 @@ def _summary(outcome: DispatchCycleResult) -> BotSummary:
     )
 
 
+def outcome_line(summary: BotSummary) -> tuple[int, str]:
+    """Return the log level and text of a run's outcome.
+
+    The text carries no pid or time, so a lock holder restarting every minute
+    does not change it.
+
+    Returns:
+        ``(level, text)``: ``started N`` / ``0 started`` (``, failed``,
+        ``, stopped``), ``lock held by <owner>``, ``rate limited`` or
+        ``no usable repo`` at INFO; ``failed: <detail>`` at WARNING.
+    """
+    if summary.kind == "lock_held":
+        return logging.INFO, f"lock held by {summary.detail}"
+    if summary.kind == "rate_limited":
+        return logging.INFO, "rate limited"
+    if summary.kind == "no_repos":
+        return logging.INFO, "no usable repo"
+    if summary.kind == "failed":
+        return logging.WARNING, f"failed: {summary.detail}"
+    text = f"started {summary.started}" if summary.started else "0 started"
+    if summary.failed:
+        text += ", failed"
+    if summary.stopped:
+        text += ", stopped"
+    return logging.INFO, text
+
+
 class LaunchBotCycle:
     """Runs the coordinator dispatch cycle for the repos with ``bot`` on."""
 
@@ -230,8 +264,8 @@ class LaunchBotCycle:
         self._client_factory = client_factory
         # The engine never runs one cycle twice at once, so no lock.
         self._warned: set[tuple[RepoName, str]] = set()  # warn once per hub run
-        self._skip_line: str | None = None  # last lock-skip line
-        self._error_line: str | None = None  # last handled-error line
+        self._outcome: str | None = None  # last logged outcome line
+        self._lock_since: datetime | None = None  # first lock-skipped run in a row
         self._lock_skips = 0  # lock-skipped runs in a row
         self._retry_at: datetime | None = None  # timer runs wait until then
 
@@ -277,12 +311,15 @@ class LaunchBotCycle:
                 self._retry_at is not None and now < self._retry_at
             ):
                 return _carry_over(ctx)
-        result = self._dispatch_once(ctx)
+        result = self._dispatch_once(ctx, now)
         self._update_backoff(result, now)
         return result
 
     def _update_backoff(self, result: CycleResult, now: datetime) -> None:
-        """Back timer runs off after a lock-skipped run; reset on any other kind."""
+        """Back timer runs off after a lock-skipped run; reset on any other kind.
+
+        Any other kind also ends the lock-skipped streak (``since``).
+        """
         fact = result.global_facts.get(BOT_SUMMARY)
         if (
             fact is not None
@@ -297,100 +334,108 @@ class LaunchBotCycle:
         else:
             self._lock_skips = 0
             self._retry_at = None
+            self._lock_since = None
 
-    def _dispatch_once(self, ctx: CycleContext) -> CycleResult:
+    def _dispatch_once(self, ctx: CycleContext, now: datetime) -> CycleResult:
         """Dispatch once over the usable repos of ``ctx.repos`` (see ``run``).
+
+        Every handled path logs its outcome line when it changed.
 
         Returns:
             The run's result.
         """  # noqa: DOC502 - re-raised from the dispatch call
-        names = self._usable_repos(ctx.repos)
-        if not names:
-            # Neither skipped nor failed: end both line states as a normal run does.
-            self._log_error(None)
-            self._log_skip_line(None)
-            return _result(BotSummary("no_repos"))
+        names, skipped = self._usable_repos(ctx.repos)
         records: list[DispatchRecord] = []
         rate_limit: GitHubRateLimitError | None = None
+        issues: dict[IssueKey, Fact[IssueData]] = {}
         summary: BotSummary
-        try:
-            outcome = self._dispatch(
-                list(names),
-                self._client_factory(),
-                force_refresh=False,
-                log_level="INFO",
-                delay=get_dispatch_delay_seconds(),
-                stop=ctx.stop,
-                records=records,
-                owner="hub",
-            )
-            self._log_error(None)
-            owner = self._log_lock_skip(outcome)
-            if owner is not None:
-                summary = BotSummary("lock_held", detail=owner)
-            else:
-                summary = _summary(outcome)
-        except Exception as exc:  # pylint: disable=broad-exception-caught
-            rate_limit = as_rate_limit(exc)
-            if rate_limit is not None:
-                summary = BotSummary("rate_limited")
-            elif isinstance(exc, (JenkinsError, DispatchLockError, ValueError)):
-                self._log_error(f"bot cycle failed: {exc}")
-                summary = BotSummary("failed", detail=str(exc))
-            else:
-                raise
-        finally:
-            # The coordinator has patched its cache for every collected record.
-            issues = _apply_records(records, ctx)
+        if not names:
+            summary = BotSummary("no_repos")
+        else:
+            try:
+                summary = self._dispatch_summary(ctx, names, records, now)
+            except Exception as exc:  # pylint: disable=broad-exception-caught
+                rate_limit = as_rate_limit(exc)
+                if rate_limit is not None:
+                    summary = BotSummary("rate_limited")
+                elif isinstance(exc, (JenkinsError, DispatchLockError, ValueError)):
+                    summary = BotSummary("failed", detail=str(exc))
+                else:
+                    raise
+            finally:
+                # The coordinator has patched its cache for every collected record.
+                issues = _apply_records(records, ctx)
+        summary = replace(summary, skipped=skipped)
+        self._log_outcome(summary)
         return _result(summary, rate_limit, issues)
 
-    def _usable_repos(self, repos: tuple[RepoName, ...]) -> list[RepoName]:
-        """Return the repos without a config error; warn once per (repo, message).
+    def _dispatch_summary(
+        self,
+        ctx: CycleContext,
+        names: list[RepoName],
+        records: list[DispatchRecord],
+        now: datetime,
+    ) -> BotSummary:
+        """Run the dispatch over ``names``; return its summary.
+
+        A lock-skipped run starts the lock-skipped streak at ``now`` unless
+        one is running.
 
         Returns:
-            The usable repos, in the order of ``repos``.
+            ``lock_held`` with the holder's owner and pid, or ``dispatched``.
+        """  # noqa: DOC502 - errors of the dispatch call propagate
+        outcome = self._dispatch(
+            list(names),
+            self._client_factory(),
+            force_refresh=False,
+            log_level="INFO",
+            delay=get_dispatch_delay_seconds(),
+            stop=ctx.stop,
+            records=records,
+            owner="hub",
+        )
+        if not outcome.lock_skipped:
+            return _summary(outcome)
+        holder = outcome.holder
+        self._lock_since = self._lock_since or now
+        return BotSummary(
+            "lock_held",
+            detail=holder.owner if holder else "unknown holder",
+            pid=holder.pid if holder else None,
+            since=self._lock_since,
+        )
+
+    def _usable_repos(
+        self, repos: tuple[RepoName, ...]
+    ) -> tuple[list[RepoName], tuple[tuple[str, str], ...]]:
+        """Split ``repos`` by ``bot_config_problem``; warn once per (repo, message).
+
+        ``cycle_repos`` has already left out the repos the user excluded, so
+        every failing repo here counts as skipped.
+
+        Returns:
+            The usable repos, in the order of ``repos``, and
+            ``(repo, message)`` of every failing one.
         """
         usable: list[RepoName] = []
+        skipped: list[tuple[str, str]] = []
         for repo in repos:
-            error = bot_config_error(repo)
-            if error is None:
+            problem = bot_config_problem(repo)
+            if problem is None:
                 usable.append(repo)
                 continue
-            if (repo, error) not in self._warned:
-                self._warned.add((repo, error))
-                logger.warning("bot skips %s: %s", repo, error)
-        return usable
+            skipped.append((repo, problem.message))
+            if (repo, problem.message) not in self._warned:
+                self._warned.add((repo, problem.message))
+                logger.warning("bot skips %s: %s", repo, problem.message)
+        return usable, tuple(skipped)
 
-    def _log_lock_skip(self, outcome: DispatchCycleResult) -> str | None:
-        """Log the lock-skip line when it changed since the last run.
-
-        Returns:
-            The lock owner (``"unknown holder"`` without one) when the run was
-            skipped, else None.
-        """
-        owner: str | None = None
-        line: str | None = None
-        if outcome.lock_skipped:
-            owner = outcome.holder.owner if outcome.holder else "unknown holder"
-            line = f"lock held by {owner}"
-        self._log_skip_line(line)
-        return owner
-
-    def _log_skip_line(self, line: str | None) -> None:
-        """Log a lock-skip line, or the lock being free, only when it changed."""
-        if line != self._skip_line:
-            logger.info(line if line is not None else "dispatch lock free again")
-            self._skip_line = line
-
-    def _log_error(self, line: str | None) -> None:
-        """Log a handled-error line, or the recovery, only when it changed."""
-        if line == self._error_line:
-            return
-        if line is None:
-            logger.info("bot cycle running again")
-        else:
-            logger.warning(line)
-        self._error_line = line
+    def _log_outcome(self, summary: BotSummary) -> None:
+        """Log the run's ``outcome_line`` only when its text changed."""
+        level, text = outcome_line(summary)
+        if text != self._outcome:
+            logger.log(level, text)
+            self._outcome = text
 
 
 def _result(

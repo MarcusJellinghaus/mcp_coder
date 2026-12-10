@@ -117,7 +117,7 @@ def test_never_ran_is_hidden() -> None:
         (
             BotSummary("no_repos"),
             "no usable repo",
-            "No repo with Launch bot on has a usable config — see hub.log.",
+            "No repo with Launch bot on has a usable config — see hub-launch.log.",
         ),
         (
             BotSummary("failed", detail="jenkins down"),
@@ -139,6 +139,69 @@ def test_never_ran_is_hidden() -> None:
 )
 def test_summary_text_and_tooltip(summary: BotSummary, text: str, tooltip: str) -> None:
     assert _render(summary) == FooterItem(f"Bot {_hhmm(LAST_RUN)} · {text}", tooltip)
+
+
+SINCE = NOW - timedelta(minutes=9)
+
+
+@pytest.mark.parametrize(
+    ("summary", "text", "tooltip"),
+    [
+        (
+            BotSummary("lock_held", detail="coordinator", pid=42, since=SINCE),
+            f"lock held by coordinator (pid 42) since {_hhmm(SINCE)}",
+            f"Skipped: coordinator (pid 42) has held the dispatch lock since"
+            f" {_hhmm(SINCE)}.",
+        ),
+        (
+            BotSummary("lock_held", detail="unknown holder", since=SINCE),
+            f"lock held by unknown holder since {_hhmm(SINCE)}",
+            f"Skipped: unknown holder has held the dispatch lock since {_hhmm(SINCE)}.",
+        ),
+        (
+            BotSummary("lock_held", detail="hub", pid=3),
+            "lock held by hub (pid 3)",
+            "Skipped: hub (pid 3) holds the dispatch lock.",
+        ),
+    ],
+    ids=["pid-and-since", "since-only", "pid-only"],
+)
+def test_lock_held_shows_pid_and_since_when_known(
+    summary: BotSummary, text: str, tooltip: str
+) -> None:
+    assert _render(summary) == FooterItem(f"Bot {_hhmm(LAST_RUN)} · {text}", tooltip)
+
+
+@pytest.mark.parametrize(
+    ("skipped", "suffix"),
+    [
+        ((("bad", "no executor"),), "1 repo skipped (config)"),
+        ((("bad", "no executor"), ("old", "no url")), "2 repos skipped (config)"),
+    ],
+    ids=["one", "two"],
+)
+def test_skipped_repos_are_counted_and_listed(
+    skipped: tuple[tuple[str, str], ...], suffix: str
+) -> None:
+    item = _render(BotSummary("dispatched", started=2, skipped=skipped))
+    assert item == FooterItem(
+        f"Bot {_hhmm(LAST_RUN)} · 2 builds started · {suffix}",
+        "\n".join(
+            [
+                _dispatched_tooltip("2 Jenkins workflow builds"),
+                *(f"{repo}: {reason}" for repo, reason in skipped),
+            ]
+        ),
+    )
+
+
+def test_no_usable_repo_lists_the_skipped_repos() -> None:
+    item = _render(BotSummary("no_repos", skipped=(("bad", "no executor"),)))
+    assert item == FooterItem(
+        f"Bot {_hhmm(LAST_RUN)} · no usable repo · 1 repo skipped (config)",
+        "No repo with Launch bot on has a usable config — see hub-launch.log.\n"
+        "bad: no executor",
+    )
 
 
 def test_missing_summary_says_ran() -> None:
