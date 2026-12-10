@@ -25,9 +25,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 1: PR-range gates for the branch why-line and the held rule ([step_1.md](./steps/step_1.md))
 
-- [ ] Implementation: `in_pr_range` helper in `pr_cell.py`, why-line gate, `in_range` held-rule gate in `attention.py`; tests in `test_pr_cell.py` and `test_attention.py` written first
-- [ ] Quality checks (mypy, ruff, pytest on the changed modules) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: `in_pr_range` helper in `pr_cell.py`, why-line gate, `in_range` held-rule gate in `attention.py`; tests in `test_pr_cell.py` and `test_attention.py` written first
+- [x] Quality checks (mypy, ruff, pytest on the changed modules) — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: `pr_health` assesses every active, open, non-parent issue ([step_2.md](./steps/step_2.md))
 

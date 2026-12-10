@@ -261,6 +261,45 @@ def test_label_level_follows_config() -> None:
             Attention.DARK_RED,
             ("untrusted PR feedback from @alice, @bob",),
         ),
+        (
+            replace(
+                GREEN,
+                pr_author="stranger",
+                author_trusted=False,
+                alerts=None,
+                alerts_final=None,
+                trusted_feedback=None,
+                untrusted_feedback=None,
+            ),
+            (S07,),
+            Attention.DARK_RED,
+            ("untrusted PR author @stranger",),
+        ),
+        (
+            replace(
+                GREEN,
+                untrusted_feedback=(
+                    _comment("alice"),
+                    _comment("bob"),
+                    _comment("alice"),
+                ),
+            ),
+            (S07,),
+            Attention.DARK_RED,
+            ("untrusted PR feedback from @alice, @bob",),
+        ),
+        (
+            replace(
+                GREEN,
+                mergeable_state="dirty",
+                ci_conclusion="failure",
+                alerts=(ALERT,),
+                trusted_feedback=True,
+            ),
+            (S07, BLOCKED),
+            Attention.NONE,
+            (),
+        ),
         (GREEN, (S10,), Attention.NONE, ()),
     ],
     ids=[
@@ -276,6 +315,9 @@ def test_label_level_follows_config() -> None:
         "branch ambiguous",
         "untrusted author",
         "untrusted feedback",
+        "status-07 untrusted author",
+        "status-07 untrusted feedback",
+        "status-07 held problems ignored",
         "green",
     ],
 )

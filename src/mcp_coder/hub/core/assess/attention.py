@@ -14,7 +14,7 @@ from mcp_coder.workflows.pr_health.assess import PrHealth
 from ..model import AssessContext, Attention, RowFacts
 from ..sources.pr_health import PR
 from .base import RowDraft
-from .pr_cell import is_held
+from .pr_cell import in_pr_range, is_held
 
 LEVELS: dict[str, Attention] = {
     "yellow": Attention.YELLOW,
@@ -48,8 +48,13 @@ def _review_problems(health: PrHealth) -> list[str]:
     return problems
 
 
-def _pr_rules(health: PrHealth, held: bool, is_10: bool, draft: RowDraft) -> None:
-    """Raise the levels of F3's PR rules."""
+def _pr_rules(
+    health: PrHealth, held: bool, is_10: bool, in_range: bool, draft: RowDraft
+) -> None:
+    """Raise the levels of F3's PR rules.
+
+    The held rule applies only when the status is in the PR range.
+    """
     automated = _automated_problems(health)
     review = _review_problems(health)
     prefix = f"PR #{health.pr_number}: " if health.pr_number is not None else ""
@@ -63,7 +68,7 @@ def _pr_rules(health: PrHealth, held: bool, is_10: bool, draft: RowDraft) -> Non
         draft.raise_attention(
             Attention.RED, f"{prefix}{', '.join(review)} not yet escalated"
         )
-    if held and (problems := automated + review):
+    if held and in_range and (problems := automated + review):
         draft.raise_attention(
             Attention.RED, f"held: automation won't handle {', '.join(problems)}"
         )
@@ -101,4 +106,4 @@ class AttentionContributor:
         if health is None:
             return
         is_10 = status is not None and status.internal_id == "pr_created"
-        _pr_rules(health, is_held(facts, ctx), is_10, draft)
+        _pr_rules(health, is_held(facts, ctx), is_10, in_pr_range(draft), draft)
