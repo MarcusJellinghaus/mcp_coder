@@ -407,6 +407,8 @@ Notifications (attention transitions into red / dark red) are not part of `HubSn
 
 Written only by `SettingsStore` (H1a); one owner per top-level key; unknown keys survive a save.
 
+An unreadable `hub.json` (not a JSON object, zero bytes, NUL bytes) → the settings are loaded from `hub.json.bak` if that is readable, else from defaults. Either case is recorded as `SettingsStore.load_problem` (`SettingsLoadProblem`, kind `restored` / `defaults`), shows the `settings_notice` footer item until the next restart and logs one WARNING after start. Nothing is written at load; the next save rewrites `hub.json`. A missing `hub.json` means a fresh install: defaults, no notice, even with a `.bak` present.
+
 | Key | Type | Owner | Default | Req |
 |---|---|---|---|---|
 | `repos.<name>` | `{show, interactive, bot: bool}` | H1a (entries F1, F4) | `{true, false, false}` | R-60, D-28 |

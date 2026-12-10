@@ -2,7 +2,9 @@
 
 Every write fsyncs a temp file before ``os.replace``. Before each write the
 last readable ``hub.json`` is kept as ``hub.json.bak``; an unreadable one is
-copied to ``hub.json.corrupt-<YYYYmmdd-HHMMSS>``.
+copied to ``hub.json.corrupt-<YYYYmmdd-HHMMSS>``. An unreadable ``hub.json``
+is loaded from ``hub.json.bak`` when that is readable, else from defaults;
+``SettingsStore.load_problem`` records which.
 
 Leaf module: imports nothing from ``hub.core``. Each feature owns one
 top-level key; keys the code does not know survive a save.
@@ -20,9 +22,10 @@ import time
 import uuid
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any
+from typing import Any, Literal
 
 from mcp_coder.utils.user_app_data import get_user_app_data_dir
 
@@ -91,6 +94,46 @@ class Settings:
     def get(self, path: str, default: Any = None) -> Any:
         """Return the value at a dotted path (see ``_lookup``)."""
         return _lookup(self.data, path, default)
+
+
+@dataclass(frozen=True)
+class SettingsLoadProblem:
+    """Why the settings did not come from a readable ``hub.json``.
+
+    ``restored``: loaded from ``hub.json.bak``; ``defaults``: no readable
+    backup either, so ``DEFAULTS`` apply.
+    """
+
+    kind: Literal["restored", "defaults"]
+    file: Path
+    error: str
+    backup_time: datetime | None
+
+    def text(self) -> str:
+        """Return the one-line footer / log text."""
+        if self.kind == "restored" and self.backup_time is not None:
+            return (
+                "Hub settings were unreadable — restored from backup of "
+                f"{self.backup_time:%Y-%m-%d %H:%M}"
+            )
+        return (
+            "Hub settings were unreadable — defaults loaded; "
+            "Launch bot and Launch interactive are off"
+        )
+
+    def details(self) -> str:
+        """Return the multi-line tooltip: file names and error."""
+        lines = [f"Unreadable: {self.file} ({self.error})"]
+        if self.kind == "restored" and self.backup_time is not None:
+            lines.append(
+                f"Loaded from {self.file.name}.bak, saved "
+                f"{self.backup_time:%Y-%m-%d %H:%M}"
+            )
+        lines.append(
+            f"The unreadable file is kept as {self.file.name}.corrupt-<time> "
+            "on the next save."
+        )
+        return "\n".join(lines)
 
 
 def default_settings_path() -> Path:
@@ -201,15 +244,67 @@ class SettingsStore:
         self._dirty = False
         self._writing = False
         self._closing = False
+        self._load_problem: SettingsLoadProblem | None = None
         self._data: dict[str, Any] = self._load()
 
     def _load(self) -> dict[str, Any]:
+        """Load ``hub.json``, falling back to ``hub.json.bak``, then to ``{}``.
+
+        A missing ``hub.json`` is a fresh install: no record, even with a
+        ``.bak``. An unreadable one sets ``_load_problem``. Logs at DEBUG
+        only: the hub's handlers are not attached yet, so the WARNING is
+        emitted later by ``log_load_problem``. Writes nothing.
+
+        Returns:
+            The loaded settings data; ``{}`` when defaults apply.
+        """
         data, error = _read_object(self._path)
-        if error is not None:
-            logger.warning(
-                "Unreadable hub settings %s, using defaults: %s", self._path, error
+        if data is not None:
+            return data
+        if error is None:
+            return {}
+        bak = self._path.with_name(self._path.name + ".bak")
+        bak_data, bak_error = _read_object(bak)
+        if bak_data is not None:
+            try:
+                backup_time: datetime | None = datetime.fromtimestamp(
+                    bak.stat().st_mtime
+                ).astimezone()
+            except OSError:
+                backup_time = None
+            self._load_problem = SettingsLoadProblem(
+                "restored", self._path, error, backup_time
             )
-        return data if data is not None else {}
+            logger.debug(
+                "Unreadable hub settings %s (%s), restored from %s",
+                self._path,
+                error,
+                bak,
+            )
+            return bak_data
+        self._load_problem = SettingsLoadProblem(
+            "defaults",
+            self._path,
+            f"{error}; backup {bak.name}: {bak_error or 'missing'}",
+            None,
+        )
+        logger.debug(
+            "Unreadable hub settings %s, using defaults: %s",
+            self._path,
+            self._load_problem.error,
+        )
+        return {}
+
+    @property
+    def load_problem(self) -> SettingsLoadProblem | None:
+        """Why the settings were not loaded from ``hub.json``; ``None`` if they were."""
+        return self._load_problem
+
+    def log_load_problem(self) -> None:
+        """Log the load problem as one WARNING; no-op without one."""
+        problem = self._load_problem
+        if problem is not None:
+            logger.warning("%s\n%s", problem.text(), problem.details())
 
     def get(self, path: str, default: Any = None) -> Any:
         """Return the current value at a dotted path (see ``Settings.get``)."""

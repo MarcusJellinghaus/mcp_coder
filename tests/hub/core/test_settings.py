@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -142,7 +143,7 @@ def test_corrupt_file_is_copied_and_good_backup_kept(hub_json: Path) -> None:
     good = json.dumps({"view_mode": "all"}).encode("utf-8")
     backup.write_bytes(good)
     store = SettingsStore(hub_json)
-    assert store.get("view_mode") == "active"
+    assert store.get("view_mode") == "all"
     assert hub_json.exists()
     assert hub_json.read_bytes() == corrupt
 
@@ -279,6 +280,130 @@ def test_replace_fails_once_then_saves(
 
     assert len(attempts) == 2
     assert json.loads(hub_json.read_text(encoding="utf-8")) == {"view_mode": "all"}
+
+
+_UNREADABLE = [b"", b"\x00" * 857, b"{not json", b"[1, 2]"]
+_UNREADABLE_IDS = ["zero-byte", "all-nul", "invalid-json", "list"]
+
+
+def _backup(hub_json: Path) -> Path:
+    return hub_json.with_name("hub.json.bak")
+
+
+@pytest.mark.parametrize("with_backup", [False, True], ids=["no-bak", "bak"])
+def test_missing_file_has_no_load_problem(hub_json: Path, with_backup: bool) -> None:
+    if with_backup:
+        _backup(hub_json).write_text(
+            json.dumps({"launch": {"bot": True}}), encoding="utf-8"
+        )
+    store = SettingsStore(hub_json)
+    assert store.get("launch.bot") is False
+    assert store.load_problem is None
+
+
+@pytest.mark.parametrize("content", _UNREADABLE, ids=_UNREADABLE_IDS)
+def test_unreadable_file_restored_from_backup(hub_json: Path, content: bytes) -> None:
+    hub_json.write_bytes(content)
+    backup = _backup(hub_json)
+    backup.write_text(json.dumps({"launch": {"bot": True}}), encoding="utf-8")
+
+    store = SettingsStore(hub_json)
+
+    assert store.get("launch.bot") is True
+    problem = store.load_problem
+    assert problem is not None
+    assert problem.kind == "restored"
+    assert problem.file == hub_json
+    assert problem.backup_time == (
+        datetime.fromtimestamp(backup.stat().st_mtime).astimezone()
+    )
+    assert "restored from backup of" in problem.text()
+    assert "hub.json.bak" in problem.details()
+
+
+@pytest.mark.parametrize("content", _UNREADABLE, ids=_UNREADABLE_IDS)
+@pytest.mark.parametrize(
+    "backup_content", [None, b"\x00" * 857], ids=["no-bak", "nul-bak"]
+)
+def test_unreadable_file_without_good_backup_loads_defaults(
+    hub_json: Path, content: bytes, backup_content: bytes | None
+) -> None:
+    hub_json.write_bytes(content)
+    if backup_content is not None:
+        _backup(hub_json).write_bytes(backup_content)
+
+    store = SettingsStore(hub_json)
+
+    assert store.get("launch.bot") is False
+    assert store.get("view_mode") == "active"
+    problem = store.load_problem
+    assert problem is not None
+    assert problem.kind == "defaults"
+    assert problem.backup_time is None
+    assert problem.text().endswith("Launch bot and Launch interactive are off")
+    details = problem.details()
+    assert str(hub_json) in details
+    assert problem.error in details
+    assert "hub.json.bak" in problem.error
+
+
+def test_restored_settings_are_saved_on_next_write(hub_json: Path) -> None:
+    hub_json.write_bytes(b"\x00" * 857)
+    backup = _backup(hub_json)
+    good = json.dumps({"launch": {"bot": True}}).encode("utf-8")
+    backup.write_bytes(good)
+
+    store = SettingsStore(hub_json)
+    store.update("view_mode", lambda _old: "all")
+
+    assert json.loads(hub_json.read_text(encoding="utf-8")) == {
+        "launch": {"bot": True},
+        "view_mode": "all",
+    }
+    assert len(_corrupt_copies(hub_json)) == 1
+    assert backup.read_bytes() == good
+
+
+def test_load_retries_once_on_permission_error(
+    hub_json: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hub_json.write_text(json.dumps({"view_mode": "all"}), encoding="utf-8")
+    real_read_text = Path.read_text
+    failures = {"left": 1}
+
+    def flaky_read_text(self: Path, *args: Any, **kwargs: Any) -> str:
+        if failures["left"] > 0:
+            failures["left"] -= 1
+            raise PermissionError("locked")
+        return real_read_text(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", flaky_read_text)
+    monkeypatch.setattr(settings_module, "_REPLACE_RETRY_DELAY", 0)
+
+    store = SettingsStore(hub_json)
+
+    assert store.get("view_mode") == "all"
+    assert store.load_problem is None
+
+
+def test_log_load_problem(hub_json: Path, caplog: pytest.LogCaptureFixture) -> None:
+    hub_json.write_bytes(b"")
+    with caplog.at_level(logging.WARNING, logger=settings_module.__name__):
+        store = SettingsStore(hub_json)
+        assert not caplog.records
+
+        store.log_load_problem()
+
+        problem = store.load_problem
+        assert problem is not None
+        assert len(caplog.records) == 1
+        assert caplog.records[0].levelno == logging.WARNING
+        assert problem.text() in caplog.records[0].getMessage()
+        assert problem.details() in caplog.records[0].getMessage()
+
+        caplog.clear()
+        SettingsStore(hub_json.with_name("other.json")).log_load_problem()
+        assert not caplog.records
 
 
 def test_default_settings_path_is_hub_json() -> None:

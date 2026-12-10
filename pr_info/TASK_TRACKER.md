@@ -31,9 +31,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: Recover from `hub.json.bak` and keep a load-problem record — [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation: tests in `test_settings.py`, then `SettingsLoadProblem`, `SettingsStore.load_problem`, `log_load_problem()`, `.bak` recovery in `_load` (plus #1722 migration-marker handling if merged first); docs §4.12
-- [ ] Quality checks (pytest targeted, mypy, ruff) — fix all issues
-- [ ] Commit message prepared: `fix(hub): restore hub settings from hub.json.bak and record the reset`
+- [x] Implementation: tests in `test_settings.py`, then `SettingsLoadProblem`, `SettingsStore.load_problem`, `log_load_problem()`, `.bak` recovery in `_load` (plus #1722 migration-marker handling if merged first); docs §4.12
+- [x] Quality checks (pytest targeted, mypy, ruff) — fix all issues
+- [x] Commit message prepared: `fix(hub): restore hub settings from hub.json.bak and record the reset`
 
 ### Step 3: Log the settings notice after the hub's handlers are attached — [step_3.md](./steps/step_3.md)
 
