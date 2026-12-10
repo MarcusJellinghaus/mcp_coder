@@ -1,4 +1,4 @@
-# Step 1 — Theme setting, PySide6 pin, `apply_theme` seam, apply at start
+# Step 1 — Theme setting, `apply_theme` seam, apply at start
 
 ## LLM prompt
 
@@ -10,7 +10,6 @@
 
 ## WHERE
 
-- `pyproject.toml`
 - `src/mcp_coder/hub/core/settings.py`
 - `src/mcp_coder/hub/ui/theme.py` (new)
 - `src/mcp_coder/hub/ui/app.py`
@@ -19,9 +18,7 @@
 
 ## WHAT
 
-`pyproject.toml`:
-- `hub = ["PySide6>=6.8"]`; replace the comment "No minimum: no feature needs one." with e.g. "6.8+: `QStyleHints.setColorScheme` (theme)."
-- `hub-test = ["PySide6-Essentials>=6.8", "pytest-qt"]`.
+`pyproject.toml`: no edit in this step — the pin (`hub = ["PySide6>=6.8"]`, `hub-test = ["PySide6-Essentials>=6.8", "pytest-qt"]`, comment "6.8+: QStyleHints.setColorScheme (theme).") is already in place from planning.
 
 `settings.py`: add `"ui": {"theme": "system"}` to `DEFAULTS`.
 
@@ -83,7 +80,7 @@ _warn_invalid_theme(engine):
 
 `tests/hub/ui/test_app.py`:
 - Add an autouse fixture that monkeypatches `mcp_coder.hub.ui.theme.apply_theme` with a recorder (so no `run_hub` test changes the shared app's style / scheme); return the call list.
-- `run_hub` with saved `ui.theme = "dark"` → recorder got `(app, "dark")` once, before the window exists (record `_hub_windows()` length inside the spy → 0).
+- `run_hub` with saved `ui.theme = "dark"` → recorder got `(app, "dark")` once, before the window exists: take `windows_before = len(_hub_windows())` before `run_hub`, record `len(_hub_windows())` inside the spy and assert it equals `windows_before` (pattern of `test_second_hub_exits_when_lock_is_held`).
 - Saved `"blue"` → recorder got `"system"`; exactly one WARNING containing `'blue'` (use `caplog`).
 
 `docs`: add a row to `docs/hub/data-model.md` §4.12 table:

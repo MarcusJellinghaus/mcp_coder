@@ -21,7 +21,7 @@ Part of epic #1719. Blocks #1729. Builds on #1721 (must be merged into this bran
 | Palette-derived chrome | `header_band`: `Base.darker(105)` light, `Base.lighter(135)` dark. Chrome tint: `Window.darker(106)` light, `Window.darker(130)` dark. |
 | Header | `FilterHeaderStyle.__init__` → `super().__init__("Fusion")`. `drawControl(CE_HeaderSection)`: base draws, then a 1-px `Mid` line at `rect.right()`, inset 4 px top/bottom; skipped when `option.position` is `End` / `OnlyOneSection`. |
 | Live re-apply | `HubMainWindow.changeEvent(PaletteChange)` defers (`QTimer.singleShot(0, …)`, so child widgets have their new palette) `_apply_palette`: re-run `apply_chrome`, `model.reset_palette_cache()` + tree viewport update, header viewport update, re-render the footer from `model.snapshot.footer`. The log list needs nothing: its model reads the palette in `data()` and the view repaints itself. |
-| Dependencies | `PySide6>=6.8` (`hub`), `PySide6-Essentials>=6.8` (`hub-test`). |
+| Dependencies | `PySide6>=6.8` (`hub`), `PySide6-Essentials>=6.8` (`hub-test`) — applied to `pyproject.toml` during planning. |
 
 ### Decisions taken in planning (deviate from the issue's wording, not its requirements)
 
@@ -36,7 +36,7 @@ Part of epic #1719. Blocks #1729. Builds on #1721 (must be merged into this bran
 - `tests/hub/ui/test_theme.py`
 
 ### Modified
-- `pyproject.toml` — PySide6 minimum 6.8, comment
+- `pyproject.toml` — PySide6 minimum 6.8, comment (already applied during planning)
 - `src/mcp_coder/hub/core/settings.py` — `DEFAULTS["ui"]`
 - `src/mcp_coder/hub/ui/app.py` — apply theme at start, invalid-value warning
 - `src/mcp_coder/hub/ui/main_window.py` — Theme submenu in `_build_view_entries`, `changeEvent`, `_apply_palette`
@@ -50,7 +50,7 @@ Part of epic #1719. Blocks #1729. Builds on #1721 (must be merged into this bran
 
 ## Steps
 
-1. Theme setting, PySide6 pin, `theme.py` seam, apply at start (+ docs)
+1. Theme setting, `theme.py` seam, apply at start (+ docs)
 2. View → Theme menu
 3. Header: Fusion base style and column separators
 4. Dark backgrounds and palette-derived chrome (`is_dark`, `DARK_BACKGROUNDS`)

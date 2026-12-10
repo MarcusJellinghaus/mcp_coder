@@ -8,7 +8,7 @@
 
 - `src/mcp_coder/hub/ui/theme.py`
 - `src/mcp_coder/hub/ui/main_window.py` (`_build_view_entries`)
-- Tests: `tests/hub/ui/test_theme.py`
+- Tests: `tests/hub/ui/test_theme.py`, `tests/hub/ui/test_main_window.py`
 
 ## WHAT
 
@@ -46,10 +46,14 @@ _choose(settings, theme):
 
 - Returns the exclusive `QActionGroup` (parented to the menu) with actions "System", "Light", "Dark", in that order.
 
-## Tests (write first, `tests/hub/ui/test_theme.py`)
+## Tests (write first)
 
 Use `hub_window` / `make_hub_window` fixtures; monkeypatch `theme.apply_theme` with a recorder in every test that triggers an action.
 
-- The View menu has a "Theme" submenu placed before "Zoom in"; its actions are "System", "Light", "Dark", checkable, exclusive.
+`tests/hub/ui/test_main_window.py` (`_build_view_entries`):
+- The View menu has a "Theme" submenu placed before "Zoom in".
+
+`tests/hub/ui/test_theme.py` (`build_theme_menu`, `_choose`):
+- The Theme submenu's actions are "System", "Light", "Dark", checkable, exclusive.
 - Default settings → "System" checked; saved `"dark"` → "Dark" checked; saved `"blue"` → "System" checked.
 - Triggering "Dark": recorder got `"dark"`; `engine.settings.get("ui.theme") == "dark"`; "Dark" checked, "System" unchecked; the settings change callback was not called (`notify=False` — e.g. `engine.settings.set_on_change(recorder)` stays empty).

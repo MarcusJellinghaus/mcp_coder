@@ -117,13 +117,13 @@ tui = [
 # Python toolkit (PythonToolkit via the mcp_coder.toolkits entry point) and its checkers
 python = ["mcp-tools-py"]
 
-# Hub desktop window (hub.ui, D-10): Qt for Python. No minimum: no feature needs one.
-hub = ["PySide6"]
+# Hub desktop window (hub.ui, D-10): Qt for Python. 6.8+: QStyleHints.setColorScheme (theme).
+hub = ["PySide6>=6.8"]
 
 # Hub UI tests (hub_ui_integration): Qt without the add-ons + pytest-qt.
 # Not in dev / test: plain dev installs and Ubuntu CI stay Qt-free; the CI
 # integration-tests job installs it explicitly.
-hub-test = ["PySide6-Essentials", "pytest-qt"]
+hub-test = ["PySide6-Essentials>=6.8", "pytest-qt"]
 
 # [hub-test] on Windows only, nothing elsewhere — used by [tool.mcp-coder.install].
 hub-test-win = ["mcp-coder[hub-test]; sys_platform == 'win32'"]

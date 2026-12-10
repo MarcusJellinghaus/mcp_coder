@@ -13,17 +13,13 @@
 
 ```python
 class HubMainWindow(WindowChrome):
-    _built = False
-    """Class default; ``__init__`` sets ``True`` last, so early change events are ignored."""
-
     def changeEvent(self, event: QEvent) -> None: ...   # Qt override
     def _apply_palette(self) -> None: ...
 ```
 
 ## HOW
 
-- `__init__`: last statement `self._built = True` (after `_restore_state()`).
-- `changeEvent`: call `super().changeEvent(event)`; on `QEvent.Type.PaletteChange` (and `_built`) schedule `_apply_palette` with `QTimer.singleShot(0, self._apply_palette)`. Deferred because the window receives `PaletteChange` before its children (footer, header) have their new palette.
+- `changeEvent`: call `super().changeEvent(event)`; on `QEvent.Type.PaletteChange` schedule `_apply_palette` with `QTimer.singleShot(0, self, self._apply_palette)`. Deferred because the window receives `PaletteChange` before its children (footer, header) have their new palette. The receiver-context overload lets Qt drop the queued call once the window is destroyed. No "built" guard: a `singleShot(0, …)` queued during `__init__` fires only after `__init__` returns.
 - `_apply_palette` re-applies everything that read the palette once:
   - `apply_chrome(self, self.toolbar)` (menu bar + toolbar stylesheets);
   - `self.model.reset_palette_cache()` and `self.tree.viewport().update()` (header band, dark backgrounds);
@@ -37,8 +33,8 @@ class HubMainWindow(WindowChrome):
 ```
 changeEvent(event):
     super().changeEvent(event)
-    if event.type() == QEvent.Type.PaletteChange and self._built:
-        QTimer.singleShot(0, self._apply_palette)
+    if event.type() == QEvent.Type.PaletteChange:
+        QTimer.singleShot(0, self, self._apply_palette)  # context: dropped once the window is destroyed
 _apply_palette():
     apply_chrome(self, self.toolbar); self.model.reset_palette_cache(); self.tree.viewport().update()
     self.tree.header().viewport().update()
