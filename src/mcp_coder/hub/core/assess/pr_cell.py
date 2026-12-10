@@ -1,9 +1,16 @@
 """``pr_cell`` contributor: the PR column's value (number, link, health flags).
 
-Reads the ``PrHealth`` of the ``pr_health`` source and the resolved status from
-the draft; "merged" / "merge failed" come from the status alone. Runs on
-context rows too. Rows without a PR, without a failing CI run and without a
-merged / merge-failed status get no cell.
+Reads the ``PrHealth`` of the ``pr_health`` source, the resolved status from
+the draft and ``RowMemory.last_pr_number``. "merge failed" comes from the
+status alone; "merged" comes from the status, or, on a kept row (a closed
+issue kept by ``kept_merged``), from a remembered PR number. A row with the
+"merged" flag and no open PR shows the remembered number and links to it.
+
+A kept row ignores any leftover ``PR`` fact: the last fact may still show the
+PR as open, and a kept cell must never be merge-ready.
+
+Runs on context rows too. Rows without a PR, without a failing CI run and
+without a merged / merge-failed flag get no cell.
 """
 
 from __future__ import annotations
@@ -17,6 +24,7 @@ from mcp_coder.workflows.pr_health.assess import PrHealth
 from ..model import AssessContext, CellKey, RowFacts
 from ..sources.pr_health import PR, PR_RANGE_IDS
 from .base import RowDraft
+from .kept_merged import is_kept_closed
 
 
 @dataclass(frozen=True)
@@ -29,7 +37,11 @@ class PrFlag:
 
 @dataclass(frozen=True)
 class PrCell:  # pylint: disable=too-many-instance-attributes
-    """The PR column's value; ``number`` None = no open PR, flags only."""
+    """The PR column's value.
+
+    ``number`` None = no PR known (no open PR, and no remembered PR for a
+    merged row): flags only.
+    """
 
     number: int | None = None
     url: str | None = None
@@ -136,6 +148,19 @@ def _label_flags(draft: RowDraft) -> list[PrFlag]:
     return [PrFlag(_LABEL_FLAG_TEXT[status.internal_id], f"label {status.name}")]
 
 
+def _is_merged(flags: list[PrFlag]) -> bool:
+    """Return whether the flags include ``merged``."""
+    return any(flag.text == _LABEL_FLAG_TEXT["merged"] for flag in flags)
+
+
+def _pr_url(facts: RowFacts, number: int | None) -> str | None:
+    """Return ``<repo https url>/pull/<number>``; ``None`` without a number."""
+    if number is None:
+        return None
+    base = RepoIdentifier.from_repo_url(facts.repo.repo_url).https_url
+    return f"{base}/pull/{number}"
+
+
 class PrCellContributor:
     """Sets ``PR_CELL`` from the PR health and the resolved status."""
 
@@ -147,12 +172,27 @@ class PrCellContributor:
 
         The why-line needs the status to be in the PR range as well.
         """
+        kept = is_kept_closed(draft, facts)
+        memory = ctx.memory.get(facts.key)
+        remembered = memory.last_pr_number if memory is not None else None
         label_flags = _label_flags(draft)
-        fact = facts.get(PR)
+        if kept and remembered is not None and not _is_merged(label_flags):
+            label_flags.append(
+                PrFlag("merged", f"issue closed while PR #{remembered} was open")
+            )
+        number = remembered if _is_merged(label_flags) else None
+        fact = None if kept else facts.get(PR)
         health = fact.value if fact is not None else None
         if health is None:
             if label_flags:
-                draft.set_cell(PR_CELL, PrCell(flags=tuple(label_flags)))
+                draft.set_cell(
+                    PR_CELL,
+                    PrCell(
+                        number=number,
+                        url=_pr_url(facts, number),
+                        flags=tuple(label_flags),
+                    ),
+                )
             return
         if health.branch_status in ("not_found", "ambiguous") and in_pr_range(draft):
             draft.why.append(f"no PR: branch {health.branch_status}")
@@ -161,15 +201,20 @@ class PrCellContributor:
             flags += label_flags
             if flags:
                 draft.set_cell(
-                    PR_CELL, PrCell(branch=health.branch, flags=tuple(flags))
+                    PR_CELL,
+                    PrCell(
+                        number=number,
+                        url=_pr_url(facts, number),
+                        branch=health.branch,
+                        flags=tuple(flags),
+                    ),
                 )
             return
-        base = RepoIdentifier.from_repo_url(facts.repo.repo_url).https_url
         draft.set_cell(
             PR_CELL,
             PrCell(
                 number=health.pr_number,
-                url=f"{base}/pull/{health.pr_number}",
+                url=_pr_url(facts, health.pr_number),
                 branch=health.branch,
                 head_sha=health.head_sha,
                 base_branch=health.base_branch,

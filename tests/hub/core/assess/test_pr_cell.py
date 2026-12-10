@@ -19,6 +19,7 @@ from mcp_coder.hub.core.assess.pr_cell import (
 )
 from mcp_coder.hub.core.assess.status import StatusContributor
 from mcp_coder.hub.core.labels import catalogue_from_config
+from mcp_coder.hub.core.memory import RowMemory
 from mcp_coder.hub.core.model import Fact, RowFacts, RowView
 from mcp_coder.hub.core.sources.pr_health import PR
 from mcp_coder.mcp_workspace_github import AlertData, ConversationCommentData
@@ -31,6 +32,7 @@ from tests.hub.conftest import (
     make_row_facts,
 )
 
+S01 = "status-01:created"
 S07 = "status-07:code-review"
 S10 = "status-10:pr-created"
 S71 = "status-71:merge-conflict"
@@ -51,6 +53,7 @@ def _label(internal_id: str, name: str, category: str) -> dict[str, Any]:
 
 CONFIG: dict[str, Any] = {
     "workflow_labels": [
+        _label("created", S01, "human_action"),
         _label("code_review", S07, "human_action"),
         _label("pr_created", S10, "human_action"),
         _label("merge_conflict", S71, "bot_pickup"),
@@ -108,26 +111,48 @@ def _facts(
     labels: Sequence[str] = (S10,),
     *,
     auto_merge: bool = False,
+    state: str = "open",
 ) -> RowFacts:
     repo = replace(make_repo_ref("repo"), auto_merge=auto_merge)
     parts = {PR.name: Fact(health, NOW)} if health is not None else {}
-    return make_row_facts(make_issue(1, labels=labels), repo=repo, parts=parts)
+    issue = make_issue(1, labels=labels, state=state)
+    return make_row_facts(issue, repo=repo, parts=parts)
 
 
-def _row(
+def _row(  # pylint: disable=too-many-arguments
     health: PrHealth | None,
     labels: Sequence[str] = (S10,),
     *,
     auto_merge: bool = False,
     selected_by: tuple[str, ...] = ("active",),
+    state: str = "open",
+    remembered: int | None = None,
 ) -> RowView:
+    facts = _facts(health, labels, auto_merge=auto_merge, state=state)
+    ctx = CTX
+    if remembered is not None:
+        ctx = replace(CTX, memory={facts.key: RowMemory(last_pr_number=remembered)})
     return assess_row(
-        _facts(health, labels, auto_merge=auto_merge),
-        CTX,
+        facts,
+        ctx,
         [StatusContributor(), PrCellContributor()],
         selected_by=selected_by,
         stale=frozenset(),
     )
+
+
+def _kept(
+    health: PrHealth | None, labels: Sequence[str], remembered: int | None
+) -> RowView:
+    row = _row(
+        health,
+        labels,
+        selected_by=("kept_merged",),
+        state="closed",
+        remembered=remembered,
+    )
+    assert row.context is True
+    return row
 
 
 def _cell(row: RowView) -> PrCell | None:
@@ -348,6 +373,94 @@ def test_merged_without_pr_fact() -> None:
 
 def test_no_pr_fact_and_no_label_flag_gives_no_cell() -> None:
     assert _cell(_row(None)) is None
+
+
+MERGED_LABEL_FLAG = PrFlag("merged", "label status-99:merged")
+URL_42 = "https://github.com/owner/repo/pull/42"
+NO_PR = PrHealth(
+    1,
+    branch="1-feature",
+    branch_status="linked",
+    ci_status="completed",
+    ci_conclusion="success",
+)
+"""Health of a branch without an open PR, CI green."""
+
+
+def test_kept_row_with_merged_label_gets_remembered_number() -> None:
+    cell = _cell(_kept(None, (S99,), 42))
+    assert cell == PrCell(number=42, url=URL_42, flags=(MERGED_LABEL_FLAG,))
+
+
+def test_kept_row_without_merged_label_gets_merged_flag_from_memory() -> None:
+    cell = _cell(_kept(None, (S01,), 42))
+    assert cell == PrCell(
+        number=42,
+        url=URL_42,
+        flags=(PrFlag("merged", "issue closed while PR #42 was open"),),
+    )
+
+
+def test_kept_row_with_merged_label_and_no_remembered_number() -> None:
+    assert _cell(_kept(None, (S99,), None)) == PrCell(flags=(MERGED_LABEL_FLAG,))
+
+
+def test_kept_row_without_merged_label_or_number_gets_no_cell() -> None:
+    assert _cell(_kept(None, (S10,), None)) is None
+
+
+def test_kept_row_ignores_leftover_open_pr_fact() -> None:
+    assert merge_ready(GREEN, held=False) is True
+    cell = _cell(_kept(GREEN, (S10,), 42))
+    assert cell is not None
+    assert cell.merge_ready is False
+    assert cell.number == 42
+    assert cell.url == URL_42
+
+
+def test_open_merged_row_without_open_pr_gets_remembered_number() -> None:
+    cell = _cell(_row(NO_PR, (S99,), remembered=42))
+    assert cell == PrCell(
+        number=42, url=URL_42, branch="1-feature", flags=(MERGED_LABEL_FLAG,)
+    )
+
+
+def test_open_merged_row_with_ci_failing_keeps_the_flag() -> None:
+    health = replace(NO_PR, ci_conclusion="failure")
+    cell = _cell(_row(health, (S99,), remembered=42))
+    assert cell is not None
+    assert cell.number == 42
+    assert cell.flags == (
+        PrFlag("CI failing", "latest CI run: failure"),
+        MERGED_LABEL_FLAG,
+    )
+
+
+def test_open_merged_row_without_pr_fact_gets_remembered_number() -> None:
+    cell = _cell(_row(None, (S99,), remembered=42))
+    assert cell == PrCell(number=42, url=URL_42, flags=(MERGED_LABEL_FLAG,))
+
+
+def test_open_row_not_merged_gets_no_remembered_number() -> None:
+    health = replace(NO_PR, ci_conclusion="failure")
+    cell = _cell(_row(health, (S01,), remembered=42))
+    assert cell is not None
+    assert cell.number is None
+    assert cell.url is None
+
+
+def test_merge_failed_row_gets_no_remembered_number() -> None:
+    cell = _cell(_row(None, (S99F,), remembered=42))
+    assert cell == PrCell(
+        flags=(PrFlag("merge failed", "label status-99f:merge-failed"),)
+    )
+
+
+def test_open_pr_number_wins_over_remembered_number() -> None:
+    cell = _cell(_row(replace(GREEN, pr_number=7), remembered=42))
+    assert cell is not None
+    assert cell.number == 7
+    assert cell.url == "https://github.com/owner/repo/pull/7"
 
 
 def test_fact_without_value_gives_no_cell() -> None:

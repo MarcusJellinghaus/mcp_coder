@@ -48,6 +48,12 @@ def test_applies_when_pr_cell_has_number() -> None:
     assert OPEN_PR.applies(row, None, make_snapshot()) is True
 
 
+def test_applies_to_merged_cell_with_remembered_number() -> None:
+    url = "https://github.com/owner/repo/pull/42"
+    cell = PrCell(number=42, url=url, flags=(PrFlag("merged", "label"),))
+    assert OPEN_PR.applies(_row(cell), None, make_snapshot()) is True
+
+
 @pytest.mark.parametrize("text", ["CI failing", "merged"])
 def test_does_not_apply_when_pr_cell_has_no_number(text: str) -> None:
     row = _row(PrCell(flags=(PrFlag(text, "source"),)))
