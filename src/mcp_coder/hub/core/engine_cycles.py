@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import threading
 from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime, timedelta
@@ -9,11 +10,17 @@ from datetime import datetime, timedelta
 from .cycles.base import Cycle, CycleContext
 from .model import RepoName
 from .results import CycleResult
-from .scheduler import ItemState, due
+from .scheduler import DEBOUNCE, ItemState, due, timer_due
 from .workers import DaemonWorkers
 
 CycleDone = Callable[[Cycle, CycleResult | None, BaseException | None], None]
 MakeContext = Callable[[Cycle, threading.Event], CycleContext | None]
+
+
+def _wake_at(cycle: Cycle) -> datetime | None:
+    """Return the cycle's ``wake_at()`` time; ``None`` for a cycle without one."""
+    wake_at: Callable[[], datetime | None] | None = getattr(cycle, "wake_at", None)
+    return None if wake_at is None else wake_at()
 
 
 class CycleRunner:
@@ -39,9 +46,19 @@ class CycleRunner:
     ) -> None:
         """Start every due cycle with a fresh stop event.
 
-        ``make_ctx`` returns ``None`` for an empty repo set: the run is skipped.
-        While ``paused`` (rate limit) no cycle is due.
+        ``make_ctx`` returns ``None`` for an empty repo set: the run is skipped
+        and a pending request stays pending. While ``paused`` (rate limit) no
+        cycle is due. A cycle's optional ``wake_at()`` time, once reached,
+        makes it due like a request (without the debounce). A run whose
+        interval elapsed is a timer run (it sets ``last_timer_run``); any
+        other due run is a requested run (``ctx.requested``). Either clears
+        the pending request.
         """
+        min_gaps = {
+            name: getattr(cycle, "min_gap", DEBOUNCE)
+            for name, cycle in self._cycles.items()
+        }
+        wakes = {name: _wake_at(cycle) for name, cycle in self._cycles.items()}
         with self._lock:
             names = due(
                 self._items,
@@ -49,21 +66,46 @@ class CycleRunner:
                 now,
                 paused=paused,
                 github=frozenset(self._cycles),
+                min_gaps=min_gaps,
+                wakes=wakes,
             )
+            timers = {
+                name: timer_due(self._items[name], intervals.get(name), now)
+                for name in names
+            }
+            pending = {name: self._items[name].requested_at for name in names}
         for name in names:
             cycle = self._cycles[name]
             stop = threading.Event()
             ctx = make_ctx(cycle, stop)
             if ctx is None:
                 continue
+            timer = timers[name]
+            ctx = dataclasses.replace(ctx, requested=not timer)
             with self._lock:
                 item = self._items[name]
                 if item.running:
                     continue
                 item.running = True
                 item.last_started = now
+                # A request made after the context was built stays pending.
+                if item.requested_at == pending[name]:
+                    item.requested_at = None
+                if timer:
+                    item.last_timer_run = now
                 self._stops[name] = stop
             self._workers[name].submit(self._run, cycle, ctx)
+
+    def request(self, name: str, now: datetime) -> None:
+        """Ask for a run of cycle ``name``; the earliest pending request is kept.
+
+        A request while the cycle runs stays pending and yields one follow-up
+        run; ``tick()`` (``start_due``) is the only start path.
+        """
+        with self._lock:
+            item = self._items.get(name)
+            if item is not None and item.requested_at is None:
+                item.requested_at = now
 
     def _run(self, cycle: Cycle, ctx: CycleContext) -> None:
         try:

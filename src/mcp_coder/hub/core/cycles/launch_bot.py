@@ -1,7 +1,16 @@
 """``launch_bot`` cycle: the coordinator dispatch cycle, run by the hub.
 
+Runs when its signature of the published snapshot changes (``TriggeredCycle``):
+the status labels and open-blocker flag of the issues of its bot-enabled
+repos. While bot work is pending in those repos, it also runs on its 1-min
+timer (PR-health escalations, free executor jobs, lock-skipped retries); a
+timer run without pending work, or within the lock-skip back-off, dispatches
+nothing and carries the previous ``BOT_SUMMARY`` over.
+
 One ``run_dispatch_cycle`` call per run over the enabled repos with executor
 settings, in config order, with ``owner="hub"`` on the shared dispatch lock.
+The dispatch reads its own issue cache inside that lock, so the snapshot only
+decides whether to run, never what is dispatched.
 The run's outcome is the structured global fact ``BOT_SUMMARY``; the footer
 renders its text, no one parses it.
 
@@ -13,9 +22,9 @@ from __future__ import annotations
 
 import copy
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
 from mcp_coder.config.label_config import (
@@ -31,6 +40,7 @@ from mcp_coder.jenkins_operations.client import (
 from mcp_coder.mcp_workspace_github import GitHubRateLimitError, IssueData
 from mcp_coder.utils.repo_config import load_repo_config, validate_repo_config
 from mcp_coder.utils.user_config import get_dispatch_delay_seconds
+from mcp_coder.workflow_utils.issue_helpers import has_open_blocker
 from mcp_coder.workflow_utils.rate_limit import as_rate_limit
 from mcp_coder.workflows.coordinator.core import DispatchResult
 from mcp_coder.workflows.coordinator.cycle import (
@@ -38,14 +48,22 @@ from mcp_coder.workflows.coordinator.cycle import (
     DispatchRecord,
 )
 from mcp_coder.workflows.coordinator.dispatch_lock import DispatchLockError
+from mcp_coder.workflows.pr_health.checks import PR_CREATED_LABEL
 
-from ..model import Cost, Fact, IssueKey, PartKey, RepoName
+from ..model import Cost, Fact, HubSnapshot, IssueKey, PartKey, RepoName
+from ..repos import RepoRegistry
 from ..results import CycleResult
-from .base import CycleContext, Toggle
+from .base import CycleContext, Toggle, repo_full_names
 
 logger = logging.getLogger("mcp_coder.hub.bot")
 
 CYCLE_NAME = "launch_bot"
+
+LOCK_BACKOFF_BASE = timedelta(minutes=1)
+LOCK_BACKOFF_MAX = timedelta(minutes=8)
+"""Back-off of timer runs after lock-skipped runs: base × 2^(skips−1), capped."""
+
+BotSignature = frozenset[tuple[IssueKey, frozenset[str], bool]]
 
 BotKind = Literal["dispatched", "lock_held", "rate_limited", "no_repos", "failed"]
 
@@ -93,6 +111,70 @@ def bot_config_error(repo: RepoName) -> str | None:
     return None
 
 
+def _now() -> datetime:
+    """Return the current time (UTC); tests replace it."""
+    return datetime.now(UTC)
+
+
+def _covered(
+    issues: Mapping[IssueKey, IssueData], covered: frozenset[str]
+) -> list[tuple[IssueKey, IssueData]]:
+    """Return the issues whose repo's casefolded full name is in ``covered``."""
+    return [
+        (key, issue) for key, issue in issues.items() if key[0].casefold() in covered
+    ]
+
+
+def bot_signature(
+    issues: Mapping[IssueKey, IssueData], covered: frozenset[str]
+) -> BotSignature:
+    """Return what drives the bot in the ``covered`` repos.
+
+    Per issue: its status labels (dispatch, escalation) and its open-blocker
+    flag (parking). Titles, assignees and other labels never enter.
+
+    Args:
+        issues: The snapshot's issues (every shown repo).
+        covered: Casefolded full names of the bot-enabled repos.
+
+    Returns:
+        One ``(key, status labels, has open blocker)`` per issue of a covered repo.
+    """
+    return frozenset(
+        (
+            key,
+            frozenset(
+                label for label in issue["labels"] if label.startswith("status-")
+            ),
+            has_open_blocker(issue),
+        )
+        for key, issue in _covered(issues, covered)
+    )
+
+
+def bot_work_pending(
+    issues: Mapping[IssueKey, IssueData], covered: frozenset[str]
+) -> bool:
+    """Return whether a timer run may find bot work in the ``covered`` repos.
+
+    Args:
+        issues: The snapshot's issues (every shown repo).
+        covered: Casefolded full names of the bot-enabled repos.
+
+    Returns:
+        True when an open issue of a covered repo carries a ``WORKFLOW_MAPPING``
+        label or ``PR_CREATED_LABEL``.
+    """
+    return any(
+        issue["state"] == "open"
+        and any(
+            label in WORKFLOW_MAPPING or label == PR_CREATED_LABEL
+            for label in issue["labels"]
+        )
+        for _key, issue in _covered(issues, covered)
+    )
+
+
 def _summary(outcome: DispatchCycleResult) -> BotSummary:
     """Return the ``dispatched`` summary of a returned dispatch; warn on failure."""
     if outcome.failed:
@@ -120,9 +202,28 @@ class LaunchBotCycle:
         self._warned: set[tuple[RepoName, str]] = set()  # warn once per hub run
         self._skip_line: str | None = None  # last lock-skip line
         self._error_line: str | None = None  # last handled-error line
+        self._lock_skips = 0  # lock-skipped runs in a row
+        self._retry_at: datetime | None = None  # timer runs wait until then
+
+    def signature(
+        self,
+        snapshot: HubSnapshot,
+        repos: tuple[RepoName, ...],
+        registry: RepoRegistry,
+    ) -> object:
+        """Return the ``bot_signature`` of the snapshot's issues of ``repos``.
+
+        Returns:
+            A frozenset of ``(key, status labels, has open blocker)``.
+        """
+        return bot_signature(snapshot.issues, repo_full_names(repos, registry))
 
     def run(self, ctx: CycleContext) -> CycleResult:
         """Dispatch once over the usable repos of ``ctx.repos``.
+
+        A timer run without pending bot work in ``ctx.repos``, or before the
+        lock-skip back-off has expired, dispatches nothing and returns the
+        previous ``BOT_SUMMARY``. Requested runs always dispatch.
 
         Rate limits pause the engine via ``CycleResult.rate_limit``; Jenkins,
         lock and config errors end in a ``failed`` summary; any other
@@ -138,6 +239,40 @@ class LaunchBotCycle:
         Raises:
             Exception: Any error other than a rate limit, ``JenkinsError``,
                 ``DispatchLockError`` or ``ValueError``.
+        """  # noqa: DOC502 - re-raised from the dispatch call
+        now = _now()
+        if not ctx.requested:
+            covered = repo_full_names(ctx.repos, ctx.registry)
+            if not bot_work_pending(ctx.snapshot.issues, covered) or (
+                self._retry_at is not None and now < self._retry_at
+            ):
+                return _carry_over(ctx)
+        result = self._dispatch_once(ctx)
+        self._update_backoff(result, now)
+        return result
+
+    def _update_backoff(self, result: CycleResult, now: datetime) -> None:
+        """Back timer runs off after a lock-skipped run; reset on any other kind."""
+        fact = result.global_facts.get(BOT_SUMMARY)
+        if (
+            fact is not None
+            and fact.value is not None
+            and fact.value.kind == "lock_held"
+        ):
+            self._lock_skips += 1
+            delay = min(
+                LOCK_BACKOFF_BASE * 2 ** (self._lock_skips - 1), LOCK_BACKOFF_MAX
+            )
+            self._retry_at = now + delay
+        else:
+            self._lock_skips = 0
+            self._retry_at = None
+
+    def _dispatch_once(self, ctx: CycleContext) -> CycleResult:
+        """Dispatch once over the usable repos of ``ctx.repos`` (see ``run``).
+
+        Returns:
+            The run's result.
         """  # noqa: DOC502 - re-raised from the dispatch call
         names = self._usable_repos(ctx.repos)
         if not names:
@@ -238,6 +373,15 @@ def _result(
     return CycleResult(
         global_facts=global_facts, rate_limit=rate_limit, issues=issues or {}
     )
+
+
+def _carry_over(ctx: CycleContext) -> CycleResult:
+    """Return the snapshot's ``BOT_SUMMARY`` unchanged (nothing when absent)."""
+    previous = ctx.snapshot.global_facts.get(BOT_SUMMARY)
+    if previous is None:
+        return CycleResult()
+    global_facts: dict[PartKey[Any], Fact[Any]] = {BOT_SUMMARY: previous}
+    return CycleResult(global_facts=global_facts)
 
 
 def _label_pair(

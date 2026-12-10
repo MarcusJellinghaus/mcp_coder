@@ -316,7 +316,11 @@ def _open_reopen(ctx: ActionContext, folder: str, row: RowView) -> tuple[bool, s
     copy = reopen_copy(session, get_issue_status(issue) if issue else None)
     with DETECTION_LOCK:
         assessment = build_assessments(
-            [copy], cache, fetch_missing=False, decision_log_level=logging.DEBUG
+            [copy],
+            cache,
+            fetch_missing=False,
+            decision_log_level=logging.DEBUG,
+            user_requested=True,
         )[folder]
     result = reopen_closed_session(
         session, assessment, cache, blocker_refs(row.key, row.hold_reasons)

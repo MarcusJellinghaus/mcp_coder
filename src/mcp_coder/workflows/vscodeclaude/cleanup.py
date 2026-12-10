@@ -7,7 +7,9 @@ git status to gate a destructive delete.
 """
 
 import logging
+from collections.abc import Collection
 from pathlib import Path
+from typing import Literal
 
 from ...utils.folder_deletion import (
     DeletionFailureReason,
@@ -34,6 +36,12 @@ from .types import (
 from .workspace import get_workspace_file_path
 
 logger = logging.getLogger(__name__)
+
+# Result bucket of one cleanup_session call (keys of cleanup_stale_sessions' dict).
+CleanupKind = Literal["deleted", "skipped"]
+
+DELETE_FAILED_REASON = "delete failed (queued)"
+"""Reason of the ``skipped`` outcome of a delete that failed (queued for retry)."""
 
 
 def get_stale_sessions(
@@ -226,6 +234,88 @@ def _retry_to_be_deleted(
     return deleted
 
 
+def cleanup_session(
+    session: VSCodeClaudeSession,
+    assessment: SessionAssessment,
+    workspace_base: str,
+    *,
+    dry_run: bool = False,
+    log_level: int | None = None,
+    outcomes: list[LaunchOutcome] | None = None,
+    retried: Collection[str] = frozenset(),
+) -> CleanupKind | None:
+    """Act on one stale session's decision (DELETE / REMOVE_MISSING / SKIP).
+
+    Runs no ``.to_be_deleted`` retry loop and no orphan detection, so it is safe
+    for a single folder: queued entries of other folders are left alone. Other
+    actions (RESTART, HOLD, KEEP_ACTIVE, ...) are not acted on — callers filter
+    them, as :func:`get_stale_sessions` does.
+
+    Args:
+        session: Session record to act on.
+        assessment: The session's assessment; ``decision.action`` drives the act.
+        workspace_base: Path to workspace directory.
+        dry_run: If True, only report what would be done.
+        log_level: Level of the "Skipping (...)" log line; ``None`` logs it
+            at WARNING. The printed line is unaffected.
+        outcomes: Optional caller-owned sink; see :func:`cleanup_stale_sessions`.
+        retried: Folder paths whose outcome the ``.to_be_deleted`` retry already
+            recorded; a delete or skip of these records no second outcome.
+
+    Returns:
+        ``"deleted"`` for a delete or a REMOVE_MISSING removal, ``"skipped"`` for
+        SKIP or a failed delete (queued for retry), ``None`` for a dry run and
+        for any other action.
+    """
+    folder = session["folder"]
+    action = assessment.decision.action
+    reason = assessment.decision.reason
+    repo = session["repo"]
+    issue = session["issue_number"]
+
+    if action == SessionAction.DELETE:
+        if dry_run:
+            print(f"Add --cleanup to delete ({reason}): {folder}")
+            record_outcome(outcomes, repo, issue, "would_delete", reason)
+            return None
+        if delete_session_folder(session, workspace_base=workspace_base):
+            print(f"Deleted: {folder}")
+            if folder not in retried:
+                record_outcome(outcomes, repo, issue, "deleted", reason)
+            return "deleted"
+        print(f"Failed to delete: {folder}")
+        record_outcome(outcomes, repo, issue, "skipped", DELETE_FAILED_REASON)
+        return "skipped"
+
+    if action == SessionAction.REMOVE_MISSING:
+        # Folder gone - also clean up orphan workspace file to break the
+        # orphan-workspace -> false-active -> cleanup-skipped loop.
+        workspace_file = get_workspace_file_path(workspace_base, Path(folder).name)
+        if dry_run:
+            print(f"Would remove session (folder missing): {folder}")
+            return None
+        if workspace_file.exists():
+            workspace_file.unlink()
+        remove_session(folder)
+        print(f"Removed session (folder missing): {folder}")
+        record_outcome(outcomes, repo, issue, "removed_missing", "folder missing")
+        return "deleted"
+
+    if action == SessionAction.SKIP:
+        logger.log(
+            logging.WARNING if log_level is None else log_level,
+            "Skipping (%s): %s",
+            reason,
+            folder,
+        )
+        print(f"[WARN] Skipping ({reason}): {folder}")
+        if folder not in retried:
+            record_outcome(outcomes, repo, issue, "skipped", reason)
+        return "skipped"
+
+    return None
+
+
 def cleanup_stale_sessions(
     workspace_base: str,
     assessments: dict[str, SessionAssessment],
@@ -311,57 +401,17 @@ def cleanup_stale_sessions(
     ]
 
     for session, assessment in stale_sessions:
-        folder = session["folder"]
-        action = assessment.decision.action
-        reason = assessment.decision.reason
-        repo = session["repo"]
-        issue = session["issue_number"]
-
-        if action == SessionAction.DELETE:
-            if dry_run:
-                print(f"Add --cleanup to delete ({reason}): {folder}")
-                # Don't add to deleted list in dry run - it wasn't actually deleted
-                record_outcome(outcomes, repo, issue, "would_delete", reason)
-            else:
-                if delete_session_folder(session, workspace_base=workspace_base):
-                    print(f"Deleted: {folder}")
-                    result["deleted"].append(folder)
-                    if folder not in retried:
-                        record_outcome(outcomes, repo, issue, "deleted", reason)
-                else:
-                    print(f"Failed to delete: {folder}")
-                    result["skipped"].append(folder)
-                    record_outcome(
-                        outcomes, repo, issue, "skipped", "delete failed (queued)"
-                    )
-
-        elif action == SessionAction.REMOVE_MISSING:
-            # Folder gone - also clean up orphan workspace file to break the
-            # orphan-workspace -> false-active -> cleanup-skipped loop.
-            workspace_file = get_workspace_file_path(workspace_base, Path(folder).name)
-            if dry_run:
-                print(f"Would remove session (folder missing): {folder}")
-            else:
-                if workspace_file.exists():
-                    workspace_file.unlink()
-                remove_session(folder)
-                print(f"Removed session (folder missing): {folder}")
-                result["deleted"].append(folder)
-                record_outcome(
-                    outcomes, repo, issue, "removed_missing", "folder missing"
-                )
-
-        else:  # SessionAction.SKIP
-            logger.log(
-                logging.WARNING if log_level is None else log_level,
-                "Skipping (%s): %s",
-                reason,
-                folder,
-            )
-            print(f"[WARN] Skipping ({reason}): {folder}")
-            result["skipped"].append(folder)
-            if folder not in retried:
-                record_outcome(outcomes, repo, issue, "skipped", reason)
+        kind = cleanup_session(
+            session,
+            assessment,
+            workspace_base,
+            dry_run=dry_run,
+            log_level=log_level,
+            outcomes=outcomes,
+            retried=retried,
+        )
+        if kind is not None:
+            result[kind].append(session["folder"])
 
     if not stale_sessions:
         print("No stale sessions to clean up.")

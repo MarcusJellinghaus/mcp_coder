@@ -128,7 +128,7 @@ class TestBuildOnceInvariant:
         # Stub launch-only collaborators
         monkeypatch.setattr(
             "mcp_coder.workflows.vscodeclaude.cycle.cleanup_stale_sessions",
-            Mock(),
+            Mock(return_value={"deleted": [], "skipped": []}),
         )
         monkeypatch.setattr(
             "mcp_coder.workflows.vscodeclaude.cycle.restart_closed_sessions",

@@ -9,6 +9,7 @@ import pytest
 
 from mcp_coder.mcp_workspace_github import IssueData
 from mcp_coder.workflows.vscodeclaude import session_reopen
+from mcp_coder.workflows.vscodeclaude.assessment_layers import CONFIRMING_REASON
 from mcp_coder.workflows.vscodeclaude.session_reopen import (
     ReopenResult,
     dirty_reopen_message,
@@ -16,10 +17,7 @@ from mcp_coder.workflows.vscodeclaude.session_reopen import (
     reopen_copy,
     reopen_refusal,
 )
-from mcp_coder.workflows.vscodeclaude.sessions import (
-    clear_session_last_active,
-    load_sessions,
-)
+from mcp_coder.workflows.vscodeclaude.sessions import load_sessions
 from mcp_coder.workflows.vscodeclaude.types import (
     Decision,
     DirtyReason,
@@ -167,7 +165,7 @@ def test_reopen_refusal_ignores_decision(issue_state: dict[str, Any]) -> None:
         assessment,
         decision=Decision(
             action=SessionAction.SKIP,
-            reason="just went inactive, confirming next run",
+            reason=CONFIRMING_REASON,
             destructive=False,
         ),
     )
@@ -177,17 +175,18 @@ def test_reopen_refusal_ignores_decision(issue_state: dict[str, Any]) -> None:
 # ------------------------------------------------------------------ reopen_copy
 
 
-def test_reopen_copy_sets_baseline_and_status() -> None:
-    """The copy is confirmed inactive with the current status; the original stays."""
+@pytest.mark.parametrize("last_active", [None, True, False])
+def test_reopen_copy_overrides_only_status(last_active: bool | None) -> None:
+    """The copy carries the current status and the stored ``last_active``."""
     session = make_session_at("C:/work/issue-42")
-    session["last_active"] = None
+    session["last_active"] = last_active
 
     copy = reopen_copy(session, "status-04:plan-review")
 
-    assert copy["last_active"] is False
+    assert copy["last_active"] is last_active
     assert copy["status"] == "status-04:plan-review"
     assert copy["folder"] == session["folder"]
-    assert session["last_active"] is None
+    assert session["last_active"] is last_active
     assert session["status"] == "status-07:code-review"
 
 
@@ -196,8 +195,8 @@ def test_reopen_copy_without_status_keeps_stored_status() -> None:
 
     copy = reopen_copy(session, None)
 
-    assert copy["status"] == "status-07:code-review"
-    assert copy["last_active"] is False
+    assert copy == session
+    assert copy is not session
 
 
 # ------------------------------------------------------- reopen_closed_session
@@ -221,14 +220,12 @@ class _FakeReopen:
         self.restart_calls: list[tuple[Any, ...]] = []
         self.launch_calls: list[tuple[Any, ...]] = []
         self.pid_calls: list[tuple[str, int, str | None]] = []
-        self.cleared: list[str] = []
         monkeypatch.setattr(
             session_reopen, "_get_configured_repos", lambda: set(configured)
         )
         monkeypatch.setattr(session_reopen, "restart_closed_sessions", self.restart)
         monkeypatch.setattr(session_reopen, "launch_vscode", self.launch)
         monkeypatch.setattr(session_reopen, "update_session_pid", self.update_pid)
-        monkeypatch.setattr(session_reopen, "clear_session_last_active", self.clear)
 
     def restart(
         self,
@@ -256,13 +253,8 @@ class _FakeReopen:
     ) -> None:
         self.pid_calls.append((folder, pid, restarted_at))
 
-    def clear(self, folder: str) -> None:
-        self.cleared.append(folder)
-
     def called(self) -> bool:
-        return bool(
-            self.restart_calls or self.launch_calls or self.pid_calls or self.cleared
-        )
+        return bool(self.restart_calls or self.launch_calls or self.pid_calls)
 
 
 def _reopenable(folder: str, *, git_status: str = "Clean") -> SessionAssessment:
@@ -324,7 +316,6 @@ def test_reopen_dirty_launches_as_is(
     assert len(fake.pid_calls) == 1
     assert fake.pid_calls[0][:2] == (str(folder), 4321)
     assert fake.pid_calls[0][2] is not None
-    assert fake.cleared == [str(folder)]
     assert not fake.restart_calls
 
 
@@ -346,7 +337,6 @@ def test_reopen_dirty_launch_error_fails(
     assert result == ReopenResult(False, "launch failed: code not found")
     assert len(fake.launch_calls) == 1
     assert not fake.pid_calls
-    assert not fake.cleared
 
 
 def test_reopen_dirty_of_unconfigured_repo_is_refused(
@@ -413,7 +403,6 @@ def test_reopen_restart_uses_cached_issues(monkeypatch: pytest.MonkeyPatch) -> N
     assert result == ReopenResult(True, "reopened session for #42")
     assert fake.restart_calls == [({folder: assessment}, CACHE)]
     assert fake.restart_calls[0][1] is CACHE
-    assert fake.cleared == [folder]
     assert not fake.launch_calls
 
 
@@ -434,7 +423,8 @@ def test_reopen_restart_skipped_returns_skip_reason(
     result = reopen_closed_session(make_session_at(folder), _reopenable(folder), CACHE)
 
     assert result == ReopenResult(False, message)
-    assert not fake.cleared
+    assert not fake.launch_calls
+    assert not fake.pid_calls
 
 
 def test_reopen_without_restart_decision_returns_decision_reason(
@@ -446,37 +436,49 @@ def test_reopen_without_restart_decision_returns_decision_reason(
         _reopenable(folder),
         decision=Decision(
             action=SessionAction.SKIP,
-            reason="just went inactive, confirming next run",
+            reason=CONFIRMING_REASON,
             destructive=False,
         ),
     )
 
     result = reopen_closed_session(make_session_at(folder), assessment, CACHE)
 
-    assert result == ReopenResult(False, "just went inactive, confirming next run")
+    assert result == ReopenResult(False, CONFIRMING_REASON)
     assert not fake.called()
 
 
-# --------------------------------------------------- clear_session_last_active
-
-
-def test_clear_session_last_active_resets_only_that_session(
+def test_reopen_dirty_clears_inactive_since_in_the_store(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
+    """The reopen's restart time resets the stored inactivity clock."""
     sessions_file = tmp_path / "sessions.json"
     monkeypatch.setattr(
         "mcp_coder.workflows.vscodeclaude.sessions.get_sessions_file_path",
         lambda: sessions_file,
     )
-    first = make_session_at("C:/work/a", 1)
-    first["last_active"] = False
-    second = make_session_at("C:/work/b", 2)
-    second["last_active"] = False
+    monkeypatch.setattr(
+        "mcp_coder.workflows.vscodeclaude.sessions.get_pid_create_time",
+        lambda pid: 1000.0,
+    )
+    monkeypatch.setattr(session_reopen, "_get_configured_repos", lambda: {"owner/repo"})
+    monkeypatch.setattr(session_reopen, "launch_vscode", lambda *args: 4321)
+    folder = tmp_path / "repo_42"
+    folder.mkdir()
+    (tmp_path / "repo_42.code-workspace").write_text("{}")
+    reopened = make_session_at(str(folder), 42)
+    reopened["inactive_since"] = "2026-01-01T00:00:00+00:00"
+    other = make_session_at("C:/work/b", 2)
+    other["inactive_since"] = "2026-01-01T00:00:00+00:00"
     sessions_file.write_text(
-        json.dumps({"sessions": [first, second], "last_updated": ""})
+        json.dumps({"sessions": [reopened, other], "last_updated": ""})
     )
 
-    clear_session_last_active("C:/work/a")
+    result = reopen_closed_session(
+        reopened, _reopenable(str(folder), git_status="Dirty"), CACHE
+    )
 
-    stored = {s["folder"]: s["last_active"] for s in load_sessions()["sessions"]}
-    assert stored == {"C:/work/a": None, "C:/work/b": False}
+    assert result.ok is True
+    stored = {s["folder"]: s for s in load_sessions()["sessions"]}
+    assert "inactive_since" not in stored[str(folder)]
+    assert stored[str(folder)]["vscode_pid"] == 4321
+    assert stored["C:/work/b"]["inactive_since"] == "2026-01-01T00:00:00+00:00"

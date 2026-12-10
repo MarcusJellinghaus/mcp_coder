@@ -227,7 +227,9 @@ def update_session_pid(
         folder: Session folder path
         pid: New VSCode process ID
         restarted_at: ISO 8601 UTC restart time; when given, stored as
-            ``restarted_at`` in the same save. Omitted -> key untouched.
+            ``restarted_at`` in the same save and ``inactive_since`` is
+            removed (the restarted session starts a fresh inactivity clock).
+            Omitted -> both keys untouched.
     """
     create_time = get_pid_create_time(pid)
     store = load_sessions()
@@ -237,26 +239,9 @@ def update_session_pid(
             session["vscode_pid_create_time"] = create_time
             if restarted_at is not None:
                 session["restarted_at"] = restarted_at
+                session.pop("inactive_since", None)
             break
     save_sessions(store)
-
-
-def clear_session_last_active(folder: str) -> None:
-    """Reset the session's ``last_active`` baseline to ``None``.
-
-    After a reopen the stored ``False`` baseline would read as "confirmed
-    inactive" to a waiting launch cycle, which could restart the session a
-    second time; ``None`` makes the next assessment start a fresh baseline.
-
-    Args:
-        folder: Session folder path (used as session identifier)
-    """
-    store = load_sessions()
-    for session in store["sessions"]:
-        if session["folder"] == folder:
-            session["last_active"] = None
-            save_sessions(store)
-            return
 
 
 def update_session_status(folder: str, new_status: str) -> bool:

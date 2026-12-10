@@ -51,9 +51,12 @@ class TestTypeHints:
             "is_intervention",
             "last_active",
             "last_active_rule",
+            "inactive_since",
         }
         assert set(annotations.keys()) == expected_fields
-        assert VSCodeClaudeSession.__optional_keys__ == frozenset({"restarted_at"})
+        assert VSCodeClaudeSession.__optional_keys__ == frozenset(
+            {"restarted_at", "inactive_since"}
+        )
 
     def test_vscodeclaude_session_store_type_structure(self) -> None:
         """VSCodeClaudeSessionStore has all required fields."""

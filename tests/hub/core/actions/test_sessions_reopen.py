@@ -164,6 +164,7 @@ def test_reopen_assesses_a_copy_with_the_current_status(
 ) -> None:
     caplog.set_level(logging.INFO, logger=LOGGER_NAME)
     session = make_session(1, folder=FOLDER)
+    session["last_active"] = True
     fake = _FakeReopenRun(monkeypatch, stored=[make_session(2), session])
 
     result = REOPEN_SESSION.run(_ctx(), _row())
@@ -175,12 +176,14 @@ def test_reopen_assesses_a_copy_with_the_current_status(
     assert len(fake.assessed[0]) == 1
     copy = fake.assessed[0][0]
     assert copy["folder"] == FOLDER
-    assert copy["last_active"] is False
+    assert copy["last_active"] == session["last_active"]
     assert copy["status"] == STATUS
     assert fake.assess_kwargs[0]["fetch_missing"] is False
     assert fake.assess_kwargs[0]["decision_log_level"] == logging.DEBUG
+    assert fake.assess_kwargs[0]["user_requested"] is True
     assert fake.reopen_calls[0][0] == session
-    assert session["last_active"] is None
+    assert session["last_active"] is True
+    assert "inactive_since" not in session
     assert _launch_lines(caplog) == ["owner/repo#1 reopened: reopened session for #1"]
 
 

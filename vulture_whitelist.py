@@ -491,6 +491,7 @@ _.vscode_pid_create_time
 # dict keys (e.g. session["last_active"]); vulture cannot see that usage.
 _.last_active
 _.last_active_rule
+_.inactive_since
 
 # test_session_restart_branch_integration.py - Unpacked but unused in test assertion
 _.user
@@ -753,6 +754,11 @@ _.fixture_fake
 # tests/hub/core/test_settings_ui_repo_extras.py - fixtures registered via
 # @pytest.fixture(name="repo_url") and name="config_fails", injected by pytest.
 _.fixture_repo_url, _.fixture_config_fails
+
+# tests/hub/core/cycles/test_launch_bot.py and test_launch_bot_trigger.py -
+# fixtures registered via @pytest.fixture(name="work_pending") and
+# name="clock", injected by pytest.
+_.fixture_work_pending, _.fixture_clock
 
 # =============================================================================
 # Hub core — slots for later steps

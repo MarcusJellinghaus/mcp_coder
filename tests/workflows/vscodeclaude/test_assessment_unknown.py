@@ -19,6 +19,7 @@ from mcp_coder.workflows.vscodeclaude.assessment_layers import (
 )
 from mcp_coder.workflows.vscodeclaude.types import SessionAction
 from tests.workflows.vscodeclaude.conftest import (
+    NO_FLIP,
     make_active,
     make_eligible_state,
     make_inactive,
@@ -129,7 +130,7 @@ class TestDecideUnknownFacts:
         decision = decide(
             make_inactive(),
             make_eligible_state(),
-            make_transition(False),
+            NO_FLIP,
             "Clean",
             False,
         )

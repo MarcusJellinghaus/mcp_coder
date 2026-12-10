@@ -56,7 +56,7 @@ SUMMARY_OK: dict[PartKey[Any], Fact[Any]] = {SESSIONS_SUMMARY: Fact(1, NOW)}
 TOGGLES_ON = Settings(
     {"launch": {"interactive": True}, "repos": {"repo": {"interactive": True}}}
 )
-LAUNCHES = "launches next cycle"
+LAUNCHES = "launches shortly"
 
 
 def _part(

@@ -8,10 +8,18 @@ from typing import Any
 import pytest
 
 from mcp_coder.hub.core.model import Cost
-from mcp_coder.hub.core.scheduler import ItemState, current_intervals, due, next_due
+from mcp_coder.hub.core.scheduler import (
+    DEBOUNCE,
+    ItemState,
+    current_intervals,
+    due,
+    next_due,
+)
 from tests.hub.conftest import NOW, make_snapshot
 
 MINUTE = timedelta(minutes=1)
+HOUR = timedelta(hours=1)
+SECOND = timedelta(seconds=1)
 
 
 @pytest.mark.parametrize(
@@ -39,6 +47,171 @@ def test_due_table(
     state: ItemState, interval: timedelta | None, expected: bool
 ) -> None:
     assert due({"src": state}, {"src": interval}, NOW) == (["src"] if expected else [])
+
+
+@pytest.mark.parametrize(
+    ("state", "interval", "min_gap", "expected"),
+    [
+        (
+            ItemState(last_started=NOW - MINUTE, requested_at=NOW - SECOND),
+            HOUR,
+            None,
+            False,
+        ),
+        (
+            ItemState(last_started=NOW - MINUTE, requested_at=NOW - DEBOUNCE),
+            HOUR,
+            None,
+            True,
+        ),
+        (
+            ItemState(requested_at=NOW - DEBOUNCE, last_timer_run=NOW - MINUTE),
+            HOUR,
+            None,
+            True,
+        ),
+        (
+            ItemState(
+                last_started=NOW - SECOND,
+                last_timer_run=NOW - MINUTE,
+                requested_at=NOW - MINUTE,
+            ),
+            HOUR,
+            None,
+            False,
+        ),
+        (
+            ItemState(
+                last_started=NOW - DEBOUNCE,
+                last_timer_run=NOW - MINUTE,
+                requested_at=NOW - MINUTE,
+            ),
+            HOUR,
+            None,
+            True,
+        ),
+        (
+            ItemState(
+                last_started=NOW - 30 * SECOND,
+                last_timer_run=NOW - MINUTE,
+                requested_at=NOW - MINUTE,
+            ),
+            HOUR,
+            MINUTE,
+            False,
+        ),
+        (
+            ItemState(
+                last_started=NOW - MINUTE,
+                last_timer_run=NOW - 2 * MINUTE,
+                requested_at=NOW - MINUTE,
+            ),
+            HOUR,
+            MINUTE,
+            True,
+        ),
+        (
+            ItemState(last_started=NOW - MINUTE, requested_at=NOW - MINUTE),
+            None,
+            None,
+            False,
+        ),
+        (
+            ItemState(
+                running=True, last_started=NOW - MINUTE, requested_at=NOW - MINUTE
+            ),
+            HOUR,
+            None,
+            False,
+        ),
+    ],
+    ids=[
+        "request-younger-than-debounce",
+        "request-older-than-debounce",
+        "request-without-last-started",
+        "request-within-default-gap",
+        "request-after-default-gap",
+        "request-within-min-gap-override",
+        "request-after-min-gap-override",
+        "request-with-no-interval",
+        "request-while-running",
+    ],
+)
+def test_due_request_table(
+    state: ItemState,
+    interval: timedelta | None,
+    min_gap: timedelta | None,
+    expected: bool,
+) -> None:
+    min_gaps = None if min_gap is None else {"cyc": min_gap}
+    names = due({"cyc": state}, {"cyc": interval}, NOW, min_gaps=min_gaps)
+    assert names == (["cyc"] if expected else [])
+
+
+def test_paused_github_item_with_a_request_is_not_due() -> None:
+    state = ItemState(last_started=NOW - MINUTE, requested_at=NOW - MINUTE)
+    github = frozenset({"cyc"})
+    assert not due({"cyc": state}, {"cyc": HOUR}, NOW, paused=True, github=github)
+    assert due({"cyc": state}, {"cyc": HOUR}, NOW, paused=False, github=github) == [
+        "cyc"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("last_started", "wake", "min_gap", "expected"),
+    [
+        (NOW - MINUTE, NOW, None, True),
+        (NOW - MINUTE, NOW - HOUR, None, True),
+        (NOW - SECOND, NOW, None, False),
+        (NOW - MINUTE, NOW, 2 * MINUTE, False),
+        (NOW - 2 * MINUTE, NOW, 2 * MINUTE, True),
+        (None, NOW, None, True),
+        (NOW - MINUTE, NOW + SECOND, None, False),
+        (NOW - MINUTE, None, None, False),
+    ],
+    ids=[
+        "wake-now",
+        "wake-past",
+        "wake-within-default-gap",
+        "wake-within-min-gap-override",
+        "wake-after-min-gap-override",
+        "wake-without-last-started",
+        "wake-future",
+        "wake-none",
+    ],
+)
+def test_due_wake_table(
+    last_started: Any, wake: Any, min_gap: timedelta | None, expected: bool
+) -> None:
+    state = ItemState(last_started=last_started, last_timer_run=last_started)
+    min_gaps = None if min_gap is None else {"cyc": min_gap}
+    names = due(
+        {"cyc": state}, {"cyc": HOUR}, NOW, min_gaps=min_gaps, wakes={"cyc": wake}
+    )
+    assert names == (["cyc"] if expected else [])
+
+
+def test_wake_is_not_debounced() -> None:
+    state = ItemState(last_started=NOW - DEBOUNCE, last_timer_run=NOW - DEBOUNCE)
+    assert due({"cyc": state}, {"cyc": HOUR}, NOW, wakes={"cyc": NOW}) == ["cyc"]
+
+
+def test_wake_held_while_paused_or_running() -> None:
+    state = ItemState(last_started=NOW - MINUTE, last_timer_run=NOW - MINUTE)
+    github = frozenset({"cyc"})
+    wakes = {"cyc": NOW}
+    assert not due(
+        {"cyc": state}, {"cyc": HOUR}, NOW, paused=True, github=github, wakes=wakes
+    )
+    running = ItemState(running=True, last_started=NOW - MINUTE)
+    assert not due({"cyc": running}, {"cyc": HOUR}, NOW, wakes=wakes)
+    assert not due({"cyc": state}, {"cyc": None}, NOW, wakes=wakes)
+
+
+def test_next_due_counts_from_the_last_timer_run() -> None:
+    state = ItemState(last_started=NOW - SECOND, last_timer_run=NOW - HOUR)
+    assert next_due(state, 2 * HOUR, NOW) == NOW + HOUR
+    assert due({"cyc": state}, {"cyc": HOUR}, NOW) == ["cyc"]
 
 
 def test_item_without_interval_entry_is_not_due() -> None:

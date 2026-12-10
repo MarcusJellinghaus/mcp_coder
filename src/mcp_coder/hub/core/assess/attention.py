@@ -57,7 +57,7 @@ def _pr_rules(health: PrHealth, held: bool, is_10: bool, draft: RowDraft) -> Non
         draft.raise_attention(
             Attention.YELLOW,
             f"{prefix}{', '.join(automated)}"
-            " — the coordinator escalates on its next cycle",
+            " — the coordinator escalates it automatically",
         )
     if is_10 and review:
         draft.raise_attention(

@@ -37,7 +37,10 @@ def _wrapped_rate_limit() -> ValueError:
 
 
 def _assessment(active: bool) -> SimpleNamespace:
-    return SimpleNamespace(verdict=SimpleNamespace(active=active))
+    return SimpleNamespace(
+        verdict=SimpleNamespace(active=active),
+        signals=SimpleNamespace(within_grace=False),
+    )
 
 
 @pytest.fixture
@@ -133,6 +136,7 @@ class TestLaunchRateLimit:
             assert isinstance(restarted, list)
             restarted.append(
                 {
+                    "folder": "C:/w/b",
                     "repo": "owner/repo1",
                     "issue_number": 7,
                     "status": "status-04:plan-review",

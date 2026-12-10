@@ -3,7 +3,7 @@
 Precomputes the Show / Open session mode and whether the folder may be force-deleted,
 so the actions' ``applies`` / ``confirm`` are cell reads, plus the Session
 column's text, Folder / Git / VS Code tooltip lines and reopen refusal. Adds the
-"launches next cycle" (or "queued: …" when the free slots do not cover every
+"launches shortly" (or "queued: …" when the free slots do not cover every
 eligible issue or none is free) and "skipped: <reason>" why-lines while Launch
 interactive is on for the row's repo. Runs for context rows too; never changes
 the next action or the attention.
@@ -37,7 +37,7 @@ NO_LAUNCH_REFUSAL = "launch disabled (--no-launch)"
 
 _LAUNCH_KINDS = ("create", "create_untrusted")
 
-LAUNCHES_NEXT_CYCLE = "launches next cycle"
+LAUNCHES_NEXT_CYCLE = "launches shortly"
 
 
 @dataclass(frozen=True)
@@ -77,7 +77,7 @@ class SessionCell:  # pylint: disable=too-many-instance-attributes
     (``cycle_repos("interactive", …)``)."""
     queued: bool = False
     """A launchable row whose why-line is a ``queued: …`` text
-    (not ``launches next cycle``)."""
+    (not ``launches shortly``)."""
 
 
 SESSION_CELL: CellKey[SessionCell] = CellKey("interactive_session")

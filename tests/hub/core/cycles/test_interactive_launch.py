@@ -10,31 +10,44 @@ from typing import Any
 
 import pytest
 
-from mcp_coder.hub.core.cycles import CYCLES
-from mcp_coder.hub.core.cycles.base import CycleContext
+from mcp_coder.hub.core.cycles import CYCLES, interactive_launch
+from mcp_coder.hub.core.cycles.base import CycleContext, TriggeredCycle
 from mcp_coder.hub.core.cycles.interactive_launch import (
     CYCLE_NAME,
     LAUNCH_CAPACITY,
     LAUNCH_OUTCOMES,
+    STATUS_ROWS_KEY,
     InteractiveLaunchCycle,
     LaunchCapacity,
 )
+from mcp_coder.hub.core.cycles.interactive_plan import BACKOFF_BASE, Backoff
 from mcp_coder.hub.core.cycles.launch_log import LOGGER_NAME
 from mcp_coder.hub.core.detection_lock import DETECTION_LOCK
 from mcp_coder.hub.core.interactive import SESSIONS_LOCK
 from mcp_coder.hub.core.model import Fact, HubSnapshot, RepoName, RepoState
 from mcp_coder.hub.core.options import HubOptions
+from mcp_coder.hub.core.publish import STATUS_ROWS
 from mcp_coder.hub.core.repos import RepoRegistry
 from mcp_coder.hub.core.settings import Settings
 from mcp_coder.mcp_workspace_github import GitHubRateLimitError
+from mcp_coder.workflows.vscodeclaude.assessment_layers import CONFIRMING_REASON
+from mcp_coder.workflows.vscodeclaude.cleanup import DELETE_FAILED_REASON
 from mcp_coder.workflows.vscodeclaude.types import (
     LaunchCycleResult,
     LaunchOutcome,
+    SessionAction,
+    StatusRow,
     VSCodeClaudeConfig,
     VSCodeClaudeSession,
     VSCodeClaudeSessionStore,
 )
-from tests.hub.conftest import NOW, make_issue, make_registry, make_snapshot
+from tests.hub.conftest import (
+    NOW,
+    make_issue,
+    make_registry,
+    make_session,
+    make_snapshot,
+)
 
 CONFIG: VSCodeClaudeConfig = {"workspace_base": "C:/w", "max_sessions": 4}
 PREV_CAPACITY = Fact(LaunchCapacity(1, 3), NOW)
@@ -53,10 +66,12 @@ class FakeLaunch:
         *,
         current: int = 2,
         raises: Exception | None = None,
+        restart_skips: dict[str, str] | None = None,
     ) -> None:
         self.outcomes = list(outcomes)
         self.current = current
         self.raises = raises
+        self.restart_skips = dict(restart_skips or {})
         self.calls: list[tuple[tuple[Any, ...], dict[str, Any]]] = []
         self.locks_held: list[tuple[bool, bool]] = []
 
@@ -64,6 +79,7 @@ class FakeLaunch:
         self.calls.append((args, kwargs))
         self.locks_held.append((SESSIONS_LOCK.locked(), DETECTION_LOCK.locked()))
         kwargs["outcomes"].extend(self.outcomes)
+        kwargs["restart_skip_reasons"].update(self.restart_skips)
         if self.raises is not None:
             raise self.raises
         return LaunchCycleResult(
@@ -126,6 +142,106 @@ def test_cycle_properties_and_registration() -> None:
     assert cycle.interval == timedelta(minutes=3)
     assert cycle.toggle == "interactive"
     assert any(isinstance(c, InteractiveLaunchCycle) for c in CYCLES)
+
+
+def test_cycle_is_triggered_with_a_grace_long_min_gap() -> None:
+    cycle = InteractiveLaunchCycle()
+    assert isinstance(cycle, TriggeredCycle)
+    assert cycle.min_gap == timedelta(seconds=60)
+    assert STATUS_ROWS_KEY == STATUS_ROWS
+
+
+SIG_REPOS = (RepoName("a"), RepoName("b"))
+
+
+def _row(
+    repo: str,
+    number: int,
+    kind: Any = SessionAction.KEEP_ACTIVE,
+    *,
+    folder: str | None = "auto",
+) -> StatusRow:
+    if folder == "auto":
+        folder = f"C:/w/{repo.split('/')[-1]}_{number}"
+    return StatusRow(repo, number, folder, kind, "status-04", "Clean", "active", "-")
+
+
+BASE_ROWS = (
+    _row("owner/a", 1),
+    _row("owner/b", 2, "create", folder=None),
+    _row("owner/c", 3),
+)
+
+
+def _signature(
+    rows: Sequence[StatusRow] | None = BASE_ROWS, **global_facts: Any
+) -> object:
+    facts: dict[Any, Any] = {}
+    if rows is not None:
+        facts[STATUS_ROWS_KEY] = Fact(tuple(rows), NOW)
+    if "outcomes" in global_facts:
+        facts[LAUNCH_OUTCOMES] = Fact(global_facts["outcomes"], NOW)
+    if "capacity" in global_facts:
+        facts[LAUNCH_CAPACITY] = Fact(global_facts["capacity"], NOW)
+    snapshot = _snapshot(global_facts=facts)
+    return InteractiveLaunchCycle().signature(
+        snapshot, SIG_REPOS, make_registry("a", "b", "c")
+    )
+
+
+def test_signature_projects_the_rows_of_its_repos() -> None:
+    assert _signature() == frozenset(
+        {
+            ("owner/a", 1, "C:/w/a_1", str(SessionAction.KEEP_ACTIVE)),
+            ("owner/b", 2, None, "create"),
+        }
+    )
+
+
+def test_signature_without_status_rows_is_empty() -> None:
+    assert _signature(rows=None) == frozenset()
+
+
+def test_signature_ignores_own_facts_and_row_texts() -> None:
+    texts = tuple(
+        row._replace(status="x", git="Dirty", vscode="?", action="launch")
+        for row in BASE_ROWS
+    )
+    base = _signature()
+    assert _signature(texts) == base
+    assert (
+        _signature(
+            BASE_ROWS,
+            outcomes=(LaunchOutcome("owner/a", 1, "started", "", NOW),),
+            capacity=LaunchCapacity(3, 4),
+        )
+        == base
+    )
+
+
+def test_signature_matches_repos_casefolded() -> None:
+    upper = (BASE_ROWS[0]._replace(repo_full_name="Owner/A"),) + BASE_ROWS[1:]
+    assert ("Owner/A", 1, "C:/w/a_1", str(SessionAction.KEEP_ACTIVE)) in _as_set(
+        _signature(upper)
+    )
+
+
+def _as_set(sig: object) -> frozenset[Any]:
+    assert isinstance(sig, frozenset)
+    return sig
+
+
+def test_signature_changes_with_kind_and_rows() -> None:
+    base = _signature()
+    assert _signature((_row("owner/a", 1, SessionAction.SKIP),) + BASE_ROWS[1:]) != base
+    assert _signature(BASE_ROWS[1:]) != base
+    assert _signature(BASE_ROWS + (_row("owner/b", 4),)) != base
+
+
+def test_signature_ignores_rows_of_other_repos() -> None:
+    changed = BASE_ROWS[:2] + (_row("owner/c", 3, SessionAction.DELETE),)
+    assert _signature(changed) == _signature()
+    assert _signature(BASE_ROWS + (_row("owner/c", 9),)) == _signature()
 
 
 def test_launch_parameters_with_every_enabled_repo_delivered() -> None:
@@ -288,15 +404,29 @@ def test_launch_capacity_from_cycle_result() -> None:
     assert fact.fetched_at is not None
 
 
-def test_second_run_holds_only_its_own_facts() -> None:
-    launch = FakeLaunch([_o("owner/a", 1)])
+def test_timer_runs_accumulate_outcomes_until_they_expire(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    clock = [NOW]
+    monkeypatch.setattr(interactive_launch, "_now", lambda: clock[0])
+    launch = FakeLaunch([_o("owner/a", 1), _o("owner/b", 2)])
     cycle = _cycle(launch)
     cycle.run(_ctx(_snapshot()))
 
-    launch.outcomes = [_o("owner/b", 2)]
-    result = cycle.run(_ctx(_snapshot()))
+    clock[0] = NOW + timedelta(minutes=1)
+    launch.outcomes = [_o("owner/b", 2, "deleted")]
+    second = cycle.run(_ctx(_snapshot()))
 
-    assert set(result.facts) == {("owner/b", 2)}
+    assert set(second.facts) == {("owner/a", 1), ("owner/b", 2)}
+    assert second.facts[("owner/a", 1)].fetched_at == NOW
+    assert second.facts[("owner/b", 2)].value == (launch.outcomes[0],)
+    assert second.facts[("owner/b", 2)].fetched_at == clock[0]
+
+    clock[0] = NOW + timedelta(minutes=6)  # 2 × interval after the first run
+    launch.outcomes = []
+    third = cycle.run(_ctx(_snapshot()))
+
+    assert set(third.facts) == {("owner/b", 2)}
 
 
 def test_rate_limit_returns_partial_facts_and_previous_capacity(
@@ -352,6 +482,179 @@ def test_other_errors_propagate_after_logging(
     assert _launch_lines(caplog) == ["owner/a#1 started"]
     assert not SESSIONS_LOCK.locked()
     assert not DETECTION_LOCK.locked()
+
+
+# --- back-off on the timer path ---------------------------------------------
+
+KEY5 = ("owner/a", 5)
+LAUNCH_ROW5 = _row("owner/a", 5, "create", folder=None)
+RESTART_ROW5 = _row("owner/a", 5, SessionAction.RESTART)
+DELETE_ROW5 = _row("owner/a", 5, SessionAction.DELETE)
+
+
+def _backoff_snapshot(rows: Sequence[StatusRow] = (LAUNCH_ROW5,)) -> HubSnapshot:
+    return _snapshot(
+        issues={KEY5: make_issue(5, repo="owner/a")},
+        global_facts={STATUS_ROWS_KEY: Fact(tuple(rows), NOW)},
+    )
+
+
+def _backoff_cycle(
+    launch: FakeLaunch, monkeypatch: pytest.MonkeyPatch, retry_at: Any
+) -> InteractiveLaunchCycle:
+    monkeypatch.setattr(interactive_launch, "_now", lambda: NOW)
+    cycle = _cycle(launch)
+    if retry_at is not None:
+        cycle._backoff[KEY5] = Backoff(1, retry_at)  # pylint: disable=protected-access
+    return cycle
+
+
+def _backoff_of(cycle: InteractiveLaunchCycle) -> dict[Any, Backoff]:
+    return dict(cycle._backoff)  # pylint: disable=protected-access
+
+
+def test_timer_run_without_back_off_skips_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    launch = FakeLaunch()
+    _backoff_cycle(launch, monkeypatch, None).run(_ctx(_backoff_snapshot()))
+
+    assert launch.calls[0][1]["skip_issues"] == frozenset()
+
+
+def test_timer_run_skips_an_issue_until_its_back_off_expires(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    clock = [NOW]
+    launch = FakeLaunch()
+    cycle = _backoff_cycle(launch, monkeypatch, NOW + timedelta(seconds=30))
+    monkeypatch.setattr(interactive_launch, "_now", lambda: clock[0])
+    held = _backoff_of(cycle)[KEY5]
+
+    cycle.run(_ctx(_backoff_snapshot()))
+    assert launch.calls[-1][1]["skip_issues"] == frozenset({("owner/a", 5)})
+    assert _backoff_of(cycle) == {KEY5: held}  # not retried: untouched
+    assert cycle.wake_at() == NOW + timedelta(seconds=30)
+
+    clock[0] = NOW + timedelta(seconds=30)
+    cycle.run(_ctx(_backoff_snapshot()))
+    assert launch.calls[-1][1]["skip_issues"] == frozenset()
+
+
+def test_skip_issues_are_casefolded(monkeypatch: pytest.MonkeyPatch) -> None:
+    launch = FakeLaunch()
+    cycle = _backoff_cycle(launch, monkeypatch, None)
+    cycle._backoff[("Owner/A", 7)] = Backoff(  # pylint: disable=protected-access
+        1, NOW + timedelta(minutes=1)
+    )
+    cycle.run(_ctx(_backoff_snapshot()))
+
+    assert launch.calls[0][1]["skip_issues"] == frozenset({("owner/a", 7)})
+
+
+@pytest.mark.parametrize(
+    "row",
+    [LAUNCH_ROW5, RESTART_ROW5, DELETE_ROW5],
+    ids=["launch", "restart", "cleanup"],
+)
+def test_failed_retry_on_the_timer_path_renews_the_back_off(
+    monkeypatch: pytest.MonkeyPatch, row: StatusRow
+) -> None:
+    launch = FakeLaunch(
+        [_o("owner/a", 5, "skipped", DELETE_FAILED_REASON)],
+        restart_skips={"C:/w/a_5": "branch check: no branch"},
+    )
+    cycle = _backoff_cycle(launch, monkeypatch, NOW - timedelta(seconds=1))
+    cycle.run(_ctx(_backoff_snapshot([row])))
+
+    renewed = _backoff_of(cycle)[KEY5]
+    assert renewed.failures == 2
+    assert renewed.retry_at == NOW + 2 * BACKOFF_BASE
+    assert cycle.wake_at() == renewed.retry_at
+
+
+@pytest.mark.parametrize("row", [RESTART_ROW5, DELETE_ROW5], ids=["restart", "cleanup"])
+def test_retry_held_as_skip_by_the_fresh_decision_keeps_the_back_off(
+    monkeypatch: pytest.MonkeyPatch, row: StatusRow
+) -> None:
+    launch = FakeLaunch([_o("owner/a", 5, "skipped", CONFIRMING_REASON)])
+    cycle = _backoff_cycle(launch, monkeypatch, NOW - timedelta(seconds=1))
+    before = _backoff_of(cycle)
+    cycle.run(_ctx(_backoff_snapshot([row])))
+
+    assert _backoff_of(cycle) == before
+
+
+def test_launch_retry_of_an_issue_with_a_session_keeps_the_back_off(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    launch = FakeLaunch()
+    cycle = _backoff_cycle(launch, monkeypatch, NOW - timedelta(seconds=1))
+    cycle._load_store = lambda: _store(  # pylint: disable=protected-access
+        [make_session(5, repo="owner/a")]
+    )
+    before = _backoff_of(cycle)
+    cycle.run(_ctx(_backoff_snapshot()))
+
+    assert _backoff_of(cycle) == before
+
+
+@pytest.mark.parametrize(
+    ("row", "kind"),
+    [(LAUNCH_ROW5, "started"), (RESTART_ROW5, "restarted")],
+    ids=["started", "restarted"],
+)
+def test_successful_retry_on_the_timer_path_clears_the_back_off(
+    monkeypatch: pytest.MonkeyPatch, row: StatusRow, kind: str
+) -> None:
+    launch = FakeLaunch([_o("Owner/A", 5, kind)])
+    cycle = _backoff_cycle(launch, monkeypatch, NOW - timedelta(seconds=1))
+    cycle.run(_ctx(_backoff_snapshot([row])))
+
+    assert not _backoff_of(cycle)
+    assert cycle.wake_at() is None
+
+
+def test_launch_retry_at_capacity_keeps_the_back_off(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    launch = FakeLaunch([_o("owner/a", None, "skipped", "at capacity (4/4)")])
+    cycle = _backoff_cycle(launch, monkeypatch, NOW - timedelta(seconds=1))
+    before = _backoff_of(cycle)
+    cycle.run(_ctx(_backoff_snapshot()))
+
+    assert _backoff_of(cycle) == before
+
+
+def test_capacity_of_another_repo_does_not_keep_the_back_off(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    launch = FakeLaunch([_o("owner/b", None, "skipped", "at capacity (4/4)")])
+    cycle = _backoff_cycle(launch, monkeypatch, NOW - timedelta(seconds=1))
+    cycle.run(_ctx(_backoff_snapshot()))
+
+    assert _backoff_of(cycle)[KEY5].failures == 2
+
+
+def test_expired_key_no_longer_planned_is_dropped(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    launch = FakeLaunch()
+    cycle = _backoff_cycle(launch, monkeypatch, NOW - timedelta(seconds=1))
+    cycle.run(_ctx(_backoff_snapshot([])))
+
+    assert not _backoff_of(cycle)
+
+
+def test_rate_limited_timer_run_leaves_the_back_off(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    launch = FakeLaunch(raises=GitHubRateLimitError("limit", reset_at=None))
+    cycle = _backoff_cycle(launch, monkeypatch, NOW - timedelta(seconds=1))
+    before = _backoff_of(cycle)
+    cycle.run(_ctx(_backoff_snapshot([])))
+
+    assert _backoff_of(cycle) == before
 
 
 def test_both_locks_are_held_while_launch_runs() -> None:

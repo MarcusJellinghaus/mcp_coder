@@ -11,6 +11,7 @@ from mcp_coder.hub.core.detection_lock import DETECTION_LOCK
 from mcp_coder.hub.core.interactive import (
     SESSIONS_LOCK,
     session_change_locks,
+    sessions_lock,
     snapshot_cache,
 )
 from mcp_coder.hub.core.model import RepoName, RepoState
@@ -111,6 +112,39 @@ def test_stop_not_set_yields_true_once_holder_releases() -> None:
     waiter_thread.join(5)
     thread.join(5)
     assert result == [True, True]
+
+
+def test_sessions_lock_holds_only_the_sessions_lock() -> None:
+    with sessions_lock() as held:
+        assert held is True
+        assert SESSIONS_LOCK.locked()
+        assert not DETECTION_LOCK.locked()
+    assert not SESSIONS_LOCK.locked()
+
+
+def test_sessions_lock_yields_false_once_stop_is_set_while_held_elsewhere() -> None:
+    thread, release = _hold_sessions_lock()
+    stop = threading.Event()
+    result: list[bool] = []
+    done = threading.Event()
+
+    def waiter() -> None:
+        with sessions_lock(stop, poll=0.01) as held:
+            result.append(held)
+        done.set()
+
+    waiter_thread = threading.Thread(target=waiter, daemon=True)
+    try:
+        waiter_thread.start()
+        assert not done.wait(0.05)
+        stop.set()
+        assert done.wait(5)
+        assert result == [False]
+        assert SESSIONS_LOCK.locked()  # still the holder's
+    finally:
+        release.set()
+        waiter_thread.join(5)
+        thread.join(5)
 
 
 def _repos(*names: str) -> dict[RepoName, RepoState]:

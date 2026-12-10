@@ -17,7 +17,7 @@ from ...mcp_workspace_github import IssueData
 from .config import _get_configured_repos
 from .session_launch import launch_vscode
 from .session_restart import restart_closed_sessions
-from .sessions import clear_session_last_active, update_session_pid
+from .sessions import update_session_pid
 from .status import DIRTY_REASON_TEXT
 from .types import (
     DirtyReason,
@@ -56,8 +56,9 @@ def reopen_refusal(
     """Why a closed session cannot be reopened, or None when it can.
 
     Reads only ``verdict``, ``git_status`` and ``issue_state``. The
-    ``decision`` is ignored on purpose: its confirmation guard turns every
-    DELETE / RESTART into a SKIP on the first inactive run. Staleness does not
+    ``decision`` is ignored on purpose: its time guard turns every DELETE /
+    RESTART into a SKIP until the session has been inactive for
+    ``INACTIVE_CONFIRM_SECONDS``, and a reopen must not wait. Staleness does not
     refuse (a stale session is reopenable), and neither does a dirty folder:
     the caller picks the dirty path after this returns None, so refusals
     always come first.
@@ -102,20 +103,19 @@ def reopen_copy(
 ) -> VSCodeClaudeSession:
     """Return a copy of the session to re-assess for a reopen.
 
-    ``last_active=False`` passes the decision's confirmation guard, and the
-    issue's current status keeps a stale session from deciding DELETE, so an
-    eligible closed session decides RESTART. ``restart_closed_sessions`` reads
-    the stored session and writes the new status itself.
+    The issue's current status keeps a stale session from deciding DELETE, so
+    an eligible closed session decides RESTART; the caller skips the time
+    guard with ``user_requested=True``. ``restart_closed_sessions`` reads the
+    stored session and writes the new status itself.
 
     Args:
         session: The stored session; left unchanged.
         status: The issue's current status label; ``None`` keeps the stored one.
 
     Returns:
-        A shallow copy with ``last_active=False`` and the given status.
+        A shallow copy with the given status.
     """
     copy = session.copy()
-    copy["last_active"] = False
     if status is not None:
         copy["status"] = status
     return copy
@@ -134,8 +134,9 @@ def reopen_closed_session(
     files; like the restart flow it refuses a repo that is no longer
     configured and reports a launch error as a failed result. Otherwise the
     session must decide RESTART and goes through ``restart_closed_sessions``.
-    Either way a started session gets its ``last_active`` baseline cleared, so
-    a waiting launch cycle does not start it a second time.
+    Either way a started session gets its restart time (``restarted_at``)
+    stored, which resets its inactivity timer, so a waiting launch cycle does
+    not start it a second time.
 
     Args:
         session: The stored session.
@@ -170,7 +171,6 @@ def reopen_closed_session(
             )
             return ReopenResult(False, f"launch failed: {e}")
         update_session_pid(folder, pid, restarted_at=datetime.now(UTC).isoformat())
-        clear_session_last_active(folder)
         logger.info("Reopened dirty session for issue #%d as is", issue_number)
         return ReopenResult(True, dirty_reopen_message(assessment.dirty_reason))
     if assessment.decision.action != SessionAction.RESTART:
@@ -180,6 +180,5 @@ def reopen_closed_session(
         {folder: assessment}, cached_issues_by_repo, skip_reasons=skips
     )
     if restarted:
-        clear_session_last_active(folder)
         return ReopenResult(True, f"reopened session for #{issue_number}")
     return ReopenResult(False, skips.get(folder, "not reopened — see hub.log"))

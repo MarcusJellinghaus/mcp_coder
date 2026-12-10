@@ -32,7 +32,10 @@ def _rest_rate_limit() -> GithubException:
 
 
 def _assessment(active: bool) -> SimpleNamespace:
-    return SimpleNamespace(verdict=SimpleNamespace(active=active))
+    return SimpleNamespace(
+        verdict=SimpleNamespace(active=active),
+        signals=SimpleNamespace(within_grace=False),
+    )
 
 
 def _session(repo: str, issue_number: int, folder: str) -> VSCodeClaudeSession:

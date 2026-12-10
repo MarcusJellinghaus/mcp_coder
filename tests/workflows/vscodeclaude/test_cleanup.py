@@ -20,11 +20,16 @@ import pytest
 from mcp_coder.utils.folder_deletion import DeletionResult
 from mcp_coder.workflows.vscodeclaude.assessment_layers import (
     CONFIRMING_REASON,
+    INACTIVE_CONFIRM_SECONDS,
     decide,
 )
 from mcp_coder.workflows.vscodeclaude.cleanup import (
     cleanup_stale_sessions,
     delete_session_folder,
+)
+from mcp_coder.workflows.vscodeclaude.helpers import (
+    TO_BE_DELETED_FILENAME,
+    load_to_be_deleted,
 )
 from mcp_coder.workflows.vscodeclaude.types import (
     Decision,
@@ -62,13 +67,14 @@ def _assessment(
     action: SessionAction = SessionAction.DELETE,
     reason: str = "stale",
     rule: LivenessRule | None = None,
-    prior_last_active: bool | None = False,
+    inactive_seconds: float | None = INACTIVE_CONFIRM_SECONDS,
 ) -> SessionAssessment:
     """Build a minimal :class:`SessionAssessment` for cleanup consumer tests.
 
     Cleanup reads ``verdict``, ``transition`` (retry-loop guard) and
     ``decision.{action,reason}``; the remaining typed sub-results are filled
-    with neutral defaults. ``prior_last_active=False`` = confirmed inactive.
+    with neutral defaults. The default ``inactive_seconds`` passes the time
+    guard.
     """
     signals = DetectionSignals(
         folder_exists=True,
@@ -96,7 +102,9 @@ def _assessment(
             is_eligible=False,
         ),
         transition=Transition(
-            flipped_to_inactive=False, prior_last_active=prior_last_active
+            flipped_to_inactive=False,
+            prior_last_active=False,
+            inactive_seconds=inactive_seconds,
         ),
         decision=Decision(
             action=action,
@@ -254,10 +262,7 @@ class TestCleanup:
 
         assert folder.exists()
         assert result == {"deleted": [], "skipped": [str(folder)]}
-        assert (
-            "Skipping (just went inactive, confirming next run)"
-            in capsys.readouterr().out
-        )
+        assert f"Skipping ({CONFIRMING_REASON})" in capsys.readouterr().out
 
     @pytest.mark.parametrize("dry_run", [True, False])
     def test_cleanup_stale_sessions_leaves_hold_alone(
@@ -556,10 +561,6 @@ class TestCompositionScenarios:
         remove all three: session record, orphan workspace file, registry entry.
         The Missing branch must not attempt deletion of an absent folder.
         """
-        from mcp_coder.workflows.vscodeclaude.helpers import (
-            TO_BE_DELETED_FILENAME,
-            load_to_be_deleted,
-        )
         from mcp_coder.workflows.vscodeclaude.sessions import load_sessions
 
         sessions_file = tmp_path / "sessions.json"
@@ -613,11 +614,6 @@ class TestCompositionScenarios:
         spared: ``safe_delete_folder`` is never invoked, the folder survives, and
         the entry stays queued. Idempotent on replay.
         """
-        from mcp_coder.workflows.vscodeclaude.helpers import (
-            TO_BE_DELETED_FILENAME,
-            load_to_be_deleted,
-        )
-
         sessions_file = tmp_path / "sessions.json"
         folder_name = "mcp_coder_937"
         folder = tmp_path / folder_name

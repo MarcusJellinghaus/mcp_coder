@@ -7,6 +7,7 @@ second flattening) and the ring-buffer / atomic-write discipline.
 """
 
 import json
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -192,7 +193,20 @@ class TestAssessmentToRecord:
         assert record["transition"] == {
             "flipped_to_inactive": False,
             "prior_last_active": False,
+            "inactive_seconds": None,
         }
+
+    def test_record_carries_inactive_seconds(self) -> None:
+        """Signals and transition record the inactive duration."""
+        sample = _assessment()
+        assessment = replace(
+            sample,
+            signals=replace(sample.signals, inactive_seconds=120.0),
+            transition=replace(sample.transition, inactive_seconds=120.0),
+        )
+        record = assessment_to_record(assessment, _session())
+        assert record["signals"]["inactive_seconds"] == 120.0
+        assert record["transition"]["inactive_seconds"] == 120.0
 
     def test_record_carries_window_signals(self) -> None:
         """The signals block records ``window_count`` and ``title_authoritative``."""

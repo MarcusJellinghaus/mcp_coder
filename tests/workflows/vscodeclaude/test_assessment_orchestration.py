@@ -1,17 +1,25 @@
 """Tests for the assessment orchestration (build / apply / audit / logging).
 
 ``build_assessments`` is the READ-ONLY builder (snapshot once, no disk writes);
-``apply_assessments`` is the single mutation point (last_active advance + one
-atomic save, plus one audit run-block when write_audit=True).
+``apply_assessments`` is the single mutation point (last_active advance and
+``inactive_since`` stamps in one atomic save, plus one audit run-block when the
+caller acted or a stamp changed).
 """
 
+from datetime import datetime
 from unittest.mock import Mock, patch
+
+import pytest
 
 from mcp_coder.workflows.vscodeclaude.assessment import (
     apply_assessments,
     build_assessments,
 )
-from mcp_coder.workflows.vscodeclaude.assessment_layers import assess_session
+from mcp_coder.workflows.vscodeclaude.assessment_layers import (
+    INACTIVE_CONFIRM_SECONDS,
+    assess_session,
+)
+from mcp_coder.workflows.vscodeclaude.types import SessionAction, VSCodeClaudeSession
 from tests.workflows.vscodeclaude.conftest import (
     make_issue_facts,
     make_session_at,
@@ -151,6 +159,34 @@ class TestBuildAssessments:
         assert result["C:/work/a"].git_status == "Dirty"
         assert result["C:/work/a"].dirty_reason == "unpushed"
 
+    @pytest.mark.parametrize(
+        ("user_requested", "expected"),
+        [(False, SessionAction.SKIP), (True, SessionAction.RESTART)],
+    )
+    @patch(_GIT_STATUS, return_value=("Clean", None))
+    @patch(_GATHER)
+    @patch(_SNAP)
+    @patch(_USERNAME, return_value="testuser")
+    @patch(_IGNORE, return_value=set())
+    def test_user_requested_skips_the_time_guard(
+        self,
+        mock_ignore: object,
+        mock_username: object,
+        mock_snap: object,
+        mock_gather: Mock,
+        mock_git: object,
+        user_requested: bool,
+        expected: SessionAction,
+    ) -> None:
+        """An unstamped inactive session restarts only when user-requested."""
+        mock_gather.return_value = make_signals(folder_exists=True)
+
+        result = build_assessments(
+            [make_session_at("C:/work/a", 1)], None, user_requested=user_requested
+        )
+
+        assert result["C:/work/a"].decision.action == expected
+
 
 class TestApplyAssessments:
     """Apply-only mutation point: last_active advance, single save."""
@@ -216,6 +252,80 @@ class TestApplyAssessments:
         mock_save.assert_called_once()
 
 
+_OLD_STAMP = "2026-01-01T00:00:00+00:00"
+
+
+def _apply_one(
+    mock_load: Mock,
+    session: VSCodeClaudeSession,
+    *,
+    active: bool,
+    within_grace: bool = False,
+) -> VSCodeClaudeSession:
+    """Apply one assessment to a store holding ``session`` (mutated in place)."""
+    mock_load.return_value = {"sessions": [session], "last_updated": ""}
+    assessment = assess_session(
+        folder=session["folder"],
+        signals=make_signals(
+            folder_exists=True, title_match=active, within_grace=within_grace
+        ),
+        issue_facts=make_issue_facts(),
+        git_status="Clean",
+        directory_empty=False,
+        prior_last_active=None,
+    )
+    apply_assessments({session["folder"]: assessment}, [session], write_audit=False)
+    return session
+
+
+class TestApplyAssessmentsInactiveSince:
+    """apply_assessments writes and clears the ``inactive_since`` stamp."""
+
+    @patch(_SAVE)
+    @patch(_LOAD)
+    def test_inactive_outside_grace_without_stamp_is_stamped(
+        self, mock_load: Mock, mock_save: Mock
+    ) -> None:
+        saved = _apply_one(mock_load, make_session_at("C:/work/a", 1), active=False)
+
+        stamp = datetime.fromisoformat(saved["inactive_since"])
+        assert stamp.tzinfo is not None
+        assert mock_save.call_args[0][0]["sessions"][0] is saved
+
+    @patch(_SAVE)
+    @patch(_LOAD)
+    def test_inactive_with_stamp_keeps_stamp(
+        self, mock_load: Mock, mock_save: Mock
+    ) -> None:
+        session = make_session_at("C:/work/a", 1)
+        session["inactive_since"] = _OLD_STAMP
+
+        saved = _apply_one(mock_load, session, active=False)
+
+        assert saved["inactive_since"] == _OLD_STAMP
+
+    @patch(_SAVE)
+    @patch(_LOAD)
+    def test_active_removes_stamp(self, mock_load: Mock, mock_save: Mock) -> None:
+        session = make_session_at("C:/work/a", 1)
+        session["inactive_since"] = _OLD_STAMP
+
+        saved = _apply_one(mock_load, session, active=True)
+
+        assert "inactive_since" not in saved
+
+    @patch(_SAVE)
+    @patch(_LOAD)
+    def test_inactive_within_grace_is_not_stamped(
+        self, mock_load: Mock, mock_save: Mock
+    ) -> None:
+        saved = _apply_one(
+            mock_load, make_session_at("C:/work/a", 1), active=False, within_grace=True
+        )
+
+        assert "inactive_since" not in saved
+
+
 class TestApplyAssessmentsAudit:
     """apply_assessments writes ONE run-block per invocation when write_audit=True."""
 
@@ -260,10 +370,12 @@ class TestApplyAssessmentsAudit:
             directory_empty=False,
             prior_last_active=None,
         )
-        # #38-shaped: confirmed inactive + stale + clean -> destructive DELETE.
+        # #38-shaped: inactive long enough + stale + clean -> destructive DELETE.
         deleting = assess_session(
             folder="C:/work/b",
-            signals=make_signals(folder_exists=True),
+            signals=make_signals(
+                folder_exists=True, inactive_seconds=INACTIVE_CONFIRM_SECONDS
+            ),
             issue_facts=make_issue_facts(
                 is_stale=True, stale_target="status-05:bot-pickup"
             ),
@@ -347,7 +459,9 @@ class TestApplyAssessmentsAudit:
 
         deleting = assess_session(
             folder="C:/work/b",
-            signals=make_signals(folder_exists=True),
+            signals=make_signals(
+                folder_exists=True, inactive_seconds=INACTIVE_CONFIRM_SECONDS
+            ),
             issue_facts=make_issue_facts(
                 is_stale=True, stale_target="status-05:bot-pickup"
             ),
@@ -357,7 +471,10 @@ class TestApplyAssessmentsAudit:
         )
 
         apply_assessments({"C:/work/b": deleting}, [session], write_audit=True)
+        # Stamped by the first call: the second changes no stamp, so it is
+        # audited only because the caller acted.
         apply_assessments({"C:/work/b": deleting}, [session], write_audit=True)
+        apply_assessments({"C:/work/b": deleting}, [session], write_audit=False)
 
         data = _json.loads(audit_file.read_text(encoding="utf-8"))
         assert len(data["runs"]) == 2

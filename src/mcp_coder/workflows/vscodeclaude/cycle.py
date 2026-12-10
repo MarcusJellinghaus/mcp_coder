@@ -7,6 +7,7 @@ the caller logs the stop line.
 
 import logging
 from collections import defaultdict
+from collections.abc import Collection
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -21,7 +22,7 @@ from ...utils.log_utils import OUTPUT
 from ...utils.repo_config import load_repo_config
 from ...utils.user_config import get_cache_refresh_minutes
 from ...workflow_utils.rate_limit import as_rate_limit, raise_if_rate_limited
-from .assessment import apply_assessments, build_assessments
+from .assessment import apply_assessments, build_assessments, occupied_count
 from .cleanup import cleanup_stale_sessions
 from .config import repo_full_name_from_url
 from .eligible_launch import process_eligible_issues
@@ -141,6 +142,8 @@ def run_launch_cycle(
     enabled_repos: list[str] | None = None,
     log_level: int | None = None,
     outcomes: list[LaunchOutcome] | None = None,
+    skip_issues: Collection[tuple[str, int]] = frozenset(),
+    restart_skip_reasons: dict[str, str] | None = None,
 ) -> LaunchCycleResult:
     """Run one cleanup → restart → apply → launch cycle.
 
@@ -175,6 +178,14 @@ def run_launch_cycle(
             its ``deleted`` outcome: no HOLD outcome and no restart. Outcomes
             recorded before a rate limit stay in the list when the cycle
             raises. ``None`` records nothing.
+        skip_issues: ``(repo full name, issue number)`` pairs, repos compared
+            casefolded: their sessions are not restarted and the issues are
+            not launched. Assessment, cleanup, apply and the capacity count
+            still cover them.
+        restart_skip_reasons: Optional caller-owned sink, passed to
+            ``restart_closed_sessions`` as ``skip_reasons``: ``folder ->
+            reason`` for each RESTART candidate it tried and did not restart.
+            ``None`` passes nothing.
 
     Returns:
         The cycle's data; the summary lines are already logged.
@@ -236,39 +247,37 @@ def run_launch_cycle(
     cleanup_kwargs.update(level_kwargs)
     cleanup_kwargs.update(sink_kwargs)
     # Folders the queued-delete retry deleted already have their ``deleted``
-    # outcome; HOLD and restart must not record a second one. Collected only
-    # with an outcomes sink, so the CLI call shape is unchanged.
+    # outcome; HOLD and restart must not record a second one.
     deleted_by_retry: set[str] = set()
-    if outcomes is not None:
-        cleanup_kwargs["deleted_by_retry"] = deleted_by_retry
-    if cleanup:
-        cleanup_stale_sessions(
-            workspace_base=vscodeclaude_config["workspace_base"],
-            assessments=assessments,
-            dry_run=False,
-            **cleanup_kwargs,
-        )
-    else:
-        cleanup_stale_sessions(
-            workspace_base=vscodeclaude_config["workspace_base"],
-            assessments=assessments,
-            dry_run=True,
-            **cleanup_kwargs,
-        )
+    cleanup_result = cleanup_stale_sessions(
+        workspace_base=vscodeclaude_config["workspace_base"],
+        assessments=assessments,
+        dry_run=not cleanup,
+        deleted_by_retry=deleted_by_retry,
+        **cleanup_kwargs,
+    )
     if outcomes is not None:
         _record_hold_outcomes(
             outcomes, sessions_list, assessments, exclude, deleted_by_retry
         )
     # Restart skips folders without an assessment, so filtering the map is
-    # enough to keep it off the excluded repos and the retry-deleted folders.
+    # enough to keep it off the excluded repos, the retry-deleted folders and
+    # the sessions of skipped issues.
+    skip = frozenset((repo.casefold(), number) for repo, number in skip_issues)
     restart_assessments = assessments
-    if exclude or deleted_by_retry:
+    if exclude or deleted_by_retry or skip:
         repo_of = {s["folder"]: s["repo"] for s in sessions_list}
+        skipped_folders = {
+            s["folder"]
+            for s in sessions_list
+            if (s["repo"].casefold(), s["issue_number"]) in skip
+        }
         restart_assessments = {
             folder: assessment
             for folder, assessment in assessments.items()
             if repo_of.get(folder) not in exclude
             and not _in_folders(folder, deleted_by_retry)
+            and folder not in skipped_folders
         }
 
     # Step 2: Restart closed sessions (pass cache for staleness checks).
@@ -277,13 +286,16 @@ def run_launch_cycle(
     # message and the not-yet-migrated status table (Step 8).
     # Filled as sessions relaunch, so a rate limit partway keeps them.
     restarted: list[VSCodeClaudeSession] = []
+    restart_kwargs: dict[str, Any] = dict(sink_kwargs)
+    if restart_skip_reasons is not None:
+        restart_kwargs["skip_reasons"] = restart_skip_reasons
     if rate_limited is None:
         try:
             restart_closed_sessions(
                 assessments=restart_assessments,
                 cached_issues_by_repo=cache,
                 restarted=restarted,
-                **sink_kwargs,
+                **restart_kwargs,
             )
         except Exception as exc:  # pylint: disable=broad-exception-caught
             rate_limited = rate_limit_or_raise(exc)
@@ -299,22 +311,32 @@ def run_launch_cycle(
             session["vscode_pid"],
         )
 
-    # Apply the assessment (last_active advance) in one atomic write. This
-    # is the single mutation point of the pipeline; status never calls it
-    # (it is write-free). ``sessions_list`` is the build-time set
-    # (captured before cleanup/restart removed any), so the audit trail still
-    # records the destructive deletes that cleanup persisted out of the store.
-    apply_assessments(assessments, sessions_list, write_audit=True)
+    # Apply the assessment (last_active advance, inactive_since stamps) in one
+    # atomic write. This is the single mutation point of the pipeline; status
+    # never calls it (it is write-free). ``sessions_list`` is the build-time
+    # set (captured before cleanup/restart removed any), so the audit trail
+    # still records the destructive deletes that cleanup persisted out of the
+    # store. The audit gets a run block only when this run acted or a stamp
+    # changed (a dry run deletes nothing). Restarted folders are not stamped:
+    # their assessment predates the restart, which cleared the stamp.
+    acted = bool(cleanup_result["deleted"]) or bool(deleted_by_retry) or bool(restarted)
+    apply_assessments(
+        assessments,
+        sessions_list,
+        write_audit=acted,
+        exclude={session["folder"] for session in restarted},
+    )
 
     if rate_limited is not None:
         raise rate_limited from rate_limit_cause
 
-    # current_count tracks active+restarted+newly-launched sessions across
-    # the per-repo loop. The assessments record restarted sessions as inactive
-    # (their snapshot was taken before restart), so add len(restarted).
-    current_count = sum(1 for a in assessments.values() if a.verdict.active) + len(
-        restarted
-    )
+    # current_count tracks occupied+restarted+newly-launched sessions across
+    # the per-repo loop. A session holds a slot while active or within launch
+    # grace (a just-launched one can assess as inactive). The assessments
+    # record restarted sessions as inactive outside grace (their snapshot was
+    # taken before restart; a restart needs longer inactivity than the grace),
+    # so add len(restarted) without counting any session twice.
+    current_count = occupied_count(assessments) + len(restarted)
     active_folders = [folder for folder, alive in active_set.items() if alive]
 
     # Step 3: Check repo list (already loaded above)
@@ -341,7 +363,7 @@ def run_launch_cycle(
             vscodeclaude_config,
             max_sessions,
             current_count,
-            cache,
+            _without_issues(cache, skip) if skip else cache,
             active_set,
             restarted,
             total_started,
@@ -398,6 +420,28 @@ def _split_enabled(
         - launch_full
     )
     return launch_names, exclude
+
+
+def _without_issues(
+    cache: dict[str, dict[int, IssueData]], skip: frozenset[tuple[str, int]]
+) -> dict[str, dict[int, IssueData]]:
+    """Return a copy of ``cache`` without the issues in ``skip``.
+
+    Args:
+        cache: Cached issues keyed by repo full name, then issue number.
+        skip: ``(casefolded repo full name, issue number)`` pairs to drop.
+
+    Returns:
+        A new dict of new per-repo dicts; ``cache`` is not modified.
+    """
+    return {
+        repo: {
+            number: issue
+            for number, issue in issues.items()
+            if (repo.casefold(), number) not in skip
+        }
+        for repo, issues in cache.items()
+    }
 
 
 def _in_folders(folder: str, folders: set[str]) -> bool:
