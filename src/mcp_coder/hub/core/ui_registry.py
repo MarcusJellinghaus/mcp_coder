@@ -55,6 +55,7 @@ TOOLBAR_TOGGLES: list[ToolbarToggle] = [
     ToolbarToggle("show_bot", "Show bot", 10, "filters.show_bot"),
     ToolbarToggle("show_human", "Show human", 20, "filters.show_human"),
     ToolbarToggle("show_unassigned", "Show unassigned", 30, "filters.show_unassigned"),
+    ToolbarToggle("show_favourites", "Show favourites", 32, "filters.show_favourites"),
     ToolbarToggle(
         "launch_interactive",
         "Launch interactive",

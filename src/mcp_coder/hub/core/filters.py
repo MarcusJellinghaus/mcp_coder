@@ -1,6 +1,8 @@
 """Filter stage: Show toggles and column filters hide rows; they never grey them.
 
-Show bot / human / unassigned are three predicates with a favourites exemption.
+Show bot / human / unassigned are three predicates. Show favourites on exempts
+favourites (label or local) from them; off drops the rows only favourite
+selectors picked and sends the other favourite rows through them like any row.
 Column filters map a filterable column id to its *excluded* values (``""`` =
 no value, "(Blanks)"); a row passes a column filter while at least one of its
 values is not excluded. A stored column id without a registered filterable
@@ -16,7 +18,7 @@ from dataclasses import asdict, dataclass
 from typing import TYPE_CHECKING
 
 from .model import RowView
-from .rows.favourites import is_favourite
+from .rows.favourites import FAVOURITE_SELECTORS, is_favourite
 from .settings import Settings
 
 if TYPE_CHECKING:
@@ -29,11 +31,12 @@ COLUMN_FILTERS_KEY = "column_filters"
 
 @dataclass(frozen=True)
 class Filters:
-    """The three Show toggles; independent predicates, a row must pass each."""
+    """The Show toggles; a row must pass each (favourites per ``show_favourites``)."""
 
     show_bot: bool = True
     show_human: bool = True
     show_unassigned: bool = True
+    show_favourites: bool = True
 
     @classmethod
     def from_settings(cls, settings: Settings) -> Filters:
@@ -46,6 +49,7 @@ class Filters:
             show_bot=bool(settings.get("filters.show_bot", True)),
             show_human=bool(settings.get("filters.show_human", True)),
             show_unassigned=bool(settings.get("filters.show_unassigned", True)),
+            show_favourites=bool(settings.get("filters.show_favourites", True)),
         )
 
     def to_dict(self) -> dict[str, bool]:
@@ -153,12 +157,16 @@ def merge_column_filters(
 def _passes(row: RowView, filters: Filters) -> bool:
     """Return whether the row passes every Show toggle.
 
-    Favourites pass every Show toggle. A row without a known category is never
-    hidden; status 01 (the ``default`` status) is not affected by Show
-    unassigned.
+    With Show favourites on, favourites pass every Show toggle; off, a row only
+    favourite selectors picked is dropped and other favourites are checked like
+    any row. A row without a known category is never hidden; status 01 (the
+    ``default`` status) is not affected by Show unassigned.
     """
     if is_favourite(row):
-        return True
+        if filters.show_favourites:
+            return True
+        if set(row.selected_by) <= FAVOURITE_SELECTORS:
+            return False
     if row.category is None:
         return True
     if row.category in ("bot_pickup", "bot_busy") and not filters.show_bot:

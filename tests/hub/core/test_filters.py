@@ -23,6 +23,7 @@ STATUS_04 = CATALOGUE.status("status-04:plan-review")
 BOT = "show_bot"
 HUMAN = "show_human"
 UNASSIGNED = "show_unassigned"
+FAVOURITES = "show_favourites"
 
 # The issue's truth table: (case id, status, category, assignment, filters the
 # row needs). A row is shown when every filter it needs is on.
@@ -109,9 +110,48 @@ def test_favourites_pass_every_show_toggle(
     assert apply_filters([favourite, plain], filters) == (favourite,)
 
 
+@pytest.mark.parametrize(
+    "selected_by",
+    [("favourites",), ("local_favourites",), ("favourites", "local_favourites")],
+)
+def test_show_favourites_off_drops_favourite_only_rows(
+    selected_by: tuple[str, ...],
+) -> None:
+    favourite = make_row(
+        status=STATUS_04,
+        category="human_action",
+        assignment="me",
+        selected_by=selected_by,
+    )
+    assert apply_filters([favourite], Filters(show_favourites=False)) == ()
+    assert apply_filters([favourite], Filters()) == (favourite,)
+
+
+@pytest.mark.parametrize("favourite_selector", ["favourites", "local_favourites"])
+def test_show_favourites_off_other_favourite_rows_follow_show_toggles(
+    favourite_selector: str,
+) -> None:
+    row = make_row(
+        status=STATUS_02,
+        category="bot_pickup",
+        assignment="me",
+        selected_by=("active", favourite_selector),
+    )
+    assert apply_filters([row], Filters(show_favourites=False)) == (row,)
+    hidden = Filters(show_bot=False, show_favourites=False)
+    assert apply_filters([row], hidden) == ()
+
+
 def test_defaults_all_on() -> None:
-    assert Filters() == Filters(show_bot=True, show_human=True, show_unassigned=True)
-    assert Filters().to_dict() == {BOT: True, HUMAN: True, UNASSIGNED: True}
+    assert Filters() == Filters(
+        show_bot=True, show_human=True, show_unassigned=True, show_favourites=True
+    )
+    assert Filters().to_dict() == {
+        BOT: True,
+        HUMAN: True,
+        UNASSIGNED: True,
+        FAVOURITES: True,
+    }
 
 
 def test_from_settings_defaults() -> None:
@@ -119,9 +159,9 @@ def test_from_settings_defaults() -> None:
 
 
 def test_from_settings_saved_values() -> None:
-    saved = Settings({"filters": {BOT: False, UNASSIGNED: False}})
+    saved = Settings({"filters": {BOT: False, UNASSIGNED: False, FAVOURITES: False}})
     assert Filters.from_settings(saved) == Filters(
-        show_bot=False, show_human=True, show_unassigned=False
+        show_bot=False, show_human=True, show_unassigned=False, show_favourites=False
     )
 
 

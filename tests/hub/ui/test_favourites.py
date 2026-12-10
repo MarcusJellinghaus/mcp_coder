@@ -1,4 +1,4 @@
-"""Favourites UI extension: the group is expanded once per run, then left alone."""
+"""Favourites UI extension: the group is expanded on each appearance, then left alone."""
 
 from __future__ import annotations
 
@@ -54,6 +54,33 @@ def test_favourites_group_is_expanded_when_it_first_appears(
         _plain(_row(1)),
         _with_favourites(_row(2), _row(1)),
     )
+    engine.emit_next()
+    qtbot.waitUntil(lambda: window.model.snapshot is engine.snapshot, timeout=2000)
+    assert not window.model.index_of(FAVOURITES_KEY).isValid()
+
+    engine.emit_next()
+    qtbot.waitUntil(lambda: window.model.snapshot is engine.snapshot, timeout=2000)
+    index = window.model.index_of(FAVOURITES_KEY)
+    assert index.isValid()
+    assert window.tree.isExpanded(index)
+
+
+def test_favourites_group_is_expanded_again_when_it_reappears(
+    qtbot: Any, make_hub_window: Callable[..., Any], tmp_path: Path
+) -> None:
+    window, engine = _window(
+        make_hub_window,
+        tmp_path,
+        _with_favourites(_row(2), _row(1)),
+        _plain(_row(1)),
+        _with_favourites(_row(2), _row(1)),
+    )
+    engine.emit_next()
+    qtbot.waitUntil(lambda: window.model.snapshot is engine.snapshot, timeout=2000)
+    index = window.model.index_of(FAVOURITES_KEY)
+    assert window.tree.isExpanded(index)
+    window.tree.collapse(index)
+
     engine.emit_next()
     qtbot.waitUntil(lambda: window.model.snapshot is engine.snapshot, timeout=2000)
     assert not window.model.index_of(FAVOURITES_KEY).isValid()

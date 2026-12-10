@@ -33,7 +33,12 @@ logger = logging.getLogger(__name__)
 
 DEFAULTS: Mapping[str, Any] = {
     "view_mode": "active",
-    "filters": {"show_bot": True, "show_human": True, "show_unassigned": True},
+    "filters": {
+        "show_bot": True,
+        "show_human": True,
+        "show_unassigned": True,
+        "show_favourites": True,
+    },
     "launch": {"interactive": False, "bot": False},
     "repos": {"*": {"show": True, "interactive": False, "bot": False}},
     "log": {"level": "INFO"},

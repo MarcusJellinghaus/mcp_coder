@@ -117,6 +117,13 @@ def test_registries_build_the_window_chrome(
     assert show_bot.isChecked()
     show_bot.setChecked(False)
     assert engine.filters_set == [Filters(show_bot=False)]
+    show_favourites = window.toggle_actions["show_favourites"]
+    assert show_favourites.isChecked()
+    show_favourites.setChecked(False)
+    assert engine.filters_set[-1] == Filters(show_bot=False, show_favourites=False)
+    reopened = make_hub_window(FakeEngine(settings_path=settings_path))
+    assert not reopened.toggle_actions["show_favourites"].isChecked()
+    assert not reopened.toggle_actions["show_bot"].isChecked()
     probe = window.toggle_actions["probe"]
     assert not probe.isChecked()
     assert probe.toolTip() == "Probe tip"
