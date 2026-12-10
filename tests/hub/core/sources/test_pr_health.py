@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 
+from mcp_coder.hub.core.memory import RowMemory
 from mcp_coder.hub.core.model import Fact, IssueKey, LinkIndex
 from mcp_coder.hub.core.settings import Settings
 from mcp_coder.hub.core.sources import pr_health as pr_health_module
@@ -20,6 +21,7 @@ from mcp_coder.hub.core.sources.pr_health import (
     PrHealthSource,
     is_final,
 )
+from mcp_coder.hub.core.state import EngineState
 from mcp_coder.mcp_workspace_github import GitHubRateLimitError, IssueData
 from mcp_coder.workflows.pr_health.assess import PrHealth
 from tests.hub.conftest import FakeClock, make_issue, make_registry, make_snapshot
@@ -438,3 +440,65 @@ def test_rate_limit_on_cache_load_propagates(env: Env) -> None:
 
     with pytest.raises(GitHubRateLimitError):
         PrHealthSource(clock=FakeClock()).poll(_ctx(dict([_issue(1)])))
+
+
+def test_pr_number_is_remembered(env: Env) -> None:
+    del env
+    result = PrHealthSource(clock=FakeClock()).poll(_ctx(dict([_issue(1)])))
+
+    old = RowMemory(busy="x", seen_active_open=True, last_pr_number=7)
+    new = result.memory[(REPO, 1)](old)
+    assert new.last_pr_number == FINAL.pr_number
+    assert replace(new, last_pr_number=7) == old
+
+
+def test_no_pr_sends_no_memory_update(env: Env) -> None:
+    env.results[1] = NON_FINAL["no_pr"]
+
+    result = PrHealthSource(clock=FakeClock()).poll(_ctx(dict([_issue(1)])))
+
+    assert result.facts[(REPO, 1)].value is not None
+    assert (REPO, 1) not in result.memory
+
+
+def test_issue_error_without_previous_value_sends_no_memory_update(env: Env) -> None:
+    env.results[1] = RuntimeError("boom")
+
+    result = PrHealthSource(clock=FakeClock()).poll(_ctx(dict([_issue(1)])))
+
+    assert not result.memory
+
+
+def test_unconfigured_repo_sends_no_memory_update(env: Env) -> None:
+    issues = dict([_issue(1, repo="owner/gone")])
+
+    result = PrHealthSource(clock=FakeClock()).poll(_ctx(issues))
+
+    assert not result.memory
+    assert not env.assessed()
+
+
+def test_cache_load_error_sends_no_memory_update(env: Env) -> None:
+    env.load_errors[REPO_URL] = RuntimeError("no cache")
+
+    result = PrHealthSource(clock=FakeClock()).poll(_ctx(dict([_issue(1)])))
+
+    assert result.facts[(REPO, 1)].error is not None
+    assert not result.memory
+
+
+def test_remembered_pr_number_survives_a_later_no_pr_result(env: Env) -> None:
+    env.results[1] = replace(FINAL, pr_number=42)
+    clock = FakeClock()
+    source = PrHealthSource(clock=clock)
+    ctx = _ctx(dict([_issue(1)]))
+    state = EngineState(sources=("pr_health",))
+    registry = make_registry("repo")
+
+    state.merge("pr_health", source.poll(ctx), registry=registry, replace_globals=False)
+    env.results[1] = NON_FINAL["no_pr"]
+    clock.advance(RECHECK)
+    state.merge("pr_health", source.poll(ctx), registry=registry, replace_globals=False)
+
+    assert env.assessed() == [1, 1]
+    assert state.view().memory[(REPO, 1)].last_pr_number == 42

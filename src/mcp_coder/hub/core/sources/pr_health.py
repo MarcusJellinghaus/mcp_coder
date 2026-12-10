@@ -15,6 +15,7 @@ escapes ``poll``, so the engine pauses.
 
 from __future__ import annotations
 
+import dataclasses
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -39,10 +40,11 @@ from mcp_coder.mcp_workspace_github import (
 from mcp_coder.workflow_utils.rate_limit import raise_if_rate_limited
 from mcp_coder.workflows.pr_health.assess import PrHealth, assess_pr
 
+from ..memory import RowMemory
 from ..model import Fact, IssueKey, PartKey
 from ..rate_budget import utc_now
 from ..repos import RepoRef
-from ..results import SourceResult
+from ..results import MemoryUpdate, SourceResult
 from ..settings import Settings
 from .base import PollContext
 from .issue_cache import SOURCE_NAME as ISSUE_CACHE
@@ -93,6 +95,15 @@ def is_final(health: PrHealth) -> bool:
     return not (health.author_trusted and health.alerts_final is False)
 
 
+def _pr_number_update(number: int) -> MemoryUpdate:
+    """Return the memory update setting ``last_pr_number`` to ``number``."""
+
+    def update(memory: RowMemory) -> RowMemory:
+        return dataclasses.replace(memory, last_pr_number=number)
+
+    return update
+
+
 @dataclass(frozen=True)
 class _Entry:
     """Last fact of one issue; ``next_due`` None = final, re-assess every run."""
@@ -123,7 +134,9 @@ class PrHealthSource:
         """Assess the due PRs; serve the others from memory.
 
         Returns:
-            A ``PR`` fact for every active, open issue that is not a parent.
+            A ``PR`` fact for every active, open issue that is not a parent,
+            and a memory update setting ``last_pr_number`` for every fact
+            whose value has a PR number. No other result clears it.
 
         Raises:
             GitHubRateLimitError: A GitHub call hit a rate limit.
@@ -154,7 +167,12 @@ class PrHealthSource:
             trusted = get_trusted_commenters()
             for repo, items in due.items():
                 facts |= self._assess_repo(repo, items, names, trusted, now)
-        return SourceResult(facts=facts)
+        memory = {
+            key: _pr_number_update(fact.value.pr_number)
+            for key, fact in facts.items()
+            if fact.value is not None and fact.value.pr_number is not None
+        }
+        return SourceResult(facts=facts, memory=memory)
 
     def _assess_repo(  # pylint: disable=too-many-arguments
         self,
