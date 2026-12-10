@@ -58,14 +58,14 @@ classDiagram
 | Issue → ignore labels | 0..n | `labels.json` `ignore_labels`, case-insensitive (verified) | — |
 | Issue → parent / sub-issues / blocked-by | 0..1 / 0..n / 0..n, cross-repo | GitHub, MW1 refs | refs into unconfigured repos stay refs (tooltip only) |
 | Issue → blocking | 0..n | **derived** by inverting the `blocked_by` refs of **open** cached issues (D-17, `LinkIndex`) | blocked issues in unshown repos are not counted |
-| Issue → PR | 0..1 open | branch lookup → open PR with head `<owner>:<branch>` (verified) | ambiguous branch → no PR; closed / merged PRs are not listed (verified `get_pulls(state="open")`) |
+| Issue → PR | 0..1 open | branch lookup → open PR with head `<owner>:<branch>` (verified) | ambiguous branch → no PR; closed / merged PRs are not listed (verified `get_pulls(state="open")`), but the last open PR number is remembered in `RowMemory.last_pr_number` and shown for merged rows |
 | Issue → builds | 0..n | build parameter `LABEL` `<repo> - #<n> - <step>` (planned: G5), display name as fallback (verified `GROUP_NAME`) | test builds (`<repo> - <branch> - test`) map to no issue |
 | Issue → sessions | 0..n, normally 0..1 | vscodeclaude launch | 2+ sessions not in `to_be_deleted` → one row, dark red reason, next action `close the extra sessions` (set by the `next_action` contributor, which owns the rule; verified: `get_session_for_issue` logs an error and returns `None`) |
 | Repo → no-issue session | 0..1, in the repo folder (D-19) | F12 (R-104) | repo-level, never a row |
 | Group → rows | 1 – 1..n | connected component of the `LinkIndex` (F5) | — |
 | Row → issue | 1 – 1 | a row is an issue plus its derived view | — |
 
-**Closed issues in the cache.** The incremental refresh lists `state="all"` and merges closed issues in; only the full refresh (`cache_refresh_minutes`, default 1440) clears them (verified `cache.py` `_fetch_and_merge_issues`, step 5). Closed session issues are also kept through `additional_issues`. So the cache holds an arbitrary set of closed issues. Rule: a closed cached issue only resolves a ref's state; it is never a graph node, never an inversion source, never a row unless it has a session (R-01).
+**Closed issues in the cache.** The incremental refresh lists `state="all"` and merges closed issues in; only the full refresh (`cache_refresh_minutes`, default 1440) clears them (verified `cache.py` `_fetch_and_merge_issues`, step 5). Closed session issues are also kept through `additional_issues`, and so are the hub's kept and active rows (`extra_issues`, §3 "Kept merged rows"). So the cache holds an arbitrary set of closed issues. Rule: a closed cached issue only resolves a ref's state; it is never a graph node, never an inversion source, never a row unless it has a session (R-01) or the `kept_merged` selector keeps it (§3).
 
 ## 3. Layers and pipeline
 
@@ -112,7 +112,7 @@ class ViewMode:                                     # registry VIEW_MODES; toolb
 | Next tasks in groups | `groups` | `next` | F5 |
 | All | `all` | `colours` | H1a |
 
-Scopes: `active` = the `active` selector (+ favourites, F11), which also picks every `AssessContext.status_rows` key with cached `IssueData` (session rows and launch rows); `groups` = `active` plus every open member of a `LinkIndex` component that has an active row (F5's selector; epics and not-started members included); `all` = every open cached issue of the shown repos (H1a's `all_open`). Highlight → `dimmed`: `colours` none; `active` = `context`; `next` = `key not in links.next_to_pick`. An unknown saved `view_mode` (step not merged) falls back to `active`.
+Scopes: `active` = the `active` selector (+ favourites, F11), which also picks every `AssessContext.status_rows` key with cached `IssueData` (session rows and launch rows); `groups` = `active` plus every open member of a `LinkIndex` component that has an active row (F5's selector; epics and not-started members included); `all` = every open cached issue of the shown repos (H1a's `all_open`). Every scope also runs the `kept_merged` selector (`hub/core/rows/merged.py`): closed issues this run saw open and active (`RowMemory.seen_active_open`) that were merged — label `merged`, or a remembered `RowMemory.last_pr_number` — and not dismissed. Kept rows are context rows: greyed in every mode, `Attention.NONE`, ranked last. Highlight → `dimmed`: `colours` none; `active` = `context`; `next` = `key not in links.next_to_pick`; kept rows in every mode. An unknown saved `view_mode` (step not merged) falls back to `active`.
 
 **Cost rule.** Cheap contributors (status, holds, links, label attention, priority) run for every row of the scope. Expensive sources (PR health, Jenkins builds) cover only issues the `active` selector picks, in every mode. The `sessions` source is not one of them: it reads the whole sessions file every 10 s, independent of the scope. The issue cache already holds every open issue (verified mcp-workspace `cache.py`: full refresh lists `state="open"` without filters or limit), so All adds no GitHub calls.
 
@@ -183,6 +183,10 @@ Favourites (F11) need no cell: membership is `"favourites" in row.selected_by` (
 | `refreshed_at` | `datetime \| None` | quick refresh completed (F2, F7) | F2 M1 / M3 (issue read after the build end) |
 | `last_build` | `BuildInfo \| None` | newest build seen for the issue; kept after it leaves the Jenkins window | `jenkins_cell` contributor (Jenkins column); the F2 M1 reason line and M3 read `JenkinsPart.finished_by_step` instead |
 | `busy` | `str \| None` | pending row action (`refreshing…`, `merging…`); set on the caller's thread by `run_action`, cleared when the action's result is merged | `RowView.busy`; repeat clicks ignored (F7) |
+| `seen_active_open` | `bool`, default `False` | set by the engine after every full build for open scope rows the `active` selector picked; reset by Dismiss merged/closed issue and View → Clear merged rows; a closed issue never sets it again, a reopened one does | `kept_merged` selector |
+| `last_pr_number` | `int \| None` | set by the `pr_health` source (`SourceResult.memory`) to the last open PR number it reported; never cleared, not by a result without a PR nor by an errored one | `kept_merged` selector; `pr_cell` (`#<pr> · merged`) |
+
+**Kept merged rows.** A row the `kept_merged` selector keeps stays until one of: the row action **Dismiss merged/closed issue** (`dismiss_merged`; kept rows only, never open issues or closed session rows), the global action **View → Clear merged rows** (`clear_merged`; every kept scope row), or a hub restart. Both actions reset `seen_active_open`. Nothing persists across restarts; there is no timer. The `issue_cache` source passes the kept and active keys to `build_cached_issues_by_repo` (`extra_issues`), so kept rows survive a full cache refresh.
 
 Notifications (F11) compare the new snapshot with the previous one; no extra memory. Source-internal memory stays in its source and is also harmless to lose: the PR source's last `PrHealth` and next re-assess time (F3), the Jenkins source's previous listing and set of parsed builds (F2).
 
@@ -213,7 +217,7 @@ Polled per shown repo: incremental (default 3 min, D-08), full (`cache_refresh_m
 | Field | Read by | Req |
 |---|---|---|
 | `number`, `title`, `url` | Issue / Title columns, `open_issue` | R-10, R-50 |
-| `state` | row selection (closed only with a session), `LinkIndex` node set | R-01 |
+| `state` | row selection (closed only with a session or through `kept_merged`), `LinkIndex` node set | R-01 |
 | `labels` | status resolution, holds, epics, favourites | R-11, R-20 |
 | `assignees` | `assignment` | R-01, R-03 |
 | `updated_at` | priority ties; PR and branch slot fingerprints (verified) | R-23 |
@@ -292,7 +296,7 @@ Hub-derived fields live in F3's `PR_CELL` (`hub/core/assess/pr_cell.py`):
 |---|---|---|---|---|
 | `url` | `str` | `RepoIdentifier.from_repo_url(repo_url).https_url` + `/pull/<n>` (no URL in `OpenPullRequest`, verified) | `open_pr` | R-40 |
 | `ci_state` | `Literal["none", "running", "success", "failure"]` | from `ci_status` / `ci_conclusion`: `"none"` → none; `ci_running` → running; `ci_failed` → failure; completed + `success` → success | flag | R-41 |
-| `merge_failed`, `merged` | `bool` | status `internal_id` `merge_failed` / `merged`; no PR number for `merged` (closed PRs are not listed) | state | R-41 |
+| `merge_failed`, `merged` | `bool` | status `internal_id` `merge_failed` / `merged`; `merged` also for a kept row with a remembered PR. A `merged` row without an open PR shows `#<pr> · merged` with `number = RowMemory.last_pr_number` and the URL `/pull/<pr>`, else `merged`. A kept row ignores any leftover `PR` fact (never `merge_ready`). Limitation: `IssueData` has no merge info, so an issue closed by hand after its PR closed unmerged, or one whose PR was resolved by mention to another PR, can show `#<pr> · merged` | state | R-41 |
 | `merge_ready` | `bool` | `ci_status == "completed"` and `ci_conclusion == "success"`, no conflict, not draft, `mergeable_state` not `behind` / `blocked` (F9 skips the rebase) / `unknown`, empty `lookup_error`, alerts final and empty, no trusted feedback, not held; owned by F3's PR cell; F9 consumes it and guards the merge with the current `pr.head_sha` | inline Merge button | R-42 |
 
 Attention from PR health: §4.10 and F3's mapping table.
@@ -351,7 +355,7 @@ Built by `assess_row()` from `RowFacts` + `AssessContext`; the highlight and ren
 |---|---|---|---|---|
 | `key`, `repo_name`, `title`, `url` | §4.1–4.2 | copied | Issue, Repo, Title | R-10 |
 | `selected_by` | `tuple[str, ...]` | names of the row selectors that picked the row | Next Action tooltip "listed because …" | R-15 |
-| `context` | `bool` | not picked by the `active` selector (Groups / All scope or favourites only) | no next action; dimmed under highlight Active | R-05, R-13, R-100 |
+| `context` | `bool` | not picked by the `active` selector (Groups / All scope or favourites only) | no next action; dimmed under highlight Active; kept rows (closed, picked only by `kept_merged`) are greyed in every mode, `Attention.NONE` and ranked last | R-05, R-13, R-100 |
 | `status` | `StatusInfo \| None` | §4.3 | Status column | R-11 |
 | `category`, `assignment` | §4.3, §4.2 | — | Show bot / human / unassigned | R-02, R-03 |
 | `attention` | `Attention` NONE / YELLOW / RED / DARK_RED | max over contributors: label `attention`, PR code rules (F3), anomalies (2+ or unknown status labels, 2+ sessions), mismatch (F2) | row tint | R-45..R-47 |
@@ -359,10 +363,10 @@ Built by `assess_row()` from `RowFacts` + `AssessContext`; the highlight and ren
 | `held`, `hold_reasons` | §4.4 | — | marker, tooltip | R-20, R-21 |
 | `next_action`, `why`, `inline_action` | `str`, `tuple[str, ...]`, `str \| None` | the `next_action` contributor (order 330, after `interactive_session` 310 and `awaiting_blocker` 320) picks the first matching text from the `SESSION_CELL`, the session assessment, the status label, the hold reasons, the status row's kind (`create`, `create_untrusted`, `needs_branch`) and the assignment; it shows no CLI strings (`StatusRow.action`, `ACTION_DISPLAY`). Order: sessions unknown / error → `retrying — see tooltip`; 2+ sessions → `close the extra sessions`; one session → `close the stray VS Code window`, `continue in VS Code`, `entry is cleaned up automatically`, `on hold: blocked by #N`, `double-click Session to reopen` (dirty but reopenable), `commit/push or discard changes` / `push or drop local commits/stash` (dirty, no longer needed; by `dirty_reason`), `folder will be removed` / `remove folder (right-click)` (vscodeclaude `would_delete`), `reopens automatically` / `double-click Session to reopen`, `session skipped: <reason>`; no session → `fix status labels`, `on hold: blocked by #N[, #M]` / `on hold: label <name>` (`status-01b` adds the why-line "re-analysis once it closes"), `merged` (`status-99`), `bot: <step> running`, `bot: queued` (why-line: Launch bot off, or "waits for the Launch bot"), `waiting for merge` (status needs no session), `link a branch`, `your turn: review only (untrusted body)`, `your turn: <step> — session starts` / `queued: no free session slot` / `your turn: <step>` (Launch interactive on / queued / off), `assign to a human`, `your turn: <step>` (`your turn` without a step), `waiting for @x`. The on / off variants read `SessionCell.launch_interactive`; `<step>` is `StatusInfo.step`; no text names an interval. Attention: yellow for retrying, missing folder, dirty and no longer needed, skipped, `link a branch`, untrusted body; red for the stray window; dark red for 2+ sessions (`fix status labels` rows are dark red through the `status` contributor); context rows → none. Released `01b` rows without a session (`blocked_by_open == 0`, no ignore label) keep their text from this chain; the `awaiting_blocker` contributor adds a why-line: assigned to me "blocker #N closed — re-analysis" ("blocker released — re-analysis" without refs), unassigned "assign to re-analyse"; `why` adds hold, PR, mismatch, launch-outcome lines. `inline_action` is not set by a contributor: the render stage sets it at publish time to the id of the applicable `inline=True` row action with the lowest `order`, `None` otherwise | Next Action column, tooltip; the inline button maps `inline_action` to its `Action` and is painted by `hub/ui/delegate.py` | R-15 |
 | `cells` | values under `CellKey[T]` (§3) | per contributor | Jenkins, PR, Tasks, Session, Assigned to columns | R-10, R-30, R-40, R-110, R-100 |
-| `priority` | `tuple` sort key | `(rank, tiebreak, updated_at or "", repo order, number)`: `RowDraft.rank` from F5's `priority` contributor (rank 1–5; tiebreak `-len(blocking)` in rank 3, else 0), then oldest `updated_at` | default sort | R-23 |
+| `priority` | `tuple` sort key | `(rank, tiebreak, updated_at or "", repo order, number)`: `RowDraft.rank` from F5's `priority` contributor (rank 1–5; tiebreak `-len(blocking)` in rank 3, else 0) and the `kept_merged` contributor (order 300; kept rows get rank 6 and sort last), then oldest `updated_at` | default sort | R-23 |
 | `stale` | `frozenset[str]` part names | `Fact.error` set, or age > 3 × the source interval | greyed cells | N-01 |
 | `next_to_pick` | `bool` | `key in links.next_to_pick` | tooltip "next to pick" | R-22 |
-| `dimmed` | `bool` | highlight stage from the view mode (§3): `colours` → `False`; `active` → `context`; `next` → not `next_to_pick` | greyed row; nothing else greys a whole row (D-04); `stale` greys cells | R-04, R-05 |
+| `dimmed` | `bool` | highlight stage from the view mode (§3): `colours` → `False`; `active` → `context`; `next` → not `next_to_pick`; on top of that, kept rows (`kept_merged`) are greyed in every mode (`colours`, `active`, `next`) | greyed row; nothing else greys a whole row (D-04); `stale` greys cells | R-04, R-05 |
 | `busy` | `str \| None` | `RowMemory.busy` | "refreshing…" | R-71, R-42 |
 | `render` | `Mapping[str, CellRender]` per column id | render stage (publish time, after the highlight stage): text, colour hex, grey flag, sort key, filter values, link, chip hex from the column specs | table cells (model and delegate look them up) | — |
 | `relation_prefix`, `relation_lines` | `str`, `tuple[str, ...]` | render stage, from `RELATIONS` | Title cells of group children (prefix, tooltip lines) | — |
@@ -400,7 +404,7 @@ Built by `assess_row()` from `RowFacts` + `AssessContext`; the highlight and ren
 | `id` | `str` | `FooterSegment.id`, copied by `build_snapshot`; the UI updates the item in place by it | R-32 |
 | `zone` | `FooterZone = Literal["left", "centre", "right"]` | `FooterSegment.zone`, copied by `build_snapshot`; renderers never set `id` or `zone` | R-32 |
 
-Footer segments (`id`, `order`, `zone`): `last_fetch` 10, `engine_state` 20, `settings_notice` 25, `rate_limit` 30 — left; `sessions` 35, `launch_bot` 40, `executors` 45 — centre; `cpu` 50, `filters_active` 60 — right. Orders are distinct.
+Footer segments (`id`, `order`, `zone`): `last_fetch` 10, `engine_state` 20, `settings_notice` 25, `rate_limit` 30, `kept_merged` 32 (`merged: N` over the scope rows, hidden at 0) — left; `sessions` 35, `launch_bot` 40, `executors` 45 — centre; `cpu` 50, `filters_active` 60 — right. Orders are distinct.
 
 Notifications (attention transitions into red / dark red) are not part of `HubSnapshot`: F11's tray extension computes them with `notify.diff` over the non-context `scope_rows` of two delivered snapshots, only for keys present in both, and only once the start-up gate is open.
 
