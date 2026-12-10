@@ -79,9 +79,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 10: Bot trigger — [step_10.md](./steps/step_10.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks (mypy, ruff, pytest) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks (mypy, ruff, pytest) — fix all issues
+- [x] Commit message prepared
 
 ### Step 11: Docs and interval-free texts — [step_11.md](./steps/step_11.md)
 

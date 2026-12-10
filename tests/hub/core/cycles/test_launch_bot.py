@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import logging
 import threading
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -43,86 +43,20 @@ from tests.hub.conftest import (
     make_snapshot,
     wait_for,
 )
+from tests.hub.core.cycles.conftest import (
+    CLIENT,
+    FakeClientFactory,
+    FakeDispatch,
+    bot_messages,
+)
 
-LOGGER = "mcp_coder.hub.bot"
-CLIENT = object()
 BOT_ON: dict[str, Any] = {"launch": {"bot": True}, "repos": {"a": {"bot": True}}}
 
 
-class FakeDispatch:
-    """Records each call; returns or raises the scripted outcomes in order.
-
-    Each call first appends ``records`` to the call's ``records`` list.
-    """
-
-    def __init__(
-        self,
-        *outcomes: DispatchCycleResult | Exception,
-        records: Sequence[DispatchRecord] = (),
-    ) -> None:
-        self.outcomes = list(outcomes)
-        self.records = list(records)
-        self.calls: list[tuple[tuple[Any, ...], dict[str, Any]]] = []
-
-    def __call__(self, *args: Any, **kwargs: Any) -> DispatchCycleResult:
-        self.calls.append((args, kwargs))
-        kwargs["records"].extend(self.records)
-        outcome = (
-            self.outcomes.pop(0)
-            if self.outcomes
-            else DispatchCycleResult(started=0, failed=False)
-        )
-        if isinstance(outcome, Exception):
-            raise outcome
-        return outcome
-
-
-class FakeClientFactory:
-    """Returns ``CLIENT`` or raises ``error``; counts the calls."""
-
-    def __init__(self, error: Exception | None = None) -> None:
-        self.error = error
-        self.calls = 0
-
-    def __call__(self) -> Any:
-        self.calls += 1
-        if self.error is not None:
-            raise self.error
-        return CLIENT
-
-
-@pytest.fixture(name="config_errors")
-def fixture_config_errors(monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
-    """Per-repo scripted ``validate_repo_config`` errors; delay is 7 s."""
-    errors: dict[str, str] = {}
-
-    def load(repo: str) -> dict[str, Any]:
-        return {"repo": repo}
-
-    def validate(repo: str, config: dict[str, Any]) -> None:
-        assert config == {"repo": repo}
-        if repo in errors:
-            raise ValueError(errors[repo])
-
-    monkeypatch.setattr(launch_bot, "load_repo_config", load)
-    monkeypatch.setattr(launch_bot, "validate_repo_config", validate)
-    monkeypatch.setattr(launch_bot, "get_dispatch_delay_seconds", lambda: 7)
-    return errors
-
-
-@pytest.fixture(name="bot_log")
-def fixture_bot_log(
-    caplog: pytest.LogCaptureFixture,
-) -> Iterator[pytest.LogCaptureFixture]:
-    """Capture ``mcp_coder.hub.bot`` at INFO; the level is restored after."""
-    logger = logging.getLogger(LOGGER)
-    old = logger.level
-    caplog.set_level(logging.INFO, logger=LOGGER)
-    yield caplog
-    logger.setLevel(old)
-
-
-def _ctx(*repos: str, stop: threading.Event | None = None) -> CycleContext:
+def _ctx(
+    *repos: str, stop: threading.Event | None = None, requested: bool = True
+) -> CycleContext:
+    """Context of a run over ``repos``; a requested run unless told otherwise."""
     return CycleContext(
         repos=tuple(RepoName(r) for r in repos),
         registry=make_registry(*repos),
@@ -130,6 +64,7 @@ def _ctx(*repos: str, stop: threading.Event | None = None) -> CycleContext:
         settings=Settings({}),
         snapshot=make_snapshot(),
         stop=stop if stop is not None else threading.Event(),
+        requested=requested,
     )
 
 
@@ -151,8 +86,7 @@ def _failed(detail: str) -> BotSummary:
     return BotSummary("failed", detail=detail)
 
 
-def _messages(log: pytest.LogCaptureFixture) -> list[tuple[int, str]]:
-    return [(r.levelno, r.getMessage()) for r in log.records if r.name == LOGGER]
+_messages = bot_messages
 
 
 def _started(n: int, **kwargs: Any) -> DispatchCycleResult:
@@ -413,6 +347,12 @@ def test_handled_error_lines_only_on_change(bot_log: pytest.LogCaptureFixture) -
 # --- engine ----------------------------------------------------------------
 
 
+@pytest.fixture(name="work_pending")
+def fixture_work_pending(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every timer run finds bot work pending."""
+    monkeypatch.setattr(launch_bot, "bot_work_pending", lambda *_args: True)
+
+
 def _bot_engine(
     factory: EngineFactory, dispatch: Any, **overrides: Any
 ) -> tuple[Any, LaunchBotCycle]:
@@ -422,7 +362,7 @@ def _bot_engine(
     return factory(cycles=[cycle], **values), cycle
 
 
-@pytest.mark.usefixtures("config_errors")
+@pytest.mark.usefixtures("config_errors", "work_pending")
 def test_engine_runs_the_cycle_with_the_bot_toggles_on(
     engine_factory: EngineFactory,
 ) -> None:
@@ -433,7 +373,7 @@ def test_engine_runs_the_cycle_with_the_bot_toggles_on(
     assert dispatch.calls[0][0][0] == ["a"]
 
 
-@pytest.mark.usefixtures("config_errors")
+@pytest.mark.usefixtures("config_errors", "work_pending")
 def test_no_launch_never_dispatches_and_keeps_hub_json(
     engine_factory: EngineFactory, tmp_path: Path
 ) -> None:
@@ -450,7 +390,7 @@ def test_no_launch_never_dispatches_and_keeps_hub_json(
     assert path.read_text(encoding="utf-8") == before
 
 
-@pytest.mark.usefixtures("config_errors")
+@pytest.mark.usefixtures("config_errors", "work_pending")
 def test_launch_bot_off_sets_the_stop_event_the_dispatch_sees(
     engine_factory: EngineFactory,
 ) -> None:
@@ -471,7 +411,7 @@ def test_launch_bot_off_sets_the_stop_event_the_dispatch_sees(
     assert seen == [True]
 
 
-@pytest.mark.usefixtures("config_errors")
+@pytest.mark.usefixtures("config_errors", "work_pending")
 def test_engine_stop_waits_for_the_running_dispatch(
     engine_factory: EngineFactory,
 ) -> None:
@@ -584,6 +524,7 @@ def _issue_ctx(
             repos={RepoName("a"): RepoState(last_fetched=EARLIER)},
         ),
         stop=threading.Event(),
+        requested=True,
     )
 
 

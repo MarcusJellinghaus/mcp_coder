@@ -1,0 +1,96 @@
+"""Fakes and fixtures shared by the ``launch_bot`` cycle tests."""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Iterator, Sequence
+from typing import Any
+
+import pytest
+
+from mcp_coder.hub.core.cycles import launch_bot
+from mcp_coder.workflows.coordinator.cycle import (
+    DispatchCycleResult,
+    DispatchRecord,
+)
+
+BOT_LOGGER = "mcp_coder.hub.bot"
+CLIENT = object()
+
+
+class FakeDispatch:
+    """Records each call; returns or raises the scripted outcomes in order.
+
+    Each call first appends ``records`` to the call's ``records`` list.
+    """
+
+    def __init__(
+        self,
+        *outcomes: DispatchCycleResult | Exception,
+        records: Sequence[DispatchRecord] = (),
+    ) -> None:
+        self.outcomes = list(outcomes)
+        self.records = list(records)
+        self.calls: list[tuple[tuple[Any, ...], dict[str, Any]]] = []
+
+    def __call__(self, *args: Any, **kwargs: Any) -> DispatchCycleResult:
+        self.calls.append((args, kwargs))
+        kwargs["records"].extend(self.records)
+        outcome = (
+            self.outcomes.pop(0)
+            if self.outcomes
+            else DispatchCycleResult(started=0, failed=False)
+        )
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+
+class FakeClientFactory:
+    """Returns ``CLIENT`` or raises ``error``; counts the calls."""
+
+    def __init__(self, error: Exception | None = None) -> None:
+        self.error = error
+        self.calls = 0
+
+    def __call__(self) -> Any:
+        self.calls += 1
+        if self.error is not None:
+            raise self.error
+        return CLIENT
+
+
+def bot_messages(log: pytest.LogCaptureFixture) -> list[tuple[int, str]]:
+    """Return ``(level, message)`` of the records on ``mcp_coder.hub.bot``."""
+    return [(r.levelno, r.getMessage()) for r in log.records if r.name == BOT_LOGGER]
+
+
+@pytest.fixture(name="config_errors")
+def fixture_config_errors(monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
+    """Per-repo scripted ``validate_repo_config`` errors; delay is 7 s."""
+    errors: dict[str, str] = {}
+
+    def load(repo: str) -> dict[str, Any]:
+        return {"repo": repo}
+
+    def validate(repo: str, config: dict[str, Any]) -> None:
+        assert config == {"repo": repo}
+        if repo in errors:
+            raise ValueError(errors[repo])
+
+    monkeypatch.setattr(launch_bot, "load_repo_config", load)
+    monkeypatch.setattr(launch_bot, "validate_repo_config", validate)
+    monkeypatch.setattr(launch_bot, "get_dispatch_delay_seconds", lambda: 7)
+    return errors
+
+
+@pytest.fixture(name="bot_log")
+def fixture_bot_log(
+    caplog: pytest.LogCaptureFixture,
+) -> Iterator[pytest.LogCaptureFixture]:
+    """Capture ``mcp_coder.hub.bot`` at INFO; the level is restored after."""
+    logger = logging.getLogger(BOT_LOGGER)
+    old = logger.level
+    caplog.set_level(logging.INFO, logger=BOT_LOGGER)
+    yield caplog
+    logger.setLevel(old)
