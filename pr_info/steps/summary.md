@@ -74,8 +74,9 @@ it has been inactive for at least `INACTIVE_CONFIRM_SECONDS` (5 min), measured f
   `max(started_at, restarted_at)` < `LAUNCH_GRACE_SECONDS`, so user launches/reopens are covered);
   capacity = the shared `occupied_count` over a fresh assessment of **all** sessions (active or
   within grace count as occupied); restarts stay capacity-ungated; failures get exponential back-off
-  per issue (dict on the cycle instance) and a `skipped` outcome. The timer path honours the back-off
-  too (`run_launch_cycle(skip_issues=...)`: no restart/launch for those issues) and updates it from
+  per issue (dict on the cycle instance) and a `skipped` outcome (step 8, requested path). Step 9:
+  the timer path honours the back-off too (`run_launch_cycle(skip_issues=...)`: no restart/launch
+  for those issues) and updates it from
   its own outcomes for the expired keys it retried (failure renews, success clears, capacity keeps);
   an expired back-off makes the cycle due (`due(wakes=...)` from the cycle's `wake_at()`), as a
   requested run.
@@ -154,6 +155,7 @@ in `docs/hub/open-decisions.md`, interval-free texts (`LAUNCHES_NEXT_CYCLE`, `at
 | 5 | 3 | Extract `cleanup_session` |
 | 6 | 3 | Split stamping from audit; audit only on change; restarted folders not stamped; grace-aware `occupied_count` for `run_launch_cycle` |
 | 7 | 3 | Pure planner: `plan_ops`, back-off |
-| 8 | 3 | Interactive requested-run path (per-issue ops, queue, outcomes); back-off on both paths, wake on expiry |
-| 9 | 4 | Bot trigger |
-| 10 | 5 | Docs and texts |
+| 8 | 3 | Interactive requested-run path (per-issue ops, queue, outcomes); back-off on the requested path |
+| 9 | 3 | Back-off on the timer path (`skip_issues`, settlement); wake on back-off expiry (`due(wakes=...)`, `wake_at`) |
+| 10 | 4 | Bot trigger |
+| 11 | 5 | Docs and texts |

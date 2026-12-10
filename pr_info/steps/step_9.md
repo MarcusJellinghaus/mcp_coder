@@ -1,97 +1,107 @@
-# Step 9 — Bot trigger
+# Step 9 — Interactive reconciler: back-off on the timer path, wake on expiry
 
-Phase 4. See `pr_info/steps/summary.md`, section "4. Bot trigger".
+Phase 3. See `pr_info/steps/summary.md`, section "3. Interactive reconciler".
 
 ## LLM prompt
 > Read `pr_info/steps/summary.md` and `pr_info/steps/step_9.md`. Implement step 9 only (steps 1–8 are
-> done): tests first, then code, then mypy, ruff, lint-imports and the pytest unit tests of the
-> changed modules. One commit.
+> done): tests first, then code, then mypy, ruff and the pytest unit tests of the changed modules.
+> One commit.
 
 ## Goal
-`LaunchBotCycle` runs on snapshot changes in bot-relevant data of its bot-enabled repos, plus on its
-1-minute timer **only while bot work is pending in those repos**; lock-skipped runs are retried with back-off. *Whether* to run changes,
-not *what* runs: `run_dispatch_cycle`, its own `get_all_cached_issues` read inside the dispatch lock
-(double-dispatch protection, D-01) and the lock itself stay unchanged.
+The per-issue back-off from step 8 also governs the timer (fallback) path: it skips backed-off issues
+and updates the back-off from its own outcomes. An expired back-off makes the cycle due (`due()`
+checks back-off expiry), so the retry does not wait for the next fallback interval.
 
 ## WHERE
-- `src/mcp_coder/hub/core/cycles/launch_bot.py`
-- Tests: `tests/hub/core/cycles/test_launch_bot.py`
+- `src/mcp_coder/workflows/vscodeclaude/cycle.py` — `run_launch_cycle(..., skip_issues=...)`.
+- `src/mcp_coder/hub/core/cycles/interactive_launch.py` — `skip_issues` on the timer path,
+  `_settle_timer_backoff`, `_next_wake`, `wake_at`.
+- `src/mcp_coder/hub/core/scheduler.py` — `due(..., wakes=...)`.
+- `src/mcp_coder/hub/core/engine_cycles.py` — `start_due` reads the optional `wake_at()`.
+- Tests: the `run_launch_cycle` tests under `tests/workflows/vscodeclaude/` (`skip_issues`);
+  `tests/hub/core/cycles/test_interactive_launch.py` (timer-path back-off);
+  `tests/hub/core/cycles/test_interactive_reconcile.py` (`wake_at` after a failing requested run);
+  `tests/hub/core/test_scheduler.py`, `tests/hub/core/test_engine_cycles.py` (wake).
 
 ## WHAT
 ```python
-LOCK_BACKOFF_BASE = timedelta(minutes=1)
-LOCK_BACKOFF_MAX = timedelta(minutes=8)
+# workflows/vscodeclaude/cycle.py
+def run_launch_cycle(..., skip_issues: Collection[tuple[str, int]] = frozenset()) -> LaunchCycleResult
+    # (casefolded repo full name, issue number): no restart, no launch for these issues
 
-def bot_signature(issues: Mapping[IssueKey, IssueData], covered: frozenset[str]
-                  ) -> frozenset[tuple[IssueKey, frozenset[str], bool]]
-def bot_work_pending(issues: Mapping[IssueKey, IssueData], covered: frozenset[str]) -> bool
-# covered = casefolded full names of the bot-enabled repos (repo_full_names from step 4);
-# issues whose key[0].casefold() is not in covered are ignored.
+# interactive_launch.py (InteractiveLaunchCycle)
+self._next_wake: datetime | None
+def _settle_timer_backoff(self, retried: Mapping[IssueKey, OpKind],
+                          outcomes: Sequence[LaunchOutcome], registry, now) -> None  # timer path
+def wake_at(self) -> datetime | None   # returns self._next_wake (one attribute read, thread-safe)
 
-class LaunchBotCycle:
-    ...
-    self._lock_skips: int = 0
-    self._retry_at: datetime | None = None
-    def signature(self, snapshot: HubSnapshot, repos: tuple[RepoName, ...],
-                  registry: RepoRegistry) -> object
-        # -> bot_signature(snapshot.issues, repo_full_names(repos, registry))
-    def run(self, ctx: CycleContext) -> CycleResult         # timer-run gate added at the top
+# scheduler.py
+def due(..., min_gaps=None, wakes: Mapping[str, datetime | None] | None = None) -> list[str]
 ```
 
 ## HOW
-- `bot_signature`: per issue `(key, frozenset(status-* labels), has_open_blocker(issue))` — status
-  labels drive dispatch/escalation, the blocker flag drives parking (D-23). Own label swaps come back
-  as replacement issues (`CycleResult.issues`) and trigger one follow-up run — accepted (issue
-  decision "Bot self-trigger").
-- Both functions look only at issues of the bot-enabled repos (`covered`): `snapshot.issues` holds
-  every shown repo, and a shown repo with `bot` off must neither trigger bot runs nor keep the
-  1-min timer dispatching (each dispatch costs an incremental GitHub list per bot repo).
-- `bot_work_pending`: any open issue of a covered repo with a label in `WORKFLOW_MAPPING` or equal to
-  `PR_CREATED_LABEL` (`mcp_coder.workflows.pr_health.checks`). The timer covers PR-health escalations
-  without a label change, executor jobs becoming free and lock-skipped retries.
-- `run`: at the top, with `covered = repo_full_names(ctx.repos, ctx.registry)`,
-  `if not ctx.requested and (not bot_work_pending(ctx.snapshot.issues, covered) or
-  (self._retry_at is not None and now < self._retry_at)):` return the previous `BOT_SUMMARY`
-  (`ctx.snapshot.global_facts.get(BOT_SUMMARY)`, as `{}` when absent) without dispatching and
-  without log lines. Requested runs always dispatch.
-- After a dispatch: `summary.kind == "lock_held"` → `self._lock_skips += 1`,
-  `self._retry_at = now + min(LOCK_BACKOFF_BASE * 2 ** (skips - 1), LOCK_BACKOFF_MAX)`; any other
-  kind → reset both.
-- No `min_gap` attribute (default `DEBOUNCE`); interval stays 1 min (budget policy as today).
-- Module docstring: runs on snapshot changes and, while bot work is pending, on the 1-min timer.
-- Precondition: if `lint-imports` rejects importing `PR_CREATED_LABEL` from
-  `mcp_coder.workflows.pr_health.checks` into `hub.core.cycles`, write one line to
-  `pr_info/.blocked.txt` and stop.
+- Timer path honours the back-off: it passes `skip_issues={(repo.casefold(), n) for (repo, n), b in
+  self._backoff.items() if b.retry_at > now}` to `run_launch_cycle`, which drops those sessions from
+  `restart_assessments` and those issues from the issues `_launch_for_repos` sees (a filtered copy of
+  the launch cache; assessments, cleanup and housekeeping keep the full cache). Default
+  `frozenset()` keeps the CLI call shape unchanged.
+- Timer path updates the back-off from its own outcomes, as `_run_op` does
+  (`_settle_timer_backoff(retried, outcomes, registry, now)`):
+  - `retried` = the keys whose back-off had expired at run start (`retry_at <= now`, so not in
+    `skip_issues`) **and** that `plan_ops(rows, ..., backoff={}, now)` plans from the run's
+    `STATUS_ROWS` — the retries this run attempts, with their op kind.
+  - success: the run's outcomes hold a `started` / `restarted` / `deleted` / `removed_missing`
+    outcome for the key (canonical key via the registry) → `self._backoff.pop(key)`.
+  - otherwise failure → `self._backoff[key] = next_backoff(self._backoff[key], now)` (failures + 1,
+    longer delay) — except a `launch` key when the run recorded a repo-level `at capacity` outcome
+    for its repo (capacity is not a failure, as `"capacity"` in `_run_op`; entry kept as is).
+  - expired keys that are not planned any more (row gone, issue closed) are popped, so they stop
+    waking the cycle.
+  On a rate limit (partial run) the back-off is left unchanged.
+- Retry of an expired back-off: at the end of every run (both paths) the cycle sets
+  `self._next_wake = min(b.retry_at for b in self._backoff.values() if b.retry_at > now)` (else
+  `None`). `CycleRunner.start_due` passes `wakes = {name: cycle.wake_at()}` (cycles without
+  `wake_at` → `None`) to `due()`; an item whose wake time is `<= now` is due like a request (the gap
+  applies, no debounce) and starts as a requested run, so `plan_ops` includes the expired key. A
+  back-off that run renews wakes again; one it clears or no longer plans stops waking.
 
 ## ALGORITHM
 ```
-run(ctx):
-    now = datetime.now(UTC)
-    if not ctx.requested:
-        covered = repo_full_names(ctx.repos, ctx.registry)
-        if not bot_work_pending(ctx.snapshot.issues, covered) or (self._retry_at and now < self._retry_at):
-            return _carry_summary(ctx)                     # previous BOT_SUMMARY, no dispatch
-    ... existing dispatch body ...
-    update _lock_skips / _retry_at from summary.kind
+# scheduler.due, per item (added to step 3's rule)
+wake = (wakes or {}).get(name)
+wake_due = wake is not None and wake <= now \
+           and (state.last_started is None or now >= state.last_started + gap)
+if timer_due or req_due or wake_due: names.append(name)
+
+# InteractiveLaunchCycle timer path
+skip = {(repo.casefold(), n) for (repo, n), b in self._backoff.items() if b.retry_at > now}
+retried = {op.key: op.kind for op in plan_ops(rows, issues, order, canonical, {}, now)
+           if op.key in self._backoff and self._backoff[op.key].retry_at <= now}
+result = self._launch(..., skip_issues=skip)
+if not rate_limited: self._settle_timer_backoff(retried, outcomes, registry, now)
+self._next_wake = earliest future retry_at or None
 ```
 
 ## DATA
-- Signature: `frozenset[tuple[IssueKey, frozenset[str], bool]]`.
-- Carry-over result: `CycleResult(global_facts={BOT_SUMMARY: previous_fact})` (or empty).
+- `self._next_wake: datetime | None` — earliest future `retry_at`, recomputed at the end of each run.
 
 ## Tests (write first)
-- `bot_signature`: unchanged when only non-status labels/assignees/titles change; changes on a status
-  label swap and on the open-blocker flag;
-- `bot_work_pending`: true for `status-05:plan-ready` and `status-10:pr-created`, false for
-  `status-06:implementing` / closed issues;
-- non-bot repo: a `status-05:plan-ready` (or `status-10:pr-created`) issue of a shown repo that is not
-  in `ctx.repos` / `repos` → `bot_work_pending` false, a timer run does not dispatch, and a status
-  label swap on that issue leaves the signature unchanged;
-- timer run without pending work → dispatch fake not called, previous summary returned;
-- timer run with pending work → dispatched; requested run without pending work → dispatched;
-- lock-skipped run → next timer run within 1 min skipped, after it dispatched; second skip → 2 min;
-  a normal run resets;
-- `isinstance(cycle, TriggeredCycle)`.
+- `run_launch_cycle` tests: a session / eligible issue in `skip_issues` is neither restarted nor
+  launched; its cleanup and the other issues are unaffected.
+- `test_interactive_launch.py`:
+  - timer run with no back-off → injected `launch` gets `skip_issues=frozenset()`;
+  - timer run skips an issue in back-off: the injected `launch` gets `skip_issues` with that key while
+    `retry_at > now`, and without it once expired;
+  - an expired key retried by the timer run whose fake `launch` records no success outcome →
+    back-off renewed with `failures` + 1 and a later `retry_at`; the same retry with a `started` /
+    `restarted` outcome → entry removed; a launch key with a repo-level `at capacity` outcome → entry
+    unchanged; an expired key no longer planned → entry removed.
+- `test_interactive_reconcile.py`: `wake_at()` is the earliest future `retry_at` after a failing
+  requested run, `None` once the back-off is cleared.
+- `test_scheduler.py`: a wake time `<= now` makes the item due (gap respected, no debounce); a future
+  wake or `None` does not.
+- `test_engine_cycles.py`: an expired back-off makes the cycle due — a `FakeCycle` with `wake_at()`
+  returning a past time starts a run with `ctx.requested is True`; a future time does not.
 
 ## Checks
-mypy, ruff, lint-imports, pytest (unit filter) on `tests/hub/core/cycles/test_launch_bot.py`.
+mypy, ruff, pytest (unit filter) on the changed test files.
