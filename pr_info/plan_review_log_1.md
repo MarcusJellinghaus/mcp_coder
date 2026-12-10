@@ -19,3 +19,21 @@ tasks
 applied
 applied
 applied
+
+## Round 2 — 2026-12-10
+
+**Findings**:
+
+`pr_info/steps/step_4.md:13` — low — The doc change touches only §6 Logging. Step 1 adds a new hub dependency on `mcp_coder.mcp_workspace_git`, but §2 "Where things go" in `docs/hub/architecture.md` (diagram and package table) does not show it. The `tach.toml` hub comment says those dependency entries document §2. Add a one-line §2 mention (hub.core → `mcp_workspace_git` shim, checkout HEAD for Help → About) to the doc change and to the file list at `pr_info/steps/summary.md:54`.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_4.md (around line 13), extend the planned doc change to cover §2 'Where things go' in docs/hub/architecture.md. Add a one-line mention there of the new hub.core → mcp_workspace_git shim dependency, which reads the checkout HEAD for Help → About. Add docs/hub/architecture.md §2 to the file list at pr_info/steps/summary.md:54.
+
+**Changes**:
+
+push-failed
+
+**Escalate reason**: push-failed
