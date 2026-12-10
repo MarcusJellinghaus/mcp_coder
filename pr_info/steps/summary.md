@@ -44,15 +44,30 @@ turn (in neither the allow list nor `allowed-tools`).
 
 Acceptance 1 needs an interactive session restarted on the branch (agent frontmatter loads
 only after a restart). It runs after step 2 and before step 3. The user records the outcome
-as a comment on issue #1724 (see step 3's precondition). A temporary widening of the hook
-regex for a slow stub command is done by hand during the test and never committed.
+as a comment on issue #1724 (see step 3's precondition) with exactly one of these lines:
+
+| Line | Meaning |
+|---|---|
+| `live test: background-ok` | all three checks passed: (a) no prompt after several user replies, (b) the result line and the exit-2 log line reach the agent, (c) `TaskStop` ends the `merge-pr` process |
+| `live test: redirect-fallback` | (a) and (c) passed, (b) failed → switch to the redirect fallback (plan update first) |
+| `live test: stop-failed` | (c) failed → stop the run and report it; never recorded as `background-ok` or `redirect-fallback` |
+| `live test: failed` | the background run inside the agent does not work → stop and report |
+
+A temporary widening of the hook regex for a slow stub command is done by hand during the
+test and never committed.
+
+Sequencing: the implement workflow usually runs step 3 right after step 2, before the live
+test can happen, so step 3 writes `pr_info/.blocked.txt` (→ `status-06f-blocked`). To
+resume: run the live test, record the comment above, then reset the issue to
+`status-05:plan-ready`.
 
 ## Files
 
 | Action | Path |
 |---|---|
 | create | `tools/hooks/epic_run_operator_allow.py` |
-| create | `tests/tools/test_epic_run_operator_allow.py` |
+| create | `tests/tools/hooks/__init__.py` |
+| create | `tests/tools/hooks/test_epic_run_operator_allow.py` |
 | modify | `.github/workflows/ci.yml` (`WATCH_LIST`) |
 | create | `.claude/agents/epic-run-operator.md` |
 | modify | `tests/icoder/test_repo_agents.py` |

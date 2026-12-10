@@ -3,14 +3,15 @@
 ## LLM prompt
 
 > Read `pr_info/steps/summary.md`, then implement `pr_info/steps/step_1.md` only.
-> TDD: write `tests/tools/test_epic_run_operator_allow.py` first, then the script.
+> TDD: write `tests/tools/hooks/test_epic_run_operator_allow.py` first, then the script.
 > Run mypy, ruff and the targeted pytest (unit-marker filter from CLAUDE.md,
-> `extra_args=["tests/tools/test_epic_run_operator_allow.py"]`), format, commit once.
+> `extra_args=["tests/tools/hooks/test_epic_run_operator_allow.py"]`), format, commit once.
 
 ## WHERE
 
 - create `tools/hooks/epic_run_operator_allow.py` (new folder `tools/hooks/`, no `__init__.py`)
-- create `tests/tools/test_epic_run_operator_allow.py`
+- create `tests/tools/hooks/__init__.py` (empty; `tests/tools/` and `tests/tools/mlflow/` are packages)
+- create `tests/tools/hooks/test_epic_run_operator_allow.py`
 - modify `.github/workflows/ci.yml` — `WATCH_LIST`
 
 ## WHAT
@@ -58,7 +59,7 @@ main():
 - Input (Claude Code hook stdin): `{"tool_name": str, "tool_input": {"command": str, ...}, ...}`.
 - Output: the `ALLOW` JSON on stdout, or nothing. Exit code always 0.
 
-## Tests (`tests/tools/test_epic_run_operator_allow.py`)
+## Tests (`tests/tools/hooks/test_epic_run_operator_allow.py`)
 
 Load the script by path (pattern of `tests/tools/test_check_forbidden_calls.py`:
 `importlib.util.spec_from_file_location`), not as a package — `tools/hooks/` has no

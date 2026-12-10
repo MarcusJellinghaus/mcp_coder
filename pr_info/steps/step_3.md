@@ -12,11 +12,14 @@
 ## Precondition — live test (Acceptance 1)
 
 `github_issue_view(1724)`: a comment by a trusted author (not inside an `<untrusted>` fence)
-contains the line `live test: background-ok`. Anything else — no such comment, or
-`live test: redirect-fallback`, or `live test: failed` — → write one line to
+contains the line `live test: background-ok`. That token means all three Acceptance 1 checks
+passed (summary, "Live-test gate"): (a) no prompt after several user replies, (b) the result
+line and the exit-2 log line reach the agent, (c) `TaskStop` ends the `merge-pr` process.
+Anything else — no such comment, or `live test: redirect-fallback`, or
+`live test: stop-failed`, or `live test: failed` — → write one line to
 `pr_info/.blocked.txt` (e.g. `step 3: live test outcome missing or not background-ok`) and
 stop. The redirect fallback changes step 1's regex and step 2's agent body and needs a plan
-update first.
+update first; `stop-failed` is reported to the user and stops the issue.
 
 ## WHERE
 
@@ -62,14 +65,20 @@ Edit only what the decision needs; keep wording elsewhere.
      `merge <N>`, `switch <branch>` (add "update" for `update=True`), `delete <branch>`, or
      `status` with number, status, `from_status` (mandatory except `status-99:merged` after
      your own merge) and `reference_name` for another repo.
+   - `status` and `from_status` in the launch prompt are always full `status-*:…` label
+     names (e.g. `status-17f-tasks:code-review-open-tasks`, never `status-17f-tasks`): the
+     operator passes them verbatim and the status tool accepts only existing label names.
    - `merge` → launch in the background; branch and status operations in the foreground.
    - A report that the call prompted, was refused or failed → a stop.
    - Your own status writes, all through the operator: the retry label after a transient
-     failure (`from_status` = the failure label); `status-17:code-review-bot` after
-     `status-17f-tasks` (`from_status="status-17f-tasks"`); after a clear-cut fix
-     `status-07` → `status-17:code-review-bot` and a failure label → its retry label;
-     `status-99:merged` ("Merging", and `watch_list_mode.md`).
-   - Clear-cut `status-04` → `status-05:plan-ready` and `status-07` → `status-08:ready-pr`
+     failure (`from_status` = the full failure label name); `status-17:code-review-bot` after
+     `status-17f-tasks:code-review-open-tasks`
+     (`from_status="status-17f-tasks:code-review-open-tasks"`); after a clear-cut fix
+     `status-07:code-review` → `status-17:code-review-bot`
+     (`from_status="status-07:code-review"`) and a failure label → its retry label (both full
+     names); `status-99:merged` ("Merging", and `watch_list_mode.md`).
+   - Clear-cut `status-04:plan-review` → `status-05:plan-ready` and `status-07:code-review` →
+     `status-08:ready-pr`
      go through `issue-approver` (launch prompt: issue number, no open questions remain), once
      the checkout is back on `main`. This launch is not a lane.
 3. **Per sub-issue → transient failure:** "set the retry label once without asking" → add

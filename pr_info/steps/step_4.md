@@ -32,7 +32,7 @@ names `epic-run-operator`. If not, write one line to `pr_info/.blocked.txt` and 
   else → no decision (prompts; denied in a background agent). Why an agent and not the skill
   grant: the skill grant ends at the user's reply, an epic run spans many. Reads stdin as UTF-8
   bytes; input fields `tool_name` / `tool_input.command` per Claude Code's hooks reference.
-  Unit-tested in `tests/tools/test_epic_run_operator_allow.py`.
+  Unit-tested in `tests/tools/hooks/test_epic_run_operator_allow.py`.
 - **What the hook does not do:**
   - "**Edits take a restart.**" → add: "The hook **script** is the exception: it is
     live-editable through MCP and applies on its next call; CI's `WATCH_LIST` flags changes
