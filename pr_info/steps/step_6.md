@@ -1,0 +1,79 @@
+# Step 6 — Split stamping from the audit write; audit only on change
+
+Phase 3, preparation. See `pr_info/steps/summary.md`, sections "1." (audit) and "3.".
+
+## LLM prompt
+> Read `pr_info/steps/summary.md` and `pr_info/steps/step_6.md`. Implement step 6 only (steps 1–5 are
+> done): tests first, then code, then mypy, ruff and the pytest unit tests of the changed modules.
+> One commit.
+
+## Goal
+`vscodeclaude_audit.json` keeps a fixed number of runs (`MAX_AUDIT_RUNS`), so a run block is appended
+only when the run changed state: it acted (cleanup delete/removal, restart) or stamped/cleared an
+`inactive_since`. The stamping is callable on its own (the reconciler in step 8 uses it).
+
+## WHERE
+- `src/mcp_coder/workflows/vscodeclaude/assessment.py`
+- `src/mcp_coder/workflows/vscodeclaude/cycle.py` (`run_launch_cycle`)
+- Tests: `tests/workflows/vscodeclaude/test_assessment_orchestration.py`, the `run_launch_cycle`
+  tests (search `run_launch_cycle` under `tests/workflows/vscodeclaude/`).
+
+## WHAT
+```python
+# assessment.py
+def stamp_inactive_since(assessments: Mapping[str, SessionAssessment]) -> bool:
+    """Advance last_active/last_active_rule and write/clear inactive_since in one save.
+
+    Returns: whether any inactive_since was written or removed."""
+
+def append_assessment_audit(
+    assessments: Mapping[str, SessionAssessment], sessions: list[VSCodeClaudeSession]
+) -> None:
+    """Append one audit run block (records for sessions present in ``sessions``)."""
+
+def apply_assessments(assessments, sessions, *, write_audit: bool) -> bool:
+    """stamp_inactive_since, then the audit when write_audit or something was stamped.
+
+    Returns: whether a stamp changed."""
+```
+
+## HOW
+- `stamp_inactive_since` contains the loop + `save_sessions` of today's `apply_assessments` (step 1
+  logic). Save only when something changed in the store (last_active, rule or stamp) — avoids a
+  sessions.json write on no-op runs; return value is only the stamp change.
+- `append_assessment_audit` contains today's audit-record building + `append_run`.
+- `apply_assessments` keeps its name and keyword (`write_audit`) so callers stay readable; the meaning
+  becomes "the caller acted".
+- `run_launch_cycle`: always pass the `deleted_by_retry` set to `cleanup_stale_sessions` (drop the
+  "only with an outcomes sink" condition and its comment; update the call-shape test that asserts its
+  absence). Compute `acted = bool(cleanup_result["deleted"]) or bool(deleted_by_retry) or
+  bool(restarted)` from the `cleanup_stale_sessions` return value (a dry run deletes nothing) and pass
+  `write_audit=acted`. HOLD-outcome and restart filtering keep using `deleted_by_retry` as today.
+
+## ALGORITHM
+```
+stamp_inactive_since(assessments):
+    store = load_sessions(); stamped = dirty = False
+    for s in store["sessions"]: a = assessments.get(s["folder"]); if a is None: continue
+        update last_active/rule (dirty if differs)
+        if a.verdict.active and "inactive_since" in s: pop; stamped = dirty = True
+        elif not a.verdict.active and not a.signals.within_grace and "inactive_since" not in s:
+            s["inactive_since"] = now_iso; stamped = dirty = True
+    if dirty: save_sessions(store)
+    return stamped
+```
+
+## DATA
+`apply_assessments` / `stamp_inactive_since` return `bool`.
+
+## Tests (write first)
+- `test_assessment_orchestration.py`:
+  - `stamp_inactive_since` returns `True` when stamping, `True` when clearing, `False` when only
+    `last_active` changed or nothing changed; no `save_sessions` call when nothing changed;
+  - `apply_assessments(..., write_audit=False)` appends an audit run only when a stamp changed;
+    `write_audit=True` always appends (adapt the existing double-call test at lines ~359–360).
+- `run_launch_cycle` tests: a run that neither acts nor stamps appends no audit run; a run that
+  restarts or deletes appends one.
+
+## Checks
+mypy, ruff, pytest (unit filter) on the changed test files.
