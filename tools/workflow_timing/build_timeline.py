@@ -36,7 +36,6 @@ from _jenkins_join import resolve_job  # type: ignore[import-not-found]  # noqa:
 from _sources import (  # type: ignore[import-not-found]  # noqa: E402
     PhaseSpan,
     artifact_text,
-    jenkins_handle,
     phase_spans,
     server_check_spans,
 )
@@ -207,13 +206,16 @@ def main(argv: list[str] | None = None) -> int:
 
     client = create_jenkins_client()
     job = resolve_job(args.jenkins_job)
-    info = jenkins_handle(client).get_build_info(job, args.build)
+    build = client.get_build(job, args.build)
     phases = phase_spans(client.get_console_output(job, args.build))
-    start = info["timestamp"] / 1000
-    duration = (info.get("duration") or 0) / 1000
-    end = start + duration if duration else datetime.now().timestamp()
-    paths = [str(a["relativePath"]) for a in info.get("artifacts", [])]
-    print(f"{info.get('displayName')}  {info.get('result') or 'RUNNING'}")
+    start = build.timestamp.timestamp()
+    end = (
+        start + build.duration_ms / 1000
+        if build.duration_ms
+        else datetime.now().timestamp()
+    )
+    paths = client.get_build_artifacts(job, args.build)
+    print(f"{build.display_name}  {build.status}")
     print(
         f"start {datetime.fromtimestamp(start):%Y-%m-%d %H:%M:%S}  duration {_fmt(end - start)}"
     )
@@ -239,7 +241,7 @@ def main(argv: list[str] | None = None) -> int:
     if not args.no_server_logs:
         for path in paths:
             if "/logs/mcp_tools_py_" in path:
-                text = artifact_text(client, info["url"], path)
+                text = artifact_text(client, job, args.build, path)
                 for s0, s1, check, detail in server_check_spans(text):
                     server.append((s0, s1, f"  [mcp-tools-py] {check} {detail}"))
 

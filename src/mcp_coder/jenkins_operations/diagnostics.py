@@ -375,6 +375,51 @@ def diagnose_build_404(
     return diagnose_404(session, base_url, job_path)
 
 
+def diagnose_artifact_404(
+    session: Session,
+    base_url: str,
+    job_path: str,
+    build_number: int,
+    relative_path: str,
+) -> str:
+    """Diagnose a 404 raised while downloading a build artifact.
+
+    An artifact 404 covers a wrong path, an artifact discarded by retention, a
+    missing build and an unreadable job alike. Probe the build first: if it
+    answers, Job/Read is granted and the build exists, which rules out a
+    permission problem and leaves only the artifact itself. If the build is
+    refused, the build diagnosis applies. Any other outcome establishes nothing
+    and is reported as such.
+
+    Args:
+        session: python-jenkins' own session (see ``JenkinsClient.probe_session``).
+        base_url: Server URL without a trailing slash.
+        job_path: Job the build belongs to, e.g. "Windows-Agents/Executor".
+        build_number: Build the artifact was requested from.
+        relative_path: Artifact path relative to the build's artifact root.
+
+    Returns:
+        Complete operator-facing diagnosis.
+    """
+    result = probe(
+        session, base_url, job_url_path(job_path) + f"/{build_number}/api/json"
+    )
+    if result.status == 200:
+        return (
+            f"404 - artifact '{relative_path}' of '{job_path}' #{build_number} was "
+            "not found, but the build is readable: the path is wrong or the "
+            "artifact was discarded by artifact retention (not a permission problem)"
+        )
+    if result.status in _DENIED_STATUSES:
+        return diagnose_build_404(session, base_url, job_path, build_number)
+    return (
+        f"404 on artifact '{relative_path}' of '{job_path}' #{build_number} - "
+        "whether the build is readable could not be determined: the probe of "
+        f"build #{build_number} {_probe_outcome(result)}. Check the server itself "
+        f"before changing any permissions. {DOCS_POINTER}"
+    )
+
+
 # The literal message python-jenkins builds in jenkins_request() for 401/403/500
 # before it discards the response object: it captures the status and the reason
 # but labels all three "Possibly authentication failed".

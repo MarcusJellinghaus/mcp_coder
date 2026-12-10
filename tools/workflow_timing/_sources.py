@@ -1,8 +1,8 @@
 """Read-only access to the other log sources: Jenkins artifacts and MLflow.
 
-- Jenkins: ``JenkinsClient`` has no artifact API, so this goes through its
-  python-jenkins handle (``client._client``) for the build's artifact list and
-  the artifact text. Executor builds archive ``repo/logs/**``: the Claude
+- Jenkins: the public ``JenkinsClient`` artifact API
+  (``get_build_artifacts`` lists a build's artifacts, ``download_artifact``
+  fetches one). Executor builds archive ``repo/logs/**``: the Claude
   stream NDJSON files (``logs/claude-sessions/``) and the MCP server logs.
 - MLflow: the SQLite DB and the local artifact folders named in mcp-coder's
   MLflow config. Read per step: the step params (workflow, step name, branch,
@@ -28,25 +28,9 @@ from mcp_coder.utils.mlflow_config_loader import load_mlflow_config
 _STEP_FILE = re.compile(r"^step_(\d+)_prompt\.txt$")
 
 
-def jenkins_handle(client: JenkinsClient) -> Any:
-    """The python-jenkins handle (``JenkinsClient`` exposes no artifact API)."""
-    return client._client  # pylint: disable=protected-access
-
-
-def build_artifacts(
-    client: JenkinsClient, job: str, number: int
-) -> tuple[str, list[str]]:
-    """Return a build's URL and the relative paths of its archived artifacts."""
-    info = jenkins_handle(client).get_build_info(job, number)
-    return str(info["url"]), [str(a["relativePath"]) for a in info.get("artifacts", [])]
-
-
-def artifact_text(client: JenkinsClient, build_url: str, path: str) -> str:
-    """Download one archived artifact as text."""
-    session = jenkins_handle(client)._session  # pylint: disable=protected-access
-    response = session.get(f"{build_url}artifact/{path}", timeout=60)
-    response.raise_for_status()
-    return str(response.text)
+def artifact_text(client: JenkinsClient, job: str, number: int, path: str) -> str:
+    """Download one archived artifact as text (UTF-8, undecodable bytes replaced)."""
+    return client.download_artifact(job, number, path).decode("utf-8", errors="replace")
 
 
 # MCP server log lines are JSON; checks log "Starting <x> check" and

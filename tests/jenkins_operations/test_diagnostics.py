@@ -16,6 +16,7 @@ from mcp_coder.jenkins_operations.diagnostics import (
     DOCS_POINTER,
     diagnose_403,
     diagnose_404,
+    diagnose_artifact_404,
     diagnose_build_404,
     extract_jenkins_error,
     http_error_hint,
@@ -589,6 +590,59 @@ class TestDiagnoseBuild404:
         assert "no folder in that path is readable" not in message
         assert "lacks Job/Read" not in message
         assert "build #42" not in message
+
+
+class TestDiagnoseArtifact404:
+    """Tests for diagnose_artifact_404."""
+
+    BUILD_URL = f"{BASE_URL}/job/Windows-Agents/job/Executor/42/api/json"
+    ARTIFACT = "logs/run.log"
+
+    def test_readable_build_blames_the_artifact(self) -> None:
+        """The build answers, so the path or artifact retention is the cause."""
+        session = _session({self.BUILD_URL: _response(200, "{}")})
+
+        message = diagnose_artifact_404(
+            session, BASE_URL, "Windows-Agents/Executor", 42, self.ARTIFACT
+        )
+
+        assert self.ARTIFACT in message
+        assert "#42" in message
+        assert "artifact retention" in message
+        # A permission remedy here would be the wrong turn.
+        assert "Job/Read" not in message
+        assert DOCS_POINTER not in message
+
+    def test_missing_build_delegates_to_the_build_diagnosis(self) -> None:
+        """When the build itself 404s, the build diagnosis applies."""
+        session = _session(
+            {
+                self.BUILD_URL: _response(404),
+                f"{BASE_URL}/job/Windows-Agents/job/Executor/api/json": _response(
+                    200, "{}"
+                ),
+            }
+        )
+
+        message = diagnose_artifact_404(
+            session, BASE_URL, "Windows-Agents/Executor", 42, self.ARTIFACT
+        )
+
+        assert "build #42" in message
+        assert "log rotation" in message
+
+    def test_transport_failure_claims_no_permission_verdict(self) -> None:
+        """A build probe that never completed proves nothing either way."""
+        session = _session({self.BUILD_URL: RequestException("connection refused")})
+
+        message = diagnose_artifact_404(
+            session, BASE_URL, "Windows-Agents/Executor", 42, self.ARTIFACT
+        )
+
+        assert "could not be determined" in message
+        assert "did not complete" in message
+        assert "connection refused" in message
+        assert "Job/Read" not in message
 
 
 class TestHttpErrorHint:

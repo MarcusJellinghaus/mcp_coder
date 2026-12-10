@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 
 from mcp_coder.jenkins_operations.builds import (
+    BUILD_QUERY,
     BUILDS_CAP,
     MAX_DEPTH,
     VALID_STATUSES,
@@ -17,6 +18,7 @@ from mcp_coder.jenkins_operations.builds import (
     log_filename,
     map_status,
     parameter_value,
+    parse_build,
     parse_executors,
     parse_queue,
     select_builds,
@@ -151,6 +153,53 @@ class TestBuildTreeQuery:
         assert query.count(parameters) == MAX_DEPTH + 1
         assert f"displayName{parameters}]{{0,100}}" in query
         assert query.replace(parameters, "") == build_tree_query(100)
+
+
+class TestParseBuild:
+    """Tests for parse_build."""
+
+    def test_finished_build_in_nested_job(self) -> None:
+        build = {
+            **_build(5, 1_700_000_000_000, result="FAILURE", duration=750),
+            "displayName": "proj - #3 - plan - #5",
+        }
+        info = parse_build(build, "A/B/job")
+        assert info.job_path == "A/B/job"
+        assert info.folder == "A/B"
+        assert info.job_name == "job"
+        assert info.number == 5
+        assert info.status == "failure"
+        assert info.duration_ms == 750
+        assert info.timestamp == datetime.fromtimestamp(1_700_000_000, tz=UTC)
+        assert info.timestamp.utcoffset() == timedelta(0)
+        assert info.url == f"{BASE}/build/5/"
+        assert info.display_name == "proj - #3 - plan - #5"
+
+    def test_running_build_has_no_duration(self) -> None:
+        build = _build(6, 6000, result=None, building=True, duration=123)
+        info = parse_build(build, "job")
+        assert info.status == "running"
+        assert info.duration_ms is None
+
+    def test_no_display_name_and_no_actions(self) -> None:
+        info = parse_build(_build(1, 1000), "job")
+        assert info.display_name == ""
+        assert info.label is None
+
+    def test_label_from_actions(self) -> None:
+        build = {
+            **_build(2, 2000),
+            "actions": [{}, _parameters_action(LABEL="proj - #4 - implement")],
+        }
+        assert parse_build(build, "job").label == "proj - #4 - implement"
+
+
+def test_build_query() -> None:
+    assert BUILD_QUERY.startswith("?tree=")
+    assert "displayName" in BUILD_QUERY
+    assert BUILD_QUERY == (
+        "?tree=number,building,result,timestamp,duration,url,displayName"
+    )
 
 
 class TestFlattenBuilds:
