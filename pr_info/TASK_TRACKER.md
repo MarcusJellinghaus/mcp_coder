@@ -26,9 +26,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 ### Step 1: Hook script for `epic-run-operator`, unit tests, CI watch list
 See [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation: `tests/tools/hooks/__init__.py` + `test_epic_run_operator_allow.py` (tests first), then `tools/hooks/epic_run_operator_allow.py`; add `/tools/hooks/` to `WATCH_LIST` in `.github/workflows/ci.yml`
-- [ ] Quality checks (mypy, ruff, targeted pytest) — fix all issues
-- [ ] Commit message prepared: `feat(epic_run): add allow hook script for epic-run-operator`
+- [x] Implementation: `tests/tools/hooks/__init__.py` + `test_epic_run_operator_allow.py` (tests first), then `tools/hooks/epic_run_operator_allow.py`; add `/tools/hooks/` to `WATCH_LIST` in `.github/workflows/ci.yml`
+- [x] Quality checks (mypy, ruff, targeted pytest) — fix all issues
+- [x] Commit message prepared: `feat(epic_run): add allow hook script for epic-run-operator`
 
 ### Step 2: `epic-run-operator` agent and its frontmatter test
 See [step_2.md](./steps/step_2.md)
