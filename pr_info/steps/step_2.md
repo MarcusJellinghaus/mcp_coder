@@ -6,7 +6,7 @@
 > (step 1 is done: `PollContext.forced` exists). TDD: write the tests first, then the
 > code. Run format, mypy, ruff and the targeted unit tests
 > (`tests/hub/core/test_engine_actions.py`, `tests/hub/core/test_engine_sources.py`,
-> unit filter from `.claude/CLAUDE.md`). One commit.
+> `tests/hub/core/test_engine_rate_limit.py`, unit filter from `.claude/CLAUDE.md`). One commit.
 
 ## WHERE
 
@@ -17,6 +17,7 @@
 - `src/mcp_coder/hub/core/engine.py`
 - `tests/hub/core/test_engine_actions.py`
 - `tests/hub/core/test_engine_sources.py`
+- `tests/hub/core/test_engine_rate_limit.py`
 
 ## WHAT
 
@@ -131,14 +132,24 @@ directly where no action is needed):
    (not put back after `DONE`).
 6. Put back when the poll raises: `src.result = RuntimeError("boom")`; refresh →
    `ERROR`, context has `{K1}`; restore the result; refresh again → `{K1}` again.
-7. Put back when the poll raises a `GitHubRateLimitError` on a `cost="github"` source:
-   refresh → `ERROR`, engine paused; a refresh during the pause → `PAUSED`, no new
-   poll; advance the clock past `reset_at`, `tick()` → the run gets `{K1}`.
+7. Put back when the poll succeeds but the merge fails: `add_forced({"src": {K1}})`;
+   `monkeypatch.setattr(engine._state, "merge", raising)`; refresh → `ERROR`, context
+   has `{K1}`; undo the patch; refresh again → that run gets `{K1}` again.
 8. Put back (union) before a queued re-run: `src.gate.clear()`, `add_forced({K1})`,
    refresh (run 1 blocks with `{K1}`, failing result); `add_forced({K2})` and refresh
    during the run (queues a re-run); release the gate → run 2 gets `{K1, K2}`.
 9. A refresh of the same key during a forced `DONE` run is applied on the re-run:
    as 8 with a succeeding result and `add_forced({K1})` during the run → run 2 gets `{K1}`.
+
+`tests/hub/core/test_engine_rate_limit.py` (its fake clock, `_limit()` and `RESET`
+helpers already live there):
+
+10. Put back when the poll raises a `GitHubRateLimitError` on a `cost="github"` source:
+    `add_forced({"gh": {K1}})`; refresh → `ERROR`, engine paused; a refresh during the
+    pause → `PAUSED`, no new poll; advance the clock to `RESET`, `tick()` → the run
+    gets `{K1}`. `tick()` starts the source only once both `reset_at` and
+    `last_started + interval` have passed; both hold here (`RESET = NOW + 10 min`,
+    `FakeSource` default interval 1 min).
 
 If a test file exceeds the file-size limit (`check_file_size`), put the new tests into
 `tests/hub/core/test_engine_forced.py` instead.

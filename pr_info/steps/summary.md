@@ -79,6 +79,7 @@ Design points:
 | `src/mcp_coder/hub/core/engine.py` | wire `force=self._source_runner.add_forced` | 2 |
 | `tests/hub/core/test_engine_actions.py` | marks set after merge + publish, none after failure | 2 |
 | `tests/hub/core/test_engine_sources.py` | take / pass / put back / re-run tests | 2 |
+| `tests/hub/core/test_engine_rate_limit.py` | put back over a rate-limit pause | 2 |
 | `src/mcp_coder/hub/core/actions/refresh_issue.py` | mark assessed issues, request `pr_health` refresh | 3 |
 | `tests/hub/core/actions/test_refresh_issue.py` | assessed / not assessed tests | 3 |
 | `docs/hub/architecture.md` | "One issue" and "PR health" rows | 3 |
