@@ -18,7 +18,11 @@ Toggle = Literal["interactive", "bot"]
 
 @dataclass(frozen=True)
 class CycleContext:
-    """What one cycle run gets; ``repos`` are the enabled repos in config order."""
+    """What one cycle run gets; ``repos`` are the enabled repos in config order.
+
+    ``requested`` is ``True`` for a run started by a run request, ``False``
+    for an interval (fallback) run.
+    """
 
     repos: tuple[RepoName, ...]
     registry: RepoRegistry
@@ -26,6 +30,7 @@ class CycleContext:
     settings: Settings
     snapshot: HubSnapshot
     stop: threading.Event
+    requested: bool = False
 
 
 class Cycle(Protocol):

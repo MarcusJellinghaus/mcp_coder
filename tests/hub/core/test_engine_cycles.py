@@ -4,15 +4,16 @@ from __future__ import annotations
 
 import threading
 import time
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from mcp_coder.hub.core.cycles.base import Cycle, CycleContext
 from mcp_coder.hub.core.engine import HubEngine
-from mcp_coder.hub.core.engine_cycles import CycleRunner
+from mcp_coder.hub.core.engine_cycles import CycleRunner, MakeContext
 from mcp_coder.hub.core.model import Fact, HubSnapshot, PartKey, RepoName
 from mcp_coder.hub.core.options import HubOptions
 from mcp_coder.hub.core.results import CycleResult
+from mcp_coder.hub.core.scheduler import DEBOUNCE
 from mcp_coder.hub.core.settings import Settings
 from tests.hub.conftest import (
     NOW,
@@ -30,6 +31,8 @@ from tests.hub.conftest import (
 )
 
 MINUTE = timedelta(minutes=1)
+HOUR = timedelta(hours=1)
+SECOND = timedelta(seconds=1)
 K1 = ("owner/repo", 1)
 K2 = ("owner/repo", 2)
 G1: PartKey[int] = PartKey("g1")
@@ -136,6 +139,153 @@ def test_runner_never_runs_a_cycle_twice_at_once() -> None:
         wait_for(lambda: len(cycle.contexts) == 2)
     finally:
         cycle.gate.set()
+        runner.stop_all()
+
+
+class _GapCycle(FakeCycle):
+    """Fake cycle with a ``min_gap`` attribute."""
+
+    def __init__(self, min_gap: timedelta) -> None:
+        super().__init__(interval=HOUR)
+        self.min_gap = min_gap
+
+
+def _make_runner(cycle: FakeCycle) -> CycleRunner:
+    def on_done(done: Cycle, _r: CycleResult | None, _e: BaseException | None) -> None:
+        runner.mark_done(done.name)
+
+    runner = CycleRunner([cycle], on_done)
+    return runner
+
+
+def _start(
+    runner: CycleRunner,
+    now: datetime,
+    interval: timedelta = MINUTE,
+    make_ctx: MakeContext = _runner_ctx,
+) -> bool:
+    """Call ``start_due``; return whether a run started, after it finished."""
+    runner.start_due(now, {"cyc": interval}, make_ctx)
+    if runner.states()["cyc"].last_started != now:
+        return False
+    wait_for(lambda: not runner.states()["cyc"].running)
+    return True
+
+
+def test_request_keeps_the_earliest_time() -> None:
+    runner = _make_runner(FakeCycle())
+    try:
+        runner.request("cyc", NOW)
+        runner.request("cyc", NOW + MINUTE)
+        runner.request("unknown", NOW)
+        assert runner.states()["cyc"].requested_at == NOW
+    finally:
+        runner.stop_all()
+
+
+def test_requested_run_and_timer_run_are_told_apart() -> None:
+    cycle = FakeCycle()
+    runner = _make_runner(cycle)
+    try:
+        assert _start(runner, NOW)
+        assert cycle.contexts[-1].requested is False
+        assert runner.states()["cyc"].last_timer_run == NOW
+        runner.request("cyc", NOW + SECOND)
+        assert not _start(runner, NOW + 10 * SECOND)
+        later = NOW + SECOND + DEBOUNCE
+        assert _start(runner, later)
+        assert cycle.contexts[-1].requested is True
+        state = runner.states()["cyc"]
+        assert state.last_started == later
+        assert state.last_timer_run == NOW
+        assert state.requested_at is None
+    finally:
+        runner.stop_all()
+
+
+def test_timer_run_wins_when_request_and_timer_are_both_due() -> None:
+    cycle = FakeCycle()
+    runner = _make_runner(cycle)
+    try:
+        assert _start(runner, NOW)
+        runner.request("cyc", NOW + 40 * SECOND)
+        later = NOW + 70 * SECOND
+        assert _start(runner, later)
+        assert cycle.contexts[-1].requested is False
+        state = runner.states()["cyc"]
+        assert state.requested_at is None
+        assert state.last_timer_run == later
+    finally:
+        runner.stop_all()
+
+
+def test_request_without_context_stays_pending() -> None:
+    cycle = FakeCycle()
+    runner = _make_runner(cycle)
+    try:
+        assert _start(runner, NOW)
+        runner.request("cyc", NOW + SECOND)
+        assert not _start(runner, NOW + 30 * SECOND, make_ctx=lambda _c, _s: None)
+        assert runner.states()["cyc"].requested_at == NOW + SECOND
+        assert _start(runner, NOW + 40 * SECOND)
+        assert cycle.contexts[-1].requested is True
+        assert runner.states()["cyc"].requested_at is None
+    finally:
+        runner.stop_all()
+
+
+def test_request_while_running_yields_one_follow_up_run() -> None:
+    cycle = FakeCycle()
+    cycle.gate.clear()
+    runner = _make_runner(cycle)
+    try:
+        runner.start_due(NOW, {"cyc": MINUTE}, _runner_ctx)
+        wait_for(lambda: len(cycle.contexts) == 1)
+        runner.request("cyc", NOW + SECOND)
+        runner.request("cyc", NOW + 2 * SECOND)
+        runner.start_due(NOW + 20 * SECOND, {"cyc": MINUTE}, _runner_ctx)
+        cycle.gate.set()
+        wait_for(lambda: not runner.states()["cyc"].running)
+        assert len(cycle.contexts) == 1
+        assert _start(runner, NOW + 21 * SECOND)
+        assert cycle.contexts[-1].requested is True
+        assert not _start(runner, NOW + 50 * SECOND)
+        assert len(cycle.contexts) == 2
+    finally:
+        cycle.gate.set()
+        runner.stop_all()
+
+
+def test_cycle_min_gap_is_honoured() -> None:
+    cycle = _GapCycle(2 * MINUTE)
+    runner = _make_runner(cycle)
+    try:
+        assert _start(runner, NOW, interval=HOUR)
+        runner.request("cyc", NOW + SECOND)
+        assert not _start(runner, NOW + MINUTE, interval=HOUR)
+        assert _start(runner, NOW + 2 * MINUTE, interval=HOUR)
+        assert cycle.contexts[-1].requested is True
+    finally:
+        runner.stop_all()
+
+
+def test_requests_do_not_starve_the_timer_run() -> None:
+    cycle = FakeCycle()
+    runner = _make_runner(cycle)
+    interval = 3 * MINUTE
+    try:
+        assert _start(runner, NOW, interval=interval)
+        starts: list[tuple[datetime, bool]] = []
+        now = NOW
+        while now < NOW + interval:
+            runner.request("cyc", now)
+            now += DEBOUNCE
+            assert _start(runner, now, interval=interval)
+            starts.append((now, cycle.contexts[-1].requested))
+        assert starts[-1] == (NOW + interval, False)
+        assert all(requested for _, requested in starts[:-1])
+        assert runner.states()["cyc"].last_timer_run == NOW + interval
+    finally:
         runner.stop_all()
 
 
