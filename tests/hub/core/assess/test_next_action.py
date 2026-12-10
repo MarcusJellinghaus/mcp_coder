@@ -75,12 +75,11 @@ from tests.hub.conftest import (
     DEFAULT_REPO,
     NOW,
     FnContributor,
-    make_assessment,
     make_context,
     make_issue,
     make_row_facts,
-    make_session,
 )
+from tests.hub.session_fixtures import make_assessment, make_session
 
 KEY: IssueKey = (DEFAULT_REPO, 1)
 S01B = "status-01b:analysed-awaiting-blocker"

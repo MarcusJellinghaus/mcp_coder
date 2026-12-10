@@ -45,9 +45,9 @@ from tests.hub.conftest import (
     NOW,
     make_issue,
     make_registry,
-    make_session,
     make_snapshot,
 )
+from tests.hub.session_fixtures import make_session
 
 CONFIG: VSCodeClaudeConfig = {"workspace_base": "C:/w", "max_sessions": 4}
 PREV_CAPACITY = Fact(LaunchCapacity(1, 3), NOW)

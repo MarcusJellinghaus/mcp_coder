@@ -7,7 +7,14 @@ from typing import Any
 
 import pytest
 
-from mcp_coder.hub.core.model import AssessContext, IssueKey, Scope
+from mcp_coder.hub.core.model import (
+    AssessContext,
+    HubSnapshot,
+    IssueKey,
+    RepoName,
+    RepoState,
+    Scope,
+)
 from mcp_coder.hub.core.rows import ROW_SELECTORS
 from mcp_coder.hub.core.rows.base import run_selectors
 from mcp_coder.hub.core.rows.favourites import (
@@ -22,6 +29,7 @@ from mcp_coder.hub.core.rows.favourites import (
     is_favourite,
     is_local_favourite,
     parse_stored,
+    prune_local_favourites,
     select_favourites,
     select_local_favourites,
     toggle_local_favourite,
@@ -30,10 +38,13 @@ from mcp_coder.hub.core.settings import DEFAULTS, Settings
 from mcp_coder.mcp_workspace_github import IssueData
 from tests.hub.conftest import (
     DEFAULT_REPO,
+    NOW,
     make_catalogue,
     make_context,
     make_issue,
+    make_registry,
     make_row,
+    make_snapshot,
 )
 
 S01 = "status-01:created"
@@ -280,3 +291,74 @@ def test_run_selectors_active_scope_local_favourite() -> None:
         (DEFAULT_REPO, 1): (LOCAL_FAVOURITES,),
         (DEFAULT_REPO, 2): ("active", LOCAL_FAVOURITES),
     }
+
+
+# ------------------------------------------------------------------ prune
+
+FETCHED = RepoState(last_fetched=NOW)
+
+
+def _prune_snapshot(repos: dict[str, RepoState], *issues: IssueData) -> HubSnapshot:
+    """Return a snapshot of ``issues`` (all of ``owner/repo``) with these repo states."""
+    return make_snapshot(
+        issues=_issues(*issues),
+        repos={RepoName(name): state for name, state in repos.items()},
+    )
+
+
+def test_prune_keeps_open_removes_closed_and_missing() -> None:
+    snapshot = _prune_snapshot(
+        {"repo": FETCHED}, make_issue(1), make_issue(2, state="closed")
+    )
+    stored = ["owner/repo#1", "owner/repo#2", "owner/repo#3"]
+    assert prune_local_favourites(stored, snapshot, make_registry("repo")) == [
+        "owner/repo#1"
+    ]
+
+
+def test_prune_matches_repo_casefolded() -> None:
+    snapshot = _prune_snapshot({"repo": FETCHED}, make_issue(1))
+    stored = ["OWNER/Repo#1", "OWNER/Repo#2"]
+    assert prune_local_favourites(stored, snapshot, make_registry("repo")) == [
+        "OWNER/Repo#1"
+    ]
+
+
+def test_prune_keeps_hidden_repo() -> None:
+    snapshot = _prune_snapshot({}, make_issue(1, state="closed"))
+    stored = ["owner/repo#1", "owner/repo#9"]
+    assert prune_local_favourites(stored, snapshot, make_registry("repo")) == stored
+
+
+def test_prune_keeps_unconfigured_repo() -> None:
+    snapshot = _prune_snapshot({"repo": FETCHED})
+    stored = ["someone/else#1"]
+    assert prune_local_favourites(stored, snapshot, make_registry("repo")) == stored
+
+
+@pytest.mark.parametrize(
+    "state",
+    [RepoState(last_fetched=None), RepoState(last_fetched=NOW, error="x")],
+    ids=["not fetched", "error"],
+)
+def test_prune_keeps_untrusted_repo(state: RepoState) -> None:
+    snapshot = _prune_snapshot({"repo": state}, make_issue(1, state="closed"))
+    stored = ["owner/repo#1", "owner/repo#2"]
+    assert prune_local_favourites(stored, snapshot, make_registry("repo")) == stored
+
+
+def test_prune_keeps_malformed_entry() -> None:
+    snapshot = _prune_snapshot({"repo": FETCHED})
+    assert prune_local_favourites(["bad"], snapshot, make_registry("repo")) == ["bad"]
+
+
+def test_prune_preserves_order() -> None:
+    snapshot = _prune_snapshot(
+        {"repo": FETCHED}, make_issue(3), make_issue(1), make_issue(2, state="closed")
+    )
+    stored = ["owner/repo#3", "owner/repo#2", "other/x#5", "owner/repo#1"]
+    assert prune_local_favourites(stored, snapshot, make_registry("repo")) == [
+        "owner/repo#3",
+        "other/x#5",
+        "owner/repo#1",
+    ]

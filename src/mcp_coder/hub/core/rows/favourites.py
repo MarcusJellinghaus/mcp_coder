@@ -8,11 +8,12 @@ assignment; ``is_favourite`` covers both kinds.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 
 from mcp_coder.mcp_workspace_github import IssueData
 
-from ..model import AssessContext, IssueKey, RowFacts, RowView
+from ..model import AssessContext, HubSnapshot, IssueKey, RowFacts, RowView
+from ..repos import RepoRegistry
 from .base import RowSelector
 
 FAVOURITES = "favourites"
@@ -89,6 +90,36 @@ def toggle_local_favourite(old: object, key: IssueKey, on: bool) -> list[str]:
     folded = stored.casefold()
     entries = [e for e in clean_local_favourites(old) if e.casefold() != folded]
     return [*entries, stored] if on else entries
+
+
+def prune_local_favourites(
+    stored: Sequence[str], snapshot: HubSnapshot, registry: RepoRegistry
+) -> list[str]:
+    """Return the entries of ``stored`` to keep, order preserved.
+
+    An entry is dropped only when its repo's data can be trusted — the repo is
+    configured, shown (has a ``RepoState``), fetched (``last_fetched``) and
+    without an error — and its issue is closed or missing from
+    ``snapshot.issues``. Every other entry, malformed ones included, is kept.
+    """
+    kept: list[str] = []
+    for entry in stored:
+        parsed = parse_stored(entry)
+        ref = registry.by_full_name(parsed[0]) if parsed is not None else None
+        state = snapshot.repos.get(ref.name) if ref is not None else None
+        if (
+            parsed is None
+            or ref is None
+            or state is None
+            or state.last_fetched is None
+            or state.error
+        ):
+            kept.append(entry)
+            continue
+        issue = snapshot.issues.get((ref.full_name, parsed[1]))
+        if issue is not None and issue["state"] == "open":
+            kept.append(entry)
+    return kept
 
 
 def select_favourites(

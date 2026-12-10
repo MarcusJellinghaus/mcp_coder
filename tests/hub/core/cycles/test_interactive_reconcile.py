@@ -43,12 +43,11 @@ from mcp_coder.workflows.vscodeclaude.types import (
 )
 from tests.hub.conftest import (
     NOW,
-    make_assessment,
     make_issue,
     make_registry,
-    make_session,
     make_snapshot,
 )
+from tests.hub.session_fixtures import make_assessment, make_session
 
 PREV_CAPACITY = Fact(LaunchCapacity(1, 3), NOW)
 Locks = tuple[bool, bool]
