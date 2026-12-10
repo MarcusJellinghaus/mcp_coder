@@ -174,7 +174,10 @@ NO_WINDOW_REASON = (
 INACTIVE_CONFIRM_SECONDS = 300.0
 """Seconds a session must have been inactive before it is restarted/deleted."""
 
-CONFIRMING_REASON = "inactive less than 5 min, waiting before acting"
+CONFIRMING_REASON = (
+    f"inactive less than {int(INACTIVE_CONFIRM_SECONDS // 60)} min,"
+    " waiting before acting"
+)
 
 
 def guard_reason(

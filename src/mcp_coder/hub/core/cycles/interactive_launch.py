@@ -20,8 +20,10 @@ held only around ``build_assessments``, and acts only if the fresh decision
 still calls for it; a launch recounts the occupied slots of all sessions
 there instead. A failed operation backs its issue off.
 
-``wake_at()`` is the earliest future back-off expiry: the engine then starts
-a requested run, so a retry does not wait for the timer.
+``wake_at()`` is the earliest future back-off expiry or launch-grace end of
+a session in grace (inactive ones, on a requested run): the engine then
+starts a requested run, so a retry, or the ``inactive_since`` stamp of a
+session that went inactive during grace, does not wait for the timer.
 
 Each outcome is logged by ``LaunchLog`` and becomes a row fact; row facts
 accumulate per issue across runs and expire after ``OUTCOME_TTL_FACTOR``
@@ -46,7 +48,10 @@ from mcp_coder.workflows.vscodeclaude.assessment import (
 from mcp_coder.workflows.vscodeclaude.cleanup import cleanup_session
 from mcp_coder.workflows.vscodeclaude.config import load_vscodeclaude_config
 from mcp_coder.workflows.vscodeclaude.cycle import run_launch_cycle
-from mcp_coder.workflows.vscodeclaude.detection import LAUNCH_GRACE_SECONDS
+from mcp_coder.workflows.vscodeclaude.detection import (
+    LAUNCH_GRACE_SECONDS,
+    launch_grace_end,
+)
 from mcp_coder.workflows.vscodeclaude.eligible_launch import process_eligible_issues
 from mcp_coder.workflows.vscodeclaude.session_restart import restart_closed_sessions
 from mcp_coder.workflows.vscodeclaude.sessions import load_sessions
@@ -258,6 +263,38 @@ def _start(
     return "failed"
 
 
+def _grace_wakes(
+    store: Sequence[VSCodeClaudeSession],
+    now: datetime,
+    assessments: Mapping[str, SessionAssessment] | None = None,
+) -> list[datetime]:
+    """Return the launch-grace ends of the stored sessions still in grace.
+
+    ``inactive_since`` is stamped only outside grace, and a session that went
+    inactive during grace keeps its decided kind when grace ends, so no change
+    of the signature requests the run that stamps it. Waking at grace end
+    starts that run.
+
+    Args:
+        store: The stored sessions.
+        now: Current time.
+        assessments: When given, only sessions assessed inactive count.
+
+    Returns:
+        One grace end per counted session still in grace.
+    """
+    wakes: list[datetime] = []
+    for session in store:
+        if assessments is not None:
+            assessment = assessments.get(session["folder"])
+            if assessment is None or assessment.verdict.active:
+                continue
+        end = launch_grace_end(session, now)
+        if end is not None:
+            wakes.append(end)
+    return wakes
+
+
 @dataclass
 class _Batch:
     """Running state of a requested run's operations."""
@@ -291,8 +328,10 @@ class InteractiveLaunchCycle:
         """Outcome row facts accumulated per issue across runs (both paths)."""
         self._backoff: dict[IssueKey, Backoff] = {}
         """Per-issue back-off after failed operations or retries (both paths)."""
+        self._grace_wakes: list[datetime] = []
+        """Launch-grace ends of sessions in grace seen by the current run."""
         self._next_wake: datetime | None = None
-        """Earliest future ``retry_at``, recomputed at the end of every run."""
+        """Earliest future ``retry_at`` or grace end, recomputed after every run."""
 
     def signature(
         self,
@@ -319,10 +358,11 @@ class InteractiveLaunchCycle:
         )
 
     def wake_at(self) -> datetime | None:
-        """Return the earliest future back-off ``retry_at`` of the last run.
+        """Return the earliest future back-off ``retry_at`` or grace end of the last run.
 
         The engine starts a requested run once it is reached, so an expired
-        back-off is retried without waiting for the timer.
+        back-off is retried, and a session that went inactive during launch
+        grace is stamped, without waiting for the timer.
         """
         return self._next_wake
 
@@ -334,16 +374,15 @@ class InteractiveLaunchCycle:
             ``LAUNCH_CAPACITY`` global fact; a stopped or undelivered run
             keeps the facts.
         """
+        self._grace_wakes = []
         try:
             if ctx.requested:
                 return self._reconcile(ctx)
             return self._run_full(ctx)
         finally:
             now = _now()
-            self._next_wake = min(
-                (b.retry_at for b in self._backoff.values() if b.retry_at > now),
-                default=None,
-            )
+            wakes = [b.retry_at for b in self._backoff.values()] + self._grace_wakes
+            self._next_wake = min((at for at in wakes if at > now), default=None)
 
     def _run_full(self, ctx: CycleContext) -> CycleResult:
         """Run G2's launch cycle once (the timer fallback, with its housekeeping).
@@ -385,6 +424,8 @@ class InteractiveLaunchCycle:
                 return self._carry_over(ctx)
             config = self._load_config()
             store = self._load_store()["sessions"]
+            # No assessments here: every session in grace wakes the cycle.
+            self._grace_wakes = _grace_wakes(store, start)
             cache = snapshot_cache(ctx.snapshot, ctx.registry, store)
             try:
                 result = self._launch(
@@ -497,6 +538,7 @@ class InteractiveLaunchCycle:
                     rate_limit=exc,
                 )
             stamped = stamp_inactive_since(assessments)
+        self._grace_wakes = _grace_wakes(store, _now(), assessments)
         batch = _Batch(occupied_count(assessments))
         outcomes: list[LaunchOutcome] = []
         rate_limit: GitHubRateLimitError | None = None

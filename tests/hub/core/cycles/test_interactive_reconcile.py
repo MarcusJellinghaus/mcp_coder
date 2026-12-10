@@ -26,8 +26,10 @@ from mcp_coder.hub.core.detection_lock import DETECTION_LOCK
 from mcp_coder.hub.core.interactive import SESSIONS_LOCK
 from mcp_coder.hub.core.model import Fact, HubSnapshot, RepoName, RepoState
 from mcp_coder.hub.core.options import HubOptions
+from mcp_coder.hub.core.scheduler import ItemState, due
 from mcp_coder.hub.core.settings import Settings
 from mcp_coder.mcp_workspace_github import GitHubRateLimitError
+from mcp_coder.workflows.vscodeclaude.detection import LAUNCH_GRACE_SECONDS
 from mcp_coder.workflows.vscodeclaude.types import (
     LaunchCycleResult,
     LaunchOutcome,
@@ -592,6 +594,57 @@ def test_wake_at_follows_the_back_off(fakes: Fakes) -> None:
     fakes.start_ok = True
     cycle.run(_ctx(snapshot))
     assert cycle.wake_at() is None
+
+
+def _in_grace(session: VSCodeClaudeSession, seconds: int) -> None:
+    session["started_at"] = (NOW - timedelta(seconds=seconds)).isoformat()
+
+
+def test_inactive_session_in_grace_is_stamped_once_grace_ends(fakes: Fakes) -> None:
+    session = fakes.add_session(1, SessionAction.SKIP, within_grace=True)
+    _in_grace(session, 20)
+    cycle = fakes.cycle()
+    cycle.run(_ctx(_snapshot([_row(1, SessionAction.SKIP)])))
+    grace_end = NOW + timedelta(seconds=LAUNCH_GRACE_SECONDS - 20)
+    assert cycle.wake_at() == grace_end
+
+    # The wake makes the cycle due before its fallback timer.
+    name = cycle.name
+    start = NOW + cycle.min_gap
+    state = {name: ItemState(last_started=NOW, last_timer_run=NOW)}
+    assert not due(state, {name: cycle.interval}, start, min_gaps={name: cycle.min_gap})
+    assert due(
+        state,
+        {name: cycle.interval},
+        start,
+        min_gaps={name: cycle.min_gap},
+        wakes={name: cycle.wake_at()},
+    ) == [name]
+
+    # That requested run sees the session outside grace and stamps it.
+    fakes.clock = start
+    fakes.batch[session["folder"]] = _assessment(session["folder"], SessionAction.SKIP)
+    cycle.run(_ctx(_snapshot([_row(1, SessionAction.SKIP)])))
+    assert fakes.stamp_calls == 2
+    assert cycle.wake_at() is None
+
+
+def test_active_session_in_grace_does_not_wake(fakes: Fakes) -> None:
+    session = fakes.add_session(
+        1, SessionAction.KEEP_ACTIVE, active=True, within_grace=True
+    )
+    _in_grace(session, 20)
+    cycle = fakes.cycle()
+    cycle.run(_ctx(_snapshot([_row(1, SessionAction.KEEP_ACTIVE)])))
+    assert cycle.wake_at() is None
+
+
+def test_timer_run_wakes_at_the_grace_end_of_a_session_in_grace(fakes: Fakes) -> None:
+    session = fakes.add_session(1, SessionAction.SKIP)
+    _in_grace(session, 50)
+    cycle = fakes.cycle()
+    cycle.run(_ctx(_snapshot(), requested=False))
+    assert cycle.wake_at() == NOW + timedelta(seconds=LAUNCH_GRACE_SECONDS - 50)
 
 
 # --- outcome accumulation -----------------------------------------------------

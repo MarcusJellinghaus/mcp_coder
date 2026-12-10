@@ -15,7 +15,7 @@ PID, computing the raw signals plus ``directory_empty`` / ``within_grace`` /
 import logging
 import re
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -504,6 +504,20 @@ def _session_age_seconds(session: VSCodeClaudeSession, now: datetime) -> float:
         _age_since(session.get("started_at"), now),
         _age_since(session.get("restarted_at"), now),
     )
+
+
+def launch_grace_end(session: VSCodeClaudeSession, now: datetime) -> datetime | None:
+    """When the session's launch grace ends, measured as ``within_grace`` is.
+
+    Returns:
+        ``now`` plus the grace left since the later of ``started_at`` /
+        ``restarted_at``; ``None`` once the grace is over or without a usable
+        timestamp.
+    """
+    age = _session_age_seconds(session, now)
+    if age >= LAUNCH_GRACE_SECONDS:
+        return None
+    return now + timedelta(seconds=LAUNCH_GRACE_SECONDS - age)
 
 
 def gather_signals(

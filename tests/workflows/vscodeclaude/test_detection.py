@@ -22,9 +22,11 @@ import pytest
 
 from mcp_coder.workflows.vscodeclaude.assessment_layers import assess_liveness
 from mcp_coder.workflows.vscodeclaude.detection import (
+    LAUNCH_GRACE_SECONDS,
     capture_detection_snapshot,
     clear_vscode_window_cache,
     gather_signals,
+    launch_grace_end,
 )
 from mcp_coder.workflows.vscodeclaude.types import LivenessRule, LivenessVerdict
 from tests.workflows.vscodeclaude._detection_helpers import (
@@ -691,3 +693,25 @@ class TestGatherSignalsTitleAuthoritative:
         verdict = assess_liveness(gather_signals(_session(str(tmp_path)), snapshot))
 
         assert verdict == LivenessVerdict(active=False, rule=LivenessRule.NO_WINDOW)
+
+
+class TestLaunchGraceEnd:
+    """When a session's launch grace ends."""
+
+    NOW = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
+
+    def _session(self, **times: str) -> dict[str, str]:
+        return {"folder": "C:/w/a_1", **times}
+
+    def test_in_grace_ends_grace_seconds_after_the_later_start(self) -> None:
+        session = self._session(
+            started_at=(self.NOW - timedelta(hours=1)).isoformat(),
+            restarted_at=(self.NOW - timedelta(seconds=20)).isoformat(),
+        )
+        end = launch_grace_end(session, self.NOW)  # type: ignore[arg-type]
+        assert end == self.NOW + timedelta(seconds=LAUNCH_GRACE_SECONDS - 20)
+
+    def test_past_grace_or_without_timestamps_is_none(self) -> None:
+        old = self._session(started_at=(self.NOW - timedelta(hours=1)).isoformat())
+        assert launch_grace_end(old, self.NOW) is None  # type: ignore[arg-type]
+        assert launch_grace_end(self._session(), self.NOW) is None  # type: ignore[arg-type]
