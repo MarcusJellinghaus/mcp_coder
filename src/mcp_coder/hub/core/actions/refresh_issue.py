@@ -1,4 +1,8 @@
-"""Row action ``refresh_issue``: quick refresh of one issue (R-71) via MW1."""
+"""Row action ``refresh_issue``: quick refresh of one issue (R-71) via MW1.
+
+An issue the ``pr_health`` source assesses also gets its PR re-checked:
+the result carries a force mark for that source, which bypasses its caches.
+"""
 
 from __future__ import annotations
 
@@ -13,6 +17,8 @@ from mcp_coder.mcp_workspace_github import (
 from ..model import Fact, HubSnapshot, RepoName, RowView
 from ..rate_budget import utc_now
 from ..results import ActionResult
+from ..sources.pr_health import SOURCE_NAME as PR_HEALTH
+from ..sources.pr_health import is_assessed
 from .base import Action, ActionContext
 
 
@@ -23,17 +29,22 @@ def _always(row: RowView | None, repo: RepoName | None, snapshot: HubSnapshot) -
 
 
 def _refresh(ctx: ActionContext, row: RowView | None) -> ActionResult:
-    """Re-read the row's issue from GitHub into the shared issue cache.
+    """Re-read the row's issue from GitHub; re-check its PR when assessed.
 
     The cache file is the one the ``issue_cache`` source reads, so the
-    identifier is built from the repo's full name. Exceptions (rate limit,
+    identifier is built from the repo's full name. When the ``pr_health``
+    source assesses the re-read issue (same rule as the source), the result
+    marks the key for that source and requests its run, so the PR is
+    re-checked with cached results bypassed. Exceptions (rate limit,
     ``ValueError``, any other) propagate to the engine's ``_run_action``,
     which logs them and turns them into a not-ok result.
 
     Returns:
         The refreshed issue fact plus a memory update stamping
-        ``refreshed_at``; a removal when the issue is gone or transferred;
-        or a not-ok result when there is no row or its repo is not configured.
+        ``refreshed_at`` (and, for an assessed issue, the ``pr_health`` force
+        mark and refresh request); a removal when the issue is gone or
+        transferred; or a not-ok result when there is no row or its repo is
+        not configured.
     """
     if row is None:
         return ActionResult(ok=False, message="issue not listed")
@@ -48,10 +59,18 @@ def _refresh(ctx: ActionContext, row: RowView | None) -> ActionResult:
     )
     if data is None:
         return ActionResult(ok=True, removed_issues=frozenset({row.key}))
-    return ActionResult(
+    result = ActionResult(
         ok=True,
         issues={row.key: Fact(data, read_at)},
         memory={row.key: lambda m: dataclasses.replace(m, refreshed_at=read_at)},
+    )
+    active = frozenset({row.key}) if "active" in row.selected_by else frozenset()
+    if not is_assessed(row.key, data, active, ctx.snapshot.links.is_parent):
+        return result
+    return dataclasses.replace(
+        result,
+        force={PR_HEALTH: frozenset({row.key})},
+        refresh={PR_HEALTH: False},
     )
 
 
