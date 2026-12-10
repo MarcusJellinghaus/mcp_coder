@@ -15,6 +15,7 @@ import pytest
 
 from mcp_coder.workflows.vscodeclaude.assessment_layers import (
     CONFIRMING_REASON,
+    INACTIVE_CONFIRM_SECONDS,
     NO_WINDOW_REASON,
     _ineligibility_reasons,
     assess_issue_state,
@@ -246,22 +247,29 @@ class TestAssessTransition:
         assert transition.prior_last_active is prior
         assert transition == make_transition(prior)
 
+    @pytest.mark.parametrize("seconds", [None, 0.0, 120.0, INACTIVE_CONFIRM_SECONDS])
+    def test_carries_inactive_seconds(self, seconds: float | None) -> None:
+        transition = assess_transition(False, make_inactive(), seconds)
+        assert transition.inactive_seconds == seconds
+
 
 _NO_WINDOW = make_inactive(LivenessRule.NO_WINDOW)
+_LONG = INACTIVE_CONFIRM_SECONDS
+_SHORT = INACTIVE_CONFIRM_SECONDS - 1
 
 
 class TestDecideGuards:
-    """Override (NO_WINDOW) and confirmation guards on DELETE/RESTART."""
+    """Override (NO_WINDOW) and time guards on DELETE/RESTART."""
 
     @pytest.mark.parametrize(
-        ("verdict", "eligible", "git_status", "prior", "action", "reason"),
+        ("verdict", "eligible", "git_status", "inactive", "action", "reason"),
         [
-            (make_inactive(), False, "Clean", False, SessionAction.DELETE, None),
+            (make_inactive(), False, "Clean", _LONG, SessionAction.DELETE, None),
             (
                 make_inactive(),
                 False,
                 "Clean",
-                True,
+                _SHORT,
                 SessionAction.SKIP,
                 CONFIRMING_REASON,
             ),
@@ -273,13 +281,13 @@ class TestDecideGuards:
                 SessionAction.SKIP,
                 CONFIRMING_REASON,
             ),
-            (_NO_WINDOW, False, "Clean", False, SessionAction.SKIP, NO_WINDOW_REASON),
-            (make_inactive(), True, "Clean", False, SessionAction.RESTART, None),
+            (_NO_WINDOW, False, "Clean", _LONG, SessionAction.SKIP, NO_WINDOW_REASON),
+            (make_inactive(), True, "Clean", _LONG, SessionAction.RESTART, None),
             (
                 make_inactive(),
                 True,
                 "Clean",
-                True,
+                _SHORT,
                 SessionAction.SKIP,
                 CONFIRMING_REASON,
             ),
@@ -291,7 +299,7 @@ class TestDecideGuards:
                 SessionAction.SKIP,
                 CONFIRMING_REASON,
             ),
-            (_NO_WINDOW, True, "Clean", False, SessionAction.RESTART, None),
+            (_NO_WINDOW, True, "Clean", _LONG, SessionAction.RESTART, None),
             (_NO_WINDOW, True, "Clean", None, SessionAction.SKIP, CONFIRMING_REASON),
             (make_inactive(), True, "Dirty", None, SessionAction.SKIP, "dirty"),
             (make_inactive(), False, "Dirty", None, SessionAction.SKIP, "dirty"),
@@ -320,22 +328,86 @@ class TestDecideGuards:
         verdict: LivenessVerdict,
         eligible: bool,
         git_status: str,
-        prior: bool | None,
+        inactive: float | None,
         action: SessionAction,
         reason: str | None,
     ) -> None:
         state = make_eligible_state() if eligible else make_stale_state()
-        decision = decide(verdict, state, make_transition(prior), git_status, False)
+        transition = make_transition(False, inactive)
+        decision = decide(verdict, state, transition, git_status, False)
         assert decision.action == action
         assert decision.destructive is (action == SessionAction.DELETE)
         if reason is not None:
             assert decision.reason == reason
 
-    def test_guard_reason_allows_confirmed_no_match_delete(self) -> None:
+    @pytest.mark.parametrize(
+        ("seconds", "expected"),
+        [
+            (None, CONFIRMING_REASON),
+            (0.0, CONFIRMING_REASON),
+            (_SHORT, CONFIRMING_REASON),
+            (_LONG, None),
+            (_LONG * 10, None),
+        ],
+    )
+    @pytest.mark.parametrize("action", [SessionAction.DELETE, SessionAction.RESTART])
+    def test_time_guard(
+        self, seconds: float | None, expected: str | None, action: SessionAction
+    ) -> None:
+        transition = make_transition(False, seconds)
+        assert guard_reason(make_inactive(), transition, action) == expected
+
+    @pytest.mark.parametrize("prior", [True, False, None])
+    def test_prior_baseline_does_not_pass_the_guard(self, prior: bool | None) -> None:
+        """Without a stamp the guard holds, whatever the prior baseline says."""
+        transition = make_transition(prior, None)
         assert (
-            guard_reason(make_inactive(), make_transition(False), SessionAction.DELETE)
+            guard_reason(make_inactive(), transition, SessionAction.DELETE)
+            == CONFIRMING_REASON
+        )
+
+    def test_guard_reason_allows_long_inactive_no_match_delete(self) -> None:
+        assert (
+            guard_reason(
+                make_inactive(), make_transition(False, _LONG), SessionAction.DELETE
+            )
             is None
         )
+
+    def test_no_window_delete_holds_even_when_user_requested(self) -> None:
+        reason = guard_reason(
+            _NO_WINDOW,
+            make_transition(False, _LONG),
+            SessionAction.DELETE,
+            user_requested=True,
+        )
+        assert reason == NO_WINDOW_REASON
+
+    @pytest.mark.parametrize("action", [SessionAction.DELETE, SessionAction.RESTART])
+    def test_user_requested_skips_time_guard(self, action: SessionAction) -> None:
+        transition = make_transition(None, None)
+        assert (
+            guard_reason(make_inactive(), transition, action, user_requested=True)
+            is None
+        )
+
+    @pytest.mark.parametrize(
+        ("eligible", "action"),
+        [(True, SessionAction.RESTART), (False, SessionAction.DELETE)],
+    )
+    def test_decide_user_requested_acts_without_stamp(
+        self, eligible: bool, action: SessionAction
+    ) -> None:
+        state = make_eligible_state() if eligible else make_stale_state()
+        decision = decide(
+            make_inactive(),
+            state,
+            make_transition(None, None),
+            "Clean",
+            False,
+            user_requested=True,
+        )
+        assert decision.action == action
 
 
 class TestDecide:
@@ -475,6 +547,33 @@ class TestAssessSession:
         )
         assert assessment.transition.flipped_to_inactive is False
 
+    @pytest.mark.parametrize("seconds", [None, 42.0])
+    def test_copies_inactive_seconds_into_transition(
+        self, seconds: float | None
+    ) -> None:
+        assessment = assess_session(
+            folder="C:/work/issue-42",
+            signals=make_signals(inactive_seconds=seconds),
+            issue_facts=make_issue_facts(),
+            git_status="Clean",
+            directory_empty=False,
+            prior_last_active=False,
+        )
+        assert assessment.transition.inactive_seconds == seconds
+
+    def test_user_requested_restarts_without_stamp(self) -> None:
+        kwargs: dict[str, Any] = {
+            "folder": "C:/work/issue-42",
+            "signals": make_signals(),
+            "issue_facts": make_issue_facts(),
+            "git_status": "Clean",
+            "directory_empty": False,
+            "prior_last_active": None,
+        }
+        assert assess_session(**kwargs).decision.action == SessionAction.SKIP
+        requested = assess_session(**kwargs, user_requested=True)
+        assert requested.decision.action == SessionAction.RESTART
+
     def test_embeds_all_four_sub_results(self) -> None:
         assessment = assess_session(
             folder="C:/work/issue-42",
@@ -520,7 +619,7 @@ class TestWouldDelete:
 
     def test_ineligible_clean_session(self) -> None:
         assessment = _closed_session()
-        # The confirmation guard holds the delete back this cycle only.
+        # The time guard holds the delete back until inactive long enough.
         assert assessment.decision.action == SessionAction.SKIP
         assert would_delete(assessment) is True
 

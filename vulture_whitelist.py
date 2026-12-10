@@ -491,6 +491,7 @@ _.vscode_pid_create_time
 # dict keys (e.g. session["last_active"]); vulture cannot see that usage.
 _.last_active
 _.last_active_rule
+_.inactive_since
 
 # test_session_restart_branch_integration.py - Unpacked but unused in test assertion
 _.user

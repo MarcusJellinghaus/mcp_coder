@@ -8,6 +8,7 @@ import pytest
 
 from mcp_coder.mcp_workspace_github import BodyTrust, BodyTrustResult, BranchLookup
 from mcp_coder.workflows.vscodeclaude.assessment_layers import (
+    INACTIVE_CONFIRM_SECONDS,
     IssueFacts,
     assess_issue_state,
     assess_session,
@@ -144,6 +145,7 @@ def make_signals(
     directory_empty: bool = False,
     window_count: int = 0,
     title_authoritative: bool = False,
+    inactive_seconds: float | None = None,
 ) -> DetectionSignals:
     """Build DetectionSignals with everything off by default."""
     return DetectionSignals(
@@ -157,6 +159,7 @@ def make_signals(
         directory_empty=directory_empty,
         window_count=window_count,
         title_authoritative=title_authoritative,
+        inactive_seconds=inactive_seconds,
     )
 
 
@@ -169,7 +172,8 @@ def make_assessment(
     """Build a minimal :class:`SessionAssessment` for assessment consumer tests.
 
     Consumers read ``verdict.active`` and ``decision.action``; the remaining
-    typed sub-results are filled with neutral defaults.
+    typed sub-results are filled with neutral defaults. An inactive session
+    has been inactive long enough to pass the time guard.
     """
     rule = LivenessRule.TITLE if active else LivenessRule.NO_MATCH
     return SessionAssessment(
@@ -183,7 +187,11 @@ def make_assessment(
             is_unassigned=False,
             is_eligible=True,
         ),
-        transition=Transition(flipped_to_inactive=False, prior_last_active=False),
+        transition=Transition(
+            flipped_to_inactive=False,
+            prior_last_active=False,
+            inactive_seconds=None if active else INACTIVE_CONFIRM_SECONDS,
+        ),
         decision=Decision(action=action, reason="", destructive=False),
     )
 
@@ -259,13 +267,23 @@ def make_stale_state(stale_target: str | None = "status-05:bot-pickup") -> Issue
     )
 
 
-# Prior ``False`` = confirmed inactive, so DELETE/RESTART pass the guards.
-NO_FLIP = Transition(flipped_to_inactive=False, prior_last_active=False)
+# Inactive for INACTIVE_CONFIRM_SECONDS, so DELETE/RESTART pass the time guard.
+NO_FLIP = Transition(
+    flipped_to_inactive=False,
+    prior_last_active=False,
+    inactive_seconds=INACTIVE_CONFIRM_SECONDS,
+)
 
 
-def make_transition(prior: bool | None) -> Transition:
+def make_transition(
+    prior: bool | None, inactive_seconds: float | None = None
+) -> Transition:
     """A transition for an inactive verdict with the given prior baseline."""
-    return Transition(flipped_to_inactive=prior is True, prior_last_active=prior)
+    return Transition(
+        flipped_to_inactive=prior is True,
+        prior_last_active=prior,
+        inactive_seconds=inactive_seconds,
+    )
 
 
 def make_session() -> VSCodeClaudeSession:
@@ -309,13 +327,15 @@ def _build_assessment(
     is_ineligible: bool = False,
     stale_target: str | None = None,
     prior_last_active: bool | None = False,
+    inactive_seconds: float | None = INACTIVE_CONFIRM_SECONDS,
 ) -> SessionAssessment:
     """Build the :class:`SessionAssessment` a status row renders.
 
     The status table now reads the assessment instead of recomputing liveness /
     staleness / git status, so tests inject one built from the same pure layer
     functions production uses (``assess_session``). Folder existence is detected
-    from disk so missing-folder cases need no extra flag.
+    from disk so missing-folder cases need no extra flag. By default an
+    inactive session has been inactive long enough to pass the time guard.
     """
     folder_exists = Path(session["folder"]).exists()
     if not folder_exists:
@@ -335,6 +355,7 @@ def _build_assessment(
         directory_empty=not folder_exists,
         window_count=0,
         title_authoritative=False,
+        inactive_seconds=inactive_seconds,
     )
     issue_facts = IssueFacts(
         is_closed=is_closed,

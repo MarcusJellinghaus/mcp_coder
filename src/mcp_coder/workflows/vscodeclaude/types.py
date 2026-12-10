@@ -23,6 +23,8 @@ class VSCodeClaudeSession(TypedDict):
     # Persisted liveness baseline ("never observed" until first apply() run).
     last_active: bool | None
     last_active_rule: str | None
+    # ISO 8601 UTC; when the session was first assessed inactive outside grace.
+    inactive_since: NotRequired[str]
 
 
 class LivenessRule(StrEnum):
@@ -64,6 +66,8 @@ class DetectionSignals:
     directory_empty: bool  # plain bool, computed in gather_signals (Step 4)
     window_count: int  # VSCode windows seen in the snapshot (diagnostic)
     title_authoritative: bool  # a title miss is trusted (past grace only)
+    # min(age since inactive_since, age_seconds); None without a usable stamp.
+    inactive_seconds: float | None = None
 
 
 @dataclass(frozen=True)
@@ -95,7 +99,9 @@ class Transition:
     """Result of the transition layer."""
 
     flipped_to_inactive: bool  # active -> inactive flip flag
-    prior_last_active: bool | None  # persisted baseline; False = confirmed inactive
+    prior_last_active: bool | None  # persisted baseline (log/audit only)
+    # Seconds the session has been inactive; None = not stamped yet.
+    inactive_seconds: float | None = None
 
 
 @dataclass(frozen=True)
@@ -169,6 +175,7 @@ class SessionAssessment:
                 "directory_empty": self.signals.directory_empty,
                 "window_count": self.signals.window_count,
                 "title_authoritative": self.signals.title_authoritative,
+                "inactive_seconds": self.signals.inactive_seconds,
             },
             "verdict": {
                 "active": self.verdict.active,
@@ -178,6 +185,7 @@ class SessionAssessment:
             "transition": {
                 "flipped_to_inactive": self.transition.flipped_to_inactive,
                 "prior_last_active": self.transition.prior_last_active,
+                "inactive_seconds": self.transition.inactive_seconds,
             },
             "decision": {
                 "action": self.decision.action.value,

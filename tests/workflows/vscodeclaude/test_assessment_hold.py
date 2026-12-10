@@ -13,6 +13,7 @@ from mcp_coder.workflow_utils.issue_helpers import BLOCKED_BY_DEPENDENCY
 from mcp_coder.workflows.vscodeclaude.assessment import _issue_facts
 from mcp_coder.workflows.vscodeclaude.assessment_layers import (
     CONFIRMING_REASON,
+    INACTIVE_CONFIRM_SECONDS,
     assess_issue_state,
     decide,
 )
@@ -49,13 +50,13 @@ class TestDecideHold:
             destructive=False,
         )
 
-    @pytest.mark.parametrize("prior", [None, True])
-    def test_guard_skip_wins_over_hold(self, prior: bool | None) -> None:
-        """Not yet confirmed inactive -> the guard's SKIP, not HOLD."""
+    @pytest.mark.parametrize("seconds", [None, INACTIVE_CONFIRM_SECONDS - 1])
+    def test_guard_skip_wins_over_hold(self, seconds: float | None) -> None:
+        """Not inactive long enough -> the guard's SKIP, not HOLD."""
         decision = decide(
             make_inactive(),
             _dependency_blocked_state(),
-            make_transition(prior),
+            make_transition(False, seconds),
             "Clean",
             False,
         )

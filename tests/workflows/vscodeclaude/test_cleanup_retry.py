@@ -4,6 +4,9 @@ from pathlib import Path
 import pytest
 
 from mcp_coder.utils.folder_deletion import DeletionResult
+from mcp_coder.workflows.vscodeclaude.assessment_layers import (
+    INACTIVE_CONFIRM_SECONDS,
+)
 from mcp_coder.workflows.vscodeclaude.cleanup import (
     cleanup_stale_sessions,
     delete_session_folder,
@@ -144,10 +147,13 @@ class TestSoftDeleteAndRetry:
         assert folder.exists()
         assert load_to_be_deleted(str(tmp_path)) == {folder_name}
 
+    @pytest.mark.parametrize(
+        "seconds", [INACTIVE_CONFIRM_SECONDS, INACTIVE_CONFIRM_SECONDS * 2]
+    )
     def test_cleanup_retry_inactive_assessment_retries_delete(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, seconds: float
     ) -> None:
-        """Inactive assessment + folder present -> retry safe_delete_folder."""
+        """Inactive long enough + folder present -> retry safe_delete_folder."""
         from mcp_coder.workflows.vscodeclaude.helpers import (
             TO_BE_DELETED_FILENAME,
             load_to_be_deleted,
@@ -175,7 +181,11 @@ class TestSoftDeleteAndRetry:
             mock_safe_delete,
         )
 
-        assessments = {str(folder): _assessment(folder, action=SessionAction.DELETE)}
+        assessments = {
+            str(folder): _assessment(
+                folder, action=SessionAction.DELETE, inactive_seconds=seconds
+            )
+        }
         cleanup_stale_sessions(
             workspace_base=str(tmp_path), assessments=assessments, dry_run=False
         )
@@ -184,21 +194,22 @@ class TestSoftDeleteAndRetry:
         assert load_to_be_deleted(str(tmp_path)) == set()
 
     @pytest.mark.parametrize(
-        ("rule", "prior"),
+        ("rule", "seconds"),
         [
-            (LivenessRule.NO_WINDOW, False),
+            (LivenessRule.NO_WINDOW, INACTIVE_CONFIRM_SECONDS),
             (LivenessRule.NO_MATCH, None),
+            (LivenessRule.NO_MATCH, INACTIVE_CONFIRM_SECONDS - 1),
         ],
-        ids=["no_window", "unconfirmed"],
+        ids=["no_window", "unstamped", "under_confirm_time"],
     )
     def test_cleanup_retry_guarded_assessment_spares_folder(
         self,
         tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
         rule: LivenessRule,
-        prior: bool | None,
+        seconds: float | None,
     ) -> None:
-        """NO_WINDOW or not-yet-confirmed inactive -> not deleted, stays queued."""
+        """NO_WINDOW or inactive too briefly -> not deleted, stays queued."""
         from mcp_coder.workflows.vscodeclaude.helpers import (
             TO_BE_DELETED_FILENAME,
             load_to_be_deleted,
@@ -230,7 +241,7 @@ class TestSoftDeleteAndRetry:
                 folder,
                 action=SessionAction.SKIP,
                 rule=rule,
-                prior_last_active=prior,
+                inactive_seconds=seconds,
             )
         }
         cleanup_stale_sessions(

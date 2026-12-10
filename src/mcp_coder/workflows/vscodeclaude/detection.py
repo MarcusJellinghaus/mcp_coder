@@ -515,15 +515,15 @@ def gather_signals(
     dict, ``Path`` existence, and the stored PID. ``folder_exists`` and
     ``pid_alive`` are gathered INDEPENDENTLY (R6) — there is no folder-gone
     short-circuit, so a live process for a deleted folder stays reachable as a
-    zombie precursor. ``directory_empty``, ``within_grace``, ``window_count``
-    and ``title_authoritative`` are computed here as plain values so the
-    downstream ``types``/``decide`` stay pure. An authoritative title miss
-    logs the snapshot's window titles at DEBUG.
+    zombie precursor. ``directory_empty``, ``within_grace``, ``window_count``,
+    ``title_authoritative`` and ``inactive_seconds`` are computed here as plain
+    values so the downstream ``types``/``decide`` stay pure. An authoritative
+    title miss logs the snapshot's window titles at DEBUG.
 
     Returns:
         A frozen :class:`DetectionSignals` with the raw signals plus
-        ``directory_empty``, ``within_grace``, ``window_count`` and
-        ``title_authoritative``.
+        ``directory_empty``, ``within_grace``, ``window_count``,
+        ``title_authoritative`` and ``inactive_seconds``.
     """
     folder = session["folder"]
     folder_path = Path(folder)
@@ -538,6 +538,10 @@ def gather_signals(
 
     age_seconds = _session_age_seconds(session, snapshot.captured_at)
     within_grace = age_seconds < LAUNCH_GRACE_SECONDS
+    # Capped by the session age: a stamp older than the last (re)start counts
+    # only from that start. The minimum of ages tolerates naive/aware mixes.
+    since = _age_since(session.get("inactive_since"), snapshot.captured_at)
+    inactive_seconds = None if since == float("inf") else min(since, age_seconds)
 
     window_count = len(snapshot.window_titles)
     title_authoritative = bool(
@@ -564,4 +568,5 @@ def gather_signals(
         directory_empty=directory_empty,
         window_count=window_count,
         title_authoritative=title_authoritative,
+        inactive_seconds=inactive_seconds,
     )

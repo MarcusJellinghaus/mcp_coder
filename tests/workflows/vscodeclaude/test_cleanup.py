@@ -20,6 +20,7 @@ import pytest
 from mcp_coder.utils.folder_deletion import DeletionResult
 from mcp_coder.workflows.vscodeclaude.assessment_layers import (
     CONFIRMING_REASON,
+    INACTIVE_CONFIRM_SECONDS,
     decide,
 )
 from mcp_coder.workflows.vscodeclaude.cleanup import (
@@ -62,13 +63,14 @@ def _assessment(
     action: SessionAction = SessionAction.DELETE,
     reason: str = "stale",
     rule: LivenessRule | None = None,
-    prior_last_active: bool | None = False,
+    inactive_seconds: float | None = INACTIVE_CONFIRM_SECONDS,
 ) -> SessionAssessment:
     """Build a minimal :class:`SessionAssessment` for cleanup consumer tests.
 
     Cleanup reads ``verdict``, ``transition`` (retry-loop guard) and
     ``decision.{action,reason}``; the remaining typed sub-results are filled
-    with neutral defaults. ``prior_last_active=False`` = confirmed inactive.
+    with neutral defaults. The default ``inactive_seconds`` passes the time
+    guard.
     """
     signals = DetectionSignals(
         folder_exists=True,
@@ -96,7 +98,9 @@ def _assessment(
             is_eligible=False,
         ),
         transition=Transition(
-            flipped_to_inactive=False, prior_last_active=prior_last_active
+            flipped_to_inactive=False,
+            prior_last_active=False,
+            inactive_seconds=inactive_seconds,
         ),
         decision=Decision(
             action=action,
@@ -254,10 +258,7 @@ class TestCleanup:
 
         assert folder.exists()
         assert result == {"deleted": [], "skipped": [str(folder)]}
-        assert (
-            "Skipping (just went inactive, confirming next run)"
-            in capsys.readouterr().out
-        )
+        assert f"Skipping ({CONFIRMING_REASON})" in capsys.readouterr().out
 
     @pytest.mark.parametrize("dry_run", [True, False])
     def test_cleanup_stale_sessions_leaves_hold_alone(

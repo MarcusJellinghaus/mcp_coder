@@ -221,6 +221,7 @@ class TestCreateTimeIdentityVerification:
             "vscode_pid_create_time": 500.0,
             "started_at": "2024-01-22T10:30:00Z",
             "is_intervention": False,
+            "inactive_since": "2026-11-10T11:00:00+00:00",
         }
         store = {"sessions": [session], "last_updated": "2024-01-22T10:30:00Z"}
         sessions_file.write_text(json.dumps(store))
@@ -252,11 +253,13 @@ class TestCreateTimeIdentityVerification:
         assert reloaded["sessions"][0]["vscode_pid"] == 200
         assert reloaded["sessions"][0]["vscode_pid_create_time"] == 999.0
         assert reloaded["sessions"][0]["restarted_at"] == "2026-11-10T12:00:00+00:00"
+        # A restart starts a fresh inactivity clock.
+        assert "inactive_since" not in reloaded["sessions"][0]
 
     def test_update_session_pid_without_restarted_at_writes_no_key(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """Without the kwarg, no restarted_at key is written."""
+        """Without the kwarg, no restarted_at key is written; the stamp stays."""
         sessions_file = tmp_path / "sessions.json"
         monkeypatch.setattr(
             "mcp_coder.workflows.vscodeclaude.sessions.get_sessions_file_path",
@@ -272,6 +275,7 @@ class TestCreateTimeIdentityVerification:
             "vscode_pid_create_time": 500.0,
             "started_at": "2024-01-22T10:30:00Z",
             "is_intervention": False,
+            "inactive_since": "2026-11-10T11:00:00+00:00",
         }
         store = {"sessions": [session], "last_updated": "2024-01-22T10:30:00Z"}
         sessions_file.write_text(json.dumps(store))
@@ -288,6 +292,7 @@ class TestCreateTimeIdentityVerification:
         reloaded = load_sessions()
         assert reloaded["sessions"][0]["vscode_pid"] == 200
         assert "restarted_at" not in reloaded["sessions"][0]
+        assert reloaded["sessions"][0]["inactive_since"] == "2026-11-10T11:00:00+00:00"
 
     def test_build_session_defaults_create_time_to_none(self) -> None:
         """build_session always sets vscode_pid_create_time to None."""

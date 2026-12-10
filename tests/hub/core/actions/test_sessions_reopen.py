@@ -179,6 +179,7 @@ def test_reopen_assesses_a_copy_with_the_current_status(
     assert copy["status"] == STATUS
     assert fake.assess_kwargs[0]["fetch_missing"] is False
     assert fake.assess_kwargs[0]["decision_log_level"] == logging.DEBUG
+    assert fake.assess_kwargs[0]["user_requested"] is True
     assert fake.reopen_calls[0][0] == session
     assert session["last_active"] is None
     assert _launch_lines(caplog) == ["owner/repo#1 reopened: reopened session for #1"]

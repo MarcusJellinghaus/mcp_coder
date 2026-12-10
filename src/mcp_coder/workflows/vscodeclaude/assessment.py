@@ -6,6 +6,7 @@ pure issue-state layer classifies issues identically to today's cleanup path.
 """
 
 import logging
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -63,6 +64,7 @@ def build_assessments(
     *,
     fetch_missing: bool = True,
     decision_log_level: int = logging.INFO,
+    user_requested: bool = False,
 ) -> dict[str, SessionAssessment]:
     """READ-ONLY builder: snapshot once, then gather + assess each session.
 
@@ -85,6 +87,9 @@ def build_assessments(
             restarts or holds on.
         decision_log_level: Log level of the per-session decision line and the
             active->inactive flip line.
+        user_requested: When True, the decisions skip the inactivity time
+            guard (a user asked for the action); the ``NO_WINDOW`` override
+            still applies.
 
     Returns:
         Mapping of each session's folder path to its :class:`SessionAssessment`.
@@ -137,6 +142,7 @@ def build_assessments(
             directory_empty=signals.directory_empty,
             prior_last_active=session.get("last_active"),
             dirty_reason=dirty_reason,
+            user_requested=user_requested,
         )
         assessments[session["folder"]] = assessment
         _log_assessment(session, signals, assessment, decision_log_level)
@@ -240,13 +246,18 @@ def apply_assessments(
     *,
     write_audit: bool,
 ) -> None:
-    """Apply-only: advance ``last_active``, write the audit.
+    """Apply-only: advance ``last_active``, stamp ``inactive_since``, write the audit.
 
     The single mutation point of the pipeline. Loads the session store once and
     applies each assessment's ``last_active``/``last_active_rule`` advance over
     the LIVE post-cleanup store — only surviving sessions are mutated (sessions
     deleted by cleanup/restart are correctly gone from the store), then writes
     the store back in ONE atomic save (no double-write).
+
+    ``inactive_since`` drives the restart/delete time guard: an active session
+    loses the stamp; an inactive one outside launch grace gets it once (an
+    existing stamp is kept, so the inactive time keeps growing); an inactive
+    one within grace is left unstamped.
 
     When ``write_audit`` is True, also appends ONE audit run-block. The audit is
     sourced from ``assessments`` — the FULL set assessed at build time, threaded
@@ -272,6 +283,10 @@ def apply_assessments(
             continue
         session["last_active"] = assessment.verdict.active
         session["last_active_rule"] = assessment.verdict.rule.value
+        if assessment.verdict.active:
+            session.pop("inactive_since", None)
+        elif not assessment.signals.within_grace and "inactive_since" not in session:
+            session["inactive_since"] = datetime.now(UTC).isoformat()
     save_sessions(store)
     if write_audit:
         sessions_by_folder = {s["folder"]: s for s in sessions}

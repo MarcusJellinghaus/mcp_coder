@@ -115,19 +115,29 @@ def assess_issue_state(issue_facts: IssueFacts) -> IssueState:
 
 
 def assess_transition(
-    prior_last_active: bool | None, verdict: LivenessVerdict
+    prior_last_active: bool | None,
+    verdict: LivenessVerdict,
+    inactive_seconds: float | None = None,
 ) -> Transition:
-    """Pure: the active->inactive flip flag.
+    """Pure: the active->inactive flip flag plus the inactive duration.
 
     A ``None`` prior (never observed under the new system, e.g. a backfilled
-    session) is a blind spot, so it can never be a flip.
+    session) is a blind spot, so it can never be a flip. The flip and the
+    prior baseline are for logs and the audit only; the time guard reads
+    ``inactive_seconds``.
 
     Returns:
         A frozen :class:`Transition` whose ``flipped_to_inactive`` marks an
-        active->inactive flip, carrying the ``prior_last_active`` baseline.
+        active->inactive flip, carrying the ``prior_last_active`` baseline and
+        the seconds since the session was first assessed inactive (``None``
+        when not stamped).
     """
     flipped = prior_last_active is True and not verdict.active
-    return Transition(flipped_to_inactive=flipped, prior_last_active=prior_last_active)
+    return Transition(
+        flipped_to_inactive=flipped,
+        prior_last_active=prior_last_active,
+        inactive_seconds=inactive_seconds,
+    )
 
 
 def _ineligibility_reasons(issue_state: IssueState) -> str:
@@ -161,27 +171,38 @@ NO_WINDOW_REASON = (
     "no window, but VSCode main process still references folder"
     " — close all VSCode windows to release it"
 )
-CONFIRMING_REASON = "just went inactive, confirming next run"
+INACTIVE_CONFIRM_SECONDS = 300.0
+"""Seconds a session must have been inactive before it is restarted/deleted."""
+
+CONFIRMING_REASON = "inactive less than 5 min, waiting before acting"
 
 
 def guard_reason(
-    verdict: LivenessVerdict, transition: Transition, action: SessionAction
+    verdict: LivenessVerdict,
+    transition: Transition,
+    action: SessionAction,
+    *,
+    user_requested: bool = False,
 ) -> str | None:
     """Reason to hold back a DELETE/RESTART, or None if it may proceed.
 
     Two guards, shared by :func:`decide` and the ``.to_be_deleted`` retry loop:
 
     - Override guard: a ``NO_WINDOW`` verdict never deletes (the VSCode main
-      process may still hold the folder).
-    - Confirmation guard: DELETE/RESTART only once the session was already
-      inactive on the previous run (``prior_last_active is False``).
+      process may still hold the folder). Applies even to user requests.
+    - Time guard: DELETE/RESTART only once the session has been inactive for
+      at least :data:`INACTIVE_CONFIRM_SECONDS` (``transition.inactive_seconds``;
+      ``None`` = not stamped yet, held). ``user_requested`` skips this guard.
 
     Returns:
         The SKIP reason, or ``None`` when the action may proceed.
     """
     if action == SessionAction.DELETE and verdict.rule == LivenessRule.NO_WINDOW:
         return NO_WINDOW_REASON
-    if transition.prior_last_active is not False:
+    if user_requested:
+        return None
+    seconds = transition.inactive_seconds
+    if seconds is None or seconds < INACTIVE_CONFIRM_SECONDS:
         return CONFIRMING_REASON
     return None
 
@@ -192,11 +213,15 @@ def decide(
     transition: Transition,
     git_status: str,  # "Clean"|"Dirty"|"Missing"|"No Git"|"Error"
     directory_empty: bool,
+    *,
+    user_requested: bool = False,
 ) -> Decision:
     """Pure: the decision matrix of :func:`_decide_unguarded`, then the guards.
 
     A DELETE or RESTART from :func:`_decide_unguarded` is turned into a SKIP
-    when :func:`guard_reason` holds it back. Existing SKIP reasons (dirty,
+    when :func:`guard_reason` holds it back: the ``NO_WINDOW`` override, or the
+    time guard (inactive for less than :data:`INACTIVE_CONFIRM_SECONDS`), which
+    ``user_requested`` skips. Existing SKIP reasons (dirty,
     unverified git status) keep precedence because those branches never return
     DELETE or RESTART. DELETE is still produced only in
     :func:`_decide_unguarded`.
@@ -222,7 +247,9 @@ def decide(
         return Decision(
             action=SessionAction.SKIP, reason=UNKNOWN_FACTS_REASON, destructive=False
         )
-    reason = guard_reason(verdict, transition, decision.action)
+    reason = guard_reason(
+        verdict, transition, decision.action, user_requested=user_requested
+    )
     if reason is not None:
         return Decision(action=SessionAction.SKIP, reason=reason, destructive=False)
     if decision.action == SessionAction.RESTART and issue_state.dependency_blocked:
@@ -318,13 +345,16 @@ def assess_session(
     directory_empty: bool,
     prior_last_active: bool | None,
     dirty_reason: DirtyReason | None = None,
+    *,
+    user_requested: bool = False,
 ) -> SessionAssessment:
     """Pure composer: liveness -> issue-state -> transition -> decision.
 
     Aggregates the four pure layers into one frozen :class:`SessionAssessment`
     that EMBEDS the typed sub-results, so cleanup and status can never disagree
     on the same snapshot. ``dirty_reason`` is carried along for display only;
-    the decision reads ``git_status``.
+    the decision reads ``git_status``. ``signals.inactive_seconds`` feeds the
+    transition; ``user_requested`` skips the time guard in :func:`decide`.
 
     Returns:
         A frozen :class:`SessionAssessment` embedding the verdict, issue-state,
@@ -332,8 +362,15 @@ def assess_session(
     """
     verdict = assess_liveness(signals)
     issue_state = assess_issue_state(issue_facts)
-    transition = assess_transition(prior_last_active, verdict)
-    decision = decide(verdict, issue_state, transition, git_status, directory_empty)
+    transition = assess_transition(prior_last_active, verdict, signals.inactive_seconds)
+    decision = decide(
+        verdict,
+        issue_state,
+        transition,
+        git_status,
+        directory_empty,
+        user_requested=user_requested,
+    )
     return SessionAssessment(
         folder=folder,
         signals=signals,

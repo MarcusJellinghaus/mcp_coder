@@ -448,6 +448,84 @@ class TestGatherSignalsRestartGrace:
         assert signals.within_grace is True
 
 
+class TestGatherSignalsInactiveSeconds:
+    """inactive_seconds = min(age since inactive_since, session age)."""
+
+    def test_no_stamp_is_none(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _force_windows(monkeypatch, enabled=False)
+        _stub_pid_alive(monkeypatch, False)
+        now = datetime.now(UTC)
+        session = _session(
+            str(tmp_path), started_at=(now - timedelta(hours=2)).isoformat()
+        )
+
+        signals = gather_signals(session, _snapshot(captured_at=now))
+
+        assert signals.inactive_seconds is None
+
+    def test_stamp_age(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Stamp 10 min ago on an old session -> ~600 s."""
+        _force_windows(monkeypatch, enabled=False)
+        _stub_pid_alive(monkeypatch, False)
+        now = datetime.now(UTC)
+        session = _session(
+            str(tmp_path), started_at=(now - timedelta(hours=2)).isoformat()
+        )
+        session["inactive_since"] = (now - timedelta(minutes=10)).isoformat()
+
+        signals = gather_signals(session, _snapshot(captured_at=now))
+
+        assert signals.inactive_seconds == pytest.approx(600.0)
+
+    def test_capped_by_later_restart(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Stamp 10 min ago, restarted 2 min ago -> ~120 s."""
+        _force_windows(monkeypatch, enabled=False)
+        _stub_pid_alive(monkeypatch, False)
+        now = datetime.now(UTC)
+        session = _session(
+            str(tmp_path), started_at=(now - timedelta(hours=2)).isoformat()
+        )
+        session["restarted_at"] = (now - timedelta(minutes=2)).isoformat()
+        session["inactive_since"] = (now - timedelta(minutes=10)).isoformat()
+
+        signals = gather_signals(session, _snapshot(captured_at=now))
+
+        assert signals.inactive_seconds == pytest.approx(120.0)
+
+    def test_naive_started_at_with_aware_stamp(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Naive started_at + aware stamp -> no error, value from the stamp."""
+        _force_windows(monkeypatch, enabled=False)
+        _stub_pid_alive(monkeypatch, False)
+        now = datetime.now(UTC)
+        session = _session(str(tmp_path), started_at="2026-06-26T00:00:00")
+        session["inactive_since"] = (now - timedelta(minutes=10)).isoformat()
+
+        signals = gather_signals(session, _snapshot(captured_at=now))
+
+        assert signals.inactive_seconds == pytest.approx(600.0)
+
+    def test_unparseable_stamp_is_none(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _force_windows(monkeypatch, enabled=False)
+        _stub_pid_alive(monkeypatch, False)
+        now = datetime.now(UTC)
+        session = _session(
+            str(tmp_path), started_at=(now - timedelta(hours=2)).isoformat()
+        )
+        session["inactive_since"] = "not-a-date"
+
+        signals = gather_signals(session, _snapshot(captured_at=now))
+
+        assert signals.inactive_seconds is None
+
+
 class TestCaptureDetectionSnapshot:
     """capture_detection_snapshot refreshes all three caches once and freezes."""
 
