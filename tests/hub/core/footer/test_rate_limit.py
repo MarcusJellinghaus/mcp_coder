@@ -9,6 +9,7 @@ import pytest
 
 from mcp_coder.hub.core.footer.rate_limit import (
     RATE_LIMIT_SEGMENT,
+    _duration,
     render_rate_limit,
 )
 from mcp_coder.hub.core.model import Attention, Fact, FooterItem, HubSnapshot
@@ -102,7 +103,7 @@ def test_tooltip_at_30_percent() -> None:
     assert _tooltip(item) == [
         f"core: 1 500/5 000 · resets {_hhmm(RESET)} · as of 2 min ago",
         f"graphql: 4 000/5 000 · resets {_hhmm(RESET)} · as of 2 min ago",
-        "polls every 6 min instead of 3",
+        "polls every 140 s instead of 70 s",
     ]
 
 
@@ -111,8 +112,16 @@ def test_tooltip_at_full_budget() -> None:
     assert _tooltip(item) == [
         f"core: 4 000/5 000 · resets {_hhmm(RESET)} · as of 2 min ago",
         "graphql: unknown",
-        "polls every 3 min",
+        "polls every 70 s",
     ]
+
+
+@pytest.mark.parametrize(
+    ("seconds", "expected"),
+    [(180, "3 min"), (70, "70 s"), (140, "140 s")],
+)
+def test_duration(seconds: float, expected: str) -> None:
+    assert _duration(seconds) == expected
 
 
 def test_tooltip_limit_zero_is_unknown() -> None:
@@ -130,7 +139,7 @@ def test_expired_reset() -> None:
     assert _tooltip(item) == [
         "core: budget reset",
         "graphql: unknown",
-        "polls every 3 min",
+        "polls every 70 s",
     ]
     for shown in (item.text, *_tooltip(item)):
         assert "100" not in shown

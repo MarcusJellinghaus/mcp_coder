@@ -25,9 +25,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 1: `issue_cache` interval 3 min → 70 s ([step_1.md](./steps/step_1.md))
 
-- [ ] Implementation: interval assertion, footer tooltip wording and `_duration` tests; `IssueCacheSource.interval = 70 s`, `_duration` / `_stretch_line` in `footer/rate_limit.py`; docs (data-model §4.2, hub-memory-and-settings.md)
-- [ ] Quality checks (mypy, ruff, targeted pytest) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: interval assertion, footer tooltip wording and `_duration` tests; `IssueCacheSource.interval = 70 s`, `_duration` / `_stretch_line` in `footer/rate_limit.py`; docs (data-model §4.2, hub-memory-and-settings.md)
+- [x] Quality checks (mypy, ruff, targeted pytest) — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: `jenkins` source publishes `STARTED_BUILDS` ([step_2.md](./steps/step_2.md))
 
