@@ -48,11 +48,12 @@ red-or-higher rows; yellow only tints the icon when no red row exists).
 | `src/mcp_coder/hub/core/assess/unowned.py` | **new** — `UNOWNED_REASON`, `UnownedContributor` | 1 |
 | `src/mcp_coder/hub/core/assess/__init__.py` | register `UnownedContributor()` after `RelationsContributor()` | 1 |
 | `tests/hub/core/assess/test_unowned.py` | **new** — spec test + one parametrised case table | 1 |
-| `tests/hub/core/assess/test_next_action.py` | `test_contributor_spec` list / indices; one full-pipeline case | 1 |
+| `tests/hub/core/assess/test_next_action.py` | `test_contributor_spec` list / indices; extend `test_assign_to_a_human` | 1 |
 | other full-pipeline tests (only if the unit suite reports them) | expectations for unassigned 04 rows gain yellow + reason | 1 |
 | `docs/hub/data-model.md` | `attention` row: new source; Show-filter exemption sentence | 1, 2 |
 | `src/mcp_coder/hub/core/filters.py` | `_passes` red exemption; module + `_passes` docstrings | 2 |
 | `tests/hub/core/test_filters.py` | one parametrised test of the exemption | 2 |
+| `tests/hub/core/test_notify.py` | one parametrised tray test: yellow unowned row with / without a red row | 2 |
 | `docs/hub/requirements.md` | R-03: red-or-higher rows are not hidden by Show unassigned | 2 |
 
 ## Steps
@@ -62,6 +63,10 @@ red-or-higher rows; yellow only tints the icon when no red row exists).
 
 ## Note on #1721
 
-#1721 also edits `filters.py` `_passes`, its docstrings and `test_filters.py`. No
-#1721 symbol is used here; step 2 only touches the final unassigned check and is
-written to work with or without #1721's changes.
+#1721 also edits `filters.py` `_passes`, its docstrings, `test_filters.py` and the
+Show-filter exemption sentence in `docs/hub/data-model.md`. No #1721 symbol is
+used here, but step 2 edits the same text: **step 2 must not start until #1721
+has merged**, and the branch must first be rebased onto `main` with #1721
+included. Step 2's docstring and doc edits are written on top of #1721's
+wording, not the current text. Step 1 touches none of this text (in
+`data-model.md` it edits only the `attention` row of the RowView table).

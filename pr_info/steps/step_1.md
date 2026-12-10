@@ -101,9 +101,10 @@ draft.raise_attention(Attention.YELLOW, UNOWNED_REASON)
 - `test_contributor_spec`: insert `("unowned", 170)` after `("relations", 160)`,
   add `isinstance(CONTRIBUTORS[6], UnownedContributor)`, shift the later indices
   by one. The `max(order) == NextActionContributor.order` assertion stays.
-- One full-pipeline case: `_row(_facts((S04,), assignees=()))` →
-  `next_action == "assign to a human"`, `attention == Attention.YELLOW`,
-  `UNOWNED_REASON in attention_reasons`.
+- Extend the existing `test_assign_to_a_human` (do not add a near-duplicate
+  test): for its `_row(_facts(assignees=()))` row (S04) also assert
+  `attention is Attention.YELLOW` and `UNOWNED_REASON in attention_reasons`;
+  its second row (no status label) keeps only the `next_action` assertion.
 
 ### Other tests
 
