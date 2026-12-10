@@ -648,18 +648,10 @@ class EngineFactory:
 
 @pytest.fixture(autouse=True)
 def _redirect_hub_log(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Point ``hub.log`` and ``hub-launch.log`` at ``tmp_path``.
-
-    No test writes the user's logs.
-    """
-    monkeypatch.setattr(
-        log_handlers, "hub_log_path", lambda: tmp_path / "logs" / "hub.log"
-    )
-    monkeypatch.setattr(
-        log_handlers,
-        "hub_launch_log_path",
-        lambda: tmp_path / "logs" / "hub-launch.log",
-    )
+    """Point ``hub.log`` and ``hub-launch.log`` at ``tmp_path``, not the user's."""
+    paths = {"hub_log_path": "hub.log", "hub_launch_log_path": "hub-launch.log"}
+    for attr, name in paths.items():
+        monkeypatch.setattr(log_handlers, attr, lambda p=tmp_path / "logs" / name: p)
 
 
 @pytest.fixture(name="bot_wiring", autouse=True)
