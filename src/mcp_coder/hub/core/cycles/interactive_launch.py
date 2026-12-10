@@ -34,7 +34,6 @@ import logging
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 from typing import Any, Literal
 
 from mcp_coder.mcp_workspace_github import GitHubRateLimitError, IssueData
@@ -44,10 +43,7 @@ from mcp_coder.workflows.vscodeclaude.assessment import (
     occupied_count,
     stamp_inactive_since,
 )
-from mcp_coder.workflows.vscodeclaude.cleanup import (
-    DELETE_FAILED_REASON,
-    cleanup_session,
-)
+from mcp_coder.workflows.vscodeclaude.cleanup import cleanup_session
 from mcp_coder.workflows.vscodeclaude.config import load_vscodeclaude_config
 from mcp_coder.workflows.vscodeclaude.cycle import run_launch_cycle
 from mcp_coder.workflows.vscodeclaude.detection import LAUNCH_GRACE_SECONDS
@@ -78,7 +74,16 @@ from ..repos import RepoRef, RepoRegistry
 from ..results import CycleResult
 from ..staleness import STATUS_ROWS_NAME
 from .base import CycleContext, Toggle, repo_full_names
-from .interactive_plan import Backoff, Op, OpKind, next_backoff, plan_ops
+from .interactive_plan import (
+    Backoff,
+    Op,
+    OpKind,
+    find_session,
+    has_session,
+    next_backoff,
+    plan_ops,
+    timer_op_failed,
+)
 from .launch_log import LaunchLog
 
 CYCLE_NAME = "interactive_launch"
@@ -183,75 +188,6 @@ def _repo_order(ctx: CycleContext, delivered: Sequence[RepoName]) -> dict[str, i
         if ref is not None:
             order[ref.full_name.casefold()] = ref.order
     return order
-
-
-def _find_session(
-    store: Sequence[VSCodeClaudeSession], folder: str | None
-) -> VSCodeClaudeSession | None:
-    """Return the stored session of ``folder`` (paths compared as given or normalised)."""
-    if folder is None:
-        return None
-    wanted = str(Path(folder))
-    for session in store:
-        if session["folder"] == folder or str(Path(session["folder"])) == wanted:
-            return session
-    return None
-
-
-def _timer_op_failed(  # pylint: disable=too-many-arguments,too-many-positional-arguments
-    op: Op,
-    outcomes: Sequence[LaunchOutcome],
-    restart_skips: Mapping[str, str],
-    store: Sequence[VSCodeClaudeSession],
-    at_capacity: frozenset[str],
-    registry: RepoRegistry,
-) -> bool:
-    """Tell whether a timer run tried ``op`` and it failed.
-
-    A restart failed when ``restart_closed_sessions`` tried and skipped its
-    folder; a cleanup when its delete failed; a launch when it did not start
-    although the issue had no session and its repo a free slot (as a
-    requested run's ``_start``). A decision the run held (SKIP, HOLD, grace)
-    is no failure.
-
-    Args:
-        op: The retried operation (planned from the snapshot).
-        outcomes: The run's outcomes; a success was already handled.
-        restart_skips: ``folder -> reason`` of the run's restart skips.
-        store: The sessions before the run.
-        at_capacity: Casefolded full names of the repos at capacity.
-        registry: Maps an outcome to its canonical key.
-
-    Returns:
-        True when the operation was tried and failed.
-    """
-    if op.kind == "restart":
-        wanted = str(Path(op.folder or ""))
-        return op.folder is not None and any(
-            str(Path(folder)) == wanted for folder in restart_skips
-        )
-    if op.kind == "cleanup":
-        return any(
-            o.issue is not None
-            and o.kind == "skipped"
-            and o.reason == DELETE_FAILED_REASON
-            and registry.canonical_key(o.repo, o.issue) == op.key
-            for o in outcomes
-        )
-    return op.key[0].casefold() not in at_capacity and not _has_session(store, op.key)
-
-
-def _has_session(store: Sequence[VSCodeClaudeSession], key: IssueKey) -> bool:
-    """Tell whether the store has any session of ``key``.
-
-    Returns:
-        True when a session has the key's number and its repo, compared
-        casefolded.
-    """
-    repo = key[0].casefold()
-    return any(
-        s["repo"].casefold() == repo and s["issue_number"] == key[1] for s in store
-    )
 
 
 def _restart(
@@ -499,7 +435,7 @@ class InteractiveLaunchCycle:
         """Update the back-off of the keys expired at ``now`` from a timer run.
 
         A retried key with a success outcome is cleared; one whose operation
-        the run tried and that failed (``_timer_op_failed``) is renewed; any
+        the run tried and that failed (``timer_op_failed``) is renewed; any
         other retried key keeps its entry, as a requested run's ``skipped``
         operation does. An expired key the run did not retry (no longer
         planned) is dropped, so it stops waking the cycle.
@@ -521,7 +457,7 @@ class InteractiveLaunchCycle:
             op = retried.get(key)
             if op is None or key in succeeded:
                 del self._backoff[key]
-            elif _timer_op_failed(
+            elif timer_op_failed(
                 op, outcomes, restart_skips, store, at_capacity, registry
             ):
                 self._backoff[key] = next_backoff(self._backoff[key], now)
@@ -638,7 +574,7 @@ class InteractiveLaunchCycle:
             store = self._load_store()["sessions"]
             if op.kind == "launch":
                 return self._launch_op(op, ctx, config, cache, store, batch, outcomes)
-            session = _find_session(store, op.folder)
+            session = find_session(store, op.folder)
             if session is None:
                 return "skipped"
             with DETECTION_LOCK:
@@ -690,7 +626,7 @@ class InteractiveLaunchCycle:
             outcome), ``"skipped"`` with a session or without the issue,
             else the start's result.
         """
-        if _has_session(store, op.key):
+        if has_session(store, op.key):
             return "skipped"
         with DETECTION_LOCK:
             fresh = build_assessments(

@@ -2,7 +2,8 @@
 
 ``plan_ops`` turns the published ``STATUS_ROWS`` into ``cleanup`` / ``restart``
 / ``launch`` operations; ``next_backoff`` computes the per-issue exponential
-back-off after a failed operation. No Qt, no IO.
+back-off after a failed operation; ``timer_op_failed`` decides whether a timer
+run's retry of an operation failed. No Qt, no IO.
 """
 
 from __future__ import annotations
@@ -11,13 +12,21 @@ import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from pathlib import Path
 from typing import Literal, NamedTuple
 
 from mcp_coder.mcp_workspace_github import IssueData
 from mcp_coder.workflow_utils.issue_helpers import get_issue_status
-from mcp_coder.workflows.vscodeclaude.types import SessionAction, StatusRow
+from mcp_coder.workflows.vscodeclaude.cleanup import DELETE_FAILED_REASON
+from mcp_coder.workflows.vscodeclaude.types import (
+    LaunchOutcome,
+    SessionAction,
+    StatusRow,
+    VSCodeClaudeSession,
+)
 
 from ..model import IssueKey
+from ..repos import RepoRegistry
 
 OpKind = Literal["cleanup", "restart", "launch"]
 
@@ -121,3 +130,72 @@ def next_backoff(prev: Backoff | None, now: datetime) -> Backoff:
     exponent = min(failures - 1, _MAX_EXPONENT)  # no timedelta overflow
     delay = min(BACKOFF_BASE * 2**exponent, BACKOFF_MAX)
     return Backoff(failures, now + delay)
+
+
+def find_session(
+    store: Sequence[VSCodeClaudeSession], folder: str | None
+) -> VSCodeClaudeSession | None:
+    """Return the stored session of ``folder`` (paths compared as given or normalised)."""
+    if folder is None:
+        return None
+    wanted = str(Path(folder))
+    for session in store:
+        if session["folder"] == folder or str(Path(session["folder"])) == wanted:
+            return session
+    return None
+
+
+def has_session(store: Sequence[VSCodeClaudeSession], key: IssueKey) -> bool:
+    """Tell whether the store has any session of ``key``.
+
+    Returns:
+        True when a session has the key's number and its repo, compared
+        casefolded.
+    """
+    repo = key[0].casefold()
+    return any(
+        s["repo"].casefold() == repo and s["issue_number"] == key[1] for s in store
+    )
+
+
+def timer_op_failed(  # pylint: disable=too-many-arguments,too-many-positional-arguments
+    op: Op,
+    outcomes: Sequence[LaunchOutcome],
+    restart_skips: Mapping[str, str],
+    store: Sequence[VSCodeClaudeSession],
+    at_capacity: frozenset[str],
+    registry: RepoRegistry,
+) -> bool:
+    """Tell whether a timer run tried ``op`` and it failed.
+
+    A restart failed when ``restart_closed_sessions`` tried and skipped its
+    folder; a cleanup when its delete failed; a launch when it did not start
+    although the issue had no session and its repo a free slot (as a
+    requested run's ``_start``). A decision the run held (SKIP, HOLD, grace)
+    is no failure.
+
+    Args:
+        op: The retried operation (planned from the snapshot).
+        outcomes: The run's outcomes; a success was already handled.
+        restart_skips: ``folder -> reason`` of the run's restart skips.
+        store: The sessions before the run.
+        at_capacity: Casefolded full names of the repos at capacity.
+        registry: Maps an outcome to its canonical key.
+
+    Returns:
+        True when the operation was tried and failed.
+    """
+    if op.kind == "restart":
+        wanted = str(Path(op.folder or ""))
+        return op.folder is not None and any(
+            str(Path(folder)) == wanted for folder in restart_skips
+        )
+    if op.kind == "cleanup":
+        return any(
+            o.issue is not None
+            and o.kind == "skipped"
+            and o.reason == DELETE_FAILED_REASON
+            and registry.canonical_key(o.repo, o.issue) == op.key
+            for o in outcomes
+        )
+    return op.key[0].casefold() not in at_capacity and not has_session(store, op.key)

@@ -12,13 +12,22 @@ from mcp_coder.hub.core.cycles.interactive_plan import (
     BACKOFF_MAX,
     Backoff,
     Op,
+    find_session,
+    has_session,
     next_backoff,
     plan_ops,
+    timer_op_failed,
 )
 from mcp_coder.hub.core.model import IssueKey
 from mcp_coder.mcp_workspace_github import IssueData
-from mcp_coder.workflows.vscodeclaude.types import SessionAction, StatusRow
-from tests.hub.conftest import NOW, make_issue
+from mcp_coder.workflows.vscodeclaude.cleanup import DELETE_FAILED_REASON
+from mcp_coder.workflows.vscodeclaude.types import (
+    LaunchOutcome,
+    SessionAction,
+    StatusRow,
+    VSCodeClaudeSession,
+)
+from tests.hub.conftest import NOW, make_issue, make_registry, make_session
 
 A = "owner/a"
 B = "owner/b"
@@ -204,3 +213,67 @@ def test_next_backoff_many_failures_stays_capped() -> None:
     result = next_backoff(Backoff(1000, NOW), NOW)
 
     assert result == Backoff(1001, NOW + BACKOFF_MAX)
+
+
+def test_find_session_matches_given_or_normalised_path() -> None:
+    session = make_session(1, repo=A, folder="C:/w/a_1")
+
+    assert find_session([session], "C:/w/a_1") is session
+    assert find_session([session], "C:/w/a_1/") is session
+    assert find_session([session], "C:/w/a_2") is None
+    assert find_session([session], None) is None
+
+
+def test_has_session_compares_repo_casefolded() -> None:
+    store = [make_session(1, repo="Owner/A")]
+
+    assert has_session(store, (A, 1))
+    assert not has_session(store, (A, 2))
+    assert not has_session(store, (B, 1))
+
+
+def _outcome(repo: str, issue: int | None, kind: str, reason: str) -> LaunchOutcome:
+    return LaunchOutcome(repo, issue, kind, reason, NOW)  # type: ignore[arg-type]
+
+
+def _failed(
+    op: Op,
+    outcomes: Sequence[LaunchOutcome] = (),
+    restart_skips: dict[str, str] | None = None,
+    store: Sequence[VSCodeClaudeSession] = (),
+    at_capacity: frozenset[str] = frozenset(),
+) -> bool:
+    return timer_op_failed(
+        op,
+        outcomes,
+        restart_skips or {},
+        store,
+        at_capacity,
+        make_registry("a", "b"),
+    )
+
+
+def test_timer_restart_failed_when_its_folder_was_skipped() -> None:
+    op = Op("restart", (A, 1), "C:/w/a_1")
+
+    assert _failed(op, restart_skips={"C:/w/a_1/": "launch failed"})
+    assert not _failed(op, restart_skips={"C:/w/a_2": "launch failed"})
+    assert not _failed(Op("restart", (A, 1), None), restart_skips={"": "x"})
+
+
+def test_timer_cleanup_failed_only_on_its_delete_failure() -> None:
+    op = Op("cleanup", (A, 1), "C:/w/a_1")
+    failed = _outcome(A, 1, "skipped", DELETE_FAILED_REASON)
+
+    assert _failed(op, [failed])
+    assert not _failed(op, [_outcome(A, 2, "skipped", DELETE_FAILED_REASON)])
+    assert not _failed(op, [_outcome(A, 1, "skipped", "held")])
+    assert not _failed(op, [_outcome(A, None, "skipped", DELETE_FAILED_REASON)])
+
+
+def test_timer_launch_failed_without_session_and_with_free_slot() -> None:
+    op = Op("launch", (A, 1), None)
+
+    assert _failed(op)
+    assert not _failed(op, at_capacity=frozenset({A.casefold()}))
+    assert not _failed(op, store=[make_session(1, repo=A)])
