@@ -11,11 +11,12 @@ from typing import Any
 import pytest
 
 from mcp_coder.hub.core.cycles import CYCLES
-from mcp_coder.hub.core.cycles.base import CycleContext
+from mcp_coder.hub.core.cycles.base import CycleContext, TriggeredCycle
 from mcp_coder.hub.core.cycles.interactive_launch import (
     CYCLE_NAME,
     LAUNCH_CAPACITY,
     LAUNCH_OUTCOMES,
+    STATUS_ROWS_KEY,
     InteractiveLaunchCycle,
     LaunchCapacity,
 )
@@ -24,12 +25,15 @@ from mcp_coder.hub.core.detection_lock import DETECTION_LOCK
 from mcp_coder.hub.core.interactive import SESSIONS_LOCK
 from mcp_coder.hub.core.model import Fact, HubSnapshot, RepoName, RepoState
 from mcp_coder.hub.core.options import HubOptions
+from mcp_coder.hub.core.publish import STATUS_ROWS
 from mcp_coder.hub.core.repos import RepoRegistry
 from mcp_coder.hub.core.settings import Settings
 from mcp_coder.mcp_workspace_github import GitHubRateLimitError
 from mcp_coder.workflows.vscodeclaude.types import (
     LaunchCycleResult,
     LaunchOutcome,
+    SessionAction,
+    StatusRow,
     VSCodeClaudeConfig,
     VSCodeClaudeSession,
     VSCodeClaudeSessionStore,
@@ -126,6 +130,106 @@ def test_cycle_properties_and_registration() -> None:
     assert cycle.interval == timedelta(minutes=3)
     assert cycle.toggle == "interactive"
     assert any(isinstance(c, InteractiveLaunchCycle) for c in CYCLES)
+
+
+def test_cycle_is_triggered_with_a_grace_long_min_gap() -> None:
+    cycle = InteractiveLaunchCycle()
+    assert isinstance(cycle, TriggeredCycle)
+    assert cycle.min_gap == timedelta(seconds=60)
+    assert STATUS_ROWS_KEY == STATUS_ROWS
+
+
+SIG_REPOS = (RepoName("a"), RepoName("b"))
+
+
+def _row(
+    repo: str,
+    number: int,
+    kind: Any = SessionAction.KEEP_ACTIVE,
+    *,
+    folder: str | None = "auto",
+) -> StatusRow:
+    if folder == "auto":
+        folder = f"C:/w/{repo.split('/')[-1]}_{number}"
+    return StatusRow(repo, number, folder, kind, "status-04", "Clean", "active", "-")
+
+
+BASE_ROWS = (
+    _row("owner/a", 1),
+    _row("owner/b", 2, "create", folder=None),
+    _row("owner/c", 3),
+)
+
+
+def _signature(
+    rows: Sequence[StatusRow] | None = BASE_ROWS, **global_facts: Any
+) -> object:
+    facts: dict[Any, Any] = {}
+    if rows is not None:
+        facts[STATUS_ROWS_KEY] = Fact(tuple(rows), NOW)
+    if "outcomes" in global_facts:
+        facts[LAUNCH_OUTCOMES] = Fact(global_facts["outcomes"], NOW)
+    if "capacity" in global_facts:
+        facts[LAUNCH_CAPACITY] = Fact(global_facts["capacity"], NOW)
+    snapshot = _snapshot(global_facts=facts)
+    return InteractiveLaunchCycle().signature(
+        snapshot, SIG_REPOS, make_registry("a", "b", "c")
+    )
+
+
+def test_signature_projects_the_rows_of_its_repos() -> None:
+    assert _signature() == frozenset(
+        {
+            ("owner/a", 1, "C:/w/a_1", str(SessionAction.KEEP_ACTIVE)),
+            ("owner/b", 2, None, "create"),
+        }
+    )
+
+
+def test_signature_without_status_rows_is_empty() -> None:
+    assert _signature(rows=None) == frozenset()
+
+
+def test_signature_ignores_own_facts_and_row_texts() -> None:
+    texts = tuple(
+        row._replace(status="x", git="Dirty", vscode="?", action="launch")
+        for row in BASE_ROWS
+    )
+    base = _signature()
+    assert _signature(texts) == base
+    assert (
+        _signature(
+            BASE_ROWS,
+            outcomes=(LaunchOutcome("owner/a", 1, "started", "", NOW),),
+            capacity=LaunchCapacity(3, 4),
+        )
+        == base
+    )
+
+
+def test_signature_matches_repos_casefolded() -> None:
+    upper = (BASE_ROWS[0]._replace(repo_full_name="Owner/A"),) + BASE_ROWS[1:]
+    assert ("Owner/A", 1, "C:/w/a_1", str(SessionAction.KEEP_ACTIVE)) in _as_set(
+        _signature(upper)
+    )
+
+
+def _as_set(sig: object) -> frozenset[Any]:
+    assert isinstance(sig, frozenset)
+    return sig
+
+
+def test_signature_changes_with_kind_and_rows() -> None:
+    base = _signature()
+    assert _signature((_row("owner/a", 1, SessionAction.SKIP),) + BASE_ROWS[1:]) != base
+    assert _signature(BASE_ROWS[1:]) != base
+    assert _signature(BASE_ROWS + (_row("owner/b", 4),)) != base
+
+
+def test_signature_ignores_rows_of_other_repos() -> None:
+    changed = BASE_ROWS[:2] + (_row("owner/c", 3, SessionAction.DELETE),)
+    assert _signature(changed) == _signature()
+    assert _signature(BASE_ROWS + (_row("owner/c", 9),)) == _signature()
 
 
 def test_launch_parameters_with_every_enabled_repo_delivered() -> None:

@@ -24,7 +24,7 @@ from . import warn_once
 from .actions.base import Action, ActionContext
 from .assess.base import RowContributor
 from .columns.base import ColumnSpec
-from .cycles.base import Cycle, CycleContext, cycle_repos
+from .cycles.base import Cycle, CycleContext, TriggeredCycle, cycle_repos
 from .engine_actions import ActionRunner, as_utc
 from .engine_cycles import CycleRunner
 from .engine_sources import SourceRunner
@@ -81,6 +81,9 @@ RegistryProvider = Callable[[], tuple[RepoRegistry, str | None]]
 
 RATE_LIMIT_PAUSE = timedelta(minutes=5)
 """Pause length when a rate limit carries no reset time."""
+
+_UNSET = object()
+"""Marker of a triggered cycle without a recorded signature."""
 
 
 class DefaultIntervalPolicy:
@@ -169,6 +172,8 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
         self._snapshot = empty_snapshot(mode, clock())
         # Publish worker only: the marks of the last full build.
         self._last_full: FullBuild | None = None
+        # Publish worker only: the last signature of each triggered cycle.
+        self._signatures: dict[str, object] = {}
         # Scheduler only: (registry, intervals, paused) of the last tick.
         self._tick_key: tuple[Any, ...] | None = None
 
@@ -545,8 +550,10 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
         ``footer_only`` republishes the previous rows and groups with a fresh
         envelope and footer while the last full build's rows still hold
         (``rows_reusable``); otherwise, and always without it, the snapshot is
-        built in full.
+        built in full. After a full build every triggered cycle whose signature
+        changed gets a run request (``_request_changed``).
         """
+        full = False
         try:
             registry, config_error = self._registry
             now = self._clock()
@@ -570,6 +577,7 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
                 self._state.record_first_seen(first_seen)
                 snapshot = reuse_previous(self._snapshot, snapshot)
                 self._last_full = full_build(inputs)
+                full = True
         except Exception:  # pylint: disable=broad-exception-caught
             logger.exception("Hub publish failed; keeping the previous snapshot")
             return
@@ -578,7 +586,31 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
             self._active_keys = frozenset(
                 row.key for row in snapshot.scope_rows if "active" in row.selected_by
             )
+        if full:
+            try:
+                self._request_changed(snapshot, inputs)
+            except Exception:  # pylint: disable=broad-exception-caught
+                logger.exception("Hub cycle signature check failed")
         try:
             self._on_snapshot(snapshot)
         except Exception:  # pylint: disable=broad-exception-caught
             logger.exception("Hub on_snapshot callback failed")
+
+    def _request_changed(self, snapshot: HubSnapshot, inputs: PublishInputs) -> None:
+        """Request a run of every triggered cycle whose signature changed.
+
+        The signature is ``(cycle_repos, cycle.signature(...))``, so a settings
+        or toggle change that changes the repo set requests a run too. The
+        first publish only records it.
+        """
+        for cycle in self._cycles:
+            if not isinstance(cycle, TriggeredCycle):
+                continue
+            repos = cycle_repos(
+                cycle.toggle, inputs.registry, inputs.settings, self._options
+            )
+            sig = (repos, cycle.signature(snapshot, repos, inputs.registry))
+            old = self._signatures.get(cycle.name, _UNSET)
+            self._signatures[cycle.name] = sig
+            if old is not _UNSET and old != sig:
+                self._cycle_runner.request(cycle.name, inputs.now)

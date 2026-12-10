@@ -1,5 +1,10 @@
 """``interactive_launch`` cycle: G2's cleanup → restart → launch for the Launch interactive repos.
 
+Runs on its timer and when its signature of the published snapshot changes
+(``TriggeredCycle``): the ``STATUS_ROWS`` rows of its repos, projected to
+``(repo, number, folder, kind)``. Runs start at least ``LAUNCH_GRACE_SECONDS``
+apart.
+
 One ``run_launch_cycle`` call per run, under ``session_change_locks``, fed from
 the snapshot's issues (no re-fetch). Each outcome is logged by ``LaunchLog``
 and becomes a row fact; the session count becomes the ``LAUNCH_CAPACITY``
@@ -17,22 +22,28 @@ from typing import Any, Literal
 from mcp_coder.mcp_workspace_github import GitHubRateLimitError
 from mcp_coder.workflows.vscodeclaude.config import load_vscodeclaude_config
 from mcp_coder.workflows.vscodeclaude.cycle import run_launch_cycle
+from mcp_coder.workflows.vscodeclaude.detection import LAUNCH_GRACE_SECONDS
 from mcp_coder.workflows.vscodeclaude.sessions import load_sessions
 from mcp_coder.workflows.vscodeclaude.types import (
     LaunchCycleResult,
     LaunchOutcome,
+    StatusRow,
     VSCodeClaudeConfig,
     VSCodeClaudeSessionStore,
 )
 
 from ..interactive import LOCK_POLL, session_change_locks, snapshot_cache
-from ..model import Fact, IssueKey, PartKey, RepoName
+from ..model import Fact, HubSnapshot, IssueKey, PartKey, RepoName
 from ..repos import RepoRegistry
 from ..results import CycleResult
-from .base import CycleContext, Toggle
+from ..staleness import STATUS_ROWS_NAME
+from .base import CycleContext, Toggle, repo_full_names
 from .launch_log import LaunchLog
 
 CYCLE_NAME = "interactive_launch"
+
+STATUS_ROWS_KEY: PartKey[tuple[StatusRow, ...]] = PartKey(STATUS_ROWS_NAME)
+"""The engine-derived ``STATUS_ROWS`` global fact (equal to ``publish.STATUS_ROWS``)."""
 
 
 @dataclass(frozen=True)
@@ -95,6 +106,7 @@ class InteractiveLaunchCycle:
     cost: Literal["github"] = "github"
     interval = timedelta(minutes=3)
     toggle: Toggle = "interactive"
+    min_gap = timedelta(seconds=LAUNCH_GRACE_SECONDS)
 
     def __init__(
         self,
@@ -110,6 +122,30 @@ class InteractiveLaunchCycle:
         self._log = LaunchLog()
         self._last_facts: RowFactMap = {}
         """Row facts of the last result this instance returned (for a stopped run)."""
+
+    def signature(
+        self,
+        snapshot: HubSnapshot,
+        repos: tuple[RepoName, ...],
+        registry: RepoRegistry,
+    ) -> object:
+        """Return the ``(repo, number, folder, kind)`` of the status rows of ``repos``.
+
+        Only the decided kind enters: no row texts, activity timestamps or
+        pids, and none of this cycle's own facts.
+
+        Returns:
+            A frozenset of tuples; empty without a ``STATUS_ROWS`` value.
+        """
+        fact = snapshot.global_facts.get(STATUS_ROWS_KEY)
+        if fact is None or fact.value is None:
+            return frozenset()
+        wanted = repo_full_names(repos, registry)
+        return frozenset(
+            (row.repo_full_name, row.number, row.folder, str(row.kind))
+            for row in fact.value
+            if row.repo_full_name.casefold() in wanted
+        )
 
     def run(self, ctx: CycleContext) -> CycleResult:
         """Run G2's launch cycle once; a stopped or undelivered run keeps the facts.

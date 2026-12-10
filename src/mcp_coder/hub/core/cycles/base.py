@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import threading
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import timedelta
-from typing import Literal, Protocol
+from typing import Literal, Protocol, runtime_checkable
 
 from ..model import Cost, HubSnapshot, RepoName
 from ..options import HubOptions
@@ -54,6 +55,39 @@ class Cycle(Protocol):
 
     def run(self, ctx: CycleContext) -> CycleResult:
         """Run once for ``ctx.repos``; return at a checkpoint once ``ctx.stop`` is set."""
+
+
+@runtime_checkable
+class TriggeredCycle(Cycle, Protocol):
+    """A cycle the engine also runs when its signature of the published snapshot changes."""
+
+    def signature(
+        self,
+        snapshot: HubSnapshot,
+        repos: tuple[RepoName, ...],
+        registry: RepoRegistry,
+    ) -> object:
+        """Return a comparable projection of what the cycle acts on in ``repos``.
+
+        Never built from the cycle's own facts, so its own runs do not
+        trigger it again.
+        """
+
+
+def repo_full_names(
+    repos: Sequence[RepoName], registry: RepoRegistry
+) -> frozenset[str]:
+    """Return the casefolded full names of ``repos`` (config names).
+
+    Returns:
+        One ``owner/repo`` per known repo, casefolded; unknown names are left out.
+    """
+    names: set[str] = set()
+    for name in repos:
+        ref = registry.by_name(name)
+        if ref is not None:
+            names.add(ref.full_name.casefold())
+    return frozenset(names)
 
 
 def cycle_repos(
