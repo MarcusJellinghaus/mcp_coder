@@ -46,11 +46,13 @@ Logged records (INFO, logger `mcp_coder.hub.ui.app`):
 
 ## Tests
 
+Shared fixture (`fixture_run_engine` in `tests/hub/ui/test_app.py`): also `monkeypatch.setattr(app_module, "current_about", lambda: _STUB_ABOUT)`, with a module-level `_STUB_ABOUT = AboutInfo(text="", log_lines=("mcp-coder hub 9.9.9 (Python 3.0.0, Qt 6.0.0)", "environment: stub-prefix, mcp-coder installed → stub-dir"))`. Existing `run_hub` tests then read no real package metadata and no git HEAD.
+
 `test_startup_logs_version_and_environment_once(run_engine, caplog)`:
 
+- Uses the fixture's stub (no real lookups).
 - `caplog.set_level(logging.INFO, logger="mcp_coder.hub.ui.app")`; `QTimer.singleShot(100, QApplication.quit)`; `run_hub(HubOptions()) == 0`.
-- Among `caplog.records` from `mcp_coder.hub.ui.app`: exactly one message starting `mcp-coder hub ` and exactly one starting `environment: `, both at INFO.
-- Assert prefixes only, never real version or path values.
+- Among `caplog.records` from `mcp_coder.hub.ui.app`: each of the two `_STUB_ABOUT.log_lines` appears exactly once, at INFO, in that order.
 
 ## Doc
 

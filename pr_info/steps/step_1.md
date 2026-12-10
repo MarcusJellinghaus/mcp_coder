@@ -56,7 +56,7 @@ _install_kind: for dist in distributions(): raw = dist.read_text("direct_url.jso
     parse JSON (ValueError or non-dict → ("unknown", None))
     dir_info.editable truthy → ("editable", None); vcs_info dict → ("git", vcs_info.get("commit_id"))
     else → ("installed", None);   no entry had the file → ("installed", None)
-install text: editable → f"editable → {dir} (HEAD {head})"; git → f"installed (git {commit_id[:9] or version_commit or 'unknown'}) → {dir}"; else f"{kind} → {dir}"
+install text: editable → f"editable → {dir} (HEAD {head})"; git → f"installed (git {(commit_id or '')[:9] or version_commit or 'unknown'}) → {dir}"; else f"{kind} → {dir}"
 ```
 
 `{dir}` is `_package_dir()` or `unknown`; HEAD is read from `_package_dir().parent`.
