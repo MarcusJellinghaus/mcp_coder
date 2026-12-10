@@ -28,3 +28,23 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-10
+
+**Findings**:
+
+pr_info/steps/step_4.md:46 — medium — The dark chrome tint `Window.darker(130)` does not fix the issue's first complaint. On the Windows dark `Window` `#1e1e1e` (the issue's own measurement, "on `#1e1e1e`"), it gives `#171717`, a lightness step of about 7, so the menu bar and toolbar tint still barely differs from its surroundings. Pick a derivation with a visible absolute step, for example `Window.lighter(...)` or a blend toward `Mid`/`Button`. Pin it with a test of the minimum lightness difference on a `#1e1e1e` window, not only the factor (lightness values worked out by hand, not run). The same rule is in pr_info/steps/summary.md:21.
+pr_info/steps/summary.md:48 — low — The docs list leaves out `docs/hub/architecture.md:193`, which still says `Extra hub = ["PySide6"]`. That is stale now that `pyproject.toml` pins `PySide6>=6.8`. Add this one-line update to Step 1's docs edits.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_4.md (around line 46) and pr_info/steps/summary.md (around line 21), replace the dark chrome tint `Window.darker(130)` with a derivation that gives a visible absolute lightness step on a `#1e1e1e` window. Examples: `Window.lighter(...)` with a suitable factor, or a blend toward `Mid`/`Button`. Add a planned test that sets a `#1e1e1e` window color and asserts a minimum lightness difference between the chrome tint and the window, instead of only checking the factor.
+- In pr_info/steps/summary.md (around line 48) and Step 1's docs edits, add the update to `docs/hub/architecture.md:193`: change `Extra hub = ["PySide6"]` to match the `PySide6>=6.8` pin in `pyproject.toml`.
+
+**Changes**:
+
+applied
+applied
+applied
