@@ -33,9 +33,9 @@ See [step_1.md](./steps/step_1.md)
 ### Step 2: `epic-run-operator` agent and its frontmatter test
 See [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation: update `tests/icoder/test_repo_agents.py` (`HOOKED_AGENTS`, `_is_allow_hook`), then create `.claude/agents/epic-run-operator.md`
-- [ ] Quality checks (mypy, ruff, targeted pytest) — fix all issues
-- [ ] Commit message prepared: `feat(epic_run): add epic-run-operator agent`
+- [x] Implementation: update `tests/icoder/test_repo_agents.py` (`HOOKED_AGENTS`, `_is_allow_hook`), then create `.claude/agents/epic-run-operator.md`
+- [x] Quality checks (mypy, ruff, targeted pytest) — fix all issues
+- [x] Commit message prepared: `feat(epic_run): add epic-run-operator agent`
 
 ### Step 3: `/epic_run` delegates to `epic-run-operator` (gated on live test)
 See [step_3.md](./steps/step_3.md)
