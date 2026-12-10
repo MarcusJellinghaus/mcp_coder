@@ -45,9 +45,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 4: `tools/workflow_timing/` uses the public client API — [step_4.md](./steps/step_4.md)
 
-- [ ] Implementation: new `tests/tools/workflow_timing/test_sources.py`, then `_sources.py` (`artifact_text` via `download_artifact`; remove `jenkins_handle`, `build_artifacts`), `build_timeline.py`, `logging_coverage.py`; no `._client` / `._session` / `protected-access` left
-- [ ] Quality checks: mypy, ruff, targeted pytest (`tests/tools/workflow_timing/`), full unit suite once — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: new `tests/tools/workflow_timing/test_sources.py`, then `_sources.py` (`artifact_text` via `download_artifact`; remove `jenkins_handle`, `build_artifacts`), `build_timeline.py`, `logging_coverage.py`; no `._client` / `._session` / `protected-access` left
+- [x] Quality checks: mypy, ruff, targeted pytest (`tests/tools/workflow_timing/`), full unit suite once — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 

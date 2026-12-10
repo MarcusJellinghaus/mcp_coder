@@ -29,10 +29,7 @@ from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _sources import (  # type: ignore[import-not-found]  # noqa: E402
-    build_artifacts,
-    mlflow_steps,
-)
+from _sources import mlflow_steps  # type: ignore[import-not-found]  # noqa: E402
 
 # Workflows that run on Jenkins; field coverage is measured over their steps
 # only, as interactive ``prompt`` sessions carry no CI context.
@@ -155,7 +152,7 @@ def artifact_coverage(
     turns_per_build = Counter(t["build"] for t in turns if t.get("build"))
     rows: list[dict[str, Any]] = []
     for i, build in enumerate(builds, 1):
-        _url, paths = build_artifacts(client, job_path, int(build["build"]))
+        paths = client.get_build_artifacts(job_path, int(build["build"]))
         streams = sum(
             1 for p in paths if "claude-sessions/" in p and p.endswith(".ndjson")
         )
