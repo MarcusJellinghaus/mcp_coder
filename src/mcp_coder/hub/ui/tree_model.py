@@ -409,8 +409,12 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
         keyless = [g for g in rest if g.node.row is None and not g.children]
 
         def group_key(group: _Group) -> Any:
-            row = group.node.row if group.node.row is not None else group.children[0]
-            return row_key(row)
+            """Return the extreme sort key over the header row and the children."""
+            rows = list(group.children)
+            if group.node.row is not None:
+                rows.append(group.node.row)
+            keys = [row_key(row) for row in rows]
+            return max(keys) if desc else min(keys)
 
         return pinned + sorted(keyed, key=group_key, reverse=desc) + keyless
 

@@ -9,6 +9,7 @@ import pytest
 
 from mcp_coder.hub.core.columns import COLUMNS
 from mcp_coder.hub.core.groups import FAVOURITES_KEY
+from mcp_coder.hub.core.labels import load_label_catalogue
 from mcp_coder.hub.core.model import GroupKey, GroupNode, HubSnapshot, RowView
 from tests.hub.conftest import DEFAULT_REPO, make_row, make_snapshot
 
@@ -151,9 +152,9 @@ def test_scripted_sequence_is_incremental_and_valid(qtmodeltester: Any) -> None:
 
     model.sort(TITLE_COL, Qt.SortOrder.DescendingOrder)
     assert _tree(model) == [
+        ("Issue 1", ["Issue 8"]),
         ("Issue 6", ["Issue 7", "Issue 2"]),
         ("Issue 4", []),
-        ("Issue 1", ["Issue 8"]),
     ]
     model.sort(-1)
     assert _tree(model) == [
@@ -232,7 +233,7 @@ def test_default_order_sort_and_sort_cleared(qtmodeltester: Any) -> None:
     assert _tree(model) == default
 
     model.sort(TITLE_COL, Qt.SortOrder.DescendingOrder)
-    assert _tree(model) == [("gamma", []), ("beta", ["z", "y", "x"]), ("alpha", [])]
+    assert _tree(model) == [("beta", ["z", "y", "x"]), ("gamma", []), ("alpha", [])]
 
     model.sort(TITLE_COL, Qt.SortOrder.AscendingOrder)
     assert _tree(model) == [("alpha", []), ("beta", ["x", "y", "z"]), ("gamma", [])]
@@ -260,6 +261,39 @@ def test_label_only_group_sorts_by_its_first_child(qtmodeltester: Any) -> None:
 
     model.sort(TITLE_COL, Qt.SortOrder.AscendingOrder)
     assert _tree(model) == [("b", []), ("Epic", ["c", "m"]), ("d", [])]
+
+
+def test_group_sorts_by_its_most_advanced_member(qtmodeltester: Any) -> None:
+    from PySide6.QtCore import Qt
+
+    status_col = [c.id for c in ORDERED_COLUMNS].index("status")
+    catalogue = load_label_catalogue()
+    epic = _node(
+        _row(1, "epic", status=catalogue.status("status-01:created")),
+        [
+            _row(2, "child a", status=catalogue.status("status-10:pr-created")),
+            _row(3, "child b", status=catalogue.status("status-04:plan-review")),
+        ],
+    )
+    at_08 = _node(_row(4, "at 08", status=catalogue.status("status-08:ready-pr")))
+    at_99 = _node(_row(5, "at 99", status=catalogue.status("status-99:merged")))
+    model = _model()
+    model.apply_snapshot(_snap(epic, at_08, at_99))
+    qtmodeltester.check(model, force_py=True)
+
+    model.sort(status_col, Qt.SortOrder.DescendingOrder)
+    assert _tree(model) == [
+        ("at 99", []),
+        ("epic", ["child a", "child b"]),
+        ("at 08", []),
+    ]
+
+    model.sort(status_col, Qt.SortOrder.AscendingOrder)
+    assert _tree(model) == [
+        ("epic", ["child b", "child a"]),
+        ("at 08", []),
+        ("at 99", []),
+    ]
 
 
 def test_favourites_group_stays_first_under_any_sort(qtmodeltester: Any) -> None:
