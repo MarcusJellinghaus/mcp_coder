@@ -328,6 +328,66 @@ class TestEnabledRepos:
         assert hub_mocks.process_eligible_issues.call_count == 2
 
 
+class TestSkipIssues:
+    """Issues in ``skip_issues`` are neither restarted nor launched; cleanup is unaffected."""
+
+    @pytest.fixture
+    def sessions(self) -> list[VSCodeClaudeSession]:
+        """Two sessions of repo1; the first one's repo spelled in another case."""
+        return [
+            _session("C:/w/a", "Owner/Repo1", 1),
+            _session("C:/w/b", "owner/repo1", 2),
+        ]
+
+    @pytest.fixture
+    def skip_mocks(self, launch_mocks: SimpleNamespace) -> SimpleNamespace:
+        """Launch mocks with one inactive assessment per session."""
+        launch_mocks.build_assessments.return_value = {
+            "C:/w/a": _assessment(False),
+            "C:/w/b": _assessment(False),
+        }
+        return launch_mocks
+
+    def test_skipped_issues_not_restarted_or_launched(
+        self, skip_mocks: SimpleNamespace
+    ) -> None:
+        issues: dict[int, Any] = {n: MagicMock(name=f"issue{n}") for n in (1, 2, 3)}
+        supplied: dict[str, dict[int, IssueData]] = {"owner/repo1": issues}
+
+        run_launch_cycle(
+            ["repo1"],
+            _CONFIG,
+            max_sessions=5,
+            cleanup=True,
+            repo_filter=None,
+            skip_github_install=False,
+            cached_issues_by_repo=supplied,
+            skip_issues=frozenset({("owner/repo1", 1), ("owner/repo1", 3)}),
+        )
+
+        full_map = skip_mocks.build_assessments.return_value
+        cleanup_kwargs = skip_mocks.cleanup_stale_sessions.call_args.kwargs
+        assert cleanup_kwargs["assessments"] == full_map
+        restart_kwargs = skip_mocks.restart_closed_sessions.call_args.kwargs
+        assert set(restart_kwargs["assessments"]) == {"C:/w/b"}
+        assert set(restart_kwargs["cached_issues_by_repo"]["owner/repo1"]) == {1, 2, 3}
+        assert skip_mocks.build_assessments.call_args.args[1] == supplied
+        launch_kwargs = skip_mocks.process_eligible_issues.call_args.kwargs
+        assert launch_kwargs["all_cached_issues"] == [issues[2]]
+        assert skip_mocks.apply_assessments.call_args.args[0] == full_map
+        assert set(supplied["owner/repo1"]) == {1, 2, 3}
+
+    def test_default_skips_nothing(self, skip_mocks: SimpleNamespace) -> None:
+        issues: dict[int, Any] = {n: MagicMock(name=f"issue{n}") for n in (1, 2)}
+
+        _run({"owner/repo1": issues})
+
+        restart_map = skip_mocks.restart_closed_sessions.call_args.kwargs["assessments"]
+        assert restart_map is skip_mocks.build_assessments.return_value
+        launch_kwargs = skip_mocks.process_eligible_issues.call_args.kwargs
+        assert launch_kwargs["all_cached_issues"] == [issues[1], issues[2]]
+
+
 def _run_level(log_level: int | None, max_sessions: int = 5) -> LaunchCycleResult:
     if log_level is None:
         return run_launch_cycle(

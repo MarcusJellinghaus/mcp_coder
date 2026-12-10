@@ -73,9 +73,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 9: Interactive reconciler: back-off on the timer path, wake on expiry — [step_9.md](./steps/step_9.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks (mypy, ruff, pytest) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks (mypy, ruff, pytest) — fix all issues
+- [x] Commit message prepared
 
 ### Step 10: Bot trigger — [step_10.md](./steps/step_10.md)
 

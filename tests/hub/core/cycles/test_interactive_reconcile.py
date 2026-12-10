@@ -548,6 +548,27 @@ def test_backed_off_key_is_not_planned_until_retry_at(fakes: Fakes) -> None:
     assert ("owner/a", 5) not in cycle._backoff  # pylint: disable=protected-access
 
 
+def test_wake_at_follows_the_back_off(fakes: Fakes) -> None:
+    fakes.start_ok = False
+    cycle = fakes.cycle()
+    assert cycle.wake_at() is None
+    snapshot = _snapshot([_row(5, "create", session=False)], issues=[5])
+    cycle.run(_ctx(snapshot))
+    assert cycle.wake_at() == NOW + BACKOFF_BASE
+
+    fakes.clock = NOW + timedelta(seconds=30)
+    cycle._backoff[("owner/a", 6)] = Backoff(  # pylint: disable=protected-access
+        1, NOW + timedelta(seconds=40)
+    )
+    cycle.run(_ctx(_snapshot()))
+    assert cycle.wake_at() == NOW + timedelta(seconds=40)
+
+    fakes.clock = NOW + BACKOFF_BASE
+    fakes.start_ok = True
+    cycle.run(_ctx(snapshot))
+    assert cycle.wake_at() is None
+
+
 # --- outcome accumulation -----------------------------------------------------
 
 

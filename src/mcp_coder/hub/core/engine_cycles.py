@@ -17,6 +17,12 @@ CycleDone = Callable[[Cycle, CycleResult | None, BaseException | None], None]
 MakeContext = Callable[[Cycle, threading.Event], CycleContext | None]
 
 
+def _wake_at(cycle: Cycle) -> datetime | None:
+    """Return the cycle's ``wake_at()`` time; ``None`` for a cycle without one."""
+    wake_at: Callable[[], datetime | None] | None = getattr(cycle, "wake_at", None)
+    return None if wake_at is None else wake_at()
+
+
 class CycleRunner:
     """Starts due cycles, never one cycle twice at once, and stops them."""
 
@@ -42,14 +48,17 @@ class CycleRunner:
 
         ``make_ctx`` returns ``None`` for an empty repo set: the run is skipped
         and a pending request stays pending. While ``paused`` (rate limit) no
-        cycle is due. A run whose interval elapsed is a timer run (it sets
-        ``last_timer_run``); any other due run is a requested run
-        (``ctx.requested``). Either clears the pending request.
+        cycle is due. A cycle's optional ``wake_at()`` time, once reached,
+        makes it due like a request (without the debounce). A run whose
+        interval elapsed is a timer run (it sets ``last_timer_run``); any
+        other due run is a requested run (``ctx.requested``). Either clears
+        the pending request.
         """
         min_gaps = {
             name: getattr(cycle, "min_gap", DEBOUNCE)
             for name, cycle in self._cycles.items()
         }
+        wakes = {name: _wake_at(cycle) for name, cycle in self._cycles.items()}
         with self._lock:
             names = due(
                 self._items,
@@ -58,6 +67,7 @@ class CycleRunner:
                 paused=paused,
                 github=frozenset(self._cycles),
                 min_gaps=min_gaps,
+                wakes=wakes,
             )
             timers = {
                 name: timer_due(self._items[name], intervals.get(name), now)

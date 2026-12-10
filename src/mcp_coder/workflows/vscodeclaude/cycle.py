@@ -7,6 +7,7 @@ the caller logs the stop line.
 
 import logging
 from collections import defaultdict
+from collections.abc import Collection
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -141,6 +142,7 @@ def run_launch_cycle(
     enabled_repos: list[str] | None = None,
     log_level: int | None = None,
     outcomes: list[LaunchOutcome] | None = None,
+    skip_issues: Collection[tuple[str, int]] = frozenset(),
 ) -> LaunchCycleResult:
     """Run one cleanup → restart → apply → launch cycle.
 
@@ -175,6 +177,10 @@ def run_launch_cycle(
             its ``deleted`` outcome: no HOLD outcome and no restart. Outcomes
             recorded before a rate limit stay in the list when the cycle
             raises. ``None`` records nothing.
+        skip_issues: ``(repo full name, issue number)`` pairs, repos compared
+            casefolded: their sessions are not restarted and the issues are
+            not launched. Assessment, cleanup, apply and the capacity count
+            still cover them.
 
     Returns:
         The cycle's data; the summary lines are already logged.
@@ -250,15 +256,23 @@ def run_launch_cycle(
             outcomes, sessions_list, assessments, exclude, deleted_by_retry
         )
     # Restart skips folders without an assessment, so filtering the map is
-    # enough to keep it off the excluded repos and the retry-deleted folders.
+    # enough to keep it off the excluded repos, the retry-deleted folders and
+    # the sessions of skipped issues.
+    skip = frozenset((repo.casefold(), number) for repo, number in skip_issues)
     restart_assessments = assessments
-    if exclude or deleted_by_retry:
+    if exclude or deleted_by_retry or skip:
         repo_of = {s["folder"]: s["repo"] for s in sessions_list}
+        skipped_folders = {
+            s["folder"]
+            for s in sessions_list
+            if (s["repo"].casefold(), s["issue_number"]) in skip
+        }
         restart_assessments = {
             folder: assessment
             for folder, assessment in assessments.items()
             if repo_of.get(folder) not in exclude
             and not _in_folders(folder, deleted_by_retry)
+            and folder not in skipped_folders
         }
 
     # Step 2: Restart closed sessions (pass cache for staleness checks).
@@ -341,7 +355,7 @@ def run_launch_cycle(
             vscodeclaude_config,
             max_sessions,
             current_count,
-            cache,
+            _without_issues(cache, skip) if skip else cache,
             active_set,
             restarted,
             total_started,
@@ -398,6 +412,28 @@ def _split_enabled(
         - launch_full
     )
     return launch_names, exclude
+
+
+def _without_issues(
+    cache: dict[str, dict[int, IssueData]], skip: frozenset[tuple[str, int]]
+) -> dict[str, dict[int, IssueData]]:
+    """Return a copy of ``cache`` without the issues in ``skip``.
+
+    Args:
+        cache: Cached issues keyed by repo full name, then issue number.
+        skip: ``(casefolded repo full name, issue number)`` pairs to drop.
+
+    Returns:
+        A new dict of new per-repo dicts; ``cache`` is not modified.
+    """
+    return {
+        repo: {
+            number: issue
+            for number, issue in issues.items()
+            if (repo.casefold(), number) not in skip
+        }
+        for repo, issues in cache.items()
+    }
 
 
 def _in_folders(folder: str, folders: set[str]) -> bool:

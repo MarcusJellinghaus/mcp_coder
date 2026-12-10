@@ -157,6 +157,57 @@ def test_paused_github_item_with_a_request_is_not_due() -> None:
     ]
 
 
+@pytest.mark.parametrize(
+    ("last_started", "wake", "min_gap", "expected"),
+    [
+        (NOW - MINUTE, NOW, None, True),
+        (NOW - MINUTE, NOW - HOUR, None, True),
+        (NOW - SECOND, NOW, None, False),
+        (NOW - MINUTE, NOW, 2 * MINUTE, False),
+        (NOW - 2 * MINUTE, NOW, 2 * MINUTE, True),
+        (None, NOW, None, True),
+        (NOW - MINUTE, NOW + SECOND, None, False),
+        (NOW - MINUTE, None, None, False),
+    ],
+    ids=[
+        "wake-now",
+        "wake-past",
+        "wake-within-default-gap",
+        "wake-within-min-gap-override",
+        "wake-after-min-gap-override",
+        "wake-without-last-started",
+        "wake-future",
+        "wake-none",
+    ],
+)
+def test_due_wake_table(
+    last_started: Any, wake: Any, min_gap: timedelta | None, expected: bool
+) -> None:
+    state = ItemState(last_started=last_started, last_timer_run=last_started)
+    min_gaps = None if min_gap is None else {"cyc": min_gap}
+    names = due(
+        {"cyc": state}, {"cyc": HOUR}, NOW, min_gaps=min_gaps, wakes={"cyc": wake}
+    )
+    assert names == (["cyc"] if expected else [])
+
+
+def test_wake_is_not_debounced() -> None:
+    state = ItemState(last_started=NOW - DEBOUNCE, last_timer_run=NOW - DEBOUNCE)
+    assert due({"cyc": state}, {"cyc": HOUR}, NOW, wakes={"cyc": NOW}) == ["cyc"]
+
+
+def test_wake_held_while_paused_or_running() -> None:
+    state = ItemState(last_started=NOW - MINUTE, last_timer_run=NOW - MINUTE)
+    github = frozenset({"cyc"})
+    wakes = {"cyc": NOW}
+    assert not due(
+        {"cyc": state}, {"cyc": HOUR}, NOW, paused=True, github=github, wakes=wakes
+    )
+    running = ItemState(running=True, last_started=NOW - MINUTE)
+    assert not due({"cyc": running}, {"cyc": HOUR}, NOW, wakes=wakes)
+    assert not due({"cyc": state}, {"cyc": None}, NOW, wakes=wakes)
+
+
 def test_next_due_counts_from_the_last_timer_run() -> None:
     state = ItemState(last_started=NOW - SECOND, last_timer_run=NOW - HOUR)
     assert next_due(state, 2 * HOUR, NOW) == NOW + HOUR

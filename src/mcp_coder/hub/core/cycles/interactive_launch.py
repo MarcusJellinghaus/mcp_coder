@@ -7,7 +7,9 @@ apart.
 
 A timer run is the full fallback: one ``run_launch_cycle`` call under
 ``session_change_locks``, fed from the snapshot's issues (no re-fetch), with
-its housekeeping (``.to_be_deleted`` retry, orphan warnings).
+its housekeeping (``.to_be_deleted`` retry, orphan warnings). Issues in
+back-off are neither restarted nor launched (``skip_issues``); the expired
+back-offs it retries are cleared, renewed or kept from its outcomes.
 
 A requested run acts per issue on the operations ``plan_ops`` derives from
 ``STATUS_ROWS``. One short ``session_change_locks`` block assesses every
@@ -15,6 +17,9 @@ session and stamps ``inactive_since``; then each operation takes
 ``SESSIONS_LOCK`` alone, re-assesses its one session with ``DETECTION_LOCK``
 held only around ``build_assessments``, and acts only if the fresh decision
 still calls for it. A failed operation backs its issue off.
+
+``wake_at()`` is the earliest future back-off expiry: the engine then starts
+a requested run, so a retry does not wait for the timer.
 
 Each outcome is logged by ``LaunchLog`` and becomes a row fact; row facts
 accumulate per issue across runs and expire after ``OUTCOME_TTL_FACTOR``
@@ -24,7 +29,7 @@ intervals. The session count becomes the ``LAUNCH_CAPACITY`` global fact.
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -111,6 +116,12 @@ _OP_ACTIONS: dict[OpKind, frozenset[SessionAction]] = {
 }
 """Fresh decisions a session operation still acts on."""
 
+_SUCCESS_KINDS = frozenset({"started", "restarted", "deleted", "removed_missing"})
+"""Outcome kinds that clear an issue's back-off after a timer-run retry."""
+
+_CAPACITY_REASON = "at capacity"
+"""Prefix of the reason of a repo-level capacity ``skipped`` outcome."""
+
 
 def _now() -> datetime:
     """Return the current time (UTC); one seam for the tests' clock."""
@@ -145,6 +156,12 @@ def _row_facts(
             continue
         grouped.setdefault(key, []).append(outcome)
     return {key: Fact(tuple(items), now) for key, items in grouped.items()}
+
+
+def _status_rows(ctx: CycleContext) -> tuple[StatusRow, ...]:
+    """Return the snapshot's ``STATUS_ROWS``; empty without a value."""
+    fact = ctx.snapshot.global_facts.get(STATUS_ROWS_KEY)
+    return () if fact is None or fact.value is None else fact.value
 
 
 def _prev_capacity(ctx: CycleContext) -> dict[PartKey[Any], Fact[Any]]:
@@ -289,7 +306,9 @@ class InteractiveLaunchCycle:
         self._outcome_facts: RowFactMap = {}
         """Outcome row facts accumulated per issue across runs (both paths)."""
         self._backoff: dict[IssueKey, Backoff] = {}
-        """Per-issue back-off after failed operations of requested runs."""
+        """Per-issue back-off after failed operations or retries (both paths)."""
+        self._next_wake: datetime | None = None
+        """Earliest future ``retry_at``, recomputed at the end of every run."""
 
     def signature(
         self,
@@ -315,6 +334,14 @@ class InteractiveLaunchCycle:
             if row.repo_full_name.casefold() in wanted
         )
 
+    def wake_at(self) -> datetime | None:
+        """Return the earliest future back-off ``retry_at`` of the last run.
+
+        The engine starts a requested run once it is reached, so an expired
+        back-off is retried without waiting for the timer.
+        """
+        return self._next_wake
+
     def run(self, ctx: CycleContext) -> CycleResult:
         """Run once: a requested run reconciles per issue, a timer run is the full cycle.
 
@@ -323,12 +350,23 @@ class InteractiveLaunchCycle:
             ``LAUNCH_CAPACITY`` global fact; a stopped or undelivered run
             keeps the facts.
         """
-        if ctx.requested:
-            return self._reconcile(ctx)
-        return self._run_full(ctx)
+        try:
+            if ctx.requested:
+                return self._reconcile(ctx)
+            return self._run_full(ctx)
+        finally:
+            now = _now()
+            self._next_wake = min(
+                (b.retry_at for b in self._backoff.values() if b.retry_at > now),
+                default=None,
+            )
 
     def _run_full(self, ctx: CycleContext) -> CycleResult:
         """Run G2's launch cycle once (the timer fallback, with its housekeeping).
+
+        Issues whose back-off has not expired are neither restarted nor
+        launched; the expired ones this run retries settle their back-off
+        from its outcomes.
 
         Returns:
             Row facts and the ``LAUNCH_CAPACITY`` global fact; on a rate limit
@@ -337,6 +375,24 @@ class InteractiveLaunchCycle:
         delivered = _delivered(ctx)
         if not delivered:
             return self._carry_over(ctx)
+        start = _now()
+        skip = frozenset(
+            (repo.casefold(), number)
+            for (repo, number), held in self._backoff.items()
+            if held.retry_at > start
+        )
+        retried = {
+            op.key: op.kind
+            for op in plan_ops(
+                _status_rows(ctx),
+                ctx.snapshot.issues,
+                _repo_order(ctx, delivered),
+                ctx.registry.canonical_key,
+                {},
+                start,
+            )
+            if op.key in self._backoff and self._backoff[op.key].retry_at <= start
+        }
         outcomes: list[LaunchOutcome] = []
         completed = False
         with session_change_locks(ctx.stop, self._lock_poll) as held:
@@ -358,6 +414,7 @@ class InteractiveLaunchCycle:
                     enabled_repos=delivered,
                     log_level=logging.DEBUG,
                     outcomes=outcomes,
+                    skip_issues=skip,
                 )
                 completed = True
             except GitHubRateLimitError as exc:
@@ -368,6 +425,7 @@ class InteractiveLaunchCycle:
                 )
             finally:
                 self._log.emit(outcomes, partial=not completed)
+        self._settle_timer_backoff(retried, outcomes, ctx.registry, start)
         now = _now()
         return CycleResult(
             facts=self._merge_outcomes(outcomes, ctx.registry, now),
@@ -377,6 +435,40 @@ class InteractiveLaunchCycle:
                 )
             },
         )
+
+    def _settle_timer_backoff(
+        self,
+        retried: Mapping[IssueKey, OpKind],
+        outcomes: Sequence[LaunchOutcome],
+        registry: RepoRegistry,
+        now: datetime,
+    ) -> None:
+        """Update the back-off of the keys expired at ``now`` from a timer run.
+
+        A retried key with a success outcome is cleared; a retried launch
+        whose repo was at capacity keeps its entry; any other retried key is
+        renewed. An expired key the run did not retry (no longer planned) is
+        dropped, so it stops waking the cycle.
+        """
+        succeeded = {
+            registry.canonical_key(o.repo, o.issue)
+            for o in outcomes
+            if o.issue is not None and o.kind in _SUCCESS_KINDS
+        }
+        at_capacity = {
+            o.repo.casefold()
+            for o in outcomes
+            if o.issue is None
+            and o.kind == "skipped"
+            and o.reason.startswith(_CAPACITY_REASON)
+        }
+        expired = [key for key, b in self._backoff.items() if b.retry_at <= now]
+        for key in expired:
+            kind = retried.get(key)
+            if kind is None or key in succeeded:
+                del self._backoff[key]
+            elif kind != "launch" or key[0].casefold() not in at_capacity:
+                self._backoff[key] = next_backoff(self._backoff[key], now)
 
     def _reconcile(self, ctx: CycleContext) -> CycleResult:
         """Run the planned per-issue operations of a requested run.
@@ -388,9 +480,8 @@ class InteractiveLaunchCycle:
         delivered = _delivered(ctx)
         if not delivered:
             return self._carry_over(ctx)
-        rows_fact = ctx.snapshot.global_facts.get(STATUS_ROWS_KEY)
         ops = plan_ops(
-            () if rows_fact is None or rows_fact.value is None else rows_fact.value,
+            _status_rows(ctx),
             ctx.snapshot.issues,
             _repo_order(ctx, delivered),
             ctx.registry.canonical_key,

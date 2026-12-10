@@ -283,6 +283,44 @@ def test_cycle_min_gap_is_honoured() -> None:
         runner.stop_all()
 
 
+class _WakeCycle(FakeCycle):
+    """Fake cycle whose ``wake_at()`` returns ``wake``."""
+
+    def __init__(self) -> None:
+        super().__init__(interval=HOUR)
+        self.wake: datetime | None = None
+
+    def wake_at(self) -> datetime | None:
+        """Return ``wake``."""
+        return self.wake
+
+
+def test_expired_wake_starts_a_requested_run() -> None:
+    cycle = _WakeCycle()
+    runner = _make_runner(cycle)
+    try:
+        assert _start(runner, NOW, interval=HOUR)
+        cycle.wake = NOW + 2 * MINUTE
+        assert not _start(runner, NOW + MINUTE, interval=HOUR)
+        assert len(cycle.contexts) == 1
+        assert _start(runner, NOW + 2 * MINUTE, interval=HOUR)
+        assert cycle.contexts[-1].requested is True
+        assert runner.states()["cyc"].last_timer_run == NOW
+    finally:
+        runner.stop_all()
+
+
+def test_no_wake_starts_nothing() -> None:
+    cycle = _WakeCycle()
+    runner = _make_runner(cycle)
+    try:
+        assert _start(runner, NOW, interval=HOUR)
+        assert not _start(runner, NOW + 30 * MINUTE, interval=HOUR)
+        assert len(cycle.contexts) == 1
+    finally:
+        runner.stop_all()
+
+
 def test_requests_do_not_starve_the_timer_run() -> None:
     cycle = FakeCycle()
     runner = _make_runner(cycle)

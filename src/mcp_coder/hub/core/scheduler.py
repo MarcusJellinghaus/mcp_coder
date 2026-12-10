@@ -75,11 +75,23 @@ def timer_due(state: ItemState, interval: timedelta | None, now: datetime) -> bo
     return when is not None and when <= now
 
 
+def _gap_passed(state: ItemState, gap: timedelta, now: datetime) -> bool:
+    """Return whether ``gap`` has passed since the item last started."""
+    return state.last_started is None or now >= state.last_started + gap
+
+
 def _request_due(state: ItemState, gap: timedelta, now: datetime) -> bool:
     """Return whether the pending request may start: debounced and gapped."""
     if state.requested_at is None or now < state.requested_at + DEBOUNCE:
         return False
-    return state.last_started is None or now >= state.last_started + gap
+    return _gap_passed(state, gap, now)
+
+
+def _wake_due(
+    state: ItemState, wake: datetime | None, gap: timedelta, now: datetime
+) -> bool:
+    """Return whether the item's wake time has come: reached and gapped, no debounce."""
+    return wake is not None and wake <= now and _gap_passed(state, gap, now)
 
 
 def due(  # pylint: disable=too-many-arguments
@@ -90,20 +102,23 @@ def due(  # pylint: disable=too-many-arguments
     paused: bool = False,
     github: frozenset[str] = frozenset(),
     min_gaps: Mapping[str, timedelta] | None = None,
+    wakes: Mapping[str, datetime | None] | None = None,
 ) -> list[str]:
     """Return the names of the items to start now, in ``states`` order.
 
     An item without an entry in ``intervals`` (disabled) or with a ``None``
     interval is never due; a running item is never due; while ``paused``
     (rate limit) the items named in ``github`` are never due. Otherwise an
-    item is due when its timer elapsed (``next_due``) or when its pending
-    request is ``DEBOUNCE`` old and the item's minimum gap
+    item is due when its timer elapsed (``next_due``), when its pending
+    request is ``DEBOUNCE`` old, or when its wake time (``wakes``) is
+    ``<= now`` — the latter two only once the item's minimum gap
     (``min_gaps``, default ``DEBOUNCE``) since ``last_started`` passed.
 
     Returns:
         The names of the due items.
     """
     gaps = min_gaps or {}
+    wake_times = wakes or {}
     names: list[str] = []
     for name, state in states.items():
         if state.running or (paused and name in github):
@@ -111,8 +126,11 @@ def due(  # pylint: disable=too-many-arguments
         interval = intervals.get(name)
         if interval is None:
             continue
-        if timer_due(state, interval, now) or _request_due(
-            state, gaps.get(name, DEBOUNCE), now
+        gap = gaps.get(name, DEBOUNCE)
+        if (
+            timer_due(state, interval, now)
+            or _request_due(state, gap, now)
+            or _wake_due(state, wake_times.get(name), gap, now)
         ):
             names.append(name)
     return names
