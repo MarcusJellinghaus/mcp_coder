@@ -60,6 +60,13 @@ Agent list (lines ~94–99): add
 Agents table: new row after `issue-approver`:
 `| .claude/agents/epic-run-operator.md | I | No | Yes | Launched by /epic_run; mcp-coder only — its hook script is in tools/hooks/ of this repo. The hook allows git_branch, git_branch_delete, github_issue_set_status and Bash only for mcp-coder gh-tool merge-pr <N>, in a trusted folder |`.
 
+Tools table: new row next to the existing mcp-coder-only `tools/` rows (`tools/mlflow/*`,
+`tools/safe_delete_folder.py`):
+
+```
+| `tools/hooks/epic_run_operator_allow.py` | I | — | — | mcp-coder repo only; allow hook of the epic-run-operator agent |
+```
+
 ### `docs/repository-setup/claude-permissions/design-concept.md`
 
 - §1.1 **R8**: append "Exception: `/epic_run` sets `status-99:merged` after its own merge
@@ -76,7 +83,8 @@ Agents table: new row after `issue-approver`:
 
 ### `docs/repository-setup/claude-permissions/tool-inventory.md`
 
-- §1 row `git_branch`: `A` = `S` → `S, H`.
+- §1 row `git_branch`: `A` = `S` → `H` (step 3 removes it from `epic_run`'s `allowed-tools`,
+  the only skill that granted it).
 - §1 row `git_branch_delete`: `A` = `–` → `H`.
 - §6 row `mcp-coder gh-tool set-status *`: add `epic-run-operator` to the "used by" list.
 - §6 row `mcp-coder gh-tool merge-pr *`: "`epic_run` skill only (`allowed-tools`)" →
