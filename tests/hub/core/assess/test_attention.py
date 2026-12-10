@@ -175,13 +175,13 @@ def test_label_level_follows_config() -> None:
             replace(GREEN, mergeable_state="dirty"),
             (S10,),
             Attention.YELLOW,
-            ("PR #518: merge conflict — the coordinator escalates on its next cycle",),
+            ("PR #518: merge conflict — the coordinator escalates it automatically",),
         ),
         (
             replace(GREEN, ci_conclusion="failure"),
             (S10,),
             Attention.YELLOW,
-            ("PR #518: CI failing — the coordinator escalates on its next cycle",),
+            ("PR #518: CI failing — the coordinator escalates it automatically",),
         ),
         (
             replace(GREEN, mergeable_state="dirty"),
@@ -340,7 +340,7 @@ def test_partial_health_uses_checked_verdicts_only() -> None:
     row = _row(health)
     assert row.attention is Attention.YELLOW
     assert row.attention_reasons == (
-        "PR #518: merge conflict — the coordinator escalates on its next cycle",
+        "PR #518: merge conflict — the coordinator escalates it automatically",
     )
 
 

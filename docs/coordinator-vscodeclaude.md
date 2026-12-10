@@ -92,7 +92,7 @@ mcp-coder --log-level debug vscodeclaude launch
 
 ### Running from the hub
 
-`mcp-coder hub` with **Launch interactive** on (toolbar, and per repo in Settings → Repos…) runs the same cleanup → restart → launch cycle as `mcp-coder vscodeclaude launch --cleanup`, every 3 min, for the enabled repos only. It replaces the `.bat` loop.
+`mcp-coder hub` with **Launch interactive** on (toolbar, and per repo in Settings → Repos…) runs the same cleanup → restart → launch rules as `mcp-coder vscodeclaude launch --cleanup` whenever sessions or launchable issues change, plus a periodic full pass, for the enabled repos only. It replaces the `.bat` loop.
 
 - Run only one of the two. The sessions file has no lock across processes; the hub shows a duplicate session for one issue in dark red.
 - `mcp-coder hub --no-launch` makes the hub view-only for that run: no launch, no cleanup, no Open session / Force-delete actions. `hub.json` is unchanged.
