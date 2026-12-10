@@ -3,13 +3,20 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any, cast
 
 import pytest
 
-from mcp_coder.hub.core.model import Fact, RepoName, SourceState
+from mcp_coder.hub.core.model import (
+    Fact,
+    HubSnapshot,
+    IssueKey,
+    RepoName,
+    SourceState,
+)
 from mcp_coder.hub.core.repos import RepoRegistry
 from mcp_coder.hub.core.settings import Settings
 from mcp_coder.hub.core.sources import issue_cache
@@ -27,7 +34,13 @@ from mcp_coder.mcp_workspace_github import (
     RepoIdentifier,
 )
 from mcp_coder.workflows.vscodeclaude.types import VSCodeClaudeSession
-from tests.hub.conftest import NOW, make_issue, make_registry, make_snapshot
+from tests.hub.conftest import (
+    NOW,
+    make_issue,
+    make_registry,
+    make_row,
+    make_snapshot,
+)
 
 LAST_CHECKED = NOW - timedelta(minutes=2)
 SESSION = cast(VSCodeClaudeSession, {"repo": "owner/a", "issue_number": 7})
@@ -46,7 +59,7 @@ class G2:
     eligible: list[tuple[str, IssueData]] = field(default_factory=list)
     needs_branch: set[tuple[str, int]] = field(default_factory=set)
     untrusted: set[tuple[str, int]] = field(default_factory=set)
-    cache_calls: list[tuple[list[str], Any, bool]] = field(default_factory=list)
+    cache_calls: list[tuple[list[str], Any, bool, Any]] = field(default_factory=list)
     eligible_calls: list[tuple[list[str], Any]] = field(default_factory=list)
     untrusted_calls: list[tuple[Any, ...]] = field(default_factory=list)
     checked_calls: list[str] = field(default_factory=list)
@@ -56,8 +69,11 @@ class G2:
         repo_names: list[str],
         sessions: list[VSCodeClaudeSession] | None = None,
         force_refresh: bool = False,
+        extra_issues: Mapping[str, Collection[int]] | None = None,
     ) -> tuple[dict[str, dict[int, IssueData]], set[str]]:
-        self.cache_calls.append((list(repo_names), sessions, force_refresh))
+        self.cache_calls.append(
+            (list(repo_names), sessions, force_refresh, extra_issues)
+        )
         name = repo_names[0]
         return dict(self.cached.get(name, {})), set(self.failed.get(name, set()))
 
@@ -109,12 +125,16 @@ def _ctx(
     settings: dict[str, Any] | None = None,
     full: bool = False,
     sources: dict[str, SourceState] | None = None,
+    snapshot: HubSnapshot | None = None,
+    active_keys: frozenset[IssueKey] = frozenset(),
 ) -> PollContext:
     return PollContext(
         repos=registry if registry is not None else make_registry("a", "b"),
         settings=Settings(settings or {}),
-        snapshot=make_snapshot(sources=sources or {}),
-        active_keys=frozenset(),
+        snapshot=(
+            snapshot if snapshot is not None else make_snapshot(sources=sources or {})
+        ),
+        active_keys=active_keys,
         full=full,
     )
 
@@ -150,7 +170,10 @@ def test_one_cache_call_per_shown_repo(g2: G2, full: bool) -> None:
         "b": {"owner/b": _issues("owner/b", 2)},
     }
     result = IssueCacheSource().poll(_ctx(full=full))
-    assert g2.cache_calls == [(["a"], [SESSION], full), (["b"], [SESSION], full)]
+    assert g2.cache_calls == [
+        (["a"], [SESSION], full, None),
+        (["b"], [SESSION], full, None),
+    ]
     assert set(result.issues) == {("owner/a", 1), ("owner/b", 2)}
     assert not result.repo_errors
 
@@ -243,7 +266,7 @@ def test_sessions_read_error_skips_sessions_and_preview(
     g2.sessions = error
     g2.cached = {"a": {"owner/a": _issues("owner/a", 1)}}
     result = IssueCacheSource().poll(_ctx(make_registry("a")))
-    assert g2.cache_calls == [(["a"], None, False)]
+    assert g2.cache_calls == [(["a"], None, False, None)]
     assert LAUNCH_PREVIEW not in result.global_facts
     assert not g2.eligible_calls
     assert set(result.issues) == {("owner/a", 1)}
@@ -259,7 +282,7 @@ def test_sessions_source_in_error_skips_preview(g2: G2) -> None:
     )
     assert LAUNCH_PREVIEW not in result.global_facts
     assert not g2.eligible_calls
-    assert g2.cache_calls == [(["a"], [SESSION], False)]
+    assert g2.cache_calls == [(["a"], [SESSION], False, None)]
 
 
 def test_preview_built_from_repos_with_a_cache(g2: G2) -> None:
@@ -280,3 +303,53 @@ def test_preview_built_from_repos_with_a_cache(g2: G2) -> None:
         needs_branch=frozenset({("owner/a", 1)}),
         untrusted=frozenset({("owner/a", 1)}),
     )
+
+
+def _scope_snapshot(*rows: tuple[int, str, tuple[str, ...]]) -> HubSnapshot:
+    """Snapshot of ``owner/a`` scope rows given as (number, state, selected_by)."""
+    views = [
+        make_row(
+            key=("owner/a", number),
+            selected_by=selected_by,
+            context="active" not in selected_by,
+        )
+        for number, _state, selected_by in rows
+    ]
+    issues = {
+        ("owner/a", number): make_issue(number, repo="owner/a", state=state)
+        for number, state, _selected_by in rows
+    }
+    return make_snapshot(rows=views, issues=issues)
+
+
+@pytest.mark.parametrize("full", [False, True])
+def test_kept_and_active_keys_are_extra_issues(g2: G2, full: bool) -> None:
+    snapshot = _scope_snapshot(
+        (7, "closed", ("kept_merged",)),
+        (9, "open", ("active",)),
+        (11, "open", ("all_open",)),
+    )
+    IssueCacheSource().poll(
+        _ctx(
+            make_registry("a", "b"),
+            full=full,
+            snapshot=snapshot,
+            active_keys=frozenset({("owner/a", 9)}),
+        )
+    )
+    assert g2.cache_calls == [
+        (["a"], [SESSION], full, {"owner/a": [7, 9]}),
+        (["b"], [SESSION], full, None),
+    ]
+
+
+@pytest.mark.parametrize(
+    "snapshot",
+    [_scope_snapshot((11, "open", ("all_open",))), make_snapshot()],
+    ids=["open-context-only", "empty"],
+)
+def test_no_extra_issues_without_kept_or_active_rows(
+    g2: G2, snapshot: HubSnapshot
+) -> None:
+    IssueCacheSource().poll(_ctx(make_registry("a"), snapshot=snapshot))
+    assert g2.cache_calls == [(["a"], [SESSION], False, None)]

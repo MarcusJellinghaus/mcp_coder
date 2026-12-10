@@ -270,3 +270,47 @@ class TestBuildCachedIssuesForceRefresh:
 
         get_all.assert_called_once()
         assert get_all.call_args.kwargs["force_refresh"] is False
+
+
+class TestBuildCachedIssuesExtraIssues:
+    """build_cached_issues_by_repo passes extra_issues as additional_issues."""
+
+    @pytest.fixture
+    def get_all(self, monkeypatch: pytest.MonkeyPatch) -> MagicMock:
+        monkeypatch.setattr(
+            f"{_MOD}.load_repo_config",
+            lambda name: {"repo_url": f"https://github.com/owner/{name}"},
+        )
+        monkeypatch.setattr(f"{_MOD}.IssueManager", MagicMock())
+        mock = MagicMock(return_value=[])
+        monkeypatch.setattr(f"{_MOD}.get_all_cached_issues", mock)
+        return mock
+
+    def test_extras_without_sessions(self, get_all: MagicMock) -> None:
+        build_cached_issues_by_repo(["repo1"], extra_issues={"owner/repo1": [5, 6]})
+
+        assert get_all.call_args.kwargs["additional_issues"] == [5, 6]
+
+    def test_sessions_first_then_extras_without_duplicates(
+        self, get_all: MagicMock
+    ) -> None:
+        sessions = [
+            _session("owner/repo1", 3, "/tmp/a"),
+            _session("owner/repo1", 5, "/tmp/b"),
+        ]
+
+        build_cached_issues_by_repo(
+            ["repo1"], sessions, extra_issues={"owner/repo1": [5, 6, 3]}
+        )
+
+        assert get_all.call_args.kwargs["additional_issues"] == [3, 5, 6]
+
+    def test_extra_for_another_repo_is_not_passed(self, get_all: MagicMock) -> None:
+        build_cached_issues_by_repo(["repo1"], extra_issues={"owner/repo2": [5]})
+
+        assert get_all.call_args.kwargs["additional_issues"] is None
+
+    def test_no_extras_no_sessions_is_none(self, get_all: MagicMock) -> None:
+        build_cached_issues_by_repo(["repo1"])
+
+        assert get_all.call_args.kwargs["additional_issues"] is None

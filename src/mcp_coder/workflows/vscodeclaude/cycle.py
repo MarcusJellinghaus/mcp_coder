@@ -7,7 +7,7 @@ the caller logs the stop line.
 
 import logging
 from collections import defaultdict
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -46,6 +46,7 @@ def build_cached_issues_by_repo(
     repo_names: list[str],
     sessions: list[VSCodeClaudeSession] | None = None,
     force_refresh: bool = False,
+    extra_issues: Mapping[str, Collection[int]] | None = None,
 ) -> tuple[dict[str, dict[int, IssueData]], set[str]]:
     """Build cached issues dict for all configured repos.
 
@@ -56,6 +57,9 @@ def build_cached_issues_by_repo(
                   from existing sessions are fetched.
         force_refresh: Bypass the cache age check and fetch every repo's
                        issues from GitHub.
+        extra_issues: More issue numbers per repo full name to pass as
+                      ``additional_issues`` (e.g. closed issues a caller
+                      still shows).
 
     Returns:
         Tuple of (cached_issues_by_repo, failed_repos)
@@ -73,6 +77,8 @@ def build_cached_issues_by_repo(
             sum(len(issues) for issues in sessions_by_repo.values()),
             len(sessions_by_repo),
         )
+    for extra_repo, numbers in (extra_issues or {}).items():
+        sessions_by_repo[extra_repo].extend(numbers)
 
     for repo_name in repo_names:
         repo_full_name = ""
@@ -87,10 +93,12 @@ def build_cached_issues_by_repo(
             if not repo_full_name:
                 continue
 
-            # Get session issue numbers for this repo (if sessions provided)
+            # Session and extra issue numbers for this repo, de-duplicated
             additional_issues: list[int] | None = None
-            if sessions and repo_full_name in sessions_by_repo:
-                additional_issues = sessions_by_repo[repo_full_name]
+            if repo_full_name in sessions_by_repo:
+                additional_issues = list(
+                    dict.fromkeys(sessions_by_repo[repo_full_name])
+                )
                 logger.debug(
                     "Fetching cache for %s with %d additional session issues",
                     repo_full_name,
