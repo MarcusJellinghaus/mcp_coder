@@ -26,3 +26,25 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-10
+
+**Findings**:
+
+`pr_info/steps/summary.md:17` — high — The plan contradicts the issue on repos whose executor section is broken. The issue says a repo that has an executor section but fails `validate_repo_config` counts as "skipped (config)". In the plan, such a repo with default settings is left out quietly with one INFO line. It is also inconsistent inside the plan: `cycle_repos` only checks `executor_job_path`, so this repo stays in `launch_repos` and in the toolbar tooltip ("Launch bot: a, bad"). Settings → Repos… shows it unticked, and the cycle never dispatches it or counts it. Next to a working repo, a typo in the executor config then produces no signal at all. Fix: only a repo with no `executor_job_path` gets an unticked, disabled Bot checkbox. A broken executor section shows ticked and enabled, counts as skipped (config) with a WARNING, and unticking it saves `false`.
+`pr_info/steps/step_2.md:72` — high — Same cause in the Bot checkbox rule: "error, not explicit → unticked, disabled" also applies to broken executor sections, not only to a missing `executor_job_path`. Split `bot_config_error` into "no job path" and "invalid section" in the rule and in the parametrized tests (lines 87-88).
+`pr_info/steps/step_6.md:42` — high — Same cause in `_usable_repos`: "counted only when `bot: true` is saved" turns the issue's counted case (executor section present but invalid) into a quiet INFO. The test at line 78 ("broken executor section … default settings → `summary.skipped == ()`, no WARNING") locks in the wrong behaviour.
+`pr_info/steps/step_7.md:57` — medium — The waiting rule tracks every open covered issue with a `WORKFLOW_MAPPING` label. That includes issues the coordinator skips on purpose: an open native blocker at a label that is not a promotion target, and issues with an ignore label (`ignore_reason` in `workflow_utils.issue_helpers`). Such an issue gives a permanent yellow warning and a false WARNING whenever the executors are idle. Leave out issues whose `ignore_reason(...)` is not None, and add a test for a blocked issue that waits more than 10 min.
+
+**Decisions**:
+
+tasks
+
+- Fix broken-executor repos in pr_info/steps/summary.md:17, step_2.md:72 (tests at 87-88) and step_6.md:42 (test at 78) so the plan matches the issue: a repo with an executor section that fails `validate_repo_config` counts as 'skipped (config)'. This replaces the round-1 rule that left these repos out quietly. (a) Split `bot_config_error` into 'no executor_job_path' and 'invalid executor section'. Only 'no executor_job_path' gets an unticked, disabled Bot checkbox and is left out quietly. An invalid section shows ticked and enabled under default settings, and unticking it saves `bot: false`. (b) In `_usable_repos`, count a repo with an invalid executor section and default (not explicitly false) settings in `summary.skipped` and log a WARNING. Replace the step_6 test at line 78 with this expected behaviour. (c) Keep `cycle_repos`/`launch_repos` and the toolbar tooltip consistent with this rule, and split the step_2 parametrized tests into both cases.
+- pr_info/steps/step_7.md:57 — leave issues where `workflow_utils.issue_helpers.ignore_reason(...)` is not None (ignore label, open native blocker at a label that is not a promotion target) out of the waiting rule, so they never cause the yellow waiting warning or its WARNING. Add a test: a blocked issue that has waited more than 10 min while the executors are idle gives no warning.
+
+**Changes**:
+
+applied
+applied
+applied
