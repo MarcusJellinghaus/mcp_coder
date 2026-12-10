@@ -1,4 +1,4 @@
-# Step 5 — Extract `cleanup_session`; make two cycle helpers public
+# Step 5 — Extract `cleanup_session`
 
 Phase 3, preparation. See `pr_info/steps/summary.md`, section "3. Interactive reconciler".
 
@@ -9,14 +9,13 @@ Phase 3, preparation. See `pr_info/steps/summary.md`, section "3. Interactive re
 
 ## Goal
 A per-folder cleanup the reconciler can call without the `.to_be_deleted` retry loop (a one-entry
-`cleanup_stale_sessions` call is unsafe: `_retry_to_be_deleted` walks every queued entry), and public
-names for the two private `cycle.py` helpers the reconciler reuses.
+`cleanup_stale_sessions` call is unsafe: `_retry_to_be_deleted` walks every queued entry).
+`_split_enabled` / `_record_hold_outcomes` in `cycle.py` stay private: the reconciler does not use
+them, and HOLD outcomes stay in the full fallback pass.
 
 ## WHERE
 - `src/mcp_coder/workflows/vscodeclaude/cleanup.py`
-- `src/mcp_coder/workflows/vscodeclaude/cycle.py`
-- Tests: `tests/workflows/vscodeclaude/test_cleanup.py`, tests referencing `_split_enabled` /
-  `_record_hold_outcomes` (search `tests/`).
+- Tests: `tests/workflows/vscodeclaude/test_cleanup.py`
 
 ## WHAT
 ```python
@@ -34,10 +33,6 @@ def cleanup_session(
     retried: Collection[str] = frozenset(),
 ) -> CleanupKind | None:
     """Act on one stale session's decision (DELETE / REMOVE_MISSING / SKIP); no retry loop."""
-
-# cycle.py — rename (use mcp__mcp-tools-py__rename_symbol so references follow)
-_split_enabled        -> split_enabled
-_record_hold_outcomes -> record_hold_outcomes
 ```
 
 ## HOW
@@ -48,8 +43,6 @@ _record_hold_outcomes -> record_hold_outcomes
 - `cleanup_session` returns `"deleted"` for a real delete or a REMOVE_MISSING removal, `"skipped"` for
   SKIP or a failed delete, `None` for the dry-run cases and for any other action (it never acts on
   RESTART/HOLD/KEEP_ACTIVE — callers filter, as `get_stale_sessions` does).
-- Rename the two helpers with `rename_symbol`; update their docstrings only if they mention
-  "private".
 
 ## ALGORITHM
 ```
@@ -69,8 +62,7 @@ else:                        None
   "skipped"), REMOVE_MISSING, SKIP (warn line + outcome), dry-run DELETE (`None`, `would_delete`),
   RESTART (`None`, no side effect), and that it never touches `.to_be_deleted` entries of other
   folders.
-- Existing `cleanup_stale_sessions` and cycle tests stay green unchanged (apart from renamed imports).
+- Existing `cleanup_stale_sessions` tests stay green unchanged.
 
 ## Checks
-mypy, ruff, pytest (unit filter) on `tests/workflows/vscodeclaude/test_cleanup.py` and the cycle
-tests.
+mypy, ruff, pytest (unit filter) on `tests/workflows/vscodeclaude/test_cleanup.py`.

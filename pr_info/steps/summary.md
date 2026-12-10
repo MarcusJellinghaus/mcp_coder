@@ -18,6 +18,8 @@ it has been inactive for at least `INACTIVE_CONFIRM_SECONDS` (5 min), measured f
 - New session-record field `inactive_since: NotRequired[str]` (ISO 8601 UTC). Written/cleared only by
   `apply_assessments` (via `stamp_inactive_since`); cleared by `update_session_pid(restarted_at=...)`
   (restart and both reopen branches). A new launch writes a fresh record without it.
+  `run_launch_cycle` leaves the folders it restarted out of the stamping (their assessment predates
+  the restart), so a restart is not re-stamped at once.
   `_store_with_defaults` does **not** fill it (read-only loaders must not stamp).
 - `gather_signals` computes `DetectionSignals.inactive_seconds` =
   `min(age(inactive_since), age_seconds)` (`None` without a usable stamp) — the same "minimum of ages"
@@ -38,6 +40,8 @@ it has been inactive for at least `INACTIVE_CONFIRM_SECONDS` (5 min), measured f
   `now >= max(requested_at + DEBOUNCE, last_started + min_gap)`; a `None` interval or a rate-limit
   pause holds it. `DEBOUNCE` = 15 s; `min_gap` is an optional cycle attribute (default `DEBOUNCE`),
   fixed, never stretched by the budget policy. `tick()` stays the only start path.
+- `ItemState.last_timer_run`: the fallback timer counts from the last timer run, not from
+  `last_started`, so requested runs never postpone the full fallback pass.
 - A run that starts clears the request; a request while running stays and yields one follow-up run;
   a request without a context (`--no-launch`, toggles off, no repos) stays pending.
 - `CycleContext.requested: bool` tells a requested run from a timer (fallback) run.
@@ -66,7 +70,9 @@ it has been inactive for at least `INACTIVE_CONFIRM_SECONDS` (5 min), measured f
   `max(started_at, restarted_at)` < `LAUNCH_GRACE_SECONDS`, so user launches/reopens are covered);
   capacity = `occupied_count` over a fresh assessment of **all** sessions (active or within grace
   count as occupied); restarts stay capacity-ungated; failures get exponential back-off per issue
-  (dict on the cycle instance) and a `skipped` outcome.
+  (dict on the cycle instance) and a `skipped` outcome. The timer path honours the back-off too
+  (`run_launch_cycle(skip_issues=...)`: no restart/launch for those issues); an expired back-off
+  makes the cycle due (`due(wakes=...)` from the cycle's `wake_at()`), as a requested run.
 - Outcomes accumulate per issue on the cycle instance and expire after 2 × the cycle interval (below
   the 3 × `STALE_FACTOR` staleness); `LAUNCH_CAPACITY` is emitted with `now` on every run.
 - Interactive `min_gap` = `LAUNCH_GRACE_SECONDS` (phase 2 over-launch guard).
@@ -108,11 +114,11 @@ in `docs/hub/open-decisions.md`, interval-free texts (`LAUNCHES_NEXT_CYCLE`, `at
 - `src/mcp_coder/workflows/vscodeclaude/sessions.py` — `update_session_pid` clears the stamp; `clear_session_last_active` removed.
 - `src/mcp_coder/workflows/vscodeclaude/session_reopen.py` — `reopen_copy`, no more clear call.
 - `src/mcp_coder/workflows/vscodeclaude/cleanup.py` — `cleanup_session` extracted.
-- `src/mcp_coder/workflows/vscodeclaude/cycle.py` — public `split_enabled` / `record_hold_outcomes`; audit only on change.
+- `src/mcp_coder/workflows/vscodeclaude/cycle.py` — audit only on change; restarted folders not stamped; `skip_issues`.
 - `src/mcp_coder/workflows/vscodeclaude/__init__.py` — docstring.
 - `src/mcp_coder/hub/core/actions/sessions.py` — reopen passes `user_requested=True`.
-- `src/mcp_coder/hub/core/scheduler.py` — `DEBOUNCE`, `ItemState.requested_at`, `due(min_gaps=...)`.
-- `src/mcp_coder/hub/core/engine_cycles.py` — `request`, `min_gaps`, `requested` set on the context (`dataclasses.replace`).
+- `src/mcp_coder/hub/core/scheduler.py` — `DEBOUNCE`, `ItemState.requested_at` / `last_timer_run`, `due(min_gaps=..., wakes=...)`.
+- `src/mcp_coder/hub/core/engine_cycles.py` — `request`, `min_gaps`, `wake_at` wakes, `requested` set on the context (`dataclasses.replace`).
 - `src/mcp_coder/hub/core/engine.py` — signature check in `_publish` (`_request_changed`).
 - `src/mcp_coder/hub/core/cycles/base.py` — `CycleContext.requested`, `TriggeredCycle`.
 - `src/mcp_coder/hub/core/interactive.py` — `sessions_lock` (per-operation `SESSIONS_LOCK` with stop polling).
@@ -137,9 +143,9 @@ in `docs/hub/open-decisions.md`, interval-free texts (`LAUNCHES_NEXT_CYCLE`, `at
 | 2 | 1 | Reopen migration, phase 1 texts and docs |
 | 3 | 2 | Engine run requests: `requested_at`, `due()`, `CycleRunner.request`, `CycleContext.requested` |
 | 4 | 2 | Change signatures in `_publish`; interactive signature + `min_gap` |
-| 5 | 3 | Extract `cleanup_session`; public `split_enabled` / `record_hold_outcomes` |
-| 6 | 3 | Split stamping from audit; audit only on change |
+| 5 | 3 | Extract `cleanup_session` |
+| 6 | 3 | Split stamping from audit; audit only on change; restarted folders not stamped |
 | 7 | 3 | Pure planner: `plan_ops`, `occupied_count`, back-off |
-| 8 | 3 | Interactive requested-run path (per-issue ops, queue, outcomes) |
+| 8 | 3 | Interactive requested-run path (per-issue ops, queue, outcomes); back-off on both paths, wake on expiry |
 | 9 | 4 | Bot trigger |
 | 10 | 5 | Docs and texts |

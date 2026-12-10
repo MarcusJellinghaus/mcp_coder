@@ -10,14 +10,20 @@ Phase 3. See `pr_info/steps/summary.md`, section "3. Interactive reconciler".
 ## Goal
 A requested run of `InteractiveLaunchCycle` acts per issue on the planned operations, each
 re-assessed under the locks; the timer run stays the full `run_launch_cycle` fallback (housekeeping).
-Outcomes accumulate across runs and expire; failures back off per issue.
+Outcomes accumulate across runs and expire; failures back off per issue. Both paths honour the
+back-off, and an expired back-off makes the cycle due (`due()` checks back-off expiry).
 
 ## WHERE
 - `src/mcp_coder/hub/core/cycles/interactive_launch.py`
 - `src/mcp_coder/hub/core/interactive.py` — small `sessions_lock(stop, poll)` context manager;
   `session_change_locks` reuses it (same behaviour).
+- `src/mcp_coder/workflows/vscodeclaude/cycle.py` — `run_launch_cycle(..., skip_issues=...)`.
+- `src/mcp_coder/hub/core/scheduler.py` — `due(..., wakes=...)`.
+- `src/mcp_coder/hub/core/engine_cycles.py` — `start_due` reads the optional `wake_at()`.
 - New `tests/hub/core/cycles/test_interactive_reconcile.py`; `tests/hub/core/cycles/test_interactive_launch.py`
-  (outcome accumulation on the timer path); `tests/hub/core/test_interactive.py` (`sessions_lock`).
+  (outcome accumulation and back-off on the timer path); `tests/hub/core/test_interactive.py`
+  (`sessions_lock`); `tests/hub/core/test_scheduler.py`, `tests/hub/core/test_engine_cycles.py`
+  (wake); the `run_launch_cycle` tests under `tests/workflows/vscodeclaude/` (`skip_issues`).
 
 ## WHAT
 ```python
@@ -36,8 +42,16 @@ def _reconcile(self, ctx: CycleContext) -> CycleResult     # requested run
 def _run_op(self, op: Op, ctx, config, cache, occupied: int,
             outcomes: list[LaunchOutcome]) -> OpResult     # one operation under the locks
 def _merge_outcomes(self, outcomes, registry, now) -> RowFactMap
+def wake_at(self) -> datetime | None   # returns self._next_wake (one attribute read, thread-safe)
 
 OpResult = Literal["done", "failed", "skipped", "capacity"]
+
+# workflows/vscodeclaude/cycle.py
+def run_launch_cycle(..., skip_issues: Collection[tuple[str, int]] = frozenset()) -> LaunchCycleResult
+    # (casefolded repo full name, issue number): no restart, no launch for these issues
+
+# scheduler.py
+def due(..., min_gaps=None, wakes: Mapping[str, datetime | None] | None = None) -> list[str]
 ```
 
 ## HOW
@@ -65,6 +79,17 @@ OpResult = Literal["done", "failed", "skipped", "capacity"]
 - Failure (`"failed"`): restart not restarted (record `skipped` with `skip_reasons[folder]`), cleanup
   returning `"skipped"`, launch without a `started` outcome (record `skipped` "session not started —
   see hub.log"). → `self._backoff[key] = next_backoff(...)`. `"done"` → `self._backoff.pop(key, None)`.
+- Timer path honours the back-off: it passes `skip_issues={(repo.casefold(), n) for (repo, n), b in
+  self._backoff.items() if b.retry_at > now}` to `run_launch_cycle`, which drops those sessions from
+  `restart_assessments` and those issues from the issues `_launch_for_repos` sees (a filtered copy of
+  the launch cache; assessments, cleanup and housekeeping keep the full cache). Default
+  `frozenset()` keeps the CLI call shape unchanged.
+- Retry of an expired back-off: at the end of every run (both paths) the cycle sets
+  `self._next_wake = min(b.retry_at for b in self._backoff.values() if b.retry_at > now)` (else
+  `None`). `CycleRunner.start_due` passes `wakes = {name: cycle.wake_at()}` (cycles without
+  `wake_at` → `None`) to `due()`; an item whose wake time is `<= now` is due like a request (the gap
+  applies, no debounce) and starts as a requested run, so `plan_ops` includes the expired key. A
+  back-off that run renews wakes again; one it clears or no longer plans stops waking.
 - Rate limit (`GitHubRateLimitError`) stops the batch; the result carries it with the facts so far.
 - Audit: `append_assessment_audit(assessments, store_sessions)` only when stamped or any op was
   `"done"`.
@@ -92,6 +117,7 @@ return CycleResult(facts=_merge_outcomes(...), global_facts={LAUNCH_CAPACITY: Fa
 - `self._outcome_facts: dict[IssueKey, Fact[tuple[LaunchOutcome, ...]]]` — new outcomes of a key
   replace its fact (stamped `now`); facts older than `OUTCOME_TTL_FACTOR * self.interval` are dropped.
 - `self._backoff: dict[IssueKey, Backoff]`.
+- `self._next_wake: datetime | None` — earliest future `retry_at`, recomputed at the end of each run.
 
 ## Tests (write first) — `test_interactive_reconcile.py`, vscodeclaude calls monkeypatched
 - no delivered repos / locks not taken → carry-over;
@@ -106,7 +132,18 @@ return CycleResult(facts=_merge_outcomes(...), global_facts={LAUNCH_CAPACITY: Fa
 - rate limit in an op → result has `rate_limit`, later ops not run;
 - outcomes accumulate across two runs and expire after `2 × interval` (fake clock via
   monkeypatched `datetime` or injected `now` helper);
-- timer run (`requested=False`) still calls the injected `launch` (full cycle) exactly as before.
+- timer run (`requested=False`) still calls the injected `launch` (full cycle); with no back-off it
+  gets `skip_issues=frozenset()`;
+- timer run skips an issue in back-off: the injected `launch` gets `skip_issues` with that key while
+  `retry_at > now`, and without it once expired;
+- `wake_at()` is the earliest future `retry_at` after a failing run, `None` once the back-off is
+  cleared.
+- `run_launch_cycle` tests: a session / eligible issue in `skip_issues` is neither restarted nor
+  launched; its cleanup and the other issues are unaffected.
+- `test_scheduler.py`: a wake time `<= now` makes the item due (gap respected, no debounce); a future
+  wake or `None` does not.
+- `test_engine_cycles.py`: an expired back-off makes the cycle due — a `FakeCycle` with `wake_at()`
+  returning a past time starts a run with `ctx.requested is True`; a future time does not.
 - `test_interactive.py`: `sessions_lock` yields False once stop is set while another thread holds it.
 
 ## Checks

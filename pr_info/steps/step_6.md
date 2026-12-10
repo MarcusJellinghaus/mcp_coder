@@ -21,8 +21,13 @@ only when the run changed state: it acted (cleanup delete/removal, restart) or s
 ## WHAT
 ```python
 # assessment.py
-def stamp_inactive_since(assessments: Mapping[str, SessionAssessment]) -> bool:
+def stamp_inactive_since(
+    assessments: Mapping[str, SessionAssessment], *, exclude: Collection[str] = frozenset()
+) -> bool:
     """Advance last_active/last_active_rule and write/clear inactive_since in one save.
+
+    Folders in ``exclude`` (restarted in this run: their assessment predates the restart)
+    are left untouched.
 
     Returns: whether any inactive_since was written or removed."""
 
@@ -31,8 +36,11 @@ def append_assessment_audit(
 ) -> None:
     """Append one audit run block (records for sessions present in ``sessions``)."""
 
-def apply_assessments(assessments, sessions, *, write_audit: bool) -> bool:
-    """stamp_inactive_since, then the audit when write_audit or something was stamped.
+def apply_assessments(assessments, sessions, *, write_audit: bool,
+                      exclude: Collection[str] = frozenset()) -> bool:
+    """stamp_inactive_since(exclude=...), then the audit when write_audit or something was stamped.
+
+    The audit still covers every assessment, excluded folders included.
 
     Returns: whether a stamp changed."""
 ```
@@ -49,12 +57,17 @@ def apply_assessments(assessments, sessions, *, write_audit: bool) -> bool:
   absence). Compute `acted = bool(cleanup_result["deleted"]) or bool(deleted_by_retry) or
   bool(restarted)` from the `cleanup_stale_sessions` return value (a dry run deletes nothing) and pass
   `write_audit=acted`. HOLD-outcome and restart filtering keep using `deleted_by_retry` as today.
+- `run_launch_cycle` also passes `exclude={s["folder"] for s in restarted}` to `apply_assessments`:
+  the assessments were taken before the restart, so stamping them would write `inactive_since` again
+  right after `update_session_pid(restarted_at=...)` cleared it ("restart clears `inactive_since`",
+  summary and step 2). Compare folders as `_in_folders` does (as given or `str(Path(folder))`).
 
 ## ALGORITHM
 ```
-stamp_inactive_since(assessments):
+stamp_inactive_since(assessments, exclude):
     store = load_sessions(); stamped = dirty = False
-    for s in store["sessions"]: a = assessments.get(s["folder"]); if a is None: continue
+    for s in store["sessions"]: a = assessments.get(s["folder"])
+        if a is None or s["folder"] in exclude (normalised): continue
         update last_active/rule (dirty if differs)
         if a.verdict.active and "inactive_since" in s: pop; stamped = dirty = True
         elif not a.verdict.active and not a.signals.within_grace and "inactive_since" not in s:
@@ -71,9 +84,12 @@ stamp_inactive_since(assessments):
   - `stamp_inactive_since` returns `True` when stamping, `True` when clearing, `False` when only
     `last_active` changed or nothing changed; no `save_sessions` call when nothing changed;
   - `apply_assessments(..., write_audit=False)` appends an audit run only when a stamp changed;
-    `write_audit=True` always appends (adapt the existing double-call test at lines ~359–360).
+    `write_audit=True` always appends (adapt the existing double-call test at lines ~359–360);
+  - `stamp_inactive_since(..., exclude={folder})` leaves that session unchanged (no stamp, no
+    `last_active` advance) while the audit still records it.
 - `run_launch_cycle` tests: a run that neither acts nor stamps appends no audit run; a run that
-  restarts or deletes appends one.
+  restarts or deletes appends one; a session restarted in the cycle (assessed inactive outside
+  grace before the restart) has no `inactive_since` in the store after the cycle.
 
 ## Checks
 mypy, ruff, pytest (unit filter) on the changed test files.
