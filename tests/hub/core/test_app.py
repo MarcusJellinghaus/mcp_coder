@@ -129,6 +129,7 @@ def test_settings_saved_to_the_given_path(
     engine = build_engine(HubOptions(), lambda _s: None, settings_path=path)
     try:
         engine.set_view_mode("all").result(5)
+        engine.settings.flush()
         assert '"view_mode": "all"' in path.read_text(encoding="utf-8")
         assert not engine.snapshot.issues
     finally:

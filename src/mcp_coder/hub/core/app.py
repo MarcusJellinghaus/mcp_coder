@@ -77,12 +77,17 @@ def _build(
 ) -> HubEngine:
     """Load the settings and build the log handlers and the engine.
 
+    The store's ``hub-settings`` writer is started here; ``resources`` closes
+    it, so a failed build ends the thread.
+
     Returns:
         The engine, owning ``resources``.
     """
     store = SettingsStore(
         settings_path if settings_path is not None else default_settings_path()
     )
+    store.start_writer()
+    resources.callback(store.close)
     handlers = log_handlers.build_log_handlers(
         log_handlers.LOG_HANDLERS, store.snapshot()
     )

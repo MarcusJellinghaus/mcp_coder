@@ -45,7 +45,16 @@ from .model import (
     empty_snapshot,
 )
 from .options import HubOptions
-from .publish import PublishInputs, Registries, build_snapshot
+from .publish import (
+    FullBuild,
+    PublishInputs,
+    Registries,
+    build_snapshot,
+    footer_snapshot,
+    full_build,
+    reuse_previous,
+    rows_reusable,
+)
 from .rate_budget import utc_now
 from .repos import RepoRegistry
 from .results import ActionResult, CycleResult, RefreshOutcome
@@ -138,6 +147,7 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
             grouper=grouper,
             segments=tuple(segments),
             columns=self._columns,
+            actions=tuple(actions),
         )
         self._store = settings
         self._on_snapshot = on_snapshot
@@ -157,6 +167,10 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
         self._shown: set[RepoName] = set()
         mode = resolve_view_mode(view_modes, settings.get("view_mode"))
         self._snapshot = empty_snapshot(mode, clock())
+        # Publish worker only: the marks of the last full build.
+        self._last_full: FullBuild | None = None
+        # Scheduler only: (registry, intervals, paused) of the last tick.
+        self._tick_key: tuple[Any, ...] | None = None
 
         self._publish_workers = DaemonWorkers("hub-publish", 1)
         self._source_runner = SourceRunner(
@@ -246,6 +260,8 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
     def stop(self) -> None:
         """Stop the loop and join the cycles; join the other pools up to the timeout.
 
+        The settings store is closed (pending ``hub.json`` writes flushed)
+        right after the loop ends, before the cycles are joined.
         Sources, actions and publishes share one ``stop_timeout``; their
         daemon threads never block interpreter exit. Then the log handlers are
         detached and closed, the root level ``start`` changed is restored, the
@@ -255,6 +271,7 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
         self._stopping.set()
         if self._thread is not None:
             self._thread.join()
+        self._store.close()
         self._cycle_runner.stop_all()
         deadline = time.monotonic() + self._stop_timeout
         self._source_runner.shutdown(max(0.0, deadline - time.monotonic()))
@@ -279,7 +296,12 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
     # ------------------------------------------------------------------ scheduling
 
     def tick(self) -> None:
-        """Reload the registry, re-evaluate the intervals, start due work."""
+        """Reload the registry, re-evaluate the intervals, start due work.
+
+        A changed registry, interval or pause state, or the end of a pause,
+        submits a full publish: footer-only publishes rely on the last full
+        build's inputs.
+        """
         with self._tick_lock:
             now = self._clock()
             self._registry = self._registry_provider()
@@ -289,13 +311,18 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
             cycle_intervals = current_intervals(
                 self._cycles, self._policy, self._snapshot
             )
+            all_intervals = {**cycle_intervals, **intervals}
             with self._sched_lock:
-                self._intervals = {**cycle_intervals, **intervals}
+                self._intervals = all_intervals
                 resumed = self._paused_until is not None and now >= self._paused_until
                 if resumed:
                     self._paused_until = None
                 paused = self._paused_until is not None
                 names = self._source_runner.due_locked(intervals, now, paused=paused)
+            # ``resumed`` also covers a pause no earlier tick saw (key unchanged).
+            key = (self._registry, all_intervals, paused)
+            changed = resumed or (self._tick_key is not None and key != self._tick_key)
+            self._tick_key = key
             for name in names:
                 self._source_runner.start_source(name, full=False, waiters=[])
             self._cycle_runner.start_due(
@@ -308,7 +335,7 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
                 }
             for name, when in dues.items():
                 self._state.update_source(name, next_due=when)
-            if resumed:
+            if changed:
                 self._publish_workers.submit(self._publish)
 
     def _active_pause(self, now: datetime) -> datetime | None:
@@ -512,8 +539,14 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
 
     # ------------------------------------------------------------------ publish
 
-    def _publish(self) -> None:
-        """Build and hand out a snapshot; never raises (keeps the previous one)."""
+    def _publish(self, footer_only: bool = False) -> None:
+        """Build and hand out a snapshot; never raises (keeps the previous one).
+
+        ``footer_only`` republishes the previous rows and groups with a fresh
+        envelope and footer while the last full build's rows still hold
+        (``rows_reusable``); otherwise, and always without it, the snapshot is
+        built in full.
+        """
         try:
             registry, config_error = self._registry
             now = self._clock()
@@ -529,8 +562,14 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
                 intervals=intervals,
                 paused_until=self._active_pause(now),
             )
-            snapshot, first_seen = build_snapshot(inputs, self._registries)
-            self._state.record_first_seen(first_seen)
+            last = self._last_full
+            if footer_only and last is not None and rows_reusable(last, inputs):
+                snapshot = footer_snapshot(self._snapshot, inputs, self._registries)
+            else:
+                snapshot, first_seen = build_snapshot(inputs, self._registries)
+                self._state.record_first_seen(first_seen)
+                snapshot = reuse_previous(self._snapshot, snapshot)
+                self._last_full = full_build(inputs)
         except Exception:  # pylint: disable=broad-exception-caught
             logger.exception("Hub publish failed; keeping the previous snapshot")
             return

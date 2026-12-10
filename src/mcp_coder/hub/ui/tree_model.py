@@ -2,12 +2,14 @@
 
 Snapshots are applied incrementally by key (remove, insert, reorder,
 ``dataChanged``), never with a model reset, so selection, expansion and
-scroll position survive a refresh. Cell values are computed on demand from
-the ``ColumnSpec`` functions.
+scroll position survive a refresh. Cell roles are lookups of the render values
+precomputed at publish time (``render.cell``); only tooltips call a
+``ColumnSpec`` function, on demand.
 """
 
 from __future__ import annotations
 
+import functools
 import itertools
 from collections.abc import Iterable, Sequence
 from typing import Any, overload
@@ -21,8 +23,7 @@ from PySide6.QtCore import (
 )
 from PySide6.QtGui import QColor, QFont, QGuiApplication, QPalette
 
-from ..core.actions.base import Action, applicable_actions
-from ..core.assess.relations import RELATIONS, Relation
+from ..core.actions.base import Action
 from ..core.columns.base import ColumnSpec
 from ..core.groups import FAVOURITES_KEY
 from ..core.model import (
@@ -33,6 +34,7 @@ from ..core.model import (
     IssueKey,
     RowView,
 )
+from ..core.render import cell
 
 __all__ = [
     "ATTENTION_COLOURS",
@@ -44,7 +46,6 @@ __all__ = [
     "LINK_ROLE",
     "HubTreeModel",
     "header_band",
-    "inline_action",
 ]
 
 KEY_ROLE: int = Qt.ItemDataRole.UserRole + 1
@@ -82,6 +83,20 @@ _TITLE = "title"
 """Column id whose cells carry a group's label and summary."""
 _NEXT_ACTION = "next_action"
 """Column id with the attention legend header tooltip and the inline action."""
+
+_SERVED_ROLES = frozenset(
+    {
+        int(Qt.ItemDataRole.DisplayRole),
+        int(Qt.ItemDataRole.FontRole),
+        int(Qt.ItemDataRole.BackgroundRole),
+        int(Qt.ItemDataRole.ForegroundRole),
+        int(Qt.ItemDataRole.ToolTipRole),
+        INLINE_ACTION_ROLE,
+        CHIP_ROLE,
+        LINK_ROLE,
+    }
+)
+"""Roles ``data()`` answers besides ``KEY_ROLE``; others return ``None`` at once."""
 
 _AnyIndex = QModelIndex | QPersistentModelIndex
 _ROOT = QModelIndex()
@@ -125,20 +140,6 @@ def _node_changed(old: GroupNode, new: GroupNode) -> bool:
     return old.row != new.row or old.label != new.label or old.summary != new.summary
 
 
-def inline_action(
-    actions: Sequence[Action], row: RowView, snapshot: HubSnapshot
-) -> Action | None:
-    """Return the applicable inline row action with the lowest ``order``."""
-    candidates = [
-        action
-        for action in applicable_actions(
-            actions, row=row, repo=None, snapshot=snapshot, scope="row"
-        )
-        if action.inline
-    ]
-    return min(candidates, key=lambda action: action.order, default=None)
-
-
 def header_band(palette: QPalette) -> QColor:
     """Return the group header background: the palette's base, slightly darker.
 
@@ -155,66 +156,43 @@ def _is_header(group: _Group) -> bool:
     return bool(group.children) or group.node.row is None or group.key == FAVOURITES_KEY
 
 
+_BOLD: QFont | None = None
+"""The header font, created on first use (needs no ``QGuiApplication`` before)."""
+
+
 def _bold() -> QFont:
     """Return a font that sets only the weight.
 
     Its resolve mask holds only the weight, so the view's font (family, zoomed
     size) still applies to the rest when the delegate resolves it.
     """
-    font = QFont()
-    font.setBold(True)
-    return font
+    global _BOLD  # pylint: disable=global-statement  # lazy module-level cache
+    if _BOLD is None:
+        _BOLD = QFont()
+        _BOLD.setBold(True)
+    return _BOLD
 
 
-def _background(spec: ColumnSpec, row: RowView) -> QColor | None:
-    """Return the column's own colour, else the row's attention tint."""
-    colour = spec.background(row)
-    if colour:
-        return QColor(colour)
-    return ATTENTION_COLOURS.get(row.attention)
+@functools.lru_cache(maxsize=256)
+def _qcolor(hex_colour: str) -> QColor:
+    """Return the ``QColor`` of a hex colour; cached, the set of colours is small."""
+    return QColor(hex_colour)
 
 
-def _header_background(spec: ColumnSpec, row: RowView | None) -> QColor:
-    """Return a header cell's own colour or attention tint, else the band."""
-    colour = _background(spec, row) if row is not None else None
-    return colour if colour is not None else header_band(QGuiApplication.palette())
-
-
-def _chip(spec: ColumnSpec, row: RowView) -> QColor | None:
-    """Return the column's chip colour; ``None`` without a chip."""
-    colour = spec.chip(row) if spec.chip is not None else None
-    return QColor(colour) if colour else None
-
-
-def _foreground(spec: ColumnSpec, row: RowView) -> QColor | None:
-    """Return grey for a dimmed row or a cell reading a stale part."""
-    return GREY if row.dimmed or (row.stale & spec.parts) else None
-
-
-def _relations(row: RowView) -> tuple[Relation, ...]:
-    """Return the row's relations to the other rows of its group."""
-    return row.cells.get(RELATIONS) or ()
-
-
-def _shown_relations(
-    group: _Group | None, spec: ColumnSpec, row: RowView | None
-) -> tuple[Relation, ...]:
-    """Return the relations a cell shows: Title cells of group children only.
+def _shows_relations(group: _Group | None, spec: ColumnSpec) -> bool:
+    """Return whether a cell shows relations: Title cells of group children only.
 
     Favourites children are no work group, so they show none.
     """
-    if group is None or row is None or spec.id != _TITLE:
-        return ()
-    if group.key == FAVOURITES_KEY:
-        return ()
-    return _relations(row)
+    return group is not None and group.key != FAVOURITES_KEY and spec.id == _TITLE
 
 
 class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-attributes
     """Groups as top-level nodes, their children one level below.
 
     ``columns`` are in display order (the window sorts by ``ColumnSpec.order``);
-    ``actions`` are the candidates of the Next Action cell's inline button.
+    ``actions`` resolve each row's ``inline_action`` id (set at publish time)
+    to the Next Action cell's inline button.
     """
 
     def __init__(
@@ -225,7 +203,7 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
     ) -> None:
         super().__init__(parent)
         self._columns = tuple(columns)
-        self._actions = tuple(actions)
+        self._action_by_id = {action.id: action for action in actions}
         self._groups: list[_Group] = []
         self._by_key: dict[GroupKey, _Group] = {}
         self._by_id: dict[int, _Group] = {}
@@ -235,6 +213,7 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
         self._snapshot_order: list[GroupKey] = []
         self._sort: tuple[int, Qt.SortOrder] | None = None
         self._snapshot: HubSnapshot | None = None
+        self._band: QColor | None = None
 
     @property
     def snapshot(self) -> HubSnapshot | None:
@@ -244,23 +223,44 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
     # ------------------------------------------------------------------ apply
 
     def apply_snapshot(self, snapshot: HubSnapshot) -> None:
-        """Bring the model to ``snapshot`` with row signals and ``layoutChanged``."""
-        nodes = {node.key: node for node in snapshot.groups}
-        self._remove_groups(nodes)
-        for group in self._groups:
-            self._sync_children(group, nodes[group.key])
-        self._insert_groups([n for n in snapshot.groups if n.key not in self._by_key])
-        changed = self._store_values(nodes)
+        """Bring the model to ``snapshot``, signalling only what changed.
+
+        The same ``groups`` object as the last snapshot means no model work.
+        Otherwise rows and nodes that are new objects get ``dataChanged``;
+        ``layoutChanged`` follows only when membership, a header row, the
+        snapshot order or a sort key of the active sort column changed.
+        """
+        prev = self._snapshot
         self._snapshot = snapshot
-        self._snapshot_order = [node.key for node in snapshot.groups]
-        self._reorder()
+        if prev is not None and snapshot.groups is prev.groups:
+            return
+        self._band = None
+        nodes = {node.key: node for node in snapshot.groups}
+        removed = self._remove_groups(nodes)
+        # a list, not a generator: every group must be synced before storing
+        synced = [self._sync_children(g, nodes[g.key]) for g in self._groups]
+        inserted = self._insert_groups(
+            [n for n in snapshot.groups if n.key not in self._by_key]
+        )
+        changed, values_reorder = self._store_values(nodes)
+        order = [node.key for node in snapshot.groups]
+        structural = removed or any(synced) or inserted
+        structural = structural or order != self._snapshot_order
+        self._snapshot_order = order
+        if structural or values_reorder:
+            self._reorder()
         last = len(self._columns) - 1
         for group_key, child_key in changed:
             first = self._index_at((group_key, child_key, 0))
             # pylint: disable-next=no-member  # inherited Qt signal
             self.dataChanged.emit(first, first.siblingAtColumn(last))
 
-    def _remove_groups(self, nodes: dict[GroupKey, GroupNode]) -> None:
+    def _remove_groups(self, nodes: dict[GroupKey, GroupNode]) -> bool:
+        """Remove the groups missing from ``nodes``.
+
+        Returns:
+            Whether a group was removed.
+        """
         gone = [i for i, group in enumerate(self._groups) if group.key not in nodes]
         for first, last in _runs(gone):
             self.beginRemoveRows(QModelIndex(), first, last)
@@ -270,8 +270,14 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
             del self._groups[first : last + 1]
             self._rebuild_pos()
             self.endRemoveRows()
+        return bool(gone)
 
-    def _sync_children(self, group: _Group, node: GroupNode) -> None:
+    def _sync_children(self, group: _Group, node: GroupNode) -> bool:
+        """Remove and append ``group``'s children by key to match ``node``.
+
+        Returns:
+            Whether a child was removed or added.
+        """
         keys = {child.key for child in node.children}
         parent = self.createIndex(self._pos[group.key], 0)
         gone = [i for i, child in enumerate(group.children) if child.key not in keys]
@@ -286,10 +292,16 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
             self.beginInsertRows(parent, start, start + len(added) - 1)
             group.children.extend(added)
             self.endInsertRows()
+        return bool(gone or added)
 
-    def _insert_groups(self, nodes: list[GroupNode]) -> None:
+    def _insert_groups(self, nodes: list[GroupNode]) -> bool:
+        """Append the groups of ``nodes``.
+
+        Returns:
+            Whether a group was inserted.
+        """
         if not nodes:
-            return
+            return False
         start = len(self._groups)
         self.beginInsertRows(QModelIndex(), start, start + len(nodes) - 1)
         for node in nodes:
@@ -299,28 +311,53 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
             self._by_id[group.id] = group
         self._rebuild_pos()
         self.endInsertRows()
+        return True
 
     def _store_values(
         self, nodes: dict[GroupKey, GroupNode]
-    ) -> list[tuple[GroupKey, IssueKey | None]]:
+    ) -> tuple[list[tuple[GroupKey, IssueKey | None]], bool]:
         """Store the snapshot's nodes and rows in the kept structure.
 
+        A row counts as changed when it is a new object (identity only).
+
         Returns:
-            ``(group key, child key | None)`` of every node whose values differ.
+            ``(group key, child key | None)`` of every changed node or row, and
+            whether a header row key, a child order or a sort key of the active
+            sort column changed (the display order needs ``_reorder``).
         """
+        spec = self._columns[self._sort[0]] if self._sort is not None else None
+
+        def resorts(old: RowView | None, new: RowView | None) -> bool:
+            if spec is None or old is None or new is None or old is new:
+                return False
+            return bool(cell(old, spec).sort_key != cell(new, spec).sort_key)
+
         changed: list[tuple[GroupKey, IssueKey | None]] = []
+        reorder = False
         for group in self._groups:
             node = nodes[group.key]
-            if group.node is not node and _node_changed(group.node, node):
-                changed.append((group.key, None))
+            old_node = group.node
+            if old_node is not node:
+                if _node_changed(old_node, node):
+                    changed.append((group.key, None))
+                old_head = old_node.row.key if old_node.row is not None else None
+                new_head = node.row.key if node.row is not None else None
+                reorder = (
+                    reorder
+                    or old_head != new_head
+                    or resorts(old_node.row, node.row)
+                    or [c.key for c in old_node.children]
+                    != [c.key for c in node.children]
+                )
             group.node = node
             fresh = {child.key: child for child in node.children}
             for i, old in enumerate(group.children):
                 new = fresh[old.key]
-                if new is not old and new != old:
+                if new is not old:
                     changed.append((group.key, old.key))
+                    reorder = reorder or resorts(old, new)
                 group.children[i] = new
-        return changed
+        return changed, reorder
 
     # ---------------------------------------------------------------- reorder
 
@@ -360,10 +397,12 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
     ) -> list[_Group]:
         spec = self._columns[column]
         desc = order == Qt.SortOrder.DescendingOrder
+
+        def row_key(row: RowView) -> Any:
+            return cell(row, spec).sort_key
+
         for group in groups:
-            group.children = sorted(
-                group.node.children, key=spec.sort_key, reverse=desc
-            )
+            group.children = sorted(group.node.children, key=row_key, reverse=desc)
         pinned = [g for g in groups if g.key == FAVOURITES_KEY]
         rest = [g for g in groups if g.key != FAVOURITES_KEY]
         keyed = [g for g in rest if g.node.row is not None or g.children]
@@ -371,7 +410,7 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
 
         def group_key(group: _Group) -> Any:
             row = group.node.row if group.node.row is not None else group.children[0]
-            return spec.sort_key(row)
+            return row_key(row)
 
         return pinned + sorted(keyed, key=group_key, reverse=desc) + keyless
 
@@ -479,58 +518,81 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
         if parent_group is not None:
             row: RowView | None = parent_group.children[index.row()]
             node = None
+            header = False
         else:
-            node = self._groups[index.row()].node
+            group = self._groups[index.row()]
+            node = group.node
             row = node.row
-        spec = self._columns[index.column()]
+            header = _is_header(group)
         if role == KEY_ROLE:
             return row.key if row is not None else node.key if node else None
-        if parent_group is None and _is_header(self._groups[index.row()]):
-            if role == Qt.ItemDataRole.FontRole:
-                return _bold()
-            if role == Qt.ItemDataRole.BackgroundRole:
-                return _header_background(spec, row)
-        relations = _shown_relations(parent_group, spec, row)
-        if role == Qt.ItemDataRole.DisplayRole:
-            text = self._text(spec, row, node)
-            if relations:
-                return "".join(r.symbol for r in relations) + " " + text
-            return text
-        if row is None:
-            if role == Qt.ItemDataRole.ToolTipRole and node and spec.id == _TITLE:
-                return node.summary
+        if role not in _SERVED_ROLES:
             return None
+        if role == Qt.ItemDataRole.FontRole:
+            return _bold() if header else None
+        spec = self._columns[index.column()]
+        if row is None:
+            return self._label_data(spec, node, role) if node is not None else None
+        return self._row_data(spec, row, role, node, header, parent_group)
+
+    def _label_data(self, spec: ColumnSpec, node: GroupNode, role: int) -> Any:
+        """Return a label-only group's text, summary tooltip or header band."""
+        if role == Qt.ItemDataRole.DisplayRole:
+            if spec.id != _TITLE:
+                return ""
+            return f"{node.label} {node.summary}" if node.summary else node.label
+        if role == Qt.ItemDataRole.ToolTipRole and spec.id == _TITLE:
+            return node.summary
         if role == Qt.ItemDataRole.BackgroundRole:
-            return _background(spec, row)
-        if role == Qt.ItemDataRole.ForegroundRole:
-            return _foreground(spec, row)
-        if role == CHIP_ROLE:
-            return _chip(spec, row)
-        if role == LINK_ROLE:
-            return spec.link(row) if spec.link is not None else None
-        if role == Qt.ItemDataRole.ToolTipRole:
-            tip = spec.tooltip(row)
-            if relations:
-                lines = [r.text for r in relations]
-                return "\n".join([*lines, tip] if tip else lines)
-            return tip
-        if role == INLINE_ACTION_ROLE and spec.id == _NEXT_ACTION:
-            snapshot = self._snapshot
-            return inline_action(self._actions, row, snapshot) if snapshot else None
+            return self._header_band()
         return None
 
-    @staticmethod
-    def _text(spec: ColumnSpec, row: RowView | None, node: GroupNode | None) -> str:
-        """Return the cell text; a group's title cell carries its summary."""
-        if row is not None:
-            text = spec.text(row)
-        elif node is not None and spec.id == _TITLE:
-            text = node.label
-        else:
-            return ""
-        if node is not None and node.summary and spec.id == _TITLE:
-            return f"{text} {node.summary}"
-        return text
+    def _row_data(  # pylint: disable=too-many-arguments,too-many-positional-arguments
+        self,
+        spec: ColumnSpec,
+        row: RowView,
+        role: int,
+        node: GroupNode | None,
+        header: bool,
+        parent_group: _Group | None,
+    ) -> Any:
+        """Return a row cell's role value from its precomputed render values."""
+        if role == Qt.ItemDataRole.ToolTipRole:
+            tip = spec.tooltip(row)
+            if row.relation_lines and _shows_relations(parent_group, spec):
+                lines = row.relation_lines
+                return "\n".join([*lines, tip] if tip else lines)
+            return tip
+        if role == INLINE_ACTION_ROLE:
+            if spec.id != _NEXT_ACTION or not row.inline_action:
+                return None
+            return self._action_by_id.get(row.inline_action)
+        values = cell(row, spec)
+        if role == Qt.ItemDataRole.DisplayRole:
+            text = values.text
+            if node is not None and node.summary and spec.id == _TITLE:
+                text = f"{text} {node.summary}"
+            if row.relation_prefix and _shows_relations(parent_group, spec):
+                return f"{row.relation_prefix} {text}"
+            return text
+        if role == Qt.ItemDataRole.BackgroundRole:
+            if values.colour:
+                return _qcolor(values.colour)
+            tint = ATTENTION_COLOURS.get(row.attention)
+            return self._header_band() if tint is None and header else tint
+        if role == Qt.ItemDataRole.ForegroundRole:
+            return GREY if values.grey else None
+        if role == CHIP_ROLE:
+            return _qcolor(values.chip) if values.chip else None
+        if role == LINK_ROLE:
+            return values.link
+        return None
+
+    def _header_band(self) -> QColor:
+        """Return the header band, read from the palette once per snapshot."""
+        if self._band is None:
+            self._band = header_band(QGuiApplication.palette())
+        return self._band
 
     def headerData(
         self,

@@ -36,7 +36,6 @@ class RowDraft:  # pylint: disable=too-many-instance-attributes
     hold_reasons: list[HoldReason] = field(default_factory=list)
     next_action: str = ""
     why: list[str] = field(default_factory=list)
-    inline_action: str | None = None
     cells: dict[str, object] = field(default_factory=dict)
     rank: tuple[int, int] = (0, 0)
     """``(priority rank, tie-break within the rank)``; ``(0, 0)`` is unranked."""
@@ -77,7 +76,8 @@ def assess_row(
     """Apply the contributors by ``order`` and build the row.
 
     A row is a context row when the ``active`` selector did not pick it.
-    ``dimmed`` is left ``False`` for the highlight stage.
+    ``dimmed`` is left ``False`` and ``inline_action`` ``None`` for the
+    highlight and render stages.
 
     Returns:
         The assessed row; ``priority`` is ``(rank, tie-break, updated_at,
@@ -110,7 +110,7 @@ def assess_row(
         hold_reasons=tuple(draft.hold_reasons),
         next_action=draft.next_action,
         why=tuple(draft.why),
-        inline_action=draft.inline_action,
+        inline_action=None,
         cells=CellMap(dict(draft.cells)),
         priority=(
             *draft.rank,

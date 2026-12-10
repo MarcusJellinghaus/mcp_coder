@@ -26,6 +26,7 @@ __all__ = [
     "Attention",
     "CellKey",
     "CellMap",
+    "CellRender",
     "Cost",
     "CycleState",
     "Fact",
@@ -163,9 +164,31 @@ class ViewMode:
     highlight: Highlight
 
 
+@dataclass(frozen=True, slots=True)
+class CellRender:
+    """Render-ready values of one cell, computed once per snapshot (render stage)."""
+
+    text: str
+    colour: str | None
+    """The column's own background, ``#rrggbb``; ``None``: attention tint / none."""
+    grey: bool
+    """Dimmed row, or the column reads a stale part."""
+    sort_key: Any
+    filter_values: tuple[str, ...] | None
+    """``None``: the column has no filter."""
+    link: str | None
+    chip: str | None
+    """``#rrggbb`` of the colour square before the text."""
+
+
 @dataclass(frozen=True)
 class RowView:
-    """What front-ends render for one row (data-model §4.10)."""
+    """What front-ends render for one row (data-model §4.10).
+
+    ``render``, ``relation_prefix`` and ``relation_lines`` are set by the
+    render stage and follow from the other fields and the fixed column set,
+    so they take no part in equality.
+    """
 
     key: IssueKey
     repo_name: RepoName
@@ -189,6 +212,12 @@ class RowView:
     next_to_pick: bool
     dimmed: bool
     busy: str | None
+    render: Mapping[str, CellRender] = field(default_factory=dict, compare=False)
+    """Render-ready values per column id (render stage)."""
+    relation_prefix: str = field(default="", compare=False)
+    """Joined relation symbols, e.g. ``↳⇢``."""
+    relation_lines: tuple[str, ...] = field(default=(), compare=False)
+    """Relation tooltip lines, one per relation."""
 
 
 @dataclass(frozen=True)

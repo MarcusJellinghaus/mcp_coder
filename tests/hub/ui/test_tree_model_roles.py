@@ -374,3 +374,129 @@ def test_legend_explains_grey_text_and_links() -> None:
         "Underlined numbers in the link colour (Issue, PR, Jenkins) open the issue,"
         " PR or build on a click." in lines
     )
+
+
+def _counting_spec(calls: dict[str, int], colour: str | None = None) -> Any:
+    """Return a column whose cell functions count their calls in ``calls``."""
+    from mcp_coder.hub.core.columns.base import ColumnSpec
+
+    def counted(name: str, value: Any) -> Any:
+        def fn(row: RowView) -> Any:
+            calls[name] = calls.get(name, 0) + 1
+            return value(row) if callable(value) else value
+
+        return fn
+
+    return ColumnSpec(
+        id="counted",
+        header="Counted",
+        order=999,
+        width=10,
+        default_visible=True,
+        parts=frozenset({"issue"}),
+        text=counted("text", lambda row: f"#{row.key[1]}"),
+        sort_key=counted("sort_key", lambda row: -row.key[1]),
+        background=counted("background", colour),
+        tooltip=counted("tooltip", "tip"),
+        filter_values=counted("filter_values", ("x",)),
+        chip=counted("chip", "#00ff00"),
+        link=counted("link", "#1"),
+    )
+
+
+def test_cell_roles_are_lookups_and_tooltip_runs_once(qtmodeltester: Any) -> None:
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QColor
+
+    from mcp_coder.hub.ui.tree_model import CHIP_ROLE, LINK_ROLE, HubTreeModel
+
+    calls: dict[str, int] = {}
+    spec = _counting_spec(calls, colour="#123456")
+    columns = [spec, *ORDERED_COLUMNS]
+    model = HubTreeModel(columns)
+    model.apply_snapshot(make_snapshot(rows=[_row(columns=columns)]))
+    qtmodeltester.check(model, force_py=True)
+    calls.clear()
+
+    index = model.index(0, 0)
+    assert model.data(index) == "#1"
+    assert model.data(index, Qt.ItemDataRole.BackgroundRole) == QColor("#123456")
+    assert model.data(index, Qt.ItemDataRole.ForegroundRole) is None
+    assert model.data(index, CHIP_ROLE) == QColor("#00ff00")
+    assert model.data(index, LINK_ROLE) == "#1"
+    assert not calls
+    assert model.data(index, Qt.ItemDataRole.ToolTipRole) == "tip"
+    assert calls == {"tooltip": 1}
+
+
+def test_column_colour_beats_the_attention_tint(qtmodeltester: Any) -> None:
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QColor
+
+    from mcp_coder.hub.ui.tree_model import ATTENTION_COLOURS, HubTreeModel
+
+    spec = _counting_spec({}, colour="#123456")
+    columns = [spec, *ORDERED_COLUMNS]
+    row = _row(columns=columns, attention=Attention.RED)
+    model = HubTreeModel(columns)
+    model.apply_snapshot(make_snapshot(rows=[row]))
+    qtmodeltester.check(model, force_py=True)
+    bg = Qt.ItemDataRole.BackgroundRole
+    assert model.data(model.index(0, 0), bg) == QColor("#123456")
+    assert (
+        model.data(model.index(0, 1 + COL["title"]), bg)
+        == (ATTENTION_COLOURS[Attention.RED])
+    )
+
+
+def test_header_title_carries_no_relation_prefix(qtmodeltester: Any) -> None:
+    from mcp_coder.hub.core.assess.relations import RELATIONS, Relation
+    from mcp_coder.hub.ui.tree_model import HubTreeModel
+
+    relations = (Relation("↳", (DEFAULT_REPO, 9), "↳ sub-issue of #9"),)
+    header = _row(1, cells=CellMap({RELATIONS.name: relations}))
+    child = _row(2)
+    node = GroupNode(
+        key=(DEFAULT_REPO, 1), label="", row=header, children=[child], summary=None
+    )
+    model = HubTreeModel(ORDERED_COLUMNS)
+    model.apply_snapshot(make_snapshot(rows=[header, child], groups=(node,)))
+    qtmodeltester.check(model, force_py=True)
+    assert model.data(model.index(0, COL["title"])) == "Issue 1"
+
+
+def test_sort_reads_the_precomputed_sort_key(qtmodeltester: Any) -> None:
+    from PySide6.QtCore import Qt
+
+    from mcp_coder.hub.ui.tree_model import KEY_ROLE, HubTreeModel
+
+    calls: dict[str, int] = {}
+    spec = _counting_spec(calls)
+    columns = [spec, *ORDERED_COLUMNS]
+    header = _row(1, columns=columns)
+    children = [_row(n, columns=columns) for n in (2, 3)]
+    node = GroupNode(
+        key=(DEFAULT_REPO, 1), label="", row=header, children=children, summary=None
+    )
+    loose = [_row(n, columns=columns) for n in (4, 5)]
+    groups = (
+        node,
+        *(
+            GroupNode(key=r.key, label=r.title, row=r, children=[], summary=None)
+            for r in loose
+        ),
+    )
+    model = HubTreeModel(columns)
+    model.apply_snapshot(make_snapshot(rows=[header, *children, *loose], groups=groups))
+    qtmodeltester.check(model, force_py=True)
+    calls.clear()
+
+    model.sort(0, Qt.SortOrder.AscendingOrder)
+    assert calls.keys() <= {"tooltip"}  # the model tester re-reads tooltips
+    top = [model.data(model.index(i, 0), KEY_ROLE)[1] for i in range(3)]
+    assert top == [5, 4, 1]
+    parent = model.index(2, 0)
+    assert [model.data(model.index(i, 0, parent), KEY_ROLE)[1] for i in (0, 1)] == [
+        3,
+        2,
+    ]

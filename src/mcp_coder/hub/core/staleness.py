@@ -7,7 +7,7 @@ Facts are stored per producer, so a part's interval is its producer's current
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -38,6 +38,31 @@ def is_stale(fact: Fact[Any], interval: timedelta | None, now: datetime) -> bool
     if interval is None or fact.fetched_at is None:
         return False
     return now - fact.fetched_at > STALE_FACTOR * interval
+
+
+def next_stale_at(
+    facts: Iterable[tuple[str, Fact[Any]]],
+    intervals: Mapping[str, timedelta | None],
+    now: datetime,
+) -> datetime | None:
+    """Return when the first of ``facts`` turns stale by age.
+
+    ``facts`` pairs each fact with its producer name. Facts with an error
+    (already stale), without a read time or without an interval never turn
+    stale by age and are skipped.
+
+    Returns:
+        The earliest ``fetched_at + STALE_FACTOR × interval`` after ``now``;
+        ``None`` when there is none.
+    """
+    candidates = (
+        fact.fetched_at + STALE_FACTOR * interval
+        for producer, fact in facts
+        if fact.error is None
+        and fact.fetched_at is not None
+        and (interval := intervals.get(producer)) is not None
+    )
+    return min((when for when in candidates if when > now), default=None)
 
 
 def global_stale(

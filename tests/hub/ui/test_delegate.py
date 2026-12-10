@@ -1,4 +1,4 @@
-"""Inline action: selection, the model role, and the tree-wide cell delegate."""
+"""Inline action: the model role and the tree-wide cell delegate."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from mcp_coder.hub.core.actions.base import Action, ActionContext, ActionScope
+from mcp_coder.hub.core.actions.base import Action, ActionContext
 from mcp_coder.hub.core.columns import COLUMNS
 from mcp_coder.hub.core.model import HubSnapshot, RepoName, RowView
 from mcp_coder.hub.core.results import ActionResult
@@ -32,27 +32,15 @@ def _always(row: RowView | None, repo: RepoName | None, snap: HubSnapshot) -> bo
     return True
 
 
-def _never(row: RowView | None, repo: RepoName | None, snap: HubSnapshot) -> bool:
-    del row, repo, snap
-    return False
-
-
-def _action(
-    action_id: str,
-    order: int,
-    *,
-    inline: bool = True,
-    scope: ActionScope = "row",
-    applies: Any = _always,
-) -> Action:
+def _action(action_id: str, order: int) -> Action:
     return Action(
         action_id,
         action_id.capitalize(),
         order,
-        scope,
-        applies=applies,
+        "row",
+        applies=_always,
         run=_noop,
-        inline=inline,
+        inline=True,
     )
 
 
@@ -73,40 +61,6 @@ def _model(actions: Sequence[Action], *rows: RowView) -> Any:
     return model
 
 
-# ----------------------------------------------------------- inline_action
-
-
-def test_inline_action_picks_the_lowest_order_applicable_inline_action() -> None:
-    from mcp_coder.hub.ui.tree_model import inline_action
-
-    row = _row()
-    actions = [
-        _action("late", 20),
-        _action("early", 10),
-        _action("menu_only", 5, inline=False),
-        _action("skipped", 1, applies=_never),
-        _action("global", 0, scope="global"),
-    ]
-    snapshot = make_snapshot(rows=[row])
-    chosen = inline_action(actions, row, snapshot)
-    assert chosen is not None
-    assert chosen.id == "early"
-
-
-def test_inline_action_none_without_candidates() -> None:
-    from mcp_coder.hub.ui.tree_model import inline_action
-
-    row = _row()
-    snapshot = make_snapshot(rows=[row])
-    actions = [
-        _action("menu_only", 5, inline=False),
-        _action("skipped", 1, applies=_never),
-        _action("global", 0, scope="global"),
-    ]
-    assert inline_action(actions, row, snapshot) is None
-    assert inline_action([], row, snapshot) is None
-
-
 # ------------------------------------------------------------------- model
 
 
@@ -116,7 +70,7 @@ def test_model_returns_the_inline_action_for_next_action_only(
     from mcp_coder.hub.ui.tree_model import INLINE_ACTION_ROLE
 
     action = _action("start", 10)
-    model = _model([action], _row())
+    model = _model([action], _row(inline_action="start"))
     qtmodeltester.check(model, force_py=True)
     for column, index in COL.items():
         value = model.data(model.index(0, index), INLINE_ACTION_ROLE)
@@ -127,7 +81,7 @@ def test_model_without_actions_has_no_inline_action() -> None:
     from mcp_coder.hub.ui.tree_model import INLINE_ACTION_ROLE, HubTreeModel
 
     model = HubTreeModel(ORDERED_COLUMNS)
-    model.apply_snapshot(make_snapshot(rows=[_row()]))
+    model.apply_snapshot(make_snapshot(rows=[_row(inline_action="start")]))
     index = model.index(0, COL["next_action"])
     assert model.data(index, INLINE_ACTION_ROLE) is None
 
@@ -140,7 +94,11 @@ def _view(qtbot: Any, action: Action) -> tuple[Any, Any, Any]:
 
     from mcp_coder.hub.ui.delegate import CellDelegate
 
-    model = _model([action], _row(1), _row(2))
+    model = _model(
+        [action],
+        _row(1, inline_action=action.id),
+        _row(2, inline_action=action.id),
+    )
     view = QTreeView()
     qtbot.addWidget(view)
     view.setUniformRowHeights(True)

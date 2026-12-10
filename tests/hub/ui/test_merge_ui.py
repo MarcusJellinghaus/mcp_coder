@@ -10,6 +10,7 @@ import pytest
 
 from mcp_coder.config.label_config import get_labels_config_path, load_labels_config
 from mcp_coder.hub.core import actions as core_actions
+from mcp_coder.hub.core.actions.base import inline_action
 from mcp_coder.hub.core.assess.interactive_session import SESSION_CELL, SessionCell
 from mcp_coder.hub.core.assess.pr_cell import PR_CELL, PrCell
 from mcp_coder.hub.core.labels import catalogue_from_config
@@ -97,11 +98,9 @@ def _patch_question(monkeypatch: pytest.MonkeyPatch, answer: str) -> list[str]:
 def test_merge_is_the_rows_inline_action(
     qtbot: Any, make_hub_window: Callable[..., Any], tmp_path: Path
 ) -> None:
-    from mcp_coder.hub.ui import tree_model
-
     window, row, snapshot = _window(qtbot, make_hub_window, tmp_path)
     assert window.model.row_view(window.model.index_of(KEY)) is not None
-    chosen = tree_model.inline_action(core_actions.ACTIONS, row, snapshot)
+    chosen = inline_action(core_actions.ACTIONS, row, snapshot)
     assert chosen is not None
     assert chosen.id == "merge"
 

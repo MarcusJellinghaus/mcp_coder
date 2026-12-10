@@ -93,14 +93,56 @@ def default_settings_path() -> Path:
     return get_user_app_data_dir("mcp_coder") / "hub.json"
 
 
+def _write_file(path: Path, text: str, backup_corrupt: bool) -> None:
+    """Write ``text`` to ``path`` atomically; on failure log a warning.
+
+    With ``backup_corrupt`` an existing ``path`` is first moved to
+    ``<name>.bak``. A ``PermissionError`` on the final replace (a reader
+    holding the file on Windows) is retried once.
+    """
+    if backup_corrupt and path.exists():
+        try:
+            os.replace(path, path.with_name(path.name + ".bak"))
+        except OSError as exc:
+            logger.warning("Could not back up corrupt %s: %s", path, exc)
+    tmp = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp.write_text(text, encoding="utf-8")
+    except OSError as exc:
+        logger.warning("Could not write hub settings %s: %s", tmp, exc)
+        tmp.unlink(missing_ok=True)
+        return
+    try:
+        os.replace(tmp, path)
+    except PermissionError:
+        time.sleep(_REPLACE_RETRY_DELAY)
+        try:
+            os.replace(tmp, path)
+        except PermissionError as exc:
+            logger.warning("Could not save hub settings %s: %s", path, exc)
+            tmp.unlink(missing_ok=True)
+
+
 class SettingsStore:
-    """The one writer of ``hub.json``; thread-safe."""
+    """The one writer of ``hub.json``; thread-safe.
+
+    Without a writer thread ``update`` writes the file synchronously. After
+    ``start_writer`` the ``hub-settings`` daemon thread writes it: ``update``
+    only changes memory, the thread saves the latest full state, so updates
+    in quick succession coalesce into fewer writes. Readers never wait for
+    the disk.
+    """
 
     def __init__(self, path: Path) -> None:
         self._path = path
-        self._lock = threading.Lock()
+        self._lock = threading.Condition()
         self._callback: ChangeCallback | None = None
         self._corrupt = False
+        self._thread: threading.Thread | None = None
+        self._dirty = False
+        self._writing = False
+        self._closing = False
         self._data: dict[str, Any] = self._load()
 
     def _load(self) -> dict[str, Any]:
@@ -153,34 +195,79 @@ class SettingsStore:
                     node[part] = child
                 node = child
             node[parts[-1]] = copy.deepcopy(new)
-            self._save()
+            if self._thread is not None:
+                self._dirty = True
+                self._lock.notify_all()
+            else:
+                self._save()
             callback = self._callback
         if notify and callback is not None:
             callback(path, old, new)
 
     def _save(self) -> None:
-        """Write atomically; on failure log a warning and keep the in-memory values."""
-        path = self._path
-        if self._corrupt and path.exists():
-            try:
-                os.replace(path, path.with_name(path.name + ".bak"))
-            except OSError as exc:
-                logger.warning("Could not back up corrupt %s: %s", path, exc)
+        """Write synchronously; on failure keep the in-memory values. Holds the lock."""
+        backup = self._corrupt
         self._corrupt = False
-        tmp = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
-        try:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            tmp.write_text(json.dumps(self._data, indent=2), encoding="utf-8")
-        except OSError as exc:
-            logger.warning("Could not write hub settings %s: %s", tmp, exc)
-            tmp.unlink(missing_ok=True)
-            return
-        try:
-            os.replace(tmp, path)
-        except PermissionError:
-            time.sleep(_REPLACE_RETRY_DELAY)
+        _write_file(self._path, json.dumps(self._data, indent=2), backup)
+
+    # ------------------------------------------------------------------ writer
+
+    def start_writer(self) -> None:
+        """Start the ``hub-settings`` daemon writer; no-op if running or closed."""
+        with self._lock:
+            if self._thread is not None or self._closing:
+                return
+            self._thread = threading.Thread(
+                target=self._run, name="hub-settings", daemon=True
+            )
+            self._thread.start()
+
+    def flush(self) -> None:
+        """Block until every update so far is on disk; no-op without a writer."""
+        with self._lock:
+            while (
+                self._thread is not None
+                and self._thread.is_alive()
+                and (self._dirty or self._writing)
+            ):
+                self._lock.wait()
+
+    def close(self) -> None:
+        """Flush and end the writer; later updates write synchronously.
+
+        Idempotent; a closed store does not start a writer again.
+        """
+        self.flush()
+        with self._lock:
+            self._closing = True
+            thread = self._thread
+            self._lock.notify_all()
+        if thread is not None:
+            thread.join()
+        with self._lock:
+            self._thread = None
+            if self._dirty:
+                self._dirty = False
+                self._save()
+
+    def _run(self) -> None:
+        """Write the latest state while updates arrive; return once closing."""
+        while True:
+            with self._lock:
+                while not self._dirty and not self._closing:
+                    self._lock.wait()
+                if not self._dirty:
+                    return
+                text = json.dumps(self._data, indent=2)
+                backup = self._corrupt
+                self._corrupt = False
+                self._dirty = False
+                self._writing = True
             try:
-                os.replace(tmp, path)
-            except PermissionError as exc:
-                logger.warning("Could not save hub settings %s: %s", path, exc)
-                tmp.unlink(missing_ok=True)
+                _write_file(self._path, text, backup)
+            except Exception:  # pylint: disable=broad-exception-caught
+                logger.exception("Hub settings writer: write failed")
+            finally:
+                with self._lock:
+                    self._writing = False
+                    self._lock.notify_all()

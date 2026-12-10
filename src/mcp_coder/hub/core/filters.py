@@ -85,6 +85,8 @@ def row_passes(
 def distinct_values(rows: Iterable[RowView], spec: ColumnSpec) -> Counter[str]:
     """Count rows per value of ``spec``; a row counts once per distinct value.
 
+    Reads the row's render values when present, else calls ``spec.filter_values``.
+
     Returns:
         The row count per value, ``""`` for rows without a value; empty when
         the column has no filter.
@@ -93,7 +95,13 @@ def distinct_values(rows: Iterable[RowView], spec: ColumnSpec) -> Counter[str]:
     if spec.filter_values is None:
         return counts
     for row in rows:
-        counts.update(set(spec.filter_values(row) or ("",)))
+        rendered = row.render.get(spec.id)
+        values: Sequence[str] | None = (
+            rendered.filter_values if rendered is not None else None
+        )
+        if values is None:
+            values = spec.filter_values(row)
+        counts.update(set(values or ("",)))
     return counts
 
 

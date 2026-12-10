@@ -200,7 +200,6 @@ def test_draft_fields_copied_to_row() -> None:
         draft.category = "human_action"
         draft.assignment = "me"
         draft.next_action = "Review plan"
-        draft.inline_action = "launch"
 
     row = assess_row(
         _facts(),
@@ -213,7 +212,7 @@ def test_draft_fields_copied_to_row() -> None:
     assert row.category == "human_action"
     assert row.assignment == "me"
     assert row.next_action == "Review plan"
-    assert row.inline_action == "launch"
+    assert row.inline_action is None
 
 
 def test_contributor_reads_global_fact() -> None:

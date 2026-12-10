@@ -293,6 +293,26 @@ def _run_and_quit() -> int:
     return run_hub(HubOptions())
 
 
+def test_stall_watch_runs_with_the_hub_and_stops_with_it(
+    run_engine: FakeEngine,
+) -> None:
+    from mcp_coder.hub.ui.app import run_hub
+    from mcp_coder.hub.ui.stall import THREAD_NAME
+
+    running: list[bool] = []
+
+    def record() -> None:
+        running.append(any(t.name == THREAD_NAME for t in threading.enumerate()))
+
+    _quit_after(100, record)
+
+    assert run_hub(HubOptions()) == 0
+
+    assert running == [True]
+    assert not [t for t in threading.enumerate() if t.name == THREAD_NAME]
+    assert run_engine.stopped
+
+
 def test_saved_log_level_is_applied_after_start(
     run_engine: FakeEngine, monkeypatch: pytest.MonkeyPatch
 ) -> None:

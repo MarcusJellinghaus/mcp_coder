@@ -11,8 +11,10 @@ from typing import Any, cast
 import pytest
 
 from mcp_coder.hub.core import publish
+from mcp_coder.hub.core.actions.base import Action, ActionContext
 from mcp_coder.hub.core.assess import CONTRIBUTORS
 from mcp_coder.hub.core.assess.base import RowContributor, RowDraft
+from mcp_coder.hub.core.columns.basic import REPO_COLUMN
 from mcp_coder.hub.core.footer.base import FooterSegment
 from mcp_coder.hub.core.footer.basic import LAST_FETCH
 from mcp_coder.hub.core.groups import FAVOURITES_KEY, FlatGrouper
@@ -26,10 +28,12 @@ from mcp_coder.hub.core.model import (
     CycleState,
     Fact,
     FooterItem,
+    HubSnapshot,
     IssueKey,
     LinkIndex,
     RepoName,
     RowFacts,
+    RowView,
 )
 from mcp_coder.hub.core.options import HubOptions
 from mcp_coder.hub.core.publish import (
@@ -40,6 +44,7 @@ from mcp_coder.hub.core.publish import (
     pre_assess,
 )
 from mcp_coder.hub.core.repos import RepoRegistry
+from mcp_coder.hub.core.results import ActionResult
 from mcp_coder.hub.core.rows import ROW_SELECTORS
 from mcp_coder.hub.core.rows.base import RowSelector
 from mcp_coder.hub.core.settings import Settings
@@ -331,7 +336,41 @@ def test_favourite_label_never_triggers_a_session_or_bot_run(
     assert row.selected_by == ("favourites",)
     assert row.context is True
     assert row.next_action == ""
-    assert row.inline_action is None
+
+
+def test_inline_action_set_from_registered_actions(calls: Calls) -> None:
+    del calls
+    seen: list[HubSnapshot] = []
+
+    def applies(
+        row: RowView | None, repo: RepoName | None, snapshot: HubSnapshot
+    ) -> bool:
+        del row, repo
+        seen.append(snapshot)
+        return True
+
+    def run(ctx: ActionContext, row: RowView | None) -> ActionResult:
+        del ctx, row
+        return ActionResult(ok=True)
+
+    go = Action("go", "Go", 10, "row", applies=applies, run=run, inline=True)
+    snapshot, _ = build_snapshot(
+        _inputs(_view(issues=issue_facts(1, 2))), _registries(actions=[go])
+    )
+    assert [row.inline_action for row in snapshot.scope_rows] == ["go", "go"]
+    assert seen
+    for provisional in seen:
+        assert provisional.issues == snapshot.issues
+        assert provisional.links is snapshot.links
+        assert provisional.global_facts is snapshot.global_facts
+        assert provisional.scope_rows == () and provisional.rows == ()
+        assert provisional.groups == ()
+
+
+def test_inline_action_none_without_actions(calls: Calls) -> None:
+    del calls
+    snapshot, _ = build_snapshot(_inputs(_view(issues=issue_facts(1))), _registries())
+    assert [row.inline_action for row in snapshot.scope_rows] == [None]
 
 
 def _favourite_publish(
@@ -563,3 +602,26 @@ def test_hidden_repo_does_not_affect_repo_states_or_footer(calls: Calls) -> None
     assert item.attention is Attention.NONE
     assert item.text == f"Last fetch {NOW.astimezone():%H:%M}"
     assert "other" not in (item.tooltip or "")
+
+
+def test_each_column_filter_reads_its_own_column(calls: Calls) -> None:
+    del calls
+    title_column = dataclasses.replace(
+        REPO_COLUMN,
+        id="title",
+        text=lambda row: row.title,
+        filter_values=lambda row: (row.title,),
+    )
+    registry = make_registry("repo", "other")
+    issues = {
+        KEY1: Fact(make_issue(1, title="one"), NOW),
+        ("owner/other", 2): Fact(make_issue(2, repo="owner/other", title="two"), NOW),
+        (KEY1[0], 3): Fact(make_issue(3, title="three"), NOW),
+    }
+    settings = Settings({"column_filters": {"repo": ["other"], "title": ["three"]}})
+    snapshot, _ = build_snapshot(
+        _inputs(_view(issues=issues), registry=registry, settings=settings),
+        _registries(columns=[REPO_COLUMN, title_column]),
+    )
+    assert [row.key for row in snapshot.rows] == [KEY1]
+    assert len(snapshot.scope_rows) == 3

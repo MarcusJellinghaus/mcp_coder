@@ -19,6 +19,7 @@ from . import tray
 from .adapter import QtSnapshotBridge
 from .base import HubEngineLike
 from .main_window import HubMainWindow
+from .stall import StallWatch
 
 __all__ = ["ALREADY_RUNNING", "BOT_QUIET_LOGGERS", "SIGINT_POLL_MS", "run_hub"]
 
@@ -83,7 +84,8 @@ def run_hub(options: HubOptions) -> int:
     ``aboutToQuit``. Tray Quit and Ctrl+C go through ``app.quit()``: with
     close-to-tray on, the close hook only hides the window, and with no visible
     window left the quit proceeds. The previous SIGINT handler and the levels
-    of the ``BOT_QUIET_LOGGERS`` are restored on return.
+    of the ``BOT_QUIET_LOGGERS`` are restored on return. A ``StallWatch`` logs
+    UI-thread stalls while the event loop runs and is stopped on return.
 
     Returns:
         The exit code of the Qt event loop (0 on a normal quit); 1 without a
@@ -131,12 +133,17 @@ def run_hub(options: HubOptions) -> int:
         app.aboutToQuit.connect(on_quit)
         previous = signal.signal(signal.SIGINT, quit_on_sigint)
         timer.start(SIGINT_POLL_MS)
+        stall = StallWatch(engine.log_handlers)
         try:
+            stall.start()
             return app.exec()
         finally:
             if previous is not None:
                 signal.signal(signal.SIGINT, previous)
             timer.stop()
+            # run_hub runs several times in one process (tests): no watcher
+            # thread or heartbeat timer may outlive it.
+            stall.stop()
             # The QApplication outlives this call (tests share one instance).
             app.aboutToQuit.disconnect(on_quit)
     finally:

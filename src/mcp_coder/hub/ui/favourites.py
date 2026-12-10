@@ -1,7 +1,8 @@
 """UI extension expanding the Favourites group the first time it appears.
 
-The handler runs on the model's ``layoutChanged``, emitted at the end of every
-applied snapshot and every sort, once the rows are in place. After the first
+The handler runs on the model's ``layoutChanged``, emitted once the rows are in
+place when an applied snapshot changes the tree's structure or order (a new
+Favourites group is an insertion) and on every sort. After the first
 expansion it does nothing for the rest of the run, so a later collapse by the
 user is respected.
 """
