@@ -48,3 +48,17 @@ applied
 applied
 applied
 applied
+
+## Round 3 — 2026-12-10
+
+**Findings**:
+
+`pr_info/steps/step_3.md:139` — medium — Test fixtures say to "copy" `FakeRefresh` (and in practice `FakeManagers`, `_source`) from `tests/hub/core/sources/test_build_refresh.py`. That duplicates test fakes, which round 2 ruled out for the Jenkins fakes in step 2. To be consistent, import them from `test_build_refresh.py` or move them into a shared helper such as `build_refresh_fakes.py`.
+
+**Decisions**:
+
+dismiss
+
+**Changes**:
+
+dismiss
