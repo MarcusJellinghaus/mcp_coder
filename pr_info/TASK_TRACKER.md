@@ -23,8 +23,20 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: PR-range gates for the branch why-line and the held rule ([step_1.md](./steps/step_1.md))
+
+- [ ] Implementation: `in_pr_range` helper in `pr_cell.py`, why-line gate, `in_range` held-rule gate in `attention.py`; tests in `test_pr_cell.py` and `test_attention.py` written first
+- [ ] Quality checks (mypy, ruff, pytest on the changed modules) — fix all issues
+- [ ] Commit message prepared
+
+### Step 2: `pr_health` assesses every active, open, non-parent issue ([step_2.md](./steps/step_2.md))
+
+- [ ] Implementation: selection in `PrHealthSource.poll` without the label filter, parents excluded, docstrings; `test_pr_health.py` updated first; docs (`data-model.md`, `architecture.md`, `data-inventory/status-label.md`)
+- [ ] Quality checks (mypy, ruff, pytest on the changed module, then full unit suite once) — fix all issues
+- [ ] Commit message prepared
 
 ## Pull Request
 
+- [ ] PR review: review the full branch diff against the base branch and address findings
+- [ ] PR summary prepared
 - [ ] Measure the core and GraphQL API budget (rate-limit footer tooltip) with the hub running on the usual repos, before and after the change, and put the numbers in the PR description
