@@ -37,9 +37,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 3: Log the settings notice after the hub's handlers are attached — [step_3.md](./steps/step_3.md)
 
-- [ ] Implementation: tests in `test_engine_log_handlers.py`, then `HubEngine.start()` calls `self._store.log_load_problem()` after attaching handlers (plus `hub-launch.log` prefix filter if #1722 merged first)
-- [ ] Quality checks (pytest targeted, mypy, ruff) — fix all issues
-- [ ] Commit message prepared: `fix(hub): log the hub settings reset after the log handlers attach`
+- [x] Implementation: tests in `test_engine_log_handlers.py`, then `HubEngine.start()` calls `self._store.log_load_problem()` after attaching handlers (plus `hub-launch.log` prefix filter if #1722 merged first)
+- [x] Quality checks (pytest targeted, mypy, ruff) — fix all issues
+- [x] Commit message prepared: `fix(hub): log the hub settings reset after the log handlers attach`
 
 ### Step 4: Show the settings notice in the footer — [step_4.md](./steps/step_4.md)
 

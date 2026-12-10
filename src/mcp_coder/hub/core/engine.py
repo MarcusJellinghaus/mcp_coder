@@ -235,6 +235,8 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
 
         The root logger level is lowered to at most INFO first (``NOTSET`` is
         kept as is), so ``hub.log`` gets INFO records; ``stop`` restores it.
+        Logs the settings load problem, if any, once the handlers are
+        attached, so the notice reaches ``hub.log`` and the log view.
         """
         root = logging.getLogger()
         self._root_level = root.level
@@ -242,6 +244,7 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
             root.setLevel(min(root.level, logging.INFO))
         for handler in self._log_handlers.values():
             root.addHandler(handler)
+        self._store.log_load_problem()
         self._warn_once = warn_once.install()
         self._store.set_on_change(self._on_settings_change)
         try:
