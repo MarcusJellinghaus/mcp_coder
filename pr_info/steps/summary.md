@@ -60,9 +60,10 @@ There is no separate `dismissed` field: resetting the marker does the same job.
 ### Surviving a full cache refresh
 
 - `build_cached_issues_by_repo` (`workflows/vscodeclaude/cycle.py`) gets an optional `extra_issues: Mapping[str, Collection[int]]` (repo full name → issue numbers). It is folded into the existing per-repo session numbers that are passed as `additional_issues`.
-- The `issue_cache` source passes the keys of **every scope row of the last snapshot**. That covers:
+- The `issue_cache` source passes the scope-row keys of the last snapshot that are in `ctx.active_keys` or closed, i.e. the kept keys plus the active keys. That covers:
   - kept rows;
   - active issues that closed just before a full refresh.
+  Open context rows (e.g. every open issue in the All view) are not passed. No import from `rows` is needed.
 - Open issues cost no extra request (`get_all_cached_issues` does not fetch cached ones up front on a full refresh, and fetches only uncached or stale ones on incremental runs).
 
 ### Accepted limitation (documented)
@@ -108,7 +109,7 @@ There is no separate `dismissed` field: resetting the marker does the same job.
   - `tests/hub/core/footer/test_basic.py` (`SEGMENTS` pin)
   - `tests/workflows/vscodeclaude/test_cycle.py`
   - `tests/hub/core/sources/test_issue_cache.py`
-- Docs: `docs/hub/data-model.md`, `docs/hub/architecture.md`, `docs/hub/data-inventory/pr.md`, `docs/hub/data-inventory/hub-memory-and-settings.md`
+- Docs: `docs/hub/data-model.md`, `docs/hub/architecture.md`, `docs/hub/data-inventory/pr.md`, `docs/hub/data-inventory/hub-memory-and-settings.md`, `docs/hub/data-inventory/row-view.md`
 
 ## Steps
 

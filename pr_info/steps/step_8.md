@@ -44,8 +44,9 @@ def build_cached_issues_by_repo(
   - De-duplicate while keeping order (`list(dict.fromkeys(...))`).
   - Import `Mapping` from `collections.abc`; `Collection` is already imported.
   - `cycle.py` stays under 750 lines.
-- `issue_cache.py`: per shown repo, take the numbers of `ctx.snapshot.scope_rows` keys in that repo (matched casefolded on `key[0]` against `ref.full_name`). Pass `extra_issues={ref.full_name: numbers}` when there are any.
-  - This covers kept rows and every active row of the last snapshot.
+- `issue_cache.py`: per shown repo, take the numbers of the `ctx.snapshot.scope_rows` keys in that repo (matched casefolded on `key[0]` against `ref.full_name`) that are in `ctx.active_keys` or whose issue is closed (`ctx.snapshot.issues[key]["state"] == "closed"`). Pass `extra_issues={ref.full_name: numbers}` when there are any.
+  - This is the kept keys plus the active keys, as the issue decides. Open context rows (`all_open`, `group_members`, favourites) are not passed, so the All view does not put every open issue into `additional_issues`.
+  - No import from `rows`: `ctx.active_keys` and the snapshot's issue state are enough. A closed scope row is either kept (picked only by `kept_merged`) or a closed session row (picked by `active`, so already in `ctx.active_keys`).
   - Open issues cost no extra request. `get_all_cached_issues` does not fetch cached `additional_issues` up front on a full refresh, and on incremental runs it fetches only uncached entries or those older than `cache_refresh_minutes`.
   - `ref.full_name` and `cycle.py`'s `repo_full_name_from_url` both derive from the same `repo_url`.
 
@@ -58,7 +59,11 @@ for repo, numbers in (extra_issues or {}).items(): sessions_by_repo[repo].extend
 if repo_full_name in sessions_by_repo: additional_issues = list(dict.fromkeys(sessions_by_repo[repo_full_name]))
 
 # issue_cache.py, inside the per-repo loop
-numbers = [n for (repo, n) in (row.key for row in ctx.snapshot.scope_rows) if repo.casefold() == wanted]
+numbers = [
+    key[1] for key in (row.key for row in ctx.snapshot.scope_rows)
+    if key[0].casefold() == wanted
+    and (key in ctx.active_keys or ctx.snapshot.issues[key]["state"] == "closed")
+]
 build_cached_issues_by_repo([ref.name], sessions_or_none, force_refresh=ctx.full,
                             extra_issues={ref.full_name: numbers} if numbers else None)
 ```
@@ -75,7 +80,7 @@ There is no new return value. The closed kept issue comes back in the cached dic
   - an extra for another repo is not passed;
   - with no extras and no sessions, `additional_issues is None` (unchanged).
 - `test_issue_cache.py`:
-  - a snapshot whose `scope_rows` hold `(owner/a, 7)` (kept, closed) and `(owner/a, 9)` (active) → the call for repo `a` gets `extra_issues={"owner/a": [7, 9]}`, for incremental and full polls alike;
-  - an empty snapshot → `extra_issues` is `None`.
+  - a snapshot whose `scope_rows` hold `(owner/a, 7)` (kept, closed, not in `active_keys`), `(owner/a, 9)` (open, in `active_keys`) and `(owner/a, 11)` (open context row, e.g. `selected_by=("all_open",)`, not in `active_keys`) → the call for repo `a` gets `extra_issues={"owner/a": [7, 9]}` (11 is not passed), for incremental and full polls alike;
+  - a snapshot with only open context rows, or an empty snapshot → `extra_issues` is `None`.
   - Update the `G2.build_cached` fake signature and its recorded call tuple.
 - Other tests that mock `build_cached_issues_by_repo` with `MagicMock` need no change. Run `tests/workflows/vscodeclaude/test_cycle.py` and `tests/hub/core/sources/test_issue_cache.py`.
