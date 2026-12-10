@@ -6,9 +6,11 @@ from .base import RowSelector
 from .basic import ACTIVE_SELECTOR, ALL_OPEN_SELECTOR
 from .favourites import FAVOURITES_SELECTOR
 from .group_members import GROUP_MEMBERS_SELECTOR
+from .merged import KEPT_MERGED_SELECTOR
 
 ROW_SELECTORS: list[RowSelector] = [
     ACTIVE_SELECTOR,
+    KEPT_MERGED_SELECTOR,
     GROUP_MEMBERS_SELECTOR,
     ALL_OPEN_SELECTOR,
     FAVOURITES_SELECTOR,

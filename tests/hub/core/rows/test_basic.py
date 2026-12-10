@@ -20,6 +20,7 @@ from mcp_coder.hub.core.rows.basic import (
 )
 from mcp_coder.hub.core.rows.favourites import FAVOURITES_SELECTOR
 from mcp_coder.hub.core.rows.group_members import GROUP_MEMBERS_SELECTOR
+from mcp_coder.hub.core.rows.merged import KEPT_MERGED_SELECTOR
 from mcp_coder.mcp_workspace_github import IssueData
 from mcp_coder.workflows.vscodeclaude.types import SessionAction, StatusRow
 from tests.hub.conftest import DEFAULT_REPO, make_context, make_issue, make_row_facts
@@ -127,6 +128,7 @@ def test_all_open_picks_open_issues_only() -> None:
 def test_selector_specs() -> None:
     assert ROW_SELECTORS == [
         ACTIVE_SELECTOR,
+        KEPT_MERGED_SELECTOR,
         GROUP_MEMBERS_SELECTOR,
         ALL_OPEN_SELECTOR,
         FAVOURITES_SELECTOR,
