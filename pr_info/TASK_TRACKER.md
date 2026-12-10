@@ -39,9 +39,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 3: `JenkinsClient.get_build`, `get_build_artifacts`, `download_artifact` — [step_3.md](./steps/step_3.md)
 
-- [ ] Implementation: new `tests/jenkins_operations/test_client_artifacts.py`, then `_wrap_jenkins_error(relative_path)`, `_get_json(build_number)` and the three public methods in `client.py`
-- [ ] Quality checks: mypy, ruff, targeted pytest (`tests/jenkins_operations/`), full unit suite once, `check_file_size(max_lines=750)` — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: new `tests/jenkins_operations/test_client_artifacts.py`, then `_wrap_jenkins_error(relative_path)`, `_get_json(build_number)` and the three public methods in `client.py`
+- [x] Quality checks: mypy, ruff, targeted pytest (`tests/jenkins_operations/`), full unit suite once, `check_file_size(max_lines=750)` — fix all issues
+- [x] Commit message prepared
 
 ### Step 4: `tools/workflow_timing/` uses the public client API — [step_4.md](./steps/step_4.md)
 

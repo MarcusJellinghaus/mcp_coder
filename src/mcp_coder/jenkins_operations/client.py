@@ -20,6 +20,7 @@ import logging
 import re
 from collections.abc import Callable, Collection, Iterable
 from typing import Any, TypeVar, cast
+from urllib.parse import quote
 
 from jenkins import Jenkins, JenkinsException, NotFoundException
 from requests import Request, Session
@@ -27,11 +28,13 @@ from requests.exceptions import HTTPError
 
 from ..utils.log_utils import log_function_call
 from .builds import (
+    BUILD_QUERY,
     BUILDS_CAP,
     EXECUTORS_QUERY,
     QUEUE_QUERY,
     build_tree_query,
     flatten_builds,
+    parse_build,
     parse_executors,
     parse_queue,
     select_builds,
@@ -44,6 +47,7 @@ from .diagnostics import (
     clean_jenkins_message,
     diagnose_403,
     diagnose_404,
+    diagnose_artifact_404,
     diagnose_build_404,
     extract_jenkins_error,
     http_error_hint,
@@ -179,6 +183,7 @@ class JenkinsClient:
         context: str,
         job_path: str | None = None,
         build_number: int | None = None,
+        relative_path: str | None = None,
     ) -> JenkinsError:
         """Compose a clean, diagnosed JenkinsError for a python-jenkins failure.
 
@@ -194,6 +199,9 @@ class JenkinsClient:
             build_number: Build being fetched, when the failing call was a build
                 lookup rather than a job lookup. A build 404 has a second
                 explanation - a discarded build record - that a job 404 does not.
+            relative_path: Artifact being downloaded, when the failing call was an
+                artifact download. Together with job_path and build_number it
+                selects the artifact 404 diagnosis.
 
         Returns:
             JenkinsError carrying the context followed by the diagnosis.
@@ -203,7 +211,15 @@ class JenkinsClient:
 
         try:
             if isinstance(exc, NotFoundException):
-                if job_path and build_number is not None:
+                if job_path and build_number is not None and relative_path is not None:
+                    detail = diagnose_artifact_404(
+                        self.probe_session,
+                        self.base_url,
+                        job_path,
+                        build_number,
+                        relative_path,
+                    )
+                elif job_path and build_number is not None:
                     detail = diagnose_build_404(
                         self.probe_session, self.base_url, job_path, build_number
                     )
@@ -447,6 +463,7 @@ class JenkinsClient:
         context: str,
         parse: Callable[[dict[str, Any]], _T],
         job_path: str | None = None,
+        build_number: int | None = None,
     ) -> _T:
         """Request ``item`` with ``query`` and parse the JSON response.
 
@@ -459,7 +476,9 @@ class JenkinsClient:
         try:
             return parse(self._client.get_info(item=item, query=query))
         except JenkinsException as e:
-            raise self._wrap_jenkins_error(e, context, job_path=job_path) from None
+            raise self._wrap_jenkins_error(
+                e, context, job_path=job_path, build_number=build_number
+            ) from None
         except Exception as e:  # pylint: disable=broad-exception-caught
             raise JenkinsError(f"{context}: {e}") from e
 
@@ -590,3 +609,98 @@ class JenkinsClient:
             },
         )
         return text
+
+    # No @log_function_call: it logs ERROR with a traceback per failing build.
+    def get_build(self, job_path: str, build_number: int) -> BuildInfo:
+        """Fetch one build.
+
+        Args:
+            job_path: Jenkins fullName, e.g. "A/Executor".
+            build_number: Build number.
+
+        Returns:
+            The build, with ``label`` None.
+
+        Raises:
+            JenkinsError: For any Jenkins or transport failure.
+        """  # noqa: DOC502 - raised by _get_json, part of this contract
+        # Unencoded on purpose: get_info applies quote() to item itself.
+        item = "/".join(f"job/{p}" for p in job_path.split("/") if p)
+        return self._get_json(
+            item + f"/{build_number}",
+            BUILD_QUERY,
+            f"Failed to get build '{job_path}' #{build_number}",
+            lambda build: parse_build(build, job_path),
+            job_path,
+            build_number,
+        )
+
+    # No @log_function_call: it logs ERROR with a traceback per failing build.
+    def get_build_artifacts(self, job_path: str, build_number: int) -> list[str]:
+        """List the archived artifacts of one build.
+
+        Args:
+            job_path: Jenkins fullName, e.g. "A/Executor".
+            build_number: Build number.
+
+        Returns:
+            Artifact paths relative to the build's artifact root, in Jenkins
+            order; empty when there are none.
+
+        Raises:
+            JenkinsError: For any Jenkins or transport failure.
+        """  # noqa: DOC502 - raised by _get_json, part of this contract
+        # Unencoded on purpose: get_info applies quote() to item itself.
+        item = "/".join(f"job/{p}" for p in job_path.split("/") if p)
+        return self._get_json(
+            item + f"/{build_number}",
+            "?tree=artifacts[relativePath]",
+            f"Failed to list artifacts of '{job_path}' #{build_number}",
+            lambda info: [str(a["relativePath"]) for a in info.get("artifacts") or []],
+            job_path,
+            build_number,
+        )
+
+    # No @log_function_call: it would log the whole artifact.
+    def download_artifact(
+        self, job_path: str, build_number: int, relative_path: str
+    ) -> bytes:
+        """Download one archived artifact of a build.
+
+        Uses ``jenkins_request`` rather than ``get_build_artifact_as_bytes``,
+        so a missing artifact gets the artifact-404 diagnosis.
+
+        Args:
+            job_path: Jenkins fullName; URL-encoded segments (``feature%2Fx``)
+                are kept as-is and encoded again for the URL.
+            build_number: Build number.
+            relative_path: Artifact path as listed by get_build_artifacts.
+
+        Returns:
+            The artifact content, undecoded.
+
+        Raises:
+            JenkinsError: For any Jenkins or transport failure.
+        """
+        url = (
+            f"{self.base_url}{job_url_path(job_path)}/{build_number}"
+            f"/artifact/{quote(relative_path)}"
+        )
+        context = (
+            f"Failed to download artifact '{relative_path}' of "
+            f"'{job_path}' #{build_number}"
+        )
+        try:
+            response = self._client.jenkins_request(Request("GET", url))
+        except JenkinsException as e:
+            raise self._wrap_jenkins_error(
+                e,
+                context,
+                job_path=job_path,
+                build_number=build_number,
+                relative_path=relative_path,
+            ) from None
+        except Exception as e:  # pylint: disable=broad-exception-caught
+            raise JenkinsError(f"{context}: {e}") from e
+        # self._client is untyped: bytes() keeps the return type honest.
+        return bytes(response.content)
