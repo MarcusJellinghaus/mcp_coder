@@ -87,7 +87,10 @@ _write_file(path, text):
   `test_corrupt_file_is_copied_and_good_backup_kept`: `hub.json` = `b"{not json"`,
   `.bak` = valid object → store gives defaults (unchanged behaviour for now) →
   `update` → exactly one `hub.json.corrupt-*` with the corrupt bytes, `.bak`
-  unchanged, `hub.json` holds the new data; `hub.json` exists at all times.
+  unchanged, `hub.json` holds the new data. Also assert: `hub.json` exists after
+  the load; `hub.json` still exists after the `update`; the corrupt file was
+  copied, not moved (the original `hub.json` path still exists next to the
+  `hub.json.corrupt-*` copy).
 - Replace `test_non_object_file_counts_as_corrupt`: `[1, 2]` → after `update`
   copied to `hub.json.corrupt-*`, no `.bak` created.
 - Parametrised `test_read_object` for: missing, zero-byte, all-NUL

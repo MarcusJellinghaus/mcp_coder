@@ -13,10 +13,18 @@
 If `SettingsStore` in `src/mcp_coder/hub/core/settings.py` has no
 `log_load_problem` method, write one line to `pr_info/.blocked.txt` and stop.
 
+## If #1722 merged first
+
+If the launch-log handler from #1722 (`hub-launch.log`, logger-name prefix
+filter) already exists, also add `mcp_coder.hub.core.settings` to its prefix
+filter, so the reset / restore notice is written to `hub-launch.log` too. Add
+the matching test (see Tests). If it does not exist, skip this: #1722 wires it.
+
 ## WHERE
 
 - `src/mcp_coder/hub/core/engine.py` — `HubEngine.start()`
 - `tests/hub/core/test_engine_log_handlers.py`
+- Only if #1722 merged first: the launch-log handler module and its test file
 
 ## WHAT
 
@@ -59,6 +67,10 @@ message starting with `SettingsLoadProblem.text()`.
     `defaults loaded`.
 - `test_no_settings_notice_without_load_problem`: valid / missing `hub.json` →
   no record from `mcp_coder.hub.core.settings` at WARNING after `start()`.
+- Only if #1722 merged first: the launch-log handler's prefix filter accepts a
+  WARNING record from `mcp_coder.hub.core.settings`, and with an all-NUL
+  `hub.json` the notice (`defaults loaded`) appears in `hub-launch.log` after
+  `start()`.
 
 ## Quality checks
 

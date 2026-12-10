@@ -73,4 +73,7 @@ Created: none (besides these plan files).
 
 Other writers without `fsync` (`jenkins_operations/log_cache.py`, mcp-workspace
 cache store, vscodeclaude `sessions.py`, `helpers.py`, `audit.py`,
-`status_file.py`, `workspace.py`); routing into `hub-launch.log` (#1722).
+`status_file.py`, `workspace.py`).
+
+Conditional on #1722: routing the notice into `hub-launch.log` is done here
+(step 3) only if #1722 has merged first; otherwise #1722 wires it.

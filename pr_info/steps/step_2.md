@@ -17,6 +17,25 @@ line to `pr_info/.blocked.txt` and stop.
 If `settings.py` already defines a load-problem record (added by #1722), extend
 that record with the fields below instead of adding a second class.
 
+## If #1722 merged first
+
+If `settings.py` already has #1722's migration marker (`settings_version`):
+
+- The migration rule "file exists and has no marker" counts only data loaded
+  from `hub.json` or from `.bak` (a restore runs the migration on the `.bak`
+  data, as for a readable `hub.json`).
+- A reset to defaults (record kind `defaults`) sets `settings_version` in
+  memory at load, as for a fresh install, so no migration runs.
+- Extra tests in `tests/hub/core/test_settings.py`:
+  - `test_reset_to_defaults_sets_migration_marker`: all-NUL `hub.json`, no
+    `.bak` → the store holds `settings_version`; the first save writes it.
+  - `test_restore_from_backup_applies_migration_rule`: corrupt `hub.json` +
+    `.bak` without the marker → the migration rule applies to the `.bak` data
+    (treated as an existing file without the marker); `.bak` with the marker →
+    no migration.
+
+If the marker does not exist, skip this section.
+
 ## WHERE
 
 - `src/mcp_coder/hub/core/settings.py`
