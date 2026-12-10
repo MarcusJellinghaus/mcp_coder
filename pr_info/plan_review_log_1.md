@@ -25,3 +25,26 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-10
+
+**Findings**:
+
+`pr_info/steps/step_2.md:85` — medium — Step 2 says to copy about 90 lines of fakes from `tests/hub/core/sources/test_jenkins_finished.py:78-165` (`FakeClient`, `Factory`, `Mtime`, `CacheFactory`, `Harness`, `_harness`) into the new test file. That duplicates test code; import them, or move them to a shared helper and extend `FakeClient` with a scripted `queued_labels` summary there. The existing `FakeClient.get_executor_summary` always returns an idle server with no queue.
+`pr_info/steps/step_3.md:69` — low — It is unclear where `_failures` gets trimmed. If the existing `self._failures = {... if k in listed}` line moves into `_finished_todo` with the finished-build code, the started-pair back-off is wiped on every poll. State that the trim runs in `poll` over both listed sets, or in neither helper. Test 10 would catch it, but only after the code is written.
+`pr_info/steps/summary.md:58` — low — The M2 mismatch rule lives in `src/mcp_coder/hub/core/assess/jenkins_mismatch.py`, not `label_mismatch.py`. The plan copied the wrong filename from the issue.
+
+**Decisions**:
+
+tasks
+
+- Change pr_info/steps/step_2.md: drop the instruction to copy the fakes from tests/hub/core/sources/test_jenkins_finished.py:78-165. Instead, move FakeClient, Factory, Mtime, CacheFactory, Harness and _harness into a shared test helper (e.g. a conftest.py or helper module under tests/hub/core/sources/) and import them in both test files. Extend FakeClient there so get_executor_summary can return a scripted summary with queued_labels, keeping the current idle default.
+- Clarify pr_info/steps/step_3.md (~line 69): the `_failures` trim runs once in `poll`, over the union of the finished and started listed sets. It does not go inside `_finished_todo` or the started helper, so the started-pair back-off is not wiped on every poll.
+- Correct pr_info/steps/summary.md:58: the M2 mismatch rule is in src/mcp_coder/hub/core/assess/jenkins_mismatch.py, not label_mismatch.py. Fix any other references to the wrong filename in the plan.
+
+**Changes**:
+
+applied
+applied
+applied
+applied
