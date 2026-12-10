@@ -19,3 +19,20 @@ tasks
 applied
 applied
 applied
+
+## Round 2 — 2026-12-10
+
+**Findings**:
+
+`pr_info/steps/step_1.md:23` — medium — Step 1 appends `LOCAL_FAVOURITES_SELECTOR` to `ROW_SELECTORS`, but `tests/hub/core/rows/test_basic.py::test_selector_specs` pins `ROW_SELECTORS == [ACTIVE_SELECTOR, GROUP_MEMBERS_SELECTOR, ALL_OPEN_SELECTOR, FAVOURITES_SELECTOR]`, so that test will fail. The step's WHERE and Tests lists don't name it. Add that file and its pin update to Step 1.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_1.md (around line 23), add `tests/hub/core/rows/test_basic.py` to the WHERE and Tests lists. Have the step update the pin in `test_selector_specs` to `ROW_SELECTORS == [ACTIVE_SELECTOR, GROUP_MEMBERS_SELECTOR, ALL_OPEN_SELECTOR, FAVOURITES_SELECTOR, LOCAL_FAVOURITES_SELECTOR]`, and import `LOCAL_FAVOURITES_SELECTOR` there if needed.
+
+**Changes**:
+
+applied
+applied
