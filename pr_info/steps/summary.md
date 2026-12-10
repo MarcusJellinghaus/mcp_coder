@@ -47,20 +47,21 @@ No files are created; no folders change.
 
 | File | Step | Change |
 |------|------|--------|
-| `src/mcp_coder/hub/core/sources/pr_health.py` | 1 | selection without the label filter, parent exclusion, docstrings |
-| `tests/hub/core/sources/test_pr_health.py` | 1 | `_ctx(links=...)`, rewritten selection test, new trigger in `test_nothing_selected_reads_nothing` |
-| `docs/hub/data-model.md` | 1 | §3 example (line ~160), §4.6 source paragraph |
-| `docs/hub/architecture.md` | 1 | PR health row of the sources table |
-| `docs/hub/data-inventory/status-label.md` | 1 | `pr_range` row: no longer the source selection |
-| `src/mcp_coder/hub/core/assess/pr_cell.py` | 2 | `in_pr_range` helper, why-line gate |
-| `src/mcp_coder/hub/core/assess/attention.py` | 2 | `in_range` parameter of `_pr_rules`, held-rule gate |
-| `tests/hub/core/assess/test_pr_cell.py` | 2 | S07 label in `CONFIG`, range variants of `test_branch_not_resolved` |
-| `tests/hub/core/assess/test_attention.py` | 2 | early-status cases in `test_pr_rule` |
+| `src/mcp_coder/hub/core/assess/pr_cell.py` | 1 | `in_pr_range` helper, why-line gate |
+| `src/mcp_coder/hub/core/assess/attention.py` | 1 | `in_range` parameter of `_pr_rules`, held-rule gate |
+| `tests/hub/core/assess/test_pr_cell.py` | 1 | S07 label in `CONFIG`, range variants of `test_branch_not_resolved` |
+| `tests/hub/core/assess/test_attention.py` | 1 | early-status cases in `test_pr_rule` |
+| `src/mcp_coder/hub/core/sources/pr_health.py` | 2 | selection without the label filter, parent exclusion, docstrings |
+| `tests/hub/core/sources/test_pr_health.py` | 2 | `_ctx(links=...)`, rewritten selection test, new trigger in `test_nothing_selected_reads_nothing` |
+| `docs/hub/data-model.md` | 2 | §3 example (line ~160), `pr_range` row (line ~253), §4.6 source paragraph |
+| `docs/hub/architecture.md` | 2 | PR health row of the sources table |
+| `docs/hub/data-inventory/status-label.md` | 2 | `pr_range` row: no longer the source selection |
 
 ## Steps
 
-1. [step_1.md](./step_1.md): selection widened to every active, open, non-parent issue, plus docs.
-2. [step_2.md](./step_2.md): range gates for the why-line and the held rule (`in_pr_range`).
+1. [step_1.md](./step_1.md): range gates for the why-line and the held rule (`in_pr_range`).
+2. [step_2.md](./step_2.md): selection widened to every active, open, non-parent issue, plus docs.
 
-Step 2 depends on step 1 only logically (the gates matter once the selection is wide); the
-code of step 2 does not need step 1.
+The gates come first, so no commit shows the `no PR: branch …` why-line or the
+`held: automation won't handle …` RED on early-status rows. Step 1 changes nothing
+visible on its own: the selection is still the PR range, where both gates are true.

@@ -1,90 +1,105 @@
-# Step 1 — `pr_health` assesses every active, open, non-parent issue
+# Step 1 — PR-range gates for the branch why-line and the held rule
 
 ## LLM prompt
 
 > Read `pr_info/steps/summary.md`, then implement `pr_info/steps/step_1.md` exactly.
-> TDD: update the tests in `tests/hub/core/sources/test_pr_health.py` first, run them to
-> see them fail, then change `src/mcp_coder/hub/core/sources/pr_health.py` and the three
-> docs. Keep the change minimal. Run mypy, ruff and the tests of the changed module
-> (unit filter from CLAUDE.md), format the code, and make exactly one commit.
+> TDD: add the test cases in `tests/hub/core/assess/test_pr_cell.py` and
+> `tests/hub/core/assess/test_attention.py` first, run them to see the new ones fail,
+> then change `src/mcp_coder/hub/core/assess/pr_cell.py` and
+> `src/mcp_coder/hub/core/assess/attention.py`. Keep the change minimal. Run mypy, ruff
+> and the tests of both changed modules (unit filter from CLAUDE.md). Format the code
+> and make exactly one commit.
+
+## Precondition
+
+`PR_RANGE_IDS` must exist in `src/mcp_coder/hub/core/sources/pr_health.py`. If it doesn't,
+write one line to `pr_info/.blocked.txt` and stop.
 
 ## WHERE
 
-- `src/mcp_coder/hub/core/sources/pr_health.py`
-- `tests/hub/core/sources/test_pr_health.py`
-- `docs/hub/data-model.md`, `docs/hub/architecture.md`, `docs/hub/data-inventory/status-label.md`
+- `src/mcp_coder/hub/core/assess/pr_cell.py`
+- `src/mcp_coder/hub/core/assess/attention.py`
+- `tests/hub/core/assess/test_pr_cell.py`
+- `tests/hub/core/assess/test_attention.py`
 
 ## WHAT
 
-No new functions; signatures are unchanged.
+`pr_cell.py`, next to `is_held`:
 
-- `PrHealthSource.poll(self, ctx: PollContext) -> SourceResult`: new selection.
-- Keep `PR_RANGE_IDS` exactly as it is (step 2 imports it).
-
-## ALGORITHM (selection in `poll`)
-
-```
-names = id_to_name lookup                        # still needed for assess_pr label names
-parents = ctx.snapshot.links.is_parent
-for key in sorted(ctx.active_keys):
-    issue = ctx.snapshot.issues.get(key)
-    if issue is not None and issue["state"] == "open" and key not in parents:
-        selected[key] = issue
+```python
+def in_pr_range(draft: RowDraft) -> bool:
+    """Return whether the row's resolved status is in the PR range; no status = outside."""
+    return draft.status is not None and draft.status.internal_id in PR_RANGE_IDS
 ```
 
-Delete the `pr_names = {...}` line and the `pr_names & set(issue["labels"])` condition.
-Everything after the selection (memory pruning, due / not-due, `_assess_repo`) stays the same.
+Change the import to `from ..sources.pr_health import PR, PR_RANGE_IDS`.
 
-## Docstrings
+`attention.py`:
 
-- Module docstring, first line: "read-only PR health of every active, open issue that is
-  not a parent". Add one sentence saying that parents (issues with sub-issues,
-  `snapshot.links.is_parent`) are skipped because child PRs mention their epic.
-- Class docstring: "Assesses the PR of every active, open issue that is not a parent."
-- `poll` Returns: "A ``PR`` fact for every active, open issue that is not a parent."
-- `PR_RANGE_IDS` docstring: keep the meaning; add that it gates the why-line and the
-  held rule (it no longer selects issues).
+```python
+def _pr_rules(
+    health: PrHealth, held: bool, is_10: bool, in_range: bool, draft: RowDraft
+) -> None:
+```
+
+Change the import to `from .pr_cell import in_pr_range, is_held`.
+
+## ALGORITHM
+
+`PrCellContributor.contribute`:
+```
+if health.branch_status in ("not_found", "ambiguous") and in_pr_range(draft):
+    draft.why.append(f"no PR: branch {health.branch_status}")
+# everything else unchanged
+```
+
+`_pr_rules`: only the held rule changes:
+```
+if held and in_range and (problems := automated + review):
+    draft.raise_attention(RED, "held: automation won't handle ...")
+# is_10 rules and untrusted author / feedback rules unchanged
+```
+
+`AttentionContributor.contribute`:
+```
+is_10 = status is not None and status.internal_id == "pr_created"
+_pr_rules(health, is_held(facts, ctx), is_10, in_pr_range(draft), draft)
+```
+
+Docstrings: update `PrCellContributor.contribute` ("…when the branch is not resolved and
+the status is in the PR range"). `_pr_rules` docstring: one line noting that the held rule
+applies only in the PR range.
 
 ## DATA
 
-`SourceResult(facts={key: Fact[PrHealth]})` for every selected key, as before; only the
-key set is wider.
+No new data structures. `in_pr_range` returns `bool`; `RowView.why` and
+`attention_reasons` change only as described above.
 
-## Tests (`tests/hub/core/sources/test_pr_health.py`), written first
+## Tests, written first
 
-- `_ctx(issues, active=None, *, repos=("repo",), links: LinkIndex | None = None)`: pass
-  `links=links or LinkIndex()` to `make_snapshot(issues=issues, links=...)`
-  (`make_snapshot` accepts overrides). Import `LinkIndex` from `mcp_coder.hub.core.model`.
-- Rename `test_selects_active_open_pr_range_issues` to
-  `test_selects_active_open_non_parent_issues`. Issues:
-  1 (S10), 2 (S71 + blocked), 3 (`CODE_REVIEW`), 4 (S10, closed), 5 (S10, not active),
-  6 (no status label: `make_issue(6, repo=REPO, labels=())`), 7 (S10, parent),
-  8 (`CODE_REVIEW`, parent). Active: all except 5. Links:
-  `LinkIndex(is_parent=frozenset({(REPO, 7), (REPO, 8)}))`.
-  Expect facts and `assess_pr` calls for {1, 2, 3, 6}; `env.trusted_calls == 1`.
-  (`_issue` defaults to S10 when no labels are given, so issue 6 is built directly.)
-- `test_nothing_selected_reads_nothing`: a `CODE_REVIEW` issue is now selected, so use a
-  closed issue instead (`_issue(3, CODE_REVIEW, state="closed")`). Expectations unchanged.
-- All other tests stay as they are.
+`tests/hub/core/assess/test_pr_cell.py`:
+- Add `S07 = "status-07:code-review"` and `_label("code_review", S07, "human_action")` to
+  `CONFIG["workflow_labels"]`.
+- Parametrize `test_branch_not_resolved` over `branch_status` × `(labels, shown)`:
+  `((S10,), True)`, `((S07,), False)`, `((), False)`. Assert that
+  `f"no PR: branch {branch_status}"` is in `row.why` exactly when `shown` is true.
 
-## Docs
-
-- `docs/hub/data-model.md` line ~160: replace the example "no PR-range label" with
-  "e.g. a closed issue or a parent issue".
-- `docs/hub/data-model.md` §4.6 (line ~285): "for open issues with a PR-range label, held
-  ones included" becomes "for every active, open issue at any status, held ones included;
-  parents (`links.is_parent`) are skipped, since child PRs mention their epic". Add one
-  sentence: outside the PR range, an issue with no status-91 event has no review watermark,
-  so every non-❌ comment / changes-requested review counts as new (accepted).
-- `docs/hub/architecture.md` line 119, PR health row, trigger column: "active open issues
-  except parents, after each issue poll".
-- `docs/hub/data-inventory/status-label.md` line 39 (`pr_range` row): the "Use in hub"
-  cell "PR source selection (R-40, F3)" becomes "`no PR: branch …` why-line and held-rule
-  gate (F3)"; the "breaks if missing" cell "PR column empty outside the range" becomes
-  "why-line / held rule shown outside the range". Leave the other cells alone.
+`tests/hub/core/assess/test_attention.py`, three new `test_pr_rule` cases (add the ids):
+- `"status-07 untrusted author"`: the untrusted-author health of the existing case, labels
+  `(S07,)` → `DARK_RED`, `("untrusted PR author @stranger",)`.
+- `"status-07 untrusted feedback"`: the untrusted-feedback health of the existing case,
+  labels `(S07,)` → `DARK_RED`, `("untrusted PR feedback from @alice, @bob",)`.
+- `"status-07 held problems ignored"`:
+  `replace(GREEN, mergeable_state="dirty", ci_conclusion="failure", alerts=(ALERT,), trusted_feedback=True)`,
+  labels `(S07, BLOCKED)` → `Attention.NONE`, `()`. This covers the held rule, the
+  YELLOW rule and the RED review rule outside the range / status-10 in one case.
+  (S07 has no `attention` in the default `_config()`.)
+- The existing `"held status-82 CI failing"` case already covers the held rule inside the
+  range at a non-10 status. Keep it as is.
 
 ## Checks and commit
 
-mypy, ruff, pytest on `tests/hub/core/sources/test_pr_health.py` with the unit filter.
-Run `run_format_code`, then one commit:
-`feat(hub): assess PR health for every active issue except parents`.
+mypy, ruff, pytest on `tests/hub/core/assess/test_pr_cell.py` and
+`tests/hub/core/assess/test_attention.py` with the unit filter. Run `run_format_code`,
+then one commit:
+`feat(hub): limit branch why-line and held rule to the PR range`.
