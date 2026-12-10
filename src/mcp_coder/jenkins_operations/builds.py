@@ -32,6 +32,7 @@ EXECUTORS_QUERY = "?tree=busyExecutors,totalExecutors"
 QUEUE_QUERY = "?tree=items[id,inQueueSince,actions[parameters[name,value]]]"
 
 _BUILD_FIELDS = "number,building,result,timestamp,duration,url,displayName"
+BUILD_QUERY = "?tree=" + _BUILD_FIELDS
 _PARAMETERS = ",actions[parameters[name,value]]"
 _INVALID_FILENAME_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 
@@ -144,6 +145,35 @@ def parse_queue(queue: dict[str, Any]) -> tuple[int, tuple[str, ...]]:
     return queued, tuple(labels)
 
 
+def parse_build(build: dict[str, Any], job_path: str) -> BuildInfo:
+    """Turn one raw Jenkins build dict into a BuildInfo.
+
+    Args:
+        build: Build dict with the _BUILD_FIELDS keys, optionally ``actions``
+        job_path: Jenkins fullName of the build's job
+
+    Returns:
+        BuildInfo; ``duration_ms`` is None while running or without a result,
+        ``label`` is None when the dict has no ``actions`` (as with BUILD_QUERY)
+    """
+    folder, job_name = split_job_path(job_path)
+    status = map_status(build)
+    return BuildInfo(
+        job_path=job_path,
+        folder=folder,
+        job_name=job_name,
+        number=build["number"],
+        status=status,
+        timestamp=datetime.fromtimestamp(build["timestamp"] / 1000, tz=UTC),
+        duration_ms=(
+            None if status in ("running", "unknown") else build.get("duration")
+        ),
+        url=build["url"],
+        display_name=build.get("displayName") or "",
+        label=parameter_value(build.get("actions"), "LABEL"),
+    )
+
+
 def flatten_builds(tree: dict[str, Any]) -> list[BuildInfo]:
     """Flatten a ``tree=`` response into BuildInfo objects.
 
@@ -158,27 +188,7 @@ def flatten_builds(tree: dict[str, Any]) -> list[BuildInfo]:
     builds = tree.get("builds") or tree.get("allBuilds") or []
     if builds:
         job_path = tree["fullName"]
-        folder, job_name = split_job_path(job_path)
-        for build in builds:
-            status = map_status(build)
-            result.append(
-                BuildInfo(
-                    job_path=job_path,
-                    folder=folder,
-                    job_name=job_name,
-                    number=build["number"],
-                    status=status,
-                    timestamp=datetime.fromtimestamp(build["timestamp"] / 1000, tz=UTC),
-                    duration_ms=(
-                        None
-                        if status in ("running", "unknown")
-                        else build.get("duration")
-                    ),
-                    url=build["url"],
-                    display_name=build.get("displayName") or "",
-                    label=parameter_value(build.get("actions"), "LABEL"),
-                )
-            )
+        result.extend(parse_build(b, job_path) for b in builds)
     for job in tree.get("jobs") or []:
         result.extend(flatten_builds(job))
     return result

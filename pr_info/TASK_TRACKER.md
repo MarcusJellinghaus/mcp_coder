@@ -27,9 +27,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 1: `builds.parse_build` and `BUILD_QUERY` — [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation: `parse_build` tests + `BUILD_QUERY` test in `test_builds.py`, then `BUILD_QUERY` and `parse_build` in `builds.py`; `flatten_builds` uses `parse_build`
-- [ ] Quality checks: mypy, ruff, targeted pytest (`tests/jenkins_operations/test_builds.py`), full unit suite once — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: `parse_build` tests + `BUILD_QUERY` test in `test_builds.py`, then `BUILD_QUERY` and `parse_build` in `builds.py`; `flatten_builds` uses `parse_build`
+- [x] Quality checks: mypy, ruff, targeted pytest (`tests/jenkins_operations/test_builds.py`), full unit suite once — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: `diagnostics.diagnose_artifact_404` — [step_2.md](./steps/step_2.md)
 
