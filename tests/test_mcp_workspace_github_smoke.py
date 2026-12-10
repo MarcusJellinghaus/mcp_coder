@@ -12,7 +12,15 @@ def test_all_exports_defined() -> None:
     """__all__ has expected count."""
     from mcp_coder.mcp_workspace_github import __all__
 
-    assert len(__all__) == 52
+    assert len(__all__) == 53
+
+
+def test_invalidate_branch_entry_importable() -> None:
+    """invalidate_branch_entry is re-exported from the shim and callable."""
+    from mcp_coder.mcp_workspace_github import __all__, invalidate_branch_entry
+
+    assert callable(invalidate_branch_entry)
+    assert "invalidate_branch_entry" in __all__
 
 
 def test_issue_identity_mismatch_error_importable() -> None:

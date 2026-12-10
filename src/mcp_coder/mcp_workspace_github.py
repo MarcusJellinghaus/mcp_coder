@@ -45,7 +45,10 @@ from mcp_workspace.github_operations import (
 )
 
 # Caching: run-scoped issue → branch lookup cache
-from mcp_workspace.github_operations.caching.branches import BranchLookupCache
+from mcp_workspace.github_operations.caching.branches import (
+    BranchLookupCache,
+    invalidate_branch_entry,
+)
 
 # Caching: recognise rate-limit exceptions raised by managers
 from mcp_workspace.github_operations.caching.errors import to_rate_limit_error
@@ -142,6 +145,7 @@ __all__: list[str] = [
     "BranchLookup",
     "BranchLookupError",
     "BranchLookupCache",
+    "invalidate_branch_entry",
     "ClosingPRRef",
     "IssueEventType",
     "IssueIdentityMismatchError",

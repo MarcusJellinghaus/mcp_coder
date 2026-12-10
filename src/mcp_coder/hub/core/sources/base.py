@@ -14,13 +14,17 @@ from ..settings import Settings
 
 @dataclass(frozen=True)
 class PollContext:
-    """What one source run gets; expensive sources cover only ``active_keys``."""
+    """What one source run gets; expensive sources cover only ``active_keys``.
+
+    ``forced``: keys to re-check now, bypassing cached results.
+    """
 
     repos: RepoRegistry
     settings: Settings
     snapshot: HubSnapshot
     active_keys: frozenset[IssueKey]
     full: bool
+    forced: frozenset[IssueKey] = frozenset()
 
 
 class FactSource(Protocol):

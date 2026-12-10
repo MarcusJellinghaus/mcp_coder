@@ -5,9 +5,11 @@ because child PRs mention their epic. Runs G3's ``assess_pr`` in full mode and
 stores the ``PrHealth`` under ``PR``. Read-only: never writes labels or
 comments. A final result is re-assessed on every run (served from
 mcp-workspace's cache slots); a non-final one (no PR yet, a failed lookup, CI
-running, GitHub still computing) only once its ``next_due`` has passed. The
-source returns a fact for every selected key on every run because its results
-replace the previous run's facts.
+running, GitHub still computing) only once its ``next_due`` has passed. A key
+in ``PollContext.forced`` that the run selects is re-assessed at once with
+cached results bypassed: its branch-lookup entry is dropped and the PR caches
+ignore the stored results of its known PR. The source returns a fact for every
+selected key on every run because its results replace the previous run's facts.
 
 Errors are isolated per issue and per repo; only ``GitHubRateLimitError``
 escapes ``poll``, so the engine pauses.
@@ -17,7 +19,7 @@ from __future__ import annotations
 
 import dataclasses
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Literal
@@ -36,6 +38,7 @@ from mcp_coder.mcp_workspace_github import (
     PullRequestManager,
     RepoIdentifier,
     get_trusted_commenters,
+    invalidate_branch_entry,
 )
 from mcp_coder.workflow_utils.rate_limit import raise_if_rate_limited
 from mcp_coder.workflows.pr_health.assess import PrHealth, assess_pr
@@ -95,6 +98,16 @@ def is_final(health: PrHealth) -> bool:
     return not (health.author_trusted and health.alerts_final is False)
 
 
+def is_assessed(
+    key: IssueKey,
+    issue: IssueData,
+    active_keys: frozenset[IssueKey],
+    parents: frozenset[IssueKey],
+) -> bool:
+    """Return whether the source assesses the issue: active, open, not a parent."""
+    return key in active_keys and issue["state"] == "open" and key not in parents
+
+
 def _pr_number_update(number: int) -> MemoryUpdate:
     """Return the memory update setting ``last_pr_number`` to ``number``."""
 
@@ -149,7 +162,7 @@ class PrHealthSource:
         selected: dict[IssueKey, IssueData] = {}
         for key in sorted(ctx.active_keys):
             issue = ctx.snapshot.issues.get(key)
-            if issue is not None and issue["state"] == "open" and key not in parents:
+            if issue is not None and is_assessed(key, issue, ctx.active_keys, parents):
                 selected[key] = issue
         for key in set(self._memory) - set(selected):
             del self._memory[key]
@@ -157,7 +170,12 @@ class PrHealthSource:
         due: dict[RepoRef, list[tuple[IssueKey, IssueData]]] = {}
         for key, issue in selected.items():
             entry = self._memory.get(key)
-            if entry and entry.next_due and now < entry.next_due - GRACE:
+            if (
+                key not in ctx.forced
+                and entry
+                and entry.next_due
+                and now < entry.next_due - GRACE
+            ):
                 facts[key] = entry.fact
             elif (repo := ctx.repos.by_full_name(key[0])) is None:
                 facts[key] = self._failed(key, "repo not configured", now)
@@ -166,7 +184,9 @@ class PrHealthSource:
         if due:
             trusted = get_trusted_commenters()
             for repo, items in due.items():
-                facts |= self._assess_repo(repo, items, names, trusted, now)
+                facts |= self._assess_repo(
+                    repo, items, names, trusted, now, forced=ctx.forced
+                )
         memory = {
             key: _pr_number_update(fact.value.pr_number)
             for key, fact in facts.items()
@@ -181,8 +201,13 @@ class PrHealthSource:
         names: dict[str, str],
         trusted: frozenset[str],
         now: datetime,
+        *,
+        forced: frozenset[IssueKey],
     ) -> dict[IssueKey, Fact[PrHealth]]:
         """Assess the due issues of one repo through run-scoped caches.
+
+        The branch-lookup entries of the forced items are dropped and the PR
+        cache ignores the stored results of their known PRs.
 
         Returns:
             One fact per item; every item errored when the caches cannot be
@@ -193,9 +218,16 @@ class PrHealthSource:
                 are saved first.
         """  # noqa: DOC502 - raised via raise_if_rate_limited
         try:
-            url = RepoIdentifier.from_repo_url(repo.repo_url).https_url
+            forced_keys = [key for key, _ in items if key in forced]
+            ident = RepoIdentifier.from_repo_url(repo.repo_url)
+            url = ident.https_url
+            for key in forced_keys:
+                invalidate_branch_entry(ident, key[1])
             branch_cache = BranchLookupCache.load(IssueBranchManager(repo_url=url))
-            pr_cache = PullRequestCache.load(PullRequestManager(repo_url=url))
+            pr_cache = PullRequestCache.load(
+                PullRequestManager(repo_url=url),
+                bypass_prs=self._known_prs(forced_keys),
+            )
             ci_manager = CIResultsManager(repo_url=url)
         except Exception as exc:  # pylint: disable=broad-exception-caught  # isolated per repo
             raise_if_rate_limited(exc)
@@ -231,6 +263,16 @@ class PrHealthSource:
             finally:
                 branch_cache.save()
         return facts
+
+    def _known_prs(self, keys: Iterable[IssueKey]) -> frozenset[int]:
+        """Return the PR numbers the memory holds for ``keys``."""
+        numbers: set[int] = set()
+        for key in keys:
+            entry = self._memory.get(key)
+            value = entry.fact.value if entry else None
+            if value is not None and value.pr_number is not None:
+                numbers.add(value.pr_number)
+        return frozenset(numbers)
 
     def _remember(
         self, key: IssueKey, health: PrHealth, now: datetime
