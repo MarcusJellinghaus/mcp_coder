@@ -28,15 +28,19 @@ New imports:
 
 ```python
 from mcp_coder.config.workflow_mapping import BUSY_OF_STEP, DISPATCH_OF_STEP
-from ..cycles.launch_bot import CYCLE_NAME as LAUNCH_BOT_CYCLE
 from .jenkins import FINISHED_BUILDS, STARTED_BUILDS, StartKey
 ```
 
-(`cycles/launch_bot.py` imports nothing from `sources`, so no import cycle.)
+Do **not** import from `..cycles.launch_bot`: no module in `hub/core/sources` imports
+`cycles`, and `launch_bot` pulls in `workflows.coordinator.*` just for one string.
 
 New constants / helpers:
 
 ```python
+LAUNCH_BOT_CYCLE = "launch_bot"
+"""Name of the Launch bot cycle; must equal ``cycles.launch_bot.CYCLE_NAME``
+(source of truth, checked by a test)."""
+
 START_RETRIES = 3
 """Re-reads after the first read of a started build while its busy label is absent."""
 
@@ -150,6 +154,8 @@ labels=...)`, optional `cycles={"launch_bot": CycleState(running=True)}` and opt
 11. Pair leaves the fact, then reappears → read again (new episode).
 12. Finished build and started pair of the same key in one run → one read.
 13. Missing `STARTED_BUILDS` fact → no read, no error.
+14. `build_refresh.LAUNCH_BOT_CYCLE == cycles.launch_bot.CYCLE_NAME` (the test may
+    import both modules).
 
 ## Docs
 

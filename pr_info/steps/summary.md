@@ -35,7 +35,8 @@ Label changes made by hand on GitHub show within ~70–80 s.
    - Skipped entirely while the Launch bot cycle runs
      (`ctx.snapshot.cycles["launch_bot"].running`); after the cycle its label patch is
      in the snapshot, so the hub's own dispatch costs no request. `launch_bot.py` is
-     not changed.
+     not changed; `build_refresh` keeps a local `LAUNCH_BOT_CYCLE = "launch_bot"`
+     (no `sources` → `cycles` import), tested equal to `launch_bot.CYCLE_NAME`.
    - Retry: after a read that still lacks the busy label, retry on the next `jenkins`
      poll (gate: `STARTED_BUILDS.fetched_at` newer than at the last read), at most
      3 retries (4 reads), only while the issue holds the step's dispatch label or no
@@ -63,6 +64,8 @@ Not changed: `launch_bot.py`, M2 mismatch rule (`label_mismatch.py`) — its fal
 |------|--------|------|
 | `src/mcp_coder/hub/core/sources/issue_cache.py` | modify: interval 70 s + comment | 1 |
 | `tests/hub/core/sources/test_issue_cache.py` | modify: interval assertion | 1 |
+| `src/mcp_coder/hub/core/footer/rate_limit.py` | modify: `_stretch_line` formats the interval in seconds below / between whole minutes | 1 |
+| `tests/hub/core/footer/test_rate_limit.py` | modify: tooltip wording for 70 s, `_duration` test | 1 |
 | `docs/hub/data-model.md` | modify: §4.2 interval (1); §3 `STARTED_BUILDS` row (2); §5.2 start re-read (3) | 1, 2, 3 |
 | `docs/hub/data-inventory/hub-memory-and-settings.md` | modify: issue interval 70 s | 1 |
 | `src/mcp_coder/hub/core/sources/jenkins.py` | modify: `StartKey`, `STARTED_BUILDS`, pair tracking | 2 |
@@ -82,4 +85,7 @@ No new packages or modules besides the two test files.
 
 The PR must state the steady-state GitHub request cost of the 70 s `issue_cache`
 (core, search, GraphQL budget, measured with the rate-limit footer before / after).
-That needs a live hub run; it is not part of the implementation steps.
+That needs a live hub run, so it is not an implementation step. It is owned by the
+`## Pull Request` task in `pr_info/TASK_TRACKER.md`: run the hub live before / after,
+read the three budgets from the footer over a fixed window, write the numbers into
+the PR description.

@@ -26,3 +26,5 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 <!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
 
 ## Pull Request
+
+- [ ] Measure the steady-state GitHub request cost of the 70 s `issue_cache`: run the hub live before and after the change, read core / search / GraphQL budget from the rate-limit footer over a fixed window, and record the numbers in the PR description (see summary.md "PR note").
