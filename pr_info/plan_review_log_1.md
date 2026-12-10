@@ -22,3 +22,23 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-10
+
+**Findings**:
+
+Plan review for #1730, round 2: no critical, high or medium findings, and no plan files were changed.
+
+pr_info/steps/step_2.md:79 — low — The tray test's "with a red row" case builds two `make_row(...)` rows without saying to give them different `key=` values. Both would default to `(owner/repo, 1)`, and `notify.compared_rows` keys rows by `row.key`, so the yellow row would silently disappear from the comparison. The expected `RED` / `1` would then pass without testing the unowned row. The step should require distinct keys.
+pr_info/steps/step_2.md:74 — low — The tray acceptance test only exercises the yellow level from step 1 and `notify.py`, which is unchanged. It does not depend on #1721. Putting it in step 2 means it waits on the #1721 prerequisite for no reason; it belongs in step 1.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_2.md (around line 79), require distinct key= values in the tray test's 'with a red row' case for the yellow unowned row and the red row, e.g. issue numbers 1 and 2. Otherwise notify.compared_rows collapses them by row.key and the yellow row is never compared.
+
+**Changes**:
+
+applied
+applied
