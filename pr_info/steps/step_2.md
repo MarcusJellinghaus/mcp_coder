@@ -3,7 +3,9 @@
 ## LLM prompt
 
 > Read `pr_info/steps/summary.md` (design change 2), then implement
-> `pr_info/steps/step_2.md` only. Test first: create
+> `pr_info/steps/step_2.md` only. First move the Jenkins fakes into
+> `tests/hub/core/sources/jenkins_fakes.py` and import them in
+> `test_jenkins_finished.py` (it must pass unchanged otherwise). Test first: create
 > `tests/hub/core/sources/test_jenkins_started.py`, run it (fails), then extend
 > `src/mcp_coder/hub/core/sources/jenkins.py`. Do not touch `build_refresh.py`.
 > Run mypy, ruff and the targeted pytest (unit filter from CLAUDE.md) for
@@ -19,6 +21,10 @@
   - new type alias + PartKey next to `FINISHED_BUILDS`
   - new module-level helper `_start_pairs`
   - `JenkinsSource.__init__` and `JenkinsSource.poll`
+- `tests/hub/core/sources/jenkins_fakes.py` (new) — shared test helper; fakes moved
+  out of `test_jenkins_finished.py`
+- `tests/hub/core/sources/test_jenkins_finished.py` — import the fakes from
+  `jenkins_fakes` instead of defining them
 - `tests/hub/core/sources/test_jenkins_started.py` (new)
 - `docs/hub/data-model.md` §3 fact table: one row after the `FINISHED_BUILDS` row
 
@@ -82,10 +88,16 @@ not in `_previous_paths` → baseline. A pair that disappears drops out of both 
 
 ## Tests (`test_jenkins_started.py`)
 
-Reuse the patterns of `test_jenkins_finished.py` (copy the small fakes: `FakeClient`
-with scripted `builds` and a scripted `summary` incl. `queued_labels`, `Factory`,
-`Mtime`, log-cache factory under `tmp_path`, `FakeClock`; build label
-`"repo - #5 - implement"`, repo ref `repo` with `executor_job_path=JOB`).
+Shared fakes, no copies: move `FakeClient`, `Factory`, `Mtime`, `CacheFactory`,
+`Harness` and `_harness` (today `test_jenkins_finished.py:78-165`, plus the constants
+they use, e.g. `LABEL_LOG`) into `tests/hub/core/sources/jenkins_fakes.py` (helper
+module, not a `test_*` file; rename `_harness` → `make_harness`). Both
+`test_jenkins_finished.py` and `test_jenkins_started.py` import them from there.
+Extend `FakeClient` there with a settable `summary: ExecutorSummary` attribute,
+default `ExecutorSummary(0, 4, 0)` (the current idle server), returned by
+`get_executor_summary`; tests set `queued_labels` through it. Build label
+`"repo - #5 - implement"`, repo ref `repo` with `executor_job_path=JOB`, `FakeClock`
+from `tests.hub.conftest`.
 
 1. First poll with a running build and a queue item → `STARTED_BUILDS` empty; still
    empty on the second poll with the same builds.

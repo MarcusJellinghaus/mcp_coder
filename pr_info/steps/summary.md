@@ -55,7 +55,7 @@ Label changes made by hand on GitHub show within ~70–80 s.
 
 5. **Dropped:** re-reading the shared issue cache file on mtime change.
 
-Not changed: `launch_bot.py`, M2 mismatch rule (`label_mismatch.py`) — its false alarm
+Not changed: `launch_bot.py`, M2 mismatch rule (`hub/core/assess/jenkins_mismatch.py`) — its false alarm
 "build running, label not busy" disappears because the label now updates.
 
 ## Files
@@ -69,11 +69,13 @@ Not changed: `launch_bot.py`, M2 mismatch rule (`label_mismatch.py`) — its fal
 | `docs/hub/data-model.md` | modify: §4.2 interval (1); §3 `STARTED_BUILDS` row (2); §5.2 start re-read (3) | 1, 2, 3 |
 | `docs/hub/data-inventory/hub-memory-and-settings.md` | modify: issue interval 70 s | 1 |
 | `src/mcp_coder/hub/core/sources/jenkins.py` | modify: `StartKey`, `STARTED_BUILDS`, pair tracking | 2 |
+| `tests/hub/core/sources/jenkins_fakes.py` | create: shared Jenkins fakes (moved from `test_jenkins_finished.py`), `FakeClient.summary` scriptable | 2 |
+| `tests/hub/core/sources/test_jenkins_finished.py` | modify: import the fakes from `jenkins_fakes` | 2 |
 | `tests/hub/core/sources/test_jenkins_started.py` | create | 2 |
 | `src/mcp_coder/hub/core/sources/build_refresh.py` | modify: start trigger, retries, shared read loop | 3 |
 | `tests/hub/core/sources/test_build_refresh_started.py` | create | 3 |
 
-No new packages or modules besides the two test files.
+No new packages or modules besides the test helper and the two test files.
 
 ## Steps
 

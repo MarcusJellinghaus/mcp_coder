@@ -73,6 +73,7 @@ New private methods (keep `poll` short for pylint):
 ```python
 def _finished_todo(self, ctx: PollContext, now: datetime) -> dict[IssueKey, list[BuildKey]]
     # existing finished-build selection + trimming of _done, moved out of poll
+    # (the _failures trim stays in poll, see HOW)
 
 def _started_todo(
     self, ctx: PollContext, now: datetime
@@ -85,8 +86,11 @@ def _started_todo(
 
 ## HOW
 
-- `_failures` trimming: keep entries whose key is a listed finished build or a listed
-  started pair.
+- `_failures` trimming runs **once, in `poll`**, before the two helpers: keep entries
+  whose key is in the union of the listed finished builds and the listed started
+  pairs (`STARTED_BUILDS` value, also while the Launch bot cycle runs). Neither
+  `_finished_todo` nor `_started_todo` touches `_failures` — moving the existing trim
+  line into `_finished_todo` would wipe the started-pair back-off on every poll.
 - One read per key: iterate over `finished_todo.keys() | started_todo.keys()`; the
   existing try/except is reused; on a non-rate-limit error record a failure for every
   build key **and** pair of that key (warning only if any of them had no failure yet).
