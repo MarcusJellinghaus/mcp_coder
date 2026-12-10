@@ -11,6 +11,9 @@ from mcp_coder.hub.core.columns import COLUMNS
 from mcp_coder.hub.core.columns.base import ColumnSpec
 from mcp_coder.hub.core.columns.basic import (
     ISSUE_COLUMN,
+    LABEL_FAVOURITE_TIP,
+    LOCAL_FAVOURITE_MARKER,
+    LOCAL_FAVOURITE_TIP,
     NEXT_ACTION_COLUMN,
     REPO_COLUMN,
     STATUS_COLUMN,
@@ -21,6 +24,7 @@ from mcp_coder.hub.core.labels import catalogue_from_config, load_label_catalogu
 from mcp_coder.hub.core.links import IssueRef
 from mcp_coder.hub.core.model import ISSUE, Attention, HoldReason, RowView
 from mcp_coder.hub.core.publish import STATUS_ROWS
+from mcp_coder.hub.core.rows.favourites import FAVOURITES, LOCAL_FAVOURITES
 from mcp_coder.hub.core.sources.issue_cache import LAUNCH_PREVIEW
 from mcp_coder.hub.core.sources.sessions import SESSIONS
 from tests.hub.conftest import make_catalogue, make_row
@@ -157,6 +161,35 @@ def test_issue_column_hold_markers_and_tooltip(
 )
 def test_title_column(row: RowView, expected: tuple[Any, ...]) -> None:
     assert _render(TITLE_COLUMN, row) == expected
+
+
+@pytest.mark.parametrize(
+    ("selected_by", "text", "tip_lines"),
+    [
+        (("active",), "Fix Login", []),
+        ((LOCAL_FAVOURITES,), "★ Fix Login", [LOCAL_FAVOURITE_TIP]),
+        ((FAVOURITES,), "Fix Login", [LABEL_FAVOURITE_TIP]),
+        (
+            ("active", FAVOURITES, LOCAL_FAVOURITES),
+            "★ Fix Login",
+            [LOCAL_FAVOURITE_TIP, LABEL_FAVOURITE_TIP],
+        ),
+    ],
+    ids=["plain", "local", "label", "both"],
+)
+def test_title_column_favourite_marker_and_tooltip(
+    selected_by: tuple[str, ...], text: str, tip_lines: list[str]
+) -> None:
+    row = make_row(title="Fix Login", selected_by=selected_by)
+    assert TITLE_COLUMN.text(row) == text
+    assert TITLE_COLUMN.sort_key(row) == "fix login"
+    assert TITLE_COLUMN.tooltip(row) == "\n".join(["Fix Login", *tip_lines])
+
+
+def test_title_favourite_constants() -> None:
+    assert LOCAL_FAVOURITE_MARKER == "★ "
+    assert LOCAL_FAVOURITE_TIP == "favourite on this machine"
+    assert LABEL_FAVOURITE_TIP == "favourite by GitHub label"
 
 
 @pytest.mark.parametrize(

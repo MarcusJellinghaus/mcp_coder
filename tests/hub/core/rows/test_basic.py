@@ -18,7 +18,10 @@ from mcp_coder.hub.core.rows.basic import (
     select_active,
     select_all_open,
 )
-from mcp_coder.hub.core.rows.favourites import FAVOURITES_SELECTOR
+from mcp_coder.hub.core.rows.favourites import (
+    FAVOURITES_SELECTOR,
+    LOCAL_FAVOURITES_SELECTOR,
+)
 from mcp_coder.hub.core.rows.group_members import GROUP_MEMBERS_SELECTOR
 from mcp_coder.hub.core.rows.merged import KEPT_MERGED_SELECTOR
 from mcp_coder.mcp_workspace_github import IssueData
@@ -132,6 +135,7 @@ def test_selector_specs() -> None:
         GROUP_MEMBERS_SELECTOR,
         ALL_OPEN_SELECTOR,
         FAVOURITES_SELECTOR,
+        LOCAL_FAVOURITES_SELECTOR,
     ]
     assert (ACTIVE_SELECTOR.name, ACTIVE_SELECTOR.order) == ("active", 100)
     assert ACTIVE_SELECTOR.scopes == {"active", "groups", "all"}

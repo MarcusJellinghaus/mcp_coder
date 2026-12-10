@@ -38,6 +38,7 @@ DEFAULTS: Mapping[str, Any] = {
     "repos": {"*": {"show": True, "interactive": False, "bot": False}},
     "log": {"level": "INFO"},
     "tray": {"close_to_tray": True},
+    "favourites": {"local": []},
 }
 
 _MISSING = object()
