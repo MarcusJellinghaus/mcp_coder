@@ -31,9 +31,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: `pr_health` assesses every active, open, non-parent issue ([step_2.md](./steps/step_2.md))
 
-- [ ] Implementation: selection in `PrHealthSource.poll` without the label filter, parents excluded, docstrings; `test_pr_health.py` updated first; docs (`data-model.md`, `architecture.md`, `data-inventory/status-label.md`)
-- [ ] Quality checks (mypy, ruff, pytest on the changed module, then full unit suite once) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: selection in `PrHealthSource.poll` without the label filter, parents excluded, docstrings; `test_pr_health.py` updated first; docs (`data-model.md`, `architecture.md`, `data-inventory/status-label.md`)
+- [x] Quality checks (mypy, ruff, pytest on the changed module, then full unit suite once) — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 

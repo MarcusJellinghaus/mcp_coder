@@ -157,7 +157,7 @@ JENKINS: PartKey[JenkinsPart] = PartKey("jenkins")
 
 Favourites (F11) need no cell: membership is `"favourites" in row.selected_by` (`rows/favourites.py`, `is_favourite(row)`); the Favourites group and the Show-filter exemption read it from there.
 
-`get()` returns `None` when the part does not apply to the issue (source not registered, or the issue is outside its selection, e.g. no PR-range label); `Fact.value is None` without error = the source looked and found nothing; `Fact.error` set = the source failed, the old value is kept and its cells grey (N-01).
+`get()` returns `None` when the part does not apply to the issue (source not registered, or the issue is outside its selection, e.g. a closed issue or a parent issue); `Fact.value is None` without error = the source looked and found nothing; `Fact.error` set = the source failed, the old value is kept and its cells grey (N-01).
 
 **`AssessContext`** (built once per publish, after the pre-assess pass): `labels` (label catalogue), `repos` (repo registry), `options: HubOptions`, `settings`, `me: str | None`, `links: LinkIndex`, `status_rows: Mapping[IssueKey, StatusRow]` (the `STATUS_ROWS` rows keyed canonically through the registry; first row per key), `memory: Mapping[IssueKey, RowMemory]`, `global_facts: Mapping[PartKey[Any], Fact[Any]]`, `now`.
 
@@ -250,7 +250,7 @@ Polled per shown repo: incremental (default 3 min, D-08), full (`cache_refresh_m
 | `short` | `str` (`"01"`, `"17f-tasks"`) | `name.split(":")[0].removeprefix("status-")` | Status prefix | R-11 |
 | `category` | label `category` or `None` | — | Show bot / human | R-02 |
 | `dispatch` | `WorkflowConfig \| None` | `WORKFLOW_MAPPING[name]` (verified; lives in `config/workflow_mapping.py`, F15) | mismatch rules | R-31 |
-| `pr_range` | `bool` | `internal_id` in F3's list | PR source selection | R-40 |
+| `pr_range` | `bool` | `internal_id` in F3's list | `no PR: branch …` why-line and held-rule gate | R-40 |
 
 `status-01b` has no field of its own: the `awaiting_blocker` contributor (order 320, F13) checks `internal_id == "analysed_awaiting_blocker"` inline (R-106).
 
@@ -282,7 +282,7 @@ Rule: **the hold decision uses the count** `blocked_by_open` (`has_open_blocker`
 
 ### 4.6 Pull request (`PrPart`)
 
-Source: F3's `pr_health` source (`hub/core/sources/pr_health.py`) calls G3's read-only `assess_pr(..., first_hit_only=False) -> PrHealth` for open issues with a PR-range label, held ones included. Final results come from the PR cache slots (fingerprints start with the issue's `updated_at`, kept up to 6 h; open-PR list re-fetched after 60 s; non-final results never stored; verified `caching/pull_requests.py`). The source keeps the last `PrHealth` and re-assesses a PR with a non-final result at most every 2 min. **Without an open PR, `_check_ci` reads CI live through `ci_manager.get_latest_ci_status(branch)`, uncached (verified `checks.py`)**: the same 2-min throttle applies to those issues.
+Source: F3's `pr_health` source (`hub/core/sources/pr_health.py`) calls G3's read-only `assess_pr(..., first_hit_only=False) -> PrHealth` for every active, open issue at any status, held ones included; parents (`links.is_parent`) are skipped, since child PRs mention their epic. Outside the PR range, an issue with no status-91 event has no review watermark, so every non-❌ comment and every changes-requested review counts as new (accepted). Final results come from the PR cache slots (fingerprints start with the issue's `updated_at`, kept up to 6 h; open-PR list re-fetched after 60 s; non-final results never stored; verified `caching/pull_requests.py`). The source keeps the last `PrHealth` and re-assesses a PR with a non-final result at most every 2 min. **Without an open PR, `_check_ci` reads CI live through `ci_manager.get_latest_ci_status(branch)`, uncached (verified `checks.py`)**: the same 2-min throttle applies to those issues.
 
 The part payload is G3's `PrHealth` as merged: branch, `branch_status` (`found` / `not_found` / `ambiguous`), `pr_number`, `pr_author`, `head_sha`, `draft`, `base_branch`, `mergeable_state` (conflict = `dirty`), `ci_status` / `ci_conclusion` with `ci_failed` / `ci_running`, `author_trusted`, `alerts` / `alerts_final`, `trusted_feedback`, `untrusted_feedback`, `approved` (`None` until MW3 W-6), `lookup_error: tuple[str, ...]` (failed checks, incl. a failed CI lookup on the no-PR path). No URL, no `assessed_at`, no `updated_at`; the assessment time is `Fact.fetched_at`.
 
@@ -460,7 +460,7 @@ GitHub is the arbiter for issue facts; there are several writers by nature. **Th
 | `approved` | `None` until MW3 W-6 | `False` | no "approved" state while `None` |
 | `mergeable_state` | `None` / `"unknown"` | — | no conflict flag; re-assess in 2 min |
 | `alerts` | `final == False` | `final` and `alerts == []` | flag only when final |
-| PR / branch | `PrHealth.lookup_error` (G3; incl. `CIStatusData.lookup_failed`) | no PR, or `branch_status` `not_found` / `ambiguous` | greyed PR cell vs. empty cell with a why line |
+| PR / branch | `PrHealth.lookup_error` (G3; incl. `CIStatusData.lookup_failed`) | no PR, or `branch_status` `not_found` / `ambiguous` | greyed PR cell vs. empty cell — with a why line when `branch_status` is `not_found` / `ambiguous` and the status is in the PR range, without one otherwise |
 | sessions | sessions file unreadable → `Fact.error` (strict loader, G2) | `()` | a failed read never turns rows into "session starts" texts (`retrying — see tooltip`) |
 | session issue facts | issue missing from the cache with `fetch_missing=False` → `IssueFacts` unknown (G2) | — | `decide` never restarts or deletes on unknown facts (G2) |
 | `rate_limit` | `{}` before any call | — | footer "unknown" (F14) |
