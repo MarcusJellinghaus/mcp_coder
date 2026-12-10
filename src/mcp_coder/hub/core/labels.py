@@ -50,6 +50,8 @@ class StatusInfo:
     session_eligible: bool = False
     # First vscodeclaude.commands entry; for bot statuses, the STEP_OF_LABEL workflow
     step: str | None = None
+    # labels.json "flow": workflow position; None when the label has none
+    flow: int | None = None
 
 
 @dataclass(frozen=True)
@@ -104,6 +106,7 @@ def _status_info(entry: Mapping[str, Any]) -> StatusInfo:
         failure=bool(entry.get("failure", False)),
         session_eligible=bool(commands),
         step=step,
+        flow=entry.get("flow"),
     )
 
 
