@@ -139,8 +139,11 @@ class StallWatch:
         now = self._clock()
         last = self._last
         if self._start is None:
-            if now - last >= self.threshold():
-                self._start = last
+            # Lateness counts from when the next beat was due: the beat period
+            # itself is no stall time.
+            due = last + BEAT_MS / 1000
+            if now - due >= self.threshold():
+                self._start = due
                 self._stacks = sample_stacks(self._ui_ident)
             return
         if last <= self._start:

@@ -48,7 +48,10 @@ def _stall_records(caplog: pytest.LogCaptureFixture) -> list[logging.LogRecord]:
 
 
 def _stall(watch: Any, clock: _Clock, seconds: float) -> None:
-    """Beat at 0, check once the stall is detected, beat again after ``seconds``."""
+    """Beat at 0, check at ``seconds``, then beat and check again.
+
+    The next beat is due at 0.1 s, so the UI is late by ``seconds - 0.1``.
+    """
     clock.now = 0.0
     watch.beat()
     clock.now = seconds
@@ -65,9 +68,9 @@ def test_stall_logs_one_warning_with_duration_and_stacks(
     watch = _watch(logging.INFO, clock)
 
     watch.beat()
-    clock.now = 0.6
-    watch.check()
     clock.now = 0.7
+    watch.check()
+    clock.now = 0.8
     watch.beat()
     watch.check()
     watch.check()
@@ -85,7 +88,20 @@ def test_short_stall_at_info_logs_nothing(caplog: pytest.LogCaptureFixture) -> N
     clock = _Clock()
     watch = _watch(logging.INFO, clock)
 
-    _stall(watch, clock, 0.3)
+    _stall(watch, clock, 0.4)
+
+    assert not _stall_records(caplog)
+
+
+def test_block_within_beat_period_and_debug_threshold_is_not_flagged(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.DEBUG, logger=_STALL_LOGGER)
+    clock = _Clock()
+    watch = _watch(logging.DEBUG, clock)
+
+    # 250 ms since the last beat = 150 ms late: below the 200 ms threshold.
+    _stall(watch, clock, 0.25)
 
     assert not _stall_records(caplog)
 
@@ -97,7 +113,7 @@ def test_short_stall_at_debug_logs_a_debug_record(
     clock = _Clock()
     watch = _watch(logging.DEBUG, clock)
 
-    _stall(watch, clock, 0.3)
+    _stall(watch, clock, 0.4)
 
     records = _stall_records(caplog)
     assert len(records) == 1
