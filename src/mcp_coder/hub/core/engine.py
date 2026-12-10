@@ -201,6 +201,7 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
             merge=self._merge_action,
             publish=self._publish,
             refresh=self.refresh,
+            force=self._source_runner.add_forced,
         )
         self._cycle_runner = CycleRunner(self._cycles, self._cycle_done)
         self._stopping = threading.Event()

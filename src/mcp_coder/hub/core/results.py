@@ -45,7 +45,11 @@ class CycleResult:
 
 @dataclass(frozen=True)
 class ActionResult:
-    """One action run; ``refresh`` maps source name to the full-refresh flag."""
+    """One action run; ``refresh`` maps source name to the full-refresh flag.
+
+    ``force`` maps a source name to the keys its next run re-checks,
+    bypassing cached results.
+    """
 
     ok: bool
     message: str = ""
@@ -54,6 +58,7 @@ class ActionResult:
     issues: Mapping[IssueKey, Fact[IssueData]] = field(default_factory=dict)
     removed_issues: frozenset[IssueKey] = frozenset()
     payload: object | None = None
+    force: Mapping[str, frozenset[IssueKey]] = field(default_factory=dict)
 
 
 class RefreshOutcome(Enum):

@@ -20,6 +20,7 @@ from mcp_coder.hub.core.model import (
     Fact,
     FooterItem,
     HubSnapshot,
+    IssueKey,
     LinkIndex,
     PartKey,
     RepoName,
@@ -214,6 +215,98 @@ def test_full_refresh_while_running_reaches_queued_rerun_only(
         assert src.contexts[2].full is False
     finally:
         src.gate.set()
+
+
+def _mark(engine: HubEngine, *keys: IssueKey) -> None:
+    engine._source_runner.add_forced({"src": frozenset(keys)})
+
+
+def test_force_marks_are_taken_by_the_next_run(engine_factory: EngineFactory) -> None:
+    src = FakeSource()
+    engine, _, _ = _start(engine_factory, src)
+    _mark(engine, K1)
+    assert engine.refresh("src").result(5) is DONE
+    assert src.contexts[-1].forced == {K1}
+    assert engine.refresh("src").result(5) is DONE
+    assert src.contexts[-1].forced == frozenset()
+
+
+def test_force_marks_are_put_back_when_the_poll_raises(
+    engine_factory: EngineFactory,
+) -> None:
+    src = FakeSource()
+    engine, _, _ = _start(engine_factory, src)
+    _mark(engine, K1)
+    src.result = RuntimeError("boom")
+    assert engine.refresh("src").result(5) is ERROR
+    assert src.contexts[-1].forced == {K1}
+    src.result = SourceResult()
+    assert engine.refresh("src").result(5) is DONE
+    assert src.contexts[-1].forced == {K1}
+
+
+def test_force_marks_are_put_back_when_the_merge_fails(
+    engine_factory: EngineFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail(*_args: Any, **_kwargs: Any) -> None:
+        raise RuntimeError("merge bug")
+
+    src = FakeSource()
+    engine, _, _ = _start(engine_factory, src)
+    _mark(engine, K1)
+    with monkeypatch.context() as patch:
+        patch.setattr(engine._state, "merge", fail)
+        assert engine.refresh("src").result(5) is ERROR
+    assert src.contexts[-1].forced == {K1}
+    assert engine.refresh("src").result(5) is DONE
+    assert src.contexts[-1].forced == {K1}
+
+
+def _run_with_queued_rerun(
+    engine: HubEngine, src: FakeSource, during: IssueKey
+) -> tuple[frozenset[IssueKey], frozenset[IssueKey]]:
+    """Run ``src`` with K1 marked, mark ``during`` while it runs, queue a re-run.
+
+    Returns:
+        The forced keys of the run and of the queued re-run.
+    """
+    polls = src.polls
+    src.gate.clear()
+    try:
+        _mark(engine, K1)
+        first = engine.refresh("src")
+        wait_for(lambda: src.polls == polls + 1)
+        _mark(engine, during)
+        second = engine.refresh("src")
+        src.gate.set()
+        first.result(5)
+        second.result(5)
+    finally:
+        src.gate.set()
+    return src.contexts[polls].forced, src.contexts[polls + 1].forced
+
+
+def test_queued_rerun_takes_put_back_and_new_marks(
+    engine_factory: EngineFactory,
+) -> None:
+    src = FakeSource()
+    engine, _, _ = _start(engine_factory, src)
+    src.result = RuntimeError("boom")
+    assert _run_with_queued_rerun(engine, src, K2) == (
+        frozenset({K1}),
+        frozenset({K1, K2}),
+    )
+
+
+def test_mark_set_during_a_done_run_reaches_the_queued_rerun(
+    engine_factory: EngineFactory,
+) -> None:
+    src = FakeSource()
+    engine, _, _ = _start(engine_factory, src)
+    assert _run_with_queued_rerun(engine, src, K1) == (
+        frozenset({K1}),
+        frozenset({K1}),
+    )
 
 
 def test_every_on_snapshot_call_runs_on_the_publish_worker(

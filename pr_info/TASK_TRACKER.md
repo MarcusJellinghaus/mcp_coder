@@ -31,9 +31,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: Engine — force marks from an action result to `PollContext.forced` ([step_2.md](./steps/step_2.md))
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 3: `refresh_issue` marks the row for `pr_health`; docs ([step_3.md](./steps/step_3.md))
 

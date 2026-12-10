@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 from typing import Protocol
 
 from .cycles.base import Cycle
-from .model import HubSnapshot
+from .model import HubSnapshot, IssueKey
 from .results import RefreshOutcome
 from .sources.base import FactSource
 
@@ -37,6 +37,9 @@ class ItemState:
     Cycles only: ``requested_at`` is the earliest pending run request;
     ``last_timer_run`` is the start of the last interval (fallback) run, so
     requested runs never postpone the timer.
+
+    Sources only: ``forced`` holds the keys the next run gets as
+    ``PollContext.forced``.
     """
 
     running: bool = False
@@ -47,6 +50,7 @@ class ItemState:
     next_waiters: list[Future[RefreshOutcome]] = field(default_factory=list)
     requested_at: datetime | None = None
     last_timer_run: datetime | None = None
+    forced: frozenset[IssueKey] = frozenset()
 
 
 def next_due(
