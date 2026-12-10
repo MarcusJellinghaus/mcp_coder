@@ -38,20 +38,19 @@ def outcome_line(summary: BotSummary) -> tuple[int, str]:
 class LaunchBotCycle:
     self._outcome: str | None        # last logged outcome text (replaces _skip_line/_error_line)
     self._lock_since: datetime | None
-    def _usable_repos(self, repos, settings: Settings) -> tuple[list[RepoName], tuple[tuple[str, str], ...]]: ...
-        # a failing repo goes to ``skipped`` only when ``repos.<name>.bot: true`` is saved
-        # (Settings.saved); otherwise it is left out quietly — its Bot checkbox shows unticked
+    def _usable_repos(self, repos) -> tuple[list[RepoName], tuple[tuple[str, str], ...]]: ...
+        # every repo of ``repos`` failing ``bot_config_problem`` goes to ``skipped``
     def _log_outcome(self, summary: BotSummary) -> None: ...
     def _dispatch_once(self, ctx: CycleContext, now: datetime) -> CycleResult: ...
 ```
 
-Remove `_log_lock_skip`, `_log_skip_line`, `_log_error`. In `_usable_repos`, once per (repo, error): WARNING `bot skips …` for an explicit-`true` repo (counted), INFO `bot leaves out …` for a default-on repo (not counted). Keep the WARNING in `_summary`.
+Remove `_log_lock_skip`, `_log_skip_line`, `_log_error`. `_usable_repos` needs no settings: `cycle_repos` (step 2) has already removed every repo with an explicit `false` and every repo without `executor_job_path` unless `bot: true` is saved. So every failing repo it still sees is counted in `skipped` and logged once per (repo, error) as WARNING `bot skips …`. That covers an invalid executor section under default settings and a no-job-path repo with `bot: true` saved. Keep the WARNING in `_summary`.
 
 ## ALGORITHM
 
 ```
 _dispatch_once(ctx, now):
-  names, skipped = _usable_repos(ctx.repos, ctx.settings)
+  names, skipped = _usable_repos(ctx.repos)
   if not names: summary = BotSummary("no_repos")
   else: dispatch as today; lock_skipped → holder = outcome.holder;
         self._lock_since = self._lock_since or now
@@ -74,7 +73,8 @@ _log_outcome: level, text = outcome_line(s); if text != self._outcome: logger.lo
 ## Tests (write first)
 
 - outcome line: two runs with `0 started` log once; `0 started` → `lock held by coordinator` → `started 2` logs three lines; `failed: …` at WARNING; the lines `dispatch lock free again` / `bot cycle running again` no longer appear (update the existing tests that asserted them).
-- skipped: one repo failing `bot_config_error` (patch it) with `repos.bad.bot: true` saved + one usable → `summary.skipped == (("bad", "<msg>"),)`, one WARNING, dispatch called with the usable one only.
-- not skipped: the same failing repo (broken executor section, `executor_job_path` set) with default settings → `summary.skipped == ()`, no WARNING (one INFO), dispatch called with the usable one only; with `repos.bad.bot: false` saved it never reaches the cycle (`cycle_repos`) and is not counted either.
+- skipped, explicit: a no-job-path repo (patch `bot_config_problem`) with `repos.bad.bot: true` saved + one usable → `summary.skipped == (("bad", "<msg>"),)`, one WARNING, dispatch called with the usable one only.
+- skipped, default: a repo with an invalid executor section (`executor_job_path` set, `bot_config_problem` → `no_job_path=False`) with default settings + one usable → `summary.skipped == (("bad", "<msg>"),)`, one WARNING `bot skips bad: …` (not repeated on the next run), dispatch called with the usable one only.
+- excluded: the same invalid-section repo with `repos.bad.bot: false` saved → not in `cycle_repos`, so `summary.skipped == ()` and no WARNING; a no-job-path repo with default settings → likewise not counted, no WARNING.
 - lock: two lock-skipped runs → same `since` (first run's time), `pid` from `outcome.holder`; a dispatched run resets `since`.
 - footer: texts and tooltips for lock with / without pid, skipped 1 / 2 repos, `no_repos` tooltip names `hub-launch.log`.

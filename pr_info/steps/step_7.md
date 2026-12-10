@@ -55,6 +55,9 @@ result (dispatched or carried over) through `_with_warning`.
 _with_warning(result, ctx, pending, now):
   summary = BOT_SUMMARY value of result; if None: return result
   track pickup issues: started > 0 → clear; else keep first-seen times of open covered issues with a WORKFLOW_MAPPING label
+    and ignore_reason(issue, ignore labels) is None — an ignore label or an open native blocker at a label that
+    is not a promotion target makes the coordinator skip the issue on purpose, so it never counts as waiting
+    (ignore labels: get_ignore_label_names(load_labels_config(get_labels_config_path())), loaded once per run)
   text, kind = lock rule, else waiting rule (None, None)
   if kind != self._warning_kind: logger.warning(text) if kind else logger.info("Launch bot warning cleared"); self._warning_kind = kind
   return result with BOT_SUMMARY = replace(summary, warning=text)
@@ -68,6 +71,7 @@ waiting rule: kind == "dispatched" and started == 0 and EXECUTORS fact value is 
 ```
 
 `EXECUTORS` comes from `ctx.snapshot.global_facts` (`from ..sources.jenkins import EXECUTORS`).
+`ignore_reason` from `mcp_coder.workflow_utils.issue_helpers`, `get_ignore_label_names` from `mcp_coder.config.label_config`.
 
 ## DATA
 
@@ -80,4 +84,5 @@ waiting rule: kind == "dispatched" and started == 0 and EXECUTORS fact value is 
 - lock: skips at t+0 / 1 / 3 / 7 min with pending work (patched `_now`, carry-over runs between) → one WARNING at ≥ 5 min, summary `warning` set; next dispatched run → INFO cleared, `warning is None`.
 - lock without pending work: carry-over resets `since`, no WARNING.
 - waiting: pickup issue pending 11 min, executors idle, last run 0 started → one WARNING naming the issue; executors busy or queued → none; a run starting builds → cleared.
+- waiting, skipped on purpose: a pickup issue with an open native blocker (`ignore_reason` not None) waiting 11 min, executors idle, last run 0 started → no WARNING, `warning is None`, footer not yellow; same for an issue carrying an ignore label.
 - footer: summary with `warning` → yellow item whose tooltip starts with the warning.
