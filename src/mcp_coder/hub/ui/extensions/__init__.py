@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING
 from .. import favourites, filter_header, tray
 from ..base import HubEngineLike, RunAction, UiActionHandler
 from ..desktop import open_config
-from ..favourite_dialog import set_favourite_handler
+from ..favourite_dialog import open_add_favourite_dialog, set_favourite_handler
 from ..history_dialog import open_history_dialog
 from ..log_view import make_log_dock
 from ..repo_dialog import open_repo_dialog
@@ -73,6 +73,7 @@ UI_ACTIONS: dict[str, UiActionHandler] = {
     "verify_repo": show_verify_output,
     "add_favourite": partial(set_favourite_handler, on=True),
     "remove_favourite": partial(set_favourite_handler, on=False),
+    "add_favourite_dialog": open_add_favourite_dialog,
 }
 DOCKS: list[DockSpec] = [
     DockSpec("log", "Log", 10, make_log_dock, default_visible=False)

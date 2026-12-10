@@ -57,10 +57,14 @@ def test_menu_entries_registered() -> None:
         ("View", "refresh", "Refresh", 10, "refresh"),
         ("View", "full_refresh", "Full refresh", 20, "full_refresh"),
         ("View", "clear_merged", "Clear merged rows", 30, "clear_merged"),
+        ("View", "add_favourite", "Add favourite…", 40, "add_favourite_dialog"),
         ("Settings", "repos", "Repos…", 10, "repos"),
         ("Settings", "open_config", "Open config", 20, "open_config"),
         ("Settings", "run_verify", "Run verify", 30, "run_verify"),
     ]
+    shortcuts = {e.id: e.shortcut for e in MENU_ENTRIES}
+    assert shortcuts.pop("add_favourite") == "Ctrl+Shift+F"
+    assert all(shortcut is None for shortcut in shortcuts.values())
 
 
 def test_toggle_with_and_without_tooltip() -> None:

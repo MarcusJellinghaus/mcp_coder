@@ -10,7 +10,12 @@ from mcp_coder.hub.core.actions.base import (
     ActionContext,
     applicable_actions,
 )
-from mcp_coder.hub.core.actions.favourites import ADD_FAVOURITE, REMOVE_FAVOURITE
+from mcp_coder.hub.core.actions.favourites import (
+    ADD_FAVOURITE,
+    ADD_FAVOURITE_DIALOG,
+    REMOVE_FAVOURITE,
+    AddFavouritePayload,
+)
 from mcp_coder.hub.core.model import HubSnapshot, RowView
 from mcp_coder.hub.core.options import HubOptions
 from mcp_coder.hub.core.results import ActionResult
@@ -105,3 +110,27 @@ def test_row_menu_lists_exactly_one_of_them(
         ACTIONS, row=row, repo=None, snapshot=_snapshot(row), scope="row"
     )
     assert [a.id for a in actions if a.id in FAVOURITE_IDS] == [expected]
+
+
+def test_add_favourite_dialog_is_a_registered_global_action() -> None:
+    assert ADD_FAVOURITE_DIALOG in ACTIONS
+    assert ADD_FAVOURITE_DIALOG.id == "add_favourite_dialog"
+    assert ADD_FAVOURITE_DIALOG.label == "Add favourite…"
+    assert ADD_FAVOURITE_DIALOG.order == 60
+    assert ADD_FAVOURITE_DIALOG.scope == "global"
+    assert ADD_FAVOURITE_DIALOG.busy_label is None
+    assert ADD_FAVOURITE_DIALOG.applies(None, None, make_snapshot()) is True
+
+
+def test_add_favourite_dialog_payload_lists_shown_repos_only() -> None:
+    registry = make_registry("a", "b", "c")
+    ctx = ActionContext(
+        options=HubOptions(),
+        settings=Settings({"repos": {"b": {"show": False}}}),
+        registry=registry,
+        snapshot=make_snapshot(),
+        repo=None,
+    )
+    result = ADD_FAVOURITE_DIALOG.run(ctx, None)
+    a, _b, c = registry.refs
+    assert result == ActionResult(ok=True, payload=AddFavouritePayload(repos=(a, c)))

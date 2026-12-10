@@ -1,18 +1,33 @@
-"""Row actions ``add_favourite`` / ``remove_favourite``: the local favourites list.
+"""Favourite actions: the local favourites list.
 
-Menu only. A row action's ``run`` cannot write settings
-(``ActionContext.settings`` is a frozen snapshot), so ``run`` is a no-op and
-the UI handler calls ``engine.set_local_favourite`` on an ok result. Both
-still take the row's slot, so they are turned down while the row is busy.
+``add_favourite`` / ``remove_favourite`` are row actions, menu only. A row
+action's ``run`` cannot write settings (``ActionContext.settings`` is a
+frozen snapshot), so ``run`` is a no-op and the UI handler calls
+``engine.set_local_favourite`` on an ok result. Both still take the row's
+slot, so they are turned down while the row is busy.
+
+``add_favourite_dialog`` (View → Add favourite…) is global: it hands the
+dialog the shown repos; the dialog does the lookup and the write.
 Nothing is written to GitHub.
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from ..model import HubSnapshot, RepoName, RowView
+from ..repos import RepoRef
+from ..results import ActionResult
 from ..rows.favourites import is_favourite, is_local_favourite
-from .base import Action
-from .menu import _no_op
+from .base import Action, ActionContext
+from .menu import _always, _no_op
+
+
+@dataclass(frozen=True)
+class AddFavouritePayload:
+    """What the Add favourite… dialog offers: the shown repos, registry order."""
+
+    repos: tuple[RepoRef, ...]
 
 
 def _applies_add(
@@ -50,4 +65,27 @@ REMOVE_FAVOURITE = Action(
     scope="row",
     applies=_applies_remove,
     run=_no_op,
+)
+
+
+def _add_favourite_dialog(ctx: ActionContext, row: RowView | None) -> ActionResult:
+    """Return the Add favourite… dialog's input; changes nothing.
+
+    Returns:
+        An ok result whose payload is an ``AddFavouritePayload``.
+    """
+    del row
+    repos = tuple(
+        ref for ref in ctx.registry.refs if ctx.settings.get(f"repos.{ref.name}.show")
+    )
+    return ActionResult(ok=True, payload=AddFavouritePayload(repos=repos))
+
+
+ADD_FAVOURITE_DIALOG = Action(
+    id="add_favourite_dialog",
+    label="Add favourite…",
+    order=60,
+    scope="global",
+    applies=_always,
+    run=_add_favourite_dialog,
 )

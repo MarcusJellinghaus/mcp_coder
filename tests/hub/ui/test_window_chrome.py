@@ -202,3 +202,16 @@ def test_help_legend_is_the_last_menu_and_shows_the_legend(
     entry.trigger()
 
     assert shown == [(window, "Legend", ATTENTION_LEGEND)]
+
+
+def test_add_favourite_menu_entry_has_its_shortcut(
+    make_hub_window: Callable[..., Any],
+) -> None:
+    from PySide6.QtGui import QKeySequence
+
+    window = make_hub_window()
+    view = window.menu("View")
+    entry = next(a for a in view.actions() if a.text() == "Add favourite…")
+    assert entry.shortcut() == QKeySequence("Ctrl+Shift+F")
+    refresh = next(a for a in view.actions() if a.text() == "Refresh")
+    assert refresh.shortcut().isEmpty()
