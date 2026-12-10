@@ -11,7 +11,7 @@ from mcp_coder.utils.user_config import get_config_values
 from mcp_coder.workflow_utils.issue_helpers import get_issue_status
 
 from .actions.repo_extras import open_repo_session_disabled, verify_repo_disabled
-from .cycles.launch_bot import bot_config_error
+from .cycles.launch_bot import bot_config_problem
 from .model import HubSnapshot, RepoName
 from .settings import Settings
 from .ui_registry import LAUNCH_BOT_TOOLTIP
@@ -45,7 +45,7 @@ class RepoSetting:
     key: str | None
     value: Callable[[RepoName, Settings, HubSnapshot], Any]
     tooltip: str | None = None
-    disabled: Callable[[RepoName], str | None] | None = None
+    disabled: Callable[[RepoName, Settings], str | None] | None = None
     """Why the setting is disabled for the repo, or ``None`` when enabled."""
     short_label: str | None = None
     """Column header in the Repos table; ``None`` = ``label``."""
@@ -87,7 +87,7 @@ SHOW = RepoSetting(
 def _interactive_value(
     repo: RepoName, settings: Settings, snapshot: HubSnapshot
 ) -> Any:
-    """Return ``repos.<repo>.interactive`` (default ``False``)."""
+    """Return ``repos.<repo>.interactive`` (default ``True``)."""
     del snapshot
     return settings.get(f"repos.{repo}.interactive")
 
@@ -115,10 +115,37 @@ INTERACTIVE = RepoSetting(
 )
 
 
+def _no_job_path_reason(repo: RepoName, settings: Settings) -> str | None:
+    """Return why the bot never runs for ``repo``: no ``executor_job_path``.
+
+    Returns:
+        The config problem message when the repo has no ``executor_job_path``
+        and ``repos.<repo>.bot`` is not saved as ``true``; else ``None``, also
+        for an invalid executor section (that repo stays in the bot set).
+    """
+    if settings.saved(f"repos.{repo}.bot") is True:
+        return None
+    problem = bot_config_problem(repo)
+    if problem is None or not problem.no_job_path:
+        return None
+    return problem.message
+
+
 def _bot_value(repo: RepoName, settings: Settings, snapshot: HubSnapshot) -> Any:
-    """Return ``repos.<repo>.bot`` (default ``False``)."""
+    """Return ``repos.<repo>.bot`` (default ``True``).
+
+    ``False`` while ``_no_job_path_reason`` is set: the bot never runs for
+    that repo, the same rule as ``cycle_repos``.
+    """
     del snapshot
+    if _no_job_path_reason(repo, settings) is not None:
+        return False
     return settings.get(f"repos.{repo}.bot")
+
+
+def _bot_disabled(repo: RepoName, settings: Settings) -> str | None:
+    """Return the disabled reason: only a repo without job path is disabled."""
+    return _no_job_path_reason(repo, settings)
 
 
 LAUNCH_BOT = RepoSetting(
@@ -129,7 +156,7 @@ LAUNCH_BOT = RepoSetting(
     key="repos.{repo}.bot",
     value=_bot_value,
     tooltip=LAUNCH_BOT_TOOLTIP,
-    disabled=bot_config_error,
+    disabled=_bot_disabled,
     short_label="Bot",
 )
 
@@ -253,7 +280,7 @@ VERIFY = RepoSetting(
     key=None,
     value=_no_value,
     tooltip="Run mcp-coder verify in the repo folder",
-    disabled=verify_repo_disabled,
+    disabled=lambda repo, _settings: verify_repo_disabled(repo),
 )
 
 OPEN_REPO_SESSION = RepoSetting(
@@ -264,7 +291,7 @@ OPEN_REPO_SESSION = RepoSetting(
     key=None,
     value=_no_value,
     tooltip="Open a session without an issue in the repo folder",
-    disabled=open_repo_session_disabled,
+    disabled=lambda repo, _settings: open_repo_session_disabled(repo),
 )
 
 REPO_SETTINGS: list[RepoSetting] = [

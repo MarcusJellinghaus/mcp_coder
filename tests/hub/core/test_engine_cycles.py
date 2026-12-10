@@ -54,6 +54,10 @@ LAUNCH_ON: dict[str, Any] = {
     "launch": {"interactive": True},
     "repos": {"repo": {"interactive": True}},
 }
+OTHER_OFF: dict[str, Any] = {
+    "launch": {"interactive": True},
+    "repos": {"repo": {"interactive": True}, "other": {"interactive": False}},
+}
 
 
 def _ran(name: str, at: Any = None) -> Any:
@@ -518,7 +522,12 @@ def test_repo_full_names_maps_config_names_casefolded() -> None:
 
 def test_signature_gets_the_cycle_repos(engine_factory: EngineFactory) -> None:
     cycle = FakeTriggeredCycle(interval=HOUR)
-    _start_triggered(engine_factory, cycle, repos=make_registry("repo", "other"))
+    _start_triggered(
+        engine_factory,
+        cycle,
+        repos=make_registry("repo", "other"),
+        settings=OTHER_OFF,
+    )
     assert cycle.signature_repos
     assert set(cycle.signature_repos) == {(RepoName("repo"),)}
 
@@ -582,7 +591,10 @@ def test_settings_change_of_the_cycle_repos_requests_a_run(
 ) -> None:
     cycle = FakeTriggeredCycle(interval=HOUR)
     engine, _, clock = _start_triggered(
-        engine_factory, cycle, repos=make_registry("repo", "other")
+        engine_factory,
+        cycle,
+        repos=make_registry("repo", "other"),
+        settings=OTHER_OFF,
     )
     changed_at = clock.advance(SECOND)
     engine.settings.update("repos.other.interactive", lambda _old: True)

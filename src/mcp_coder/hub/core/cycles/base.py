@@ -98,6 +98,10 @@ def cycle_repos(
 ) -> tuple[RepoName, ...]:
     """Return the repos a cycle with this toggle runs for (D-28).
 
+    For ``bot`` a repo without ``executor_job_path`` is left out unless
+    ``repos.<name>.bot`` is saved as ``true``; the executor section is not
+    validated here, so an invalid one stays in and is skipped by the cycle.
+
     Returns:
         Nothing with ``--no-launch`` or the global ``launch.<toggle>`` off;
         else the repos with ``repos.<name>.show`` and ``repos.<name>.<toggle>``
@@ -110,4 +114,9 @@ def cycle_repos(
         for ref in sorted(registry.refs, key=lambda r: r.order)
         if settings.get(f"repos.{ref.name}.show")
         and settings.get(f"repos.{ref.name}.{toggle}")
+        and (
+            toggle != "bot"
+            or ref.executor_job_path
+            or settings.saved(f"repos.{ref.name}.bot") is True
+        )
     )

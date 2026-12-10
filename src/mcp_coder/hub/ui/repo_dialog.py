@@ -41,6 +41,7 @@ from ..core import settings_ui
 from ..core.actions.menu import ReposPayload
 from ..core.model import IssueKey, RepoName
 from ..core.results import ActionResult
+from ..core.settings import Settings
 from ..core.settings_ui import ChoreIssue, RepoSetting, header_label, setting_key
 from .base import HubEngineLike, RunAction, locked_by_no_launch
 from .keep_alive import keep_until_finished
@@ -271,9 +272,13 @@ WIDGET_KINDS: dict[str, WidgetFactory] = {
 }
 
 
-def _disabled_reason(setting: RepoSetting, repo: RepoName) -> str | None:
+def _disabled_reason(
+    setting: RepoSetting, repo: RepoName, settings: Settings
+) -> str | None:
     """Return why ``setting`` is disabled for ``repo``; ``None`` when enabled."""
-    return setting.disabled(repo) if setting.disabled is not None else None
+    if setting.disabled is None:
+        return None
+    return setting.disabled(repo, settings)
 
 
 def _locked(setting: RepoSetting, repo: RepoName, no_launch: bool) -> bool:
@@ -339,7 +344,7 @@ class RepoDialog(QDialog):
             table.setHorizontalHeaderItem(col, header)
         for row, repo in enumerate(payload.repos):
             for col, setting in enumerate(columns):
-                reason = _disabled_reason(setting, repo)
+                reason = _disabled_reason(setting, repo, settings)
                 disabled = reason is not None or _locked(
                     setting, repo, payload.no_launch
                 )

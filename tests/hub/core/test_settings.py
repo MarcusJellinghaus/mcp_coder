@@ -32,10 +32,22 @@ def test_defaults_without_file(hub_json: Path) -> None:
     assert store.get("view_mode") == "active"
     assert store.get("filters.show_bot") is True
     assert store.get("launch.interactive") is False
+    assert store.get("launch.bot") is False
     assert store.get("repos.mcp_coder.show") is True
-    assert store.get("repos.mcp_coder.bot") is False
+    assert store.get("repos.mcp_coder.bot") is True
+    assert store.get("repos.mcp_coder.interactive") is True
     assert store.get("unknown.key", "fallback") == "fallback"
     assert not hub_json.exists()
+
+
+def test_saved_returns_saved_values_only() -> None:
+    settings = Settings({"repos": {"a": {"bot": True, "interactive": False}}})
+    assert settings.saved("repos.a.bot") is True
+    assert settings.saved("repos.a.interactive") is False
+    assert settings.saved("repos.a.show") is None
+    assert settings.saved("repos.b.bot") is None
+    assert settings.saved("launch.bot") is None
+    assert Settings({}).saved("log.level") is None
 
 
 def test_saved_values_win(hub_json: Path) -> None:
@@ -469,7 +481,7 @@ def test_missing_file_has_marker_and_no_migration(hub_json: Path) -> None:
     assert store.get(SETTINGS_VERSION_KEY) == SETTINGS_VERSION
     assert store.load_problem is None
     assert store.migrate_launch_defaults(["a"]) == ()
-    assert store.get("repos.a.bot") is False
+    assert store.get("repos.a.bot") is True
     assert not hub_json.exists()
 
 

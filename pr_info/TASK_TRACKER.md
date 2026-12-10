@@ -35,9 +35,9 @@ See [step_1.md](./steps/step_1.md)
 ### Step 2: Per-repo defaults on; bot rule in `cycle_repos`; Bot checkbox rule
 See [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 3: `hub-launch.log`, level rule fix, cycle failures on the cycle logger
 See [step_3.md](./steps/step_3.md)

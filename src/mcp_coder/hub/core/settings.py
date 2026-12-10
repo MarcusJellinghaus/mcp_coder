@@ -40,7 +40,7 @@ DEFAULTS: Mapping[str, Any] = {
         "show_favourites": True,
     },
     "launch": {"interactive": False, "bot": False},
-    "repos": {"*": {"show": True, "interactive": False, "bot": False}},
+    "repos": {"*": {"show": True, "interactive": True, "bot": True}},
     "log": {"level": "INFO"},
     "tray": {"close_to_tray": True},
     "favourites": {"local": []},
@@ -106,6 +106,15 @@ class Settings:
     def get(self, path: str, default: Any = None) -> Any:
         """Return the value at a dotted path (see ``_lookup``)."""
         return _lookup(self.data, path, default)
+
+    def saved(self, path: str) -> Any:
+        """Return the value saved at a dotted path, without ``DEFAULTS``.
+
+        Returns:
+            The saved value; ``None`` when nothing is saved at ``path``.
+        """
+        found = _walk(self.data, path.split("."))
+        return None if found is _MISSING else found
 
 
 @dataclass(frozen=True)
