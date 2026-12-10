@@ -10,7 +10,7 @@
 
 - Modified: `src/mcp_coder/hub/ui/app.py`
 - Modified: `tests/hub/ui/test_app.py` (module already marked `hub_ui_integration`)
-- Modified: `docs/hub/architecture.md` — §6 Logging, one bullet after **Start level**
+- Modified: `docs/hub/architecture.md` — §2 Where things go, one line on the new `hub.core` → `mcp_workspace_git` dependency; §6 Logging, one bullet after **Start level**
 
 ## WHAT
 
@@ -55,6 +55,10 @@ Shared fixture (`fixture_run_engine` in `tests/hub/ui/test_app.py`): also `monke
 - Among `caplog.records` from `mcp_coder.hub.ui.app`: each of the two `_STUB_ABOUT.log_lines` appears exactly once, at INFO, in that order.
 
 ## Doc
+
+`docs/hub/architecture.md` §2, in the G0 list of `tach.toml` entries (after the `tach.toml` bullet), one line:
+
+`- tach.toml: mcp_coder.hub may depend on mcp_coder.mcp_workspace_git — hub.core/about.py reads the checkout HEAD (get_latest_commit_sha) for Help → About.`
 
 `docs/hub/architecture.md` §6, new bullet after **Start level**:
 

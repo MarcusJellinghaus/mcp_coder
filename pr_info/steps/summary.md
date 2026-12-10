@@ -51,7 +51,7 @@ Modified:
 - `tests/hub/ui/test_text_dialog.py` — Copy button tests
 - `tests/hub/ui/test_window_chrome.py` — About entry test
 - `tests/hub/ui/test_app.py` — startup lines test
-- `docs/hub/architecture.md` — §6 Logging: one bullet on the startup lines
+- `docs/hub/architecture.md` — §2 Where things go: one line on the `hub` → `mcp_workspace_git` dependency (checkout HEAD for Help → About); §6 Logging: one bullet on the startup lines
 
 ## Steps
 
