@@ -23,6 +23,21 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: `unowned` contributor — yellow row for an unassigned human step
+See [step_1.md](./steps/step_1.md)
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks (mypy, ruff, pytest) — fix all issues
+- [ ] Commit message prepared
+
+### Step 2: Show unassigned never hides a red-or-higher row (requires #1721 merged + rebase)
+See [step_2.md](./steps/step_2.md)
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks (mypy, ruff, pytest) — fix all issues
+- [ ] Commit message prepared
 
 ## Pull Request
+
+- [ ] PR review — review the complete branch diff and address findings
+- [ ] PR summary prepared
