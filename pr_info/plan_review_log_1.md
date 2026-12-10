@@ -51,3 +51,21 @@ applied
 applied
 applied
 applied
+
+## Round 3 — 2026-12-10
+
+**Findings**:
+
+pr_info/steps/step_8.md:16 — high — Step 8 is too big for one TDD commit. It touches six source modules and five test files across three separate mechanisms: (a) the requested-run reconciler (`_reconcile`, `_run_op`, `sessions_lock`, outcome accumulation); (b) timer-path back-off (`run_launch_cycle(skip_issues=...)` in vscodeclaude, `_settle_timer_backoff` with its own `plan_ops` replay); (c) wake on back-off expiry (`due(wakes=...)` in scheduler.py, `wake_at` in engine_cycles.py). Split it: 8a = requested path with back-off on that path only; 8b = `skip_issues`, timer-path settlement and `wake_at`/`due(wakes)`. Each part can be tested on its own and leaves the checks green.
+pr_info/steps/step_8.md:83 — medium — On the requested path, "launch without a `started` outcome" counts as a failure (back-off plus the outcome "session not started — see hub.log"). But `process_eligible_issues` also skips an issue on purpose, without logging, when it re-filters eligibility (`_filter_eligible_vscodeclaude_issues` / `is_status_eligible_for_session`). This happens when `snapshot.issues` has moved past the `LAUNCH_PREVIEW`-derived `create` row: a bot label swap or an Assign/Unassign updates issues at once, while the preview is only rebuilt at the next `issue_cache` poll. The user then sees a false failure that points to an empty hub.log, and the key gets backed off. Fix: before `_run_op` launches, check eligibility against `ctx.snapshot.issues[key]` with the same filters, and treat "not eligible" as `skipped` (no back-off, no outcome).
+
+**Decisions**:
+
+tasks
+
+- pr_info/steps/step_8.md:16 — split step 8 into two TDD steps. 8a: the requested-run reconciler (`_reconcile`, `_run_op`, `sessions_lock`, outcome accumulation), with back-off applied and updated on the requested path only. 8b: timer-path back-off (`run_launch_cycle(skip_issues=...)`, `_settle_timer_backoff`) plus wake on back-off expiry (`due(wakes=...)` in scheduler.py, `wake_at` in engine_cycles.py). Give each step its own source and test lists so it leaves the checks green. Renumber the later steps and update their references, and summary.md.
+
+**Changes**:
+
+applied
+applied
