@@ -23,6 +23,9 @@ migration and the notices, so step 2 can flip the defaults safely.
 - `tests/hub/core/test_settings.py`
 - `tests/hub/core/test_launch_notices.py` (new)
 - `tests/hub/conftest.py` (`EngineFactory.__call__`)
+- Tests affected by the marker seeded at load (every first save of a fresh or corrupt store now contains `"settings_version": 2`):
+  - `tests/hub/core/test_settings.py` — exact-content assertions in `test_corrupt_file_falls_back_and_is_backed_up` (~line 106) and `test_replace_fails_once_then_saves` (~line 155)
+  - `tests/hub/ui/test_app.py`, `tests/hub/ui/test_log_view.py`, `tests/hub/ui/test_tray.py` — build the app / window without `EngineFactory` and read the saved `hub.json`
 
 ## WHAT
 
@@ -101,3 +104,8 @@ apply_settings_notices(store, registry, config_error):
 - engine with a `hub.json` lacking the marker → after `start()` the store holds the explicit `false` values before the first cycle context is built.
 
 `tests/hub/conftest.py`: `EngineFactory` writes `{SETTINGS_VERSION_KEY: SETTINGS_VERSION, **settings}` so existing engine tests keep their settings unmigrated.
+
+Existing tests broken or touched by the seeded marker:
+- `test_settings.py` ~line 106 (`test_corrupt_file_falls_back_and_is_backed_up`) and ~line 155 (`test_replace_fails_once_then_saves`): change the expected dict from `{"view_mode": "all"}` to `{SETTINGS_VERSION_KEY: SETTINGS_VERSION, "view_mode": "all"}` (import the constants; the corrupt case also proves the marker reaches the first save after a reset).
+- `tests/hub/ui/test_app.py` (`run_hub` tests ~lines 234 and 480, `FakeEngine`, fresh `tmp_path`): they assert key membership (`"window" in saved`), which still holds; add `assert saved[SETTINGS_VERSION_KEY] == SETTINGS_VERSION` to the first one as the fresh-install check (the fake engine never migrates, so no `repos` entries appear).
+- `tests/hub/ui/test_log_view.py` (~lines 260, 294) and `tests/hub/ui/test_tray.py` (~line 199): they read single keys (`saved["log"]["level"]`, `saved["tray"]["close_to_tray"]`) from a fresh store via `FakeEngine`; no assertion changes needed — run them in this step to confirm the extra top-level key breaks nothing; if any compares the whole dict, add the marker to its expected value as above.

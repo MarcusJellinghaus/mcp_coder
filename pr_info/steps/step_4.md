@@ -30,11 +30,11 @@ class HubSnapshot:
     ...
     launch_repos: Mapping[str, tuple[RepoName, ...]] = field(default_factory=dict)
     """Repo set per launch toggle (``"bot"``, ``"interactive"``); a key only while the
-    global toggle is on without ``--no-launch``; ``()`` = no repo enabled."""
+    global toggle is on without ``--no-launch`` and without a ``config_error``; ``()`` = no repo enabled."""
 
 # cycles/base.py
 TOGGLES: tuple[Toggle, ...] = ("interactive", "bot")
-def launch_repo_sets(registry, settings, options) -> dict[str, tuple[RepoName, ...]]: ...
+def launch_repo_sets(registry, settings, options, config_error: str | None) -> dict[str, tuple[RepoName, ...]]: ...
 def no_executor_repos(registry, settings) -> tuple[RepoName, ...]:
     """Shown repos with per-repo bot on, left out of the bot set for missing executor config."""
 
@@ -53,7 +53,11 @@ inside the existing try/except style (never raises out of `_publish`).
 ## ALGORITHM
 
 ```
-launch_repo_sets: {t: cycle_repos(t, ...) for t in TOGGLES if not options.no_launch and settings.get(f"launch.{t}")}
+launch_repo_sets(registry, settings, options, config_error):
+  if config_error is not None or options.no_launch: return {}
+  return {t: cycle_repos(t, ...) for t in TOGGLES if settings.get(f"launch.{t}")}
+  # an unreadable config.toml empties the registry: no key → no "no repo enabled" footer
+  # and no WARNING sending the user to Settings → Repos…; the config error stays the visible cause
 
 log_launch_changes(old, new, registry, settings):
   for toggle, repos in new.items(): if old.get(toggle) == repos: continue
@@ -69,12 +73,13 @@ tooltip: `Launch bot is on, but no shown repo is enabled for it: tick repos in S
 
 ## DATA
 
-- Missing key = toggle off or `--no-launch` → no "no repo enabled" anywhere.
+- Missing key = toggle off, `--no-launch` or `config_error` set → no "no repo enabled" anywhere. `_envelope` passes `inputs.config_error`.
+- A key disappearing (e.g. `config.toml` becomes unreadable) logs nothing, so no WARNING about Settings → Repos… appears while the config error is the cause.
 
 ## Tests (write first)
 
-- `test_base.py`: `launch_repo_sets` — global off → key missing; `--no-launch` → `{}`; all repos excluded → `()`; `no_executor_repos` lists a shown repo with default bot on and no job path, not one with explicit `false`.
-- `test_publish.py`: full and footer-only publishes carry `launch_repos`.
+- `test_base.py`: `launch_repo_sets` — global off → key missing; `--no-launch` → `{}`; `config_error` set with both toggles on (empty registry) → `{}`; all repos excluded → `()`; `no_executor_repos` lists a shown repo with default bot on and no job path, not one with explicit `false`.
+- `test_publish.py`: full and footer-only publishes carry `launch_repos`; with `config_error` set and Launch bot on, `launch_repos == {}`, the footer has no `Bot · no repo enabled` item and no WARNING is logged on `mcp_coder.hub.bot` (`caplog`).
 - `test_launch_notices.py`: first appearance of `()` → one WARNING on `mcp_coder.hub.bot`; unchanged → nothing; non-empty → INFO with repos and the left-out list; interactive uses `mcp_coder.hub.launch`; a key disappearing logs nothing.
 - `footer/test_launch_bot.py`: `launch_repos={"bot": ()}` → yellow `Bot · no repo enabled`, also when an older run state exists; missing key → existing behaviour.
 - `footer/test_sessions.py`: `{"interactive": ()}` → yellow `sessions · no repo enabled`.

@@ -14,8 +14,8 @@ DEBUG-level `hub.log` rotation.
 |---|---|
 | Master switches | Per-repo `repos.*.bot` / `repos.*.interactive` default **on**; the global `launch.*` toggles stay off by default. |
 | Migration | `hub.json` gets top-level `"settings_version": 2`. An existing file without the marker gets explicit `false` for `bot` / `interactive` of every configured repo without a value, plus the marker, in one save. Missing or corrupt file → marker set in memory at load. Runs in `HubEngine.start()` **before the first `tick()`** (a tick starts cycles), after the log handlers are attached; skipped while the registry has a `config_error`. |
-| Bot repo set (one rule) | `cycle_repos("bot", …)` additionally drops a repo without `executor_job_path` unless `repos.<name>.bot` is saved explicitly as `true`. Every caller (engine, snapshot, tooltip, row why-line) uses this one rule. Everything that reaches the cycle and fails `validate_repo_config` counts as "skipped (config)". |
-| "No repo enabled" | `HubSnapshot.launch_repos: Mapping[str, tuple[RepoName, ...]]` — a key (`"bot"`, `"interactive"`) only when the global toggle is on and `--no-launch` is not set. Empty tuple = no repo enabled. Computed in `publish._envelope` (full and footer-only publishes). |
+| Bot repo set (one rule) | `cycle_repos("bot", …)` additionally drops a repo without `executor_job_path` unless `repos.<name>.bot` is saved explicitly as `true`. Every caller (engine, snapshot, tooltip, row why-line) uses this one rule. In the cycle, a repo failing `validate_repo_config` counts as "skipped (config)" only when `repos.<name>.bot: true` is saved explicitly; otherwise (per-repo default) it is left out quietly (one INFO per (repo, error)), matching its unticked Bot checkbox. |
+| "No repo enabled" | `HubSnapshot.launch_repos: Mapping[str, tuple[RepoName, ...]]` — a key (`"bot"`, `"interactive"`) only when the global toggle is on, `--no-launch` is not set and there is no `config_error` (an unreadable `config.toml` stays the visible cause, no "no repo enabled" footer or WARNING). Empty tuple = no repo enabled. Computed in `publish._envelope` (full and footer-only publishes). |
 | One change line | The publish worker logs one line when a toggle's repo set changes: WARNING `… no repo enabled …` when empty, else INFO listing the repos plus the repos left out for missing executor config. |
 | Bot outcome line | One change-only line per bot outcome (`started N`, `0 started`, `lock held by …`, `no usable repo`, `failed: …`) replaces `_log_skip_line` / `_log_error`. |
 | Warnings | One `BotSummary.warning: str \| None` (yellow footer, tooltip) set by one `_with_warning` step after every run (carry-over runs included). Two rules: lock held ≥ 5 min with bot work pending; pickup issues waiting > 10 min with executors idle and the last run starting 0 builds. WARNING when a warning kind appears, INFO when it clears. |
@@ -23,7 +23,8 @@ DEBUG-level `hub.log` rotation.
 | Cycle errors | `_finish_cycle` logs a failed run on the cycle's own logger (`log_name` attribute), so it reaches the launch log. |
 | Notices | `SettingsStore.load_problem` (set when `hub.json` was unreadable) and the migrated repo names are logged by the engine on `mcp_coder.hub.launch` after the handlers are attached. |
 | "see hub.log" texts | Bot footer "no usable repo" tooltip → `hub-launch.log` (the `bot skips …` line lives there). `NOT_STARTED_REASON` and the footer's "Failed: …" tooltip stay on `hub.log`: their detail is logged by vscodeclaude / coordinator loggers, which do not go to the launch log. |
-| Not changed | Settings → Repos… still shows the Bot checkbox from the setting value, disabled when `bot_config_error` says so. Dispatch logic (`run_dispatch_cycle`) and the scheduled coordinator job (#1588) are out of scope. |
+| Bot checkbox (Settings → Repos…) | `RepoSetting.disabled` takes `(repo, settings)`. A repo with a `bot_config_error` (no `executor_job_path`, or a broken executor section) and no saved `bot: true` shows the Bot checkbox **unticked and disabled**, the error as tooltip: the bot never runs for it and it never counts as skipped. With `bot: true` saved explicitly it shows **ticked and enabled** (error as tooltip) and counts as "skipped (config)"; unticking saves `false` and removes it from the count — Settings → Repos… stays the way to exclude a repo. |
+| Not changed | Dispatch logic (`run_dispatch_cycle`) and the scheduled coordinator job (#1588) are out of scope. |
 
 ## Architectural changes
 
@@ -46,7 +47,9 @@ Created:
 
 Modified (source):
 - `src/mcp_coder/hub/core/settings.py`
-- `src/mcp_coder/hub/core/settings_ui.py` (docstrings)
+- `src/mcp_coder/hub/core/settings_ui.py` (docstrings; `RepoSetting.disabled(repo, settings)`; Bot checkbox value / disabled rule)
+- `src/mcp_coder/hub/ui/repo_dialog.py` (`_disabled_reason` passes the settings)
+- `src/mcp_coder/hub/ui/log_view.py` (imports `LAUNCH_LOGGERS`)
 - `src/mcp_coder/hub/core/engine.py`
 - `src/mcp_coder/hub/core/cycles/base.py`
 - `src/mcp_coder/hub/core/cycles/launch_bot.py`
@@ -63,7 +66,7 @@ Modified (source):
 
 Modified (tests):
 - `tests/hub/conftest.py` (`EngineFactory` writes the marker; launch-log path redirect)
-- `tests/hub/core/test_settings.py`, `tests/hub/core/cycles/test_base.py`, `tests/hub/core/test_engine_cycles.py`, `tests/hub/core/test_engine_log_handlers.py`, `tests/hub/core/test_log_buffer.py`, `tests/hub/core/test_log_file.py`, `tests/hub/core/test_publish.py`, `tests/hub/core/footer/test_launch_bot.py`, `tests/hub/core/footer/test_sessions.py`, `tests/hub/core/cycles/test_launch_bot.py`, `tests/hub/ui/test_window_chrome.py`, `tests/jenkins_operations/test_label_mismatch.py`, `tests/hub/core/test_launch_notices.py` (new), plus any test that relied on per-repo default off.
+- `tests/hub/core/test_settings.py`, `tests/hub/core/cycles/test_base.py`, `tests/hub/core/test_engine_cycles.py`, `tests/hub/core/test_engine_log_handlers.py`, `tests/hub/core/test_log_buffer.py`, `tests/hub/core/test_log_file.py`, `tests/hub/core/test_publish.py`, `tests/hub/core/footer/test_launch_bot.py`, `tests/hub/core/footer/test_sessions.py`, `tests/hub/core/cycles/test_launch_bot.py`, `tests/hub/ui/test_window_chrome.py`, `tests/jenkins_operations/test_label_mismatch.py`, `tests/hub/core/test_launch_notices.py` (new), `tests/hub/core/test_settings_ui.py`, `tests/hub/core/test_settings_ui_repo_extras.py`, `tests/hub/ui/test_repo_dialog.py`, `tests/hub/ui/test_log_view.py`, `tests/hub/ui/test_app.py`, `tests/hub/ui/test_tray.py`, plus any test that relied on per-repo default off.
 
 Modified (docs):
 - `docs/hub/data-model.md`, `docs/hub/data-inventory/hub-memory-and-settings.md`, `docs/hub/data-inventory/repo.md`, `docs/hub/open-decisions.md` (D-28), `docs/hub/requirements.md` (R-60), `docs/hub/architecture.md`
@@ -71,7 +74,7 @@ Modified (docs):
 ## Steps
 
 1. Settings migration, load notice, engine start order (`launch_notices.apply_settings_notices`).
-2. New per-repo defaults (on) and the bot rule in `cycle_repos`.
+2. New per-repo defaults (on), the bot rule in `cycle_repos`, the Bot checkbox rule in Settings → Repos….
 3. `hub-launch.log` handler, `set_log_level` fix, cycle failures on the cycle logger.
 4. `HubSnapshot.launch_repos`, the change line, "no repo enabled" footers.
 5. Toolbar tooltips list the repo sets.
