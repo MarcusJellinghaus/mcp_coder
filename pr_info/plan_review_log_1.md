@@ -48,3 +48,17 @@ tasks
 applied
 applied
 applied
+
+## Round 3 — 2026-12-10
+
+**Findings**:
+
+`pr_info/steps/step_1.md:39` — medium — The plan only covers #1723 landing second. #1723 is already being implemented, has no PR yet, and is likely to merge first. In that case step 1 would create a second load-problem record (a plain string `load_problem`) and a second engine-side notice, next to the record #1723 adds (kind / file / error / `.bak` time) and its own notice that `HubEngine.start()` logs. Step 1 also keeps `_load`'s WARNING, which #1723 lowers to DEBUG, and doesn't say that "readable without marker" must cover data loaded from `.bak`. Add one sentence: if #1723 has merged, extend its record (add the migrated repos, log it on `mcp_coder.hub.launch`) instead of creating `load_problem`.
+
+**Decisions**:
+
+dismiss
+
+**Changes**:
+
+dismiss
