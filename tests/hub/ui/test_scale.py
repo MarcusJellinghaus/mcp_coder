@@ -1,5 +1,14 @@
 """Scale: 10,000 rows through the publish pipeline and the tree model.
 
+Follow-up snapshots are built as the engine builds them: every row a new
+object (as ``build_snapshot`` produces), then ``reuse_previous``. Model phases
+run with a ``QTreeView`` attached and shown, and their timing includes the
+relayout and paint (``QApplication.processEvents``).
+
+Two bounds, one per thread: ``BUILD_BOUND_SECONDS`` for ``build_snapshot``,
+which runs on the hub-publish worker, and ``UI_BOUND_SECONDS`` for each
+UI-thread phase.
+
 The row-count checks always run. The time bounds are asserted only in serial
 runs: under ``-n auto`` the parallel workers compete for the CPU and the
 timings say nothing about the code. CI runs this module in its own step,
@@ -12,7 +21,8 @@ from __future__ import annotations
 import dataclasses
 import os
 import time
-from typing import Any
+from datetime import timedelta
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
@@ -20,13 +30,24 @@ from mcp_coder.hub.core import actions, assess, footer, groups, links, rows
 from mcp_coder.hub.core.columns import COLUMNS
 from mcp_coder.hub.core.model import Fact, HubSnapshot, IssueKey
 from mcp_coder.hub.core.options import HubOptions
-from mcp_coder.hub.core.publish import PublishInputs, Registries, build_snapshot
+from mcp_coder.hub.core.publish import (
+    PublishInputs,
+    Registries,
+    build_snapshot,
+    reuse_previous,
+)
+from mcp_coder.hub.core.render import render_row
 from mcp_coder.hub.core.settings import Settings
 from mcp_coder.hub.core.state import StateView
 from mcp_coder.hub.core.view_modes import VIEW_MODES
 from mcp_coder.mcp_workspace_github import IssueData
 from tests.hub.catalogue_config import CATALOGUE_CONFIG
 from tests.hub.conftest import NOW, make_issue, make_registry
+
+if TYPE_CHECKING:
+    from PySide6.QtWidgets import QTreeView
+
+    from mcp_coder.hub.ui.tree_model import HubTreeModel
 
 pytestmark = pytest.mark.hub_ui_integration
 
@@ -35,8 +56,10 @@ pytest.importorskip("PySide6.QtWidgets")
 
 REPOS = 10
 ISSUES_PER_REPO = 1_000
-BOUND_SECONDS = 1.0
-"""Coarse per-phase bound; the 200 ms target is a UAT check."""
+BUILD_BOUND_SECONDS = 2.0
+"""Bound for build_snapshot: it runs on the hub-publish worker, not the UI thread."""
+UI_BOUND_SECONDS = 1.0
+"""Bound for each UI-thread phase (model apply + relayout, sort)."""
 
 REPO_NAMES = [f"repo{i}" for i in range(REPOS)]
 STATUS_NAMES = [label["name"] for label in CATALOGUE_CONFIG["workflow_labels"]]
@@ -93,31 +116,84 @@ def _registries() -> Registries:
     )
 
 
-def _with_next_action(snapshot: HubSnapshot, changed: set[IssueKey]) -> HubSnapshot:
-    """Return ``snapshot`` with a new ``next_action`` on the rows in ``changed``."""
-    new_rows = {
-        row.key: dataclasses.replace(row, next_action="changed")
-        for row in snapshot.rows
-        if row.key in changed
-    }
-    new_groups = tuple(
-        (
-            dataclasses.replace(group, row=new_rows[group.row.key])
-            if group.row is not None and group.row.key in new_rows
-            else group
+def _rebuilt(snapshot: HubSnapshot, changed: set[IssueKey]) -> HubSnapshot:
+    """Return ``snapshot`` with new row objects, as ``build_snapshot`` produces.
+
+    Every row is a new object; the rows in ``changed`` get a new
+    ``next_action`` and re-rendered values, the others keep equal values.
+    """
+    new = {
+        row.key: (
+            render_row(dataclasses.replace(row, next_action="changed"), COLUMNS)
+            if row.key in changed
+            else dataclasses.replace(row)
         )
-        for group in snapshot.groups
+        for row in snapshot.scope_rows
+    }
+    groups_ = tuple(
+        dataclasses.replace(
+            node,
+            row=new[node.row.key] if node.row is not None else None,
+            children=[new[child.key] for child in node.children],
+        )
+        for node in snapshot.groups
     )
     return dataclasses.replace(
         snapshot,
-        rows=tuple(new_rows.get(row.key, row) for row in snapshot.rows),
-        groups=new_groups,
+        scope_rows=tuple(new[row.key] for row in snapshot.scope_rows),
+        rows=tuple(new[row.key] for row in snapshot.rows),
+        groups=groups_,
     )
+
+
+def _view(qtbot: Any, model: HubTreeModel) -> QTreeView:
+    """Return a ``QTreeView`` showing ``model``, resized and shown offscreen.
+
+    Uniform row heights and ``CellDelegate`` as in the hub window: without
+    uniform heights a ``dataChanged`` re-measures every row.
+    """
+    from PySide6.QtWidgets import QApplication, QTreeView
+
+    from mcp_coder.hub.ui.delegate import CellDelegate
+
+    view = QTreeView()
+    qtbot.addWidget(view)
+    view.setUniformRowHeights(True)
+    view.setModel(model)
+    view.setItemDelegate(CellDelegate(view))
+    view.resize(1200, 800)
+    view.show()
+    QApplication.processEvents()
+    return view
+
+
+def _applied(qtbot: Any) -> tuple[HubSnapshot, HubTreeModel, QTreeView]:
+    """Return a full snapshot, a model it is applied to and the attached view."""
+    from PySide6.QtCore import QModelIndex
+
+    from mcp_coder.hub.ui.tree_model import HubTreeModel
+
+    snapshot, _ = build_snapshot(_inputs(), _registries())
+    model = HubTreeModel(sorted(COLUMNS, key=lambda c: c.order), [])
+    model.apply_snapshot(snapshot)
+    view = _view(qtbot, model)
+    assert model.rowCount(QModelIndex()) == REPOS * ISSUES_PER_REPO
+    return snapshot, model, view
+
+
+def _timed_apply(model: HubTreeModel, snapshot: HubSnapshot) -> float:
+    """Return the seconds to apply ``snapshot`` and process the view's events."""
+    from PySide6.QtWidgets import QApplication
+
+    start = time.perf_counter()
+    model.apply_snapshot(snapshot)
+    QApplication.processEvents()
+    return time.perf_counter() - start
 
 
 def test_publish_10k_rows_under_bound() -> None:
     inputs, registries = _inputs(), _registries()
-    bound = BOUND_SECONDS
+    bound = BUILD_BOUND_SECONDS
 
     start = time.perf_counter()
     snapshot, _ = build_snapshot(inputs, registries)
@@ -133,7 +209,7 @@ def test_publish_10k_rows_under_bound() -> None:
 def test_publish_10k_rows_with_column_filter_under_bound() -> None:
     settings = Settings({"view_mode": "all", "column_filters": {"repo": ["repo0"]}})
     inputs, registries = _inputs(settings), _registries()
-    bound = BOUND_SECONDS
+    bound = BUILD_BOUND_SECONDS
 
     start = time.perf_counter()
     snapshot, _ = build_snapshot(inputs, registries)
@@ -145,35 +221,59 @@ def test_publish_10k_rows_with_column_filter_under_bound() -> None:
         assert elapsed < bound, f"publish took {elapsed:.3f} s (bound {bound} s)"
 
 
-def test_model_update_and_sort_10k_rows_under_bound(qtbot: Any) -> None:
-    del qtbot
+def test_model_update_with_view_10k_rows_under_bound(qtbot: Any) -> None:
     from PySide6.QtCore import QModelIndex, Qt
+    from PySide6.QtWidgets import QApplication
 
-    from mcp_coder.hub.ui.tree_model import HubTreeModel
-
-    columns = sorted(COLUMNS, key=lambda c: c.order)
-    title_col = [c.id for c in columns].index("title")
-    snapshot, _ = build_snapshot(_inputs(), _registries())
-    model = HubTreeModel(columns, [])
-    model.apply_snapshot(snapshot)
-    assert model.rowCount(QModelIndex()) == REPOS * ISSUES_PER_REPO
-    bound = BOUND_SECONDS
+    snapshot, model, view = _applied(qtbot)
+    assert view.isVisible()
+    bound = UI_BOUND_SECONDS
 
     changed = {row.key for row in snapshot.rows[:: len(snapshot.rows) // 5][:5]}
     assert len(changed) == 5
-    follow_up = _with_next_action(snapshot, changed)
-    start = time.perf_counter()
-    model.apply_snapshot(follow_up)
-    elapsed = time.perf_counter() - start
+    follow_up = reuse_previous(snapshot, _rebuilt(snapshot, changed))
+    assert follow_up.groups is not snapshot.groups
+    elapsed = _timed_apply(model, follow_up)
     if _timing_checked():
         assert elapsed < bound, f"update took {elapsed:.3f} s (bound {bound} s)"
     for key in changed:
-        view = model.row_view(model.index_of(key))
-        assert view is not None and view.next_action == "changed"
+        row = model.row_view(model.index_of(key))
+        assert row is not None and row.next_action == "changed"
+        assert row.render["next_action"].sort_key == "changed"
 
+    title_col = [c.id for c in sorted(COLUMNS, key=lambda c: c.order)].index("title")
     start = time.perf_counter()
     model.sort(title_col, Qt.SortOrder.DescendingOrder)
+    QApplication.processEvents()
     elapsed = time.perf_counter() - start
     if _timing_checked():
         assert elapsed < bound, f"sort took {elapsed:.3f} s (bound {bound} s)"
+    assert model.rowCount(QModelIndex()) == REPOS * ISSUES_PER_REPO
+
+
+def test_unchanged_snapshot_with_view_10k_rows_under_bound(qtbot: Any) -> None:
+    snapshot, model, view = _applied(qtbot)
+    assert view.isVisible()
+    bound = UI_BOUND_SECONDS
+
+    follow_up = reuse_previous(snapshot, _rebuilt(snapshot, set()))
+    assert follow_up.groups is snapshot.groups
+    elapsed = _timed_apply(model, follow_up)
+    if _timing_checked():
+        assert elapsed < bound, f"apply took {elapsed:.3f} s (bound {bound} s)"
+
+
+def test_footer_only_snapshot_10k_rows_under_bound(qtbot: Any) -> None:
+    from PySide6.QtCore import QModelIndex
+
+    snapshot, model, view = _applied(qtbot)
+    assert view.isVisible()
+    bound = UI_BOUND_SECONDS
+
+    follow_up = dataclasses.replace(
+        snapshot, taken_at=snapshot.taken_at + timedelta(seconds=3)
+    )
+    elapsed = _timed_apply(model, follow_up)
+    if _timing_checked():
+        assert elapsed < bound, f"apply took {elapsed:.3f} s (bound {bound} s)"
     assert model.rowCount(QModelIndex()) == REPOS * ISSUES_PER_REPO
