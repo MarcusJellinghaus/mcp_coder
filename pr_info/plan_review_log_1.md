@@ -20,3 +20,29 @@ tasks
 applied
 applied
 applied
+
+## Round 2 — 2026-12-10
+
+**Findings**:
+
+pr_info/steps/step_2.md:71 — low — The Docs list leaves out `docs/hub/data-model.md:463` (the PR / branch row of the unknown-vs-empty table). That row says `branch_status` `not_found` / `ambiguous` gives an "empty cell with a why line". After this change the why-line appears only in the PR range, so add a short qualifier there.
+pr_info/steps/step_2.md:88 — low — "Leave the other cells alone" keeps the meaning cell of the `pr_range` row in `docs/hub/data-inventory/status-label.md:39`, "status where the PR column applies". That is wrong once the PR column applies at every status. Reword it to "statuses that gate the branch why-line and the held rule".
+pr_info/steps/step_1.md:7 — low — The prompt says to "see the new ones fail", but the new `"status-07 untrusted author"` and `"status-07 untrusted feedback"` cases already pass: those rules have no gate. Only the S07 / no-status `test_branch_not_resolved` variants and `"status-07 held problems ignored"` fail first. Say this in the prompt so the implementer doesn't try to make the untrusted cases fail.
+pr_info/steps/summary.md:40 — low — The before/after measurement of the core and GraphQL budget is an acceptance criterion, but no step or tracker item owns it. It depends on someone remembering it when the PR is created. Add an entry to the `## Pull Request` section of `pr_info/TASK_TRACKER.md` (or a note in step 2) so it reaches the PR description.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_2.md (Docs list, ~line 71), add an edit for docs/hub/data-model.md:463, the PR / branch row of the unknown-vs-empty table. Add a short qualifier: `branch_status` `not_found` / `ambiguous` gives an empty cell with a why-line only when the status is in the PR range, and an empty cell without a why-line otherwise.
+- In pr_info/steps/step_2.md (~line 88), replace 'Leave the other cells alone' with an instruction to reword the meaning cell of the `pr_range` row in docs/hub/data-inventory/status-label.md:39. Change it from 'status where the PR column applies' to 'statuses that gate the branch why-line and the held rule'.
+- In pr_info/steps/step_1.md (~line 7), fix the 'see the new ones fail' prompt. State that only the S07 / no-status `test_branch_not_resolved` variants and `"status-07 held problems ignored"` are expected to fail first. Also state that the new `"status-07 untrusted author"` and `"status-07 untrusted feedback"` cases already pass, because those rules have no gate.
+- Add an entry to the `## Pull Request` section of pr_info/TASK_TRACKER.md to measure the core and GraphQL API budget before and after the change and put the numbers in the PR description. This makes sure the acceptance criterion from pr_info/steps/summary.md:40 has an owner.
+
+**Changes**:
+
+applied
+applied
+applied
+applied
+applied
