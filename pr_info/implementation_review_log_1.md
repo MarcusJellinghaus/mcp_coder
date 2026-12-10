@@ -20,3 +20,20 @@ tasks
 applied
 applied
 applied
+
+## Round 2 — 2026-12-10
+
+**Findings**:
+
+`src/mcp_coder/hub/ui/stall.py:142` — medium — The stall logger measures lateness from the last heartbeat, not from when the next beat was due (`last + BEAT_MS`). The 100 ms beat period therefore counts as stall time. In the 200 ms DEBUG mode a UI block of about 100 ms is flagged, and a block of about 400 ms reaches the 500 ms WARNING threshold. The duration logged at line 148 (`last - self._start`) is also up to 100 ms too long. Fix: subtract `BEAT_MS / 1000` in both the detection check and the duration, and update the expectations in `tests/hub/ui/test_stall.py` (e.g. "700 ms", "300 ms").
+
+**Decisions**:
+
+tasks
+
+- In src/mcp_coder/hub/ui/stall.py (~lines 142-148), measure stall time from when the next beat was due (last heartbeat + BEAT_MS / 1000), not from the last heartbeat. Apply this both in the DEBUG/WARNING threshold check and in the logged duration, so the 100 ms beat period no longer counts as stall time. Update tests/hub/ui/test_stall.py to match: shift the logged-duration expectations (e.g. to "700 ms" and "300 ms"). Add a case where a UI block shorter than the DEBUG threshold plus the beat period is not flagged.
+
+**Changes**:
+
+applied
+applied
