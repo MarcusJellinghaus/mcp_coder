@@ -72,7 +72,10 @@ No production change in `notify.py`; this pins the issue's tray criterion. One
 parametrised test built with `make_snapshot(rows=...)` and `make_row(...)`
 (non-context rows): an unowned row (`assignment="none"`,
 `attention=Attention.YELLOW`, `attention_reasons=(UNOWNED_REASON,)`), with and
-without a second row at `Attention.RED`.
+without a second row at `Attention.RED`. Give the two rows distinct keys
+(`key=(DEFAULT_REPO, 1)` for the unowned row, `key=(DEFAULT_REPO, 2)` for the red
+row): `notify.compared_rows` maps rows by `row.key`, so with the shared
+`make_row` default the yellow row would be dropped and never compared.
 
 | case | rows | `worst_level` | `attention_count` |
 |---|---|---|---|
