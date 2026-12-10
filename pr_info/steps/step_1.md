@@ -4,8 +4,10 @@
 
 > Read `pr_info/steps/summary.md`, then implement `pr_info/steps/step_1.md` exactly.
 > TDD: add the test cases in `tests/hub/core/assess/test_pr_cell.py` and
-> `tests/hub/core/assess/test_attention.py` first, run them to see the new ones fail,
-> then change `src/mcp_coder/hub/core/assess/pr_cell.py` and
+> `tests/hub/core/assess/test_attention.py` first and run them. Only the S07 / no-status
+> `test_branch_not_resolved` variants and `"status-07 held problems ignored"` are expected
+> to fail first; the new `"status-07 untrusted author"` and `"status-07 untrusted feedback"`
+> cases already pass, because those rules have no gate. Then change `src/mcp_coder/hub/core/assess/pr_cell.py` and
 > `src/mcp_coder/hub/core/assess/attention.py`. Keep the change minimal. Run mypy, ruff
 > and the tests of both changed modules (unit filter from CLAUDE.md). Format the code
 > and make exactly one commit.

@@ -80,12 +80,17 @@ key set is wider.
   parents (`links.is_parent`) are skipped, since child PRs mention their epic". Add one
   sentence: outside the PR range, an issue with no status-91 event has no review watermark,
   so every non-❌ comment / changes-requested review counts as new (accepted).
+- `docs/hub/data-model.md` line ~463 (PR / branch row of the unknown-vs-empty table):
+  qualify the "empty cell with a why line" part: `branch_status` `not_found` /
+  `ambiguous` gives an empty cell with a why-line only when the status is in the PR range,
+  and an empty cell without a why-line otherwise.
 - `docs/hub/architecture.md` line 119, PR health row, trigger column: "active open issues
   except parents, after each issue poll".
 - `docs/hub/data-inventory/status-label.md` line 39 (`pr_range` row): the "Use in hub"
   cell "PR source selection (R-40, F3)" becomes "`no PR: branch …` why-line and held-rule
   gate (F3)"; the "breaks if missing" cell "PR column empty outside the range" becomes
-  "why-line / held rule shown outside the range". Leave the other cells alone.
+  "why-line / held rule shown outside the range"; the meaning cell "status where the PR
+  column applies" becomes "statuses that gate the branch why-line and the held rule".
 
 ## Checks and commit
 

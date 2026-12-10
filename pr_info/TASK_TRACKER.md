@@ -26,3 +26,5 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 <!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
 
 ## Pull Request
+
+- [ ] Measure the core and GraphQL API budget (rate-limit footer tooltip) with the hub running on the usual repos, before and after the change, and put the numbers in the PR description
