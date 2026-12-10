@@ -25,3 +25,23 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-10
+
+**Findings**:
+
+pr_info/steps/step_4.md:79 — medium — The plan changes the tool-inventory §1 `git_branch` row from `A` = `S` to `S, H`. That is wrong once step 3 lands. `epic_run` is the only skill whose `allowed-tools` grants `mcp__mcp-workspace__git_branch` (a search of `.claude/**` finds no other), and step 3 removes it. The value should be `H` alone, not `S, H`.
+pr_info/steps/step_4.md:60 — low — The `docs/repository-setup/README.md` edit adds only the agent row. The new `tools/hooks/epic_run_operator_allow.py` gets no internal (`I`) row, unlike the other mcp-coder-only `tools/` entries in that table (`tools/mlflow/*`, `tools/safe_delete_folder.py`).
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_4.md (around line 79), change the planned tool-inventory §1 `git_branch` row value from `S, H` to `H` alone. Step 3 removes `mcp__mcp-workspace__git_branch` from the `epic_run` skill's `allowed-tools`, and `epic_run` is the only skill that grants it.
+- In pr_info/steps/step_4.md (around line 60), extend the `docs/repository-setup/README.md` edit with an internal (`I`) row for `tools/hooks/epic_run_operator_allow.py`, next to the agent row. Use the same format as the existing mcp-coder-only `tools/` entries (`tools/mlflow/*`, `tools/safe_delete_folder.py`).
+
+**Changes**:
+
+applied
+applied
+applied
