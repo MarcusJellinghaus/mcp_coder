@@ -22,3 +22,24 @@ tasks
 applied
 applied
 applied
+
+## Round 2 — 2026-12-10
+
+**Findings**:
+
+`src/mcp_coder/workflows/vscodeclaude/assessment.py:300` — low — A session that goes inactive during launch grace is left without an `inactive_since` stamp. When grace ends its STATUS_ROWS kind stays SKIP, so the interactive signature does not change and no run is requested. Stamping, and with it the 5-min clock, waits for the 3-min fallback timer run. A launch whose window closes or fails within 60 s can therefore take up to about 8 min to restart or clean up, not 5.
+
+`src/mcp_coder/workflows/vscodeclaude/assessment_layers.py:177` — low — `CONFIRMING_REASON` hard-codes "5 min" instead of deriving it from `INACTIVE_CONFIRM_SECONDS`. Changing the constant would make the why-line, the cleanup "Skipping" line and the docs that quote it wrong without any error.
+
+**Decisions**:
+
+tasks
+
+- In src/mcp_coder/workflows/vscodeclaude/assessment.py around line 300, make sure a session that goes inactive during launch grace gets reconciled when grace ends, without waiting for the 3-min fallback timer. Either stamp `inactive_since` while the session is still in grace, so the 5-min confirm clock starts at once, or have the interactive signature or wake schedule account for the grace expiry so that grace ending requests a run. Add a unit test: a session goes inactive during launch grace, and once grace expires it is stamped or reconciled without a fallback timer run.
+- In src/mcp_coder/workflows/vscodeclaude/assessment_layers.py at line 177, build `CONFIRMING_REASON` from `INACTIVE_CONFIRM_SECONDS` (e.g. minutes = INACTIVE_CONFIRM_SECONDS // 60) instead of hard-coding "5 min", so the why-line and the cleanup "Skipping" line follow the constant.
+
+**Changes**:
+
+applied
+applied
+applied
