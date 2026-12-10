@@ -25,9 +25,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 1: Durable write and a last-good backup on every write — [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation: tests in `test_settings.py` / `test_settings_writer.py`, then `_read_object`, `_write_durable`, `_copy_corrupt`, `_write_file(path, text)` in `settings.py`; `_corrupt` removed; docs §5.1 `hub.json` row
-- [ ] Quality checks (pytest targeted, mypy, ruff) — fix all issues
-- [ ] Commit message prepared: `fix(hub): fsync hub.json writes and keep a last-good backup`
+- [x] Implementation: tests in `test_settings.py` / `test_settings_writer.py`, then `_read_object`, `_write_durable`, `_copy_corrupt`, `_write_file(path, text)` in `settings.py`; `_corrupt` removed; docs §5.1 `hub.json` row
+- [x] Quality checks (pytest targeted, mypy, ruff) — fix all issues
+- [x] Commit message prepared: `fix(hub): fsync hub.json writes and keep a last-good backup`
 
 ### Step 2: Recover from `hub.json.bak` and keep a load-problem record — [step_2.md](./steps/step_2.md)
 

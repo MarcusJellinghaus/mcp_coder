@@ -438,7 +438,7 @@ GitHub is the arbiter for issue facts; there are several writers by nature. **Th
 | PR, branch caches | hub `pr_health` source, coordinator `check_pr_health` | `PullRequestCache` / `BranchLookupCache` `save()` | newer snapshot wins; expired slots dropped (verified). |
 | Sessions file | vscodeclaude (CLI and F1's cycle), F1's `delete_session_folder` and `open_session` (through G2) | vscodeclaude functions | a process-local `SESSIONS_LOCK` serialises the hub's writers; no lock across processes (G-14): run only one of `.bat` loop / Launch interactive. |
 | Log cache | G5 helper (hub, Jenkins watch) | G5 | finished builds only; never rewritten. |
-| `hub.json` | hub | `SettingsStore` | atomic write. |
+| `hub.json` | hub | `SettingsStore` | durable write (temp file + fsync + `os.replace`); the last readable `hub.json` is kept as `hub.json.bak`, an unreadable one is copied to `hub.json.corrupt-<YYYYmmdd-HHMMSS>`. |
 | `labels.json`, `config.toml` | release / human | none | read-only for the hub. |
 
 ### 5.2 Label writes by hub actions
