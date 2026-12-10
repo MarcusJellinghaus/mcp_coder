@@ -40,6 +40,9 @@ logger = logging.getLogger(__name__)
 # Result bucket of one cleanup_session call (keys of cleanup_stale_sessions' dict).
 CleanupKind = Literal["deleted", "skipped"]
 
+DELETE_FAILED_REASON = "delete failed (queued)"
+"""Reason of the ``skipped`` outcome of a delete that failed (queued for retry)."""
+
 
 def get_stale_sessions(
     assessments: dict[str, SessionAssessment],
@@ -281,7 +284,7 @@ def cleanup_session(
                 record_outcome(outcomes, repo, issue, "deleted", reason)
             return "deleted"
         print(f"Failed to delete: {folder}")
-        record_outcome(outcomes, repo, issue, "skipped", "delete failed (queued)")
+        record_outcome(outcomes, repo, issue, "skipped", DELETE_FAILED_REASON)
         return "skipped"
 
     if action == SessionAction.REMOVE_MISSING:

@@ -511,6 +511,31 @@ def test_a_start_takes_a_slot_for_the_next_launch(
     assert result.global_facts[LAUNCH_CAPACITY].value == LaunchCapacity(1, 1)
 
 
+def test_a_session_started_during_the_batch_counts_against_capacity(
+    fakes: Fakes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fakes.max_sessions = 2
+
+    def user_starts_a_session(assessments: Any) -> bool:
+        # Runs after the batch assessment, before the first operation.
+        session = make_session(9, repo="owner/a")
+        fakes.store.append(session)
+        fakes.fresh[session["folder"]] = _assessment(
+            session["folder"], SessionAction.SKIP, within_grace=True
+        )
+        return False
+
+    monkeypatch.setattr(
+        interactive_launch, "stamp_inactive_since", user_starts_a_session
+    )
+    rows = [_row(5, "create", session=False), _row(6, "create", session=False)]
+    result = fakes.cycle().run(_ctx(_snapshot(rows, issues=[5, 6])))
+
+    assert [kwargs["current_count"] for kwargs, _ in fakes.start_calls] == [1]
+    assert result.global_facts[LAUNCH_CAPACITY].value == LaunchCapacity(2, 2)
+    assert all(locks == (True, True) for _, locks in fakes.assess_calls[1:])
+
+
 def test_a_restart_takes_a_slot_for_the_next_launch(fakes: Fakes) -> None:
     fakes.max_sessions = 1
     fakes.add_session(1, SessionAction.RESTART)

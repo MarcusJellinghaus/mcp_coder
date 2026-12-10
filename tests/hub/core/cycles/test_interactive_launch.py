@@ -30,6 +30,8 @@ from mcp_coder.hub.core.publish import STATUS_ROWS
 from mcp_coder.hub.core.repos import RepoRegistry
 from mcp_coder.hub.core.settings import Settings
 from mcp_coder.mcp_workspace_github import GitHubRateLimitError
+from mcp_coder.workflows.vscodeclaude.assessment_layers import CONFIRMING_REASON
+from mcp_coder.workflows.vscodeclaude.cleanup import DELETE_FAILED_REASON
 from mcp_coder.workflows.vscodeclaude.types import (
     LaunchCycleResult,
     LaunchOutcome,
@@ -39,7 +41,13 @@ from mcp_coder.workflows.vscodeclaude.types import (
     VSCodeClaudeSession,
     VSCodeClaudeSessionStore,
 )
-from tests.hub.conftest import NOW, make_issue, make_registry, make_snapshot
+from tests.hub.conftest import (
+    NOW,
+    make_issue,
+    make_registry,
+    make_session,
+    make_snapshot,
+)
 
 CONFIG: VSCodeClaudeConfig = {"workspace_base": "C:/w", "max_sessions": 4}
 PREV_CAPACITY = Fact(LaunchCapacity(1, 3), NOW)
@@ -58,10 +66,12 @@ class FakeLaunch:
         *,
         current: int = 2,
         raises: Exception | None = None,
+        restart_skips: dict[str, str] | None = None,
     ) -> None:
         self.outcomes = list(outcomes)
         self.current = current
         self.raises = raises
+        self.restart_skips = dict(restart_skips or {})
         self.calls: list[tuple[tuple[Any, ...], dict[str, Any]]] = []
         self.locks_held: list[tuple[bool, bool]] = []
 
@@ -69,6 +79,7 @@ class FakeLaunch:
         self.calls.append((args, kwargs))
         self.locks_held.append((SESSIONS_LOCK.locked(), DETECTION_LOCK.locked()))
         kwargs["outcomes"].extend(self.outcomes)
+        kwargs["restart_skip_reasons"].update(self.restart_skips)
         if self.raises is not None:
             raise self.raises
         return LaunchCycleResult(
@@ -478,6 +489,7 @@ def test_other_errors_propagate_after_logging(
 KEY5 = ("owner/a", 5)
 LAUNCH_ROW5 = _row("owner/a", 5, "create", folder=None)
 RESTART_ROW5 = _row("owner/a", 5, SessionAction.RESTART)
+DELETE_ROW5 = _row("owner/a", 5, SessionAction.DELETE)
 
 
 def _backoff_snapshot(rows: Sequence[StatusRow] = (LAUNCH_ROW5,)) -> HubSnapshot:
@@ -540,11 +552,18 @@ def test_skip_issues_are_casefolded(monkeypatch: pytest.MonkeyPatch) -> None:
     assert launch.calls[0][1]["skip_issues"] == frozenset({("owner/a", 7)})
 
 
-@pytest.mark.parametrize("row", [LAUNCH_ROW5, RESTART_ROW5], ids=["launch", "restart"])
+@pytest.mark.parametrize(
+    "row",
+    [LAUNCH_ROW5, RESTART_ROW5, DELETE_ROW5],
+    ids=["launch", "restart", "cleanup"],
+)
 def test_failed_retry_on_the_timer_path_renews_the_back_off(
     monkeypatch: pytest.MonkeyPatch, row: StatusRow
 ) -> None:
-    launch = FakeLaunch([_o("owner/a", 5, "skipped", "not started")])
+    launch = FakeLaunch(
+        [_o("owner/a", 5, "skipped", DELETE_FAILED_REASON)],
+        restart_skips={"C:/w/a_5": "branch check: no branch"},
+    )
     cycle = _backoff_cycle(launch, monkeypatch, NOW - timedelta(seconds=1))
     cycle.run(_ctx(_backoff_snapshot([row])))
 
@@ -552,6 +571,32 @@ def test_failed_retry_on_the_timer_path_renews_the_back_off(
     assert renewed.failures == 2
     assert renewed.retry_at == NOW + 2 * BACKOFF_BASE
     assert cycle.wake_at() == renewed.retry_at
+
+
+@pytest.mark.parametrize("row", [RESTART_ROW5, DELETE_ROW5], ids=["restart", "cleanup"])
+def test_retry_held_as_skip_by_the_fresh_decision_keeps_the_back_off(
+    monkeypatch: pytest.MonkeyPatch, row: StatusRow
+) -> None:
+    launch = FakeLaunch([_o("owner/a", 5, "skipped", CONFIRMING_REASON)])
+    cycle = _backoff_cycle(launch, monkeypatch, NOW - timedelta(seconds=1))
+    before = _backoff_of(cycle)
+    cycle.run(_ctx(_backoff_snapshot([row])))
+
+    assert _backoff_of(cycle) == before
+
+
+def test_launch_retry_of_an_issue_with_a_session_keeps_the_back_off(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    launch = FakeLaunch()
+    cycle = _backoff_cycle(launch, monkeypatch, NOW - timedelta(seconds=1))
+    cycle._load_store = lambda: _store(  # pylint: disable=protected-access
+        [make_session(5, repo="owner/a")]
+    )
+    before = _backoff_of(cycle)
+    cycle.run(_ctx(_backoff_snapshot()))
+
+    assert _backoff_of(cycle) == before
 
 
 @pytest.mark.parametrize(

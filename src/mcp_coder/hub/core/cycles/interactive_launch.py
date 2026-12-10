@@ -8,15 +8,17 @@ apart.
 A timer run is the full fallback: one ``run_launch_cycle`` call under
 ``session_change_locks``, fed from the snapshot's issues (no re-fetch), with
 its housekeeping (``.to_be_deleted`` retry, orphan warnings). Issues in
-back-off are neither restarted nor launched (``skip_issues``); the expired
-back-offs it retries are cleared, renewed or kept from its outcomes.
+back-off are neither restarted nor launched (``skip_issues``); an expired
+back-off it retries is cleared on success, renewed only when the retried
+operation was tried and failed, and kept otherwise.
 
 A requested run acts per issue on the operations ``plan_ops`` derives from
 ``STATUS_ROWS``. One short ``session_change_locks`` block assesses every
 session and stamps ``inactive_since``; then each operation takes
 ``SESSIONS_LOCK`` alone, re-assesses its one session with ``DETECTION_LOCK``
 held only around ``build_assessments``, and acts only if the fresh decision
-still calls for it. A failed operation backs its issue off.
+still calls for it; a launch recounts the occupied slots of all sessions
+there instead. A failed operation backs its issue off.
 
 ``wake_at()`` is the earliest future back-off expiry: the engine then starts
 a requested run, so a retry does not wait for the timer.
@@ -42,7 +44,10 @@ from mcp_coder.workflows.vscodeclaude.assessment import (
     occupied_count,
     stamp_inactive_since,
 )
-from mcp_coder.workflows.vscodeclaude.cleanup import cleanup_session
+from mcp_coder.workflows.vscodeclaude.cleanup import (
+    DELETE_FAILED_REASON,
+    cleanup_session,
+)
 from mcp_coder.workflows.vscodeclaude.config import load_vscodeclaude_config
 from mcp_coder.workflows.vscodeclaude.cycle import run_launch_cycle
 from mcp_coder.workflows.vscodeclaude.detection import LAUNCH_GRACE_SECONDS
@@ -191,6 +196,49 @@ def _find_session(
         if session["folder"] == folder or str(Path(session["folder"])) == wanted:
             return session
     return None
+
+
+def _timer_op_failed(  # pylint: disable=too-many-arguments,too-many-positional-arguments
+    op: Op,
+    outcomes: Sequence[LaunchOutcome],
+    restart_skips: Mapping[str, str],
+    store: Sequence[VSCodeClaudeSession],
+    at_capacity: frozenset[str],
+    registry: RepoRegistry,
+) -> bool:
+    """Tell whether a timer run tried ``op`` and it failed.
+
+    A restart failed when ``restart_closed_sessions`` tried and skipped its
+    folder; a cleanup when its delete failed; a launch when it did not start
+    although the issue had no session and its repo a free slot (as a
+    requested run's ``_start``). A decision the run held (SKIP, HOLD, grace)
+    is no failure.
+
+    Args:
+        op: The retried operation (planned from the snapshot).
+        outcomes: The run's outcomes; a success was already handled.
+        restart_skips: ``folder -> reason`` of the run's restart skips.
+        store: The sessions before the run.
+        at_capacity: Casefolded full names of the repos at capacity.
+        registry: Maps an outcome to its canonical key.
+
+    Returns:
+        True when the operation was tried and failed.
+    """
+    if op.kind == "restart":
+        wanted = str(Path(op.folder or ""))
+        return op.folder is not None and any(
+            str(Path(folder)) == wanted for folder in restart_skips
+        )
+    if op.kind == "cleanup":
+        return any(
+            o.issue is not None
+            and o.kind == "skipped"
+            and o.reason == DELETE_FAILED_REASON
+            and registry.canonical_key(o.repo, o.issue) == op.key
+            for o in outcomes
+        )
+    return op.key[0].casefold() not in at_capacity and not _has_session(store, op.key)
 
 
 def _has_session(store: Sequence[VSCodeClaudeSession], key: IssueKey) -> bool:
@@ -382,7 +430,7 @@ class InteractiveLaunchCycle:
             if held.retry_at > start
         )
         retried = {
-            op.key: op.kind
+            op.key: op
             for op in plan_ops(
                 _status_rows(ctx),
                 ctx.snapshot.issues,
@@ -394,14 +442,14 @@ class InteractiveLaunchCycle:
             if op.key in self._backoff and self._backoff[op.key].retry_at <= start
         }
         outcomes: list[LaunchOutcome] = []
+        restart_skips: dict[str, str] = {}
         completed = False
         with session_change_locks(ctx.stop, self._lock_poll) as held:
             if not held or ctx.stop.is_set():
                 return self._carry_over(ctx)
             config = self._load_config()
-            cache = snapshot_cache(
-                ctx.snapshot, ctx.registry, self._load_store()["sessions"]
-            )
+            store = self._load_store()["sessions"]
+            cache = snapshot_cache(ctx.snapshot, ctx.registry, store)
             try:
                 result = self._launch(
                     [ref.name for ref in ctx.registry.refs],
@@ -415,6 +463,7 @@ class InteractiveLaunchCycle:
                     log_level=logging.DEBUG,
                     outcomes=outcomes,
                     skip_issues=skip,
+                    restart_skip_reasons=restart_skips,
                 )
                 completed = True
             except GitHubRateLimitError as exc:
@@ -425,7 +474,9 @@ class InteractiveLaunchCycle:
                 )
             finally:
                 self._log.emit(outcomes, partial=not completed)
-        self._settle_timer_backoff(retried, outcomes, ctx.registry, start)
+        self._settle_timer_backoff(
+            retried, outcomes, restart_skips, store, ctx.registry, start
+        )
         now = _now()
         return CycleResult(
             facts=self._merge_outcomes(outcomes, ctx.registry, now),
@@ -436,38 +487,43 @@ class InteractiveLaunchCycle:
             },
         )
 
-    def _settle_timer_backoff(
+    def _settle_timer_backoff(  # pylint: disable=too-many-arguments,too-many-positional-arguments
         self,
-        retried: Mapping[IssueKey, OpKind],
+        retried: Mapping[IssueKey, Op],
         outcomes: Sequence[LaunchOutcome],
+        restart_skips: Mapping[str, str],
+        store: Sequence[VSCodeClaudeSession],
         registry: RepoRegistry,
         now: datetime,
     ) -> None:
         """Update the back-off of the keys expired at ``now`` from a timer run.
 
-        A retried key with a success outcome is cleared; a retried launch
-        whose repo was at capacity keeps its entry; any other retried key is
-        renewed. An expired key the run did not retry (no longer planned) is
-        dropped, so it stops waking the cycle.
+        A retried key with a success outcome is cleared; one whose operation
+        the run tried and that failed (``_timer_op_failed``) is renewed; any
+        other retried key keeps its entry, as a requested run's ``skipped``
+        operation does. An expired key the run did not retry (no longer
+        planned) is dropped, so it stops waking the cycle.
         """
         succeeded = {
             registry.canonical_key(o.repo, o.issue)
             for o in outcomes
             if o.issue is not None and o.kind in _SUCCESS_KINDS
         }
-        at_capacity = {
+        at_capacity = frozenset(
             o.repo.casefold()
             for o in outcomes
             if o.issue is None
             and o.kind == "skipped"
             and o.reason.startswith(_CAPACITY_REASON)
-        }
+        )
         expired = [key for key, b in self._backoff.items() if b.retry_at <= now]
         for key in expired:
-            kind = retried.get(key)
-            if kind is None or key in succeeded:
+            op = retried.get(key)
+            if op is None or key in succeeded:
                 del self._backoff[key]
-            elif kind != "launch" or key[0].casefold() not in at_capacity:
+            elif _timer_op_failed(
+                op, outcomes, restart_skips, store, at_capacity, registry
+            ):
                 self._backoff[key] = next_backoff(self._backoff[key], now)
 
     def _reconcile(self, ctx: CycleContext) -> CycleResult:
@@ -546,7 +602,7 @@ class InteractiveLaunchCycle:
         for op in ops:
             if ctx.stop.is_set():
                 return
-            result = self._run_op(op, ctx, config, cache, batch.occupied, outcomes)
+            result = self._run_op(op, ctx, config, cache, batch, outcomes)
             if result == "capacity":
                 return
             if result == "done":
@@ -563,7 +619,7 @@ class InteractiveLaunchCycle:
         ctx: CycleContext,
         config: VSCodeClaudeConfig,
         cache: dict[str, dict[int, IssueData]],
-        occupied: int,
+        batch: _Batch,
         outcomes: list[LaunchOutcome],
     ) -> OpResult:
         """Run one operation under ``SESSIONS_LOCK``, re-checked against the store.
@@ -571,7 +627,7 @@ class InteractiveLaunchCycle:
         A session operation re-assesses its session (``DETECTION_LOCK`` held
         only for that) and acts only outside launch grace and while the fresh
         decision still calls for it. A launch needs no session of its issue
-        in the store and a free slot.
+        in the store and a free slot, recounted from the store.
 
         Returns:
             How the operation ended (see ``OpResult``).
@@ -581,7 +637,7 @@ class InteractiveLaunchCycle:
                 return "skipped"
             store = self._load_store()["sessions"]
             if op.kind == "launch":
-                return self._launch_op(op, ctx, config, store, occupied, outcomes)
+                return self._launch_op(op, ctx, config, cache, store, batch, outcomes)
             session = _find_session(store, op.folder)
             if session is None:
                 return "skipped"
@@ -616,11 +672,18 @@ class InteractiveLaunchCycle:
         op: Op,
         ctx: CycleContext,
         config: VSCodeClaudeConfig,
-        store: Sequence[VSCodeClaudeSession],
-        occupied: int,
+        cache: dict[str, dict[int, IssueData]],
+        store: list[VSCodeClaudeSession],
+        batch: _Batch,
         outcomes: list[LaunchOutcome],
     ) -> OpResult:
         """Launch the op's issue unless it has a session or no slot is free.
+
+        The caller holds ``SESSIONS_LOCK``. The occupied slots are recounted
+        over a fresh assessment of every stored session (``DETECTION_LOCK``
+        held only for that), so a session started since the batch began, by
+        an Open-session action or the CLI, takes a slot; ``batch.occupied``
+        never drops below the batch's own count.
 
         Returns:
             ``"capacity"`` at capacity (with one repo-level ``skipped``
@@ -629,6 +692,12 @@ class InteractiveLaunchCycle:
         """
         if _has_session(store, op.key):
             return "skipped"
+        with DETECTION_LOCK:
+            fresh = build_assessments(
+                store, cache, fetch_missing=False, decision_log_level=logging.DEBUG
+            )
+        batch.occupied = max(batch.occupied, occupied_count(fresh))
+        occupied = batch.occupied
         max_sessions = config["max_sessions"]
         if occupied >= max_sessions:
             record_outcome(

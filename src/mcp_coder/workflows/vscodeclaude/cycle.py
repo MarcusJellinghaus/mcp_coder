@@ -143,6 +143,7 @@ def run_launch_cycle(
     log_level: int | None = None,
     outcomes: list[LaunchOutcome] | None = None,
     skip_issues: Collection[tuple[str, int]] = frozenset(),
+    restart_skip_reasons: dict[str, str] | None = None,
 ) -> LaunchCycleResult:
     """Run one cleanup → restart → apply → launch cycle.
 
@@ -181,6 +182,10 @@ def run_launch_cycle(
             casefolded: their sessions are not restarted and the issues are
             not launched. Assessment, cleanup, apply and the capacity count
             still cover them.
+        restart_skip_reasons: Optional caller-owned sink, passed to
+            ``restart_closed_sessions`` as ``skip_reasons``: ``folder ->
+            reason`` for each RESTART candidate it tried and did not restart.
+            ``None`` passes nothing.
 
     Returns:
         The cycle's data; the summary lines are already logged.
@@ -281,13 +286,16 @@ def run_launch_cycle(
     # message and the not-yet-migrated status table (Step 8).
     # Filled as sessions relaunch, so a rate limit partway keeps them.
     restarted: list[VSCodeClaudeSession] = []
+    restart_kwargs: dict[str, Any] = dict(sink_kwargs)
+    if restart_skip_reasons is not None:
+        restart_kwargs["skip_reasons"] = restart_skip_reasons
     if rate_limited is None:
         try:
             restart_closed_sessions(
                 assessments=restart_assessments,
                 cached_issues_by_repo=cache,
                 restarted=restarted,
-                **sink_kwargs,
+                **restart_kwargs,
             )
         except Exception as exc:  # pylint: disable=broad-exception-caught
             rate_limited = rate_limit_or_raise(exc)

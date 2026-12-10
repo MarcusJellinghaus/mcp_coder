@@ -377,6 +377,25 @@ class TestSkipIssues:
         assert skip_mocks.apply_assessments.call_args.args[0] == full_map
         assert set(supplied["owner/repo1"]) == {1, 2, 3}
 
+    def test_restart_skip_reasons_sink_is_passed_to_restart(
+        self, skip_mocks: SimpleNamespace
+    ) -> None:
+        sink: dict[str, str] = {}
+
+        run_launch_cycle(
+            ["repo1"],
+            _CONFIG,
+            max_sessions=5,
+            cleanup=True,
+            repo_filter=None,
+            skip_github_install=False,
+            cached_issues_by_repo={"owner/repo1": {}},
+            restart_skip_reasons=sink,
+        )
+
+        restart_kwargs = skip_mocks.restart_closed_sessions.call_args.kwargs
+        assert restart_kwargs["skip_reasons"] is sink
+
     def test_default_skips_nothing(self, skip_mocks: SimpleNamespace) -> None:
         issues: dict[int, Any] = {n: MagicMock(name=f"issue{n}") for n in (1, 2)}
 
