@@ -453,6 +453,8 @@ GitHub is the arbiter for issue facts; there are several writers by nature. **Th
 
 **Launch bot cycle** (F4): steps 1 and 2 happen inside the coordinator. The hub doesn't re-read the cache; it builds replacement `IssueData` from the dispatch records: `STARTED` / `NOT_STARTED` → the label's `next_label`, park → the blocked target; none for `STARTED_LABEL_RATE_LIMITED`. `fetched_at` is the repo's `last_fetched`, so the next `issue_cache` poll still wins. `NOT_STARTED`: the coordinator patches the cache to `next_label` although no job started, so the issue stays there until a full refresh and isn't retried meanwhile — existing coordinator behaviour, mirrored by the hub.
 
+**Started builds** (#1725): the `build_refresh` source re-reads (`refresh_issue_in_cache`) an issue once a new queued or running build of a step appears in `STARTED_BUILDS` and the cached labels lack the step's busy label; up to 3 retries on the next `jenkins` polls while the issue holds the dispatch label or no status label. Skipped while the Launch bot cycle runs — its own dispatch is already patched in.
+
 ### 5.3 Unknown vs. empty
 
 | Field | Unknown | Empty / no | Rule |

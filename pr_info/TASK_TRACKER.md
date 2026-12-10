@@ -37,9 +37,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 3: `build_refresh` re-reads the issue of a started build ([step_3.md](./steps/step_3.md))
 
-- [ ] Implementation: `test_build_refresh_started.py`; start trigger, retries, shared read loop in `build_refresh.py`; docs (data-model §5.2)
-- [ ] Quality checks (mypy, ruff, targeted pytest, full unit suite) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: `test_build_refresh_started.py`; start trigger, retries, shared read loop in `build_refresh.py`; docs (data-model §5.2)
+- [x] Quality checks (mypy, ruff, targeted pytest, full unit suite) — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 
