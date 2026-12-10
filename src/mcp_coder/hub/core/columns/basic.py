@@ -181,6 +181,7 @@ STATUS_COLUMN = ColumnSpec(
     double_click=(REFRESH_ISSUE.id,),
     filter_values=lambda row: (_status_text(row),),
     chip=_status_chip,
+    first_order="desc",
 )
 NEXT_ACTION_COLUMN = ColumnSpec(
     id="next_action",

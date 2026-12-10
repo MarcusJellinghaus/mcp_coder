@@ -600,7 +600,7 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
         orientation: Qt.Orientation,
         role: int = Qt.ItemDataRole.DisplayRole,
     ) -> Any:
-        """Return the column header text; the Next Action header tooltip."""
+        """Return header text, Next Action tooltip, first-click sort order."""
         if orientation != Qt.Orientation.Horizontal or not (
             0 <= section < len(self._columns)
         ):
@@ -608,6 +608,12 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
         spec = self._columns[section]
         if role == Qt.ItemDataRole.DisplayRole:
             return spec.header
+        if role == Qt.ItemDataRole.InitialSortOrderRole:
+            return (
+                Qt.SortOrder.DescendingOrder
+                if spec.first_order == "desc"
+                else Qt.SortOrder.AscendingOrder
+            )
         if role == Qt.ItemDataRole.ToolTipRole and spec.id == _NEXT_ACTION:
             return ATTENTION_LEGEND
         return None

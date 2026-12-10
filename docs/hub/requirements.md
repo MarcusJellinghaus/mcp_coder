@@ -69,7 +69,7 @@ The steps are the sub-issues of epic [#1561](https://github.com/MarcusJellinghau
 - **R-11** Status column shows number and name (`01: created`) after a small square chip in the label colour from `labels.json`; the cell keeps the row's attention tint. The label description is the tooltip.
 - **R-12** Tree grouped by work group, one level deep. Standalone issues sit alongside. Repo is a column, not a grouping, so a cross-repo chain is never split.
 - **R-13** Epic rows show progress ("3 of 10 done"), only when the issue has sub-issues (`sub_issues_total > 0`). An epic-flagged issue without sub-issues is shown as an ordinary issue: no group, no progress.
-- **R-14** Click a column header to sort (within work groups). Right-click the header to show or hide columns; a column can be hidden by default. Sort, filters, visible columns, column widths and window geometry are remembered between runs.
+- **R-14** Click a column header to sort (within work groups). The first click sorts ascending, except Status: descending (furthest along on top; `99` / `99f`, merged rows included, come first). Right-click the header to show or hide columns; a column can be hidden by default. Sort, filters, visible columns, column widths and window geometry are remembered between runs.
 - **R-15** Next Action tooltip explains why the row is listed and why it got this action (e.g. "folder still exists, VS Code closed, label changed since launch"), from the same signals as `vscodeclaude status --explain`.
 - **R-16** Shows when issues were last fetched, per repo.
 

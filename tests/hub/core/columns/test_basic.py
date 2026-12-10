@@ -288,6 +288,13 @@ def test_status_without_flow_sorts_after_flow() -> None:
     assert [STATUS_COLUMN.text(row) for row in ordered] == ["", "99:a", "01:b"]
 
 
+def test_first_order() -> None:
+    assert STATUS_COLUMN.first_order == "desc"
+    others = {column.id: column.first_order for column in COLUMNS}
+    del others["status"]
+    assert set(others.values()) == {"asc"}
+
+
 def test_column_parts() -> None:
     assert ISSUE_COLUMN.parts == {ISSUE}
     assert TITLE_COLUMN.parts == {ISSUE}

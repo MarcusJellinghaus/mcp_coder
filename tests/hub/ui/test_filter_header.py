@@ -133,6 +133,26 @@ def test_label_click_sorts(qtbot: Any, make_hub_window: Builder) -> None:
     assert window.findChild(FilterPopup) is None
 
 
+@pytest.mark.parametrize(
+    ("col", "descending"),
+    [(REPO_COL, False), (STATUS_COL, True)],
+    ids=["repo ascending", "status descending"],
+)
+def test_first_label_click_sort_order(
+    qtbot: Any, make_hub_window: Builder, col: int, descending: bool
+) -> None:
+    from PySide6.QtCore import Qt
+
+    expected = (
+        Qt.SortOrder.DescendingOrder if descending else Qt.SortOrder.AscendingOrder
+    )
+    window = _open(qtbot, make_hub_window)
+    header = window.tree.header()
+    _click(qtbot, window, _label_centre(window, col))
+    assert header.sortIndicatorSection() == col
+    assert header.sortIndicatorOrder() == expected
+
+
 def test_right_press_on_glyph_passes_through(
     qtbot: Any, make_hub_window: Builder
 ) -> None:
