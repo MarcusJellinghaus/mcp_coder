@@ -23,8 +23,26 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: `issue_cache` interval 3 min → 70 s ([step_1.md](./steps/step_1.md))
+
+- [ ] Implementation: interval assertion, footer tooltip wording and `_duration` tests; `IssueCacheSource.interval = 70 s`, `_duration` / `_stretch_line` in `footer/rate_limit.py`; docs (data-model §4.2, hub-memory-and-settings.md)
+- [ ] Quality checks (mypy, ruff, targeted pytest) — fix all issues
+- [ ] Commit message prepared
+
+### Step 2: `jenkins` source publishes `STARTED_BUILDS` ([step_2.md](./steps/step_2.md))
+
+- [ ] Implementation: move fakes to `tests/hub/core/sources/jenkins_fakes.py`, `test_jenkins_started.py`; `StartKey`, `STARTED_BUILDS`, `_start_pairs`, pair tracking in `JenkinsSource`; docs (data-model §3 row)
+- [ ] Quality checks (mypy, ruff, targeted pytest) — fix all issues
+- [ ] Commit message prepared
+
+### Step 3: `build_refresh` re-reads the issue of a started build ([step_3.md](./steps/step_3.md))
+
+- [ ] Implementation: `test_build_refresh_started.py`; start trigger, retries, shared read loop in `build_refresh.py`; docs (data-model §5.2)
+- [ ] Quality checks (mypy, ruff, targeted pytest, full unit suite) — fix all issues
+- [ ] Commit message prepared
 
 ## Pull Request
 
+- [ ] PR review: review the full branch diff against the base branch and address findings
+- [ ] PR summary prepared
 - [ ] Measure the steady-state GitHub request cost of the 70 s `issue_cache`: run the hub live before and after the change, read core / search / GraphQL budget from the rate-limit footer over a fixed window, and record the numbers in the PR description (see summary.md "PR note").
