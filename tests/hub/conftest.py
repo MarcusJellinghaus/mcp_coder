@@ -65,7 +65,12 @@ from mcp_coder.hub.core.rows.favourites import (
     LOCAL_FAVOURITES_KEY,
     toggle_local_favourite,
 )
-from mcp_coder.hub.core.settings import Settings, SettingsStore
+from mcp_coder.hub.core.settings import (
+    SETTINGS_VERSION,
+    SETTINGS_VERSION_KEY,
+    Settings,
+    SettingsStore,
+)
 from mcp_coder.hub.core.sources.base import PollContext
 from mcp_coder.hub.core.view_modes import VIEW_MODES
 from mcp_coder.mcp_workspace_github import IssueData
@@ -593,10 +598,13 @@ class EngineFactory:
         *,
         settings: Mapping[str, Any] | None = None,
         repos: RepoRegistry | None = None,
+        marker: bool = True,
         **overrides: Any,
     ) -> HubEngine:
         """Return an engine; ``settings`` is written to its ``hub.json`` first.
 
+        With ``marker`` (default) the file gets the settings version, so it is
+        not migrated; ``marker=False`` gives a pre-migration ``hub.json``.
         Defaults: no sources / cycles / actions, one selector picking every
         cached issue, a registry provider returning ``repos`` (default
         ``owner/repo``), a ``FakeClock``, a ``SnapshotRecorder`` and a one-hour
@@ -604,7 +612,8 @@ class EngineFactory:
         """
         path = self._tmp_path / f"hub{len(self.engines)}.json"
         if settings is not None:
-            path.write_text(json.dumps(settings), encoding="utf-8")
+            saved = {SETTINGS_VERSION_KEY: SETTINGS_VERSION} if marker else {}
+            path.write_text(json.dumps({**saved, **settings}), encoding="utf-8")
         if repos is None:
             repos = make_registry("repo")
         values: dict[str, Any] = {

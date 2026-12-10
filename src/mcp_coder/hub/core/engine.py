@@ -36,6 +36,7 @@ from .filters import (
 )
 from .footer.base import FooterSegment
 from .groups import Grouper
+from .launch_notices import apply_settings_notices, log_settings_problem
 from .links import LinkIndexBuilder
 from .model import (
     HubSnapshot,
@@ -251,9 +252,16 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
             root.setLevel(min(root.level, logging.INFO))
         for handler in self._log_handlers.values():
             root.addHandler(handler)
-        self._store.log_load_problem()
+        log_settings_problem(self._store)
         self._warn_once = warn_once.install()
         self._store.set_on_change(self._on_settings_change)
+        # Before the first tick: a tick starts cycles, which read the
+        # migrated launch settings.
+        try:
+            self._registry = self._registry_provider()
+            apply_settings_notices(self._store, *self._registry)
+        except Exception:  # pylint: disable=broad-exception-caught
+            logger.exception("Hub settings notices failed")
         try:
             self.tick()
         except Exception:  # pylint: disable=broad-exception-caught

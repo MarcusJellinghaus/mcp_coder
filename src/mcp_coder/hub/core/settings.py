@@ -20,7 +20,7 @@ import shutil
 import threading
 import time
 import uuid
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -45,6 +45,12 @@ DEFAULTS: Mapping[str, Any] = {
     "tray": {"close_to_tray": True},
     "favourites": {"local": []},
 }
+
+SETTINGS_VERSION_KEY = "settings_version"
+SETTINGS_VERSION = 2
+"""``hub.json`` format version; a file without it predates the launch defaults."""
+
+_LAUNCH_KEYS = ("bot", "interactive")
 
 _MISSING = object()
 _REPLACE_RETRY_DELAY = 0.05
@@ -251,24 +257,32 @@ class SettingsStore:
         self._writing = False
         self._closing = False
         self._load_problem: SettingsLoadProblem | None = None
+        self._needs_migration = False
         self._data: dict[str, Any] = self._load()
 
     def _load(self) -> dict[str, Any]:
-        """Load ``hub.json``, falling back to ``hub.json.bak``, then to ``{}``.
+        """Load ``hub.json``, falling back to ``hub.json.bak``, then to defaults.
 
         A missing ``hub.json`` is a fresh install: no record, even with a
         ``.bak``. An unreadable one sets ``_load_problem``. Logs at DEBUG
         only: the hub's handlers are not attached yet, so the WARNING is
         emitted later by ``log_load_problem``. Writes nothing.
 
+        Data read from ``hub.json`` or ``hub.json.bak`` without
+        ``SETTINGS_VERSION_KEY`` is marked for ``migrate_launch_defaults``;
+        a fresh install or a reset to defaults starts with the marker.
+
         Returns:
-            The loaded settings data; ``{}`` when defaults apply.
+            The loaded settings data; ``{SETTINGS_VERSION_KEY: SETTINGS_VERSION}``
+            when defaults apply.
         """
+        fresh: dict[str, Any] = {SETTINGS_VERSION_KEY: SETTINGS_VERSION}
         data, error = _read_object(self._path)
         if data is not None:
+            self._needs_migration = SETTINGS_VERSION_KEY not in data
             return data
         if error is None:
-            return {}
+            return fresh
         bak = self._path.with_name(self._path.name + ".bak")
         bak_data, bak_error = _read_object(bak)
         if bak_data is not None:
@@ -287,6 +301,7 @@ class SettingsStore:
                 error,
                 bak,
             )
+            self._needs_migration = SETTINGS_VERSION_KEY not in bak_data
             return bak_data
         self._load_problem = SettingsLoadProblem(
             "defaults",
@@ -299,18 +314,57 @@ class SettingsStore:
             self._path,
             self._load_problem.error,
         )
-        return {}
+        return fresh
 
     @property
     def load_problem(self) -> SettingsLoadProblem | None:
         """Why the settings were not loaded from ``hub.json``; ``None`` if they were."""
         return self._load_problem
 
-    def log_load_problem(self) -> None:
-        """Log the load problem as one WARNING; no-op without one."""
+    def log_load_problem(self, log: logging.Logger | None = None) -> None:
+        """Log the load problem as one WARNING on ``log``; no-op without one.
+
+        Args:
+            log: The logger to use; this module's logger when ``None``.
+        """
         problem = self._load_problem
         if problem is not None:
-            logger.warning("%s\n%s", problem.text(), problem.details())
+            (log or logger).warning("%s\n%s", problem.text(), problem.details())
+
+    def migrate_launch_defaults(self, names: Iterable[str]) -> tuple[str, ...]:
+        """Save ``false`` for ``bot`` / ``interactive`` of repos without a value.
+
+        Runs once, only for a ``hub.json`` read without the version marker;
+        the marker is set in the same save. Explicit values stay as they are.
+
+        Returns:
+            The repo names that got at least one new ``false``; ``()`` when
+            no migration was due.
+        """
+        changed: list[str] = []
+        with self._lock:
+            if not self._needs_migration:
+                return ()
+            self._needs_migration = False
+            repos = self._data.get("repos")
+            if not isinstance(repos, dict):
+                repos = {}
+            for name in names:
+                entry = repos.get(name)
+                if not isinstance(entry, dict):
+                    entry = {}
+                    repos[name] = entry
+                added = False
+                for key in _LAUNCH_KEYS:
+                    if key not in entry:
+                        entry[key] = False
+                        added = True
+                if added:
+                    changed.append(name)
+            self._data["repos"] = repos
+            self._data[SETTINGS_VERSION_KEY] = SETTINGS_VERSION
+            self._persist_locked()
+        return tuple(changed)
 
     def get(self, path: str, default: Any = None) -> Any:
         """Return the current value at a dotted path (see ``Settings.get``)."""
@@ -343,14 +397,18 @@ class SettingsStore:
                     node[part] = child
                 node = child
             node[parts[-1]] = copy.deepcopy(new)
-            if self._thread is not None:
-                self._dirty = True
-                self._lock.notify_all()
-            else:
-                self._save()
+            self._persist_locked()
             callback = self._callback
         if notify and callback is not None:
             callback(path, old, new)
+
+    def _persist_locked(self) -> None:
+        """Save now, or hand the save to the writer thread. Holds the lock."""
+        if self._thread is not None:
+            self._dirty = True
+            self._lock.notify_all()
+        else:
+            self._save()
 
     def _save(self) -> None:
         """Write synchronously; on failure keep the in-memory values. Holds the lock."""

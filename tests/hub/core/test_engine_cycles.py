@@ -117,6 +117,24 @@ def test_empty_repo_set_skips_the_run(engine_factory: EngineFactory) -> None:
     assert not cycle.contexts
 
 
+def test_start_migrates_settings_before_the_first_cycle(
+    engine_factory: EngineFactory,
+) -> None:
+    cycle = FakeCycle()
+    engine, recorder, _ = _engine(
+        engine_factory,
+        cycle,
+        repos=make_registry("repo", "other"),
+        marker=False,
+    )
+    engine.start()
+    recorder.wait(_ran("cyc"))
+    repos = cycle.contexts[0].settings.data["repos"]
+    assert repos["repo"] == {"interactive": True, "bot": False}
+    assert repos["other"] == {"bot": False, "interactive": False}
+    assert engine.settings.get("settings_version") == 2
+
+
 def test_runner_skips_when_make_ctx_returns_none() -> None:
     cycle = FakeCycle()
     runner = CycleRunner([cycle], lambda *_: None)

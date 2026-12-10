@@ -12,7 +12,7 @@ from mcp_coder.hub.core.log_handlers import LogHandlerSpec, build_log_handlers
 from mcp_coder.hub.core.settings import Settings
 from tests.hub.conftest import EngineFactory
 
-SETTINGS_LOGGER = "mcp_coder.hub.core.settings"
+NOTICE_LOGGER = "mcp_coder.hub.launch"
 
 
 class _Collect(logging.Handler):
@@ -30,7 +30,9 @@ def _settings_warnings(handler: _Collect) -> list[logging.LogRecord]:
     return [
         r
         for r in handler.records
-        if r.name == SETTINGS_LOGGER and r.levelno >= logging.WARNING
+        if r.name == NOTICE_LOGGER
+        and r.levelno >= logging.WARNING
+        and r.getMessage().startswith("Hub settings")
     ]
 
 
