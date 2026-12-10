@@ -15,6 +15,12 @@ The run's outcome is the structured global fact ``BOT_SUMMARY``; the footer
 renders its text, no one parses it. Every run but a carry-over also logs its
 ``outcome_line`` on ``mcp_coder.hub.bot`` when the text changed.
 
+After every run, carry-overs included, ``BotSummary.warning`` says why the bot
+dispatches nothing for longer than expected: the dispatch lock held for
+``LOCK_WARN_AFTER`` with bot work pending, or pickup issues waiting longer than
+``WAITING_WARN_AFTER`` while the executors are idle and the last run started
+nothing. A new warning kind logs one WARNING, its end one INFO line.
+
 Every collected ``DispatchRecord`` becomes one log line and, when its label
 swap resolves, a replacement issue mirroring the coordinator's cache patch.
 """
@@ -29,6 +35,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, Literal, NamedTuple
 
 from mcp_coder.config.label_config import (
+    get_ignore_label_names,
     get_labels_config_path,
     get_promotions,
     load_labels_config,
@@ -38,10 +45,11 @@ from mcp_coder.jenkins_operations.client import (
     JenkinsClient,
     JenkinsError,
 )
+from mcp_coder.jenkins_operations.label_mismatch import executors_idle
 from mcp_coder.mcp_workspace_github import GitHubRateLimitError, IssueData
 from mcp_coder.utils.repo_config import load_repo_config, validate_repo_config
 from mcp_coder.utils.user_config import get_dispatch_delay_seconds
-from mcp_coder.workflow_utils.issue_helpers import has_open_blocker
+from mcp_coder.workflow_utils.issue_helpers import has_open_blocker, ignore_reason
 from mcp_coder.workflow_utils.rate_limit import as_rate_limit
 from mcp_coder.workflows.coordinator.core import DispatchResult
 from mcp_coder.workflows.coordinator.cycle import (
@@ -54,6 +62,7 @@ from mcp_coder.workflows.pr_health.checks import PR_CREATED_LABEL
 from ..model import Cost, Fact, HubSnapshot, IssueKey, PartKey, RepoName
 from ..repos import RepoRegistry
 from ..results import CycleResult
+from ..sources.jenkins import EXECUTORS
 from .base import CycleContext, Toggle, repo_full_names
 
 LOGGER_NAME = "mcp_coder.hub.bot"
@@ -65,9 +74,15 @@ LOCK_BACKOFF_BASE = timedelta(minutes=1)
 LOCK_BACKOFF_MAX = timedelta(minutes=8)
 """Back-off of timer runs after lock-skipped runs: base × 2^(skips−1), capped."""
 
+LOCK_WARN_AFTER = timedelta(minutes=5)
+"""Lock-skipped streak with bot work pending that raises the ``lock`` warning."""
+WAITING_WARN_AFTER = timedelta(minutes=10)
+"""Wait of a pickup issue with idle executors that raises the ``waiting`` warning."""
+
 BotSignature = frozenset[tuple[IssueKey, frozenset[str], bool]]
 
 BotKind = Literal["dispatched", "lock_held", "rate_limited", "no_repos", "failed"]
+WarningKind = Literal["lock", "waiting"]
 
 
 @dataclass(frozen=True)
@@ -83,6 +98,8 @@ class BotSummary:
         skipped: ``(repo, config error)`` of every repo this run left out.
         pid: The lock holder's pid (``lock_held``), when known.
         since: Time of the first lock-skipped run in a row (``lock_held``).
+        warning: Why the bot dispatches nothing for longer than expected;
+            None while nothing is wrong. Set after every run, carry-overs too.
     """
 
     kind: BotKind
@@ -93,6 +110,7 @@ class BotSummary:
     skipped: tuple[tuple[str, str], ...] = ()
     pid: int | None = None
     since: datetime | None = None
+    warning: str | None = None
 
 
 BOT_SUMMARY: PartKey[BotSummary] = PartKey("bot_summary")
@@ -268,6 +286,8 @@ class LaunchBotCycle:
         self._lock_since: datetime | None = None  # first lock-skipped run in a row
         self._lock_skips = 0  # lock-skipped runs in a row
         self._retry_at: datetime | None = None  # timer runs wait until then
+        self._warning_kind: WarningKind | None = None  # last logged warning kind
+        self._pickup_since: dict[IssueKey, datetime] = {}  # first seen waiting
 
     def signature(
         self,
@@ -296,6 +316,10 @@ class LaunchBotCycle:
         The collected records are logged on every path, a raising one included;
         their replacement issues are returned on every handled path.
 
+        Every returned ``BOT_SUMMARY``, a carried-over one included, gets its
+        ``warning`` from ``_with_warning``. A carry-over without pending work
+        ends the lock-skipped streak.
+
         Returns:
             ``BOT_SUMMARY`` as global fact, the replacement issues, and the rate
             limit if one stopped the run.
@@ -305,15 +329,153 @@ class LaunchBotCycle:
                 ``DispatchLockError`` or ``ValueError``.
         """  # noqa: DOC502 - re-raised from the dispatch call
         now = _now()
-        if not ctx.requested:
-            covered = repo_full_names(ctx.repos, ctx.registry)
-            if not bot_work_pending(ctx.snapshot.issues, covered) or (
-                self._retry_at is not None and now < self._retry_at
-            ):
-                return _carry_over(ctx)
+        covered = repo_full_names(ctx.repos, ctx.registry)
+        pending = bot_work_pending(ctx.snapshot.issues, covered)
+        if not ctx.requested and (
+            not pending or (self._retry_at is not None and now < self._retry_at)
+        ):
+            if not pending:
+                self._lock_since = None
+            return self._with_warning(_carry_over(ctx), ctx, pending, now)
         result = self._dispatch_once(ctx, now)
         self._update_backoff(result, now)
-        return result
+        return self._with_warning(result, ctx, pending, now)
+
+    def _with_warning(
+        self, result: CycleResult, ctx: CycleContext, pending: bool, now: datetime
+    ) -> CycleResult:
+        """Set the summary's ``warning``; log when the warning kind changes.
+
+        The lock rule wins over the waiting rule. A new kind logs its text at
+        WARNING; its disappearance logs one INFO line.
+
+        Returns:
+            ``result`` with the warning on its ``BOT_SUMMARY``; unchanged
+            without a summary.
+        """
+        fact = result.global_facts.get(BOT_SUMMARY)
+        if fact is None or fact.value is None:
+            return result
+        summary: BotSummary = fact.value
+        self._track_pickup(result, ctx, summary, now)
+        kind: WarningKind | None = None
+        text = self._lock_warning(summary, pending, now)
+        if text is not None:
+            kind = "lock"
+        else:
+            text = self._waiting_warning(ctx, summary, now)
+            kind = "waiting" if text is not None else None
+        if kind != self._warning_kind:
+            if text is not None:
+                logger.warning("%s", text)
+            else:
+                logger.info("Launch bot warning cleared")
+            self._warning_kind = kind
+        global_facts: dict[PartKey[Any], Fact[Any]] = {
+            **result.global_facts,
+            BOT_SUMMARY: replace(fact, value=replace(summary, warning=text)),
+        }
+        return replace(result, global_facts=global_facts)
+
+    def _track_pickup(
+        self,
+        result: CycleResult,
+        ctx: CycleContext,
+        summary: BotSummary,
+        now: datetime,
+    ) -> None:
+        """Keep the first-seen time of every issue waiting for the bot.
+
+        Waiting: an open issue of ``ctx.repos`` with a ``WORKFLOW_MAPPING``
+        label, read after the run's label swaps, that the coordinator does not
+        skip on purpose (ignore label, open native blocker). A run that
+        started builds clears every time. The labels config is loaded only
+        when such an issue exists.
+        """
+        if summary.started > 0:
+            self._pickup_since = {}
+            return
+        issues: dict[IssueKey, IssueData] = dict(ctx.snapshot.issues)
+        issues.update(
+            (key, fact.value)
+            for key, fact in result.issues.items()
+            if fact.value is not None
+        )
+        covered = repo_full_names(ctx.repos, ctx.registry)
+        pickup = [
+            (key, issue)
+            for key, issue in _covered(issues, covered)
+            if issue["state"] == "open"
+            and any(label in WORKFLOW_MAPPING for label in issue["labels"])
+        ]
+        ignore = (
+            get_ignore_label_names(load_labels_config(get_labels_config_path()))
+            if pickup
+            else []
+        )
+        self._pickup_since = {
+            key: self._pickup_since.get(key, now)
+            for key, issue in pickup
+            if ignore_reason(issue, ignore) is None
+        }
+
+    def _lock_warning(
+        self, summary: BotSummary, pending: bool, now: datetime
+    ) -> str | None:
+        """Return the lock warning: lock held ≥ ``LOCK_WARN_AFTER`` with work pending.
+
+        Returns:
+            The warning text, or None when the rule does not fire.
+        """
+        since = self._lock_since
+        if (
+            summary.kind != "lock_held"
+            or not pending
+            or since is None
+            or now - since < LOCK_WARN_AFTER
+        ):
+            return None
+        holder = summary.detail
+        if summary.pid is not None:
+            holder += f" (pid {summary.pid})"
+        return (
+            f"Launch bot has not dispatched since {since.astimezone():%H:%M}:"
+            f" the dispatch lock is held by {holder}. The scheduled coordinator"
+            " job dispatches meanwhile; disable it to let the hub dispatch."
+        )
+
+    def _waiting_warning(
+        self, ctx: CycleContext, summary: BotSummary, now: datetime
+    ) -> str | None:
+        """Return the waiting warning: pickup issues waiting > ``WAITING_WARN_AFTER``.
+
+        Fires only when the last run dispatched and started nothing while
+        Jenkins reports idle executors and an empty queue.
+
+        Returns:
+            The warning text naming the waiting issues, or None.
+        """
+        if summary.kind != "dispatched" or summary.started > 0:
+            return None
+        executors = ctx.snapshot.global_facts.get(EXECUTORS)
+        if (
+            executors is None
+            or executors.value is None
+            or not executors_idle(executors.value.summary)
+        ):
+            return None
+        waiting = sorted(
+            key
+            for key, since in self._pickup_since.items()
+            if now - since > WAITING_WARN_AFTER
+        )
+        if not waiting:
+            return None
+        keys = ", ".join(f"{repo}#{number}" for repo, number in waiting)
+        return (
+            f"Launch bot started nothing for {keys} waiting > 10 min with nothing"
+            f" running or queued (last run: {outcome_line(summary)[1]})"
+        )
 
     def _update_backoff(self, result: CycleResult, now: datetime) -> None:
         """Back timer runs off after a lock-skipped run; reset on any other kind.

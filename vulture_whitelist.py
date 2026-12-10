@@ -755,11 +755,12 @@ _.fixture_fake
 # @pytest.fixture(name="repo_url") and name="config_fails", injected by pytest.
 _.fixture_repo_url, _.fixture_config_fails
 
-# tests/hub/core/cycles/test_launch_bot.py, cycles/conftest.py and
-# test_launch_bot_outcome.py - fixtures registered via
-# @pytest.fixture(name="work_pending"), name="clock" and name="bad_problem",
-# injected by pytest.
+# tests/hub/core/cycles/test_launch_bot.py, cycles/conftest.py,
+# test_launch_bot_outcome.py and test_launch_bot_warning.py - fixtures
+# registered via @pytest.fixture(name="work_pending"), name="clock",
+# name="bad_problem" and name="ignore_labels", injected by pytest.
 _.fixture_work_pending, _.fixture_clock, _.fixture_bad_problem
+_.fixture_ignore_labels
 
 # =============================================================================
 # Hub core — slots for later steps

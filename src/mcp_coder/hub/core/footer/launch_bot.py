@@ -107,8 +107,9 @@ def render_launch_bot(snapshot: HubSnapshot) -> FooterItem | None:
     Returns:
         ``Bot · no repo enabled`` in yellow while Launch bot is on without a
         repo; else ``Bot HH:MM · <summary>`` with a tooltip explaining it
-        (``ran`` without a summary), or ``Bot HH:MM · error`` in yellow with
-        the error as tooltip; ``None`` until the cycle has run.
+        (``ran`` without a summary; yellow with the summary's warning leading
+        the tooltip), or ``Bot HH:MM · error`` in yellow with the error as
+        tooltip; ``None`` until the cycle has run.
     """
     if snapshot.launch_repos.get("bot") == ():
         return FooterItem(f"Bot · {NO_REPO_TEXT}", NO_REPO_TOOLTIP, Attention.YELLOW)
@@ -121,8 +122,15 @@ def render_launch_bot(snapshot: HubSnapshot) -> FooterItem | None:
     fact = snapshot.global_facts.get(BOT_SUMMARY)
     if fact is None or fact.value is None:
         return FooterItem(f"Bot {when} · ran")
-    text, tooltip = _with_skipped(fact.value, *_bot_text(fact.value, when))
-    return FooterItem(f"Bot {when} · {text}", tooltip)
+    summary = fact.value
+    text, tooltip = _with_skipped(summary, *_bot_text(summary, when))
+    if summary.warning is None:
+        return FooterItem(f"Bot {when} · {text}", tooltip)
+    return FooterItem(
+        f"Bot {when} · {text}",
+        f"{summary.warning}\n\n{tooltip}",
+        Attention.YELLOW,
+    )
 
 
 LAUNCH_BOT_SEGMENT = FooterSegment("launch_bot", 40, render_launch_bot, "centre")

@@ -246,3 +246,13 @@ def test_last_error_wins_over_summary() -> None:
     assert item == FooterItem(
         f"Bot {_hhmm(LAST_RUN)} · error", "RuntimeError: boom", Attention.YELLOW
     )
+
+
+def test_warning_turns_the_item_yellow_and_leads_the_tooltip() -> None:
+    warning = "Launch bot started nothing for owner/a#1 waiting > 10 min"
+    item = _render(BotSummary("dispatched", warning=warning))
+    assert item == FooterItem(
+        f"Bot {_hhmm(LAST_RUN)} · 0 builds started",
+        f"{warning}\n\n{_dispatched_tooltip('0 Jenkins workflow builds')}",
+        Attention.YELLOW,
+    )

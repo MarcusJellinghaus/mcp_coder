@@ -12,6 +12,7 @@ from mcp_coder.jenkins_operations.label_mismatch import (
     MismatchResult,
     StepBuild,
     check_label_mismatch,
+    executors_idle,
 )
 from mcp_coder.jenkins_operations.models import ExecutorSummary
 
@@ -284,3 +285,19 @@ def test_unreachable_fires_nothing(
     del kind, reason
     facts = replace(BASE, **changes, reachable=False)
     assert check_label_mismatch(facts) is None
+
+
+@pytest.mark.parametrize(
+    ("executors", "idle"),
+    [
+        (ExecutorSummary(busy=2, total=2, queued=0), False),
+        (ExecutorSummary(busy=1, total=2, queued=1), False),
+        (ExecutorSummary(busy=2, total=2, queued=3), False),
+        (ExecutorSummary(busy=1, total=2, queued=0), True),
+        (ExecutorSummary(busy=0, total=0, queued=0), True),
+    ],
+    ids=["all-busy", "queued", "busy-and-queued", "free-executor", "no-executors"],
+)
+def test_executors_idle(executors: ExecutorSummary, idle: bool) -> None:
+    """Idle: no executor fully busy and nothing queued."""
+    assert executors_idle(executors) is idle

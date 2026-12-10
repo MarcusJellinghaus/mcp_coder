@@ -106,6 +106,24 @@ def _read_after(facts: MismatchFacts, build: StepBuild) -> bool:
     )
 
 
+def _all_busy(executors: ExecutorSummary) -> bool:
+    """Return True when every executor of a server with executors is busy."""
+    return executors.busy >= executors.total > 0
+
+
+def executors_idle(executors: ExecutorSummary) -> bool:
+    """Return True when no executor is fully busy and nothing is queued.
+
+    Args:
+        executors: Executors and queue of the server.
+
+    Returns:
+        True when an executor is free (or the server has none) and the queue
+        holds no item.
+    """
+    return not _all_busy(executors) and executors.queued == 0
+
+
 def _wait_reason(executors: ExecutorSummary | None) -> str:
     """Explain why a pickup label has nothing running or queued.
 
@@ -114,13 +132,13 @@ def _wait_reason(executors: ExecutorSummary | None) -> str:
     """
     if executors is None:
         return "waiting: executors unknown"
+    if executors_idle(executors):
+        return "waiting: nothing running or queued"
     parts: list[str] = []
-    if executors.busy >= executors.total > 0:
+    if _all_busy(executors):
         parts.append(f"executors busy {executors.busy}/{executors.total}")
     if executors.queued > 0:
         parts.append(f"queue: {executors.queued}")
-    if not parts:
-        return "waiting: nothing running or queued"
     return "waiting: " + "; ".join(parts)
 
 
