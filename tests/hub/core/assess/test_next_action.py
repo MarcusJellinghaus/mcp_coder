@@ -35,6 +35,7 @@ from mcp_coder.hub.core.assess.priority import PriorityContributor
 from mcp_coder.hub.core.assess.relations import RelationsContributor
 from mcp_coder.hub.core.assess.status import StatusContributor
 from mcp_coder.hub.core.assess.tasks import TasksContributor
+from mcp_coder.hub.core.assess.unowned import UNOWNED_REASON, UnownedContributor
 from mcp_coder.hub.core.columns.basic import NEXT_ACTION_COLUMN
 from mcp_coder.hub.core.cycles.interactive_launch import (
     LAUNCH_CAPACITY,
@@ -257,6 +258,7 @@ def test_contributor_spec() -> None:
         ("tasks", 130),
         ("hold", 150),
         ("relations", 160),
+        ("unowned", 170),
         ("jenkins_cell", 150),
         ("jenkins_mismatch", 200),
         ("epic", 200),
@@ -272,14 +274,15 @@ def test_contributor_spec() -> None:
     assert isinstance(CONTRIBUTORS[3], TasksContributor)
     assert isinstance(CONTRIBUTORS[4], HoldContributor)
     assert isinstance(CONTRIBUTORS[5], RelationsContributor)
-    assert isinstance(CONTRIBUTORS[6], JenkinsCellContributor)
-    assert isinstance(CONTRIBUTORS[7], JenkinsMismatchContributor)
-    assert isinstance(CONTRIBUTORS[8], EpicContributor)
-    assert isinstance(CONTRIBUTORS[9], PriorityContributor)
-    assert isinstance(CONTRIBUTORS[10], InteractiveSessionContributor)
-    assert isinstance(CONTRIBUTORS[11], AwaitingBlockerContributor)
-    assert isinstance(CONTRIBUTORS[12], NextActionContributor)
-    assert isinstance(CONTRIBUTORS[13], KeptMergedContributor)
+    assert isinstance(CONTRIBUTORS[6], UnownedContributor)
+    assert isinstance(CONTRIBUTORS[7], JenkinsCellContributor)
+    assert isinstance(CONTRIBUTORS[8], JenkinsMismatchContributor)
+    assert isinstance(CONTRIBUTORS[9], EpicContributor)
+    assert isinstance(CONTRIBUTORS[10], PriorityContributor)
+    assert isinstance(CONTRIBUTORS[11], InteractiveSessionContributor)
+    assert isinstance(CONTRIBUTORS[12], AwaitingBlockerContributor)
+    assert isinstance(CONTRIBUTORS[13], NextActionContributor)
+    assert isinstance(CONTRIBUTORS[14], KeptMergedContributor)
     assert max(c.order for c in CONTRIBUTORS) == NextActionContributor.order
 
 
@@ -634,7 +637,10 @@ def test_create(settings: Settings, capacity: LaunchCapacity | None, text: str) 
 
 
 def test_assign_to_a_human() -> None:
-    assert _row(_facts(assignees=())).next_action == "assign to a human"
+    row = _row(_facts(assignees=()))
+    assert row.next_action == "assign to a human"
+    assert row.attention is Attention.YELLOW
+    assert UNOWNED_REASON in row.attention_reasons
     assert _row(_facts((), assignees=())).next_action == "assign to a human"
 
 
