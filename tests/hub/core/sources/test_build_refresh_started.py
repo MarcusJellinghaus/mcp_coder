@@ -203,6 +203,21 @@ def test_launch_bot_running_skips_start_reads() -> None:
     assert not after.issues
 
 
+def test_stale_label_read_after_launch_bot_cycle_ends() -> None:
+    refresh = FakeRefresh()
+    refresh.results[5] = make_issue(5, labels=[BUSY])
+    source, _ = _source(refresh)
+
+    running = source.poll(_ctx([PAIR], _at(0), launch_running=True))
+    assert not refresh.calls
+    assert not running.issues
+
+    after = source.poll(_ctx([PAIR], _at(15)))
+
+    assert refresh.calls == [("owner/repo", 5)]
+    assert after.issues[K5].value == make_issue(5, labels=[BUSY])
+
+
 def test_unknown_step_and_inactive_key_not_read() -> None:
     refresh = FakeRefresh()
     source, _ = _source(refresh)
