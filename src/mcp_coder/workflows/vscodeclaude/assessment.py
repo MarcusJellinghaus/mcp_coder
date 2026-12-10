@@ -6,6 +6,7 @@ pure issue-state layer classifies issues identically to today's cleanup path.
 """
 
 import logging
+from collections.abc import Collection, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -240,62 +241,148 @@ def render_explain(assessments: dict[str, SessionAssessment]) -> str:
     return "\n\n".join(assessment.to_explain() for assessment in assessments.values())
 
 
-def apply_assessments(
-    assessments: dict[str, SessionAssessment],
-    sessions: list[VSCodeClaudeSession],
-    *,
-    write_audit: bool,
-) -> None:
-    """Apply-only: advance ``last_active``, stamp ``inactive_since``, write the audit.
+def _in_exclude(folder: str, exclude: Collection[str]) -> bool:
+    """Tell whether ``folder`` is in ``exclude``.
 
-    The single mutation point of the pipeline. Loads the session store once and
-    applies each assessment's ``last_active``/``last_active_rule`` advance over
-    the LIVE post-cleanup store — only surviving sessions are mutated (sessions
-    deleted by cleanup/restart are correctly gone from the store), then writes
-    the store back in ONE atomic save (no double-write).
+    Returns:
+        True when ``folder`` is in ``exclude`` as given or as ``str(Path(folder))``.
+    """
+    return folder in exclude or str(Path(folder)) in exclude
+
+
+def stamp_inactive_since(
+    assessments: Mapping[str, SessionAssessment],
+    *,
+    exclude: Collection[str] = frozenset(),
+) -> bool:
+    """Advance ``last_active``/``last_active_rule`` and write/clear ``inactive_since``.
+
+    Loads the session store once and applies each assessment over the LIVE
+    store — only surviving sessions are mutated (sessions deleted by
+    cleanup/restart are gone from the store). The store is saved in ONE atomic
+    write, and only when something in it changed.
 
     ``inactive_since`` drives the restart/delete time guard: an active session
     loses the stamp; an inactive one outside launch grace gets it once (an
     existing stamp is kept, so the inactive time keeps growing); an inactive
     one within grace is left unstamped.
 
-    When ``write_audit`` is True, also appends ONE audit run-block. The audit is
-    sourced from ``assessments`` — the FULL set assessed at build time, threaded
-    with the original ``sessions`` for repo/issue/status context — NOT from the
-    reloaded store. This is deliberate: cleanup/restart persist their deletions
-    before apply runs, so sourcing the audit from the store would silently drop
-    exactly the destructive ``delete``/``remove_missing`` records the trail exists
-    to capture. A run is one command invocation across all repos, so the status
-    path (which never calls apply) leaves no audit record. Read-only consumers
-    (status) must NOT call this.
+    Args:
+        assessments: Folder -> assessment map from :func:`build_assessments`.
+        exclude: Folders left untouched, compared as given or normalised by
+            ``str(Path(folder))``. A folder restarted in this run belongs here:
+            its assessment predates the restart, which cleared the stamp.
+
+    Returns:
+        Whether any ``inactive_since`` was written or removed.
+    """
+    store = load_sessions()
+    stamped = False
+    dirty = False
+    for session in store["sessions"]:
+        assessment = assessments.get(session["folder"])
+        if assessment is None or _in_exclude(session["folder"], exclude):
+            continue
+        active = assessment.verdict.active
+        rule = assessment.verdict.rule.value
+        if (
+            session.get("last_active") != active
+            or session.get("last_active_rule") != rule
+        ):
+            session["last_active"] = active
+            session["last_active_rule"] = rule
+            dirty = True
+        if active and "inactive_since" in session:
+            session.pop("inactive_since")
+            stamped = dirty = True
+        elif (
+            not active
+            and not assessment.signals.within_grace
+            and "inactive_since" not in session
+        ):
+            session["inactive_since"] = datetime.now(UTC).isoformat()
+            stamped = dirty = True
+    if dirty:
+        save_sessions(store)
+    return stamped
+
+
+def append_assessment_audit(
+    assessments: Mapping[str, SessionAssessment],
+    sessions: list[VSCodeClaudeSession],
+) -> None:
+    """Append one audit run block (records for sessions present in ``sessions``).
+
+    The audit is sourced from ``assessments`` — the FULL set assessed at build
+    time, threaded with the original ``sessions`` for repo/issue/status
+    context — NOT from the reloaded store: cleanup/restart persist their
+    deletions first, so sourcing it from the store would drop exactly the
+    destructive ``delete``/``remove_missing`` records the trail exists to
+    capture.
+
+    Args:
+        assessments: Folder -> assessment map from :func:`build_assessments`.
+        sessions: The sessions assessed at build time (BEFORE cleanup/restart
+            removed any).
+    """
+    sessions_by_folder = {s["folder"]: s for s in sessions}
+    audit_records: list[dict[str, Any]] = [
+        assessment_to_record(assessment, sessions_by_folder[folder])
+        for folder, assessment in assessments.items()
+        if folder in sessions_by_folder
+    ]
+    append_run(audit_records)
+
+
+def apply_assessments(
+    assessments: Mapping[str, SessionAssessment],
+    sessions: list[VSCodeClaudeSession],
+    *,
+    write_audit: bool,
+    exclude: Collection[str] = frozenset(),
+) -> bool:
+    """Apply-only: stamp the store, then append the audit when the run changed state.
+
+    The single mutation point of the pipeline: :func:`stamp_inactive_since`,
+    then :func:`append_assessment_audit` when the caller acted
+    (``write_audit``) or a stamp was written or cleared. The audit keeps a
+    fixed number of runs, so runs that changed nothing leave no block. The
+    audit covers every assessment, ``exclude`` folders included. Read-only
+    consumers (status) must NOT call this.
 
     Args:
         assessments: Folder -> assessment map from :func:`build_assessments`.
         sessions: The original sessions list assessed at build time (BEFORE
             cleanup/restart removed any). Supplies repo/issue/status for the audit
             records so deleted sessions still appear in the trail.
-        write_audit: When True, append one run-block to the audit trail.
+        write_audit: True when the caller acted (deleted, removed, restarted);
+            the audit run block is then appended even without a stamp change.
+        exclude: Folders the stamping leaves untouched (see
+            :func:`stamp_inactive_since`).
+
+    Returns:
+        Whether a stamp was written or cleared.
     """
-    store = load_sessions()
-    for session in store["sessions"]:
-        assessment = assessments.get(session["folder"])
-        if assessment is None:
-            continue
-        session["last_active"] = assessment.verdict.active
-        session["last_active_rule"] = assessment.verdict.rule.value
-        if assessment.verdict.active:
-            session.pop("inactive_since", None)
-        elif not assessment.signals.within_grace and "inactive_since" not in session:
-            session["inactive_since"] = datetime.now(UTC).isoformat()
-    save_sessions(store)
-    if write_audit:
-        sessions_by_folder = {s["folder"]: s for s in sessions}
-        audit_records: list[dict[str, Any]] = [
-            assessment_to_record(assessment, sessions_by_folder[folder])
-            for folder, assessment in assessments.items()
-            if folder in sessions_by_folder
-        ]
-        append_run(audit_records)
+    stamped = stamp_inactive_since(assessments, exclude=exclude)
+    if write_audit or stamped:
+        append_assessment_audit(assessments, sessions)
+    return stamped
+
+
+def occupied_count(assessments: Mapping[str, SessionAssessment]) -> int:
+    """Count the sessions holding a slot: active, or inactive but within launch grace.
+
+    A just-launched session can assess as inactive during grace (its stored PID
+    is the short-lived launcher), so it still holds its slot.
+
+    Returns:
+        The number of occupied session slots.
+    """
+    return sum(
+        1
+        for assessment in assessments.values()
+        if assessment.verdict.active or assessment.signals.within_grace
+    )
 
 
 def _fetch_issue_individually(

@@ -1,8 +1,9 @@
 """Tests for the assessment orchestration (build / apply / audit / logging).
 
 ``build_assessments`` is the READ-ONLY builder (snapshot once, no disk writes);
-``apply_assessments`` is the single mutation point (last_active advance + one
-atomic save, plus one audit run-block when write_audit=True).
+``apply_assessments`` is the single mutation point (last_active advance and
+``inactive_since`` stamps in one atomic save, plus one audit run-block when the
+caller acted or a stamp changed).
 """
 
 from datetime import datetime
@@ -470,7 +471,10 @@ class TestApplyAssessmentsAudit:
         )
 
         apply_assessments({"C:/work/b": deleting}, [session], write_audit=True)
+        # Stamped by the first call: the second changes no stamp, so it is
+        # audited only because the caller acted.
         apply_assessments({"C:/work/b": deleting}, [session], write_audit=True)
+        apply_assessments({"C:/work/b": deleting}, [session], write_audit=False)
 
         data = _json.loads(audit_file.read_text(encoding="utf-8"))
         assert len(data["runs"]) == 2

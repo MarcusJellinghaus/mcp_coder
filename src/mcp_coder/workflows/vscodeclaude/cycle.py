@@ -21,7 +21,7 @@ from ...utils.log_utils import OUTPUT
 from ...utils.repo_config import load_repo_config
 from ...utils.user_config import get_cache_refresh_minutes
 from ...workflow_utils.rate_limit import as_rate_limit, raise_if_rate_limited
-from .assessment import apply_assessments, build_assessments
+from .assessment import apply_assessments, build_assessments, occupied_count
 from .cleanup import cleanup_stale_sessions
 from .config import repo_full_name_from_url
 from .eligible_launch import process_eligible_issues
@@ -236,25 +236,15 @@ def run_launch_cycle(
     cleanup_kwargs.update(level_kwargs)
     cleanup_kwargs.update(sink_kwargs)
     # Folders the queued-delete retry deleted already have their ``deleted``
-    # outcome; HOLD and restart must not record a second one. Collected only
-    # with an outcomes sink, so the CLI call shape is unchanged.
+    # outcome; HOLD and restart must not record a second one.
     deleted_by_retry: set[str] = set()
-    if outcomes is not None:
-        cleanup_kwargs["deleted_by_retry"] = deleted_by_retry
-    if cleanup:
-        cleanup_stale_sessions(
-            workspace_base=vscodeclaude_config["workspace_base"],
-            assessments=assessments,
-            dry_run=False,
-            **cleanup_kwargs,
-        )
-    else:
-        cleanup_stale_sessions(
-            workspace_base=vscodeclaude_config["workspace_base"],
-            assessments=assessments,
-            dry_run=True,
-            **cleanup_kwargs,
-        )
+    cleanup_result = cleanup_stale_sessions(
+        workspace_base=vscodeclaude_config["workspace_base"],
+        assessments=assessments,
+        dry_run=not cleanup,
+        deleted_by_retry=deleted_by_retry,
+        **cleanup_kwargs,
+    )
     if outcomes is not None:
         _record_hold_outcomes(
             outcomes, sessions_list, assessments, exclude, deleted_by_retry
@@ -299,22 +289,32 @@ def run_launch_cycle(
             session["vscode_pid"],
         )
 
-    # Apply the assessment (last_active advance) in one atomic write. This
-    # is the single mutation point of the pipeline; status never calls it
-    # (it is write-free). ``sessions_list`` is the build-time set
-    # (captured before cleanup/restart removed any), so the audit trail still
-    # records the destructive deletes that cleanup persisted out of the store.
-    apply_assessments(assessments, sessions_list, write_audit=True)
+    # Apply the assessment (last_active advance, inactive_since stamps) in one
+    # atomic write. This is the single mutation point of the pipeline; status
+    # never calls it (it is write-free). ``sessions_list`` is the build-time
+    # set (captured before cleanup/restart removed any), so the audit trail
+    # still records the destructive deletes that cleanup persisted out of the
+    # store. The audit gets a run block only when this run acted or a stamp
+    # changed (a dry run deletes nothing). Restarted folders are not stamped:
+    # their assessment predates the restart, which cleared the stamp.
+    acted = bool(cleanup_result["deleted"]) or bool(deleted_by_retry) or bool(restarted)
+    apply_assessments(
+        assessments,
+        sessions_list,
+        write_audit=acted,
+        exclude={session["folder"] for session in restarted},
+    )
 
     if rate_limited is not None:
         raise rate_limited from rate_limit_cause
 
-    # current_count tracks active+restarted+newly-launched sessions across
-    # the per-repo loop. The assessments record restarted sessions as inactive
-    # (their snapshot was taken before restart), so add len(restarted).
-    current_count = sum(1 for a in assessments.values() if a.verdict.active) + len(
-        restarted
-    )
+    # current_count tracks occupied+restarted+newly-launched sessions across
+    # the per-repo loop. A session holds a slot while active or within launch
+    # grace (a just-launched one can assess as inactive). The assessments
+    # record restarted sessions as inactive outside grace (their snapshot was
+    # taken before restart; a restart needs longer inactivity than the grace),
+    # so add len(restarted) without counting any session twice.
+    current_count = occupied_count(assessments) + len(restarted)
     active_folders = [folder for folder, alive in active_set.items() if alive]
 
     # Step 3: Check repo list (already loaded above)

@@ -22,7 +22,10 @@ _MISSING_REPO2 = "No cached issues available for repo repo2"
 
 
 def _assessment(active: bool) -> SimpleNamespace:
-    return SimpleNamespace(verdict=SimpleNamespace(active=active))
+    return SimpleNamespace(
+        verdict=SimpleNamespace(active=active),
+        signals=SimpleNamespace(within_grace=False),
+    )
 
 
 def _session(

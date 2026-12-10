@@ -34,6 +34,7 @@ def _rest_rate_limit() -> GithubException:
 def _assessment(action: SessionAction, reason: str = "") -> SimpleNamespace:
     return SimpleNamespace(
         verdict=SimpleNamespace(active=False),
+        signals=SimpleNamespace(within_grace=False),
         decision=SimpleNamespace(action=action, reason=reason),
     )
 
@@ -171,11 +172,10 @@ class TestPassThrough:
     def test_none_keeps_cli_call_shapes(self, launch_mocks: SimpleNamespace) -> None:
         _run(None)
 
-        assert "outcomes" not in launch_mocks.cleanup_stale_sessions.call_args.kwargs
-        assert (
-            "deleted_by_retry"
-            not in launch_mocks.cleanup_stale_sessions.call_args.kwargs
-        )
+        cleanup_kwargs = launch_mocks.cleanup_stale_sessions.call_args.kwargs
+        assert "outcomes" not in cleanup_kwargs
+        # Always collected: the audit rule counts retry deletes as acting.
+        assert cleanup_kwargs["deleted_by_retry"] == set()
         assert "outcomes" not in launch_mocks.restart_closed_sessions.call_args.kwargs
         for call in launch_mocks.process_eligible_issues.call_args_list:
             assert "outcomes" not in call.kwargs
