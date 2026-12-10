@@ -5,6 +5,7 @@ from __future__ import annotations
 from .assign import ASSIGN_ME, UNASSIGN_ME
 from .base import Action
 from .issue_history import HISTORY
+from .kept_merged import CLEAR_MERGED, DISMISS_MERGED
 from .menu import OPEN_CONFIG, REPOS, RUN_VERIFY
 from .merge import MERGE
 from .open_console import OPEN_CONSOLE
@@ -23,6 +24,7 @@ from .sessions import (
 ACTIONS: list[Action] = [
     REFRESH,
     FULL_REFRESH,
+    CLEAR_MERGED,
     REPOS,
     OPEN_CONFIG,
     RUN_VERIFY,
@@ -39,5 +41,6 @@ ACTIONS: list[Action] = [
     OPEN_CONSOLE,
     VERIFY_REPO,
     OPEN_REPO_SESSION,
+    DISMISS_MERGED,
     HISTORY,
 ]

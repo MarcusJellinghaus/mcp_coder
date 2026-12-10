@@ -55,6 +55,7 @@ def test_menu_entries_registered() -> None:
     assert entries == [
         ("View", "refresh", "Refresh", 10, "refresh"),
         ("View", "full_refresh", "Full refresh", 20, "full_refresh"),
+        ("View", "clear_merged", "Clear merged rows", 30, "clear_merged"),
         ("Settings", "repos", "Repos…", 10, "repos"),
         ("Settings", "open_config", "Open config", 20, "open_config"),
         ("Settings", "run_verify", "Run verify", 30, "run_verify"),

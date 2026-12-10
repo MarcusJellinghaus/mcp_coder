@@ -69,6 +69,7 @@ TOOLBAR_TOGGLES: list[ToolbarToggle] = [
 MENU_ENTRIES: list[MenuEntry] = [
     MenuEntry("View", "refresh", "Refresh", 10, "refresh"),
     MenuEntry("View", "full_refresh", "Full refresh", 20, "full_refresh"),
+    MenuEntry("View", "clear_merged", "Clear merged rows", 30, "clear_merged"),
     MenuEntry("Settings", "repos", "Repos…", 10, "repos"),
     MenuEntry("Settings", "open_config", "Open config", 20, "open_config"),
     MenuEntry("Settings", "run_verify", "Run verify", 30, "run_verify"),
