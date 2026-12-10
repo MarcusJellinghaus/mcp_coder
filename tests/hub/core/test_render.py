@@ -219,6 +219,17 @@ def test_make_finisher_sets_none_without_an_applicable_inline_action() -> None:
     assert finished.inline_action is None
 
 
+def test_make_finisher_never_asks_non_inline_actions() -> None:
+    def refuse(*_: object) -> bool:
+        raise AssertionError("applies of a non-inline action was called")
+
+    plain = dataclasses.replace(_row_action("m", 1, inline=False), applies=refuse)
+    actions = [plain, _row_action("merge", 10)]
+    provisional = empty_snapshot(VIEW_MODES[0], NOW)
+    finished = make_finisher([_spec()], actions, provisional)(_plain_row(), False)
+    assert finished.inline_action == "merge"
+
+
 @pytest.mark.parametrize("inline", ["merge", None])
 def test_render_row_keeps_the_inline_action(inline: str | None) -> None:
     row = make_row(inline_action=inline)

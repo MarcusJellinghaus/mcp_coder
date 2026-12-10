@@ -80,14 +80,17 @@ def make_finisher(
     ``dataclasses.replace``. With ``actions`` and ``snapshot``,
     ``inline_action`` is the id of the applicable inline row action with the
     lowest ``order`` (``None`` without one); otherwise the row keeps its own.
+    Only inline row actions are asked ``applies``: it runs per row, and the
+    provisional ``snapshot`` has no rows.
     """
     fixed = tuple(columns)
-    candidates = tuple(actions)
+    resolve = bool(actions) and snapshot is not None
+    candidates = tuple(a for a in actions if a.inline and a.scope == "row")
 
     def finish(row: RowView, dimmed: bool) -> RowView:
         prefix, lines = relation_parts(row)
         inline = row.inline_action
-        if candidates and snapshot is not None:
+        if resolve and snapshot is not None:
             action = inline_action(candidates, row, snapshot)
             inline = action.id if action is not None else None
         return dataclasses.replace(
