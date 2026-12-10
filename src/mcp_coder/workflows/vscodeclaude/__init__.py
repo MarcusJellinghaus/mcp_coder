@@ -109,8 +109,8 @@ issue and no other reason to delete the session.
 4. Stale (status changed to ineligible) → → Delete (with --cleanup)
 5. Open native blocker → Blocked (dependency); replaces only a Restart that
    already passed the guard. A stale, closed or unassigned session is still
-   deleted, and the guard's skip ("just went inactive, confirming next run")
-   still beats it.
+   deleted, and the time guard's skip ("inactive less than 5 min, waiting
+   before acting") still beats it.
 6. Normal flow → → Restart
 
 ### Status Display (No Existing Session)
