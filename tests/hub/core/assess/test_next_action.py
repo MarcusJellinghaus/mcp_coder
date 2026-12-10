@@ -23,6 +23,7 @@ from mcp_coder.hub.core.assess.jenkins_mismatch import (
     LAUNCH_BOT_OFF,
     JenkinsMismatchContributor,
 )
+from mcp_coder.hub.core.assess.kept_merged import KeptMergedContributor
 from mcp_coder.hub.core.assess.next_action import (
     MISSING_OFF_WHY,
     REANALYSIS_WHY,
@@ -264,6 +265,7 @@ def test_contributor_spec() -> None:
         ("interactive_session", 310),
         ("awaiting_blocker", 320),
         ("next_action", 330),
+        ("kept_merged", 300),
     ]
     assert isinstance(CONTRIBUTORS[0], StatusContributor)
     assert isinstance(CONTRIBUTORS[1], PrCellContributor)
@@ -278,6 +280,7 @@ def test_contributor_spec() -> None:
     assert isinstance(CONTRIBUTORS[10], InteractiveSessionContributor)
     assert isinstance(CONTRIBUTORS[11], AwaitingBlockerContributor)
     assert isinstance(CONTRIBUTORS[12], NextActionContributor)
+    assert isinstance(CONTRIBUTORS[13], KeptMergedContributor)
     assert max(c.order for c in CONTRIBUTORS) == NextActionContributor.order
 
 

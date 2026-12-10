@@ -84,6 +84,29 @@ def test_apply_highlight(
     assert result.context is context
 
 
+@pytest.mark.parametrize("mode", VIEW_MODES, ids=[mode.id for mode in VIEW_MODES])
+def test_kept_merged_rows_are_dimmed_in_every_mode(mode: ViewMode) -> None:
+    links = LinkIndex(next_to_pick=frozenset({PICK}))
+    row = make_row(key=PICK, selected_by=("kept_merged",), context=True)
+    (result,) = apply_highlight([row], mode, links)
+    assert result.dimmed is True
+
+
+@pytest.mark.parametrize(
+    ("key", "dimmed"), [(PICK, False), (OTHER, True)], ids=["next", "not next"]
+)
+def test_active_and_kept_merged_row_follows_the_normal_rules(
+    key: IssueKey, dimmed: bool
+) -> None:
+    links = LinkIndex(next_to_pick=frozenset({PICK}))
+    row = make_row(key=key, selected_by=("active", "kept_merged"), context=False)
+    for mode in (ACTIVE, ACTIVE_GROUPS, ALL, _mode("active")):
+        (result,) = apply_highlight([row], mode, links)
+        assert result.dimmed is False
+    (next_result,) = apply_highlight([row], NEXT_IN_GROUPS, links)
+    assert next_result.dimmed is dimmed
+
+
 def test_apply_highlight_passes_dimmed_to_the_finisher() -> None:
     links = LinkIndex(next_to_pick=frozenset({PICK}))
     rows = [make_row(key=PICK), make_row(key=OTHER)]
