@@ -158,7 +158,7 @@ def test_source_attributes() -> None:
     source = IssueCacheSource()
     assert source.name == "issue_cache"
     assert source.cost == "github"
-    assert source.interval == timedelta(minutes=3)
+    assert source.interval == timedelta(seconds=70)
     assert source.after == ()
     assert source.enabled(Settings({"repos": {"a": {"show": False}}})) is True
 

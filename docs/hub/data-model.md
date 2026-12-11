@@ -151,6 +151,7 @@ JENKINS: PartKey[JenkinsPart] = PartKey("jenkins")
 | `PR` | `PrPart` (§4.6) | `sources/pr_health.py` | F3 |
 | footer: `EXECUTORS`, `CPU`, `RATE_LIMIT` | `JenkinsExecutors(summary: ExecutorSummary, waiting: BuildInfo \| None)` (hub-side wrapper; `Fact(None)` = Jenkins not configured), `float`, `Mapping[str, RateLimitStatus]` | `sources/jenkins.py`, `sources/cpu.py`, `rate_budget.py` | F2, F14 |
 | global `FINISHED_BUILDS` | `tuple[FinishedBuild, ...]` — builds finished after hub start, kept 2 h | `sources/jenkins.py` | F2 |
+| global `STARTED_BUILDS` | `frozenset[tuple[IssueKey, str]]` — `(issue, step)` queued or running, appeared after hub start / first read of the job path; leaves when neither is seen | `sources/jenkins.py` | #1725 |
 | cells: `TASKS`, `PR_CELL`, `JENKINS_CELL` | `TaskCount \| None`, per column | the contributor's module | T1, F3, F2 |
 | cell `SESSION_CELL` | `SessionCell` — the row's session data plus `open_mode` (`workspace \| launch \| intervention \| None`) and `can_delete`, read by the Open session / Force-delete actions; `dirty_reason`, `launch_interactive` and `queued` feed the Next Action texts and the Assign to me confirm | `assess/interactive_session.py` | F1 |
 | cell `ASSIGNEES` | `tuple[str, ...]` — the assignees' logins, `me` for the current user (casefolded match); read by the Assigned to column | `assess/status.py` | — |
@@ -212,7 +213,7 @@ Notifications (F11) compare the new snapshot with the previous one; no extra mem
 
 ### 4.2 Issue (`IssueData`, verified)
 
-Polled per shown repo: incremental (default 3 min, D-08), full (`cache_refresh_minutes`), quick refresh of one issue (`refresh_issue_in_cache`). Closed issues: §2.
+Polled per shown repo: incremental (default 70 s, D-08), full (`cache_refresh_minutes`), quick refresh of one issue (`refresh_issue_in_cache`). Closed issues: §2.
 
 | Field | Read by | Req |
 |---|---|---|
@@ -456,6 +457,8 @@ GitHub is the arbiter for issue facts; there are several writers by nature. **Th
 3. Set the issue's `RowMemory.refreshed_at` (clears F2's `pending_label` overlay), re-read the cache files (no GitHub call) and publish (R-72).
 
 **Launch bot cycle** (F4): steps 1 and 2 happen inside the coordinator. The hub doesn't re-read the cache; it builds replacement `IssueData` from the dispatch records: `STARTED` / `NOT_STARTED` → the label's `next_label`, park → the blocked target; none for `STARTED_LABEL_RATE_LIMITED`. `fetched_at` is the repo's `last_fetched`, so the next `issue_cache` poll still wins. `NOT_STARTED`: the coordinator patches the cache to `next_label` although no job started, so the issue stays there until a full refresh and isn't retried meanwhile — existing coordinator behaviour, mirrored by the hub.
+
+**Started builds** (#1725): the `build_refresh` source re-reads (`refresh_issue_in_cache`) an issue once a new queued or running build of a step appears in `STARTED_BUILDS` and the cached labels lack the step's busy label; up to 3 retries on the next `jenkins` polls while the issue holds the dispatch label or no status label. Skipped while the Launch bot cycle runs — its own dispatch is already patched in.
 
 ### 5.3 Unknown vs. empty
 

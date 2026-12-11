@@ -42,14 +42,21 @@ def _resource_line(name: str, status: RateLimitStatus | None, now: datetime) -> 
     )
 
 
+def _duration(seconds: float) -> str:
+    """Return ``seconds`` as ``"<n> min"`` when whole minutes, else ``"<n> s"``."""
+    if seconds % 60 == 0:
+        return f"{seconds / 60:g} min"
+    return f"{seconds:g} s"
+
+
 def _stretch_line(factor: float | None, until: datetime | None) -> str:
     """Return the tooltip line describing the issue-cache polling interval."""
-    minutes = int(IssueCacheSource.interval.total_seconds() // 60)
+    base = IssueCacheSource.interval.total_seconds()
     if factor is None and until is not None:
         return f"polls paused until {hhmm(until)}"
     if factor is None or factor == 1.0:
-        return f"polls every {minutes} min"
-    return f"polls every {minutes * factor:g} min instead of {minutes}"
+        return f"polls every {_duration(base)}"
+    return f"polls every {_duration(base * factor)} instead of {_duration(base)}"
 
 
 def render_rate_limit(snapshot: HubSnapshot) -> FooterItem:

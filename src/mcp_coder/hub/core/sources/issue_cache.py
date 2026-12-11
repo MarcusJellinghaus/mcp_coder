@@ -106,7 +106,10 @@ class IssueCacheSource:
 
     name = SOURCE_NAME
     cost: Literal["github"] = "github"
-    interval = timedelta(minutes=3)
+    interval = timedelta(seconds=70)
+    # Not 60 s: mcp-workspace skips a repo fetched within
+    # DUPLICATE_PROTECTION_SECONDS (60, inclusive), and sources run
+    # start-to-start, so 60 s would refresh a repo only about every 2 min.
     after: tuple[str, ...] = ()
 
     def enabled(self, settings: Settings) -> bool:
