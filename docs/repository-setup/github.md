@@ -39,6 +39,12 @@ token = "ghp_your_github_token_here"
    | Pull requests | Read and write | `create-pr` (`workflows/create_pr/core.py`, incl. best-effort PR assignee when `auto_review_implementation` is on), PR description edit (`pr_description.py`), coordinator PR-health reads (open PRs, `mergeable_state`, review threads), `/pr_comment_triage` (`github_review_comment_reply`, `github_review_thread_resolve`), `gh-tool merge-pr` (PR lookup, reviews, merge) |
    | Workflows | Read and write (conditional) | Only if auto-merge or `gh-tool merge-pr` may merge PRs that touch `.github/workflows/` (e.g. `define-labels --generate-github-actions` output, Dependabot `github-actions` bumps): GitHub rejects such an API merge without it |
 
+   For `/epic_run` merges in sibling repos (`gh-tool merge-pr --repo`), the token must
+   cover each of those repos with the same permissions: Contents write, Pull requests
+   write, Actions read, Code scanning alerts read, and Workflows write if the condition
+   above applies. Without Code scanning alerts read there, the merge runs without the alert
+   gate (warning only).
+
    Unconfirmed, worth testing with a least-privilege token:
    - the `createLinkedBranch` mapping (Contents + Issues write) is inferred;
    - the Workflows-write requirement for API merges of workflow-touching PRs;

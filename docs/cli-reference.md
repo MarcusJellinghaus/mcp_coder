@@ -628,7 +628,7 @@ mcp-coder gh-tool set-status status-05:plan-ready --issue 123 --from-status stat
 
 ### gh-tool merge-pr
 
-Squash-merge an issue's open PR if no showstopper blocks it, otherwise refuse. Used by `/epic_run`: `mcp-coder gh-tool merge-pr ISSUE_NUMBER [--project-dir PATH]`. Checks, output, exit codes and refusal tokens: [Auto-merge](configuration/config.md#auto-merge).
+Squash-merge an issue's open PR if no showstopper blocks it, otherwise refuse. Used by `/epic_run`: `mcp-coder gh-tool merge-pr ISSUE_NUMBER [--project-dir PATH | --repo REPO]`. `--repo` takes a `[coordinator.repos.<name>]` section name or `owner/repo` and merges without a checkout. Checks, output, exit codes and refusal tokens: [Auto-merge](configuration/config.md#auto-merge).
 
 ---
 

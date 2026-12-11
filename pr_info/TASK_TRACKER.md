@@ -49,9 +49,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 5: Docs — [step_5.md](./steps/step_5.md)
 
-- [ ] Implementation: update `docs/cli-reference.md`, `docs/configuration/config.md`, `docs/repository-setup/*` and `.claude/CLAUDE.md`
-- [ ] Quality checks (full unit suite, mypy, ruff) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: update `docs/cli-reference.md`, `docs/configuration/config.md`, `docs/repository-setup/*` and `.claude/CLAUDE.md`
+- [x] Quality checks (full unit suite, mypy, ruff) — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 
