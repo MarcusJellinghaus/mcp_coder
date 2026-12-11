@@ -56,7 +56,7 @@ REFRESH_TOOLTIP = "Refresh all (F5)"
 BUSY_TEXT = "refreshing…"
 
 class WindowChrome(WindowActions):
-    refresh_action: QAction        # text "Refresh", iconText "⟳", shortcut F5
+    refresh_action: QAction        # text "Refresh", iconText "⟳", toolTip REFRESH_TOOLTIP, shortcut F5
     full_refresh_action: QAction   # text "Full refresh", shortcut Shift+F5
     def _build_refresh_actions(self) -> None: ...
     def _on_refresh(self, _checked: bool = False) -> None: ...       # Shift held → full
@@ -84,6 +84,8 @@ def refresh(self, source: str | None = None, full: bool = False) -> Future[Refre
 - `_build_refresh_actions` creates both `QAction`s (parent `self`); `setIconText("⟳")` makes the
   toolbar's tool button show the glyph while the View menu shows `Refresh`. The glyph is text, so
   it follows the palette's text colour; no icon asset, no `SP_BrowserReload`.
+  `refresh_action.setToolTip(REFRESH_TOOLTIP)` here, so the tooltip reads `Refresh all (F5)`
+  before the first `_refresh_done` (Qt's default tooltip would be the action text).
 - `_build_toolbar` ends with: a `QWidget` spacer with
   `QSizePolicy(Expanding, Preferred)` via `addWidget`, then `toolbar.addAction(refresh_action)`.
 - `_build_menus` first adds `refresh_action`, `full_refresh_action` and a separator to
@@ -144,10 +146,15 @@ _refresh_done: enable both actions; footer.set_busy("")
 - Routing: `refresh_action.trigger()` → `engine.refreshes == [(None, False)]`;
   `full_refresh_action.trigger()` → `(None, True)`; with
   `QApplication.keyboardModifiers` monkeypatched to return `ShiftModifier`,
-  `refresh_action.trigger()` → `(None, True)`.
+  `refresh_action.trigger()` → `(None, True)`. Between successive triggers call
+  `qtbot.waitUntil(refresh_action.isEnabled)` (or use a fresh window per case): each trigger
+  disables both actions until the queued `_refresh_done` runs, and in Qt 6 `trigger()` on a
+  disabled action does nothing.
 - Busy: set `engine.refresh_future = Future()`; trigger; both actions disabled and
   `footer.busy` visible with `refreshing…`; `set_result(RefreshOutcome.DONE)`; `qtbot.waitUntil`
   both enabled, busy hidden, tooltip starts with `Refresh all (F5) · last refresh `.
+- Rate-limit pause: set `engine.refresh_future = resolved(RefreshOutcome.PAUSED)`; trigger
+  `refresh_action`; `qtbot.waitUntil` both actions enabled again and `footer.busy` hidden.
 
 Delete `tests/hub/core/actions/test_refresh.py`.
 

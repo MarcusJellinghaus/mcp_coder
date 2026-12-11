@@ -106,10 +106,11 @@ return f"{toggle.label}: {'ON' if checked else 'OFF'}"
 
 `_build_toolbar` (after the view-mode combo):
 ```
-previous = <sentinel>
-for toggle in sorted(TOOLBAR_TOGGLES, key=order):
-    if toggle.group != previous: toolbar.addSeparator(); if toggle.group: toolbar.addWidget(QLabel(f"{toggle.group}:"))
-    previous = toggle.group
+groups: dict[str | None, list[ToolbarToggle]] = {}   # insertion order = first appearance
+for toggle in sorted(TOOLBAR_TOGGLES, key=order): groups.setdefault(toggle.group, []).append(toggle)
+for group, members in groups.items():
+  toolbar.addSeparator(); if group: toolbar.addWidget(QLabel(f"{group}:"))
+  for toggle in members:   # order kept within the group
     locked = options.no_launch and locked_by_no_launch(toggle.key)
     checked = False if locked else _toggle_checked(engine, toggle)
     button = QPushButton(); setCheckable(True); setChecked(checked); setFocusPolicy(NoFocus); setProperty("kind", toggle.kind)
