@@ -180,6 +180,44 @@ def test_no_launch_disables_only_launch_toggles(
         assert action.isEnabled() is expected, toggle_id
 
 
+def test_toggles_are_raised_push_buttons_in_labelled_groups(
+    make_hub_window: Callable[..., Any], tmp_path: Path
+) -> None:
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QLabel, QPushButton
+
+    from mcp_coder.hub.core.settings import SettingsStore
+
+    path = tmp_path / "buttons_hub.json"
+    window = make_hub_window(FakeEngine(settings_path=path))
+
+    for toggle_id, button in window.toggle_actions.items():
+        assert isinstance(button, QPushButton), toggle_id
+        assert button.isCheckable(), toggle_id
+        assert button.focusPolicy() == Qt.FocusPolicy.NoFocus, toggle_id
+        assert not button.isFlat(), toggle_id
+        expected_kind = "switch" if toggle_id.startswith("launch_") else "filter"
+        assert button.property("kind") == expected_kind, toggle_id
+
+    toolbar = window.toolbar
+    actions = toolbar.actions()
+    labels: list[str] = []
+    for index, action in enumerate(actions):
+        widget = toolbar.widgetForAction(action)
+        if isinstance(widget, QLabel):
+            labels.append(widget.text())
+            assert index > 0
+            assert actions[index - 1].isSeparator(), widget.text()
+    assert labels == ["Show:", "Automation:"]
+
+    assert window.toggle_actions["show_bot"].text() == "Bot"
+    launch_bot = window.toggle_actions["launch_bot"]
+    assert launch_bot.text() == "Launch bot: OFF"
+    launch_bot.setChecked(True)
+    assert launch_bot.text() == "Launch bot: ON"
+    assert SettingsStore(path).get("launch.bot") is True
+
+
 def test_help_legend_is_the_last_menu_and_shows_the_legend(
     make_hub_window: Callable[..., Any],
     monkeypatch: pytest.MonkeyPatch,

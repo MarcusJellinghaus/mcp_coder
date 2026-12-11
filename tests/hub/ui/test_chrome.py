@@ -100,3 +100,45 @@ def test_window_applies_chrome_on_widgets_only(hub_window: Any) -> None:
     assert hub_window.styleSheet() == ""
     assert hub_window.tree.styleSheet() == ""
     assert hub_window.tree.header().styleSheet() == ""
+
+
+@pytest.mark.parametrize(
+    ("window", "switch_colours_name"),
+    [("#f0f0f0", "SWITCH_COLOURS"), ("#2d2d2d", "DARK_SWITCH_COLOURS")],
+    ids=["light", "dark"],
+)
+def test_toggle_colours_follow_the_palette(
+    qapp: Any, window: str, switch_colours_name: str
+) -> None:
+    from PySide6.QtGui import QPalette
+
+    from mcp_coder.hub.ui import chrome
+
+    del qapp
+    palette = _palette(window, "#808080")
+    fill, text, switch_fill, switch_text = chrome.toggle_colours(palette)
+
+    expected_fill, expected_text = getattr(chrome, switch_colours_name)
+    assert fill == palette.color(QPalette.ColorRole.Highlight)
+    assert text == palette.color(QPalette.ColorRole.HighlightedText)
+    assert switch_fill.name() == expected_fill
+    assert switch_text.name() == expected_text
+
+
+@pytest.mark.parametrize("window", ["#f0f0f0", "#2d2d2d"], ids=["light", "dark"])
+def test_toolbar_stylesheet_carries_the_checked_rules(
+    hub_window: Any, window: str
+) -> None:
+    from mcp_coder.hub.ui.chrome import apply_chrome, toggle_colours
+
+    hub_window.setPalette(_palette(window, "#808080"))
+    apply_chrome(hub_window, hub_window.toolbar)
+    fill, _text, switch_fill, _switch_text = toggle_colours(hub_window.palette())
+
+    sheet = hub_window.toolbar.styleSheet()
+    assert f"QPushButton:checked {{ background-color: {fill.name()}" in sheet
+    assert (
+        f'QPushButton[kind="switch"]:checked {{ background-color: '
+        f"{switch_fill.name()}" in sheet
+    )
+    assert hub_window.styleSheet() == ""

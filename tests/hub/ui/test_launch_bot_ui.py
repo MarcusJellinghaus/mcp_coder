@@ -127,6 +127,8 @@ def test_no_launch_disables_the_toolbar_toggle(
 
     toggle = window.toggle_actions["launch_bot"]
     assert not toggle.isEnabled()
+    assert not toggle.isChecked()
+    assert toggle.text() == "Launch bot: OFF (--no-launch)"
     assert SettingsStore(path).get("launch.bot") is True
 
 

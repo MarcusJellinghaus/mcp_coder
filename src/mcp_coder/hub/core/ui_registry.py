@@ -4,12 +4,15 @@ from __future__ import annotations
 
 from concurrent.futures import Future
 from dataclasses import dataclass, replace
-from typing import Protocol
+from typing import Literal, Protocol
 
 from .filters import Filters
 from .settings import SettingsStore
 
 _FILTERS_PREFIX = "filters."
+
+ToggleKind = Literal["filter", "switch"]
+"""``filter``: the pressed look shows the state; ``switch``: the text does."""
 
 
 class ToggleTarget(Protocol):
@@ -25,13 +28,19 @@ class ToggleTarget(Protocol):
 
 @dataclass(frozen=True)
 class ToolbarToggle:
-    """A global checkbox bound to a ``hub.json`` path."""
+    """A global checkable button bound to a ``hub.json`` path.
+
+    ``group`` names the labelled toolbar group the button is shown in;
+    ``None`` for an unlabelled group.
+    """
 
     id: str
     label: str
     order: int
     key: str
     tooltip: str | None = None
+    kind: ToggleKind = "filter"
+    group: str | None = None
 
 
 @dataclass(frozen=True)
@@ -57,19 +66,31 @@ LAUNCH_BOT_TOOLTIP = (
 )
 
 TOOLBAR_TOGGLES: list[ToolbarToggle] = [
-    ToolbarToggle("show_bot", "Show bot", 10, "filters.show_bot"),
-    ToolbarToggle("show_human", "Show human", 20, "filters.show_human"),
-    ToolbarToggle("show_unassigned", "Show unassigned", 30, "filters.show_unassigned"),
-    ToolbarToggle("show_favourites", "Show favourites", 32, "filters.show_favourites"),
+    ToolbarToggle("show_bot", "Bot", 10, "filters.show_bot", group="Show"),
+    ToolbarToggle("show_human", "Human", 20, "filters.show_human", group="Show"),
+    ToolbarToggle(
+        "show_unassigned", "Unassigned", 30, "filters.show_unassigned", group="Show"
+    ),
+    ToolbarToggle(
+        "show_favourites", "Favourites", 32, "filters.show_favourites", group="Show"
+    ),
     ToolbarToggle(
         "launch_interactive",
         "Launch interactive",
         35,
         "launch.interactive",
         tooltip="Start, restart and clean up interactive sessions of the enabled repos",
+        kind="switch",
+        group="Automation",
     ),
     ToolbarToggle(
-        "launch_bot", "Launch bot", 40, "launch.bot", tooltip=LAUNCH_BOT_TOOLTIP
+        "launch_bot",
+        "Launch bot",
+        40,
+        "launch.bot",
+        tooltip=LAUNCH_BOT_TOOLTIP,
+        kind="switch",
+        group="Automation",
     ),
 ]
 MENU_ENTRIES: list[MenuEntry] = [
@@ -88,6 +109,19 @@ MENU_ENTRIES: list[MenuEntry] = [
     MenuEntry("Settings", "open_config", "Open config", 20, "open_config"),
     MenuEntry("Settings", "run_verify", "Run verify", 30, "run_verify"),
 ]
+
+
+def toggle_text(toggle: ToolbarToggle, checked: bool, no_launch: bool) -> str:
+    """Return the button text of ``toggle``.
+
+    A filter shows its label alone. A switch appends ``ON`` / ``OFF``, or
+    ``OFF (--no-launch)`` when ``--no-launch`` locks it.
+    """
+    if toggle.kind == "filter":
+        return toggle.label
+    if no_launch:
+        return f"{toggle.label}: OFF (--no-launch)"
+    return f"{toggle.label}: {'ON' if checked else 'OFF'}"
 
 
 def apply_toggle(

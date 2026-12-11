@@ -7,8 +7,15 @@ from functools import partial
 
 import PySide6
 from PySide6.QtCore import Qt, qVersion
-from PySide6.QtGui import QAction, QKeySequence
-from PySide6.QtWidgets import QComboBox, QMenu, QMessageBox, QToolBar
+from PySide6.QtGui import QKeySequence
+from PySide6.QtWidgets import (
+    QComboBox,
+    QLabel,
+    QMenu,
+    QMessageBox,
+    QPushButton,
+    QToolBar,
+)
 
 from ..core import ui_registry, view_modes
 from ..core.about import AboutInfo, build_about
@@ -54,6 +61,13 @@ def _toggle_checked(engine: HubEngineLike, toggle: ui_registry.ToolbarToggle) ->
     return bool(engine.settings.get(toggle.key))
 
 
+def _set_toggle_text(
+    button: QPushButton, toggle: ui_registry.ToolbarToggle, checked: bool
+) -> None:
+    """Slot of ``toggled``: show the new state in ``button``'s text."""
+    button.setText(ui_registry.toggle_text(toggle, checked, False))
+
+
 class WindowChrome(WindowActions):
     """Toolbar, menu bar and Help → Legend and About of the hub window.
 
@@ -63,11 +77,15 @@ class WindowChrome(WindowActions):
     _options: HubOptions
     toolbar: QToolBar
     view_mode_combo: QComboBox
-    toggle_actions: dict[str, QAction]
+    toggle_actions: dict[str, QPushButton]
     _menus: dict[str, QMenu]
 
     def _build_toolbar(self) -> None:
-        """Add the view mode combo and one checkable action per toolbar toggle."""
+        """Add the view mode combo and the toolbar toggles as checkable buttons.
+
+        Toggles are grouped by ``group`` in order of first appearance; each
+        group starts with a separator and, when named, a ``<group>:`` label.
+        """
         toolbar = self.toolbar
         self.addToolBar(Qt.ToolBarArea.TopToolBarArea, toolbar)
 
@@ -83,19 +101,42 @@ class WindowChrome(WindowActions):
         combo.currentIndexChanged.connect(self._on_view_mode_changed)
         toolbar.addWidget(combo)
 
+        groups: dict[str | None, list[ui_registry.ToolbarToggle]] = {}
         for toggle in sorted(ui_registry.TOOLBAR_TOGGLES, key=lambda t: t.order):
-            act = QAction(toggle.label, self)
-            act.setCheckable(True)
-            act.setChecked(_toggle_checked(self._engine, toggle))
-            if toggle.tooltip:
-                act.setToolTip(toggle.tooltip)
-            act.setEnabled(
-                not (self._options.no_launch and locked_by_no_launch(toggle.key))
-            )
-            # pylint: disable-next=no-member  # inherited Qt signal
-            act.toggled.connect(partial(ui_registry.apply_toggle, self._engine, toggle))
-            toolbar.addAction(act)
-            self.toggle_actions[toggle.id] = act
+            groups.setdefault(toggle.group, []).append(toggle)
+        for group, members in groups.items():
+            toolbar.addSeparator()
+            if group:
+                toolbar.addWidget(QLabel(f"{group}:"))
+            for toggle in members:
+                button = self._toggle_button(toggle)
+                toolbar.addWidget(button)
+                self.toggle_actions[toggle.id] = button
+
+    def _toggle_button(self, toggle: ui_registry.ToolbarToggle) -> QPushButton:
+        """Return a checkable button for ``toggle``, wired to the engine.
+
+        State, text and enabled are set before ``toggled`` is connected, so a
+        toggle locked by ``--no-launch`` writes nothing to ``hub.json``. The
+        ``kind`` property is set before the button is polished (by
+        ``addWidget``) so the stylesheet's ``[kind="switch"]`` rule applies.
+        """
+        locked = self._options.no_launch and locked_by_no_launch(toggle.key)
+        checked = False if locked else _toggle_checked(self._engine, toggle)
+        button = QPushButton()
+        button.setCheckable(True)
+        button.setChecked(checked)
+        button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        button.setProperty("kind", toggle.kind)
+        button.setText(ui_registry.toggle_text(toggle, checked, locked))
+        if toggle.tooltip:
+            button.setToolTip(toggle.tooltip)
+        button.setEnabled(not locked)
+        # pylint: disable-next=no-member  # inherited Qt signal
+        button.toggled.connect(partial(_set_toggle_text, button, toggle))
+        # pylint: disable-next=no-member  # inherited Qt signal
+        button.toggled.connect(partial(ui_registry.apply_toggle, self._engine, toggle))
+        return button
 
     def update_launch_tooltips(self, snapshot: HubSnapshot) -> None:
         """Set each ``launch.*`` toggle's tooltip from ``snapshot.launch_repos``.

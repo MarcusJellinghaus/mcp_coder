@@ -13,6 +13,7 @@ from mcp_coder.hub.core.ui_registry import (
     MenuEntry,
     ToolbarToggle,
     apply_toggle,
+    toggle_text,
 )
 from tests.hub.conftest import (
     EngineFactory,
@@ -24,13 +25,36 @@ from tests.hub.conftest import (
 
 
 def test_toolbar_toggles_registered() -> None:
-    assert [(t.id, t.label, t.order, t.key) for t in TOOLBAR_TOGGLES] == [
-        ("show_bot", "Show bot", 10, "filters.show_bot"),
-        ("show_human", "Show human", 20, "filters.show_human"),
-        ("show_unassigned", "Show unassigned", 30, "filters.show_unassigned"),
-        ("show_favourites", "Show favourites", 32, "filters.show_favourites"),
-        ("launch_interactive", "Launch interactive", 35, "launch.interactive"),
-        ("launch_bot", "Launch bot", 40, "launch.bot"),
+    assert [
+        (t.id, t.label, t.order, t.key, t.kind, t.group) for t in TOOLBAR_TOGGLES
+    ] == [
+        ("show_bot", "Bot", 10, "filters.show_bot", "filter", "Show"),
+        ("show_human", "Human", 20, "filters.show_human", "filter", "Show"),
+        (
+            "show_unassigned",
+            "Unassigned",
+            30,
+            "filters.show_unassigned",
+            "filter",
+            "Show",
+        ),
+        (
+            "show_favourites",
+            "Favourites",
+            32,
+            "filters.show_favourites",
+            "filter",
+            "Show",
+        ),
+        (
+            "launch_interactive",
+            "Launch interactive",
+            35,
+            "launch.interactive",
+            "switch",
+            "Automation",
+        ),
+        ("launch_bot", "Launch bot", 40, "launch.bot", "switch", "Automation"),
     ]
     tooltips = {t.id: t.tooltip for t in TOOLBAR_TOGGLES}
     assert tooltips["launch_bot"] == LAUNCH_BOT_TOOLTIP
@@ -72,6 +96,29 @@ def test_toggle_with_and_without_tooltip() -> None:
     tipped = ToolbarToggle("b", "B", 2, "x.b", tooltip="explains b")
     assert plain.tooltip is None
     assert tipped.tooltip == "explains b"
+    assert plain.kind == "filter"
+    assert plain.group is None
+
+
+FILTER = ToolbarToggle("f", "Bot", 1, "filters.show_bot", kind="filter")
+SWITCH = ToolbarToggle("s", "Launch bot", 2, "launch.bot", kind="switch")
+
+
+@pytest.mark.parametrize(
+    ("toggle", "checked", "no_launch", "expected"),
+    [
+        (FILTER, True, False, "Bot"),
+        (FILTER, False, False, "Bot"),
+        (SWITCH, True, False, "Launch bot: ON"),
+        (SWITCH, False, False, "Launch bot: OFF"),
+        (SWITCH, True, True, "Launch bot: OFF (--no-launch)"),
+        (SWITCH, False, True, "Launch bot: OFF (--no-launch)"),
+    ],
+)
+def test_toggle_text(
+    toggle: ToolbarToggle, checked: bool, no_launch: bool, expected: str
+) -> None:
+    assert toggle_text(toggle, checked, no_launch) == expected
 
 
 def test_filter_toggle_republishes_without_a_poll(

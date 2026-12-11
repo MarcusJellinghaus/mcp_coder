@@ -25,9 +25,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 1: Toolbar toggles as raised push buttons in labelled groups — [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation: tests + `ToolbarToggle.kind` / `group`, `toggle_text`, `QPushButton` rendering with group labels, `toggle_colours` + checked rules in `apply_chrome`, docs row
-- [ ] Quality checks (format, mypy, ruff, unit + `hub_ui_integration` tests listed in step) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: tests + `ToolbarToggle.kind` / `group`, `toggle_text`, `QPushButton` rendering with group labels, `toggle_colours` + checked rules in `apply_chrome`, docs row
+- [x] Quality checks (format, mypy, ruff, unit + `hub_ui_integration` tests listed in step) — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: Refresh button (⟳), F5 / Shift+F5, footer busy slot — [step_2.md](./steps/step_2.md)
 

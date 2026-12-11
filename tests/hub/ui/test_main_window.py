@@ -268,6 +268,19 @@ def test_palette_change_reapplies_the_chrome(qtbot: Any, hub_window: Any) -> Non
     qtbot.waitUntil(lambda: tint in hub_window.toolbar.styleSheet(), timeout=2000)
 
 
+def test_palette_change_reapplies_the_switch_colours(
+    qtbot: Any, hub_window: Any
+) -> None:
+    from mcp_coder.hub.ui.chrome import DARK_SWITCH_COLOURS
+
+    dark_fill = DARK_SWITCH_COLOURS[0]
+    assert dark_fill not in hub_window.toolbar.styleSheet()
+
+    hub_window.setPalette(_dark_palette())
+
+    qtbot.waitUntil(lambda: dark_fill in hub_window.toolbar.styleSheet(), timeout=2000)
+
+
 def test_palette_change_rerenders_the_footer(
     qtbot: Any, make_hub_window: Callable[..., Any], tmp_path: Path
 ) -> None:
