@@ -65,6 +65,7 @@ from .open_prs import (
     OpenPrs,
     PrRowData,
     branch_issue_numbers,
+    closing_issue_numbers,
     is_mine,
 )
 
@@ -491,7 +492,7 @@ class PrHealthSource:
             closing = entry.closing
         else:
             try:
-                closing = tuple(caches.pr_manager.get_closing_issue_numbers(key[1]))
+                closing = closing_issue_numbers(caches.pr_manager, key[1])
             except Exception as exc:  # pylint: disable=broad-exception-caught  # isolated per PR
                 raise_if_rate_limited(exc)
                 logger.warning("PR health: %s PR #%d refs: %s", repo.name, key[1], exc)

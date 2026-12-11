@@ -5,11 +5,12 @@
 
 from __future__ import annotations
 
+import inspect
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from mcp_coder.mcp_workspace_github import OpenPullRequest
+from mcp_coder.mcp_workspace_github import OpenPullRequest, PullRequestManager
 from mcp_coder.workflows.pr_health.assess import PrHealth
 
 from ..model import IssueKey, PartKey
@@ -76,3 +77,18 @@ def is_mine(pr: OpenPullRequest, me: str | None) -> bool:
 def branch_issue_numbers(branch: str) -> set[int]:
     """Return the numbers that start a segment of a branch name (``1631-fix``, ``x/7_y``)."""
     return {int(number) for number in _BRANCH_ISSUE.findall(branch)}
+
+
+def closing_issue_numbers(manager: PullRequestManager, number: int) -> tuple[int, ...]:
+    """Return the issue numbers PR ``number``'s closing references name.
+
+    Raises instead of answering ``()`` when the lookup fails, so a failure is
+    not memoised as "no closing references". ``get_closing_issue_numbers``'s
+    error decorator turns every error but a rate limit, 401 or 403 into
+    ``[]``, so its undecorated function is called.
+
+    Raises:
+        Exception: Whatever the GraphQL request or reading its answer raises.
+    """  # noqa: DOC502 - raised by the undecorated manager method
+    method = inspect.unwrap(type(manager).get_closing_issue_numbers)
+    return tuple(method(manager, number))

@@ -9,6 +9,7 @@ from mcp_coder.hub.core.sources import pr_health as pr_health_module
 
 # isort: on
 
+import functools
 from dataclasses import dataclass, field, replace
 from datetime import timedelta
 from typing import Any
@@ -19,7 +20,11 @@ from mcp_coder.hub.core.model import Fact, IssueKey
 from mcp_coder.hub.core.settings import Settings
 from mcp_coder.hub.core.sources.base import PollContext
 from mcp_coder.hub.core.sources.issue_cache import ME
-from mcp_coder.hub.core.sources.open_prs import branch_issue_numbers, is_mine
+from mcp_coder.hub.core.sources.open_prs import (
+    branch_issue_numbers,
+    closing_issue_numbers,
+    is_mine,
+)
 from mcp_coder.hub.core.sources.pr_health import (
     OPEN_PRS,
     RECHECK,
@@ -72,6 +77,7 @@ class Env:  # pylint: disable=too-many-instance-attributes
     issue_prs: dict[int, PrHealth] = field(default_factory=dict)
     pr_results: dict[int, PrHealth | Exception] = field(default_factory=dict)
     closing: dict[int, list[int]] = field(default_factory=dict)
+    closing_errors: dict[int, Exception] = field(default_factory=dict)
     events: list[tuple[str, str]] = field(default_factory=list)
     assessed_prs: list[int] = field(default_factory=list)
     closing_calls: list[int] = field(default_factory=list)
@@ -128,8 +134,11 @@ def fixture_env(monkeypatch: pytest.MonkeyPatch) -> Env:
             self.repo_url = repo_url
 
         def get_closing_issue_numbers(self, pr_number: int) -> list[int]:
-            """Record the call; return the scripted closing references."""
+            """Record the call; raise the scripted error once, else the references."""
             env.closing_calls.append(pr_number)
+            error = env.closing_errors.pop(pr_number, None)
+            if error is not None:
+                raise error
             return env.closing.get(pr_number, [])
 
     def fake_assess(issue: IssueData, **kwargs: Any) -> PrHealth:
@@ -403,6 +412,44 @@ def test_closing_refs_are_memoised_by_updated_at(env: Env) -> None:
     clock.advance(timedelta(seconds=10))
     source.poll(ctx)
     assert env.closing_calls == [8, 8]
+
+
+def test_failed_closing_refs_are_retried_not_memoised(env: Env) -> None:
+    env.prs[REPO_URL] = [_pr(8)]
+    env.closing[8] = [42]
+    env.closing_errors[8] = RuntimeError("GraphQL down")
+    clock = FakeClock()
+    source = PrHealthSource(clock=clock)
+    ctx = _ctx(dict([_issue(42)]), active=set())
+
+    assert _open_prs(source, ctx).rows[0].for_issues == ()
+    clock.advance(timedelta(seconds=10))
+    assert _open_prs(source, ctx).rows[0].for_issues == (42,)
+    assert env.closing_calls == [8, 8]
+
+
+def test_closing_issue_numbers_raises_where_the_manager_method_swallows() -> None:
+    def swallow(func: Any) -> Any:
+        @functools.wraps(func)
+        def wrapper(*args: Any) -> Any:
+            try:
+                return func(*args)
+            except RuntimeError:
+                return []
+
+        return wrapper
+
+    class Manager:
+        """A manager whose decorated method answers ``[]`` on errors."""
+
+        @swallow
+        def get_closing_issue_numbers(self, pr_number: int) -> list[int]:
+            raise RuntimeError(f"GraphQL down for #{pr_number}")
+
+    manager: Any = Manager()
+    assert not manager.get_closing_issue_numbers(8)
+    with pytest.raises(RuntimeError, match="GraphQL down for #8"):
+        closing_issue_numbers(manager, 8)
 
 
 # ------------------------------------------------------------- favourites
