@@ -40,6 +40,34 @@ def missing_optional_package(exc: BaseException) -> str | None:
     return None
 
 
+_LINUX_LOADER_MARKER = "cannot open shared object file"
+_NATIVE_LOADER_MARKERS = (_LINUX_LOADER_MARKER, "DLL load failed", "Library not loaded")
+
+
+def missing_native_library(exc: BaseException) -> str | None:
+    """Return the missing native library if *exc* is a loader failure, else None.
+
+    An installed package whose system library is absent (e.g. PySide6 without
+    ``libEGL`` on a headless Linux runner) is an environment gap, not broken
+    code, so it is reported as a skip like a missing extra. Follows the
+    ``__cause__``/``__context__`` chain; the result is the library file name on
+    Linux and ``"native library"`` elsewhere.
+    """
+    seen: set[int] = set()
+    cur: BaseException | None = exc
+    while cur is not None and id(cur) not in seen:
+        seen.add(id(cur))
+        message = str(cur)
+        if isinstance(cur, ImportError) and any(
+            marker in message for marker in _NATIVE_LOADER_MARKERS
+        ):
+            if _LINUX_LOADER_MARKER in message:
+                return message.split(":", 1)[0].strip()
+            return "native library"
+        cur = cur.__cause__ or cur.__context__
+    return None
+
+
 def walk(package_name: str) -> dict[str, Any]:
     """Import *package_name* and all its submodules; return the report dict.
 
@@ -59,7 +87,7 @@ def walk(package_name: str) -> dict[str, Any]:
             except KeyboardInterrupt:
                 raise
             except BaseException as exc:  # pylint: disable=broad-exception-caught
-                missing = missing_optional_package(exc)
+                missing = missing_optional_package(exc) or missing_native_library(exc)
                 if missing:
                     skips.append(
                         {"module": info.name, "missing": missing, "message": str(exc)}

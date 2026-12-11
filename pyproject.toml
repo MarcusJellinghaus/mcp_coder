@@ -42,6 +42,8 @@ dependencies = [
     "jsonschema>=4.0.0",
     "packaging>=21.0",
     "rich>=13.0",
+    # Hub desktop window (hub.ui). >=6.8: QStyleHints.setColorScheme (theme).
+    "PySide6>=6.8",
 ]
 
 [project.optional-dependencies]

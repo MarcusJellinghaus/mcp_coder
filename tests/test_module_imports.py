@@ -18,7 +18,11 @@ import pytest
 import mcp_coder
 from mcp_coder.utils.subprocess_runner import CommandOptions, execute_subprocess
 from tests import _import_walker
-from tests._import_walker import missing_optional_package, walk
+from tests._import_walker import (
+    missing_native_library,
+    missing_optional_package,
+    walk,
+)
 
 STRICT_ENV_VAR = "MCP_CODER_IMPORT_TEST_STRICT"
 
@@ -104,6 +108,53 @@ def test_missing_optional_package(
     assert missing_optional_package(build_exc()) == expected
 
 
+_LINUX_LOADER_MESSAGE = (
+    "libEGL.so.1: cannot open shared object file: No such file or directory"
+)
+
+
+def _linux_loader_error() -> BaseException:
+    return ImportError(_LINUX_LOADER_MESSAGE)
+
+
+def _windows_loader_error() -> BaseException:
+    return ImportError(
+        "DLL load failed while importing QtCore: "
+        "The specified module could not be found."
+    )
+
+
+def _wrapped_loader_error() -> BaseException:
+    try:
+        try:
+            raise ImportError(_LINUX_LOADER_MESSAGE)
+        except ImportError as inner:
+            raise ImportError("hub needs Qt") from inner
+    except ImportError as exc:
+        return exc
+
+
+def _value_error_with_loader_text() -> BaseException:
+    return ValueError(_LINUX_LOADER_MESSAGE)
+
+
+@pytest.mark.parametrize(
+    ("build_exc", "expected"),
+    [
+        pytest.param(_linux_loader_error, "libEGL.so.1", id="linux-shared-object"),
+        pytest.param(_windows_loader_error, "native library", id="windows-dll"),
+        pytest.param(_wrapped_loader_error, "libEGL.so.1", id="chained-cause"),
+        pytest.param(_absent_package, None, id="absent-package"),
+        pytest.param(_cannot_import_name, None, id="cannot-import-name"),
+        pytest.param(_value_error_with_loader_text, None, id="not-an-import-error"),
+    ],
+)
+def test_missing_native_library(
+    build_exc: Callable[[], BaseException], expected: str | None
+) -> None:
+    assert missing_native_library(build_exc()) == expected
+
+
 PROBE_PKG = "_walker_probe_pkg"
 
 
@@ -172,6 +223,19 @@ def test_walk_records_missing_optional_extra_as_skip(
     ]
 
 
+def test_walk_records_missing_native_library_as_skip(
+    probe_pkg: Callable[[dict[str, str]], None],
+) -> None:
+    probe_pkg({"needs_lib.py": f"raise ImportError({_LINUX_LOADER_MESSAGE!r})\n"})
+
+    report = walk(PROBE_PKG)
+
+    assert not report["failures"]
+    assert [(s["module"], s["missing"]) for s in report["skips"]] == [
+        (f"{PROBE_PKG}.needs_lib", "libEGL.so.1")
+    ]
+
+
 def _normalised(paths: list[str]) -> list[str]:
     return [os.path.normcase(str(Path(p).resolve())) for p in paths]
 
@@ -198,9 +262,12 @@ def test_all_mcp_coder_modules_import(tmp_path: Path) -> None:
     assert not report["failures"], f"Modules failed to import:\n{failures}"
 
     if report["skips"]:
-        listing = "Modules skipped (optional package missing):\n" + "\n".join(
-            f"{s['module']}: missing {s['missing']}: {s['message']}"
-            for s in report["skips"]
+        listing = (
+            "Modules skipped (optional package or native library missing):\n"
+            + "\n".join(
+                f"{s['module']}: missing {s['missing']}: {s['message']}"
+                for s in report["skips"]
+            )
         )
         warnings.warn(listing, stacklevel=1)
         if os.environ.get(STRICT_ENV_VAR) == "1":
