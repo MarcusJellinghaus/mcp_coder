@@ -1,7 +1,10 @@
 """PreToolUse allow hook of the epic-run-operator agent.
 
 Allows the agent's MCP write tools and exactly one Bash command,
-``mcp-coder gh-tool merge-pr <N>``. Anything else gets no decision, so
+``mcp-coder gh-tool merge-pr <N> > .scratch/merge_pr_<N>.log 2>&1``. The
+output goes to a log file because the agent runs the command in the
+background, and a background completion notice carries only the exit code:
+the agent reads the result line from the log. Anything else gets no decision, so
 Claude Code falls back to its normal permission handling (a prompt, or a
 denial in a background agent). The hook never blocks: it only allows or
 abstains, and always exits 0.
@@ -26,8 +29,13 @@ ALLOWED_TOOLS: frozenset[str] = frozenset(
 
 # Used with ``fullmatch``, not ``match`` with ``$``: ``$`` also accepts a
 # trailing newline, which would let a second command through. ``[0-9]``,
-# not ``\d``: ``\d`` also accepts non-ASCII digits.
-MERGE_PR: re.Pattern[str] = re.compile(r"mcp-coder gh-tool merge-pr [0-9]+")
+# not ``\d``: ``\d`` also accepts non-ASCII digits. The redirect is part of
+# the command because a background completion notice carries only the exit
+# code; the agent reads the result from the log. ``\1`` ties the log name to
+# the PR number, so one run cannot overwrite another PR's log.
+MERGE_PR: re.Pattern[str] = re.compile(
+    r"mcp-coder gh-tool merge-pr ([0-9]+) > \.scratch/merge_pr_\1\.log 2>&1"
+)
 
 ALLOW: dict[str, object] = {
     "hookSpecificOutput": {
@@ -44,8 +52,8 @@ def decide(payload: object) -> dict[str, object] | None:
         payload: The decoded hook input.
 
     Returns:
-        ``ALLOW`` for an allowed MCP tool or the exact ``merge-pr`` Bash
-        command, else None.
+        ``ALLOW`` for an allowed MCP tool or the exact redirected
+        ``merge-pr`` Bash command, else None.
     """
     if not isinstance(payload, dict):
         return None

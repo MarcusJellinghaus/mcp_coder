@@ -32,7 +32,8 @@ def _load() -> ModuleType:
 
 hook = _load()
 
-_MERGE_PR = "mcp-coder gh-tool merge-pr 12"
+_BARE = "mcp-coder gh-tool merge-pr 12"
+_MERGE_PR = f"{_BARE} > .scratch/merge_pr_12.log 2>&1"
 
 
 def _bash(command: object) -> dict[str, object]:
@@ -55,12 +56,19 @@ def test_decide_allows(payload: dict[str, object]) -> None:
 @pytest.mark.parametrize(
     "payload",
     [
+        _bash(_BARE),
+        _bash(f"{_BARE} > .scratch/merge_pr_13.log 2>&1"),
+        _bash(f"{_BARE} > /tmp/merge_pr_12.log 2>&1"),
+        _bash(f"{_BARE} > .scratch/../x.log 2>&1"),
+        _bash(f"{_BARE} > .scratch/merge_pr_12.log"),
+        _bash(f"{_BARE} >> .scratch/merge_pr_12.log 2>&1"),
         _bash(f"{_MERGE_PR}; rm -rf x"),
         _bash(f"{_MERGE_PR}\nrm -rf x"),
-        _bash("gh pr merge 12"),
-        _bash(f"{_MERGE_PR} --project-dir x"),
         _bash(f"{_MERGE_PR}\n"),
-        _bash("mcp-coder gh-tool merge-pr ١٢"),
+        _bash("gh pr merge 12"),
+        _bash(f"{_BARE} --project-dir x > .scratch/merge_pr_12.log 2>&1"),
+        _bash(f"{_MERGE_PR} --project-dir x"),
+        _bash("mcp-coder gh-tool merge-pr ١٢ > .scratch/merge_pr_١٢.log 2>&1"),
         {"tool_name": "Bash"},
         _bash(12),
         {"tool_name": "Bash", "tool_input": "mcp-coder gh-tool merge-pr 12"},

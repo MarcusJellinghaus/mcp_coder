@@ -40,9 +40,9 @@ See [step_2.md](./steps/step_2.md)
 ### Step 3: Redirect fallback — `merge-pr` writes a log, the operator reads it
 See [step_3.md](./steps/step_3.md)
 
-- [ ] Implementation: update `tests/tools/hooks/test_epic_run_operator_allow.py`, then `MERGE_PR` in `tools/hooks/epic_run_operator_allow.py`; `.claude/agents/epic-run-operator.md` gains `read_file` and the redirect `merge <N>` (exactly one Bash call)
-- [ ] Quality checks (mypy, ruff, targeted pytest) — fix all issues
-- [ ] Commit message prepared: `fix(epic_run): operator reads merge-pr result from a log file`
+- [x] Implementation: update `tests/tools/hooks/test_epic_run_operator_allow.py`, then `MERGE_PR` in `tools/hooks/epic_run_operator_allow.py`; `.claude/agents/epic-run-operator.md` gains `read_file` and the redirect `merge <N>` (exactly one Bash call)
+- [x] Quality checks (mypy, ruff, targeted pytest) — fix all issues
+- [x] Commit message prepared: `fix(epic_run): operator reads merge-pr result from a log file`
 
 ### Step 4: `/epic_run` delegates to `epic-run-operator`
 See [step_4.md](./steps/step_4.md)
