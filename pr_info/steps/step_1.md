@@ -82,8 +82,9 @@ Title `# Logging: which level for what`. Content (keep it short; wording from is
      Fix conflict: ok - git-only rebase (1m 12s)
      ```
    One sentence after the examples: `mcp-coder rebase` (interactive) shares the rebase lines but
-   keeps its start and check-stage lines at OUTPUT and logs `Aborted: <reason>` instead of
-   `LLM rebase failed: <reason>`.
+   keeps its start and check-stage lines at OUTPUT; instead of `LLM rebase failed: <reason>` it
+   logs `Aborted: <reason>` at OUTPUT for exit 1 and a rejected push, and the bare reason at ERROR
+   for exit 2 (guards, base, branch check).
 
 ### `docs/cli-reference.md`
 

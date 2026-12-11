@@ -7,7 +7,7 @@
 > measure the run's duration, print exactly one `Fix conflict: …` end line per non-failing verdict
 > path (OUTPUT for ok, WARNING when the rebase did not complete), put the plain reason into the
 > failure banner's `Error:` and reword the "mergeable_state still unknown" line. Rewrite
-> `tests/workflows/fix_conflict/test_output_lines.py` to pin the five line sets (mocking below
+> `tests/workflows/fix_conflict/test_output_lines.py` to pin the six line sets (mocking below
 > `rebase_with_llm_fallback`) and adapt `tests/workflows/fix_conflict/test_core.py`. Run mypy,
 > ruff, the unit tests of the changed modules, then the full unit suite once. One commit:
 > `feat(fix-conflict): one end line per verdict path`.
@@ -27,10 +27,10 @@ _PLAIN_REASONS: dict[str, str] = {
     "conflict": "rebase stopped on conflicts",
     "rebase_failed": "git rebase failed",
     "push_failed": "push failed",
-    "branch_moved": "origin/<branch> has commits this checkout does not have",
+    "branch_moved": "origin/{branch} has commits this checkout does not have",
 }
 
-def _plain_reason(outcome: RebaseOutcome) -> str
+def _plain_reason(outcome: RebaseOutcome, branch: str) -> str
 def _ok_facts(outcome: RebaseOutcome) -> str
 ```
 
@@ -39,7 +39,8 @@ def _ok_facts(outcome: RebaseOutcome) -> str
 - `import time`; import `format_elapsed_time` from `mcp_coder.workflow_utils.failure_handling`.
 - `body()` starts with `started = time.monotonic()`; `total()` = `format_elapsed_time(time.monotonic() - started)`.
 - Delete `logger.log(OUTPUT, "Rebase result: %s", outcome.reason)`.
-- `_fail`: `WorkflowFailure(message=verdict if outcome.ok else f"{verdict} - {_plain_reason(outcome)}")`.
+- `_fail` gains a `branch: str` parameter (passed from `body()`):
+  `WorkflowFailure(message=verdict if outcome.ok else f"{verdict} - {_plain_reason(outcome, branch)}")`.
   The comment's `Verdict` field keeps the bare verdict. No extra ERROR line.
 - Reword the unknown-state line (OUTPUT, same place):
   `"GitHub has not computed the merge state yet; the rebase completed, so this is not a conflict"`.
@@ -49,8 +50,8 @@ def _ok_facts(outcome: RebaseOutcome) -> str
 ## ALGORITHM
 
 ```
-def _plain_reason(outcome):
-    text = _PLAIN_REASONS.get(outcome.reason, outcome.reason)
+def _plain_reason(outcome, branch):
+    text = _PLAIN_REASONS.get(outcome.reason, outcome.reason).format(branch=branch)
     return f"{text} - {outcome.llm_detail}" if outcome.llm_detail else text
 
 def _ok_facts(outcome):
@@ -65,7 +66,7 @@ if outcome.ok:
     logger.log(OUTPUT, "Fix conflict: ok - %s%s (%s%s)", _ok_facts(outcome), extra, total(), checks)
 else:
     logger.warning("Fix conflict: ok - rebase did not complete (%s), but GitHub reports no conflict%s (%s)",
-                   _plain_reason(outcome), extra, total())
+                   _plain_reason(outcome, branch), extra, total())
 ```
 
 ## DATA
@@ -117,8 +118,14 @@ Line sets to pin:
    not the rebase lines): one WARNING
    `Fix conflict: ok - rebase did not complete (push failed), but GitHub reports no conflict (<t>)`, label line.
 5. **WARNING: `branch_moved`** (patched outcome `RebaseOutcome("branch_moved", "main", "abc1234")`,
-   `post_issue_comment` patched): WARNING end line naming
-   `origin/<branch> has commits this checkout does not have`.
+   `post_issue_comment` patched): WARNING end line containing
+   `origin/123-fix-something has commits this checkout does not have` (the real branch, `_BRANCH`)
+   and not containing `<branch>`.
+6. **conflict → LLM path, no-op exit 0** (as 2, but `patched.needs.return_value = (False, "up to date")`
+   so `run_rebase_workflow` returns `Already current with origin/main; nothing to do` with
+   `stats=None`; state `clean`): the end line is
+   `Fix conflict: ok - LLM rebase, 0 file(s) resolved, no regressions (<t>, checks <t>)` — it
+   reports the LLM rebase and does not contain `git-only rebase`.
 
 Also:
 - Every path ends with exactly one `Fix conflict:` line or the banner, never both, before the

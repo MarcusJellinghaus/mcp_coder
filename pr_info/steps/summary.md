@@ -40,7 +40,8 @@ Successfully updated issue #1732 label: status-72:fixing-merge-conflict → stat
   `files_resolved: int`, `regressions_fixed: int`, `checks_seconds: float`.
   - `RebaseRunResult.stats: LlmRebaseStats | None = None` — set only on the force-push success exit.
   - `RebaseOutcome.llm_stats: LlmRebaseStats | None = None` — copied by `rebase_with_llm_fallback`
-    on LLM success. `None` means "no LLM rebase ran" (git-only).
+    on LLM success, zero stats when the LLM run returned `stats=None` (exit-0 no-op). On an `ok`
+    outcome, `None` means "no LLM rebase ran" (git-only).
   - `files` is **not** reused (`_fail` labels `files` as "Uncommitted files").
 - **`RebaseOutcome.branch_unchanged: bool = False`** — set by `_attempt_rebase_and_push` only when
   it verified, after a failed git-only rebase, that no rebase is in progress and HEAD equals the

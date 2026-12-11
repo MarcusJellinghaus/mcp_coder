@@ -37,8 +37,12 @@ def _stop_line(outcome: RebaseOutcome) -> str
 - Inside `with log_phase("rebase_llm")`: replace the "Git-only rebase ended with %s - trying the LLM
   rebase" line by `logger.log(OUTPUT, "Rebase 2/2: LLM rebase onto origin/%s", outcome.base_branch)`.
 - Final success return:
-  `replace(outcome, reason="ok", files=(), llm_detail=result.reason, llm_stats=result.stats)`.
-- Docstring of `RebaseOutcome`: document `llm_stats`.
+  `replace(outcome, reason="ok", files=(), llm_detail=result.reason, llm_stats=result.stats or LlmRebaseStats(0, 0, 0.0))`.
+  `llm_stats` is therefore always set when the LLM path reaches `ok`, also when
+  `run_rebase_workflow` exits 0 without a push and with `stats=None` (`Already current with
+  origin/<base>; nothing to do`). Import `LlmRebaseStats` from `mcp_coder.workflow_steps.rebase`.
+- Docstring of `RebaseOutcome`: document `llm_stats` (non-None exactly when the LLM rebase
+  path ended `ok`).
 
 ## ALGORITHM (`_stop_line`)
 
@@ -53,7 +57,8 @@ return text
 
 ## DATA
 
-`RebaseOutcome.llm_stats` is `None` for git-only outcomes and for every LLM failure path.
+`RebaseOutcome.llm_stats` is `None` for git-only outcomes and for every LLM failure path, and
+never `None` on an `ok` outcome reached through the LLM rebase.
 
 ## Tests (write first)
 
@@ -68,4 +73,7 @@ In `test_rebase_automated.py` (the `mocks` fixture patches `_attempt_rebase_and_
 - `.mcp-coder/` guard problem → stop line logged, no `Rebase 2/2` line.
 - LLM success with `RebaseRunResult(0, "...", stats=LlmRebaseStats(2, 0, 5.0))` →
   `result.llm_stats == LlmRebaseStats(2, 0, 5.0)`; LLM failure → `llm_stats is None`.
+- LLM path exits 0 without a push and with `stats=None`
+  (`RebaseRunResult(0, "Already current with origin/main; nothing to do")`) →
+  `result.reason == "ok"` and `result.llm_stats == LlmRebaseStats(0, 0, 0.0)` (not None).
 - Non-trigger outcomes: unchanged (`is outcome`), no stop line.
