@@ -27,9 +27,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 See [step_1.md](./steps/step_1.md).
 
-- [ ] Implementation: rewrite run fakes in `tests/workflows/pr_health/test_checks_warm_cache.py` (`_run_payload`, `_RUNS`, `_fake_requester`, `PaginatedList` side effect), count only `head_sha=` calls, rename test, fix docstrings; run and delete the `.scratch/test_probe_1743.py` probe
-- [ ] Quality checks (targeted pytest, full unit suite, mypy, ruff, format) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: rewrite run fakes in `tests/workflows/pr_health/test_checks_warm_cache.py` (`_run_payload`, `_RUNS`, `_fake_requester`, `PaginatedList` side effect), count only `head_sha=` calls, rename test, fix docstrings; run and delete the `.scratch/test_probe_1743.py` probe
+- [x] Quality checks (targeted pytest, full unit suite, mypy, ruff, format) — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 
