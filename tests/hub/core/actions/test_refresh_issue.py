@@ -15,7 +15,7 @@ from mcp_coder.hub.core.actions.base import ActionContext, applicable_actions
 from mcp_coder.hub.core.actions.refresh_issue import REFRESH_ISSUE
 from mcp_coder.hub.core.engine import HubEngine
 from mcp_coder.hub.core.memory import PendingLabel, RowMemory
-from mcp_coder.hub.core.model import Fact, HubSnapshot, RepoName, RowView
+from mcp_coder.hub.core.model import Fact, HubSnapshot, LinkIndex, RepoName, RowView
 from mcp_coder.hub.core.options import HubOptions
 from mcp_coder.hub.core.rate_budget import utc_now
 from mcp_coder.hub.core.results import ActionResult, SourceResult
@@ -72,12 +72,12 @@ def _patch(
     return fake
 
 
-def _ctx() -> ActionContext:
+def _ctx(snapshot: HubSnapshot | None = None) -> ActionContext:
     return ActionContext(
         options=HubOptions(),
         settings=Settings({}),
         registry=make_registry("repo"),
-        snapshot=make_snapshot(),
+        snapshot=make_snapshot() if snapshot is None else snapshot,
         repo=None,
     )
 
@@ -133,6 +133,49 @@ def test_refresh_returns_issue_fact_and_memory_update(
     assert updated.pending_label == PendingLabel("status-04:x")
     assert updated.status_first_seen_at == ("status-01:created", NOW)
     assert updated.refreshed_at == read_at
+
+
+def test_refresh_of_assessed_issue_forces_pr_health(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    data = make_issue(1)
+    _patch(monkeypatch, data)
+    result = REFRESH_ISSUE.run(_ctx(), make_row())
+
+    assert result.ok is True
+    assert result.force == {"pr_health": frozenset({KEY})}
+    assert result.refresh == {"pr_health": False}
+    fact = result.issues[KEY]
+    assert fact == Fact(data, fact.fetched_at)
+    assert result.memory[KEY](RowMemory()).refreshed_at == fact.fetched_at
+
+
+@pytest.mark.parametrize(
+    ("issue", "row", "snapshot"),
+    [
+        (make_issue(1, state="closed"), make_row(), make_snapshot()),
+        (make_issue(1), make_row(selected_by=("favourite",)), make_snapshot()),
+        (
+            make_issue(1),
+            make_row(),
+            make_snapshot(links=LinkIndex(is_parent=frozenset({KEY}))),
+        ),
+    ],
+    ids=["closed", "not-active", "parent"],
+)
+def test_refresh_of_unassessed_issue_does_not_force(
+    monkeypatch: pytest.MonkeyPatch,
+    issue: IssueData,
+    row: RowView,
+    snapshot: HubSnapshot,
+) -> None:
+    _patch(monkeypatch, issue)
+    result = REFRESH_ISSUE.run(_ctx(snapshot), row)
+
+    assert result.ok is True
+    assert KEY in result.issues
+    assert result.force == {}
+    assert result.refresh == {}
 
 
 def test_refresh_of_gone_issue_removes_it(monkeypatch: pytest.MonkeyPatch) -> None:

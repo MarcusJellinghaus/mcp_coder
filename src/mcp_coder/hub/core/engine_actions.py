@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import logging
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import Future
 from datetime import UTC, datetime
 
@@ -60,6 +60,7 @@ class ActionRunner:
         merge: Callable[[ActionResult], None],
         publish: Callable[[], None],
         refresh: Callable[[str, bool], object],
+        force: Callable[[Mapping[str, frozenset[IssueKey]]], None],
     ) -> None:
         self._actions = {action.id: action for action in actions}
         self._state = state
@@ -67,6 +68,7 @@ class ActionRunner:
         self._merge = merge
         self._publish = publish
         self._refresh = refresh
+        self._force = force
         self._workers = DaemonWorkers("hub-action", 2)
         self._long_workers = DaemonWorkers("hub-action-long", 2)
 
@@ -161,11 +163,16 @@ class ActionRunner:
     def _finish(
         self, slot: _Slot, result: ActionResult, future: Future[ActionResult]
     ) -> None:
-        """Merge, free the slot, publish (so the busy marker is gone), resolve."""
+        """Merge, free the slot, publish (so the busy marker is gone), resolve.
+
+        The result's force marks are set only once merge and publish succeeded,
+        before the requested refreshes start, so those runs take them.
+        """
         try:
             self._merge(result)
             self._free_slot(slot)
             self._publish()
+            self._force(result.force)
         except Exception:  # pylint: disable=broad-exception-caught
             logger.exception("Hub action result: merge failed")
         finally:

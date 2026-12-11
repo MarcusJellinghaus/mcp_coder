@@ -113,13 +113,22 @@ class SourceRunner:  # pylint: disable=too-many-instance-attributes
         """Return the due sources; the caller holds the scheduler lock."""
         return due(self._items, intervals, now, paused=paused, github=self._github)
 
+    def add_forced(self, marks: Mapping[str, frozenset[IssueKey]]) -> None:
+        """Add force marks; the source's next run takes them. Unknown names are ignored."""
+        with self._lock:
+            for name, keys in marks.items():
+                item = self._items.get(name)
+                if item is not None and keys:
+                    item.forced |= keys
+
     def start_source(
         self, name: str, *, full: bool, waiters: list[Future[RefreshOutcome]]
     ) -> None:
         """Start the source, or queue one re-run when it is running.
 
-        During a rate-limit pause a ``github`` source does not start; its
-        waiters resolve to ``PAUSED`` at once.
+        A started run takes the source's force marks. During a rate-limit
+        pause a ``github`` source does not start; its waiters resolve to
+        ``PAUSED`` at once and its force marks stay.
         """
         now = self._clock()
         if name in self._github and self._active_pause(now) is not None:
@@ -137,6 +146,7 @@ class SourceRunner:  # pylint: disable=too-many-instance-attributes
             item.running = True
             item.last_started = now
             item.waiters = list(waiters)
+            forced, item.forced = item.forced, frozenset()
             active_keys = self._active_keys()
         self._state.update_source(name, running=True, last_started=now)
         ctx = PollContext(
@@ -145,6 +155,7 @@ class SourceRunner:  # pylint: disable=too-many-instance-attributes
             snapshot=self._snapshot(),
             active_keys=active_keys,
             full=full,
+            forced=forced,
         )
         self._workers.submit(self._run_source, name, ctx)
 
@@ -153,22 +164,33 @@ class SourceRunner:  # pylint: disable=too-many-instance-attributes
         self._workers.shutdown(timeout)
 
     def _run_source(self, name: str, ctx: PollContext) -> None:
-        """Poll on a source worker; hand the outcome to the publish worker."""
+        """Poll on a source worker; hand the outcome to the publish worker.
+
+        The run's force marks (``ctx.forced``) go along, for a put-back.
+        """
         result: SourceResult | None = None
         error: BaseException | None = None
         try:
             result = self._sources[name].poll(ctx)
         except Exception as exc:  # pylint: disable=broad-exception-caught
             error = exc
-        self._publish_workers.submit(self._finish_source, name, result, error)
+        self._publish_workers.submit(
+            self._finish_source, name, result, error, ctx.forced
+        )
 
     def _finish_source(
-        self, name: str, result: SourceResult | None, error: BaseException | None
+        self,
+        name: str,
+        result: SourceResult | None,
+        error: BaseException | None,
+        forced: frozenset[IssueKey],
     ) -> None:
         """Merge (or mark the failure), reset the bookkeeping, publish, resolve.
 
-        A successful poll of a ``FOOTER_ONLY_SOURCES`` source that carries
-        nothing but global facts asks for a footer-only publish.
+        The run's force marks (``forced``) are put back unless the outcome is
+        ``DONE``, so the next run re-checks those keys. A successful poll of a
+        ``FOOTER_ONLY_SOURCES`` source that carries nothing but global facts
+        asks for a footer-only publish.
         """
         outcome = RefreshOutcome.ERROR
         try:
@@ -191,7 +213,8 @@ class SourceRunner:  # pylint: disable=too-many-instance-attributes
             logger.exception("Hub source %s: merge failed", name)
             outcome = RefreshOutcome.ERROR
         finally:
-            waiters, rerun = self._release_source(name)
+            put_back = forced if outcome is not RefreshOutcome.DONE else frozenset()
+            waiters, rerun = self._release_source(name, put_back)
         footer_only = (
             outcome is RefreshOutcome.DONE
             and name in FOOTER_ONLY_SOURCES
@@ -208,12 +231,15 @@ class SourceRunner:  # pylint: disable=too-many-instance-attributes
             self._trigger_followers(name)
 
     def _release_source(
-        self, name: str
+        self, name: str, put_back: frozenset[IssueKey]
     ) -> tuple[
         list[Future[RefreshOutcome]],
         tuple[bool, list[Future[RefreshOutcome]]] | None,
     ]:
-        """Mark the source not running.
+        """Mark the source not running; add ``put_back`` to its force marks.
+
+        The marks are added before the queued re-run is read, so that re-run
+        takes them.
 
         Returns:
             The waiters of the ended run, and ``(full, waiters)`` of the queued
@@ -223,6 +249,7 @@ class SourceRunner:  # pylint: disable=too-many-instance-attributes
         with self._lock:
             item = self._items[name]
             item.running = False
+            item.forced |= put_back
             waiters, item.waiters = item.waiters, []
             if item.rerun:
                 rerun = (item.rerun_full, item.next_waiters)

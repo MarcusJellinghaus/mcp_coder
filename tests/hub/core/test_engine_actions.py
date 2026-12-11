@@ -158,6 +158,53 @@ def test_refresh_request_polls_the_source_full(engine_factory: EngineFactory) ->
     assert src.contexts[-1].full is True
 
 
+def _force_action(force: dict[str, frozenset[IssueKey]] | None = None) -> Action:
+    """A global action marking K1 for ``src`` (or ``force``) and refreshing ``src``."""
+    marks = force if force is not None else {"src": frozenset({K1})}
+    return _action(
+        "force",
+        lambda _c, _r: ActionResult(ok=True, force=marks, refresh={"src": False}),
+        "global",
+    )
+
+
+def _raise(*_args: Any, **_kwargs: Any) -> None:
+    raise RuntimeError("merge bug")
+
+
+def test_force_marks_reach_the_requested_poll(engine_factory: EngineFactory) -> None:
+    engine, src = _start(engine_factory, [_force_action()])
+    polls = src.polls
+    assert engine.run_action("force").result(5).ok is True
+    wait_for(lambda: src.polls == polls + 1)
+    assert src.contexts[-1].forced == {K1}
+
+
+@pytest.mark.parametrize("step", ["_merge", "_publish"])
+def test_no_force_marks_when_merge_or_publish_fails(
+    engine_factory: EngineFactory, monkeypatch: pytest.MonkeyPatch, step: str
+) -> None:
+    engine, src = _start(engine_factory, [_force_action()])
+    monkeypatch.setattr(engine._action_runner, step, _raise)
+    polls = src.polls
+    engine.run_action("force").result(5)
+    wait_for(lambda: src.polls == polls + 1)
+    assert src.contexts[-1].forced == frozenset()
+    engine.refresh("src").result(5)
+    assert src.contexts[-1].forced == frozenset()
+
+
+def test_force_marks_for_an_unknown_source_are_ignored(
+    engine_factory: EngineFactory,
+) -> None:
+    action = _force_action({"nope": frozenset({K1})})
+    engine, src = _start(engine_factory, [action])
+    polls = src.polls
+    assert engine.run_action("force").result(5).ok is True
+    wait_for(lambda: src.polls == polls + 1)
+    assert src.contexts[-1].forced == frozenset()
+
+
 def test_raising_action_resolves_not_ok(engine_factory: EngineFactory) -> None:
     def fail(_c: ActionContext, _r: RowView | None) -> ActionResult:
         raise RuntimeError("no network")

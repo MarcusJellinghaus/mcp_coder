@@ -19,10 +19,15 @@ from mcp_coder.hub.core.sources.pr_health import (
     PR,
     RECHECK,
     PrHealthSource,
+    is_assessed,
     is_final,
 )
 from mcp_coder.hub.core.state import EngineState
-from mcp_coder.mcp_workspace_github import GitHubRateLimitError, IssueData
+from mcp_coder.mcp_workspace_github import (
+    GitHubRateLimitError,
+    IssueData,
+    RepoIdentifier,
+)
 from mcp_coder.workflows.pr_health.assess import PrHealth
 from tests.hub.conftest import FakeClock, make_issue, make_registry, make_snapshot
 
@@ -82,6 +87,7 @@ class Env:  # pylint: disable=too-many-instance-attributes
     load_errors: dict[str, Exception] = field(default_factory=dict)
     assess_calls: list[tuple[int, dict[str, Any]]] = field(default_factory=list)
     events: list[tuple[str, str]] = field(default_factory=list)
+    bypass: list[tuple[str, frozenset[int]]] = field(default_factory=list)
     trusted_calls: int = 0
 
     def assessed(self) -> list[int]:
@@ -120,9 +126,13 @@ class FakeCacheClass:
         self._env = env
         self._kind = kind
 
-    def load(self, manager: FakeManager) -> FakeCache:
+    def load(
+        self, manager: FakeManager, *, bypass_prs: frozenset[int] = frozenset()
+    ) -> FakeCache:
         """Record the load; raise the scripted error of the PR cache's repo."""
         self._env.events.append((f"{self._kind}.load", manager.repo_url))
+        if self._kind == "pr":
+            self._env.bypass.append((manager.repo_url, bypass_prs))
         error = self._env.load_errors.get(manager.repo_url)
         if self._kind == "pr" and error is not None:
             raise error
@@ -145,8 +155,13 @@ def fixture_env(monkeypatch: pytest.MonkeyPatch) -> Env:
         env.trusted_calls += 1
         return frozenset({"friend"})
 
+    def fake_invalidate(ident: RepoIdentifier, issue_number: int) -> None:
+        env.events.append(("branch.invalidate", f"{ident.https_url}#{issue_number}"))
+
     monkeypatch.setattr(pr_health_module, "assess_pr", fake_assess)
     monkeypatch.setattr(pr_health_module, "get_trusted_commenters", fake_trusted)
+    # The real function locks and rewrites the user's branch cache file.
+    monkeypatch.setattr(pr_health_module, "invalidate_branch_entry", fake_invalidate)
     monkeypatch.setattr(
         pr_health_module, "BranchLookupCache", FakeCacheClass(env, "branch")
     )
@@ -163,6 +178,7 @@ def _ctx(
     *,
     repos: tuple[str, ...] = ("repo",),
     links: LinkIndex | None = None,
+    forced: set[IssueKey] | None = None,
 ) -> PollContext:
     return PollContext(
         repos=make_registry(*repos),
@@ -170,6 +186,7 @@ def _ctx(
         snapshot=make_snapshot(issues=issues, links=links or LinkIndex()),
         active_keys=frozenset(issues if active is None else active),
         full=False,
+        forced=frozenset(forced or ()),
     )
 
 
@@ -502,3 +519,125 @@ def test_remembered_pr_number_survives_a_later_no_pr_result(env: Env) -> None:
 
     assert env.assessed() == [1, 1]
     assert state.view().memory[(REPO, 1)].last_pr_number == 42
+
+
+def test_is_assessed_truth_table() -> None:
+    key, issue = _issue(1)
+    _, closed = _issue(1, state="closed")
+    active = frozenset({key})
+    none: frozenset[IssueKey] = frozenset()
+
+    assert is_assessed(key, issue, active, none) is True
+    assert is_assessed(key, issue, none, none) is False
+    assert is_assessed(key, closed, active, none) is False
+    assert is_assessed(key, issue, active, frozenset({key})) is False
+
+
+def test_forced_key_is_due_despite_next_due(env: Env) -> None:
+    env.results[1] = NON_FINAL["ci_running"]
+    clock = FakeClock()
+    source = PrHealthSource(clock=clock)
+    issues = dict([_issue(1)])
+    source.poll(_ctx(issues))
+
+    clock.advance(timedelta(seconds=10))
+    source.poll(_ctx(issues))
+    assert env.assessed() == [1]
+
+    clock.advance(timedelta(seconds=10))
+    fact = source.poll(_ctx(issues, forced={(REPO, 1)})).facts[(REPO, 1)]
+    assert env.assessed() == [1, 1]
+    assert fact.fetched_at == clock()
+
+
+def test_forced_run_bypasses_known_pr_and_invalidates_branch(env: Env) -> None:
+    env.results[1] = NON_FINAL["ci_running"]
+    clock = FakeClock()
+    source = PrHealthSource(clock=clock)
+    issues = dict([_issue(1), _issue(2)])
+    source.poll(_ctx(issues))
+    env.events.clear()
+    env.bypass.clear()
+
+    clock.advance(timedelta(seconds=10))
+    source.poll(_ctx(issues, forced={(REPO, 1)}))
+
+    assert env.bypass == [(REPO_URL, frozenset({518}))]
+    assert env.events.index(("branch.invalidate", f"{REPO_URL}#1")) < env.events.index(
+        ("branch.load", REPO_URL)
+    )
+    assert env.count("branch.invalidate") == 1
+
+
+@pytest.mark.parametrize("remembered", [False, True], ids=["first_run", "memory_no_pr"])
+def test_forced_key_without_known_pr_bypasses_nothing(
+    env: Env, remembered: bool
+) -> None:
+    env.results[1] = NON_FINAL["no_pr"]
+    clock = FakeClock()
+    source = PrHealthSource(clock=clock)
+    issues = dict([_issue(1)])
+    if remembered:
+        source.poll(_ctx(issues))
+        env.events.clear()
+        env.bypass.clear()
+        clock.advance(timedelta(seconds=10))
+
+    source.poll(_ctx(issues, forced={(REPO, 1)}))
+
+    assert env.bypass == [(REPO_URL, frozenset())]
+    assert env.events[0] == ("branch.invalidate", f"{REPO_URL}#1")
+    assert env.count("branch.invalidate") == 1
+
+
+def test_forced_key_affects_only_its_repo(env: Env) -> None:
+    clock = FakeClock()
+    source = PrHealthSource(clock=clock)
+    issues = dict([_issue(1), _issue(7, repo=OTHER)])
+    ctx = _ctx(issues, repos=("repo", "other"))
+    source.poll(ctx)
+    env.events.clear()
+    env.bypass.clear()
+
+    clock.advance(timedelta(seconds=10))
+    source.poll(replace(ctx, forced=frozenset({(OTHER, 7)})))
+
+    assert dict(env.bypass) == {REPO_URL: frozenset(), OTHER_URL: frozenset({518})}
+    invalidated = [url for event, url in env.events if event == "branch.invalidate"]
+    assert invalidated == [f"{OTHER_URL}#7"]
+
+
+@pytest.mark.parametrize("reason", ["closed", "inactive"])
+def test_forced_key_not_selected_is_dropped(env: Env, reason: str) -> None:
+    if reason == "closed":
+        issues = dict([_issue(1, state="closed"), _issue(2)])
+        active = None
+    else:
+        issues = dict([_issue(1), _issue(2)])
+        active = {(REPO, 2)}
+
+    facts = (
+        PrHealthSource(clock=FakeClock())
+        .poll(_ctx(issues, active, forced={(REPO, 1)}))
+        .facts
+    )
+
+    assert set(facts) == {(REPO, 2)}
+    assert env.assessed() == [2]
+    assert env.count("branch.invalidate") == 0
+    assert env.bypass == [(REPO_URL, frozenset())]
+
+
+def test_normal_run_bypasses_nothing(env: Env) -> None:
+    clock = FakeClock()
+    source = PrHealthSource(clock=clock)
+    issues = dict([_issue(1), _issue(7, repo=OTHER)])
+    ctx = _ctx(issues, repos=("repo", "other"))
+
+    for _ in range(2):
+        source.poll(ctx)
+        clock.advance(timedelta(seconds=10))
+
+    assert len(env.bypass) == 4
+    assert all(bypass == frozenset() for _, bypass in env.bypass)
+    assert env.count("branch.invalidate") == 0

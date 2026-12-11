@@ -166,6 +166,24 @@ def test_refresh_during_the_pause(engine_factory: EngineFactory) -> None:
     assert gh.polls == gh_polls
 
 
+def test_force_marks_survive_the_pause(engine_factory: EngineFactory) -> None:
+    gh = FakeSource("gh", cost="github")
+    engine, _, clock = _start(engine_factory, gh)
+    engine._source_runner.add_forced({"gh": frozenset({K1})})
+    gh.result = _limit()
+    assert engine.refresh("gh").result(5) is ERROR
+    assert engine.snapshot.paused_until == RESET
+    assert gh.contexts[-1].forced == {K1}
+    gh.result = SourceResult()
+    polls = gh.polls
+    assert engine.refresh("gh").result(1) is PAUSED
+    assert gh.polls == polls
+    clock.advance(RESET - clock())
+    engine.tick()
+    wait_for(lambda: gh.polls == polls + 1)
+    assert gh.contexts[-1].forced == {K1}
+
+
 def test_cycle_partial_facts_are_merged_then_the_engine_pauses(
     engine_factory: EngineFactory,
 ) -> None:
