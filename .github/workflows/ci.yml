@@ -228,8 +228,8 @@ jobs:
       fail-fast: false
       matrix:
         check:
-          # Qt system libs: astroid imports the allow-listed PySide6 C extensions; same list as integration-tests
-          - {name: "pylint", install: ".[dev,langchain,hub]", cmd: "sudo apt-get update && sudo apt-get install -y libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3 && pylint --version && pylint ./src ./tests ./tools"}  # configuration via pyproject.toml
+          # Qt system libs: astroid imports the allow-listed PySide6 C extensions; script shared with integration-tests
+          - {name: "pylint", install: ".[dev,langchain,hub]", cmd: "bash tools/ci_install_qt_libs.sh && pylint --version && pylint ./src ./tests ./tools"}  # configuration via pyproject.toml
           - {name: "tach", cmd: "tach --version && tach check"}
           - {name: "deptry", cmd: "deptry --version && deptry src"}
     name: ${{ matrix.check.name }}
@@ -322,9 +322,9 @@ jobs:
         with:
           python-version: 3.11
 
-      # PySide6 needs these for the hub_ui_integration tests; same list as the pylint entry
+      # PySide6 needs these for the hub_ui_integration tests; script shared with the pylint entry
       - name: Install Qt system libraries
-        run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3
+        run: bash tools/ci_install_qt_libs.sh
 
       - name: Install dependencies
         env:
