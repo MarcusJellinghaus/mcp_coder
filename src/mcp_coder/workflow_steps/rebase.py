@@ -455,7 +455,7 @@ def _attempt_rebase_and_push(
     if dirty and _clear_line_ending_dirt(project_dir, dirty):
         dirty = _uncommitted_tracked_files(project_dir)
     if dirty:
-        logger.warning(
+        logger.info(
             "Skipping rebase: the working tree has staged or modified tracked "
             "files, which git refuses to rebase over - commit or discard them "
             "and re-run: %s",
@@ -470,7 +470,7 @@ def _attempt_rebase_and_push(
 
     missing_err = check_base_branch_on_origin(project_dir, target)
     if missing_err:
-        logger.warning("Skipping rebase: %s", missing_err)
+        logger.info("Skipping rebase: %s", missing_err)
         return RebaseOutcome("base_missing", target)
 
     pre_sha = get_latest_commit_sha(project_dir)
@@ -507,7 +507,7 @@ def _attempt_rebase_and_push(
 
     # Push rebased branch with force_with_lease
     if not push_changes(project_dir, force_with_lease=True):
-        logger.warning(
+        logger.info(
             "Rebase succeeded but push failed - check origin/<branch> before "
             "re-running; do not fetch and push with --force-with-lease"
         )
