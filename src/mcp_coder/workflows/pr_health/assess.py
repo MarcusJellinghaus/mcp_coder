@@ -14,7 +14,6 @@ from ...mcp_workspace_github import (
     AlertData,
     BranchLookupCache,
     ChangesRequestedData,
-    CIResultsManager,
     ConversationCommentData,
     EventData,
     IssueData,
@@ -118,7 +117,6 @@ def assess_pr(
     *,
     branch_cache: BranchLookupCache,
     pr_cache: PullRequestCache,
-    ci_manager: CIResultsManager,
     trusted: frozenset[str],
     review_label_name: str,
     created_label_name: str,
@@ -130,7 +128,7 @@ def assess_pr(
     Checks run in the order of ``escalation_target``. With ``first_hit_only``
     they stop at the first hit and the fields of skipped checks stay None;
     without it every check that applies runs and ``approved`` is filled too.
-    Without an open PR only CI is checked (live, for the branch). Alerts and
+    Without an open PR only CI is checked, for the branch. Alerts and
     review feedback are checked only on a PR whose author is trusted.
 
     Never raises, except ``GitHubRateLimitError`` and a branch-lookup error
@@ -149,13 +147,12 @@ def assess_pr(
     if branch is None:
         return health
     if pr is None:
-        return _check_ci(health, issue, branch, None, pr_cache, ci_manager, log_level)
+        return _check_ci(health, issue, branch, None, pr_cache, log_level)
     return _assess_found_pr(
         _with_pr(health, pr),
         issue,
         pr,
         pr_cache=pr_cache,
-        ci_manager=ci_manager,
         trusted=trusted,
         review_label_name=review_label_name,
         created_label_name=created_label_name,
@@ -168,7 +165,6 @@ def assess_open_pr(
     pr: OpenPullRequest,
     *,
     pr_cache: PullRequestCache,
-    ci_manager: CIResultsManager,
     trusted: frozenset[str],
     log_level: int = logging.WARNING,
 ) -> PrHealth:
@@ -192,7 +188,6 @@ def assess_open_pr(
         None,
         pr,
         pr_cache=pr_cache,
-        ci_manager=ci_manager,
         trusted=trusted,
         review_label_name="",
         created_label_name="",
@@ -219,7 +214,6 @@ def _assess_found_pr(
     pr: OpenPullRequest,
     *,
     pr_cache: PullRequestCache,
-    ci_manager: CIResultsManager,
     trusted: frozenset[str],
     review_label_name: str,
     created_label_name: str,
@@ -237,9 +231,7 @@ def _assess_found_pr(
     health = _check_merge_conflict(health, issue, pr, pr_cache, log_level)
     if first_hit_only and escalation_target(health):
         return health
-    health = _check_ci(
-        health, issue, pr["head_branch"], pr, pr_cache, ci_manager, log_level
-    )
+    health = _check_ci(health, issue, pr["head_branch"], pr, pr_cache, log_level)
     if first_hit_only and escalation_target(health):
         return health
     author_trusted = is_trusted_author(pr["user"], pr["author_association"], trusted)
@@ -379,15 +371,13 @@ def _check_ci(
     branch: str,
     pr: OpenPullRequest | None,
     pr_cache: PullRequestCache,
-    ci_manager: CIResultsManager,
     log_level: int,
 ) -> PrHealth:
     """Record the status and conclusion of the latest CI run.
 
-    With an open PR the status comes from ``pr_cache``; without one it is
-    fetched live for ``branch``. No CI runs is stored as ``"none"``. A live
-    lookup that reports ``lookup_failed`` records ``"ci"`` in
-    ``lookup_error`` without a log line and leaves the CI fields None.
+    With an open PR the status comes from ``pr_cache.ci_status``; without one
+    (no PR, or the PR lookup failed) from ``pr_cache.branch_ci_status`` for
+    ``branch``. No CI runs is stored as ``"none"``.
 
     Never raises, except ``GitHubRateLimitError``: any other failure is
     logged and swallowed so one bad issue can't block the rest of the batch
@@ -401,10 +391,8 @@ def _check_ci(
         status = (
             pr_cache.ci_status(pr, issue)
             if pr is not None
-            else ci_manager.get_latest_ci_status(branch)
+            else pr_cache.branch_ci_status(branch)
         )
-        if pr is None and status.get("lookup_failed"):
-            return replace(health, lookup_error=(*health.lookup_error, "ci"))
         run = status.get("run", {})
         return replace(
             health,

@@ -42,7 +42,7 @@ def _setup_alerts(
     Returns:
         ``(issue_manager, pr_cache)``.
     """
-    issue_manager, _, _, pr_cache = _setup(monkeypatch)
+    issue_manager, _, pr_cache = _setup(monkeypatch)
     monkeypatch.setattr(
         "mcp_coder.workflow_utils.label_transitions.load_labels_config",
         lambda *a, **k: MOCK_REVIEW_LABELS_CONFIG,
@@ -203,7 +203,7 @@ class TestCheckAlertsChainPosition:
     """Conflict and failing CI win over alerts; alerts need an open PR."""
 
     def test_merge_conflict_wins(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        issue_manager, _, _, pr_cache = _setup(monkeypatch)
+        issue_manager, _, pr_cache = _setup(monkeypatch)
         pr_cache.mergeable_state.return_value = "dirty"
         pr_cache.alerts.return_value = OPEN_ALERTS
 
@@ -214,7 +214,7 @@ class TestCheckAlertsChainPosition:
         assert call_args[0][1] == "status-71:merge-conflict"
 
     def test_failing_ci_wins(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        issue_manager, _, _, pr_cache = _setup(monkeypatch)
+        issue_manager, _, pr_cache = _setup(monkeypatch)
         pr_cache.ci_status.return_value = {
             "run": {"status": "completed", "conclusion": "failure"},
             "jobs": [],
@@ -228,7 +228,7 @@ class TestCheckAlertsChainPosition:
         assert call_args[0][1] == "status-81:failing-ci"
 
     def test_no_open_pr_skips_alerts(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        _, _, _, pr_cache = _setup(monkeypatch)
+        _, _, pr_cache = _setup(monkeypatch)
         pr_cache.find_pr.return_value = None
 
         _run(_make_pr_issue(20))

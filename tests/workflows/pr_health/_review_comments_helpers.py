@@ -199,7 +199,6 @@ def _assess(
         _make_issue(20) if issue is None else issue,
         branch_cache=branch_cache,
         pr_cache=pr_cache,
-        ci_manager=MagicMock(),
         trusted=trusted,
         review_label_name=REVIEW_LABEL,
         created_label_name=CREATED_LABEL,

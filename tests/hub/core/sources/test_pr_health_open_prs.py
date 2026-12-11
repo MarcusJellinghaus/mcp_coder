@@ -166,7 +166,6 @@ def fixture_env(monkeypatch: pytest.MonkeyPatch) -> Env:
     monkeypatch.setattr(pr_health_module, "PullRequestCache", FakeCacheClass(env, "pr"))
     monkeypatch.setattr(pr_health_module, "IssueBranchManager", FakeManager)
     monkeypatch.setattr(pr_health_module, "PullRequestManager", FakeManager)
-    monkeypatch.setattr(pr_health_module, "CIResultsManager", FakeManager)
     return env
 
 

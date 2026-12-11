@@ -59,6 +59,7 @@ def _pr_cache(pr: OpenPullRequest | None = None) -> MagicMock:
     pr_cache.find_pr.return_value = pr
     pr_cache.mergeable_state.return_value = "clean"
     pr_cache.ci_status.return_value = {"run": {}, "jobs": []}
+    pr_cache.branch_ci_status.return_value = {"run": {}, "jobs": []}
     pr_cache.alerts.return_value = {"alerts": [], "skipped": None, "final": True}
     pr_cache.feedback.return_value = _empty_pr_feedback()
     pr_cache.label_events.return_value = []
@@ -69,14 +70,12 @@ def _call(
     issue: IssueData,
     branch_cache: MagicMock,
     pr_cache: MagicMock,
-    ci_manager: MagicMock | None = None,
     **kwargs: Any,
 ) -> PrHealth:
     return assess_pr(
         issue,
         branch_cache=branch_cache,
         pr_cache=pr_cache,
-        ci_manager=MagicMock() if ci_manager is None else ci_manager,
         trusted=frozenset(),
         review_label_name=REVIEW_LABEL,
         created_label_name=CREATED_LABEL,
@@ -120,33 +119,50 @@ class TestResolvePrTarget:
         assert health == PrHealth(2, branch_status=status)
         pr_cache.find_pr.assert_not_called()
 
-    def test_pr_lookup_raises_keeps_branch_and_checks_ci_live(
+    def test_pr_lookup_raises_keeps_branch_and_checks_branch_ci(
         self, caplog: pytest.LogCaptureFixture
     ) -> None:
-        """A PR-lookup exception keeps the branch, logs, and checks CI live."""
+        """A PR-lookup exception keeps the branch, logs, and checks branch CI."""
         pr_cache = _pr_cache()
         pr_cache.find_pr.side_effect = RuntimeError("boom")
-        ci_manager = MagicMock()
-        ci_manager.get_latest_ci_status.return_value = {"run": {}, "jobs": []}
 
         with caplog.at_level(logging.WARNING, logger=ASSESS):
             health = _call(
                 _make_issue(3),
                 _branch_cache(BranchLookup("found", "3-fix")),
                 pr_cache,
-                ci_manager,
             )
 
         assert health.branch == "3-fix"
         assert health.pr_number is None
         assert health.lookup_error == ("pr",)
-        assert health.ci_status == "none"
         assert any(
             r.levelno == logging.WARNING
             and "Failed to look up PR for issue #3" in r.getMessage()
             for r in caplog.records
         )
-        ci_manager.get_latest_ci_status.assert_called_once_with("3-fix")
+        pr_cache.branch_ci_status.assert_called_once_with("3-fix")
+
+    def test_pr_lookup_and_branch_ci_raise_record_pr_and_ci(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """A failed PR lookup followed by a failed branch-CI lookup records both; no CI value."""
+        pr_cache = _pr_cache()
+        pr_cache.find_pr.side_effect = RuntimeError("boom")
+        pr_cache.branch_ci_status.side_effect = RuntimeError("boom")
+
+        with caplog.at_level(logging.WARNING, logger=ASSESS):
+            health = _call(
+                _make_issue(3), _branch_cache(BranchLookup("found", "3-fix")), pr_cache
+            )
+
+        assert health.lookup_error == ("pr", "ci")
+        assert health.ci_status is None
+        messages = [
+            r.getMessage() for r in caplog.records if r.levelno == logging.WARNING
+        ]
+        assert any("Failed to look up PR for issue #3" in m for m in messages)
+        assert any("Failed to check CI status for issue #3" in m for m in messages)
 
     def test_no_pr_returns_branch_only(self) -> None:
         """No PR for the branch: branch set, PR fields None."""
@@ -187,28 +203,27 @@ class TestCheckCi:
             pytest.param({"status": "in_progress", "conclusion": None}, False),
         ],
     )
-    def test_without_pr_checks_live(self, run: dict[str, Any], failed: bool) -> None:
-        """Without a PR the status is fetched live for the branch."""
-        ci_manager = MagicMock()
-        ci_manager.get_latest_ci_status.return_value = {"run": run, "jobs": []}
+    def test_without_pr_checks_branch_ci(
+        self, run: dict[str, Any], failed: bool
+    ) -> None:
+        """Without a PR the status comes from the branch CI of the cache."""
         pr_cache = _pr_cache()
+        pr_cache.branch_ci_status.return_value = {"run": run, "jobs": []}
 
         health = _call(
             _make_issue(123),
             _branch_cache(BranchLookup("found", "123-fix")),
             pr_cache,
-            ci_manager,
         )
 
         assert health.ci_failed is failed
         assert health.ci_status == run["status"]
         assert health.ci_conclusion == run["conclusion"]
-        ci_manager.get_latest_ci_status.assert_called_once_with("123-fix")
+        pr_cache.branch_ci_status.assert_called_once_with("123-fix")
         pr_cache.ci_status.assert_not_called()
 
     def test_with_pr_uses_cache(self) -> None:
-        """With an open PR the status comes from the cache, not the live API."""
-        ci_manager = MagicMock()
+        """With an open PR the status comes from the PR's CI, not the branch's."""
         pr = _make_pr(123)
         pr_cache = _pr_cache(pr)
         pr_cache.ci_status.return_value = {
@@ -217,29 +232,34 @@ class TestCheckCi:
         }
         issue = _make_issue(123)
 
-        health = _call(
-            issue, _branch_cache(BranchLookup("found", "123-fix")), pr_cache, ci_manager
-        )
+        health = _call(issue, _branch_cache(BranchLookup("found", "123-fix")), pr_cache)
 
         assert health.ci_failed is True
         pr_cache.ci_status.assert_called_once_with(pr, issue)
-        ci_manager.get_latest_ci_status.assert_not_called()
+        pr_cache.branch_ci_status.assert_not_called()
 
-    def test_exception_leaves_ci_unchecked(self) -> None:
-        """A CIResultsManager exception is swallowed; CI stays unchecked."""
-        ci_manager = MagicMock()
-        ci_manager.get_latest_ci_status.side_effect = RuntimeError("boom")
+    def test_exception_leaves_ci_unchecked(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """A branch-CI exception is logged and recorded; CI stays unchecked."""
+        pr_cache = _pr_cache()
+        pr_cache.branch_ci_status.side_effect = RuntimeError("boom")
 
-        health = _call(
-            _make_issue(123),
-            _branch_cache(BranchLookup("found", "123-fix")),
-            _pr_cache(),
-            ci_manager,
-        )
+        with caplog.at_level(logging.WARNING, logger=ASSESS):
+            health = _call(
+                _make_issue(123),
+                _branch_cache(BranchLookup("found", "123-fix")),
+                pr_cache,
+            )
 
         assert health.ci_failed is None
         assert health.ci_status is None
         assert health.lookup_error == ("ci",)
+        assert any(
+            r.levelno == logging.WARNING
+            and "Failed to check CI status for issue #123" in r.getMessage()
+            for r in caplog.records
+        )
 
     def test_no_runs_is_checked_none(self) -> None:
         """No CI runs: ci_status "none", not failed, not running."""
@@ -261,25 +281,6 @@ class TestCheckCi:
 
         assert health.ci_running is True
         assert health.ci_failed is False
-
-    def test_live_lookup_failed_records_ci_without_log(
-        self, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        """A failed no-PR CI lookup records "ci", logs nothing, CI stays None."""
-        ci_manager = MagicMock()
-        ci_manager.get_latest_ci_status.return_value = {
-            "run": {},
-            "jobs": [],
-            "lookup_failed": True,
-        }
-
-        with caplog.at_level(logging.DEBUG, logger=ASSESS):
-            health = _call(_make_issue(1), _found(), _pr_cache(), ci_manager)
-
-        assert health.lookup_error == ("ci",)
-        assert health.ci_status is None
-        assert health.ci_running is None
-        assert not caplog.records
 
 
 class TestCheckedState:
@@ -532,7 +533,6 @@ def test_assess_writes_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
         _make_issue(1),
         branch_cache=branch_cache,
         pr_cache=pr_cache,
-        ci_manager=MagicMock(),
         trusted=frozenset(),
         review_label_name=REVIEW_LABEL,
         created_label_name=CREATED_LABEL,

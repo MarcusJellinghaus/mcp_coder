@@ -27,9 +27,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 See [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks — fix all issues (mypy, ruff, targeted pytest, full unit suite)
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks — fix all issues (mypy, ruff, targeted pytest, full unit suite)
+- [x] Commit message prepared
 
 ### Step 2: Docs — the no-PR CI path goes through the PR cache
 
