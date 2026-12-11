@@ -25,3 +25,20 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-11
+
+**Findings**:
+
+pr_info/steps/step_2.md:154 — low — The busy test says `footer.busy` is "visible", but `make_hub_window` never shows the window, so `isVisible()` always returns False. Assert with `footer.busy.isVisibleTo(footer)`, as the existing `test_footer.py` tests do. The same applies to the footer test at line 134 and the busy-hidden checks at lines 155–157.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_2.md, check busy-label visibility with `footer.busy.isVisibleTo(footer)` instead of `isVisible()`, matching the existing test_footer.py tests. make_hub_window never shows the window, so `isVisible()` is always False. Apply this to the busy test (~line 154), the footer test (~line 134) and the busy-hidden checks (~lines 155–157).
+
+**Changes**:
+
+applied
+applied
