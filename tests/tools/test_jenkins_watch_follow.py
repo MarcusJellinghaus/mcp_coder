@@ -128,11 +128,20 @@ def test_file_gone_after_reading_returns_1(
 
 
 class _BrokenStdout:
-    def write(self, _text: str) -> int:
-        raise OSError("stdout closed")
+    """A stdout whose ``write`` fails once ``ok_writes`` calls have succeeded."""
+
+    def __init__(self, ok_writes: int = 0) -> None:
+        self.ok_writes = ok_writes
+        self.writes = 0
+
+    def write(self, text: str) -> int:
+        self.writes += 1
+        if self.writes > self.ok_writes:
+            raise OSError("stdout closed")
+        return len(text)
 
     def flush(self) -> None:
-        raise OSError("stdout closed")
+        pass
 
 
 def test_stdout_error_returns_1_without_saving_cursor(
@@ -343,6 +352,86 @@ def test_startup_read_retries_transient_permission_error(
     )
     assert failed
     assert capsys.readouterr().out == "[10:00:01] RESULT: idle\n"
+
+
+def test_persistent_save_failure_warns_once_and_keeps_following(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    file = tmp_path / "watch_1.out"
+    file.write_bytes(b"[10:00:00] one\n")
+    _flaky_replace(monkeypatch, [], failures=1_000)
+    calls: list[float] = []
+    sleep = _counting_sleep(
+        calls, {1: _append(file, b"[10:00:01] two\n[10:00:02] RESULT: idle\n")}
+    )
+
+    assert (
+        jenkins_watch_follow.main([str(file)], sleep=sleep, parent_alive=lambda: True)
+        == 0
+    )
+    captured = capsys.readouterr()
+    assert captured.out == ("[10:00:00] one\n[10:00:01] two\n[10:00:02] RESULT: idle\n")
+    assert captured.err.count("\n") == 1
+    assert not _cursor_file(file).exists()
+
+
+def _count_saves(monkeypatch: pytest.MonkeyPatch, calls: list[int]) -> None:
+    """Record each ``save_cursor`` call's cursor, then save as usual."""
+    real_save = jenkins_watch_follow.save_cursor
+
+    def wrapper(cursor_file: Path, cursor: int) -> None:
+        calls.append(cursor)
+        real_save(cursor_file, cursor)
+
+    monkeypatch.setattr(jenkins_watch_follow, "save_cursor", wrapper)
+
+
+def test_burst_ending_in_result_saves_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    file = tmp_path / "watch_1.out"
+    file.write_bytes(b"[10:00:00] one\n[10:00:01] two\n[10:00:02] RESULT: idle\n")
+    saves: list[int] = []
+    _count_saves(monkeypatch, saves)
+
+    assert (
+        jenkins_watch_follow.main([str(file)], sleep=_stop, parent_alive=lambda: True)
+        == 0
+    )
+    assert len(saves) == 1
+    assert int(_cursor_file(file).read_text(encoding="ascii")) == file.stat().st_size
+
+
+def test_burst_without_result_saves_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    file = tmp_path / "watch_1.out"
+    file.write_bytes(b"[10:00:00] one\n[10:00:01] two\n[10:00:02] three\n")
+    saves: list[int] = []
+    _count_saves(monkeypatch, saves)
+
+    with pytest.raises(Stop):
+        jenkins_watch_follow.main([str(file)], sleep=_stop, parent_alive=lambda: True)
+    assert len(saves) == 1
+    assert int(_cursor_file(file).read_text(encoding="ascii")) == file.stat().st_size
+
+
+def test_stdout_error_on_second_event_saves_cursor_before_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    file = tmp_path / "watch_1.out"
+    file.write_bytes(b"[10:00:00] one\n[10:00:01] two\n")
+    monkeypatch.setattr("sys.stdout", _BrokenStdout(ok_writes=2))
+
+    assert (
+        jenkins_watch_follow.main([str(file)], sleep=_stop, parent_alive=lambda: True)
+        == 1
+    )
+    assert int(_cursor_file(file).read_text(encoding="ascii")) == len(
+        b"[10:00:00] one\n"
+    )
 
 
 def test_default_parent_alive_is_true_while_parent_runs() -> None:

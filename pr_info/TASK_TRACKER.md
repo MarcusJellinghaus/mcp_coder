@@ -31,9 +31,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: One save per burst, give up without crashing — [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation: tests first (`_BrokenStdout(ok_writes)`, warn-once on persistent failure, one save per burst with/without `RESULT:`, stdout error saves cursor before failing line), then single save site in `main`, module docstring, and `tool-inventory.md` follower row
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: tests first (`_BrokenStdout(ok_writes)`, warn-once on persistent failure, one save per burst with/without `RESULT:`, stdout error saves cursor before failing line), then single save site in `main`, module docstring, and `tool-inventory.md` follower row
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 

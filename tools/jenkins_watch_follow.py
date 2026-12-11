@@ -7,10 +7,12 @@ lines stay in the file. The file is opened once per poll and closed again at
 once, so Windows can delete the run folder while this runs.
 
 Progress is kept in ``<FILE>.cursor``: the byte offset of the first unread
-byte, saved after every line (temp file + ``os.replace``). A restarted
-follower resumes there, so it repeats at most one line and never skips one.
-That holds because a follower whose Monitor is gone exits (3) instead of
-reading on unseen.
+byte, saved once per poll that read new lines (temp file + ``os.replace``, a
+Windows lock retried briefly). A restarted follower resumes there, so it
+repeats at most the last burst and never skips a line. That holds because a
+follower whose Monitor is gone exits (3) instead of reading on unseen. If
+saving keeps failing, it warns once on stderr and goes on with the cursor in
+memory; a restart then repeats everything since the last successful save.
 
 Exit codes:
     0  printed the ``RESULT:`` line
@@ -26,6 +28,7 @@ Usage:
 """
 
 import argparse
+import contextlib
 import os
 import re
 import sys
@@ -174,6 +177,7 @@ def main(
     )
     idle_limit = int(IDLE_LIMIT_SECONDS / POLL_SECONDS)
     idle = 0
+    warned = False
     while True:
         # Checked before reading, so an orphan neither prints nor moves the cursor.
         if not parent_alive():
@@ -188,18 +192,34 @@ def main(
                 print(f"ERROR: {file} disappeared", file=sys.stderr)
                 return 1
             data = b""
+        code: int | None = None
         # Only complete lines: a half-written last line is read again next poll.
         for raw in data[: data.rfind(b"\n") + 1].split(b"\n")[:-1]:
             line = raw.decode("utf-8", "replace").rstrip("\r")
-            cursor += len(raw) + 1
             if EVENT.match(line):
                 try:
                     print(line, flush=True)
                 except OSError:
-                    return 1  # cursor not saved: the next follower prints it again
-            save_cursor(cursor_file, cursor)
+                    code = 1  # cursor stays before this line: printed again next time
+                    break
+            cursor += len(raw) + 1
             if RESULT.match(line):
-                return 0
+                code = 0
+                break
+        # Saved before sleeping, so a follower killed while idle resumes here.
+        if cursor > start:
+            try:
+                save_cursor(cursor_file, cursor)
+            except OSError as exc:
+                if not warned:
+                    warned = True
+                    with contextlib.suppress(OSError):
+                        print(
+                            f"WARNING: could not save {cursor_file}: {exc}",
+                            file=sys.stderr,
+                        )
+        if code is not None:
+            return code
         idle = 0 if cursor > start else idle + 1
         if idle >= idle_limit:
             return 3
