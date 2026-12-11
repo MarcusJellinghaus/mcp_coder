@@ -30,19 +30,19 @@ class TestCheckPrHealthRateLimit:
         "manager_index, method",
         [
             (1, "lookup"),
-            (3, "find_pr"),
-            (3, "mergeable_state"),
-            (3, "ci_status"),
-            (2, "get_latest_ci_status"),
-            (3, "feedback"),
+            (2, "find_pr"),
+            (2, "mergeable_state"),
+            (2, "ci_status"),
+            (2, "branch_ci_status"),
+            (2, "feedback"),
         ],
     )
     def test_limit_in_first_issue_propagates(
         self, monkeypatch: pytest.MonkeyPatch, manager_index: int, method: str
     ) -> None:
         mocks = _setup(monkeypatch)
-        if method == "get_latest_ci_status":
-            mocks[3].find_pr.return_value = None  # no open PR → live CI lookup
+        if method == "branch_ci_status":
+            mocks[2].find_pr.return_value = None  # no open PR → branch CI
         # BranchLookupCache.lookup converts rate limits itself.
         limit = GitHubRateLimitError("limited") if method == "lookup" else _rate_limit()
         getattr(mocks[manager_index], method).side_effect = limit
@@ -58,7 +58,7 @@ class TestCheckPrHealthRateLimit:
     def test_escalate_label_limit_propagates(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        _, branch_cache, _, pr_cache = _setup(monkeypatch)
+        _, branch_cache, pr_cache = _setup(monkeypatch)
         pr_cache.mergeable_state.return_value = "dirty"
         monkeypatch.setattr(
             f"{CHECKS}.update_workflow_label",

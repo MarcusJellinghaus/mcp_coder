@@ -74,7 +74,7 @@ class TestCheckPrHealthEscalations:
         expected_label: str,
     ) -> None:
         """A successful label update maps the issue number to the target label."""
-        _, _, _, pr_cache = _setup(monkeypatch)
+        _, _, pr_cache = _setup(monkeypatch)
         _patch_labels(monkeypatch)
         getattr(pr_cache, attribute).return_value = value
 
@@ -86,7 +86,7 @@ class TestCheckPrHealthEscalations:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """A detected conflict whose label update fails is not reported."""
-        issue_manager, _, _, pr_cache = _setup(monkeypatch)
+        issue_manager, _, pr_cache = _setup(monkeypatch)
         _patch_labels(monkeypatch)
         pr_cache.mergeable_state.return_value = "dirty"
         issue_manager.transition_issue_label.return_value = False

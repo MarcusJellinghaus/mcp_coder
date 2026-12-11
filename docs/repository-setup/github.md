@@ -29,7 +29,7 @@ token = "ghp_your_github_token_here"
 
    | Permission | Level | Needed by |
    |---|---|---|
-   | Actions | Read | Workflow runs, jobs and logs: `workflow_steps/ci.py`, `workflow_steps/merge.py`, `check_branch_status`, Jenkins coordinator PR-health (`workflows/pr_health/assess.py`, `get_latest_ci_status`), `gh-tool merge-pr` |
+   | Actions | Read | Workflow runs, jobs and logs: `workflow_steps/ci.py`, `workflow_steps/merge.py`, `check_branch_status`, Jenkins coordinator PR-health (`workflows/pr_health/assess.py`, `PullRequestCache.ci_status` / `branch_ci_status`), `gh-tool merge-pr` |
    | Administration | Read (optional) | `verify` only: branch protection, Dependabot / secret-scanning rows, CodeQL default setup; auto-delete branches unconfirmed (`verify` reads `delete_branch_on_merge` from the plain repo GET; whether it needs Administration is untested) |
    | Code scanning alerts | Read | `check_branch_status`, Jenkins coordinator PR-health (`workflows/pr_health/assess.py`), auto-merge (`merge_alerts.py`), `gh-tool merge-pr`, `/pr_comment_triage` |
    | Commit statuses | Read | Listing non-green checks when a PR is `mergeable_state=unstable` (mcp-workspace `get_non_green_checks`, via `check_branch_status`) |

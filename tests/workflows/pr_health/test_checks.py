@@ -76,23 +76,22 @@ def _empty_feedback() -> dict[str, Any]:
     }
 
 
-def _default_mocks() -> tuple[MagicMock, MagicMock, MagicMock, MagicMock]:
-    """Build the issue/branch/CI manager mocks and the ``PullRequestCache`` mock."""
+def _default_mocks() -> tuple[MagicMock, MagicMock, MagicMock]:
+    """Build the issue manager, branch-cache and ``PullRequestCache`` mocks."""
     issue_manager = MagicMock()
     issue_manager.project_dir = None
     issue_manager.transition_issue_label.return_value = True
     branch_cache = MagicMock()
     branch_cache.lookup.return_value = BranchLookup("found", "999-fix")
-    ci_manager = MagicMock()
-    ci_manager.get_latest_ci_status.return_value = {"run": {}, "jobs": []}
     pr_cache = MagicMock()
     pr_cache.find_pr.return_value = _make_pr()
     pr_cache.mergeable_state.return_value = "clean"
     pr_cache.ci_status.return_value = {"run": {}, "jobs": []}
+    pr_cache.branch_ci_status.return_value = {"run": {}, "jobs": []}
     pr_cache.alerts.return_value = {"alerts": [], "skipped": None, "final": True}
     pr_cache.feedback.return_value = _empty_feedback()
     pr_cache.label_events.return_value = []
-    return issue_manager, branch_cache, ci_manager, pr_cache
+    return issue_manager, branch_cache, pr_cache
 
 
 def _patch_env(
@@ -100,7 +99,6 @@ def _patch_env(
     *,
     issue_manager: MagicMock,
     branch_cache: MagicMock,
-    ci_manager: MagicMock,
     pr_cache: MagicMock,
     labels_config: dict[str, Any] | None = None,
 ) -> MagicMock:
@@ -114,7 +112,6 @@ def _patch_env(
     monkeypatch.setattr(f"{CHECKS}.get_trusted_commenters", get_trusted)
     monkeypatch.setattr(f"{CHECKS}.IssueManager", lambda **kw: issue_manager)
     monkeypatch.setattr(f"{CHECKS}.IssueBranchManager", lambda **kw: MagicMock())
-    monkeypatch.setattr(f"{CHECKS}.CIResultsManager", lambda **kw: ci_manager)
     monkeypatch.setattr(f"{CHECKS}.PullRequestManager", lambda **kw: MagicMock())
     cache_cls = MagicMock()
     cache_cls.load.return_value = pr_cache
@@ -131,19 +128,18 @@ def _patch_env(
 
 def _setup(
     monkeypatch: pytest.MonkeyPatch,
-) -> tuple[MagicMock, MagicMock, MagicMock, MagicMock]:
+) -> tuple[MagicMock, MagicMock, MagicMock]:
     """Patch the environment with default mocks.
 
     Returns:
-        ``(issue_manager, branch_cache, ci_manager, pr_cache)``.
+        ``(issue_manager, branch_cache, pr_cache)``.
     """
     mocks = _default_mocks()
-    issue_manager, branch_cache, ci_manager, pr_cache = mocks
+    issue_manager, branch_cache, pr_cache = mocks
     _patch_env(
         monkeypatch,
         issue_manager=issue_manager,
         branch_cache=branch_cache,
-        ci_manager=ci_manager,
         pr_cache=pr_cache,
     )
     return mocks
@@ -160,7 +156,7 @@ class TestCheckPrHealth:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """A status-10 issue whose PR is dirty gets escalated to status-71."""
-        issue_manager, _, _, pr_cache = _setup(monkeypatch)
+        issue_manager, _, pr_cache = _setup(monkeypatch)
         pr_cache.mergeable_state.return_value = "dirty"
 
         _run(_make_pr_issue(999))
@@ -174,7 +170,7 @@ class TestCheckPrHealth:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """A clean PR with green CI and no feedback is left untouched."""
-        issue_manager, _, _, pr_cache = _setup(monkeypatch)
+        issue_manager, _, pr_cache = _setup(monkeypatch)
         pr_cache.ci_status.return_value = {
             "run": {"status": "completed", "conclusion": "success"},
             "jobs": [],
@@ -188,7 +184,7 @@ class TestCheckPrHealth:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """A status-10 issue whose latest CI run failed gets escalated to status-81."""
-        issue_manager, _, _, pr_cache = _setup(monkeypatch)
+        issue_manager, _, pr_cache = _setup(monkeypatch)
         pr_cache.ci_status.return_value = {
             "run": {"status": "completed", "conclusion": "failure"},
             "jobs": [],
@@ -212,7 +208,7 @@ class TestCheckPrHealth:
         self, monkeypatch: pytest.MonkeyPatch, run: dict[str, Any]
     ) -> None:
         """A successful or still-running CI run is left untouched."""
-        issue_manager, _, _, pr_cache = _setup(monkeypatch)
+        issue_manager, _, pr_cache = _setup(monkeypatch)
         pr_cache.ci_status.return_value = {"run": run, "jobs": []}
 
         _run(_make_pr_issue(994))
@@ -223,7 +219,7 @@ class TestCheckPrHealth:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """A CI status exception is swallowed; it does not raise."""
-        issue_manager, _, _, pr_cache = _setup(monkeypatch)
+        issue_manager, _, pr_cache = _setup(monkeypatch)
         pr_cache.ci_status.side_effect = RuntimeError("GitHub API boom")
 
         _run(_make_pr_issue(991))
@@ -234,20 +230,20 @@ class TestCheckPrHealth:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """A dirty PR never reaches the CI check or the review-comments check."""
-        _, _, ci_manager, pr_cache = _setup(monkeypatch)
+        _, _, pr_cache = _setup(monkeypatch)
         pr_cache.mergeable_state.return_value = "dirty"
 
         _run(_make_pr_issue(990))
 
         pr_cache.ci_status.assert_not_called()
-        ci_manager.get_latest_ci_status.assert_not_called()
+        pr_cache.branch_ci_status.assert_not_called()
         pr_cache.feedback.assert_not_called()
 
     def test_failed_ci_skips_review_check(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """A failing CI run never reaches the review-comments check."""
-        _, _, _, pr_cache = _setup(monkeypatch)
+        _, _, pr_cache = _setup(monkeypatch)
         pr_cache.ci_status.return_value = {
             "run": {"status": "completed", "conclusion": "failure"},
             "jobs": [],
@@ -261,24 +257,26 @@ class TestCheckPrHealth:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """An issue with no resolvable branch calls neither the PR nor the CI API."""
-        issue_manager, branch_cache, ci_manager, pr_cache = _setup(monkeypatch)
+        issue_manager, branch_cache, pr_cache = _setup(monkeypatch)
         branch_cache.lookup.return_value = BranchLookup("not_found")
 
         _run(_make_pr_issue(997))
 
         pr_cache.find_pr.assert_not_called()
         pr_cache.ci_status.assert_not_called()
-        ci_manager.get_latest_ci_status.assert_not_called()
+        pr_cache.branch_ci_status.assert_not_called()
         issue_manager.transition_issue_label.assert_not_called()
 
-    def test_no_pr_found_checks_ci_live(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """No open PR: CI is checked live, conflict and review are not."""
-        issue_manager, _, ci_manager, pr_cache = _setup(monkeypatch)
+    def test_no_pr_found_checks_branch_ci(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """No open PR: branch CI is checked, conflict and review are not."""
+        issue_manager, _, pr_cache = _setup(monkeypatch)
         pr_cache.find_pr.return_value = None
 
         _run(_make_pr_issue(988))
 
-        ci_manager.get_latest_ci_status.assert_called_once_with("999-fix")
+        pr_cache.branch_ci_status.assert_called_once_with("999-fix")
         pr_cache.ci_status.assert_not_called()
         pr_cache.mergeable_state.assert_not_called()
         pr_cache.feedback.assert_not_called()
@@ -291,13 +289,11 @@ class TestCheckPrHealth:
         _setup(monkeypatch)
         mock_issue_manager_cls = MagicMock()
         mock_branch_manager_cls = MagicMock()
-        mock_ci_manager_cls = MagicMock()
         mock_pr_manager_cls = MagicMock()
         mock_cache_cls = MagicMock()
         mock_branch_cache_cls = MagicMock()
         monkeypatch.setattr(f"{CHECKS}.IssueManager", mock_issue_manager_cls)
         monkeypatch.setattr(f"{CHECKS}.IssueBranchManager", mock_branch_manager_cls)
-        monkeypatch.setattr(f"{CHECKS}.CIResultsManager", mock_ci_manager_cls)
         monkeypatch.setattr(f"{CHECKS}.PullRequestManager", mock_pr_manager_cls)
         monkeypatch.setattr(f"{CHECKS}.PullRequestCache", mock_cache_cls)
         monkeypatch.setattr(f"{CHECKS}.BranchLookupCache", mock_branch_cache_cls)
@@ -306,7 +302,6 @@ class TestCheckPrHealth:
 
         mock_issue_manager_cls.assert_not_called()
         mock_branch_manager_cls.assert_not_called()
-        mock_ci_manager_cls.assert_not_called()
         mock_pr_manager_cls.assert_not_called()
         mock_cache_cls.load.assert_not_called()
         mock_branch_cache_cls.load.assert_not_called()
@@ -329,7 +324,7 @@ class TestCheckPrHealth:
 
     def test_one_lookup_per_issue(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Branch and PR are each looked up exactly once per issue."""
-        _, branch_cache, _, pr_cache = _setup(monkeypatch)
+        _, branch_cache, pr_cache = _setup(monkeypatch)
 
         _run(_make_pr_issue(986))
 
@@ -340,12 +335,11 @@ class TestCheckPrHealth:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """The allowlist is read once per check_pr_health call, not per issue."""
-        issue_manager, branch_cache, ci_manager, pr_cache = _default_mocks()
+        issue_manager, branch_cache, pr_cache = _default_mocks()
         get_trusted = _patch_env(
             monkeypatch,
             issue_manager=issue_manager,
             branch_cache=branch_cache,
-            ci_manager=ci_manager,
             pr_cache=pr_cache,
         )
 
@@ -359,13 +353,13 @@ class TestCheckPrHealth:
     def test_pr_lookup_raises_still_checks_ci_via_check_pr_health(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """A PR-lookup failure still runs the live CI check, but no PR-based check."""
-        issue_manager, _, ci_manager, pr_cache = _setup(monkeypatch)
+        """A PR-lookup failure still runs the branch-CI check, but no PR-based check."""
+        issue_manager, _, pr_cache = _setup(monkeypatch)
         pr_cache.find_pr.side_effect = RuntimeError("boom")
 
         _run(_make_pr_issue(6))
 
-        ci_manager.get_latest_ci_status.assert_called_once_with("999-fix")
+        pr_cache.branch_ci_status.assert_called_once_with("999-fix")
         pr_cache.feedback.assert_not_called()
         issue_manager.transition_issue_label.assert_not_called()
 
@@ -382,7 +376,7 @@ class TestPrHealthOutput:
         self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
     ) -> None:
         """An escalation logs exactly one OUTPUT line naming repo, issue and label."""
-        _, _, _, pr_cache = _setup(monkeypatch)
+        _, _, pr_cache = _setup(monkeypatch)
         pr_cache.mergeable_state.return_value = "dirty"
 
         with caplog.at_level(OUTPUT, logger=CHECKS):
@@ -399,7 +393,7 @@ class TestPrHealthOutput:
         self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
     ) -> None:
         """The shared label line of an escalation is logged at INFO, not OUTPUT."""
-        _, _, _, pr_cache = _setup(monkeypatch)
+        _, _, pr_cache = _setup(monkeypatch)
         pr_cache.mergeable_state.return_value = "dirty"
         caplog.set_level(logging.DEBUG)
 
@@ -427,7 +421,7 @@ class TestPrHealthOutput:
         self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
     ) -> None:
         """A failed label update logs no OUTPUT line; the hit still ends the checks."""
-        issue_manager, _, _, pr_cache = _setup(monkeypatch)
+        issue_manager, _, pr_cache = _setup(monkeypatch)
         issue_manager.transition_issue_label.return_value = False
         pr_cache.mergeable_state.return_value = "dirty"
 

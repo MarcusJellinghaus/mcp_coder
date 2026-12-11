@@ -16,7 +16,7 @@ from tests.workflows.pr_health.test_checks import REPO_CONFIG, _make_pr_issue, _
 
 
 def _checked(monkeypatch: pytest.MonkeyPatch, issue: IssueData) -> bool:
-    _, branch_cache, _, _ = _setup(monkeypatch)
+    _, branch_cache, _ = _setup(monkeypatch)
     check_pr_health("test-repo", REPO_CONFIG, [issue])
     return any(call.args == (issue,) for call in branch_cache.lookup.call_args_list)
 

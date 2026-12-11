@@ -47,7 +47,7 @@ class TestUntrustedFeedbackWarning:
         self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
     ) -> None:
         """An untrusted thread alone logs one line and changes no label."""
-        issue_manager, _, _, pr_cache = _setup(monkeypatch)
+        issue_manager, _, pr_cache = _setup(monkeypatch)
         pr_cache.feedback.return_value = _empty_pr_feedback(
             unresolved_threads=[_thread("stranger", "NONE")]
         )
@@ -62,7 +62,7 @@ class TestUntrustedFeedbackWarning:
         self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
     ) -> None:
         """A login on both a thread and a new comment is listed once."""
-        _, _, _, pr_cache = _setup(monkeypatch)
+        _, _, pr_cache = _setup(monkeypatch)
         pr_cache.feedback.return_value = _empty_pr_feedback(
             unresolved_threads=[_thread("stranger", "NONE")],
             conversation_comments=[
@@ -79,7 +79,7 @@ class TestUntrustedFeedbackWarning:
         self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
     ) -> None:
         """Untrusted reviews/comments older than the watermark log no line."""
-        _, _, _, pr_cache = _setup(monkeypatch)
+        _, _, pr_cache = _setup(monkeypatch)
         pr_cache.feedback.return_value = _empty_pr_feedback(
             conversation_comments=[
                 _comment(BEFORE_WATERMARK, author="b", association="NONE")
@@ -96,7 +96,7 @@ class TestUntrustedFeedbackWarning:
         self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
     ) -> None:
         """An untrusted thread is reported even when other items are old."""
-        _, _, _, pr_cache = _setup(monkeypatch)
+        _, _, pr_cache = _setup(monkeypatch)
         pr_cache.feedback.return_value = _empty_pr_feedback(
             unresolved_threads=[_thread("stranger", "NONE")],
             conversation_comments=[
@@ -114,7 +114,7 @@ class TestUntrustedFeedbackWarning:
         self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
     ) -> None:
         """A trusted item escalates; no untrusted-feedback line is logged."""
-        issue_manager, _, _, pr_cache = _setup(monkeypatch)
+        issue_manager, _, pr_cache = _setup(monkeypatch)
         monkeypatch.setattr(
             "mcp_coder.workflow_utils.label_transitions.load_labels_config",
             lambda *a, **k: MOCK_REVIEW_LABELS_CONFIG,
@@ -138,7 +138,7 @@ class TestUntrustedAuthorWarning:
         self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
     ) -> None:
         """An untrusted PR author logs one line; feedback is not fetched."""
-        issue_manager, _, _, pr_cache = _setup(monkeypatch)
+        issue_manager, _, pr_cache = _setup(monkeypatch)
         pr_cache.find_pr.return_value = _untrusted_pr()
 
         with caplog.at_level(logging.WARNING, logger=CHECKS):
@@ -152,7 +152,7 @@ class TestUntrustedAuthorWarning:
         self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
     ) -> None:
         """A merge-conflict escalation wins; the author line is not logged."""
-        issue_manager, _, _, pr_cache = _setup(monkeypatch)
+        issue_manager, _, pr_cache = _setup(monkeypatch)
         pr_cache.find_pr.return_value = _untrusted_pr()
         pr_cache.mergeable_state.return_value = "dirty"
 
@@ -166,7 +166,7 @@ class TestUntrustedAuthorWarning:
         self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
     ) -> None:
         """A merge-conflict escalation wins; feedback is never fetched."""
-        issue_manager, _, _, pr_cache = _setup(monkeypatch)
+        issue_manager, _, pr_cache = _setup(monkeypatch)
         pr_cache.mergeable_state.return_value = "dirty"
         pr_cache.feedback.return_value = _empty_pr_feedback(
             unresolved_threads=[_thread("stranger", "NONE")]

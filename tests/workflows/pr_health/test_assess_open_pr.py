@@ -34,13 +34,13 @@ def _assess_open(
     pr: OpenPullRequest | None = None,
     errors: dict[str, Exception] | None = None,
     mergeable_state: str = "clean",
-) -> tuple[PrHealth, MagicMock, MagicMock]:
+) -> tuple[PrHealth, MagicMock]:
     """Run ``assess_open_pr`` against a clean ``PullRequestCache`` mock.
 
     ``errors`` maps a ``pr_cache`` method name to the exception it raises.
 
     Returns:
-        ``(health, pr_cache, ci_manager)``.
+        ``(health, pr_cache)``.
     """
     pr_cache = MagicMock()
     pr_cache.mergeable_state.return_value = mergeable_state
@@ -55,15 +55,13 @@ def _assess_open(
     pr_cache.label_events.return_value = []
     for name, error in (errors or {}).items():
         getattr(pr_cache, name).side_effect = error
-    ci_manager = MagicMock()
 
     health = assess_open_pr(
         PR if pr is None else pr,
         pr_cache=pr_cache,
-        ci_manager=ci_manager,
         trusted=frozenset(),
     )
-    return health, pr_cache, ci_manager
+    return health, pr_cache
 
 
 class TestAssessOpenPr:
@@ -71,9 +69,7 @@ class TestAssessOpenPr:
 
     def test_trusted_clean_pr_fills_every_verdict(self) -> None:
         """A clean PR by a trusted author: every check runs, no issue number."""
-        health, pr_cache, ci_manager = _assess_open(
-            _empty_pr_feedback(approvals=[_approval()])
-        )
+        health, pr_cache = _assess_open(_empty_pr_feedback(approvals=[_approval()]))
 
         assert health.issue_number is None
         assert health.branch == "1-fix"
@@ -99,11 +95,11 @@ class TestAssessOpenPr:
         pr_cache.feedback.assert_called_once_with(PR, None)
         pr_cache.find_pr.assert_not_called()
         pr_cache.label_events.assert_not_called()
-        ci_manager.get_latest_ci_status.assert_not_called()
+        pr_cache.branch_ci_status.assert_not_called()
 
     def test_merge_conflict_does_not_stop_the_checks(self) -> None:
         """Full mode: a dirty PR still gets CI, alerts and feedback checked."""
-        health, pr_cache, _ = _assess_open(mergeable_state="dirty")
+        health, pr_cache = _assess_open(mergeable_state="dirty")
 
         assert health.merge_conflict is True
         assert health.ci_status == "completed"
@@ -112,7 +108,7 @@ class TestAssessOpenPr:
 
     def test_untrusted_author_skips_alerts_and_feedback(self) -> None:
         """An untrusted PR author gets merge state and CI only."""
-        health, pr_cache, _ = _assess_open(pr=_make_pr("stranger", "NONE"))
+        health, pr_cache = _assess_open(pr=_make_pr("stranger", "NONE"))
 
         assert health.author_trusted is False
         assert health.pr_author == "stranger"
@@ -131,7 +127,7 @@ class TestFeedbackWithoutIssue:
 
     def test_trusted_conversation_comment_does_not_count(self) -> None:
         """Conversation comments are ignored, trusted or not."""
-        health, pr_cache, _ = _assess_open(
+        health, pr_cache = _assess_open(
             _empty_pr_feedback(
                 conversation_comments=[
                     _comment(None),
@@ -146,7 +142,7 @@ class TestFeedbackWithoutIssue:
 
     def test_trusted_unresolved_thread_counts(self) -> None:
         """A trusted unresolved thread sets ``trusted_feedback``."""
-        health, pr_cache, _ = _assess_open(
+        health, pr_cache = _assess_open(
             _empty_pr_feedback(unresolved_threads=[_thread()])
         )
 
@@ -155,7 +151,7 @@ class TestFeedbackWithoutIssue:
 
     def test_trusted_changes_requested_review_counts(self) -> None:
         """Every standing changes-requested review counts; no watermark applies."""
-        health, pr_cache, _ = _assess_open(
+        health, pr_cache = _assess_open(
             _empty_pr_feedback(
                 changes_requested=[_review("2020-01-01T00:00:00+00:00")],
                 approvals=[_approval()],
@@ -169,7 +165,7 @@ class TestFeedbackWithoutIssue:
     def test_untrusted_changes_requested_review_is_untrusted_feedback(self) -> None:
         """An untrusted changes-requested review goes to ``untrusted_feedback``."""
         review = _review(None, author="stranger", association="NONE")
-        health, _, _ = _assess_open(_empty_pr_feedback(changes_requested=[review]))
+        health, _ = _assess_open(_empty_pr_feedback(changes_requested=[review]))
 
         assert health.trusted_feedback is False
         assert health.untrusted_feedback == (review,)
@@ -197,7 +193,7 @@ class TestCheckErrors:
         """The log line reads ``... for PR #1: ...``; the other checks still run."""
         caplog.set_level(logging.WARNING, logger=ASSESS)
 
-        health, _, _ = _assess_open(errors={method: RuntimeError("boom")})
+        health, _ = _assess_open(errors={method: RuntimeError("boom")})
 
         assert health.lookup_error == (check,)
         assert _warning_messages(caplog) == [f"Failed to {action} for PR #1: boom"]

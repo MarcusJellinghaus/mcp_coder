@@ -15,7 +15,6 @@ from ...config.label_config import (
 )
 from ...mcp_workspace_github import (
     BranchLookupCache,
-    CIResultsManager,
     IssueBranchManager,
     IssueData,
     IssueManager,
@@ -140,7 +139,6 @@ def check_pr_health(
             return {}
         repo_url = RepoIdentifier.from_repo_url(repo_config["repo_url"]).https_url
         issue_manager = IssueManager(repo_url=repo_url)
-        ci_manager = CIResultsManager(repo_url=repo_url)
         branch_cache = BranchLookupCache.load(IssueBranchManager(repo_url=repo_url))
         pr_cache = PullRequestCache.load(PullRequestManager(repo_url=repo_url))
         label_names = build_label_lookups(labels_config)["id_to_name"]
@@ -157,7 +155,6 @@ def check_pr_health(
                 issue,
                 branch_cache=branch_cache,
                 pr_cache=pr_cache,
-                ci_manager=ci_manager,
                 trusted=trusted,
                 review_label_name=label_names["pr_review_comments"],
                 created_label_name=label_names["pr_created"],

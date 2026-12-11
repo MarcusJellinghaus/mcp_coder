@@ -65,7 +65,6 @@ def _unhealthy(first_hit_only: bool) -> tuple[PrHealth, MagicMock]:
         _make_issue(20),
         branch_cache=branch_cache,
         pr_cache=pr_cache,
-        ci_manager=MagicMock(),
         trusted=frozenset(),
         review_label_name=REVIEW_LABEL,
         created_label_name=CREATED_LABEL,

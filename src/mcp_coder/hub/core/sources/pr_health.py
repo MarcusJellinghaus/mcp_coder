@@ -8,7 +8,9 @@ mcp-workspace's cache slots); a non-final one (no PR yet, a failed lookup, CI
 running, GitHub still computing) only once its ``next_due`` has passed. A key
 in ``PollContext.forced`` that the run selects is re-assessed at once with
 cached results bypassed: its branch-lookup entry is dropped and the PR caches
-ignore the stored results of its known PR. The source returns a fact for every
+ignore the stored results of its known PR. Branch CI of an issue without a PR
+is not bypassed: it is served from the cache until the branch's run marker
+moves. The source returns a fact for every
 selected key on every run because its results replace the previous run's facts.
 
 ``OPEN_PRS``: the open PRs of the shown repos that no selected issue claims
@@ -36,7 +38,6 @@ from mcp_coder.config.label_config import (
 )
 from mcp_coder.mcp_workspace_github import (
     BranchLookupCache,
-    CIResultsManager,
     IssueBranchManager,
     IssueData,
     OpenPullRequest,
@@ -225,7 +226,6 @@ class _Caches:
     pr_manager: PullRequestManager
     pr_cache: PullRequestCache
     branch_cache: BranchLookupCache | None
-    ci_manager: CIResultsManager
 
 
 class PrHealthSource:
@@ -415,9 +415,7 @@ class PrHealthSource:
         branch_cache = (
             BranchLookupCache.load(IssueBranchManager(repo_url=url)) if items else None
         )
-        return _Caches(
-            ident, pr_manager, pr_cache, branch_cache, CIResultsManager(repo_url=url)
-        )
+        return _Caches(ident, pr_manager, pr_cache, branch_cache)
 
     def _assess_issues(
         self,
@@ -435,7 +433,6 @@ class PrHealthSource:
                     issue,
                     branch_cache=branch_cache,
                     pr_cache=caches.pr_cache,
-                    ci_manager=caches.ci_manager,
                     trusted=run.trusted,
                     review_label_name=run.names["pr_review_comments"],
                     created_label_name=run.names["pr_created"],
@@ -539,7 +536,6 @@ class PrHealthSource:
             health = assess_open_pr(
                 pr,
                 pr_cache=caches.pr_cache,
-                ci_manager=caches.ci_manager,
                 trusted=run.trusted,
                 log_level=logging.INFO,
             )

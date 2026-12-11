@@ -176,8 +176,6 @@ class TestPrHealthWarmCacheCallCount:
             lambda number, owner, name: BranchLookup("found", f"{number}-fix")
         )
 
-        ci_manager = MagicMock()
-        ci_manager.get_latest_ci_status.return_value = {"run": {}, "jobs": []}
         get_issue_events = MagicMock(return_value=[])
         fetch_alerts = MagicMock(return_value=[])
         escalate = MagicMock()
@@ -186,7 +184,6 @@ class TestPrHealthWarmCacheCallCount:
         monkeypatch.setattr(_FETCH_ALERTS, fetch_alerts)
         monkeypatch.setattr(f"{CHECKS}.PullRequestManager", lambda **kw: pr_manager)
         monkeypatch.setattr(f"{CHECKS}.IssueBranchManager", lambda **kw: branch_manager)
-        monkeypatch.setattr(f"{CHECKS}.CIResultsManager", lambda **kw: ci_manager)
         monkeypatch.setattr(f"{CHECKS}.IssueManager", lambda **kw: MagicMock())
         monkeypatch.setattr(f"{CHECKS}.get_trusted_commenters", frozenset)
         monkeypatch.setattr(f"{CHECKS}.update_workflow_label", escalate)
@@ -210,6 +207,13 @@ class TestPrHealthWarmCacheCallCount:
             sum("head_sha" in c.kwargs for c in repo.get_workflow_runs.call_args_list)
             == 3
         )
+        assert (
+            sum(
+                c.kwargs.get("branch") == "4-fix"
+                for c in repo.get_workflow_runs.call_args_list
+            )
+            == 1
+        )
         assert fetch_alerts.call_count == 3
         (prs_file,) = (tmp_path / "coordinator_cache").glob("*.prs.json")
         assert len(list((tmp_path / "coordinator_cache").glob("*.branches.json"))) == 1
@@ -222,7 +226,6 @@ class TestPrHealthWarmCacheCallCount:
             repo,
             pr_manager,
             branch_manager,
-            ci_manager,
             get_issue_events,
             fetch_alerts,
         ):
@@ -240,9 +243,15 @@ class TestPrHealthWarmCacheCallCount:
             sum("head_sha" in c.kwargs for c in repo.get_workflow_runs.call_args_list)
             == 0
         )
+        assert (
+            sum(
+                c.kwargs.get("branch") == "4-fix"
+                for c in repo.get_workflow_runs.call_args_list
+            )
+            == 0
+        )
         fetch_alerts.assert_not_called()
         pr_manager._collect_pr_feedback.assert_not_called()
         branch_manager.resolve_branch_for_issue.assert_not_called()
         get_issue_events.assert_not_called()
-        ci_manager.get_latest_ci_status.assert_called_once_with("4-fix")
         escalate.assert_not_called()
