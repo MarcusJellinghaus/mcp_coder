@@ -208,6 +208,45 @@ def test_help_legend_is_the_last_menu_and_shows_the_legend(
     assert shown == [(window, "Legend", ATTENTION_LEGEND)]
 
 
+def test_help_about_opens_the_about_dialog(
+    make_hub_window: Callable[..., Any],
+    qtbot: Any,
+) -> None:
+    from PySide6.QtWidgets import QApplication, QDialog, QPlainTextEdit, QPushButton
+
+    window = make_hub_window()
+    last = window.menuBar().actions()[-1]
+    assert last.text() == "Help"
+    help_menu = last.menu()
+    assert [a.text() for a in help_menu.actions()] == ["Legend", "About…"]
+
+    entry = next(a for a in help_menu.actions() if a.text() == "About…")
+    entry.trigger()
+
+    def about_dialog() -> Any:
+        return next(
+            (
+                w
+                for w in QApplication.topLevelWidgets()
+                if isinstance(w, QDialog)
+                and w.isVisible()
+                and w.windowTitle() == "About mcp-coder hub"
+            ),
+            None,
+        )
+
+    qtbot.waitUntil(lambda: about_dialog() is not None, timeout=2000)
+    dialog = about_dialog()
+    try:
+        text = dialog.findChild(QPlainTextEdit).toPlainText()
+        assert text.startswith("Version\n")
+        assert "\n\nEnvironment\n" in text
+        buttons = [b.text() for b in dialog.findChildren(QPushButton)]
+        assert "Copy" in buttons
+    finally:
+        dialog.close()
+
+
 def test_add_favourite_menu_entry_has_its_shortcut(
     make_hub_window: Callable[..., Any],
 ) -> None:
