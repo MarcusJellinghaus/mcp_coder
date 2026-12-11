@@ -465,6 +465,47 @@ def test_open_numbers_and_failed_list_keeps_previous_rows(env: Env) -> None:
     assert env.count("pr.save", OTHER_URL) == 2
 
 
+def test_failed_list_drops_a_previous_row_an_issue_row_now_holds(env: Env) -> None:
+    env.prs[REPO_URL] = [_pr(7), _pr(8)]
+    clock = FakeClock()
+    source = PrHealthSource(clock=clock)
+    ctx = _ctx(dict([_issue(1)]))
+    assert _numbers(_open_prs(source, ctx)) == [7, 8]
+
+    env.issue_prs[1] = replace(FINAL, pr_number=7)
+    env.list_errors[REPO_URL] = RuntimeError("down")
+    clock.advance(RECHECK)
+    rows = _open_prs(source, ctx).rows
+
+    assert [row.key[1] for row in rows] == [8]
+    assert "down" in (rows[0].error or "")
+
+
+@pytest.mark.parametrize(
+    ("mode", "expected"),
+    [
+        ("none", {8: ()}),
+        ("mine", {7: (UNLINKED_PRS,), 8: ()}),
+        ("all", {7: (UNLINKED_PRS,), 8: (UNLINKED_PRS,), 9: (UNLINKED_PRS,)}),
+    ],
+)
+def test_failed_list_applies_the_current_mode_to_previous_rows(
+    env: Env, mode: str, expected: dict[int, tuple[str, ...]]
+) -> None:
+    env.prs[REPO_URL] = [_pr(7, user="me"), _pr(8), _pr(9)]
+    clock = FakeClock()
+    source = PrHealthSource(clock=clock)
+    favourites = ("owner/repo#8",)
+    assert _numbers(_open_prs(source, _ctx(favourites=favourites))) == [7, 8, 9]
+
+    env.list_errors[REPO_URL] = RuntimeError("down")
+    clock.advance(timedelta(seconds=10))
+    rows = _open_prs(source, _ctx(mode=mode, favourites=favourites)).rows
+
+    assert {row.key[1]: row.selected_by for row in rows} == expected
+    assert all("down" in (row.error or "") for row in rows)
+
+
 # ------------------------------------------------------------------- health
 
 

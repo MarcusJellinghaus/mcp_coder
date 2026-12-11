@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
+from .assess.attention import untrusted_reasons
 from .assess.pr_cell import PR_CELL, PrCell, PrFlag, health_flags, merge_ready
 from .assess.status import ASSIGNEES, assignee_names, assignment_of
 from .favourite_entries import local_favourite_keys
@@ -48,7 +49,8 @@ def pr_next_action(data: PrRowData, me: str | None) -> tuple[int, str]:
     """Return ``(rank, text)`` of the first matching Next Action of a PR row.
 
     Merge conflict, failing CI, merge-ready, review (author is not me and the
-    PR is not approved), else waiting for the author.
+    PR is not approved), else waiting for the author (``waiting for author``
+    when the PR has none, e.g. a deleted account).
     """
     health = data.health
     if health is not None and health.merge_conflict:
@@ -60,7 +62,8 @@ def pr_next_action(data: PrRowData, me: str | None) -> tuple[int, str]:
     approved = health is not None and health.approved is True
     if not _is_me(data.author, me) and not approved:
         return 3, PR_NEXT_ACTIONS[3]
-    return 4, f"{PR_NEXT_ACTIONS[4]} @{data.author}"
+    waited_on = f"@{data.author}" if data.author else "author"
+    return 4, f"{PR_NEXT_ACTIONS[4]} {waited_on}"
 
 
 def _pr_cell(data: PrRowData, ref: RepoRef) -> PrCell:
@@ -89,16 +92,10 @@ def _pr_cell(data: PrRowData, ref: RepoRef) -> PrCell:
 
 def _attention(data: PrRowData) -> tuple[Attention, tuple[str, ...]]:
     """Return the attention of a PR row: dark red for an untrusted author or feedback."""
-    health = data.health
-    if health is None:
+    if data.health is None:
         return Attention.NONE, ()
-    reasons: list[str] = []
-    if health.author_trusted is False:
-        reasons.append(f"untrusted PR author @{health.pr_author}")
-    if logins := health.untrusted_logins:
-        authors = ", ".join(f"@{login}" for login in logins)
-        reasons.append(f"untrusted PR feedback from {authors}")
-    return (Attention.DARK_RED if reasons else Attention.NONE), tuple(reasons)
+    reasons = untrusted_reasons(data.health)
+    return (Attention.DARK_RED if reasons else Attention.NONE), reasons
 
 
 def _row(

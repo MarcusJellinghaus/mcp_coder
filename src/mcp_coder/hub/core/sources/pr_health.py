@@ -190,12 +190,16 @@ class _Entry:
 
 @dataclass(frozen=True)
 class _PrEntry:
-    """Last row of one PR; ``closing`` holds for the PR's ``updated_at``."""
+    """Last row of one PR; ``closing`` holds for the PR's ``updated_at``.
+
+    ``mine``: the PR was mine (``is_mine``) when the row was built.
+    """
 
     row: PrRowData
     next_due: datetime | None
     updated_at: str | None
     closing: tuple[int, ...]
+    mine: bool
 
 
 @dataclass(frozen=True)
@@ -346,7 +350,8 @@ class PrHealthSource:
 
         The branch-lookup entries of the forced items are dropped and the PR
         cache ignores the stored results of their known PRs. A failed list
-        fetch keeps the repo's previous PR rows with ``error`` set.
+        fetch keeps the repo's previous PR rows the current selection still
+        picks, with ``error`` set.
 
         Returns:
             One fact per item (all errored when the caches cannot be set up),
@@ -364,7 +369,7 @@ class PrHealthSource:
             error = f"PR caches unavailable: {exc}"
             return (
                 {key: self._failed(key, error, run.now) for key, _ in items},
-                self._previous_rows(repo, error) if list_prs else [],
+                self._previous_rows(repo, run, error) if list_prs else [],
                 None,
             )
         facts: dict[IssueKey, Fact[PrHealth]] = {}
@@ -381,7 +386,7 @@ class PrHealthSource:
                 except Exception as exc:  # pylint: disable=broad-exception-caught  # isolated per repo
                     raise_if_rate_limited(exc)
                     logger.warning("PR health: open PRs of %s: %s", repo.name, exc)
-                    rows = self._previous_rows(repo, f"PR list failed: {exc}")
+                    rows = self._previous_rows(repo, run, f"PR list failed: {exc}")
         finally:
             try:
                 caches.pr_cache.save()
@@ -457,13 +462,7 @@ class PrHealthSource:
             GitHubRateLimitError: A GitHub call hit a rate limit.
         """  # noqa: DOC502 - raised by the cache / via raise_if_rate_limited
         prs = caches.pr_cache.open_prs()
-        in_rows = {
-            entry.last_pr
-            for key in run.selected
-            if key[0].casefold() == repo.full_name.casefold()
-            and (entry := self._memory.get(key)) is not None
-            and entry.last_pr is not None
-        }
+        in_rows = self._in_rows(repo, run)
         rows: list[PrRowData] = []
         for pr in sorted(prs, key=lambda p: p["number"]):
             number = pr["number"]
@@ -514,7 +513,9 @@ class PrHealthSource:
             health=health,
             error=error,
         )
-        self._pr_memory[key] = _PrEntry(row, next_due, updated_at, closing)
+        self._pr_memory[key] = _PrEntry(
+            row, next_due, updated_at, closing, is_mine(pr, run.me)
+        )
         return row
 
     def _pr_health(
@@ -553,14 +554,38 @@ class PrHealthSource:
         )
         return health, error, None if is_final(health) else run.now + RECHECK
 
-    def _previous_rows(self, repo: RepoRef, error: str) -> list[PrRowData]:
-        """Return the remembered PR rows of a repo, each with ``error`` set."""
+    def _in_rows(self, repo: RepoRef, run: _Run) -> set[int]:
+        """Return the PR numbers the selected issues of a repo hold (``last_pr``)."""
         folded = repo.full_name.casefold()
-        return [
-            dataclasses.replace(entry.row, error=error)
-            for key, entry in sorted(self._pr_memory.items(), key=lambda i: i[0][1])
+        return {
+            entry.last_pr
+            for key in run.selected
             if key[0].casefold() == folded
-        ]
+            and (entry := self._memory.get(key)) is not None
+            and entry.last_pr is not None
+        }
+
+    def _previous_rows(self, repo: RepoRef, run: _Run, error: str) -> list[PrRowData]:
+        """Return the remembered PR rows of a repo still listed, each with ``error`` set.
+
+        The selection of ``_collect_prs`` is applied again: a row whose PR a
+        selected issue now holds, or that neither the current mode nor a local
+        favourite picks, is dropped; ``selected_by`` follows the current mode.
+        """
+        folded = repo.full_name.casefold()
+        in_rows = self._in_rows(repo, run)
+        rows: list[PrRowData] = []
+        for key, entry in sorted(self._pr_memory.items(), key=lambda i: i[0][1]):
+            if key[0].casefold() != folded or key[1] in in_rows:
+                continue
+            picked = run.mode == "all" or (run.mode == "mine" and entry.mine)
+            if not (picked or key in run.favourites):
+                continue
+            selected_by = (UNLINKED_PRS,) if picked else ()
+            rows.append(
+                dataclasses.replace(entry.row, selected_by=selected_by, error=error)
+            )
+        return rows
 
     def _known_prs(self, keys: Iterable[IssueKey]) -> frozenset[int]:
         """Return the PR numbers the memory holds for ``keys``."""

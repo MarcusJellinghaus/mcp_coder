@@ -76,15 +76,22 @@ def _pr_rules(
         draft.raise_attention(
             Attention.DARK_RED, f"status-10 but branch {health.branch_status}"
         )
+    for reason in untrusted_reasons(health):
+        draft.raise_attention(Attention.DARK_RED, reason)
+
+
+def untrusted_reasons(health: PrHealth) -> tuple[str, ...]:
+    """Return the dark-red reasons of an untrusted PR author and untrusted feedback.
+
+    Shared by issue rows (``_pr_rules``) and PR rows, so both word them alike.
+    """
+    reasons: list[str] = []
     if health.author_trusted is False:
-        draft.raise_attention(
-            Attention.DARK_RED, f"untrusted PR author @{health.pr_author}"
-        )
+        reasons.append(f"untrusted PR author @{health.pr_author}")
     if logins := health.untrusted_logins:
         authors = ", ".join(f"@{login}" for login in logins)
-        draft.raise_attention(
-            Attention.DARK_RED, f"untrusted PR feedback from {authors}"
-        )
+        reasons.append(f"untrusted PR feedback from {authors}")
+    return tuple(reasons)
 
 
 class AttentionContributor:

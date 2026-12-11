@@ -106,6 +106,7 @@ def _build(
         (_data(health=OPEN, author="me"), (4, "waiting for @me")),
         (_data(health=OPEN, author="ME"), (4, "waiting for @ME")),
         (_data(health=None, author="me"), (4, "waiting for @me")),
+        (_data(health=APPROVED, author=None), (4, "waiting for author")),
     ],
 )
 def test_pr_next_action_precedence(data: PrRowData, expected: tuple[int, str]) -> None:
