@@ -1,0 +1,182 @@
+"""Rows of the open PRs that have no issue row, built from the ``OPEN_PRS`` fact.
+
+Each ``PrRowData`` of a shown repo becomes a finished, non-context
+``RowView`` with ``kind="pr"``. The local-favourite selector is added from
+the current settings on every build, so toggling a favourite shows without a
+``pr_health`` poll; a row left without any selector is dropped.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+
+from .assess.pr_cell import PR_CELL, PrCell, PrFlag, health_flags, merge_ready
+from .assess.status import ASSIGNEES, assignee_names, assignment_of
+from .favourite_entries import local_favourite_keys
+from .model import AssessContext, Attention, CellKey, CellMap, RowView
+from .repos import RepoRef
+from .rows.favourites import LOCAL_FAVOURITES
+from .sources.pr_health import OpenPrs, PrRowData
+
+__all__ = [
+    "DRAFT_FLAG",
+    "FOR_ISSUES",
+    "PR_AUTHOR",
+    "PR_NEXT_ACTIONS",
+    "build_pr_rows",
+    "pr_next_action",
+]
+
+PR_AUTHOR: CellKey[str] = CellKey("pr_author")
+"""The PR author's login; ``me`` for the current user, ``""`` when unknown."""
+
+FOR_ISSUES: CellKey[tuple[int, ...]] = CellKey("for_issues")
+"""Cached issues of the same repo that the PR's branch or closing refs name."""
+
+DRAFT_FLAG = PrFlag("draft", "draft pull request")
+
+PR_NEXT_ACTIONS = ("resolve conflict", "fix CI", "merge", "review", "waiting for")
+"""Next Action texts of PR rows in precedence order (``waiting for`` + ``@author``)."""
+
+
+def _is_me(login: str | None, me: str | None) -> bool:
+    """Return whether ``login`` is the current user (casefolded); unknown = no."""
+    return bool(login and me and login.casefold() == me.casefold())
+
+
+def pr_next_action(data: PrRowData, me: str | None) -> tuple[int, str]:
+    """Return ``(rank, text)`` of the first matching Next Action of a PR row.
+
+    Merge conflict, failing CI, merge-ready, review (author is not me and the
+    PR is not approved), else waiting for the author.
+    """
+    health = data.health
+    if health is not None and health.merge_conflict:
+        return 0, PR_NEXT_ACTIONS[0]
+    if health is not None and health.ci_failed:
+        return 1, PR_NEXT_ACTIONS[1]
+    if health is not None and merge_ready(health, held=False):
+        return 2, PR_NEXT_ACTIONS[2]
+    approved = health is not None and health.approved is True
+    if not _is_me(data.author, me) and not approved:
+        return 3, PR_NEXT_ACTIONS[3]
+    return 4, f"{PR_NEXT_ACTIONS[4]} @{data.author}"
+
+
+def _pr_cell(data: PrRowData, ref: RepoRef) -> PrCell:
+    """Return the PR cell; health flags and merge-ready only with a health."""
+    draft_flags = (DRAFT_FLAG,) if data.draft else ()
+    health = data.health
+    if health is None:
+        return PrCell(
+            number=data.key[1],
+            url=data.url,
+            branch=data.head_branch,
+            draft=data.draft,
+            flags=draft_flags,
+        )
+    return PrCell(
+        number=data.key[1],
+        url=data.url,
+        branch=data.head_branch,
+        head_sha=health.head_sha,
+        base_branch=health.base_branch,
+        draft=data.draft,
+        flags=(*health_flags(health, ref.auto_merge), *draft_flags),
+        merge_ready=merge_ready(health, held=False),
+    )
+
+
+def _attention(data: PrRowData) -> tuple[Attention, tuple[str, ...]]:
+    """Return the attention of a PR row: dark red for an untrusted author or feedback."""
+    health = data.health
+    if health is None:
+        return Attention.NONE, ()
+    reasons: list[str] = []
+    if health.author_trusted is False:
+        reasons.append(f"untrusted PR author @{health.pr_author}")
+    if logins := health.untrusted_logins:
+        authors = ", ".join(f"@{login}" for login in logins)
+        reasons.append(f"untrusted PR feedback from {authors}")
+    return (Attention.DARK_RED if reasons else Attention.NONE), tuple(reasons)
+
+
+def _row(
+    data: PrRowData,
+    ref: RepoRef,
+    ctx: AssessContext,
+    selected_by: tuple[str, ...],
+    stale: frozenset[str],
+) -> RowView:
+    """Return the finished row of one PR."""
+    rank, next_action = pr_next_action(data, ctx.me)
+    attention, reasons = _attention(data)
+    author = "me" if _is_me(data.author, ctx.me) else (data.author or "")
+    memory = ctx.memory.get(data.key)
+    cells = CellMap(
+        {
+            PR_CELL.name: _pr_cell(data, ref),
+            ASSIGNEES.name: assignee_names(list(data.assignees), ctx.me),
+            PR_AUTHOR.name: author,
+            FOR_ISSUES.name: data.for_issues,
+        }
+    )
+    return RowView(
+        key=data.key,
+        repo_name=ref.name,
+        title=data.title,
+        url=data.url,
+        selected_by=selected_by,
+        context=False,
+        status=None,
+        category=None,
+        assignment=assignment_of(list(data.assignees), ctx.me),
+        attention=attention,
+        attention_reasons=reasons,
+        held=False,
+        hold_reasons=(),
+        next_action=next_action,
+        why=(f"PR health: {data.error}",) if data.error else (),
+        inline_action=None,
+        cells=cells,
+        priority=(rank, data.key[1]),
+        stale=stale,
+        next_to_pick=False,
+        dimmed=False,
+        busy=memory.busy if memory is not None else None,
+        kind="pr",
+    )
+
+
+def build_pr_rows(
+    part: OpenPrs | None,
+    ctx: AssessContext,
+    shown: Mapping[str, RepoRef],
+    stale: frozenset[str] = frozenset(),
+) -> list[RowView]:
+    """Return the PR rows of the shown repos, ordered by Next Action rank, then number.
+
+    Args:
+        part: The ``OPEN_PRS`` fact's value; ``None`` gives no rows.
+        ctx: The publish's context; its settings decide the local favourites.
+        shown: Shown repos keyed by casefolded full name.
+        stale: Stale part names every row carries.
+
+    Returns:
+        One row per PR of a shown repo that the setting or a local favourite
+        picks.
+    """
+    if part is None:
+        return []
+    favourites = local_favourite_keys(ctx.settings, ctx.repos)
+    rows: list[RowView] = []
+    for data in part.rows:
+        ref = shown.get(data.key[0].casefold())
+        if ref is None:
+            continue
+        local = (LOCAL_FAVOURITES,) if data.key in favourites else ()
+        selected_by = data.selected_by + local
+        if not selected_by:
+            continue
+        rows.append(_row(data, ref, ctx, selected_by, stale))
+    return sorted(rows, key=lambda row: row.priority)
