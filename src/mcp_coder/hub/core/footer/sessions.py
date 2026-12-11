@@ -9,7 +9,12 @@ from datetime import datetime
 
 from ..cycles.interactive_launch import CYCLE_NAME, LAUNCH_CAPACITY
 from ..model import Attention, FooterItem, HubSnapshot
-from .base import FooterSegment
+from .base import NO_REPO_TEXT, FooterSegment
+
+NO_REPO_TOOLTIP = (
+    "Launch interactive is on, but no shown repo is enabled for it:"
+    " tick repos in Settings → Repos…."
+)
 
 
 def _hhmm(when: datetime) -> str:
@@ -21,11 +26,17 @@ def render_sessions(snapshot: HubSnapshot) -> FooterItem | None:
     """Render sessions N / max of the last good cycle run, or the pause.
 
     Returns:
-        ``sessions N / max`` (``sessions –`` without a capacity), or
-        ``sessions paused until HH:MM`` (yellow) during a rate-limit pause; the
-        tooltip gives the last cycle run and its result (ok, rate-limited or
-        the error). ``None`` before the first run without a capacity fact.
+        ``sessions · no repo enabled`` (yellow) while Launch interactive is on
+        without a repo; else ``sessions N / max`` (``sessions –`` without a
+        capacity), or ``sessions paused until HH:MM`` (yellow) during a
+        rate-limit pause; the tooltip gives the last cycle run and its result
+        (ok, rate-limited or the error). ``None`` before the first run without
+        a capacity fact.
     """
+    if snapshot.launch_repos.get("interactive") == ():
+        return FooterItem(
+            f"sessions · {NO_REPO_TEXT}", NO_REPO_TOOLTIP, Attention.YELLOW
+        )
     state = snapshot.cycles.get(CYCLE_NAME)
     fact = snapshot.global_facts.get(LAUNCH_CAPACITY)
     last_run = None if state is None else state.last_run

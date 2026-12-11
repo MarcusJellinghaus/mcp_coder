@@ -11,14 +11,31 @@ from PySide6.QtWidgets import QComboBox, QMenu, QMessageBox, QToolBar
 
 from ..core import ui_registry, view_modes
 from ..core.filters import Filters
+from ..core.model import HubSnapshot, RepoName
 from ..core.options import HubOptions
 from .base import HubEngineLike, locked_by_no_launch
 from .tree_model import ATTENTION_LEGEND
 from .window_actions import WindowActions
 
-__all__ = ["WindowChrome"]
+__all__ = ["WindowChrome", "launch_tooltip"]
 
 _FILTERS_PREFIX = "filters."
+_LAUNCH_PREFIX = "launch."
+
+
+def launch_tooltip(
+    toggle: ui_registry.ToolbarToggle, repos: tuple[RepoName, ...] | None
+) -> str | None:
+    """Return ``toggle``'s tooltip plus a line naming its repo set.
+
+    The line reads ``<label>: a, b``, or ``<label>: no repo enabled`` for an
+    empty set. ``repos`` is ``None`` while the toggle is off (no key in
+    ``HubSnapshot.launch_repos``): the base tooltip alone.
+    """
+    if repos is None:
+        return toggle.tooltip
+    line = f"{toggle.label}: {', '.join(repos) if repos else 'no repo enabled'}"
+    return f"{toggle.tooltip}\n\n{line}" if toggle.tooltip else line
 
 
 def _toggle_checked(engine: HubEngineLike, toggle: ui_registry.ToolbarToggle) -> bool:
@@ -71,6 +88,23 @@ class WindowChrome(WindowActions):
             act.toggled.connect(partial(ui_registry.apply_toggle, self._engine, toggle))
             toolbar.addAction(act)
             self.toggle_actions[toggle.id] = act
+
+    def update_launch_tooltips(self, snapshot: HubSnapshot) -> None:
+        """Set each ``launch.*`` toggle's tooltip from ``snapshot.launch_repos``.
+
+        Only a changed text is set, so an open tooltip does not flicker on
+        every publish.
+        """
+        for toggle in ui_registry.TOOLBAR_TOGGLES:
+            if not toggle.key.startswith(_LAUNCH_PREFIX):
+                continue
+            act = self.toggle_actions.get(toggle.id)
+            if act is None:
+                continue
+            repos = snapshot.launch_repos.get(toggle.key.removeprefix(_LAUNCH_PREFIX))
+            text = launch_tooltip(toggle, repos) or ""
+            if act.toolTip() != text:
+                act.setToolTip(text)
 
     def _on_view_mode_changed(self, index: int) -> None:
         mode_id = self.view_mode_combo.itemData(index)

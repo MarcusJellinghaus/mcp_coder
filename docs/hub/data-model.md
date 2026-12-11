@@ -204,7 +204,7 @@ Notifications (F11) compare the new snapshot with the previous one; no extra mem
 | `order` | `int` | section order | priority ties (F5) | R-23 |
 | `auto_merge` | `bool`, unset = off | config.toml (verified) | repo dialog read-only; "auto-merge" PR flag (with an open PR) | R-64, R-41 |
 | `update_issue_labels`, `post_issue_comments` | `bool`, unset = on (`is not False`, verified `repo_config.py`) | config.toml | merge honours them (F9) | R-42 |
-| `show`, `interactive`, `bot` | `bool`, default on / off / off | `hub.json` `repos.<name>` (H1a, incl. Show; entries F1, F4) | dialog checkboxes; Show off = no polling, no rows | R-60 |
+| `show`, `interactive`, `bot` | `bool`, default on / on / on (a repo without `executor_job_path` stays out of the bot set unless `bot` is saved `true`) | `hub.json` `repos.<name>` (H1a, incl. Show; entries F1, F4) | dialog checkboxes; Show off = no polling, no rows | R-60 |
 | `chore_label` | `str`, default `chores` | `hub.json` `repo_extras.<name>.chore_label` (F12) | repo dialog | R-102 |
 | `local_path` | `Path \| None` | config.toml `[coordinator.repos.<name>]`, optional; `RepoRef.local_path` (F12) | repo folder when set, open-only: VS Code on the clone, no git setup, nothing written; Verify disabled | R-103, R-104 |
 | repo folder | `Path` | `local_path`, else `<workspace_base>/<sanitize_folder_name(section)>_repo`, cloned on the first Open session (F12, D-19) | Verify `--project-dir` (standard folder only); no-issue session folder | R-103, R-104 |
@@ -418,7 +418,7 @@ An unreadable `hub.json` (not a JSON object, zero bytes, NUL bytes) → the sett
 
 | Key | Type | Owner | Default | Req |
 |---|---|---|---|---|
-| `repos.<name>` | `{show, interactive, bot: bool}` | H1a (entries F1, F4) | `{true, false, false}` | R-60, D-28 |
+| `repos.<name>` | `{show, interactive, bot: bool}` | H1a (entries F1, F4) | `{true, true, true}` | R-60, D-28 |
 | `launch` | `{interactive, bot: bool}` | H1a (entries F1, F4) | `{false, false}` | R-61 |
 | `view_mode` | `str`, a `ViewMode.id` | H1a (modes F5 too) | `active`; unknown id → `active` | R-05 |
 | `filters` | `{show_bot, show_human, show_unassigned, show_favourites: bool}` | H1a (`show_favourites` F11) | `{true, true, true, true}` | R-02, R-03, R-100 |

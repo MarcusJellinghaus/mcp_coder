@@ -89,6 +89,7 @@ from .interactive_plan import (
     plan_ops,
     timer_op_failed,
 )
+from .launch_log import LOGGER_NAME as LAUNCH_LOGGER_NAME
 from .launch_log import LaunchLog
 
 CYCLE_NAME = "interactive_launch"
@@ -311,6 +312,8 @@ class InteractiveLaunchCycle:
     interval = timedelta(minutes=3)
     toggle: Toggle = "interactive"
     min_gap = timedelta(seconds=LAUNCH_GRACE_SECONDS)
+    log_name = LAUNCH_LOGGER_NAME
+    """Logger of the engine's "cycle failed" line, so it reaches ``hub-launch.log``."""
 
     def __init__(
         self,

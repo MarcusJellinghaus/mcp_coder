@@ -45,6 +45,7 @@ from tests.hub.conftest import (
 )
 from tests.hub.core.cycles.conftest import (
     CLIENT,
+    START,
     FakeClientFactory,
     FakeDispatch,
     bot_messages,
@@ -78,8 +79,8 @@ def _dispatched_summary(
     return BotSummary("dispatched", started=n, failed=failed, stopped=stopped)
 
 
-def _lock_held(owner: str) -> BotSummary:
-    return BotSummary("lock_held", detail=owner)
+def _lock_held(owner: str, pid: int | None = None) -> BotSummary:
+    return BotSummary("lock_held", detail=owner, pid=pid, since=START)
 
 
 def _failed(detail: str) -> BotSummary:
@@ -108,6 +109,51 @@ def test_bot_config_error_returns_the_validation_message(
     config_errors["b"] = "missing executor_job_path"
     assert bot_config_error(RepoName("a")) is None
     assert bot_config_error(RepoName("b")) == "missing executor_job_path"
+
+
+_VALID_CONFIG: dict[str, Any] = {
+    "repo_url": "https://github.com/o/a.git",
+    "executor_job_path": "Folder/a",
+    "github_credentials_id": "cred",
+}
+
+
+@pytest.mark.parametrize(
+    ("config", "no_job_path"),
+    [
+        ({**_VALID_CONFIG, "executor_job_path": None}, True),
+        ({**_VALID_CONFIG, "repo_url": None}, False),
+        (_VALID_CONFIG, None),
+    ],
+    ids=["no-job-path", "invalid-section", "valid"],
+)
+def test_bot_config_problem_splits_the_kinds(
+    monkeypatch: pytest.MonkeyPatch,
+    config: dict[str, Any],
+    no_job_path: bool | None,
+) -> None:
+    monkeypatch.setattr(launch_bot, "load_repo_config", lambda _repo: dict(config))
+    problem = launch_bot.bot_config_problem(RepoName("a"))
+    if no_job_path is None:
+        assert problem is None
+        assert bot_config_error(RepoName("a")) is None
+        return
+    assert problem is not None
+    assert problem.no_job_path is no_job_path
+    assert "coordinator.repos.a" in problem.message
+    assert bot_config_error(RepoName("a")) == problem.message
+
+
+def test_bot_config_problem_unreadable_section_is_a_repo_problem(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def broken(_repo: str) -> dict[str, Any]:
+        raise ValueError("executor_os must be a string")
+
+    monkeypatch.setattr(launch_bot, "load_repo_config", broken)
+    problem = launch_bot.bot_config_problem(RepoName("a"))
+    assert problem == launch_bot.BotConfigProblem(False, "executor_os must be a string")
+    assert bot_config_error(RepoName("a")) == "executor_os must be a string"
 
 
 # --- dispatch call ---------------------------------------------------------
@@ -161,14 +207,14 @@ def test_no_usable_repo_calls_neither_dispatch_nor_client_factory(
     result = LaunchBotCycle(dispatch, factory).run(_ctx("a", "b"))
     assert not dispatch.calls
     assert factory.calls == 0
-    assert _summary(result) == BotSummary("no_repos")
+    assert _summary(result) == BotSummary("no_repos", skipped=(("a", "x"), ("b", "y")))
     assert result.log_lines == ()
 
 
 # --- summary on every handled path ----------------------------------------
 
 
-@pytest.mark.usefixtures("config_errors")
+@pytest.mark.usefixtures("config_errors", "clock")
 @pytest.mark.parametrize(
     ("outcome", "summary"),
     [
@@ -185,7 +231,7 @@ def test_no_usable_repo_calls_neither_dispatch_nor_client_factory(
         ),
         (
             _skipped(LockHolder("coordinator", 12, "2026-01-01T12:00:00+01:00")),
-            _lock_held("coordinator"),
+            _lock_held("coordinator", 12),
         ),
         (_skipped(None), _lock_held("unknown holder")),
     ],
@@ -204,7 +250,8 @@ def test_failed_dispatch_logs_one_warning(bot_log: pytest.LogCaptureFixture) -> 
     outcome = DispatchCycleResult(started=0, failed=True)
     LaunchBotCycle(FakeDispatch(outcome), FakeClientFactory()).run(_ctx("a"))
     assert _messages(bot_log) == [
-        (logging.WARNING, "bot cycle failed: dispatch stopped after an error")
+        (logging.WARNING, "bot cycle failed: dispatch stopped after an error"),
+        (logging.INFO, "0 started, failed"),
     ]
 
 
@@ -238,7 +285,7 @@ def test_rate_limit_sets_cycle_result_rate_limit(
     assert result.rate_limit is error
     assert _summary(result) == BotSummary("rate_limited")
     assert result.log_lines == ()
-    assert not _messages(bot_log)
+    assert _messages(bot_log) == [(logging.INFO, "rate limited")]
 
 
 @pytest.mark.usefixtures("config_errors")
@@ -246,102 +293,6 @@ def test_unhandled_error_propagates() -> None:
     cycle = LaunchBotCycle(FakeDispatch(RuntimeError("boom")), FakeClientFactory())
     with pytest.raises(RuntimeError, match="boom"):
         cycle.run(_ctx("a"))
-
-
-# --- lock-skip lines -------------------------------------------------------
-
-
-@pytest.mark.usefixtures("config_errors")
-def test_lock_skip_lines_only_on_change(bot_log: pytest.LogCaptureFixture) -> None:
-    dispatch = FakeDispatch(
-        _skipped(LockHolder("coordinator", 1, "t1")),
-        _skipped(LockHolder("coordinator", 2, "t2")),  # pid/started only: no line
-        _skipped(LockHolder("hub", 3, "t3")),
-        _skipped(None),
-        _started(1),
-        _started(0),
-    )
-    cycle = LaunchBotCycle(dispatch, FakeClientFactory())
-    summaries = [_summary(cycle.run(_ctx("a"))) for _ in range(6)]
-    assert summaries == [
-        _lock_held("coordinator"),
-        _lock_held("coordinator"),
-        _lock_held("hub"),
-        _lock_held("unknown holder"),
-        _dispatched_summary(1),
-        _dispatched_summary(0),
-    ]
-    assert _messages(bot_log) == [
-        (logging.INFO, "lock held by coordinator"),
-        (logging.INFO, "lock held by hub"),
-        (logging.INFO, "lock held by unknown holder"),
-        (logging.INFO, "dispatch lock free again"),
-    ]
-
-
-def test_no_usable_repo_run_ends_the_lock_skip_line(
-    config_errors: dict[str, str], bot_log: pytest.LogCaptureFixture
-) -> None:
-    holder = LockHolder("coordinator", 1, "t1")
-    dispatch = FakeDispatch(_skipped(holder), _skipped(holder))
-    cycle = LaunchBotCycle(dispatch, FakeClientFactory())
-    cycle.run(_ctx("a"))
-    config_errors["a"] = "no executor"
-    assert _summary(cycle.run(_ctx("a"))) == BotSummary("no_repos")
-    del config_errors["a"]
-    assert _summary(cycle.run(_ctx("a"))) == _lock_held("coordinator")
-    assert _messages(bot_log) == [
-        (logging.INFO, "lock held by coordinator"),
-        (logging.WARNING, "bot skips a: no executor"),
-        (logging.INFO, "dispatch lock free again"),
-        (logging.INFO, "lock held by coordinator"),
-    ]
-
-
-def test_no_usable_repo_run_ends_the_error_line(
-    config_errors: dict[str, str], bot_log: pytest.LogCaptureFixture
-) -> None:
-    dispatch = FakeDispatch(JenkinsError("down"), JenkinsError("down"))
-    cycle = LaunchBotCycle(dispatch, FakeClientFactory())
-    cycle.run(_ctx("a"))
-    config_errors["a"] = "no executor"
-    cycle.run(_ctx("a"))
-    del config_errors["a"]
-    cycle.run(_ctx("a"))
-    assert _messages(bot_log) == [
-        (logging.WARNING, "bot cycle failed: down"),
-        (logging.WARNING, "bot skips a: no executor"),
-        (logging.INFO, "bot cycle running again"),
-        (logging.WARNING, "bot cycle failed: down"),
-    ]
-
-
-# --- handled-error lines ---------------------------------------------------
-
-
-@pytest.mark.usefixtures("config_errors")
-def test_handled_error_lines_only_on_change(bot_log: pytest.LogCaptureFixture) -> None:
-    dispatch = FakeDispatch(
-        JenkinsError("down"),
-        JenkinsError("down"),
-        JenkinsError("unauthorised"),
-        _started(1),
-        _started(1),
-    )
-    cycle = LaunchBotCycle(dispatch, FakeClientFactory())
-    summaries = [_summary(cycle.run(_ctx("a"))) for _ in range(5)]
-    assert summaries == [
-        _failed("down"),
-        _failed("down"),
-        _failed("unauthorised"),
-        _dispatched_summary(1),
-        _dispatched_summary(1),
-    ]
-    assert _messages(bot_log) == [
-        (logging.WARNING, "bot cycle failed: down"),
-        (logging.WARNING, "bot cycle failed: unauthorised"),
-        (logging.INFO, "bot cycle running again"),
-    ]
 
 
 # --- engine ----------------------------------------------------------------
@@ -599,6 +550,7 @@ def test_park_then_dispatch_of_one_issue_apply_in_sequence(
     assert _messages(bot_log) == [
         (logging.INFO, f"owner/a#1 parked: {S01B}"),
         (logging.INFO, "owner/a#1 started"),
+        (logging.INFO, "0 started"),
     ]
 
 
@@ -614,6 +566,7 @@ def test_unknown_issue_or_label_gets_no_replacement_but_a_line(
         (logging.INFO, "owner/a#9 parked"),
         (logging.INFO, "owner/a#2 started"),
         (logging.INFO, "owner/a#2 parked"),
+        (logging.INFO, "0 started"),
     ]
 
 
@@ -632,6 +585,7 @@ def test_record_lines_text_and_level(bot_log: pytest.LogCaptureFixture) -> None:
         (logging.WARNING, "owner/a#2 not_started: create-plan"),
         (logging.WARNING, "owner/a#3 started_label_rate_limited: create-plan"),
         (logging.INFO, f"owner/a#4 parked: {S01B}"),
+        (logging.INFO, "0 started"),
     ]
 
 
@@ -673,6 +627,22 @@ def test_jenkins_error_after_records_keeps_the_replacements(
     assert {key[1] for key in result.issues} == set(expected)
     for n, labels in expected.items():
         assert _labels(result, n) == labels
+
+
+@pytest.mark.usefixtures("config_errors")
+def test_broken_labels_config_keeps_the_failed_summary_and_replacements(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def broken(_path: Any) -> dict[str, Any]:
+        raise ValueError("Configuration missing required key: 'workflow_labels'")
+
+    monkeypatch.setattr(launch_bot, "load_labels_config", broken)
+    # Issue 2 still waits at a pickup label: the waiting rule needs the config.
+    issues = {_key(n): _issue(n, S02) for n in (1, 2)}
+    result = _run([_dispatched(1)], issues, JenkinsError("down"))
+    assert _summary(result) == _failed("down")
+    assert set(result.issues) == {_key(1)}
+    assert _labels(result, 1) == [S03]
 
 
 @pytest.mark.usefixtures("config_errors")

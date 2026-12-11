@@ -11,6 +11,7 @@ import pytest
 
 from mcp_coder.hub.core.log_buffer import (
     HUB_FILE_ID,
+    LAUNCH_FILE_ID,
     LOG_BUFFER_ID,
     LOG_LEVELS,
     LogLine,
@@ -231,7 +232,33 @@ def test_set_log_level_no_foreign_handler(
     assert own[HUB_FILE_ID].level == logging.DEBUG
 
 
+def test_set_log_level_keeps_launch_file_and_counts_it_for_the_root(
+    root_level: logging.Logger, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    launch = logging.NullHandler(logging.INFO)
+    handlers = {**_own_handlers(), LAUNCH_FILE_ID: launch}
+    monkeypatch.setattr(root_level, "handlers", list(handlers.values()))
+    set_log_level(handlers, logging.WARNING)
+    assert handlers[HUB_FILE_ID].level == logging.WARNING
+    assert handlers[LOG_BUFFER_ID].level == logging.WARNING
+    assert launch.level == logging.INFO
+    assert root_level.level == logging.INFO
+
+
 def test_set_log_level_partial_mapping_and_other_entries(
+    root_level: logging.Logger, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    other = logging.NullHandler(logging.ERROR)
+    buffer = RingBufferHandler()
+    handlers: dict[str, logging.Handler] = {LOG_BUFFER_ID: buffer, "other": other}
+    monkeypatch.setattr(root_level, "handlers", [buffer, other])
+    set_log_level(handlers, logging.WARNING)
+    assert buffer.level == logging.WARNING
+    assert other.level == logging.ERROR
+    assert root_level.level == logging.WARNING
+
+
+def test_set_log_level_other_mapping_entry_counts_for_the_root(
     root_level: logging.Logger, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     other = logging.NullHandler(logging.DEBUG)
@@ -239,6 +266,5 @@ def test_set_log_level_partial_mapping_and_other_entries(
     handlers: dict[str, logging.Handler] = {LOG_BUFFER_ID: buffer, "other": other}
     monkeypatch.setattr(root_level, "handlers", [buffer, other])
     set_log_level(handlers, logging.WARNING)
-    assert buffer.level == logging.WARNING
     assert other.level == logging.DEBUG
-    assert root_level.level == logging.WARNING
+    assert root_level.level == logging.DEBUG

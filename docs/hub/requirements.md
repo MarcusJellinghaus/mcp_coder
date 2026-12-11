@@ -109,7 +109,7 @@ Levels come from the status label's `attention` field in `labels.json`, plus rul
 
 ### Repos and toggles
 
-- **R-60** Repo settings dialog: one row per configured repo, checkboxes Show, Launch interactive, Launch bot. Show off = paused, no polling; the Launch toggles act only on shown repos (one rule for both, D-28). Remembered between runs.
+- **R-60** Repo settings dialog: one row per configured repo, checkboxes Show, Launch interactive, Launch bot. Show off = paused, no polling; the Launch toggles act only on shown repos (one rule for both, D-28). All three default on. Launch bot is unticked and disabled, with the reason as tooltip, for a repo without `executor_job_path` unless it is saved on. Remembered between runs.
 - **R-61** Global toggles **Launch interactive** and **Launch bot**, next to the filters.
 - **R-62** Launch interactive: starts interactive sessions and cleans up unused folders (today's `vscodeclaude launch`). Can be paused.
 - **R-63** Launch bot: does the coordinator's job (poll issues, start Jenkins jobs, check PRs). Three modes: hub only; scheduled `mcp-coder coordinator --all` only (hub closed or Launch bot off); both. A dispatch lock shared with `mcp-coder coordinator` stops an issue being dispatched twice. In "both" mode the scheduled job dispatches every configured repo, whatever the hub's per-repo Launch bot toggles say.

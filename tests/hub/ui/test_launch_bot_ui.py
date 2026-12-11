@@ -141,10 +141,11 @@ def test_repo_dialog_entry_follows_the_executor_config(
     assert bot_a.toolTip() == LAUNCH_BOT_TOOLTIP
     assert not bot_b.isEnabled()
     assert bot_b.toolTip() == _B_ERROR
+    assert not bot_b.isChecked()
 
-    assert not bot_a.isChecked()
-    bot_a.setChecked(True)
-    assert SettingsStore(path).get("repos.a.bot") is True
+    assert bot_a.isChecked()
+    bot_a.setChecked(False)
+    assert SettingsStore(path).get("repos.a.bot") is False
 
 
 def test_no_launch_disables_both_repo_entries(

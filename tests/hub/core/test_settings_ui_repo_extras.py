@@ -5,10 +5,6 @@ from __future__ import annotations
 import pytest
 
 from mcp_coder.hub.core import settings_ui
-from mcp_coder.hub.core.actions.repo_extras import (
-    open_repo_session_disabled,
-    verify_repo_disabled,
-)
 from mcp_coder.hub.core.model import RepoName
 from mcp_coder.hub.core.settings import Settings
 from mcp_coder.hub.core.settings_ui import (
@@ -149,14 +145,25 @@ def test_chores_is_registered() -> None:
     )
 
 
-def test_buttons_are_registered_with_their_action_ids() -> None:
+def test_buttons_are_registered_with_their_action_ids(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     assert (VERIFY.id, VERIFY.kind, VERIFY.order) == ("verify_repo", "button", 60)
-    assert VERIFY.disabled is verify_repo_disabled
     assert (OPEN_REPO_SESSION.id, OPEN_REPO_SESSION.kind, OPEN_REPO_SESSION.order) == (
         "open_repo_session",
         "button",
         70,
     )
-    assert OPEN_REPO_SESSION.disabled is open_repo_session_disabled
+    monkeypatch.setattr(
+        settings_ui, "verify_repo_disabled", lambda repo: f"verify off for {repo}"
+    )
+    monkeypatch.setattr(
+        settings_ui, "open_repo_session_disabled", lambda repo: f"open off for {repo}"
+    )
+    settings = Settings({})
+    assert VERIFY.disabled is not None
+    assert VERIFY.disabled(RepoName("a"), settings) == "verify off for a"
+    assert OPEN_REPO_SESSION.disabled is not None
+    assert OPEN_REPO_SESSION.disabled(RepoName("a"), settings) == "open off for a"
     assert VERIFY.value(REPO, Settings({}), make_snapshot()) is None
     assert OPEN_REPO_SESSION.value(REPO, Settings({}), make_snapshot()) is None

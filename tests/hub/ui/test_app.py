@@ -16,6 +16,7 @@ from mcp_coder.hub.core import instance
 from mcp_coder.hub.core.log_buffer import RingBufferHandler, set_log_level
 from mcp_coder.hub.core.model import HubSnapshot
 from mcp_coder.hub.core.options import HubOptions
+from mcp_coder.hub.core.settings import SETTINGS_VERSION, SETTINGS_VERSION_KEY
 from mcp_coder.mcp_workspace import file_lock
 from tests.hub.conftest import FakeEngine, make_row, make_snapshot
 
@@ -232,6 +233,7 @@ def test_quit_while_hidden_saves_state_and_stops_engine(
 
     assert hidden == [True]
     saved = json.loads((tmp_path / "hub.json").read_text(encoding="utf-8"))
+    assert saved[SETTINGS_VERSION_KEY] == SETTINGS_VERSION
     assert "window" in saved
     assert "table" in saved
     assert run_engine.stopped

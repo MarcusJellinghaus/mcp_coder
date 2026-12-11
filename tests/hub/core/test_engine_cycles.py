@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+import logging
 import threading
 import time
 from datetime import datetime, timedelta
@@ -53,6 +54,10 @@ G2: PartKey[int] = PartKey("g2")
 LAUNCH_ON: dict[str, Any] = {
     "launch": {"interactive": True},
     "repos": {"repo": {"interactive": True}},
+}
+OTHER_OFF: dict[str, Any] = {
+    "launch": {"interactive": True},
+    "repos": {"repo": {"interactive": True}, "other": {"interactive": False}},
 }
 
 
@@ -115,6 +120,65 @@ def test_empty_repo_set_skips_the_run(engine_factory: EngineFactory) -> None:
     engine.tick()
     time.sleep(0.1)
     assert not cycle.contexts
+
+
+def test_start_migrates_settings_before_the_first_cycle(
+    engine_factory: EngineFactory,
+) -> None:
+    cycle = FakeCycle()
+    engine, recorder, _ = _engine(
+        engine_factory,
+        cycle,
+        repos=make_registry("repo", "other"),
+        marker=False,
+    )
+    engine.start()
+    recorder.wait(_ran("cyc"))
+    repos = cycle.contexts[0].settings.data["repos"]
+    assert repos["repo"] == {"interactive": True, "bot": False}
+    assert repos["other"] == {"bot": False, "interactive": False}
+    assert engine.settings.get("settings_version") == 2
+
+
+class _BrokenThenFixedRegistry:
+    """Registry provider: ``config.toml`` broken until ``fixed`` is set."""
+
+    def __init__(self, raises: bool) -> None:
+        self.raises = raises
+        self.fixed = False
+
+    def __call__(self) -> tuple[RepoRegistry, str | None]:
+        if self.fixed:
+            return make_registry("repo", "other"), None
+        if self.raises:
+            raise RuntimeError("registry read failed")
+        return RepoRegistry(), "config.toml: invalid TOML"
+
+
+@pytest.mark.parametrize("raises", [False, True], ids=["config_error", "raises"])
+def test_migration_waits_for_a_readable_config_before_any_cycle(
+    engine_factory: EngineFactory, raises: bool
+) -> None:
+    cycle = FakeCycle()
+    registry = _BrokenThenFixedRegistry(raises)
+    engine, recorder, clock = _engine(
+        engine_factory, cycle, registry=registry, marker=False
+    )
+    engine.start()  # its tick logs a raising provider and goes on
+    if not raises:
+        engine.tick()
+    time.sleep(0.1)
+    assert not cycle.contexts
+    assert engine.settings.get("settings_version") is None
+
+    registry.fixed = True
+    clock.advance(MINUTE)
+    engine.tick()
+    recorder.wait(_ran("cyc"))
+    ctx = cycle.contexts[0]
+    assert ctx.repos == ("repo",)
+    assert ctx.settings.data["repos"]["other"] == {"bot": False, "interactive": False}
+    assert engine.settings.get("settings_version") == 2
 
 
 def test_runner_skips_when_make_ctx_returns_none() -> None:
@@ -393,6 +457,32 @@ def test_raising_cycle_sets_last_error_and_keeps_its_facts(
     assert snapshot.global_facts[G1] == Fact(1, NOW)
 
 
+def test_raising_cycle_logs_the_failure_on_its_own_logger(
+    engine_factory: EngineFactory, caplog: pytest.LogCaptureFixture
+) -> None:
+    cycle = FakeCycle(results=[RuntimeError("broke")])
+    cycle.log_name = "mcp_coder.hub.bot"  # type: ignore[attr-defined]
+    engine, recorder, _ = _engine(engine_factory, cycle)
+    with caplog.at_level(logging.WARNING, logger="mcp_coder.hub.bot"):
+        engine.start()
+        recorder.wait(_ran("cyc"))
+    failures = [r for r in caplog.records if "Hub cycle cyc failed" in r.getMessage()]
+    assert [r.name for r in failures] == ["mcp_coder.hub.bot"]
+    assert failures[0].getMessage() == "Hub cycle cyc failed: broke"
+
+
+def test_raising_cycle_without_log_name_logs_on_the_engine_logger(
+    engine_factory: EngineFactory, caplog: pytest.LogCaptureFixture
+) -> None:
+    cycle = FakeCycle(results=[RuntimeError("broke")])
+    engine, recorder, _ = _engine(engine_factory, cycle)
+    with caplog.at_level(logging.WARNING, logger="mcp_coder.hub.core.engine"):
+        engine.start()
+        recorder.wait(_ran("cyc"))
+    failures = [r for r in caplog.records if "Hub cycle cyc failed" in r.getMessage()]
+    assert [r.name for r in failures] == ["mcp_coder.hub.core.engine"]
+
+
 def test_cycle_refresh_request_polls_the_source(engine_factory: EngineFactory) -> None:
     src = FakeSource()
     cycle = FakeCycle(results=[CycleResult(refresh=("src",))])
@@ -500,7 +590,12 @@ def test_repo_full_names_maps_config_names_casefolded() -> None:
 
 def test_signature_gets_the_cycle_repos(engine_factory: EngineFactory) -> None:
     cycle = FakeTriggeredCycle(interval=HOUR)
-    _start_triggered(engine_factory, cycle, repos=make_registry("repo", "other"))
+    _start_triggered(
+        engine_factory,
+        cycle,
+        repos=make_registry("repo", "other"),
+        settings=OTHER_OFF,
+    )
     assert cycle.signature_repos
     assert set(cycle.signature_repos) == {(RepoName("repo"),)}
 
@@ -564,7 +659,10 @@ def test_settings_change_of_the_cycle_repos_requests_a_run(
 ) -> None:
     cycle = FakeTriggeredCycle(interval=HOUR)
     engine, _, clock = _start_triggered(
-        engine_factory, cycle, repos=make_registry("repo", "other")
+        engine_factory,
+        cycle,
+        repos=make_registry("repo", "other"),
+        settings=OTHER_OFF,
     )
     changed_at = clock.advance(SECOND)
     engine.settings.update("repos.other.interactive", lambda _old: True)

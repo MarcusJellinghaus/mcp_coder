@@ -15,8 +15,12 @@ from mcp_coder.hub.core.filters import Filters
 from mcp_coder.hub.core.model import HubSnapshot, RepoName, RowView, ViewMode
 from mcp_coder.hub.core.options import HubOptions
 from mcp_coder.hub.core.results import ActionResult
-from mcp_coder.hub.core.ui_registry import MenuEntry, ToolbarToggle
-from tests.hub.conftest import FakeEngine
+from mcp_coder.hub.core.ui_registry import (
+    LAUNCH_BOT_TOOLTIP,
+    MenuEntry,
+    ToolbarToggle,
+)
+from tests.hub.conftest import FakeEngine, make_snapshot
 
 pytestmark = pytest.mark.hub_ui_integration
 
@@ -215,3 +219,70 @@ def test_add_favourite_menu_entry_has_its_shortcut(
     assert entry.shortcut() == QKeySequence("Ctrl+Shift+F")
     refresh = next(a for a in view.actions() if a.text() == "Refresh")
     assert refresh.shortcut().isEmpty()
+
+
+BOT_TOGGLE = ToolbarToggle(
+    "launch_bot", "Launch bot", 40, "launch.bot", tooltip=LAUNCH_BOT_TOOLTIP
+)
+
+
+@pytest.mark.parametrize(
+    ("repos", "expected"),
+    [
+        (None, LAUNCH_BOT_TOOLTIP),
+        ((), f"{LAUNCH_BOT_TOOLTIP}\n\nLaunch bot: no repo enabled"),
+        (
+            (RepoName("a"), RepoName("b")),
+            f"{LAUNCH_BOT_TOOLTIP}\n\nLaunch bot: a, b",
+        ),
+    ],
+)
+def test_launch_tooltip_appends_the_repo_set(
+    repos: tuple[RepoName, ...] | None, expected: str
+) -> None:
+    from mcp_coder.hub.ui.window_chrome import launch_tooltip
+
+    assert launch_tooltip(BOT_TOGGLE, repos) == expected
+
+
+def test_launch_tooltip_without_base_tooltip() -> None:
+    from mcp_coder.hub.ui.window_chrome import launch_tooltip
+
+    assert launch_tooltip(LAUNCH, None) is None
+    assert launch_tooltip(LAUNCH, (RepoName("a"),)) == "Interactive: a"
+
+
+def test_snapshot_sets_launch_tooltips_only(
+    qtbot: Any, make_hub_window: Callable[..., Any], tmp_path: Path
+) -> None:
+    snapshot = make_snapshot(launch_repos={"bot": (RepoName("a"),)})
+    engine = FakeEngine([snapshot], settings_path=tmp_path / "hub.json")
+    window = make_hub_window(engine)
+    actions = window.toggle_actions
+    before = {toggle_id: act.toolTip() for toggle_id, act in actions.items()}
+    expected = f"{LAUNCH_BOT_TOOLTIP}\n\nLaunch bot: a"
+
+    engine.emit_next()
+    qtbot.waitUntil(lambda: actions["launch_bot"].toolTip() == expected, timeout=2000)
+    for toggle_id in ("show_bot", "show_human", "show_unassigned", "show_favourites"):
+        assert actions[toggle_id].toolTip() == before[toggle_id]
+    interactive = actions["launch_interactive"]
+    assert interactive.toolTip() == before["launch_interactive"]
+
+    # A repeated snapshot leaves the tooltip alone.
+    calls: list[str] = []
+    bot_action = actions["launch_bot"]
+    original = bot_action.setToolTip
+
+    def set_tool_tip(text: str) -> None:
+        calls.append(text)
+        original(text)
+
+    bot_action.setToolTip = set_tool_tip
+    window.update_launch_tooltips(snapshot)
+    assert not calls
+
+    # The toggle off again: back to the base tooltip.
+    window.update_launch_tooltips(make_snapshot())
+    assert calls == [LAUNCH_BOT_TOOLTIP]
+    assert bot_action.toolTip() == LAUNCH_BOT_TOOLTIP

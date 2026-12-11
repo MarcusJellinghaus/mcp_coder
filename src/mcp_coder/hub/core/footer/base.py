@@ -8,6 +8,9 @@ from datetime import datetime
 
 from ..model import FooterItem, FooterZone, HubSnapshot
 
+NO_REPO_TEXT = "no repo enabled"
+"""Footer text of a launch toggle that is on with an empty repo set."""
+
 
 def hhmm(when: datetime) -> str:
     """Return ``when`` as local ``HH:MM``."""

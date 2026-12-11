@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 
 from mcp_coder.hub.core import settings_ui
-from mcp_coder.hub.core.cycles.launch_bot import bot_config_error
+from mcp_coder.hub.core.cycles.launch_bot import BotConfigProblem
 from mcp_coder.hub.core.model import HubSnapshot, RepoName
 from mcp_coder.hub.core.settings import Settings
 from mcp_coder.hub.core.settings_ui import (
@@ -97,14 +97,14 @@ def test_interactive_key_fills_the_repo() -> None:
     assert setting_key(INTERACTIVE, RepoName("a")) == "repos.a.interactive"
 
 
-def test_interactive_defaults_to_false() -> None:
-    assert INTERACTIVE.value(REPO, Settings({}), make_snapshot()) is False
+def test_interactive_defaults_to_true() -> None:
+    assert INTERACTIVE.value(REPO, Settings({}), make_snapshot()) is True
 
 
 def test_interactive_reads_the_repo_entry() -> None:
-    settings = Settings({"repos": {"coder": {"interactive": True}}})
-    assert INTERACTIVE.value(REPO, settings, make_snapshot()) is True
-    assert INTERACTIVE.value(RepoName("other"), settings, make_snapshot()) is False
+    settings = Settings({"repos": {"coder": {"interactive": False}}})
+    assert INTERACTIVE.value(REPO, settings, make_snapshot()) is False
+    assert INTERACTIVE.value(RepoName("other"), settings, make_snapshot()) is True
 
 
 @pytest.mark.parametrize(
@@ -144,18 +144,48 @@ def test_launch_bot_is_registered() -> None:
     )
     assert (LAUNCH_BOT.kind, LAUNCH_BOT.key) == ("toggle", "repos.{repo}.bot")
     assert LAUNCH_BOT.tooltip == LAUNCH_BOT_TOOLTIP
-    assert LAUNCH_BOT.disabled is bot_config_error
+    assert LAUNCH_BOT.disabled is not None
     assert setting_key(LAUNCH_BOT, REPO) == "repos.coder.bot"
 
 
-def test_launch_bot_defaults_to_false() -> None:
-    assert LAUNCH_BOT.value(REPO, Settings({}), make_snapshot()) is False
+_NO_JOB_PATH = BotConfigProblem(True, "no executor_job_path")
+_INVALID = BotConfigProblem(False, "repo_url missing")
 
 
-def test_launch_bot_reads_the_repo_entry() -> None:
-    settings = Settings({"repos": {"coder": {"bot": True}}})
-    assert LAUNCH_BOT.value(REPO, settings, make_snapshot()) is True
-    assert LAUNCH_BOT.value(RepoName("other"), settings, make_snapshot()) is False
+@pytest.mark.parametrize(
+    ("problem", "saved", "value", "reason"),
+    [
+        (_NO_JOB_PATH, None, False, "no executor_job_path"),
+        (_NO_JOB_PATH, True, True, None),
+        (_INVALID, None, True, None),
+        (_INVALID, False, False, None),
+        (None, None, True, None),
+        (None, False, False, None),
+    ],
+    ids=[
+        "no-job-path-default",
+        "no-job-path-saved-true",
+        "invalid-section-default",
+        "invalid-section-saved-false",
+        "usable-default",
+        "usable-saved-false",
+    ],
+)
+def test_launch_bot_value_and_disabled(
+    monkeypatch: pytest.MonkeyPatch,
+    problem: BotConfigProblem | None,
+    saved: bool | None,
+    value: bool,
+    reason: str | None,
+) -> None:
+    monkeypatch.setattr(settings_ui, "bot_config_problem", lambda _repo: problem)
+    data: dict[str, Any] = {}
+    if saved is not None:
+        data = {"repos": {"coder": {"bot": saved}}}
+    settings = Settings(data)
+    assert LAUNCH_BOT.value(REPO, settings, make_snapshot()) is value
+    assert LAUNCH_BOT.disabled is not None
+    assert LAUNCH_BOT.disabled(REPO, settings) == reason
 
 
 def test_setting_key_fills_the_repo() -> None:

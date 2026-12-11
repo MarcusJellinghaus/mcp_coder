@@ -8,11 +8,16 @@ from pathlib import Path
 import pytest
 
 from mcp_coder.hub.core.engine import HubEngine
-from mcp_coder.hub.core.log_handlers import LogHandlerSpec, build_log_handlers
+from mcp_coder.hub.core.log_buffer import set_log_level
+from mcp_coder.hub.core.log_handlers import (
+    LOG_HANDLERS,
+    LogHandlerSpec,
+    build_log_handlers,
+)
 from mcp_coder.hub.core.settings import Settings
 from tests.hub.conftest import EngineFactory
 
-SETTINGS_LOGGER = "mcp_coder.hub.core.settings"
+NOTICE_LOGGER = "mcp_coder.hub.launch"
 
 
 class _Collect(logging.Handler):
@@ -30,7 +35,9 @@ def _settings_warnings(handler: _Collect) -> list[logging.LogRecord]:
     return [
         r
         for r in handler.records
-        if r.name == SETTINGS_LOGGER and r.levelno >= logging.WARNING
+        if r.name == NOTICE_LOGGER
+        and r.levelno >= logging.WARNING
+        and r.getMessage().startswith("Hub settings")
     ]
 
 
@@ -129,3 +136,46 @@ def test_no_settings_notice_without_load_problem(
     finally:
         engine.stop()
     assert not found
+
+
+def test_settings_load_problem_reaches_launch_log(
+    engine_factory: EngineFactory, tmp_path: Path
+) -> None:
+    (tmp_path / "hub0.json").write_bytes(b"\x00" * 16)
+    root = logging.getLogger()
+    saved = root.level
+    settings = Settings({"log": {"level": "INFO"}})
+    try:
+        engine = engine_factory(log_handlers=build_log_handlers(LOG_HANDLERS, settings))
+        engine.start()
+        engine.stop()
+    finally:
+        root.setLevel(saved)
+    launch = (tmp_path / "logs" / "hub-launch.log").read_text(encoding="utf-8")
+    hub_log = (tmp_path / "logs" / "hub.log").read_text(encoding="utf-8")
+    assert launch.count("Hub settings were unreadable") == 1
+    assert hub_log.count("Hub settings were unreadable") == 1
+
+
+def test_bot_info_reaches_launch_log_at_warning_level(
+    engine_factory: EngineFactory, tmp_path: Path
+) -> None:
+    root = logging.getLogger()
+    saved = root.level
+    settings = Settings({"log": {"level": "WARNING"}})
+    try:
+        engine = engine_factory(log_handlers=build_log_handlers(LOG_HANDLERS, settings))
+        engine.start()
+        try:
+            set_log_level(engine.log_handlers, logging.WARNING)
+            logging.getLogger("mcp_coder.hub.bot").info("bot probe")
+            logging.getLogger("mcp_coder.hub.test_probe").info("hub probe")
+        finally:
+            engine.stop()
+    finally:
+        root.setLevel(saved)
+    launch = (tmp_path / "logs" / "hub-launch.log").read_text(encoding="utf-8")
+    assert "INFO mcp_coder.hub.bot: bot probe" in launch
+    assert "hub probe" not in launch
+    hub_log = tmp_path / "logs" / "hub.log"
+    assert not hub_log.exists() or "probe" not in hub_log.read_text(encoding="utf-8")

@@ -161,7 +161,7 @@ def test_text_filter_and_launches_only(
     buffer = _buffer(log_engine)
     buffer.handle(_record(name="mcp_coder.hub.launch", msg="alpha"))
     buffer.handle(_record(name="mcp_coder.hub.bot", msg="beta"))
-    buffer.handle(_record(name="mcp_coder.other", msg="gamma"))
+    buffer.handle(_record(name="mcp_coder.hub.core.engine", msg="gamma"))
     qtbot.waitUntil(lambda: log_dock.model.rowCount() == 3)
 
     log_dock.launches_only.setChecked(True)
@@ -176,7 +176,15 @@ def test_text_filter_and_launches_only(
     log_dock.launches_only.setChecked(False)
     log_dock.text_filter.setText("gamma")
     assert log_dock.model.rowCount() == 1
-    assert log_dock.model.line(0).logger == "mcp_coder.other"
+    assert log_dock.model.line(0).logger == "mcp_coder.hub.core.engine"
+
+
+def test_launch_loggers_come_from_log_handlers() -> None:
+    from mcp_coder.hub.core import log_handlers
+    from mcp_coder.hub.ui import log_view
+
+    assert "LAUNCH_LOGGERS" not in log_view.__all__
+    assert log_view.LAUNCH_LOGGERS is log_handlers.LAUNCH_LOGGERS  # type: ignore[attr-defined]
 
 
 def test_colours_and_tooltip(qtbot: Any, log_dock: Any, log_engine: FakeEngine) -> None:

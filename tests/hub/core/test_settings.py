@@ -12,7 +12,13 @@ from typing import Any
 import pytest
 
 from mcp_coder.hub.core import settings as settings_module
-from mcp_coder.hub.core.settings import Settings, SettingsStore, default_settings_path
+from mcp_coder.hub.core.settings import (
+    SETTINGS_VERSION,
+    SETTINGS_VERSION_KEY,
+    Settings,
+    SettingsStore,
+    default_settings_path,
+)
 
 
 @pytest.fixture(name="hub_json")
@@ -26,10 +32,22 @@ def test_defaults_without_file(hub_json: Path) -> None:
     assert store.get("view_mode") == "active"
     assert store.get("filters.show_bot") is True
     assert store.get("launch.interactive") is False
+    assert store.get("launch.bot") is False
     assert store.get("repos.mcp_coder.show") is True
-    assert store.get("repos.mcp_coder.bot") is False
+    assert store.get("repos.mcp_coder.bot") is True
+    assert store.get("repos.mcp_coder.interactive") is True
     assert store.get("unknown.key", "fallback") == "fallback"
     assert not hub_json.exists()
+
+
+def test_saved_returns_saved_values_only() -> None:
+    settings = Settings({"repos": {"a": {"bot": True, "interactive": False}}})
+    assert settings.saved("repos.a.bot") is True
+    assert settings.saved("repos.a.interactive") is False
+    assert settings.saved("repos.a.show") is None
+    assert settings.saved("repos.b.bot") is None
+    assert settings.saved("launch.bot") is None
+    assert Settings({}).saved("log.level") is None
 
 
 def test_saved_values_win(hub_json: Path) -> None:
@@ -303,7 +321,10 @@ def test_replace_fails_once_then_saves(
     store.update("view_mode", lambda _old: "all")
 
     assert len(attempts) == 2
-    assert json.loads(hub_json.read_text(encoding="utf-8")) == {"view_mode": "all"}
+    assert json.loads(hub_json.read_text(encoding="utf-8")) == {
+        SETTINGS_VERSION_KEY: SETTINGS_VERSION,
+        "view_mode": "all",
+    }
 
 
 _UNREADABLE = [b"", b"\x00" * 857, b"{not json", b"[1, 2]"]
@@ -442,3 +463,129 @@ def test_log_load_problem(hub_json: Path, caplog: pytest.LogCaptureFixture) -> N
 
 def test_default_settings_path_is_hub_json() -> None:
     assert default_settings_path().name == "hub.json"
+
+
+# ---------------------------------------------------------------- migration
+
+
+def _write(path: Path, data: Any) -> None:
+    path.write_text(json.dumps(data), encoding="utf-8")
+
+
+def _read(path: Path) -> Any:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def test_missing_file_has_marker_and_no_migration(hub_json: Path) -> None:
+    store = SettingsStore(hub_json)
+    assert store.get(SETTINGS_VERSION_KEY) == SETTINGS_VERSION
+    assert store.load_problem is None
+    assert store.migrate_launch_defaults(["a"]) == ()
+    assert store.get("repos.a.bot") is True
+    assert not hub_json.exists()
+
+
+def test_corrupt_file_has_marker_problem_and_no_migration(hub_json: Path) -> None:
+    hub_json.write_bytes(b"\x00" * 10)
+    store = SettingsStore(hub_json)
+    assert store.get(SETTINGS_VERSION_KEY) == SETTINGS_VERSION
+    assert store.load_problem is not None
+    assert store.load_problem.kind == "defaults"
+    assert store.migrate_launch_defaults(["a"]) == ()
+
+
+def test_non_object_file_sets_load_problem(hub_json: Path) -> None:
+    _write(hub_json, [1, 2])
+    store = SettingsStore(hub_json)
+    assert store.load_problem is not None
+    assert str(hub_json) in store.load_problem.details()
+
+
+def test_backup_restore_without_marker_is_migrated(hub_json: Path) -> None:
+    hub_json.write_bytes(b"\x00" * 10)
+    _write(hub_json.with_name("hub.json.bak"), {"repos": {"a": {"bot": True}}})
+    store = SettingsStore(hub_json)
+    assert store.load_problem is not None
+    assert store.load_problem.kind == "restored"
+
+    assert store.migrate_launch_defaults(["a", "b"]) == ("a", "b")
+
+    saved = _read(hub_json)
+    assert saved[SETTINGS_VERSION_KEY] == SETTINGS_VERSION
+    assert saved["repos"] == {
+        "a": {"bot": True, "interactive": False},
+        "b": {"bot": False, "interactive": False},
+    }
+
+
+def test_backup_restore_with_marker_is_not_migrated(hub_json: Path) -> None:
+    hub_json.write_bytes(b"\x00" * 10)
+    _write(
+        hub_json.with_name("hub.json.bak"),
+        {SETTINGS_VERSION_KEY: SETTINGS_VERSION, "view_mode": "all"},
+    )
+    store = SettingsStore(hub_json)
+    assert store.migrate_launch_defaults(["a"]) == ()
+    assert hub_json.read_bytes() == b"\x00" * 10
+
+
+def test_file_without_marker_is_migrated_once(hub_json: Path) -> None:
+    _write(
+        hub_json,
+        {
+            "view_mode": "all",
+            "repos": {"a": {"bot": True}, "b": {"show": False}, "c": "junk"},
+        },
+    )
+    store = SettingsStore(hub_json)
+    assert store.load_problem is None
+
+    assert store.migrate_launch_defaults(["a", "b", "c", "d"]) == ("a", "b", "c", "d")
+
+    saved = _read(hub_json)
+    assert saved[SETTINGS_VERSION_KEY] == SETTINGS_VERSION
+    assert saved["view_mode"] == "all"
+    assert saved["repos"] == {
+        "a": {"bot": True, "interactive": False},
+        "b": {"show": False, "bot": False, "interactive": False},
+        "c": {"bot": False, "interactive": False},
+        "d": {"bot": False, "interactive": False},
+    }
+    assert store.get("repos.a.bot") is True
+    assert store.get("repos.d.interactive") is False
+    assert store.migrate_launch_defaults(["e"]) == ()
+    assert SettingsStore(hub_json).migrate_launch_defaults(["e"]) == ()
+    assert "e" not in _read(hub_json)["repos"]
+
+
+def test_migration_skips_repos_with_both_values(hub_json: Path) -> None:
+    _write(hub_json, {"repos": {"a": {"bot": True, "interactive": True}}})
+    store = SettingsStore(hub_json)
+    assert store.migrate_launch_defaults(["a"]) == ()
+    saved = _read(hub_json)
+    assert saved[SETTINGS_VERSION_KEY] == SETTINGS_VERSION
+    assert saved["repos"] == {"a": {"bot": True, "interactive": True}}
+
+
+def test_file_with_marker_is_not_migrated(hub_json: Path) -> None:
+    _write(hub_json, {SETTINGS_VERSION_KEY: SETTINGS_VERSION, "view_mode": "all"})
+    store = SettingsStore(hub_json)
+    assert store.migrate_launch_defaults(["a"]) == ()
+    assert _read(hub_json) == {
+        SETTINGS_VERSION_KEY: SETTINGS_VERSION,
+        "view_mode": "all",
+    }
+
+
+def test_migration_with_writer_is_on_disk_after_flush(hub_json: Path) -> None:
+    _write(hub_json, {"view_mode": "all"})
+    store = SettingsStore(hub_json)
+    store.start_writer()
+    try:
+        assert store.migrate_launch_defaults(["a"]) == ("a",)
+        store.flush()
+        saved = _read(hub_json)
+        assert saved[SETTINGS_VERSION_KEY] == SETTINGS_VERSION
+        assert saved["repos"] == {"a": {"bot": False, "interactive": False}}
+    finally:
+        store.close()

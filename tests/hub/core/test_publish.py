@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+import logging
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import timedelta
@@ -17,8 +18,11 @@ from mcp_coder.hub.core.assess.base import RowContributor, RowDraft
 from mcp_coder.hub.core.columns.basic import REPO_COLUMN
 from mcp_coder.hub.core.footer.base import FooterSegment
 from mcp_coder.hub.core.footer.basic import LAST_FETCH
+from mcp_coder.hub.core.footer.launch_bot import LAUNCH_BOT_SEGMENT
+from mcp_coder.hub.core.footer.sessions import SESSIONS_SEGMENT
 from mcp_coder.hub.core.groups import FAVOURITES_KEY, FlatGrouper
 from mcp_coder.hub.core.labels import LabelCatalogue, load_label_catalogue
+from mcp_coder.hub.core.launch_notices import log_launch_changes
 from mcp_coder.hub.core.links import LinkIndexBuilder
 from mcp_coder.hub.core.memory import RowMemory
 from mcp_coder.hub.core.model import (
@@ -41,6 +45,7 @@ from mcp_coder.hub.core.publish import (
     PublishInputs,
     Registries,
     build_snapshot,
+    footer_snapshot,
     pre_assess,
 )
 from mcp_coder.hub.core.repos import RepoRegistry
@@ -651,6 +656,47 @@ def test_hidden_repo_does_not_affect_repo_states_or_footer(calls: Calls) -> None
     assert item.attention is Attention.NONE
     assert item.text == f"Last fetch {NOW.astimezone():%H:%M}"
     assert "other" not in (item.tooltip or "")
+
+
+LAUNCH_ON = Settings({"launch": {"bot": True, "interactive": True}})
+
+
+def test_full_and_footer_only_publishes_carry_launch_repos(calls: Calls) -> None:
+    del calls
+    inputs = _inputs(_view(issues=issue_facts(1)), settings=LAUNCH_ON)
+    registries = _registries(segments=[LAUNCH_BOT_SEGMENT, SESSIONS_SEGMENT])
+    snapshot, _ = build_snapshot(inputs, registries)
+    expected = {"interactive": (RepoName("repo"),), "bot": ()}
+    assert snapshot.launch_repos == expected
+    assert [item.text for item in snapshot.footer] == ["Bot · no repo enabled"]
+
+    stale = dataclasses.replace(snapshot, launch_repos={}, footer=())
+    refreshed = footer_snapshot(stale, inputs, registries)
+    assert refreshed.launch_repos == expected
+    assert [item.text for item in refreshed.footer] == ["Bot · no repo enabled"]
+
+
+def test_config_error_gives_no_launch_repos(
+    calls: Calls, caplog: pytest.LogCaptureFixture
+) -> None:
+    del calls
+    inputs = dataclasses.replace(
+        _inputs(_view(), registry=RepoRegistry(), settings=LAUNCH_ON),
+        config_error="config.toml unreadable",
+    )
+    with caplog.at_level(logging.INFO, logger="mcp_coder.hub.bot"):
+        snapshot, _ = build_snapshot(
+            inputs, _registries(segments=[LAUNCH_BOT_SEGMENT, SESSIONS_SEGMENT])
+        )
+        # What the engine's publish worker does with each new snapshot.
+        log_launch_changes({}, snapshot.launch_repos, inputs.registry, LAUNCH_ON)
+    assert snapshot.launch_repos == {}
+    assert all("no repo enabled" not in item.text for item in snapshot.footer)
+    assert not [
+        r
+        for r in caplog.records
+        if r.name == "mcp_coder.hub.bot" and r.levelno >= logging.WARNING
+    ]
 
 
 def test_each_column_filter_reads_its_own_column(calls: Calls) -> None:

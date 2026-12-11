@@ -36,6 +36,11 @@ from .filters import (
 )
 from .footer.base import FooterSegment
 from .groups import Grouper
+from .launch_notices import (
+    apply_settings_notices,
+    log_launch_changes,
+    log_settings_problem,
+)
 from .links import LinkIndexBuilder
 from .model import (
     HubSnapshot,
@@ -173,6 +178,8 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
         self._paused_until: datetime | None = None
         self._active_keys: frozenset[IssueKey] = frozenset()
         self._registry: tuple[RepoRegistry, str | None] = (RepoRegistry(), None)
+        # Scheduler only: the launch-defaults migration has not run yet.
+        self._migration_pending = True
         self._shown: set[RepoName] = set()
         mode = resolve_view_mode(view_modes, settings.get("view_mode"))
         self._snapshot = empty_snapshot(mode, clock())
@@ -251,7 +258,7 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
             root.setLevel(min(root.level, logging.INFO))
         for handler in self._log_handlers.values():
             root.addHandler(handler)
-        self._store.log_load_problem()
+        log_settings_problem(self._store)
         self._warn_once = warn_once.install()
         self._store.set_on_change(self._on_settings_change)
         try:
@@ -316,10 +323,15 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
         A changed registry, interval or pause state, or the end of a pause,
         submits a full publish: footer-only publishes rely on the last full
         build's inputs.
+
+        The launch-defaults migration runs on the first registry read without
+        a ``config_error``, before the registry is published to the cycles.
         """
         with self._tick_lock:
             now = self._clock()
-            self._registry = self._registry_provider()
+            registry = self._registry_provider()
+            self._migrate_launch_defaults(registry)
+            self._registry = registry
             settings = self._store.snapshot()
             enabled = [s for s in self._sources.values() if s.enabled(settings)]
             intervals = current_intervals(enabled, self._policy, self._snapshot)
@@ -352,6 +364,23 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
                 self._state.update_source(name, next_due=when)
             if changed:
                 self._publish_workers.submit(self._publish)
+
+    def _migrate_launch_defaults(
+        self, registry: tuple[RepoRegistry, str | None]
+    ) -> None:
+        """Run the launch-defaults migration while it is pending.
+
+        Called by ``tick`` only, before ``registry`` reaches any cycle: no
+        cycle applies the per-repo default on to a repo the user never set.
+        Stays pending while ``config.toml`` is unreadable or the migration
+        raises.
+        """
+        if not self._migration_pending:
+            return
+        try:
+            self._migration_pending = not apply_settings_notices(self._store, *registry)
+        except Exception:  # pylint: disable=broad-exception-caught
+            logger.exception("Hub settings notices failed")
 
     def _active_pause(self, now: datetime) -> datetime | None:
         """Return the end of the running rate-limit pause, ``None`` when none runs."""
@@ -430,7 +459,11 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
         rate_limited = result is not None and result.rate_limit is not None
         try:
             if result is None:
-                logger.warning("Hub cycle %s failed: %s", name, last_error)
+                # On the cycle's own logger: a launch cycle's failure must
+                # reach ``hub-launch.log``.
+                logging.getLogger(getattr(cycle, "log_name", __name__)).warning(
+                    "Hub cycle %s failed: %s", name, last_error
+                )
                 rate_limit = as_rate_limit(error) if error is not None else None
                 if rate_limit is not None:
                     self._pause(rate_limit)
@@ -614,7 +647,14 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
         except Exception:  # pylint: disable=broad-exception-caught
             logger.exception("Hub publish failed; keeping the previous snapshot")
             return
+        prev = self._snapshot
         self._snapshot = snapshot
+        try:
+            log_launch_changes(
+                prev.launch_repos, snapshot.launch_repos, registry, inputs.settings
+            )
+        except Exception:  # pylint: disable=broad-exception-caught
+            logger.exception("Hub launch change notice failed")
         with self._sched_lock:
             self._active_keys = frozenset(
                 row.key for row in snapshot.scope_rows if "active" in row.selected_by

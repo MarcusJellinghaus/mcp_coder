@@ -14,6 +14,7 @@ from mcp_coder.hub.core.actions import repo_extras
 from mcp_coder.hub.core.actions.base import Action, ActionContext
 from mcp_coder.hub.core.actions.menu import ReposPayload
 from mcp_coder.hub.core.cycles import launch_bot
+from mcp_coder.hub.core.cycles.launch_bot import BotConfigProblem
 from mcp_coder.hub.core.model import HubSnapshot, RepoName, RowView
 from mcp_coder.hub.core.results import ActionResult
 from mcp_coder.hub.core.settings import Settings
@@ -303,7 +304,8 @@ def test_no_launch_disables_launch_toggles_only(
         assert dialog.widgets[(repo, "bot")].isEnabled() is not no_launch
 
 
-def _no_executor_for_a(repo: RepoName) -> str | None:
+def _no_executor_for_a(repo: RepoName, settings: Settings) -> str | None:
+    del settings
     return "no executor" if repo == A else None
 
 
@@ -330,6 +332,56 @@ def test_disabled_reason_disables_and_replaces_the_tooltip(
     assert bot_a.toolTip() == "no executor"
     assert bot_b.isEnabled() is not no_launch
     assert bot_b.toolTip() == "bot tip"
+
+
+def _problem_for_a(problem: BotConfigProblem) -> Callable[[str], Any]:
+    return lambda repo: problem if repo == A else None
+
+
+@pytest.mark.parametrize(
+    ("saved", "checked", "enabled"), [(None, False, False), (True, True, True)]
+)
+def test_bot_checkbox_of_a_repo_without_job_path(
+    open_dialog: Callable[..., tuple[Any, Any]],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    saved: bool | None,
+    checked: bool,
+    enabled: bool,
+) -> None:
+    _no_config_toml(monkeypatch)
+    problem = BotConfigProblem(True, "no executor_job_path")
+    monkeypatch.setattr(settings_ui, "bot_config_problem", _problem_for_a(problem))
+    engine = FakeEngine(settings_path=tmp_path / "bot_hub.json")
+    if saved is not None:
+        engine.settings.update("repos.a.bot", lambda _old: saved, notify=False)
+
+    _window, dialog = open_dialog(_payload(), engine=engine)
+    bot_a = dialog.widgets[(A, "bot")]
+    assert bot_a.isChecked() is checked
+    assert bot_a.isEnabled() is enabled
+    assert (bot_a.toolTip() == "no executor_job_path") is not enabled
+    assert dialog.widgets[(B, "bot")].isChecked() is True
+    assert dialog.widgets[(B, "bot")].isEnabled() is True
+
+
+def test_bot_checkbox_of_an_invalid_executor_section_can_be_unticked(
+    open_dialog: Callable[..., tuple[Any, Any]],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _no_config_toml(monkeypatch)
+    problem = BotConfigProblem(False, "repo_url missing")
+    monkeypatch.setattr(settings_ui, "bot_config_problem", _problem_for_a(problem))
+    engine = FakeEngine(settings_path=tmp_path / "invalid_hub.json")
+
+    _window, dialog = open_dialog(_payload(), engine=engine)
+    bot_a = dialog.widgets[(A, "bot")]
+    assert bot_a.isChecked() is True
+    assert bot_a.isEnabled() is True
+
+    bot_a.setChecked(False)
+    assert engine.settings.get("repos.a.bot") is False
 
 
 def _ok(ctx: ActionContext, row: RowView | None) -> ActionResult:

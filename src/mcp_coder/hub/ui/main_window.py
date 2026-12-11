@@ -393,9 +393,10 @@ class HubMainWindow(WindowChrome):
     # -------------------------------------------------------------- snapshots
 
     def _on_snapshot(self, snapshot: HubSnapshot) -> None:
-        """Apply ``snapshot`` to the model and rebuild the footer."""
+        """Apply ``snapshot`` to the model, the footer and the launch tooltips."""
         self.model.apply_snapshot(snapshot)
         self._render_footer(snapshot.footer)
+        self.update_launch_tooltips(snapshot)
 
     def _render_footer(self, items: Sequence[FooterItem]) -> None:
         """Update the footer's labels in place from ``items``."""

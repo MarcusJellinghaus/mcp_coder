@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Iterator, Sequence
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -16,6 +17,25 @@ from mcp_coder.workflows.coordinator.cycle import (
 
 BOT_LOGGER = "mcp_coder.hub.bot"
 CLIENT = object()
+START = datetime(2026, 1, 1, 11, 0, tzinfo=UTC)
+
+
+class Clock:
+    """Replaces ``launch_bot._now``; the test moves it by hand."""
+
+    def __init__(self) -> None:
+        self.now = START
+
+    def __call__(self) -> datetime:
+        return self.now
+
+
+@pytest.fixture(name="clock")
+def fixture_clock(monkeypatch: pytest.MonkeyPatch) -> Clock:
+    """A hand-moved clock for the cycle, at ``START``."""
+    clock = Clock()
+    monkeypatch.setattr(launch_bot, "_now", clock)
+    return clock
 
 
 class FakeDispatch:

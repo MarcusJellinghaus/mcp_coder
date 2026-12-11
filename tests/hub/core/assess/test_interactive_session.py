@@ -340,7 +340,16 @@ def test_full_capacity_queues_the_launch_row() -> None:
     [
         (TOGGLES_ON, False, LaunchCapacity(3, 3)),
         (Settings({"repos": {"repo": {"interactive": True}}}), False, None),
-        (Settings({"launch": {"interactive": True}}), False, None),
+        (
+            Settings(
+                {
+                    "launch": {"interactive": True},
+                    "repos": {"repo": {"interactive": False}},
+                }
+            ),
+            False,
+            None,
+        ),
         (
             Settings(
                 {
@@ -377,10 +386,18 @@ def test_launch_interactive_when_the_repo_is_enabled() -> None:
     ("settings", "no_launch"),
     [
         (TOGGLES_ON, True),
-        (Settings({"launch": {"interactive": True}}), False),
+        (
+            Settings(
+                {
+                    "launch": {"interactive": True},
+                    "repos": {"repo": {"interactive": False}},
+                }
+            ),
+            False,
+        ),
         (Settings({}), False),
     ],
-    ids=["no-launch", "repo off", "all off"],
+    ids=["no-launch", "repo off", "global off"],
 )
 def test_no_launch_interactive(settings: Settings, no_launch: bool) -> None:
     cell, _ = _run(_facts(), _ctx("create", settings=settings, no_launch=no_launch))

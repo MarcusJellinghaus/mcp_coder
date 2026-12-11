@@ -46,6 +46,7 @@ from ..core.log_buffer import (
     parse_log_level,
     set_log_level,
 )
+from ..core.log_handlers import LAUNCH_LOGGERS
 from .adapter import QtSnapshotBridge
 from .base import HubEngineLike
 from .desktop import open_path
@@ -54,7 +55,6 @@ if TYPE_CHECKING:
     from .main_window import HubMainWindow
 
 __all__ = [
-    "LAUNCH_LOGGERS",
     "LogDock",
     "LogListModel",
     "format_line",
@@ -62,9 +62,6 @@ __all__ = [
 ]
 
 logger = logging.getLogger(__name__)
-
-LAUNCH_LOGGERS = frozenset({"mcp_coder.hub.launch", "mcp_coder.hub.bot"})
-"""Loggers shown when "Launches only" is checked."""
 
 _MAX_LINES = 2000
 _DEFAULT_LEVEL = "INFO"

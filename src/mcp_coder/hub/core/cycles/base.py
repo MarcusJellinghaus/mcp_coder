@@ -16,6 +16,9 @@ from ..settings import Settings
 
 Toggle = Literal["interactive", "bot"]
 
+TOGGLES: tuple[Toggle, ...] = ("interactive", "bot")
+"""Every launch toggle, in toolbar order."""
+
 
 @dataclass(frozen=True)
 class CycleContext:
@@ -98,6 +101,10 @@ def cycle_repos(
 ) -> tuple[RepoName, ...]:
     """Return the repos a cycle with this toggle runs for (D-28).
 
+    For ``bot`` a repo without ``executor_job_path`` is left out unless
+    ``repos.<name>.bot`` is saved as ``true``; the executor section is not
+    validated here, so an invalid one stays in and is skipped by the cycle.
+
     Returns:
         Nothing with ``--no-launch`` or the global ``launch.<toggle>`` off;
         else the repos with ``repos.<name>.show`` and ``repos.<name>.<toggle>``
@@ -110,4 +117,53 @@ def cycle_repos(
         for ref in sorted(registry.refs, key=lambda r: r.order)
         if settings.get(f"repos.{ref.name}.show")
         and settings.get(f"repos.{ref.name}.{toggle}")
+        and (
+            toggle != "bot"
+            or ref.executor_job_path
+            or settings.saved(f"repos.{ref.name}.bot") is True
+        )
+    )
+
+
+def launch_repo_sets(
+    registry: RepoRegistry,
+    settings: Settings,
+    options: HubOptions,
+    config_error: str | None,
+) -> dict[str, tuple[RepoName, ...]]:
+    """Return the repo set of every launch toggle that is on.
+
+    An unreadable ``config.toml`` empties the registry; no key then, so the
+    config error stays the visible cause instead of "no repo enabled".
+
+    Returns:
+        ``cycle_repos`` per toggle whose global ``launch.<toggle>`` is on;
+        ``{}`` with ``--no-launch`` or ``config_error`` set.
+    """
+    if config_error is not None or options.no_launch:
+        return {}
+    return {
+        toggle: cycle_repos(toggle, registry, settings, options)
+        for toggle in TOGGLES
+        if settings.get(f"launch.{toggle}")
+    }
+
+
+def no_executor_repos(
+    registry: RepoRegistry, settings: Settings
+) -> tuple[RepoName, ...]:
+    """Return the shown repos with bot on, left out for a missing ``executor_job_path``.
+
+    Returns:
+        Repos with ``repos.<name>.show`` and ``repos.<name>.bot`` on, no
+        ``executor_job_path`` and ``bot`` not saved as ``true``, in
+        ``config.toml`` order.
+    """
+    return tuple(
+        ref.name
+        for ref in sorted(registry.refs, key=lambda r: r.order)
+        if settings.get(f"repos.{ref.name}.show")
+        and settings.get(f"repos.{ref.name}.bot")
+        and not ref.executor_job_path
+        and settings.saved(f"repos.{ref.name}.bot") is not True
     )

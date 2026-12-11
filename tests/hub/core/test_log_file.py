@@ -13,13 +13,20 @@ from mcp_coder.hub.core import log_handlers
 from mcp_coder.hub.core.app import build_engine
 from mcp_coder.hub.core.engine import empty_registry
 from mcp_coder.hub.core.log_buffer import RingBufferHandler
-from mcp_coder.hub.core.log_handlers import build_log_handlers, hub_log_path
+from mcp_coder.hub.core.log_handlers import (
+    build_log_handlers,
+    hub_launch_log_path,
+    hub_log_path,
+)
 from mcp_coder.hub.core.options import HubOptions
 from mcp_coder.hub.core.settings import Settings
 from tests.hub.conftest import EngineFactory, SnapshotRecorder
 
 _ORIGINAL_HUB_LOG_PATH = hub_log_path
 """``hub_log_path`` as imported, before the autouse redirect patches the module."""
+
+_ORIGINAL_HUB_LAUNCH_LOG_PATH = hub_launch_log_path
+"""``hub_launch_log_path`` as imported, before the autouse redirect."""
 
 
 def test_build_engine_has_rotating_hub_file_handler(tmp_path: Path) -> None:
@@ -49,11 +56,79 @@ def test_build_engine_has_log_buffer_after_hub_file(tmp_path: Path) -> None:
         registry_provider=empty_registry,
     )
     try:
-        assert list(engine.log_handlers) == ["hub_file", "log_buffer"]
+        assert list(engine.log_handlers) == ["hub_file", "log_buffer", "launch_file"]
         assert isinstance(engine.log_handlers["log_buffer"], RingBufferHandler)
     finally:
         for handler in engine.log_handlers.values():
             handler.close()
+
+
+def test_build_engine_has_rotating_launch_file_handler(tmp_path: Path) -> None:
+    engine = build_engine(
+        HubOptions(),
+        SnapshotRecorder(),
+        settings_path=tmp_path / "hub.json",
+        registry_provider=empty_registry,
+    )
+    handler = engine.log_handlers["launch_file"]
+    try:
+        assert isinstance(handler, RotatingFileHandler)
+        assert handler.maxBytes == 1024 * 1024
+        assert handler.backupCount == 3
+        assert handler.encoding == "utf-8"
+        assert Path(handler.baseFilename) == tmp_path / "logs" / "hub-launch.log"
+    finally:
+        for built in engine.log_handlers.values():
+            built.close()
+
+
+def test_launch_loggers() -> None:
+    loggers = log_handlers.LAUNCH_LOGGERS
+    assert loggers == {"mcp_coder.hub.bot", "mcp_coder.hub.launch"}
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        pytest.param({}, id="default"),
+        pytest.param({"log": {"level": "DEBUG"}}, id="debug"),
+        pytest.param({"log": {"level": "WARNING"}}, id="warning"),
+    ],
+)
+def test_launch_file_level_is_always_info(data: dict[str, Any]) -> None:
+    handler = log_handlers.LAUNCH_FILE.factory(Settings(data))
+    try:
+        assert handler.level == logging.INFO
+    finally:
+        handler.close()
+
+
+def test_launch_file_writes_launch_records_only(tmp_path: Path) -> None:
+    handler = log_handlers.LAUNCH_FILE.factory(Settings({}))
+    names = [
+        "mcp_coder.hub.bot",
+        "mcp_coder.hub.launch",
+        "mcp_coder.hub.bot.child",
+        "mcp_coder.hub.botany",
+        "mcp_coder.hub.core.engine",
+        "mcp_coder.workflows.coordinator",
+    ]
+    try:
+        for name in names:
+            handler.handle(
+                logging.LogRecord(
+                    name, logging.INFO, __file__, 1, f"from {name}", None, None
+                )
+            )
+    finally:
+        handler.close()
+    text = (tmp_path / "logs" / "hub-launch.log").read_text(encoding="utf-8")
+    assert "INFO mcp_coder.hub.bot: from mcp_coder.hub.bot" in text
+    assert "INFO mcp_coder.hub.launch: from mcp_coder.hub.launch" in text
+    assert "from mcp_coder.hub.bot.child" in text
+    assert "from mcp_coder.hub.botany" not in text
+    assert "from mcp_coder.hub.core.engine" not in text
+    assert "from mcp_coder.workflows.coordinator" not in text
 
 
 _FACTORIES = [
@@ -176,4 +251,15 @@ def test_hub_log_path_under_user_app_data(
     path = _ORIGINAL_HUB_LOG_PATH()
     assert path == tmp_path / "appdata" / "logs" / "hub.log"
     assert names == ["mcp_coder"]
+    assert not path.parent.exists()
+
+
+def test_hub_launch_log_path_under_user_app_data(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        log_handlers, "get_user_app_data_dir", lambda _name: tmp_path / "appdata"
+    )
+    path = _ORIGINAL_HUB_LAUNCH_LOG_PATH()
+    assert path == tmp_path / "appdata" / "logs" / "hub-launch.log"
     assert not path.parent.exists()

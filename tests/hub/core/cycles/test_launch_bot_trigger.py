@@ -5,12 +5,11 @@ from __future__ import annotations
 
 import threading
 from collections.abc import Mapping, Sequence
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from typing import Any
 
 import pytest
 
-from mcp_coder.hub.core.cycles import launch_bot
 from mcp_coder.hub.core.cycles.base import CycleContext, TriggeredCycle
 from mcp_coder.hub.core.cycles.launch_bot import (
     BOT_SUMMARY,
@@ -30,12 +29,13 @@ from mcp_coder.workflows.coordinator.cycle import DispatchCycleResult
 from mcp_coder.workflows.coordinator.dispatch_lock import LockHolder
 from tests.hub.conftest import make_issue, make_registry, make_snapshot
 from tests.hub.core.cycles.conftest import (
+    START,
+    Clock,
     FakeClientFactory,
     FakeDispatch,
     bot_messages,
 )
 
-START = datetime(2026, 1, 1, 11, 0, tzinfo=UTC)
 S05 = "status-05:plan-ready"
 S06 = "status-06:implementing"
 S10 = "status-10:pr-created"
@@ -64,24 +64,6 @@ def _skipped(holder: LockHolder | None) -> DispatchCycleResult:
     return DispatchCycleResult(
         started=0, failed=False, lock_skipped=True, holder=holder
     )
-
-
-class Clock:
-    """Replaces ``launch_bot._now``; the test moves it by hand."""
-
-    def __init__(self) -> None:
-        self.now = START
-
-    def __call__(self) -> datetime:
-        return self.now
-
-
-@pytest.fixture(name="clock")
-def fixture_clock(monkeypatch: pytest.MonkeyPatch) -> Clock:
-    """A hand-moved clock for the cycle."""
-    clock = Clock()
-    monkeypatch.setattr(launch_bot, "_now", clock)
-    return clock
 
 
 def _timer_ctx(
