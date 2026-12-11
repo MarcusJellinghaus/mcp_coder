@@ -11,7 +11,12 @@ from git import Repo
 
 from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.workflow_steps import rebase as rebase_step_module
-from mcp_coder.workflow_steps.rebase import BranchCheck, RebaseOutcome, RebaseReason
+from mcp_coder.workflow_steps.rebase import (
+    BranchCheck,
+    LlmRebaseStats,
+    RebaseOutcome,
+    RebaseReason,
+)
 from mcp_coder.workflows import rebase as rebase_module
 from mcp_coder.workflows import rebase_automated as module
 from mcp_coder.workflows.rebase import RebaseRunResult
@@ -68,13 +73,18 @@ def _call(tmp_path: Path, settings_override: str | None = None) -> RebaseOutcome
     ],
 )
 def test_non_trigger_outcome_returned_unchanged(
-    tmp_path: Path, mocks: SimpleNamespace, outcome: RebaseOutcome
+    tmp_path: Path,
+    mocks: SimpleNamespace,
+    caplog: pytest.LogCaptureFixture,
+    outcome: RebaseOutcome,
 ) -> None:
     mocks.attempt.return_value = outcome
+    caplog.set_level(OUTPUT)
 
     assert _call(tmp_path) is outcome
     mocks.run.assert_not_called()
     mocks.ignore.assert_not_called()
+    assert _output_lines(caplog) == []
 
 
 @pytest.mark.parametrize("reason", ["conflict", "rebase_failed"])
@@ -121,18 +131,120 @@ def test_llm_success_and_push_ok(tmp_path: Path, mocks: SimpleNamespace) -> None
     mocks.push.assert_called_once_with(tmp_path)
 
 
+def _output_lines(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [r.getMessage() for r in caplog.records if r.levelno == OUTPUT]
+
+
 def test_llm_fallback_line_at_output(
     tmp_path: Path, mocks: SimpleNamespace, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """A git-only conflict logs the LLM-fallback line at OUTPUT."""
+    """A git-only conflict logs the stop line, then the ``Rebase 2/2`` line."""
     caplog.set_level(OUTPUT)
 
     _call(tmp_path)
 
     assert mocks.run.called
-    assert "Git-only rebase ended with conflict - trying the LLM rebase" in [
-        r.getMessage() for r in caplog.records if r.levelno == OUTPUT
+    assert _output_lines(caplog) == [
+        "Git-only rebase stopped on conflicts (likely in 2 file(s): a.py, b.py)",
+        "Rebase 2/2: LLM rebase onto origin/main",
     ]
+
+
+def test_attempt_called_with_rebase_1_of_2_start_line(
+    tmp_path: Path, mocks: SimpleNamespace
+) -> None:
+    _call(tmp_path)
+
+    mocks.attempt.assert_called_once_with(
+        tmp_path,
+        start_level=OUTPUT,
+        start_message="Rebase 1/2: git-only rebase onto origin/%s",
+    )
+
+
+@pytest.mark.parametrize(
+    ("outcome", "expected"),
+    [
+        (
+            RebaseOutcome("conflict", "main", "abc1234", ("a.py",), None, True),
+            "Git-only rebase stopped on conflicts (likely in 1 file(s): a.py)"
+            " - aborted, branch unchanged",
+        ),
+        (
+            RebaseOutcome("conflict", "main", "abc1234"),
+            "Git-only rebase stopped on conflicts",
+        ),
+        (RebaseOutcome("rebase_failed", "main", "abc1234"), "Git-only rebase failed"),
+        (
+            RebaseOutcome("rebase_failed", "main", "abc1234", branch_unchanged=True),
+            "Git-only rebase failed - aborted, branch unchanged",
+        ),
+    ],
+)
+def test_stop_line(
+    tmp_path: Path,
+    mocks: SimpleNamespace,
+    caplog: pytest.LogCaptureFixture,
+    outcome: RebaseOutcome,
+    expected: str,
+) -> None:
+    mocks.attempt.return_value = outcome
+    caplog.set_level(OUTPUT)
+
+    _call(tmp_path)
+
+    assert _output_lines(caplog)[0] == expected
+
+
+def test_guard_problem_logs_stop_line_without_rebase_2_of_2(
+    tmp_path: Path, mocks: SimpleNamespace, caplog: pytest.LogCaptureFixture
+) -> None:
+    mocks.ignore.return_value = "No paths are ignored."
+    caplog.set_level(OUTPUT)
+
+    _call(tmp_path)
+
+    assert _output_lines(caplog) == [
+        "Git-only rebase stopped on conflicts (likely in 2 file(s): a.py, b.py)"
+    ]
+
+
+def test_llm_success_copies_stats(tmp_path: Path, mocks: SimpleNamespace) -> None:
+    mocks.run.side_effect = None
+    mocks.run.return_value = RebaseRunResult(
+        0,
+        "Force-pushed feature (with lease)",
+        stats=LlmRebaseStats(2, 0, 5.0),
+    )
+
+    result = _call(tmp_path)
+
+    assert result.reason == "ok"
+    assert result.llm_stats == LlmRebaseStats(2, 0, 5.0)
+
+
+def test_llm_noop_success_gets_zero_stats(
+    tmp_path: Path, mocks: SimpleNamespace
+) -> None:
+    mocks.run.side_effect = None
+    mocks.run.return_value = RebaseRunResult(
+        0, "Already current with origin/main; nothing to do"
+    )
+
+    result = _call(tmp_path)
+
+    assert result.reason == "ok"
+    assert result.llm_stats == LlmRebaseStats(0, 0, 0.0)
+
+
+def test_llm_failure_has_no_stats(tmp_path: Path, mocks: SimpleNamespace) -> None:
+    mocks.run.side_effect = None
+    mocks.run.return_value = RebaseRunResult(1, "Same file conflicted 3 times")
+
+    result = _call(tmp_path)
+
+    assert result.reason == "conflict"
+    assert result.llm_stats is None
 
 
 def test_llm_success_and_push_rejected(tmp_path: Path, mocks: SimpleNamespace) -> None:

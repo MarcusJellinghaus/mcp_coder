@@ -97,6 +97,9 @@ class RebaseOutcome:
         branch_unchanged: True only on a ``conflict`` / ``rebase_failed``
             outcome after verifying that no rebase is in progress and HEAD is
             back at its pre-rebase SHA; False everywhere else.
+        llm_stats: Facts of the LLM rebase; non-None exactly when the LLM
+            rebase path ended ``"ok"``. On an ``"ok"`` outcome, None means no
+            LLM rebase ran (git-only).
     """
 
     reason: RebaseReason
@@ -105,6 +108,7 @@ class RebaseOutcome:
     files: tuple[str, ...] = ()
     llm_detail: str | None = None
     branch_unchanged: bool = False
+    llm_stats: LlmRebaseStats | None = None
 
     @property
     def ok(self) -> bool:

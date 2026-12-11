@@ -55,9 +55,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 6: `rebase_with_llm_fallback` numbered stages, stop line, stats on the outcome — [step_6.md](./steps/step_6.md)
 
-- [ ] Implementation (tests + production code): `Rebase 1/2` start line, `_stop_line`, `Rebase 2/2` line, `RebaseOutcome.llm_stats` copied on LLM success
-- [ ] Quality checks (mypy, ruff, unit pytest of changed modules + `tests/workflow_utils/test_phase_lines_shared.py`) — fix all issues
-- [ ] Commit message prepared: `feat(rebase): numbered rebase stages and git-only stop line`
+- [x] Implementation (tests + production code): `Rebase 1/2` start line, `_stop_line`, `Rebase 2/2` line, `RebaseOutcome.llm_stats` copied on LLM success
+- [x] Quality checks (mypy, ruff, unit pytest of changed modules + `tests/workflow_utils/test_phase_lines_shared.py`) — fix all issues
+- [x] Commit message prepared: `feat(rebase): numbered rebase stages and git-only stop line`
 
 ### Step 7: fix-conflict end lines, plain reasons in the banner, output-line tests — [step_7.md](./steps/step_7.md)
 

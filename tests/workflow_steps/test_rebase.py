@@ -106,6 +106,10 @@ class TestRebaseOutcome:
         """Test .ok is True for the "ok" reason."""
         assert RebaseOutcome("ok", "main", "abc1234").ok is True
 
+    def test_llm_stats_defaults_to_none(self) -> None:
+        """Test llm_stats is None unless the LLM rebase path set it."""
+        assert RebaseOutcome("ok", "main", "abc1234").llm_stats is None
+
 
 class TestBaseSha:
     """Tests for _base_sha."""

@@ -12,7 +12,11 @@ from pathlib import Path
 from mcp_coder.mcp_workspace_git import git_check_ignore
 from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.workflow_steps.commit import push_changes
-from mcp_coder.workflow_steps.rebase import RebaseOutcome, _attempt_rebase_and_push
+from mcp_coder.workflow_steps.rebase import (
+    LlmRebaseStats,
+    RebaseOutcome,
+    _attempt_rebase_and_push,
+)
 from mcp_coder.workflow_utils.failure_handling import exception_summary
 from mcp_coder.workflow_utils.phase_log import log_phase
 from mcp_coder.workflows.rebase import run_rebase_workflow
@@ -51,6 +55,29 @@ def _mcp_coder_dir_problem(project_dir: Path) -> str | None:
     return None
 
 
+def _stop_line(outcome: RebaseOutcome) -> str:
+    """Return the OUTPUT line telling why the git-only rebase stopped.
+
+    Args:
+        outcome: A ``conflict`` or ``rebase_failed`` git-only outcome
+
+    Returns:
+        The stop line, ending with "- aborted, branch unchanged" only when
+        ``_attempt_rebase_and_push`` verified the abort.
+    """
+    if outcome.reason == "conflict":
+        text = "Git-only rebase stopped on conflicts"
+        if outcome.files:
+            text += (
+                f" (likely in {len(outcome.files)} file(s): {', '.join(outcome.files)})"
+            )
+    else:
+        text = "Git-only rebase failed"
+    if outcome.branch_unchanged:
+        text += " - aborted, branch unchanged"
+    return text
+
+
 def rebase_with_llm_fallback(
     project_dir: Path,
     provider: str,
@@ -77,9 +104,14 @@ def rebase_with_llm_fallback(
         not have), or the git-only reason with ``llm_detail`` explaining the
         hand-off.
     """
-    outcome = _attempt_rebase_and_push(project_dir)
+    outcome = _attempt_rebase_and_push(
+        project_dir,
+        start_level=OUTPUT,
+        start_message="Rebase 1/2: git-only rebase onto origin/%s",
+    )
     if outcome.reason not in _LLM_TRIGGER_REASONS:
         return outcome
+    logger.log(OUTPUT, "%s", _stop_line(outcome))
 
     problem = _mcp_coder_dir_problem(project_dir)
     if problem:
@@ -87,11 +119,7 @@ def rebase_with_llm_fallback(
         return replace(outcome, llm_detail=problem)
 
     with log_phase("rebase_llm"):
-        logger.log(
-            OUTPUT,
-            "Git-only rebase ended with %s - trying the LLM rebase",
-            outcome.reason,
-        )
+        logger.log(OUTPUT, "Rebase 2/2: LLM rebase onto origin/%s", outcome.base_branch)
         try:
             with rebase_settings_file(
                 project_dir, "rebase_automated", settings_override
@@ -128,4 +156,10 @@ def rebase_with_llm_fallback(
                 files=(),
                 llm_detail="LLM rebase succeeded, but the plain push was rejected",
             )
-        return replace(outcome, reason="ok", files=(), llm_detail=result.reason)
+        return replace(
+            outcome,
+            reason="ok",
+            files=(),
+            llm_detail=result.reason,
+            llm_stats=result.stats or LlmRebaseStats(0, 0, 0.0),
+        )
