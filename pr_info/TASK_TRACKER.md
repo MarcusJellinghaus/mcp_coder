@@ -49,9 +49,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 5: `_attempt_rebase_and_push` configurable start line + `branch_unchanged` — [step_5.md](./steps/step_5.md)
 
-- [ ] Implementation (tests + production code): keyword-only `start_level` / `start_message`, `RebaseOutcome.branch_unchanged`, `_branch_unchanged` helper
-- [ ] Quality checks (mypy, ruff, unit pytest of `tests/workflow_steps/`) — fix all issues
-- [ ] Commit message prepared: `feat(rebase): configurable git-only start line and verified abort flag`
+- [x] Implementation (tests + production code): keyword-only `start_level` / `start_message`, `RebaseOutcome.branch_unchanged`, `_branch_unchanged` helper
+- [x] Quality checks (mypy, ruff, unit pytest of `tests/workflow_steps/`) — fix all issues
+- [x] Commit message prepared: `feat(rebase): configurable git-only start line and verified abort flag`
 
 ### Step 6: `rebase_with_llm_fallback` numbered stages, stop line, stats on the outcome — [step_6.md](./steps/step_6.md)
 
