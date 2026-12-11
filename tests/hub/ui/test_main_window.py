@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -233,3 +233,93 @@ def test_close_hook_returning_false_closes(qtbot: Any, hub_window: Any) -> None:
     assert hub_window.close() is True
     assert not hub_window.isVisible()
     assert hub_window.engine.stopped is False
+
+
+def _dark_palette() -> Any:
+    from PySide6.QtGui import QColor, QPalette
+
+    palette = QPalette()
+    palette.setColor(QPalette.ColorRole.Window, QColor("#2d2d2d"))
+    palette.setColor(QPalette.ColorRole.Base, QColor("#2a2a2a"))
+    palette.setColor(QPalette.ColorRole.Mid, QColor("#505050"))
+    return palette
+
+
+@pytest.fixture
+def restore_app_palette(qapp: Any) -> Iterator[None]:
+    """Restore the application palette a test changed, at teardown."""
+    from PySide6.QtGui import QGuiApplication
+
+    del qapp
+    saved = QGuiApplication.palette()
+    yield
+    QGuiApplication.setPalette(saved)
+
+
+def test_palette_change_reapplies_the_chrome(qtbot: Any, hub_window: Any) -> None:
+    from mcp_coder.hub.ui.chrome import chrome_colours
+
+    dark = _dark_palette()
+    tint = chrome_colours(dark)[0].name()
+    assert tint not in hub_window.toolbar.styleSheet()
+
+    hub_window.setPalette(dark)
+
+    qtbot.waitUntil(lambda: tint in hub_window.toolbar.styleSheet(), timeout=2000)
+
+
+def test_palette_change_rerenders_the_footer(
+    qtbot: Any, make_hub_window: Callable[..., Any], tmp_path: Path
+) -> None:
+    from mcp_coder.hub.ui.theme import DARK_BACKGROUNDS
+
+    snapshot = make_snapshot(
+        rows=[_row(1)],
+        footer=(FooterItem("Last fetch 12:00", None, Attention.RED, "fetch"),),
+    )
+    window = make_hub_window(_engine(tmp_path, snapshot))
+    _emit(qtbot, window, 1)
+    label = window.footer.labels["fetch"]
+    dark_red = DARK_BACKGROUNDS["#f9c9c9"]
+    assert dark_red not in label.styleSheet()
+
+    window.setPalette(_dark_palette())
+
+    qtbot.waitUntil(lambda: dark_red in label.styleSheet(), timeout=2000)
+
+
+def test_app_palette_change_resets_the_model_palette_cache(
+    qtbot: Any,
+    make_hub_window: Callable[..., Any],
+    tmp_path: Path,
+    restore_app_palette: None,
+) -> None:
+    from PySide6.QtCore import QModelIndex, Qt
+    from PySide6.QtGui import QGuiApplication
+
+    from mcp_coder.hub.ui.tree_model import header_band
+
+    del restore_app_palette
+
+    member = _row(2)
+    group = GroupNode(
+        key=(DEFAULT_REPO, 9),
+        label="Epic",
+        row=None,
+        children=[member],
+        summary=None,
+    )
+    window = make_hub_window(
+        _engine(tmp_path, make_snapshot(rows=[member], groups=(group,)))
+    )
+    _emit(qtbot, window, 1)
+    model = window.model
+    bg = Qt.ItemDataRole.BackgroundRole
+    index = model.index(0, TITLE_COL, QModelIndex())
+    light_band = model.data(index, bg)
+    dark = _dark_palette()
+    assert header_band(dark) != light_band
+
+    QGuiApplication.setPalette(dark)
+
+    qtbot.waitUntil(lambda: model.data(index, bg) == header_band(dark), timeout=2000)

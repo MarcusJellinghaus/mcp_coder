@@ -10,7 +10,7 @@ from collections.abc import Callable, Mapping, Sequence
 from functools import partial
 from typing import Any, cast
 
-from PySide6.QtCore import QPoint, Qt, QTimer
+from PySide6.QtCore import QEvent, QPoint, Qt, QTimer
 from PySide6.QtGui import QAction, QCloseEvent, QKeySequence
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -203,6 +203,29 @@ class HubMainWindow(WindowChrome):
         view.addSeparator()
         reset = view.addAction("Reset layout")
         reset.triggered.connect(partial(self._on_view_entry, self.reset_layout))
+
+    def changeEvent(  # pylint: disable=invalid-name  # Qt override
+        self, event: QEvent
+    ) -> None:
+        """Re-apply the palette-derived colours after a palette change.
+
+        Deferred: the window receives ``PaletteChange`` before its children
+        have their new palette. The receiver context drops the queued call
+        once the window is destroyed.
+        """
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.PaletteChange:
+            QTimer.singleShot(0, self, self._apply_palette)
+
+    def _apply_palette(self) -> None:
+        """Re-run everything that read the palette once: chrome, tree, footer."""
+        apply_chrome(self, self.toolbar)
+        self.model.reset_palette_cache()
+        self.tree.viewport().update()
+        self.tree.header().viewport().update()
+        snapshot = self.model.snapshot
+        if snapshot is not None:
+            self._render_footer(snapshot.footer)
 
     def _install_extensions(self) -> None:
         """Run every UI extension's ``install`` on the built window."""
