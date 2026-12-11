@@ -15,6 +15,9 @@ If it does not, write one line to `pr_info/.blocked.txt` and stop.
 - `src/mcp_coder/hub/core/sources/pr_health.py` (modify). If it would exceed ~600
   lines, move the pure helpers (`is_mine`, `branch_issue_numbers`, the dataclasses) to
   a new `src/mcp_coder/hub/core/sources/open_prs.py` and import them back.
+- `src/mcp_coder/hub/core/rows/favourites.py` (add `local_favourite_keys(settings, repos)
+  -> set[IssueKey]`: the canonical keys of the valid `favourites.local` entries of
+  configured repos; `select_local_favourites` reuses it, step 4's builder too)
 - `tests/hub/core/sources/test_pr_health_open_prs.py` (new)
 - `tests/hub/core/sources/test_pr_health.py`: give `FakeCache` an `open_prs()` that
   returns `[]` by default, so the existing tests keep passing. Make no other changes:
@@ -34,7 +37,9 @@ class PrRowData:                       # one PR that gets its own row
     assignees: tuple[str, ...]
     draft: bool
     head_branch: str
-    selected_by: tuple[str, ...]       # UNLINKED_PRS and/or LOCAL_FAVOURITES
+    selected_by: tuple[str, ...]       # (UNLINKED_PRS,) within the setting; () = favourite-only
+                                       # candidate. LOCAL_FAVOURITES is never set here: publish
+                                       # adds it from the current settings (step 4)
     for_issues: tuple[int, ...]        # sorted issue numbers of the `for #N` hint
     health: PrHealth | None
     error: str | None
@@ -100,10 +105,10 @@ class _PrEntry:
 
 ```
 in_rows = {self._memory[k].last_pr for selected issue keys k of this repo} - {None}
-fav = canonical keys of favourites.local entries of this repo
+fav = local_favourite_keys(ctx.settings, ctx.repos) restricted to this repo
 for pr in pr_cache.open_prs():            # numbers → open_numbers[repo]
     key = canonical_key(repo, n); sel = [UNLINKED_PRS] if mode=="all" or (mode=="mine" and is_mine(pr, me)) else []
-    if n in in_rows or not (sel or key in fav): continue;  if key in fav: sel.append(LOCAL_FAVOURITES)
+    if n in in_rows or not (sel or key in fav): continue   # a favourite is only a candidate; selected_by = tuple(sel)
     health = memo if entry not due (next_due, GRACE as for issues) else assess_open_pr(pr, ...)  # per-PR try/except as issues
     closing = entry.closing if entry and entry.updated_at == pr["updated_at"] else pm.get_closing_issue_numbers(n)
     for_issues = sorted(N for N in branch_issue_numbers(head) | set(closing) if (repo, N) in snapshot.issues)
@@ -140,8 +145,9 @@ Build on the fakes of `test_pr_health.py`: `FakeCache.open_prs()` returns script
   branch numbers → both; no match → `()`.
 - Closing refs are memoised: same `updated_at` → no second call; a changed `updated_at`
   → re-fetched.
-- Favourite PR outside the setting (mode `none`): it gets a row with
-  `selected_by == ("local_favourites",)`; inside the setting it gets both selectors.
+- Favourite PR outside the setting (mode `none`): it is collected as a candidate with
+  `selected_by == ()`; inside the setting it has `selected_by == ("unlinked_prs",)`.
+  `"local_favourites"` never appears in `PrRowData.selected_by`.
 - `open_numbers` holds all open PR numbers of a fetched repo; a repo whose fetch failed
   is missing.
 - A non-final PR health is re-assessed only after `RECHECK`; a final one is re-assessed
@@ -153,7 +159,7 @@ Build on the fakes of `test_pr_health.py`: `FakeCache.open_prs()` returns script
 ## Checks
 
 ```
-mcp__mcp-tools-py__run_pytest_check(markers=[<unit filter>], extra_args=["tests/hub/core/sources/test_pr_health_open_prs.py", "tests/hub/core/sources/test_pr_health.py", "tests/hub/core/sources/test_pr_health_settings.py"])
+mcp__mcp-tools-py__run_pytest_check(markers=[<unit filter>], extra_args=["tests/hub/core/sources/test_pr_health_open_prs.py", "tests/hub/core/sources/test_pr_health.py", "tests/hub/core/sources/test_pr_health_settings.py", "tests/hub/core/rows/test_favourites.py"])
 mcp__mcp-tools-py__run_mypy_check
 mcp__mcp-tools-py__run_ruff_check
 ```

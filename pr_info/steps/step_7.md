@@ -38,7 +38,7 @@ AUTHOR_COLUMN = ColumnSpec(
 
 - `basic.py` imports `OPEN_PR` from `..actions.open_pr` and `FOR_ISSUES` from
   `..pr_rows`. `pr_rows` imports neither `columns` nor `publish`, so there is no cycle.
-- `ISSUE_COLUMN`: `OPEN_ISSUE` no longer applies to PR rows (step 6), so the first
+- `ISSUE_COLUMN`: `OPEN_ISSUE` no longer applies to PR rows (step 5), so the first
   applicable action on a PR row is `OPEN_PR`. The link text stays `#<number>`. The
   tooltip (`_issue_tip`) shows `row.url`, which is the PR url on a PR row.
 - `_title_tip`: after the favourite lines, append

@@ -5,7 +5,7 @@
 Read `pr_info/steps/summary.md`, then implement **this step only**
 (`pr_info/steps/step_4.md`). Steps 1–3 are done. Write the tests first, then the code.
 Run mypy, ruff and the pytest command below; all must pass. One commit. The builder is
-not wired into `publish` yet (step 5).
+not wired into `publish` yet (step 6).
 
 ## WHERE
 
@@ -38,13 +38,26 @@ def build_pr_rows(
 
 - Imports: `PrCell`, `PrFlag`, `PR_CELL`, `health_flags`, `merge_ready` from
   `assess.pr_cell`; `ASSIGNEES`, `assignee_names`, `assignment_of` from `assess.status`;
-  `OpenPrs`, `PrRowData` from `sources.pr_health`. Nothing imports `publish` or `columns`.
-- Per `PrRowData` whose repo is in `shown`, build a `RowView`:
+  `OpenPrs`, `PrRowData` from `sources.pr_health`; `LOCAL_FAVOURITES` and
+  `local_favourite_keys` from `rows.favourites`. Nothing imports
+  `publish` or `columns`.
+- Favourites are decided here, from the current settings, on every publish:
+  `fav = local_favourite_keys(ctx.settings, ctx.repos)`;
+  `selected_by = data.selected_by + ((LOCAL_FAVOURITES,) if data.key in fav else ())`.
+  A row whose `selected_by` is empty (a favourite candidate no longer favourited) is
+  dropped. So Add / Remove favourite shows on the next re-publish, without a
+  `pr_health` poll.
+- Per `PrRowData` whose repo is in `shown` and whose `selected_by` is non-empty, build a
+  `RowView`:
   - `key=data.key`, `repo_name=ref.name`, `title=data.title`, `url=data.url`,
-    `kind="pr"`, `selected_by=data.selected_by`, `context=False`;
+    `kind="pr"`, `selected_by=selected_by`, `context=False`;
   - `status=None`, `category=None`, `held=False`, `hold_reasons=()`;
   - `assignment=assignment_of(list(data.assignees), ctx.me)`;
+  - `rank, next_action = pr_next_action(data, ctx.me)`; `next_action=next_action`;
+  - `attention`, `attention_reasons` from the attention rules below
+    (`Attention.NONE`, `()` when none applies);
   - `why=(f"PR health: {data.error}",)` when `data.error`, else `()`;
+  - `cells` with the cells below;
   - `inline_action=None`, `priority=(rank, number)`, `stale=stale`, `next_to_pick=False`,
     `dimmed=False`;
   - `busy=ctx.memory[key].busy` when a memory entry exists.
@@ -58,7 +71,8 @@ def build_pr_rows(
   - `PR_AUTHOR`: `"me"` when the author matches `ctx.me` (casefolded), else the author
     login, else `""`.
   - `FOR_ISSUES`: `data.for_issues`.
-- Attention, the same texts as `assess/attention.py`:
+- Attention (sets `RowView.attention` / `attention_reasons`), the same texts as
+  `assess/attention.py`:
   - `health.author_trusted is False` → `DARK_RED`, `untrusted PR author @<author>`;
   - `health.untrusted_logins` → `DARK_RED`, `untrusted PR feedback from @a, @b`.
 
@@ -87,9 +101,17 @@ Build `AssessContext` with the helpers of `tests/hub/conftest.py`.
   merge-ready beats review beats waiting. `review` when the author ≠ me and approved is
   not True; `waiting for @<author>` when approved or when the author is me; no health
   and author ≠ me → `review`.
+- Built rows carry the text: `build_pr_rows(...)[i].next_action` is `"resolve conflict"`
+  / `"fix CI"` / `"merge"` / `"review"` / `"waiting for @<author>"` for the matching
+  health, not only `pr_next_action` on its own.
 - Ordering: rows sorted by rank, then PR number.
+- Favourites from settings: `selected_by=("unlinked_prs",)` with the key in
+  `favourites.local` → `("unlinked_prs", "local_favourites")`; not in it →
+  `("unlinked_prs",)`; `selected_by=()` with the key in `favourites.local` →
+  `("local_favourites",)`; `selected_by=()` without it → no row.
 - PR cell: `draft` flag only when `data.draft`; health flags present; `merge_ready` set.
-- Attention: untrusted author → `DARK_RED` with its reason; trusted and clean → `NONE`.
+- Attention: untrusted author → row `attention == DARK_RED` with its reason in
+  `attention_reasons`; trusted and clean → `NONE`, `()`.
 - Rows of repos missing from `shown` are skipped; `kind == "pr"`; `context is False`.
 - `RowView` default `kind == "issue"` (existing rows unchanged).
 - Cells: `ASSIGNEES` shows `me` for my login; `PR_AUTHOR`; `FOR_ISSUES`.

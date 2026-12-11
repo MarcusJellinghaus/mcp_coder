@@ -16,7 +16,7 @@ shown in both.
 | Matching | Inverse lookup in `pr_health`: a PR is "in an issue row" iff some selected issue's PR number (`_Entry.last_pr`) equals its number. Every other open PR of a shown repo is a PR-row candidate. |
 | Lookup errors | An issue whose lookup fails (`lookup_error` contains `"branch"` / `"pr"`) keeps its last PR number in `_Entry.last_pr`, so its PR does not jump to a PR row. |
 | Setting | `hub.json` `prs.unlinked` ∈ `{mine, all, none}`, default `mine`; an invalid value reads as `mine`. Applied in `pr_health` (limits requests); a change refreshes `pr_health`. Mine = author, assignee or requested reviewer is me; `ME` unknown → Mine selects nothing. |
-| Favourite PRs | Local favourites (`favourites.local`) may name PR numbers. A favourited PR always gets a row, whatever the setting. The open-PR list is fetched for a repo when the mode is not None **or** the repo has a local-favourite entry that is not an open issue. |
+| Favourite PRs | Local favourites (`favourites.local`) may name PR numbers. A favourited PR always gets a row, whatever the setting. The open-PR list is fetched for a repo when the mode is not None **or** the repo has a local-favourite entry that is not an open issue. `pr_health` only collects favourited PRs as candidates (`PrRowData.selected_by` holds at most `unlinked_prs`); `build_pr_rows` adds `local_favourites` from the current settings on every publish and drops a candidate left without a selector, so Add / Remove favourite shows on the next re-publish without a `pr_health` poll. |
 | Prune | `prune_local_favourites` drops an entry only when it is not an open issue **and** its repo's open-PR list was fetched without error and lacks the number (`OpenPrs.open_numbers`). |
 | `for #N` hint | Branch pattern `(^|/)N[-_]` plus closing references (`PullRequestManager.get_closing_issue_numbers`), restricted to numbers in `snapshot.issues` of the same repo. Computed in `pr_health`; only a Title tooltip line. Closing refs are memoised in the PR memory entry, keyed by the PR's `updated_at`. |
 | Health without an issue | `assess_open_pr(pr, ...)` next to `assess_pr`; both share one assessment tail. `PrHealth.issue_number` becomes `int \| None`. Review feedback without an issue = unresolved threads + standing changes-requested reviews only (no watermark, no conversation comments, no `label_events`). |
@@ -81,7 +81,9 @@ Modified:
 - `src/mcp_coder/hub/ui/tree_model.py` — pin the PR group last
 - `src/mcp_coder/hub/core/actions/open_issue.py`, `refresh_issue.py`, `issue_history.py` — skip PR rows
 - `src/mcp_coder/hub/core/actions/favourites.py` — Add to favourites on PR rows
-- `src/mcp_coder/hub/core/rows/favourites.py` — prune keeps open PR entries
+- `src/mcp_coder/hub/core/rows/favourites.py` — `local_favourite_keys`, prune keeps open PR entries
+- `tests/hub/core/rows/test_favourites.py` — prune cases for PR entries
+- `tests/hub/core/test_engine_local_favourites.py` — favourite toggle on a PR row
 - `src/mcp_coder/hub/core/columns/basic.py` — `#` double-click `OPEN_PR`, Title tooltip `for #N`
 - `src/mcp_coder/hub/core/columns/__init__.py` — register the Author column
 - `src/mcp_coder/hub/ui/window_chrome.py`, `src/mcp_coder/hub/ui/main_window.py` — View submenu
@@ -94,8 +96,8 @@ Modified:
 2. `prs.unlinked` setting and the `pr_health` refresh on change
 3. `pr_health` collects PR rows → `OPEN_PRS` global fact
 4. `RowView.kind` and the PR-row builder `pr_rows.py`
-5. Publish stage, PR group, pinned last under sort
-6. Actions: issue-only actions skip PR rows, favourites on PR rows, prune
+5. Actions: issue-only actions skip PR rows, favourites on PR rows, prune (before any PR row is published)
+6. Publish stage, PR group, pinned last under sort
 7. Columns: `#` double-click, `for #N` tooltip, Author column
 8. View → Pull requests without issue submenu
 9. Docs
