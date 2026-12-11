@@ -2,15 +2,18 @@
 
 Provides the per-repo section reader (``load_repo_config``), its validation
 (``validate_repo_config``), the distinct executor jobs of all repos
-(``configured_executor_jobs``) and per-repo boolean flags (``get_repo_flag``).
-Kept separate from ``user_config`` so that module stays a pure schema reader,
-free of the ``mcp_workspace_git`` dependency ``get_repo_flag`` pulls in.
+(``configured_executor_jobs``), per-repo boolean flags (``get_repo_flag``) and
+the lookup of a section's ``repo_url`` by section name or ``owner/repo``
+(``resolve_repo_url``). Kept separate from ``user_config`` so that module stays
+a pure schema reader, free of the ``mcp_workspace_git`` and
+``mcp_workspace_github`` dependencies these readers pull in.
 """
 
 import logging
 from pathlib import Path
 
 from mcp_coder.mcp_workspace_git import get_repository_identifier
+from mcp_coder.mcp_workspace_github import RepoIdentifier
 
 from .user_config import (
     find_repo_section_by_url,
@@ -25,6 +28,7 @@ __all__ = [
     "configured_executor_jobs",
     "get_repo_flag",
     "load_repo_config",
+    "resolve_repo_url",
     "validate_repo_config",
 ]
 
@@ -144,6 +148,48 @@ def configured_executor_jobs() -> list[str]:
         return []
     paths = {r.get("executor_job_path") for r in repos.values() if isinstance(r, dict)}
     return sorted(p for p in paths if isinstance(p, str) and p.strip())
+
+
+def resolve_repo_url(value: str) -> str:
+    """Resolve a coordinator section name or ``owner/repo`` to the section's repo_url.
+
+    A value without ``/`` is matched exactly (case-sensitive) against the
+    ``[coordinator.repos.<name>]`` section names. A value with ``/`` is matched
+    case-insensitively against the ``owner/repo`` parsed from each section's
+    ``repo_url``. Sections without a usable ``repo_url`` are skipped.
+
+    Args:
+        value: Section name, or ``owner/repo``.
+
+    Returns:
+        The matching section's ``repo_url``, exactly as written in the config.
+
+    Raises:
+        ValueError: No section matches; the message lists the configured sections.
+    """
+    repos = load_config().get("coordinator", {}).get("repos", {})
+    if not isinstance(repos, dict):
+        repos = {}
+    by_full_name = "/" in value
+    for name, section in repos.items():
+        url = section.get("repo_url") if isinstance(section, dict) else None
+        if not isinstance(url, str) or not url:
+            continue
+        if not by_full_name:
+            if name == value:
+                return url
+            continue
+        try:
+            full_name = RepoIdentifier.from_repo_url(url).full_name
+        except ValueError:
+            continue
+        if full_name.casefold() == value.casefold():
+            return url
+    # The "No coordinator section matches --repo" prefix is matched by /epic_run.
+    raise ValueError(
+        f"No coordinator section matches --repo '{value}' "
+        f"(configured sections: {', '.join(repos) or 'none'})"
+    )
 
 
 def get_repo_flag(project_dir: Path, key: str, default: bool = False) -> bool:
