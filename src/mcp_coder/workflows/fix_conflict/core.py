@@ -23,6 +23,7 @@ from mcp_coder.workflow_steps.rebase import (
     BRANCH_MOVED_REASON,
     RebaseOutcome,
     _poll_mergeable_state,
+    plain_reason,
 )
 from mcp_coder.workflow_utils.failure_handling import (
     WorkflowFailure,
@@ -37,32 +38,6 @@ from mcp_coder.workflow_utils.phase_log import log_phase
 from mcp_coder.workflows.rebase_automated import rebase_with_llm_fallback
 
 logger = logging.getLogger(__name__)
-
-# Plain words for every not-ok RebaseReason, for the end line and the banner.
-_PLAIN_REASONS: dict[str, str] = {
-    "dirty_tree": "uncommitted changes in the working tree",
-    "no_base": "no base branch detected",
-    "base_missing": "base branch not found on origin",
-    "conflict": "rebase stopped on conflicts",
-    "rebase_failed": "git rebase failed",
-    "push_failed": "push failed",
-    "branch_moved": "origin/{branch} has commits this checkout does not have",
-}
-
-
-def _plain_reason(outcome: RebaseOutcome, branch: str) -> str:
-    """Return the outcome's reason in plain words, followed by ``llm_detail``.
-
-    Args:
-        outcome: The rebase outcome
-        branch: Current branch, filled into ``{branch}``
-
-    Returns:
-        The plain reason (the raw reason when unknown), with
-        `` - <llm_detail>`` appended when the LLM rebase left a detail.
-    """
-    text = _PLAIN_REASONS.get(outcome.reason, outcome.reason).format(branch=branch)
-    return f"{text} - {outcome.llm_detail}" if outcome.llm_detail else text
 
 
 def _ok_facts(outcome: RebaseOutcome) -> str:
@@ -114,7 +89,7 @@ def _fail(project_dir: Path, verdict: str, outcome: RebaseOutcome, branch: str) 
             message=(
                 verdict
                 if outcome.ok
-                else f"{verdict} - {_plain_reason(outcome, branch)}"
+                else f"{verdict} - {plain_reason(outcome, branch)}"
             ),
         ),
         comment,
@@ -248,7 +223,7 @@ def run_fix_conflict_workflow(
             logger.warning(
                 "Fix conflict: ok - %s (%s), but GitHub reports no conflict%s (%s)",
                 what,
-                _plain_reason(outcome, branch),
+                plain_reason(outcome, branch),
                 extra,
                 total(),
             )

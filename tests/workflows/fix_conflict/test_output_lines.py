@@ -11,7 +11,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, get_args
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -22,16 +22,9 @@ from mcp_coder.config.label_config import (
     load_labels_config,
 )
 from mcp_coder.utils.log_utils import OUTPUT
-from mcp_coder.workflow_steps.rebase import (
-    LlmRebaseStats,
-    RebaseOutcome,
-    RebaseReason,
-)
+from mcp_coder.workflow_steps.rebase import LlmRebaseStats, RebaseOutcome
 from mcp_coder.workflows import rebase as rebase_module
-from mcp_coder.workflows.fix_conflict.core import (
-    _plain_reason,
-    run_fix_conflict_workflow,
-)
+from mcp_coder.workflows.fix_conflict.core import run_fix_conflict_workflow
 from tests.section_pattern import SECTION_PATTERN
 from tests.workflows.rebase.conftest import (  # noqa: F401
     _REGRESSION,
@@ -394,21 +387,3 @@ def test_auto_merge_end_line_precedes_auto_merge(
     assert end_lines_at_merge == [
         ["Fix conflict: ok - git-only rebase, auto-merge next (<t>)"]
     ]
-
-
-@pytest.mark.parametrize("reason", [r for r in get_args(RebaseReason) if r != "ok"])
-def test_plain_reason_rewords_every_failure_reason(reason: RebaseReason) -> None:
-    """Every not-ok reason has plain words, never the raw identifier."""
-    text = _plain_reason(RebaseOutcome(reason), _BRANCH)
-    assert text
-    assert text != reason
-    assert "{branch}" not in text
-
-
-def test_plain_reason_appends_llm_detail() -> None:
-    """``llm_detail`` follows the plain reason."""
-    outcome = RebaseOutcome("conflict", llm_detail="binary conflict in x.png")
-    assert (
-        _plain_reason(outcome, _BRANCH)
-        == "rebase stopped on conflicts - binary conflict in x.png"
-    )

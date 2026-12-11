@@ -58,6 +58,22 @@ BRANCH_MOVED_NEXT_STEP = (
 )
 _COULD_NOT_VERIFY = "Could not verify `origin/<branch>`; not pushing"
 
+# Plain words for every not-ok RebaseReason, shared by all callers' outcome text.
+PLAIN_REASONS: dict[str, str] = {
+    "dirty_tree": "uncommitted changes in the working tree",
+    "no_base": "no base branch detected",
+    "base_missing": "base branch not found on origin",
+    "conflict": "rebase stopped on conflicts",
+    "rebase_failed": "rebase failed",
+    "push_failed": "push failed",
+    "branch_moved": "origin/{branch} has commits this checkout does not have",
+}
+
+# Outcomes that callers continuing without a rebase log at WARNING, not OUTPUT.
+WARN_REASONS: frozenset[str] = frozenset(
+    {"dirty_tree", "base_missing", "branch_moved", "push_failed"}
+)
+
 _POLL_ATTEMPTS = 6
 _POLL_INTERVAL_SECONDS = 5
 
@@ -117,6 +133,72 @@ class RebaseOutcome:
         HEAD is there because this step pushed it or because it already was.
         """
         return self.reason == "ok"
+
+
+def _reason_text(outcome: RebaseOutcome, branch: str | None) -> str:
+    """Return the map text of ``outcome.reason`` with ``{branch}`` filled in."""
+    return PLAIN_REASONS.get(outcome.reason, outcome.reason).format(
+        branch=branch or "<branch>"
+    )
+
+
+def plain_reason(outcome: RebaseOutcome, branch: str | None) -> str:
+    """Return the outcome's reason in plain words, followed by ``llm_detail``.
+
+    Args:
+        outcome: The rebase outcome
+        branch: Current branch, filled into ``{branch}``; None gives ``<branch>``
+
+    Returns:
+        The plain reason (the raw reason when unknown), with
+        `` - <llm_detail>`` appended when the LLM rebase left a detail.
+    """
+    text = _reason_text(outcome, branch)
+    return f"{text} - {outcome.llm_detail}" if outcome.llm_detail else text
+
+
+def rebase_outcome_line(outcome: RebaseOutcome, branch: str | None, prefix: str) -> str:
+    """Return the log line telling how a git-only rebase ended.
+
+    ``llm_detail`` is left out: callers that ran the LLM rebase log it themselves.
+
+    Args:
+        outcome: A not-ok rebase outcome
+        branch: Current branch, filled into ``{branch}`` and the push hint;
+            None gives ``<branch>``
+        prefix: Text placed in front of the plain reason, e.g. ``"Auto-merge: "``
+
+    Returns:
+        ``prefix`` + the plain reason, with the likely conflicting files for
+        ``conflict``, the next step for ``push_failed``, and
+        `` - aborted, branch unchanged`` only when the abort was verified.
+    """
+    text = _reason_text(outcome, branch)
+    if outcome.reason == "conflict" and outcome.files:
+        text += f" (likely in {len(outcome.files)} file(s): {', '.join(outcome.files)})"
+    if outcome.reason == "push_failed":
+        text += f" - check origin/{branch or '<branch>'} before re-running"
+    if outcome.branch_unchanged:
+        text += " - aborted, branch unchanged"
+    return prefix + text
+
+
+def comment_reason(outcome: RebaseOutcome) -> str:
+    """Return the ``Reason`` field of an issue comment for a not-ok outcome.
+
+    Comments carry the files and the LLM detail in separate fields
+    (``Likely conflicting files``, ``LLM rebase``), so neither is repeated here.
+
+    Args:
+        outcome: A not-ok rebase outcome
+
+    Returns:
+        ``BRANCH_MOVED_REASON`` for ``branch_moved``, else the plain reason
+        (the raw reason when unknown).
+    """
+    if outcome.reason == "branch_moved":
+        return BRANCH_MOVED_REASON
+    return PLAIN_REASONS.get(outcome.reason, outcome.reason)
 
 
 def _get_rebase_target_branch(project_dir: Path) -> str | None:
