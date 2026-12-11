@@ -44,9 +44,11 @@ agent's frontmatter.
   `merge-pr` decides whether its repo has a section.
 - **Merging → How:** delete the log path the operator reports (`delete_this_file`), not a
   fixed name. When withdrawn (`TaskStop`), the operator reports no log path: leave the log
-  for the end-of-run cleanup. **Watching** (run folder bullet): at the end list
-  `.scratch/merge_pr_*.log` with `search_files`, then delete each match with
-  `delete_this_file` (it takes no glob).
+  for the end-of-run cleanup. **Watching** (run folder bullet): at the end delete, with
+  `delete_this_file`, only the logs of this run's own children that are still there:
+  `.scratch/merge_pr_<N>.log` for a local child, `.scratch/merge_pr_<owner>_<repo>_<N>.log`
+  for a child in another repo. Leave every other `merge_pr_*` log alone: `.scratch/` is
+  shared with other sessions.
 - **Withdrawn while running**, **Merged**, **After a merge:** `github_pr_view` /
   the `status` launch with `reference_name` for another repo's child.
 - **Stops → Writes outside the flow:** "writes in another repo beyond analysis,

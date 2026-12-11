@@ -36,8 +36,10 @@ a coordinator section keep the ready-to-merge stop.
 - **Hook.** `tools/hooks/epic_run_operator_allow.py` allows two more fixed Bash shapes
   (section form and `owner/repo` form), each with its own log name; `\1` is the issue
   number.
-- **`/epic_run` doesn't know log-name shapes.** The operator reports the log path; the
-  skill deletes the path it got, and `.scratch/merge_pr_*.log` at the run's end.
+- **`/epic_run` log cleanup.** The operator reports the log path; the
+  skill deletes the path it got. At the run's end it deletes only its own children's
+  leftover logs (`merge_pr_<N>.log` local, `merge_pr_<owner>_<repo>_<N>.log` sibling), no
+  `merge_pr_*` glob: `.scratch/` is shared with other sessions.
   Bookkeeping uses `owner/repo#N` for another repo's child (one rule in "Logs").
 - **Regexes documented once** (`docs/repository-setup/agent-permissions.md`); the other
   permission docs describe the shape in words and link there.
