@@ -25,6 +25,11 @@ wording of that sentence or cell.
   with
   "Without an open PR (also after a failed PR lookup), `_check_ci` reads CI through `PullRequestCache.branch_ci_status(branch)`: keyed by branch, fingerprint = the branch's run marker, only final results and \"no runs\" are stored; a no-PR result is never final, so the same 2-min throttle applies to those issues."
 
+### `docs/hub/data-model.md` (§5.3 table, `PR / branch` row)
+
+- In the source cell, replace "`PrHealth.lookup_error` (G3; incl. `CIStatusData.lookup_failed`)"
+  with "`PrHealth.lookup_error` (G3; incl. `\"ci\"` when the branch-CI lookup raises)".
+
 ### `docs/hub/data-inventory/pr.md` (table rows)
 
 - `ci_run` row:
