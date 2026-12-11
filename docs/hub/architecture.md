@@ -195,7 +195,7 @@ Not done: moving the engine into a separate process. It would remove GIL content
 
 ## 7. Packaging and start
 
-- Extra `hub = ["PySide6"]` (D-10). `mcp-coder hub` without it raises with an install hint, like the LangChain extras.
+- Extra `hub = ["PySide6>=6.8"]` (D-10; 6.8+ for `QStyleHints.setColorScheme`). `mcp-coder hub` without it raises with an install hint, like the LangChain extras.
 - `psutil` is already a dependency (vscodeclaude detection).
 - mcp-workspace is installed unpinned from GitHub; changes there need no version bump in `pyproject.toml`.
 - Start: `mcp-coder hub`. Autostart at login is out of scope.

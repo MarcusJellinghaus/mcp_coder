@@ -10,7 +10,7 @@ from collections.abc import Callable, Mapping, Sequence
 from functools import partial
 from typing import Any, cast
 
-from PySide6.QtCore import QPoint, Qt, QTimer
+from PySide6.QtCore import QEvent, QPoint, Qt, QTimer
 from PySide6.QtGui import QAction, QCloseEvent, QKeySequence
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -25,7 +25,7 @@ from PySide6.QtWidgets import (
 from ..core import actions
 from ..core.model import FooterItem, HubSnapshot, IssueKey
 from ..core.options import HubOptions
-from . import extensions, layout, persistence
+from . import extensions, layout, persistence, theme
 from .adapter import QtSnapshotBridge
 from .base import HubEngineLike
 from .chrome import apply_chrome
@@ -187,8 +187,9 @@ class HubMainWindow(WindowChrome):
             self.docks[spec.id] = dock
 
     def _build_view_entries(self) -> None:
-        """Add Zoom in / Zoom out / Reset zoom and Reset layout to the View menu."""
+        """Add Theme, Zoom in / Zoom out / Reset zoom and Reset layout to View."""
         view = self.menu("View")
+        theme.build_theme_menu(view.addMenu("Theme"), self._engine.settings)
         view.addSeparator()
         entries: tuple[tuple[str, tuple[str, ...], Callable[[], None]], ...] = (
             ("Zoom in", ("Ctrl++", "Ctrl+="), partial(self._on_zoom_step, 1)),
@@ -202,6 +203,29 @@ class HubMainWindow(WindowChrome):
         view.addSeparator()
         reset = view.addAction("Reset layout")
         reset.triggered.connect(partial(self._on_view_entry, self.reset_layout))
+
+    def changeEvent(  # pylint: disable=invalid-name  # Qt override
+        self, event: QEvent
+    ) -> None:
+        """Re-apply the palette-derived colours after a palette change.
+
+        Deferred: the window receives ``PaletteChange`` before its children
+        have their new palette. The receiver context drops the queued call
+        once the window is destroyed.
+        """
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.PaletteChange:
+            QTimer.singleShot(0, self, self._apply_palette)
+
+    def _apply_palette(self) -> None:
+        """Re-run everything that read the palette once: chrome, tree, footer."""
+        apply_chrome(self, self.toolbar)
+        self.model.reset_palette_cache()
+        self.tree.viewport().update()
+        self.tree.header().viewport().update()
+        snapshot = self.model.snapshot
+        if snapshot is not None:
+            self._render_footer(snapshot.footer)
 
     def _install_extensions(self) -> None:
         """Run every UI extension's ``install`` on the built window."""

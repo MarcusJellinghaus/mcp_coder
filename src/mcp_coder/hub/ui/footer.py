@@ -3,6 +3,7 @@
 Labels are keyed by ``FooterItem.id`` and updated in place, so a snapshot
 does not rebuild the footer. A red message slot at the start of the left zone
 shows a failed action or a refusal; while it shows, ``last_fetch`` is hidden.
+Its red has a light and a dark variant, re-picked on every ``update_items``.
 """
 
 from __future__ import annotations
@@ -13,12 +14,15 @@ from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QWidget
 
 from ..core.model import Attention, FooterItem, FooterZone
+from .theme import background, is_dark
 from .tree_model import ATTENTION_COLOURS
 
-__all__ = ["MESSAGE_STYLE", "FooterBar"]
+__all__ = ["DARK_MESSAGE_STYLE", "MESSAGE_STYLE", "FooterBar"]
 
 MESSAGE_STYLE = "color: #c00000;"
-"""Style of the message slot."""
+"""Style of the message slot in light."""
+DARK_MESSAGE_STYLE = "color: #ff6b6b;"
+"""Style of the message slot in dark."""
 _LAST_FETCH = "last_fetch"
 """Footer item the message replaces while it shows."""
 _ZONES: tuple[FooterZone, ...] = ("left", "centre", "right")
@@ -26,11 +30,20 @@ _SPACING = 12
 """Gap between labels within a zone, in pixels."""
 
 
-def _style(item: FooterItem) -> str:
-    """Return the label stylesheet of ``item``: its attention background."""
+def _style(item: FooterItem, dark: bool) -> str:
+    """Return the label stylesheet of ``item``: its attention background.
+
+    ``dark`` picks the dark replacement of the attention tint.
+    """
     if item.attention == Attention.NONE:
         return ""
-    return f"background-color: {ATTENTION_COLOURS[item.attention].name()};"
+    colour = background(ATTENTION_COLOURS[item.attention], dark)
+    return f"background-color: {colour.name()};"
+
+
+def _message_style(dark: bool) -> str:
+    """Return the message slot stylesheet for a dark or light palette."""
+    return DARK_MESSAGE_STYLE if dark else MESSAGE_STYLE
 
 
 class FooterBar(QWidget):
@@ -51,7 +64,7 @@ class FooterBar(QWidget):
             layout.addLayout(zone_layout)
             self._zones[zone] = zone_layout
         self.message = QLabel(self)
-        self.message.setStyleSheet(MESSAGE_STYLE)
+        self.message.setStyleSheet(_message_style(is_dark(self.palette())))
         self.message.hide()
         self._zones["left"].addWidget(self.message)
         self._message_timer = QTimer(self)
@@ -64,6 +77,10 @@ class FooterBar(QWidget):
         positions = dict.fromkeys(_ZONES, 0)
         # The message slot keeps the first place of the left zone.
         positions["left"] = 1
+        dark = is_dark(self.palette())
+        message_style = _message_style(dark)
+        if self.message.styleSheet() != message_style:
+            self.message.setStyleSheet(message_style)
         seen: set[str] = set()
         for item in items:
             label = self.labels.get(item.id)
@@ -77,7 +94,7 @@ class FooterBar(QWidget):
             tooltip = item.tooltip or ""
             if label.toolTip() != tooltip:
                 label.setToolTip(tooltip)
-            style = _style(item)
+            style = _style(item, dark)
             if label.styleSheet() != style:
                 label.setStyleSheet(style)
             seen.add(item.id)

@@ -427,6 +427,7 @@ An unreadable `hub.json` (not a JSON object, zero bytes, NUL bytes) → the sett
 | `tray` | `{close_to_tray: bool}` | F11 | `{true}` | R-105 |
 | `repo_extras.<name>.chore_label` | `str` per repo; empty = default | F12 | `chores` | R-102 |
 | `log` | `{level}` | F6 | `INFO` | R-82 |
+| `ui` | `{theme: "system" \| "light" \| "dark"}` | hub UI (#1732) | `system`; unknown value → `system` | — |
 | `favourites.local` | `list[str]` of `owner/repo#N`, this machine's favourites; cleaned on every read and write; written by `HubEngine.set_local_favourite`, pruned after a full publish | F11 | `[]` | R-100 |
 
 The favourite label (R-100) is not a `hub.json` key: it is a `labels.json` `hub_labels` entry (`"favourite": true`).

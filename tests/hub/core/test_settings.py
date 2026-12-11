@@ -69,6 +69,11 @@ def test_log_level_default_and_saved_value_wins() -> None:
     assert Settings({"log": {"level": "ERROR"}}).get("log.level") == "ERROR"
 
 
+def test_theme_default_and_saved_value_wins() -> None:
+    assert Settings({}).get("ui.theme") == "system"
+    assert Settings({"ui": {"theme": "dark"}}).get("ui.theme") == "dark"
+
+
 def test_unknown_top_level_keys_survive_save(hub_json: Path) -> None:
     hub_json.write_text(json.dumps({"table": {"widths": [1, 2]}}), encoding="utf-8")
     store = SettingsStore(hub_json)
