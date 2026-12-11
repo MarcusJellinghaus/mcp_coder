@@ -23,6 +23,19 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: Toolbar toggles as raised push buttons in labelled groups — [step_1.md](./steps/step_1.md)
+
+- [ ] Implementation: tests + `ToolbarToggle.kind` / `group`, `toggle_text`, `QPushButton` rendering with group labels, `toggle_colours` + checked rules in `apply_chrome`, docs row
+- [ ] Quality checks (format, mypy, ruff, unit + `hub_ui_integration` tests listed in step) — fix all issues
+- [ ] Commit message prepared
+
+### Step 2: Refresh button (⟳), F5 / Shift+F5, footer busy slot — [step_2.md](./steps/step_2.md)
+
+- [ ] Implementation: tests + `HubEngineLike.refresh`, `FakeEngine.refresh`, refresh `QAction`s / toolbar button / View menu, footer `set_busy`, removal of registry refresh actions + menu entries, docs row
+- [ ] Quality checks (format, mypy, ruff, lint-imports, listed tests, full unit suite, file size) — fix all issues
+- [ ] Commit message prepared
 
 ## Pull Request
+
+- [ ] PR review: review the full branch diff against the base branch and address findings
+- [ ] PR summary prepared
