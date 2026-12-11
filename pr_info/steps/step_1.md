@@ -85,7 +85,10 @@ not git_integration and not claude_cli_integration and not copilot_cli_integrati
 2. `run_pytest_check(markers=[<new filter>])`: the full unit suite, once.
 3. `run_mypy_check`, `run_ruff_check`.
 4. Re-run the precondition search: no hits outside `pr_info/`.
-5. `run_format_code`, then `git_commit` with explicit `paths` (the six files above).
+5. Read the `.claude/CLAUDE.md` "Markers:" line (around line 110): it ends with
+   `` `hub_ui_integration`. `` and no longer lists `` `integration` ``. The check 4 pattern
+   does not match that text.
+6. `run_format_code`, then `git_commit` with explicit `paths` (the six files above).
 
 ## Commit message
 
