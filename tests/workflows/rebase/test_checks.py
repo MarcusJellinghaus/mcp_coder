@@ -1,6 +1,6 @@
 """Unit tests for the rebase check layer over the ``rebase`` bindings.
 
-``load_toolkit`` and ``run_binding`` are patched to return ``ActionResult``s
+``load_toolkit`` and ``run_request`` are patched to return ``ActionResult``s
 directly, except for one test that runs the real ``PythonToolkit``.
 """
 
@@ -21,7 +21,7 @@ from mcp_coder.workflows.rebase_checks import (
 )
 
 _LOAD = "mcp_coder.workflows.rebase_checks.load_toolkit"
-_RUN = "mcp_coder.workflows.rebase_checks.run_binding"
+_RUN = "mcp_coder.workflows.rebase_checks.run_request"
 
 
 def _findings(*keys: str, fix_text: str = "") -> ActionResult:
@@ -40,7 +40,7 @@ def _run_with(
     """Run ``_run_all_checks`` with a patched toolkit returning ``results``.
 
     Returns:
-        ``(keys, run_binding_mock)``.
+        ``(keys, run_request_mock)``.
     """
     keys, _, mock_run = _run_full(tmp_path, results, automated)
     return keys, mock_run
@@ -51,12 +51,18 @@ def _run_full(
 ) -> tuple[set[str], dict[str, str], MagicMock]:
     """Like ``_run_with``, also returning the fix texts.
 
+    Both binding entries hold the requests of ``results``; ``run_request``
+    returns their results in order.
+
     Returns:
-        ``(keys, fix_texts, run_binding_mock)``.
+        ``(keys, fix_texts, run_request_mock)``.
     """
+    requests = [request for request, _ in results]
+    loaded = MagicMock()
+    loaded.config.bindings = {"rebase": requests, "rebase_automated": requests}
     with (
-        patch(_LOAD, return_value=MagicMock()),
-        patch(_RUN, return_value=results) as mock_run,
+        patch(_LOAD, return_value=loaded),
+        patch(_RUN, side_effect=[result for _, result in results]) as mock_run,
     ):
         keys, fix_texts = _run_all_checks(tmp_path, automated)
     return keys, fix_texts, mock_run
@@ -90,8 +96,48 @@ class TestRunAllChecks:
         self, tmp_path: Path, automated: bool, entry: str
     ) -> None:
         """``automated`` selects the ``rebase_automated`` binding."""
-        _, mock_run = _run_with(tmp_path, [], automated=automated)
-        assert mock_run.call_args.args[1:] == (tmp_path, entry)
+        loaded = MagicMock()
+        loaded.config.bindings = {
+            "rebase": ["test@standard"],
+            "rebase_automated": ["test@unattended", "check@standard"],
+        }
+        with (
+            patch(_LOAD, return_value=loaded),
+            patch(_RUN, return_value=ActionResult("ok", "ok")) as mock_run,
+        ):
+            _run_all_checks(tmp_path, automated)
+        requests = [call.args[2] for call in mock_run.call_args_list]
+        assert requests == loaded.config.bindings[entry]
+        assert all(call.args[1] == tmp_path for call in mock_run.call_args_list)
+
+    def test_one_info_line_per_request(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """Each request logs one INFO line with request, status and summary."""
+        with caplog.at_level(logging.INFO, logger=rebase_checks.__name__):
+            _run_with(
+                tmp_path,
+                [
+                    ("test@unattended", ActionResult("ok", "5210 passed")),
+                    ("check@standard", _findings("a")),
+                ],
+            )
+        messages = [
+            r.getMessage()
+            for r in caplog.records
+            if r.name == rebase_checks.__name__ and r.levelno == logging.INFO
+        ]
+        assert len(messages) == 2
+        assert "test@unattended ok: 5210 passed (" in messages[0]
+        assert "check@standard findings: found (" in messages[1]
+
+    def test_multiline_summary_logged_on_one_line(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """A multi-line summary is collapsed onto the request's line."""
+        with caplog.at_level(logging.INFO, logger=rebase_checks.__name__):
+            _run_with(tmp_path, [("test@standard", ActionResult("ok", "a\n  b"))])
+        assert "test@standard ok: a b (" in caplog.text
 
     def test_error_result_raises_naming_request(self, tmp_path: Path) -> None:
         """An ``error`` result is an infrastructure failure naming the request."""

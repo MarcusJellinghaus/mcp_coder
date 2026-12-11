@@ -66,7 +66,7 @@ mcp-coder --log-level LEVEL            # DEBUG, INFO, OUTPUT, WARNING, ERROR or 
 mcp-coder help                         # Categorized command overview
 ```
 
-OUTPUT shows what a user running a command needs: one line per workflow stage, the outcomes and unusual cases that ended fine; INFO adds the detail for a log file.
+OUTPUT is the default level. Which level each kind of line uses: [Logging](architecture/logging.md).
 
 ## Common Options
 

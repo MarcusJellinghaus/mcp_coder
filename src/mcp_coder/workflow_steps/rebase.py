@@ -21,6 +21,7 @@ from mcp_coder.mcp_workspace_git import (
     git_diff,
     git_merge_base,
     has_staged_changes,
+    is_rebase_in_progress,
     is_staged_diff_cr_only,
     probe_rebase_conflicts,
     rebase_onto_branch,
@@ -62,6 +63,24 @@ _POLL_INTERVAL_SECONDS = 5
 
 
 @dataclass(frozen=True)
+class LlmRebaseStats:
+    """Facts of a successful LLM rebase, for end lines.
+
+    Attributes:
+        files_resolved: Distinct non-``pr_info/`` files the LLM resolved,
+            across all conflict stops.
+        regressions_fixed: Regressions of the first verify run that the fix
+            loop cleared.
+        checks_seconds: Wall time of all check runs (baseline, verify,
+            re-checks).
+    """
+
+    files_resolved: int
+    regressions_fixed: int
+    checks_seconds: float
+
+
+@dataclass(frozen=True)
 class RebaseOutcome:
     """Result of a rebase-and-push attempt.
 
@@ -75,6 +94,12 @@ class RebaseOutcome:
             files (``conflict``); empty otherwise.
         llm_detail: What the LLM rebase fallback did, or why it was skipped;
             None when it did not run.
+        branch_unchanged: True only on a ``conflict`` / ``rebase_failed``
+            outcome after verifying that no rebase is in progress and HEAD is
+            back at its pre-rebase SHA; False everywhere else.
+        llm_stats: Facts of the LLM rebase; non-None exactly when the LLM
+            rebase path ended ``"ok"``. On an ``"ok"`` outcome, None means no
+            LLM rebase ran (git-only).
     """
 
     reason: RebaseReason
@@ -82,6 +107,8 @@ class RebaseOutcome:
     base_sha: str | None = None
     files: tuple[str, ...] = ()
     llm_detail: str | None = None
+    branch_unchanged: bool = False
+    llm_stats: LlmRebaseStats | None = None
 
     @property
     def ok(self) -> bool:
@@ -288,8 +315,34 @@ def _up_to_date_branch(project_dir: Path) -> str | None:
     return branch if head and head == remote else None
 
 
+def _branch_unchanged(project_dir: Path, pre_sha: str) -> bool:
+    """Return True when no rebase is in progress and HEAD equals ``pre_sha``. Never raises.
+
+    Args:
+        project_dir: Path to the project directory
+        pre_sha: HEAD before the rebase
+
+    Returns:
+        True only when both facts were verified; False when either differs or
+        the check fails.
+    """
+    try:
+        return (
+            not is_rebase_in_progress(project_dir)
+            and get_latest_commit_sha(project_dir) == pre_sha
+        )
+    except Exception:  # pylint: disable=broad-exception-caught
+        logger.debug("Could not verify the branch after a failed rebase", exc_info=True)
+        return False
+
+
 @log_phase("rebase")
-def _attempt_rebase_and_push(project_dir: Path) -> RebaseOutcome:
+def _attempt_rebase_and_push(
+    project_dir: Path,
+    *,
+    start_level: int = logging.INFO,
+    start_message: str = "Rebasing onto origin/%s...",
+) -> RebaseOutcome:
     """Attempt to rebase onto parent branch and push. Never fails workflow.
 
     Line-ending-only dirt does not block the rebase: it is renormalized and
@@ -297,6 +350,8 @@ def _attempt_rebase_and_push(project_dir: Path) -> RebaseOutcome:
 
     Args:
         project_dir: Path to the project directory
+        start_level: Log level of the line logged when the rebase starts.
+        start_message: Format of that line; ``%s`` takes the base branch.
 
     Returns:
         RebaseOutcome with reason ``"ok"`` when the rebase succeeded and the
@@ -306,7 +361,8 @@ def _attempt_rebase_and_push(project_dir: Path) -> RebaseOutcome:
         files with more than line-ending changes; untracked files alone do
         not count), ``"no_base"`` (no target
         detected), ``"base_missing"`` (base not on origin), ``"conflict"`` /
-        ``"rebase_failed"`` (rebase did not complete), ``"branch_moved"``
+        ``"rebase_failed"`` (rebase did not complete; ``branch_unchanged``
+        tells whether the abort was verified clean), ``"branch_moved"``
         (``origin/<branch>`` has commits this checkout does not have; rebase
         undone, nothing pushed) or ``"push_failed"`` (the push failed, or the
         branch check could not run; in that case rebase undone, nothing pushed).
@@ -340,12 +396,18 @@ def _attempt_rebase_and_push(project_dir: Path) -> RebaseOutcome:
         logger.warning("Skipping rebase: could not read HEAD")
         return RebaseOutcome("rebase_failed", target, _base_sha(project_dir, target))
 
-    logger.info("Rebasing onto origin/%s...", target)
+    logger.log(start_level, start_message, target)
     rebased = rebase_onto_branch(project_dir, target)
     sha = _base_sha(project_dir, target)
     if not rebased:
         reason, files = _classify_failed_rebase(project_dir, target)
-        return RebaseOutcome(reason, target, sha, files)
+        return RebaseOutcome(
+            reason,
+            target,
+            sha,
+            files,
+            branch_unchanged=_branch_unchanged(project_dir, pre_sha),
+        )
 
     # Checked after the rebase, whose own fetch could outdate an earlier check.
     status = _check_branch_not_moved(project_dir, pre_sha)

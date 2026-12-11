@@ -63,6 +63,15 @@ def mock_remote_sha() -> Iterator[MagicMock]:
 
 
 @pytest.fixture(autouse=True)
+def mock_rebase_in_progress() -> Iterator[MagicMock]:
+    """Report a rebase still in progress, so failed outcomes keep branch_unchanged False."""
+    with patch(
+        f"{_MODULE}.is_rebase_in_progress", return_value=True
+    ) as mock_in_progress:
+        yield mock_in_progress
+
+
+@pytest.fixture(autouse=True)
 def mock_branch_check() -> Iterator[None]:
     """Keep the branch-moved check off real git; it passes."""
     with (
@@ -95,6 +104,10 @@ class TestRebaseOutcome:
     def test_ok_true_only_for_ok(self) -> None:
         """Test .ok is True for the "ok" reason."""
         assert RebaseOutcome("ok", "main", "abc1234").ok is True
+
+    def test_llm_stats_defaults_to_none(self) -> None:
+        """Test llm_stats is None unless the LLM rebase path set it."""
+        assert RebaseOutcome("ok", "main", "abc1234").llm_stats is None
 
 
 class TestBaseSha:

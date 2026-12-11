@@ -8,6 +8,7 @@ accordingly. Runs inside the Jenkins job's own checkout, dispatched from
 """
 
 import logging
+import time
 from pathlib import Path
 
 from mcp_coder.mcp_workspace_git import (
@@ -26,6 +27,7 @@ from mcp_coder.workflow_steps.rebase import (
 from mcp_coder.workflow_utils.failure_handling import (
     WorkflowFailure,
     build_failure_comment,
+    format_elapsed_time,
     handle_workflow_failure,
     post_issue_comment,
     run_guarded,
@@ -36,8 +38,55 @@ from mcp_coder.workflows.rebase_automated import rebase_with_llm_fallback
 
 logger = logging.getLogger(__name__)
 
+# Plain words for every not-ok RebaseReason, for the end line and the banner.
+_PLAIN_REASONS: dict[str, str] = {
+    "dirty_tree": "uncommitted changes in the working tree",
+    "no_base": "no base branch detected",
+    "base_missing": "base branch not found on origin",
+    "conflict": "rebase stopped on conflicts",
+    "rebase_failed": "git rebase failed",
+    "push_failed": "push failed",
+    "branch_moved": "origin/{branch} has commits this checkout does not have",
+}
 
-def _fail(project_dir: Path, verdict: str, outcome: RebaseOutcome) -> None:
+
+def _plain_reason(outcome: RebaseOutcome, branch: str) -> str:
+    """Return the outcome's reason in plain words, followed by ``llm_detail``.
+
+    Args:
+        outcome: The rebase outcome
+        branch: Current branch, filled into ``{branch}``
+
+    Returns:
+        The plain reason (the raw reason when unknown), with
+        `` - <llm_detail>`` appended when the LLM rebase left a detail.
+    """
+    text = _PLAIN_REASONS.get(outcome.reason, outcome.reason).format(branch=branch)
+    return f"{text} - {outcome.llm_detail}" if outcome.llm_detail else text
+
+
+def _ok_facts(outcome: RebaseOutcome) -> str:
+    """Return the key facts of an ``ok`` outcome for the end line.
+
+    Args:
+        outcome: An ``ok`` rebase outcome
+
+    Returns:
+        ``"git-only rebase"`` when no LLM rebase ran, else the LLM rebase's
+        resolved-file and regression counts.
+    """
+    stats = outcome.llm_stats
+    if stats is None:
+        return "git-only rebase"
+    fixes = (
+        f"{stats.regressions_fixed} regression(s) fixed"
+        if stats.regressions_fixed
+        else "no regressions"
+    )
+    return f"LLM rebase, {stats.files_resolved} file(s) resolved, {fixes}"
+
+
+def _fail(project_dir: Path, verdict: str, outcome: RebaseOutcome, branch: str) -> None:
     """status-74 verdict: "Fix Conflict Failed" comment + pr_merge_conflict label."""
     files_label = (
         "Likely conflicting files"
@@ -62,7 +111,11 @@ def _fail(project_dir: Path, verdict: str, outcome: RebaseOutcome) -> None:
         WorkflowFailure(
             category="pr_merge_conflict",
             stage="Merge-conflict verdict",
-            message=verdict,
+            message=(
+                verdict
+                if outcome.ok
+                else f"{verdict} - {_plain_reason(outcome, branch)}"
+            ),
         ),
         comment,
         project_dir,
@@ -128,6 +181,11 @@ def run_fix_conflict_workflow(
     """
 
     def body() -> int:
+        started = time.monotonic()
+
+        def total() -> str:
+            return format_elapsed_time(time.monotonic() - started)
+
         with log_phase("branch_lookup") as phase:
             branch = get_current_branch_name(project_dir)
             if branch is None:
@@ -139,7 +197,6 @@ def run_fix_conflict_workflow(
         outcome = rebase_with_llm_fallback(
             project_dir, provider, mcp_config, settings_override
         )
-        logger.log(OUTPUT, "Rebase result: %s", outcome.reason)
 
         with log_phase("merge_verdict") as phase:
             state = _poll_mergeable_state(project_dir, branch)
@@ -156,7 +213,7 @@ def run_fix_conflict_workflow(
 
             if verdict:
                 phase.fail()
-                _fail(project_dir, verdict, outcome)
+                _fail(project_dir, verdict, outcome, branch)
                 return 1
         if outcome.reason == "branch_moved":
             _post_branch_moved_comment(project_dir, branch, outcome)
@@ -164,8 +221,36 @@ def run_fix_conflict_workflow(
             # Safe: status-10 detection re-checks "dirty" on every poll.
             logger.log(
                 OUTPUT,
-                "mergeable_state still unknown after poll cap but rebase "
-                "succeeded - returning to status-10",
+                "GitHub has not computed the merge state yet; the rebase "
+                "completed, so this is not a conflict",
+            )
+        extra = ", auto-merge next" if auto_merge else ""
+        if outcome.ok:
+            stats = outcome.llm_stats
+            checks = (
+                f", checks {format_elapsed_time(stats.checks_seconds)}" if stats else ""
+            )
+            logger.log(
+                OUTPUT,
+                "Fix conflict: ok - %s%s (%s%s)",
+                _ok_facts(outcome),
+                extra,
+                total(),
+                checks,
+            )
+        else:
+            # push_failed can follow a completed (LLM) rebase: only the push failed.
+            what = (
+                "branch not pushed"
+                if outcome.reason == "push_failed"
+                else "rebase did not complete"
+            )
+            logger.warning(
+                "Fix conflict: ok - %s (%s), but GitHub reports no conflict%s (%s)",
+                what,
+                _plain_reason(outcome, branch),
+                extra,
+                total(),
             )
         if auto_merge:
             issue_number = resolve_merge_issue_number(project_dir, branch)

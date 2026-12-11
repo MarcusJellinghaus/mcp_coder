@@ -26,6 +26,7 @@ def _call_prompt_in_session(
     session_id: str | None = None,
     response: dict[str, Any] | None = None,
     store_side_effect: Exception | None = None,
+    store_return: str = "",
 ) -> tuple[tuple[str, str | None], MagicMock, MagicMock]:
     """Invoke ``_prompt_in_session`` with mocks.
 
@@ -40,6 +41,7 @@ def _call_prompt_in_session(
         patch(
             "mcp_coder.workflows.rebase_session.store_session",
             side_effect=store_side_effect,
+            return_value=store_return,
         ) as mock_store,
         patch(
             "mcp_coder.workflows.rebase_session.get_branch_name_for_logging",
@@ -166,6 +168,19 @@ class TestPromptInSession:
         assert kwargs["step_name"] == "conflict_1"
         assert kwargs["branch_name"] == "feature-branch"
         assert kwargs["response_data"] == _response()
+
+    def test_stored_session_file_logged_at_info(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """The stored session file path is logged at INFO with the step name."""
+        with caplog.at_level(logging.INFO, logger="mcp_coder.workflows.rebase_session"):
+            _call_prompt_in_session(tmp_path, store_return="/x/session.json")
+        assert any(
+            r.levelno == logging.INFO
+            and "/x/session.json" in r.getMessage()
+            and "conflict_1" in r.getMessage()
+            for r in caplog.records
+        )
 
     def test_store_session_failure_only_warns(
         self, tmp_path: Path, caplog: pytest.LogCaptureFixture

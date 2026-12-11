@@ -48,12 +48,21 @@ def _patch_all(
 
 
 @pytest.mark.parametrize(
-    ("states", "outcome", "verdict", "present", "absent", "expected_sleeps"),
+    (
+        "states",
+        "outcome",
+        "verdict",
+        "message",
+        "present",
+        "absent",
+        "expected_sleeps",
+    ),
     [
         pytest.param(
             [[{"mergeable_state": "dirty"}]],
             RebaseOutcome("conflict", "main", "abc1234", ("a.py", "b.py")),
             "still conflicting",
+            "still conflicting - rebase stopped on conflicts",
             [
                 "**Reason:** conflict",
                 "**Base:** main",
@@ -67,6 +76,7 @@ def _patch_all(
             [[]] * 6,
             RebaseOutcome("ok", "main", "abc1234"),
             "no open PR found for branch",
+            "no open PR found for branch",
             [],
             ["**Reason:**"],
             5,
@@ -76,6 +86,7 @@ def _patch_all(
             [[{"mergeable_state": "unknown"}]] * 6,
             RebaseOutcome("push_failed", "main", "abc1234"),
             "mergeable state unknown, rebase did not complete",
+            "mergeable state unknown, rebase did not complete - push failed",
             ["**Reason:** push_failed"],
             [],
             5,
@@ -85,6 +96,7 @@ def _patch_all(
             [[{"mergeable_state": "dirty"}]],
             RebaseOutcome("dirty_tree", files=("uv.lock",)),
             "still conflicting",
+            "still conflicting - uncommitted changes in the working tree",
             ["**Reason:** dirty_tree", "**Uncommitted files:** uv.lock"],
             ["**Base:**", "**Likely conflicting files:**"],
             0,
@@ -100,6 +112,7 @@ def _patch_all(
                 llm_detail="markers remain in a.py",
             ),
             "still conflicting",
+            "still conflicting - rebase stopped on conflicts - markers remain in a.py",
             ["**Reason:** conflict", "**LLM rebase:** markers remain in a.py"],
             [],
             0,
@@ -111,6 +124,7 @@ def test_unresolved_outcomes_go_to_pr_merge_conflict(
     states: list[list[dict[str, Any]]],
     outcome: RebaseOutcome,
     verdict: str,
+    message: str,
     present: list[str],
     absent: list[str],
     expected_sleeps: int,
@@ -132,9 +146,10 @@ def test_unresolved_outcomes_go_to_pr_merge_conflict(
     mock_net.assert_not_called()
     mock_fail.assert_called_once()
     assert mock_fail.call_args[0][0].category == "pr_merge_conflict"
+    assert mock_fail.call_args[0][0].message == message
     comment = mock_fail.call_args[0][1]
     assert comment.splitlines()[0] == "## ❌ Fix Conflict Failed"
-    assert f"**Verdict:** {verdict}" in comment
+    assert f"**Verdict:** {verdict}\n" in comment + "\n"
     for text in present:
         assert text in comment
     for text in absent:
@@ -322,6 +337,10 @@ def test_branch_moved_verdict_adds_next_step_without_second_comment() -> None:
 
     assert result == 1
     mock_fail.assert_called_once()
+    assert mock_fail.call_args[0][0].message == (
+        f"still conflicting - origin/{BRANCH_NAME} has commits this checkout "
+        "does not have"
+    )
     assert f"**Next step:** {BRANCH_MOVED_NEXT_STEP}" in mock_fail.call_args[0][1]
     mock_post.assert_not_called()
 
