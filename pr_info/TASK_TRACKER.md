@@ -25,9 +25,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 1: Logging doc + links — [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation: create `docs/architecture/logging.md`, shorten `docs/cli-reference.md:69` to a link, add the doc to `docs/README.md`
-- [ ] Quality checks (mypy, ruff, unit pytest) — fix all issues
-- [ ] Commit message prepared: `docs: add log level strategy (logging.md)`
+- [x] Implementation: create `docs/architecture/logging.md`, shorten `docs/cli-reference.md:69` to a link, add the doc to `docs/README.md`
+- [x] Quality checks (mypy, ruff, unit pytest) — fix all issues
+- [x] Commit message prepared: `docs: add log level strategy (logging.md)`
 
 ### Step 2: Per-request check lines and session file line (INFO) — [step_2.md](./steps/step_2.md)
 
