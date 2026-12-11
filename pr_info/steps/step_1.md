@@ -5,7 +5,8 @@
 > Read `pr_info/steps/summary.md` (design section 1) and this file, `pr_info/steps/step_1.md`.
 > Implement step 1 only: move the plain-words map for rebase reasons into
 > `src/mcp_coder/workflow_steps/rebase.py`, add `rebase_outcome_line`, `comment_reason` and
-> `WARN_REASONS`, make fix-conflict import the moved helpers and make `_stop_line` delegate.
+> `WARN_REASONS`, make fix-conflict import the moved helpers, and replace `_stop_line` by a direct
+> `rebase_outcome_line` call.
 > Write the tests first (TDD), then the code. Run mypy, ruff and the targeted unit tests listed below,
 > format, and commit once.
 
@@ -13,9 +14,10 @@
 
 - `src/mcp_coder/workflow_steps/rebase.py` — new public names next to `BRANCH_MOVED_REASON`
 - `src/mcp_coder/workflows/fix_conflict/core.py` — delete `_PLAIN_REASONS` / `_plain_reason`, import `plain_reason`
-- `src/mcp_coder/workflows/rebase_automated.py` — `_stop_line` delegates
+- `src/mcp_coder/workflows/rebase_automated.py` — delete `_stop_line`; its call site calls `rebase_outcome_line`
 - `tests/workflow_steps/test_rebase_outcome_text.py` — new
 - `tests/workflows/fix_conflict/test_output_lines.py` — import change, move the two `test_plain_reason_*` tests to the new file
+- `tests/workflows/rebase/test_rebase_automated.py` — repoint `test_stop_line` at `rebase_outcome_line`
 
 ## WHAT
 
@@ -31,10 +33,18 @@ def comment_reason(outcome: RebaseOutcome) -> str: ...
 ## HOW
 
 - `fix_conflict/core.py`: `from mcp_coder.workflow_steps.rebase import ..., plain_reason`; replace both
-  `_plain_reason(outcome, branch)` calls with `plain_reason(outcome, branch)`. No behaviour change
-  (`_fail`'s `Reason` field is step 7).
-- `rebase_automated.py`: keep `_stop_line(outcome)` (tests and the call site use it) with body
-  `return rebase_outcome_line(outcome, None, "Git-only ")`. Drop its now-unused logic.
+  `_plain_reason(outcome, branch)` calls with `plain_reason(outcome, branch)` (`_fail`'s `Reason` field
+  is step 7). Intended output change: the `rebase_failed` map entry is renamed from
+  `"git rebase failed"` to `"rebase failed"`, so fix-conflict's WorkflowFailure message, its end line and
+  its `ok … (…)` WARNING now read `rebase failed`. No existing test pins the old text.
+- `rebase_automated.py`: delete `_stop_line` (no stub, no wrapper). Its single call site in
+  `rebase_with_llm_fallback` becomes
+  `logger.log(OUTPUT, "%s", rebase_outcome_line(outcome, None, "Git-only "))`; import
+  `rebase_outcome_line` from `mcp_coder.workflow_steps.rebase`.
+- `tests/workflows/rebase/test_rebase_automated.py`: repoint `test_stop_line` at `rebase_outcome_line`
+  (rename it, e.g. `test_git_only_stop_line`, and update its docstring/comments). It already checks the
+  line through `rebase_with_llm_fallback` and imports no `_stop_line`, so its four expected strings stay
+  byte-identical.
 - `tests/workflows/fix_conflict/test_output_lines.py`: remove `_plain_reason` from its import; move
   `test_plain_reason_rewords_every_failure_reason` and `test_plain_reason_appends_llm_detail` into the new
   file, calling `plain_reason`.
@@ -87,8 +97,9 @@ All three functions return `str`. Docstrings say what each returns and why comme
   branch_moved → `BRANCH_MOVED_REASON`; dirty_tree with files → `"uncommitted changes in the working tree"`.
 - every non-ok reason: `comment_reason(...) != reason`.
 
-Existing tests that must still pass unchanged: `tests/workflows/rebase/test_rebase_automated.py`
-(`test_stop_line`, `test_llm_fallback_line_at_output`), `tests/workflows/fix_conflict/`.
+Existing tests that must still pass with unchanged expected strings:
+`tests/workflows/rebase/test_rebase_automated.py` (the repointed `test_stop_line`,
+`test_llm_fallback_line_at_output`), `tests/workflows/fix_conflict/`.
 
 ## Checks
 

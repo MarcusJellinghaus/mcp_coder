@@ -24,9 +24,9 @@ WARNINGs for expected paths. After this change:
    `workflow_steps`) can't import `workflows`. Two small builders read the same map:
    - `rebase_outcome_line(outcome, branch, prefix)` — the outcome fragment for log lines: plain reason,
      the likely conflicting files for `conflict`, the next step for `push_failed`, and
-     `- aborted, branch unchanged` only when `RebaseOutcome.branch_unchanged` is True. It replaces the
-     body of #1752's `_stop_line` (`workflows/rebase_automated.py`), which now delegates with
-     `prefix="Git-only "` (output byte-identical).
+     `- aborted, branch unchanged` only when `RebaseOutcome.branch_unchanged` is True. It replaces
+     #1752's `_stop_line` (`workflows/rebase_automated.py`), which is deleted; its single call site
+     calls `rebase_outcome_line(outcome, None, "Git-only ")` (output byte-identical).
    - `comment_reason(outcome)` — the `Reason` field of an issue comment: `BRANCH_MOVED_REASON` for
      `branch_moved`, otherwise the map text without `llm_detail` and without files (comments carry
      separate `LLM rebase` / `Likely conflicting files` fields). Used by merge and fix-conflict.
@@ -34,7 +34,8 @@ WARNINGs for expected paths. After this change:
      WARNING column shared by implement and create_pr (both "continue without rebase"). merge logs
      every outcome line at OUTPUT.
    - One map entry changes: `rebase_failed` → `"rebase failed"` (was `"git rebase failed"`) so that
-     `"Git-only " + text` reads right; no test pins the old text.
+     `"Git-only " + text` reads right. Intended output change for fix-conflict (WorkflowFailure message,
+     end line, `ok … (…)` WARNING); no test pins the old text.
 2. **Caller-chosen level (log-level rule 1 of `docs/architecture/logging.md`).** The step only returns
    the outcome; implement / create_pr / merge decide OUTPUT vs WARNING. Prefixes never start with
    `Implement: ` or `PR creation: ` (they would count as section starts in `tests/section_pattern.py`):
@@ -75,7 +76,7 @@ Created:
 
 Modified (src):
 - `src/mcp_coder/workflow_steps/rebase.py` — helpers (step 1), D1 INFO levels (step 5)
-- `src/mcp_coder/workflows/rebase_automated.py` — `_stop_line` delegates (step 1)
+- `src/mcp_coder/workflows/rebase_automated.py` — `_stop_line` deleted, call site uses `rebase_outcome_line` (step 1)
 - `src/mcp_coder/workflows/fix_conflict/core.py` — import moved helpers (step 1), `_fail` Reason (step 7)
 - `src/mcp_coder/workflows/implement/core.py` — outcome line (step 2)
 - `src/mcp_coder/workflows/create_pr/pre_creation.py`, `post_creation.py` — outcome lines (step 3)
@@ -85,7 +86,7 @@ Modified (src):
 - `src/mcp_coder/workflows/review/steps.py` — WARNING wording (step 8)
 
 Modified (tests):
-- `tests/workflows/fix_conflict/test_output_lines.py` (step 1), `tests/workflows/fix_conflict/test_core.py` (step 7)
+- `tests/workflows/fix_conflict/test_output_lines.py`, `tests/workflows/rebase/test_rebase_automated.py` (step 1), `tests/workflows/fix_conflict/test_core.py` (step 7)
 - `tests/workflows/implement/test_output_lines.py`, `tests/workflows/implement/test_core_workflow.py` (step 2)
 - `tests/workflows/create_pr/test_output_lines.py` (step 3)
 - `tests/workflow_steps/test_merge.py` (step 4)
