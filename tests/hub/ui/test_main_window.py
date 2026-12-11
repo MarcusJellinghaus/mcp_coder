@@ -56,6 +56,15 @@ def test_window_opens_with_title_and_columns(qtbot: Any, hub_window: Any) -> Non
     assert not hub_window.tree.header().sectionsMovable()
 
 
+def test_view_menu_has_theme_submenu_before_zoom(hub_window: Any) -> None:
+    labels = [a.text() for a in hub_window.menu("View").actions()]
+
+    assert "Theme" in labels
+    assert labels.index("Theme") < labels.index("Zoom in")
+    theme_entry = hub_window.menu("View").actions()[labels.index("Theme")]
+    assert theme_entry.menu() is not None
+
+
 def test_emitted_snapshot_renders_rows_and_label_only_groups(
     qtbot: Any, make_hub_window: Callable[..., Any], tmp_path: Path
 ) -> None:

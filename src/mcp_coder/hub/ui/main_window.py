@@ -25,7 +25,7 @@ from PySide6.QtWidgets import (
 from ..core import actions
 from ..core.model import FooterItem, HubSnapshot, IssueKey
 from ..core.options import HubOptions
-from . import extensions, layout, persistence
+from . import extensions, layout, persistence, theme
 from .adapter import QtSnapshotBridge
 from .base import HubEngineLike
 from .chrome import apply_chrome
@@ -187,8 +187,9 @@ class HubMainWindow(WindowChrome):
             self.docks[spec.id] = dock
 
     def _build_view_entries(self) -> None:
-        """Add Zoom in / Zoom out / Reset zoom and Reset layout to the View menu."""
+        """Add Theme, Zoom in / Zoom out / Reset zoom and Reset layout to View."""
         view = self.menu("View")
+        theme.build_theme_menu(view.addMenu("Theme"), self._engine.settings)
         view.addSeparator()
         entries: tuple[tuple[str, tuple[str, ...], Callable[[], None]], ...] = (
             ("Zoom in", ("Ctrl++", "Ctrl+="), partial(self._on_zoom_step, 1)),

@@ -65,3 +65,70 @@ def test_apply_theme_sets_fusion_and_colour_scheme(name: str, scheme_name: str) 
 
     assert app.styles == ["Fusion"]
     assert app.hints.schemes == [getattr(Qt.ColorScheme, scheme_name)]
+
+
+def _theme_menu(window: Any) -> Any:
+    view = window.menu("View")
+    entry = next(a for a in view.actions() if a.text() == "Theme")
+    return entry.menu()
+
+
+def _theme_action(window: Any, label: str) -> Any:
+    return next(a for a in _theme_menu(window).actions() if a.text() == label)
+
+
+def _record_apply(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    from mcp_coder.hub.ui import theme
+
+    applied: list[str] = []
+    monkeypatch.setattr(theme, "apply_theme", lambda _app, name: applied.append(name))
+    return applied
+
+
+def test_theme_menu_lists_exclusive_checkable_themes(hub_window: Any) -> None:
+    actions = _theme_menu(hub_window).actions()
+
+    assert [a.text() for a in actions] == ["System", "Light", "Dark"]
+    assert all(a.isCheckable() for a in actions)
+    group = actions[0].actionGroup()
+    assert group is not None and group.isExclusive()
+    assert all(a.actionGroup() is group for a in actions)
+
+
+@pytest.mark.parametrize(
+    ("saved", "checked"),
+    [(None, "System"), ("dark", "Dark"), ("light", "Light"), ("blue", "System")],
+)
+def test_theme_menu_checks_the_saved_theme(
+    make_hub_window: Any, tmp_path: Any, saved: str | None, checked: str
+) -> None:
+    from tests.hub.conftest import FakeEngine
+
+    engine = FakeEngine(settings_path=tmp_path / "theme_hub.json")
+    if saved is not None:
+        engine.settings.update("ui.theme", lambda _old: saved, notify=False)
+
+    window = make_hub_window(engine)
+
+    marked = [a.text() for a in _theme_menu(window).actions() if a.isChecked()]
+    assert marked == [checked]
+
+
+def test_choosing_dark_applies_and_saves_without_notify(
+    make_hub_window: Any, tmp_path: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tests.hub.conftest import FakeEngine
+
+    applied = _record_apply(monkeypatch)
+    engine = FakeEngine(settings_path=tmp_path / "theme_hub.json")
+    changes: list[tuple[Any, ...]] = []
+    engine.settings.set_on_change(lambda *change: changes.append(change))
+    window = make_hub_window(engine)
+
+    _theme_action(window, "Dark").trigger()
+
+    assert applied == ["dark"]
+    assert engine.settings.get("ui.theme") == "dark"
+    assert _theme_action(window, "Dark").isChecked()
+    assert not _theme_action(window, "System").isChecked()
+    assert not changes
