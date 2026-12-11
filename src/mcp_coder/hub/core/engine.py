@@ -74,6 +74,8 @@ from .scheduler import IntervalPolicy, ItemState, current_intervals, next_due
 from .settings import Settings, SettingsStore
 from .sources.base import FactSource
 from .sources.issue_cache import SOURCE_NAME as ISSUE_CACHE
+from .sources.pr_health import SOURCE_NAME as PR_HEALTH
+from .sources.pr_health import UNLINKED_KEY
 from .state import EngineState
 from .view_modes import resolve_view_mode
 from .workers import DaemonWorkers
@@ -585,9 +587,15 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
         }
 
     def _on_settings_change(self, path: str, old: Any, new: Any) -> None:
-        """Re-publish; refresh ``issue_cache`` for a newly shown repo; stop cycles."""
-        del path, old, new
+        """Re-publish; refresh ``issue_cache`` / ``pr_health`` as needed; stop cycles.
+
+        ``issue_cache`` is refreshed for a newly shown repo, ``pr_health`` for a
+        ``prs.unlinked`` change.
+        """
+        del old, new
         self._publish_workers.submit(self._publish)
+        if path == UNLINKED_KEY and PR_HEALTH in self._sources:
+            self.refresh(PR_HEALTH)
         registry = self._registry[0]
         settings = self._store.snapshot()
         shown_now = self._shown_repos(registry, settings)

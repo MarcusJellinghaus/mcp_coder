@@ -81,6 +81,20 @@ Gates the ``no PR: branch …`` why-line and the held rule; it does not select
 the issues this source assesses.
 """
 
+UnlinkedMode = Literal["mine", "all", "none"]
+UNLINKED_KEY = "prs.unlinked"
+"""Settings path of which open PRs without an issue row are listed."""
+UNLINKED_MODES: tuple[UnlinkedMode, ...] = ("mine", "all", "none")
+
+
+def unlinked_mode(settings: Settings) -> UnlinkedMode:
+    """Return the saved mode; anything outside ``UNLINKED_MODES`` reads as ``"mine"``."""
+    value = settings.get(UNLINKED_KEY)
+    for mode in UNLINKED_MODES:
+        if value == mode:
+            return mode
+    return "mine"
+
 
 def is_final(health: PrHealth) -> bool:
     """Return whether ``health`` will not change until the PR or its CI changes.
