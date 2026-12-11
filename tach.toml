@@ -99,6 +99,7 @@ depends_on = [
     { path = "mcp_coder.jenkins_operations" },
     { path = "mcp_coder.mcp_workspace_github" },
     { path = "mcp_coder.mcp_workspace" },        # Shared file lock
+    { path = "mcp_coder.mcp_workspace_git" },  # Checkout HEAD in Help → About
     { path = "mcp_coder.utils" },
     { path = "mcp_coder.config" },
     { path = "mcp_coder.constants" },

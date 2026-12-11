@@ -1,26 +1,34 @@
-"""The hub window's chrome: toolbar, menu bar and Help → Legend."""
+"""The hub window's chrome: toolbar, menu bar and Help → Legend and About."""
 
 from __future__ import annotations
 
 from collections.abc import Callable
 from functools import partial
 
-from PySide6.QtCore import Qt
+import PySide6
+from PySide6.QtCore import Qt, qVersion
 from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import QComboBox, QMenu, QMessageBox, QToolBar
 
 from ..core import ui_registry, view_modes
+from ..core.about import AboutInfo, build_about
 from ..core.filters import Filters
 from ..core.model import HubSnapshot, RepoName
 from ..core.options import HubOptions
 from .base import HubEngineLike, locked_by_no_launch
+from .text_dialog import show_text_dialog
 from .tree_model import ATTENTION_LEGEND
 from .window_actions import WindowActions
 
-__all__ = ["WindowChrome", "launch_tooltip"]
+__all__ = ["WindowChrome", "current_about", "launch_tooltip"]
 
 _FILTERS_PREFIX = "filters."
 _LAUNCH_PREFIX = "launch."
+
+
+def current_about() -> AboutInfo:
+    """Return the About text and startup lines with this process's Qt versions."""
+    return build_about(PySide6.__version__, qVersion())
 
 
 def launch_tooltip(
@@ -47,7 +55,7 @@ def _toggle_checked(engine: HubEngineLike, toggle: ui_registry.ToolbarToggle) ->
 
 
 class WindowChrome(WindowActions):
-    """Toolbar, menu bar and Help → Legend of the hub window.
+    """Toolbar, menu bar and Help → Legend and About of the hub window.
 
     ``HubMainWindow.__init__`` sets the attributes annotated here.
     """
@@ -132,13 +140,20 @@ class WindowChrome(WindowActions):
         self.run_action(action_id)
 
     def _build_help_menu(self) -> None:
-        """Add Help → Legend; UI-only, so not a ``ui_registry.MenuEntry``."""
-        legend = self.menu("Help").addAction("Legend")
+        """Add Help → Legend and About…; UI-only, so not ``ui_registry.MenuEntry``."""
+        help_menu = self.menu("Help")
+        legend = help_menu.addAction("Legend")
         legend.triggered.connect(partial(self._on_view_entry, self.show_legend))
+        about = help_menu.addAction("About…")
+        about.triggered.connect(partial(self._on_view_entry, self.show_about))
 
     def show_legend(self) -> None:
         """Show the attention, grey text and link legend in a message box."""
         QMessageBox.information(self, "Legend", ATTENTION_LEGEND)
+
+    def show_about(self) -> None:
+        """Show the version and environment text, built on each call, with Copy."""
+        show_text_dialog("About mcp-coder hub", current_about().text, self, copy=True)
 
     @staticmethod
     def _on_view_entry(slot: Callable[[], None], _checked: bool = False) -> None:

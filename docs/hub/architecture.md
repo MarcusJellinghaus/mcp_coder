@@ -53,6 +53,7 @@ Added by G0, before any hub code (with empty `hub`, `hub.core`, `hub.ui` package
 
 - `.importlinter` layers: `mcp_coder.cli | mcp_coder.icoder | mcp_coder.hub` (independent siblings).
 - `tach.toml`: module `mcp_coder.hub` (presentation); `mcp_coder.workflows` may depend on `mcp_coder.jenkins_operations` (coordinator logic after the move) and `mcp_coder.mcp_workspace` (the shared file lock, MW2); `mcp_coder.hub` may depend on `mcp_coder.mcp_workspace` too.
+- `tach.toml`: `mcp_coder.hub` may depend on `mcp_coder.mcp_workspace_git` — `hub/core/about.py` reads the checkout HEAD (`get_latest_commit_sha`) for Help → About.
 - Forbidden: `mcp_coder.hub.core` → `PySide6`, `textual`, `mcp_coder.hub.ui`, `mcp_coder.cli`.
 - Forbidden: everything except `mcp_coder.hub.ui` → `PySide6` (same pattern as the other library-isolation contracts).
 - Forbidden: `mcp_coder.workflows`, `mcp_coder.hub` → `argparse` (D-25); holds today, keeps moved logic off `argparse.Namespace`. Indirect imports count: the hub must not import `jenkins_tools` modules that reach `argparse` (`watch_issues` → `watch_since` → `watch_output`); G5 moves the helpers the hub needs into `jenkins_operations`.
@@ -187,6 +188,7 @@ Not done: moving the engine into a separate process. It would remove GIL content
 
   The file keeps what was already written. Choices: DEBUG / INFO / WARNING / ERROR, set from the log dock's level combo.
 - **Start level:** the `hub_file` and `log_buffer` factories set their handler's level from `hub.json` `log.level`; `launch_file` starts at INFO. `run_hub` calls `set_log_level` right after `engine.start()`. An invalid saved value means INFO plus one warning. The saved level always wins for `hub.log` and the buffer; `--log-level` sets the console only.
+- **Startup lines:** right after the saved level is applied, `run_hub` logs two INFO lines — mcp-coder version with Python and Qt, then `sys.prefix` and the mcp-coder install (editable with checkout HEAD, git install, or PyPI / wheel). Help → About shows the same data (`hub/core/about.py`).
 - **Pinned loggers:** F4's four loggers (`mcp_coder.workflows.coordinator`, `…jenkins_operations.executor`, `…workflows.pr_health.checks`, `…workflow_utils.branch_linkage`) stay at WARNING whatever level is chosen. DEBUG or INFO in the dock does not show their lower records.
 - **Buffer size:** a Jenkins outage (F2, one WARNING per 10 s) can push older lines out of the 2000-line buffer within hours. `hub.log` keeps everything.
 - Launch logs of interactive sessions and Jenkins console logs stay where they are; the hub links to them.

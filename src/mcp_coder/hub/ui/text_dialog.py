@@ -26,11 +26,14 @@ from .keep_alive import keep_until_finished
 __all__ = ["show_text_dialog", "show_verify_output"]
 
 
-def show_text_dialog(title: str, text: str, parent: QWidget | None = None) -> QDialog:
+def show_text_dialog(
+    title: str, text: str, parent: QWidget | None = None, *, copy: bool = False
+) -> QDialog:
     """Show ``text`` in a non-modal, read-only, monospace dialog.
 
     The dialog deletes itself when closed. Without a parent, a module-level
-    reference keeps it alive until it finishes.
+    reference keeps it alive until it finishes. With ``copy``, a Copy button
+    puts ``text`` on the clipboard; the dialog stays open.
 
     Returns:
         The shown dialog.
@@ -45,6 +48,9 @@ def show_text_dialog(title: str, text: str, parent: QWidget | None = None) -> QD
     edit.setPlainText(text)
     buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close, dialog)
     buttons.rejected.connect(dialog.reject)  # pylint: disable=no-member
+    if copy:
+        copy_button = buttons.addButton("Copy", QDialogButtonBox.ButtonRole.ActionRole)
+        copy_button.clicked.connect(lambda: QApplication.clipboard().setText(text))
     layout = QVBoxLayout(dialog)
     layout.addWidget(edit)
     layout.addWidget(buttons)

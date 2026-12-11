@@ -58,6 +58,29 @@ def test_parentless_dialog_is_kept_until_closed(qtbot: Any) -> None:
     assert dialog not in keep_alive._open  # pylint: disable=protected-access
 
 
+def test_copy_button_puts_text_on_clipboard(qtbot: Any) -> None:
+    from PySide6.QtWidgets import QApplication, QPushButton
+
+    from mcp_coder.hub.ui.text_dialog import show_text_dialog
+
+    dialog = show_text_dialog("T", "a\nb", copy=True)
+    qtbot.addWidget(dialog)
+    button = next(b for b in dialog.findChildren(QPushButton) if b.text() == "Copy")
+    button.click()
+    assert QApplication.clipboard().text() == "a\nb"
+    assert dialog.isVisible()
+
+
+def test_no_copy_button_by_default(qtbot: Any) -> None:
+    from PySide6.QtWidgets import QPushButton
+
+    from mcp_coder.hub.ui.text_dialog import show_text_dialog
+
+    dialog = show_text_dialog("T", "x")
+    qtbot.addWidget(dialog)
+    assert not [b for b in dialog.findChildren(QPushButton) if b.text() == "Copy"]
+
+
 def test_show_verify_output_without_payload_opens_nothing(
     qtbot: Any, tmp_path: Path
 ) -> None:
