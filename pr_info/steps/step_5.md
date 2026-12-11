@@ -15,7 +15,9 @@ Steps 1–4 are done. Update existing docs only; no new files. Run the full unit
 - `docs/configuration/config.md` (merge-pr paragraph, ~line 690):
   - how it finds the PR: checkout → remote branches; `--repo` → open PRs through the API,
     same branch pattern and same-owner filter;
-  - with `--repo`, an API error in the lookup ends as `refused: no-pr` (not exit 2);
+  - with `--repo`, any GitHub API error in the PR lookup — including 401/403 auth and
+    rate-limit errors — ends as `refused: no-pr` (not exit 2); auth and rate-limit errors
+    in the later gate and merge steps stay exit 2;
   - exit 2 list: add unknown `--repo` (log line `No coordinator section matches --repo …`
     listing the sections) and `--repo` with `--project-dir`; "branch listing failed"
     applies to a checkout only.

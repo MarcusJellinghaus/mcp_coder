@@ -21,7 +21,9 @@ a coordinator section keep the ready-to-merge stop.
   - `str` (repo URL): branch names from `list_pull_requests(state="open")` (`head_branch`).
   - Both: the same `(^|/)<N>[-_]` filter, then `find_pull_request_by_head(branch)`
     (keeps the same-owner filter), then the existing `no-pr` / `several-prs` logic.
-  - With a URL, API errors (404, 5xx, network) return `[]` → `refused: no-pr`.
+  - With a URL, `list_pull_requests` catches every `GithubException` (404, 5xx, network,
+    and also 401/403 auth and rate-limit errors) and returns `[]` → `refused: no-pr`,
+    not exit 2.
 - **Section lookup helper.** `utils/repo_config.py` gains one public function,
   `resolve_repo_url(value) -> str`. It reads `load_config()` only (no
   `validate_repo_config`). No match → `ValueError` whose message is the distinct line
@@ -42,8 +44,11 @@ a coordinator section keep the ready-to-merge stop.
 
 ## Exact strings (used across steps)
 
-- Unknown-repo log line (prefix is what `/epic_run` matches):
-  `No coordinator section matches --repo '<value>' (configured sections: <a, b | none>)`
+- Unknown-repo log message:
+  `No coordinator section matches --repo '<value>' (configured sections: <a, b | none>)`.
+  Logged with `logger.error`, so the log line carries a formatter prefix (`ERROR: ` or
+  `<asctime> - <name> - ERROR - `); `/epic_run` matches
+  `No coordinator section matches --repo` as a substring, not a prefix.
 - Conflict: `--repo and --project-dir are mutually exclusive`
 - Hook, section form:
   `mcp-coder gh-tool merge-pr <N> --repo <section> > .scratch/merge_pr_<section>_<N>.log 2>&1`

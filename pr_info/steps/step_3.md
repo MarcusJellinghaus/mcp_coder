@@ -32,8 +32,10 @@ MERGE_PR_PATTERNS: tuple[re.Pattern[str], ...] = (MERGE_PR, MERGE_PR_SECTION, ME
 
 - `decide`: `if isinstance(command, str) and any(p.fullmatch(command) for p in MERGE_PR_PATTERNS): return ALLOW`.
 - Comment block above the patterns: `\1` ties the log name to the **issue** number
-  (`merge-pr`'s positional argument), not the PR number; the section and repo names are
-  in the log name too, so runs for the same number in different repos never share a log.
+  (`merge-pr`'s positional argument), not the PR number; the section or `owner` and `repo`
+  names are in the log name too, so a `--repo` run never shares the local
+  `merge_pr_<N>.log`. (The section form and the `owner/repo` form can coincide, e.g.
+  section `a_b` and `a/b`; `/epic_run` uses only the `owner/repo` form.)
   Section class: a leading `_` allowed, no `.` (dotted names don't resolve through the
   config readers), no leading `-`. ASCII classes, not `\w`. Space form only (no `--repo=`).
 - Module docstring: list the three allowed command shapes.

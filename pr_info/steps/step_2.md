@@ -37,7 +37,8 @@ merge_pr_parser.add_argument(
 
 Epilog exit-2 line becomes: `2  Error (invalid project dir, unknown --repo, --repo with
 --project-dir, no repository or GitHub token, auth error, rate limit, branch listing failed
-(checkout only), unexpected exception)`. Keep "Exit codes:", "0  Merged", "1  Refused",
+(checkout only), unexpected exception)`, followed by one line: `With --repo, a GitHub error
+in the PR lookup (incl. auth, rate limit) refuses no-pr.` Keep "Exit codes:", "0  Merged", "1  Refused",
 "2  Error" and all refusal tokens (asserted by `test_epilog_documents_contract`).
 
 ## HOW
@@ -64,11 +65,17 @@ line = _decide(target, args.issue_number)
 ## ALGORITHM (`_find_pr`)
 
 ```
-manager = PullRequestManager(**manager_kwargs(target))
-if isinstance(target, Path): remote = list_remote_branches(target); fail -> RuntimeError; names = remote["branches"]
-else: names = [pr["head_branch"] for pr in manager.list_pull_requests(state="open")]
+if isinstance(target, Path):
+    remote = list_remote_branches(target); fail -> RuntimeError; names = remote["branches"]
+    manager = None
+else:
+    manager = PullRequestManager(**manager_kwargs(target))
+    names = [pr["head_branch"] for pr in manager.list_pull_requests(state="open")]
+    # list_pull_requests catches every GithubException (incl. 401/403, rate limit) -> [] -> "no-pr"
 branches = list(dict.fromkeys(n for n in names if pattern.search(n)))   # dedupe, keep order
-no branches -> "no-pr"; prs = [pr for b in branches for pr in manager.find_pull_request_by_head(b) if pr["head_sha"]]
+no branches -> "no-pr"
+if manager is None: manager = PullRequestManager(**manager_kwargs(target))   # checkout: built only after a branch matched, as today
+prs = [pr for b in branches for pr in manager.find_pull_request_by_head(b) if pr["head_sha"]]
 none -> "no-pr"; >1 -> "several-prs"; else prs[0]
 ```
 
@@ -89,7 +96,8 @@ with nothing on stdout.
     `repo_url="https://github.com/o/r"`; `check_ci_on_sha`, `run_alert_gate`,
     `_poll_mergeable_state`, `pr_head_sha`, `squash_merge` get the URL string as target;
     `list_pull_requests` called with `state="open"`.
-  - no matching open PR (`list_pull_requests` returns `[]`, e.g. after an API error) → `refused: no-pr`.
+  - no matching open PR (`list_pull_requests` returns `[]`, e.g. after any API error incl.
+    auth or rate limit) → `refused: no-pr`.
   - fork PR: branch matches but `find_pull_request_by_head` returns `[]` → `refused: no-pr`.
   - two matching branches (`123-a`, `fix/123_b`) → `refused: several-prs`.
   - duplicate head branch names in the list → `find_pull_request_by_head` called once.

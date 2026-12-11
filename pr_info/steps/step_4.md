@@ -5,8 +5,8 @@
 Read `pr_info/steps/summary.md`, then implement this step (`pr_info/steps/step_4.md`) only.
 Steps 1–3 are done. Prose-only edits; keep each change to the sentences named here. Run the
 prose tests (`tests/cli/commands/test_init_deployed_neutral.py`,
-`tests/cli/commands/test_init_deployed_paths.py`, `tests/icoder/test_repo_skills.py`, unit
-marker filter from CLAUDE.md) and ruff / mypy. One commit.
+`tests/cli/commands/test_init_deployed_paths.py`, `tests/icoder/test_repo_skills.py`,
+`tests/icoder/test_repo_agents.py`, unit marker filter from CLAUDE.md) and ruff / mypy. One commit.
 
 Prose rules for agent and skill bodies: no "python", ".py", "pytest"; a backticked
 `tools/hooks/…` needs "in the mcp-coder repository" on the same line. Do not change the
@@ -37,12 +37,16 @@ agent's frontmatter.
 - **Merging → Ready-to-merge stop:** drop "a child in another repo (the command works on the
   local repository only)". The text-match rule reads: the operator's report has
   `invalid choice: 'merge-pr'`, `unrecognized arguments: --repo` (installed `mcp-coder` too
-  old), or a last log line starting `No coordinator section matches --repo` (the repo has no
-  coordinator section) → ready-to-merge stop. Any other exit 2 stays a stop.
+  old), or a log line containing `No coordinator section matches --repo` (the repo has no
+  coordinator section; the line carries a log-formatter prefix such as `ERROR: `, so match
+  the text anywhere in the line) → ready-to-merge stop. Any other exit 2 stays a stop.
 - **Merging → When:** a sibling-repo child at `status-10` gets `merge <owner/repo>#<N>`;
   `merge-pr` decides whether its repo has a section.
 - **Merging → How:** delete the log path the operator reports (`delete_this_file`), not a
-  fixed name. **Watching** (run folder bullet): at the end delete any `.scratch/merge_pr_*.log`.
+  fixed name. When withdrawn (`TaskStop`), the operator reports no log path: leave the log
+  for the end-of-run cleanup. **Watching** (run folder bullet): at the end list
+  `.scratch/merge_pr_*.log` with `search_files`, then delete each match with
+  `delete_this_file` (it takes no glob).
 - **Withdrawn while running**, **Merged**, **After a merge:** `github_pr_view` /
   the `status` launch with `reference_name` for another repo's child.
 - **Stops → Writes outside the flow:** "writes in another repo beyond analysis,

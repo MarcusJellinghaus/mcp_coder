@@ -45,8 +45,8 @@ raise ValueError(f"No coordinator section matches --repo '{value}' (configured s
 
 - Returns the section's `repo_url` exactly as written in `config.toml` (callers normalise
   through `manager_kwargs`).
-- Error message: exact text above — `/epic_run` matches its prefix
-  `No coordinator section matches --repo`.
+- Error message: exact text above, kept stable — `/epic_run` matches the substring
+  `No coordinator section matches --repo` (the logged line carries a formatter prefix).
 
 ## Tests (patch `mcp_coder.utils.repo_config.load_config`, existing `_LOAD_CONFIG` constant)
 
