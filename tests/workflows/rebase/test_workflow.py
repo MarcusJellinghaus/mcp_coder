@@ -13,6 +13,7 @@ The shared ``patched`` fixture and shim-result constants live in
 ``test_workflow_regression.py`` and ``test_workflow_safety_net.py``.
 """
 
+import logging
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
@@ -22,6 +23,7 @@ import pytest
 from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.workflows import rebase as rebase_module
 from mcp_coder.workflows import rebase_guards as guards_module
+from mcp_coder.workflows.rebase import RebaseRunResult, run_rebase_workflow
 from mcp_coder.workflows.rebase_checks import CheckRunError
 from tests.workflows.rebase.conftest import (
     _COMPLETED,
@@ -374,16 +376,116 @@ def test_session_id_threads_between_llm_calls(
 # --- OUTPUT logging ---
 
 
+_STAGE_LINES = (
+    "Starting automated rebase...",
+    "Running baseline checks...",
+    "Verifying no regression...",
+)
+
+
+def _messages_at(caplog: pytest.LogCaptureFixture, level: int) -> list[str]:
+    return [
+        r.getMessage()
+        for r in caplog.records
+        if r.levelno == level and r.name == rebase_module.__name__
+    ]
+
+
+def _run_automated(tmp_path: Path) -> RebaseRunResult:
+    return run_rebase_workflow(tmp_path, provider="claude", automated=True)
+
+
 def test_output_logging_start_and_result(
     patched: SimpleNamespace, tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """A successful run logs the start and the pushed result at OUTPUT level."""
+    """Interactive success: stage lines and the force-push reason at OUTPUT."""
+    with caplog.at_level(logging.INFO, logger="mcp_coder.workflows.rebase"):
+        assert _run(tmp_path).exit_code == 0
+
+    messages = _messages_at(caplog, OUTPUT)
+    for line in _STAGE_LINES:
+        assert line in messages
+    assert "Force-pushed feature (with lease)" in messages
+    assert not any(m.startswith("Force-pushing") for m in messages)
+    assert not any(m.startswith("Rebasing ") for m in messages)
+    info = _messages_at(caplog, logging.INFO)
+    assert "Force-pushing (with lease)..." in info
+    assert "Rebasing feature onto origin/main..." in info
+
+
+def test_automated_success_logs_stage_lines_at_info(
+    patched: SimpleNamespace, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Automated success: the stage lines are INFO, not OUTPUT."""
+    with caplog.at_level(logging.INFO, logger="mcp_coder.workflows.rebase"):
+        result = _run_automated(tmp_path)
+
+    assert result == RebaseRunResult(0, "Force-pushed feature (with lease)")
+    output = _messages_at(caplog, OUTPUT)
+    info = _messages_at(caplog, logging.INFO)
+    for line in _STAGE_LINES:
+        assert line not in output
+        assert line in info
+
+
+def test_automated_exit_1_logs_llm_rebase_failed(
+    patched: SimpleNamespace, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Automated exit 1 logs ``LLM rebase failed: <reason>``, never ``Aborted:``."""
+    patched.success_shape.return_value = False
+    with caplog.at_level(OUTPUT, logger="mcp_coder.workflows.rebase"):
+        assert _run_automated(tmp_path).exit_code == 1
+
+    output = _messages_at(caplog, OUTPUT)
+    assert (
+        "LLM rebase failed: git state does not corroborate a successful rebase; "
+        "pre-rebase state restored"
+    ) in output
+    assert not any(m.startswith("Aborted:") for m in output)
+
+
+def test_automated_exit_2_guard_failure_logs_output_not_error(
+    patched: SimpleNamespace, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Automated exit 2 logs ``LLM rebase failed:`` at OUTPUT and no ERROR."""
+    patched.needs.return_value = (False, "error: boom")
+    with caplog.at_level(OUTPUT, logger="mcp_coder.workflows.rebase"):
+        assert _run_automated(tmp_path).exit_code == 2
+
+    output = _messages_at(caplog, OUTPUT)
+    assert (
+        "LLM rebase failed: Rebase check failed for origin/main: error: boom" in output
+    )
+    assert not _messages_at(caplog, logging.ERROR)
+
+
+def test_interactive_exit_2_guard_failure_logs_error(
+    patched: SimpleNamespace, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Interactive exit 2 keeps logging the reason at ERROR."""
+    patched.needs.return_value = (False, "error: boom")
+    with caplog.at_level(OUTPUT, logger="mcp_coder.workflows.rebase"):
+        assert _run(tmp_path).exit_code == 2
+
+    errors = _messages_at(caplog, logging.ERROR)
+    assert "Rebase check failed for origin/main: error: boom" in errors
+    assert not any(
+        m.startswith("LLM rebase failed") for m in _messages_at(caplog, OUTPUT)
+    )
+
+
+def test_conflict_loop_logs_resolving_line_with_file_names(
+    patched: SimpleNamespace, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The ``Resolving`` line names the conflicted files sent to the LLM."""
+    _start_conflict_loop(patched)
+    patched.blob_info.return_value = _blob_info("a.py", "b.py")
     with caplog.at_level(OUTPUT, logger="mcp_coder.workflows.rebase"):
         assert _run(tmp_path).exit_code == 0
 
-    messages = [r.getMessage() for r in caplog.records if r.levelno == OUTPUT]
-    assert any("Starting automated rebase" in m for m in messages)
-    assert any("force-pushed" in m for m in messages)
+    assert "Resolving 2 conflicted file(s) via LLM: a.py, b.py" in _messages_at(
+        caplog, OUTPUT
+    )
 
 
 def test_no_op_logs_nothing_to_do_at_output(

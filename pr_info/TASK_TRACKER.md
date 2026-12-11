@@ -37,9 +37,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 3: `run_rebase_workflow` levels and wording — [step_3.md](./steps/step_3.md)
 
-- [ ] Implementation (tests + production code): mode-aware `_end`, mode-gated start / check-stage lines, INFO per-commit lines, file names in `Resolving` line, `Force-pushed <branch> (with lease)` success reason
-- [ ] Quality checks (mypy, ruff, unit pytest of `tests/workflows/rebase/`) — fix all issues
-- [ ] Commit message prepared: `feat(rebase): mode-aware OUTPUT lines in run_rebase_workflow`
+- [x] Implementation (tests + production code): mode-aware `_end`, mode-gated start / check-stage lines, INFO per-commit lines, file names in `Resolving` line, `Force-pushed <branch> (with lease)` success reason
+- [x] Quality checks (mypy, ruff, unit pytest of `tests/workflows/rebase/`) — fix all issues
+- [x] Commit message prepared: `feat(rebase): mode-aware OUTPUT lines in run_rebase_workflow`
 
 ### Step 4: `LlmRebaseStats`, check time, `Conflicts resolved` line — [step_4.md](./steps/step_4.md)
 

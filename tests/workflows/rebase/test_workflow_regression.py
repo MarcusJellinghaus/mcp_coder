@@ -355,4 +355,4 @@ def test_success_result_has_reason_and_no_push_rejection(
     """A pushed rebase returns exit 0 with a success reason."""
     result = _run(tmp_path)
 
-    assert result == RebaseRunResult(0, "Rebased and force-pushed onto origin/main")
+    assert result == RebaseRunResult(0, "Force-pushed feature (with lease)")
