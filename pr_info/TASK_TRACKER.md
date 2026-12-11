@@ -23,6 +23,15 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: Run fakes via one fake requester; count only per-PR CI calls
+
+See [step_1.md](./steps/step_1.md).
+
+- [ ] Implementation: rewrite run fakes in `tests/workflows/pr_health/test_checks_warm_cache.py` (`_run_payload`, `_RUNS`, `_fake_requester`, `PaginatedList` side effect), count only `head_sha=` calls, rename test, fix docstrings; run and delete the `.scratch/test_probe_1743.py` probe
+- [ ] Quality checks (targeted pytest, full unit suite, mypy, ruff, format) — fix all issues
+- [ ] Commit message prepared
 
 ## Pull Request
+
+- [ ] PR review: review the full branch diff against the base branch
+- [ ] PR summary prepared
