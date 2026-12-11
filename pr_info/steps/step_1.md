@@ -33,6 +33,16 @@ pattern="def branch_ci_status")`). If it is missing, write one line to
   promised after a failed PR lookup). Assert
   `pr_cache.branch_ci_status.assert_called_once_with("3-fix")`; keep the
   branch / `pr_number` / `lookup_error == ("pr",)` / log assertions.
+- New sibling `TestResolvePrTarget::test_pr_lookup_and_branch_ci_raise_record_pr_and_ci`
+  (`caplog` fixture). Docstring: "A failed PR lookup followed by a failed
+  branch-CI lookup records both; no CI value." `pr_cache = _pr_cache()`,
+  `pr_cache.find_pr.side_effect = RuntimeError("boom")`,
+  `pr_cache.branch_ci_status.side_effect = RuntimeError("boom")`; call
+  `_call(_make_issue(3), _branch_cache(BranchLookup("found", "3-fix")), pr_cache)`
+  under `caplog.at_level(logging.WARNING, logger=ASSESS)`. Assert
+  `health.lookup_error == ("pr", "ci")`, `health.ci_status is None`, and a
+  WARNING record containing `"Failed to look up PR for issue #3"` and one
+  containing `"Failed to check CI status for issue #3"`.
 - `TestCheckCi::test_without_pr_checks_live` → rename
   `test_without_pr_checks_branch_ci`. Set
   `pr_cache.branch_ci_status.return_value = {"run": run, "jobs": []}`; assert
