@@ -805,6 +805,7 @@ _.fixture_run_engine, _.fixture_opened_urls, _.fixture_bot_logger_levels
 _.fixture_log_engine, _.fixture_log_dock, _._restore_root_level, _._restore_log_levels
 _.fixture_fake_tray, _.fixture_no_tray, _.fixture_clear_dialogs
 _.fixture_named_thread, _.fixture_clipboard, _.fixture_applied_themes
+_.fixture_app_window_colour
 
 # tests/llm/ test_interface_mlflow.py, test_mlflow_conversation_logger.py and
 # test_mlflow_run_tags.py - autouse fixtures keeping run tags and Jenkins env out

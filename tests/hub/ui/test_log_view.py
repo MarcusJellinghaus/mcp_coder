@@ -211,6 +211,59 @@ def test_colours_and_tooltip(qtbot: Any, log_dock: Any, log_engine: FakeEngine) 
     assert "ValueError" in model.data(model.index(3), Qt.ItemDataRole.ToolTipRole)
 
 
+@pytest.fixture(name="app_window_colour")
+def fixture_app_window_colour(qapp: Any) -> Iterator[Callable[[str], None]]:
+    """Return ``set(colour)`` giving the app palette that ``Window``; restored after."""
+    from PySide6.QtGui import QColor, QPalette
+
+    saved = QPalette(qapp.palette())
+
+    def set_window(colour: str) -> None:
+        palette = QPalette(saved)
+        palette.setColor(QPalette.ColorRole.Window, QColor(colour))
+        qapp.setPalette(palette)
+
+    yield set_window
+    qapp.setPalette(saved)
+
+
+def _level_colours() -> list[Any]:
+    """Foreground of an INFO, a WARNING and an ERROR line, in that order."""
+    from PySide6.QtCore import Qt
+
+    from mcp_coder.hub.core.log_buffer import LogLine
+    from mcp_coder.hub.ui.log_view import LogListModel
+
+    model = LogListModel()
+    model.reset_lines(
+        [
+            LogLine(
+                seq=seq, time=0.0, level=level, logger="x", message="m", exc_text=None
+            )
+            for seq, level in enumerate(
+                (logging.INFO, logging.WARNING, logging.ERROR), start=1
+            )
+        ]
+    )
+    role = Qt.ItemDataRole.ForegroundRole
+    return [model.data(model.index(row), role) for row in range(3)]
+
+
+@pytest.mark.parametrize(
+    ("window", "variant"), [("#f0f0f0", 0), ("#2d2d2d", 1)], ids=["light", "dark"]
+)
+def test_level_colours_follow_the_app_palette(
+    app_window_colour: Callable[[str], None], window: str, variant: int
+) -> None:
+    from mcp_coder.hub.ui import log_view
+
+    app_window_colour(window)
+    info, warning, error = _level_colours()
+    assert info is None
+    assert warning == log_view._WARNING_COLOURS[variant]
+    assert error == log_view._ERROR_COLOURS[variant]
+
+
 def test_copy_selected_rows(qtbot: Any, log_dock: Any, log_engine: FakeEngine) -> None:
     from PySide6.QtCore import QItemSelectionModel
     from PySide6.QtWidgets import QApplication

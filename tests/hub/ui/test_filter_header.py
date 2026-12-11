@@ -160,6 +160,55 @@ def test_no_separator_after_the_last_section(position: str) -> None:
     assert _pixel(image, 99, 15) != MAGENTA
 
 
+def _paint_label(filtered: bool) -> tuple[Any, Any]:
+    """Paint the repo section's label 100 x 30 into a white image.
+
+    The option palette's ``Link`` is magenta; ``filtered`` puts the repo column
+    in ``style.active``. Returns the image and the glyph rect.
+    """
+    from PySide6.QtCore import QRect
+    from PySide6.QtGui import QColor, QImage, QPainter, QPalette
+    from PySide6.QtWidgets import QStyle, QStyleOptionHeader
+
+    from mcp_coder.hub.ui.filter_header import FilterHeaderStyle
+
+    # Sorted like the window's sections, so REPO_COL is the repo column.
+    style = FilterHeaderStyle(sorted(COLUMNS, key=lambda c: c.order), _no_click)
+    if filtered:
+        style.active = {"repo"}
+    image = QImage(100, 30, QImage.Format.Format_ARGB32)
+    image.fill(QColor("white"))
+    option = QStyleOptionHeader()
+    option.rect = QRect(0, 0, 100, 30)
+    option.section = REPO_COL
+    palette = QPalette()
+    palette.setColor(QPalette.ColorRole.Link, QColor(MAGENTA))
+    option.palette = palette
+    painter = QPainter(image)
+    try:
+        style.drawControl(QStyle.ControlElement.CE_HeaderLabel, option, painter)
+    finally:
+        painter.end()
+    return image, style.icon_rects[REPO_COL]
+
+
+def _has_magenta(image: Any, rect: Any) -> bool:
+    """Whether some pixel in ``rect`` is magenta-ish (tolerant of anti-aliasing)."""
+    for x in range(rect.left(), rect.right() + 1):
+        for y in range(rect.top(), rect.bottom() + 1):
+            colour = image.pixelColor(x, y)
+            if colour.red() > 200 and colour.blue() > 200 and colour.green() < 60:
+                return True
+    return False
+
+
+@pytest.mark.usefixtures("qapp")
+@pytest.mark.parametrize("filtered", [True, False], ids=["filtered", "plain"])
+def test_filtered_glyph_uses_the_palette_link_colour(filtered: bool) -> None:
+    image, glyph = _paint_label(filtered)
+    assert _has_magenta(image, glyph) is filtered
+
+
 def test_glyphs_are_painted_for_the_filterable_columns(
     qtbot: Any, make_hub_window: Builder
 ) -> None:

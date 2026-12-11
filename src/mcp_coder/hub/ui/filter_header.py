@@ -1,10 +1,11 @@
 """UI extension decorating the table header with per-column filter glyphs.
 
 Every filterable column's header section gets a ``▾`` glyph at its right edge,
-bold and coloured while the column is filtered. A left click on the glyph
-opens the column's filter popup; right clicks (column chooser) and clicks on
-the label (sorting) pass through. The View menu gets "Clear all filters".
-Every section but the last visible one gets a thin separator at its right edge.
+bold and in the palette's link colour while the column is filtered. A left
+click on the glyph opens the column's filter popup; right clicks (column
+chooser) and clicks on the label (sorting) pass through. The View menu gets
+"Clear all filters". Every section but the last visible one gets a thin
+separator at its right edge.
 """
 
 from __future__ import annotations
@@ -13,7 +14,7 @@ from collections.abc import Callable, Sequence
 from typing import TYPE_CHECKING, cast
 
 from PySide6.QtCore import QEvent, QObject, QPoint, QRect, Qt
-from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPalette
+from PySide6.QtGui import QMouseEvent, QPainter, QPalette
 from PySide6.QtWidgets import (
     QApplication,
     QHeaderView,
@@ -35,7 +36,6 @@ if TYPE_CHECKING:
     from .main_window import HubMainWindow
 
 __all__ = [
-    "ACTIVE_COLOUR",
     "GLYPH",
     "ICON_WIDTH",
     "SEPARATOR_INSET",
@@ -46,8 +46,6 @@ __all__ = [
 GLYPH = "▾"
 ICON_WIDTH = 14
 """Width in pixels taken from the right edge of a filterable section's label."""
-ACTIVE_COLOUR = QColor("#0b5ed7")
-"""Glyph colour of a filtered column."""
 SEPARATOR_INSET = 4
 """Gap in pixels between a header separator and the section's top / bottom edge."""
 
@@ -132,7 +130,8 @@ class FilterHeaderStyle(QProxyStyle):
             font = painter.font()
             font.setBold(True)
             painter.setFont(font)
-            painter.setPen(ACTIVE_COLOUR)
+            # Palette-derived: follows the theme, same colour as the link cells.
+            painter.setPen(option.palette.color(QPalette.ColorRole.Link))
         else:
             painter.setPen(option.palette.buttonText().color())
         painter.drawText(icon, Qt.AlignmentFlag.AlignCenter, GLYPH)

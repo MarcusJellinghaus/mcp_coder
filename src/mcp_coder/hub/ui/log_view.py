@@ -24,7 +24,7 @@ from PySide6.QtCore import (
     QPersistentModelIndex,
     Qt,
 )
-from PySide6.QtGui import QAction, QColor, QKeySequence
+from PySide6.QtGui import QAction, QColor, QGuiApplication, QKeySequence
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -50,6 +50,7 @@ from ..core.log_handlers import LAUNCH_LOGGERS
 from .adapter import QtSnapshotBridge
 from .base import HubEngineLike
 from .desktop import open_path
+from .theme import is_dark
 
 if TYPE_CHECKING:
     from .main_window import HubMainWindow
@@ -66,8 +67,10 @@ logger = logging.getLogger(__name__)
 _MAX_LINES = 2000
 _DEFAULT_LEVEL = "INFO"
 _DEFAULT_MIN_LEVEL = "DEBUG"
-_WARNING_COLOUR = QColor(Qt.GlobalColor.darkYellow)
-_ERROR_COLOUR = QColor(Qt.GlobalColor.red)
+_WARNING_COLOURS = (QColor(Qt.GlobalColor.darkYellow), QColor("#e0c050"))
+"""Text colour of WARNING lines: (light, dark)."""
+_ERROR_COLOURS = (QColor(Qt.GlobalColor.red), QColor("#ff6b6b"))
+"""Text colour of ERROR lines: (light, dark)."""
 
 _Index = QModelIndex | QPersistentModelIndex
 _ROOT = QModelIndex()
@@ -100,10 +103,13 @@ class LogListModel(QAbstractListModel):
             return format_line(line)
         if role == Qt.ItemDataRole.ForegroundRole:
             if line.level >= logging.ERROR:
-                return _ERROR_COLOUR
-            if line.level >= logging.WARNING:
-                return _WARNING_COLOUR
-            return None
+                pair = _ERROR_COLOURS
+            elif line.level >= logging.WARNING:
+                pair = _WARNING_COLOURS
+            else:
+                return None
+            # Read per call, not cached: the view repaints on a palette change.
+            return pair[1] if is_dark(QGuiApplication.palette()) else pair[0]
         if role == Qt.ItemDataRole.ToolTipRole:
             return line.exc_text
         return None

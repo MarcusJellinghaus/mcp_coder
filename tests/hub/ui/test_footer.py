@@ -153,6 +153,22 @@ def test_message_is_red_hides_last_fetch_and_clears_after_timeout(
     assert footer.labels["last_fetch"].isVisibleTo(footer)
 
 
+def test_dark_palette_uses_the_dark_message_style(qtbot: Any) -> None:
+    from PySide6.QtGui import QColor, QPalette
+
+    from mcp_coder.hub.ui.footer import DARK_MESSAGE_STYLE
+
+    footer = _footer(qtbot)
+    palette = QPalette()
+    palette.setColor(QPalette.ColorRole.Window, QColor("#2d2d2d"))
+    footer.setPalette(palette)
+
+    footer.update_items(ITEMS)
+    footer.show_message("boom")
+
+    assert footer.message.styleSheet() == DARK_MESSAGE_STYLE
+
+
 def test_new_message_restarts_the_timeout(qtbot: Any) -> None:
     footer = _footer(qtbot)
     footer.update_items(ITEMS)
