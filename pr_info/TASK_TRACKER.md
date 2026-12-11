@@ -23,6 +23,23 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: `_check_ci` reads branch CI through the PR cache; remove `ci_manager`
+
+See [step_1.md](./steps/step_1.md)
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks — fix all issues (mypy, ruff, targeted pytest, full unit suite)
+- [ ] Commit message prepared
+
+### Step 2: Docs — the no-PR CI path goes through the PR cache
+
+See [step_2.md](./steps/step_2.md)
+
+- [ ] Implementation (update the four markdown files)
+- [ ] Quality checks — fix all issues (git diff shows only the four doc files)
+- [ ] Commit message prepared
 
 ## Pull Request
+
+- [ ] PR review — review the full branch diff against the base branch
+- [ ] PR summary prepared
