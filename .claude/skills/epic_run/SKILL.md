@@ -99,6 +99,7 @@ Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in th
 - **Withdrawn while running:** the user switches the opt-in off or names the issue `merge-self` while its operator `merge` task runs → `TaskStop` the operator task (`merge-pr` writes nothing before its final merge call), then always check `github_pr_view`: merged → handle it as "Merged".
 - **How:** launch the operator in the background (worst case about 18 min: CI wait, code-scanning wait, mergeable-state poll). It runs `merge-pr` with its output redirected to a log file and reads the result from there.
   - Read the result from its report: the line starting `merged PR #` or `refused: `, the exit code, and on exit 2 a log line (e.g. "Merge refused (405)…").
+  - Once the report is read (or, when withdrawn, once `github_pr_view` is checked), write the Bash log line ("Logs") and delete `.scratch/merge_pr_<N>.log` with `delete_this_file`; the operator has no delete tool. Any such log still left is deleted at the epic's end, with the run folder ("Watching").
   - Watcher restarts (`TaskStop` of watcher and Monitor) never stop a running operator `merge` task.
 - **Merged** → launch the operator with `status`, `status-99:merged`, no `from_status`, and the PR number (it confirms the merge with `github_pr_view` first; open or closed issue; PR-health may have relabelled it meanwhile), then "After a merge". A merge is handled once: any later watcher `done` for that entry is ignored.
 - **Refused `dirty` / `ci-failed`** → one line to the user: waiting for the coordinator to move it to a fix bot. The watcher keeps going; when the issue is back at `status-10`, `merge-pr` runs again.
@@ -149,7 +150,7 @@ Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in th
 - Sub-issues at a human step are re-read on each event and at each watcher start.
 - An event during a human step: note it, finish the step, then act.
 - An event while a question is open: handle it, then show the question again.
-- Run folder: `.scratch/jenkins_watch_epic<epic>_<start date>/`, in list mode `.scratch/jenkins_watch_<run key>_<start date>/`; the date doesn't roll over. Delete it at the epic's end or when the user stops the run.
+- Run folder: `.scratch/jenkins_watch_epic<epic>_<start date>/`, in list mode `.scratch/jenkins_watch_<run key>_<start date>/`; the date doesn't roll over. Delete it at the epic's end or when the user stops the run, together with any `.scratch/merge_pr_<N>.log` left from an operator `merge` (`delete_this_file`).
 - One watcher at a time: `TaskStop` the watcher task and its Monitor before a restart and before deleting the run folder.
 - A watcher restart never stops a running operator `merge` task.
 - Restart the watcher and re-arm its Monitor only from `main`.
@@ -184,7 +185,7 @@ Everything under "Stops that need the user" is asked first. "Without asking" mea
 
 - Run key: the epic number; in list mode `list<first entry>`, with `/` and `#` of the first entry replaced by `_` (`owner/repo#470` → `listowner_repo_470`). The first entry is that of the starting list, as recorded in the journal's `list` line; `add` and `drop` don't change the key. On resume the first entry passed sets the run key and so which journal, Bash log and run folder are found: a list re-ordered with the same first entry finds them, a different first entry starts a new run. On resume the user passes the same first entry.
 - Journal: `.scratch/logs/epic_run/<run key>_<date>.md`, one line per action: `HH:MM | #N | action | reason`. These are journal lines too and are read on resume from the journals (all of the run key's dated `<run key>_<date>.md` journals, oldest first, the latest line wins; `<run key>_bash_commands.md` is not one of them; run key as in "Logs"): `hold` / `release`, merge opt-in `on` / `off` (`#N` = the run key), in list mode `list N,N,...` / `add <entry>` / `drop <entry>` (`#N` = the run key), `merge-self #N`, and each clear-cut hand-off (a fix, or a `status-08` promotion without one) as `HH:MM | #N | clear-cut fix | <hand-off kind: status-04, status-07 or the failure label>`.
-- Bash log: `.scratch/logs/epic_run/<run key>_bash_commands.md`, one per run key, appended across runs. One line per command run outside MCP tools: `HH:MM | category | command (shortened) | why no MCP tool`. Input for MCP-gap analysis.
+- Bash log: `.scratch/logs/epic_run/<run key>_bash_commands.md`, one per run key, appended across runs. One line per command run outside MCP tools: `HH:MM | category | command (shortened) | why no MCP tool`. Also one line per `merge <N>` delegated to `epic-run-operator`, once its result is in: `HH:MM | merge | mcp-coder gh-tool merge-pr <N> | no MCP tool; <outcome>`, outcome = the `merged PR #` / `refused: ` line, `exit 2: <log line>`, or `stopped` after a withdrawal. Input for MCP-gap analysis.
 - Kept: no session deletes either.
 - Nothing is posted to GitHub as a log.
 

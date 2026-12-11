@@ -29,7 +29,8 @@ else: no tool call beyond the operation's own, no other Bash command.
   and take the exit code from it. Then call `read_file(".scratch/merge_pr_<N>.log")`. Report
   the line starting `merged PR #` or `refused: `, the exit code, and — on exit 2, or when
   neither line appears — the last log line, verbatim. If the log has a line with
-  `invalid choice: 'merge-pr'`, report that line.
+  `invalid choice: 'merge-pr'`, report that line. Leave the log in place: you have no delete
+  tool; `/epic_run` deletes it after reading your report.
 - **`switch <branch>`** — call `git_branch(name=<branch>)`, plus `update=True` when the prompt
   says "update". Never pass `create`. Report the result verbatim.
 - **`delete <branch>`** — call `git_branch_delete(name=<branch>)`. Report the result verbatim.
