@@ -1,4 +1,4 @@
-"""Call-count acceptance: a warm second check_pr_health run makes almost no GitHub requests."""
+"""Call-count acceptance: a warm second check_pr_health run makes no per-PR GitHub requests."""
 
 import json
 from datetime import UTC, datetime, timedelta
@@ -7,6 +7,8 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
+from github.PaginatedList import PaginatedList
+from github.WorkflowRun import WorkflowRun
 
 from mcp_coder.mcp_workspace_github import BranchLookup, IssueData, RepoIdentifier
 from mcp_coder.workflows.pr_health.checks import check_pr_health
@@ -36,18 +38,75 @@ def _gh_pr(number: int, base: str) -> SimpleNamespace:
     )
 
 
-def _gh_run() -> SimpleNamespace:
-    """A completed, successful PyGithub-like workflow run."""
-    return SimpleNamespace(
-        id=1,
-        status="completed",
-        conclusion="success",
-        name="CI",
-        event="pull_request",
-        path=".github/workflows/ci.yml",
-        created_at=datetime(2024, 7, 1, tzinfo=UTC),
-        html_url="https://github.com/owner/repo/actions/runs/1",
+# Fixed, never now(): the second run's run listing must match the first.
+_RUN_UPDATED_AT = "2024-07-01T00:05:00Z"
+
+
+def _run_payload(number: int) -> dict[str, object]:
+    """JSON of a completed, successful workflow run on PR ``number``'s head."""
+    return {
+        "id": number,
+        "name": "CI",
+        "head_branch": f"{number}-fix",
+        "head_sha": f"sha{number}",
+        "run_attempt": 1,
+        "status": "completed",
+        "conclusion": "success",
+        "event": "pull_request",
+        "path": ".github/workflows/ci.yml",
+        "created_at": "2024-07-01T00:00:00Z",
+        "updated_at": _RUN_UPDATED_AT,
+        "url": f"https://api.github.com/repos/owner/repo/actions/runs/{number}",
+        "html_url": f"https://github.com/owner/repo/actions/runs/{number}",
+    }
+
+
+_RUNS = [_run_payload(n) for n in (1, 2, 3)]
+
+
+def _fake_requester() -> MagicMock:
+    """A PyGithub requester that answers workflow-run listings from ``_RUNS``.
+
+    It serves both listing shapes: per-PR (``head_sha``) and repo-wide (no
+    filter, or ``status``/``branch``). Unknown parameters are ignored.
+    """
+    requester = MagicMock()
+    # per_page: PyGithub's default, so PaginatedList adds no Mock per_page.
+    # is_not_lazy: stops only the eager complete() on WorkflowRun construction;
+    # reading a field missing from the payload still GETs the run's url, which
+    # this fake answers with a listing body, so _run_payload carries every
+    # field the code reads.
+    requester.per_page = 30
+    requester.is_not_lazy = False
+    filters = (
+        ("head_sha", "head_sha"),
+        ("status", "status"),
+        ("branch", "head_branch"),
     )
+
+    def request(
+        verb: str,
+        url: str,
+        parameters: dict[str, object] | None = None,
+        headers: dict[str, str] | None = None,
+        **kwargs: object,
+    ) -> tuple[dict[str, str], dict[str, object]]:
+        if "actions/runs" not in url:
+            raise AssertionError(f"unexpected request {url}")
+        params = parameters or {}
+        runs = [
+            run
+            for run in _RUNS
+            if all(
+                str(params[key]) == str(run[field])
+                for key, field in filters
+                if key in params
+            )
+        ]
+        return {}, {"total_count": len(runs), "workflow_runs": runs}
+
+    requester.requestJsonAndCheck.side_effect = request
+    return requester
 
 
 def _feedback() -> dict[str, object]:
@@ -71,9 +130,9 @@ def _feedback() -> dict[str, object]:
 
 
 class TestPrHealthWarmCacheCallCount:
-    """With warm PR and branch caches, check_pr_health barely touches GitHub."""
+    """With warm PR and branch caches, check_pr_health makes no per-PR GitHub requests."""
 
-    def test_second_run_only_lists_prs_and_base_tips(
+    def test_second_run_makes_no_per_pr_requests(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setattr(f"{_STORE}.get_user_app_data_dir", lambda app: tmp_path)
@@ -90,9 +149,23 @@ class TestPrHealthWarmCacheCallCount:
             commit=SimpleNamespace(sha=f"tip-{name}")
         )
         repo.get_pull.return_value = SimpleNamespace(mergeable_state="clean")
-        repo.get_workflow_runs.return_value = [_gh_run()]
+        # Run listings are real PaginatedLists over the fake requester, as in
+        # PyGithub's own get_workflow_runs, whatever the call's filters.
+        requester = _fake_requester()
+        repo.url = "https://api.github.com/repos/owner/repo"
+        repo.get_workflow_runs.side_effect = lambda *a, **kw: PaginatedList(
+            WorkflowRun,
+            requester,
+            f"{repo.url}/actions/runs",
+            dict(kw),
+            list_item="workflow_runs",
+        )
 
         pr_manager = MagicMock()
+        # Code that builds its own run listing finds the same fake requester.
+        repo._requester = repo.requester = pr_manager._github_client.requester = (
+            pr_manager._github_client._Github__requester
+        ) = requester
         pr_manager.repo_identifier = identifier
         pr_manager._get_repository.return_value = repo
         pr_manager._collect_pr_feedback.side_effect = lambda *a, **k: _feedback()
@@ -133,7 +206,10 @@ class TestPrHealthWarmCacheCallCount:
         check_pr_health("repo", repo_config, issues)
         assert branch_manager.resolve_branch_for_issue.call_count == 4
         assert get_issue_events.call_count == 3
-        assert repo.get_workflow_runs.call_count == 3
+        assert (
+            sum("head_sha" in c.kwargs for c in repo.get_workflow_runs.call_args_list)
+            == 3
+        )
         assert fetch_alerts.call_count == 3
         (prs_file,) = (tmp_path / "coordinator_cache").glob("*.prs.json")
         assert len(list((tmp_path / "coordinator_cache").glob("*.branches.json"))) == 1
@@ -160,7 +236,10 @@ class TestPrHealthWarmCacheCallCount:
             "main",
         ]
         repo.get_pull.assert_not_called()
-        repo.get_workflow_runs.assert_not_called()
+        assert (
+            sum("head_sha" in c.kwargs for c in repo.get_workflow_runs.call_args_list)
+            == 0
+        )
         fetch_alerts.assert_not_called()
         pr_manager._collect_pr_feedback.assert_not_called()
         branch_manager.resolve_branch_for_issue.assert_not_called()

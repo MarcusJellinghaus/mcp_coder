@@ -809,3 +809,7 @@ _.fixture_named_thread, _.fixture_clipboard
 # tests/llm/ test_interface_mlflow.py, test_mlflow_conversation_logger.py and
 # test_mlflow_run_tags.py - autouse fixtures keeping run tags and Jenkins env out
 _._no_run_tags, _._clear_ci_env
+
+# tests/workflows/pr_health/test_checks_warm_cache.py - attributes of the fake
+# PyGithub requester that only PyGithub reads (PaginatedList, WorkflowRun, Github)
+_.per_page, _.is_not_lazy, _._requester, _._Github__requester
