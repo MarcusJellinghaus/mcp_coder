@@ -43,9 +43,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 4: `epic-run-operator` agent and `/epic_run` skill — [step_4.md](./steps/step_4.md)
 
-- [ ] Implementation: prose edits in `.claude/agents/epic-run-operator.md` and `.claude/skills/epic_run/SKILL.md`
-- [ ] Quality checks (prose tests, mypy, ruff) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: prose edits in `.claude/agents/epic-run-operator.md` and `.claude/skills/epic_run/SKILL.md`
+- [x] Quality checks (prose tests, mypy, ruff) — fix all issues
+- [x] Commit message prepared
 
 ### Step 5: Docs — [step_5.md](./steps/step_5.md)
 
