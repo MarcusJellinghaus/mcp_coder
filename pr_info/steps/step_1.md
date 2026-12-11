@@ -94,3 +94,5 @@ WATCH_LIST=(/pyproject.toml /.claude/agents/ /.claude/skills/ /.github/workflows
 
 Targeted tests pass; mypy and ruff clean (`tools/` is a script directory, so both cover it);
 one commit: `feat(epic_run): add allow hook script for epic-run-operator`.
+
+Step 3 changes `MERGE_PR` to the redirect form (live-test outcome).

@@ -1,137 +1,72 @@
-# Step 3 — `/epic_run` delegates to `epic-run-operator`
+# Step 3 — Redirect fallback: `merge-pr` writes a log, the operator reads it
+
+The live test (summary, "Live-test outcome") recorded `live test: redirect-fallback`: a
+background task's completion notice gives the agent only the exit code and an output-file
+path outside the project, so the result line never reaches it. Steps 1 and 2 are committed;
+this step changes both.
 
 ## LLM prompt
 
 > Read `pr_info/steps/summary.md`, then implement `pr_info/steps/step_3.md` only.
-> Check the precondition first. TDD: update `tests/icoder/test_repo_skills.py` first, then
-> edit `.claude/skills/epic_run/SKILL.md` and `watch_list_mode.md`.
+> TDD: update `tests/tools/hooks/test_epic_run_operator_allow.py` and
+> `tests/icoder/test_repo_agents.py` first, then the script and the agent.
 > Run mypy, ruff and the targeted pytest (unit-marker filter from CLAUDE.md, `extra_args=[
-> "tests/icoder/test_repo_skills.py", "tests/cli/commands/test_init_deployed_neutral.py",
+> "tests/tools/hooks/test_epic_run_operator_allow.py", "tests/icoder/test_repo_agents.py",
+> "tests/cli/commands/test_init_deployed_neutral.py",
 > "tests/cli/commands/test_init_deployed_paths.py"]`), format, commit once.
-
-## Precondition — live test (Acceptance 1)
-
-`github_issue_view(1724)`: a comment by a trusted author (not inside an `<untrusted>` fence)
-contains the line `live test: background-ok`. That token means all three Acceptance 1 checks
-passed (summary, "Live-test gate"): (a) no prompt after several user replies, (b) the result
-line and the exit-2 log line reach the agent, (c) `TaskStop` ends the `merge-pr` process.
-Anything else — no such comment, or `live test: redirect-fallback`, or
-`live test: stop-failed`, or `live test: failed` — → write one line to
-`pr_info/.blocked.txt` (e.g. `step 3: live test outcome missing or not background-ok`) and
-stop. The redirect fallback changes step 1's regex and step 2's agent body and needs a plan
-update first; `stop-failed` is reported to the user and stops the issue.
 
 ## WHERE
 
-- modify `tests/icoder/test_repo_skills.py`
-- modify `.claude/skills/epic_run/SKILL.md`
-- modify `.claude/skills/epic_run/watch_list_mode.md`
+- modify `tools/hooks/epic_run_operator_allow.py`
+- modify `tests/tools/hooks/test_epic_run_operator_allow.py`
+- modify `.claude/agents/epic-run-operator.md`
+- `tests/icoder/test_repo_agents.py` — no change expected (see below); run it
 
-## WHAT — tests (`tests/icoder/test_repo_skills.py`)
+## WHAT — hook script
 
-- Remove `"epic_run"` from `STATUS_SKILLS` (its status writes now go through the agent).
-- Rewrite `test_epic_run_grants`:
+```python
+MERGE_PR: re.Pattern[str] = re.compile(
+    r"mcp-coder gh-tool merge-pr ([0-9]+) > \.scratch/merge_pr_\1\.log 2>&1"
+)
+```
 
-  ```python
-  def test_epic_run_grants(repo_skills: dict[str, ClaudeSkill]) -> None:
-      """``epic_run`` grants no write tool itself and pre-approves no rebase.
+- Still `fullmatch`, still `[0-9]`. The back-reference `\1` ties the log name to the PR
+  number, so one run cannot overwrite another issue's log.
+- The bare `mcp-coder gh-tool merge-pr <N>` is no longer allowed.
+- Module docstring and the comment above `MERGE_PR` name the redirect form and why: the
+  agent reads the result from the log, because a background completion notice carries only
+  the exit code.
 
-      Merging, branch switches / deletes and its status writes go through the
-      ``epic-run-operator`` agent, whose hook grant outlives the user's reply.
-      """
-      tools = [str(entry) for entry in repo_skills["epic_run"].allowed_tools]
-      for grant in (GIT_BRANCH_TOOL, SET_STATUS_TOOL, MERGE_PR_GRANT):
-          assert grant not in tools
-      assert not [entry for entry in tools if "git rebase" in entry]
-  ```
-- Update `test_epic_run_is_user_only`'s docstring: "commits through `commit-pusher`, merges
-  through `epic-run-operator` after the run's opt-in".
+## WHAT — tests (`test_epic_run_operator_allow.py`)
 
-## WHAT — `SKILL.md`
+- **allowed:** `mcp-coder gh-tool merge-pr 12 > .scratch/merge_pr_12.log 2>&1`.
+- **no decision**, added:
+  - the bare `mcp-coder gh-tool merge-pr 12` (was allowed);
+  - number mismatch: `... merge-pr 12 > .scratch/merge_pr_13.log 2>&1`;
+  - other path: `... merge-pr 12 > /tmp/merge_pr_12.log 2>&1`, `... > .scratch/../x.log 2>&1`;
+  - no `2>&1`; append `>>`;
+  - the redirect form followed by `; rm -rf x`, by `\nrm -rf x`, and by a trailing `\n`.
+- **no decision**, kept: every existing refusal case, rewritten to the redirect form where it
+  tests a suffix (`; rm -rf x`, `\nrm -rf x`, `--project-dir x`, Arabic-Indic digits).
+- `main()` end-to-end cases: the allowed payload uses the redirect form.
 
-Edit only what the decision needs; keep wording elsewhere.
+## WHAT — agent (`.claude/agents/epic-run-operator.md`)
 
-1. **Frontmatter `allowed-tools`** → only:
-   ```yaml
-   allowed-tools:
-     - "Bash(tools/jenkins_watch.sh *)"
-     - "Bash(tools/jenkins_watch_follow.sh *)"
-     - TaskStop
-   ```
-2. **New section `## Operator`**, directly before `## Per sub-issue`:
-   - Branch switches and deletes, `merge-pr` and your own status writes go through the
-     `epic-run-operator` agent: its hook grant holds for the whole run, a skill grant ends at
-     the user's reply. One operation per launch; the launch prompt names it:
-     `merge <N>`, `switch <branch>` (add "update" for `update=True`), `delete <branch>`, or
-     `status` with number, status, `from_status` (mandatory except `status-99:merged` after
-     your own merge) and `reference_name` for another repo.
-   - `status` and `from_status` in the launch prompt are always full `status-*:…` label
-     names (e.g. `status-17f-tasks:code-review-open-tasks`, never `status-17f-tasks`): the
-     operator passes them verbatim and the status tool accepts only existing label names.
-   - `merge` → launch in the background; branch and status operations in the foreground.
-   - A report that the call prompted, was refused or failed → a stop.
-   - Your own status writes, all through the operator: the retry label after a transient
-     failure (`from_status` = the full failure label name); `status-17:code-review-bot` after
-     `status-17f-tasks:code-review-open-tasks`
-     (`from_status="status-17f-tasks:code-review-open-tasks"`); after a clear-cut fix
-     `status-07:code-review` → `status-17:code-review-bot`
-     (`from_status="status-07:code-review"`) and a failure label → its retry label (both full
-     names); `status-99:merged` ("Merging", and `watch_list_mode.md`).
-   - Clear-cut `status-04:plan-review` → `status-05:plan-ready` and `status-07:code-review` →
-     `status-08:ready-pr`
-     go through `issue-approver` (launch prompt: issue number, no open questions remain), once
-     the checkout is back on `main`. This launch is not a lane.
-3. **Per sub-issue → transient failure:** "set the retry label once without asking" → add
-   "(through `epic-run-operator`)".
-4. **Per sub-issue → `status-17f-tasks`:** "set `status-17:code-review-bot`" → "set
-   `status-17:code-review-bot` through `epic-run-operator`".
-5. **Per sub-issue → clear-cut hand-off, "then promote: …":** append "(routes: "Operator")".
-6. **Approvals:** "Only 01→02 or 01→01b, and 01b→02, through `issue-approver`. 04→05 and 07→08
-   are the user's, except after a clear-cut hand-off." → "… through `issue-approver`; 04→05
-   and 07→08 are the user's, except after a clear-cut hand-off (then through `issue-approver`,
-   "Operator")."
-7. **Branches:**
-   - "then `git_branch(name, update=True)`" → "then `epic-run-operator` `switch <name>` with
-     update".
-   - "Return to `main` after each branch step" → "Return to `main` after each branch step
-     (`epic-run-operator` `switch main`)".
-   - "Delete the local issue branch from `main` after each step (`git_branch_delete`)." →
-     "(`epic-run-operator` `delete <branch>`)".
-8. **Updating the base branch:** "Then `git_branch(name=<base>, update=True)`" → "Then
-   `epic-run-operator` `switch <base>` with update".
-9. **Merging:**
-   - Ready-to-merge stop: keep the `invalid choice: 'merge-pr'` rule; it is read from the
-     operator's report.
-   - **When:** "`mcp-coder gh-tool merge-pr <N>`" → "`epic-run-operator` `merge <N>`";
-     "Never while a `merge-pr` run for that issue is still running" → "… while an operator
-     `merge` task for that issue is still running".
-   - **Withdrawn while running:** → "`TaskStop` the operator task, then always check
-     `github_pr_view`: merged → handle it as "Merged"."
-   - **How:** → "Launch the operator in the background (worst case about 18 min). Read the
-     result from its report: the line starting `merged PR #` or `refused: `, the exit code, and
-     on exit 2 a log line." Watcher restarts never stop a running operator `merge` task.
-   - **Merged:** "set `status-99:merged` without a `from_status` guard" → "launch the operator
-     with `status`, `status-99:merged`, no `from_status`, and the PR number (it confirms the
-     merge with `github_pr_view` first)".
-10. **Watching:** "A watcher restart never stops a running `merge-pr` task." → "… a running
-    operator `merge` task."
-11. **Writes without asking:** first bullet ends "…, the promotions after a clear-cut hand-off
-    ("Operator")."; the closing paragraph's "permission prompts still appear for tools
-    outside the allow list" → "the operator, `issue-approver` and `commit-pusher` carry the
-    write tools, so they don't prompt; other tools outside the allow list still do".
-
-Prose tests: no "python", ".py", "pytest"; a backticked `tools/…` path needs "in the
-mcp-coder repository" on the same line.
-
-## WHAT — `watch_list_mode.md`
-
-Row `done <entry> merged #<pr> into <base>`: "set `status-99:merged`
-(`github_issue_set_status`, `from_status="status-10:pr-created"`, …)" → "set
-`status-99:merged` through `epic-run-operator` (`status`, `from_status="status-10:pr-created"`, …)".
+- `tools:` gains `mcp__mcp-workspace__read_file` (allow-listed, not an extra — the hook
+  matcher and `HOOKED_AGENTS` stay unchanged; `test_hooked_agent_allow_hook` still holds).
+- **`merge <N>`** →
+  - run **exactly one** Bash call, exactly
+    `mcp-coder gh-tool merge-pr <N> > .scratch/merge_pr_<N>.log 2>&1` (no `cd`, nothing
+    else), with `run_in_background`; never start a second one;
+  - wait for its completion notice; take the exit code from it;
+  - then `read_file(".scratch/merge_pr_<N>.log")`;
+  - report the line starting `merged PR #` or `refused: `, the exit code, and — on exit 2, or
+    when neither line appears — the last log line, verbatim; a line with
+    `invalid choice: 'merge-pr'` → report it.
+- Role line: "no other tool call" → "no tool call beyond the operation's own".
+- Prose tests: no "python", ".py", "pytest"; no backticked `tools/…` path.
 
 ## Done when
 
-Targeted tests pass; mypy and ruff clean; `search_files` on `.claude/skills/epic_run/` for
-`git_branch(`, `git_branch_delete` and `github_issue_set_status` finds no direct call left
-(except the operator description); one commit:
-`fix(epic_run): route merge, branch and status writes through epic-run-operator`.
+Targeted tests pass; mypy and ruff clean; one commit:
+`fix(epic_run): operator reads merge-pr result from a log file`.

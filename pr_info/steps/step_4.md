@@ -1,111 +1,127 @@
-# Step 4 — Docs for `epic-run-operator` and the script hook
+# Step 4 — `/epic_run` delegates to `epic-run-operator`
 
 ## LLM prompt
 
 > Read `pr_info/steps/summary.md`, then implement `pr_info/steps/step_4.md` only.
-> Docs only: the full explanation lives in `agent-permissions.md`; every other file gets a
-> one-line edit or a link there. Run mypy, ruff and the targeted pytest (unit-marker filter
-> from CLAUDE.md, `extra_args=["tests/docs", "tests/icoder/test_repo_agents.py"]`), format,
-> commit once.
+> TDD: update `tests/icoder/test_repo_skills.py` first, then
+> edit `.claude/skills/epic_run/SKILL.md` and `watch_list_mode.md`.
+> Run mypy, ruff and the targeted pytest (unit-marker filter from CLAUDE.md, `extra_args=[
+> "tests/icoder/test_repo_skills.py", "tests/cli/commands/test_init_deployed_neutral.py",
+> "tests/cli/commands/test_init_deployed_paths.py"]`), format, commit once.
 
-Precondition: `.claude/agents/epic-run-operator.md` exists and `.claude/skills/epic_run/SKILL.md`
-names `epic-run-operator`. If not, write one line to `pr_info/.blocked.txt` and stop.
+## WHERE
 
-## WHERE / WHAT
+- modify `tests/icoder/test_repo_skills.py`
+- modify `.claude/skills/epic_run/SKILL.md`
+- modify `.claude/skills/epic_run/watch_list_mode.md`
 
-### `docs/repository-setup/agent-permissions.md` (the one full explanation)
+## WHAT — tests (`tests/icoder/test_repo_skills.py`)
 
-- **Agents table:** new row
-  `| epic-run-operator | epic_run | Bash (merge-pr only), git_branch, git_branch_delete, github_issue_set_status | script allow | none — one operation per launch prompt | – |`.
-- Line under the table: "Inline allow = … matcher = the agent's GitHub / git write tools" →
-  add "Script allow = a hook script deciding per call (`epic-run-operator`); matcher = its
-  extra tools, `Bash` included."
-- "None has `Bash`, …" → "None has `Skill` or `permissionMode`; only `epic-run-operator` has
-  `Bash`, and its hook allows a single command."
-- "each of the three privileged agents reads its skill's `SKILL.md`" → "each of
-  `commit-pusher`, `issue-updater`, `issue-approver` reads …" (the operator follows no skill).
-- **The allow hook:** after "No script, nothing extra to deploy …" add a sub-paragraph
-  **Script hook (`epic-run-operator`)**: matcher = its four extras; command
-  `"${CLAUDE_PROJECT_DIR}/.venv/Scripts/python.exe" "${CLAUDE_PROJECT_DIR}/tools/hooks/epic_run_operator_allow.py"`
-  (single-quoted YAML); allows the three MCP tools, and Bash only for
-  `re.fullmatch(r"mcp-coder gh-tool merge-pr [0-9]+")` (why `fullmatch` / `[0-9]`); anything
-  else → no decision (prompts; denied in a background agent). Why an agent and not the skill
-  grant: the skill grant ends at the user's reply, an epic run spans many. Reads stdin as UTF-8
-  bytes; input fields `tool_name` / `tool_input.command` per Claude Code's hooks reference.
-  Unit-tested in `tests/tools/hooks/test_epic_run_operator_allow.py`.
-- **What the hook does not do:**
-  - "**Edits take a restart.**" → add: "The hook **script** is the exception: it is
-    live-editable through MCP and applies on its next call; CI's `WATCH_LIST` flags changes
-    under `tools/hooks/`."
-  - "**`Bash` would be all-or-nothing.**" → reword: `tools:` can't narrow `Bash`; only a
-    script hook can. `epic-run-operator` relies on it; agents with an inline allow have no
-    `Bash`.
-  - New bullet: **The status hook allows any status on any repo.** The transition limits
-    (`from_status`, the one named transition) are launch-prompt instructions.
-- **The status tool's own guard:** add: "`epic-run-operator` passes the launch prompt's
-  `from_status`; one exception — `status-99:merged` after `/epic_run`'s own merge, unguarded,
-  after `github_pr_view` confirms the merge."
-- **Deployment:** "The allow hooks of the privileged agents run only once the folder is
-  trusted." → add: "`init` also deploys `epic-run-operator`, but its hook script lives in
-  `tools/hooks/` of mcp-coder only: elsewhere its tools prompt. The agent is mcp-coder-only,
-  as `/epic_run` is."
+- Remove `"epic_run"` from `STATUS_SKILLS` (its status writes now go through the agent).
+- Rewrite `test_epic_run_grants`:
 
-### `docs/repository-setup/claude-code.md`
+  ```python
+  def test_epic_run_grants(repo_skills: dict[str, ClaudeSkill]) -> None:
+      """``epic_run`` grants no write tool itself and pre-approves no rebase.
 
-Agent list (lines ~94–99): add
-`- epic-run-operator.md — runs /epic_run's merge, branch switch / delete and status writes (mcp-coder repository only; its hook script is in tools/hooks/)`.
+      Merging, branch switches / deletes and its status writes go through the
+      ``epic-run-operator`` agent, whose hook grant outlives the user's reply.
+      """
+      tools = [str(entry) for entry in repo_skills["epic_run"].allowed_tools]
+      for grant in (GIT_BRANCH_TOOL, SET_STATUS_TOOL, MERGE_PR_GRANT):
+          assert grant not in tools
+      assert not [entry for entry in tools if "git rebase" in entry]
+  ```
+- Update `test_epic_run_is_user_only`'s docstring: "commits through `commit-pusher`, merges
+  through `epic-run-operator` after the run's opt-in".
 
-### `docs/repository-setup/README.md`
+## WHAT — `SKILL.md`
 
-Agents table: new row after `issue-approver`:
-`| .claude/agents/epic-run-operator.md | I | No | Yes | Launched by /epic_run; mcp-coder only — its hook script is in tools/hooks/ of this repo. The hook allows git_branch, git_branch_delete, github_issue_set_status and Bash only for mcp-coder gh-tool merge-pr <N>, in a trusted folder |`.
+Edit only what the decision needs; keep wording elsewhere.
 
-Tools table: new row next to the existing mcp-coder-only `tools/` rows (`tools/mlflow/*`,
-`tools/safe_delete_folder.py`):
+1. **Frontmatter `allowed-tools`** → only:
+   ```yaml
+   allowed-tools:
+     - "Bash(tools/jenkins_watch.sh *)"
+     - "Bash(tools/jenkins_watch_follow.sh *)"
+     - TaskStop
+   ```
+2. **New section `## Operator`**, directly before `## Per sub-issue`:
+   - Branch switches and deletes, `merge-pr` and your own status writes go through the
+     `epic-run-operator` agent: its hook grant holds for the whole run, a skill grant ends at
+     the user's reply. One operation per launch; the launch prompt names it:
+     `merge <N>`, `switch <branch>` (add "update" for `update=True`), `delete <branch>`, or
+     `status` with number, status, `from_status` (mandatory except `status-99:merged` after
+     your own merge) and `reference_name` for another repo.
+   - `status` and `from_status` in the launch prompt are always full `status-*:…` label
+     names (e.g. `status-17f-tasks:code-review-open-tasks`, never `status-17f-tasks`): the
+     operator passes them verbatim and the status tool accepts only existing label names.
+   - `merge` → launch in the background; branch and status operations in the foreground.
+   - A report that the call prompted, was refused or failed → a stop.
+   - Your own status writes, all through the operator: the retry label after a transient
+     failure (`from_status` = the full failure label name); `status-17:code-review-bot` after
+     `status-17f-tasks:code-review-open-tasks`
+     (`from_status="status-17f-tasks:code-review-open-tasks"`); after a clear-cut fix
+     `status-07:code-review` → `status-17:code-review-bot`
+     (`from_status="status-07:code-review"`) and a failure label → its retry label (both full
+     names); `status-99:merged` ("Merging", and `watch_list_mode.md`).
+   - Clear-cut `status-04:plan-review` → `status-05:plan-ready` and `status-07:code-review` →
+     `status-08:ready-pr`
+     go through `issue-approver` (launch prompt: issue number, no open questions remain), once
+     the checkout is back on `main`. This launch is not a lane.
+3. **Per sub-issue → transient failure:** "set the retry label once without asking" → add
+   "(through `epic-run-operator`)".
+4. **Per sub-issue → `status-17f-tasks`:** "set `status-17:code-review-bot`" → "set
+   `status-17:code-review-bot` through `epic-run-operator`".
+5. **Per sub-issue → clear-cut hand-off, "then promote: …":** append "(routes: "Operator")".
+6. **Approvals:** "Only 01→02 or 01→01b, and 01b→02, through `issue-approver`. 04→05 and 07→08
+   are the user's, except after a clear-cut hand-off." → "… through `issue-approver`; 04→05
+   and 07→08 are the user's, except after a clear-cut hand-off (then through `issue-approver`,
+   "Operator")."
+7. **Branches:**
+   - "then `git_branch(name, update=True)`" → "then `epic-run-operator` `switch <name>` with
+     update".
+   - "Return to `main` after each branch step" → "Return to `main` after each branch step
+     (`epic-run-operator` `switch main`)".
+   - "Delete the local issue branch from `main` after each step (`git_branch_delete`)." →
+     "(`epic-run-operator` `delete <branch>`)".
+8. **Updating the base branch:** "Then `git_branch(name=<base>, update=True)`" → "Then
+   `epic-run-operator` `switch <base>` with update".
+9. **Merging:**
+   - Ready-to-merge stop: keep the `invalid choice: 'merge-pr'` rule; it is read from the
+     operator's report.
+   - **When:** "`mcp-coder gh-tool merge-pr <N>`" → "`epic-run-operator` `merge <N>`";
+     "Never while a `merge-pr` run for that issue is still running" → "… while an operator
+     `merge` task for that issue is still running".
+   - **Withdrawn while running:** → "`TaskStop` the operator task, then always check
+     `github_pr_view`: merged → handle it as "Merged"."
+   - **How:** → "Launch the operator in the background (worst case about 18 min). It runs
+     `merge-pr` with its output redirected to a log file and reads the result from there.
+     Read the result from its report: the line starting `merged PR #` or `refused: `, the exit
+     code, and on exit 2 a log line." Watcher restarts never stop a running operator `merge`
+     task.
+   - **Merged:** "set `status-99:merged` without a `from_status` guard" → "launch the operator
+     with `status`, `status-99:merged`, no `from_status`, and the PR number (it confirms the
+     merge with `github_pr_view` first)".
+10. **Watching:** "A watcher restart never stops a running `merge-pr` task." → "… a running
+    operator `merge` task."
+11. **Writes without asking:** first bullet ends "…, the promotions after a clear-cut hand-off
+    ("Operator")."; the closing paragraph's "permission prompts still appear for tools
+    outside the allow list" → "the operator, `issue-approver` and `commit-pusher` carry the
+    write tools, so they don't prompt; other tools outside the allow list still do".
 
-```
-| `tools/hooks/epic_run_operator_allow.py` | I | — | — | mcp-coder repo only; allow hook of the epic-run-operator agent |
-```
+Prose tests: no "python", ".py", "pytest"; a backticked `tools/…` path needs "in the
+mcp-coder repository" on the same line.
 
-### `docs/repository-setup/claude-permissions/design-concept.md`
+## WHAT — `watch_list_mode.md`
 
-- §1.1 **R8**: append "Exception: `/epic_run` sets `status-99:merged` after its own merge
-  without `from_status` (PR-health may have relabelled the issue), through
-  `epic-run-operator` after `github_pr_view` confirms the merge."
-- §2 sentence "`mcp-coder gh-tool merge-pr` is not in `settings.local.json` on purpose:
-  `/epic_run` grants it through `allowed-tools`, …" → "… `/epic_run` runs it through the
-  `epic-run-operator` agent, whose hook allows exactly `merge-pr <N>`, so merging stays out of
-  the bots' sessions."
-- §3 row "3 agent": "inline one-liner returning `allow` for its extras" → "inline one-liner,
-  or a hook script where the decision depends on the input (`epic-run-operator`: one Bash
-  command), returning `allow` for its extras".
-- §3.1 new row: `| 3 agent | the hook script (tools/hooks/) is MCP-editable and applies on its next call, no restart; the status hook allows any status on any repo — transition limits are prompt instructions | CI WATCH_LIST flags tools/hooks/ |`.
-
-### `docs/repository-setup/claude-permissions/tool-inventory.md`
-
-- §1 row `git_branch`: `A` = `S` → `H` (step 3 removes it from `epic_run`'s `allowed-tools`,
-  the only skill that granted it).
-- §1 row `git_branch_delete`: `A` = `–` → `H`.
-- §6 row `mcp-coder gh-tool set-status *`: add `epic-run-operator` to the "used by" list.
-- §6 row `mcp-coder gh-tool merge-pr *`: "`epic_run` skill only (`allowed-tools`)" →
-  "`epic-run-operator` agent only (hook script allows exactly `merge-pr <N>`)" — keep
-  "deliberately not in `settings.local.json`, …".
-
-### `docs/repository-setup/claude-permissions/how-it-works.md`
-
-§7 row **Input**: "`agent_id`, `agent_type`, `permission_mode` → can scope per agent (tested)"
-→ append "; `tool_name`, `tool_input` (e.g. `tool_input.command` for Bash) per the hooks docs,
-live-tested with `epic-run-operator`".
-
-### `.claude/CLAUDE.md` — "Privileged agents" paragraph
-
-- "`commit-pusher`, `issue-updater` and `issue-approver` each carry …" → add
-  `epic-run-operator` and "— `Bash` (only `mcp-coder gh-tool merge-pr <N>`), `git_branch`,
-  `git_branch_delete` and `github_issue_set_status` for `epic-run-operator` (a hook script)".
-- "None of the three has `Bash`." → "Only `epic-run-operator` has `Bash`, limited by its hook
-  script to one command."
+Row `done <entry> merged #<pr> into <base>`: "set `status-99:merged`
+(`github_issue_set_status`, `from_status="status-10:pr-created"`, …)" → "set
+`status-99:merged` through `epic-run-operator` (`status`, `from_status="status-10:pr-created"`, …)".
 
 ## Done when
 
-`tests/docs` and `test_repo_agents.py` pass; mypy and ruff clean; one commit:
-`docs(epic_run): document epic-run-operator and its script hook`.
+Targeted tests pass; mypy and ruff clean; `search_files` on `.claude/skills/epic_run/` for
+`git_branch(`, `git_branch_delete` and `github_issue_set_status` finds no direct call left
+(except the operator description); one commit:
+`fix(epic_run): route merge, branch and status writes through epic-run-operator`.

@@ -26,40 +26,36 @@ turn (in neither the allow list nor `allowed-tools`).
   agents use an inline `echo` allow; this one must look at the Bash command, so it is a small
   Python script branching on `tool_name`:
   - allow `git_branch`, `git_branch_delete`, `github_issue_set_status`;
-  - allow `Bash` only when `re.fullmatch(r"mcp-coder gh-tool merge-pr [0-9]+", command)`;
+  - allow `Bash` only when
+    `re.fullmatch(r"mcp-coder gh-tool merge-pr ([0-9]+) > \.scratch/merge_pr_\1\.log 2>&1", command)`
+    (redirect form, step 3; step 1 committed the bare form);
   - anything else → no output, exit 0 → no decision (prompts; denied in a background agent).
   - Invoked as `"${CLAUDE_PROJECT_DIR}/.venv/Scripts/python.exe" "${CLAUDE_PROJECT_DIR}/tools/hooks/epic_run_operator_allow.py"`.
   - Live-editable through MCP, takes effect on its next call → `/tools/hooks/` joins CI's
     `WATCH_LIST`.
 - **`/epic_run` delegates** every branch switch / delete (incl. base-branch fast-forward),
   `merge-pr` and its own status writes to the operator; `merge-pr` runs in a **background**
-  operator launch (inside it, `merge-pr` itself runs with `run_in_background`). A withdrawn
+  operator launch (inside it, `merge-pr` itself runs with `run_in_background`, output
+  redirected to `.scratch/merge_pr_<N>.log`, which the operator reads with `read_file`
+  — an allow-listed tool, not an extra). A withdrawn
   merge: `TaskStop` the operator, then always `github_pr_view`. Clear-cut 04→05 / 07→08 go
   through `issue-approver` (new route; its `issue_approve/SKILL.md` already has those rows).
   Frontmatter `allowed-tools` keeps only the two watcher entries and `TaskStop`.
 - **Unchanged:** `.claude/settings.local.json` (git writes stay off it; `TaskStop` is added
   by hand after merge — protected file), `merge-pr` itself, `pr_comment_triage`'s writes.
 
-## Live-test gate
+## Live-test outcome
 
-Acceptance 1 needs an interactive session restarted on the branch (agent frontmatter loads
-only after a restart). It runs after step 2 and before step 3. The user records the outcome
-as a comment on issue #1724 (see step 3's precondition) with exactly one of these lines:
+Done after step 2, recorded on issue #1724 as `live test: redirect-fallback`:
 
-| Line | Meaning |
-|---|---|
-| `live test: background-ok` | all three checks passed: (a) no prompt after several user replies, (b) the result line and the exit-2 log line reach the agent, (c) `TaskStop` ends the `merge-pr` process |
-| `live test: redirect-fallback` | (a) and (c) passed, (b) failed → switch to the redirect fallback (plan update first) |
-| `live test: stop-failed` | (c) failed → stop the run and report it; never recorded as `background-ok` or `redirect-fallback` |
-| `live test: failed` | the background run inside the agent does not work → stop and report |
+- (a) no prompt: passed — the background operator ran `merge-pr` without a prompt.
+- (b) result line reaches the agent: **failed** — a background task's completion notice
+  carries only the exit code and an output-file path outside the project.
+- (c) `TaskStop` ends the process: passed — the whole chain (bash → venv launcher → Python)
+  was gone within 10 s.
 
-A temporary widening of the hook regex for a slow stub command is done by hand during the
-test and never committed.
-
-Sequencing: the implement workflow usually runs step 3 right after step 2, before the live
-test can happen, so step 3 writes `pr_info/.blocked.txt` (→ `status-06f-blocked`). To
-resume: run the live test, record the comment above, then reset the issue to
-`status-05:plan-ready`.
+→ Step 3 switches to the redirect form. In (a) the operator launched the command twice, so the
+agent text now demands exactly one Bash call. No further live test; nothing gates a step.
 
 ## Files
 
@@ -88,8 +84,9 @@ New folder: `tools/hooks/` (no `__init__.py`; tests load the script by file path
 
 1. Hook script + unit tests + `WATCH_LIST` entry.
 2. `epic-run-operator` agent + `test_repo_agents.py`.
-3. `/epic_run` switch-over + `test_repo_skills.py` (gated on the live test).
-4. Docs.
+3. Redirect fallback: hook regex + tests, agent `merge <N>` reads the log.
+4. `/epic_run` switch-over + `test_repo_skills.py`.
+5. Docs.
 
 ## After merge (user, by hand)
 

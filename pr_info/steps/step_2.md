@@ -102,7 +102,4 @@ verbatim, exit code for `merge`.
 `test_repo_agents.py`, `test_init_deployed_neutral.py`, `test_init_deployed_paths.py` pass;
 mypy and ruff clean; one commit: `feat(epic_run): add epic-run-operator agent`.
 
-## Note for the user (not a task of this step)
-
-After this step: restart a Claude session on the branch and run the live test (summary,
-"Live-test gate"); record the outcome on issue #1724 as step 3's precondition describes.
+Step 3 changes this step's `merge <N>` operation to the redirect form (live-test outcome).

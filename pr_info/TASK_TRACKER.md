@@ -37,15 +37,22 @@ See [step_2.md](./steps/step_2.md)
 - [x] Quality checks (mypy, ruff, targeted pytest) — fix all issues
 - [x] Commit message prepared: `feat(epic_run): add epic-run-operator agent`
 
-### Step 3: `/epic_run` delegates to `epic-run-operator` (gated on live test)
+### Step 3: Redirect fallback — `merge-pr` writes a log, the operator reads it
 See [step_3.md](./steps/step_3.md)
 
-- [ ] Implementation: check live-test precondition on issue #1724 (else write `pr_info/.blocked.txt` and stop); update `tests/icoder/test_repo_skills.py`, then `.claude/skills/epic_run/SKILL.md` and `watch_list_mode.md`
+- [ ] Implementation: update `tests/tools/hooks/test_epic_run_operator_allow.py`, then `MERGE_PR` in `tools/hooks/epic_run_operator_allow.py`; `.claude/agents/epic-run-operator.md` gains `read_file` and the redirect `merge <N>` (exactly one Bash call)
+- [ ] Quality checks (mypy, ruff, targeted pytest) — fix all issues
+- [ ] Commit message prepared: `fix(epic_run): operator reads merge-pr result from a log file`
+
+### Step 4: `/epic_run` delegates to `epic-run-operator`
+See [step_4.md](./steps/step_4.md)
+
+- [ ] Implementation: update `tests/icoder/test_repo_skills.py`, then `.claude/skills/epic_run/SKILL.md` and `watch_list_mode.md`
 - [ ] Quality checks (mypy, ruff, targeted pytest) — fix all issues
 - [ ] Commit message prepared: `fix(epic_run): route merge, branch and status writes through epic-run-operator`
 
-### Step 4: Docs for `epic-run-operator` and the script hook
-See [step_4.md](./steps/step_4.md)
+### Step 5: Docs for `epic-run-operator` and the script hook
+See [step_5.md](./steps/step_5.md)
 
 - [ ] Implementation: update `agent-permissions.md`, `claude-code.md`, `README.md`, `design-concept.md`, `tool-inventory.md`, `how-it-works.md` and `.claude/CLAUDE.md`
 - [ ] Quality checks (mypy, ruff, targeted pytest) — fix all issues
