@@ -120,6 +120,36 @@ requester.requestJsonAndCheck.side_effect = request
 
 If the first run does not reach 3 `head_sha=` calls, the fake is wrong (for example `WorkflowRun` construction fails on the Mock requester). Debug with `extra_args=[..., "-v", "-s"]`. If it still fails after fixing the fake, write one line to `pr_info/.blocked.txt` and stop.
 
+## Probe: #479's own listing (acceptance criterion 3)
+
+The real test reaches the requester only through the `side_effect` closure, so it never reads the attached `pr_manager._github_client.requester`. Check that path once with a throwaway probe, `.scratch/test_probe_1743.py`:
+
+```python
+from unittest.mock import MagicMock
+
+from github.PaginatedList import PaginatedList
+from github.WorkflowRun import WorkflowRun
+
+from tests.workflows.pr_health.test_checks_warm_cache import _fake_requester
+
+
+def test_requester_based_listing_yields_fake_runs() -> None:
+    requester = _fake_requester()
+    pr_manager = MagicMock()
+    pr_manager._github_client.requester = requester  # attached as in the test
+    url = "https://api.github.com/repos/owner/repo/actions/runs"
+    runs = PaginatedList(
+        WorkflowRun, pr_manager._github_client.requester, url,
+        {"per_page": 100}, list_item="workflow_runs",
+    )
+    page = runs.get_page(0)
+    assert [r.head_sha for r in page] == ["sha1", "sha2", "sha3"]
+    assert all(r.updated_at is not None and r.run_attempt == 1 for r in page)
+    assert [r.id for r in runs] == [1, 2, 3]
+```
+
+Run it with `run_pytest_check(extra_args=["-p", "no:cacheprovider", ".scratch/test_probe_1743.py"])`. If it passes, delete it with `delete_this_file`; it is never committed. If it fails, fix `_fake_requester()` and re-run it and the targeted test.
+
 ## Quality checks (all must pass)
 
 1. Targeted:

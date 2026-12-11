@@ -22,7 +22,7 @@ Only test code changes. No production code changes.
 | Counts every `get_workflow_runs` call (3, then `assert_not_called`) | Counts only calls with `head_sha` in `call.kwargs` (3, then 0); no assertion on listing calls |
 | `test_second_run_only_lists_prs_and_base_tips`; docstring "makes almost no GitHub requests" | `test_second_run_makes_no_per_pr_requests`; docstring "makes no per-PR GitHub requests", true before and after #479 |
 
-Effect: both listing shapes #479 may use resolve to the same fake requester and the same `_RUNS`. Today's per-PR calls already go through `PaginatedList` → requester → `WorkflowRun` parsing, so the test exercises the #479 path on every run. No extra probe is needed.
+Effect: both listing shapes #479 may use resolve to the same fake requester and the same `_RUNS`. Today's per-PR calls go through `PaginatedList` → requester → `WorkflowRun` parsing, but they reach the requester through the `side_effect` closure, not through the attached `pr_manager._github_client.requester` / `repo._requester`. A throwaway probe in step 1 (`.scratch/test_probe_1743.py`, deleted afterwards) builds #479's own `PaginatedList(..., {"per_page": 100}, list_item="workflow_runs")` from `pr_manager._github_client.requester` and checks it yields the 3 fake runs.
 
 Deviation from the issue's Decisions wording: the issue says the table feeds "the `SimpleNamespace` runs and the requester payload dicts". Here both paths give real `WorkflowRun` objects built from the payload dicts. The issue's Constraints explicitly allow "`SimpleNamespace` or real `WorkflowRun`, never `MagicMock`", so all requirements still hold.
 
