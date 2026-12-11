@@ -55,7 +55,7 @@ The steps are the sub-issues of epic [#1561](https://github.com/MarcusJellinghau
 
 - **R-01** Lists active issues of all repos whose Show toggle is on (R-60), plus closed issues that still have a session folder, until cleanup removes it (view mode Active, R-05).
 - **R-02** Checkboxes **Show bot** and **Show human**. Issues waiting for the coordinator (`bot_pickup`) count as bot.
-- **R-03** Checkbox **Show unassigned**: issues past status 01 without an assignee. Shown; no interactive session is started for them; bot dispatch treats them as today.
+- **R-03** Checkbox **Show unassigned**: issues past status 01 without an assignee. Shown; no interactive session is started for them; bot dispatch treats them as today. A row with attention red or higher is not hidden by Show unassigned; an unassigned row at a session-eligible human step is yellow (`nobody assigned — no session will start`).
 - **R-04** Filters (R-02, R-03, R-108) hide non-matching rows, also members of a work group; a group disappears when no member passes. Rows are greyed only by the view mode (R-05, D-04).
 - **R-05** One toolbar list of view modes, last choice remembered (D-04):
   - **Active**: the active issues (R-01), normal colours.

@@ -359,7 +359,7 @@ Built by `assess_row()` from `RowFacts` + `AssessContext`; the highlight and ren
 | `selected_by` | `tuple[str, ...]` | names of the row selectors that picked the row | Next Action tooltip "listed because …" | R-15 |
 | `context` | `bool` | not picked by the `active` selector (Groups / All scope or favourites only, label or local) | no next action; dimmed under highlight Active; kept rows (closed, picked only by `kept_merged`) are greyed in every mode, `Attention.NONE` and ranked last | R-05, R-13, R-100 |
 | `status` | `StatusInfo \| None` | §4.3 | Status column | R-11 |
-| `category`, `assignment` | §4.3, §4.2 | — | Show bot / human / unassigned | R-02, R-03 |
+| `category`, `assignment` | §4.3, §4.2 | — | Show bot / human / unassigned; Show unassigned exempts rows with `attention >= RED` | R-02, R-03 |
 | `attention` | `Attention` NONE / YELLOW / RED / DARK_RED | max over contributors: label `attention`, PR code rules (F3), anomalies (2+ or unknown status labels, 2+ sessions), mismatch (F2), nobody assigned at a session-eligible human step (`unowned`, order 170) | row tint | R-45..R-47 |
 | `attention_reasons` | `tuple[str, ...]` | one line per emitted level | tooltip | R-15 |
 | `held`, `hold_reasons` | §4.4 | — | marker, tooltip | R-20, R-21 |

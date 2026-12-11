@@ -3,6 +3,7 @@
 Show bot / human / unassigned are three predicates. Show favourites on exempts
 favourites (label or local) from them; off drops the rows only favourite
 selectors picked and sends the other favourite rows through them like any row.
+Show unassigned never hides a row with attention red or higher.
 Column filters map a filterable column id to its *excluded* values (``""`` =
 no value, "(Blanks)"); a row passes a column filter while at least one of its
 values is not excluded. A stored column id without a registered filterable
@@ -17,7 +18,7 @@ from collections.abc import Set as AbstractSet
 from dataclasses import asdict, dataclass
 from typing import TYPE_CHECKING
 
-from .model import RowView
+from .model import Attention, RowView
 from .rows.favourites import FAVOURITE_SELECTORS, is_favourite
 from .settings import Settings
 
@@ -160,7 +161,8 @@ def _passes(row: RowView, filters: Filters) -> bool:
     With Show favourites on, favourites pass every Show toggle; off, a row only
     favourite selectors picked is dropped and other favourites are checked like
     any row. A row without a known category is never hidden; status 01 (the
-    ``default`` status) is not affected by Show unassigned.
+    ``default`` status) and a row with attention red or higher are not affected
+    by Show unassigned.
     """
     if is_favourite(row):
         if filters.show_favourites:
@@ -174,7 +176,13 @@ def _passes(row: RowView, filters: Filters) -> bool:
     if row.category == "human_action" and not filters.show_human:
         return False
     past_01 = row.status is not None and not row.status.default
-    return not (past_01 and row.assignment == "none" and not filters.show_unassigned)
+    hidden = (
+        past_01
+        and row.assignment == "none"
+        and not filters.show_unassigned
+        and row.attention < Attention.RED
+    )
+    return not hidden
 
 
 def apply_filters(
