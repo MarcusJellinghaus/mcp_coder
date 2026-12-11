@@ -43,9 +43,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 4: `LlmRebaseStats`, check time, `Conflicts resolved` line — [step_4.md](./steps/step_4.md)
 
-- [ ] Implementation (tests + production code): `LlmRebaseStats`, `RebaseRunResult.stats`, stats collection and `Conflicts resolved (<t>)` line in `run_rebase_workflow`
-- [ ] Quality checks (mypy, ruff, unit pytest of changed modules) — fix all issues
-- [ ] Commit message prepared: `feat(rebase): collect LLM rebase stats and conflict-loop duration`
+- [x] Implementation (tests + production code): `LlmRebaseStats`, `RebaseRunResult.stats`, stats collection and `Conflicts resolved (<t>)` line in `run_rebase_workflow`
+- [x] Quality checks (mypy, ruff, unit pytest of changed modules) — fix all issues
+- [x] Commit message prepared: `feat(rebase): collect LLM rebase stats and conflict-loop duration`
 
 ### Step 5: `_attempt_rebase_and_push` configurable start line + `branch_unchanged` — [step_5.md](./steps/step_5.md)
 

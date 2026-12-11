@@ -62,6 +62,24 @@ _POLL_INTERVAL_SECONDS = 5
 
 
 @dataclass(frozen=True)
+class LlmRebaseStats:
+    """Facts of a successful LLM rebase, for end lines.
+
+    Attributes:
+        files_resolved: Distinct non-``pr_info/`` files the LLM resolved,
+            across all conflict stops.
+        regressions_fixed: Regressions of the first verify run that the fix
+            loop cleared.
+        checks_seconds: Wall time of all check runs (baseline, verify,
+            re-checks).
+    """
+
+    files_resolved: int
+    regressions_fixed: int
+    checks_seconds: float
+
+
+@dataclass(frozen=True)
 class RebaseOutcome:
     """Result of a rebase-and-push attempt.
 

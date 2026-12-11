@@ -14,7 +14,6 @@ import pytest
 from mcp_coder.llm.interface import LLMTimeoutError
 from mcp_coder.workflow_steps import commit as commit_module
 from mcp_coder.workflows import rebase as rebase_module
-from mcp_coder.workflows.rebase import RebaseRunResult
 from mcp_coder.workflows.rebase_checks import CheckRunError, FailureKey
 from tests.workflows.rebase.conftest import (
     _REGRESSION,
@@ -355,4 +354,48 @@ def test_success_result_has_reason_and_no_push_rejection(
     """A pushed rebase returns exit 0 with a success reason."""
     result = _run(tmp_path)
 
-    assert result == RebaseRunResult(0, "Force-pushed feature (with lease)")
+    assert result.exit_code == 0
+    assert result.reason == "Force-pushed feature (with lease)"
+    assert result.push_rejected is False
+    assert result.branch_check is None
+
+
+def test_success_stats_count_no_regression_as_zero(
+    patched: SimpleNamespace, tmp_path: Path
+) -> None:
+    """A push with no regression reports ``regressions_fixed == 0``."""
+    result = _run(tmp_path)
+
+    assert result.stats is not None
+    assert result.stats.regressions_fixed == 0
+    assert result.stats.files_resolved == 0
+    assert result.stats.checks_seconds >= 0
+
+
+def test_success_stats_count_regression_cleared_by_fix_loop(
+    patched: SimpleNamespace, tmp_path: Path
+) -> None:
+    """A regression the fix loop cleared counts as one fixed regression."""
+    patched.all_checks.side_effect = [_checked(), _checked(*_REGRESSION), _checked()]
+
+    result = _run(tmp_path)
+
+    assert result.exit_code == 0
+    assert result.stats is not None
+    assert result.stats.regressions_fixed == 1
+
+
+def test_unfixed_regression_exit_has_no_stats(
+    patched: SimpleNamespace, tmp_path: Path
+) -> None:
+    """An abort exit carries no stats."""
+    patched.all_checks.side_effect = [
+        _checked(),
+        _checked(*_REGRESSION),
+        _checked(*_REGRESSION),
+    ]
+
+    result = _run(tmp_path)
+
+    assert result.exit_code == 1
+    assert result.stats is None

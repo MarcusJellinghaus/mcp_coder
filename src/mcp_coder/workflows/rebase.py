@@ -12,6 +12,7 @@ self-reports an outcome.
 
 import functools
 import logging
+import time
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
@@ -41,12 +42,16 @@ from mcp_coder.utils.toolkit_runner import bash_grants_of, llm_permissions
 from mcp_coder.workflow_steps.commit import run_formatters
 from mcp_coder.workflow_steps.rebase import (
     BranchCheck,
+    LlmRebaseStats,
     _check_branch_not_moved,
     _reset_hard,
 )
 from mcp_coder.workflow_utils.base_branch import check_base_branch_on_origin
+from mcp_coder.workflow_utils.failure_handling import format_elapsed_time
 from mcp_coder.workflows.rebase_checks import (
     CheckRunError,
+    FailureKey,
+    FixTexts,
     _format_failure_keys,
     _run_all_checks,
 )
@@ -173,6 +178,7 @@ class RebaseRunResult:
     reason: str  # human-readable; never "" on a non-zero exit
     push_rejected: bool = False  # True only for the force-push rejection
     branch_check: BranchCheck | None = None  # Set only when this check stopped the run
+    stats: LlmRebaseStats | None = None  # Set only on the force-push success exit
 
 
 def _end(
@@ -182,6 +188,7 @@ def _end(
     automated: bool = False,
     push_rejected: bool = False,
     branch_check: BranchCheck | None = None,
+    stats: LlmRebaseStats | None = None,
 ) -> RebaseRunResult:
     """Log the end of the run and build the result.
 
@@ -202,7 +209,7 @@ def _end(
         logger.error("%s", reason)
     else:
         logger.log(OUTPUT, "%s", reason)
-    return RebaseRunResult(exit_code, reason, push_rejected, branch_check)
+    return RebaseRunResult(exit_code, reason, push_rejected, branch_check, stats)
 
 
 def run_rebase_workflow(
@@ -241,6 +248,21 @@ def run_rebase_workflow(
     # Automated callers print their own stage lines; keep these off OUTPUT there.
     stage_level = logging.INFO if automated else OUTPUT
     logger.log(stage_level, "Starting automated rebase...")
+
+    checks_seconds = 0.0
+
+    def run_checks() -> tuple[set[FailureKey], FixTexts]:
+        """Run every check via ``_run_all_checks``, adding its wall time.
+
+        Returns:
+            The failure keys and fix texts of ``_run_all_checks``.
+        """
+        nonlocal checks_seconds
+        started = time.monotonic()
+        try:
+            return _run_all_checks(project_dir, automated)
+        finally:
+            checks_seconds += time.monotonic() - started
 
     err = _preflight(project_dir)
     if err:
@@ -286,7 +308,7 @@ def run_rebase_workflow(
 
     logger.log(stage_level, "Running baseline checks...")
     try:
-        baseline, _ = _run_all_checks(project_dir, automated)
+        baseline, _ = run_checks()
     except CheckRunError as exc:
         # No git mutation has happened yet — plain infrastructure error.
         return end(2, f"Baseline checks failed to run: {exc}")
@@ -302,12 +324,14 @@ def run_rebase_workflow(
         env_vars = prepare_llm_environment(project_dir)
         conflict_counts: Counter[str] = Counter()
         stop = 0
+        resolved: set[str] = set()
 
         logger.info(
             "Rebasing %s onto origin/%s...",
             get_branch_name_for_logging(project_dir),
             base,
         )
+        loop_started = time.monotonic()
         result: RebaseResult = rebase_start(project_dir, f"origin/{base}")
         while result["status"] != "completed":
             if result["status"] == "error":
@@ -392,11 +416,21 @@ def run_rebase_workflow(
                     ]
                 if unresolved:
                     return end(1, f"conflict markers remain in {', '.join(unresolved)}")
+                resolved.update(others)
             result = _stage_all_and_continue(project_dir)
 
+        if stop:
+            logger.log(
+                OUTPUT,
+                "Conflicts resolved (%s)",
+                format_elapsed_time(time.monotonic() - loop_started),
+            )
+
         logger.log(stage_level, "Verifying no regression...")
-        keys, fix_texts = _run_all_checks(project_dir, automated)
+        keys, fix_texts = run_checks()
         regressions = keys - baseline
+        # Push is reached only with no regression left, so all were fixed.
+        regressions_found = len(regressions)
         attempt = 0
         last_text: str | None = None
         # Loaded on the first fix turn only, so a clean rebase logs no
@@ -448,7 +482,7 @@ def run_rebase_workflow(
             commit_all_changes(
                 f"fix: resolve regressions from rebase onto origin/{base}", project_dir
             )
-            keys, fix_texts = _run_all_checks(project_dir, automated)
+            keys, fix_texts = run_checks()
             regressions = keys - baseline
         if regressions:
             note = _restore_note(project_dir, pre_sha)
@@ -475,7 +509,11 @@ def run_rebase_workflow(
         push_result = git_push(project_dir, force_with_lease=True)
         if push_result["success"]:
             branch = get_branch_name_for_logging(project_dir)
-            return end(0, f"Force-pushed {branch} (with lease)")
+            return end(
+                0,
+                f"Force-pushed {branch} (with lease)",
+                stats=LlmRebaseStats(len(resolved), regressions_found, checks_seconds),
+            )
 
         logger.error("Force-push rejected/failed: %s", push_result.get("error"))
         note = _restore_note(project_dir, pre_sha)  # never leave unpushed commits

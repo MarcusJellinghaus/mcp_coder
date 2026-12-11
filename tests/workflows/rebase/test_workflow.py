@@ -14,6 +14,7 @@ The shared ``patched`` fixture and shim-result constants live in
 """
 
 import logging
+import re
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
@@ -420,7 +421,8 @@ def test_automated_success_logs_stage_lines_at_info(
     with caplog.at_level(logging.INFO, logger="mcp_coder.workflows.rebase"):
         result = _run_automated(tmp_path)
 
-    assert result == RebaseRunResult(0, "Force-pushed feature (with lease)")
+    assert result.exit_code == 0
+    assert result.reason == "Force-pushed feature (with lease)"
     output = _messages_at(caplog, OUTPUT)
     info = _messages_at(caplog, logging.INFO)
     for line in _STAGE_LINES:
@@ -498,3 +500,78 @@ def test_no_op_logs_nothing_to_do_at_output(
 
     messages = [r.getMessage() for r in caplog.records if r.levelno == OUTPUT]
     assert any("nothing to do" in m for m in messages)
+
+
+# --- LLM rebase stats and conflict-loop duration ---
+
+_CONFLICTS_RESOLVED = re.compile(r"^Conflicts resolved \(\d+s\)$")
+
+
+def test_stats_count_distinct_llm_resolved_files_without_pr_info(
+    patched: SimpleNamespace, tmp_path: Path
+) -> None:
+    """Two stops resolving ``a.py`` then ``a.py, b.py`` count two files."""
+    _start_conflict_loop(patched)
+    patched.blob_info.side_effect = [
+        _blob_info("a.py", "pr_info/TASK_TRACKER.md"),
+        _blob_info("a.py", "b.py"),
+    ]
+    patched.rebase_continue.side_effect = [_STOPPED, _COMPLETED]
+
+    result = _run(tmp_path)
+
+    assert result.exit_code == 0
+    assert result.stats is not None
+    assert result.stats.files_resolved == 2
+    assert result.stats.checks_seconds >= 0
+
+
+def test_no_op_exit_has_no_stats(patched: SimpleNamespace, tmp_path: Path) -> None:
+    """The "nothing to do" exit carries no stats."""
+    patched.needs.return_value = (False, "up-to-date")
+
+    result = _run(tmp_path)
+
+    assert result.exit_code == 0
+    assert result.stats is None
+
+
+def test_abort_exit_has_no_stats(patched: SimpleNamespace, tmp_path: Path) -> None:
+    """An abort exit carries no stats."""
+    patched.success_shape.return_value = False
+
+    result = _run(tmp_path)
+
+    assert result.exit_code == 1
+    assert result.stats is None
+
+
+def test_conflicts_resolved_line_after_llm_stop(
+    patched: SimpleNamespace, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """An LLM conflict stop logs ``Conflicts resolved (<duration>)`` at OUTPUT."""
+    _start_conflict_loop(patched)
+    patched.blob_info.return_value = _blob_info("a.py")
+    with caplog.at_level(OUTPUT, logger="mcp_coder.workflows.rebase"):
+        assert _run_automated(tmp_path).exit_code == 0
+
+    output = _messages_at(caplog, OUTPUT)
+    assert sum(1 for m in output if _CONFLICTS_RESOLVED.match(m)) == 1
+
+
+@pytest.mark.parametrize("pr_info_only", [False, True])
+def test_no_conflicts_resolved_line_without_llm_stop(
+    patched: SimpleNamespace,
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+    pr_info_only: bool,
+) -> None:
+    """No LLM stop (clean rebase or ``pr_info/``-only conflict) → no such line."""
+    if pr_info_only:
+        _start_conflict_loop(patched)
+        patched.blob_info.return_value = _blob_info("pr_info/TASK_TRACKER.md")
+    with caplog.at_level(OUTPUT, logger="mcp_coder.workflows.rebase"):
+        assert _run(tmp_path).exit_code == 0
+
+    output = _messages_at(caplog, OUTPUT)
+    assert not any(m.startswith("Conflicts resolved") for m in output)
