@@ -7,10 +7,12 @@ lines stay in the file. The file is opened once per poll and closed again at
 once, so Windows can delete the run folder while this runs.
 
 Progress is kept in ``<FILE>.cursor``: the byte offset of the first unread
-byte, saved after every line (temp file + ``os.replace``). A restarted
-follower resumes there, so it repeats at most one line and never skips one.
-That holds because a follower whose Monitor is gone exits (3) instead of
-reading on unseen.
+byte, saved once per poll that read new lines (temp file + ``os.replace``, a
+Windows lock retried briefly). A restarted follower resumes there, so it
+repeats at most the last burst and never skips a line. That holds because a
+follower whose Monitor is gone exits (3) instead of reading on unseen. If
+saving keeps failing, it warns once on stderr and goes on with the cursor in
+memory; a restart then repeats everything since the last successful save.
 
 Exit codes:
     0  printed the ``RESULT:`` line
@@ -26,12 +28,16 @@ Usage:
 """
 
 import argparse
+import contextlib
 import os
 import re
 import sys
 import time
 from collections.abc import Callable
 from pathlib import Path
+from typing import TypeVar
+
+T = TypeVar("T")
 
 EVENT = re.compile(r"^(?:\[\d\d:\d\d:\d\d\] |  label: )")
 RESULT = re.compile(r"^\[\d\d:\d\d:\d\d\] RESULT: ")
@@ -39,6 +45,8 @@ POLL_SECONDS = 1.0
 # Above every Monitor timeout (jenkins_watch skill step 1.4 ``timeout_ms`` 30 min,
 # 10-min cap under -p), so only an orphan reaches it; change it with them.
 IDLE_LIMIT_SECONDS = 35 * 60
+_RETRY_ATTEMPTS = 5
+_RETRY_DELAY = 0.05  # seconds; a lock released after 120 ms cleared on the 4th try
 
 if sys.platform == "win32":
 
@@ -117,11 +125,34 @@ else:
         return lambda: os.getppid() == parent
 
 
+def _retry(call: Callable[[], T]) -> T:
+    """Run ``call``, retrying a ``PermissionError`` (a Windows file lock).
+
+    Other exceptions pass through at once. Sleeps with ``time.sleep``, not
+    ``main``'s injected ``sleep``.
+
+    Raises:
+        PermissionError: When the last attempt still fails with one.
+        AssertionError: Never; ends the loop for the type checker.
+    """
+    for attempt in range(_RETRY_ATTEMPTS):
+        try:
+            return call()
+        except PermissionError:
+            if attempt == _RETRY_ATTEMPTS - 1:
+                raise
+            time.sleep(_RETRY_DELAY)
+    raise AssertionError("unreachable")
+
+
 def save_cursor(cursor_file: Path, cursor: int) -> None:
-    """Replace the cursor file in one step, so a kill leaves the old or new value."""
+    """Replace the cursor file in one step, so a kill leaves the old or new value.
+
+    A ``PermissionError`` on the replace is retried; the last one is raised.
+    """
     tmp = cursor_file.with_name(cursor_file.name + ".tmp")
     tmp.write_text(str(cursor), encoding="ascii")
-    os.replace(tmp, cursor_file)
+    _retry(lambda: os.replace(tmp, cursor_file))
 
 
 def main(
@@ -139,9 +170,14 @@ def main(
         parent_alive = make_parent_alive()
     file: Path = args.file
     cursor_file = file.with_name(file.name + ".cursor")
-    cursor = int(cursor_file.read_text(encoding="ascii")) if cursor_file.exists() else 0
+    cursor = (
+        int(_retry(lambda: cursor_file.read_text(encoding="ascii")))
+        if cursor_file.exists()
+        else 0
+    )
     idle_limit = int(IDLE_LIMIT_SECONDS / POLL_SECONDS)
     idle = 0
+    warned = False
     while True:
         # Checked before reading, so an orphan neither prints nor moves the cursor.
         if not parent_alive():
@@ -156,18 +192,34 @@ def main(
                 print(f"ERROR: {file} disappeared", file=sys.stderr)
                 return 1
             data = b""
+        code: int | None = None
         # Only complete lines: a half-written last line is read again next poll.
         for raw in data[: data.rfind(b"\n") + 1].split(b"\n")[:-1]:
             line = raw.decode("utf-8", "replace").rstrip("\r")
-            cursor += len(raw) + 1
             if EVENT.match(line):
                 try:
                     print(line, flush=True)
                 except OSError:
-                    return 1  # cursor not saved: the next follower prints it again
-            save_cursor(cursor_file, cursor)
+                    code = 1  # cursor stays before this line: printed again next time
+                    break
+            cursor += len(raw) + 1
             if RESULT.match(line):
-                return 0
+                code = 0
+                break
+        # Saved before sleeping, so a follower killed while idle resumes here.
+        if cursor > start:
+            try:
+                save_cursor(cursor_file, cursor)
+            except OSError as exc:
+                if not warned:
+                    warned = True
+                    with contextlib.suppress(OSError):
+                        print(
+                            f"WARNING: could not save {cursor_file}: {exc}",
+                            file=sys.stderr,
+                        )
+        if code is not None:
+            return code
         idle = 0 if cursor > start else idle + 1
         if idle >= idle_limit:
             return 3
