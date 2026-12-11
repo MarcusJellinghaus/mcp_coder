@@ -28,3 +28,23 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-11
+
+**Findings**:
+
+`pr_info/steps/step_3.md:18` — high — Step 3 makes `sources/pr_health.py` import `rows.favourites` (`local_favourite_keys`), which creates an import cycle that depends on import order. Importing `rows.favourites` first runs `rows/__init__.py`. That loads `rows.merged`, then `assess.next_action`, then `assess/__init__.py`, then `assess.attention` and `assess.pr_cell`. Both of those run `from ..sources.pr_health import PR` at module level. If `sources.pr_health` is imported first (as `tests/hub/core/sources/test_pr_health.py:15` does; no `sources/*` module loads `assess` or `rows` beforehand), `PR` is not yet defined and the import fails with "partially initialized module". This is from reading the import statements; I did not run it. Fix: move `LOCAL_FAVOURITES_KEY`, `parse_stored`, `clean_local_favourites` and `local_favourite_keys` into a new dependency-free module, imported by `rows.favourites`, `sources.pr_health` and `pr_rows`. Correct the cycle note at `step_5.md:45` to match.
+`pr_info/steps/step_2.md:51` — low — The engine behaviour tests (a `prs.unlinked` change refreshes `pr_health`; other paths don't) go into `tests/hub/core/sources/test_pr_health_settings.py`. The tests should mirror the source layout, so they belong in an engine test file, e.g. next to `tests/hub/core/test_engine_local_favourites.py`. Only the `unlinked_mode` tests belong in the `sources` test file.
+
+**Decisions**:
+
+tasks
+
+- Fix the import cycle planned in pr_info/steps/step_3.md:18. Move `LOCAL_FAVOURITES_KEY`, `parse_stored`, `clean_local_favourites` and `local_favourite_keys` into a new module with no hub dependencies, so it imports neither `rows`, `assess` nor `sources`. Have `rows.favourites`, `sources.pr_health` and `pr_rows` import them from there, so `sources.pr_health` never imports the `rows` package. Update step 3's file list and tests to match, and correct the cycle note at pr_info/steps/step_5.md:45.
+- In pr_info/steps/step_2.md:51, move the engine behaviour tests (a `prs.unlinked` change refreshes `pr_health`; other settings paths don't) out of `tests/hub/core/sources/test_pr_health_settings.py` into an engine test file next to `tests/hub/core/test_engine_local_favourites.py`. Keep only the `unlinked_mode` tests in the `sources` test file.
+
+**Changes**:
+
+applied
+applied
+applied
