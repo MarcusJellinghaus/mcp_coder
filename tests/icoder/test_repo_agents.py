@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import frontmatter
@@ -14,8 +15,10 @@ SKILLS_DIR = REPO_ROOT / ".claude" / "skills"
 SETTINGS_LOCAL = REPO_ROOT / ".claude" / "settings.local.json"
 
 ALLOW_DECISION = '"permissionDecision":"allow"'
+HOOK_SCRIPT = re.compile(r"tools/hooks/[\w.]+\.py")
 
-# Existing agents: their extra (not allow-listed) tools, granted by an allow hook.
+# Existing agents: their extra (not allow-listed) tools, granted by an allow
+# hook — an inline allow decision or a script under ``tools/hooks/``.
 HOOKED_AGENTS: dict[str, set[str]] = {
     "commit-pusher": {
         "mcp__mcp-workspace__git_commit",
@@ -23,6 +26,12 @@ HOOKED_AGENTS: dict[str, set[str]] = {
     },
     "issue-updater": {"mcp__mcp-workspace__github_issue_edit"},
     "issue-approver": {"mcp__mcp-workspace__github_issue_set_status"},
+    "epic-run-operator": {
+        "Bash",
+        "mcp__mcp-workspace__git_branch",
+        "mcp__mcp-workspace__git_branch_delete",
+        "mcp__mcp-workspace__github_issue_set_status",
+    },
 }
 
 # New agents: every tool allow-listed, no hook.
@@ -36,6 +45,16 @@ def _str_list(meta: AgentMeta, key: str) -> list[str]:
     value = meta.get(key, [])
     assert isinstance(value, list), f"'{key}' must be a list"
     return [str(item) for item in value]
+
+
+def _is_allow_hook(command: str) -> bool:
+    """Inline allow decision, or a script under ``tools/hooks/`` that exists."""
+    if ALLOW_DECISION in command:
+        return True
+    match = HOOK_SCRIPT.search(command)
+    if match is None:
+        return False
+    return (REPO_ROOT / match.group()).is_file()
 
 
 def _skill_meta(name: str) -> AgentMeta:
@@ -96,7 +115,10 @@ def test_engineer_agent_tools_are_allow_listed(
 def test_hooked_agent_allow_hook(
     repo_agents: dict[str, AgentMeta], allow_list: set[str], agent: str
 ) -> None:
-    """One PreToolUse hook; its matcher is exactly the agent's extra tools."""
+    """One PreToolUse hook — an inline allow or an existing hook script.
+
+    Its matcher is exactly the agent's extra tools.
+    """
     meta = repo_agents[agent]
     extra = HOOKED_AGENTS[agent]
     assert set(_str_list(meta, "tools")) - allow_list == extra
@@ -111,7 +133,7 @@ def test_hooked_agent_allow_hook(
     assert isinstance(commands, list) and commands
     for command in commands:
         assert command["type"] == "command"
-        assert ALLOW_DECISION in command["command"]
+        assert _is_allow_hook(str(command["command"]))
 
 
 def test_preloaded_skills_are_model_invocable(

@@ -21,7 +21,6 @@ STATUS_SKILLS = [
     "implementation_approve",
     "implement_direct",
     "pr_comment_triage",
-    "epic_run",
 ]
 
 
@@ -46,19 +45,21 @@ def test_pr_comment_triage_is_user_only(repo_skills: dict[str, ClaudeSkill]) -> 
 def test_epic_run_is_user_only(repo_skills: dict[str, ClaudeSkill]) -> None:
     """``epic_run`` writes statuses, commits and may merge, so it is user-only.
 
-    It commits through ``commit-pusher`` and merges after the run's opt-in.
+    It commits through ``commit-pusher``, merges through ``epic-run-operator``
+    after the run's opt-in.
     """
     assert repo_skills["epic_run"].disable_model_invocation is True
 
 
 def test_epic_run_grants(repo_skills: dict[str, ClaudeSkill]) -> None:
-    """``epic_run`` switches branches through MCP and pre-approves no rebase.
+    """``epic_run`` grants no write tool itself and pre-approves no rebase.
 
-    It may run ``merge-pr``.
+    Merging, branch switches / deletes and its status writes go through the
+    ``epic-run-operator`` agent, whose hook grant outlives the user's reply.
     """
     tools = [str(entry) for entry in repo_skills["epic_run"].allowed_tools]
-    assert GIT_BRANCH_TOOL in tools
-    assert MERGE_PR_GRANT in tools
+    for grant in (GIT_BRANCH_TOOL, SET_STATUS_TOOL, MERGE_PR_GRANT):
+        assert grant not in tools
     assert not [entry for entry in tools if "git rebase" in entry]
 
 

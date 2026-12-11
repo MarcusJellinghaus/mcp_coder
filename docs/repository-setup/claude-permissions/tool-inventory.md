@@ -15,8 +15,8 @@ Part 2 of 3 · [How Claude permissions work](how-it-works.md) · [Design concept
 |---|---|---|---|---|---|---|
 | Workspace files | read_file, list_directory, search_files, check_file_size | L | ✓ | save_file, edit_file, append_file, move_file, delete_this_file, delete_directory | L | ✓ |
 | Reference projects | get_reference_projects, list_reference_directory, read_reference_file, search_reference_files | L | ✓ | copy_reference_files | L | ✓ |
-| Git | git (read-only allowlist; `fetch` touches network/refs), get_base_branch, check_branch_status | L | ✓ | git_branch | S | ✓ |
-| | | | | git_branch_delete | – | ✓ |
+| Git | git (read-only allowlist; `fetch` touches network/refs), get_base_branch, check_branch_status | L | ✓ | git_branch | H | ✓ |
+| | | | | git_branch_delete | H | ✓ |
 | | | | | git_commit, git_push | S, H | ✓ |
 | | | | | git_push_force | S | ✓ |
 | GitHub issues | github_issue_view, github_issue_list, github_search, github_label_list | L | ✓ | github_issue_create, github_issue_comment | S | ✓ |
@@ -125,7 +125,7 @@ Write = publishes off-machine.
 | `gh issue view/create/edit/comment`, `gh pr create` | `github_issue_*`, `github_pr_create` | all skills, agents, CLAUDE.md |
 | `git commit`, `git push`, `git push --force-with-lease`, `git checkout -b` / `git branch` | `git_commit`, `git_push`, `git_push_force`, `git_branch` | commit_push, rebase, pr_comment_triage, commit-pusher, CLAUDE.md |
 | `git remote get-url *` | `git` `ls_remote` `--get-url origin` | rebase |
-| `mcp-coder gh-tool set-status *` | `github_issue_set_status` | approve skills, pr_comment_triage, implement_direct, epic_run, issue-approver, CLAUDE.md |
+| `mcp-coder gh-tool set-status *` | `github_issue_set_status` | approve skills, pr_comment_triage, implement_direct, epic_run, issue-approver, epic-run-operator, CLAUDE.md |
 | `/approve` comment for cross-repo issues | `github_issue_set_status` with `reference_name` (the Action only swaps the label + posts a confirmation) | issue_approve, issue-approver |
 
 **Bash only as last resort.** Bash pre-approved by this repo: the L rows above (6 entries in `settings.local.json`) and the turn-scoped `rebase` / `implement_direct` / `jenkins_watch` / `epic_run` skill grants below. Any other Bash call prompts unless a user (U) pattern matches. Per-item decision (MCP tool or narrow Bash): [#1434](https://github.com/MarcusJellinghaus/mcp_coder/issues/1434).
@@ -138,4 +138,4 @@ Write = publishes off-machine.
 | `tools/jenkins_watch.sh` | Jenkins read, GitHub issue reads via the shared issue cache, no MCP tool; writes only its `.scratch/` run folder and the shared issue cache | `settings.local.json`, `jenkins_watch` and `epic_run` skills |
 | `tools/jenkins_watch_follow.sh` | Follows the watcher's `--output` file for the Monitor tool; stdlib only; writes only a `<file>.cursor` next to the file it follows | `settings.local.json`, `jenkins_watch` and `epic_run` skills |
 | `mcp-coder gh-tool checkout-issue-branch` | `implement_direct` branch checkout, no MCP tool | `settings.local.json`, `implement_direct` skill — the only `gh-tool` subcommand pre-approved in `settings.local.json`; define-labels / issue-stats prompt (human CLI actions) |
-| `mcp-coder gh-tool merge-pr *` | `/epic_run` guarded squash-merge, no MCP tool | `epic_run` skill only (`allowed-tools`) — deliberately not in `settings.local.json`, which the bots' sessions load |
+| `mcp-coder gh-tool merge-pr *` | `/epic_run` guarded squash-merge, no MCP tool | `epic-run-operator` agent only (hook script allows exactly `merge-pr <N>` redirected to `.scratch/merge_pr_<N>.log`) — deliberately not in `settings.local.json`, which the bots' sessions load |

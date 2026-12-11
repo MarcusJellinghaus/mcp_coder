@@ -6,9 +6,6 @@ allowed-tools:
   - "Bash(tools/jenkins_watch.sh *)"
   - "Bash(tools/jenkins_watch_follow.sh *)"
   - TaskStop
-  - mcp__mcp-workspace__git_branch
-  - mcp__mcp-workspace__github_issue_set_status
-  - "Bash(mcp-coder gh-tool merge-pr *)"
 ---
 
 # Epic Run
@@ -42,6 +39,19 @@ Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in th
 - Bot steps and `status-10` → the watcher ("Watching"); at `status-10` also "Merging".
 - On each event: rebuild the table, act, run the work picker; in list mode, also rebuild the `--issues` watch list (`watch_list_mode.md`, "Watch list") and restart the watcher if the list isn't empty and it differs from the running watcher's list (e.g. an issue moved onto a bot step by an approval or a retry label), or after a `RESULT:` line, a crash or a session resume; a list that goes from empty to non-empty starts a watcher. A `PR created` line alone leaves the list unchanged, so it never restarts the watcher: each new watcher prints that line again. Every unheld sub-issue finished → "End". No lane running, no branch step pending and no sub-issue at a bot step or `status-10` in the status table, but unheld sub-issues still unfinished → the "Nothing left to run" stop.
 
+## Operator
+
+- Branch switches and deletes, `merge-pr` and your own status writes go through the `epic-run-operator` agent: its hook grant holds for the whole run, a skill grant ends at the user's reply. One operation per launch; the launch prompt names it: `merge <N>`, `switch <branch>` (add "update" for `update=True`), `delete <branch>`, or `status` with number, status, `from_status` (mandatory except `status-99:merged` after your own merge) and `reference_name` for another repo.
+- `status` and `from_status` in the launch prompt are always full `status-*:…` label names (e.g. `status-17f-tasks:code-review-open-tasks`, never `status-17f-tasks`): the operator passes them verbatim and the status tool accepts only existing label names.
+- `merge` → launch in the background; branch and status operations in the foreground.
+- A report that the call prompted, was refused or failed → a stop.
+- Your own status writes, all through the operator:
+  - the retry label after a transient failure (`from_status` = the full failure label name);
+  - `status-17:code-review-bot` after `status-17f-tasks:code-review-open-tasks` (`from_status="status-17f-tasks:code-review-open-tasks"`);
+  - after a clear-cut fix: `status-07:code-review` → `status-17:code-review-bot` (`from_status="status-07:code-review"`), and a failure label → its retry label (both full names);
+  - `status-99:merged` ("Merging", and `watch_list_mode.md`).
+- Clear-cut `status-04:plan-review` → `status-05:plan-ready` and `status-07:code-review` → `status-08:ready-pr` go through `issue-approver` (launch prompt: issue number, no open questions remain), once the checkout is back on `main`. This launch is not a lane.
+
 ## Per sub-issue
 
 - **Analysis:** follow `issue_analyse_supervisor`, one run per lane. Approvals go through `issue-approver` once no questions remain; the launch prompt states that no open questions remain.
@@ -54,22 +64,22 @@ Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in th
 - **Other human steps:** one at a time.
   - Read the step skill's `SKILL.md` and follow it, naming your deltas (user-only skills can't be invoked). Invoke `check_branch_status` directly.
   - `status-04` / `status-07` and failure labels are stops. Exceptions:
-    - a transient failure (Jenkins agent offline, API 529, `claude -p` exit 1 with no error text, network timeout, `git push` "remote rejected (failed)" on the GitHub side) → set the retry label once without asking; a second failure → ask. The retry label is listed in the failure label's owner doc, named in step 3 of `docs/processes-prompts/processes/failure-handling.md` in the mcp-coder repository;
-    - `status-17f-tasks` → follow `/implementation_finalise`, commit through `commit-pusher`, set `status-17:code-review-bot`. The `commit-pusher` launch prompt names the exact file paths `/implementation_finalise` changed (from `git status`) and the commit message;
-    - a clear-cut hand-off: the hand-off at `status-04`, `status-07` or a failure label names a fix that is concrete, small (one or two files) and uncontested (no options, no scope change), on a sub-issue in this repo → make the fix on the issue branch ("Branches"), commit and push through `commit-pusher` (the launch prompt names the exact file paths and the commit message), then promote: `status-04` → `status-05:plan-ready`; `status-07` → `status-17:code-review-bot`, or `status-08:ready-pr` when the hand-off reason is already resolved and nothing needs fixing; a failure label → its retry label, found as for a transient failure. One clear-cut hand-off per sub-issue per hand-off kind (a `status-08` promotion without a fix counts), counted from the journal (also after a resume). Never commit through the GitHub contents API.
-- **Approvals:** only 01→02 or 01→01b, and 01b→02, through `issue-approver`. 04→05 and 07→08 are the user's, except after a clear-cut hand-off.
+    - a transient failure (Jenkins agent offline, API 529, `claude -p` exit 1 with no error text, network timeout, `git push` "remote rejected (failed)" on the GitHub side) → set the retry label once without asking (through `epic-run-operator`); a second failure → ask. The retry label is listed in the failure label's owner doc, named in step 3 of `docs/processes-prompts/processes/failure-handling.md` in the mcp-coder repository;
+    - `status-17f-tasks` → follow `/implementation_finalise`, commit through `commit-pusher`, set `status-17:code-review-bot` through `epic-run-operator`. The `commit-pusher` launch prompt names the exact file paths `/implementation_finalise` changed (from `git status`) and the commit message;
+    - a clear-cut hand-off: the hand-off at `status-04`, `status-07` or a failure label names a fix that is concrete, small (one or two files) and uncontested (no options, no scope change), on a sub-issue in this repo → make the fix on the issue branch ("Branches"), commit and push through `commit-pusher` (the launch prompt names the exact file paths and the commit message), then promote: `status-04` → `status-05:plan-ready`; `status-07` → `status-17:code-review-bot`, or `status-08:ready-pr` when the hand-off reason is already resolved and nothing needs fixing; a failure label → its retry label, found as for a transient failure (routes: "Operator"). One clear-cut hand-off per sub-issue per hand-off kind (a `status-08` promotion without a fix counts), counted from the journal (also after a resume). Never commit through the GitHub contents API.
+- **Approvals:** only 01→02 or 01→01b, and 01b→02, through `issue-approver`; 04→05 and 07→08 are the user's, except after a clear-cut hand-off (then through `issue-approver`, "Operator").
 - **Branches:**
-  - Switch to an issue's branch whenever the step's skill works on the current branch, including failure labels, `status-17f-tasks`, PR triage and clear-cut fixes: the linked branch (`github_issue_view(include_linked_branches=True)`), else (GitHub removes it once a PR is open) the `Branch:` line of `check_branch_status(issue=N, ci_timeout=0)`; then `git_branch(name, update=True)`. Never create one. A diverged branch (switched to but not updated) is a stop; never reset.
+  - Switch to an issue's branch whenever the step's skill works on the current branch, including failure labels, `status-17f-tasks`, PR triage and clear-cut fixes: the linked branch (`github_issue_view(include_linked_branches=True)`), else (GitHub removes it once a PR is open) the `Branch:` line of `check_branch_status(issue=N, ci_timeout=0)`; then `epic-run-operator` `switch <name>` with update. Never create one. A diverged branch (switched to but not updated) is a stop; never reset.
   - Branch steps only while no analyst, updater or approver agent is running: they read the shared checkout. A lane parked on an unanswered question to the user doesn't count. A pending branch step blocks every new lane, a released `status-01b` final round included: wait until those agents have finished, run the branch step, then resume the work picker ("Flow"). No new lane starts while the checkout is on an issue branch; a parked lane whose question the user answers waits too, and starts its updater or analyst only once the checkout is back on `main`.
-  - Return to `main` after each branch step; back on `main`, re-arm the watcher's Monitor if it isn't armed; in list mode, rebuild the watch list and restart or start the watcher as in "Flow" ("On each event").
-  - Delete the local issue branch from `main` after each step (`git_branch_delete`). If it refuses, leave the branch and mention it.
+  - Return to `main` after each branch step (`epic-run-operator` `switch main`); back on `main`, re-arm the watcher's Monitor if it isn't armed; in list mode, rebuild the watch list and restart or start the watcher as in "Flow" ("On each event").
+  - Delete the local issue branch from `main` after each step (`epic-run-operator` `delete <branch>`). If it refuses, leave the branch and mention it.
   - Never rebase or force-push an issue branch unless the user asks. Rebasing is automated (rebase gate, `status-71` fix-conflict); its failure is a stop.
   - Between steps, delete only the untracked `pr_info/` files your own steps wrote. Any other untracked file is a stop.
 - **Updating the base branch** after a merge into it (another repo's merge needs no local update):
   - Wait while your own branch step runs (clear-cut fix, failure-label step, `status-17f-tasks`, PR triage): the update runs once that step is back on `main`. This is not a stop.
   - Wait too while another agent works on a branch in the shared checkout (e.g. a rebase the user asked for): the update runs once it has finished and the checkout is back on `main`; the merge itself doesn't stop the run. Allowed while lanes run.
   - `git` `status` with `--branch` must show the base branch (normally `main`) and a clean tree. Anything else → stop; never rebase, reset or switch someone else's checkout.
-  - Then `git_branch(name=<base>, update=True)`; not updated → stop.
+  - Then `epic-run-operator` `switch <base>` with update; not updated → stop.
 - **After a merge:** a merge counts only once `github_pr_view` shows the PR as merged, or the issue carries `status-99`. Then update the base branch.
 - **Merged-PR lookup** (closed blocker, or a `status-10` entry without an open PR):
   - `github_search("<N> is:pull-request is:merged")`, then `github_pr_view` each candidate. Match the head branch `<N>-…` or the body naming the issue. An untrusted PR author's body is withheld → match by head branch `<N>-…` only.
@@ -81,16 +91,17 @@ Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in th
 
 - **Opt-in:** off by default. The user switches it on (e.g. "merge on my own for this run") or off (e.g. "stop merging") at any point → a journal line each; the latest one counts, also on resume.
 - **`merge-self #N`:** the user names a sub-issue they merge themselves (e.g. "I merge #N myself") → a journal line, read on resume; the status table shows `merge-self`.
-- **Ready-to-merge stop instead of `merge-pr`:** opt-in off, a `merge-self` sub-issue, a child in another repo (the command works on the local repository only), or the installed `mcp-coder` has no `merge-pr` (its output says `invalid choice: 'merge-pr'`; match that text, not the exit code). Say "PR #N for #X is ready to merge" once per issue per session, with the readiness state from the status table's `check_branch_status` (CI pending or red, non-green checks, the mergeable state; none when the lookup fails). Never merge any other way (Bash `gh`, direct API calls).
-- **When:** otherwise `mcp-coder gh-tool merge-pr <N>` on the first `status-10` sighting of an issue in the session (switching the opt-in on counts as a new sighting for every sub-issue at `status-10`); again only after the issue was seen at another label and came back to `status-10`.
+- **Ready-to-merge stop instead of `merge-pr`:** opt-in off, a `merge-self` sub-issue, a child in another repo (the command works on the local repository only), or the installed `mcp-coder` has no `merge-pr` (its output says `invalid choice: 'merge-pr'`, read from the operator's report; match that text, not the exit code). Say "PR #N for #X is ready to merge" once per issue per session, with the readiness state from the status table's `check_branch_status` (CI pending or red, non-green checks, the mergeable state; none when the lookup fails). Never merge any other way (Bash `gh`, direct API calls).
+- **When:** otherwise `epic-run-operator` `merge <N>` on the first `status-10` sighting of an issue in the session (switching the opt-in on counts as a new sighting for every sub-issue at `status-10`); again only after the issue was seen at another label and came back to `status-10`.
   - Not on every `PR created` line: the watcher repeats it on each restart.
-  - Never while a `merge-pr` run for that issue is still running.
+  - Never while an operator `merge` task for that issue is still running.
   - At most 3 runs per issue per session, then a stop.
-- **Withdrawn while running:** the user switches the opt-in off or names the issue `merge-self` while its `merge-pr` task runs → `TaskStop` that task (it writes nothing before its final merge call). Its output already shows `merged PR #` → handle it as "Merged".
-- **How:** run it in the background (worst case about 18 min: CI wait, code-scanning wait, mergeable-state poll).
-  - Read the result from the line starting with `merged PR #` or `refused: `; the output also holds log lines such as "Merge refused (405)…".
-  - Watcher restarts (`TaskStop` of watcher and Monitor) never stop a running `merge-pr` task.
-- **Merged** → confirm with `github_pr_view`, set `status-99:merged` without a `from_status` guard (open or closed issue; PR-health may have relabelled it meanwhile), then "After a merge". A merge is handled once: any later watcher `done` for that entry is ignored.
+- **Withdrawn while running:** the user switches the opt-in off or names the issue `merge-self` while its operator `merge` task runs → `TaskStop` the operator task (`merge-pr` writes nothing before its final merge call), then always check `github_pr_view`: merged → handle it as "Merged".
+- **How:** launch the operator in the background (worst case about 18 min: CI wait, code-scanning wait, mergeable-state poll). It runs `merge-pr` with its output redirected to a log file and reads the result from there.
+  - Read the result from its report: the line starting `merged PR #` or `refused: `, the exit code, and on exit 2 a log line (e.g. "Merge refused (405)…").
+  - Once the report is read (or, when withdrawn, once `github_pr_view` is checked), write the Bash log line ("Logs") and delete `.scratch/merge_pr_<N>.log` with `delete_this_file`; the operator has no delete tool. Any such log still left is deleted at the epic's end, with the run folder ("Watching").
+  - Watcher restarts (`TaskStop` of watcher and Monitor) never stop a running operator `merge` task.
+- **Merged** → launch the operator with `status`, `status-99:merged`, no `from_status`, and the PR number (it confirms the merge with `github_pr_view` first; open or closed issue; PR-health may have relabelled it meanwhile), then "After a merge". A merge is handled once: any later watcher `done` for that entry is ignored.
 - **Refused `dirty` / `ci-failed`** → one line to the user: waiting for the coordinator to move it to a fix bot. The watcher keeps going; when the issue is back at `status-10`, `merge-pr` runs again.
 - **Any other refusal, or exit 2** → a stop: report the token. `alerts`, `threads` and `changes-requested` need a human anyway (PR-health moves trusted ones to `status-91`).
 
@@ -139,9 +150,9 @@ Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in th
 - Sub-issues at a human step are re-read on each event and at each watcher start.
 - An event during a human step: note it, finish the step, then act.
 - An event while a question is open: handle it, then show the question again.
-- Run folder: `.scratch/jenkins_watch_epic<epic>_<start date>/`, in list mode `.scratch/jenkins_watch_<run key>_<start date>/`; the date doesn't roll over. Delete it at the epic's end or when the user stops the run.
+- Run folder: `.scratch/jenkins_watch_epic<epic>_<start date>/`, in list mode `.scratch/jenkins_watch_<run key>_<start date>/`; the date doesn't roll over. Delete it at the epic's end or when the user stops the run, together with any `.scratch/merge_pr_<N>.log` left from an operator `merge` (`delete_this_file`).
 - One watcher at a time: `TaskStop` the watcher task and its Monitor before a restart and before deleting the run folder.
-- A watcher restart never stops a running `merge-pr` task.
+- A watcher restart never stops a running operator `merge` task.
 - Restart the watcher and re-arm its Monitor only from `main`.
 
 ## Trusted authors
@@ -158,7 +169,7 @@ Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in th
 
 ## Writes without asking
 
-- The flow's workflow status changes: the 01→02 or 01→01b approval and 01b→02 once no questions remain, the step skills' promotions, `status-17:code-review-bot` after `status-17f-tasks`, the promotions after a clear-cut hand-off.
+- The flow's workflow status changes: the 01→02 or 01→01b approval and 01b→02 once no questions remain, the step skills' promotions, `status-17:code-review-bot` after `status-17f-tasks`, the promotions after a clear-cut hand-off ("Operator").
 - The first retry label after a transient failure.
 - `status-99:merged` — after a watcher-reported merge while the issue is open (`from_status` guard, `watch_list_mode.md`); after the session's own `merge-pr` merge, open or closed, without a guard.
 - The analysis's issue edits.
@@ -168,13 +179,13 @@ Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in th
 - The journal and the Bash log.
 - What a step's own skill writes (commits, pushes, `pr_comment_triage`'s PR replies, comments and thread resolves).
 
-Everything under "Stops that need the user" is asked first. "Without asking" means no question; permission prompts still appear for tools outside the allow list. `/jenkins_watch`'s "approval before any GitHub write" doesn't apply here.
+Everything under "Stops that need the user" is asked first. "Without asking" means no question; the operator, `issue-approver` and `commit-pusher` carry the write tools, so they don't prompt; other tools outside the allow list still do. `/jenkins_watch`'s "approval before any GitHub write" doesn't apply here.
 
 ## Logs
 
 - Run key: the epic number; in list mode `list<first entry>`, with `/` and `#` of the first entry replaced by `_` (`owner/repo#470` → `listowner_repo_470`). The first entry is that of the starting list, as recorded in the journal's `list` line; `add` and `drop` don't change the key. On resume the first entry passed sets the run key and so which journal, Bash log and run folder are found: a list re-ordered with the same first entry finds them, a different first entry starts a new run. On resume the user passes the same first entry.
 - Journal: `.scratch/logs/epic_run/<run key>_<date>.md`, one line per action: `HH:MM | #N | action | reason`. These are journal lines too and are read on resume from the journals (all of the run key's dated `<run key>_<date>.md` journals, oldest first, the latest line wins; `<run key>_bash_commands.md` is not one of them; run key as in "Logs"): `hold` / `release`, merge opt-in `on` / `off` (`#N` = the run key), in list mode `list N,N,...` / `add <entry>` / `drop <entry>` (`#N` = the run key), `merge-self #N`, and each clear-cut hand-off (a fix, or a `status-08` promotion without one) as `HH:MM | #N | clear-cut fix | <hand-off kind: status-04, status-07 or the failure label>`.
-- Bash log: `.scratch/logs/epic_run/<run key>_bash_commands.md`, one per run key, appended across runs. One line per command run outside MCP tools: `HH:MM | category | command (shortened) | why no MCP tool`. Input for MCP-gap analysis.
+- Bash log: `.scratch/logs/epic_run/<run key>_bash_commands.md`, one per run key, appended across runs. One line per command run outside MCP tools: `HH:MM | category | command (shortened) | why no MCP tool`. Also one line per `merge <N>` delegated to `epic-run-operator`, once its result is in: `HH:MM | merge | mcp-coder gh-tool merge-pr <N> | no MCP tool; <outcome>`, outcome = the `merged PR #` / `refused: ` line, `exit 2: <log line>`, or `stopped` after a withdrawal. Input for MCP-gap analysis.
 - Kept: no session deletes either.
 - Nothing is posted to GitHub as a log.
 

@@ -22,12 +22,16 @@ instructions and none of the gating below applies. Baseline: Claude Code 2.1.317
 | `commit-pusher` | plan / implementation review supervisors, `epic_run` | `git_commit`, `git_push` | inline allow | none | – (reads `commit_push/SKILL.md`) |
 | `issue-updater` | `issue_analyse_supervisor`, `epic_run` | `github_issue_edit`, file tools | inline allow | none — `.scratch/` by instruction | – (reads `issue_update/SKILL.md`) |
 | `issue-approver` | `issue_analyse_supervisor`, `epic_run` | `github_issue_set_status` | inline allow | none | – (reads `issue_approve/SKILL.md`) |
+| `epic-run-operator` | `epic_run` | `Bash` (merge-pr only), `git_branch`, `git_branch_delete`, `github_issue_set_status` | script allow | none — one operation per launch prompt | – |
 
 Extra tools = beyond the MCP read tools and mcp-tools-py. Inline allow = the one-line
-frontmatter `PreToolUse` hook below, matcher = the agent's GitHub / git write tools. Enforcing
-a write limit would need a hook with path parsing; the paths are instructions.
+frontmatter `PreToolUse` hook below, matcher = the agent's GitHub / git write tools. Script
+allow = a hook script deciding per call (`epic-run-operator`); matcher = its extra tools,
+`Bash` included. Enforcing a write limit would need a hook with path parsing; the paths are
+instructions.
 
-None has `Bash`, `Skill` or `permissionMode`, and none has GitHub or git write tools beyond
+None has `Skill` or `permissionMode`; only `epic-run-operator` has `Bash`, and its hook allows
+a single command. None has GitHub or git write tools beyond
 those listed; committing stays with `commit-pusher`. `tools:` lists every tool the preloaded
 skills call (see below). `/rebase` has no agent: it stays a
 self-contained skill until mcp-workspace offers rebase tools (mcp-workspace #263).
@@ -40,7 +44,7 @@ It is independent of permissions — allow-listing `Skill(commit_push)` does not
 also blocks preloading: `skills:` silently skips a user-only skill (tested).
 
 So an agent whose procedure is a user-only skill cannot invoke or preload it. Instead each of
-the three privileged agents reads its skill's `SKILL.md` with
+`commit-pusher`, `issue-updater` and `issue-approver` reads its skill's `SKILL.md` with
 `mcp__mcp-workspace__read_file` and follows the process. Reading the file is not invoking the
 skill, so the flag does not apply, the skill stays the single source of truth, and the skills
 remain user-only.
@@ -99,6 +103,27 @@ No script, nothing extra to deploy; the command runs in Git Bash on Windows (no 
 key needed). A frontmatter hook fires only for its own agent, so the global allow list stays
 narrow.
 
+**Script hook (`epic-run-operator`).** Its matcher names its four extras (`Bash`,
+`git_branch`, `git_branch_delete`, `github_issue_set_status`); the command, single-quoted in
+the YAML, runs a script instead of `echo`:
+
+```yaml
+command: '"${CLAUDE_PROJECT_DIR}/.venv/Scripts/python.exe" "${CLAUDE_PROJECT_DIR}/tools/hooks/epic_run_operator_allow.py"'
+```
+
+The script allows the three MCP tools, and `Bash` only when
+`re.fullmatch(r"mcp-coder gh-tool merge-pr ([0-9]+) > \.scratch/merge_pr_\1\.log 2>&1", command)`
+matches. `fullmatch` rejects anything appended (`; rm …`, `&& …`); `[0-9]` instead of `\d`
+rejects non-ASCII digits; `\1` ties the log file to the PR number. Anything else → no output,
+exit 0 → no decision: the call prompts, and a background agent's prompt is denied. It reads
+stdin as UTF-8 bytes; the input fields `tool_name` and `tool_input.command` follow Claude
+Code's hooks reference. Unit-tested in `tests/tools/hooks/test_epic_run_operator_allow.py`.
+
+- **Why the redirect:** a background task's completion notice gives the agent only the exit
+  code, so the operator reads the result from the log with `read_file` (live test, #1724).
+- **Why an agent and not the skill grant:** `/epic_run`'s `allowed-tools` grant ends at the
+  user's reply; an epic run spans many replies. The hook grants on every launch.
+
 **Why not `permissionMode: bypassPermissions`:** under the user default `acceptEdits` an
 agent's `permissionMode` is ignored ([details](claude-permissions/how-it-works.md#6-subagents)),
 so bypass would have no effect. Real bypass would also allow writes to `.git` and
@@ -121,8 +146,13 @@ Do not treat any of the following as enforced:
   agent with file write tools could edit another agent's hook. Write limits would need a
   hook with path parsing ([#1434](https://github.com/MarcusJellinghaus/mcp_coder/issues/1434)).
 - **Edits take a restart.** Changes to an agent file apply only after a session restart.
-- **`Bash` would be all-or-nothing.** Agent `tools:` takes bare tool names, so any shell
-  limit stated in an agent body would be prose. None of the agents has `Bash`.
+  The hook **script** is the exception: it is live-editable through MCP and applies on its
+  next call; CI's `WATCH_LIST` flags changes under `tools/hooks/`.
+- **`tools:` cannot narrow `Bash`.** Agent `tools:` takes bare tool names, so any shell limit
+  stated in an agent body would be prose; only a script hook can narrow it.
+  `epic-run-operator` relies on its script; the agents with an inline allow have no `Bash`.
+- **The status hook allows any status on any repo.** The transition limits (`from_status`,
+  the one named transition) are launch-prompt instructions.
 - **A "refuse unless launched by a supervisor" instruction would not help either.** The
   agent sees only its launch prompt, which the caller writes, so the claim is
   unverifiable self-attestation.
@@ -170,7 +200,9 @@ user is consulted.
 - **The status tool's own guard** — `issue-approver` passes `from_status`, so
   `github_issue_set_status` changes nothing unless the issue's sole status label is the
   expected one. Followed by instruction, not enforced: a call without `from_status` changes
-  the status from any status.
+  the status from any status. `epic-run-operator` passes the launch prompt's `from_status`;
+  one exception — `status-99:merged` after `/epic_run`'s own merge, unguarded, after
+  `github_pr_view` confirms the merge.
 - **`deny` rules** abort a call in every mode, hook `allow` included. This repository
   sets none.
 
@@ -185,4 +217,6 @@ before re-running it — the supervisors name agents that must exist.
 because their `tools:` are allow-listed there: copy those `allow` entries into the adopting
 repo's file, or every `issue-analyst` / `plan-engineer` / `code-engineer` call prompts and
 the supervisor loops stop being autonomous. The allow hooks of the privileged agents run
-only once the folder is trusted.
+only once the folder is trusted. `init` also deploys `epic-run-operator`, but its hook script
+lives in `tools/hooks/` of mcp-coder only: elsewhere its tools prompt. The agent is
+mcp-coder-only, as `/epic_run` is.
