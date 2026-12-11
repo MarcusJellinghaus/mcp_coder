@@ -144,6 +144,18 @@ def test_bot_config_problem_splits_the_kinds(
     assert bot_config_error(RepoName("a")) == problem.message
 
 
+def test_bot_config_problem_unreadable_section_is_a_repo_problem(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def broken(_repo: str) -> dict[str, Any]:
+        raise ValueError("executor_os must be a string")
+
+    monkeypatch.setattr(launch_bot, "load_repo_config", broken)
+    problem = launch_bot.bot_config_problem(RepoName("a"))
+    assert problem == launch_bot.BotConfigProblem(False, "executor_os must be a string")
+    assert bot_config_error(RepoName("a")) == "executor_os must be a string"
+
+
 # --- dispatch call ---------------------------------------------------------
 
 
