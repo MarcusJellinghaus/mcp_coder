@@ -97,6 +97,7 @@ Supporting files referenced by skills. Deployed automatically by `mcp-coder init
   - `plan-engineer.md` — reviews and updates the plan (`/plan_review_supervisor`)
   - `code-engineer.md` — reviews and fixes the code, reports branch status (`/implementation_review_supervisor`)
   - `commit-pusher.md` — commits and pushes (`/plan_review_supervisor`, `/implementation_review_supervisor`, `/epic_run`)
+  - `epic-run-operator.md` — runs `/epic_run`'s merge, branch switch / delete and status writes (mcp-coder repository only; its hook script is in `tools/hooks/`)
 
 ## `.mcp.json` - MCP Server Configuration
 

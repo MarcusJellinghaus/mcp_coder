@@ -143,8 +143,10 @@ Per tool call, against the merged pool (§2), first match wins:
 | When | before the permission check, every tool except `EndConversation` |
 | Block | exit 2 or `permissionDecision: "deny"` |
 | Allow | `permissionDecision: "allow"` skips the prompt — cannot beat `deny` / `ask` rules |
-| Input | `agent_id`, `agent_type`, `permission_mode` → can scope per agent (tested) |
+| Input | `agent_id`, `agent_type`, `permission_mode` → can scope per agent (tested); `tool_name`, `tool_input` (e.g. `tool_input.command` for Bash) per the hooks docs, live-tested with `epic-run-operator` |
 | Under `bypassPermissions` | no exemption documented — firing unverified |
+
+A background Bash task's completion notice gives the agent only the exit code and an output-file path outside the project — the output itself must go to a file the agent can read (live-tested, #1724). `TaskStop` on an agent ends its background command's whole process chain (live-tested).
 
 ## 8. MCP rule syntax
 

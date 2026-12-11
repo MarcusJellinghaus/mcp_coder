@@ -54,9 +54,9 @@ See [step_4.md](./steps/step_4.md)
 ### Step 5: Docs for `epic-run-operator` and the script hook
 See [step_5.md](./steps/step_5.md)
 
-- [ ] Implementation: update `agent-permissions.md`, `claude-code.md`, `README.md`, `design-concept.md`, `tool-inventory.md`, `how-it-works.md` and `.claude/CLAUDE.md`
-- [ ] Quality checks (mypy, ruff, targeted pytest) — fix all issues
-- [ ] Commit message prepared: `docs(epic_run): document epic-run-operator and its script hook`
+- [x] Implementation: update `agent-permissions.md`, `claude-code.md`, `README.md`, `design-concept.md`, `tool-inventory.md`, `how-it-works.md` and `.claude/CLAUDE.md`
+- [x] Quality checks (mypy, ruff, targeted pytest) — fix all issues
+- [x] Commit message prepared: `docs(epic_run): document epic-run-operator and its script hook`
 
 ## Pull Request
 
