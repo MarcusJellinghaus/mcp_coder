@@ -59,7 +59,10 @@ Created:
 
 - `src/mcp_coder/hub/core/pr_rows.py` — PR-row builder (cells, next action, attention, ordering)
 - `src/mcp_coder/hub/core/columns/author.py` — Author column
+- `src/mcp_coder/hub/core/favourite_entries.py` — stored `favourites.local` entries (`LOCAL_FAVOURITES_KEY`, `parse_stored`, `clean_local_favourites` moved from `rows/favourites.py`, plus `local_favourite_keys`); no runtime hub imports, so `sources.pr_health` never imports the `rows` package (which loads `sources.pr_health` via `assess`)
 - `tests/workflows/pr_health/test_assess_open_pr.py`
+- `tests/hub/core/test_favourite_entries.py`
+- `tests/hub/core/test_engine_pr_health_refresh.py`
 - `tests/hub/core/sources/test_pr_health_settings.py`
 - `tests/hub/core/sources/test_pr_health_open_prs.py`
 - `tests/hub/core/test_pr_rows.py`
@@ -81,7 +84,8 @@ Modified:
 - `src/mcp_coder/hub/ui/tree_model.py` — pin the PR group last
 - `src/mcp_coder/hub/core/actions/open_issue.py`, `refresh_issue.py`, `issue_history.py` — skip PR rows
 - `src/mcp_coder/hub/core/actions/favourites.py` — Add to favourites on PR rows
-- `src/mcp_coder/hub/core/rows/favourites.py` — `local_favourite_keys`, prune keeps open PR entries
+- `src/mcp_coder/hub/core/rows/favourites.py` — imports the moved names from `favourite_entries`, prune keeps open PR entries
+- `src/mcp_coder/hub/core/engine.py`, `tests/hub/conftest.py` — import the moved favourites names from `favourite_entries`
 - `tests/hub/core/rows/test_favourites.py` — prune cases for PR entries
 - `tests/hub/core/test_engine_local_favourites.py` — favourite toggle on a PR row
 - `src/mcp_coder/hub/core/columns/basic.py` — `#` double-click `OPEN_PR`, Title tooltip `for #N`

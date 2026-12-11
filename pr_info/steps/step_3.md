@@ -15,9 +15,29 @@ If it does not, write one line to `pr_info/.blocked.txt` and stop.
 - `src/mcp_coder/hub/core/sources/pr_health.py` (modify). If it would exceed ~600
   lines, move the pure helpers (`is_mine`, `branch_issue_numbers`, the dataclasses) to
   a new `src/mcp_coder/hub/core/sources/open_prs.py` and import them back.
-- `src/mcp_coder/hub/core/rows/favourites.py` (add `local_favourite_keys(settings, repos)
-  -> set[IssueKey]`: the canonical keys of the valid `favourites.local` entries of
-  configured repos; `select_local_favourites` reuses it, step 4's builder too)
+- `src/mcp_coder/hub/core/favourite_entries.py` (new) — the stored `favourites.local`
+  entries, with no hub dependencies at runtime: it imports neither `rows`, `assess`
+  nor `sources` (only `Settings`, `RepoRegistry`, `IssueKey` under `if TYPE_CHECKING:`).
+  - Move `LOCAL_FAVOURITES_KEY`, `parse_stored` and `clean_local_favourites` here from
+    `rows/favourites.py` with `mcp__mcp-tools-py__move_symbol` (it updates the imports
+    in `engine.py`, `tests/hub/conftest.py` and `tests/hub/core/rows/test_favourites.py`);
+    no re-export is left in `rows.favourites`.
+  - Add `local_favourite_keys(settings, repos) -> set[IssueKey]`: the canonical keys
+    (`repos.canonical_key`) of the valid `favourites.local` entries of configured repos.
+  - Why a separate module: importing `rows.favourites` runs `rows/__init__.py`, which
+    loads `rows.merged` → `assess.next_action` → `assess/__init__.py` →
+    `assess.attention` / `assess.pr_cell`, and both import `sources.pr_health` at module
+    level. So `sources.pr_health` must never import the `rows` package.
+- `src/mcp_coder/hub/core/rows/favourites.py` (import the moved names from
+  `..favourite_entries`; `select_local_favourites` reuses `local_favourite_keys`)
+- `src/mcp_coder/hub/core/sources/pr_health.py` imports `local_favourite_keys` from
+  `..favourite_entries`, never from `..rows`. Step 4's `pr_rows` imports it from there too.
+- `tests/hub/core/test_favourite_entries.py` (new): move the `LOCAL_FAVOURITES_KEY`,
+  `parse_stored` and `clean_local_favourites` tests here from
+  `tests/hub/core/rows/test_favourites.py`, and add the `local_favourite_keys` tests:
+  - canonical spelling of a configured repo;
+  - an unknown repo or a malformed entry is skipped;
+  - casefolded duplicates give one key.
 - `tests/hub/core/sources/test_pr_health_open_prs.py` (new)
 - `tests/hub/core/sources/test_pr_health.py`: give `FakeCache` an `open_prs()` that
   returns `[]` by default, so the existing tests keep passing. Make no other changes:
@@ -155,11 +175,15 @@ Build on the fakes of `test_pr_health.py`: `FakeCache.open_prs()` returns script
 - A rate limit in `open_prs` propagates and the cache is saved first.
 - An old-shaped PR without `title` / `html_url` → `title ""` and
   `url == "https://github.com/owner/repo/pull/<n>"`.
+- Import order: the test module imports `mcp_coder.hub.core.sources.pr_health` before
+  anything from `rows` or `assess` (keep that import first in the file), so a cycle
+  through the `rows` package fails the test run.
 
 ## Checks
 
 ```
-mcp__mcp-tools-py__run_pytest_check(markers=[<unit filter>], extra_args=["tests/hub/core/sources/test_pr_health_open_prs.py", "tests/hub/core/sources/test_pr_health.py", "tests/hub/core/sources/test_pr_health_settings.py", "tests/hub/core/rows/test_favourites.py"])
+mcp__mcp-tools-py__run_pytest_check(markers=[<unit filter>], extra_args=["tests/hub/core/sources/test_pr_health_open_prs.py", "tests/hub/core/sources/test_pr_health.py", "tests/hub/core/sources/test_pr_health_settings.py", "tests/hub/core/rows/test_favourites.py", "tests/hub/core/test_favourite_entries.py", "tests/hub/core/test_engine_local_favourites.py"])
+mcp__mcp-tools-py__run_lint_imports_check
 mcp__mcp-tools-py__run_mypy_check
 mcp__mcp-tools-py__run_ruff_check
 ```

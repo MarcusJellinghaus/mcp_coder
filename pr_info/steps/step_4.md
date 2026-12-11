@@ -38,9 +38,9 @@ def build_pr_rows(
 
 - Imports: `PrCell`, `PrFlag`, `PR_CELL`, `health_flags`, `merge_ready` from
   `assess.pr_cell`; `ASSIGNEES`, `assignee_names`, `assignment_of` from `assess.status`;
-  `OpenPrs`, `PrRowData` from `sources.pr_health`; `LOCAL_FAVOURITES` and
-  `local_favourite_keys` from `rows.favourites`. Nothing imports
-  `publish` or `columns`.
+  `OpenPrs`, `PrRowData` from `sources.pr_health`; `LOCAL_FAVOURITES` from
+  `rows.favourites`; `local_favourite_keys` from `favourite_entries` (step 3). Nothing
+  imports `publish` or `columns`.
 - Favourites are decided here, from the current settings, on every publish:
   `fav = local_favourite_keys(ctx.settings, ctx.repos)`;
   `selected_by = data.selected_by + ((LOCAL_FAVOURITES,) if data.key in fav else ())`.

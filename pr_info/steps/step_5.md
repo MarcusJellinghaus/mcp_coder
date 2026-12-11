@@ -42,8 +42,12 @@ def open_pr_numbers(snapshot: HubSnapshot) -> Mapping[str, frozenset[int]]:
 
 - `_applies_add` (`actions/favourites.py`): when `row.kind == "pr"`, return
   `not is_favourite(row)`. Issue rows stay as today.
-- `rows/favourites.py` must not import `sources.pr_health`, because that module imports
-  `rows.favourites` (step 3). The numbers come in as a parameter.
+- The open PR numbers come in as a parameter; `rows/favourites.py` does not import
+  `sources.pr_health`. There is no cycle to avoid: since step 3, `sources.pr_health`
+  reads favourites only through the dependency-free `favourite_entries` and never
+  imports the `rows` package, whose import already loads `sources.pr_health`
+  (`rows.merged` → `assess` → `assess.attention` / `assess.pr_cell`). The parameter
+  keeps `prune_local_favourites` a pure function of its inputs.
 - `engine._prune_local_favourites`:
   `prune_local_favourites(current, snapshot, registry, open_pr_numbers(snapshot))`.
 - The Status column's double-click (`REFRESH_ISSUE`) now skips PR rows through `applies`,
