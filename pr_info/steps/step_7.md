@@ -107,9 +107,18 @@ Line sets to pin:
    `patched.mid_rebase` left False so the `finally` net does nothing; state `clean`): the 8 lines of the summary's
    example with this test's names (`a.py, b.py`, branch `feature`), and no WARNING / ERROR record
    from `mcp_coder.*`.
-3. **conflict → LLM failed** (as 2, but `all_checks` returns `_checked()` then
-   `_checked(*_REGRESSION)` repeatedly; state `dirty`): `Rebase 1/2 …`, stop line, `Rebase 2/2 …`,
-   `Resolving …`, `Conflicts resolved (<t>)`, `Fixing 1 regression(s) (attempt 1/2)...`,
+3. **conflict → LLM failed** (as 2, but `patched.all_checks.side_effect =
+   [_checked(), _checked(*_REGRESSION), _checked(*_REGRESSION)]` (baseline, verify, re-check);
+   also `monkeypatch.setattr(mcp_coder.workflows.rebase, "_marker_filter_text",
+   MagicMock(return_value="FILTER"))`, as `tests/workflows/rebase/test_workflow_regression.py:53`
+   does — `rebase_with_llm_fallback` always runs `automated=True`, and the unpatched function
+   would call the real `llm_permissions` / `load_toolkit(tmp_path)` in the fix loop, ending in
+   `ERROR: Rebase failed: …`; state `dirty`). OUTPUT lines, in order:
+   `Rebase 1/2: git-only rebase onto origin/main`,
+   `Git-only rebase stopped on conflicts (likely in 2 file(s): a.py, b.py) - aborted, branch unchanged`,
+   `Rebase 2/2: LLM rebase onto origin/main`, `Resolving 2 conflicted file(s) via LLM: a.py, b.py`,
+   `Conflicts resolved (<t>)`, `Fixing 1 regression(s) (attempt 1/2)...` (only one attempt: the
+   identical re-check result trips the stall guard),
    `LLM rebase failed: 1 unfixed regression(s); pre-rebase state restored`; the ERROR records contain
    `WORKFLOW FAILED` and `Error: still conflicting - rebase stopped on conflicts - 1 unfixed regression(s); pre-rebase state restored`;
    no `Fix conflict:` line; no `Fix conflict failed` ERROR.
