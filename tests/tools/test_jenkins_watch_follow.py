@@ -8,6 +8,7 @@ import textwrap
 import time
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -272,6 +273,76 @@ def test_missing_file_at_cursor_0_returns_3_via_idle_limit(
     )
     assert len(calls) == 2
     assert not _cursor_file(file).exists()
+
+
+def _flaky_replace(
+    monkeypatch: pytest.MonkeyPatch, calls: list[None], failures: int
+) -> None:
+    """Make ``os.replace`` raise ``PermissionError`` on its first ``failures`` calls."""
+    real_replace = jenkins_watch_follow.os.replace
+
+    def fake(src: Path, dst: Path) -> None:
+        calls.append(None)
+        if len(calls) <= failures:
+            raise PermissionError("locked")
+        real_replace(src, dst)
+
+    monkeypatch.setattr(jenkins_watch_follow, "_RETRY_DELAY", 0)
+    monkeypatch.setattr(jenkins_watch_follow.os, "replace", fake)
+
+
+def test_save_cursor_retries_transient_permission_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cursor_file = _cursor_file(tmp_path / "watch_1.out")
+    calls: list[None] = []
+    _flaky_replace(monkeypatch, calls, failures=2)
+
+    jenkins_watch_follow.save_cursor(cursor_file, 42)
+
+    assert cursor_file.read_text(encoding="ascii") == "42"
+    assert len(calls) == 3
+
+
+def test_save_cursor_raises_after_last_attempt(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cursor_file = _cursor_file(tmp_path / "watch_1.out")
+    calls: list[None] = []
+    _flaky_replace(monkeypatch, calls, failures=1_000)
+
+    with pytest.raises(PermissionError):
+        jenkins_watch_follow.save_cursor(cursor_file, 42)
+    assert len(calls) == jenkins_watch_follow._RETRY_ATTEMPTS
+
+
+def test_startup_read_retries_transient_permission_error(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    file = tmp_path / "watch_1.out"
+    file.write_bytes(b"[10:00:00] one\n[10:00:01] RESULT: idle\n")
+    cursor_file = _cursor_file(file)
+    cursor_file.write_text(str(len(b"[10:00:00] one\n")), encoding="ascii")
+    real_read_text = Path.read_text
+    failed: list[None] = []
+
+    def fake(self: Path, *args: Any, **kwargs: Any) -> str:
+        if self == cursor_file and not failed:
+            failed.append(None)
+            raise PermissionError("locked")
+        return real_read_text(self, *args, **kwargs)
+
+    monkeypatch.setattr(jenkins_watch_follow, "_RETRY_DELAY", 0)
+    monkeypatch.setattr(Path, "read_text", fake)
+
+    assert (
+        jenkins_watch_follow.main([str(file)], sleep=_stop, parent_alive=lambda: True)
+        == 0
+    )
+    assert failed
+    assert capsys.readouterr().out == "[10:00:01] RESULT: idle\n"
 
 
 def test_default_parent_alive_is_true_while_parent_runs() -> None:

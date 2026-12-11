@@ -32,6 +32,9 @@ import sys
 import time
 from collections.abc import Callable
 from pathlib import Path
+from typing import TypeVar
+
+T = TypeVar("T")
 
 EVENT = re.compile(r"^(?:\[\d\d:\d\d:\d\d\] |  label: )")
 RESULT = re.compile(r"^\[\d\d:\d\d:\d\d\] RESULT: ")
@@ -39,6 +42,8 @@ POLL_SECONDS = 1.0
 # Above every Monitor timeout (jenkins_watch skill step 1.4 ``timeout_ms`` 30 min,
 # 10-min cap under -p), so only an orphan reaches it; change it with them.
 IDLE_LIMIT_SECONDS = 35 * 60
+_RETRY_ATTEMPTS = 5
+_RETRY_DELAY = 0.05  # seconds; a lock released after 120 ms cleared on the 4th try
 
 if sys.platform == "win32":
 
@@ -117,11 +122,34 @@ else:
         return lambda: os.getppid() == parent
 
 
+def _retry(call: Callable[[], T]) -> T:
+    """Run ``call``, retrying a ``PermissionError`` (a Windows file lock).
+
+    Other exceptions pass through at once. Sleeps with ``time.sleep``, not
+    ``main``'s injected ``sleep``.
+
+    Raises:
+        PermissionError: When the last attempt still fails with one.
+        AssertionError: Never; ends the loop for the type checker.
+    """
+    for attempt in range(_RETRY_ATTEMPTS):
+        try:
+            return call()
+        except PermissionError:
+            if attempt == _RETRY_ATTEMPTS - 1:
+                raise
+            time.sleep(_RETRY_DELAY)
+    raise AssertionError("unreachable")
+
+
 def save_cursor(cursor_file: Path, cursor: int) -> None:
-    """Replace the cursor file in one step, so a kill leaves the old or new value."""
+    """Replace the cursor file in one step, so a kill leaves the old or new value.
+
+    A ``PermissionError`` on the replace is retried; the last one is raised.
+    """
     tmp = cursor_file.with_name(cursor_file.name + ".tmp")
     tmp.write_text(str(cursor), encoding="ascii")
-    os.replace(tmp, cursor_file)
+    _retry(lambda: os.replace(tmp, cursor_file))
 
 
 def main(
@@ -139,7 +167,11 @@ def main(
         parent_alive = make_parent_alive()
     file: Path = args.file
     cursor_file = file.with_name(file.name + ".cursor")
-    cursor = int(cursor_file.read_text(encoding="ascii")) if cursor_file.exists() else 0
+    cursor = (
+        int(_retry(lambda: cursor_file.read_text(encoding="ascii")))
+        if cursor_file.exists()
+        else 0
+    )
     idle_limit = int(IDLE_LIMIT_SECONDS / POLL_SECONDS)
     idle = 0
     while True:

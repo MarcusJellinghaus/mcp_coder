@@ -25,9 +25,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 1: Retry `PermissionError` on the cursor replace and the startup read — [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation: tests first (`save_cursor` retry, raise after last attempt, startup read retry), then `_retry`, `_RETRY_ATTEMPTS`/`_RETRY_DELAY`, `save_cursor` and startup read in `tools/jenkins_watch_follow.py`
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: tests first (`save_cursor` retry, raise after last attempt, startup read retry), then `_retry`, `_RETRY_ATTEMPTS`/`_RETRY_DELAY`, `save_cursor` and startup read in `tools/jenkins_watch_follow.py`
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: One save per burst, give up without crashing — [step_2.md](./steps/step_2.md)
 
