@@ -55,6 +55,26 @@ def _restore_root_level() -> Iterator[None]:
     root.setLevel(level)
 
 
+@pytest.fixture(name="applied_themes", autouse=True)
+def fixture_applied_themes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> list[tuple[Any, str, int]]:
+    """Replace ``theme.apply_theme`` by a recorder; return its calls.
+
+    Each call is ``(app, theme, hub windows at call time)``. No ``run_hub``
+    test changes the shared application's style or colour scheme.
+    """
+    from mcp_coder.hub.ui import theme
+
+    calls: list[tuple[Any, str, int]] = []
+
+    def record(app: Any, name: str) -> None:
+        calls.append((app, name, len(_hub_windows())))
+
+    monkeypatch.setattr(theme, "apply_theme", record)
+    return calls
+
+
 @pytest.fixture(name="run_engine")
 def fixture_run_engine(
     qapp: Any, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
@@ -401,6 +421,38 @@ def test_startup_logs_version_and_environment_once(
     ]
     assert [r.getMessage() for r in about_records] == list(_STUB_ABOUT.log_lines)
     assert [r.levelno for r in about_records] == [logging.INFO, logging.INFO]
+
+
+def test_saved_theme_is_applied_before_the_window_exists(
+    run_engine: FakeEngine,
+    applied_themes: list[tuple[Any, str, int]],
+    qapp: Any,
+) -> None:
+    run_engine.settings.update("ui.theme", lambda _: "dark")
+    windows_before = len(_hub_windows())
+
+    assert _run_and_quit() == 0
+
+    assert applied_themes == [(qapp, "dark", windows_before)]
+
+
+def test_invalid_saved_theme_means_system_and_one_warning(
+    run_engine: FakeEngine,
+    applied_themes: list[tuple[Any, str, int]],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    run_engine.settings.update("ui.theme", lambda _: "blue")
+
+    assert _run_and_quit() == 0
+
+    assert [name for _app, name, _windows in applied_themes] == ["system"]
+    warnings = [
+        record
+        for record in caplog.records
+        if record.name == "mcp_coder.hub.ui.app" and record.levelno == logging.WARNING
+    ]
+    assert len(warnings) == 1
+    assert "'blue'" in warnings[0].getMessage()
 
 
 def _quit_after(delay_ms: int, action: Callable[[], None]) -> None:

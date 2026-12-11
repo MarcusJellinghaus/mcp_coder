@@ -15,7 +15,7 @@ from ..core.app import build_engine
 from ..core.instance import FileLockTimeout
 from ..core.log_buffer import parse_log_level, set_log_level
 from ..core.options import HubOptions
-from . import tray
+from . import theme, tray
 from .adapter import QtSnapshotBridge
 from .base import HubEngineLike
 from .main_window import HubMainWindow
@@ -74,13 +74,26 @@ def _apply_saved_log_level(engine: HubEngineLike) -> None:
     set_log_level(engine.log_handlers, level)
 
 
+def _warn_invalid_theme(engine: HubEngineLike) -> None:
+    """Log one warning when the saved ``ui.theme`` is not a known theme.
+
+    The theme itself is applied before the window is built; the warning is
+    logged after ``engine.start()`` so it reaches ``hub.log`` and the buffer.
+    """
+    saved = engine.settings.get(theme.THEME_KEY)
+    if theme.resolve_theme(saved) != saved:
+        logger.warning(
+            "Invalid hub theme %r in hub.json, using %s", saved, theme.DEFAULT_THEME
+        )
+
+
 def run_hub(options: HubOptions) -> int:
     """Build the engine and the hub window, then run the Qt event loop.
 
     With ``options.minimized`` and a system tray the window starts hidden in
-    the tray; without a tray it is shown and one line is logged. After the
-    saved log level is applied, the version and environment lines are logged
-    at INFO.
+    the tray; without a tray it is shown and one line is logged. The saved
+    ``ui.theme`` is applied before the window is built. After the saved log
+    level is applied, the version and environment lines are logged at INFO.
 
     Quitting (window close, tray Quit, Ctrl+C, or ``QApplication.quit`` while
     the window is hidden) saves the window state and stops the engine through
@@ -108,11 +121,15 @@ def run_hub(options: HubOptions) -> int:
     levels = _quiet_bot_loggers()
     try:
         try:
+            theme.apply_theme(
+                app, theme.resolve_theme(engine.settings.get(theme.THEME_KEY))
+            )
             window = HubMainWindow(engine, bridge, options)
             engine.start()
             _apply_saved_log_level(engine)
             for line in current_about().log_lines:
                 logger.info("%s", line)
+            _warn_invalid_theme(engine)
             hidden = options.minimized and tray.tray_available()
             if options.minimized and not hidden:
                 logger.info("No system tray: --minimized ignored, showing the window")

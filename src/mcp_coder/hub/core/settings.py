@@ -44,6 +44,7 @@ DEFAULTS: Mapping[str, Any] = {
     "log": {"level": "INFO"},
     "tray": {"close_to_tray": True},
     "favourites": {"local": []},
+    "ui": {"theme": "system"},
 }
 
 SETTINGS_VERSION_KEY = "settings_version"
