@@ -23,6 +23,7 @@ from mcp_coder.workflow_steps.rebase import (
     BRANCH_MOVED_REASON,
     RebaseOutcome,
     _poll_mergeable_state,
+    comment_reason,
     plain_reason,
 )
 from mcp_coder.workflow_utils.failure_handling import (
@@ -70,7 +71,7 @@ def _fail(project_dir: Path, verdict: str, outcome: RebaseOutcome, branch: str) 
     )
     fields = [
         ("Verdict", verdict),
-        ("Reason", None if outcome.ok else outcome.reason),
+        ("Reason", None if outcome.ok else comment_reason(outcome)),
         ("Base", outcome.base_branch),
         (files_label, ", ".join(outcome.files) if outcome.files else None),
         ("LLM rebase", outcome.llm_detail),
