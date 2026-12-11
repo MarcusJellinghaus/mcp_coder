@@ -20,6 +20,7 @@ from .adapter import QtSnapshotBridge
 from .base import HubEngineLike
 from .main_window import HubMainWindow
 from .stall import StallWatch
+from .window_chrome import current_about
 
 __all__ = ["ALREADY_RUNNING", "BOT_QUIET_LOGGERS", "SIGINT_POLL_MS", "run_hub"]
 
@@ -77,7 +78,9 @@ def run_hub(options: HubOptions) -> int:
     """Build the engine and the hub window, then run the Qt event loop.
 
     With ``options.minimized`` and a system tray the window starts hidden in
-    the tray; without a tray it is shown and one line is logged.
+    the tray; without a tray it is shown and one line is logged. After the
+    saved log level is applied, the version and environment lines are logged
+    at INFO.
 
     Quitting (window close, tray Quit, Ctrl+C, or ``QApplication.quit`` while
     the window is hidden) saves the window state and stops the engine through
@@ -108,6 +111,8 @@ def run_hub(options: HubOptions) -> int:
             window = HubMainWindow(engine, bridge, options)
             engine.start()
             _apply_saved_log_level(engine)
+            for line in current_about().log_lines:
+                logger.info("%s", line)
             hidden = options.minimized and tray.tray_available()
             if options.minimized and not hidden:
                 logger.info("No system tray: --minimized ignored, showing the window")

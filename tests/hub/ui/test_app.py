@@ -13,6 +13,7 @@ from typing import Any
 import pytest
 
 from mcp_coder.hub.core import instance
+from mcp_coder.hub.core.about import AboutInfo
 from mcp_coder.hub.core.log_buffer import RingBufferHandler, set_log_level
 from mcp_coder.hub.core.model import HubSnapshot
 from mcp_coder.hub.core.options import HubOptions
@@ -27,6 +28,14 @@ pytest.importorskip("PySide6.QtWidgets")
 
 _POLL_MS = 20
 _POLL_LIMIT = 250
+
+_STUB_ABOUT = AboutInfo(
+    text="",
+    log_lines=(
+        "mcp-coder hub 9.9.9 (Python 3.0.0, Qt 6.0.0)",
+        "environment: stub-prefix, mcp-coder installed → stub-dir",
+    ),
+)
 
 
 def _hub_windows() -> list[Any]:
@@ -52,8 +61,9 @@ def fixture_run_engine(
 ) -> Iterator[FakeEngine]:
     """A ``FakeEngine`` that the patched ``build_engine`` returns to ``run_hub``.
 
-    The engine records the ``on_snapshot`` callback it was built with. Hub
-    windows left by ``run_hub`` are closed and deleted at teardown.
+    The engine records the ``on_snapshot`` callback it was built with. The
+    About lookup returns ``_STUB_ABOUT``, so no package metadata or git HEAD is
+    read. Hub windows left by ``run_hub`` are closed and deleted at teardown.
     """
     from PySide6.QtCore import QCoreApplication, QEvent
 
@@ -73,6 +83,7 @@ def fixture_run_engine(
         return engine
 
     monkeypatch.setattr(app_module, "build_engine", fake_build_engine)
+    monkeypatch.setattr(app_module, "current_about", lambda: _STUB_ABOUT)
     # Closing the hub window after exec() returns would call quit() outside the
     # event loop; Qt then keeps the thread's quit flag set and every later
     # QEventLoop.exec() (qtbot.wait / waitUntil) returns at once.
@@ -372,6 +383,24 @@ def test_missing_saved_log_level_means_info_without_warning(
         for record in caplog.records
         if record.name == "mcp_coder.hub.ui.app" and record.levelno >= logging.WARNING
     ]
+
+
+@pytest.mark.usefixtures("run_engine")
+def test_startup_logs_version_and_environment_once(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.INFO, logger="mcp_coder.hub.ui.app")
+
+    assert _run_and_quit() == 0
+
+    about_records = [
+        record
+        for record in caplog.records
+        if record.name == "mcp_coder.hub.ui.app"
+        and record.getMessage() in _STUB_ABOUT.log_lines
+    ]
+    assert [r.getMessage() for r in about_records] == list(_STUB_ABOUT.log_lines)
+    assert [r.levelno for r in about_records] == [logging.INFO, logging.INFO]
 
 
 def _quit_after(delay_ms: int, action: Callable[[], None]) -> None:
