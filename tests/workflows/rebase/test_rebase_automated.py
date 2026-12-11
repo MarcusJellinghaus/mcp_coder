@@ -181,13 +181,14 @@ def test_attempt_called_with_rebase_1_of_2_start_line(
         ),
     ],
 )
-def test_stop_line(
+def test_git_only_stop_line(
     tmp_path: Path,
     mocks: SimpleNamespace,
     caplog: pytest.LogCaptureFixture,
     outcome: RebaseOutcome,
     expected: str,
 ) -> None:
+    """The first OUTPUT line is ``rebase_outcome_line`` with the ``Git-only `` prefix."""
     mocks.attempt.return_value = outcome
     caplog.set_level(OUTPUT)
 

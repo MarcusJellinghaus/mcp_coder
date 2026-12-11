@@ -20,7 +20,12 @@ from mcp_coder.mcp_workspace_github import (
 )
 from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.workflow_steps.prerequisites import check_git_clean
-from mcp_coder.workflow_steps.rebase import _attempt_rebase_and_push, _reset_hard
+from mcp_coder.workflow_steps.rebase import (
+    WARN_REASONS,
+    _attempt_rebase_and_push,
+    _reset_hard,
+    rebase_outcome_line,
+)
 from mcp_coder.workflow_utils.phase_log import log_phase
 from mcp_coder.workflows.create_pr.helpers import PR_CREATION_LABEL
 
@@ -103,7 +108,13 @@ def _rebase_if_needed(project_dir: Path) -> None:
         logger.log(OUTPUT, "%s: rebase onto origin/%s", PR_CREATION_LABEL, base)
         head_before = get_latest_commit_sha(project_dir)
         outcome = _attempt_rebase_and_push(project_dir)
-        logger.log(OUTPUT, "Rebase result: %s", outcome.reason)
+        if not outcome.ok:
+            level = logging.WARNING if outcome.reason in WARN_REASONS else OUTPUT
+            logger.log(
+                level,
+                "%s; continuing without rebase",
+                rebase_outcome_line(outcome, branch, "Before PR creation: "),
+            )
         if outcome.reason == "push_failed" and head_before:
             # Undo the unpushed rebase so the later plain push fast-forwards.
             _reset_hard(project_dir, head_before)

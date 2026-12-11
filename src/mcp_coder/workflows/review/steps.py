@@ -38,6 +38,7 @@ from mcp_coder.workflow_utils.phase_log import log_phase
 from mcp_coder.workflows.rebase_automated import rebase_with_llm_fallback
 
 from .config import ReviewConfig
+from .handoff import _REBASE_HANDOFF
 
 logger = logging.getLogger(__name__)
 
@@ -170,9 +171,12 @@ def _after_steps(
         logger.log(OUTPUT, "%s: rebase", round_label)
         outcome = rebase_with_llm_fallback(project_dir, provider, mcp_config)
         if not outcome.ok:
+            # Same wording as the hand-off comment's Reason field.
+            entry = _REBASE_HANDOFF.get(outcome.reason)
+            reason_text = entry[1] if entry else outcome.reason
             logger.warning(
                 "Rebase gate did not pass (%s); routing to needs-human",
-                outcome.reason,
+                reason_text,
             )
             phase.fail()
             return "rebase", outcome, None

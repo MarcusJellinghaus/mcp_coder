@@ -11,6 +11,7 @@ from mcp_coder.workflow_steps.merge_finish import (
     finish_auto_merge,
     finish_merge_outcome,
 )
+from mcp_coder.workflow_utils.failure_handling import WorkflowFailure
 from mcp_coder.workflow_utils.github_target import Target
 
 _MOD = "mcp_coder.workflow_steps.merge_finish"
@@ -25,6 +26,7 @@ class _Mocks:
         self.apply_final_label: MagicMock = parent.apply_final_label
         self.build_failure_comment: MagicMock = parent.build_failure_comment
         self.post_issue_comment: MagicMock = parent.post_issue_comment
+        self.log_failure_banner: MagicMock = parent.log_failure_banner
 
 
 @pytest.fixture()
@@ -34,6 +36,7 @@ def mocks() -> Iterator[_Mocks]:
         patch(f"{_MOD}.apply_final_label", parent.apply_final_label),
         patch(f"{_MOD}.build_failure_comment", parent.build_failure_comment),
         patch(f"{_MOD}.post_issue_comment", parent.post_issue_comment),
+        patch(f"{_MOD}.log_failure_banner", parent.log_failure_banner),
     ):
         parent.apply_final_label.return_value = 0
         parent.build_failure_comment.return_value = "comment body"
@@ -127,6 +130,81 @@ def test_label_applied_before_comment(mocks: _Mocks) -> None:
     assert names.index("apply_final_label") < names.index("post_issue_comment")
 
 
+def test_banner_logged_before_label(mocks: _Mocks) -> None:
+    _finish(MergeOutcome("pr_merge_conflict", _FIELDS))
+
+    names = [c[0] for c in mocks.parent.mock_calls]
+    assert names.index("log_failure_banner") < names.index("apply_final_label")
+
+
+@pytest.mark.parametrize(
+    ("label_id", "called"),
+    [
+        ("merged", False),
+        ("pr_created", False),
+        ("failing_ci", False),
+        ("pr_merge_conflict", True),
+        ("merge_failed", True),
+    ],
+)
+def test_banner_only_for_exit_1_outcomes(
+    mocks: _Mocks, label_id: str, called: bool
+) -> None:
+    _finish(MergeOutcome(label_id))
+
+    assert mocks.log_failure_banner.call_count == (1 if called else 0)
+
+
+def _banner_failure(mocks: _Mocks) -> WorkflowFailure:
+    mocks.log_failure_banner.assert_called_once()
+    failure = mocks.log_failure_banner.call_args.args[0]
+    assert isinstance(failure, WorkflowFailure)
+    return failure
+
+
+def test_banner_conflict_uses_stage_and_reason(mocks: _Mocks) -> None:
+    outcome = MergeOutcome(
+        "pr_merge_conflict",
+        (("Stage", "Auto-merge rebase"), ("Reason", "rebase stopped on conflicts")),
+    )
+
+    _finish(outcome)
+
+    failure = _banner_failure(mocks)
+    assert failure.category == "pr_merge_conflict"
+    assert failure.stage == "Auto-merge rebase"
+    assert failure.message == "rebase stopped on conflicts"
+
+
+def test_banner_merge_failed_uses_error_field(mocks: _Mocks) -> None:
+    _finish(MergeOutcome("merge_failed", _FIELDS))
+
+    failure = _banner_failure(mocks)
+    assert failure.category == "merge_failed"
+    assert failure.stage == "Auto-merge"
+    assert failure.message == "refused"
+
+
+def test_banner_without_fields_falls_back(mocks: _Mocks) -> None:
+    _finish(MergeOutcome("merge_failed"))
+
+    failure = _banner_failure(mocks)
+    assert failure.stage == "Auto-merge"
+    assert failure.message == "merge_failed"
+
+
+def test_banner_fires_without_label_update(mocks: _Mocks) -> None:
+    _finish(MergeOutcome("merge_failed", _FIELDS), update_issue_labels=False)
+
+    mocks.log_failure_banner.assert_called_once()
+
+
+def test_banner_fires_without_issue_number(mocks: _Mocks) -> None:
+    _finish(MergeOutcome("merge_failed", _FIELDS), issue_number=None)
+
+    mocks.log_failure_banner.assert_called_once()
+
+
 def _finish_core(
     outcome: MergeOutcome,
     *,
@@ -190,6 +268,12 @@ def test_core_url_target_passed_unchanged(mocks: _Mocks) -> None:
         url, title="Auto-merge", kind="Failed", fields=_FIELDS
     )
     mocks.post_issue_comment.assert_called_once_with(url, 42, "comment body")
+
+
+def test_core_does_not_log_banner(mocks: _Mocks) -> None:
+    _finish_core(MergeOutcome("merge_failed", _FIELDS))
+
+    mocks.log_failure_banner.assert_not_called()
 
 
 def test_finish_auto_merge_returns_int(mocks: _Mocks) -> None:

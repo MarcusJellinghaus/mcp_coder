@@ -21,9 +21,11 @@ from mcp_coder.workflow_steps.pr_description import refresh_pr_description
 from mcp_coder.workflow_steps.rebase import (
     BRANCH_MOVED_NEXT_STEP,
     BRANCH_MOVED_REASON,
+    WARN_REASONS,
     _attempt_rebase_and_push,
     _poll_mergeable_state,
     _reset_hard,
+    rebase_outcome_line,
 )
 from mcp_coder.workflow_utils.failure_handling import (
     build_failure_comment,
@@ -175,7 +177,13 @@ def _check_mergeability_and_ci(
     logger.info("PR mergeable_state: %s", state)
     if state == "dirty":
         outcome = _attempt_rebase_and_push(project_dir)
-        logger.log(OUTPUT, "Rebase result: %s", outcome.reason)
+        if not outcome.ok:
+            level = logging.WARNING if outcome.reason in WARN_REASONS else OUTPUT
+            logger.log(
+                level,
+                "%s; continuing without rebase",
+                rebase_outcome_line(outcome, branch, "After PR creation: "),
+            )
         if outcome.reason == "push_failed" and head_before:
             # Undo the unpushed rebase: the CI wait and the description
             # refresh must see the HEAD the PR actually has.

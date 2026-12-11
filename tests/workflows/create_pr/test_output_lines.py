@@ -170,9 +170,52 @@ class TestStartLines:
             _rebase_if_needed(Path("/test"))
 
         lines = _output(caplog)
-        assert "PR creation: rebase onto origin/main" in lines
+        assert lines == ["PR creation: rebase onto origin/main"]
         assert SECTION_PATTERN.search("PR creation: rebase onto origin/main")
         assert not [m for m in lines if m.startswith("Branch is behind")]
+        assert not [r for r in caplog.records if "Rebase result" in r.getMessage()]
+
+    def _rebase_with(
+        self, outcome: RebaseOutcome, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        caplog.set_level(OUTPUT)
+        with (
+            patch(f"{_PRE}.get_current_branch_name", return_value="5-feat"),
+            patch(f"{_PRE}.detect_base_branch", return_value="main"),
+            patch(f"{_PRE}.needs_rebase", return_value=(True, "behind")),
+            patch(f"{_PRE}.get_latest_commit_sha", return_value="before"),
+            patch(f"{_PRE}._attempt_rebase_and_push", return_value=outcome),
+        ):
+            _rebase_if_needed(Path("/test"))
+
+    def test_pre_conflict_outcome_line(self, caplog: pytest.LogCaptureFixture) -> None:
+        """A conflict → one plain OUTPUT line, no WARNING, not a section start."""
+        self._rebase_with(
+            RebaseOutcome("conflict", "main", "abc1234", ("a.py",)), caplog
+        )
+
+        line = (
+            "Before PR creation: rebase stopped on conflicts "
+            "(likely in 1 file(s): a.py); continuing without rebase"
+        )
+        assert _output(caplog) == ["PR creation: rebase onto origin/main", line]
+        assert not [r for r in caplog.records if r.levelno >= logging.WARNING]
+        assert not SECTION_PATTERN.search(line)
+
+    def test_pre_dirty_tree_is_warning(self, caplog: pytest.LogCaptureFixture) -> None:
+        """A dirty_tree outcome logs its line at WARNING."""
+        self._rebase_with(RebaseOutcome("dirty_tree", "main", None, ("x.py",)), caplog)
+
+        records = [
+            r for r in caplog.records if r.getMessage().startswith("Before PR creation")
+        ]
+        assert [(r.levelno, r.getMessage()) for r in records] == [
+            (
+                logging.WARNING,
+                "Before PR creation: uncommitted changes in the working tree; "
+                "continuing without rebase",
+            )
+        ]
 
 
 class TestAutoMergeEndLine:
@@ -352,6 +395,27 @@ class TestPhaseBCiLines:
             assert self._run() == ("pr_created", None)
 
         assert _output(caplog) == ["CI_API_ERROR: could not create CI manager (boom)"]
+
+    def test_post_conflict_outcome_line(self, caplog: pytest.LogCaptureFixture) -> None:
+        """Dirty PR, rebase conflict → plain outcome line, then the hand-off line."""
+        caplog.set_level(OUTPUT)
+        with (
+            patch(f"{_POST}._poll_mergeable_state", side_effect=["dirty", "dirty"]),
+            patch(
+                f"{_POST}._attempt_rebase_and_push",
+                return_value=RebaseOutcome("conflict", "main", "abc1234", ("a.py",)),
+            ),
+            patch(f"{_POST}.get_latest_commit_sha", return_value=_SHA),
+        ):
+            assert self._run() == ("merge_conflict", None)
+
+        assert _output(caplog) == [
+            "After PR creation: rebase stopped on conflicts "
+            "(likely in 1 file(s): a.py); continuing without rebase",
+            "PR still has merge conflicts after rebase; skipping CI wait; "
+            "handing to fix-conflict",
+        ]
+        assert not [r for r in caplog.records if r.levelno >= logging.WARNING]
 
 
 def test_create_pr_output_line_set(caplog: pytest.LogCaptureFixture) -> None:

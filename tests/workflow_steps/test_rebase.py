@@ -202,25 +202,24 @@ class TestAttemptRebaseOutcomes:
         tmp_path: Path,
         caplog: pytest.LogCaptureFixture,
     ) -> None:
-        """Test files = staged + modified (untracked excluded); warning names them."""
+        """Test files = staged + modified (untracked excluded); INFO line names them."""
         mock_status.return_value = {
             "staged": ["src/b.py"],
             "modified": ["src/a.py", "src/b.py"],
             "untracked": ["notes.txt"],
         }
 
-        with caplog.at_level(logging.WARNING):
+        with caplog.at_level(logging.INFO):
             outcome = _attempt_rebase_and_push(tmp_path)
 
         assert outcome == RebaseOutcome("dirty_tree", files=("src/a.py", "src/b.py"))
         mock_detect.assert_not_called()
         mock_rebase.assert_not_called()
         mock_push.assert_not_called()
-        warnings = [
-            r.getMessage() for r in caplog.records if r.levelno == logging.WARNING
-        ]
-        assert any("src/a.py, src/b.py" in m for m in warnings)
-        assert not any("notes.txt" in m for m in warnings)
+        infos = [r.getMessage() for r in caplog.records if r.levelno == logging.INFO]
+        assert any("src/a.py, src/b.py" in m for m in infos)
+        assert not any("notes.txt" in m for m in infos)
+        assert not any(r.levelno >= logging.WARNING for r in caplog.records)
 
     def test_no_base(
         self,
@@ -323,11 +322,15 @@ class TestAttemptRebaseOutcomes:
         mock_push.return_value = False
         mock_remote_sha.side_effect = lambda _d, b: _FULL_SHA if b == "main" else None
 
-        with caplog.at_level(logging.WARNING):
+        with caplog.at_level(logging.INFO):
             outcome = _attempt_rebase_and_push(tmp_path)
 
         assert outcome == RebaseOutcome("push_failed", "main", "abc1234")
-        assert any(r.levelno == logging.WARNING for r in caplog.records)
+        assert any(
+            r.levelno == logging.INFO and "push failed" in r.getMessage()
+            for r in caplog.records
+        )
+        assert not any(r.levelno >= logging.WARNING for r in caplog.records)
 
     def test_base_sha_none_when_sha_unavailable(
         self,
@@ -398,21 +401,22 @@ class TestDirtyWorkingTreeGuard:
         tmp_path: Path,
         caplog: pytest.LogCaptureFixture,
     ) -> None:
-        """Test a modified tracked file skips the rebase with a warning."""
+        """Test a modified tracked file skips the rebase, logged at INFO."""
         mock_status.return_value = {
             "staged": [],
             "modified": ["src/foo.py"],
             "untracked": [],
         }
 
-        with caplog.at_level(logging.WARNING):
+        with caplog.at_level(logging.INFO):
             result = _attempt_rebase_and_push(tmp_path)
 
         assert result == RebaseOutcome("dirty_tree", files=("src/foo.py",))
         mock_get_target.assert_not_called()
         mock_rebase.assert_not_called()
         mock_push.assert_not_called()
-        assert any(r.levelno == logging.WARNING for r in caplog.records)
+        assert any(r.levelno == logging.INFO for r in caplog.records)
+        assert not any(r.levelno >= logging.WARNING for r in caplog.records)
 
     @patch("mcp_coder.workflow_steps.rebase.push_changes")
     @patch("mcp_coder.workflow_steps.rebase.rebase_onto_branch")
@@ -434,14 +438,15 @@ class TestDirtyWorkingTreeGuard:
             "untracked": [],
         }
 
-        with caplog.at_level(logging.WARNING):
+        with caplog.at_level(logging.INFO):
             result = _attempt_rebase_and_push(tmp_path)
 
         assert result.reason == "dirty_tree"
         assert result.files == ("uv.lock",)
         mock_rebase.assert_not_called()
         mock_push.assert_not_called()
-        assert any(r.levelno == logging.WARNING for r in caplog.records)
+        assert any(r.levelno == logging.INFO for r in caplog.records)
+        assert not any(r.levelno >= logging.WARNING for r in caplog.records)
 
     @patch("mcp_coder.workflow_steps.rebase.push_changes")
     @patch("mcp_coder.workflow_steps.rebase.rebase_onto_branch")
@@ -511,14 +516,14 @@ class TestMissingBaseGuard:
         tmp_path: Path,
         caplog: pytest.LogCaptureFixture,
     ) -> None:
-        """Test a base branch missing on origin skips the rebase with a warning."""
+        """Test a base branch missing on origin skips the rebase, logged at INFO."""
         mock_status.return_value = {"staged": [], "modified": [], "untracked": []}
         mock_get_target.return_value = "epic/x"
         mock_check_base_on_origin.return_value = (
             "Base branch 'epic/x' does not exist on origin"
         )
 
-        with caplog.at_level(logging.WARNING):
+        with caplog.at_level(logging.INFO):
             result = _attempt_rebase_and_push(tmp_path)
 
         assert result == RebaseOutcome("base_missing", "epic/x")
@@ -526,9 +531,10 @@ class TestMissingBaseGuard:
         mock_rebase.assert_not_called()
         mock_push.assert_not_called()
         assert any(
-            r.levelno == logging.WARNING and "epic/x" in r.getMessage()
+            r.levelno == logging.INFO and "epic/x" in r.getMessage()
             for r in caplog.records
         )
+        assert not any(r.levelno >= logging.WARNING for r in caplog.records)
 
 
 class TestRebaseIntegration:

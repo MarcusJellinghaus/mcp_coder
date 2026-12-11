@@ -11,17 +11,26 @@ from types import SimpleNamespace
 import pytest
 
 from mcp_coder.llm.interface import LLMAuthError
-from mcp_coder.workflow_steps.rebase import RebaseOutcome
+from mcp_coder.workflow_steps.rebase import RebaseOutcome, RebaseReason
 from mcp_coder.workflows.review import steps
 from mcp_coder.workflows.review.config import REVIEW_IMPLEMENTATION
+from mcp_coder.workflows.review.handoff import _REBASE_HANDOFF
 from tests.logged_out_capture import AUTH_HINT, AUTH_MESSAGE
 
 
+@pytest.mark.parametrize("reason", sorted(_REBASE_HANDOFF))
 def test_failed_rebase_gate_returns_outcome_and_warns(
-    env: SimpleNamespace, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    env: SimpleNamespace,
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+    reason: RebaseReason,
 ) -> None:
-    """A non-ok outcome returns ``("rebase", outcome, None)`` and logs its reason."""
-    outcome = RebaseOutcome("dirty_tree", files=("a.py",))
+    """A non-ok outcome returns ``("rebase", outcome, None)`` and warns in plain words.
+
+    The WARNING carries the hand-off comment's Reason text, so one review run
+    shows one wording; the raw reason value never appears.
+    """
+    outcome = RebaseOutcome(reason, files=("a.py",))
     env.attempt_rebase_and_push.return_value = outcome
 
     with caplog.at_level(logging.WARNING, logger=steps.__name__):
@@ -38,7 +47,12 @@ def test_failed_rebase_gate_returns_outcome_and_warns(
     assert result == ("rebase", outcome, None)
     env.check_and_fix_ci.assert_not_called()
     warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
-    assert any("dirty_tree" in message for message in warnings)
+    expected = (
+        f"Rebase gate did not pass ({_REBASE_HANDOFF[reason][1]}); "
+        "routing to needs-human"
+    )
+    assert expected in warnings
+    assert not any(f"({reason})" in message for message in warnings)
 
 
 def test_ci_gate_auth_error_returns_auth_reason(

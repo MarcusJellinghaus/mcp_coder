@@ -6,7 +6,9 @@ from pathlib import Path
 from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.workflow_steps.merge import MergeOutcome
 from mcp_coder.workflow_utils.failure_handling import (
+    WorkflowFailure,
     build_failure_comment,
+    log_failure_banner,
     post_issue_comment,
 )
 from mcp_coder.workflow_utils.github_target import Target
@@ -79,7 +81,10 @@ def finish_auto_merge(
 ) -> int:
     """Apply the outcome's label, post its failure comment, map the exit code.
 
-    The label is written before the comment; the comment is best-effort.
+    For ``pr_merge_conflict`` / ``merge_failed`` the WORKFLOW FAILED banner is
+    logged first, before the label write and regardless of the label and
+    comment settings. The label is written before the comment; the comment is
+    best-effort.
 
     Args:
         project_dir: Path to the project directory.
@@ -94,6 +99,15 @@ def finish_auto_merge(
         1 when the label write failed or the outcome is ``pr_merge_conflict``
         / ``merge_failed``; otherwise 0.
     """
+    if outcome.label_id in _EXIT_1_LABELS:
+        fields = dict(outcome.comment_fields)
+        log_failure_banner(
+            WorkflowFailure(
+                category=outcome.label_id,
+                stage=fields.get("Stage") or "Auto-merge",
+                message=fields.get("Error") or fields.get("Reason") or outcome.label_id,
+            )
+        )
     return finish_merge_outcome(
         project_dir,
         outcome,
