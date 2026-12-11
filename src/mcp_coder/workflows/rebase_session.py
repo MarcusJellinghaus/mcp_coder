@@ -58,13 +58,14 @@ def _prompt_in_session(
         step_name=step_name,
     )
     try:
-        store_session(
+        path = store_session(
             response_data=response,
             prompt=prompt,
             store_path=str(project_dir / ".mcp-coder" / "rebase_sessions"),
             step_name=step_name,
             branch_name=branch_name,
         )
+        logger.info("Rebase session %s saved: %s", step_name, path)
     except Exception as exc:  # pylint: disable=broad-exception-caught
         logger.warning("Failed to store rebase session: %s", exc)
     new_session_id = response.get("session_id")

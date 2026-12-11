@@ -7,9 +7,11 @@ post-rebase verification run as a pure set difference.
 """
 
 import logging
+import time
 from pathlib import Path
 
-from mcp_coder.utils.toolkit_runner import load_toolkit, run_binding
+from mcp_coder.utils.toolkit_runner import load_toolkit, run_request
+from mcp_coder.workflow_utils.failure_handling import format_elapsed_time
 
 logger = logging.getLogger(__name__)
 
@@ -49,9 +51,10 @@ def _run_all_checks(
 ) -> tuple[set[FailureKey], FixTexts]:
     """Run the rebase binding and union its findings into failure keys.
 
-    Findings (failed tests, lint messages, type errors) become keys; a request
-    whose result is ``error``, or a toolkit that fails to load, raises
-    ``CheckRunError``. A ``skipped`` request adds no keys.
+    Requests run one by one; each logs one INFO line with its status, one-line
+    summary and duration. Findings (failed tests, lint messages, type errors)
+    become keys; a request whose result is ``error``, or a toolkit that fails
+    to load, raises ``CheckRunError``. A ``skipped`` request adds no keys.
 
     Args:
         project_dir: Path to the project directory.
@@ -67,16 +70,24 @@ def _run_all_checks(
     """
     entry = "rebase_automated" if automated else "rebase"
     try:
-        results = run_binding(load_toolkit(project_dir), project_dir, entry)
+        loaded = load_toolkit(project_dir)
+        requests = loaded.config.bindings[entry]
     except Exception as exc:  # pylint: disable=broad-exception-caught
         raise CheckRunError(f"toolkit: {exc}") from exc
     keys: set[FailureKey] = set()
     texts: dict[str, list[str]] = {}
-    for request, result in results:
+    for request in requests:
+        started = time.monotonic()
+        result = run_request(loaded, project_dir, request)
+        logger.info(
+            "%s %s: %s (%s)",
+            request,
+            result.status,
+            " ".join(result.summary.split()),
+            format_elapsed_time(time.monotonic() - started),
+        )
         if result.status == "error":
             raise CheckRunError(f"{request}: {result.summary}")
-        if result.status == "skipped":
-            logger.info("%s skipped: %s", request, result.summary)
         action = request.split("@")[0]
         keys |= {f"{action}: {finding.key}" for finding in result.findings}
         if result.status == "findings":

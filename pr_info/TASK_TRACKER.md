@@ -31,9 +31,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: Per-request check lines and session file line (INFO) — [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation (tests + production code): `_run_all_checks` runs requests via `run_request` with one timed INFO line each; `_prompt_in_session` logs the session file at INFO
-- [ ] Quality checks (mypy, ruff, unit pytest of changed modules) — fix all issues
-- [ ] Commit message prepared: `feat(rebase): log each check request and session file at INFO`
+- [x] Implementation (tests + production code): `_run_all_checks` runs requests via `run_request` with one timed INFO line each; `_prompt_in_session` logs the session file at INFO
+- [x] Quality checks (mypy, ruff, unit pytest of changed modules) — fix all issues
+- [x] Commit message prepared: `feat(rebase): log each check request and session file at INFO`
 
 ### Step 3: `run_rebase_workflow` levels and wording — [step_3.md](./steps/step_3.md)
 
