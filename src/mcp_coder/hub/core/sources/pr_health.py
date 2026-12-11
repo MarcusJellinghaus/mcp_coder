@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import dataclasses
 import logging
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Literal
@@ -51,7 +51,7 @@ from mcp_coder.workflows.pr_health.assess import PrHealth, assess_open_pr, asses
 
 from ..favourite_entries import local_favourite_keys
 from ..memory import RowMemory
-from ..model import Fact, IssueKey, PartKey
+from ..model import Fact, HubSnapshot, IssueKey, PartKey
 from ..rate_budget import utc_now
 from ..repos import RepoRef
 from ..results import MemoryUpdate, SourceResult
@@ -84,6 +84,7 @@ __all__ = [
     "UnlinkedMode",
     "is_assessed",
     "is_final",
+    "open_pr_numbers",
     "unlinked_mode",
 ]
 
@@ -132,6 +133,15 @@ def unlinked_mode(settings: Settings) -> UnlinkedMode:
         if value == mode:
             return mode
     return "mine"
+
+
+def open_pr_numbers(snapshot: HubSnapshot) -> Mapping[str, frozenset[int]]:
+    """Return the ``open_numbers`` of the ``OPEN_PRS`` fact; ``{}`` without one."""
+    fact = snapshot.global_facts.get(OPEN_PRS)
+    if fact is None or fact.value is None:
+        return {}
+    value: OpenPrs = fact.value
+    return value.open_numbers
 
 
 def is_final(health: PrHealth) -> bool:

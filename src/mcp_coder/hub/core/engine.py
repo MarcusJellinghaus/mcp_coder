@@ -71,7 +71,7 @@ from .settings import Settings, SettingsStore
 from .sources.base import FactSource
 from .sources.issue_cache import SOURCE_NAME as ISSUE_CACHE
 from .sources.pr_health import SOURCE_NAME as PR_HEALTH
-from .sources.pr_health import UNLINKED_KEY
+from .sources.pr_health import UNLINKED_KEY, open_pr_numbers
 from .state import EngineState
 from .view_modes import resolve_view_mode
 from .workers import DaemonWorkers
@@ -680,7 +680,7 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
     def _prune_local_favourites(
         self, snapshot: HubSnapshot, registry: RepoRegistry
     ) -> None:
-        """Drop stored local favourites whose issue is closed or gone.
+        """Drop stored local favourites whose issue is closed or gone, no open PR.
 
         Writes only when the list changed, with ``notify=False`` and no
         re-publish: a pruned key is no row, and full builds come often. The
@@ -688,7 +688,9 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
         add made meanwhile survives.
         """
         current = clean_local_favourites(self._store.get(LOCAL_FAVOURITES_KEY, []))
-        kept = prune_local_favourites(current, snapshot, registry)
+        kept = prune_local_favourites(
+            current, snapshot, registry, open_pr_numbers(snapshot)
+        )
         if kept == current:
             return
         dropped = set(current) - set(kept)

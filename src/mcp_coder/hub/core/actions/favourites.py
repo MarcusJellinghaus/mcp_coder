@@ -33,10 +33,15 @@ class AddFavouritePayload:
 def _applies_add(
     row: RowView | None, repo: RepoName | None, snapshot: HubSnapshot
 ) -> bool:
-    """Return whether the row's open issue is no favourite of either kind yet."""
+    """Return whether the row's open issue or PR is no favourite of either kind yet.
+
+    A PR row lists an open PR, so only the favourite check applies.
+    """
     del repo
     if row is None:
         return False
+    if row.kind == "pr":
+        return not is_favourite(row)
     issue = snapshot.issues.get(row.key)
     return issue is not None and issue["state"] == "open" and not is_favourite(row)
 

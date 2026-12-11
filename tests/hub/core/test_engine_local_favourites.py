@@ -14,6 +14,7 @@ from mcp_coder.hub.core.rows.favourites import (
     LOCAL_FAVOURITES,
     LOCAL_FAVOURITES_SELECTOR,
 )
+from mcp_coder.hub.core.sources.pr_health import OPEN_PRS, OpenPrs
 from tests.hub.conftest import (
     NOW,
     EngineFactory,
@@ -29,14 +30,19 @@ from tests.hub.conftest import (
 KEY_1 = ("owner/a", 1)
 
 
-def _source() -> FakeSource:
-    """Return a source with open ``owner/a#1``, closed ``owner/a#2``, both repos fetched."""
+def _source(open_prs: frozenset[int] = frozenset()) -> FakeSource:
+    """Return a source with open ``owner/a#1``, closed ``owner/a#2``, both repos fetched.
+
+    ``owner/a``'s open-PR list was fetched and holds ``open_prs``.
+    """
     closed = {("owner/a", 2): Fact(make_issue(2, repo="owner/a", state="closed"), NOW)}
+    open_numbers = {"owner/a": open_prs}
     return FakeSource(
         result=SourceResult(
             issues=issue_facts(1, repo="owner/a")
             | closed
             | issue_facts(5, repo="owner/b"),
+            global_facts={OPEN_PRS: Fact(OpenPrs((), open_numbers), NOW)},
             repo_fetched={RepoName("a"): NOW, RepoName("b"): NOW},
         )
     )
@@ -45,9 +51,10 @@ def _source() -> FakeSource:
 def _start(
     factory: EngineFactory,
     settings: dict[str, Any] | None = None,
+    open_prs: frozenset[int] = frozenset(),
 ) -> tuple[HubEngine, FakeSource]:
     """Start an engine on repos ``a`` and ``b``; wait for the fetched rows."""
-    src = _source()
+    src = _source(open_prs)
     recorder = SnapshotRecorder()
     engine = factory(
         sources=[src],
@@ -107,6 +114,19 @@ def test_prune_removes_closed_and_missing_keeps_hidden_repo(
     )
     path = tmp_path / "hub0.json"
     wait_for(lambda: _stored(path) == ["owner/a#1", "owner/b#6", "other/x#1"])
+
+
+def test_prune_keeps_open_pr_entry(
+    engine_factory: EngineFactory, tmp_path: Path
+) -> None:
+    stored = ["owner/a#7", "owner/a#8"]
+    _start(
+        engine_factory,
+        settings={"favourites": {"local": stored}},
+        open_prs=frozenset({7}),
+    )
+    path = tmp_path / "hub0.json"
+    wait_for(lambda: _stored(path) == ["owner/a#7"])
 
 
 def test_prune_writes_nothing_when_nothing_changed(

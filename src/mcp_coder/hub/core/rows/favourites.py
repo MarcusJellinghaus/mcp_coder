@@ -59,15 +59,22 @@ def toggle_local_favourite(old: object, key: IssueKey, on: bool) -> list[str]:
 
 
 def prune_local_favourites(
-    stored: Sequence[str], snapshot: HubSnapshot, registry: RepoRegistry
+    stored: Sequence[str],
+    snapshot: HubSnapshot,
+    registry: RepoRegistry,
+    open_prs: Mapping[str, frozenset[int]] | None = None,
 ) -> list[str]:
     """Return the entries of ``stored`` to keep, order preserved.
 
     An entry is dropped only when its repo's data can be trusted — the repo is
     configured, shown (has a ``RepoState``), fetched (``last_fetched``) and
-    without an error — and its issue is closed or missing from
-    ``snapshot.issues``. Every other entry, malformed ones included, is kept.
+    without an error — its issue is closed or missing from
+    ``snapshot.issues``, and it is no open PR either: ``open_prs`` (casefolded
+    ``owner/repo`` → open PR numbers) holds a list for the repo that lacks the
+    number. Without a list for the repo a PR cannot be told from a gone issue,
+    so the entry is kept. Every other entry, malformed ones included, is kept.
     """
+    lists = open_prs or {}
     kept: list[str] = []
     for entry in stored:
         parsed = parse_stored(entry)
@@ -82,8 +89,14 @@ def prune_local_favourites(
         ):
             kept.append(entry)
             continue
-        issue = snapshot.issues.get((ref.full_name, parsed[1]))
-        if issue is not None and issue["state"] == "open":
+        number = parsed[1]
+        issue = snapshot.issues.get((ref.full_name, number))
+        numbers = lists.get(ref.full_name.casefold())
+        if (
+            (issue is not None and issue["state"] == "open")
+            or numbers is None
+            or number in numbers
+        ):
             kept.append(entry)
     return kept
 

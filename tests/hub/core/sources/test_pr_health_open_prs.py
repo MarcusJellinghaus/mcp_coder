@@ -26,6 +26,7 @@ from mcp_coder.hub.core.sources.pr_health import (
     UNLINKED_PRS,
     OpenPrs,
     PrHealthSource,
+    open_pr_numbers,
 )
 from mcp_coder.mcp_workspace_github import (
     GitHubRateLimitError,
@@ -544,3 +545,17 @@ def test_row_carries_the_pr_fields(env: Env) -> None:
     assert (row.assignees, row.draft, row.head_branch) == (("a",), False, "b")
     assert row.health == replace(FINAL, pr_number=8)
     assert row.error is None
+
+
+# ------------------------------------------------------------ open_pr_numbers
+
+
+def test_open_pr_numbers_reads_the_fact() -> None:
+    numbers = {"owner/repo": frozenset({7})}
+    snapshot = make_snapshot(global_facts={OPEN_PRS: Fact(OpenPrs((), numbers), NOW)})
+    assert open_pr_numbers(snapshot) == numbers
+
+
+@pytest.mark.parametrize("facts", [{}, {OPEN_PRS: Fact(None, NOW)}])
+def test_open_pr_numbers_is_empty_without_a_value(facts: dict[Any, Any]) -> None:
+    assert open_pr_numbers(make_snapshot(global_facts=facts)) == {}

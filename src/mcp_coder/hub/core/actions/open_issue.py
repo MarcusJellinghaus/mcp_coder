@@ -9,10 +9,12 @@ from ..results import ActionResult
 from .base import Action, ActionContext
 
 
-def _always(row: RowView | None, repo: RepoName | None, snapshot: HubSnapshot) -> bool:
-    """Return ``True``: every row has an issue url; ``run`` guards a missing row."""
-    del row, repo, snapshot
-    return True
+def _issue_row(
+    row: RowView | None, repo: RepoName | None, snapshot: HubSnapshot
+) -> bool:
+    """Return whether the row is an issue row; ``run`` guards a missing row."""
+    del repo, snapshot
+    return row is None or row.kind == "issue"
 
 
 def _open(ctx: ActionContext, row: RowView | None) -> ActionResult:
@@ -35,6 +37,6 @@ OPEN_ISSUE = Action(
     label="Open issue",
     order=110,
     scope="row",
-    applies=_always,
+    applies=_issue_row,
     run=_open,
 )

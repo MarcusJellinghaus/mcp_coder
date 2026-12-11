@@ -249,6 +249,8 @@ def test_run_selectors_active_scope_local_favourite() -> None:
 # ------------------------------------------------------------------ prune
 
 FETCHED = RepoState(last_fetched=NOW)
+NO_OPEN_PRS = {"owner/repo": frozenset[int]()}
+"""The repo's open-PR list was fetched and holds no PR."""
 
 
 def _prune_snapshot(repos: dict[str, RepoState], *issues: IssueData) -> HubSnapshot:
@@ -264,17 +266,17 @@ def test_prune_keeps_open_removes_closed_and_missing() -> None:
         {"repo": FETCHED}, make_issue(1), make_issue(2, state="closed")
     )
     stored = ["owner/repo#1", "owner/repo#2", "owner/repo#3"]
-    assert prune_local_favourites(stored, snapshot, make_registry("repo")) == [
-        "owner/repo#1"
-    ]
+    assert prune_local_favourites(
+        stored, snapshot, make_registry("repo"), NO_OPEN_PRS
+    ) == ["owner/repo#1"]
 
 
 def test_prune_matches_repo_casefolded() -> None:
     snapshot = _prune_snapshot({"repo": FETCHED}, make_issue(1))
     stored = ["OWNER/Repo#1", "OWNER/Repo#2"]
-    assert prune_local_favourites(stored, snapshot, make_registry("repo")) == [
-        "OWNER/Repo#1"
-    ]
+    assert prune_local_favourites(
+        stored, snapshot, make_registry("repo"), NO_OPEN_PRS
+    ) == ["OWNER/Repo#1"]
 
 
 def test_prune_keeps_hidden_repo() -> None:
@@ -310,8 +312,63 @@ def test_prune_preserves_order() -> None:
         {"repo": FETCHED}, make_issue(3), make_issue(1), make_issue(2, state="closed")
     )
     stored = ["owner/repo#3", "owner/repo#2", "other/x#5", "owner/repo#1"]
-    assert prune_local_favourites(stored, snapshot, make_registry("repo")) == [
+    assert prune_local_favourites(
+        stored, snapshot, make_registry("repo"), NO_OPEN_PRS
+    ) == [
         "owner/repo#3",
         "other/x#5",
         "owner/repo#1",
     ]
+
+
+def test_prune_keeps_open_pr_entry() -> None:
+    snapshot = _prune_snapshot({"repo": FETCHED})
+    stored = ["owner/repo#7"]
+    open_prs = {"owner/repo": frozenset({7})}
+    assert (
+        prune_local_favourites(stored, snapshot, make_registry("repo"), open_prs)
+        == stored
+    )
+
+
+def test_prune_drops_pr_entry_missing_from_fetched_list() -> None:
+    snapshot = _prune_snapshot({"repo": FETCHED})
+    stored = ["owner/repo#7", "owner/repo#8"]
+    open_prs = {"owner/repo": frozenset({7})}
+    assert prune_local_favourites(
+        stored, snapshot, make_registry("repo"), open_prs
+    ) == ["owner/repo#7"]
+
+
+@pytest.mark.parametrize(
+    "open_prs",
+    [None, {}, {"owner/other": frozenset({7})}],
+    ids=["no lists", "empty", "other repo only"],
+)
+def test_prune_keeps_pr_entry_without_a_list_for_its_repo(
+    open_prs: dict[str, frozenset[int]] | None,
+) -> None:
+    snapshot = _prune_snapshot({"repo": FETCHED})
+    stored = ["owner/repo#7"]
+    assert (
+        prune_local_favourites(stored, snapshot, make_registry("repo"), open_prs)
+        == stored
+    )
+
+
+def test_prune_drops_closed_issue_entry_when_list_lacks_it() -> None:
+    snapshot = _prune_snapshot({"repo": FETCHED}, make_issue(2, state="closed"))
+    stored = ["owner/repo#2"]
+    open_prs = {"owner/repo": frozenset({7})}
+    assert (
+        prune_local_favourites(stored, snapshot, make_registry("repo"), open_prs) == []
+    )
+
+
+def test_prune_matches_open_pr_list_casefolded() -> None:
+    snapshot = _prune_snapshot({"repo": FETCHED})
+    stored = ["OWNER/Repo#7", "OWNER/Repo#8"]
+    open_prs = {"owner/repo": frozenset({7})}
+    assert prune_local_favourites(
+        stored, snapshot, make_registry("repo"), open_prs
+    ) == ["OWNER/Repo#7"]
