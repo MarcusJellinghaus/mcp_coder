@@ -97,6 +97,69 @@ def _popup(qtbot: Any, window: Any) -> Any:
     return popup
 
 
+def _no_click(_section: int, _pos: Any) -> None:
+    """Click callback that ignores the click."""
+
+
+@pytest.mark.usefixtures("qapp")
+def test_style_has_fusion_base() -> None:
+    from mcp_coder.hub.ui.filter_header import FilterHeaderStyle
+
+    style = FilterHeaderStyle(COLUMNS, _no_click)
+    assert style.baseStyle().name().lower() == "fusion"
+
+
+MAGENTA = "#ff00ff"
+
+
+def _paint_section(position: Any) -> Any:
+    """Paint one header section 100 x 30 into a white image; return the image."""
+    from PySide6.QtCore import QRect
+    from PySide6.QtGui import QColor, QImage, QPainter, QPalette
+    from PySide6.QtWidgets import QStyle, QStyleOptionHeader
+
+    from mcp_coder.hub.ui.filter_header import FilterHeaderStyle
+
+    style = FilterHeaderStyle(COLUMNS, _no_click)
+    image = QImage(100, 30, QImage.Format.Format_ARGB32)
+    image.fill(QColor("white"))
+    option = QStyleOptionHeader()
+    option.rect = QRect(0, 0, 100, 30)
+    palette = QPalette()
+    palette.setColor(QPalette.ColorRole.Mid, QColor(MAGENTA))
+    option.palette = palette
+    option.position = position
+    painter = QPainter(image)
+    try:
+        style.drawControl(QStyle.ControlElement.CE_HeaderSection, option, painter)
+    finally:
+        painter.end()
+    return image
+
+
+def _pixel(image: Any, x: int, y: int) -> str:
+    return str(image.pixelColor(x, y).name())
+
+
+@pytest.mark.usefixtures("qapp")
+def test_separator_drawn_inside_the_inset() -> None:
+    from PySide6.QtWidgets import QStyleOptionHeader
+
+    image = _paint_section(QStyleOptionHeader.SectionPosition.Middle)
+    assert _pixel(image, 99, 15) == MAGENTA
+    assert _pixel(image, 99, 1) != MAGENTA
+    assert _pixel(image, 99, 28) != MAGENTA
+
+
+@pytest.mark.usefixtures("qapp")
+@pytest.mark.parametrize("position", ["End", "OnlyOneSection"])
+def test_no_separator_after_the_last_section(position: str) -> None:
+    from PySide6.QtWidgets import QStyleOptionHeader
+
+    image = _paint_section(getattr(QStyleOptionHeader.SectionPosition, position))
+    assert _pixel(image, 99, 15) != MAGENTA
+
+
 def test_glyphs_are_painted_for_the_filterable_columns(
     qtbot: Any, make_hub_window: Builder
 ) -> None:

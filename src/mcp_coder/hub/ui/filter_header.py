@@ -4,6 +4,7 @@ Every filterable column's header section gets a ``▾`` glyph at its right edge,
 bold and coloured while the column is filtered. A left click on the glyph
 opens the column's filter popup; right clicks (column chooser) and clicks on
 the label (sorting) pass through. The View menu gets "Clear all filters".
+Every section but the last visible one gets a thin separator at its right edge.
 """
 
 from __future__ import annotations
@@ -12,7 +13,7 @@ from collections.abc import Callable, Sequence
 from typing import TYPE_CHECKING, cast
 
 from PySide6.QtCore import QEvent, QObject, QPoint, QRect, Qt
-from PySide6.QtGui import QColor, QMouseEvent, QPainter
+from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPalette
 from PySide6.QtWidgets import (
     QApplication,
     QHeaderView,
@@ -33,15 +34,28 @@ if TYPE_CHECKING:
     from .adapter import QtSnapshotBridge
     from .main_window import HubMainWindow
 
-__all__ = ["ACTIVE_COLOUR", "GLYPH", "ICON_WIDTH", "FilterHeaderStyle", "install"]
+__all__ = [
+    "ACTIVE_COLOUR",
+    "GLYPH",
+    "ICON_WIDTH",
+    "SEPARATOR_INSET",
+    "FilterHeaderStyle",
+    "install",
+]
 
 GLYPH = "▾"
 ICON_WIDTH = 14
 """Width in pixels taken from the right edge of a filterable section's label."""
 ACTIVE_COLOUR = QColor("#0b5ed7")
 """Glyph colour of a filtered column."""
+SEPARATOR_INSET = 4
+"""Gap in pixels between a header separator and the section's top / bottom edge."""
 
 _MOUSE_EVENTS = (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonRelease)
+_LAST_POSITIONS = (
+    QStyleOptionHeader.SectionPosition.End,
+    QStyleOptionHeader.SectionPosition.OnlyOneSection,
+)
 
 
 class FilterHeaderStyle(QProxyStyle):
@@ -57,8 +71,10 @@ class FilterHeaderStyle(QProxyStyle):
         columns: Sequence[ColumnSpec],
         on_click: Callable[[int, QPoint], None],
     ) -> None:
-        # Never QProxyStyle(app.style()): that takes ownership of the app style.
-        super().__init__()
+        # The base is named explicitly: a base-less QProxyStyle resolves to the
+        # desktop style (windowsvista) and never follows the app's Fusion. A
+        # named base is the proxy's own style, so no ownership issue.
+        super().__init__("Fusion")
         self._columns = tuple(columns)
         self._filterable = frozenset(filterable_columns(self._columns))
         self._on_click = on_click
@@ -81,7 +97,20 @@ class FilterHeaderStyle(QProxyStyle):
         painter: QPainter,
         widget: QWidget | None = None,
     ) -> None:
-        """Draw a filterable section's label narrowed, with the glyph beside it."""
+        """Draw section separators and filterable labels narrowed, with the glyph.
+
+        A section gets a separator at its right edge unless it is the last
+        visible one; a filterable section's label is narrowed and the glyph
+        drawn beside it.
+        """
+        if element == QStyle.ControlElement.CE_HeaderSection and isinstance(
+            option, QStyleOptionHeader
+        ):
+            super().drawControl(element, option, painter, widget)
+            # From the position, not the index: hidden columns shift the last one.
+            if option.position not in _LAST_POSITIONS:
+                self._draw_separator(painter, option)
+            return
         if (
             element != QStyle.ControlElement.CE_HeaderLabel
             or not isinstance(option, QStyleOptionHeader)
@@ -109,6 +138,18 @@ class FilterHeaderStyle(QProxyStyle):
         painter.drawText(icon, Qt.AlignmentFlag.AlignCenter, GLYPH)
         painter.restore()
         self.icon_rects[section] = icon
+
+    @staticmethod
+    def _draw_separator(painter: QPainter, option: QStyleOptionHeader) -> None:
+        """Draw a 1-px palette ``Mid`` line at the section's right edge, inset."""
+        rect = option.rect
+        painter.save()
+        painter.setPen(option.palette.color(QPalette.ColorRole.Mid))
+        x = rect.right()
+        painter.drawLine(
+            x, rect.top() + SEPARATOR_INSET, x, rect.bottom() - SEPARATOR_INSET
+        )
+        painter.restore()
 
     def eventFilter(  # pylint: disable=invalid-name  # Qt override
         self, watched: QObject, event: QEvent
