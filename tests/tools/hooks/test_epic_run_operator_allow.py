@@ -34,6 +34,12 @@ hook = _load()
 
 _BARE = "mcp-coder gh-tool merge-pr 12"
 _MERGE_PR = f"{_BARE} > .scratch/merge_pr_12.log 2>&1"
+_SECTION = f"{_BARE} --repo mcp_coder > .scratch/merge_pr_mcp_coder_12.log 2>&1"
+_REPO = f"{_BARE} --repo o/r > .scratch/merge_pr_o_r_12.log 2>&1"
+
+
+def _with_repo(value: str, log_name: str, tail: str = " 2>&1") -> str:
+    return f"{_BARE} --repo {value} > .scratch/merge_pr_{log_name}_12.log{tail}"
 
 
 def _bash(command: object) -> dict[str, object]:
@@ -47,6 +53,14 @@ def _bash(command: object) -> dict[str, object]:
         {"tool_name": "mcp__mcp-workspace__git_branch_delete", "tool_input": {}},
         {"tool_name": "mcp__mcp-workspace__github_issue_set_status"},
         _bash(_MERGE_PR),
+        _bash(_SECTION),
+        _bash(_REPO),
+        _bash(_with_repo("_private", "_private")),
+        _bash(
+            "mcp-coder gh-tool merge-pr 479 --repo MarcusJellinghaus/mcp-workspace"
+            " > .scratch/merge_pr_MarcusJellinghaus_mcp-workspace_479.log 2>&1"
+        ),
+        _bash(_with_repo("o/my.repo_x", "o_my.repo_x")),
     ],
 )
 def test_decide_allows(payload: dict[str, object]) -> None:
@@ -69,6 +83,72 @@ def test_decide_allows(payload: dict[str, object]) -> None:
         _bash(f"{_BARE} --project-dir x > .scratch/merge_pr_12.log 2>&1"),
         _bash(f"{_MERGE_PR} --project-dir x"),
         _bash("mcp-coder gh-tool merge-pr ١٢ > .scratch/merge_pr_١٢.log 2>&1"),
+        # --repo: only the space form, always with a value
+        _bash(f"{_BARE} --repo=mcp_coder > .scratch/merge_pr_mcp_coder_12.log 2>&1"),
+        _bash(f"{_BARE} --repo > .scratch/merge_pr_12.log 2>&1"),
+        _bash(f"{_BARE} --repo  > .scratch/merge_pr__12.log 2>&1"),
+        # --repo: section names
+        _bash(_with_repo("a.b", "a.b")),
+        _bash(_with_repo("-x", "-x")),
+        _bash(_with_repo("..", "..")),
+        _bash(_with_repo("a/b/c", "a_b_c")),
+        _bash(_with_repo("a/b/c", "a_b/c")),
+        _bash(_with_repo("../x", ".._x")),
+        _bash(_with_repo("/x", "_x")),
+        # --repo: owner/repo with a leading "." or "-"
+        _bash(_with_repo(".o/r", ".o_r")),
+        _bash(_with_repo("-o/r", "-o_r")),
+        _bash(_with_repo("o/.r", "o_.r")),
+        _bash(_with_repo("o/-r", "o_-r")),
+        # --repo: log name does not match
+        _bash(f"{_BARE} --repo mcp_coder > .scratch/merge_pr_mcp_coder_13.log 2>&1"),
+        _bash(f"{_BARE} --repo mcp_coder > .scratch/merge_pr_12.log 2>&1"),
+        _bash(_with_repo("mcp_coder", "other")),
+        _bash(_with_repo("o/r", "o_x")),
+        _bash(_with_repo("o/r", "x_r")),
+        _bash(_with_repo("o/r", "o/r")),
+        _bash(f"{_BARE} --repo o/r > .scratch/merge_pr_o_r_13.log 2>&1"),
+        _bash(f"{_BARE} --repo mcp_coder > /tmp/merge_pr_mcp_coder_12.log 2>&1"),
+        _bash(f"{_BARE} --repo o/r > /tmp/merge_pr_o_r_12.log 2>&1"),
+        # --repo: extra arguments
+        _bash(
+            f"{_BARE} --project-dir x --repo mcp_coder"
+            " > .scratch/merge_pr_mcp_coder_12.log 2>&1"
+        ),
+        _bash(
+            f"{_BARE} --repo mcp_coder --project-dir x"
+            " > .scratch/merge_pr_mcp_coder_12.log 2>&1"
+        ),
+        _bash(
+            f"{_BARE} --repo mcp_coder --repo mcp_coder"
+            " > .scratch/merge_pr_mcp_coder_12.log 2>&1"
+        ),
+        _bash(f"{_BARE} --repo o/r --repo o/r > .scratch/merge_pr_o_r_12.log 2>&1"),
+        _bash(f"{_SECTION} --project-dir x"),
+        # --repo: injection
+        _bash(f"{_SECTION}; rm -rf x"),
+        _bash(f"{_REPO}; rm -rf x"),
+        _bash(f"{_SECTION} && x"),
+        _bash(f"{_REPO} && x"),
+        _bash(_with_repo("a;rm", "a;rm")),
+        _bash(_with_repo("$(x)", "$(x)")),
+        _bash(_with_repo("`x`", "`x`")),
+        _bash(_with_repo("o/$(x)", "o_$(x)")),
+        _bash(_with_repo("o/`x`", "o_`x`")),
+        _bash(f"{_SECTION}\n"),
+        _bash(f"{_REPO}\n"),
+        _bash(f"{_SECTION}\nrm -rf x"),
+        _bash(f"{_REPO}\nrm -rf x"),
+        # --repo: non-ASCII letters or digits
+        _bash(_with_repo("é", "é")),
+        _bash(_with_repo("١٢", "١٢")),
+        _bash(_with_repo("o/é", "o_é")),
+        _bash(_with_repo("é/r", "é_r")),
+        # --repo: redirect
+        _bash(_with_repo("mcp_coder", "mcp_coder", tail="")),
+        _bash(_with_repo("o/r", "o_r", tail="")),
+        _bash(f"{_BARE} --repo mcp_coder >> .scratch/merge_pr_mcp_coder_12.log 2>&1"),
+        _bash(f"{_BARE} --repo o/r >> .scratch/merge_pr_o_r_12.log 2>&1"),
         {"tool_name": "Bash"},
         _bash(12),
         {"tool_name": "Bash", "tool_input": "mcp-coder gh-tool merge-pr 12"},

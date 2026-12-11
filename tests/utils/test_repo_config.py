@@ -10,6 +10,7 @@ from mcp_coder.utils.repo_config import (
     configured_executor_jobs,
     get_repo_flag,
     load_repo_config,
+    resolve_repo_url,
     validate_repo_config,
 )
 
@@ -305,6 +306,104 @@ class TestConfiguredExecutorJobs:
         """A non-table coordinator.repos value has no executor jobs."""
         monkeypatch.setattr(_LOAD_CONFIG, lambda: _with_repos("oops"))
         assert not configured_executor_jobs()
+
+
+class TestResolveRepoUrl:
+    """Tests for resolve_repo_url."""
+
+    def test_section_name_hit(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A section name returns that section's repo_url as written."""
+        config = _with_repos(
+            {
+                "other": {"repo_url": "https://github.com/o/other.git"},
+                "mcp_coder": {"repo_url": "https://github.com/owner/repo.git"},
+            }
+        )
+        monkeypatch.setattr(_LOAD_CONFIG, lambda: config)
+        assert resolve_repo_url("mcp_coder") == "https://github.com/owner/repo.git"
+
+    def test_section_name_case_must_match(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Section names match exactly, case included."""
+        config = _with_repos(
+            {"mcp_coder": {"repo_url": "https://github.com/owner/repo.git"}}
+        )
+        monkeypatch.setattr(_LOAD_CONFIG, lambda: config)
+        with pytest.raises(ValueError, match="No coordinator section matches"):
+            resolve_repo_url("MCP_Coder")
+
+    def test_owner_repo_hit_case_insensitive(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """owner/repo matches the parsed repo_url regardless of case."""
+        config = _with_repos({"a": {"repo_url": "https://github.com/owner/repo.git"}})
+        monkeypatch.setattr(_LOAD_CONFIG, lambda: config)
+        assert resolve_repo_url("Owner/Repo") == "https://github.com/owner/repo.git"
+
+    def test_owner_repo_hit_ssh_url(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """owner/repo matches an SSH repo_url."""
+        config = _with_repos({"a": {"repo_url": "git@github.com:owner/repo.git"}})
+        monkeypatch.setattr(_LOAD_CONFIG, lambda: config)
+        assert resolve_repo_url("owner/repo") == "git@github.com:owner/repo.git"
+
+    def test_unknown_value_lists_sections(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """No match raises ValueError naming every configured section."""
+        config = _with_repos(
+            {
+                "alpha": {"repo_url": "https://github.com/o/alpha.git"},
+                "beta": {"repo_url": "https://github.com/o/beta.git"},
+            }
+        )
+        monkeypatch.setattr(_LOAD_CONFIG, lambda: config)
+        with pytest.raises(ValueError) as exc_info:
+            resolve_repo_url("x")
+        message = str(exc_info.value)
+        assert message.startswith("No coordinator section matches --repo 'x'")
+        assert "configured sections: alpha, beta" in message
+
+    def test_unknown_owner_repo_raises(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """An owner/repo matching no section raises ValueError."""
+        config = _with_repos({"a": {"repo_url": "https://github.com/o/alpha.git"}})
+        monkeypatch.setattr(_LOAD_CONFIG, lambda: config)
+        with pytest.raises(
+            ValueError, match="No coordinator section matches --repo 'o/beta'"
+        ):
+            resolve_repo_url("o/beta")
+
+    def test_sections_without_usable_url_skipped(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Missing, blank, non-string and unparseable repo_urls are skipped."""
+        config = _with_repos(
+            {
+                "missing": {"executor_job_path": "W/Executor"},
+                "blank": {"repo_url": ""},
+                "number": {"repo_url": 5},
+                "scalar": "not a table",
+                "bad": {"repo_url": "not a url"},
+                "good": {"repo_url": "https://github.com/owner/repo.git"},
+            }
+        )
+        monkeypatch.setattr(_LOAD_CONFIG, lambda: config)
+        assert resolve_repo_url("owner/repo") == "https://github.com/owner/repo.git"
+        assert resolve_repo_url("good") == "https://github.com/owner/repo.git"
+        with pytest.raises(ValueError):
+            resolve_repo_url("missing")
+
+    def test_no_coordinator_table(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A config without [coordinator] reports no configured sections."""
+        monkeypatch.setattr(_LOAD_CONFIG, dict)
+        with pytest.raises(ValueError, match="configured sections: none"):
+            resolve_repo_url("mcp_coder")
+
+    def test_repos_not_a_table(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A non-table coordinator.repos value reports no configured sections."""
+        monkeypatch.setattr(_LOAD_CONFIG, lambda: _with_repos("oops"))
+        with pytest.raises(ValueError, match="configured sections: none"):
+            resolve_repo_url("mcp_coder")
 
 
 class TestGetRepoFlag:

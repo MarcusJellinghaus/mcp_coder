@@ -17,6 +17,7 @@ from mcp_coder.workflow_steps.merge_alerts import AlertGateResult
 
 _MODULE = "mcp_coder.cli.commands.merge_pr"
 _PROJECT = Path("/test/project")
+_URL = "https://github.com/o/r"
 _SHA = "a" * 40
 _OTHER_SHA = "b" * 40
 
@@ -107,6 +108,7 @@ class Mocks:
     """Patched collaborators of merge-pr."""
 
     resolve: MagicMock
+    resolve_repo: MagicMock
     remote: MagicMock
     pr_cls: MagicMock
     pr_manager: MagicMock
@@ -124,8 +126,13 @@ def _mocks() -> Iterator[Mocks]:
         _pr(head_branch=branch)
     ]
     pr_manager.get_pr_feedback.return_value = _feedback()
+    pr_manager.list_pull_requests.return_value = [
+        _pr(head_branch="123-feature"),
+        _pr(head_branch="main", number=1),
+    ]
     with (
         patch(f"{_MODULE}.resolve_project_dir", return_value=_PROJECT) as resolve,
+        patch(f"{_MODULE}.resolve_repo_url", return_value=_URL) as resolve_repo,
         patch(
             f"{_MODULE}.list_remote_branches",
             return_value=_remote("123-feature", "main"),
@@ -142,6 +149,7 @@ def _mocks() -> Iterator[Mocks]:
     ):
         yield Mocks(
             resolve=resolve,
+            resolve_repo=resolve_repo,
             remote=remote,
             pr_cls=pr_cls,
             pr_manager=pr_manager,
@@ -154,7 +162,7 @@ def _mocks() -> Iterator[Mocks]:
 
 
 def _args() -> argparse.Namespace:
-    return argparse.Namespace(issue_number=123, project_dir=None)
+    return argparse.Namespace(issue_number=123, project_dir=None, repo=None)
 
 
 def _run(capsys: pytest.CaptureFixture[str]) -> tuple[int, str]:
@@ -434,6 +442,126 @@ def test_branch_pattern(mocks: Mocks, branch: str, expected_rc: int) -> None:
     assert execute_merge_pr(_args()) == expected_rc
 
 
+def _repo_args(repo: str = "o/r", project_dir: str | None = None) -> argparse.Namespace:
+    return argparse.Namespace(issue_number=123, project_dir=project_dir, repo=repo)
+
+
+def _run_repo(
+    capsys: pytest.CaptureFixture[str], args: argparse.Namespace | None = None
+) -> tuple[int, str]:
+    rc = execute_merge_pr(args or _repo_args())
+    return rc, capsys.readouterr().out
+
+
+class TestRepo:
+    """``--repo`` merges through the API, without a local checkout."""
+
+    def test_merges_without_checkout(
+        self, mocks: Mocks, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        rc, out = _run_repo(capsys)
+
+        assert rc == 0
+        assert out == "merged PR #7 into main\n"
+        mocks.resolve.assert_not_called()
+        mocks.remote.assert_not_called()
+        mocks.resolve_repo.assert_called_once_with("o/r")
+        assert mocks.pr_cls.call_args_list
+        for call in mocks.pr_cls.call_args_list:
+            assert call.kwargs == {"repo_url": _URL}
+            assert not call.args
+        mocks.pr_manager.list_pull_requests.assert_called_once_with(state="open")
+        mocks.pr_manager.find_pull_request_by_head.assert_called_once_with(
+            "123-feature"
+        )
+        mocks.check_ci.assert_called_once_with(_URL, "123-feature", _SHA)
+        mocks.gate.assert_called_once_with(_URL, 7, _SHA)
+        mocks.poll.assert_called_once_with(_URL, "123-feature")
+        mocks.head_sha.assert_called_once_with(_URL, "123-feature")
+        target, pr, sha = mocks.merge.call_args.args
+        assert target == _URL
+        assert pr["number"] == 7
+        assert sha == _SHA
+
+    def test_no_open_pr_refuses_no_pr(
+        self, mocks: Mocks, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        # list_pull_requests returns [] on any GitHub error, auth and rate limit too.
+        mocks.pr_manager.list_pull_requests.return_value = []
+
+        rc, out = _run_repo(capsys)
+
+        assert rc == 1
+        assert out == "refused: no-pr\n"
+        mocks.pr_manager.find_pull_request_by_head.assert_not_called()
+
+    def test_fork_pr_refuses_no_pr(
+        self, mocks: Mocks, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        mocks.pr_manager.find_pull_request_by_head.side_effect = None
+        mocks.pr_manager.find_pull_request_by_head.return_value = []
+
+        rc, out = _run_repo(capsys)
+
+        assert rc == 1
+        assert out == "refused: no-pr\n"
+
+    def test_two_branches_refuse_several_prs(
+        self, mocks: Mocks, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        mocks.pr_manager.list_pull_requests.return_value = [
+            _pr(head_branch="123-a", number=7),
+            _pr(head_branch="fix/123_b", number=8),
+        ]
+
+        rc, out = _run_repo(capsys)
+
+        assert rc == 1
+        assert out == "refused: several-prs\n"
+
+    def test_duplicate_head_branch_looked_up_once(
+        self, mocks: Mocks, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        mocks.pr_manager.list_pull_requests.return_value = [
+            _pr(head_branch="123-feature", number=7),
+            _pr(head_branch="123-feature", number=9),
+        ]
+
+        rc, _ = _run_repo(capsys)
+
+        assert rc == 0
+        mocks.pr_manager.find_pull_request_by_head.assert_called_once_with(
+            "123-feature"
+        )
+
+    def test_unknown_repo_exits_2(
+        self,
+        mocks: Mocks,
+        capsys: pytest.CaptureFixture[str],
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        message = "No coordinator section matches --repo 'x' (configured sections: a)"
+        mocks.resolve_repo.side_effect = ValueError(message)
+
+        with caplog.at_level(logging.ERROR):
+            rc, out = _run_repo(capsys, _repo_args(repo="x"))
+
+        assert rc == 2
+        assert out == ""
+        errors = [r for r in caplog.records if r.levelno == logging.ERROR]
+        assert errors[-1].getMessage() == message
+
+    def test_repo_with_project_dir_exits_2(
+        self, mocks: Mocks, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        rc, out = _run_repo(capsys, _repo_args(repo="o/r", project_dir="/p"))
+
+        assert rc == 2
+        assert out == ""
+        mocks.resolve.assert_not_called()
+        mocks.resolve_repo.assert_not_called()
+
+
 class TestGhToolMergePrIntegration:
     """gh-tool merge-pr CLI integration."""
 
@@ -467,6 +595,17 @@ class TestGhToolMergePrIntegration:
         assert args.gh_tool_subcommand == "merge-pr"
         assert args.issue_number == 123
         assert args.project_dir is None
+        assert args.repo is None
+
+    def test_repo(self) -> None:
+        from mcp_coder.cli.main import create_parser
+
+        args = create_parser().parse_args(
+            ["gh-tool", "merge-pr", "5", "--repo", "mcp_coder"]
+        )
+
+        assert args.issue_number == 5
+        assert args.repo == "mcp_coder"
 
     def test_project_dir(self) -> None:
         from mcp_coder.cli.main import create_parser
@@ -492,7 +631,7 @@ class TestGhToolMergePrIntegration:
         from mcp_coder.cli.main import _handle_gh_tool_command
 
         args = argparse.Namespace(
-            gh_tool_subcommand="merge-pr", issue_number=123, project_dir=None
+            gh_tool_subcommand="merge-pr", issue_number=123, project_dir=None, repo=None
         )
 
         assert _handle_gh_tool_command(args) == 0

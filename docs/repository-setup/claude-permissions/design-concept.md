@@ -50,7 +50,7 @@ Review checklist for every skill and agent. Agents in this repo: [agent-permissi
 | Web | `WebFetch(domain:*)` — unrestricted ([#1434](https://github.com/MarcusJellinghaus/mcp_coder/issues/1434)) |
 | Bash | `mcp-coder gh-tool checkout-issue-branch:*`, `tools/jenkins_builds.sh`, `jenkins_download_log.sh`, `jenkins_download_logs.sh`, `jenkins_watch.sh`, `jenkins_watch_follow.sh` |
 
-`mcp-coder gh-tool merge-pr` is not in `settings.local.json` on purpose: `/epic_run` runs it through the `epic-run-operator` agent, whose hook allows exactly `merge-pr <N>` redirected to its log file, so merging stays out of the bots' sessions.
+`mcp-coder gh-tool merge-pr` is not in `settings.local.json` on purpose: `/epic_run` runs it through the `epic-run-operator` agent, whose hook allows exactly `merge-pr <N>`, optionally with `--repo`, redirected to its log file ([patterns](../agent-permissions.md)), so merging stays out of the bots' sessions.
 
 ## 3. Mechanisms
 

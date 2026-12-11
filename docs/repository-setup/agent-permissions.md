@@ -22,7 +22,7 @@ instructions and none of the gating below applies. Baseline: Claude Code 2.1.317
 | `commit-pusher` | plan / implementation review supervisors, `epic_run` | `git_commit`, `git_push` | inline allow | none | – (reads `commit_push/SKILL.md`) |
 | `issue-updater` | `issue_analyse_supervisor`, `epic_run` | `github_issue_edit`, file tools | inline allow | none — `.scratch/` by instruction | – (reads `issue_update/SKILL.md`) |
 | `issue-approver` | `issue_analyse_supervisor`, `epic_run` | `github_issue_set_status` | inline allow | none | – (reads `issue_approve/SKILL.md`) |
-| `epic-run-operator` | `epic_run` | `Bash` (merge-pr only), `git_branch`, `git_branch_delete`, `github_issue_set_status` | script allow | none — one operation per launch prompt | – |
+| `epic-run-operator` | `epic_run` | `Bash` (merge-pr only, optionally with `--repo`), `git_branch`, `git_branch_delete`, `github_issue_set_status` | script allow | none — one operation per launch prompt | – |
 
 Extra tools = beyond the MCP read tools and mcp-tools-py. Inline allow = the one-line
 frontmatter `PreToolUse` hook below, matcher = the agent's GitHub / git write tools. Script
@@ -111,10 +111,26 @@ the YAML, runs a script instead of `echo`:
 command: '"${CLAUDE_PROJECT_DIR}/.venv/Scripts/python.exe" "${CLAUDE_PROJECT_DIR}/tools/hooks/epic_run_operator_allow.py"'
 ```
 
-The script allows the three MCP tools, and `Bash` only when
-`re.fullmatch(r"mcp-coder gh-tool merge-pr ([0-9]+) > \.scratch/merge_pr_\1\.log 2>&1", command)`
-matches. `fullmatch` rejects anything appended (`; rm …`, `&& …`); `[0-9]` instead of `\d`
-rejects non-ASCII digits; `\1` ties the log file to the PR number. Anything else → no output,
+The script allows the three MCP tools, and `Bash` only when `re.fullmatch(pattern, command)`
+matches one of three patterns:
+
+```python
+# local checkout
+r"mcp-coder gh-tool merge-pr ([0-9]+) > \.scratch/merge_pr_\1\.log 2>&1"
+# --repo <section>
+r"mcp-coder gh-tool merge-pr ([0-9]+) --repo ([A-Za-z0-9_][A-Za-z0-9_-]*)"
+r" > \.scratch/merge_pr_\2_\1\.log 2>&1"
+# --repo <owner>/<repo>
+r"mcp-coder gh-tool merge-pr ([0-9]+)"
+r" --repo ([A-Za-z0-9][A-Za-z0-9._-]*)/([A-Za-z0-9][A-Za-z0-9._-]*)"
+r" > \.scratch/merge_pr_\2_\3_\1\.log 2>&1"
+```
+
+`fullmatch` rejects anything appended (`; rm …`, `&& …`); `[0-9]` instead of `\d`
+rejects non-ASCII digits; `\1` ties the log file to the **issue** number (`merge-pr`'s
+argument, not the PR number), and the `--repo` forms also put the section, or the owner and
+repo names, into the log name, so a sibling-repo run never shares a local run's log. Only
+`--repo <value>` with a space, not `--repo=<value>`. Anything else → no output,
 exit 0 → no decision: the call prompts, and a background agent's prompt is denied. It reads
 stdin as UTF-8 bytes; the input fields `tool_name` and `tool_input.command` follow Claude
 Code's hooks reference. Unit-tested in `tests/tools/hooks/test_epic_run_operator_allow.py`.
