@@ -23,6 +23,19 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: Retry `PermissionError` on the cursor replace and the startup read — [step_1.md](./steps/step_1.md)
+
+- [ ] Implementation: tests first (`save_cursor` retry, raise after last attempt, startup read retry), then `_retry`, `_RETRY_ATTEMPTS`/`_RETRY_DELAY`, `save_cursor` and startup read in `tools/jenkins_watch_follow.py`
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 2: One save per burst, give up without crashing — [step_2.md](./steps/step_2.md)
+
+- [ ] Implementation: tests first (`_BrokenStdout(ok_writes)`, warn-once on persistent failure, one save per burst with/without `RESULT:`, stdout error saves cursor before failing line), then single save site in `main`, module docstring, and `tool-inventory.md` follower row
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
 
 ## Pull Request
+
+- [ ] PR review: review the full branch diff against the base branch, fix findings
+- [ ] PR summary prepared
