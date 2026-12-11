@@ -44,3 +44,20 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-11
+
+**Findings**:
+
+`pr_info/steps/step_4.md:47` — medium — The end-of-run cleanup lists `.scratch/merge_pr_*.log` and deletes every match. `.scratch/` is shared between sessions, and CLAUDE.md allows deleting only the files you wrote. So one `/epic_run` ending can delete a log that a concurrent session's running operator still has to read, or deliberately left in place. Today's rule deletes only `merge_pr_<N>.log` for this run's own issues. Narrow the cleanup the same way: delete only logs for this run's children, local `merge_pr_<N>.log` and sibling `merge_pr_<owner>_<repo>_<N>.log`. The same applies to `summary.md:40`.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_4.md:47, stop deleting every `.scratch/merge_pr_*.log` at the end of the run, because `.scratch/` is shared with other sessions. Delete only the logs of this run's own children: `merge_pr_<N>.log` for local issues and `merge_pr_<owner>_<repo>_<N>.log` for sibling-repo issues. Leave every other `merge_pr_*` log alone. Make the same change in pr_info/steps/summary.md:40.
+
+**Changes**:
+
+applied
+applied
