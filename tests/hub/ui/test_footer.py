@@ -96,6 +96,23 @@ def test_second_snapshot_updates_the_same_labels(qtbot: Any) -> None:
     assert footer.labels["last_fetch"].styleSheet() == ""
 
 
+def test_dark_palette_uses_the_dark_attention_background(qtbot: Any) -> None:
+    from PySide6.QtGui import QColor, QPalette
+
+    from mcp_coder.hub.ui.theme import DARK_BACKGROUNDS
+
+    footer = _footer(qtbot)
+    palette = QPalette()
+    palette.setColor(QPalette.ColorRole.Window, QColor("#2d2d2d"))
+    footer.setPalette(palette)
+
+    footer.update_items((_item("last_fetch", "left", attention=Attention.RED),))
+
+    sheet = footer.labels["last_fetch"].styleSheet()
+    assert DARK_BACKGROUNDS["#f9c9c9"] in sheet
+    assert "#f9c9c9" not in sheet
+
+
 def test_missing_id_hides_its_label_and_returns_in_place(qtbot: Any) -> None:
     footer = _footer(qtbot)
     footer.update_items(ITEMS)

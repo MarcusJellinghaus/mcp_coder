@@ -3,27 +3,32 @@
 The hub always runs the Fusion style; the theme only picks the colour scheme
 (``system`` follows the OS live). ``apply_theme`` is the one place that
 changes the application's style and scheme, so tests replace it with a spy
-instead of changing the shared ``QApplication``.
+instead of changing the shared ``QApplication``. ``is_dark`` decides light or
+dark from a palette; ``background`` maps the fixed light backgrounds (attention
+tints, Jenkins cells) to their dark replacements.
 
 Imports nothing from other ``hub.ui`` modules, so any of them can import it.
 """
 
 from __future__ import annotations
 
-from functools import partial
+from functools import lru_cache, partial
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QActionGroup
+from PySide6.QtGui import QActionGroup, QColor, QPalette
 from PySide6.QtWidgets import QApplication, QMenu
 
 from ..core.settings import SettingsStore
 
 __all__ = [
+    "DARK_BACKGROUNDS",
     "DEFAULT_THEME",
     "THEMES",
     "THEME_KEY",
     "apply_theme",
+    "background",
     "build_theme_menu",
+    "is_dark",
     "resolve_theme",
 ]
 
@@ -39,6 +44,40 @@ THEMES: dict[str, Qt.ColorScheme] = {
     "dark": Qt.ColorScheme.Dark,
 }
 """Theme name -> colour scheme; insertion order is the menu order."""
+
+DARK_BACKGROUNDS: dict[str, str] = {
+    "#fff4c2": "#4d4221",  # attention yellow
+    "#f9c9c9": "#5c2b2b",  # attention red
+    "#e39a9a": "#7a2626",  # attention dark red
+    "#fff3cd": "#4d4220",  # Jenkins waiting
+    "#cfe2ff": "#1f3a5f",  # Jenkins running
+    "#d1e7dd": "#1e4630",  # Jenkins success
+    "#f8d7da": "#5c2b2b",  # Jenkins failed
+}
+"""Dark replacement of each light background (``QColor.name()`` keys)."""
+
+_DARK_LIGHTNESS = 128
+"""``Window`` lightness below which a palette counts as dark."""
+
+
+def is_dark(palette: QPalette) -> bool:
+    """Return whether ``palette`` is dark: its window lightness is below 128."""
+    return palette.color(QPalette.ColorRole.Window).lightness() < _DARK_LIGHTNESS
+
+
+@lru_cache(maxsize=32)
+def _colour(hex_colour: str) -> QColor:
+    """Return the ``QColor`` of a hex colour; cached, the table is small."""
+    return QColor(hex_colour)
+
+
+def background(colour: QColor, dark: bool) -> QColor:
+    """Return the dark replacement of ``colour`` in dark, else ``colour`` itself.
+
+    A colour without an entry in ``DARK_BACKGROUNDS`` is returned unchanged.
+    """
+    mapped = DARK_BACKGROUNDS.get(colour.name()) if dark else None
+    return colour if mapped is None else _colour(mapped)
 
 
 def resolve_theme(saved: object) -> str:

@@ -265,6 +265,82 @@ def test_header_band_is_the_base_colour_darkened() -> None:
     assert header_band(palette) == QColor("#ffffff").darker(105)
 
 
+def test_header_band_is_the_base_colour_lightened_in_dark() -> None:
+    from PySide6.QtGui import QColor, QPalette
+
+    from mcp_coder.hub.ui.tree_model import header_band
+
+    palette = QPalette()
+    palette.setColor(QPalette.ColorRole.Window, QColor("#353535"))
+    palette.setColor(QPalette.ColorRole.Base, QColor("#2a2a2a"))
+    assert header_band(palette) == QColor("#2a2a2a").lighter(135)
+
+
+@pytest.fixture
+def dark_app_palette(qapp: Any) -> Any:
+    """Set a dark application palette; restore the previous one at teardown."""
+    from PySide6.QtGui import QColor, QGuiApplication, QPalette
+
+    del qapp
+    saved = QGuiApplication.palette()
+    dark = QPalette()
+    dark.setColor(QPalette.ColorRole.Window, QColor("#353535"))
+    dark.setColor(QPalette.ColorRole.Base, QColor("#2a2a2a"))
+    QGuiApplication.setPalette(dark)
+    yield dark
+    QGuiApplication.setPalette(saved)
+
+
+def test_dark_palette_maps_attention_and_jenkins_backgrounds(
+    dark_app_palette: Any, qtmodeltester: Any
+) -> None:
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QColor
+
+    from mcp_coder.hub.core.columns.jenkins import SUCCESS_BG
+    from mcp_coder.hub.ui.theme import DARK_BACKGROUNDS
+    from mcp_coder.hub.ui.tree_model import HubTreeModel
+
+    del dark_app_palette
+    spec = _counting_spec({}, colour=SUCCESS_BG)
+    columns = [spec, *ORDERED_COLUMNS]
+    model = HubTreeModel(columns)
+    model.apply_snapshot(
+        make_snapshot(rows=[_row(columns=columns, attention=Attention.RED)])
+    )
+    model.reset_palette_cache()
+    qtmodeltester.check(model, force_py=True)
+    bg = Qt.ItemDataRole.BackgroundRole
+
+    assert model.data(model.index(0, 0), bg) == QColor(DARK_BACKGROUNDS[SUCCESS_BG])
+    assert model.data(model.index(0, 1 + COL["title"]), bg) == QColor(
+        DARK_BACKGROUNDS["#f9c9c9"]
+    )
+
+
+def test_reset_palette_cache_rereads_the_palette(qapp: Any) -> None:
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QColor, QGuiApplication, QPalette
+
+    from mcp_coder.hub.ui.theme import DARK_BACKGROUNDS
+
+    del qapp
+    model = _model(_row(attention=Attention.RED))
+    bg = Qt.ItemDataRole.BackgroundRole
+    assert _data(model, "title", bg) == QColor("#f9c9c9")
+
+    saved = QGuiApplication.palette()
+    dark = QPalette()
+    dark.setColor(QPalette.ColorRole.Window, QColor("#353535"))
+    QGuiApplication.setPalette(dark)
+    try:
+        assert _data(model, "title", bg) == QColor("#f9c9c9")
+        model.reset_palette_cache()
+        assert _data(model, "title", bg) == QColor(DARK_BACKGROUNDS["#f9c9c9"])
+    finally:
+        QGuiApplication.setPalette(saved)
+
+
 def test_group_header_with_children_is_bold_on_the_band(qtmodeltester: Any) -> None:
     model = _group_model((DEFAULT_REPO, 1), _row(2))
     qtmodeltester.check(model, force_py=True)

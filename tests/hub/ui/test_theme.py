@@ -132,3 +132,64 @@ def test_choosing_dark_applies_and_saves_without_notify(
     assert _theme_action(window, "Dark").isChecked()
     assert not _theme_action(window, "System").isChecked()
     assert not changes
+
+
+def _window_palette(window: str) -> Any:
+    from PySide6.QtGui import QColor, QPalette
+
+    palette = QPalette()
+    palette.setColor(QPalette.ColorRole.Window, QColor(window))
+    return palette
+
+
+@pytest.mark.parametrize(
+    ("window", "dark"), [("#f0f0f0", False), ("#2d2d2d", True)], ids=["light", "dark"]
+)
+def test_is_dark_reads_the_window_lightness(qapp: Any, window: str, dark: bool) -> None:
+    from mcp_coder.hub.ui.theme import is_dark
+
+    del qapp
+    assert is_dark(_window_palette(window)) is dark
+
+
+def test_every_light_background_has_a_dark_entry(qapp: Any) -> None:
+    from PySide6.QtGui import QColor
+
+    from mcp_coder.hub.core.columns.jenkins import (
+        FAILED_BG,
+        RUNNING_BG,
+        SUCCESS_BG,
+        WAITING_BG,
+    )
+    from mcp_coder.hub.ui.theme import DARK_BACKGROUNDS
+    from mcp_coder.hub.ui.tree_model import ATTENTION_COLOURS
+
+    del qapp
+    for colour in ATTENTION_COLOURS.values():
+        assert colour.name() in DARK_BACKGROUNDS
+    for hex_colour in (WAITING_BG, RUNNING_BG, SUCCESS_BG, FAILED_BG):
+        assert hex_colour.lower() in DARK_BACKGROUNDS
+    for dark in DARK_BACKGROUNDS.values():
+        assert QColor(dark).lightness() < 128, dark
+
+
+def test_background_maps_only_in_dark(qapp: Any) -> None:
+    from PySide6.QtGui import QColor
+
+    from mcp_coder.hub.ui.theme import DARK_BACKGROUNDS, background
+
+    del qapp
+    colour = QColor("#f9c9c9")
+    assert background(colour, False) == colour
+    assert background(colour, True) == QColor(DARK_BACKGROUNDS["#f9c9c9"])
+    unmapped = QColor("#123456")
+    assert background(unmapped, True) == unmapped
+
+
+def test_dark_attention_levels_stay_distinct(qapp: Any) -> None:
+    from mcp_coder.hub.ui.theme import background
+    from mcp_coder.hub.ui.tree_model import ATTENTION_COLOURS
+
+    del qapp
+    dark = {background(c, True).name() for c in ATTENTION_COLOURS.values()}
+    assert len(dark) == len(ATTENTION_COLOURS)

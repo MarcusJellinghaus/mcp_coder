@@ -26,9 +26,10 @@ def _palette(window: str, mid: str) -> Any:
     [("#f0f0f0", "#a0a0a0"), ("#2d2d2d", "#505050")],
     ids=["light", "dark"],
 )
-def test_tint_is_darker_than_the_window_and_line_is_mid(
+def test_tint_differs_from_the_window_and_line_is_mid(
     qapp: Any, window: str, mid: str
 ) -> None:
+    """Light: the tint is darker than the window; dark: lighter."""
     from PySide6.QtGui import QColor
 
     from mcp_coder.hub.ui.chrome import chrome_colours
@@ -36,8 +37,34 @@ def test_tint_is_darker_than_the_window_and_line_is_mid(
     del qapp
     tint, line = chrome_colours(_palette(window, mid))
 
-    assert tint.lightness() < QColor(window).lightness()
+    lightness = QColor(window).lightness()
+    if lightness < 128:
+        assert tint.lightness() > lightness
+    else:
+        assert tint.lightness() < lightness
     assert line.name() == mid
+
+
+def test_dark_tint_is_a_visible_step_on_a_near_black_window(qapp: Any) -> None:
+    from PySide6.QtGui import QColor
+
+    from mcp_coder.hub.ui.chrome import chrome_colours
+
+    del qapp
+    tint, _line = chrome_colours(_palette("#1e1e1e", "#505050"))
+
+    assert abs(tint.lightness() - QColor("#1e1e1e").lightness()) >= 15
+
+
+def test_light_tint_is_the_window_darkened(qapp: Any) -> None:
+    from PySide6.QtGui import QColor
+
+    from mcp_coder.hub.ui.chrome import chrome_colours
+
+    del qapp
+    tint, _line = chrome_colours(_palette("#f0f0f0", "#a0a0a0"))
+
+    assert tint == QColor("#f0f0f0").darker(106)
 
 
 @pytest.mark.parametrize(

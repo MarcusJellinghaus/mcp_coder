@@ -35,6 +35,7 @@ from ..core.model import (
     RowView,
 )
 from ..core.render import cell
+from .theme import background, is_dark
 
 __all__ = [
     "ATTENTION_COLOURS",
@@ -141,11 +142,13 @@ def _node_changed(old: GroupNode, new: GroupNode) -> bool:
 
 
 def header_band(palette: QPalette) -> QColor:
-    """Return the group header background: the palette's base, slightly darker.
+    """Return the group header background: the palette's base, a step off it.
 
-    Derived from the palette, so a dark theme gets a dark band.
+    Darker in a light palette, lighter in a dark one, so the band stands out
+    from the rows in both.
     """
-    return palette.color(QPalette.ColorRole.Base).darker(105)
+    base = palette.color(QPalette.ColorRole.Base)
+    return base.lighter(135) if is_dark(palette) else base.darker(105)
 
 
 def _is_header(group: _Group) -> bool:
@@ -214,6 +217,7 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
         self._sort: tuple[int, Qt.SortOrder] | None = None
         self._snapshot: HubSnapshot | None = None
         self._band: QColor | None = None
+        self._dark: bool | None = None
 
     @property
     def snapshot(self) -> HubSnapshot | None:
@@ -235,6 +239,7 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
         if prev is not None and snapshot.groups is prev.groups:
             return
         self._band = None
+        self._dark = None
         nodes = {node.key: node for node in snapshot.groups}
         removed = self._remove_groups(nodes)
         # a list, not a generator: every group must be synced before storing
@@ -581,9 +586,11 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
             return text
         if role == Qt.ItemDataRole.BackgroundRole:
             if values.colour:
-                return _qcolor(values.colour)
+                return background(_qcolor(values.colour), self._is_dark())
             tint = ATTENTION_COLOURS.get(row.attention)
-            return self._header_band() if tint is None and header else tint
+            if tint is not None:
+                return background(tint, self._is_dark())
+            return self._header_band() if header else None
         if role == Qt.ItemDataRole.ForegroundRole:
             return GREY if values.grey else None
         if role == CHIP_ROLE:
@@ -597,6 +604,17 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
         if self._band is None:
             self._band = header_band(QGuiApplication.palette())
         return self._band
+
+    def _is_dark(self) -> bool:
+        """Return whether the app palette is dark, read once per snapshot."""
+        if self._dark is None:
+            self._dark = is_dark(QGuiApplication.palette())
+        return self._dark
+
+    def reset_palette_cache(self) -> None:
+        """Forget the palette-derived values; the next ``data()`` reads them anew."""
+        self._band = None
+        self._dark = None
 
     def headerData(
         self,

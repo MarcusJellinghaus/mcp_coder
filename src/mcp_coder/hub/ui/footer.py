@@ -13,6 +13,7 @@ from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QWidget
 
 from ..core.model import Attention, FooterItem, FooterZone
+from .theme import background, is_dark
 from .tree_model import ATTENTION_COLOURS
 
 __all__ = ["MESSAGE_STYLE", "FooterBar"]
@@ -26,11 +27,15 @@ _SPACING = 12
 """Gap between labels within a zone, in pixels."""
 
 
-def _style(item: FooterItem) -> str:
-    """Return the label stylesheet of ``item``: its attention background."""
+def _style(item: FooterItem, dark: bool) -> str:
+    """Return the label stylesheet of ``item``: its attention background.
+
+    ``dark`` picks the dark replacement of the attention tint.
+    """
     if item.attention == Attention.NONE:
         return ""
-    return f"background-color: {ATTENTION_COLOURS[item.attention].name()};"
+    colour = background(ATTENTION_COLOURS[item.attention], dark)
+    return f"background-color: {colour.name()};"
 
 
 class FooterBar(QWidget):
@@ -64,6 +69,7 @@ class FooterBar(QWidget):
         positions = dict.fromkeys(_ZONES, 0)
         # The message slot keeps the first place of the left zone.
         positions["left"] = 1
+        dark = is_dark(self.palette())
         seen: set[str] = set()
         for item in items:
             label = self.labels.get(item.id)
@@ -77,7 +83,7 @@ class FooterBar(QWidget):
             tooltip = item.tooltip or ""
             if label.toolTip() != tooltip:
                 label.setToolTip(tooltip)
-            style = _style(item)
+            style = _style(item, dark)
             if label.styleSheet() != style:
                 label.setStyleSheet(style)
             seen.add(item.id)
