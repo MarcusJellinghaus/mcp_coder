@@ -26,14 +26,18 @@ def log_settings_problem(store: SettingsStore) -> None:
 
 def apply_settings_notices(
     store: SettingsStore, registry: RepoRegistry, config_error: str | None
-) -> None:
+) -> bool:
     """Migrate the launch defaults and log the repos that kept ``false``.
 
     With ``config_error`` set (config.toml unreadable) no repo names are
-    known, so the migration waits for a start with a readable config.toml.
+    known, so the migration waits for a registry read without one.
+
+    Returns:
+        ``True`` when the migration ran (or was not due); ``False`` while
+        ``config_error`` holds it back.
     """
     if config_error is not None:
-        return
+        return False
     names = [ref.name for ref in registry.refs] + list(registry.errors)
     migrated = store.migrate_launch_defaults(names)
     if migrated:
@@ -41,6 +45,7 @@ def apply_settings_notices(
             "Launch defaults are now on per repo; kept off for: %s",
             ", ".join(migrated),
         )
+    return True
 
 
 def log_launch_changes(

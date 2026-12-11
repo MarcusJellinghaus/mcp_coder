@@ -178,6 +178,8 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
         self._paused_until: datetime | None = None
         self._active_keys: frozenset[IssueKey] = frozenset()
         self._registry: tuple[RepoRegistry, str | None] = (RepoRegistry(), None)
+        # Scheduler only: the launch-defaults migration has not run yet.
+        self._migration_pending = True
         self._shown: set[RepoName] = set()
         mode = resolve_view_mode(view_modes, settings.get("view_mode"))
         self._snapshot = empty_snapshot(mode, clock())
@@ -259,13 +261,6 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
         log_settings_problem(self._store)
         self._warn_once = warn_once.install()
         self._store.set_on_change(self._on_settings_change)
-        # Before the first tick: a tick starts cycles, which read the
-        # migrated launch settings.
-        try:
-            self._registry = self._registry_provider()
-            apply_settings_notices(self._store, *self._registry)
-        except Exception:  # pylint: disable=broad-exception-caught
-            logger.exception("Hub settings notices failed")
         try:
             self.tick()
         except Exception:  # pylint: disable=broad-exception-caught
@@ -328,10 +323,15 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
         A changed registry, interval or pause state, or the end of a pause,
         submits a full publish: footer-only publishes rely on the last full
         build's inputs.
+
+        The launch-defaults migration runs on the first registry read without
+        a ``config_error``, before the registry is published to the cycles.
         """
         with self._tick_lock:
             now = self._clock()
-            self._registry = self._registry_provider()
+            registry = self._registry_provider()
+            self._migrate_launch_defaults(registry)
+            self._registry = registry
             settings = self._store.snapshot()
             enabled = [s for s in self._sources.values() if s.enabled(settings)]
             intervals = current_intervals(enabled, self._policy, self._snapshot)
@@ -364,6 +364,23 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
                 self._state.update_source(name, next_due=when)
             if changed:
                 self._publish_workers.submit(self._publish)
+
+    def _migrate_launch_defaults(
+        self, registry: tuple[RepoRegistry, str | None]
+    ) -> None:
+        """Run the launch-defaults migration while it is pending.
+
+        Called by ``tick`` only, before ``registry`` reaches any cycle: no
+        cycle applies the per-repo default on to a repo the user never set.
+        Stays pending while ``config.toml`` is unreadable or the migration
+        raises.
+        """
+        if not self._migration_pending:
+            return
+        try:
+            self._migration_pending = not apply_settings_notices(self._store, *registry)
+        except Exception:  # pylint: disable=broad-exception-caught
+            logger.exception("Hub settings notices failed")
 
     def _active_pause(self, now: datetime) -> datetime | None:
         """Return the end of the running rate-limit pause, ``None`` when none runs."""

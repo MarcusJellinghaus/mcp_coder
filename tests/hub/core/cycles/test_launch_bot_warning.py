@@ -252,6 +252,22 @@ def test_carry_over_without_pickup_issues_clears_the_waiting_warning(
     assert bot_messages(bot_log)[-1] == CLEARED
 
 
+@pytest.mark.usefixtures("config_errors")
+def test_broken_labels_config_skips_the_waiting_rule_on_carry_over(
+    clock: Clock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(_path: Any) -> dict[str, Any]:
+        raise ValueError("Configuration missing required key: 'workflow_labels'")
+
+    monkeypatch.setattr(launch_bot, "load_labels_config", broken)
+    cycle = LaunchBotCycle(FakeDispatch(_skipped()), FakeClientFactory())
+    first = _summary(cycle.run(_ctx(PENDING, requested=True, executors=IDLE)))
+    clock.now = START + timedelta(seconds=30)  # inside the back-off: carry-over
+    carried = _summary(cycle.run(_ctx(PENDING, previous=first, executors=IDLE)))
+    assert carried == first
+    assert carried.warning is None
+
+
 @pytest.mark.usefixtures("config_errors", "ignore_labels")
 @pytest.mark.parametrize(
     "issue",

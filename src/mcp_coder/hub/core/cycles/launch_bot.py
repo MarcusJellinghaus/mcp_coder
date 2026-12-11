@@ -364,12 +364,12 @@ class LaunchBotCycle:
         if fact is None or fact.value is None:
             return result
         summary: BotSummary = fact.value
-        self._track_pickup(result, ctx, summary, now)
+        tracked = self._track_pickup(result, ctx, summary, now)
         kind: WarningKind | None = None
         text = self._lock_warning(summary, pending, now)
         if text is not None:
             kind = "lock"
-        else:
+        elif tracked:
             text = self._waiting_warning(ctx, summary, now)
             kind = "waiting" if text is not None else None
         if kind != self._warning_kind:
@@ -390,18 +390,23 @@ class LaunchBotCycle:
         ctx: CycleContext,
         summary: BotSummary,
         now: datetime,
-    ) -> None:
+    ) -> bool:
         """Keep the first-seen time of every issue waiting for the bot.
 
         Waiting: an open issue of ``ctx.repos`` with a ``WORKFLOW_MAPPING``
         label, read after the run's label swaps, that the coordinator does not
         skip on purpose (ignore label, open native blocker). A run that
         started builds clears every time. The labels config is loaded only
-        when such an issue exists.
+        when such an issue exists; an unreadable one leaves the times as they
+        are, so the run's result is never lost to it.
+
+        Returns:
+            ``False`` when the labels config could not be read: the waiting
+            rule has nothing to go by this run.
         """
         if summary.started > 0:
             self._pickup_since = {}
-            return
+            return True
         issues: dict[IssueKey, IssueData] = dict(ctx.snapshot.issues)
         issues.update(
             (key, fact.value)
@@ -415,16 +420,21 @@ class LaunchBotCycle:
             if issue["state"] == "open"
             and any(label in WORKFLOW_MAPPING for label in issue["labels"])
         ]
-        ignore = (
-            get_ignore_label_names(load_labels_config(get_labels_config_path()))
-            if pickup
-            else []
-        )
+        ignore: list[str] = []
+        if pickup:
+            try:
+                ignore = get_ignore_label_names(
+                    load_labels_config(get_labels_config_path())
+                )
+            except ValueError as exc:
+                logger.debug("waiting rule skipped: labels config: %s", exc)
+                return False
         self._pickup_since = {
             key: self._pickup_since.get(key, now)
             for key, issue in pickup
             if ignore_reason(issue, ignore) is None
         }
+        return True
 
     def _lock_warning(
         self, summary: BotSummary, pending: bool, now: datetime

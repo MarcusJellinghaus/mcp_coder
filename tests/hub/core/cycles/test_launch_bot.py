@@ -630,6 +630,22 @@ def test_jenkins_error_after_records_keeps_the_replacements(
 
 
 @pytest.mark.usefixtures("config_errors")
+def test_broken_labels_config_keeps_the_failed_summary_and_replacements(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def broken(_path: Any) -> dict[str, Any]:
+        raise ValueError("Configuration missing required key: 'workflow_labels'")
+
+    monkeypatch.setattr(launch_bot, "load_labels_config", broken)
+    # Issue 2 still waits at a pickup label: the waiting rule needs the config.
+    issues = {_key(n): _issue(n, S02) for n in (1, 2)}
+    result = _run([_dispatched(1)], issues, JenkinsError("down"))
+    assert _summary(result) == _failed("down")
+    assert set(result.issues) == {_key(1)}
+    assert _labels(result, 1) == [S03]
+
+
+@pytest.mark.usefixtures("config_errors")
 def test_replacement_merges_and_the_next_poll_wins() -> None:
     registry: RepoRegistry = make_registry("a")
     state = EngineState(sources=["issue_cache"], cycles=[CYCLE_NAME])

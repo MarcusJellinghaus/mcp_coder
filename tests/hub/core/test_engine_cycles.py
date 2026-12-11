@@ -140,6 +140,47 @@ def test_start_migrates_settings_before_the_first_cycle(
     assert engine.settings.get("settings_version") == 2
 
 
+class _BrokenThenFixedRegistry:
+    """Registry provider: ``config.toml`` broken until ``fixed`` is set."""
+
+    def __init__(self, raises: bool) -> None:
+        self.raises = raises
+        self.fixed = False
+
+    def __call__(self) -> tuple[RepoRegistry, str | None]:
+        if self.fixed:
+            return make_registry("repo", "other"), None
+        if self.raises:
+            raise RuntimeError("registry read failed")
+        return RepoRegistry(), "config.toml: invalid TOML"
+
+
+@pytest.mark.parametrize("raises", [False, True], ids=["config_error", "raises"])
+def test_migration_waits_for_a_readable_config_before_any_cycle(
+    engine_factory: EngineFactory, raises: bool
+) -> None:
+    cycle = FakeCycle()
+    registry = _BrokenThenFixedRegistry(raises)
+    engine, recorder, clock = _engine(
+        engine_factory, cycle, registry=registry, marker=False
+    )
+    engine.start()  # its tick logs a raising provider and goes on
+    if not raises:
+        engine.tick()
+    time.sleep(0.1)
+    assert not cycle.contexts
+    assert engine.settings.get("settings_version") is None
+
+    registry.fixed = True
+    clock.advance(MINUTE)
+    engine.tick()
+    recorder.wait(_ran("cyc"))
+    ctx = cycle.contexts[0]
+    assert ctx.repos == ("repo",)
+    assert ctx.settings.data["repos"]["other"] == {"bot": False, "interactive": False}
+    assert engine.settings.get("settings_version") == 2
+
+
 def test_runner_skips_when_make_ctx_returns_none() -> None:
     cycle = FakeCycle()
     runner = CycleRunner([cycle], lambda *_: None)
