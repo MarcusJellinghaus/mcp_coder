@@ -52,7 +52,7 @@ DARK_BACKGROUNDS: dict[str, str] = {
     "#fff3cd": "#4d4220",  # Jenkins waiting
     "#cfe2ff": "#1f3a5f",  # Jenkins running
     "#d1e7dd": "#1e4630",  # Jenkins success
-    "#f8d7da": "#5c2b2b",  # Jenkins failed
+    "#f8d7da": "#6b2035",  # Jenkins failed: unlike attention red, shows on red rows
 }
 """Dark replacement of each light background (``QColor.name()`` keys)."""
 

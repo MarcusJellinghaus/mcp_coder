@@ -193,3 +193,21 @@ def test_dark_attention_levels_stay_distinct(qapp: Any) -> None:
     del qapp
     dark = {background(c, True).name() for c in ATTENTION_COLOURS.values()}
     assert len(dark) == len(ATTENTION_COLOURS)
+
+
+@pytest.mark.parametrize(
+    "jenkins_bg", ["FAILED_BG", "RUNNING_BG", "SUCCESS_BG", "WAITING_BG"]
+)
+def test_dark_jenkins_backgrounds_differ_from_attention_tints(
+    qapp: Any, jenkins_bg: str
+) -> None:
+    from PySide6.QtGui import QColor
+
+    from mcp_coder.hub.core.columns import jenkins
+    from mcp_coder.hub.ui.theme import background
+    from mcp_coder.hub.ui.tree_model import ATTENTION_COLOURS
+
+    del qapp
+    cell = background(QColor(getattr(jenkins, jenkins_bg)), True).name()
+    tints = {background(c, True).name() for c in ATTENTION_COLOURS.values()}
+    assert cell not in tints
