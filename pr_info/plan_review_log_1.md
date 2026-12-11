@@ -25,3 +25,20 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-11
+
+**Findings**:
+
+`pr_info/steps/step_7.md:110` — medium — Line set 3 (conflict → LLM failed) will not produce the expected lines as specified. `rebase_with_llm_fallback` always runs `run_rebase_workflow(..., automated=True)`, so the fix loop calls the unpatched `_marker_filter_text(tmp_path, True, [])`. That function first calls the real `llm_permissions`, which logs `WARNING: No toolkit grants`. It then calls `load_toolkit(tmp_path)`, which raises. `run_rebase_workflow`'s broad except catches this and logs `ERROR: Rebase failed: …`, so the run never reaches `LLM rebase failed: 1 unfixed regression(s); pre-rebase state restored`. Fix: add `monkeypatch.setattr(mcp_coder.workflows.rebase, "_marker_filter_text", ...)` to this test's LLM-part patches, as `tests/workflows/rebase/test_workflow_regression.py:53` does for its automated fix-loop test.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_7.md (around line 110, line set 3: conflict → LLM failed), add `monkeypatch.setattr(mcp_coder.workflows.rebase, "_marker_filter_text", ...)` to the test's LLM-part patches, as tests/workflows/rebase/test_workflow_regression.py:53 does. Without it, the automated fix loop calls the real llm_permissions and load_toolkit(tmp_path), and the run ends with 'ERROR: Rebase failed: …' instead of the expected 'LLM rebase failed: 1 unfixed regression(s); pre-rebase state restored'. Check that the expected output lines in the plan match what the patched run produces.
+
+**Changes**:
+
+applied
+applied
