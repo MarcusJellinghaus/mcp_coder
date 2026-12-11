@@ -10,7 +10,7 @@ import pytest
 from mcp_coder.hub.core.columns.basic import REPO_COLUMN
 from mcp_coder.hub.core.filters import Filters, apply_filters, distinct_values
 from mcp_coder.hub.core.labels import Category, StatusInfo
-from mcp_coder.hub.core.model import Assignment, RepoName
+from mcp_coder.hub.core.model import Assignment, Attention, RepoName
 from mcp_coder.hub.core.settings import Settings
 from tests.hub.conftest import make_catalogue, make_row
 
@@ -83,6 +83,29 @@ def test_truth_table(
     row = make_row(status=status, category=category, assignment=assignment)
     shown = apply_filters([row], filters) == (row,)
     assert shown is all(filters.to_dict()[name] for name in needs)
+
+
+@pytest.mark.parametrize(
+    ("attention", "filters", "shown"),
+    [
+        (Attention.NONE, Filters(show_unassigned=False), False),
+        (Attention.YELLOW, Filters(show_unassigned=False), False),
+        (Attention.RED, Filters(show_unassigned=False), True),
+        (Attention.DARK_RED, Filters(show_unassigned=False), True),
+        (Attention.RED, Filters(show_human=False, show_unassigned=False), False),
+    ],
+    ids=["none", "yellow", "red", "dark_red", "red_show_human_off"],
+)
+def test_show_unassigned_never_hides_red_or_higher(
+    attention: Attention, filters: Filters, shown: bool
+) -> None:
+    row = make_row(
+        status=STATUS_04,
+        category="human_action",
+        assignment="none",
+        attention=attention,
+    )
+    assert (apply_filters([row], filters) == (row,)) is shown
 
 
 @pytest.mark.parametrize(

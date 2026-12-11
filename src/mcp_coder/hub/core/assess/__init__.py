@@ -17,6 +17,7 @@ from .priority import PriorityContributor
 from .relations import RelationsContributor
 from .status import StatusContributor
 from .tasks import TasksContributor
+from .unowned import UnownedContributor
 
 CONTRIBUTORS: list[RowContributor] = [
     StatusContributor(),
@@ -25,6 +26,7 @@ CONTRIBUTORS: list[RowContributor] = [
     TasksContributor(),
     HoldContributor(),
     RelationsContributor(),
+    UnownedContributor(),
     JenkinsCellContributor(),
     JenkinsMismatchContributor(),
     EpicContributor(),

@@ -6,7 +6,8 @@ from datetime import timedelta
 
 import pytest
 
-from mcp_coder.hub.core.model import Attention, SourceState
+from mcp_coder.hub.core.assess.unowned import UNOWNED_REASON
+from mcp_coder.hub.core.model import Attention, RowView, SourceState
 from mcp_coder.hub.core.notify import (
     GATE_TIMEOUT,
     Notification,
@@ -17,7 +18,7 @@ from mcp_coder.hub.core.notify import (
     gate_open,
     worst_level,
 )
-from tests.hub.conftest import NOW, make_row, make_snapshot
+from tests.hub.conftest import DEFAULT_REPO, NOW, make_row, make_snapshot
 
 KEY = ("owner/repo", 1)
 
@@ -150,6 +151,33 @@ def test_worst_level_is_max_over_non_context_rows() -> None:
     ]
 
     assert worst_level(make_snapshot(rows=rows)) is Attention.RED
+
+
+def _unowned_row(attention: Attention) -> RowView:
+    return make_row(
+        key=(DEFAULT_REPO, 1),
+        assignment="none",
+        attention=attention,
+        attention_reasons=(UNOWNED_REASON,) if attention is not Attention.NONE else (),
+    )
+
+
+@pytest.mark.parametrize(
+    ("with_red", "level", "count"),
+    [(False, Attention.YELLOW, 0), (True, Attention.RED, 1)],
+    ids=["unowned_only", "with_a_red_row"],
+)
+def test_unowned_row_tints_only_and_never_notifies(
+    with_red: bool, level: Attention, count: int
+) -> None:
+    red = [make_row(key=(DEFAULT_REPO, 2), attention=Attention.RED)]
+    others = red if with_red else []
+    prev = make_snapshot(rows=[_unowned_row(Attention.NONE), *others])
+    new = make_snapshot(rows=[_unowned_row(Attention.YELLOW), *others])
+
+    assert worst_level(new) is level
+    assert attention_count(new) == count
+    assert not diff(prev, new)
 
 
 def test_worst_level_without_rows_is_none() -> None:
