@@ -24,3 +24,20 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-11
+
+**Findings**:
+
+`src/mcp_coder/hub/core/sources/pr_health.py:494` — low — `get_closing_issue_numbers` catches errors itself and returns `[]` (`_handle_github_errors(default_return=[])`); only rate-limit, 401 and 403 errors get past it. So a temporary GraphQL failure is stored in the memo as "no closing references" for that `updated_at`, and the `for #N` hint from closing references is lost until the PR changes. The `except` branch here, which keeps the previous `closing` and resets `updated_at` so the call is retried, only handles errors that are raised, so it never runs for these cases.
+
+**Decisions**:
+
+tasks
+
+- In src/mcp_coder/hub/core/sources/pr_health.py around line 494, stop caching a GraphQL failure as "no closing references". `get_closing_issue_numbers` swallows errors and returns [] via `_handle_github_errors(default_return=[])`, so the existing except branch never runs for these cases. Make the failure visible to the caller, for example by calling a variant or helper that raises instead of returning the default, or by having it return None on error. On failure, keep the previous `closing` value and leave `updated_at` unset so the call is retried on the next refresh. Add a unit test where the closing-references lookup fails temporarily: the memo must not store [] for that `updated_at`, and the next refresh must retry and recover the `for #N` hint.
+
+**Changes**:
+
+applied
+applied
