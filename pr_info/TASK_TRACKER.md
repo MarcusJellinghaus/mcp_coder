@@ -37,9 +37,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 3: Hook — allow the two `--repo` forms — [step_3.md](./steps/step_3.md)
 
-- [ ] Implementation: tests in `tests/tools/hooks/test_epic_run_operator_allow.py`, then `MERGE_PR_SECTION` / `MERGE_PR_REPO` patterns in `tools/hooks/epic_run_operator_allow.py`
-- [ ] Quality checks (mypy, ruff, targeted pytest) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: tests in `tests/tools/hooks/test_epic_run_operator_allow.py`, then `MERGE_PR_SECTION` / `MERGE_PR_REPO` patterns in `tools/hooks/epic_run_operator_allow.py`
+- [x] Quality checks (mypy, ruff, targeted pytest) — fix all issues
+- [x] Commit message prepared
 
 ### Step 4: `epic-run-operator` agent and `/epic_run` skill — [step_4.md](./steps/step_4.md)
 
