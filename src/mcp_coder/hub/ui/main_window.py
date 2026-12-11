@@ -110,6 +110,7 @@ class HubMainWindow(WindowChrome):
         self.toolbar = QToolBar("Toolbar", self)
         self.toolbar.setObjectName("toolbar")
         self.view_mode_combo = QComboBox(self.toolbar)
+        self._build_refresh_actions()
         self._build_toolbar()
         self._build_menus()
         apply_chrome(self, self.toolbar)

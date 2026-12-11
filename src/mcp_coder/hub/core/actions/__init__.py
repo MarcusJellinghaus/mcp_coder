@@ -12,7 +12,6 @@ from .merge import MERGE
 from .open_console import OPEN_CONSOLE
 from .open_issue import OPEN_ISSUE
 from .open_pr import OPEN_PR
-from .refresh import FULL_REFRESH, REFRESH
 from .refresh_issue import REFRESH_ISSUE
 from .repo_extras import OPEN_REPO_SESSION, VERIFY_REPO
 from .sessions import (
@@ -23,8 +22,6 @@ from .sessions import (
 )
 
 ACTIONS: list[Action] = [
-    REFRESH,
-    FULL_REFRESH,
     CLEAR_MERGED,
     REPOS,
     OPEN_CONFIG,

@@ -197,6 +197,17 @@ def test_refresh_full_reaches_poll_context(engine_factory: EngineFactory) -> Non
     assert src.contexts[-1].full is False
 
 
+def test_refresh_all_full_reaches_every_enabled_source(
+    engine_factory: EngineFactory,
+) -> None:
+    first = FakeSource("first")
+    second = FakeSource("second")
+    engine, _, _ = _start(engine_factory, first, second)
+    assert engine.refresh(None, full=True).result(5) is DONE
+    assert first.contexts[-1].full is True
+    assert second.contexts[-1].full is True
+
+
 def test_full_refresh_while_running_reaches_queued_rerun_only(
     engine_factory: EngineFactory,
 ) -> None:

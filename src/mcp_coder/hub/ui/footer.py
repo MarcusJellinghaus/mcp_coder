@@ -4,6 +4,7 @@ Labels are keyed by ``FooterItem.id`` and updated in place, so a snapshot
 does not rebuild the footer. A red message slot at the start of the left zone
 shows a failed action or a refusal; while it shows, ``last_fetch`` is hidden.
 Its red has a light and a dark variant, re-picked on every ``update_items``.
+A neutral busy slot right after it shows a running manual refresh.
 """
 
 from __future__ import annotations
@@ -67,6 +68,9 @@ class FooterBar(QWidget):
         self.message.setStyleSheet(_message_style(is_dark(self.palette())))
         self.message.hide()
         self._zones["left"].addWidget(self.message)
+        self.busy = QLabel(self)
+        self.busy.hide()
+        self._zones["left"].addWidget(self.busy)
         self._message_timer = QTimer(self)
         self._message_timer.setSingleShot(True)
         # pylint: disable-next=no-member  # inherited Qt signal
@@ -75,8 +79,8 @@ class FooterBar(QWidget):
     def update_items(self, items: Sequence[FooterItem]) -> None:
         """Show ``items`` in their zones, in order; hide labels of missing ids."""
         positions = dict.fromkeys(_ZONES, 0)
-        # The message slot keeps the first place of the left zone.
-        positions["left"] = 1
+        # The message and busy slots keep the first two places of the left zone.
+        positions["left"] = 2
         dark = is_dark(self.palette())
         message_style = _message_style(dark)
         if self.message.styleSheet() != message_style:
@@ -137,6 +141,11 @@ class FooterBar(QWidget):
         self.message.clear()
         self.message.hide()
         self._refresh_last_fetch()
+
+    def set_busy(self, text: str) -> None:
+        """Show ``text`` in the neutral busy slot; an empty text hides it."""
+        self.busy.setText(text)
+        self.busy.setVisible(bool(text))
 
     def _refresh_last_fetch(self) -> None:
         label = self.labels.get(_LAST_FETCH)

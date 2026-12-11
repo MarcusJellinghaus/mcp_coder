@@ -31,9 +31,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: Refresh button (⟳), F5 / Shift+F5, footer busy slot — [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation: tests + `HubEngineLike.refresh`, `FakeEngine.refresh`, refresh `QAction`s / toolbar button / View menu, footer `set_busy`, removal of registry refresh actions + menu entries, docs row
-- [ ] Quality checks (format, mypy, ruff, lint-imports, listed tests, full unit suite, file size) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: tests + `HubEngineLike.refresh`, `FakeEngine.refresh`, refresh `QAction`s / toolbar button / View menu, footer `set_busy`, removal of registry refresh actions + menu entries, docs row
+- [x] Quality checks (format, mypy, ruff, lint-imports, listed tests, full unit suite, file size) — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 

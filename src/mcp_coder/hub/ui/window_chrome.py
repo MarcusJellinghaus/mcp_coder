@@ -1,20 +1,24 @@
-"""The hub window's chrome: toolbar, menu bar and Help → Legend and About."""
+"""The hub window's chrome: toolbar, menu bar, refresh and Help → Legend and About."""
 
 from __future__ import annotations
 
 from collections.abc import Callable
+from datetime import datetime
 from functools import partial
 
 import PySide6
 from PySide6.QtCore import Qt, qVersion
-from PySide6.QtGui import QKeySequence
+from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import (
+    QApplication,
     QComboBox,
     QLabel,
     QMenu,
     QMessageBox,
     QPushButton,
+    QSizePolicy,
     QToolBar,
+    QWidget,
 )
 
 from ..core import ui_registry, view_modes
@@ -27,10 +31,24 @@ from .text_dialog import show_text_dialog
 from .tree_model import ATTENTION_LEGEND
 from .window_actions import WindowActions
 
-__all__ = ["WindowChrome", "current_about", "launch_tooltip"]
+__all__ = [
+    "BUSY_TEXT",
+    "REFRESH_GLYPH",
+    "REFRESH_TOOLTIP",
+    "WindowChrome",
+    "current_about",
+    "launch_tooltip",
+]
 
 _FILTERS_PREFIX = "filters."
 _LAUNCH_PREFIX = "launch."
+
+REFRESH_GLYPH = "⟳"
+"""Toolbar text of the refresh action; text, so it follows the palette."""
+REFRESH_TOOLTIP = "Refresh all (F5)"
+"""Tooltip of the refresh action before the first manual refresh ends."""
+BUSY_TEXT = "refreshing…"
+"""Footer busy text while a manual refresh runs."""
 
 
 def current_about() -> AboutInfo:
@@ -79,12 +97,65 @@ class WindowChrome(WindowActions):
     view_mode_combo: QComboBox
     toggle_actions: dict[str, QPushButton]
     _menus: dict[str, QMenu]
+    refresh_action: QAction
+    full_refresh_action: QAction
+
+    def _build_refresh_actions(self) -> None:
+        """Create Refresh (F5) and Full refresh (Shift+F5).
+
+        One ``QAction`` each, shared by the View menu and the toolbar, so a
+        shortcut is never ambiguous. The icon text is the toolbar's glyph.
+        """
+        self.refresh_action = QAction("Refresh", self)
+        self.refresh_action.setIconText(REFRESH_GLYPH)
+        self.refresh_action.setToolTip(REFRESH_TOOLTIP)
+        self.refresh_action.setShortcut(QKeySequence("F5"))
+        # pylint: disable-next=no-member  # inherited Qt signal
+        self.refresh_action.triggered.connect(self._on_refresh)
+        self.full_refresh_action = QAction("Full refresh", self)
+        self.full_refresh_action.setShortcut(QKeySequence("Shift+F5"))
+        # pylint: disable-next=no-member  # inherited Qt signal
+        self.full_refresh_action.triggered.connect(self._on_full_refresh)
+
+    def _on_refresh(self, _checked: bool = False) -> None:
+        """Slot of Refresh; Shift held (Shift+click) makes it a full refresh."""
+        shift = QApplication.keyboardModifiers() & Qt.KeyboardModifier.ShiftModifier
+        self._run_refresh(bool(shift))
+
+    def _on_full_refresh(self, _checked: bool = False) -> None:
+        """Slot of Full refresh."""
+        self._run_refresh(True)
+
+    def _run_refresh(self, full: bool) -> None:
+        """Refresh every enabled source; both actions stay disabled until done.
+
+        Disabled actions ignore shortcuts, clicks and menu entries, which is
+        the only re-entrancy guard needed. The done callback may run on a
+        worker or synchronously here; ``bridge.invoke`` queues it either way.
+        """
+        self.refresh_action.setEnabled(False)
+        self.full_refresh_action.setEnabled(False)
+        self.footer.set_busy(BUSY_TEXT)
+        future = self._engine.refresh(None, full)
+        future.add_done_callback(
+            lambda _f: self._bridge.invoke.emit(self._refresh_done)
+        )
+
+    def _refresh_done(self) -> None:
+        """Re-enable both actions, clear the busy slot, stamp the tooltip."""
+        self.refresh_action.setEnabled(True)
+        self.full_refresh_action.setEnabled(True)
+        self.footer.set_busy("")
+        self.refresh_action.setToolTip(
+            f"{REFRESH_TOOLTIP} · last refresh {datetime.now():%H:%M:%S}"
+        )
 
     def _build_toolbar(self) -> None:
-        """Add the view mode combo and the toolbar toggles as checkable buttons.
+        """Add the view mode combo, the toolbar toggles and the refresh button.
 
         Toggles are grouped by ``group`` in order of first appearance; each
         group starts with a separator and, when named, a ``<group>:`` label.
+        An expanding spacer pushes the refresh button to the right end.
         """
         toolbar = self.toolbar
         self.addToolBar(Qt.ToolBarArea.TopToolBarArea, toolbar)
@@ -112,6 +183,13 @@ class WindowChrome(WindowActions):
                 button = self._toggle_button(toggle)
                 toolbar.addWidget(button)
                 self.toggle_actions[toggle.id] = button
+
+        spacer = QWidget(toolbar)
+        spacer.setSizePolicy(
+            QSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        )
+        toolbar.addWidget(spacer)
+        toolbar.addAction(self.refresh_action)
 
     def _toggle_button(self, toggle: ui_registry.ToolbarToggle) -> QPushButton:
         """Return a checkable button for ``toggle``, wired to the engine.
@@ -169,7 +247,14 @@ class WindowChrome(WindowActions):
         return found
 
     def _build_menus(self) -> None:
-        """Add the menu entries, grouped by menu in order of first appearance."""
+        """Add the menu entries, grouped by menu in order of first appearance.
+
+        The refresh actions come first, so View is the first menu.
+        """
+        view = self.menu("View")
+        view.addAction(self.refresh_action)
+        view.addAction(self.full_refresh_action)
+        view.addSeparator()
         for entry in sorted(ui_registry.MENU_ENTRIES, key=lambda e: e.order):
             act = self.menu(entry.menu).addAction(entry.label)
             if entry.shortcut:
