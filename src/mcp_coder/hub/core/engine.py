@@ -28,6 +28,7 @@ from .cycles.base import Cycle, CycleContext, TriggeredCycle, cycle_repos
 from .engine_actions import ActionRunner, as_utc
 from .engine_cycles import CycleRunner
 from .engine_sources import SourceRunner
+from .favourite_entries import LOCAL_FAVOURITES_KEY, clean_local_favourites
 from .filters import (
     COLUMN_FILTERS_KEY,
     Filters,
@@ -64,12 +65,7 @@ from .rate_budget import utc_now
 from .repos import RepoRegistry
 from .results import ActionResult, CycleResult, RefreshOutcome
 from .rows.base import RowSelector
-from .rows.favourites import (
-    LOCAL_FAVOURITES_KEY,
-    clean_local_favourites,
-    prune_local_favourites,
-    toggle_local_favourite,
-)
+from .rows.favourites import prune_local_favourites, toggle_local_favourite
 from .scheduler import IntervalPolicy, ItemState, current_intervals, next_due
 from .settings import Settings, SettingsStore
 from .sources.base import FactSource

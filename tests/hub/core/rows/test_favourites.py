@@ -22,19 +22,16 @@ from mcp_coder.hub.core.rows.favourites import (
     FAVOURITES,
     FAVOURITES_SELECTOR,
     LOCAL_FAVOURITES,
-    LOCAL_FAVOURITES_KEY,
     LOCAL_FAVOURITES_SELECTOR,
-    clean_local_favourites,
     format_key,
     is_favourite,
     is_local_favourite,
-    parse_stored,
     prune_local_favourites,
     select_favourites,
     select_local_favourites,
     toggle_local_favourite,
 )
-from mcp_coder.hub.core.settings import DEFAULTS, Settings
+from mcp_coder.hub.core.settings import Settings
 from mcp_coder.mcp_workspace_github import IssueData
 from tests.hub.conftest import (
     DEFAULT_REPO,
@@ -134,13 +131,7 @@ def test_is_favourite_covers_both_kinds(
 
 def test_favourite_selector_names() -> None:
     assert LOCAL_FAVOURITES == "local_favourites"
-    assert LOCAL_FAVOURITES_KEY == "favourites.local"
     assert frozenset({FAVOURITES, LOCAL_FAVOURITES}) == FAVOURITE_SELECTORS
-
-
-def test_local_favourites_default_is_empty() -> None:
-    assert DEFAULTS["favourites"] == {"local": []}
-    assert Settings({}).get(LOCAL_FAVOURITES_KEY) == []
 
 
 # --------------------------------------------------------------- key helpers
@@ -148,44 +139,6 @@ def test_local_favourites_default_is_empty() -> None:
 
 def test_format_key() -> None:
     assert format_key(("o/r", 5)) == "o/r#5"
-
-
-@pytest.mark.parametrize(
-    ("entry", "expected"),
-    [
-        ("o/r#5", ("o/r", 5)),
-        ("Owner/Repo#123", ("Owner/Repo", 123)),
-        ("o/r5", None),
-        ("or#5", None),
-        ("o/r/x#5", None),
-        ("o/r#x", None),
-        ("o/r#-5", None),
-        ("o/r#0", None),
-        ("o/r#", None),
-        ("/r#5", None),
-        ("o/#5", None),
-        ("#5", None),
-        ("", None),
-    ],
-)
-def test_parse_stored(entry: str, expected: IssueKey | None) -> None:
-    assert parse_stored(entry) == expected
-
-
-@pytest.mark.parametrize(
-    "raw", [None, "o/r#1", 5, {"o/r#1": True}], ids=["none", "str", "int", "dict"]
-)
-def test_clean_local_favourites_non_list_is_empty(raw: object) -> None:
-    assert clean_local_favourites(raw) == []
-
-
-def test_clean_local_favourites_drops_bad_and_duplicate_entries() -> None:
-    raw = ["o/r#2", 7, None, "bad", "O/R#2", "o/r#1", ["o/r#3"], "o/r#0", "o/r#2"]
-    assert clean_local_favourites(raw) == ["o/r#2", "o/r#1"]
-
-
-def test_clean_local_favourites_accepts_tuple() -> None:
-    assert clean_local_favourites(("a/b#1", "a/b#2")) == ["a/b#1", "a/b#2"]
 
 
 def test_toggle_local_favourite_adds_once() -> None:

@@ -118,6 +118,10 @@ class FakeCache:
         """Record the save."""
         self._env.events.append((f"{self._kind}.save", self.url))
 
+    def open_prs(self) -> list[Any]:
+        """Return no open PRs."""
+        return []
+
 
 class FakeCacheClass:
     """Stand-in for ``BranchLookupCache`` / ``PullRequestCache`` (``load`` only)."""
