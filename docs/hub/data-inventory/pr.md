@@ -43,3 +43,27 @@ Checked against code on 2026-12-05 (mcp_coder branch `docs/hub-design`, mcp-work
 | `merged` | PR merged | `bool` | label `status-99` | same | jenkins watch `decide` (`watch_labels.py:315-319`) | issue cache labels | workflows; F9 | with the issue poll | state "merged" (R-41) | PR cell state | missing: F3 | useful | number lost once the PR is closed, unless remembered (`pr_state` row) |
 | `merge_ready` | Merge button may show | `bool` | derived | none (the bot uses `is_real_green` + `_check_alert_gate` live) | — | — | — | per publish | inline Merge (R-42, F9) | inline button | missing: F3 / F9 | must | add `not draft` and `mergeable_state` not `behind` / `blocked`; F9 re-reads the head before merging |
 | `trusted_commenters` | login allowlist for trust | `frozenset[str]` | config (?) via `get_trusted_commenters()` | mcp-workspace | pr_health (`checks.py:436`) | — | user | once per poll | trust rules | — | exists as-is | must | reference data, not per PR |
+
+## PR rows: open PRs without an issue row
+
+Source: `pr_health` (`hub/core/sources/pr_health.py`, value types in `sources/open_prs.py`), rows built by `hub/core/pr_rows.py`. Requirement R-43; row fields in data-model.md §4.10.
+
+- **Inverse lookup.** A PR is "in an issue row" iff a selected issue of its repo holds its number: `_Entry.last_pr`, the PR number of the issue's last assessment. After a failed branch or PR lookup (`lookup_error` names `branch` / `pr`) the issue keeps its previous `last_pr`, so its PR does not jump to a row of its own. Every other open PR of a shown repo is a candidate; the setting `prs.unlinked` (`mine` / `all` / `none`, see hub-memory-and-settings.md) or a local favourite picks it.
+- **`OPEN_PRS` global fact** (`PartKey[OpenPrs]`, published by every `pr_health` run):
+  - `OpenPrs.rows: tuple[PrRowData, ...]`, by repo order, then PR number. `PrRowData`: `key` (canonical `(owner/repo, PR number)`), `title`, `url` (`html_url`, else `<https_url>/pull/<n>`), `author`, `assignees`, `draft`, `head_branch`, `selected_by` (`("unlinked_prs",)` when the setting picks the PR, empty for a PR collected only as a local favourite), `for_issues`, `health` (`PrHealth | None`), `error`.
+  - `OpenPrs.open_numbers: Mapping[str, frozenset[int]]`: casefolded `owner/repo` → all its open PR numbers, only for repos whose list was fetched without error this run. Read by the local-favourites prune (`open_pr_numbers(snapshot)`).
+  - A failed list fetch keeps the repo's previous rows with `error` set (why-line `PR health: …`); a stale `OPEN_PRS` fact marks the PR rows' PR and issue parts stale (greyed cells).
+- **`assess_open_pr(pr, ...)`** (`workflows/pr_health/assess.py`): the checks of `assess_pr` in full mode on one `OpenPullRequest`, sharing `_assess_found_pr` with it: merge conflict, CI of the head, author trust, then (trusted author only) alerts and review feedback. `PrHealth.issue_number` is `None`, `branch` the PR's head branch, `branch_status` `None`. Without an issue there is no comment watermark and no `label_events` read: review feedback = unresolved threads + standing changes-requested reviews; conversation comments never count. A failed check is logged as "… for PR #N: …" and named in `lookup_error`. Throttled like issues: a non-final result is re-assessed after 2 min (`RECHECK`), a final one is served from the cache slots on every run; memory `_pr_memory`, separate from the issue memory, holds only keys that are rows this run.
+- **`for #N` hint** (Title tooltip line `for #N, #M`; `FOR_ISSUES` cell): numbers that start a segment of the head branch (`(^|/)N[-_]`, e.g. `1631-fix`, `x/7_y`) plus the PR's closing references (`PullRequestManager.get_closing_issue_numbers`), kept only when `(repo, N)` is in `snapshot.issues`. A hint only: it never moves the PR into that issue's row.
+- **`draft`**: a `draft` flag in the PR cell, on PR rows only; issue rows show no draft flag (a draft PR is never `merge_ready` on either).
+- **Next action and attention**: data-model.md §4.10.
+
+Request cost per shown repo and `pr_health` run (after each issue poll, at most every 2 min):
+
+| Mode | Open-PR list | Per PR row |
+|---|---|---|
+| `none` (also `mine` while `me` is unknown) | read only when a local favourite of the repo is no open issue | favourite PRs only |
+| `mine` | read; one paged list call when the snapshot is older than 60 s, shared with the issue assessments | PRs I authored, am assigned to or asked to review, plus favourites |
+| `all` | same | every open PR no selected issue holds |
+
+Per PR row: `assess_open_pr` uses the same cache slots as an issue's PR (a final result costs 0 calls; a non-final one is re-checked at most every 2 min); closing references cost one GraphQL call per PR, memoised in `_pr_memory` until the PR's `updated_at` changes. A repo with no due issue and no list to read gets no `PullRequestCache` and no calls.

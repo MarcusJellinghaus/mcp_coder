@@ -69,7 +69,7 @@ The steps are the sub-issues of epic [#1561](https://github.com/MarcusJellinghau
 - **R-11** Status column shows number and name (`01: created`) after a small square chip in the label colour from `labels.json`; the cell keeps the row's attention tint. The label description is the tooltip.
 - **R-12** Tree grouped by work group, one level deep. Standalone issues sit alongside. Repo is a column, not a grouping, so a cross-repo chain is never split.
 - **R-13** Epic rows show progress ("3 of 10 done"), only when the issue has sub-issues (`sub_issues_total > 0`). An epic-flagged issue without sub-issues is shown as an ordinary issue: no group, no progress.
-- **R-14** Click a column header to sort. A sort keeps the groups: children sort inside their group; a group sorts by the extreme value in the sort direction over its header row and children (descending: the highest). Favourites stay on top. The first click sorts ascending, except Status: descending (furthest along on top; `99` / `99f`, merged rows included, come first). Right-click the header to show or hide columns; a column can be hidden by default. Sort, filters, visible columns, column widths and window geometry are remembered between runs.
+- **R-14** Click a column header to sort. A sort keeps the groups: children sort inside their group; a group sorts by the extreme value in the sort direction over its header row and children (descending: the highest). Favourites stay on top; Pull requests without issue (R-43) stays last. The first click sorts ascending, except Status: descending (furthest along on top; `99` / `99f`, merged rows included, come first). Right-click the header to show or hide columns; a column can be hidden by default. Sort, filters, visible columns, column widths and window geometry are remembered between runs.
 - **R-15** Next Action tooltip explains why the row is listed and why it got this action (e.g. "folder still exists, VS Code closed, label changed since launch"), from the same signals as `vscodeclaude status --explain`.
 - **R-16** Shows when issues were last fetched, per repo.
 
@@ -92,6 +92,7 @@ The steps are the sub-issues of epic [#1561](https://github.com/MarcusJellinghau
 - **R-40** PR column: PR number once the issue has one; double-click opens it.
 - **R-41** Flags: merge conflict, failing CI, code-scanning alerts, unresolved review comments / changes requested, merge failed. Also shows: CI running, approved, auto-merge, merged. Same checks as the coordinator's PR-health.
 - **R-42** Merge button, shown only when the PR is green and mergeable. Uses the existing auto-merge step (squash, HEAD SHA guard, code-scanning check, sets `status-99`).
+- **R-43** Rule: with View → Pull requests without issue = **All**, every open PR of a shown repo is visible — in its issue's row, or as a row of its own in the group **Pull requests without issue**, after the issue groups (last under any sort, R-14). Never in both. The submenu offers **Mine** (default: I am the author, an assignee or a requested reviewer), **All** and **None**; the choice is remembered and re-checks the PRs at once. A local favourite PR (R-100) always gets a row, whatever the choice. A PR row shows Repo, `#` (the PR number; double-click opens the PR), Title (tooltip `for #N` when its branch or closing references name a cached issue of the repo), PR (with a `draft` flag), Assigned to and the optional **Author** column (hidden by default); Status, Session, Jenkins and Tasks stay empty. Next Action: `resolve conflict`, `fix CI`, `merge`, `review` (someone else's unapproved PR), else `waiting for @<author>`. Dark red for an untrusted PR author or feedback (R-47). PR rows show in every view mode and are never greyed. Issue-only actions (open issue, refresh, history, Status double-click) are not offered on PR rows.
 
 ### Attention colours
 
@@ -104,7 +105,7 @@ Levels come from the status label's `attention` field in `labels.json`, plus rul
 ### Actions
 
 - **R-50** Context menu per row with every action that applies: open issue, open PR, open console, refresh, merge, assign to me, unassign me, open session, history. **Assign to me** applies to unassigned open rows once the hub knows the current user; it asks for confirmation when assigning can start a session (Launch interactive on for the repo, session-eligible status, row not held). Hidden and refused under `--no-launch`. **Unassign me** applies to open rows where the current user is an assignee (also when others are assigned); no confirmation. The issue's session then becomes ineligible and is removed by the Launch interactive cycle once it is inactive and clean. Hidden and refused under `--no-launch`.
-- **R-51** Double-click: issue number → GitHub issue; Status cell → quick refresh of that issue; Jenkins cell → console; PR cell → PR.
+- **R-51** Double-click: issue number → GitHub issue (on a PR row, R-43: the PR); Status cell → quick refresh of that issue; Jenkins cell → console; PR cell → PR.
 - **R-52** Issue history (detail view): one timeline of status changes (time, from → to) and Jenkins builds (step, number, start, duration, result, console link). GitHub timeline is fetched only when the view opens.
 
 ### Repos and toggles
@@ -138,7 +139,7 @@ Levels come from the status label's `attention` field in `labels.json`, plus rul
 
 ### Background use and extras
 
-- **R-100** Favourites: never-closed issues (e.g. per-repo structure-update issues) marked by a label, always listed. Kept small. Local favourites on this machine too, without a GitHub write: row menu Add to / Remove from favourites, View → Add favourite… (Ctrl+Shift+F) for an issue that isn't shown (number, `repo#N`, `owner/repo#N` or issue URL, looked up in the cache); a closed issue leaves the list after the next full refresh. Title shows `★ ` for a local favourite. Toolbar toggle `Show favourites` (default on): on, favourites are listed in the Favourites group and pass every Show toggle; off, rows listed only as favourites are hidden and the group is gone.
+- **R-100** Favourites: never-closed issues (e.g. per-repo structure-update issues) marked by a label, always listed. Kept small. Local favourites on this machine too, without a GitHub write: row menu Add to / Remove from favourites (also on PR rows, R-43), View → Add favourite… (Ctrl+Shift+F) for an issue that isn't shown (number, `repo#N`, `owner/repo#N` or issue URL, looked up in the cache); a closed issue leaves the list after the next full refresh. Title shows `★ ` for a local favourite. Toolbar toggle `Show favourites` (default on): on, favourites are listed in the Favourites group and pass every Show toggle; off, rows listed only as favourites are hidden and the group is gone.
 - **R-101** Repo settings dialog: link to the repo on GitHub.
 - **R-102** Chore issues per repo, found by a configurable label.
 - **R-103** "Verify" per repo: runs `mcp-coder verify` for that repo, in the repo's folder (D-19).
