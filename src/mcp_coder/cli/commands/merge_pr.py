@@ -2,9 +2,11 @@
 
 Works only through the GitHub API on the PR's head SHA: never reads the local
 HEAD, never checks out, and writes nothing besides the merge itself (no labels,
-comments, rebase or push). Prints one result line on stdout:
-``merged PR #<pr> into <base>`` (exit 0) or ``refused: <token>`` (exit 1).
-Every error raises and ends at the top-level handler (exit 2).
+comments, rebase or push). Works on a local checkout (``--project-dir``) or,
+with ``--repo``, on a coordinator repo without any checkout. Prints one result
+line on stdout: ``merged PR #<pr> into <base>`` (exit 0) or
+``refused: <token>`` (exit 1). Every error raises and ends at the top-level
+handler (exit 2).
 """
 
 import argparse
@@ -14,9 +16,11 @@ from pathlib import Path
 
 from ...mcp_workspace_git import list_remote_branches
 from ...mcp_workspace_github import PRFeedback, PullRequestData, PullRequestManager
+from ...utils.repo_config import resolve_repo_url
 from ...workflow_steps.merge import check_ci_on_sha, pr_head_sha, squash_merge
 from ...workflow_steps.merge_alerts import run_alert_gate
 from ...workflow_steps.rebase import _poll_mergeable_state
+from ...workflow_utils.github_target import Target, manager_kwargs
 from ...workflow_utils.rate_limit import as_rate_limit
 from ...workflows.utils import resolve_project_dir
 
@@ -25,30 +29,42 @@ logger = logging.getLogger(__name__)
 _READY_STATES = frozenset({"clean", "has_hooks"})
 
 
-def _find_pr(project_dir: Path, issue_number: int) -> PullRequestData | str:
-    """Find the issue's single open PR among the matching remote branches.
+def _find_pr(target: Target, issue_number: int) -> PullRequestData | str:
+    """Find the issue's single open PR among the matching head branches.
+
+    A checkout (``Path``) takes the branch names from ``git ls-remote``; a repo
+    URL takes them from the open PRs' head branches. A GitHub error while
+    listing the open PRs yields no names, hence ``no-pr``.
 
     Args:
-        project_dir: Path to the project directory.
+        target: Project directory or GitHub repo URL.
         issue_number: GitHub issue number.
 
     Returns:
         The PR, or the refusal token ``no-pr`` / ``several-prs``.
 
     Raises:
-        RuntimeError: If listing the remote branches failed.
+        RuntimeError: If listing the remote branches of a checkout failed.
     """
-    remote = list_remote_branches(project_dir)
-    if not remote["success"]:
-        raise RuntimeError(
-            f"git ls-remote failed: {remote['stderr'] or remote['error']}"
-        )
+    manager: PullRequestManager | None
+    if isinstance(target, Path):
+        remote = list_remote_branches(target)
+        if not remote["success"]:
+            raise RuntimeError(
+                f"git ls-remote failed: {remote['stderr'] or remote['error']}"
+            )
+        names = remote["branches"]
+        manager = None
+    else:
+        manager = PullRequestManager(**manager_kwargs(target))
+        names = [pr["head_branch"] for pr in manager.list_pull_requests(state="open")]
     pattern = re.compile(rf"(^|/){issue_number}[-_]")
-    branches = [name for name in remote["branches"] if pattern.search(name)]
+    branches = list(dict.fromkeys(name for name in names if pattern.search(name)))
     if not branches:
-        logger.warning("No remote branch found for issue #%d", issue_number)
+        logger.warning("No head branch found for issue #%d", issue_number)
         return "no-pr"
-    manager = PullRequestManager(project_dir)
+    if manager is None:
+        manager = PullRequestManager(**manager_kwargs(target))
     prs = [
         pr
         for branch in branches
@@ -119,12 +135,12 @@ def _mergeable_token(state: str | None) -> str | None:
 
 
 def _decide(  # pylint: disable=too-many-return-statements
-    project_dir: Path, issue_number: int
+    target: Target, issue_number: int
 ) -> str:
     """Run the showstopper checks in order and merge when none blocks.
 
     Args:
-        project_dir: Path to the project directory.
+        target: Project directory or GitHub repo URL.
         issue_number: GitHub issue number.
 
     Returns:
@@ -134,7 +150,7 @@ def _decide(  # pylint: disable=too-many-return-statements
         RuntimeError: On a rate limit reported by the alert gate or the merge
             call (HTTP 429).
     """
-    found = _find_pr(project_dir, issue_number)
+    found = _find_pr(target, issue_number)
     if isinstance(found, str):
         return f"refused: {found}"
     pr = found
@@ -146,18 +162,20 @@ def _decide(  # pylint: disable=too-many-return-statements
     if pr["draft"]:
         return "refused: draft"
 
-    token = _review_token(PullRequestManager(project_dir).get_pr_feedback(number))
+    token = _review_token(
+        PullRequestManager(**manager_kwargs(target)).get_pr_feedback(number)
+    )
     if token is not None:
         return f"refused: {token}"
 
-    verdict = check_ci_on_sha(project_dir, branch, sha)
+    verdict = check_ci_on_sha(target, branch, sha)
     if verdict == "failed":
         return "refused: ci-failed"
     if verdict == "soft":
         logger.warning("No passed CI run on %s", sha)
         return "refused: ci-not-green"
 
-    gate = run_alert_gate(project_dir, number, sha)
+    gate = run_alert_gate(target, number, sha)
     if gate.verdict == "rate_limited":
         raise RuntimeError("GitHub rate limit hit while reading code-scanning alerts")
     if gate.verdict == "check_failed":
@@ -166,7 +184,7 @@ def _decide(  # pylint: disable=too-many-return-statements
     if gate.verdict == "alerts":
         return "refused: alerts"
 
-    token = _mergeable_token(_poll_mergeable_state(project_dir, branch))
+    token = _mergeable_token(_poll_mergeable_state(target, branch))
     if token is not None:
         return f"refused: {token}"
 
@@ -176,11 +194,11 @@ def _decide(  # pylint: disable=too-many-return-statements
     if token is not None:
         return f"refused: {token}"
 
-    if pr_head_sha(project_dir, branch) != sha:
+    if pr_head_sha(target, branch) != sha:
         logger.warning("PR #%d head moved away from %s", number, sha)
         return "refused: head-moved"
 
-    result = squash_merge(project_dir, pr, sha)
+    result = squash_merge(target, pr, sha)
     if result["outcome"] == "merged":
         return f"merged PR #{number} into {pr['base_branch']}"
     if result["status"] == 409:
@@ -196,19 +214,28 @@ def execute_merge_pr(args: argparse.Namespace) -> int:
     """Execute the gh-tool merge-pr command.
 
     Args:
-        args: Parsed arguments with ``issue_number`` and ``project_dir``.
+        args: Parsed arguments with ``issue_number``, ``project_dir`` and
+            ``repo``.
 
     Returns:
         0: Merged - ``merged PR #N into <base>`` printed to stdout
         1: Refused - ``refused: <token>`` printed to stdout
-        2: Error (invalid project dir, no GitHub token, auth error, rate
-           limit, branch listing failed, unexpected exception)
+        2: Error (invalid project dir, unknown --repo, --repo with
+           --project-dir, no GitHub token, auth error, rate limit, branch
+           listing failed (checkout only), unexpected exception)
     """
+    if args.repo and args.project_dir:
+        logger.error("--repo and --project-dir are mutually exclusive")
+        return 2
     try:
-        project_dir = resolve_project_dir(args.project_dir)
-        line = _decide(project_dir, args.issue_number)
+        target: Target = (
+            resolve_repo_url(args.repo)
+            if args.repo
+            else resolve_project_dir(args.project_dir)
+        )
+        line = _decide(target, args.issue_number)
     except ValueError as e:
-        # Invalid --project-dir, or no GitHub token.
+        # Invalid --project-dir, unknown --repo, or no GitHub token.
         logger.error("%s", e)
         return 2
     except Exception as e:  # pylint: disable=broad-exception-caught  # top-level CLI error boundary

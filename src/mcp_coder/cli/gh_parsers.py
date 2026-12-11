@@ -180,8 +180,10 @@ Exit codes:
         epilog="""Exit codes:
   0  Merged - "merged PR #N into <base>" printed to stdout
   1  Refused - "refused: <token>" printed to stdout
-  2  Error (invalid project dir, no repository or GitHub token, auth error,
-     rate limit, branch listing failed, unexpected exception)
+  2  Error (invalid project dir, unknown --repo, --repo with --project-dir,
+     no repository or GitHub token, auth error, rate limit, branch listing
+     failed (checkout only), unexpected exception)
+  With --repo, a GitHub error in the PR lookup (incl. auth, rate limit) refuses no-pr.
 
 Refusal tokens:
   no-pr, several-prs, draft, threads, changes-requested, review-read-failed,
@@ -190,6 +192,14 @@ Refusal tokens:
     )
     merge_pr_parser.add_argument("issue_number", type=int, help="GitHub issue number")
     add_project_dir_arg(merge_pr_parser)
+    merge_pr_parser.add_argument(
+        "--repo",
+        type=str,
+        default=None,
+        metavar="REPO",
+        help="Coordinator section name or owner/repo from the user config.toml: "
+        "merge that repo's PR without a local checkout. Not with --project-dir",
+    )
 
 
 def add_git_tool_parsers(subparsers: Any) -> None:

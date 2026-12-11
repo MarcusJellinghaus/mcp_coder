@@ -31,9 +31,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: `merge-pr --repo` — parser, `Target` threading, PR lookup through the API — [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation: tests in `tests/cli/commands/test_gh_tool_merge_pr.py`, then `--repo` in `cli/gh_parsers.py` and `Target` threading / PR lookup in `cli/commands/merge_pr.py`
-- [ ] Quality checks (mypy, ruff, targeted pytest) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: tests in `tests/cli/commands/test_gh_tool_merge_pr.py`, then `--repo` in `cli/gh_parsers.py` and `Target` threading / PR lookup in `cli/commands/merge_pr.py`
+- [x] Quality checks (mypy, ruff, targeted pytest) — fix all issues
+- [x] Commit message prepared
 
 ### Step 3: Hook — allow the two `--repo` forms — [step_3.md](./steps/step_3.md)
 
