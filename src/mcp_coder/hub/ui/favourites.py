@@ -1,10 +1,11 @@
-"""UI extension expanding the Favourites group the first time it appears.
+"""UI extension expanding the Favourites group each time it appears.
 
 The handler runs on the model's ``layoutChanged``, emitted once the rows are in
 place when an applied snapshot changes the tree's structure or order (a new
-Favourites group is an insertion) and on every sort. After the first
-expansion it does nothing for the rest of the run, so a later collapse by the
-user is respected.
+Favourites group is an insertion) and on every sort. Once expanded it does
+nothing while the group stays in the tree, so a collapse by the user is
+respected; when the group disappears (Show favourites off, no favourite left)
+the next appearance expands it again.
 """
 
 from __future__ import annotations
@@ -29,15 +30,16 @@ def install(
     app: QApplication,  # pylint: disable=unused-argument
     engine: HubEngineLike,  # pylint: disable=unused-argument
 ) -> None:
-    """Expand the Favourites group the first time it appears in this run."""
+    """Expand the Favourites group whenever it appears in the tree."""
     done = False
 
     def on_layout(*_args: Any) -> None:
         nonlocal done
-        if done:
-            return
         index = window.model.index_of(FAVOURITES_KEY)
-        if index.isValid():
+        if not index.isValid():
+            done = False
+            return
+        if not done:
             window.tree.expand(index)
             done = True
 

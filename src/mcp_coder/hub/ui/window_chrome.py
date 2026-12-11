@@ -6,7 +6,7 @@ from collections.abc import Callable
 from functools import partial
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QAction
+from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import QComboBox, QMenu, QMessageBox, QToolBar
 
 from ..core import ui_registry, view_modes
@@ -89,6 +89,8 @@ class WindowChrome(WindowActions):
         """Add the menu entries, grouped by menu in order of first appearance."""
         for entry in sorted(ui_registry.MENU_ENTRIES, key=lambda e: e.order):
             act = self.menu(entry.menu).addAction(entry.label)
+            if entry.shortcut:
+                act.setShortcut(QKeySequence(entry.shortcut))
             act.triggered.connect(partial(self._on_menu_action, entry.action_id))
 
     def _on_menu_action(self, action_id: str, _checked: bool = False) -> None:

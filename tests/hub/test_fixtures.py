@@ -110,3 +110,32 @@ def test_fake_engine_start_and_stop(fake_engine: FakeEngine) -> None:
     assert fake_engine.started is True
     fake_engine.stop()
     assert fake_engine.stopped is True
+
+
+def test_fake_engine_set_local_favourite_writes_store(fake_engine: FakeEngine) -> None:
+    seen: list[HubSnapshot] = []
+    fake_engine.on_snapshot = seen.append
+    future = fake_engine.set_local_favourite(("owner/repo", 3), True)
+    assert future.done()
+    assert future.result() is None
+    assert fake_engine.settings.get("favourites.local") == ["owner/repo#3"]
+    fake_engine.set_local_favourite(("owner/repo", 3), False)
+    assert fake_engine.settings.get("favourites.local") == []
+    assert fake_engine.local_favourites_set == [
+        (("owner/repo", 3), True),
+        (("owner/repo", 3), False),
+    ]
+    assert not seen
+
+
+def test_fake_engine_set_local_favourite_emits_pending_snapshot_first(
+    snapshot_builder: Callable[..., HubSnapshot], tmp_path: Path
+) -> None:
+    pending = snapshot_builder(rows=[make_row(key=("owner/repo", 3))])
+    engine = FakeEngine([pending], settings_path=tmp_path / "hub.json")
+    seen: list[HubSnapshot] = []
+    engine.on_snapshot = seen.append
+    future = engine.set_local_favourite(("owner/repo", 3), True)
+    assert seen == [pending]
+    assert engine.snapshot is pending
+    assert future.result() is None

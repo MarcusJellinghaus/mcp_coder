@@ -43,13 +43,12 @@ from mcp_coder.workflows.vscodeclaude.types import (
 from tests.hub.conftest import (
     DEFAULT_REPO,
     NOW,
-    make_assessment,
     make_context,
     make_issue,
     make_row,
     make_row_facts,
-    make_session,
 )
+from tests.hub.session_fixtures import make_assessment, make_session
 
 KEY = (DEFAULT_REPO, 1)
 SUMMARY_OK: dict[PartKey[Any], Fact[Any]] = {SESSIONS_SUMMARY: Fact(1, NOW)}

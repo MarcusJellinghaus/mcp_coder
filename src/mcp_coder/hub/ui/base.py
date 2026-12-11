@@ -48,6 +48,9 @@ class HubEngineLike(ToggleTarget, Protocol):
     def set_column_filters(self, mapping: Mapping[str, Sequence[str]]) -> Future[None]:
         """Save the column filters and re-publish without a poll."""
 
+    def set_local_favourite(self, key: IssueKey, on: bool) -> Future[None]:
+        """Add or remove a local favourite and re-publish without a poll."""
+
     def stop(self) -> None:
         """Stop the engine's threads."""
 

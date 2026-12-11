@@ -29,11 +29,10 @@ from tests.hub.conftest import (
     EngineFactory,
     FakeSource,
     SnapshotRecorder,
-    make_assessment,
     make_issue,
-    make_session,
     part_cell,
 )
+from tests.hub.session_fixtures import make_assessment, make_session
 
 K1 = (DEFAULT_REPO, 1)
 K2 = (DEFAULT_REPO, 2)

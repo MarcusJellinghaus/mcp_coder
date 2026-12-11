@@ -28,6 +28,7 @@ def test_toolbar_toggles_registered() -> None:
         ("show_bot", "Show bot", 10, "filters.show_bot"),
         ("show_human", "Show human", 20, "filters.show_human"),
         ("show_unassigned", "Show unassigned", 30, "filters.show_unassigned"),
+        ("show_favourites", "Show favourites", 32, "filters.show_favourites"),
         ("launch_interactive", "Launch interactive", 35, "launch.interactive"),
         ("launch_bot", "Launch bot", 40, "launch.bot"),
     ]
@@ -56,10 +57,14 @@ def test_menu_entries_registered() -> None:
         ("View", "refresh", "Refresh", 10, "refresh"),
         ("View", "full_refresh", "Full refresh", 20, "full_refresh"),
         ("View", "clear_merged", "Clear merged rows", 30, "clear_merged"),
+        ("View", "add_favourite", "Add favourite…", 40, "add_favourite_dialog"),
         ("Settings", "repos", "Repos…", 10, "repos"),
         ("Settings", "open_config", "Open config", 20, "open_config"),
         ("Settings", "run_verify", "Run verify", 30, "run_verify"),
     ]
+    shortcuts = {e.id: e.shortcut for e in MENU_ENTRIES}
+    assert shortcuts.pop("add_favourite") == "Ctrl+Shift+F"
+    assert all(shortcut is None for shortcut in shortcuts.values())
 
 
 def test_toggle_with_and_without_tooltip() -> None:
@@ -113,4 +118,4 @@ def test_fake_toggle_and_menu_entry_are_listed(
     monkeypatch.setattr(ui_registry, "MENU_ENTRIES", [*ui_registry.MENU_ENTRIES, entry])
     assert ui_registry.TOOLBAR_TOGGLES[-1] is toggle
     assert ui_registry.MENU_ENTRIES[-1] is entry
-    assert len(ui_registry.TOOLBAR_TOGGLES) == 6
+    assert len(ui_registry.TOOLBAR_TOGGLES) == 7

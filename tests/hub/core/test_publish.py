@@ -415,6 +415,55 @@ def test_no_favourites_group_without_favourite(
     assert groups == [(KEY2, [])]
 
 
+def _show_favourites_publish(
+    monkeypatch: pytest.MonkeyPatch, show_favourites: bool
+) -> list[tuple[IssueKey, list[IssueKey]]]:
+    """Publish an active favourite plus a label-only and a local-only favourite."""
+    key3, key4 = ("owner/repo", 3), ("owner/repo", 4)
+    issues = {
+        KEY1: Fact(make_issue(1, labels=["status-04:plan-review", "favourite"]), NOW),
+        KEY2: Fact(make_issue(2, labels=["status-04:plan-review"]), NOW),
+        key3: Fact(make_issue(3, labels=["status-01:created", "favourite"]), NOW),
+        key4: Fact(make_issue(4, labels=["status-01:created"]), NOW),
+    }
+    settings = Settings(
+        {
+            "filters": {"show_favourites": show_favourites},
+            "favourites": {"local": ["owner/repo#4"]},
+        }
+    )
+    monkeypatch.setattr(publish, "load_label_catalogue", load_label_catalogue)
+    registries = _registries(
+        selectors=list(ROW_SELECTORS), contributors=list(CONTRIBUTORS)
+    )
+    snapshot, _ = build_snapshot(
+        _inputs(_view(issues=issues), settings=settings), registries
+    )
+    return [
+        (group.key, [child.key for child in group.children])
+        for group in snapshot.groups
+    ]
+
+
+def test_show_favourites_on_lifts_every_favourite(
+    calls: Calls, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    del calls
+    groups = _show_favourites_publish(monkeypatch, True)
+    assert groups[0][0] == FAVOURITES_KEY
+    assert set(groups[0][1]) == {KEY1, ("owner/repo", 3), ("owner/repo", 4)}
+    assert [key for key, _ in groups[1:]] == [KEY2]
+
+
+def test_show_favourites_off_has_no_favourites_group(
+    calls: Calls, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    del calls
+    groups = _show_favourites_publish(monkeypatch, False)
+    assert FAVOURITES_KEY not in [key for key, _ in groups]
+    assert {key for key, _ in groups} == {KEY1, KEY2}
+
+
 def test_empty_link_index_without_builders(calls: Calls) -> None:
     del calls
     snapshot, _ = build_snapshot(_inputs(_view(issues=issue_facts(1))), _registries())

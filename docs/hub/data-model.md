@@ -112,7 +112,7 @@ class ViewMode:                                     # registry VIEW_MODES; toolb
 | Next tasks in groups | `groups` | `next` | F5 |
 | All | `all` | `colours` | H1a |
 
-Scopes: `active` = the `active` selector (+ favourites, F11), which also picks every `AssessContext.status_rows` key with cached `IssueData` (session rows and launch rows); `groups` = `active` plus every open member of a `LinkIndex` component that has an active row (F5's selector; epics and not-started members included); `all` = every open cached issue of the shown repos (H1a's `all_open`). Every scope also runs the `kept_merged` selector (`hub/core/rows/merged.py`): closed issues this run saw open and active (`RowMemory.seen_active_open`) that were merged — label `merged`, or a remembered `RowMemory.last_pr_number` — and not dismissed. Kept rows are context rows: greyed in every mode, `Attention.NONE`, ranked last. Highlight → `dimmed`: `colours` none; `active` = `context`; `next` = `key not in links.next_to_pick`; kept rows in every mode. An unknown saved `view_mode` (step not merged) falls back to `active`.
+Scopes: `active` = the `active` selector (+ favourites: the `favourites` and `local_favourites` selectors, F11), which also picks every `AssessContext.status_rows` key with cached `IssueData` (session rows and launch rows); `groups` = `active` plus every open member of a `LinkIndex` component that has an active row (F5's selector; epics and not-started members included); `all` = every open cached issue of the shown repos (H1a's `all_open`). Every scope also runs the `kept_merged` selector (`hub/core/rows/merged.py`): closed issues this run saw open and active (`RowMemory.seen_active_open`) that were merged — label `merged`, or a remembered `RowMemory.last_pr_number` — and not dismissed. Kept rows are context rows: greyed in every mode, `Attention.NONE`, ranked last. Highlight → `dimmed`: `colours` none; `active` = `context`; `next` = `key not in links.next_to_pick`; kept rows in every mode. An unknown saved `view_mode` (step not merged) falls back to `active`.
 
 **Cost rule.** Cheap contributors (status, holds, links, label attention, priority) run for every row of the scope. Expensive sources (PR health, Jenkins builds) cover only issues the `active` selector picks, in every mode. The `sessions` source is not one of them: it reads the whole sessions file every 10 s, independent of the scope. The issue cache already holds every open issue (verified mcp-workspace `cache.py`: full refresh lists `state="open"` without filters or limit), so All adds no GitHub calls.
 
@@ -156,7 +156,7 @@ JENKINS: PartKey[JenkinsPart] = PartKey("jenkins")
 | cell `SESSION_CELL` | `SessionCell` — the row's session data plus `open_mode` (`workspace \| launch \| intervention \| None`) and `can_delete`, read by the Open session / Force-delete actions; `dirty_reason`, `launch_interactive` and `queued` feed the Next Action texts and the Assign to me confirm | `assess/interactive_session.py` | F1 |
 | cell `ASSIGNEES` | `tuple[str, ...]` — the assignees' logins, `me` for the current user (casefolded match); read by the Assigned to column | `assess/status.py` | — |
 
-Favourites (F11) need no cell: membership is `"favourites" in row.selected_by` (`rows/favourites.py`, `is_favourite(row)`); the Favourites group and the Show-filter exemption read it from there.
+Favourites (F11) need no cell: a row is a favourite when `favourites` (label) or `local_favourites` (this machine's list) is in `row.selected_by` (`rows/favourites.py`, `is_favourite(row)`); the Favourites group and the `Show favourites` rule read it from there. `Show favourites` on: favourites pass every Show toggle and are lifted into the Favourites group. Off: rows picked only by favourite selectors are dropped, other favourite rows go through the Show toggles like any row, and nothing is lifted.
 
 `get()` returns `None` when the part does not apply to the issue (source not registered, or the issue is outside its selection, e.g. a closed issue or a parent issue); `Fact.value is None` without error = the source looked and found nothing; `Fact.error` set = the source failed, the old value is kept and its cells grey (N-01).
 
@@ -357,7 +357,7 @@ Built by `assess_row()` from `RowFacts` + `AssessContext`; the highlight and ren
 |---|---|---|---|---|
 | `key`, `repo_name`, `title`, `url` | §4.1–4.2 | copied | Issue, Repo, Title | R-10 |
 | `selected_by` | `tuple[str, ...]` | names of the row selectors that picked the row | Next Action tooltip "listed because …" | R-15 |
-| `context` | `bool` | not picked by the `active` selector (Groups / All scope or favourites only) | no next action; dimmed under highlight Active; kept rows (closed, picked only by `kept_merged`) are greyed in every mode, `Attention.NONE` and ranked last | R-05, R-13, R-100 |
+| `context` | `bool` | not picked by the `active` selector (Groups / All scope or favourites only, label or local) | no next action; dimmed under highlight Active; kept rows (closed, picked only by `kept_merged`) are greyed in every mode, `Attention.NONE` and ranked last | R-05, R-13, R-100 |
 | `status` | `StatusInfo \| None` | §4.3 | Status column | R-11 |
 | `category`, `assignment` | §4.3, §4.2 | — | Show bot / human / unassigned | R-02, R-03 |
 | `attention` | `Attention` NONE / YELLOW / RED / DARK_RED | max over contributors: label `attention`, PR code rules (F3), anomalies (2+ or unknown status labels, 2+ sessions), mismatch (F2) | row tint | R-45..R-47 |
@@ -421,12 +421,13 @@ An unreadable `hub.json` (not a JSON object, zero bytes, NUL bytes) → the sett
 | `repos.<name>` | `{show, interactive, bot: bool}` | H1a (entries F1, F4) | `{true, false, false}` | R-60, D-28 |
 | `launch` | `{interactive, bot: bool}` | H1a (entries F1, F4) | `{false, false}` | R-61 |
 | `view_mode` | `str`, a `ViewMode.id` | H1a (modes F5 too) | `active`; unknown id → `active` | R-05 |
-| `filters` | `{show_bot, show_human, show_unassigned: bool}` | H1a | `{true, true, true}` | R-02, R-03 |
+| `filters` | `{show_bot, show_human, show_unassigned, show_favourites: bool}` | H1a (`show_favourites` F11) | `{true, true, true, true}` | R-02, R-03, R-100 |
 | `column_filters` | `{<column id>: list[str]}` excluded values | F8 | `{}` | R-108 |
 | `table`, `window` | sort, widths, visible columns; geometry | H1b | `ColumnSpec.default_visible` | R-14 |
 | `tray` | `{close_to_tray: bool}` | F11 | `{true}` | R-105 |
 | `repo_extras.<name>.chore_label` | `str` per repo; empty = default | F12 | `chores` | R-102 |
 | `log` | `{level}` | F6 | `INFO` | R-82 |
+| `favourites.local` | `list[str]` of `owner/repo#N`, this machine's favourites; cleaned on every read and write; written by `HubEngine.set_local_favourite`, pruned after a full publish | F11 | `[]` | R-100 |
 
 The favourite label (R-100) is not a `hub.json` key: it is a `labels.json` `hub_labels` entry (`"favourite": true`).
 

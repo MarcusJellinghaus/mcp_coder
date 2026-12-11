@@ -59,6 +59,12 @@ from .rate_budget import utc_now
 from .repos import RepoRegistry
 from .results import ActionResult, CycleResult, RefreshOutcome
 from .rows.base import RowSelector
+from .rows.favourites import (
+    LOCAL_FAVOURITES_KEY,
+    clean_local_favourites,
+    prune_local_favourites,
+    toggle_local_favourite,
+)
 from .scheduler import IntervalPolicy, ItemState, current_intervals, next_due
 from .settings import Settings, SettingsStore
 from .sources.base import FactSource
@@ -522,6 +528,22 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
         self._store.update("view_mode", lambda _old: mode_id, notify=False)
         return self._publish_workers.submit(self._publish)
 
+    def set_local_favourite(self, key: IssueKey, on: bool) -> Future[None]:
+        """Add (``on``) or remove a local favourite and re-publish without a poll.
+
+        ``notify=False``: the change callback would refresh ``issue_cache`` and
+        stop cycles, neither of which a favourite needs.
+
+        Returns:
+            A future resolving once the re-publish ran.
+        """
+        self._store.update(
+            LOCAL_FAVOURITES_KEY,
+            lambda old: toggle_local_favourite(old, key, on),
+            notify=False,
+        )
+        return self._publish_workers.submit(self._publish)
+
     @staticmethod
     def _shown_repos(registry: RepoRegistry, settings: Settings) -> set[RepoName]:
         return {
@@ -601,10 +623,35 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
                 self._request_changed(snapshot, inputs)
             except Exception:  # pylint: disable=broad-exception-caught
                 logger.exception("Hub cycle signature check failed")
+            try:
+                self._prune_local_favourites(snapshot, registry)
+            except Exception:  # pylint: disable=broad-exception-caught
+                logger.exception("Hub local favourites prune failed")
         try:
             self._on_snapshot(snapshot)
         except Exception:  # pylint: disable=broad-exception-caught
             logger.exception("Hub on_snapshot callback failed")
+
+    def _prune_local_favourites(
+        self, snapshot: HubSnapshot, registry: RepoRegistry
+    ) -> None:
+        """Drop stored local favourites whose issue is closed or gone.
+
+        Writes only when the list changed, with ``notify=False`` and no
+        re-publish: a pruned key is no row, and full builds come often. The
+        write removes just the dropped entries from the current list, so an
+        add made meanwhile survives.
+        """
+        current = clean_local_favourites(self._store.get(LOCAL_FAVOURITES_KEY, []))
+        kept = prune_local_favourites(current, snapshot, registry)
+        if kept == current:
+            return
+        dropped = set(current) - set(kept)
+        self._store.update(
+            LOCAL_FAVOURITES_KEY,
+            lambda old: [e for e in clean_local_favourites(old) if e not in dropped],
+            notify=False,
+        )
 
     def _request_changed(self, snapshot: HubSnapshot, inputs: PublishInputs) -> None:
         """Request a run of every triggered cycle whose signature changed.

@@ -27,12 +27,11 @@ from mcp_coder.workflows.vscodeclaude.types import (
     VSCodeClaudeSession,
 )
 from tests.hub.conftest import (
-    make_assessment,
     make_issue,
     make_registry,
-    make_session,
     make_snapshot,
 )
+from tests.hub.session_fixtures import make_assessment, make_session
 
 
 @dataclass

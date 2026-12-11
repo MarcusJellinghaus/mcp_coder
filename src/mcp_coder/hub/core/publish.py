@@ -4,7 +4,7 @@ Pure apart from reading the bundled ``labels.json`` once per publish. Stages:
 Show filter → label catalogue → link index → pre-assess pass (``STATUS_ROWS``)
 → ``AssessContext`` → row selectors → ``assess_row`` → first-seen statuses →
 highlight + render values → Show + column filters → grouper → favourites lift
-→ footer.
+(skipped with Show favourites off) → footer.
 
 A footer-only publish (``footer_snapshot``) skips the row stages: it keeps the
 previous rows and groups while ``rows_reusable`` holds for the last full build.
@@ -358,12 +358,15 @@ def build_snapshot(  # pylint: disable=too-many-locals
     filterable = filterable_columns(registries.columns)
     saved_filters = clean_column_filters(settings.get(COLUMN_FILTERS_KEY, {}))
     column_filters = {cid: ex for cid, ex in saved_filters.items() if cid in filterable}
+    filters = Filters.from_settings(settings)
     rows = apply_filters(
         scope_rows,
-        Filters.from_settings(settings),
+        filters,
         column_filters=column_filters,
         columns=_filter_lookups(filterable),
     )
+    grouped = registries.grouper.group(rows, links, issues)
+    groups = lift_favourites(grouped, rows) if filters.show_favourites else grouped
     snapshot = HubSnapshot(
         issues=issues,
         global_facts=global_facts,
@@ -371,9 +374,7 @@ def build_snapshot(  # pylint: disable=too-many-locals
         view_mode=mode,
         scope_rows=scope_rows,
         rows=rows,
-        groups=tuple(
-            lift_favourites(registries.grouper.group(rows, links, issues), rows)
-        ),
+        groups=tuple(groups),
         footer=(),
         column_filters=column_filters,
         **_envelope(inputs),

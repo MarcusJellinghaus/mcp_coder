@@ -206,7 +206,7 @@ def test_refresh_issue_is_registered_row_action() -> None:
     assert REFRESH_ISSUE.applies(None, None, make_snapshot()) is True
 
 
-def test_row_menu_lists_open_refresh_issue_and_history() -> None:
+def test_row_menu_lists_open_refresh_issue_favourite_and_history() -> None:
     row = make_row()
     labels = [
         action.label
@@ -218,4 +218,4 @@ def test_row_menu_lists_open_refresh_issue_and_history() -> None:
             scope="row",
         )
     ]
-    assert labels == ["Open issue", "Refresh issue", "History"]
+    assert labels == ["Open issue", "Refresh issue", "Add to favourites", "History"]

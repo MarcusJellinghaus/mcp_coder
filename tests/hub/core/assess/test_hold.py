@@ -37,12 +37,11 @@ from tests.hub.catalogue_config import CATALOGUE_CONFIG
 from tests.hub.conftest import (
     DEFAULT_REPO,
     NOW,
-    make_assessment,
     make_context,
     make_issue,
     make_row_facts,
-    make_session,
 )
+from tests.hub.session_fixtures import make_assessment, make_session
 
 KEY = (DEFAULT_REPO, 1)
 X5: IssueKey = ("owner/x", 5)

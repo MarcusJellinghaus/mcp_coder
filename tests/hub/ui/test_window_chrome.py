@@ -117,6 +117,13 @@ def test_registries_build_the_window_chrome(
     assert show_bot.isChecked()
     show_bot.setChecked(False)
     assert engine.filters_set == [Filters(show_bot=False)]
+    show_favourites = window.toggle_actions["show_favourites"]
+    assert show_favourites.isChecked()
+    show_favourites.setChecked(False)
+    assert engine.filters_set[-1] == Filters(show_bot=False, show_favourites=False)
+    reopened = make_hub_window(FakeEngine(settings_path=settings_path))
+    assert not reopened.toggle_actions["show_favourites"].isChecked()
+    assert not reopened.toggle_actions["show_bot"].isChecked()
     probe = window.toggle_actions["probe"]
     assert not probe.isChecked()
     assert probe.toolTip() == "Probe tip"
@@ -195,3 +202,16 @@ def test_help_legend_is_the_last_menu_and_shows_the_legend(
     entry.trigger()
 
     assert shown == [(window, "Legend", ATTENTION_LEGEND)]
+
+
+def test_add_favourite_menu_entry_has_its_shortcut(
+    make_hub_window: Callable[..., Any],
+) -> None:
+    from PySide6.QtGui import QKeySequence
+
+    window = make_hub_window()
+    view = window.menu("View")
+    entry = next(a for a in view.actions() if a.text() == "Add favourite…")
+    assert entry.shortcut() == QKeySequence("Ctrl+Shift+F")
+    refresh = next(a for a in view.actions() if a.text() == "Refresh")
+    assert refresh.shortcut().isEmpty()

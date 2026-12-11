@@ -19,9 +19,9 @@ from tests.hub.conftest import (
     NOW,
     make_issue,
     make_registry,
-    make_session,
     make_snapshot,
 )
+from tests.hub.session_fixtures import make_session
 
 
 @pytest.fixture(autouse=True)

@@ -3,7 +3,8 @@
 Self-contained: imports production code and sibling modules of ``tests/hub``
 only, never other test packages.
 Pytest applies the fixtures to every subfolder of ``tests/hub/``; test modules
-import the plain helpers from ``tests.hub.conftest``.
+import the plain helpers from ``tests.hub.conftest`` (session helpers from
+``tests.hub.session_fixtures``).
 """
 
 from __future__ import annotations
@@ -60,21 +61,14 @@ from mcp_coder.hub.core.render import render_row
 from mcp_coder.hub.core.repos import RepoRegistry
 from mcp_coder.hub.core.results import ActionResult, CycleResult, SourceResult
 from mcp_coder.hub.core.rows.base import RowSelector
+from mcp_coder.hub.core.rows.favourites import (
+    LOCAL_FAVOURITES_KEY,
+    toggle_local_favourite,
+)
 from mcp_coder.hub.core.settings import Settings, SettingsStore
 from mcp_coder.hub.core.sources.base import PollContext
 from mcp_coder.hub.core.view_modes import VIEW_MODES
 from mcp_coder.mcp_workspace_github import IssueData
-from mcp_coder.workflows.vscodeclaude.types import (
-    Decision,
-    DetectionSignals,
-    IssueState,
-    LivenessRule,
-    LivenessVerdict,
-    SessionAction,
-    SessionAssessment,
-    Transition,
-    VSCodeClaudeSession,
-)
 from tests.hub.catalogue_config import CATALOGUE_CONFIG
 
 NOW = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
@@ -113,60 +107,6 @@ def make_issue(  # pylint: disable=too-many-arguments
         "author_association": None,
         "blocked_by_open": 0,
     }
-
-
-def make_session(
-    number: int, *, repo: str = DEFAULT_REPO, folder: str | None = None
-) -> VSCodeClaudeSession:
-    """Return a session of ``repo`` issue ``number``; folder ``C:/w/<name>_<n>``."""
-    return {
-        "folder": folder or f"C:/w/{repo.split('/')[-1]}_{number}",
-        "repo": repo,
-        "issue_number": number,
-        "status": "status-07:code-review",
-        "vscode_pid": None,
-        "vscode_pid_create_time": None,
-        "started_at": "2026-01-01T00:00:00Z",
-        "is_intervention": False,
-        "last_active": None,
-        "last_active_rule": None,
-    }
-
-
-def make_assessment(
-    folder: str,
-    *,
-    action: SessionAction = SessionAction.KEEP_ACTIVE,
-    reason: str = "",
-    is_open: bool = True,
-) -> SessionAssessment:
-    """Return an assessment of a live session in an existing folder."""
-    return SessionAssessment(
-        folder=folder,
-        signals=DetectionSignals(
-            folder_exists=True,
-            title_match=True,
-            cmdline_match=False,
-            pid_alive=False,
-            found_pid=None,
-            age_seconds=0.0,
-            within_grace=False,
-            directory_empty=False,
-            window_count=1,
-            title_authoritative=True,
-        ),
-        verdict=LivenessVerdict(active=True, rule=LivenessRule.TITLE),
-        issue_state=IssueState(
-            is_open=is_open,
-            is_stale=False,
-            is_blocked=False,
-            is_unassigned=False,
-            is_eligible=True,
-        ),
-        transition=Transition(flipped_to_inactive=False, prior_last_active=True),
-        decision=Decision(action=action, reason=reason, destructive=False),
-        git_status="Clean",
-    )
 
 
 def make_catalogue() -> LabelCatalogue:
@@ -366,6 +306,7 @@ class FakeEngine:  # pylint: disable=too-many-instance-attributes
         self.view_modes_set: list[str] = []
         self.filters_set: list[Filters] = []
         self.column_filters_set: list[dict[str, list[str]]] = []
+        self.local_favourites_set: list[tuple[IssueKey, bool]] = []
 
     def start(self) -> None:
         """Record the start."""
@@ -396,6 +337,23 @@ class FakeEngine:  # pylint: disable=too-many-instance-attributes
             notify=False,
         )
         self.column_filters_set.append({k: list(v) for k, v in mapping.items()})
+        return _resolved_none()
+
+    def set_local_favourite(self, key: IssueKey, on: bool) -> Future[None]:
+        """Save the local favourite to the store, record it, emit a pending snapshot.
+
+        A pending scripted snapshot reaches ``on_snapshot`` before the future is
+        returned, as the real engine publishes before its future resolves;
+        with none pending nothing is emitted.
+        """
+        self.settings.update(
+            LOCAL_FAVOURITES_KEY,
+            lambda old: toggle_local_favourite(old, key, on),
+            notify=False,
+        )
+        self.local_favourites_set.append((key, on))
+        if self._pending:
+            self.emit_next()
         return _resolved_none()
 
     def emit_next(self) -> HubSnapshot:

@@ -26,12 +26,11 @@ from tests.hub.catalogue_config import CATALOGUE_CONFIG
 from tests.hub.conftest import (
     DEFAULT_REPO,
     NOW,
-    make_assessment,
     make_context,
     make_issue,
     make_row_facts,
-    make_session,
 )
+from tests.hub.session_fixtures import make_assessment, make_session
 
 S01B = "status-01b:analysed-awaiting-blocker"
 S04 = "status-04:plan-review"

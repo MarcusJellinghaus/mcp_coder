@@ -138,7 +138,7 @@ Levels come from the status label's `attention` field in `labels.json`, plus rul
 
 ### Background use and extras
 
-- **R-100** Favourites: never-closed issues (e.g. per-repo structure-update issues) marked by a label, always listed. Kept small.
+- **R-100** Favourites: never-closed issues (e.g. per-repo structure-update issues) marked by a label, always listed. Kept small. Local favourites on this machine too, without a GitHub write: row menu Add to / Remove from favourites, View → Add favourite… (Ctrl+Shift+F) for an issue that isn't shown (number, `repo#N`, `owner/repo#N` or issue URL, looked up in the cache); a closed issue leaves the list after the next full refresh. Title shows `★ ` for a local favourite. Toolbar toggle `Show favourites` (default on): on, favourites are listed in the Favourites group and pass every Show toggle; off, rows listed only as favourites are hidden and the group is gone.
 - **R-101** Repo settings dialog: link to the repo on GitHub.
 - **R-102** Chore issues per repo, found by a configurable label.
 - **R-103** "Verify" per repo: runs `mcp-coder verify` for that repo, in the repo's folder (D-19).

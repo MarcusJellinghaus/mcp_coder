@@ -11,6 +11,7 @@ from ..assess.hold import BlockerHold, LabelHold
 from ..assess.status import is_status_reason
 from ..model import ISSUE, HoldReason, RowView
 from ..publish import STATUS_ROWS
+from ..rows.favourites import FAVOURITES, is_local_favourite
 from ..sources.issue_cache import LAUNCH_PREVIEW, ME
 from ..sources.sessions import SESSIONS
 from .base import ColumnSpec
@@ -28,6 +29,15 @@ LABEL_MARKER = "⏸"
 
 HELD_TIP = "Held — the bot will not start work on this issue."
 """First line of the Issue tooltip of a held row."""
+
+LOCAL_FAVOURITE_MARKER = "★ "
+"""Title cell prefix of a favourite on this machine."""
+
+LOCAL_FAVOURITE_TIP = "favourite on this machine"
+"""Title tooltip line of a local favourite."""
+
+LABEL_FAVOURITE_TIP = "favourite by GitHub label"
+"""Title tooltip line of a label favourite."""
 
 
 def _none(row: RowView) -> str | None:
@@ -70,6 +80,26 @@ def _issue_tip(row: RowView) -> str:
     """Return the hold explanation lines of a held row, then the issue URL."""
     lines = [HELD_TIP, *map(_hold_line, row.hold_reasons)] if row.hold_reasons else []
     return "\n".join([*lines, row.url])
+
+
+def _title_text(row: RowView) -> str:
+    """Return the title, prefixed with ``★ `` for a local favourite.
+
+    The sort key stays the casefolded title, so the marker does not change
+    the sort.
+    """
+    marker = LOCAL_FAVOURITE_MARKER if is_local_favourite(row) else ""
+    return f"{marker}{row.title}"
+
+
+def _title_tip(row: RowView) -> str:
+    """Return the title, then one line per favourite kind of the row."""
+    lines = [row.title]
+    if is_local_favourite(row):
+        lines.append(LOCAL_FAVOURITE_TIP)
+    if FAVOURITES in row.selected_by:
+        lines.append(LABEL_FAVOURITE_TIP)
+    return "\n".join(lines)
 
 
 def _status_text(row: RowView) -> str:
@@ -162,10 +192,10 @@ TITLE_COLUMN = ColumnSpec(
     width=360,
     default_visible=True,
     parts=frozenset({ISSUE}),
-    text=lambda row: row.title,
+    text=_title_text,
     sort_key=lambda row: row.title.casefold(),
     background=_none,
-    tooltip=lambda row: row.title,
+    tooltip=_title_tip,
 )
 STATUS_COLUMN = ColumnSpec(
     id="status",
