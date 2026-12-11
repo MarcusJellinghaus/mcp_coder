@@ -11,10 +11,11 @@ import pytest
 from mcp_coder.hub.core import actions as core_actions
 from mcp_coder.hub.core import ui_registry, view_modes
 from mcp_coder.hub.core.actions.base import Action, ActionContext
+from mcp_coder.hub.core.engine_futures import resolved
 from mcp_coder.hub.core.filters import Filters
 from mcp_coder.hub.core.model import HubSnapshot, RepoName, RowView, ViewMode
 from mcp_coder.hub.core.options import HubOptions
-from mcp_coder.hub.core.results import ActionResult
+from mcp_coder.hub.core.results import ActionResult, RefreshOutcome
 from mcp_coder.hub.core.ui_registry import (
     LAUNCH_BOT_TOOLTIP,
     MenuEntry,
@@ -180,6 +181,44 @@ def test_no_launch_disables_only_launch_toggles(
         assert action.isEnabled() is expected, toggle_id
 
 
+def test_toggles_are_raised_push_buttons_in_labelled_groups(
+    make_hub_window: Callable[..., Any], tmp_path: Path
+) -> None:
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QLabel, QPushButton
+
+    from mcp_coder.hub.core.settings import SettingsStore
+
+    path = tmp_path / "buttons_hub.json"
+    window = make_hub_window(FakeEngine(settings_path=path))
+
+    for toggle_id, button in window.toggle_actions.items():
+        assert isinstance(button, QPushButton), toggle_id
+        assert button.isCheckable(), toggle_id
+        assert button.focusPolicy() == Qt.FocusPolicy.NoFocus, toggle_id
+        assert not button.isFlat(), toggle_id
+        expected_kind = "switch" if toggle_id.startswith("launch_") else "filter"
+        assert button.property("kind") == expected_kind, toggle_id
+
+    toolbar = window.toolbar
+    actions = toolbar.actions()
+    labels: list[str] = []
+    for index, action in enumerate(actions):
+        widget = toolbar.widgetForAction(action)
+        if isinstance(widget, QLabel):
+            labels.append(widget.text())
+            assert index > 0
+            assert actions[index - 1].isSeparator(), widget.text()
+    assert labels == ["Show:", "Automation:"]
+
+    assert window.toggle_actions["show_bot"].text() == "Bot"
+    launch_bot = window.toggle_actions["launch_bot"]
+    assert launch_bot.text() == "Launch bot: OFF"
+    launch_bot.setChecked(True)
+    assert launch_bot.text() == "Launch bot: ON"
+    assert SettingsStore(path).get("launch.bot") is True
+
+
 def test_help_legend_is_the_last_menu_and_shows_the_legend(
     make_hub_window: Callable[..., Any],
     monkeypatch: pytest.MonkeyPatch,
@@ -257,7 +296,119 @@ def test_add_favourite_menu_entry_has_its_shortcut(
     entry = next(a for a in view.actions() if a.text() == "Add favourite…")
     assert entry.shortcut() == QKeySequence("Ctrl+Shift+F")
     refresh = next(a for a in view.actions() if a.text() == "Refresh")
-    assert refresh.shortcut().isEmpty()
+    assert refresh is window.refresh_action
+    assert refresh.shortcut() == QKeySequence("F5")
+    full = next(a for a in view.actions() if a.text() == "Full refresh")
+    assert full is window.full_refresh_action
+    assert full.shortcut() == QKeySequence("Shift+F5")
+
+
+def test_view_is_the_first_menu_and_starts_with_the_refresh_actions(
+    make_hub_window: Callable[..., Any],
+) -> None:
+    window = make_hub_window()
+    menus = window.menuBar().actions()
+    assert menus[0].text() == "View"
+    assert menus[-1].text() == "Help"
+    view = window.menu("View").actions()
+    assert view[0] is window.refresh_action
+    assert view[1] is window.full_refresh_action
+    assert view[2].isSeparator()
+
+
+def test_refresh_button_sits_at_the_right_end_of_the_toolbar(
+    make_hub_window: Callable[..., Any],
+) -> None:
+    from PySide6.QtWidgets import QSizePolicy
+
+    window = make_hub_window()
+    toolbar = window.toolbar
+    actions = toolbar.actions()
+    assert actions[-1] is window.refresh_action
+    spacer = toolbar.widgetForAction(actions[-2])
+    assert spacer.sizePolicy().horizontalPolicy() == QSizePolicy.Policy.Expanding
+    assert toolbar.widgetForAction(window.refresh_action).text() == "⟳"
+    assert window.refresh_action.toolTip() == "Refresh all (F5)"
+
+
+def test_refresh_actions_route_to_engine_refresh(
+    qtbot: Any,
+    make_hub_window: Callable[..., Any],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QApplication
+
+    engine = FakeEngine(settings_path=tmp_path / "hub.json")
+    window = make_hub_window(engine)
+    refresh = window.refresh_action
+
+    refresh.trigger()
+    assert engine.refreshes == [(None, False)]
+    qtbot.waitUntil(refresh.isEnabled, timeout=2000)
+
+    window.full_refresh_action.trigger()
+    assert engine.refreshes[-1] == (None, True)
+    qtbot.waitUntil(refresh.isEnabled, timeout=2000)
+
+    monkeypatch.setattr(
+        QApplication, "keyboardModifiers", lambda: Qt.KeyboardModifier.ShiftModifier
+    )
+    refresh.trigger()
+    assert engine.refreshes[-1] == (None, True)
+    assert len(engine.refreshes) == 3
+    qtbot.waitUntil(refresh.isEnabled, timeout=2000)
+
+
+def test_refresh_disables_actions_and_shows_busy_until_done(
+    qtbot: Any, make_hub_window: Callable[..., Any], tmp_path: Path
+) -> None:
+    from concurrent.futures import Future
+
+    engine = FakeEngine(settings_path=tmp_path / "hub.json")
+    future: Future[RefreshOutcome] = Future()
+    engine.refresh_future = future
+    window = make_hub_window(engine)
+    refresh, full = window.refresh_action, window.full_refresh_action
+    footer = window.footer
+
+    refresh.trigger()
+    assert not refresh.isEnabled()
+    assert not full.isEnabled()
+    assert footer.busy.isVisibleTo(footer)
+    assert footer.busy.text() == "refreshing…"
+
+    future.set_result(RefreshOutcome.DONE)
+    qtbot.waitUntil(
+        lambda: (
+            refresh.isEnabled()
+            and full.isEnabled()
+            and not footer.busy.isVisibleTo(footer)
+        ),
+        timeout=2000,
+    )
+    assert refresh.toolTip().startswith("Refresh all (F5) · last refresh ")
+
+
+def test_paused_refresh_re_enables_the_actions(
+    qtbot: Any, make_hub_window: Callable[..., Any], tmp_path: Path
+) -> None:
+    engine = FakeEngine(settings_path=tmp_path / "hub.json")
+    engine.refresh_future = resolved(RefreshOutcome.PAUSED)
+    window = make_hub_window(engine)
+    refresh, full = window.refresh_action, window.full_refresh_action
+    footer = window.footer
+
+    refresh.trigger()
+    qtbot.waitUntil(
+        lambda: (
+            refresh.isEnabled()
+            and full.isEnabled()
+            and not footer.busy.isVisibleTo(footer)
+        ),
+        timeout=2000,
+    )
 
 
 BOT_TOGGLE = ToolbarToggle(

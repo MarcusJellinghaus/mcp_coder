@@ -12,7 +12,19 @@ from PySide6.QtWidgets import QMainWindow, QToolBar
 
 from .theme import is_dark
 
-__all__ = ["apply_chrome", "chrome_colours"]
+__all__ = [
+    "DARK_SWITCH_COLOURS",
+    "SWITCH_COLOURS",
+    "apply_chrome",
+    "chrome_colours",
+    "toggle_colours",
+]
+
+SWITCH_COLOURS = ("#2e7d32", "#ffffff")
+"""``(fill, text)`` of a checked switch button in a light palette."""
+
+DARK_SWITCH_COLOURS = ("#4caf50", "#000000")
+"""``(fill, text)`` of a checked switch button in a dark palette."""
 
 _TINT_FACTOR = 106
 """``QColor.darker`` factor of the tint in a light palette."""
@@ -41,11 +53,35 @@ def chrome_colours(palette: QPalette) -> tuple[QColor, QColor]:
     return tint, line
 
 
+def toggle_colours(palette: QPalette) -> tuple[QColor, QColor, QColor, QColor]:
+    """Return ``(checked fill, checked text, switch fill, switch text)``.
+
+    A checked toggle uses the palette's ``Highlight`` / ``HighlightedText``;
+    a checked switch the green of the light or dark palette.
+    """
+    fill = palette.color(QPalette.ColorRole.Highlight)
+    text = palette.color(QPalette.ColorRole.HighlightedText)
+    switch_fill, switch_text = (
+        DARK_SWITCH_COLOURS if is_dark(palette) else SWITCH_COLOURS
+    )
+    return fill, text, QColor(switch_fill), QColor(switch_text)
+
+
 def apply_chrome(window: QMainWindow, toolbar: QToolBar) -> None:
-    """Tint ``window``'s menu bar and ``toolbar``; draw a line under the toolbar."""
-    tint, line = chrome_colours(window.palette())
+    """Tint ``window``'s menu bar and ``toolbar``; draw a line under the toolbar.
+
+    The toolbar stylesheet also fills checked toggle buttons; ``switch``
+    buttons (dynamic property ``kind``) get the green fill.
+    """
+    palette = window.palette()
+    tint, line = chrome_colours(palette)
+    fill, text, switch_fill, switch_text = toggle_colours(palette)
     window.menuBar().setStyleSheet(f"QMenuBar {{ background-color: {tint.name()}; }}")
     toolbar.setStyleSheet(
         f"QToolBar {{ background-color: {tint.name()}; border: none; "
-        f"border-bottom: 1px solid {line.name()}; }}"
+        f"border-bottom: 1px solid {line.name()}; }}\n"
+        f"QToolBar QPushButton:checked {{ background-color: {fill.name()}; "
+        f"color: {text.name()}; }}\n"
+        f'QToolBar QPushButton[kind="switch"]:checked {{ '
+        f"background-color: {switch_fill.name()}; color: {switch_text.name()}; }}"
     )

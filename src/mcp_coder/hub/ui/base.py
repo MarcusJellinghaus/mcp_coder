@@ -12,7 +12,7 @@ from typing import Protocol
 
 from mcp_coder.hub.core.columns.base import ColumnSpec
 from mcp_coder.hub.core.model import IssueKey, RepoName
-from mcp_coder.hub.core.results import ActionResult
+from mcp_coder.hub.core.results import ActionResult, RefreshOutcome
 from mcp_coder.hub.core.ui_registry import ToggleTarget
 
 __all__ = ["HubEngineLike", "RunAction", "UiActionHandler", "locked_by_no_launch"]
@@ -41,6 +41,11 @@ class HubEngineLike(ToggleTarget, Protocol):
         repo: RepoName | None = None,
     ) -> Future[ActionResult]:
         """Run a registered action; the future resolves to its result."""
+
+    def refresh(
+        self, source: str | None = None, full: bool = False
+    ) -> Future[RefreshOutcome]:
+        """Poll one source (or every enabled one) now, bypassing the policy."""
 
     def set_view_mode(self, mode_id: str) -> Future[None]:
         """Save the view mode and re-publish without a poll."""

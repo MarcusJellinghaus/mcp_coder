@@ -11,13 +11,14 @@ from functools import partial
 from typing import Any, cast
 
 from PySide6.QtCore import QEvent, QPoint, Qt, QTimer
-from PySide6.QtGui import QAction, QCloseEvent, QKeySequence
+from PySide6.QtGui import QCloseEvent, QKeySequence
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
     QComboBox,
     QDockWidget,
     QMenu,
+    QPushButton,
     QToolBar,
     QTreeView,
 )
@@ -71,7 +72,7 @@ class HubMainWindow(WindowChrome):
         self._options = options
         self.close_hooks: list[CloseHook] = []
         self._menus: dict[str, QMenu] = {}
-        self.toggle_actions: dict[str, QAction] = {}
+        self.toggle_actions: dict[str, QPushButton] = {}
         self.docks: dict[str, QDockWidget] = {}
         self.setWindowTitle(_TITLE)
 
@@ -109,6 +110,7 @@ class HubMainWindow(WindowChrome):
         self.toolbar = QToolBar("Toolbar", self)
         self.toolbar.setObjectName("toolbar")
         self.view_mode_combo = QComboBox(self.toolbar)
+        self._build_refresh_actions()
         self._build_toolbar()
         self._build_menus()
         apply_chrome(self, self.toolbar)

@@ -29,6 +29,7 @@ from mcp_coder.hub.core.columns.base import ColumnSpec
 from mcp_coder.hub.core.cycles import CYCLES, launch_bot
 from mcp_coder.hub.core.cycles.base import CycleContext, Toggle
 from mcp_coder.hub.core.engine import HubEngine
+from mcp_coder.hub.core.engine_futures import resolved
 from mcp_coder.hub.core.filters import (
     COLUMN_FILTERS_KEY,
     Filters,
@@ -59,7 +60,12 @@ from mcp_coder.hub.core.model import (
 from mcp_coder.hub.core.options import HubOptions
 from mcp_coder.hub.core.render import render_row
 from mcp_coder.hub.core.repos import RepoRegistry
-from mcp_coder.hub.core.results import ActionResult, CycleResult, SourceResult
+from mcp_coder.hub.core.results import (
+    ActionResult,
+    CycleResult,
+    RefreshOutcome,
+    SourceResult,
+)
 from mcp_coder.hub.core.rows.base import RowSelector
 from mcp_coder.hub.core.rows.favourites import (
     LOCAL_FAVOURITES_KEY,
@@ -312,6 +318,8 @@ class FakeEngine:  # pylint: disable=too-many-instance-attributes
         self.filters_set: list[Filters] = []
         self.column_filters_set: list[dict[str, list[str]]] = []
         self.local_favourites_set: list[tuple[IssueKey, bool]] = []
+        self.refreshes: list[tuple[str | None, bool]] = []
+        self.refresh_future: Future[RefreshOutcome] = resolved(RefreshOutcome.DONE)
 
     def start(self) -> None:
         """Record the start."""
@@ -376,6 +384,13 @@ class FakeEngine:  # pylint: disable=too-many-instance-attributes
     ) -> Future[ActionResult]:
         """Delegate to the ``FakeActionRunner``."""
         return self.runner.run(action_id, key, repo)
+
+    def refresh(
+        self, source: str | None = None, full: bool = False
+    ) -> Future[RefreshOutcome]:
+        """Record the call; return ``refresh_future``."""
+        self.refreshes.append((source, full))
+        return self.refresh_future
 
 
 def issue_facts(

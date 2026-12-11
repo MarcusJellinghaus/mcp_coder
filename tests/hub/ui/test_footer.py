@@ -187,6 +187,31 @@ def test_message_does_not_show_a_missing_last_fetch(qtbot: Any) -> None:
     assert not footer.message.isVisibleTo(footer)
 
 
+def test_busy_slot_follows_the_message_slot_and_hides_when_empty(
+    qtbot: Any,
+) -> None:
+    footer = _footer(qtbot)
+    footer.update_items(ITEMS)
+    assert not footer.busy.isVisibleTo(footer)
+
+    footer.set_busy("refreshing…")
+    assert footer.busy.isVisibleTo(footer)
+    assert footer.busy.text() == "refreshing…"
+    left = footer._zones["left"]
+    assert left.indexOf(footer.message) == 0
+    assert left.indexOf(footer.busy) == 1
+
+    footer.update_items(ITEMS)
+    assert left.indexOf(footer.busy) == 1
+    assert _zone_ids(footer, "left") == ["last_fetch", "engine"]
+    assert left.indexOf(footer.labels["last_fetch"]) == 2
+
+    footer.set_busy("")
+    assert not footer.busy.isVisibleTo(footer)
+    assert footer.busy.text() == ""
+    assert _zone_ids(footer, "left") == ["last_fetch", "engine"]
+
+
 def test_window_footer_is_one_permanent_status_bar_widget(hub_window: Any) -> None:
     from mcp_coder.hub.ui.footer import FooterBar
 
