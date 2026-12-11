@@ -8,8 +8,11 @@ from mcp_coder.hub.core.groups import (
     FAVOURITES_KEY,
     FAVOURITES_LABEL,
     GROUPER,
+    PR_GROUP_KEY,
+    PR_GROUP_LABEL,
     FlatGrouper,
     WorkGroupGrouper,
+    append_pr_group,
     lift_favourites,
 )
 from mcp_coder.hub.core.model import GroupKey, GroupNode, IssueKey, LinkIndex, RowView
@@ -292,3 +295,29 @@ def test_lift_keeps_untouched_empty_node() -> None:
     lifted = lift_favourites([empty, _node(fav)], [fav])
     assert [n.key for n in lifted] == [FAVOURITES_KEY, empty.key]
     assert lifted[1] is empty
+
+
+def test_append_pr_group_adds_label_only_group_last() -> None:
+    issue = _row(CHILD_A)
+    pr_8 = make_row(key=(DEFAULT_REPO, 8), title="PR 8", kind="pr")
+    pr_3 = make_row(key=(DEFAULT_REPO, 3), title="PR 3", kind="pr")
+    nodes = FlatGrouper().group([issue], LinkIndex(), {})
+    out = append_pr_group(nodes, [issue, pr_8, pr_3])
+    assert [node.key for node in out] == [CHILD_A, PR_GROUP_KEY]
+    group = out[-1]
+    assert group.label == PR_GROUP_LABEL
+    assert group.row is None
+    assert group.summary is None
+    assert group.children == [pr_8, pr_3]
+
+
+def test_append_pr_group_without_pr_rows_is_unchanged() -> None:
+    issue = _row(CHILD_A)
+    nodes = FlatGrouper().group([issue], LinkIndex(), {})
+    assert append_pr_group(nodes, [issue]) == nodes
+
+
+def test_lift_favourites_drops_emptied_pr_group() -> None:
+    pr_row = make_row(key=(DEFAULT_REPO, 8), title="PR 8", kind="pr", selected_by=FAV)
+    out = lift_favourites(append_pr_group([], [pr_row]), [pr_row])
+    assert [node.key for node in out] == [FAVOURITES_KEY]
