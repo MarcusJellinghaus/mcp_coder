@@ -1,7 +1,8 @@
 """Row action ``open_pr``: open the row's pull request in the browser.
 
-Applies only when the ``PR_CELL`` of the row has a PR number; rows whose cell
-carries flags only ("CI failing", "merged") have nothing to open.
+Applies only when the ``PR_CELL`` of the row has a PR number: an open PR, or
+the remembered PR of a merged row. Rows whose cell carries flags only ("CI
+failing", "merged" without a remembered PR) have nothing to open.
 """
 
 from __future__ import annotations
@@ -25,7 +26,7 @@ def _pr_url(row: RowView | None) -> str | None:
 
 
 def _applies(row: RowView | None, repo: RepoName | None, snapshot: HubSnapshot) -> bool:
-    """Return whether the row has an open PR to show."""
+    """Return whether the row has a PR number: open, or remembered for a merged row."""
     del repo, snapshot
     return _pr_url(row) is not None
 

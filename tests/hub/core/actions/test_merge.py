@@ -16,27 +16,34 @@ from mcp_coder.hub.core.actions import ACTIONS
 from mcp_coder.hub.core.actions import merge as merge_action
 from mcp_coder.hub.core.actions.base import Action, ActionContext
 from mcp_coder.hub.core.actions.merge import MERGE
+from mcp_coder.hub.core.assess.base import assess_row
 from mcp_coder.hub.core.assess.interactive_session import SESSION_CELL, SessionCell
-from mcp_coder.hub.core.assess.pr_cell import PR_CELL, PrCell
+from mcp_coder.hub.core.assess.pr_cell import PR_CELL, PrCell, PrCellContributor
+from mcp_coder.hub.core.assess.status import StatusContributor
 from mcp_coder.hub.core.labels import StatusInfo, catalogue_from_config
 from mcp_coder.hub.core.memory import RowMemory
-from mcp_coder.hub.core.model import CellMap, HubSnapshot, RowView
+from mcp_coder.hub.core.model import CellMap, Fact, HubSnapshot, RowView
 from mcp_coder.hub.core.options import HubOptions
 from mcp_coder.hub.core.repos import RepoRegistry
 from mcp_coder.hub.core.results import ActionResult, SourceResult
 from mcp_coder.hub.core.settings import Settings
+from mcp_coder.hub.core.sources.pr_health import PR
 from mcp_coder.mcp_workspace_github import RepoIdentifier
 from mcp_coder.workflow_steps.merge import MergeOutcome
 from mcp_coder.workflow_utils.failure_handling import CommentField
+from mcp_coder.workflows.pr_health.assess import PrHealth
 from tests.hub.conftest import (
+    NOW,
     EngineFactory,
     FakeSource,
     SnapshotRecorder,
     issue_facts,
+    make_context,
     make_issue,
     make_registry,
     make_repo_ref,
     make_row,
+    make_row_facts,
     make_snapshot,
     wait_for,
 )
@@ -52,6 +59,26 @@ MERGED = "status-99:merged"
 STATUS_LABEL = {"pr_created": PR_CREATED, "merge_failed": MERGE_FAILED}
 
 _ABSENT: Any = object()
+
+GREEN_PR = PrHealth(
+    issue_number=1,
+    branch="1-x",
+    branch_status="linked",
+    pr_number=7,
+    pr_author="me",
+    head_sha=SHA,
+    draft=False,
+    base_branch="main",
+    mergeable_state="clean",
+    ci_status="completed",
+    ci_conclusion="success",
+    author_trusted=True,
+    alerts=(),
+    alerts_final=True,
+    trusted_feedback=False,
+    untrusted_feedback=(),
+)
+"""A merge-ready PR health."""
 
 
 def _status(internal_id: str) -> StatusInfo:
@@ -186,6 +213,25 @@ def test_applies_false(row: RowView) -> None:
 
 def test_applies_false_without_row() -> None:
     assert MERGE.applies(None, None, make_snapshot()) is False
+
+
+def test_applies_false_for_kept_row() -> None:
+    """A kept row's cell ignores the leftover merge-ready PR fact."""
+    issue = make_issue(1, labels=[PR_CREATED], state="closed")
+    facts = make_row_facts(issue, parts={PR.name: Fact(GREEN_PR, NOW)})
+    ctx = make_context(labels=REAL, memory={facts.key: RowMemory(last_pr_number=7)})
+    kept = assess_row(
+        facts,
+        ctx,
+        [StatusContributor(), PrCellContributor()],
+        selected_by=("kept_merged",),
+        stale=frozenset(),
+    )
+    cell = kept.cells.get(PR_CELL)
+    assert cell is not None
+    assert cell.number == 7
+    row = _row(pr=cell, context=True, selected_by=("kept_merged",))
+    assert MERGE.applies(row, None, make_snapshot()) is False
 
 
 def test_applies_and_runs_with_auto_merge_on(fake: _FakeMerge) -> None:

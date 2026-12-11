@@ -211,6 +211,14 @@ class EngineState:  # pylint: disable=too-many-instance-attributes
                 old = self._memory.get(key, RowMemory())
                 self._memory[key] = dataclasses.replace(old, status_first_seen_at=pair)
 
+    def record_seen_active(self, keys: Iterable[IssueKey]) -> None:
+        """Set ``RowMemory.seen_active_open`` for each key."""
+        with self.lock:
+            for key in keys:
+                old = self._memory.get(key, RowMemory())
+                if not old.seen_active_open:
+                    self._memory[key] = dataclasses.replace(old, seen_active_open=True)
+
     def view(self) -> StateView:
         """Return a copy of the state for one publish."""
         with self.lock:

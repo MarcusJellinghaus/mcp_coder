@@ -580,6 +580,12 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
                 snapshot, first_seen = build_snapshot(inputs, self._registries)
                 self._state.record_first_seen(first_seen)
                 snapshot = reuse_previous(self._snapshot, snapshot)
+                self._state.record_seen_active(
+                    row.key
+                    for row in snapshot.scope_rows
+                    if "active" in row.selected_by
+                    and snapshot.issues[row.key]["state"] == "open"
+                )
                 self._last_full = full_build(inputs)
                 full = True
         except Exception:  # pylint: disable=broad-exception-caught

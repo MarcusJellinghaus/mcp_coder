@@ -2,11 +2,11 @@
 
 Checked against code on 2026-12-05 (branch `docs/hub-design`). No hub code exists. Most rows are therefore missing, but Jenkins watch already keeps per-issue memory that matches `RowMemory` almost field for field: `Entry` in `watch_issues.py:43-57` and `PrState` in `watch_prs.py:52-62`. Repo-level config keys (`repo_url`, `executor_job_path`, `auto_merge`, …) are covered by the issue-side inventory.
 
-**Summary.** 27 rows. Status: 4 exist as-is · 1 exists, needs change · 22 missing. Relevance: 22 must · 5 useful · 0 drop candidates.
+**Summary.** 28 rows. Status: 6 exist as-is · 1 exists, needs change · 21 missing. Relevance: 22 must · 6 useful · 0 drop candidates.
 - **`RowMemory` has a working model in Jenkins watch:**
   - `Entry.log_label` + `log_end` ≈ `pending_label`;
   - `Entry.status_first_seen_at` ≈ `status_first_seen_at` (wall clock, set on label change; feeds the shared rule function, D-05, F15). `Entry.last_active` (monotonic) only drives the 10-min timer for follow-up labels and entries without a Jenkins listing;
-  - `PrState.number` / `branch` ≈ a `last_pr` that data-model.md lacks.
+  - `PrState.number` ≈ `RowMemory.last_pr_number` (the hub keeps no branch).
 
   The overlay rule also exists: `current_status` (`watch_labels.py:569`) prefers the issue read only when its `updated_at` is newer than the build end. data-model.md clears the overlay on "an issue read newer than `set_at`" without saying which timestamp. Cache `last_checked` would clear it too early; `updated_at` is what watch uses.
 - **Source-internal memory missing from data-model.md:**
@@ -16,7 +16,7 @@ Checked against code on 2026-12-05 (branch `docs/hub-design`). No hub code exist
   Both are "harmless to lose" but need an owner.
 - **`hub.json` §4.12 misses F6's `log` key** (`{"level": "INFO"}`, R-82).
 - **Folded:** overlay cleared by `current_status`'s `updated_at` vs. build-end rule (F2, data-model `RowMemory`); source-internal memory owners named (data-model §3); `log` key added (data-model §4.12).
-- **Closed (not needed):** `last_pr` in `RowMemory` (see pr.md); intervals stay code constants (D-08).
+- **Closed (not needed):** a remembered branch and the PR's merged / closed state from GitHub (`RowMemory.last_pr_number` holds only the number `pr_health` reported, see pr.md); intervals stay code constants (D-08).
 - **Intervals are code constants (D-08), not settings.** The existing ones (`DUPLICATE_PROTECTION_SECONDS` 60 s, watch `LIST_READ_MINUTES` 2, coordinator cron 1 min, `get_dispatch_delay_seconds` 15 s) bound how fresh the hub can be. Two examples: an issue poll more often than 60 s reuses the PR snapshot; F4's cycle sleeps 15 s after each dispatch inside the cycle.
 
 | Field | Meaning | Type | Origin | Produced today by | Used today by | Stored / cached | Written by | Refresh & cost | Hub use | Shown as / actions | Status | Relevance | Notes / risks |
@@ -26,7 +26,8 @@ Checked against code on 2026-12-05 (branch `docs/hub-design`). No hub code exist
 | `RowMemory.refreshed_at` | last quick refresh of the issue | `datetime \| None` | quick refresh completion (F7 `refresh_issue` via `refresh_issue_in_cache`) | none | — | memory | engine | per refresh | M1 / M3: issue read after the build end (F2) | tooltip "refreshed 14:03" | missing: F2 | must | — |
 | `RowMemory.last_build` | newest build seen for the issue | `BuildInfo \| None` | Jenkins source | none (watch keeps the whole previous listing instead) | — | memory | engine | per Jenkins poll | Jenkins cell after the build leaves the window; M1 reason line, M3 | Jenkins cell | missing: F2 | must | lost on restart: cell blank until the next build or F10 |
 | `RowMemory.busy` | pending row action | `str \| None` | action future | none; iCoder `begin_issue_fetch` / `end_issue_fetch` pattern | iCoder | memory | engine | per action | ignore repeat clicks (F7 AC); "merging…" (F9) | cell marker | missing: H1 / F7 / F9 | must | — |
-| `last_pr` (proposed) | last open PR number and branch of the issue | `(int, str) \| None` | PR source | none; watch `PrState.number`, `branch` (`watch_prs.py:55-56`) | jenkins watch merged / closed verdict | memory | engine | per PR assess | "merged #518"; dark red "PR closed unmerged" | PR cell | missing: not planned | useful | see pr.md `pr_state` |
+| `RowMemory.seen_active_open` | this hub run saw the issue open and picked by `active` | `bool` | engine, after every full build | `EngineState.record_seen_active` (`hub/core/state.py`) | `kept_merged` selector | memory | engine; reset by Dismiss merged/closed issue and View → Clear merged rows | per publish, free | keeps merged issues as rows until dismissed, cleared or the hub restarts | greyed row, `merged: N` footer | exists as-is | useful | a closed issue never sets it again, so a dismissed row stays gone; a reopened issue sets it again |
+| `RowMemory.last_pr_number` | last open PR number `pr_health` reported | `int \| None` | `pr_health` source (`SourceResult.memory`) | `pr_health` (`hub/core/sources/pr_health.py`); watch analogue `PrState.number` (`watch_prs.py:55`) | `kept_merged` selector; `pr_cell` | memory | engine | per PR assess | `#<pr> · merged` for merged rows; `open_pr` link | PR cell | exists as-is | useful | never cleared; no PR state read, so an unmerged close can show `merged` (see pr.md `pr_state`) |
 | PR source memory (last `PrHealth`, next re-assess time) | throttle state per PR | per issue | PR source | none | — | memory (source) | PR source | per poll | 2-min throttle for non-final PRs and the uncached no-PR CI path (F3) | — | missing: F3 | must | not in `RowMemory`; data-model.md mentions it only in prose |
 | Jenkins source memory (previous listing, builds whose log was parsed) | input of `changed_builds`, parse-once guard | `list[BuildInfo]`, `set[BuildKey]` | Jenkins source | watch keeps `previous` in its loop (`watch.py:441`) | jenkins watch | memory (source) + G5 log cache | Jenkins source | per poll | build-finished trigger (R-71) | — | missing: F2 | must | restart re-detects finished builds as "new": guard by log cache |
 | `me` | authenticated GitHub login | `str \| None` | `GET /user` once per token and host | `get_authenticated_username` → `_cached_login` (mcp-workspace `base_manager.py`) | vscodeclaude eligibility, assignment | process memory | GitHub | 1 call per process | `assignment`, `active` selector (R-01, R-03) | — | exists as-is | must | `AssessContext.me` |

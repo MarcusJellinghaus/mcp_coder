@@ -78,6 +78,29 @@ def _sessions_in_error(snapshot: HubSnapshot) -> bool:
     return state is not None and state.last_error is not None
 
 
+def _shown_closed_or_active(ctx: PollContext, wanted: str) -> list[int]:
+    """Return the numbers of the repo's scope rows that are active or closed.
+
+    A full refresh lists open issues only, so these are passed as
+    ``additional_issues`` to keep kept closed rows and active issues that
+    just closed. Open context rows are left out: they come back anyway.
+
+    Args:
+        ctx: The poll context; its last snapshot and active keys are read.
+        wanted: The repo full name, casefolded.
+    """
+    numbers: list[int] = []
+    for row in ctx.snapshot.scope_rows:
+        key = row.key
+        if key[0].casefold() != wanted:
+            continue
+        issue = ctx.snapshot.issues.get(key)
+        closed = issue is not None and issue["state"] == "closed"
+        if key in ctx.active_keys or closed:
+            numbers.append(key[1])
+    return numbers
+
+
 class IssueCacheSource:
     """Refreshes the issue cache of every shown repo, one repo per G2 call."""
 
@@ -111,10 +134,14 @@ class IssueCacheSource:
         repo_errors: dict[RepoName, str] = {}
         cached_ok: dict[str, dict[int, IssueData]] = {}
         for ref in shown:
-            cached, failed = build_cached_issues_by_repo(
-                [ref.name], sessions if sessions_ok else None, force_refresh=ctx.full
-            )
             wanted = ref.full_name.casefold()
+            numbers = _shown_closed_or_active(ctx, wanted)
+            cached, failed = build_cached_issues_by_repo(
+                [ref.name],
+                sessions if sessions_ok else None,
+                force_refresh=ctx.full,
+                extra_issues={ref.full_name: numbers} if numbers else None,
+            )
             hit = next(
                 (value for key, value in cached.items() if key.casefold() == wanted),
                 None,

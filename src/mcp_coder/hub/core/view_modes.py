@@ -6,6 +6,7 @@ import dataclasses
 from collections.abc import Callable, Sequence
 
 from .model import LinkIndex, RowView, ViewMode
+from .rows.merged import is_kept_merged
 
 Finisher = Callable[[RowView, bool], RowView]
 """Render-stage hook: returns the row with ``dimmed`` and its render values set."""
@@ -36,9 +37,12 @@ def resolve_view_mode(modes: Sequence[ViewMode], mode_id: str | None) -> ViewMod
 def is_dimmed(row: RowView, mode: ViewMode, links: LinkIndex) -> bool:
     """Return whether the mode's highlight dims ``row``.
 
-    ``colours`` dims nothing, ``active`` dims context rows, ``next`` dims rows
-    outside ``links.next_to_pick``.
+    Kept merged rows are always dimmed. Otherwise ``colours`` dims nothing,
+    ``active`` dims context rows, ``next`` dims rows outside
+    ``links.next_to_pick``.
     """
+    if is_kept_merged(row):
+        return True
     if mode.highlight == "active":
         return row.context
     if mode.highlight == "next":

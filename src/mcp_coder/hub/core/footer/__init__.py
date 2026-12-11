@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from .base import FooterSegment
-from .basic import ENGINE_STATE, LAST_FETCH, SETTINGS_NOTICE
+from .basic import ENGINE_STATE, KEPT_MERGED_SEGMENT, LAST_FETCH, SETTINGS_NOTICE
 from .filters import FILTERS_ACTIVE_SEGMENT
 from .jenkins import CPU_SEGMENT, EXECUTORS_SEGMENT
 from .launch_bot import LAUNCH_BOT_SEGMENT
@@ -15,6 +15,7 @@ SEGMENTS: list[FooterSegment] = [
     ENGINE_STATE,
     SETTINGS_NOTICE,
     RATE_LIMIT_SEGMENT,
+    KEPT_MERGED_SEGMENT,
     SESSIONS_SEGMENT,
     LAUNCH_BOT_SEGMENT,
     EXECUTORS_SEGMENT,
