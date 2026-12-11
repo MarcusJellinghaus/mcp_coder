@@ -47,9 +47,9 @@ See [step_3.md](./steps/step_3.md)
 ### Step 4: `/epic_run` delegates to `epic-run-operator`
 See [step_4.md](./steps/step_4.md)
 
-- [ ] Implementation: update `tests/icoder/test_repo_skills.py`, then `.claude/skills/epic_run/SKILL.md` and `watch_list_mode.md`
-- [ ] Quality checks (mypy, ruff, targeted pytest) — fix all issues
-- [ ] Commit message prepared: `fix(epic_run): route merge, branch and status writes through epic-run-operator`
+- [x] Implementation: update `tests/icoder/test_repo_skills.py`, then `.claude/skills/epic_run/SKILL.md` and `watch_list_mode.md`
+- [x] Quality checks (mypy, ruff, targeted pytest) — fix all issues
+- [x] Commit message prepared: `fix(epic_run): route merge, branch and status writes through epic-run-operator`
 
 ### Step 5: Docs for `epic-run-operator` and the script hook
 See [step_5.md](./steps/step_5.md)

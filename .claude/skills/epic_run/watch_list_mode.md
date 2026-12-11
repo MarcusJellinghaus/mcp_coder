@@ -40,7 +40,7 @@ Per-entry results name the entries as passed: `RESULT: <name> <entries>[ <detail
 | `your-turn <entry> status-10:pr-created (PR #N closed)` | The PR closed without a merge | Stop and ask |
 | `your-turn <entry> status-10:pr-created (PR lookup ambiguous)` | Several branches or open PRs for the issue | Stop and ask |
 | `done <entries>` | Closed, or a merged label | After-merge handling |
-| `done <entry> merged #<pr> into <base>` | The entry's PR merged | After-merge handling for `<base>`; issue still open (non-default base, or no `Closes #N`) → set `status-99:merged` (`github_issue_set_status`, `from_status="status-10:pr-created"`, `reference_name` for another repo's issue); ignored when the session's own `merge-pr` already merged that PR (`SKILL.md`, Merging) |
+| `done <entry> merged #<pr> into <base>` | The entry's PR merged | After-merge handling for `<base>`; issue still open (non-default base, or no `Closes #N`) → set `status-99:merged` through `epic-run-operator` (`status`, `from_status="status-10:pr-created"`, `reference_name` for another repo's issue); ignored when the session's own `merge-pr` already merged that PR (`SKILL.md`, Merging) |
 | `stuck <entries>` | A bot label disagrees with its builds (reason in parentheses, before `; listed`); an entry without a section: unchanged for 10 min, no reason | Stop (`SKILL.md`, "Stops that need the user") |
 | `problem <entries>` | A build ended failure, unstable or aborted | Failure handling |
 | `stalled <entries>` | A running build's log stopped growing | Failure handling |
