@@ -255,6 +255,20 @@ def build_failure_comment(
     return "\n".join(lines)
 
 
+def log_failure_banner(failure: WorkflowFailure) -> None:
+    """Log the shared WORKFLOW FAILED banner (ERROR): Category, Stage, Error.
+
+    Args:
+        failure: Structured failure information shown in the banner.
+    """
+    logger.error("=" * 60)
+    logger.error("WORKFLOW FAILED")
+    logger.error("Category: %s", failure.category)
+    logger.error("Stage: %s", failure.stage)
+    logger.error("Error: %s", failure.message)
+    logger.error("=" * 60)
+
+
 @log_phase("failure_comment")
 def handle_workflow_failure(
     failure: WorkflowFailure,
@@ -281,12 +295,7 @@ def handle_workflow_failure(
             name extraction when *None*.
     """
     # 1. Log failure banner
-    logger.error("=" * 60)
-    logger.error("WORKFLOW FAILED")
-    logger.error("Category: %s", failure.category)
-    logger.error("Stage: %s", failure.stage)
-    logger.error("Error: %s", failure.message)
-    logger.error("=" * 60)
+    log_failure_banner(failure)
 
     # 2. Resolve issue number
     resolved_issue_number = issue_number

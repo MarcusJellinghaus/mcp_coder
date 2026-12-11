@@ -18,6 +18,7 @@ from mcp_coder.workflow_utils.failure_handling import (
     get_diff_stat,
     handle_workflow_failure,
     llm_failure_reason,
+    log_failure_banner,
     post_issue_comment,
 )
 
@@ -125,6 +126,28 @@ class TestGetDiffStat:
         result = get_diff_stat(Path("/fake/project"))
 
         assert result == ""
+
+
+def test_log_failure_banner_logs_six_error_lines(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The banner is exactly six ERROR lines: rule, title, Category, Stage, Error, rule."""
+    with caplog.at_level("DEBUG", logger="mcp_coder.workflow_utils.failure_handling"):
+        log_failure_banner(WorkflowFailure("c", "s", "m"))
+
+    records = [
+        r
+        for r in caplog.records
+        if r.name == "mcp_coder.workflow_utils.failure_handling"
+    ]
+    assert [(r.levelno, r.getMessage()) for r in records] == [
+        (logging.ERROR, "=" * 60),
+        (logging.ERROR, "WORKFLOW FAILED"),
+        (logging.ERROR, "Category: c"),
+        (logging.ERROR, "Stage: s"),
+        (logging.ERROR, "Error: m"),
+        (logging.ERROR, "=" * 60),
+    ]
 
 
 class TestHandleWorkflowFailure:
