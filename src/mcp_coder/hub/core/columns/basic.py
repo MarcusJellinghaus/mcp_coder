@@ -6,10 +6,12 @@ Every render function is a pure function of one ``RowView``.
 from __future__ import annotations
 
 from ..actions.open_issue import OPEN_ISSUE
+from ..actions.open_pr import OPEN_PR
 from ..actions.refresh_issue import REFRESH_ISSUE
 from ..assess.hold import BlockerHold, LabelHold
 from ..assess.status import is_status_reason
 from ..model import ISSUE, HoldReason, RowView
+from ..pr_rows import FOR_ISSUES
 from ..publish import STATUS_ROWS
 from ..rows.favourites import FAVOURITES, is_local_favourite
 from ..sources.issue_cache import LAUNCH_PREVIEW, ME
@@ -38,6 +40,9 @@ LOCAL_FAVOURITE_TIP = "favourite on this machine"
 
 LABEL_FAVOURITE_TIP = "favourite by GitHub label"
 """Title tooltip line of a label favourite."""
+
+FOR_ISSUES_TIP = "for"
+"""Prefix of the Title tooltip line naming the issues a PR row's PR is for."""
 
 
 def _none(row: RowView) -> str | None:
@@ -93,12 +98,18 @@ def _title_text(row: RowView) -> str:
 
 
 def _title_tip(row: RowView) -> str:
-    """Return the title, then one line per favourite kind of the row."""
+    """Return the title, one line per favourite kind, then ``for #N, #M``.
+
+    The ``for`` line names the cached issues a PR row's branch or closing
+    references point to; rows without such issues have no ``for`` line.
+    """
     lines = [row.title]
     if is_local_favourite(row):
         lines.append(LOCAL_FAVOURITE_TIP)
     if FAVOURITES in row.selected_by:
         lines.append(LABEL_FAVOURITE_TIP)
+    if numbers := row.cells.get(FOR_ISSUES):
+        lines.append(f"{FOR_ISSUES_TIP} " + ", ".join(f"#{n}" for n in numbers))
     return "\n".join(lines)
 
 
@@ -182,7 +193,7 @@ ISSUE_COLUMN = ColumnSpec(
     sort_key=lambda row: row.key,
     background=_none,
     tooltip=_issue_tip,
-    double_click=(OPEN_ISSUE.id,),
+    double_click=(OPEN_ISSUE.id, OPEN_PR.id),
     link=lambda row: f"#{row.key[1]}",
 )
 TITLE_COLUMN = ColumnSpec(

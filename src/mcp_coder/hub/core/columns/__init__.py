@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from .assignees import ASSIGNED_TO_COLUMN
+from .author import AUTHOR_COLUMN
 from .base import ColumnSpec
 from .basic import (
     ISSUE_COLUMN,
@@ -26,5 +27,6 @@ COLUMNS: list[ColumnSpec] = [
     SESSION_COLUMN,
     NEXT_ACTION_COLUMN,
     ASSIGNED_TO_COLUMN,
+    AUTHOR_COLUMN,
     TASKS_COLUMN,
 ]
