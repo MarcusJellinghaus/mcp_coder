@@ -36,7 +36,7 @@ UNIT = (
     " and not install_integration and not jenkins_integration"
     " and not langchain_integration and not llm_integration and not mlflow_integration"
     " and not setup_integration and not textual_integration"
-    " and not hub_probe_integration and not hub_ui_integration and not integration"
+    " and not hub_probe_integration and not hub_ui_integration"
 )
 
 

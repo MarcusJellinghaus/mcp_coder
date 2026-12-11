@@ -40,7 +40,6 @@ class _StreamMock:
         return self._result
 
 
-@pytest.mark.integration
 @pytest.mark.claude_cli_integration
 class TestSubprocessCwdParameter:
     """Test that subprocess actually receives correct cwd parameter.

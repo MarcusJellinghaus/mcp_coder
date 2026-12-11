@@ -183,7 +183,6 @@ markers = [
     "copilot_cli_integration: tests that use real Copilot CLI executable (slow)",
     "install_integration: tests that run real uv subprocesses via mcp_coder.install",
     "setup_integration: tests that run real project setup toolchains (npm, cargo, uv) via mcp-coder setup",
-    "integration: general integration tests",
     # Regenerate snapshot baselines: pytest tests/icoder/test_snapshots.py --snapshot-update
     "textual_integration: tests requiring Textual TUI (headless app, pilot, snapshots)",
     "hub_probe_integration: real-data hub probe over the user's config.toml, sessions file and issue cache (opt-in; also needs MCP_CODER_HUB_PROBE=1)",
