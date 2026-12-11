@@ -138,13 +138,22 @@ def rebase_with_llm_fallback(
                 outcome, llm_detail=f"LLM rebase crashed: {exception_summary(exc)}"
             )
 
+        # branch_unchanged describes only a git-only conflict / rebase_failed.
         if result.push_rejected or result.branch_check == "error":
             return replace(
-                outcome, reason="push_failed", files=(), llm_detail=result.reason
+                outcome,
+                reason="push_failed",
+                files=(),
+                llm_detail=result.reason,
+                branch_unchanged=False,
             )
         if result.branch_check == "moved":
             return replace(
-                outcome, reason="branch_moved", files=(), llm_detail=result.reason
+                outcome,
+                reason="branch_moved",
+                files=(),
+                llm_detail=result.reason,
+                branch_unchanged=False,
             )
         if result.exit_code != 0:
             return replace(outcome, llm_detail=result.reason)
@@ -155,11 +164,13 @@ def rebase_with_llm_fallback(
                 reason="push_failed",
                 files=(),
                 llm_detail="LLM rebase succeeded, but the plain push was rejected",
+                branch_unchanged=False,
             )
         return replace(
             outcome,
             reason="ok",
             files=(),
             llm_detail=result.reason,
+            branch_unchanged=False,
             llm_stats=result.stats or LlmRebaseStats(0, 0, 0.0),
         )

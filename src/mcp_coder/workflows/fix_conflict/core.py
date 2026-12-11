@@ -239,9 +239,15 @@ def run_fix_conflict_workflow(
                 checks,
             )
         else:
+            # push_failed can follow a completed (LLM) rebase: only the push failed.
+            what = (
+                "branch not pushed"
+                if outcome.reason == "push_failed"
+                else "rebase did not complete"
+            )
             logger.warning(
-                "Fix conflict: ok - rebase did not complete (%s), but GitHub "
-                "reports no conflict%s (%s)",
+                "Fix conflict: ok - %s (%s), but GitHub reports no conflict%s (%s)",
+                what,
                 _plain_reason(outcome, branch),
                 extra,
                 total(),

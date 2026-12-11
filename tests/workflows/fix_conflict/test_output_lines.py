@@ -22,7 +22,11 @@ from mcp_coder.config.label_config import (
     load_labels_config,
 )
 from mcp_coder.utils.log_utils import OUTPUT
-from mcp_coder.workflow_steps.rebase import RebaseOutcome, RebaseReason
+from mcp_coder.workflow_steps.rebase import (
+    LlmRebaseStats,
+    RebaseOutcome,
+    RebaseReason,
+)
 from mcp_coder.workflows import rebase as rebase_module
 from mcp_coder.workflows.fix_conflict.core import (
     _plain_reason,
@@ -255,19 +259,41 @@ def test_conflict_then_llm_failed_line_set(
     assert "Rebase result:" not in " ".join(lines)
 
 
-def test_rebase_not_completed_but_clean_warns(
-    caplog: pytest.LogCaptureFixture,
+@pytest.mark.parametrize(
+    ("outcome", "expected"),
+    [
+        (
+            RebaseOutcome("dirty_tree", files=("x.py",)),
+            "Fix conflict: ok - rebase did not complete (uncommitted changes in "
+            "the working tree), but GitHub reports no conflict (<t>)",
+        ),
+        (
+            RebaseOutcome("push_failed", "main", "abc1234"),
+            "Fix conflict: ok - branch not pushed (push failed), "
+            "but GitHub reports no conflict (<t>)",
+        ),
+        (
+            RebaseOutcome(
+                "push_failed",
+                "main",
+                "abc1234",
+                llm_detail="LLM rebase succeeded, but the plain push was rejected",
+            ),
+            "Fix conflict: ok - branch not pushed (push failed - LLM rebase "
+            "succeeded, but the plain push was rejected), "
+            "but GitHub reports no conflict (<t>)",
+        ),
+    ],
+)
+def test_not_ok_outcome_but_clean_warns(
+    caplog: pytest.LogCaptureFixture, outcome: RebaseOutcome, expected: str
 ) -> None:
-    """Rebase did not complete, PR clean → one WARNING end line, then the label."""
+    """Not-ok outcome, PR clean → one WARNING end line, then the label."""
     caplog.set_level(OUTPUT)
-    outcome = RebaseOutcome("push_failed", "main", "abc1234")
     with _outcome_patches("clean", outcome):
         assert run_fix_conflict_workflow(_PROJECT_DIR, "claude") == 0
 
-    assert _warnings(caplog) == [
-        "Fix conflict: ok - rebase did not complete (push failed), "
-        "but GitHub reports no conflict (<t>)"
-    ]
+    assert _warnings(caplog) == [expected]
     assert _output(caplog) == [_label_line()]
 
 
@@ -325,6 +351,25 @@ def test_unknown_state_after_ok_rebase_line_set(
         _label_line(),
     ]
     assert not [m for m in lines if SECTION_PATTERN.search(m)]
+
+
+@pytest.mark.parametrize("fixed", [1, 3])
+def test_llm_ok_with_fixed_regressions_end_line(
+    caplog: pytest.LogCaptureFixture, fixed: int
+) -> None:
+    """LLM rebase ok after the fix loop → end line reports ``N regression(s) fixed``."""
+    caplog.set_level(OUTPUT)
+    outcome = RebaseOutcome(
+        "ok", "main", "abc1234", llm_stats=LlmRebaseStats(2, fixed, 90.0)
+    )
+    with _outcome_patches("clean", outcome):
+        assert run_fix_conflict_workflow(_PROJECT_DIR, "claude") == 0
+
+    assert _end_lines(caplog) == [
+        f"Fix conflict: ok - LLM rebase, 2 file(s) resolved, {fixed} regression(s)"
+        " fixed (<t>, checks <t>)"
+    ]
+    assert not _problems(caplog)
 
 
 def test_auto_merge_end_line_precedes_auto_merge(

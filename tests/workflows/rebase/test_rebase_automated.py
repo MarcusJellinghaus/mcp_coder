@@ -296,6 +296,36 @@ def test_llm_branch_check_stop(
 
 
 @pytest.mark.parametrize(
+    ("run_result", "push_ok", "reason"),
+    [
+        (RebaseRunResult(0, "Force-pushed feature (with lease)"), True, "ok"),
+        (RebaseRunResult(0, "Force-pushed feature (with lease)"), False, "push_failed"),
+        (RebaseRunResult(2, "rejected", push_rejected=True), True, "push_failed"),
+        (RebaseRunResult(2, "moved", branch_check="moved"), True, "branch_moved"),
+    ],
+)
+def test_llm_outcome_clears_branch_unchanged(
+    tmp_path: Path,
+    mocks: SimpleNamespace,
+    run_result: RebaseRunResult,
+    push_ok: bool,
+    reason: RebaseReason,
+) -> None:
+    """``branch_unchanged`` from the git-only stop never leaks into an LLM outcome."""
+    mocks.attempt.return_value = RebaseOutcome(
+        "conflict", "main", "abc1234", ("a.py",), branch_unchanged=True
+    )
+    mocks.run.side_effect = None
+    mocks.run.return_value = run_result
+    mocks.push.return_value = push_ok
+
+    result = _call(tmp_path)
+
+    assert result.reason == reason
+    assert result.branch_unchanged is False
+
+
+@pytest.mark.parametrize(
     "run_result",
     [
         RebaseRunResult(1, "Same file conflicted 3 times"),
