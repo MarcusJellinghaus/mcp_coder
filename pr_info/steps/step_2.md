@@ -132,7 +132,8 @@ _refresh_done: enable both actions; footer.set_busy("")
 
 `tests/hub/ui/test_footer.py`:
 - `set_busy("refreshing…")` shows the busy label with that text in the left zone after the
-  message slot; `set_busy("")` hides it; items still render after it.
+  message slot; `set_busy("")` hides it; items still render after it. Check visibility with
+  `footer.busy.isVisibleTo(footer)`, as the existing footer tests do (the footer is never shown).
 
 `tests/hub/ui/test_window_chrome.py` (`hub_ui_integration`):
 - View is the first menu-bar menu; Help still the last.
@@ -151,10 +152,13 @@ _refresh_done: enable both actions; footer.set_busy("")
   disables both actions until the queued `_refresh_done` runs, and in Qt 6 `trigger()` on a
   disabled action does nothing.
 - Busy: set `engine.refresh_future = Future()`; trigger; both actions disabled and
-  `footer.busy` visible with `refreshing…`; `set_result(RefreshOutcome.DONE)`; `qtbot.waitUntil`
-  both enabled, busy hidden, tooltip starts with `Refresh all (F5) · last refresh `.
+  `footer.busy.isVisibleTo(footer)` with text `refreshing…`; `set_result(RefreshOutcome.DONE)`;
+  `qtbot.waitUntil` both enabled, `not footer.busy.isVisibleTo(footer)`, tooltip starts with
+  `Refresh all (F5) · last refresh `. (`make_hub_window` never shows the window, so
+  `isVisible()` is always `False`.)
 - Rate-limit pause: set `engine.refresh_future = resolved(RefreshOutcome.PAUSED)`; trigger
-  `refresh_action`; `qtbot.waitUntil` both actions enabled again and `footer.busy` hidden.
+  `refresh_action`; `qtbot.waitUntil` both actions enabled again and
+  `not footer.busy.isVisibleTo(footer)`.
 
 Delete `tests/hub/core/actions/test_refresh.py`.
 
