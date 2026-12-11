@@ -35,6 +35,8 @@ from mcp_coder.workflow_steps.rebase import (
     _attempt_rebase_and_push,
     _poll_mergeable_state,
     _reset_hard,
+    comment_reason,
+    rebase_outcome_line,
 )
 from mcp_coder.workflow_utils.branch_linkage import is_branch_linked_to_issue
 from mcp_coder.workflow_utils.failure_handling import CommentField, exception_summary
@@ -207,7 +209,7 @@ def _failed(
         ("Mergeable state", state),
     ]
     if rebase is not None:
-        fields += [("Reason", rebase.reason), ("Base", rebase.base_branch)]
+        fields += [("Reason", comment_reason(rebase)), ("Base", rebase.base_branch)]
         if rebase.reason == "branch_moved":
             fields.append(("Next step", BRANCH_MOVED_NEXT_STEP))
     fields += extra
@@ -232,7 +234,7 @@ def _conflict_fields(rebase: RebaseOutcome) -> tuple[CommentField, ...]:
     """
     return (
         ("Stage", "Auto-merge rebase"),
-        ("Reason", "conflict"),
+        ("Reason", comment_reason(rebase)),
         ("Base", rebase.base_branch),
         ("Likely conflicting files", ", ".join(rebase.files) or None),
     )
@@ -415,8 +417,11 @@ def run_auto_merge(  # pylint: disable=too-many-return-statements
             logger.log(OUTPUT, "Auto-merge: PR is %s, rebasing once", state)
             before = get_latest_commit_sha(target)
             rebase = _attempt_rebase_and_push(target)
+            if not rebase.ok:
+                logger.log(
+                    OUTPUT, "%s", rebase_outcome_line(rebase, branch, "Auto-merge: ")
+                )
             if rebase.reason == "conflict":
-                logger.log(OUTPUT, "Auto-merge: rebase hit a conflict")
                 return MergeOutcome("pr_merge_conflict", _conflict_fields(rebase))
             if not rebase.ok:
                 if rebase.reason == "push_failed" and before:

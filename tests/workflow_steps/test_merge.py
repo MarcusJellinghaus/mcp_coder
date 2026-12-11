@@ -9,13 +9,18 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from mcp_coder.mcp_workspace_github import GithubException, GitHubRateLimitError
+from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.workflow_steps.merge import (
     MergeOutcome,
     is_real_green,
     resolve_merge_issue_number,
     run_auto_merge,
 )
-from mcp_coder.workflow_steps.rebase import BRANCH_MOVED_NEXT_STEP, RebaseOutcome
+from mcp_coder.workflow_steps.rebase import (
+    BRANCH_MOVED_NEXT_STEP,
+    BRANCH_MOVED_REASON,
+    RebaseOutcome,
+)
 
 _MODULE = "mcp_coder.workflow_steps.merge"
 _PROJECT = Path("/fake/project")
@@ -372,18 +377,26 @@ class TestRunAutoMergeStep3:
         mocks.rebase.assert_called_once()
         mocks.poll_state.assert_called_once()
 
-    def test_rebase_conflict_is_pr_merge_conflict(self, mocks: Mocks) -> None:
+    def test_rebase_conflict_is_pr_merge_conflict(
+        self, mocks: Mocks, caplog: pytest.LogCaptureFixture
+    ) -> None:
         mocks.pr_manager.merge_pull_request.return_value = REFUSED_405
         mocks.rebase.return_value = RebaseOutcome(
             "conflict", "main", "1234567", ("a.py", "b.py")
         )
 
-        outcome = run_auto_merge(_PROJECT, _BRANCH, verified_sha=_SHA)
+        with caplog.at_level(OUTPUT):
+            outcome = run_auto_merge(_PROJECT, _BRANCH, verified_sha=_SHA)
 
+        assert (
+            _MODULE,
+            OUTPUT,
+            "Auto-merge: rebase stopped on conflicts (likely in 2 file(s): a.py, b.py)",
+        ) in caplog.record_tuples
         assert outcome.label_id == "pr_merge_conflict"
         assert _fields(outcome) == {
             "Stage": "Auto-merge rebase",
-            "Reason": "conflict",
+            "Reason": "rebase stopped on conflicts",
             "Base": "main",
             "Likely conflicting files": "a.py, b.py",
         }
@@ -405,7 +418,7 @@ class TestRunAutoMergeStep3:
 
         mocks.reset_hard.assert_called_once_with(_PROJECT, _SHA)
         assert outcome.label_id == "merge_failed"
-        assert _fields(outcome)["Reason"] == "push_failed"
+        assert _fields(outcome)["Reason"] == "push failed"
         assert _fields(outcome)["Base"] == "main"
         assert _fields(outcome)["Mergeable state"] == "dirty"
 
@@ -417,7 +430,43 @@ class TestRunAutoMergeStep3:
 
         mocks.reset_hard.assert_not_called()
         assert outcome.label_id == "merge_failed"
-        assert _fields(outcome)["Reason"] == "rebase_failed"
+        assert _fields(outcome)["Reason"] == "rebase failed"
+
+    def test_rebase_failure_logs_outcome_line(
+        self, mocks: Mocks, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        mocks.pr_manager.merge_pull_request.return_value = REFUSED_405
+        mocks.rebase.return_value = RebaseOutcome("rebase_failed", "main")
+
+        with caplog.at_level(OUTPUT):
+            run_auto_merge(_PROJECT, _BRANCH, verified_sha=_SHA)
+
+        assert (
+            _MODULE,
+            OUTPUT,
+            "Auto-merge: rebase failed",
+        ) in caplog.record_tuples
+
+    def test_ok_rebase_logs_no_outcome_line(
+        self, mocks: Mocks, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        mocks.pr_manager.merge_pull_request.side_effect = [REFUSED_405, MERGED]
+        mocks.pr_manager.find_pull_request_by_head.side_effect = [
+            [_pr()],
+            [_pr()],
+            [_pr(_NEW_SHA)],
+        ]
+        mocks.latest_sha.side_effect = [_SHA, _NEW_SHA]
+        mocks.poll_ci.return_value = (_green(_NEW_SHA), True)
+
+        with caplog.at_level(OUTPUT):
+            run_auto_merge(_PROJECT, _BRANCH, verified_sha=_SHA)
+
+        assert not [
+            msg
+            for _, level, msg in caplog.record_tuples
+            if level == OUTPUT and "rebase" in msg and "rebasing once" not in msg
+        ]
 
     def test_branch_moved_adds_next_step_no_reset(self, mocks: Mocks) -> None:
         mocks.pr_manager.merge_pull_request.return_value = REFUSED_405
@@ -427,7 +476,7 @@ class TestRunAutoMergeStep3:
 
         mocks.reset_hard.assert_not_called()
         assert outcome.label_id == "merge_failed"
-        assert _fields(outcome)["Reason"] == "branch_moved"
+        assert _fields(outcome)["Reason"] == BRANCH_MOVED_REASON
         assert _fields(outcome)["Next step"] == BRANCH_MOVED_NEXT_STEP
         assert mocks.pr_manager.merge_pull_request.call_count == 1
 
