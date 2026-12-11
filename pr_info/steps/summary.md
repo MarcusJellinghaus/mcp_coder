@@ -62,8 +62,8 @@ No files created besides these plan files. No changes under `src/`.
 ## Steps
 
 1. Retry `PermissionError` on the cursor replace and the startup read (`_retry`).
-2. One save per burst in `main`, give-up without crashing, module docstring.
-3. `tool-inventory.md`: the follower also writes `<file>.cursor.tmp`.
+2. One save per burst in `main`, give-up without crashing, module docstring, and
+   `tool-inventory.md` (the follower also writes `<file>.cursor.tmp`).
 
 ## Out of scope
 
