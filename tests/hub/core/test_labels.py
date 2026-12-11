@@ -194,6 +194,17 @@ def test_failure_flag(extra: dict[str, Any], expected: bool) -> None:
     assert info.failure is expected
 
 
+def test_flow_read_from_config() -> None:
+    info = catalogue_from_config(_flag_config(flow=50)).status(
+        "status-06f:implementing-failed"
+    )
+    assert info is not None
+    assert info.flow == 50
+    created = catalogue_from_config(CONFIG).status("status-01:created")
+    assert created is not None
+    assert created.flow is None
+
+
 @pytest.mark.parametrize(
     ("extra", "expected"),
     [

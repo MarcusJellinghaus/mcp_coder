@@ -409,8 +409,12 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
         keyless = [g for g in rest if g.node.row is None and not g.children]
 
         def group_key(group: _Group) -> Any:
-            row = group.node.row if group.node.row is not None else group.children[0]
-            return row_key(row)
+            """Return the extreme sort key over the header row and the children."""
+            rows = list(group.children)
+            if group.node.row is not None:
+                rows.append(group.node.row)
+            keys = [row_key(row) for row in rows]
+            return max(keys) if desc else min(keys)
 
         return pinned + sorted(keyed, key=group_key, reverse=desc) + keyless
 
@@ -600,7 +604,7 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
         orientation: Qt.Orientation,
         role: int = Qt.ItemDataRole.DisplayRole,
     ) -> Any:
-        """Return the column header text; the Next Action header tooltip."""
+        """Return header text, Next Action tooltip, first-click sort order."""
         if orientation != Qt.Orientation.Horizontal or not (
             0 <= section < len(self._columns)
         ):
@@ -608,6 +612,12 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
         spec = self._columns[section]
         if role == Qt.ItemDataRole.DisplayRole:
             return spec.header
+        if role == Qt.ItemDataRole.InitialSortOrderRole:
+            return (
+                Qt.SortOrder.DescendingOrder
+                if spec.first_order == "desc"
+                else Qt.SortOrder.AscendingOrder
+            )
         if role == Qt.ItemDataRole.ToolTipRole and spec.id == _NEXT_ACTION:
             return ATTENTION_LEGEND
         return None

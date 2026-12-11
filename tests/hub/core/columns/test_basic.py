@@ -17,6 +17,7 @@ from mcp_coder.hub.core.columns.basic import (
     TITLE_COLUMN,
     hold_markers,
 )
+from mcp_coder.hub.core.labels import catalogue_from_config, load_label_catalogue
 from mcp_coder.hub.core.links import IssueRef
 from mcp_coder.hub.core.model import ISSUE, Attention, HoldReason, RowView
 from mcp_coder.hub.core.publish import STATUS_ROWS
@@ -172,11 +173,11 @@ def test_repo_column(row: RowView, expected: tuple[Any, ...]) -> None:
 @pytest.mark.parametrize(
     ("row", "expected"),
     [
-        (KNOWN, ("03:planning", None, "Bot plans", "03")),
-        (NO_STATUS, ("", None, None, "")),
-        (TWO_LABELS, ("?", None, _TWO_LABELS, "")),
-        (BUSY, ("01:created", None, "Fresh issue", "01")),
-        (CONTEXT, ("01:created", None, "Fresh issue", "01")),
+        (KNOWN, ("03:planning", None, "Bot plans", (2, 0, "03"))),
+        (NO_STATUS, ("", None, None, (0, 0, ""))),
+        (TWO_LABELS, ("?", None, _TWO_LABELS, (0, 0, ""))),
+        (BUSY, ("01:created", None, "Fresh issue", (2, 0, "01"))),
+        (CONTEXT, ("01:created", None, "Fresh issue", (2, 0, "01"))),
     ],
 )
 def test_status_column(row: RowView, expected: tuple[Any, ...]) -> None:
@@ -253,6 +254,45 @@ def test_status_sort_keeps_label_order() -> None:
         "01:created",
         "03:planning",
     ]
+
+
+def test_status_sort_follows_the_workflow_descending() -> None:
+    rows = [make_row(status=info) for info in load_label_catalogue().statuses.values()]
+    ordered = sorted(rows, key=STATUS_COLUMN.sort_key, reverse=True)
+    assert [row.status.short for row in ordered if row.status is not None] == [
+        "99f", "99", "91", "84", "83", "82", "81", "74", "73", "72", "71", "10",
+        "09f-timeout", "09f-mcp", "09f", "09", "08",
+        "17f-timeout", "17f-tasks", "17f-mcp", "17f-ci-unknown", "17f-ci", "17f", "17i", "17", "07",
+        "06f-timeout", "06f-prep", "06f-nochange", "06f-mcp", "06f-ci", "06f-blocked", "06f", "06", "05",
+        "14f-timeout", "14f-mcp", "14f", "14i", "14", "04",
+        "03f-timeout", "03f-prereq", "03f-mcp", "03f", "03", "02", "01b", "01",
+    ]  # fmt: skip
+    assert len(ordered) == len(rows)
+
+
+def test_status_without_flow_sorts_after_flow() -> None:
+    catalogue = catalogue_from_config(
+        {
+            "workflow_labels": [
+                {"name": "status-99:a", "color": "000000", "flow": 5},
+                {"name": "status-01:b", "color": "000000", "default": True},
+            ]
+        }
+    )
+    rows = [
+        make_row(key=("owner/repo", 1), status=catalogue.status("status-01:b")),
+        make_row(key=("owner/repo", 2), status=catalogue.status("status-99:a")),
+        make_row(key=("owner/repo", 3), status=None),
+    ]
+    ordered = sorted(rows, key=STATUS_COLUMN.sort_key)
+    assert [STATUS_COLUMN.text(row) for row in ordered] == ["", "99:a", "01:b"]
+
+
+def test_first_order() -> None:
+    assert STATUS_COLUMN.first_order == "desc"
+    others = {column.id: column.first_order for column in COLUMNS}
+    del others["status"]
+    assert set(others.values()) == {"asc"}
 
 
 def test_column_parts() -> None:

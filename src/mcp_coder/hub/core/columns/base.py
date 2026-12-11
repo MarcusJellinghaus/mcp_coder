@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
 from ..model import RowView
 
@@ -38,3 +38,5 @@ class ColumnSpec:  # pylint: disable=too-many-instance-attributes
     link: Callable[[RowView], str | None] | None = None
     """Link text inside the cell text (e.g. ``#7``); a click on it runs the first
     applicable ``double_click`` action. ``None`` (or a ``None`` result): no link."""
+    first_order: Literal["asc", "desc"] = "asc"
+    """Sort direction of the first click on the header."""

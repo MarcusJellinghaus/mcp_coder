@@ -83,9 +83,18 @@ def _status_text(row: RowView) -> str:
     return "?" if any(map(is_status_reason, row.attention_reasons)) else ""
 
 
-def _status_sort(row: RowView) -> str:
-    """Return the status prefix (e.g. ``01b``); rows without a status sort first."""
-    return row.status.short if row.status is not None else ""
+def _status_sort(row: RowView) -> tuple[int, int, str]:
+    """Return the workflow-order key: no status first, then ``flow``, then labels without it.
+
+    One tuple type for every row, so rows with and without a status compare.
+    Labels sharing a ``flow`` (a failure family) sort by their prefix.
+    """
+    status = row.status
+    if status is None:
+        return (0, 0, "")
+    if status.flow is None:
+        return (2, 0, status.short)
+    return (1, status.flow, status.short)
 
 
 def _status_chip(row: RowView) -> str | None:
@@ -172,6 +181,7 @@ STATUS_COLUMN = ColumnSpec(
     double_click=(REFRESH_ISSUE.id,),
     filter_values=lambda row: (_status_text(row),),
     chip=_status_chip,
+    first_order="desc",
 )
 NEXT_ACTION_COLUMN = ColumnSpec(
     id="next_action",

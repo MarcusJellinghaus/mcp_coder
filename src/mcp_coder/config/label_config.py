@@ -90,6 +90,8 @@ def validate_labels_config(labels_config: dict[str, Any]) -> None:
     10. Ignore-label names are unique, compared ignoring case
     11. "attention", when present, is "yellow", "red" or "dark_red"
     12. Hub labels: same checks as ignore labels, flag ``favourite``
+    13. "flow", when present, is an int; labels sharing a value all have
+        "failure": true
 
     A missing ``ignore_labels`` or ``hub_labels`` key is valid.
 
@@ -107,6 +109,7 @@ def validate_labels_config(labels_config: dict[str, Any]) -> None:
 
     _validate_promotions(labels)
     _validate_attention(labels)
+    _validate_flow(labels)
 
     # Check GitHub length limits
     for label in labels:
@@ -182,6 +185,31 @@ def _validate_attention(labels: list[dict[str, Any]]) -> None:
             raise ValueError(
                 f"Label '{label['internal_id']}': attention '{value}' must be "
                 f"one of {', '.join(ATTENTION_LEVELS)}"
+            )
+
+
+def _validate_flow(labels: list[dict[str, Any]]) -> None:
+    """Check ``flow``: an int (not bool); a value is shared only by failure labels.
+
+    Raises:
+        ValueError: naming the label id(s) and the value.
+    """
+    by_value: dict[int, list[dict[str, Any]]] = {}
+    for label in labels:
+        if "flow" not in label:
+            continue
+        value = label["flow"]
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise ValueError(
+                f"Label '{label['internal_id']}': flow {value!r} must be an int"
+            )
+        by_value.setdefault(value, []).append(label)
+    for value, group in by_value.items():
+        if len(group) > 1 and not all(label.get("failure") for label in group):
+            ids = ", ".join(f"'{label['internal_id']}'" for label in group)
+            raise ValueError(
+                f"Labels {ids} share flow {value}; "
+                f"only failure labels may share a value"
             )
 
 
