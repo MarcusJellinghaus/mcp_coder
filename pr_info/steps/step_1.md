@@ -49,7 +49,7 @@ Inside the test, replace `repo.get_workflow_runs.return_value = [_gh_run()]` wit
 ```python
 requester = _fake_requester()
 repo.url = "https://api.github.com/repos/owner/repo"
-repo.get_workflow_runs.side_effect = lambda **kw: PaginatedList(
+repo.get_workflow_runs.side_effect = lambda *a, **kw: PaginatedList(
     WorkflowRun, requester, f"{repo.url}/actions/runs", dict(kw), list_item="workflow_runs"
 )
 ```
@@ -90,7 +90,7 @@ def request(verb, url, parameters=None, headers=None, **kw):
 requester.requestJsonAndCheck.side_effect = request
 ```
 
-`per_page = 30` (PyGithub's default) stops `PaginatedList` adding a Mock `per_page`. `is_not_lazy = False` stops `WorkflowRun` from lazily completing itself through the fake. The `AssertionError` is a guard. `assess.py` swallows it, so a wrong endpoint shows up as wrong counts or a "Failed to check CI status" warning, not as an exception.
+`per_page = 30` (PyGithub's default) stops `PaginatedList` adding a Mock `per_page`. `is_not_lazy = False` only stops the eager `complete()` when the `WorkflowRun` is constructed. A `WorkflowRun` can still complete itself lazily through the fake: reading an attribute missing from the payload triggers a GET of the run's `url`, which contains `actions/runs`, so the fake answers it with a listing body. That is why `_run_payload` carries every field the code reads. The code comment on these two lines says exactly this. The `AssertionError` is a guard. `assess.py` swallows it, so a wrong endpoint shows up as wrong counts or a "Failed to check CI status" warning, not as an exception.
 
 ## DATA
 
@@ -130,7 +130,10 @@ from unittest.mock import MagicMock
 from github.PaginatedList import PaginatedList
 from github.WorkflowRun import WorkflowRun
 
-from tests.workflows.pr_health.test_checks_warm_cache import _fake_requester
+# Verbatim copies of _RUN_UPDATED_AT, _run_payload, _RUNS and _fake_requester
+# from tests/workflows/pr_health/test_checks_warm_cache.py: pytest's
+# pythonpath is ["src"] only, so the probe does not import from `tests.`.
+...
 
 
 def test_requester_based_listing_yields_fake_runs() -> None:
@@ -148,7 +151,7 @@ def test_requester_based_listing_yields_fake_runs() -> None:
     assert [r.id for r in runs] == [1, 2, 3]
 ```
 
-Run it with `run_pytest_check(extra_args=["-p", "no:cacheprovider", ".scratch/test_probe_1743.py"])`. If it passes, delete it with `delete_this_file`; it is never committed. If it fails, fix `_fake_requester()` and re-run it and the targeted test.
+Run it with `run_pytest_check(extra_args=["-p", "no:cacheprovider", ".scratch/test_probe_1743.py"])`. If it passes, delete it with `delete_this_file`; it is never committed. If it fails with an assertion or a PyGithub error, fix `_fake_requester()` in the test, copy it into the probe again, and re-run both the probe and the targeted test. If it fails with `ModuleNotFoundError`/`ImportError`, the probe still imports something from `tests.` or a helper is missing: copy that helper in verbatim, then re-run. Don't change pytest config or `sys.path`.
 
 ## Quality checks (all must pass)
 
