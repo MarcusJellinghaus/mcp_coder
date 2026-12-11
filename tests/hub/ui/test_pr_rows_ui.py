@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -10,7 +11,8 @@ from mcp_coder.hub.core.columns import COLUMNS
 from mcp_coder.hub.core.groups import FAVOURITES_KEY, PR_GROUP_KEY, PR_GROUP_LABEL
 from mcp_coder.hub.core.labels import load_label_catalogue
 from mcp_coder.hub.core.model import GroupKey, GroupNode, HubSnapshot, RowView
-from tests.hub.conftest import DEFAULT_REPO, make_row, make_snapshot
+from mcp_coder.hub.core.sources.pr_health import UNLINKED_KEY
+from tests.hub.conftest import DEFAULT_REPO, FakeEngine, make_row, make_snapshot
 
 pytestmark = pytest.mark.hub_ui_integration
 
@@ -99,3 +101,41 @@ def test_pr_group_stays_last_under_sort(qtmodeltester: Any, column_id: str) -> N
         (DEFAULT_REPO, 11),
         PR_GROUP_KEY,
     ]
+
+
+def _unlinked_actions(window: Any) -> dict[str, Any]:
+    """Return the View → Pull requests without issue actions by label."""
+    view = window.menu("View")
+    submenus = [
+        act.menu()
+        for act in view.actions()
+        if act.menu() is not None and act.text() == "Pull requests without issue"
+    ]
+    assert len(submenus) == 1
+    return {act.text(): act for act in submenus[0].actions()}
+
+
+def test_unlinked_submenu_defaults_to_mine(hub_window: Any) -> None:
+    actions = _unlinked_actions(hub_window)
+    assert list(actions) == ["Mine", "All", "None"]
+    assert all(act.isCheckable() for act in actions.values())
+    assert [label for label, act in actions.items() if act.isChecked()] == ["Mine"]
+
+
+def test_unlinked_submenu_saves_choice(hub_window: Any) -> None:
+    actions = _unlinked_actions(hub_window)
+    actions["All"].trigger()
+
+    assert hub_window.engine.settings.get(UNLINKED_KEY) == "all"
+    assert actions["All"].isChecked()
+    assert not actions["Mine"].isChecked()
+
+
+def test_unlinked_submenu_starts_on_saved_mode(
+    make_hub_window: Any, tmp_path: Path
+) -> None:
+    engine = FakeEngine(settings_path=tmp_path / "hub.json")
+    engine.settings.update(UNLINKED_KEY, lambda _old: "none", notify=False)
+
+    actions = _unlinked_actions(make_hub_window(engine))
+    assert [label for label, act in actions.items() if act.isChecked()] == ["None"]
