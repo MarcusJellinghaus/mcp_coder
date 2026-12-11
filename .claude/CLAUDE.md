@@ -98,16 +98,16 @@ The unit filter excludes every marker ending in `integration`, as the `implement
 
 ```python
 # Targeted: tests of the changed modules (relative paths)
-mcp__mcp-tools-py__run_pytest_check(markers=["not git_integration and not claude_cli_integration and not copilot_cli_integration and not install_integration and not jenkins_integration and not langchain_integration and not llm_integration and not mlflow_integration and not setup_integration and not textual_integration and not hub_probe_integration and not hub_ui_integration and not integration"], extra_args=["tests/utils/test_toolkit_runner.py"])
+mcp__mcp-tools-py__run_pytest_check(markers=["not git_integration and not claude_cli_integration and not copilot_cli_integration and not install_integration and not jenkins_integration and not langchain_integration and not llm_integration and not mlflow_integration and not setup_integration and not textual_integration and not hub_probe_integration and not hub_ui_integration"], extra_args=["tests/utils/test_toolkit_runner.py"])
 
 # Full unit suite (once, before you finish)
-mcp__mcp-tools-py__run_pytest_check(markers=["not git_integration and not claude_cli_integration and not copilot_cli_integration and not install_integration and not jenkins_integration and not langchain_integration and not llm_integration and not mlflow_integration and not setup_integration and not textual_integration and not hub_probe_integration and not hub_ui_integration and not integration"])
+mcp__mcp-tools-py__run_pytest_check(markers=["not git_integration and not claude_cli_integration and not copilot_cli_integration and not install_integration and not jenkins_integration and not langchain_integration and not llm_integration and not mlflow_integration and not setup_integration and not textual_integration and not hub_probe_integration and not hub_ui_integration"])
 
 # Specific integration tests
 mcp__mcp-tools-py__run_pytest_check(markers=["git_integration"])
 ```
 
-Markers: `git_integration`, `claude_cli_integration`, `copilot_cli_integration`, `install_integration`, `jenkins_integration`, `langchain_integration`, `llm_integration`, `mlflow_integration`, `setup_integration`, `textual_integration`, `hub_probe_integration`, `hub_ui_integration`, `integration`.
+Markers: `git_integration`, `claude_cli_integration`, `copilot_cli_integration`, `install_integration`, `jenkins_integration`, `langchain_integration`, `llm_integration`, `mlflow_integration`, `setup_integration`, `textual_integration`, `hub_probe_integration`, `hub_ui_integration`.
 
 When debugging test failures, add `"-v", "-s"` to extra_args.
 
