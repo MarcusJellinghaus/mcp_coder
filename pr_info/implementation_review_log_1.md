@@ -18,3 +18,19 @@ tasks
 applied
 applied
 applied
+
+## Round 2 — 2026-12-11
+
+**Findings**:
+
+I found no substantive issues in round 2. The review covered every source and test change on the branch against `origin/main`. Round 1's fix is in: the dark Jenkins failed colour is now `#6b2035`, and a test checks it differs from the dark attention tints.
+
+NO FINDINGS
+
+**Decisions**:
+
+dismiss
+
+**Changes**:
+
+dismiss
