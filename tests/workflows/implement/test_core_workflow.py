@@ -437,7 +437,13 @@ class TestRunImplementWorkflowLabelTransitions:
             result = run_implement_workflow(Path("/project"), "claude")
 
         assert result == 0
-        assert "Rebase result: dirty_tree" in caplog.text
+        warnings = [
+            r.getMessage() for r in caplog.records if r.levelno == logging.WARNING
+        ]
+        assert (
+            "Before implementing: uncommitted changes in the working tree;"
+            " continuing without rebase"
+        ) in warnings
         mock_process.assert_called()
 
     @patch(_DELIBERATE_HANDLER)

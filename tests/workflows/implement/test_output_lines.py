@@ -17,7 +17,7 @@ from mcp_coder.config.label_config import (
 from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.utils.toolkit import ActionResult, Finding
 from mcp_coder.workflow_steps.ci_polling import _short_sha
-from mcp_coder.workflow_steps.rebase import RebaseOutcome
+from mcp_coder.workflow_steps.rebase import RebaseOutcome, RebaseReason
 from mcp_coder.workflow_utils.task_tracker import TASK_TRACKER_TEMPLATE
 from mcp_coder.workflows.implement.check_loop import CheckOutcome
 from mcp_coder.workflows.implement.constants import implement_label
@@ -371,6 +371,7 @@ class TestProgressSummaryLevels:
 
 
 _START, _END = 1000.0, 1065.0  # elapsed 65 s -> "1m 5s"
+_REBASE_OK = RebaseOutcome("ok")
 
 
 def _run_workflow(
@@ -378,6 +379,7 @@ def _run_workflow(
     outcomes: list[TaskOutcome],
     *,
     final_label_rc: int | None = None,
+    rebase: RebaseOutcome = _REBASE_OK,
 ) -> int:
     """Run run_implement_workflow with every stage of core mocked."""
     with ExitStack() as stack:
@@ -385,7 +387,7 @@ def _run_workflow(
             "check_git_clean": True,
             "check_main_branch": True,
             "check_prerequisites": True,
-            "_attempt_rebase_and_push": RebaseOutcome("ok"),
+            "_attempt_rebase_and_push": rebase,
             "check_formatter_config": None,
             "prepare_task_tracker": None,
             "prepare_llm_environment": {},
@@ -411,6 +413,84 @@ def _run_workflow(
             )
         return run_implement_workflow(
             project_dir, "claude", update_issue_labels=final_label_rc is not None
+        )
+
+
+class TestRebaseOutcomeLine:
+    """A not-ok git-only rebase logs one plain line; the run continues."""
+
+    def test_conflict_logs_plain_line_at_output(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        caplog.set_level(logging.DEBUG)
+        outcome = RebaseOutcome(
+            "conflict", "main", "abc1234", ("a.py", "b.py"), branch_unchanged=True
+        )
+
+        rc = _run_workflow(tmp_path, [TaskOutcome(False, "no_tasks")], rebase=outcome)
+
+        assert rc == 0
+        line = (
+            "Before implementing: rebase stopped on conflicts (likely in 2 file(s):"
+            " a.py, b.py) - aborted, branch unchanged; continuing without rebase"
+        )
+        assert _output_lines(caplog)[0] == line
+        assert not SECTION_PATTERN.search(line)
+        assert not [
+            r
+            for r in caplog.records
+            if r.levelno >= logging.WARNING and r.name.startswith("mcp_coder")
+        ]
+
+    @pytest.mark.parametrize(
+        ("reason", "level", "line"),
+        [
+            (
+                "push_failed",
+                logging.WARNING,
+                "Before implementing: push failed - check origin/<branch> before"
+                " re-running; continuing",
+            ),
+            (
+                "no_base",
+                OUTPUT,
+                "Before implementing: no base branch detected;"
+                " continuing without rebase",
+            ),
+        ],
+    )
+    def test_level_and_tail_per_reason(
+        self,
+        tmp_path: Path,
+        caplog: pytest.LogCaptureFixture,
+        reason: RebaseReason,
+        level: int,
+        line: str,
+    ) -> None:
+        caplog.set_level(logging.DEBUG)
+
+        _run_workflow(
+            tmp_path, [TaskOutcome(False, "no_tasks")], rebase=RebaseOutcome(reason)
+        )
+
+        records = [
+            r.levelno
+            for r in caplog.records
+            if r.getMessage().startswith("Before implementing: ")
+        ]
+        assert records == [level]
+        assert line in [r.getMessage() for r in caplog.records]
+
+    def test_ok_logs_no_line(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        caplog.set_level(logging.DEBUG)
+
+        _run_workflow(tmp_path, [TaskOutcome(False, "no_tasks")])
+
+        assert not any(
+            "Before implementing" in r.getMessage() or "Rebase result" in r.getMessage()
+            for r in caplog.records
         )
 
 
@@ -594,7 +674,6 @@ def test_implement_output_line_set(
     ]
     lines = _output_lines(caplog)
     assert lines == [
-        "Rebase result: ok",
         "Tracker: 2 steps, 1 done, 1 open",
         "Implement step 1/2: done in an earlier run",
         "Implement step 2/2: Title",

@@ -28,7 +28,11 @@ from mcp_coder.workflow_steps.commit import (
     push_changes,
     run_formatters,
 )
-from mcp_coder.workflow_steps.rebase import _attempt_rebase_and_push
+from mcp_coder.workflow_steps.rebase import (
+    WARN_REASONS,
+    _attempt_rebase_and_push,
+    rebase_outcome_line,
+)
 from mcp_coder.workflow_utils.failure_handling import (
     CommentField,
     GuardOutcome,
@@ -168,7 +172,20 @@ def run_implement_workflow(
 
     # Step 1.5: Attempt rebase onto parent branch (never blocks workflow)
     rebase_outcome = _attempt_rebase_and_push(project_dir)
-    logger.log(OUTPUT, "Rebase result: %s", rebase_outcome.reason)
+    if not rebase_outcome.ok:
+        level = logging.WARNING if rebase_outcome.reason in WARN_REASONS else OUTPUT
+        # No reset after a failed push: the local branch stays rebased, unpushed.
+        tail = (
+            "continuing"
+            if rebase_outcome.reason == "push_failed"
+            else "continuing without rebase"
+        )
+        logger.log(
+            level,
+            "%s; %s",
+            rebase_outcome_line(rebase_outcome, None, "Before implementing: "),
+            tail,
+        )
 
     # Mutable per-run task counter, plus a `fail` binding that carries the
     # shared per-run failure context so each deliberate failure site only
