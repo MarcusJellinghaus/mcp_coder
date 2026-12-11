@@ -3,7 +3,8 @@
 Pure apart from reading the bundled ``labels.json`` once per publish. Stages:
 Show filter → label catalogue → link index → pre-assess pass (``STATUS_ROWS``)
 → ``AssessContext`` → row selectors → ``assess_row`` → first-seen statuses →
-highlight + render values → Show + column filters → grouper → favourites lift
+highlight + render values → PR rows (``OPEN_PRS``, never dimmed) → Show +
+column filters → grouper (issue rows) → PR group appended → favourites lift
 (skipped with Show favourites off) → footer.
 
 A footer-only publish (``footer_snapshot``) skips the row stages: it keeps the
@@ -40,10 +41,11 @@ from .filters import (
     filterable_columns,
 )
 from .footer.base import FooterSegment
-from .groups import Grouper, lift_favourites
+from .groups import Grouper, append_pr_group, lift_favourites
 from .labels import load_label_catalogue
 from .links import LinkIndexBuilder, build_links
 from .model import (
+    ISSUE,
     AssessContext,
     Fact,
     HubSnapshot,
@@ -58,12 +60,15 @@ from .model import (
     empty_snapshot,
 )
 from .options import HubOptions
+from .pr_rows import build_pr_rows
 from .render import make_finisher
 from .repos import RepoRegistry
 from .rows.base import RowSelector, run_selectors
 from .settings import Settings, SettingsLoadProblem
 from .sources.cpu import SOURCE_NAME as CPU_SOURCE
 from .sources.issue_cache import LAUNCH_PREVIEW, ME, SOURCE_NAME, LaunchPreview
+from .sources.open_prs import OPEN_PRS
+from .sources.pr_health import PR
 from .sources.sessions import SESSIONS, SessionPart
 from .staleness import (
     STALE_FACTOR,
@@ -355,7 +360,19 @@ def build_snapshot(  # pylint: disable=too-many-locals
         links=links,
     )
     finish = make_finisher(registries.columns, registries.actions, provisional)
-    scope_rows = apply_highlight(assessed, mode, links, finish=finish)
+    pr_stale = (
+        frozenset({PR.name, ISSUE})
+        if OPEN_PRS.name in stale_globals and not paused
+        else frozenset()
+    )
+    open_prs = global_facts.get(OPEN_PRS)
+    pr_rows = build_pr_rows(
+        open_prs.value if open_prs is not None else None, ctx, shown, pr_stale
+    )
+    # PR rows are never dimmed, also in "Next tasks in groups".
+    scope_rows = apply_highlight(assessed, mode, links, finish=finish) + tuple(
+        finish(row, False) for row in pr_rows
+    )
     filterable = filterable_columns(registries.columns)
     saved_filters = clean_column_filters(settings.get(COLUMN_FILTERS_KEY, {}))
     column_filters = {cid: ex for cid, ex in saved_filters.items() if cid in filterable}
@@ -366,7 +383,8 @@ def build_snapshot(  # pylint: disable=too-many-locals
         column_filters=column_filters,
         columns=_filter_lookups(filterable),
     )
-    grouped = registries.grouper.group(rows, links, issues)
+    issue_rows = [row for row in rows if row.kind == "issue"]
+    grouped = append_pr_group(registries.grouper.group(issue_rows, links, issues), rows)
     groups = lift_favourites(grouped, rows) if filters.show_favourites else grouped
     snapshot = HubSnapshot(
         issues=issues,

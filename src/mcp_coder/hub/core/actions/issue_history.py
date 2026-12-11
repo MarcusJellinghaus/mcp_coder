@@ -8,10 +8,12 @@ from ..results import ActionResult
 from .base import Action, ActionContext
 
 
-def _always(row: RowView | None, repo: RepoName | None, snapshot: HubSnapshot) -> bool:
-    """Return ``True``: every row has a history; ``run`` guards the rest."""
-    del row, repo, snapshot
-    return True
+def _issue_row(
+    row: RowView | None, repo: RepoName | None, snapshot: HubSnapshot
+) -> bool:
+    """Return whether the row is an issue row; ``run`` guards a missing row."""
+    del repo, snapshot
+    return row is None or row.kind == "issue"
 
 
 def _history(ctx: ActionContext, row: RowView | None) -> ActionResult:
@@ -38,7 +40,7 @@ HISTORY = Action(
     label="History",
     order=130,
     scope="row",
-    applies=_always,
+    applies=_issue_row,
     run=_history,
     busy_label="loading history…",
 )

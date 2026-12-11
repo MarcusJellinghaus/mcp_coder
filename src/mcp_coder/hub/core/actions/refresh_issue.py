@@ -22,10 +22,12 @@ from ..sources.pr_health import is_assessed
 from .base import Action, ActionContext
 
 
-def _always(row: RowView | None, repo: RepoName | None, snapshot: HubSnapshot) -> bool:
-    """Return ``True``: every row can be refreshed; ``run`` guards the rest."""
-    del row, repo, snapshot
-    return True
+def _issue_row(
+    row: RowView | None, repo: RepoName | None, snapshot: HubSnapshot
+) -> bool:
+    """Return whether the row is an issue row; ``run`` guards a missing row."""
+    del repo, snapshot
+    return row is None or row.kind == "issue"
 
 
 def _refresh(ctx: ActionContext, row: RowView | None) -> ActionResult:
@@ -79,7 +81,7 @@ REFRESH_ISSUE = Action(
     label="Refresh issue",
     order=120,
     scope="row",
-    applies=_always,
+    applies=_issue_row,
     run=_refresh,
     busy_label="refreshing…",
 )

@@ -15,6 +15,10 @@ FAVOURITES_KEY: GroupKey = ("", 0)
 """Sentinel key of the label-only Favourites group; no issue has number 0."""
 FAVOURITES_LABEL = "Favourites"
 
+PR_GROUP_KEY: GroupKey = ("", -1)
+"""Sentinel key of the label-only Pull requests without issue group; no issue has number -1."""
+PR_GROUP_LABEL = "Pull requests without issue"
+
 
 class Grouper(Protocol):
     """Builds the row tree; gets the snapshot issues to title non-row groups."""
@@ -111,6 +115,26 @@ def _label(header: IssueKey | None, issues: Mapping[IssueKey, IssueData]) -> str
     if issue is None:
         return f"#{header[1]}"
     return f"#{header[1]} {issue['title']}"
+
+
+def append_pr_group(
+    nodes: Sequence[GroupNode], rows: Sequence[RowView]
+) -> list[GroupNode]:
+    """Return ``nodes`` plus a label-only PR group holding the ``kind == "pr"`` rows (none → unchanged).
+
+    The PR rows keep the order of ``rows``.
+    """
+    pr_rows = [row for row in rows if row.kind == "pr"]
+    if not pr_rows:
+        return list(nodes)
+    group = GroupNode(
+        key=PR_GROUP_KEY,
+        label=PR_GROUP_LABEL,
+        row=None,
+        children=pr_rows,
+        summary=None,
+    )
+    return [*nodes, group]
 
 
 def lift_favourites(

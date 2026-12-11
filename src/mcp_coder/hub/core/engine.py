@@ -28,6 +28,7 @@ from .cycles.base import Cycle, CycleContext, TriggeredCycle, cycle_repos
 from .engine_actions import ActionRunner, as_utc
 from .engine_cycles import CycleRunner
 from .engine_sources import SourceRunner
+from .favourite_entries import LOCAL_FAVOURITES_KEY, clean_local_favourites
 from .filters import (
     COLUMN_FILTERS_KEY,
     Filters,
@@ -64,16 +65,13 @@ from .rate_budget import utc_now
 from .repos import RepoRegistry
 from .results import ActionResult, CycleResult, RefreshOutcome
 from .rows.base import RowSelector
-from .rows.favourites import (
-    LOCAL_FAVOURITES_KEY,
-    clean_local_favourites,
-    prune_local_favourites,
-    toggle_local_favourite,
-)
+from .rows.favourites import prune_local_favourites, toggle_local_favourite
 from .scheduler import IntervalPolicy, ItemState, current_intervals, next_due
 from .settings import Settings, SettingsStore
 from .sources.base import FactSource
 from .sources.issue_cache import SOURCE_NAME as ISSUE_CACHE
+from .sources.pr_health import SOURCE_NAME as PR_HEALTH
+from .sources.pr_health import UNLINKED_KEY, open_pr_numbers
 from .state import EngineState
 from .view_modes import resolve_view_mode
 from .workers import DaemonWorkers
@@ -585,9 +583,15 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
         }
 
     def _on_settings_change(self, path: str, old: Any, new: Any) -> None:
-        """Re-publish; refresh ``issue_cache`` for a newly shown repo; stop cycles."""
-        del path, old, new
+        """Re-publish; refresh ``issue_cache`` / ``pr_health`` as needed; stop cycles.
+
+        ``issue_cache`` is refreshed for a newly shown repo, ``pr_health`` for a
+        ``prs.unlinked`` change.
+        """
+        del old, new
         self._publish_workers.submit(self._publish)
+        if path == UNLINKED_KEY and PR_HEALTH in self._sources:
+            self.refresh(PR_HEALTH)
         registry = self._registry[0]
         settings = self._store.snapshot()
         shown_now = self._shown_repos(registry, settings)
@@ -676,7 +680,7 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
     def _prune_local_favourites(
         self, snapshot: HubSnapshot, registry: RepoRegistry
     ) -> None:
-        """Drop stored local favourites whose issue is closed or gone.
+        """Drop stored local favourites whose issue is closed or gone, no open PR.
 
         Writes only when the list changed, with ``notify=False`` and no
         re-publish: a pruned key is no row, and full builds come often. The
@@ -684,7 +688,9 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
         add made meanwhile survives.
         """
         current = clean_local_favourites(self._store.get(LOCAL_FAVOURITES_KEY, []))
-        kept = prune_local_favourites(current, snapshot, registry)
+        kept = prune_local_favourites(
+            current, snapshot, registry, open_pr_numbers(snapshot)
+        )
         if kept == current:
             return
         dropped = set(current) - set(kept)

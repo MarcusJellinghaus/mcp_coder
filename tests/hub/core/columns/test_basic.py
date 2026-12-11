@@ -344,7 +344,7 @@ def test_column_parts() -> None:
 
 
 def test_double_click_ids() -> None:
-    assert ISSUE_COLUMN.double_click == ("open_issue",)
+    assert ISSUE_COLUMN.double_click == ("open_issue", "open_pr")
     assert STATUS_COLUMN.double_click == ("refresh_issue",)
     assert TITLE_COLUMN.double_click == ()
     assert REPO_COLUMN.double_click == ()
@@ -401,6 +401,7 @@ def test_registry_lists_columns_by_order() -> None:
         "session",
         "next_action",
         "assigned_to",
+        "author",
         "tasks",
     ]
     assert [column.order for column in COLUMNS] == sorted(
@@ -408,5 +409,6 @@ def test_registry_lists_columns_by_order() -> None:
     )
     assert [c.id for c in COLUMNS if not c.default_visible] == [
         "assigned_to",
+        "author",
         "tasks",
     ]

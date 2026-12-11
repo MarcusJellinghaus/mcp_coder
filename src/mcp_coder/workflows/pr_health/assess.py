@@ -1,4 +1,4 @@
-"""Read-only PR-health assessment of one status-10 issue.
+"""Read-only PR-health assessment of one status-10 issue or one open PR.
 
 Detects merge conflicts, failing CI, code-scanning alerts and review feedback
 and returns them as a ``PrHealth`` value. Nothing here writes to GitHub or to
@@ -35,9 +35,10 @@ FeedbackItem: TypeAlias = (
 
 @dataclass(frozen=True)
 class PrHealth:
-    """Read-only PR-health verdicts of one issue.
+    """Read-only PR-health verdicts of one issue, or of one PR without an issue.
 
-    ``None`` = not checked, skipped by the first hit, or failed (the failed
+    ``issue_number`` None = a PR assessed by ``assess_open_pr``. ``None`` in a
+    verdict field = not checked, skipped by the first hit, or failed (the failed
     check is then named in ``lookup_error``). ``False`` / an empty tuple =
     checked and clean. ``ci_status == "none"`` = checked, no CI runs;
     ``mergeable_state == "unknown"`` = checked, GitHub has no answer yet.
@@ -47,7 +48,7 @@ class PrHealth:
     ``feedback`` cache slot written before that stays ``None`` for up to 6 h.
     """
 
-    issue_number: int
+    issue_number: int | None
     branch: str | None = None
     branch_status: str | None = None
     pr_number: int | None = None
@@ -147,20 +148,99 @@ def assess_pr(
     branch = health.branch
     if branch is None:
         return health
-    if pr is not None:
-        health = replace(
-            health,
-            pr_number=pr["number"],
-            pr_author=pr["user"],
-            head_sha=pr["head_sha"],
-            draft=pr["draft"],
-            base_branch=pr["base_branch"],
-        )
-        health = _check_merge_conflict(health, issue, pr, pr_cache, log_level)
-        if first_hit_only and escalation_target(health):
-            return health
-    health = _check_ci(health, issue, branch, pr, pr_cache, ci_manager, log_level)
-    if pr is None or (first_hit_only and escalation_target(health)):
+    if pr is None:
+        return _check_ci(health, issue, branch, None, pr_cache, ci_manager, log_level)
+    return _assess_found_pr(
+        _with_pr(health, pr),
+        issue,
+        pr,
+        pr_cache=pr_cache,
+        ci_manager=ci_manager,
+        trusted=trusted,
+        review_label_name=review_label_name,
+        created_label_name=created_label_name,
+        first_hit_only=first_hit_only,
+        log_level=log_level,
+    )
+
+
+def assess_open_pr(
+    pr: OpenPullRequest,
+    *,
+    pr_cache: PullRequestCache,
+    ci_manager: CIResultsManager,
+    trusted: frozenset[str],
+    log_level: int = logging.WARNING,
+) -> PrHealth:
+    """Assess the health of one open PR that has no issue, without writing anything.
+
+    Runs the checks of ``assess_pr`` in full mode on ``pr``. Review feedback
+    without an issue is unresolved threads plus standing changes-requested
+    reviews only: no comment watermark, no conversation comments.
+
+    Never raises, except ``GitHubRateLimitError``. Any other check failure is
+    logged at ``log_level`` as "... for PR #N: ...", leaves that check's
+    fields None and is named in ``lookup_error``.
+
+    Returns:
+        The ``PrHealth`` of the PR, with ``issue_number`` None, ``branch`` the
+        PR's head branch and ``branch_status`` None.
+    """
+    health = _with_pr(PrHealth(None, branch=pr["head_branch"]), pr)
+    return _assess_found_pr(
+        health,
+        None,
+        pr,
+        pr_cache=pr_cache,
+        ci_manager=ci_manager,
+        trusted=trusted,
+        review_label_name="",
+        created_label_name="",
+        first_hit_only=False,
+        log_level=log_level,
+    )
+
+
+def _with_pr(health: PrHealth, pr: OpenPullRequest) -> PrHealth:
+    """Return ``health`` with the PR fields taken from ``pr``."""
+    return replace(
+        health,
+        pr_number=pr["number"],
+        pr_author=pr["user"],
+        head_sha=pr["head_sha"],
+        draft=pr["draft"],
+        base_branch=pr["base_branch"],
+    )
+
+
+def _assess_found_pr(
+    health: PrHealth,
+    issue: IssueData | None,
+    pr: OpenPullRequest,
+    *,
+    pr_cache: PullRequestCache,
+    ci_manager: CIResultsManager,
+    trusted: frozenset[str],
+    review_label_name: str,
+    created_label_name: str,
+    first_hit_only: bool,
+    log_level: int,
+) -> PrHealth:
+    """Run the checks on a found PR in the order of ``escalation_target``.
+
+    Alerts and review feedback are checked only when the PR author is
+    trusted. With ``first_hit_only`` the checks stop at the first hit.
+
+    Returns:
+        ``health`` with the verdicts of the checks that ran.
+    """
+    health = _check_merge_conflict(health, issue, pr, pr_cache, log_level)
+    if first_hit_only and escalation_target(health):
+        return health
+    health = _check_ci(
+        health, issue, pr["head_branch"], pr, pr_cache, ci_manager, log_level
+    )
+    if first_hit_only and escalation_target(health):
         return health
     author_trusted = is_trusted_author(pr["user"], pr["author_association"], trusted)
     health = replace(health, author_trusted=author_trusted)
@@ -186,21 +266,24 @@ def _failed(
     health: PrHealth,
     check: str,
     action: str,
-    issue: IssueData,
     exc: Exception,
     log_level: int,
 ) -> PrHealth:
     """Handle a swallowed check error: re-raise a rate limit, else log and record it.
 
-    Logs "Failed to <action> for issue #N: <exc>" at ``log_level``.
+    Logs "Failed to <action> for issue #N: <exc>" at ``log_level``, or
+    "... for PR #N: ..." when ``health`` has no issue number.
 
     Returns:
         ``health`` with ``check`` appended to ``lookup_error``.
     """
     raise_if_rate_limited(exc)
-    logger.log(
-        log_level, "Failed to %s for issue #%d: %s", action, issue["number"], exc
+    subject = (
+        f"issue #{health.issue_number}"
+        if health.issue_number is not None
+        else f"PR #{health.pr_number}"
     )
+    logger.log(log_level, "Failed to %s for %s: %s", action, subject, exc)
     return replace(health, lookup_error=(*health.lookup_error, check))
 
 
@@ -261,12 +344,12 @@ def _resolve_pr_target(
     try:
         return health, pr_cache.find_pr(lookup.branch)
     except Exception as exc:  # pylint: disable=broad-exception-caught  # non-blocking by design
-        return _failed(health, "pr", "look up PR", issue, exc, log_level), None
+        return _failed(health, "pr", "look up PR", exc, log_level), None
 
 
 def _check_merge_conflict(
     health: PrHealth,
-    issue: IssueData,
+    issue: IssueData | None,
     pr: OpenPullRequest,
     pr_cache: PullRequestCache,
     log_level: int,
@@ -287,14 +370,12 @@ def _check_merge_conflict(
         state = pr_cache.mergeable_state(pr, issue) or "unknown"
         return replace(health, mergeable_state=state)
     except Exception as exc:  # pylint: disable=broad-exception-caught  # non-blocking by design
-        return _failed(
-            health, "merge_conflict", "check merge conflict", issue, exc, log_level
-        )
+        return _failed(health, "merge_conflict", "check merge conflict", exc, log_level)
 
 
 def _check_ci(
     health: PrHealth,
-    issue: IssueData,
+    issue: IssueData | None,
     branch: str,
     pr: OpenPullRequest | None,
     pr_cache: PullRequestCache,
@@ -331,12 +412,12 @@ def _check_ci(
             ci_conclusion=run.get("conclusion"),
         )
     except Exception as exc:  # pylint: disable=broad-exception-caught  # non-blocking by design
-        return _failed(health, "ci", "check CI status", issue, exc, log_level)
+        return _failed(health, "ci", "check CI status", exc, log_level)
 
 
 def _check_alerts(
     health: PrHealth,
-    issue: IssueData,
+    issue: IssueData | None,
     pr: OpenPullRequest,
     pr_cache: PullRequestCache,
     log_level: int,
@@ -361,12 +442,12 @@ def _check_alerts(
             health, alerts=tuple(result["alerts"]), alerts_final=result["final"]
         )
     except Exception as exc:  # pylint: disable=broad-exception-caught  # non-blocking by design
-        return _failed(health, "alerts", "check alerts", issue, exc, log_level)
+        return _failed(health, "alerts", "check alerts", exc, log_level)
 
 
 def _check_review_comments(
     health: PrHealth,
-    issue: IssueData,
+    issue: IssueData | None,
     pr: OpenPullRequest,
     pr_cache: PullRequestCache,
     review_label_name: str,
@@ -385,7 +466,10 @@ def _check_review_comments(
     would otherwise count go to ``untrusted_feedback``. With
     ``first_hit_only`` a trusted thread ends the check early, without
     ``untrusted_feedback``; without it the check runs to the end and also
-    fills ``approved``. A non-empty ``unavailable`` section records
+    fills ``approved``. Without ``issue`` (a PR without an issue) there is no
+    watermark and conversation comments never count, so feedback is the
+    unresolved threads plus every standing changes-requested review. A
+    non-empty ``unavailable`` section records
     ``"feedback"`` in ``lookup_error``; the check goes on with the partial
     data.
 
@@ -416,18 +500,19 @@ def _check_review_comments(
 
         dated: list[tuple[FeedbackItem, str | None]] = []
         dated.extend((r, r["submitted_at"]) for r in feedback["changes_requested"])
-        dated.extend(
-            (c, c["created_at"])
-            for c in feedback["conversation_comments"]
-            if not is_marked(c["body"])
-        )
+        if issue is not None:
+            dated.extend(
+                (c, c["created_at"])
+                for c in feedback["conversation_comments"]
+                if not is_marked(c["body"])
+            )
         watermark = (
             _review_comments_watermark(
                 pr_cache.label_events(pr, issue),
                 review_label_name,
                 created_label_name,
             )
-            if dated
+            if dated and issue is not None
             else None
         )
         new = [
@@ -454,7 +539,7 @@ def _check_review_comments(
         )
     except Exception as exc:  # pylint: disable=broad-exception-caught  # non-blocking by design
         return _failed(
-            health, "review_comments", "check review comments", issue, exc, log_level
+            health, "review_comments", "check review comments", exc, log_level
         )
 
 

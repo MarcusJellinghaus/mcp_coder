@@ -2,7 +2,7 @@
 
 Status: agreed; work tracked in epic [#1561](https://github.com/MarcusJellinghaus/mcp_coder/issues/1561). Requirements: [requirements.md](requirements.md) (`R-nn`, `N-nn`). Design: [architecture.md](architecture.md). Decisions: [open-decisions.md](open-decisions.md) (`D-nn`). Steps: [implementation-plan.md](implementation-plan.md) (step ID → issue).
 
-This document is the reference for the hub's core types and fields; the architecture and the step issues link here instead of restating them. The hub is a list of issues. Every fact the hub shows hangs off one issue, under one key, from one source, with one timestamp.
+This document is the reference for the hub's core types and fields; the architecture and the step issues link here instead of restating them. The hub is a list of issues, plus open PRs that no issue row shows (§4.10). Every fact the hub shows hangs off one issue or PR, under one key, from one source, with one timestamp.
 
 **Markers.** "(verified)" = checked in code on 2026-12-05 (mcp_coder `main` as on branch `docs/hub-design`; mcp-workspace `origin/main`). "(planned: Xn)" = added by step Xn. No marker = proposal of this document.
 
@@ -63,7 +63,7 @@ classDiagram
 | Issue → sessions | 0..n, normally 0..1 | vscodeclaude launch | 2+ sessions not in `to_be_deleted` → one row, dark red reason, next action `close the extra sessions` (set by the `next_action` contributor, which owns the rule; verified: `get_session_for_issue` logs an error and returns `None`) |
 | Repo → no-issue session | 0..1, in the repo folder (D-19) | F12 (R-104) | repo-level, never a row |
 | Group → rows | 1 – 1..n | connected component of the `LinkIndex` (F5) | — |
-| Row → issue | 1 – 1 | a row is an issue plus its derived view | — |
+| Row → issue | 1 – 1, or 0 for a PR row | a row is an issue plus its derived view, or an open PR without an issue row (`RowView.kind`, §4.10) | — |
 
 **Closed issues in the cache.** The incremental refresh lists `state="all"` and merges closed issues in; only the full refresh (`cache_refresh_minutes`, default 1440) clears them (verified `cache.py` `_fetch_and_merge_issues`, step 5). Closed session issues are also kept through `additional_issues`, and so are the hub's kept and active rows (`extra_issues`, §3 "Kept merged rows"). So the cache holds an arbitrary set of closed issues. Rule: a closed cached issue only resolves a ref's state; it is never a graph node, never an inversion source, never a row unless it has a session (R-01) or the `kept_merged` selector keeps it (§3).
 
@@ -303,6 +303,8 @@ Hub-derived fields live in F3's `PR_CELL` (`hub/core/assess/pr_cell.py`):
 
 Attention from PR health: §4.10 and F3's mapping table.
 
+**Open PRs without an issue row.** The same source publishes the global fact `OPEN_PRS: PartKey[OpenPrs]` (`hub/core/sources/open_prs.py`): `OpenPrs(rows: tuple[PrRowData, ...], open_numbers: Mapping[str, frozenset[int]])`. A PR is in an issue row iff a selected issue of its repo holds its number (`_Entry.last_pr`, kept after a failed branch / PR lookup); every other open PR of a shown repo that `prs.unlinked` (§4.12) or a local favourite picks becomes a `PrRowData` (key, title, url, author, assignees, draft, head branch, `selected_by`, `for_issues`, `health`, `error`), assessed by `assess_open_pr` and throttled like issues. Details: [data-inventory/pr.md](data-inventory/pr.md) "PR rows".
+
 ### 4.7 Jenkins (`JenkinsPart`, footer)
 
 Source: one tree query per poll (5–10 s) for every running build plus the newest N finished builds of all repos' executor jobs (planned: G5 `get_builds_overview`). The query also reads the build parameters (`actions[parameters[name,value]]`), so every build carries its `LABEL` from the moment it is queued — also while it waits for an agent and has no display name yet (planned: G5; verified that dispatch sets `LABEL`, `coordinator/core.py`).
@@ -349,13 +351,18 @@ All from the `LinkIndex` (F5); memory only.
 
 A blocker ref into an unconfigured or unshown repo stays a ref: it shows only as the why-line "blocked by #N (owner/repo)" (§4.4); no header tooltip lists such refs.
 
+PR rows (§4.10) are not `LinkIndex` members. `groups.append_pr_group` puts them into one label-only group `Pull requests without issue` (`PR_GROUP_KEY = ("", -1)`, no issue has number -1) after the issue groups, ordered by `priority`; the favourites lift then moves favourite PR rows out of it. Under a column sort the group stays last.
+
 ### 4.10 Row view (`RowView`)
 
-Built by `assess_row()` from `RowFacts` + `AssessContext`; the highlight and render stages set `dimmed`, `inline_action` and the render fields at publish time; memory only.
+A row is an issue, or an open PR that no issue row shows (R-43). Issue rows are built by `assess_row()` from `RowFacts` + `AssessContext`; PR rows by `pr_rows.build_pr_rows` from the `OPEN_PRS` global fact (§4.6), already finished. The highlight and render stages set `dimmed`, `inline_action` and the render fields at publish time; memory only.
+
+**PR rows.** `kind == "pr"`, key `(repo full name, PR number)` in the registry's canonical spelling (`RepoRegistry.canonical_key`); PRs and issues share one number sequence per repo, so a PR key never equals an issue key. Filled: Repo, `#` (the PR number), Title, `url` (the PR), PR (`#n · flags`, plus a `draft` flag on PR rows only), Assigned to (the PR's assignees), Author (`PR_AUTHOR` cell, `me` for the current user); empty: Status, Session, Jenkins, Tasks. `selected_by`: `unlinked_prs` (picked by `prs.unlinked`, §4.12) and/or `local_favourites`. `context=False`, `dimmed=False` in every view mode, `status`, `category` `None`, `held=False`, `next_to_pick=False`. Next action, first match: `resolve conflict` → `fix CI` → `merge` (`merge_ready`) → `review` (author is not me and the PR is not approved) → `waiting for @<author>`; `priority = (that rank 0–4, PR number)`. Attention: dark red for an untrusted PR author or untrusted feedback, else none. `why`: the PR-health error, if any. Issue-only actions (open issue, refresh issue, history) do not apply to PR rows.
 
 | Field | Type | Derivation | Shown as | Req |
 |---|---|---|---|---|
-| `key`, `repo_name`, `title`, `url` | §4.1–4.2 | copied | Issue, Repo, Title | R-10 |
+| `kind` | `Literal["issue", "pr"]`, default `"issue"` | `"pr"` for rows built by `build_pr_rows` | the grouper sees only issue rows; PR rows go to the Pull requests without issue group (§4.9) | R-43 |
+| `key`, `repo_name`, `title`, `url` | §4.1–4.2 | copied (PR rows: from the PR) | Issue, Repo, Title | R-10 |
 | `selected_by` | `tuple[str, ...]` | names of the row selectors that picked the row | Next Action tooltip "listed because …" | R-15 |
 | `context` | `bool` | not picked by the `active` selector (Groups / All scope or favourites only, label or local) | no next action; dimmed under highlight Active; kept rows (closed, picked only by `kept_merged`) are greyed in every mode, `Attention.NONE` and ranked last | R-05, R-13, R-100 |
 | `status` | `StatusInfo \| None` | §4.3 | Status column | R-11 |
@@ -428,7 +435,8 @@ An unreadable `hub.json` (not a JSON object, zero bytes, NUL bytes) → the sett
 | `repo_extras.<name>.chore_label` | `str` per repo; empty = default | F12 | `chores` | R-102 |
 | `log` | `{level}` | F6 | `INFO` | R-82 |
 | `ui` | `{theme: "system" \| "light" \| "dark"}` | hub UI (#1732) | `system`; unknown value → `system` | — |
-| `favourites.local` | `list[str]` of `owner/repo#N`, this machine's favourites; cleaned on every read and write; written by `HubEngine.set_local_favourite`, pruned after a full publish | F11 | `[]` | R-100 |
+| `favourites.local` | `list[str]` of `owner/repo#N`, this machine's favourites, issue or PR numbers; cleaned on every read and write; written by `HubEngine.set_local_favourite`, pruned after a full publish (an entry goes only when it is no open issue and its repo's fetched open-PR list lacks it) | F11 | `[]` | R-100 |
+| `prs.unlinked` | `mine` / `all` / `none`: which open PRs without an issue row get a row; mine = author, assignee or requested reviewer is me (`me` unknown → none) | #1726 | `mine`; an invalid value → `mine` | R-43 |
 
 The favourite label (R-100) is not a `hub.json` key: it is a `labels.json` `hub_labels` entry (`"favourite": true`).
 

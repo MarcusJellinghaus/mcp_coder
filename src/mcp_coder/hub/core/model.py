@@ -212,6 +212,8 @@ class RowView:
     next_to_pick: bool
     dimmed: bool
     busy: str | None
+    kind: Literal["issue", "pr"] = "issue"
+    """``"pr"``: an open PR without an issue row; ``key`` is the PR's number."""
     render: Mapping[str, CellRender] = field(default_factory=dict, compare=False)
     """Render-ready values per column id (render stage)."""
     relation_prefix: str = field(default="", compare=False)

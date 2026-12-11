@@ -11,15 +11,20 @@ cached results bypassed: its branch-lookup entry is dropped and the PR caches
 ignore the stored results of its known PR. The source returns a fact for every
 selected key on every run because its results replace the previous run's facts.
 
-Errors are isolated per issue and per repo; only ``GitHubRateLimitError``
-escapes ``poll``, so the engine pauses.
+``OPEN_PRS``: the open PRs of the shown repos that no selected issue claims
+(``_Entry.last_pr``) and that ``prs.unlinked`` or a local favourite picks, with
+their ``assess_open_pr`` health (throttled like issues) and closing references
+(memoised per ``updated_at``), both kept in ``_pr_memory``.
+
+Errors are isolated per issue, per PR and per repo; only
+``GitHubRateLimitError`` escapes ``poll``, so the engine pauses.
 """
 
 from __future__ import annotations
 
 import dataclasses
 import logging
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Literal
@@ -34,6 +39,7 @@ from mcp_coder.mcp_workspace_github import (
     CIResultsManager,
     IssueBranchManager,
     IssueData,
+    OpenPullRequest,
     PullRequestCache,
     PullRequestManager,
     RepoIdentifier,
@@ -41,16 +47,47 @@ from mcp_coder.mcp_workspace_github import (
     invalidate_branch_entry,
 )
 from mcp_coder.workflow_utils.rate_limit import raise_if_rate_limited
-from mcp_coder.workflows.pr_health.assess import PrHealth, assess_pr
+from mcp_coder.workflows.pr_health.assess import PrHealth, assess_open_pr, assess_pr
 
+from ..favourite_entries import local_favourite_keys
 from ..memory import RowMemory
-from ..model import Fact, IssueKey, PartKey
+from ..model import Fact, HubSnapshot, IssueKey, PartKey
 from ..rate_budget import utc_now
 from ..repos import RepoRef
 from ..results import MemoryUpdate, SourceResult
 from ..settings import Settings
 from .base import PollContext
+from .issue_cache import ME
 from .issue_cache import SOURCE_NAME as ISSUE_CACHE
+from .open_prs import (
+    OPEN_PRS,
+    UNLINKED_PRS,
+    OpenPrs,
+    PrRowData,
+    branch_issue_numbers,
+    closing_issue_numbers,
+    is_mine,
+)
+
+__all__ = [
+    "GRACE",
+    "OPEN_PRS",
+    "PR",
+    "PR_RANGE_IDS",
+    "RECHECK",
+    "SOURCE_NAME",
+    "UNLINKED_KEY",
+    "UNLINKED_MODES",
+    "UNLINKED_PRS",
+    "OpenPrs",
+    "PrHealthSource",
+    "PrRowData",
+    "UnlinkedMode",
+    "is_assessed",
+    "is_final",
+    "open_pr_numbers",
+    "unlinked_mode",
+]
 
 logger = logging.getLogger(__name__)
 
@@ -80,6 +117,32 @@ PR_RANGE_IDS: frozenset[str] = frozenset(
 Gates the ``no PR: branch …`` why-line and the held rule; it does not select
 the issues this source assesses.
 """
+
+UnlinkedMode = Literal["mine", "all", "none"]
+UNLINKED_KEY = "prs.unlinked"
+"""Settings path of which open PRs without an issue row are listed."""
+UNLINKED_MODES: tuple[UnlinkedMode, ...] = ("mine", "all", "none")
+
+_LOST_PR_LOOKUPS = frozenset({"branch", "pr"})
+"""``lookup_error`` entries after which an issue keeps its last PR number."""
+
+
+def unlinked_mode(settings: Settings) -> UnlinkedMode:
+    """Return the saved mode; anything outside ``UNLINKED_MODES`` reads as ``"mine"``."""
+    value = settings.get(UNLINKED_KEY)
+    for mode in UNLINKED_MODES:
+        if value == mode:
+            return mode
+    return "mine"
+
+
+def open_pr_numbers(snapshot: HubSnapshot) -> Mapping[str, frozenset[int]]:
+    """Return the ``open_numbers`` of the ``OPEN_PRS`` fact; ``{}`` without one."""
+    fact = snapshot.global_facts.get(OPEN_PRS)
+    if fact is None or fact.value is None:
+        return {}
+    value: OpenPrs = fact.value
+    return value.open_numbers
 
 
 def is_final(health: PrHealth) -> bool:
@@ -119,10 +182,50 @@ def _pr_number_update(number: int) -> MemoryUpdate:
 
 @dataclass(frozen=True)
 class _Entry:
-    """Last fact of one issue; ``next_due`` None = final, re-assess every run."""
+    """Last fact and row PR number of one issue; ``next_due`` None = final."""
 
     fact: Fact[PrHealth]
     next_due: datetime | None
+    last_pr: int | None = None
+
+
+@dataclass(frozen=True)
+class _PrEntry:
+    """Last row of one PR; ``closing`` holds for the PR's ``updated_at``.
+
+    ``mine``: the PR was mine (``is_mine``) when the row was built.
+    """
+
+    row: PrRowData
+    next_due: datetime | None
+    updated_at: str | None
+    closing: tuple[int, ...]
+    mine: bool
+
+
+@dataclass(frozen=True)
+class _Run:  # pylint: disable=too-many-instance-attributes
+    """Inputs shared by every repo of one poll."""
+
+    ctx: PollContext
+    now: datetime
+    names: dict[str, str]
+    trusted: frozenset[str]
+    mode: UnlinkedMode
+    me: str | None
+    favourites: frozenset[IssueKey]
+    selected: frozenset[IssueKey]
+
+
+@dataclass(frozen=True)
+class _Caches:
+    """The run-scoped collaborators of one repo."""
+
+    ident: RepoIdentifier
+    pr_manager: PullRequestManager
+    pr_cache: PullRequestCache
+    branch_cache: BranchLookupCache | None
+    ci_manager: CIResultsManager
 
 
 class PrHealthSource:
@@ -137,6 +240,7 @@ class PrHealthSource:
         self._clock = clock
         # A source never runs concurrently with itself, so no lock.
         self._memory: dict[IssueKey, _Entry] = {}
+        self._pr_memory: dict[IssueKey, _PrEntry] = {}
 
     def enabled(self, settings: Settings) -> bool:
         """Return ``True``; the active keys limit what is assessed."""
@@ -144,12 +248,13 @@ class PrHealthSource:
         return True
 
     def poll(self, ctx: PollContext) -> SourceResult:
-        """Assess the due PRs; serve the others from memory.
+        """Assess the due PRs; serve the others from memory; collect the PR rows.
 
         Returns:
             A ``PR`` fact for every active, open issue that is not a parent,
-            and a memory update setting ``last_pr_number`` for every fact
-            whose value has a PR number. No other result clears it.
+            a memory update setting ``last_pr_number`` for every fact whose
+            value has a PR number (no other result clears it), and the
+            ``OPEN_PRS`` global fact.
 
         Raises:
             GitHubRateLimitError: A GitHub call hit a rate limit.
@@ -181,88 +286,307 @@ class PrHealthSource:
                 facts[key] = self._failed(key, "repo not configured", now)
             else:
                 due.setdefault(repo, []).append((key, issue))
-        if due:
-            trusted = get_trusted_commenters()
-            for repo, items in due.items():
-                facts |= self._assess_repo(
-                    repo, items, names, trusted, now, forced=ctx.forced
+        me = getattr(ctx.snapshot.global_facts.get(ME), "value", None)
+        me = me if isinstance(me, str) else None
+        mode = unlinked_mode(ctx.settings)
+        if mode == "mine" and not me:
+            mode = "none"
+        favourites = frozenset(local_favourite_keys(ctx.settings, ctx.repos))
+        run = _Run(
+            ctx, now, names, frozenset(), mode, me, favourites, frozenset(selected)
+        )
+        listed = {ref for ref in ctx.repos.refs if self._needs_list(ref, run)}
+        work = [ref for ref in ctx.repos.refs if ref in due or ref in listed]
+        rows: list[PrRowData] = []
+        open_numbers: dict[str, frozenset[int]] = {}
+        if work:
+            run = dataclasses.replace(run, trusted=get_trusted_commenters())
+            for repo in work:
+                repo_facts, repo_rows, numbers = self._assess_repo(
+                    repo, due.get(repo, []), run, list_prs=repo in listed
                 )
+                facts |= repo_facts
+                rows.extend(repo_rows)
+                if numbers is not None:
+                    open_numbers[repo.full_name.casefold()] = numbers
+        kept = {row.key for row in rows}
+        self._pr_memory = {k: e for k, e in self._pr_memory.items() if k in kept}
         memory = {
             key: _pr_number_update(fact.value.pr_number)
             for key, fact in facts.items()
             if fact.value is not None and fact.value.pr_number is not None
         }
-        return SourceResult(facts=facts, memory=memory)
+        return SourceResult(
+            facts=facts,
+            memory=memory,
+            global_facts={OPEN_PRS: Fact(OpenPrs(tuple(rows), open_numbers), now)},
+        )
 
-    def _assess_repo(  # pylint: disable=too-many-arguments
+    def _needs_list(self, ref: RepoRef, run: _Run) -> bool:
+        """Return whether a repo's open-PR list is fetched this run.
+
+        Shown repos only: always unless the mode is ``none``; then only when
+        a local favourite of the repo is not an open cached issue.
+        """
+        if not run.ctx.settings.get(f"repos.{ref.name}.show"):
+            return False
+        if run.mode != "none":
+            return True
+        issues = run.ctx.snapshot.issues
+        return any(
+            key[0] == ref.full_name
+            and (key not in issues or issues[key]["state"] != "open")
+            for key in run.favourites
+        )
+
+    def _assess_repo(
         self,
         repo: RepoRef,
         items: list[tuple[IssueKey, IssueData]],
-        names: dict[str, str],
-        trusted: frozenset[str],
-        now: datetime,
+        run: _Run,
         *,
-        forced: frozenset[IssueKey],
-    ) -> dict[IssueKey, Fact[PrHealth]]:
-        """Assess the due issues of one repo through run-scoped caches.
+        list_prs: bool,
+    ) -> tuple[dict[IssueKey, Fact[PrHealth]], list[PrRowData], frozenset[int] | None]:
+        """Assess the due issues and collect the PR rows of one repo.
 
         The branch-lookup entries of the forced items are dropped and the PR
-        cache ignores the stored results of their known PRs.
+        cache ignores the stored results of their known PRs. A failed list
+        fetch keeps the repo's previous PR rows the current selection still
+        picks, with ``error`` set.
 
         Returns:
-            One fact per item; every item errored when the caches cannot be
-            set up.
+            One fact per item (all errored when the caches cannot be set up),
+            the repo's PR rows and its open PR numbers (None: list not fetched).
 
         Raises:
             GitHubRateLimitError: A GitHub call hit a rate limit; the caches
                 are saved first.
         """  # noqa: DOC502 - raised via raise_if_rate_limited
         try:
-            forced_keys = [key for key, _ in items if key in forced]
-            ident = RepoIdentifier.from_repo_url(repo.repo_url)
-            url = ident.https_url
-            for key in forced_keys:
-                invalidate_branch_entry(ident, key[1])
-            branch_cache = BranchLookupCache.load(IssueBranchManager(repo_url=url))
-            pr_cache = PullRequestCache.load(
-                PullRequestManager(repo_url=url),
-                bypass_prs=self._known_prs(forced_keys),
-            )
-            ci_manager = CIResultsManager(repo_url=url)
+            caches = self._load_caches(repo, items, run.ctx.forced)
         except Exception as exc:  # pylint: disable=broad-exception-caught  # isolated per repo
             raise_if_rate_limited(exc)
             logger.warning("PR health: skipping repo %s: %s", repo.name, exc)
             error = f"PR caches unavailable: {exc}"
-            return {key: self._failed(key, error, now) for key, _ in items}
+            return (
+                {key: self._failed(key, error, run.now) for key, _ in items},
+                self._previous_rows(repo, run, error) if list_prs else [],
+                None,
+            )
         facts: dict[IssueKey, Fact[PrHealth]] = {}
+        rows: list[PrRowData] = []
+        numbers: frozenset[int] | None = None
         try:
-            for key, issue in items:
+            if caches.branch_cache is not None:
+                facts = self._assess_issues(
+                    repo, items, caches.branch_cache, caches, run
+                )
+            if list_prs:
                 try:
-                    health = assess_pr(
-                        issue,
-                        branch_cache=branch_cache,
-                        pr_cache=pr_cache,
-                        ci_manager=ci_manager,
-                        trusted=trusted,
-                        review_label_name=names["pr_review_comments"],
-                        created_label_name=names["pr_created"],
-                        first_hit_only=False,
-                        log_level=logging.INFO,
-                    )
-                except Exception as exc:  # pylint: disable=broad-exception-caught  # isolated per issue
+                    rows, numbers = self._collect_prs(repo, caches, run)
+                except Exception as exc:  # pylint: disable=broad-exception-caught  # isolated per repo
                     raise_if_rate_limited(exc)
-                    logger.warning(
-                        "PR health: %s #%d failed: %s", repo.name, key[1], exc
-                    )
-                    facts[key] = self._failed(key, f"PR health failed: {exc}", now)
-                else:
-                    facts[key] = self._remember(key, health, now)
+                    logger.warning("PR health: open PRs of %s: %s", repo.name, exc)
+                    rows = self._previous_rows(repo, run, f"PR list failed: {exc}")
         finally:
             try:
-                pr_cache.save()
+                caches.pr_cache.save()
             finally:
-                branch_cache.save()
+                if caches.branch_cache is not None:
+                    caches.branch_cache.save()
+        return facts, rows, numbers
+
+    def _load_caches(
+        self,
+        repo: RepoRef,
+        items: list[tuple[IssueKey, IssueData]],
+        forced: frozenset[IssueKey],
+    ) -> _Caches:
+        """Return one repo's caches; the branch cache only when issues are due."""
+        forced_keys = [key for key, _ in items if key in forced]
+        ident = RepoIdentifier.from_repo_url(repo.repo_url)
+        url = ident.https_url
+        for key in forced_keys:
+            invalidate_branch_entry(ident, key[1])
+        pr_manager = PullRequestManager(repo_url=url)
+        pr_cache = PullRequestCache.load(
+            pr_manager, bypass_prs=self._known_prs(forced_keys)
+        )
+        branch_cache = (
+            BranchLookupCache.load(IssueBranchManager(repo_url=url)) if items else None
+        )
+        return _Caches(
+            ident, pr_manager, pr_cache, branch_cache, CIResultsManager(repo_url=url)
+        )
+
+    def _assess_issues(
+        self,
+        repo: RepoRef,
+        items: list[tuple[IssueKey, IssueData]],
+        branch_cache: BranchLookupCache,
+        caches: _Caches,
+        run: _Run,
+    ) -> dict[IssueKey, Fact[PrHealth]]:
+        """Return the facts of one repo's due issues, each error isolated per issue."""
+        facts: dict[IssueKey, Fact[PrHealth]] = {}
+        for key, issue in items:
+            try:
+                health = assess_pr(
+                    issue,
+                    branch_cache=branch_cache,
+                    pr_cache=caches.pr_cache,
+                    ci_manager=caches.ci_manager,
+                    trusted=run.trusted,
+                    review_label_name=run.names["pr_review_comments"],
+                    created_label_name=run.names["pr_created"],
+                    first_hit_only=False,
+                    log_level=logging.INFO,
+                )
+            except Exception as exc:  # pylint: disable=broad-exception-caught  # isolated per issue
+                raise_if_rate_limited(exc)
+                logger.warning("PR health: %s #%d failed: %s", repo.name, key[1], exc)
+                facts[key] = self._failed(key, f"PR health failed: {exc}", run.now)
+            else:
+                facts[key] = self._remember(key, health, run.now)
         return facts
+
+    def _collect_prs(
+        self, repo: RepoRef, caches: _Caches, run: _Run
+    ) -> tuple[list[PrRowData], frozenset[int]]:
+        """Return the PR rows of one repo and all its open PR numbers.
+
+        A PR whose number a selected issue of the repo holds (``last_pr``) is
+        in that issue's row and skipped; the others are collected when the
+        setting picks them or they are local favourites.
+
+        Raises:
+            GitHubRateLimitError: A GitHub call hit a rate limit.
+        """  # noqa: DOC502 - raised by the cache / via raise_if_rate_limited
+        prs = caches.pr_cache.open_prs()
+        in_rows = self._in_rows(repo, run)
+        rows: list[PrRowData] = []
+        for pr in sorted(prs, key=lambda p: p["number"]):
+            number = pr["number"]
+            key = (repo.full_name, number)
+            picked = run.mode == "all" or (run.mode == "mine" and is_mine(pr, run.me))
+            if number in in_rows or not (picked or key in run.favourites):
+                continue
+            selected_by = (UNLINKED_PRS,) if picked else ()
+            rows.append(self._pr_row(repo, key, pr, selected_by, caches, run))
+        return rows, frozenset(pr["number"] for pr in prs)
+
+    def _pr_row(  # pylint: disable=too-many-arguments,too-many-positional-arguments
+        self,
+        repo: RepoRef,
+        key: IssueKey,
+        pr: OpenPullRequest,
+        selected_by: tuple[str, ...],
+        caches: _Caches,
+        run: _Run,
+    ) -> PrRowData:
+        """Return one PR row, assessing the PR when due; it is remembered."""
+        entry = self._pr_memory.get(key)
+        health, error, next_due = self._pr_health(key, pr, entry, caches, run)
+        updated_at = pr["updated_at"]
+        if entry is not None and entry.updated_at == updated_at:
+            closing = entry.closing
+        else:
+            try:
+                closing = closing_issue_numbers(caches.pr_manager, key[1])
+            except Exception as exc:  # pylint: disable=broad-exception-caught  # isolated per PR
+                raise_if_rate_limited(exc)
+                logger.warning("PR health: %s PR #%d refs: %s", repo.name, key[1], exc)
+                closing = entry.closing if entry is not None else ()
+                updated_at = None
+        issues = run.ctx.snapshot.issues
+        named = branch_issue_numbers(pr["head_branch"]) | set(closing)
+        for_issues = tuple(sorted(n for n in named if (repo.full_name, n) in issues))
+        row = PrRowData(
+            key=key,
+            title=pr.get("title") or "",
+            url=pr.get("html_url") or f"{caches.ident.https_url}/pull/{key[1]}",
+            author=pr["user"],
+            assignees=tuple(pr.get("assignees", [])),
+            draft=pr["draft"],
+            head_branch=pr["head_branch"],
+            selected_by=selected_by,
+            for_issues=for_issues,
+            health=health,
+            error=error,
+        )
+        self._pr_memory[key] = _PrEntry(
+            row, next_due, updated_at, closing, is_mine(pr, run.me)
+        )
+        return row
+
+    def _pr_health(
+        self,
+        key: IssueKey,
+        pr: OpenPullRequest,
+        entry: _PrEntry | None,
+        caches: _Caches,
+        run: _Run,
+    ) -> tuple[PrHealth | None, str | None, datetime | None]:
+        """Return ``(health, error, next_due)`` of one PR; memory while not due."""
+        if (
+            entry is not None
+            and key not in run.ctx.forced
+            and entry.next_due
+            and run.now < entry.next_due - GRACE
+        ):
+            return entry.row.health, entry.row.error, entry.next_due
+        try:
+            health = assess_open_pr(
+                pr,
+                pr_cache=caches.pr_cache,
+                ci_manager=caches.ci_manager,
+                trusted=run.trusted,
+                log_level=logging.INFO,
+            )
+        except Exception as exc:  # pylint: disable=broad-exception-caught  # isolated per PR
+            raise_if_rate_limited(exc)
+            logger.warning("PR health: PR #%d of %s failed: %s", key[1], key[0], exc)
+            previous = entry.row.health if entry is not None else None
+            return previous, f"PR health failed: {exc}", run.now + RECHECK
+        error = (
+            "PR lookup failed: " + ", ".join(health.lookup_error)
+            if health.lookup_error
+            else None
+        )
+        return health, error, None if is_final(health) else run.now + RECHECK
+
+    def _in_rows(self, repo: RepoRef, run: _Run) -> set[int]:
+        """Return the PR numbers the selected issues of a repo hold (``last_pr``)."""
+        folded = repo.full_name.casefold()
+        return {
+            entry.last_pr
+            for key in run.selected
+            if key[0].casefold() == folded
+            and (entry := self._memory.get(key)) is not None
+            and entry.last_pr is not None
+        }
+
+    def _previous_rows(self, repo: RepoRef, run: _Run, error: str) -> list[PrRowData]:
+        """Return the remembered PR rows of a repo still listed, each with ``error`` set.
+
+        The selection of ``_collect_prs`` is applied again: a row whose PR a
+        selected issue now holds, or that neither the current mode nor a local
+        favourite picks, is dropped; ``selected_by`` follows the current mode.
+        """
+        folded = repo.full_name.casefold()
+        in_rows = self._in_rows(repo, run)
+        rows: list[PrRowData] = []
+        for key, entry in sorted(self._pr_memory.items(), key=lambda i: i[0][1]):
+            if key[0].casefold() != folded or key[1] in in_rows:
+                continue
+            picked = run.mode == "all" or (run.mode == "mine" and entry.mine)
+            if not (picked or key in run.favourites):
+                continue
+            selected_by = (UNLINKED_PRS,) if picked else ()
+            rows.append(
+                dataclasses.replace(entry.row, selected_by=selected_by, error=error)
+            )
+        return rows
 
     def _known_prs(self, keys: Iterable[IssueKey]) -> frozenset[int]:
         """Return the PR numbers the memory holds for ``keys``."""
@@ -279,6 +603,9 @@ class PrHealthSource:
     ) -> Fact[PrHealth]:
         """Store a fresh assessment; a non-final one is next due after ``RECHECK``.
 
+        ``last_pr`` becomes the PR number; without one it is kept after a
+        failed branch or PR lookup and cleared otherwise.
+
         Returns:
             The fact; ``error`` names the failed lookups of a partial result.
         """
@@ -289,16 +616,20 @@ class PrHealthSource:
         )
         fact = Fact(health, now, error)
         next_due = None if is_final(health) else now + RECHECK
-        self._memory[key] = _Entry(fact, next_due)
+        last_pr = health.pr_number
+        if last_pr is None and _LOST_PR_LOOKUPS.intersection(health.lookup_error):
+            prev = self._memory.get(key)
+            last_pr = prev.last_pr if prev else None
+        self._memory[key] = _Entry(fact, next_due, last_pr)
         return fact
 
     def _failed(self, key: IssueKey, error: str, now: datetime) -> Fact[PrHealth]:
-        """Store a failure keeping the previous value; next due after ``RECHECK``.
+        """Store a failure keeping the previous value and ``last_pr``; due after ``RECHECK``.
 
         Returns:
             The previous value (``None`` without one) with ``error`` set.
         """
         prev = self._memory.get(key)
         fact: Fact[PrHealth] = Fact(prev.fact.value if prev else None, now, error)
-        self._memory[key] = _Entry(fact, now + RECHECK)
+        self._memory[key] = _Entry(fact, now + RECHECK, prev.last_pr if prev else None)
         return fact

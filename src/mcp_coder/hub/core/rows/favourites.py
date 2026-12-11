@@ -12,6 +12,11 @@ from collections.abc import Mapping, Sequence
 
 from mcp_coder.mcp_workspace_github import IssueData
 
+from ..favourite_entries import (
+    clean_local_favourites,
+    local_favourite_keys,
+    parse_stored,
+)
 from ..model import AssessContext, HubSnapshot, IssueKey, RowFacts, RowView
 from ..repos import RepoRegistry
 from .base import RowSelector
@@ -21,9 +26,6 @@ FAVOURITES = "favourites"
 
 LOCAL_FAVOURITES = "local_favourites"
 """Selector name of the favourites listed on this machine."""
-
-LOCAL_FAVOURITES_KEY = "favourites.local"
-"""Settings path of the local favourites list."""
 
 FAVOURITE_SELECTORS: frozenset[str] = frozenset({FAVOURITES, LOCAL_FAVOURITES})
 """A row is a favourite when one of these is in ``row.selected_by``."""
@@ -44,42 +46,6 @@ def format_key(key: IssueKey) -> str:
     return f"{key[0]}#{key[1]}"
 
 
-def parse_stored(entry: str) -> IssueKey | None:
-    """Return the key of a stored ``owner/repo#123`` entry; ``None`` if malformed.
-
-    Valid: exactly one ``/`` with non-empty owner and repo, and a positive
-    decimal issue number after the last ``#``.
-    """
-    repo, sep, num = entry.rpartition("#")
-    if not sep or not num.isdecimal() or int(num) <= 0:
-        return None
-    parts = repo.split("/")
-    if len(parts) != 2 or not all(parts):
-        return None
-    return (repo, int(num))
-
-
-def clean_local_favourites(raw: object) -> list[str]:
-    """Return the valid stored entries of ``raw``, first spelling of each kept.
-
-    Anything but a list or tuple reads as empty; non-strings, malformed entries
-    and casefolded duplicates are dropped; the order is kept.
-    """
-    if not isinstance(raw, (list, tuple)):
-        return []
-    seen: set[str] = set()
-    cleaned: list[str] = []
-    for entry in raw:
-        if not isinstance(entry, str) or parse_stored(entry) is None:
-            continue
-        folded = entry.casefold()
-        if folded in seen:
-            continue
-        seen.add(folded)
-        cleaned.append(entry)
-    return cleaned
-
-
 def toggle_local_favourite(old: object, key: IssueKey, on: bool) -> list[str]:
     """Return the cleaned list with ``key`` added at the end (``on``) or removed.
 
@@ -93,15 +59,22 @@ def toggle_local_favourite(old: object, key: IssueKey, on: bool) -> list[str]:
 
 
 def prune_local_favourites(
-    stored: Sequence[str], snapshot: HubSnapshot, registry: RepoRegistry
+    stored: Sequence[str],
+    snapshot: HubSnapshot,
+    registry: RepoRegistry,
+    open_prs: Mapping[str, frozenset[int]] | None = None,
 ) -> list[str]:
     """Return the entries of ``stored`` to keep, order preserved.
 
     An entry is dropped only when its repo's data can be trusted — the repo is
     configured, shown (has a ``RepoState``), fetched (``last_fetched``) and
-    without an error — and its issue is closed or missing from
-    ``snapshot.issues``. Every other entry, malformed ones included, is kept.
+    without an error — its issue is closed or missing from
+    ``snapshot.issues``, and it is no open PR either: ``open_prs`` (casefolded
+    ``owner/repo`` → open PR numbers) holds a list for the repo that lacks the
+    number. Without a list for the repo a PR cannot be told from a gone issue,
+    so the entry is kept. Every other entry, malformed ones included, is kept.
     """
+    lists = open_prs or {}
     kept: list[str] = []
     for entry in stored:
         parsed = parse_stored(entry)
@@ -116,8 +89,14 @@ def prune_local_favourites(
         ):
             kept.append(entry)
             continue
-        issue = snapshot.issues.get((ref.full_name, parsed[1]))
-        if issue is not None and issue["state"] == "open":
+        number = parsed[1]
+        issue = snapshot.issues.get((ref.full_name, number))
+        numbers = lists.get(ref.full_name.casefold())
+        if (
+            (issue is not None and issue["state"] == "open")
+            or numbers is None
+            or number in numbers
+        ):
             kept.append(entry)
     return kept
 
@@ -164,15 +143,11 @@ def select_local_favourites(
         The picked keys.
     """
     del facts, selected
-    picked: set[IssueKey] = set()
-    for entry in clean_local_favourites(ctx.settings.get(LOCAL_FAVOURITES_KEY, [])):
-        parsed = parse_stored(entry)
-        if parsed is None:
-            continue
-        key = ctx.repos.canonical_key(*parsed)
-        if key is not None and key in issues and issues[key]["state"] == "open":
-            picked.add(key)
-    return picked
+    return {
+        key
+        for key in local_favourite_keys(ctx.settings, ctx.repos)
+        if key in issues and issues[key]["state"] == "open"
+    }
 
 
 FAVOURITES_SELECTOR = RowSelector(

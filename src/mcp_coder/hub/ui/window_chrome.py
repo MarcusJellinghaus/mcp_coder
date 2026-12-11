@@ -8,7 +8,7 @@ from functools import partial
 
 import PySide6
 from PySide6.QtCore import Qt, qVersion
-from PySide6.QtGui import QAction, QKeySequence
+from PySide6.QtGui import QAction, QActionGroup, QKeySequence
 from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
@@ -26,6 +26,7 @@ from ..core.about import AboutInfo, build_about
 from ..core.filters import Filters
 from ..core.model import HubSnapshot, RepoName
 from ..core.options import HubOptions
+from ..core.sources.pr_health import UNLINKED_KEY, UnlinkedMode, unlinked_mode
 from .base import HubEngineLike, locked_by_no_launch
 from .text_dialog import show_text_dialog
 from .tree_model import ATTENTION_LEGEND
@@ -35,6 +36,7 @@ __all__ = [
     "BUSY_TEXT",
     "REFRESH_GLYPH",
     "REFRESH_TOOLTIP",
+    "UNLINKED_LABELS",
     "WindowChrome",
     "current_about",
     "launch_tooltip",
@@ -49,6 +51,14 @@ REFRESH_TOOLTIP = "Refresh all (F5)"
 """Tooltip of the refresh action before the first manual refresh ends."""
 BUSY_TEXT = "refreshing…"
 """Footer busy text while a manual refresh runs."""
+
+_UNLINKED_MENU_TITLE = "Pull requests without issue"
+UNLINKED_LABELS: tuple[tuple[UnlinkedMode, str], ...] = (
+    ("mine", "Mine"),
+    ("all", "All"),
+    ("none", "None"),
+)
+"""Items of View → Pull requests without issue, in menu order."""
 
 
 def current_about() -> AboutInfo:
@@ -264,6 +274,44 @@ class WindowChrome(WindowActions):
     def _on_menu_action(self, action_id: str, _checked: bool = False) -> None:
         """Slot of a menu-bar entry; ``triggered`` passes ``checked``."""
         self.run_action(action_id)
+
+    def _build_prs_menu(self) -> None:
+        """Add View → Pull requests without issue: Mine / All / None.
+
+        UI-only, so not a ``ui_registry.MenuEntry``: a ``MenuEntry`` has no
+        radio form. The items are exclusive and checkable; the saved
+        ``prs.unlinked`` mode starts checked.
+        """
+        submenu = self.menu("View").addMenu(_UNLINKED_MENU_TITLE)
+        current = unlinked_mode(self._engine.settings.snapshot())
+        group = QActionGroup(self)
+        group.setExclusive(True)
+        for mode, label in UNLINKED_LABELS:
+            act = submenu.addAction(label)
+            act.setCheckable(True)
+            act.setChecked(mode == current)
+            act.setData(mode)
+            group.addAction(act)
+        # The group's signal, not ``partial`` on each action's ``triggered``:
+        # PySide6 does not pass ``checked`` to a ``partial`` slot.
+        # pylint: disable-next=no-member  # inherited Qt signal
+        group.triggered.connect(self._on_unlinked_action)
+
+    def _on_unlinked_action(self, act: QAction) -> None:
+        """Slot of the submenu's action group; the action's data is its mode."""
+        mode = act.data()
+        for known, _label in UNLINKED_LABELS:
+            if mode == known:
+                self._on_unlinked_mode(known, act.isChecked())
+
+    def _on_unlinked_mode(self, mode: UnlinkedMode, checked: bool) -> None:
+        """Save ``prs.unlinked`` when an item is checked.
+
+        ``notify`` stays on, so the engine re-publishes and refreshes
+        ``pr_health``.
+        """
+        if checked:
+            self._engine.settings.update(UNLINKED_KEY, lambda _old: mode)
 
     def _build_help_menu(self) -> None:
         """Add Help → Legend and About…; UI-only, so not ``ui_registry.MenuEntry``."""

@@ -30,6 +30,7 @@ from mcp_coder.hub.core.cycles import CYCLES, launch_bot
 from mcp_coder.hub.core.cycles.base import CycleContext, Toggle
 from mcp_coder.hub.core.engine import HubEngine
 from mcp_coder.hub.core.engine_futures import resolved
+from mcp_coder.hub.core.favourite_entries import LOCAL_FAVOURITES_KEY
 from mcp_coder.hub.core.filters import (
     COLUMN_FILTERS_KEY,
     Filters,
@@ -67,10 +68,7 @@ from mcp_coder.hub.core.results import (
     SourceResult,
 )
 from mcp_coder.hub.core.rows.base import RowSelector
-from mcp_coder.hub.core.rows.favourites import (
-    LOCAL_FAVOURITES_KEY,
-    toggle_local_favourite,
-)
+from mcp_coder.hub.core.rows.favourites import toggle_local_favourite
 from mcp_coder.hub.core.settings import (
     SETTINGS_VERSION,
     SETTINGS_VERSION_KEY,
