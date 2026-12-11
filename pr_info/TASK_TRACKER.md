@@ -61,9 +61,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 7: fix-conflict end lines, plain reasons in the banner, output-line tests — [step_7.md](./steps/step_7.md)
 
-- [ ] Implementation (tests + production code): drop `Rebase result:`, run duration, one `Fix conflict:` end line per non-failing verdict path, `_PLAIN_REASONS` in the banner `Error:`, reworded unknown-state line; rewrite `test_output_lines.py`, adapt `test_core.py`
-- [ ] Quality checks (mypy, ruff, unit pytest of changed modules, then full unit suite once) — fix all issues
-- [ ] Commit message prepared: `feat(fix-conflict): one end line per verdict path`
+- [x] Implementation (tests + production code): drop `Rebase result:`, run duration, one `Fix conflict:` end line per non-failing verdict path, `_PLAIN_REASONS` in the banner `Error:`, reworded unknown-state line; rewrite `test_output_lines.py`, adapt `test_core.py`
+- [x] Quality checks (mypy, ruff, unit pytest of changed modules, then full unit suite once) — fix all issues
+- [x] Commit message prepared: `feat(fix-conflict): one end line per verdict path`
 
 ## Pull Request
 
