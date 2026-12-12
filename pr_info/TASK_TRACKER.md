@@ -27,9 +27,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 1: Move `JenkinsError` to `client_base.py` and rewrite its importers — [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks — fix all issues (incl. issue checks: collect-only test count unchanged; no `JenkinsError` import from `jenkins_operations.client` left in `src/` or `tests/`)
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks — fix all issues (incl. issue checks: collect-only test count unchanged; no `JenkinsError` import from `jenkins_operations.client` left in `src/` or `tests/`)
+- [x] Commit message prepared
 
 ### Step 2: Add `JenkinsClientBase` and move the shared client core — [step_2.md](./steps/step_2.md)
 

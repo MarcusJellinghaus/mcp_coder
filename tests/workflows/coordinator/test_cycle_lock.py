@@ -9,7 +9,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from mcp_coder.jenkins_operations.client import JenkinsError
+from mcp_coder.jenkins_operations.client_base import JenkinsError
 from mcp_coder.mcp_workspace import file_lock
 from mcp_coder.mcp_workspace_github import GitHubRateLimitError
 from mcp_coder.workflows.coordinator import DispatchCycleResult, DispatchResult

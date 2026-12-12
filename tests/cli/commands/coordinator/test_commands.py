@@ -18,7 +18,7 @@ from mcp_coder.cli.commands.coordinator import (
     execute_coordinator_test,
     format_job_output,
 )
-from mcp_coder.jenkins_operations.client import JenkinsError
+from mcp_coder.jenkins_operations.client_base import JenkinsError
 from mcp_coder.jenkins_operations.models import JobStatus
 from mcp_coder.mcp_workspace_github import GithubException, GitHubRateLimitError
 from mcp_coder.workflows.coordinator import DEFAULT_TEST_COMMAND, DispatchResult

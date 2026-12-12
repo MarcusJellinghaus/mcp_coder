@@ -7,7 +7,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from mcp_coder.jenkins_operations import executor
-from mcp_coder.jenkins_operations.client import JenkinsError
+from mcp_coder.jenkins_operations.client_base import JenkinsError
 from mcp_coder.jenkins_operations.executor import (
     BuildName,
     build_jenkins_label,

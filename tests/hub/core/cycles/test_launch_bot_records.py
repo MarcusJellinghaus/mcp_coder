@@ -23,7 +23,7 @@ from mcp_coder.hub.core.repos import RepoRegistry
 from mcp_coder.hub.core.results import CycleResult, SourceResult
 from mcp_coder.hub.core.settings import Settings
 from mcp_coder.hub.core.state import EngineState
-from mcp_coder.jenkins_operations.client import JenkinsError
+from mcp_coder.jenkins_operations.client_base import JenkinsError
 from mcp_coder.mcp_workspace_github import GitHubRateLimitError, IssueData
 from mcp_coder.workflows.coordinator.core import DispatchResult
 from mcp_coder.workflows.coordinator.cycle import (

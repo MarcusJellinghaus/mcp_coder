@@ -31,9 +31,9 @@ from typing import Any, Literal
 from mcp_coder.jenkins_operations.builds import build_end, changed_builds
 from mcp_coder.jenkins_operations.client import (
     JenkinsClient,
-    JenkinsError,
     create_jenkins_client,
 )
+from mcp_coder.jenkins_operations.client_base import JenkinsError
 from mcp_coder.jenkins_operations.console_log import (
     IssueRead,
     current_status,

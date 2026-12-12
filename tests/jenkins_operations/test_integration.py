@@ -29,7 +29,8 @@ import uuid
 import pytest
 
 from mcp_coder.jenkins_operations.builds import VALID_STATUSES
-from mcp_coder.jenkins_operations.client import JenkinsClient, JenkinsError
+from mcp_coder.jenkins_operations.client import JenkinsClient
+from mcp_coder.jenkins_operations.client_base import JenkinsError
 from mcp_coder.jenkins_operations.models import BuildInfo, JobStatus
 
 POLL_INTERVAL_S = 2

@@ -20,7 +20,8 @@ from mcp_coder.hub.core.cycles.launch_bot import (
 from mcp_coder.hub.core.model import RepoName
 from mcp_coder.hub.core.options import HubOptions
 from mcp_coder.hub.core.settings import Settings
-from mcp_coder.jenkins_operations.client import JenkinsError, create_jenkins_client
+from mcp_coder.jenkins_operations.client import create_jenkins_client
+from mcp_coder.jenkins_operations.client_base import JenkinsError
 from mcp_coder.mcp_workspace_github import GitHubRateLimitError
 from mcp_coder.workflows.coordinator.cycle import (
     DispatchCycleResult,

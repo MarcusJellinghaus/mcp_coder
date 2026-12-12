@@ -39,10 +39,8 @@ from mcp_coder.config.label_config import (
     load_labels_config,
 )
 from mcp_coder.config.workflow_mapping import WORKFLOW_MAPPING
-from mcp_coder.jenkins_operations.client import (
-    JenkinsClient,
-    JenkinsError,
-)
+from mcp_coder.jenkins_operations.client import JenkinsClient
+from mcp_coder.jenkins_operations.client_base import JenkinsError
 from mcp_coder.jenkins_operations.label_mismatch import executors_idle
 from mcp_coder.mcp_workspace_github import GitHubRateLimitError, IssueData
 from mcp_coder.utils.user_config import get_dispatch_delay_seconds

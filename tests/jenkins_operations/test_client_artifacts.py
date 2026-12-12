@@ -14,7 +14,8 @@ from jenkins import JenkinsException, NotFoundException, TimeoutException
 from requests import Request
 
 from mcp_coder.jenkins_operations.builds import BUILD_QUERY
-from mcp_coder.jenkins_operations.client import JenkinsClient, JenkinsError
+from mcp_coder.jenkins_operations.client import JenkinsClient
+from mcp_coder.jenkins_operations.client_base import JenkinsError
 
 from .conftest import (
     BASE_URL,

@@ -12,7 +12,8 @@ import pytest
 from jenkins import JenkinsException, NotFoundException
 from requests.exceptions import HTTPError
 
-from mcp_coder.jenkins_operations.client import JenkinsClient, JenkinsError
+from mcp_coder.jenkins_operations.client import JenkinsClient
+from mcp_coder.jenkins_operations.client_base import JenkinsError
 
 from .conftest import (
     BASE_URL,

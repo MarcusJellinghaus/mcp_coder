@@ -41,6 +41,7 @@ from .builds import (
     select_overview,
     validate_statuses,
 )
+from .client_base import JenkinsError
 from .credentials import ENV_NAMES, JenkinsCredentialsError, get_jenkins_credentials
 from .diagnostics import (
     AUTH_FAIL_RE,
@@ -77,16 +78,6 @@ def _info_item(job_path: str, build_number: int | None = None) -> str:
     """
     item = "/".join(f"job/{part}" for part in job_path.split("/") if part)
     return item if build_number is None else f"{item}/{build_number}"
-
-
-class JenkinsError(Exception):
-    """Base exception for Jenkins operations.
-
-    All Jenkins-related errors are wrapped in this exception type.
-    This keeps error handling simple while providing clear context.
-
-    The original exception is preserved via exception chaining for debugging.
-    """
 
 
 def create_jenkins_client() -> "JenkinsClient":

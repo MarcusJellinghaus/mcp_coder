@@ -25,7 +25,7 @@ from mcp_coder.hub.core.history import (
 )
 from mcp_coder.hub.core.model import IssueKey, RepoName
 from mcp_coder.hub.core.repos import RepoRegistry
-from mcp_coder.jenkins_operations.client import JenkinsError
+from mcp_coder.jenkins_operations.client_base import JenkinsError
 from mcp_coder.jenkins_operations.models import BuildInfo
 from mcp_coder.mcp_workspace_github import (
     EventData,

@@ -10,7 +10,8 @@ import pytest
 from jenkins import JenkinsException
 
 from mcp_coder.jenkins_operations.builds import EXECUTORS_QUERY, QUEUE_QUERY
-from mcp_coder.jenkins_operations.client import JenkinsClient, JenkinsError
+from mcp_coder.jenkins_operations.client import JenkinsClient
+from mcp_coder.jenkins_operations.client_base import JenkinsError
 from mcp_coder.jenkins_operations.models import ExecutorSummary
 
 from .conftest import BASE_URL, _mock_jenkins
