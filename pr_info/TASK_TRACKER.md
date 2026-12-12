@@ -31,9 +31,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: Split `tests/workflow_steps/test_commit.py` into commit/push and formatter tests — [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation (move formatter section to `test_commit_formatters.py`, verify collected test count unchanged)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (move formatter section to `test_commit_formatters.py`, verify collected test count unchanged)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 3: Split `tests/workflow_utils/test_commit_operations.py` and drop duplicate test — [step_3.md](./steps/step_3.md)
 
