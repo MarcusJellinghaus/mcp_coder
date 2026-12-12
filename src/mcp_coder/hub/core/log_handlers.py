@@ -16,7 +16,7 @@ from pathlib import Path
 
 from mcp_coder.utils.user_app_data import get_user_app_data_dir
 
-from .cycles import launch_bot, launch_log
+from .cycles import bot_summary, launch_log
 from .log_buffer import (
     HUB_FILE_ID,
     LAUNCH_FILE_ID,
@@ -39,7 +39,7 @@ LAUNCH_LOG_BACKUPS = 3
 """Number of rotated ``hub-launch.log.N`` files kept."""
 
 LAUNCH_LOGGERS: frozenset[str] = frozenset(
-    {launch_bot.LOGGER_NAME, launch_log.LOGGER_NAME}
+    {bot_summary.LOGGER_NAME, launch_log.LOGGER_NAME}
 )
 """The bot and launch loggers: ``hub-launch.log`` and the log view's
 "Launches only" filter both select by them."""

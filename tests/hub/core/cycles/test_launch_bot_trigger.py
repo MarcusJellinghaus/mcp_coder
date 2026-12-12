@@ -11,11 +11,10 @@ from typing import Any
 import pytest
 
 from mcp_coder.hub.core.cycles.base import CycleContext, TriggeredCycle
+from mcp_coder.hub.core.cycles.bot_summary import BOT_SUMMARY, BotSummary
 from mcp_coder.hub.core.cycles.launch_bot import (
-    BOT_SUMMARY,
     LOCK_BACKOFF_BASE,
     LOCK_BACKOFF_MAX,
-    BotSummary,
     LaunchBotCycle,
     bot_signature,
     bot_work_pending,

@@ -13,8 +13,8 @@ from mcp_coder.hub.core import settings_ui
 from mcp_coder.hub.core.actions import repo_extras
 from mcp_coder.hub.core.actions.base import Action, ActionContext
 from mcp_coder.hub.core.actions.menu import ReposPayload
-from mcp_coder.hub.core.cycles import launch_bot
-from mcp_coder.hub.core.cycles.launch_bot import BotConfigProblem
+from mcp_coder.hub.core.cycles import bot_config
+from mcp_coder.hub.core.cycles.bot_config import BotConfigProblem
 from mcp_coder.hub.core.model import HubSnapshot, RepoName, RowView
 from mcp_coder.hub.core.results import ActionResult
 from mcp_coder.hub.core.settings import Settings
@@ -85,8 +85,8 @@ def _dialogs() -> list[Any]:
 @pytest.fixture(autouse=True)
 def _usable_bot_config(monkeypatch: pytest.MonkeyPatch) -> None:
     """Give every repo a valid executor config, so no test reads ``config.toml``."""
-    monkeypatch.setattr(launch_bot, "load_repo_config", lambda repo: {"repo": repo})
-    monkeypatch.setattr(launch_bot, "validate_repo_config", lambda repo, cfg: None)
+    monkeypatch.setattr(bot_config, "load_repo_config", lambda repo: {"repo": repo})
+    monkeypatch.setattr(bot_config, "validate_repo_config", lambda repo, cfg: None)
 
 
 @pytest.fixture(name="open_dialog")

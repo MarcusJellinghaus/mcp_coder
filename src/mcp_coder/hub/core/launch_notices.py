@@ -6,7 +6,7 @@ import logging
 from collections.abc import Mapping
 
 from .cycles.base import no_executor_repos
-from .cycles.launch_bot import LOGGER_NAME as BOT_LOGGER_NAME
+from .cycles.bot_summary import LOGGER_NAME as BOT_LOGGER_NAME
 from .cycles.launch_log import LOGGER_NAME
 from .repos import RepoName, RepoRegistry
 from .settings import Settings, SettingsStore

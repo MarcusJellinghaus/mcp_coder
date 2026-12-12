@@ -705,7 +705,7 @@ _.fixture_hub_json
 # @pytest.fixture(name="store"), injected by pytest.
 _.fixture_store
 
-# tests/hub/conftest.py (shared) and core/cycles/test_launch_bot.py - hub
+# tests/hub/conftest.py (shared) and core/cycles/test_launch_bot_records.py - hub
 # fixtures registered via @pytest.fixture(name=...), injected by pytest.
 _.fixture_catalogue, _.fixture_registry, _.fixture_snapshot_builder
 _.fixture_fake_engine, _.fixture_engine_factory, _.fixture_bot_wiring

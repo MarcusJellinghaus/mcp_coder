@@ -27,17 +27,15 @@ swap resolves, a replacement issue mirroring the coordinator's cache patch.
 
 from __future__ import annotations
 
-import copy
 import logging
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
-from typing import Any, Literal, NamedTuple
+from typing import Any, Literal
 
 from mcp_coder.config.label_config import (
     get_ignore_label_names,
     get_labels_config_path,
-    get_promotions,
     load_labels_config,
 )
 from mcp_coder.config.workflow_mapping import WORKFLOW_MAPPING
@@ -47,11 +45,9 @@ from mcp_coder.jenkins_operations.client import (
 )
 from mcp_coder.jenkins_operations.label_mismatch import executors_idle
 from mcp_coder.mcp_workspace_github import GitHubRateLimitError, IssueData
-from mcp_coder.utils.repo_config import load_repo_config, validate_repo_config
 from mcp_coder.utils.user_config import get_dispatch_delay_seconds
 from mcp_coder.workflow_utils.issue_helpers import has_open_blocker, ignore_reason
 from mcp_coder.workflow_utils.rate_limit import as_rate_limit
-from mcp_coder.workflows.coordinator.core import DispatchResult
 from mcp_coder.workflows.coordinator.cycle import (
     DispatchCycleResult,
     DispatchRecord,
@@ -64,8 +60,10 @@ from ..repos import RepoRegistry
 from ..results import CycleResult
 from ..sources.jenkins import EXECUTORS
 from .base import CycleContext, Toggle, repo_full_names
+from .bot_config import bot_config_problem
+from .bot_summary import BOT_SUMMARY, LOGGER_NAME, BotSummary, outcome_line
+from .launch_bot_records import _apply_records
 
-LOGGER_NAME = "mcp_coder.hub.bot"
 logger = logging.getLogger(LOGGER_NAME)
 
 CYCLE_NAME = "launch_bot"
@@ -81,94 +79,10 @@ WAITING_WARN_AFTER = timedelta(minutes=10)
 
 BotSignature = frozenset[tuple[IssueKey, frozenset[str], bool]]
 
-BotKind = Literal["dispatched", "lock_held", "rate_limited", "no_repos", "failed"]
 WarningKind = Literal["lock", "waiting"]
-
-
-@dataclass(frozen=True)
-class BotSummary:
-    """Outcome of one bot cycle run.
-
-    Attributes:
-        kind: Which path the run took.
-        started: Workflow builds started (``dispatched`` only).
-        failed: The dispatch stopped fail-fast after an error (``dispatched``).
-        stopped: The dispatch was stopped by the stop event (``dispatched``).
-        detail: The lock owner (``lock_held``) or the error text (``failed``).
-        skipped: ``(repo, config error)`` of every repo this run left out.
-        pid: The lock holder's pid (``lock_held``), when known.
-        since: Time of the first lock-skipped run in a row (``lock_held``).
-        warning: Why the bot dispatches nothing for longer than expected;
-            None while nothing is wrong. Set after every run, carry-overs too.
-    """
-
-    kind: BotKind
-    started: int = 0
-    failed: bool = False
-    stopped: bool = False
-    detail: str = ""
-    skipped: tuple[tuple[str, str], ...] = ()
-    pid: int | None = None
-    since: datetime | None = None
-    warning: str | None = None
-
-
-BOT_SUMMARY: PartKey[BotSummary] = PartKey("bot_summary")
 
 DispatchFn = Callable[..., DispatchCycleResult]
 ClientFactory = Callable[[], JenkinsClient]
-LabelPair = tuple[str, str]  # (old label, new label)
-Promotion = tuple[str, str, str | None]  # (current, promotes_to, when blocked)
-
-
-class BotConfigProblem(NamedTuple):
-    """Why a repo's executor config can't be dispatched.
-
-    Attributes:
-        no_job_path: ``True`` when ``executor_job_path`` is missing; ``False``
-            when it is set but the section fails ``validate_repo_config``, or
-            when the section can't be read.
-        message: The ``load_repo_config`` / ``validate_repo_config`` message.
-    """
-
-    no_job_path: bool
-    message: str
-
-
-def bot_config_problem(repo: RepoName) -> BotConfigProblem | None:
-    """Return why the repo can't be dispatched, split by kind.
-
-    A ``ValueError`` from reading the section (e.g. a wrong-typed key) is a
-    problem of this repo only, so it never fails the whole bot cycle.
-
-    Args:
-        repo: Section name under ``[coordinator.repos]``.
-
-    Returns:
-        The problem, or None when the config is usable.
-    """
-    try:
-        config = load_repo_config(repo)
-    except ValueError as exc:
-        return BotConfigProblem(False, str(exc))
-    try:
-        validate_repo_config(repo, config)
-    except ValueError as exc:
-        return BotConfigProblem(not config.get("executor_job_path"), str(exc))
-    return None
-
-
-def bot_config_error(repo: RepoName) -> str | None:
-    """Return why the repo can't be dispatched (missing executor settings, invalid config).
-
-    Args:
-        repo: Section name under ``[coordinator.repos]``.
-
-    Returns:
-        The ``validate_repo_config`` message, or None when the config is usable.
-    """
-    problem = bot_config_problem(repo)
-    return problem.message if problem is not None else None
 
 
 def _now() -> datetime:
@@ -245,33 +159,6 @@ def _summary(outcome: DispatchCycleResult) -> BotSummary:
         failed=outcome.failed,
         stopped=outcome.stopped,
     )
-
-
-def outcome_line(summary: BotSummary) -> tuple[int, str]:
-    """Return the log level and text of a run's outcome.
-
-    The text carries no pid or time, so a lock holder restarting every minute
-    does not change it.
-
-    Returns:
-        ``(level, text)``: ``started N`` / ``0 started`` (``, failed``,
-        ``, stopped``), ``lock held by <owner>``, ``rate limited`` or
-        ``no usable repo`` at INFO; ``failed: <detail>`` at WARNING.
-    """
-    if summary.kind == "lock_held":
-        return logging.INFO, f"lock held by {summary.detail}"
-    if summary.kind == "rate_limited":
-        return logging.INFO, "rate limited"
-    if summary.kind == "no_repos":
-        return logging.INFO, "no usable repo"
-    if summary.kind == "failed":
-        return logging.WARNING, f"failed: {summary.detail}"
-    text = f"started {summary.started}" if summary.started else "0 started"
-    if summary.failed:
-        text += ", failed"
-    if summary.stopped:
-        text += ", stopped"
-    return logging.INFO, text
 
 
 class LaunchBotCycle:
@@ -636,105 +523,3 @@ def _carry_over(ctx: CycleContext) -> CycleResult:
         return CycleResult()
     global_facts: dict[PartKey[Any], Fact[Any]] = {BOT_SUMMARY: previous}
     return CycleResult(global_facts=global_facts)
-
-
-def _label_pair(
-    record: DispatchRecord, issue: IssueData, promotions: list[Promotion]
-) -> LabelPair | None:
-    """Return the label swap the coordinator applied for ``record``.
-
-    dispatch: the issue's ``WORKFLOW_MAPPING`` label -> its ``next_label``;
-    park: the ``promotes_to`` label on the issue -> its ``promotes_to_when_blocked``.
-
-    Returns:
-        ``(old, new)``, or None when the issue carries no matching label.
-    """
-    labels = issue["labels"]
-    if record.kind == "park":
-        for _current, target, blocked in promotions:
-            if blocked and target in labels:
-                return (target, blocked)
-        return None
-    for label in labels:
-        if label in WORKFLOW_MAPPING:
-            return (label, WORKFLOW_MAPPING[label]["next_label"])
-    return None
-
-
-def _swap(issue: IssueData, old: str, new: str) -> IssueData:
-    """Return a copy of ``issue`` with ``old`` replaced by ``new``.
-
-    The input dict and its labels list are never mutated: they are shared with
-    the snapshot.
-    """
-    swapped = copy.copy(issue)
-    labels = [label for label in issue["labels"] if label != old]
-    swapped["labels"] = labels if new in labels else [*labels, new]
-    return swapped
-
-
-def _log_record(record: DispatchRecord, pair: LabelPair | None) -> None:
-    """Log one line on ``mcp_coder.hub.bot``: ``<repo>#<n> <kind>[: reason]``.
-
-    Park lines and ``started`` are INFO; any other dispatch result is WARNING.
-    """
-    if record.kind == "park":
-        if pair is None:
-            logger.info("%s#%d parked", record.repo, record.issue)
-        else:
-            logger.info("%s#%d parked: %s", record.repo, record.issue, pair[1])
-        return
-    result = record.result
-    kind = result.value if result is not None else record.kind
-    level = logging.INFO if result is DispatchResult.STARTED else logging.WARNING
-    if pair is None:
-        logger.log(level, "%s#%d %s", record.repo, record.issue, kind)
-    else:
-        workflow = WORKFLOW_MAPPING[pair[0]]["workflow"]
-        logger.log(level, "%s#%d %s: %s", record.repo, record.issue, kind, workflow)
-
-
-def _fetched_at(record: DispatchRecord, ctx: CycleContext) -> datetime | None:
-    """Return the snapshot's read time of the record's repo; never ``now``.
-
-    The next ``issue_cache`` poll must win the newer-read merge.
-    """
-    ref = ctx.registry.by_full_name(record.repo)
-    state = ctx.snapshot.repos.get(ref.name) if ref is not None else None
-    return state.last_fetched if state is not None else None
-
-
-def _apply_records(
-    records: list[DispatchRecord], ctx: CycleContext
-) -> dict[IssueKey, Fact[IssueData]]:
-    """Log every record; return the replacement issues (cache patches mirrored).
-
-    Records apply in order, each on the issue as left by the previous ones.
-    ``STARTED_LABEL_RATE_LIMITED`` gets no replacement (no label was written).
-    The labels config is loaded only when a park record exists.
-
-    Returns:
-        Replacement issue facts keyed by the registry's issue key.
-    """
-    promotions: list[Promotion] = []
-    if any(record.kind == "park" for record in records):
-        promotions = get_promotions(load_labels_config(get_labels_config_path()))
-    current: dict[IssueKey, IssueData] = {}
-    out: dict[IssueKey, Fact[IssueData]] = {}
-    for record in records:
-        key = ctx.registry.canonical_key(record.repo, record.issue)
-        issue: IssueData | None = None
-        if key is not None:
-            issue = current[key] if key in current else ctx.snapshot.issues.get(key)
-        pair = _label_pair(record, issue, promotions) if issue is not None else None
-        _log_record(record, pair)
-        if (
-            key is None
-            or issue is None
-            or pair is None
-            or record.result is DispatchResult.STARTED_LABEL_RATE_LIMITED
-        ):
-            continue
-        current[key] = _swap(issue, *pair)
-        out[key] = Fact(current[key], _fetched_at(record, ctx))
-    return out
