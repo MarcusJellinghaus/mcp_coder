@@ -29,12 +29,12 @@
 ### CLI `config get` (category TOOLS)
 - Parser in `cli/parsers.py`, handler in new `cli/commands/config.py`, one routing line in `cli/main.py`.
 - Output: values / JSON on stdout via `print`; warnings and errors on stderr.
-- Exit codes: `0` ok (also for out-of-range / unknown enum → default + warning, and for a wrong TOML type in the section / all-keys / `--json` forms → default + warning); `1` unparseable `config.toml` (every form), or a wrong TOML type in the single-key form (like the runtime); `2` unknown / non-readable key or section with no readable keys → `"<arg>: not readable via config get"`. Bare `mcp-coder config` → "Please specify a config subcommand", exit 1.
+- Exit codes: `0` ok (also for out-of-range / unknown enum → default + warning, and for a wrong TOML type in the section / all-keys forms, with or without `--json` → default + warning); `1` unparseable `config.toml` (every form), or a wrong TOML type in the single-key form, with or without `--json` (like the runtime); `2` unknown / non-readable key or section with no readable keys → `"<arg>: not readable via config get"`. Bare `mcp-coder config` → "Please specify a config subcommand", exit 1.
 
 ### Decisions taken during planning (beyond the issue text)
 | Topic | Decision |
 |---|---|
-| Invalid values (per the issue) | Unparseable `config.toml` → exit 1 in every form. Wrong TOML type → exit 1 only in the single-key form; in the section / all-keys / `--json` forms the key falls back to its default with `"source": "default"` and a `"warning"` naming the bad value, exit 0. `get_readable_values` calls `load_config()` once (parse errors raise), then reads each matched key separately. |
+| Invalid values (per the issue) | Unparseable `config.toml` → exit 1 in every form. Wrong TOML type → exit 1 only in the single-key form (selector names exactly one registry key), with or without `--json`; in the section / all-keys forms, with or without `--json`, the key falls back to its default with `"source": "default"` and a `"warning"` naming the bad value, exit 0. `get_readable_values` calls `load_config()` once (parse errors raise), then reads each matched key separately. |
 | Section-form line format | Full dotted key: `epic_run.lanes = 2` (same as JSON keys and the all-keys form). |
 | Single-key form | Argument equals a registry key exactly → bare value line. |
 | `DEFAULT_*` location | `config_readable.py` (next to the helpers that use them); `test_user_config_dispatch_delay.py` imports from there (mypy strict forbids implicit re-export). |

@@ -44,8 +44,9 @@ execute_config: if not getattr(args, "config_subcommand", None):
   return execute_config_get(args)
 execute_config_get:
   try values = get_readable_values(args.key) except ValueError as e: print(e, file=sys.stderr); return 1
-    # raised only for an unparseable config.toml (any form) or a wrong TOML type in the single-key form;
-    # in section / all-keys / --json forms a wrong-typed key arrives as default + "warning" → exit 0
+    # raised only for an unparseable config.toml (any form) or a wrong TOML type in the single-key form
+    # (with or without --json); in section / all-keys forms (with or without --json) a wrong-typed key
+    # arrives as default + "warning" → exit 0
   if not values: print(f"{args.key}: not readable via config get", file=sys.stderr); return 2
   print each entry's "warning" to stderr ("Warning: ...")
   if args.json: print(json.dumps(values)) / elif args.key in values: print(_format(value)) / else: print(f"{k} = {_format(v)}") per key
@@ -75,7 +76,7 @@ Import `add_config_parsers` (from `.parsers`) and `execute_config` (from `.comma
   - `config get` (no key) → five lines, registry order; `coordinator.executor_capacity = ` line present.
   - `config get epic_run --json` → `json.loads(stdout) == {"epic_run.lanes": {"value": 2, "source": "default"}, "epic_run.merge": {"value": "on", "source": "config"}}`.
   - Out of range `{"epic_run": {"lanes": 0}}`, single key → stdout `"2\n"`, warning on stderr, exit 0; with `--json` → entry has `"source": "default"` and a `"warning"`.
-  - Wrong type `{"epic_run": {"lanes": "3"}}`: `config get epic_run.lanes` → exit 1, error on stderr, stdout empty. `config get epic_run` → exit 0, stdout has `epic_run.lanes = 2`, stderr has a warning naming `lanes`. `config get epic_run --json` → exit 0, entry `epic_run.lanes` has `"value": 2`, `"source": "default"` and a `"warning"`; warning also on stderr.
+  - Wrong type `{"epic_run": {"lanes": "3"}}`: `config get epic_run.lanes` → exit 1, error on stderr, stdout empty. `config get epic_run.lanes --json` → exit 1, error on stderr, stdout empty. `config get epic_run` → exit 0, stdout has `epic_run.lanes = 2`, stderr has a warning naming `lanes`. `config get epic_run --json` → exit 0, entry `epic_run.lanes` has `"value": 2`, `"source": "default"` and a `"warning"`; warning also on stderr.
   - Unparseable config (`load_config` raising `ValueError`) → exit 1.
   - Parametrized `github.token`, `llm.langchain.api_key`, `jenkins.api_token`, `epic`, `nosuch.key` → exit 2, stderr contains `not readable via config get`, stdout empty.
   - Bare `mcp-coder config` (caplog) → exit 1, "Please specify a config subcommand".
