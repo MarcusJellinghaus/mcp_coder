@@ -246,7 +246,7 @@ Polled per shown repo: incremental (default 70 s, D-08), full (`cache_refresh_mi
 | `vscodeclaude.commands` | `list[str]`, optional (absent on `merged`, verified) | `StatusInfo.session_eligible` = non-empty; priority rank 1 |
 | `vscodeclaude.requires_branch` | `bool` | "Needs branch" |
 | `attention` | `"yellow" \| "red" \| "dark_red" \| None` (planned: F3) | attention contributor |
-| `flow` | `int`, optional | `StatusInfo.flow`; Status column sort: by `flow`, then prefix; without `flow` after all others |
+| `flow` | `int`, optional | `StatusInfo.flow`; Status column sort: by `flow`, then prefix, then the work-order position (`LinkIndex.work_order`); without `flow` after all others; rows without a position follow the positioned rows of the same status |
 
 **Resolution** (the `status` contributor, §3):
 
