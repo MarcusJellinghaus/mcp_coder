@@ -31,9 +31,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: Test split — back-off and launch sections into new files ([step_2.md](./steps/step_2.md))
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks — fix all issues (the issue also requires pylint, vulture, lint-imports, tach, `check_file_size(max_lines=650)` and the `hub_ui_integration` marker)
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks — fix all issues (the issue also requires pylint, vulture, lint-imports, tach, `check_file_size(max_lines=650)` and the `hub_ui_integration` marker)
+- [x] Commit message prepared
 
 ## Pull Request
 
