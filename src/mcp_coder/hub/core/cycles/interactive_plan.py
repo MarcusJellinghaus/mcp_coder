@@ -199,3 +199,48 @@ def timer_op_failed(  # pylint: disable=too-many-arguments,too-many-positional-a
             for o in outcomes
         )
     return op.key[0].casefold() not in at_capacity and not has_session(store, op.key)
+
+
+_SUCCESS_KINDS = frozenset({"started", "restarted", "deleted", "removed_missing"})
+"""Outcome kinds that clear an issue's back-off after a timer-run retry."""
+
+_CAPACITY_REASON = "at capacity"
+"""Prefix of the reason of a repo-level capacity ``skipped`` outcome."""
+
+
+def settle_timer_backoff(  # pylint: disable=too-many-arguments,too-many-positional-arguments
+    backoff: dict[IssueKey, Backoff],
+    retried: Mapping[IssueKey, Op],
+    outcomes: Sequence[LaunchOutcome],
+    restart_skips: Mapping[str, str],
+    store: Sequence[VSCodeClaudeSession],
+    registry: RepoRegistry,
+    now: datetime,
+) -> None:
+    """Update the back-off of the keys expired at ``now`` from a timer run.
+
+    A retried key with a success outcome is cleared; one whose operation
+    the run tried and that failed (``timer_op_failed``) is renewed; any
+    other retried key keeps its entry, as a requested run's ``skipped``
+    operation does. An expired key the run did not retry (no longer
+    planned) is dropped, so it stops waking the cycle.
+    """
+    succeeded = {
+        registry.canonical_key(o.repo, o.issue)
+        for o in outcomes
+        if o.issue is not None and o.kind in _SUCCESS_KINDS
+    }
+    at_capacity = frozenset(
+        o.repo.casefold()
+        for o in outcomes
+        if o.issue is None
+        and o.kind == "skipped"
+        and o.reason.startswith(_CAPACITY_REASON)
+    )
+    expired = [key for key, b in backoff.items() if b.retry_at <= now]
+    for key in expired:
+        op = retried.get(key)
+        if op is None or key in succeeded:
+            del backoff[key]
+        elif timer_op_failed(op, outcomes, restart_skips, store, at_capacity, registry):
+            backoff[key] = next_backoff(backoff[key], now)
