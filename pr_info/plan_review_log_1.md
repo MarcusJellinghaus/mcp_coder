@@ -21,3 +21,20 @@ tasks
 applied
 not applied: there is no file the task could write to. PR creation (generate_pr_summary → get_pr_diff in src/mcp_coder/workflow_steps/pr_description.py) asks the LLM to write the description from the compact branch diff, with exclude_paths=["pr_info/"]. A step task therefore cannot put the walk-through into the description. Editing TASK_TRACKER would not help either: step 0 regenerates it.
 applied
+
+## Round 2 — 2026-12-12
+
+**Findings**:
+
+pr_info/steps/step_1.md:29 — low — "Each entry's `warning` → one line to the user and a journal line" doesn't limit warnings to the keys the skill uses. The all-keys `--json` output also carries warnings for `coordinator.cache_refresh_minutes` and `coordinator.dispatch_delay_seconds`, so the user would be shown and journaled warnings about settings `/epic_run` ignores. Design 1 filters to `epic_run.*` and `coordinator.executor_capacity`; limit the warnings to those three keys.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_1.md:29, show and journal `warning` only for the three keys the skill uses: `epic_run.*` and `coordinator.executor_capacity`. This matches the Design 1 filter. Warnings for `coordinator.cache_refresh_minutes`, `coordinator.dispatch_delay_seconds` and any other key are not shown and not journaled.
+
+**Changes**:
+
+applied
+applied
