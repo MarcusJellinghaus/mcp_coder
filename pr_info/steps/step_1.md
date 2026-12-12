@@ -92,10 +92,14 @@ Expected imports (ruff decides the final set): `logging`, `threading`, `Callable
 `Cycle`, `TriggeredCycle`, `cycle_repos` (`.cycles.base`), `as_utc` (`.engine_actions`),
 `CycleRunner` (`.engine_cycles`), `LOCAL_FAVOURITES_KEY`, `clean_local_favourites`
 (`.favourite_entries`), `log_launch_changes` (`.launch_notices`), `HubSnapshot`, `IssueKey`
-(`.model`), `HubOptions`, `FullBuild`, `PublishInputs`, `Registries`, `build_snapshot`,
-`footer_snapshot`, `full_build`, `reuse_previous`, `rows_reusable` (`.publish`),
-`RepoRegistry`, `prune_local_favourites` (`.rows.favourites`), `SettingsStore`,
-`open_pr_numbers` (`.sources.pr_health`), `EngineState`.
+(`.model`), `HubOptions` (`.options`), `FullBuild`, `PublishInputs`, `Registries`,
+`build_snapshot`, `footer_snapshot`, `full_build`, `reuse_previous`, `rows_reusable`
+(`.publish`), `RepoRegistry` (`.repos`), `prune_local_favourites` (`.rows.favourites`),
+`SettingsStore` (`.settings`), `open_pr_numbers` (`.sources.pr_health`), `EngineState`
+(`.state`).
+
+Take each import line from `engine.py`'s current imports (same module path, relative style),
+not from this list.
 
 ### `engine_commands.py` (~125 lines, no logger)
 
@@ -131,10 +135,14 @@ Moved from `engine.py`: lines 492–524 (the `# --- actions` comment, `run_actio
 `_merge_action`) and lines 527–577 (the four `set_*` methods).
 
 Expected imports: `Mapping`, `Sequence`, `Future`, `ActionContext` (`.actions.base`),
-`ColumnSpec`, `ActionRunner` (`.engine_actions`), `EnginePublish` (`.engine_publish`),
-`LOCAL_FAVOURITES_KEY`, `COLUMN_FILTERS_KEY`, `Filters`, `filterable_columns`,
-`merge_column_filters` (`.filters`), `IssueKey`, `RepoName`, `ActionResult` (`.results`),
-`toggle_local_favourite` (`.rows.favourites`), `DaemonWorkers`.
+`ColumnSpec` (`.columns.base`), `ActionRunner` (`.engine_actions`), `EnginePublish`
+(`.engine_publish`), `LOCAL_FAVOURITES_KEY` (`.favourite_entries`), `COLUMN_FILTERS_KEY`,
+`Filters`, `filterable_columns`, `merge_column_filters` (`.filters`), `IssueKey`, `RepoName`
+(`.model`), `ActionResult` (`.results`), `toggle_local_favourite` (`.rows.favourites`),
+`DaemonWorkers` (`.workers`).
+
+Take each import line from `engine.py`'s current imports (same module path, relative style),
+not from this list.
 
 ### `engine.py` (~470 lines)
 
@@ -185,5 +193,11 @@ line to `pr_info/.blocked.txt` and stop.
 ## Done when
 
 - The project's checks pass for the changed modules (`tests/hub/core/test_engine*.py`).
+- The project's checks pass, including the full unit suite and the `hub_ui_integration` tests
+  (both required by the issue; UI callers reach the moved methods through the
+  `HubEngineLike` / `ToggleTarget` protocols).
+- A pylint run with `R0401` (cyclic-import) reports nothing for `engine_publish.py` or
+  `engine_commands.py`.
+- The compact diff of the source change shows only moved code, imports and the allowed edits.
 - `engine.py`, `engine_publish.py` and `engine_commands.py` are each well below 650 lines.
 - There is exactly one commit, e.g. `refactor(hub): split HubEngine into EnginePublish and EngineCommands bases (#1779)`.
