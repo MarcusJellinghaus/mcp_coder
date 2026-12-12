@@ -25,3 +25,23 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-12
+
+**Findings**:
+
+`pr_info/steps/step_6.md:84` — medium — Final acceptance check 4 lists what the compact diff may contain and says to write `.blocked.txt` if anything else shows. The list leaves out three edits the issue allows: the deletion of the local `BASE_URL`, `FIXTURE_ERROR` and `_response` in `test_diagnostics.py`, and the two intentional copies of `full_labels_config` (step 2) and `MALFORMED_TOML` (step 5). In a diff, a copy is an addition with no matching deletion, and a dropped copy is a deletion with no matching addition. A literal reading therefore blocks the final step. Add these three edits to the list.
+`pr_info/steps/step_6.md:45` — low — "They are byte-identical to the conftest ones" contradicts the round-1 precondition at `pr_info/steps/step_6.md:14-16`, which says only the assignments and `_response` must match because the comments differ. The local `FIXTURE_ERROR` has the comment "The single sentence the hostile fixture must yield." and the conftest one does not. Change the sentence to "equivalent (assignments match)".
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_6.md:84 (final acceptance check 4), extend the list of allowed diff contents with: the removal of the local BASE_URL, FIXTURE_ERROR and _response from test_diagnostics.py; the intentional copy of full_labels_config (step 2); and the intentional copy of MALFORMED_TOML (step 5). Without these, a literal reading blocks the final step.
+- In pr_info/steps/step_6.md:45, replace 'They are byte-identical to the conftest ones' with wording that matches the precondition at lines 14-16: they are equivalent, meaning the assignments and _response match (comments may differ).
+
+**Changes**:
+
+applied
+applied
+applied
