@@ -13,6 +13,9 @@
 The anchors named below exist in `tests/hub/core/assess/test_next_action.py`. If
 any anchor is missing, write one line to `pr_info/.blocked.txt` and stop.
 
+Before cutting, run `--collect-only -q -n 0` on `tests/hub/core/assess/test_next_action.py`
+on the current branch and record that count (N). N is the binding baseline.
+
 ## WHERE
 
 - Modify: `tests/hub/core/assess/test_next_action.py`
@@ -70,14 +73,16 @@ cut helper block -> next_action_rows.py; cut test_contributor_spec -> test_contr
 cut status block -> test_next_action_status.py; keep the session block in test_next_action.py
 add docstring + import block (+ next_action_rows import in test files) to each file
 run_ruff_fix(select=["F401"], target_directories=["tests/hub/core/assess"]); run_format_code
-collect-only -q -n 0 on the three test files -> 24, 30, 1 (sum 55)
-check_file_size(max_lines=650) lists none of the 4 files; run the project's checks + full unit suite; commit
+collect-only -q -n 0 on the three test files -> counts must add up to the recorded N
+check_file_size(max_lines=650) lists none of the 4 files; run the final check list below; commit
 ```
 
 ## DATA
 
-- Test counts: `test_next_action.py` 24, `test_next_action_status.py` 30, `test_contributors.py` 1.
-  `next_action_rows.py` collects nothing.
+- Reference test counts at e6109646: `test_next_action.py` 24, `test_next_action_status.py` 30,
+  `test_contributors.py` 1 (N = 55). `next_action_rows.py` collects nothing. If tests
+  were added upstream, a mismatch with these figures is expected; the check is the
+  sum against the recorded N. Never change the moved code to make the numbers match.
 - Expected sizes:
   - `next_action_rows.py` about 220
   - `test_next_action.py` about 260
@@ -89,7 +94,16 @@ check_file_size(max_lines=650) lists none of the 4 files; run the project's chec
 1. `check_file_size(max_lines=650)` lists none of the 4 originals and 7 new files.
 2. The compact diff against the base branch shows only moves, imports,
    docstrings, the helper copies and `next_action_rows.py`.
-3. Collect-only over all 10 test files (4 originals + 6 new) gives 181 tests.
+3. Collect-only over all 10 test files (4 originals + 6 new) gives the sum of the
+   four counts recorded in the steps' preconditions (reference value at e6109646: 181).
+4. Run, and get a pass from, each of these (the issue's acceptance criteria require all of them):
+   - mypy (`run_mypy_check`)
+   - ruff (`run_ruff_check`)
+   - pylint (`run_pylint_check`)
+   - vulture (`run_vulture_check`)
+   - lint-imports (`run_lint_imports_check`)
+   - tach (`run_tach_check`)
+   - the full unit pytest suite (`run_pytest_check` with the CLAUDE.md unit marker filter)
 
 ## Commit
 

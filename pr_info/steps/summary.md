@@ -46,9 +46,10 @@ module-qualified ones:
    `run_ruff_fix(select=["F401"], target_directories=[<the step's folder>])`,
    then run `run_format_code`. Ruff only deletes imports, so the diff stays
    "moves + imports".
-4. Verify with `--collect-only -q -n 0`: the per-file test counts must add up to
-   the baseline below. Then `check_file_size(max_lines=650)` must not list any
-   file of the step.
+4. Verify with `--collect-only -q -n 0`: the per-file test counts of the split
+   files must add up to the count recorded for the original in the step's
+   precondition (measured on the current branch before cutting). Then
+   `check_file_size(max_lines=650)` must not list any file of the step.
 
 Line numbers below are from `main` at e6109646. Hub changes daily, so locate
 blocks by the **named anchors** (first and last function of a range). The line
@@ -57,7 +58,12 @@ numbers are only a guide.
 TDD note: this is a pure test move with nothing new to test. The per-file
 collect-only count stands in for "tests first".
 
-## Baseline collect-only counts (181 total)
+## Reference collect-only counts at e6109646 (181 total)
+
+These are reference values only. The binding baseline is the count each step
+records for its original file on the current branch before cutting. If tests
+were added upstream, a mismatch with these figures is expected. Never change
+the moved code to make the numbers match.
 
 | Original | Before | After |
 |---|---|---|

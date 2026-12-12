@@ -12,6 +12,9 @@
 The anchors named below exist in `tests/hub/core/test_history.py`. If any anchor
 is missing, write one line to `pr_info/.blocked.txt` and stop.
 
+Before cutting, run `--collect-only -q -n 0` on `tests/hub/core/test_history.py`
+on the current branch and record that count (N). N is the binding baseline.
+
 ## WHERE
 
 - Modify: `tests/hub/core/test_history.py`
@@ -52,13 +55,16 @@ Patches go through the `history` module object, so the patch targets are unchang
 cut the moved block from test_history.py; paste it at the end of test_history_load.py
 add docstring + import block + T0/_iso/_event/_build on top of the new file
 run_ruff_fix(select=["F401"], target_directories=["tests/hub/core"]); run_format_code
-collect-only -q -n 0 on both files -> 38 and 13 (sum 51)
+collect-only -q -n 0 on both files -> counts must add up to the recorded N
 check_file_size(max_lines=650) lists neither file; run the project's checks; commit
 ```
 
 ## DATA
 
-- Test counts: `test_history.py` 38, `test_history_load.py` 13.
+- Reference test counts at e6109646: `test_history.py` 38, `test_history_load.py` 13
+  (N = 51). If tests were added upstream, a mismatch with these figures is expected;
+  the check is the sum against the recorded N. Never change the moved code to make
+  the numbers match.
 - Expected sizes: about 340 and 380 lines.
 
 ## Commit

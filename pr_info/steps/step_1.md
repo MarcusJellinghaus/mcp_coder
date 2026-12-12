@@ -12,6 +12,9 @@
 The anchors named below exist in `tests/hub/core/actions/test_sessions.py`. If any
 anchor is missing, write one line to `pr_info/.blocked.txt` and stop.
 
+Before cutting, run `--collect-only -q -n 0` on `tests/hub/core/actions/test_sessions.py`
+on the current branch and record that count (N). N is the binding baseline.
+
 ## WHERE
 
 - Modify: `tests/hub/core/actions/test_sessions.py`
@@ -57,13 +60,16 @@ cut the moved block from test_sessions.py; paste it at the end of test_sessions_
 build test_sessions_open.py header = docstring + import block + copied helpers
 split the module docstring as above
 run_ruff_fix(select=["F401"], target_directories=["tests/hub/core/actions"]); run_format_code
-collect-only -q -n 0 on both files -> 18 and 30 (sum 48)
+collect-only -q -n 0 on both files -> counts must add up to the recorded N
 check_file_size(max_lines=650) lists neither file; run the project's checks; commit
 ```
 
 ## DATA
 
-- Test counts: `test_sessions.py` 18, `test_sessions_open.py` 30.
+- Reference test counts at e6109646: `test_sessions.py` 18, `test_sessions_open.py` 30
+  (N = 48). If tests were added upstream, a mismatch with these figures is expected;
+  the check is the sum against the recorded N. Never change the moved code to make
+  the numbers match.
 - `_locks_free` is present in `test_sessions_open.py`.
 - Expected sizes: about 330 and 460 lines.
 

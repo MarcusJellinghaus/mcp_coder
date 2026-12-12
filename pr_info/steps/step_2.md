@@ -12,6 +12,9 @@
 The anchors named below exist in `tests/hub/core/test_publish.py`. If any anchor
 is missing, write one line to `pr_info/.blocked.txt` and stop.
 
+Before cutting, run `--collect-only -q -n 0` on `tests/hub/core/test_publish.py`
+on the current branch and record that count (N). N is the binding baseline.
+
 ## WHERE
 
 - Modify: `tests/hub/core/test_publish.py`
@@ -67,13 +70,16 @@ Layout of each new file:
 cut favourites block -> test_publish_favourites.py; cut globals block -> test_publish_globals.py
 add docstring + import block + copied helpers on top of each new file
 run_ruff_fix(select=["F401"], target_directories=["tests/hub/core"]); run_format_code
-collect-only -q -n 0 on the three files -> 15, 4, 8 (sum 27)
+collect-only -q -n 0 on the three files -> counts must add up to the recorded N
 check_file_size(max_lines=650) lists none of them; run the project's checks; commit
 ```
 
 ## DATA
 
-- Test counts: `test_publish.py` 15, `test_publish_favourites.py` 4, `test_publish_globals.py` 8.
+- Reference test counts at e6109646: `test_publish.py` 15, `test_publish_favourites.py` 4,
+  `test_publish_globals.py` 8 (N = 27). If tests were added upstream, a mismatch with
+  these figures is expected; the check is the sum against the recorded N. Never
+  change the moved code to make the numbers match.
 - Expected sizes: about 460, 200 and 300 lines.
 
 ## Commit
