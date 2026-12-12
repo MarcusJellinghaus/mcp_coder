@@ -12,7 +12,9 @@ from mcp_coder.hub.core.cycles.base import (
     cycle_repos,
     launch_repo_sets,
     no_executor_repos,
+    repo_full_names,
 )
+from mcp_coder.hub.core.model import RepoName
 from mcp_coder.hub.core.options import HubOptions
 from mcp_coder.hub.core.repos import RepoRegistry
 from mcp_coder.hub.core.settings import Settings
@@ -176,3 +178,10 @@ def test_no_executor_repos_lists_default_bot_without_job_path() -> None:
 def test_no_executor_repos_skips_saved_true() -> None:
     data = {"repos": {"b": {"bot": True}}}
     assert not no_executor_repos(JOB_REGISTRY, Settings(data))
+
+
+def test_repo_full_names_maps_config_names_casefolded() -> None:
+    upper = dataclasses.replace(make_repo_ref("a"), full_name="Owner/A")
+    registry = RepoRegistry(refs=(upper, make_repo_ref("b", 1)))
+    names = (RepoName("a"), RepoName("unknown"))
+    assert repo_full_names(names, registry) == frozenset({"owner/a"})

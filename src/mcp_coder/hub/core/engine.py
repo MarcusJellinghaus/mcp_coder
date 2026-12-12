@@ -17,29 +17,21 @@ from contextlib import ExitStack
 from datetime import datetime, timedelta
 from typing import Any
 
-from mcp_coder.mcp_workspace_github import GitHubRateLimitError
-from mcp_coder.workflow_utils.rate_limit import as_rate_limit, log_rate_limit_stop
+from mcp_coder.workflow_utils.rate_limit import as_rate_limit
 
 from . import warn_once
-from .actions.base import Action, ActionContext
+from .actions.base import Action
 from .assess.base import RowContributor
 from .columns.base import ColumnSpec
-from .cycles.base import Cycle, CycleContext, TriggeredCycle, cycle_repos
-from .engine_actions import ActionRunner, as_utc
+from .cycles.base import Cycle, CycleContext, cycle_repos
+from .engine_actions import ActionRunner
+from .engine_commands import EngineCommands
 from .engine_cycles import CycleRunner
 from .engine_sources import SourceRunner
-from .favourite_entries import LOCAL_FAVOURITES_KEY, clean_local_favourites
-from .filters import (
-    COLUMN_FILTERS_KEY,
-    Filters,
-    filterable_columns,
-    merge_column_filters,
-)
 from .footer.base import FooterSegment
 from .groups import Grouper
 from .launch_notices import (
     apply_settings_notices,
-    log_launch_changes,
     log_settings_problem,
 )
 from .links import LinkIndexBuilder
@@ -53,25 +45,18 @@ from .model import (
 from .options import HubOptions
 from .publish import (
     FullBuild,
-    PublishInputs,
     Registries,
-    build_snapshot,
-    footer_snapshot,
-    full_build,
-    reuse_previous,
-    rows_reusable,
 )
 from .rate_budget import utc_now
 from .repos import RepoRegistry
-from .results import ActionResult, CycleResult, RefreshOutcome
+from .results import CycleResult, RefreshOutcome
 from .rows.base import RowSelector
-from .rows.favourites import prune_local_favourites, toggle_local_favourite
 from .scheduler import IntervalPolicy, ItemState, current_intervals, next_due
 from .settings import Settings, SettingsStore
 from .sources.base import FactSource
 from .sources.issue_cache import SOURCE_NAME as ISSUE_CACHE
 from .sources.pr_health import SOURCE_NAME as PR_HEALTH
-from .sources.pr_health import UNLINKED_KEY, open_pr_numbers
+from .sources.pr_health import UNLINKED_KEY
 from .state import EngineState
 from .view_modes import resolve_view_mode
 from .workers import DaemonWorkers
@@ -87,12 +72,6 @@ __all__ = [
 logger = logging.getLogger(__name__)
 
 RegistryProvider = Callable[[], tuple[RepoRegistry, str | None]]
-
-RATE_LIMIT_PAUSE = timedelta(minutes=5)
-"""Pause length when a rate limit carries no reset time."""
-
-_UNSET = object()
-"""Marker of a triggered cycle without a recorded signature."""
 
 
 class DefaultIntervalPolicy:
@@ -115,7 +94,7 @@ def empty_registry() -> tuple[RepoRegistry, str | None]:
     return RepoRegistry(), None
 
 
-class HubEngine:  # pylint: disable=too-many-instance-attributes
+class HubEngine(EngineCommands):  # pylint: disable=too-many-instance-attributes
     """Builds ``HubSnapshot``s from the registered sources, cycles and stages."""
 
     def __init__(  # pylint: disable=too-many-arguments,too-many-locals
@@ -380,27 +359,6 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
         except Exception:  # pylint: disable=broad-exception-caught
             logger.exception("Hub settings notices failed")
 
-    def _active_pause(self, now: datetime) -> datetime | None:
-        """Return the end of the running rate-limit pause, ``None`` when none runs."""
-        with self._sched_lock:
-            until = self._paused_until
-        return until if until is not None and now < until else None
-
-    def _pause(self, exc: GitHubRateLimitError) -> None:
-        """Pause ``github`` sources and every cycle until the reset (5 min if unknown).
-
-        The stop line is logged once per pause.
-        """
-        now = self._clock()
-        reset = exc.reset_at
-        until = as_utc(reset) if reset is not None else now + RATE_LIMIT_PAUSE
-        with self._sched_lock:
-            old = self._paused_until
-            active = old is not None and now < old
-            self._paused_until = until if old is None else max(old, until)
-        if not active:
-            log_rate_limit_stop(exc)
-
     def refresh(
         self, source: str | None = None, full: bool = False
     ) -> Future[RefreshOutcome]:
@@ -489,92 +447,7 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
             for source in result.refresh:
                 self.refresh(source)
 
-    # ------------------------------------------------------------------ actions
-
-    def run_action(
-        self,
-        action_id: str,
-        key: IssueKey | None = None,
-        repo: RepoName | None = None,
-    ) -> Future[ActionResult]:
-        """Run an action on its pool (``long_running`` → the long-running pool).
-
-        A ``row`` action takes the row's slot (``RowMemory.busy`` = its
-        ``busy_label``, published at once), a ``repo`` action the repo's slot;
-        an action whose slot is taken is rejected and never submitted.
-
-        Returns:
-            A future resolving to the action's result once it is merged and
-            published; ``ok=False`` for an unknown or rejected action or one
-            that raised.
-        """
-        ctx = ActionContext(
-            options=self._options,
-            settings=self._store.snapshot(),
-            registry=self._registry[0],
-            snapshot=self._snapshot,
-            repo=repo,
-        )
-        return self._action_runner.run(action_id, key, repo, ctx)
-
-    def _merge_action(self, result: ActionResult) -> None:
-        self._state.merge(
-            None, result, registry=self._registry[0], replace_globals=False
-        )
-
     # ------------------------------------------------------------------ settings
-
-    def set_filters(self, filters: Filters) -> Future[None]:
-        """Save the filters and re-publish without a poll.
-
-        Returns:
-            A future resolving once the re-publish ran.
-        """
-        self._store.update("filters", lambda _old: filters.to_dict(), notify=False)
-        return self._publish_workers.submit(self._publish)
-
-    def set_column_filters(self, mapping: Mapping[str, Sequence[str]]) -> Future[None]:
-        """Save the column filters (registered columns only) and re-publish without a poll.
-
-        ``mapping`` is the full set for the registered filterable columns: a registered
-        column missing from it loses its filter, ``{}`` clears them all. Filters of columns
-        not registered (dormant) are kept in ``hub.json``.
-
-        Returns:
-            A future resolving once the re-publish ran.
-        """
-        ids = frozenset(filterable_columns(self._columns))
-        self._store.update(
-            COLUMN_FILTERS_KEY,
-            lambda old: merge_column_filters(old, mapping, ids),
-            notify=False,
-        )
-        return self._publish_workers.submit(self._publish)
-
-    def set_view_mode(self, mode_id: str) -> Future[None]:
-        """Save the view mode and re-publish without a poll.
-
-        Returns:
-            A future resolving once the re-publish ran.
-        """
-        self._store.update("view_mode", lambda _old: mode_id, notify=False)
-        return self._publish_workers.submit(self._publish)
-
-    def set_local_favourite(self, key: IssueKey, on: bool) -> Future[None]:
-        """Add (``on``) or remove a local favourite and re-publish without a poll.
-
-        ``notify=False``: the change callback would refresh ``issue_cache`` and
-        stop cycles, neither of which a favourite needs.
-
-        Returns:
-            A future resolving once the re-publish ran.
-        """
-        self._store.update(
-            LOCAL_FAVOURITES_KEY,
-            lambda old: toggle_local_favourite(old, key, on),
-            notify=False,
-        )
-        return self._publish_workers.submit(self._publish)
 
     @staticmethod
     def _shown_repos(registry: RepoRegistry, settings: Settings) -> set[RepoName]:
@@ -604,117 +477,3 @@ class HubEngine:  # pylint: disable=too-many-instance-attributes
                 for cycle in self._cycles
             }
         )
-
-    # ------------------------------------------------------------------ publish
-
-    def _publish(self, footer_only: bool = False) -> None:
-        """Build and hand out a snapshot; never raises (keeps the previous one).
-
-        ``footer_only`` republishes the previous rows and groups with a fresh
-        envelope and footer while the last full build's rows still hold
-        (``rows_reusable``); otherwise, and always without it, the snapshot is
-        built in full. After a full build every triggered cycle whose signature
-        changed gets a run request (``_request_changed``).
-        """
-        full = False
-        try:
-            registry, config_error = self._registry
-            now = self._clock()
-            with self._sched_lock:
-                intervals = dict(self._intervals)
-            inputs = PublishInputs(
-                state=self._state.view(),
-                registry=registry,
-                config_error=config_error,
-                settings=self._store.snapshot(),
-                options=self._options,
-                now=now,
-                intervals=intervals,
-                paused_until=self._active_pause(now),
-                settings_problem=self._store.load_problem,
-            )
-            last = self._last_full
-            if footer_only and last is not None and rows_reusable(last, inputs):
-                snapshot = footer_snapshot(self._snapshot, inputs, self._registries)
-            else:
-                snapshot, first_seen = build_snapshot(inputs, self._registries)
-                self._state.record_first_seen(first_seen)
-                snapshot = reuse_previous(self._snapshot, snapshot)
-                self._state.record_seen_active(
-                    row.key
-                    for row in snapshot.scope_rows
-                    if "active" in row.selected_by
-                    and snapshot.issues[row.key]["state"] == "open"
-                )
-                self._last_full = full_build(inputs)
-                full = True
-        except Exception:  # pylint: disable=broad-exception-caught
-            logger.exception("Hub publish failed; keeping the previous snapshot")
-            return
-        prev = self._snapshot
-        self._snapshot = snapshot
-        try:
-            log_launch_changes(
-                prev.launch_repos, snapshot.launch_repos, registry, inputs.settings
-            )
-        except Exception:  # pylint: disable=broad-exception-caught
-            logger.exception("Hub launch change notice failed")
-        with self._sched_lock:
-            self._active_keys = frozenset(
-                row.key for row in snapshot.scope_rows if "active" in row.selected_by
-            )
-        if full:
-            try:
-                self._request_changed(snapshot, inputs)
-            except Exception:  # pylint: disable=broad-exception-caught
-                logger.exception("Hub cycle signature check failed")
-            try:
-                self._prune_local_favourites(snapshot, registry)
-            except Exception:  # pylint: disable=broad-exception-caught
-                logger.exception("Hub local favourites prune failed")
-        try:
-            self._on_snapshot(snapshot)
-        except Exception:  # pylint: disable=broad-exception-caught
-            logger.exception("Hub on_snapshot callback failed")
-
-    def _prune_local_favourites(
-        self, snapshot: HubSnapshot, registry: RepoRegistry
-    ) -> None:
-        """Drop stored local favourites whose issue is closed or gone, no open PR.
-
-        Writes only when the list changed, with ``notify=False`` and no
-        re-publish: a pruned key is no row, and full builds come often. The
-        write removes just the dropped entries from the current list, so an
-        add made meanwhile survives.
-        """
-        current = clean_local_favourites(self._store.get(LOCAL_FAVOURITES_KEY, []))
-        kept = prune_local_favourites(
-            current, snapshot, registry, open_pr_numbers(snapshot)
-        )
-        if kept == current:
-            return
-        dropped = set(current) - set(kept)
-        self._store.update(
-            LOCAL_FAVOURITES_KEY,
-            lambda old: [e for e in clean_local_favourites(old) if e not in dropped],
-            notify=False,
-        )
-
-    def _request_changed(self, snapshot: HubSnapshot, inputs: PublishInputs) -> None:
-        """Request a run of every triggered cycle whose signature changed.
-
-        The signature is ``(cycle_repos, cycle.signature(...))``, so a settings
-        or toggle change that changes the repo set requests a run too. The
-        first publish only records it.
-        """
-        for cycle in self._cycles:
-            if not isinstance(cycle, TriggeredCycle):
-                continue
-            repos = cycle_repos(
-                cycle.toggle, inputs.registry, inputs.settings, self._options
-            )
-            sig = (repos, cycle.signature(snapshot, repos, inputs.registry))
-            old = self._signatures.get(cycle.name, _UNSET)
-            self._signatures[cycle.name] = sig
-            if old is not _UNSET and old != sig:
-                self._cycle_runner.request(cycle.name, inputs.now)

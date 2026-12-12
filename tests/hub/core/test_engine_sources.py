@@ -496,7 +496,7 @@ def test_raising_contributor_keeps_snapshot_and_resets_the_source(
     previous = engine.snapshot
     polls = src.polls
     fail[0] = True
-    with caplog.at_level(logging.ERROR, logger="mcp_coder.hub.core.engine"):
+    with caplog.at_level(logging.ERROR, logger="mcp_coder.hub.core.engine_publish"):
         assert engine.refresh("src").result(5) is DONE
     assert engine.snapshot is previous
     assert "Hub publish failed" in caplog.text
