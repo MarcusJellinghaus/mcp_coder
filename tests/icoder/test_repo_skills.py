@@ -47,7 +47,7 @@ def test_epic_run_is_user_only(repo_skills: dict[str, ClaudeSkill]) -> None:
     """``epic_run`` writes statuses, commits and may merge, so it is user-only.
 
     It commits through ``commit-pusher``, merges through ``epic-run-operator``
-    after the run's opt-in.
+    when merge is on for the run (config ``epic_run.merge`` or the journal).
     """
     assert repo_skills["epic_run"].disable_model_invocation is True
 
