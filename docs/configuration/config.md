@@ -243,6 +243,8 @@ cache_refresh_minutes = 360  # 6 hours - balanced approach
 
 Configures the default MCP (Model Context Protocol) configuration file path. When set, the `--mcp-config` CLI flag becomes optional.
 
+Platform-specific MCP config files are named by convention `.mcp.linux.json`, `.mcp.windows.json` and `.mcp.macos.json`.
+
 | Field | Type | Description | Required | Default |
 |-------|------|-------------|----------|---------|
 | `default_config_path` | string | Path to MCP config file (relative to `--project-dir` or absolute) | No | None |
@@ -284,7 +286,8 @@ Configures the default Claude Code settings file forwarded to Claude via its
 `enabledMcpjsonServers`, hooks, env, model, output style, and the rest of the
 Claude Code settings schema. Pinning the file prevents Claude from picking
 the wrong file via cwd-based discovery when the subprocess runs outside the
-project directory.
+project directory. The pinned file merges with the settings Claude discovers
+from its cwd: it adds, it doesn't replace.
 
 | Field | Type | Description | Required | Default |
 |-------|------|-------------|----------|---------|

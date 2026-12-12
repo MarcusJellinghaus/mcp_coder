@@ -43,9 +43,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 4: Slim `docs/cli-reference.md` (docs only) ([step_4.md](./steps/step_4.md))
 
-- [ ] Implementation (docs moved; `docs/cli-reference.md` ≤ 638 lines)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (docs moved; `docs/cli-reference.md` ≤ 638 lines)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 5: Document the new keys in `docs/configuration/config.md` ([step_5.md](./steps/step_5.md))
 
