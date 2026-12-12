@@ -41,3 +41,19 @@ tasks
 
 applied
 applied
+
+## Round 3 — 2026-12-13
+
+**Findings**:
+
+Review done; I found no critical or high issues, only one low one.
+
+.claude/skills/epic_run/SKILL.md:141 — low — Before comparing titles, the "Unexpected state" check only says to strip the `[untrusted @login] ` prefix. Rows from the per-event `order="work"` call (line 23) also put `[blocks N] [path P] [critical] [cycle]` before the title, and `[path P]` is not among the markers line 26 names. So these markers could be read as part of the title and trigger a false "Unexpected state" stop. The `[blocked by …]` prefix that already existed had the same gap, so most of this was there before this change.
+
+**Decisions**:
+
+dismiss
+
+**Changes**:
+
+dismiss
