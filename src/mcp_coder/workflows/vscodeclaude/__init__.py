@@ -287,7 +287,6 @@ from .config import (
 # Launch cycle and status data
 from .cycle import (
     StatusData,
-    build_cached_issues_by_repo,
     collect_status,
     rate_limit_or_raise,
     run_launch_cycle,
@@ -318,6 +317,7 @@ from .helpers import (
 
 # Intervention
 from .intervention import run_intervention
+from .issue_cache import build_cached_issues_by_repo
 
 # Issue filtering
 from .issues import (
