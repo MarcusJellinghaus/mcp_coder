@@ -50,9 +50,9 @@ _CONFIG_SCHEMA: dict[str, dict[str, FieldDef]] = {
         "api_version": FieldDef(str, env_var="MCP_CODER_LLM_LANGCHAIN_API_VERSION"),
     },
     "coordinator": {
-        "cache_refresh_minutes": FieldDef(int),
-        "dispatch_delay_seconds": FieldDef(int),
-        "executor_capacity": FieldDef(int),
+        "cache_refresh_minutes": FieldDef(int, readable=True),
+        "dispatch_delay_seconds": FieldDef(int, readable=True),
+        "executor_capacity": FieldDef(int, readable=True),
     },
     "coordinator.repos.*": {
         "repo_url": FieldDef(str, required=True),
@@ -70,8 +70,8 @@ _CONFIG_SCHEMA: dict[str, dict[str, FieldDef]] = {
         "local_path": FieldDef(str),
     },
     "epic_run": {
-        "lanes": FieldDef(int),
-        "merge": FieldDef(str),
+        "lanes": FieldDef(int, readable=True),
+        "merge": FieldDef(str, readable=True),
     },
     "vscodeclaude": {
         "workspace_base": FieldDef(str, required=True),
