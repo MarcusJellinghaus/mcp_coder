@@ -60,7 +60,9 @@ footer:    cap = f" · capacity {value.capacity}" if value.capacity is not None 
 
 - Test helpers inject `capacity_reader=lambda: None` so no test reads the
   developer's `config.toml`: `_source()` in `test_jenkins.py`, `make_harness()` in
-  `jenkins_fakes.py`, `_jenkins()` in `test_engine_jenkins.py`. Existing equality
+  `jenkins_fakes.py`, `_jenkins()` in `test_engine_jenkins.py`, and the direct
+  `JenkinsSource(...)` construction in `test_jenkins.py::test_clock_time_on_facts`
+  (~line 385), which polls. Existing equality
   checks `JenkinsExecutors(summary, None)` keep passing.
 - `test_jenkins.py` (source):
   - reader returns 2 → `EXECUTORS` value has `capacity == 2`;

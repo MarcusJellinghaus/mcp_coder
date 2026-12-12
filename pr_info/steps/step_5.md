@@ -10,6 +10,9 @@
 
 - Modify: `src/mcp_coder/hub/core/columns/basic.py` (`_status_sort`)
 - Tests modify: `tests/hub/core/columns/test_basic.py`
+- Docs: `docs/hub/data-model.md` (`flow` row, ~line 248): the Status column sort is
+  by `flow`, then prefix, then the work-order position (`LinkIndex.work_order`);
+  rows without a position follow positioned rows of the same status
 
 ## WHAT
 

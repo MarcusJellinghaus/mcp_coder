@@ -13,6 +13,7 @@
   `RelationsContributor()` and `UnownedContributor()`)
 - Tests new: `tests/hub/core/assess/test_work_order.py`
 - Tests modify: `tests/hub/core/assess/test_contributors.py`
+- Docs: `docs/hub/data-model.md` §4.10
 
 ## WHAT
 
@@ -84,3 +85,12 @@ fixture catalogue has no `pr_created`).
 `test_contributors.py::test_contributor_spec`: insert `("work_order", 165)` and
 the `isinstance(..., WorkOrderContributor)` check after `relations`; shift the
 later indices by one.
+
+## Docs
+
+- `docs/hub/data-model.md` §4.10 `next_action`, `why`, `inline_action` row (~line 373):
+  extend "`why` adds hold, PR, mismatch, launch-outcome lines" with the
+  `work_order` contributor's (order 165) lines: "M transitively · in a dependency
+  cycle · on critical path" (each part only when it applies; transitive only when
+  M exceeds the direct dependents in the node set) and "merge first: unblocks N"
+  (`pr_created` rows with `blocks_count` N > 0).
