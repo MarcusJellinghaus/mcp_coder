@@ -8,7 +8,7 @@ and any ``ok is False`` finding drives ``overall_ok`` to False (and thus exit 1)
 while ``ok is None`` warnings stay exit-neutral.
 
 Placed in its own module rather than appended to
-``test_langchain_verification.py``: that file is at 537 lines and this coverage
+``test_langchain_verification.py``: that file is already large and this coverage
 is ~300, the same reasoning steps 7 and 8 used when they split.
 """
 

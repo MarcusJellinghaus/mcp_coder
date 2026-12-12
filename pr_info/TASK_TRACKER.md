@@ -25,9 +25,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 1: Split `test_langchain_verification.py` → `test_langchain_provider_checks_helpers.py` — [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation: move the four `_provider_checks` helper test classes unchanged, fix the `test_langchain_contract_rows.py` docstring; collect-only counts add up (51 → 26 + 25), `check_file_size(max_lines=650)` lists none of the step's files
-- [ ] Quality checks (the issue's acceptance criteria add pylint, vulture, lint-imports, tach) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: move the four `_provider_checks` helper test classes unchanged, fix the `test_langchain_contract_rows.py` docstring; collect-only counts add up (51 → 26 + 25), `check_file_size(max_lines=650)` lists none of the step's files
+- [x] Quality checks (the issue's acceptance criteria add pylint, vulture, lint-imports, tach) — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: Split `test_langchain_streaming.py` → `test_langchain_streaming_agent.py` — [step_2.md](./steps/step_2.md)
 
