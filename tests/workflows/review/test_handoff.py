@@ -7,7 +7,7 @@ succeed), and with ``only=`` it must commit that one path and nothing else.
 The whole-tree flush formats first, best-effort; the scoped flush never does.
 
 ``_route_to_human`` and ``_fail``, the callers of this helper, are covered in
-``test_handoff_route.py``.
+``test_handoff_route.py`` and ``test_handoff_fail.py``.
 """
 
 import logging
