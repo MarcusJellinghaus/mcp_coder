@@ -40,7 +40,9 @@ Module docstring: pure functions of one `RowView`, reading only the `WORK_ORDER`
 ```
 cell = row.cells.get(WORK_ORDER); return None if cell is None
 lines = []
-if cell.dependents: lines.append(f"blocks {', '.join(cell.dependents)} · {cell.order.blocks_count} transitively")
+if cell.dependents:
+    transitive = f" · {cell.order.blocks_count} transitively" if cell.order.blocks_count > 0 else ""
+    lines.append(f"blocks {', '.join(cell.dependents)}{transitive}")
 if cell.order.on_critical_path: lines.append("on critical path")
 if cell.blockers: lines.append(f"blocked by {', '.join(cell.blockers)}")
 if cell.order.in_cycle: lines.append("in a dependency cycle")
@@ -60,6 +62,8 @@ return "\n".join(lines) or None
 - text `#2`; no cell → `""`;
 - sort key `(0, 2)`; no cell → `(1, 0)`; sorted ascending: `#1`, `#2`, then blanks;
 - tooltip: all four lines; only applicable lines; no applicable line → `None`;
+- tooltip of a 2-cycle row (one direct dependent, `blocks_count` 0, `in_cycle`):
+  `"blocks #3"` and `"in a dependency cycle"`; `"0 transitively"` not in the text;
 - spec: `order == 41`, `default_visible`, `first_order == "asc"`, `filter_values is None`.
 
 `test_basic.py`:
