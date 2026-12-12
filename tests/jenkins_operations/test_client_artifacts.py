@@ -1,7 +1,7 @@
 """Tests for JenkinsClient.get_build, get_build_artifacts and download_artifact.
 
 python-jenkins is mocked; the pure parsing is covered by ``test_builds.py`` and
-the 404 diagnosis by ``test_diagnostics.py``.
+the 404 diagnosis by ``test_diagnostics_404.py``.
 """
 
 from collections.abc import Callable

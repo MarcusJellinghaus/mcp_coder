@@ -1,0 +1,291 @@
+"""Tests for init's Claude source lookup and skill deployment."""
+
+import logging
+from pathlib import Path
+
+import pytest
+
+from mcp_coder.cli.commands.init import (
+    DEPLOY_SUBDIRS,
+    _deploy_skills,
+    _find_claude_source_dir,
+    _has_all_subdirs,
+)
+
+
+class TestFindClaudeSourceDir:
+    """Tests for _find_claude_source_dir() resolver."""
+
+    @staticmethod
+    def _make_claude_dir(base: Path) -> Path:
+        """Create a directory with all required DEPLOY_SUBDIRS."""
+        for name in DEPLOY_SUBDIRS:
+            (base / name).mkdir(parents=True, exist_ok=True)
+        return base
+
+    def test_finds_via_importlib_resources(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Returns importlib.resources path when resources/claude/skills/ exists."""
+        pkg_root = tmp_path / "pkg"
+        pkg_root.mkdir()
+        claude_dir = pkg_root / "resources" / "claude"
+        self._make_claude_dir(claude_dir)
+
+        monkeypatch.setattr(
+            "mcp_coder.cli.commands.init.files",
+            lambda _name: pkg_root,
+        )
+
+        result = _find_claude_source_dir()
+        assert result == claude_dir
+
+    def test_falls_back_to_repo_root(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Falls back to repo-root .claude/ when importlib path is empty."""
+        # Make importlib path invalid
+        monkeypatch.setattr(
+            "mcp_coder.cli.commands.init.files",
+            lambda _name: tmp_path / "nonexistent",
+        )
+
+        # Create a fake repo root with .claude/
+        repo_root = tmp_path / "repo"
+        repo_root.mkdir()
+        claude_dir = repo_root / ".claude"
+        self._make_claude_dir(claude_dir)
+
+        # Place a fake __file__ inside the repo, plus the repo marker
+        # (src/mcp_coder/__init__.py) that _find_claude_source_dir requires.
+        fake_file = repo_root / "src" / "mcp_coder" / "cli" / "commands" / "init.py"
+        fake_file.parent.mkdir(parents=True)
+        fake_file.touch()
+        (repo_root / "src" / "mcp_coder" / "__init__.py").touch()
+
+        # We need to monkeypatch __file__ in the module
+        monkeypatch.setattr(
+            "mcp_coder.cli.commands.init.__file__",
+            str(fake_file),
+        )
+
+        result = _find_claude_source_dir()
+        assert result == claude_dir
+
+    def test_rejects_foreign_project_without_marker(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A foreign project's .claude/ is not accepted without mcp-coder marker.
+
+        Simulates the editable-install-into-foreign-project scenario: an
+        ancestor directory has .claude/{skills,knowledge_base,agents}/ but
+        no src/mcp_coder/__init__.py marker, so it must be rejected.
+        """
+        # Make importlib path invalid
+        monkeypatch.setattr(
+            "mcp_coder.cli.commands.init.files",
+            lambda _name: tmp_path / "nonexistent",
+        )
+
+        # Foreign project with .claude/ but no mcp-coder marker
+        foreign = tmp_path / "foreign_project"
+        foreign.mkdir()
+        claude_dir = foreign / ".claude"
+        self._make_claude_dir(claude_dir)
+
+        # Place fake __file__ somewhere under foreign (as if editable-installed)
+        fake_file = foreign / "subdir" / "init.py"
+        fake_file.parent.mkdir(parents=True)
+        fake_file.touch()
+        monkeypatch.setattr(
+            "mcp_coder.cli.commands.init.__file__",
+            str(fake_file),
+        )
+
+        with pytest.raises(SystemExit) as exc_info:
+            _find_claude_source_dir()
+
+        assert exc_info.value.code == 1
+
+    def test_exits_when_both_fail(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        """Calls sys.exit(1) when neither location has the required subdirs."""
+        # Make importlib path invalid
+        monkeypatch.setattr(
+            "mcp_coder.cli.commands.init.files",
+            lambda _name: tmp_path / "nonexistent",
+        )
+
+        # Point __file__ at a location with no .claude/ ancestor
+        fake_file = tmp_path / "isolated" / "init.py"
+        fake_file.parent.mkdir(parents=True)
+        fake_file.touch()
+        monkeypatch.setattr(
+            "mcp_coder.cli.commands.init.__file__",
+            str(fake_file),
+        )
+
+        with caplog.at_level(logging.ERROR), pytest.raises(SystemExit) as exc_info:
+            _find_claude_source_dir()
+
+        assert exc_info.value.code == 1
+        assert "skills/" in caplog.text
+        assert "knowledge_base/" in caplog.text
+        assert "agents/" in caplog.text
+        assert "pip install --force-reinstall mcp-coder" in caplog.text
+
+    def test_requires_all_subdirs(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Directory missing any of skills/knowledge_base/agents is rejected."""
+        # Make importlib path have only 2 of 3 subdirs
+        pkg_root = tmp_path / "pkg"
+        pkg_root.mkdir()
+        claude_dir = pkg_root / "resources" / "claude"
+        claude_dir.mkdir(parents=True)
+        (claude_dir / "skills").mkdir()
+        (claude_dir / "knowledge_base").mkdir()
+        # agents/ is missing
+
+        monkeypatch.setattr(
+            "mcp_coder.cli.commands.init.files",
+            lambda _name: pkg_root,
+        )
+
+        # Point __file__ at a location with no .claude/ ancestor
+        fake_file = tmp_path / "isolated" / "init.py"
+        fake_file.parent.mkdir(parents=True)
+        fake_file.touch()
+        monkeypatch.setattr(
+            "mcp_coder.cli.commands.init.__file__",
+            str(fake_file),
+        )
+
+        with pytest.raises(SystemExit) as exc_info:
+            _find_claude_source_dir()
+
+        assert exc_info.value.code == 1
+
+
+class TestHasAllSubdirs:
+    """Tests for _has_all_subdirs() helper."""
+
+    def test_returns_true_when_all_present(self, tmp_path: Path) -> None:
+        for name in DEPLOY_SUBDIRS:
+            (tmp_path / name).mkdir()
+        assert _has_all_subdirs(tmp_path) is True
+
+    def test_returns_false_when_missing(self, tmp_path: Path) -> None:
+        (tmp_path / "skills").mkdir()
+        assert _has_all_subdirs(tmp_path) is False
+
+    def test_returns_false_for_nonexistent_dir(self, tmp_path: Path) -> None:
+        assert _has_all_subdirs(tmp_path / "nope") is False
+
+
+class TestDeploySkills:
+    """Tests for _deploy_skills() function."""
+
+    @staticmethod
+    def _make_source(base: Path) -> Path:
+        """Create a source dir with sample files in all DEPLOY_SUBDIRS."""
+        for name in DEPLOY_SUBDIRS:
+            d = base / name
+            d.mkdir(parents=True, exist_ok=True)
+            (d / f"{name}.md").write_text(f"content of {name}")
+        return base
+
+    def test_deploy_to_empty_project(self, tmp_path: Path) -> None:
+        """All files deployed when target .claude/ doesn't exist."""
+        source = self._make_source(tmp_path / "source")
+        project = tmp_path / "project"
+        project.mkdir()
+
+        added, skipped = _deploy_skills(source, project)
+
+        assert added == 3
+        assert skipped == 0
+        for name in DEPLOY_SUBDIRS:
+            assert (project / ".claude" / name / f"{name}.md").exists()
+
+    def test_never_overwrites_existing_files(self, tmp_path: Path) -> None:
+        """Existing files are skipped, not overwritten."""
+        source = self._make_source(tmp_path / "source")
+        project = tmp_path / "project"
+        target = project / ".claude" / "skills"
+        target.mkdir(parents=True)
+        (target / "skills.md").write_text("original content")
+
+        _deploy_skills(source, project)
+
+        assert (target / "skills.md").read_text() == "original content"
+
+    def test_returns_correct_counts(self, tmp_path: Path) -> None:
+        """Returns (added, skipped) counts matching actual operations."""
+        source = self._make_source(tmp_path / "source")
+        project = tmp_path / "project"
+        # Pre-create one file to be skipped
+        target = project / ".claude" / "skills"
+        target.mkdir(parents=True)
+        (target / "skills.md").write_text("existing")
+
+        added, skipped = _deploy_skills(source, project)
+
+        assert added == 2
+        assert skipped == 1
+
+    def test_skipped_files_emit_warning(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """Each skipped file produces a warning log message."""
+        source = self._make_source(tmp_path / "source")
+        project = tmp_path / "project"
+        target = project / ".claude" / "skills"
+        target.mkdir(parents=True)
+        (target / "skills.md").write_text("existing")
+
+        with caplog.at_level(logging.WARNING):
+            _deploy_skills(source, project)
+
+        assert "Skipped (exists):" in caplog.text
+
+    def test_creates_intermediate_directories(self, tmp_path: Path) -> None:
+        """Creates nested dirs (e.g., skills/plan_review/) as needed."""
+        source = tmp_path / "source"
+        nested = source / "skills" / "plan_review"
+        nested.mkdir(parents=True)
+        (nested / "deep.md").write_text("nested content")
+        # Create other required subdirs (empty)
+        for name in ("knowledge_base", "agents"):
+            (source / name).mkdir(parents=True, exist_ok=True)
+
+        project = tmp_path / "project"
+        project.mkdir()
+
+        _deploy_skills(source, project)
+
+        assert (project / ".claude" / "skills" / "plan_review" / "deep.md").exists()
+        assert (
+            project / ".claude" / "skills" / "plan_review" / "deep.md"
+        ).read_text() == "nested content"
+
+    def test_handles_missing_source_subdir(self, tmp_path: Path) -> None:
+        """Gracefully handles source dir missing a subdir (e.g., no agents/)."""
+        source = tmp_path / "source"
+        # Only create skills/ and knowledge_base/, skip agents/
+        for name in ("skills", "knowledge_base"):
+            d = source / name
+            d.mkdir(parents=True)
+            (d / f"{name}.md").write_text(f"content of {name}")
+
+        project = tmp_path / "project"
+        project.mkdir()
+
+        added, skipped = _deploy_skills(source, project)
+
+        assert added == 2
+        assert skipped == 0
