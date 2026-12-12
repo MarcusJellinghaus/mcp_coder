@@ -74,7 +74,11 @@ are what moves; the safety net is that nothing is lost:
 2. **After** moving: the same call with the original and the new file → the
    two counts add up to the "before" count.
 3. `check_file_size(max_lines=650)` → none of the step's files is listed.
-4. The project's standard checks pass.
+4. The checks the issue's acceptance criteria require pass: mypy, ruff,
+   pytest (unit filter), pylint, vulture, lint-imports and tach. Steps 2, 3
+   and 5 must run all of them, because they add `approval_agent_harness.py`
+   and the helper copies (`_make_config`, `_mock_chunk`, `_make_mock_stream`)
+   that pylint or vulture could flag.
 
 ## Steps
 
