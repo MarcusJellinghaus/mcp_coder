@@ -24,17 +24,17 @@
 ### `utils/user_config.py` — reading stays where it is
 - A private `_resolve(section, key, helper)` = `get_config_values` → helper → `logger.warning(warning)`. Every getter is one call to it, so runtime behaviour, patch targets (`mcp_coder.utils.user_config.get_config_values` / `load_config`) and the logger name stay the same.
 - `get_cache_refresh_minutes` / `get_dispatch_delay_seconds` are refactored onto it (behaviour unchanged); three new getters are added.
-- `get_readable_values(selector)` (~25 lines) returns the effective values for the CLI: same `get_config_values` read (env priority, type check, TOML errors), same helpers, plus `source` (`config` / `env` / `default`). The file gets net shorter per getter, so it grows only slightly overall.
+- `get_readable_values(selector)` (~30 lines) returns the effective values for the CLI: `load_config()` once (TOML errors raise), then one `get_config_values` read per matched key (env priority, type check), same helpers, plus `source` (`config` / `env` / `default`). A wrong-typed key raises only when the selector names exactly one key; otherwise it becomes default + warning. The file gets net shorter per getter, so it grows only slightly overall.
 
 ### CLI `config get` (category TOOLS)
 - Parser in `cli/parsers.py`, handler in new `cli/commands/config.py`, one routing line in `cli/main.py`.
 - Output: values / JSON on stdout via `print`; warnings and errors on stderr.
-- Exit codes: `0` ok (also for out-of-range / unknown enum → default + warning); `1` wrong TOML type or unparseable `config.toml` (every form — the shared `get_config_values` raises `ValueError`); `2` unknown / non-readable key or section with no readable keys → `"<arg>: not readable via config get"`. Bare `mcp-coder config` → "Please specify a config subcommand", exit 1.
+- Exit codes: `0` ok (also for out-of-range / unknown enum → default + warning, and for a wrong TOML type in the section / all-keys / `--json` forms → default + warning); `1` unparseable `config.toml` (every form), or a wrong TOML type in the single-key form (like the runtime); `2` unknown / non-readable key or section with no readable keys → `"<arg>: not readable via config get"`. Bare `mcp-coder config` → "Please specify a config subcommand", exit 1.
 
 ### Decisions taken during planning (beyond the issue text)
 | Topic | Decision |
 |---|---|
-| Wrong TOML type in section / all-keys / `--json` form | Exit 1, like the single-key form (one code path through `get_config_values`). |
+| Invalid values (per the issue) | Unparseable `config.toml` → exit 1 in every form. Wrong TOML type → exit 1 only in the single-key form; in the section / all-keys / `--json` forms the key falls back to its default with `"source": "default"` and a `"warning"` naming the bad value, exit 0. `get_readable_values` calls `load_config()` once (parse errors raise), then reads each matched key separately. |
 | Section-form line format | Full dotted key: `epic_run.lanes = 2` (same as JSON keys and the all-keys form). |
 | Single-key form | Argument equals a registry key exactly → bare value line. |
 | `DEFAULT_*` location | `config_readable.py` (next to the helpers that use them); `test_user_config_dispatch_delay.py` imports from there (mypy strict forbids implicit re-export). |
