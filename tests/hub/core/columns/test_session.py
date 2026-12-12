@@ -11,7 +11,7 @@ from mcp_coder.hub.core.assess.interactive_session import SESSION_CELL, SessionC
 from mcp_coder.hub.core.columns.session import SESSION_COLUMN
 from mcp_coder.hub.core.model import CellMap, RowView
 from mcp_coder.hub.core.sources.sessions import SESSIONS
-from tests.hub.conftest import make_row
+from tests.hub.builders import make_row
 
 LINES = ("Folder: C:/w/repo_1", "Git: Clean", "VS Code: closed")
 

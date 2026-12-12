@@ -18,7 +18,7 @@ from mcp_coder.hub.core.rows.merged import select_kept_merged
 from mcp_coder.hub.core.settings import Settings
 from mcp_coder.hub.core.state import EngineState
 from mcp_coder.hub.core.ui_registry import MENU_ENTRIES
-from tests.hub.conftest import (
+from tests.hub.builders import (
     ACTIVE_MODE,
     DEFAULT_REPO,
     make_context,

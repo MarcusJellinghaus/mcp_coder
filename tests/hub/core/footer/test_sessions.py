@@ -13,7 +13,7 @@ from mcp_coder.hub.core.cycles.interactive_launch import (
 )
 from mcp_coder.hub.core.footer.sessions import SESSIONS_SEGMENT, render_sessions
 from mcp_coder.hub.core.model import Attention, CycleState, Fact, FooterItem
-from tests.hub.conftest import NOW, make_snapshot
+from tests.hub.builders import NOW, make_snapshot
 
 LAST_RUN = NOW - timedelta(minutes=2)
 RESUME = NOW + timedelta(minutes=20)

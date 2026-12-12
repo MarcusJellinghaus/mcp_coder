@@ -7,7 +7,7 @@ import pytest
 from mcp_coder.hub.core.assess.pr_cell import PR_CELL, PrCell, PrFlag
 from mcp_coder.hub.core.columns.pr import PR_COLUMN
 from mcp_coder.hub.core.model import CellMap, RowView
-from tests.hub.conftest import make_row
+from tests.hub.builders import make_row
 
 PR_URL = "https://github.com/owner/repo/pull/518"
 CONFLICT = PrFlag("merge conflict", "GitHub mergeable_state: dirty")

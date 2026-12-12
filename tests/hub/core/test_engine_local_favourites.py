@@ -22,17 +22,8 @@ from mcp_coder.hub.core.sources.pr_health import (
     OpenPrs,
     PrRowData,
 )
-from tests.hub.conftest import (
-    NOW,
-    EngineFactory,
-    FakeSource,
-    SnapshotRecorder,
-    issue_facts,
-    make_issue,
-    make_registry,
-    select_all,
-    wait_for,
-)
+from tests.hub.builders import NOW, issue_facts, make_issue, make_registry, select_all
+from tests.hub.fakes import EngineFactory, FakeSource, SnapshotRecorder, wait_for
 
 KEY_1 = ("owner/a", 1)
 

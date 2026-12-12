@@ -28,16 +28,15 @@ from mcp_coder.hub.core.sources.issue_cache import ME, SOURCE_NAME
 from mcp_coder.hub.core.state import StateView
 from mcp_coder.hub.core.view_modes import VIEW_MODES
 from mcp_coder.mcp_workspace_github import IssueData
-from tests.hub.conftest import (
+from tests.hub.builders import (
     DEFAULT_REPO,
     NOW,
-    FakeActionRunner,
-    FakeEngine,
     make_issue,
     make_registry,
     make_row,
     make_snapshot,
 )
+from tests.hub.fakes import FakeActionRunner, FakeEngine
 
 pytestmark = pytest.mark.hub_ui_integration
 

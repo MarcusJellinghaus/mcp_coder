@@ -39,14 +39,14 @@ from mcp_coder.hub.core.model import (
 )
 from mcp_coder.hub.core.options import HubOptions
 from mcp_coder.hub.core.settings import SettingsLoadProblem
-from tests.hub.conftest import (
+from tests.hub.builders import (
     DEFAULT_REPO,
     NOW,
     make_registry,
     make_row,
     make_snapshot,
-    wait_for,
 )
+from tests.hub.fakes import wait_for
 
 EARLIER = NOW - timedelta(minutes=30)
 KEPT = ("kept_merged",)

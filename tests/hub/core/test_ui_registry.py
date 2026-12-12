@@ -15,7 +15,7 @@ from mcp_coder.hub.core.ui_registry import (
     apply_toggle,
     toggle_text,
 )
-from tests.hub.conftest import (
+from tests.hub.fakes import (
     EngineFactory,
     FakeEngine,
     FakeSource,

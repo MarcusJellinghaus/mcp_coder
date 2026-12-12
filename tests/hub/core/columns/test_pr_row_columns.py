@@ -9,7 +9,7 @@ from mcp_coder.hub.core.columns.author import AUTHOR_COLUMN
 from mcp_coder.hub.core.columns.basic import ISSUE_COLUMN, TITLE_COLUMN
 from mcp_coder.hub.core.model import CellMap, RowView
 from mcp_coder.hub.core.pr_rows import FOR_ISSUES, PR_AUTHOR
-from tests.hub.conftest import make_row
+from tests.hub.builders import make_row
 
 
 def _pr_row(**cells: object) -> RowView:

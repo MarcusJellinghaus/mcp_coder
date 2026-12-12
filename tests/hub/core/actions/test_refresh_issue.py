@@ -21,17 +21,15 @@ from mcp_coder.hub.core.rate_budget import utc_now
 from mcp_coder.hub.core.results import ActionResult, SourceResult
 from mcp_coder.hub.core.settings import Settings
 from mcp_coder.mcp_workspace_github import GitHubRateLimitError, IssueData
-from tests.hub.conftest import (
+from tests.hub.builders import (
     NOW,
-    EngineFactory,
-    FakeSource,
-    SnapshotRecorder,
     issue_facts,
     make_issue,
     make_registry,
     make_row,
     make_snapshot,
 )
+from tests.hub.fakes import EngineFactory, FakeSource, SnapshotRecorder
 
 KEY = ("owner/repo", 1)
 

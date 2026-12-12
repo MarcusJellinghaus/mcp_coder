@@ -1,6 +1,6 @@
-"""Label catalogue config shared by the hub tests and ``tests/hub/conftest.py``.
+"""Label catalogue config shared by the hub tests and ``tests/hub/builders.py``.
 
-Imports nothing from other test packages, so ``conftest.py`` stays
+Imports nothing from other test packages, so ``builders.py`` stays
 self-contained.
 """
 

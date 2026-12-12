@@ -24,7 +24,7 @@ from mcp_coder.hub.core.model import Fact, RowFacts, RowView
 from mcp_coder.hub.core.sources.pr_health import PR
 from mcp_coder.mcp_workspace_github import AlertData, ConversationCommentData
 from mcp_coder.workflows.pr_health.assess import PrHealth
-from tests.hub.conftest import (
+from tests.hub.builders import (
     NOW,
     make_context,
     make_issue,

@@ -13,8 +13,8 @@ from mcp_coder.hub.core.assess.base import assess_row
 from mcp_coder.hub.core.assess.unowned import UNOWNED_REASON, UnownedContributor
 from mcp_coder.hub.core.labels import LabelCatalogue, catalogue_from_config
 from mcp_coder.hub.core.model import Attention, IssueKey, LinkIndex, RowView
+from tests.hub.builders import DEFAULT_REPO, make_context, make_issue, make_row_facts
 from tests.hub.catalogue_config import CATALOGUE_CONFIG
-from tests.hub.conftest import DEFAULT_REPO, make_context, make_issue, make_row_facts
 
 KEY: IssueKey = (DEFAULT_REPO, 1)
 S01 = "status-01:created"

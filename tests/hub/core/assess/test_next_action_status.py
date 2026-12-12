@@ -29,7 +29,7 @@ from mcp_coder.hub.core.settings import Settings
 from mcp_coder.workflows.vscodeclaude.types import (
     StatusRowKind,
 )
-from tests.hub.conftest import (
+from tests.hub.builders import (
     DEFAULT_REPO,
     NOW,
     FnContributor,

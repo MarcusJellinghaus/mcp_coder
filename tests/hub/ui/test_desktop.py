@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 
 from mcp_coder.hub.core.results import ActionResult
-from tests.hub.conftest import FakeActionRunner, FakeEngine
+from tests.hub.fakes import FakeActionRunner, FakeEngine
 
 pytestmark = pytest.mark.hub_ui_integration
 

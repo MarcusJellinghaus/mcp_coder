@@ -13,7 +13,7 @@ from mcp_coder.hub.core.columns.basic import REPO_COLUMN, STATUS_COLUMN
 from mcp_coder.hub.core.columns.jenkins import JENKINS_COLUMN
 from mcp_coder.hub.core.columns.pr import PR_COLUMN
 from mcp_coder.hub.core.model import Attention, CellMap, RowView
-from tests.hub.conftest import NOW, make_catalogue, make_row
+from tests.hub.builders import NOW, make_catalogue, make_row
 
 _CATALOGUE = make_catalogue()
 _PLANNING = _CATALOGUE.status("status-03:planning")

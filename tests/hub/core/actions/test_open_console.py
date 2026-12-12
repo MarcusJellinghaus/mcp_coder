@@ -14,7 +14,7 @@ from mcp_coder.hub.core.model import CellMap, RowView
 from mcp_coder.hub.core.options import HubOptions
 from mcp_coder.hub.core.repos import RepoRegistry
 from mcp_coder.hub.core.settings import Settings
-from tests.hub.conftest import NOW, make_row, make_snapshot
+from tests.hub.builders import NOW, make_row, make_snapshot
 
 
 def _cell(url: str) -> JenkinsCell:

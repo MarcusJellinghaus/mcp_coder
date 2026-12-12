@@ -40,7 +40,7 @@ from mcp_coder.workflows.vscodeclaude.types import (
     StatusRow,
     StatusRowKind,
 )
-from tests.hub.conftest import (
+from tests.hub.builders import (
     DEFAULT_REPO,
     NOW,
     make_context,

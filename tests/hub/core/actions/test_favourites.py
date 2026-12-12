@@ -21,7 +21,7 @@ from mcp_coder.hub.core.options import HubOptions
 from mcp_coder.hub.core.results import ActionResult
 from mcp_coder.hub.core.rows.favourites import FAVOURITES, LOCAL_FAVOURITES
 from mcp_coder.hub.core.settings import Settings
-from tests.hub.conftest import make_issue, make_registry, make_row, make_snapshot
+from tests.hub.builders import make_issue, make_registry, make_row, make_snapshot
 
 KEY = ("owner/repo", 1)
 FAVOURITE_IDS = {"add_favourite", "remove_favourite"}

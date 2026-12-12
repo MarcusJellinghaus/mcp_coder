@@ -20,7 +20,7 @@ from mcp_coder.hub.core.log_handlers import (
 )
 from mcp_coder.hub.core.options import HubOptions
 from mcp_coder.hub.core.settings import Settings
-from tests.hub.conftest import EngineFactory, SnapshotRecorder
+from tests.hub.fakes import EngineFactory, SnapshotRecorder
 
 _ORIGINAL_HUB_LOG_PATH = hub_log_path
 """``hub_log_path`` as imported, before the autouse redirect patches the module."""

@@ -12,7 +12,8 @@ from mcp_coder.hub.core.groups import FAVOURITES_KEY, PR_GROUP_KEY, PR_GROUP_LAB
 from mcp_coder.hub.core.labels import load_label_catalogue
 from mcp_coder.hub.core.model import GroupKey, GroupNode, HubSnapshot, RowView
 from mcp_coder.hub.core.sources.pr_health import UNLINKED_KEY
-from tests.hub.conftest import DEFAULT_REPO, FakeEngine, make_row, make_snapshot
+from tests.hub.builders import DEFAULT_REPO, make_row, make_snapshot
+from tests.hub.fakes import FakeEngine
 
 pytestmark = pytest.mark.hub_ui_integration
 

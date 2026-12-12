@@ -8,7 +8,7 @@ import pytest
 
 from mcp_coder.hub.core.favourite_input import lookup_message, parse_issue_input
 from mcp_coder.hub.core.model import IssueKey, RepoName
-from tests.hub.conftest import make_issue, make_repo_ref
+from tests.hub.builders import make_issue, make_repo_ref
 
 ALPHA = make_repo_ref("Alpha", 0)
 BETA = make_repo_ref("beta", 1)

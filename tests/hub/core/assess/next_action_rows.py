@@ -38,8 +38,7 @@ from mcp_coder.workflows.vscodeclaude.types import (
     StatusRowKind,
     Transition,
 )
-from tests.hub.catalogue_config import CATALOGUE_CONFIG
-from tests.hub.conftest import (
+from tests.hub.builders import (
     DEFAULT_REPO,
     NOW,
     FnContributor,
@@ -47,6 +46,7 @@ from tests.hub.conftest import (
     make_issue,
     make_row_facts,
 )
+from tests.hub.catalogue_config import CATALOGUE_CONFIG
 from tests.hub.session_fixtures import make_assessment, make_session
 
 KEY: IssueKey = (DEFAULT_REPO, 1)

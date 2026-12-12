@@ -24,7 +24,7 @@ from mcp_coder.workflows.vscodeclaude.types import (
     SessionAction,
     SessionAssessment,
 )
-from tests.hub.conftest import (
+from tests.hub.builders import (
     NOW,
 )
 from tests.hub.core.assess.next_action_rows import (

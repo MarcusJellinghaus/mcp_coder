@@ -29,7 +29,7 @@ from mcp_coder.hub.core.settings import Settings
 from mcp_coder.jenkins_operations.client_base import JenkinsError
 from mcp_coder.workflows.coordinator.cycle import DispatchCycleResult
 from mcp_coder.workflows.coordinator.dispatch_lock import LockHolder
-from tests.hub.conftest import make_registry, make_repo_ref, make_snapshot
+from tests.hub.builders import make_registry, make_repo_ref, make_snapshot
 from tests.hub.core.cycles.conftest import (
     START,
     Clock,

@@ -27,7 +27,7 @@ from mcp_coder.hub.core.publish import STATUS_ROWS
 from mcp_coder.hub.core.rows.favourites import FAVOURITES, LOCAL_FAVOURITES
 from mcp_coder.hub.core.sources.issue_cache import LAUNCH_PREVIEW
 from mcp_coder.hub.core.sources.sessions import SESSIONS
-from tests.hub.conftest import make_catalogue, make_row
+from tests.hub.builders import make_catalogue, make_row
 
 _CATALOGUE = make_catalogue()
 _CREATED = _CATALOGUE.status("status-01:created")

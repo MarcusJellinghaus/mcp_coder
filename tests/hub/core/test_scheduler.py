@@ -15,7 +15,7 @@ from mcp_coder.hub.core.scheduler import (
     due,
     next_due,
 )
-from tests.hub.conftest import NOW, make_snapshot
+from tests.hub.builders import NOW, make_snapshot
 
 MINUTE = timedelta(minutes=1)
 HOUR = timedelta(hours=1)

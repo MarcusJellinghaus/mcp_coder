@@ -17,7 +17,8 @@ from mcp_coder.hub.core.options import HubOptions
 from mcp_coder.hub.core.results import ActionResult
 from mcp_coder.hub.core.settings import SettingsStore
 from mcp_coder.hub.core.ui_registry import LAUNCH_BOT_TOOLTIP
-from tests.hub.conftest import FakeActionRunner, FakeEngine, make_snapshot
+from tests.hub.builders import make_snapshot
+from tests.hub.fakes import FakeActionRunner, FakeEngine
 
 pytestmark = pytest.mark.hub_ui_integration
 

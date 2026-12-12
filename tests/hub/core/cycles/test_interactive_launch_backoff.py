@@ -19,7 +19,7 @@ from mcp_coder.mcp_workspace_github import GitHubRateLimitError
 from mcp_coder.workflows.vscodeclaude.assessment_layers import CONFIRMING_REASON
 from mcp_coder.workflows.vscodeclaude.cleanup import DELETE_FAILED_REASON
 from mcp_coder.workflows.vscodeclaude.types import SessionAction, StatusRow
-from tests.hub.conftest import NOW, make_issue
+from tests.hub.builders import NOW, make_issue
 from tests.hub.core.cycles.test_interactive_launch import (
     FakeLaunch,
     _ctx,

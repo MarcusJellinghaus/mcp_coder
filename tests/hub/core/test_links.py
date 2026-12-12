@@ -23,7 +23,7 @@ from mcp_coder.hub.core.links import (
 from mcp_coder.hub.core.model import IssueKey, LinkIndex
 from mcp_coder.hub.core.repos import RepoRegistry
 from mcp_coder.mcp_workspace_github import IssueData
-from tests.hub.conftest import (
+from tests.hub.builders import (
     make_catalogue,
     make_context,
     make_issue,

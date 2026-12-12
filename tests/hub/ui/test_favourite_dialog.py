@@ -12,15 +12,14 @@ from mcp_coder.hub.core.actions.favourites import AddFavouritePayload
 from mcp_coder.hub.core.model import HubSnapshot, IssueKey, RepoName
 from mcp_coder.hub.core.results import ActionResult
 from mcp_coder.hub.core.rows.favourites import LOCAL_FAVOURITES
-from tests.hub.conftest import (
+from tests.hub.builders import (
     DEFAULT_REPO,
-    FakeActionRunner,
-    FakeEngine,
     make_issue,
     make_repo_ref,
     make_row,
     make_snapshot,
 )
+from tests.hub.fakes import FakeActionRunner, FakeEngine
 
 pytestmark = pytest.mark.hub_ui_integration
 

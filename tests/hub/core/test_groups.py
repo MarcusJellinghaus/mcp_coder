@@ -16,7 +16,7 @@ from mcp_coder.hub.core.groups import (
     lift_favourites,
 )
 from mcp_coder.hub.core.model import GroupKey, GroupNode, IssueKey, LinkIndex, RowView
-from tests.hub.conftest import DEFAULT_REPO, make_issue, make_row
+from tests.hub.builders import DEFAULT_REPO, make_issue, make_row
 
 EPIC: IssueKey = (DEFAULT_REPO, 10)
 CHILD_A: IssueKey = (DEFAULT_REPO, 11)

@@ -8,7 +8,7 @@ from mcp_coder.hub.core.assess.tasks import TASKS
 from mcp_coder.hub.core.columns.tasks import TASKS_COLUMN
 from mcp_coder.hub.core.model import CellMap, RowView
 from mcp_coder.hub.core.tasks import TaskCount
-from tests.hub.conftest import make_row
+from tests.hub.builders import make_row
 
 
 def _row(count: TaskCount | None) -> RowView:

@@ -10,7 +10,7 @@ import pytest
 from mcp_coder.hub.core.assess.jenkins_cell import JENKINS_CELL, JenkinsCell
 from mcp_coder.hub.core.columns.jenkins import JENKINS_COLUMN
 from mcp_coder.hub.core.model import CellMap, RowView
-from tests.hub.conftest import NOW, make_row
+from tests.hub.builders import NOW, make_row
 
 START = NOW - timedelta(minutes=23)
 

@@ -10,7 +10,7 @@ from mcp_coder.hub.core.memory import RowMemory
 from mcp_coder.hub.core.model import Fact, PartKey, RepoName
 from mcp_coder.hub.core.results import ActionResult, CycleResult, SourceResult
 from mcp_coder.hub.core.state import EngineState
-from tests.hub.conftest import NOW, issue_facts, make_issue, make_registry
+from tests.hub.builders import NOW, issue_facts, make_issue, make_registry
 
 REGISTRY = make_registry("repo", "other")
 KEY1 = ("owner/repo", 1)

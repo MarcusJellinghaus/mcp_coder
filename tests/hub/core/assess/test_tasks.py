@@ -11,7 +11,7 @@ from mcp_coder.hub.core.assess.base import RowDraft
 from mcp_coder.hub.core.assess.tasks import TasksContributor
 from mcp_coder.hub.core.model import AssessContext, RowFacts
 from mcp_coder.hub.core.tasks import TaskCount, count_tasks
-from tests.hub.conftest import make_context, make_issue, make_row_facts
+from tests.hub.builders import make_context, make_issue, make_row_facts
 
 BODY = "- [ ] first\n- [x] second\n- [ ] third\n"
 

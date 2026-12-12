@@ -33,7 +33,7 @@ from mcp_coder.hub.core.rows.favourites import (
 )
 from mcp_coder.hub.core.settings import Settings
 from mcp_coder.mcp_workspace_github import IssueData
-from tests.hub.conftest import (
+from tests.hub.builders import (
     DEFAULT_REPO,
     NOW,
     make_catalogue,

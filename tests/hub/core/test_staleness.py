@@ -11,7 +11,7 @@ from mcp_coder.hub.core.model import Fact, PartKey
 from mcp_coder.hub.core.sources.issue_cache import LAUNCH_PREVIEW, ME
 from mcp_coder.hub.core.sources.sessions import SESSIONS_SUMMARY
 from mcp_coder.hub.core.staleness import global_stale, is_stale, row_stale
-from tests.hub.conftest import NOW, make_issue
+from tests.hub.builders import NOW, make_issue
 
 MINUTE = timedelta(minutes=1)
 SECOND = timedelta(seconds=1)

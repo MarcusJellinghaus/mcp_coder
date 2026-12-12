@@ -52,7 +52,7 @@ from mcp_coder.workflows.vscodeclaude.types import (
     StatusRow,
     VSCodeClaudeSession,
 )
-from tests.hub.conftest import (
+from tests.hub.builders import (
     NOW,
     issue_facts,
     make_catalogue,

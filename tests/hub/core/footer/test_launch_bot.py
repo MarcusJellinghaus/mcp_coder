@@ -20,7 +20,7 @@ from mcp_coder.hub.core.model import (
     FooterItem,
     HubSnapshot,
 )
-from tests.hub.conftest import NOW, make_snapshot
+from tests.hub.builders import NOW, make_snapshot
 
 LAST_RUN = NOW - timedelta(minutes=2)
 TWO_STARTED = BotSummary("dispatched", started=2)

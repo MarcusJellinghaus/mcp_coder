@@ -12,7 +12,7 @@ from mcp_coder.hub.core.filters import Filters, apply_filters, distinct_values
 from mcp_coder.hub.core.labels import Category, StatusInfo
 from mcp_coder.hub.core.model import Assignment, Attention, RepoName
 from mcp_coder.hub.core.settings import Settings
-from tests.hub.conftest import make_catalogue, make_row
+from tests.hub.builders import make_catalogue, make_row
 
 CATALOGUE = make_catalogue()
 STATUS_01 = CATALOGUE.status("status-01:created")

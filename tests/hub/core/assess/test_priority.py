@@ -11,7 +11,7 @@ from mcp_coder.hub.core.assess.hold import HoldContributor
 from mcp_coder.hub.core.assess.priority import PriorityContributor, rank_of
 from mcp_coder.hub.core.assess.status import StatusContributor
 from mcp_coder.hub.core.model import AssessContext, LinkIndex, RowFacts
-from tests.hub.conftest import (
+from tests.hub.builders import (
     DEFAULT_REPO,
     make_context,
     make_issue,

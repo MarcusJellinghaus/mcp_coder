@@ -27,7 +27,7 @@ from mcp_coder.hub.core.settings_ui import (
     setting_key,
 )
 from mcp_coder.hub.core.ui_registry import LAUNCH_BOT_TOOLTIP
-from tests.hub.conftest import make_snapshot
+from tests.hub.builders import make_snapshot
 
 REPO = RepoName("coder")
 

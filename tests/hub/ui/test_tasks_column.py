@@ -13,7 +13,8 @@ from mcp_coder.hub.core.assess.tasks import TASKS
 from mcp_coder.hub.core.columns import COLUMNS
 from mcp_coder.hub.core.model import CellMap
 from mcp_coder.hub.core.tasks import TaskCount
-from tests.hub.conftest import FakeEngine, make_row, make_snapshot
+from tests.hub.builders import make_row, make_snapshot
+from tests.hub.fakes import FakeEngine
 
 pytestmark = pytest.mark.hub_ui_integration
 

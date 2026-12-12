@@ -20,7 +20,7 @@ from mcp_coder.hub.core.settings import Settings
 from mcp_coder.hub.core.sources.issue_cache import ME
 from mcp_coder.hub.core.sources.issue_cache import SOURCE_NAME as ISSUE_CACHE
 from mcp_coder.mcp_workspace_github import IssueData
-from tests.hub.conftest import NOW, make_issue, make_registry, make_row, make_snapshot
+from tests.hub.builders import NOW, make_issue, make_registry, make_row, make_snapshot
 
 KEY = ("owner/repo", 1)
 LOGIN = "Marcus"

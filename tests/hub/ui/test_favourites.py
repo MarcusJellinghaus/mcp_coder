@@ -10,7 +10,8 @@ import pytest
 
 from mcp_coder.hub.core.groups import FAVOURITES_KEY
 from mcp_coder.hub.core.model import GroupNode, HubSnapshot, RowView
-from tests.hub.conftest import DEFAULT_REPO, FakeEngine, make_row, make_snapshot
+from tests.hub.builders import DEFAULT_REPO, make_row, make_snapshot
+from tests.hub.fakes import FakeEngine
 
 pytestmark = pytest.mark.hub_ui_integration
 

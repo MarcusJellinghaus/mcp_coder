@@ -15,7 +15,7 @@ from mcp_coder.hub.core.log_handlers import (
     build_log_handlers,
 )
 from mcp_coder.hub.core.settings import Settings
-from tests.hub.conftest import EngineFactory
+from tests.hub.fakes import EngineFactory
 
 NOTICE_LOGGER = "mcp_coder.hub.launch"
 

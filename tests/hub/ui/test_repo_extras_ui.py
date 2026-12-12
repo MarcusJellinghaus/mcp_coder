@@ -18,7 +18,8 @@ from mcp_coder.hub.core.actions.menu import ReposPayload
 from mcp_coder.hub.core.cycles import bot_config
 from mcp_coder.hub.core.model import RepoName
 from mcp_coder.hub.core.results import ActionResult
-from tests.hub.conftest import FakeActionRunner, FakeEngine, make_issue, make_snapshot
+from tests.hub.builders import make_issue, make_snapshot
+from tests.hub.fakes import FakeActionRunner, FakeEngine
 
 pytestmark = pytest.mark.hub_ui_integration
 

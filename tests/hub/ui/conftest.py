@@ -19,7 +19,7 @@ from typing import Any
 import pytest
 
 from mcp_coder.hub.core.options import HubOptions
-from tests.hub.conftest import FakeEngine
+from tests.hub.fakes import FakeEngine
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 

@@ -33,7 +33,7 @@ from mcp_coder.workflows.vscodeclaude.types import (
     VSCodeClaudeSession,
     record_outcome,
 )
-from tests.hub.conftest import (
+from tests.hub.builders import (
     make_issue,
     make_registry,
     make_row,

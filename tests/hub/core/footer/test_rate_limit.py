@@ -15,7 +15,7 @@ from mcp_coder.hub.core.footer.rate_limit import (
 from mcp_coder.hub.core.model import Attention, Fact, FooterItem, HubSnapshot
 from mcp_coder.hub.core.rate_budget import RATE_LIMIT
 from mcp_coder.mcp_workspace_github import RateLimitStatus
-from tests.hub.conftest import NOW, make_snapshot
+from tests.hub.builders import NOW, make_snapshot
 
 RESET = NOW + timedelta(minutes=30)
 
