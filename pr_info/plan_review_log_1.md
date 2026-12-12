@@ -22,3 +22,20 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-12
+
+**Findings**:
+
+pr_info/steps/step_4.md:43 — low — The tooltip appends `· {blocks_count} transitively` whenever the row has dependents in the node set. A 2-cycle row (one direct dependent, `blocks_count` 0) therefore shows "blocks #3 · 0 transitively". The issue says cycle rows should mention the cycle instead of "0 transitively", and step 2 already does that for the why-line. Add the transitive part only when `blocks_count > 0` (or when the row is not `in_cycle`), and add that case to the tooltip tests.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_4.md (around line 43), change the tooltip rule so `· {blocks_count} transitively` is appended only when `blocks_count > 0`. A cycle row with `blocks_count` 0 must show the cycle text instead of '0 transitively', matching step 2's why-line. Add a tooltip test for a 2-cycle row (one direct dependent, blocks_count 0) that asserts '0 transitively' is not shown.
+
+**Changes**:
+
+applied
+applied
