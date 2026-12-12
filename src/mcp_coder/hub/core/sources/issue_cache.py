@@ -21,7 +21,7 @@ from mcp_coder.mcp_workspace_github import (
     get_issue_cache_last_checked,
 )
 from mcp_coder.workflow_utils.rate_limit import raise_if_rate_limited
-from mcp_coder.workflows.vscodeclaude.cycle import build_cached_issues_by_repo
+from mcp_coder.workflows.vscodeclaude.issue_cache import build_cached_issues_by_repo
 from mcp_coder.workflows.vscodeclaude.issues import (
     build_eligible_issues_with_branch_check,
     find_untrusted_launch_keys,

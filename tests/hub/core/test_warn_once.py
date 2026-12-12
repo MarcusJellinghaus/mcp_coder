@@ -16,7 +16,7 @@ from mcp_coder.hub.core.warn_once import (
 from tests.hub.conftest import EngineFactory
 
 STATUS_LOGGER = "mcp_coder.workflows.vscodeclaude.status"
-CYCLE_LOGGER = "mcp_coder.workflows.vscodeclaude.cycle"
+CYCLE_LOGGER = "mcp_coder.workflows.vscodeclaude.issue_cache"
 COORDINATOR_CYCLE_LOGGER = "mcp_coder.workflows.coordinator.cycle"
 
 

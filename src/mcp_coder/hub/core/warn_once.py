@@ -5,7 +5,7 @@ run (e.g. an open issue without a status label). The bot cycle runs the
 coordinator path every minute, which repeats the same WARNINGs (untrusted issue
 bodies skipped, multiple status labels, untrusted PR feedback). A logger-level
 filter only sees records created by that logger, so the filter is installed on
-each module logger of these paths by name. The vscodeclaude ``cycle`` and
+each module logger of these paths by name. The vscodeclaude ``issue_cache`` and
 ``issues`` loggers of the ``issue_cache`` path are not covered: their warnings
 (e.g. a repo's cache build failing) must show again each time they recur.
 
