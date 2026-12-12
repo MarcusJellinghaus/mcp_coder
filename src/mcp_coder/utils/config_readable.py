@@ -8,6 +8,7 @@ config and never imports ``user_config``.
 """
 
 from collections.abc import Callable
+from typing import TypeVar
 
 DEFAULT_CACHE_REFRESH_MINUTES = 1440
 DEFAULT_DISPATCH_DELAY_SECONDS = 15
@@ -16,10 +17,16 @@ DEFAULT_EPIC_RUN_MERGE = "ask"
 EPIC_RUN_MERGE_MODES = ("ask", "on", "off")
 
 
-def _positive_int(key: str, raw: object, default: int) -> tuple[int, str | None]:
+_Default = TypeVar("_Default", int, None)
+
+
+def _positive_int(
+    key: str, raw: object, default: _Default
+) -> tuple[int | _Default, str | None]:
     """Resolve a positive-integer key, falling back to ``default``.
 
-    bool is rejected although it subclasses int.
+    bool is rejected although it subclasses int. A ``None`` default means the
+    key has no default: an invalid value is ignored (treated as unset).
 
     Returns:
         ``(raw, None)`` for a positive int, ``(default, None)`` when unset,
@@ -29,9 +36,9 @@ def _positive_int(key: str, raw: object, default: int) -> tuple[int, str | None]
         return default, None
     if isinstance(raw, int) and not isinstance(raw, bool) and raw > 0:
         return raw, None
+    fallback = "ignored" if default is None else f"using default {default}"
     return default, (
-        f"Invalid {key} value '{raw}' (must be a positive integer), "
-        f"using default {default}"
+        f"Invalid {key} value '{raw}' (must be a positive integer), {fallback}"
     )
 
 
@@ -64,14 +71,7 @@ def _executor_capacity(raw: object) -> tuple[int | None, str | None]:
         ``(raw, None)`` for a positive int, ``(None, None)`` when unset,
         ``(None, warning)`` otherwise.
     """
-    if raw is None:
-        return None, None
-    if isinstance(raw, int) and not isinstance(raw, bool) and raw > 0:
-        return raw, None
-    return None, (
-        f"Invalid coordinator.executor_capacity value '{raw}' "
-        "(must be a positive integer), ignored"
-    )
+    return _positive_int("coordinator.executor_capacity", raw, None)
 
 
 def _epic_run_lanes(raw: object) -> tuple[int, str | None]:
