@@ -33,9 +33,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: Add `JenkinsClientBase` and move the shared client core — [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks — fix all issues (incl. issue checks: `check_file_size(max_lines=650)`, collect-only test count unchanged, compact diff shows only moves, pylint R0401, vulture, lint-imports, tach)
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks — fix all issues (incl. issue checks: `check_file_size(max_lines=650)`, collect-only test count unchanged, compact diff shows only moves, pylint R0401, vulture, lint-imports, tach)
+- [x] Commit message prepared
 
 ## Pull Request
 
