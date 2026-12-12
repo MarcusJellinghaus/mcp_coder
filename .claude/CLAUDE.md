@@ -90,7 +90,7 @@ All checks must pass before proceeding.
 
 **Ruff:** use `mcp__mcp-tools-py__run_ruff_check`. Do not call `ruff` directly.
 
-**Pytest:** while working, run only the tests of the modules you changed: relative test-file paths in `extra_args`, plus the unit filter (an absolute path is ignored and the whole suite runs; a path without the filter also runs that file's integration tests). Run the full unit suite once, before you finish — in an implement step, before completing the step, with its "Quality checks" sub-task. If that run fails, fix and re-run only the failed tests and the changed modules' tests, not the full suite again. Misses are caught later: in implement steps by the `implement_final` gate, elsewhere by CI.
+**Pytest:** while working, run only the tests of the modules you changed: relative test-file paths in `extra_args`, plus the unit filter (an absolute path is ignored and the whole suite runs; a path without the filter also runs that file's integration tests). Run the full unit suite once, before you finish. If that run fails, fix and re-run only the failed tests and the changed modules' tests, not the full suite again.
 
 If a changed module's tests carry an integration marker, run them with that marker only when they need nothing but local tools (e.g. `git_integration`). Run integration groups that call external services (Claude CLI, Copilot, Jenkins, LLM providers, GitHub) only when the change is about them or the issue asks.
 

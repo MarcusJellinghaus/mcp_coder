@@ -30,6 +30,14 @@ _CI_FIX_CHECK_SCOPE = (
     "all checks the project's rules ask for per change, not just the one that failed"
 )
 
+_IMPLEMENT_FULL_SUITE_SCOPE = (
+    "Run the full test suite, as the project's rules define it, "
+    'only in the step\'s "Quality checks" sub-task. '
+    "In the other sub-tasks, run the fast tests covering the code you changed "
+    "(all fast tests if the project can't select them), "
+    "plus only those slow or integration tests that exercise this change directly."
+)
+
 
 def _load(name: str) -> str:
     """Load a prompt section from the shipped prompts.md."""
@@ -109,3 +117,10 @@ def test_plan_prompt_forbids_check_tool_lists(prompt_name: str) -> None:
 def test_ci_fix_prompt_scopes_checks_to_project_rules() -> None:
     """The CI fix runs the per-change checks the project's rules ask for."""
     assert _CI_FIX_CHECK_SCOPE in _load("CI Fix Prompt")
+
+
+def test_implementation_prompt_runs_full_suite_only_in_quality_checks() -> None:
+    """The implement step runs the full suite only in its Quality checks sub-task."""
+    assert _IMPLEMENT_FULL_SUITE_SCOPE in _load(
+        "Implementation Prompt Template using task tracker"
+    )
