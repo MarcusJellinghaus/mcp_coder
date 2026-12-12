@@ -25,9 +25,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 1: Split `actions/test_sessions.py` into open/show file — [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation: record baseline collect-only count, move open/show/open-run block to `actions/test_sessions_open.py` with copied helpers, prune imports, verify counts and file sizes
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: record baseline collect-only count, move open/show/open-run block to `actions/test_sessions_open.py` with copied helpers, prune imports, verify counts and file sizes
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: Split `test_publish.py` into favourites and globals files — [step_2.md](./steps/step_2.md)
 
