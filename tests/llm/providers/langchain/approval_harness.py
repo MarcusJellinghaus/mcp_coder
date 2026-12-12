@@ -32,7 +32,7 @@ the obvious module-scope version wrong:
 ``importorskip`` rather than a plain import, because this directory's conftest
 injects ``MagicMock`` modules when langchain is genuinely absent and these
 fixtures need the **real** packages. Precedent for the whole shape:
-``tests/icoder/test_icoder_permission_wiring.py``.
+``tests/icoder/test_icoder_permission_wiring_langchain.py``.
 """
 
 from __future__ import annotations
