@@ -25,9 +25,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 1: Split `tests/workflow_steps/test_rebase.py` into guards and implement integration tests — [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation (move classes to `test_rebase_guards.py` and `tests/workflows/implement/test_core_rebase.py`, copy fixtures/constants, verify collected test count unchanged)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (move classes to `test_rebase_guards.py` and `tests/workflows/implement/test_core_rebase.py`, copy fixtures/constants, verify collected test count unchanged)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: Split `tests/workflow_steps/test_commit.py` into commit/push and formatter tests — [step_2.md](./steps/step_2.md)
 
