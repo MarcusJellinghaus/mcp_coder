@@ -22,3 +22,22 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-13
+
+**Findings**:
+
+Review done: one low-severity finding, no other substantive issues.
+
+tests/icoder/test_repo_skills.py:50 — low — The `test_epic_run_is_user_only` docstring still says the skill merges "after the run's opt-in". This diff removes the opt-in from SKILL.md (it is now "merge is on for the run", set by config `epic_run.merge` or the journal), so reword the docstring in this file, which the diff already edits. The plan review raised this as a Boy Scout fix, but it never became a task.
+
+**Decisions**:
+
+tasks
+
+- In tests/icoder/test_repo_skills.py around line 50, reword the `test_epic_run_is_user_only` docstring. Replace "after the run's opt-in" with wording that says merging happens when merge is on for the run, set by the config value `epic_run.merge` or by the journal.
+
+**Changes**:
+
+applied
+applied
