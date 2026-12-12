@@ -19,7 +19,7 @@ from mcp_coder.hub.core.sources.jenkins import (
     pending_update,
 )
 from mcp_coder.jenkins_operations.builds import build_end
-from mcp_coder.jenkins_operations.client import JenkinsError
+from mcp_coder.jenkins_operations.client_base import JenkinsError
 from mcp_coder.jenkins_operations.models import BuildInfo
 from tests.hub.conftest import NOW
 from tests.hub.core.sources.jenkins_fakes import (

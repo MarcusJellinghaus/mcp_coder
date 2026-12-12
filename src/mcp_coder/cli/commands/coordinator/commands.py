@@ -7,7 +7,8 @@ labels. Use --dry-run to trigger Jenkins integration tests instead.
 import argparse
 import logging
 
-from ....jenkins_operations.client import JenkinsClient, JenkinsError
+from ....jenkins_operations.client import JenkinsClient
+from ....jenkins_operations.client_base import JenkinsError
 from ....jenkins_operations.credentials import get_jenkins_credentials
 from ....mcp_workspace_github import GitHubRateLimitError
 from ....utils.log_utils import OUTPUT

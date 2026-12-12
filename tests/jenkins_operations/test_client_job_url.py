@@ -7,7 +7,8 @@ import pytest
 import requests
 from jenkins import NotFoundException, TimeoutException
 
-from mcp_coder.jenkins_operations.client import JenkinsClient, JenkinsError
+from mcp_coder.jenkins_operations.client import JenkinsClient
+from mcp_coder.jenkins_operations.client_base import JenkinsError
 
 from .conftest import BASE_URL, _mock_jenkins, _response
 

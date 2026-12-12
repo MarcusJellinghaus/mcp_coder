@@ -16,9 +16,9 @@ from requests.auth import HTTPBasicAuth
 
 from mcp_coder.jenkins_operations.client import (
     JenkinsClient,
-    JenkinsError,
     create_jenkins_client,
 )
+from mcp_coder.jenkins_operations.client_base import JenkinsError
 from mcp_coder.jenkins_operations.credentials import JenkinsCredentialsError
 from mcp_coder.jenkins_operations.models import JobStatus
 

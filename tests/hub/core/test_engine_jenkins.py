@@ -20,7 +20,8 @@ from mcp_coder.hub.core.sources.jenkins import (
     JenkinsPart,
     JenkinsSource,
 )
-from mcp_coder.jenkins_operations.client import JenkinsClient, JenkinsError
+from mcp_coder.jenkins_operations.client import JenkinsClient
+from mcp_coder.jenkins_operations.client_base import JenkinsError
 from mcp_coder.jenkins_operations.models import BuildInfo, ExecutorSummary
 from mcp_coder.mcp_workspace_github import GitHubRateLimitError
 from tests.hub.conftest import (

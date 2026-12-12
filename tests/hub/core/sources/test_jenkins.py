@@ -22,7 +22,8 @@ from mcp_coder.hub.core.sources.jenkins import (
     JenkinsSource,
     build_issue,
 )
-from mcp_coder.jenkins_operations.client import JenkinsClient, JenkinsError
+from mcp_coder.jenkins_operations.client import JenkinsClient
+from mcp_coder.jenkins_operations.client_base import JenkinsError
 from mcp_coder.jenkins_operations.models import BuildInfo, ExecutorSummary
 from tests.hub.conftest import NOW, FakeClock, make_repo_ref, make_snapshot
 

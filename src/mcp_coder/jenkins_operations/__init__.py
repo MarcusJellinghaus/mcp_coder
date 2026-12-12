@@ -22,8 +22,11 @@ Configuration:
     See credentials.py for configuration details.
 """
 
-# Client and exception
-from .client import JenkinsClient, JenkinsError
+# Client
+from .client import JenkinsClient
+
+# Exception
+from .client_base import JenkinsError
 
 # Data models
 from .models import BuildInfo, ExecutorSummary, JobStatus
