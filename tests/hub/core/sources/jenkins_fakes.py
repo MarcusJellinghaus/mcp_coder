@@ -165,5 +165,6 @@ def make_harness(tmp_path: Path, builds: Iterable[BuildInfo] = ()) -> Harness:
         config_mtime=mtime,
         clock=clock,
         log_cache_factory=cache,
+        capacity_reader=lambda: None,
     )
     return Harness(source, client, factory, mtime, cache, clock)

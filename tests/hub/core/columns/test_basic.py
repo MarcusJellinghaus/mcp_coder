@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 
 from mcp_coder.hub.core.assess.hold import BlockerHold, LabelHold
+from mcp_coder.hub.core.assess.work_order import WORK_ORDER, WorkOrderCell
 from mcp_coder.hub.core.columns import COLUMNS
 from mcp_coder.hub.core.columns.base import ColumnSpec
 from mcp_coder.hub.core.columns.basic import (
@@ -20,9 +21,20 @@ from mcp_coder.hub.core.columns.basic import (
     TITLE_COLUMN,
     hold_markers,
 )
-from mcp_coder.hub.core.labels import catalogue_from_config, load_label_catalogue
+from mcp_coder.hub.core.labels import (
+    StatusInfo,
+    catalogue_from_config,
+    load_label_catalogue,
+)
 from mcp_coder.hub.core.links import IssueRef
-from mcp_coder.hub.core.model import ISSUE, Attention, HoldReason, RowView
+from mcp_coder.hub.core.model import (
+    ISSUE,
+    Attention,
+    CellMap,
+    HoldReason,
+    RowView,
+    WorkOrder,
+)
 from mcp_coder.hub.core.publish import STATUS_ROWS
 from mcp_coder.hub.core.rows.favourites import FAVOURITES, LOCAL_FAVOURITES
 from mcp_coder.hub.core.sources.issue_cache import LAUNCH_PREVIEW
@@ -33,6 +45,7 @@ _CATALOGUE = make_catalogue()
 _CREATED = _CATALOGUE.status("status-01:created")
 _PLANNING = _CATALOGUE.status("status-03:planning")
 _TWO_LABELS = "2+ status labels: status-01:created, status-03:planning"
+_NO_POSITION = float("-inf")
 
 KNOWN = make_row(
     key=("owner/repo", 7),
@@ -206,11 +219,11 @@ def test_repo_column(row: RowView, expected: tuple[Any, ...]) -> None:
 @pytest.mark.parametrize(
     ("row", "expected"),
     [
-        (KNOWN, ("03:planning", None, "Bot plans", (2, 0, "03"))),
-        (NO_STATUS, ("", None, None, (0, 0, ""))),
-        (TWO_LABELS, ("?", None, _TWO_LABELS, (0, 0, ""))),
-        (BUSY, ("01:created", None, "Fresh issue", (2, 0, "01"))),
-        (CONTEXT, ("01:created", None, "Fresh issue", (2, 0, "01"))),
+        (KNOWN, ("03:planning", None, "Bot plans", (2, 0, "03", _NO_POSITION))),
+        (NO_STATUS, ("", None, None, (0, 0, "", _NO_POSITION))),
+        (TWO_LABELS, ("?", None, _TWO_LABELS, (0, 0, "", _NO_POSITION))),
+        (BUSY, ("01:created", None, "Fresh issue", (2, 0, "01", _NO_POSITION))),
+        (CONTEXT, ("01:created", None, "Fresh issue", (2, 0, "01", _NO_POSITION))),
     ],
 )
 def test_status_column(row: RowView, expected: tuple[Any, ...]) -> None:
@@ -303,6 +316,39 @@ def test_status_sort_follows_the_workflow_descending() -> None:
     assert len(ordered) == len(rows)
 
 
+def _ordered_row(
+    number: int, status: StatusInfo | None, position: int | None
+) -> RowView:
+    cells: dict[str, object] = {}
+    if position is not None:
+        order = WorkOrder(position, 0, False, False)
+        cells[WORK_ORDER.name] = WorkOrderCell(order, (), ())
+    return make_row(key=("owner/repo", number), status=status, cells=CellMap(cells))
+
+
+def test_status_sort_descending_follows_work_order_within_a_status() -> None:
+    rows = [
+        _ordered_row(1, _CREATED, 2),
+        _ordered_row(2, _CREATED, None),
+        _ordered_row(3, _PLANNING, 1),
+        _ordered_row(4, _CREATED, 1),
+        _ordered_row(5, _CREATED, None),
+        _ordered_row(6, _CREATED, 3),
+    ]
+    ordered = sorted(rows, key=STATUS_COLUMN.sort_key, reverse=True)
+    assert [row.key[1] for row in ordered] == [3, 4, 1, 6, 2, 5]
+
+
+def test_status_sort_key_negates_the_position() -> None:
+    assert STATUS_COLUMN.sort_key(_ordered_row(1, _CREATED, 2)) == (2, 0, "01", -2)
+    assert STATUS_COLUMN.sort_key(_ordered_row(1, _CREATED, None)) == (
+        2,
+        0,
+        "01",
+        _NO_POSITION,
+    )
+
+
 def test_status_without_flow_sorts_after_flow() -> None:
     catalogue = catalogue_from_config(
         {
@@ -378,6 +424,7 @@ def test_default_visible_columns_by_order() -> None:
         "issue",
         "title",
         "status",
+        "work_order",
         "pr",
         "jenkins",
         "session",
@@ -396,6 +443,7 @@ def test_registry_lists_columns_by_order() -> None:
         "issue",
         "title",
         "status",
+        "work_order",
         "pr",
         "jenkins",
         "session",

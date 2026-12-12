@@ -131,7 +131,10 @@ def _source(
 ) -> tuple[JenkinsSource, Factory]:
     factory = Factory(client)
     source = JenkinsSource(
-        client_factory=factory, config_mtime=mtime or Mtime(), clock=FakeClock()
+        client_factory=factory,
+        config_mtime=mtime or Mtime(),
+        clock=FakeClock(),
+        capacity_reader=lambda: None,
     )
     return source, factory
 
@@ -386,6 +389,7 @@ def test_clock_time_on_facts() -> None:
         client_factory=Factory(FakeClient([_build(1, label="repo - #5 - plan")])),
         config_mtime=Mtime(),
         clock=clock,
+        capacity_reader=lambda: None,
     )
 
     result = source.poll(_ctx())
@@ -405,3 +409,78 @@ def test_repo_name_in_label_is_the_config_section() -> None:
     result = source.poll(_ctx([ref]))
 
     assert set(result.facts) == {("Owner/MCP-Coder", 9)}
+
+
+class CapacityReader:
+    """Scripted executor capacity reader, counting its calls."""
+
+    def __init__(self, value: int | None = 2, error: Exception | None = None) -> None:
+        self.value = value
+        self.error = error
+        self.calls = 0
+
+    def __call__(self) -> int | None:
+        self.calls += 1
+        if self.error is not None:
+            raise self.error
+        return self.value
+
+
+def _capacity_source(
+    client: FakeClient | None, reader: CapacityReader, mtime: Mtime | None = None
+) -> JenkinsSource:
+    return JenkinsSource(
+        client_factory=Factory(client),
+        config_mtime=mtime or Mtime(),
+        clock=FakeClock(),
+        capacity_reader=reader,
+    )
+
+
+def _executors(result: Any) -> JenkinsExecutors:
+    value = result.global_facts[EXECUTORS].value
+    assert isinstance(value, JenkinsExecutors)
+    return value
+
+
+def test_capacity_published_on_executors() -> None:
+    source = _capacity_source(FakeClient(), CapacityReader(2))
+
+    result = source.poll(_ctx())
+
+    assert _executors(result).capacity == 2
+
+
+def test_capacity_invalid_reads_as_none() -> None:
+    reader = CapacityReader(error=ValueError("executor_capacity must be an integer"))
+    source = _capacity_source(FakeClient(), reader)
+
+    result = source.poll(_ctx())
+
+    assert _executors(result).capacity is None
+    assert reader.calls == 1
+
+
+def test_capacity_read_once_per_config_mtime() -> None:
+    reader = CapacityReader(2)
+    mtime = Mtime()
+    source = _capacity_source(FakeClient(), reader, mtime)
+
+    source.poll(_ctx())
+    source.poll(_ctx())
+    assert reader.calls == 1
+
+    reader.value = 3
+    mtime.value = 2.0
+    result = source.poll(_ctx())
+
+    assert reader.calls == 2
+    assert _executors(result).capacity == 3
+
+
+def test_capacity_not_configured_still_executors_none() -> None:
+    source = _capacity_source(None, CapacityReader(2))
+
+    result = source.poll(_ctx())
+
+    assert result.global_facts == {EXECUTORS: Fact(None, NOW)}

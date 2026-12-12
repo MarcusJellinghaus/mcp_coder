@@ -84,6 +84,8 @@ class JenkinsExecutors:
     summary: ExecutorSummary
     waiting: BuildInfo | None
     """Oldest running build still without a display name of its own."""
+    capacity: int | None = None
+    """Configured ``coordinator.executor_capacity``; ``None`` when unset or invalid."""
 
 
 JENKINS: PartKey[JenkinsPart] = PartKey(SOURCE_NAME)
@@ -278,15 +280,19 @@ class JenkinsSource:
         config_mtime: Callable[[], float | None] = _config_mtime,
         clock: Callable[[], datetime] = utc_now,
         log_cache_factory: Callable[[], LogCache] = open_log_cache,
+        capacity_reader: Callable[[], int | None] = user_config.get_executor_capacity,
     ) -> None:
         self._client_factory = client_factory
         self._config_mtime = config_mtime
         self._clock = clock
         self._log_cache_factory = log_cache_factory
+        self._capacity_reader = capacity_reader
         # A source never runs concurrently with itself, so no lock.
         self._loaded = False
         self._mtime: float | None = None
         self._cached: JenkinsClient | None = None
+        self._capacity: int | None = None
+        """Executor capacity read with the client, at the same config mtime."""
         self._previous: list[BuildInfo] | None = None
         self._previous_paths: frozenset[str] = frozenset()
         self._logs: LogCache | None = None
@@ -306,6 +312,9 @@ class JenkinsSource:
     def _client(self) -> JenkinsClient | None:
         """Return the client; rebuilt only when config.toml's mtime changed.
 
+        The executor capacity is re-read at the same time; an invalid value
+        reads as ``None``.
+
         Returns:
             The client, or ``None`` when Jenkins is not configured.
         """
@@ -316,6 +325,10 @@ class JenkinsSource:
             self._cached = self._client_factory()
         except ValueError:
             self._cached = None
+        try:
+            self._capacity = self._capacity_reader()
+        except ValueError:
+            self._capacity = None
         self._mtime = mtime
         self._loaded = True
         return self._cached
@@ -508,7 +521,10 @@ class JenkinsSource:
         self._previous = builds
         self._previous_paths = frozenset(paths)
         global_facts: dict[PartKey[Any], Fact[Any]] = {
-            EXECUTORS: Fact(JenkinsExecutors(summary, _waiting(builds)), now),
+            EXECUTORS: Fact(
+                JenkinsExecutors(summary, _waiting(builds), capacity=self._capacity),
+                now,
+            ),
             FINISHED_BUILDS: Fact(tuple(self._finished), now),
             STARTED_BUILDS: Fact(self._started, now),
         }

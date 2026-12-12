@@ -20,7 +20,8 @@ def rank_of(facts: RowFacts, ctx: AssessContext, draft: RowDraft) -> tuple[int, 
     1. A session-eligible, non-failure status assigned to me, not held and
        without an ignore label.
     2. A failure status.
-    3. An open issue blocking others; more blocked issues first.
+    3. An open issue blocking others; more transitively blocked issues first
+       (``blocks_count`` of its ``WorkOrder``, else the direct count).
     4. The next issue to start in its epic.
     5. Everything else.
     """
@@ -41,7 +42,8 @@ def rank_of(facts: RowFacts, ctx: AssessContext, draft: RowDraft) -> tuple[int, 
     if status is not None and status.failure:
         return (2, 0)
     if issue["state"] == "open" and (blocked := ctx.links.blocking.get(key)):
-        return (3, -len(blocked))
+        order = ctx.links.work_order.get(key)
+        return (3, -(order.blocks_count if order is not None else len(blocked)))
     if key in ctx.links.next_in_epic:
         return (4, 0)
     return (5, 0)

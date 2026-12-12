@@ -10,6 +10,7 @@ from ..actions.open_pr import OPEN_PR
 from ..actions.refresh_issue import REFRESH_ISSUE
 from ..assess.hold import BlockerHold, LabelHold
 from ..assess.status import is_status_reason
+from ..assess.work_order import WORK_ORDER
 from ..model import ISSUE, HoldReason, RowView
 from ..pr_rows import FOR_ISSUES
 from ..publish import STATUS_ROWS
@@ -124,18 +125,24 @@ def _status_text(row: RowView) -> str:
     return "?" if any(map(is_status_reason, row.attention_reasons)) else ""
 
 
-def _status_sort(row: RowView) -> tuple[int, int, str]:
+def _status_sort(row: RowView) -> tuple[int, int, str, float]:
     """Return the workflow-order key: no status first, then ``flow``, then labels without it.
 
     One tuple type for every row, so rows with and without a status compare.
-    Labels sharing a ``flow`` (a failure family) sort by their prefix.
+    Labels sharing a ``flow`` (a failure family) sort by their prefix. The
+    last element is ``-position`` of the work order, negated because the
+    Status column sorts descending first (``first_order="desc"``); every row
+    without a position (PR rows included) gets ``float("-inf")``, so it
+    follows the positioned rows of the same status.
     """
+    cell = row.cells.get(WORK_ORDER)
+    last = -cell.order.position if cell is not None else float("-inf")
     status = row.status
     if status is None:
-        return (0, 0, "")
+        return (0, 0, "", last)
     if status.flow is None:
-        return (2, 0, status.short)
-    return (1, status.flow, status.short)
+        return (2, 0, status.short, last)
+    return (1, status.flow, status.short, last)
 
 
 def _status_chip(row: RowView) -> str | None:

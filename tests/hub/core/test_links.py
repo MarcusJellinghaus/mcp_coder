@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import dataclasses
-from collections.abc import Mapping, Sequence
-from typing import Any, cast
+from collections.abc import Mapping
+from typing import cast
 
 import pytest
 
@@ -20,16 +20,18 @@ from mcp_coder.hub.core.links import (
     ref_key,
     resolve_ref,
 )
+from mcp_coder.hub.core.links_work_order import build_work_order
 from mcp_coder.hub.core.model import IssueKey, LinkIndex
 from mcp_coder.hub.core.repos import RepoRegistry
 from mcp_coder.mcp_workspace_github import IssueData
 from tests.hub.builders import (
     make_catalogue,
     make_context,
-    make_issue,
     make_registry,
     make_row_facts,
 )
+from tests.hub.builders import make_linked_issue as issue
+from tests.hub.builders import make_ref as ref
 
 CATALOGUE = LabelCatalogue(statuses={}, default_status=None)
 REGISTRY = RepoRegistry()
@@ -41,47 +43,6 @@ R = "owner/repo"
 OTH = "owner/other"
 
 
-def ref(repo: str, number: int, state: str = "open") -> dict[str, Any]:
-    """Return a link ref as the issue cache stores it."""
-    return {"repo_full_name": repo, "number": number, "state": state}
-
-
-def issue(  # pylint: disable=too-many-arguments
-    repo: str,
-    number: int,
-    *,
-    state: str = "open",
-    labels: Sequence[str] = (),
-    sub_issues: list[dict[str, Any]] | None = None,
-    sub_issues_total: int | None = None,
-    parent: IssueKey | None = None,
-    blocked_by: list[dict[str, Any]] | None = None,
-    blocked_by_open: int | None | str = "unset",
-) -> tuple[IssueKey, IssueData]:
-    """Return ``(key, issue)`` with the given link fields.
-
-    ``blocked_by_open`` defaults to the number of open-state ``blocked_by``
-    refs; pass an int or ``None`` to set the count as given.
-    """
-    data: dict[str, Any] = dict(
-        make_issue(number, repo=repo, state=state, labels=labels)
-    )
-    if sub_issues is not None:
-        data["sub_issues"] = sub_issues
-    if sub_issues_total is not None:
-        data["sub_issues_total"] = sub_issues_total
-    if parent is not None:
-        data["parent"] = {"repo": parent[0], "number": parent[1]}
-    if blocked_by is not None:
-        data["blocked_by"] = blocked_by
-    if blocked_by_open == "unset":
-        if blocked_by is not None:
-            data["blocked_by_open"] = sum(r["state"] == "open" for r in blocked_by)
-    else:
-        data["blocked_by_open"] = blocked_by_open
-    return (repo, number), cast(IssueData, data)
-
-
 def build(*items: tuple[IssueKey, IssueData]) -> LinkIndex:
     """Run the work-group builder over the issues."""
     return build_work_groups(
@@ -90,7 +51,7 @@ def build(*items: tuple[IssueKey, IssueData]) -> LinkIndex:
 
 
 def test_registry_holds_work_group_builder() -> None:
-    assert list(LINK_INDEX_BUILDERS) == [build_work_groups]
+    assert list(LINK_INDEX_BUILDERS) == [build_work_groups, build_work_order]
 
 
 def test_no_builders_gives_empty_index() -> None:
