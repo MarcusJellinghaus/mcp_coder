@@ -37,9 +37,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 3: Move the approval agent harness → `approval_agent_harness.py` — [step_3.md](./steps/step_3.md)
 
-- [ ] Implementation: move constants through `_allow` unchanged into the non-test harness module, split the module docstring, update imports; collect-only count unchanged (6), `check_file_size(max_lines=650)` lists none of the step's files
-- [ ] Quality checks (the issue's acceptance criteria add pylint, vulture, lint-imports, tach) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: move constants through `_allow` unchanged into the non-test harness module, split the module docstring, update imports; collect-only count unchanged (6), `check_file_size(max_lines=650)` lists none of the step's files
+- [x] Quality checks (the issue's acceptance criteria add pylint, vulture, lint-imports, tach) — fix all issues
+- [x] Commit message prepared
 
 ### Step 4: Split `test_langchain_agent_streaming.py` → `test_langchain_agent_streaming_usage.py` — [step_4.md](./steps/step_4.md)
 
