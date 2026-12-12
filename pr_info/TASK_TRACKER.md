@@ -23,6 +23,31 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: Split `actions/test_sessions.py` into open/show file — [step_1.md](./steps/step_1.md)
+
+- [ ] Implementation: record baseline collect-only count, move open/show/open-run block to `actions/test_sessions_open.py` with copied helpers, prune imports, verify counts and file sizes
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 2: Split `test_publish.py` into favourites and globals files — [step_2.md](./steps/step_2.md)
+
+- [ ] Implementation: record baseline collect-only count, move favourites block to `test_publish_favourites.py` and globals block to `test_publish_globals.py` with copied helpers, prune imports, verify counts and file sizes
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 3: Move `load_history` tests to `test_history_load.py` — [step_3.md](./steps/step_3.md)
+
+- [ ] Implementation: record baseline collect-only count, move `load_history` block to `test_history_load.py` with copied helpers, prune imports, verify counts and file sizes
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 4: Split `assess/test_next_action.py` with shared row helpers — [step_4.md](./steps/step_4.md)
+
+- [ ] Implementation: record baseline collect-only count, create `assess/next_action_rows.py`, move status block to `assess/test_next_action_status.py` and `test_contributor_spec` to `assess/test_contributors.py`, prune imports, verify counts and file sizes
+- [ ] Quality checks — fix all issues, including the whole-PR final check in step_4.md (the issue's acceptance criteria require mypy, ruff, pylint, vulture, lint-imports, tach and the full unit suite)
+- [ ] Commit message prepared
 
 ## Pull Request
+
+- [ ] PR review: compact diff against the base branch shows only moves, imports, docstrings, helper copies and `next_action_rows.py`
+- [ ] PR summary prepared
