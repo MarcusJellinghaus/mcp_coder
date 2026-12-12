@@ -37,9 +37,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 3: Move `load_history` tests to `test_history_load.py` — [step_3.md](./steps/step_3.md)
 
-- [ ] Implementation: record baseline collect-only count, move `load_history` block to `test_history_load.py` with copied helpers, prune imports, verify counts and file sizes
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: record baseline collect-only count, move `load_history` block to `test_history_load.py` with copied helpers, prune imports, verify counts and file sizes
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 4: Split `assess/test_next_action.py` with shared row helpers — [step_4.md](./steps/step_4.md)
 
