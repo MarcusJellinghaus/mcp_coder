@@ -7,7 +7,8 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from mcp_coder.hub.core.cycles.launch_bot import BOT_SUMMARY, CYCLE_NAME, BotSummary
+from mcp_coder.hub.core.cycles.bot_summary import BOT_SUMMARY, BotSummary
+from mcp_coder.hub.core.cycles.launch_bot import CYCLE_NAME
 from mcp_coder.hub.core.footer.launch_bot import (
     LAUNCH_BOT_SEGMENT,
     render_launch_bot,

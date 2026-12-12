@@ -5,7 +5,8 @@ Times are shown in local time.
 
 from __future__ import annotations
 
-from ..cycles.launch_bot import BOT_SUMMARY, CYCLE_NAME, BotSummary
+from ..cycles.bot_summary import BOT_SUMMARY, BotSummary
+from ..cycles.launch_bot import CYCLE_NAME
 from ..model import Attention, FooterItem, HubSnapshot
 from .base import NO_REPO_TEXT, FooterSegment, hhmm
 

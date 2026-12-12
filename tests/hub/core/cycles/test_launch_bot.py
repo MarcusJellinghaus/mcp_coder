@@ -14,10 +14,9 @@ import pytest
 
 from mcp_coder.hub.core.cycles import CYCLES, launch_bot
 from mcp_coder.hub.core.cycles.base import CycleContext
+from mcp_coder.hub.core.cycles.bot_summary import BOT_SUMMARY, BotSummary
 from mcp_coder.hub.core.cycles.launch_bot import (
-    BOT_SUMMARY,
     CYCLE_NAME,
-    BotSummary,
     LaunchBotCycle,
     bot_config_error,
 )
