@@ -4,7 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from mcp_coder.utils.user_config import get_config_values
+from mcp_coder.utils.log_utils import SENSITIVE_KEY_PATTERNS
+from mcp_coder.utils.user_config import get_config_values, verify_config
 from mcp_coder.utils.user_config_schema import (
     _CONFIG_SCHEMA,
     FieldDef,
@@ -206,6 +207,7 @@ class TestConfigSchema:
         f = FieldDef(bool)
         assert f.required is False
         assert f.env_var is None
+        assert f.readable is False
 
     def test_schema_has_all_known_sections(self) -> None:
         """Schema contains all expected top-level sections."""
@@ -218,10 +220,55 @@ class TestConfigSchema:
             "llm.langchain",
             "coordinator",
             "coordinator.repos.*",
+            "epic_run",
             "vscodeclaude",
             "mlflow",
         }
         assert set(_CONFIG_SCHEMA.keys()) == expected
+
+    def test_schema_new_keys(self) -> None:
+        """executor_capacity and the [epic_run] keys have their declared types."""
+        capacity = _get_field_def("coordinator", "executor_capacity")
+        lanes = _get_field_def("epic_run", "lanes")
+        merge = _get_field_def("epic_run", "merge")
+        assert capacity is not None and capacity.field_type is int
+        assert lanes is not None and lanes.field_type is int
+        assert merge is not None and merge.field_type is str
+
+    def test_no_sensitive_field_is_readable(self) -> None:
+        """No field whose name looks like a secret may be printed by config get."""
+        assert any(p in "api_key" for p in SENSITIVE_KEY_PATTERNS)
+        assert any(p in "token" for p in SENSITIVE_KEY_PATTERNS)
+        offenders = [
+            f"{section}.{key}"
+            for section, fields in _CONFIG_SCHEMA.items()
+            for key, field in fields.items()
+            if field.readable and any(p in key.lower() for p in SENSITIVE_KEY_PATTERNS)
+        ]
+        assert not offenders
+
+    def test_verify_knows_new_keys(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """verify_config reports no unknown-key warning for the new keys."""
+        config_file = tmp_path / "config.toml"
+        config_file.write_text(
+            "[coordinator]\nexecutor_capacity = 4\n"
+            '[epic_run]\nlanes = 3\nmerge = "on"\n',
+            encoding="utf-8",
+        )
+        monkeypatch.setattr(
+            "mcp_coder.utils.user_config.get_config_file_path", lambda: config_file
+        )
+
+        result = verify_config()
+
+        unknown = [
+            e
+            for e in result["entries"]
+            if e["status"] == "warning" and "unknown key" in e["value"]
+        ]
+        assert not unknown
 
     def test_schema_github_token_env_var(self) -> None:
         """github.token maps to GITHUB_TOKEN."""
