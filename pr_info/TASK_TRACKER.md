@@ -43,9 +43,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 4: Split `tests/utils/test_folder_deletion.py` — [step_4.md](./steps/step_4.md)
 
-- [ ] Implementation: move staging tests into `test_folder_deletion_staging.py` and helper tests into `test_folder_deletion_helpers.py` (34 tests collected)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: move staging tests into `test_folder_deletion_staging.py` and helper tests into `test_folder_deletion_helpers.py` (34 tests collected)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 5: Split `tests/utils/test_pyproject_config.py` — [step_5.md](./steps/step_5.md)
 
