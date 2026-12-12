@@ -43,9 +43,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 4: Split `test_langchain_agent_streaming.py` → `test_langchain_agent_streaming_usage.py` — [step_4.md](./steps/step_4.md)
 
-- [ ] Implementation: move `_make_ai_message_with_usage` and `TestRunAgentStreamUsage` unchanged, fix the `test_langchain_agent_stream_history.py` docstring; collect-only counts add up (15 → 12 + 3), `check_file_size(max_lines=650)` lists none of the step's files
-- [ ] Quality checks (the issue's acceptance criteria add pylint, vulture, lint-imports, tach) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: move `_make_ai_message_with_usage` and `TestRunAgentStreamUsage` unchanged, fix the `test_langchain_agent_stream_history.py` docstring; collect-only counts add up (15 → 12 + 3), `check_file_size(max_lines=650)` lists none of the step's files
+- [x] Quality checks (the issue's acceptance criteria add pylint, vulture, lint-imports, tach) — fix all issues
+- [x] Commit message prepared
 
 ### Step 5: Split `claude/test_claude_cli_stream_mcp_guard.py` → `claude/test_claude_code_cli_mcp_guard.py` — [step_5.md](./steps/step_5.md)
 

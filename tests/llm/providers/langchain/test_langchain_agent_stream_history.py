@@ -1,8 +1,7 @@
 """Storage / ``done``-payload tests for ``run_agent_stream``.
 
 These live apart from ``test_langchain_agent_streaming.py`` (which covers event
-mapping) because that file is already close to the CI-enforced 750-line
-file-size gate.
+mapping) to keep file sizes manageable.
 
 They all cover the same contract: the persisted history is the *graph's* final
 message list, serialized by the shared helper (and therefore system-free), and
