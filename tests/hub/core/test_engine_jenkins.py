@@ -100,6 +100,7 @@ def _jenkins(client: FakeClient, clock: FakeClock) -> JenkinsSource:
         client_factory=lambda: cast(JenkinsClient, client),
         config_mtime=lambda: 1.0,
         clock=clock,
+        capacity_reader=lambda: None,
     )
 
 

@@ -40,9 +40,16 @@ def _waiting_build() -> BuildInfo:
 
 
 def _executors(
-    busy: int = 2, total: int = 4, queued: int = 0, waiting: BuildInfo | None = None
+    busy: int = 2,
+    total: int = 4,
+    queued: int = 0,
+    waiting: BuildInfo | None = None,
+    capacity: int | None = None,
 ) -> Fact[JenkinsExecutors]:
-    return Fact(JenkinsExecutors(ExecutorSummary(busy, total, queued), waiting), NOW)
+    return Fact(
+        JenkinsExecutors(ExecutorSummary(busy, total, queued), waiting, capacity),
+        NOW,
+    )
 
 
 def _facts(**facts: Fact[Any]) -> dict[PartKey[Any], Fact[Any]]:
@@ -86,6 +93,22 @@ def test_executors_with_waiting_build_queue_and_cpu() -> None:
                 _queue_line(3),
                 "executor job busy: build #42 waiting for an agent",
                 "CPU 95 %",
+            ]
+        ),
+        Attention.NONE,
+    )
+
+
+def test_executors_with_capacity() -> None:
+    snapshot = make_snapshot(global_facts=_facts(executors=_executors(capacity=2)))
+    assert render_executors(snapshot) == FooterItem(
+        "Jenkins 2/4 busy · capacity 2 · queue 0",
+        "\n".join(
+            [
+                EXECUTORS_LINE,
+                _queue_line(0),
+                "Capacity: 2 builds at once"
+                " (coordinator.executor_capacity in config.toml).",
             ]
         ),
         Attention.NONE,

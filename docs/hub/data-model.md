@@ -149,7 +149,7 @@ JENKINS: PartKey[JenkinsPart] = PartKey("jenkins")
 | cycle global `LAUNCH_CAPACITY` | `LaunchCapacity(current, max_sessions)` — sessions N / max of the last cycle run | `cycles/interactive_launch.py` | F1 |
 | `JENKINS` | `JenkinsPart` (§4.7) | `sources/jenkins.py` | F2 |
 | `PR` | `PrPart` (§4.6) | `sources/pr_health.py` | F3 |
-| footer: `EXECUTORS`, `CPU`, `RATE_LIMIT` | `JenkinsExecutors(summary: ExecutorSummary, waiting: BuildInfo \| None)` (hub-side wrapper; `Fact(None)` = Jenkins not configured), `float`, `Mapping[str, RateLimitStatus]` | `sources/jenkins.py`, `sources/cpu.py`, `rate_budget.py` | F2, F14 |
+| footer: `EXECUTORS`, `CPU`, `RATE_LIMIT` | `JenkinsExecutors(summary: ExecutorSummary, waiting: BuildInfo \| None, capacity: int \| None)` (hub-side wrapper; `capacity` = configured `coordinator.executor_capacity`, `None` when unset or invalid; `Fact(None)` = Jenkins not configured), `float`, `Mapping[str, RateLimitStatus]` | `sources/jenkins.py`, `sources/cpu.py`, `rate_budget.py` | F2, F14 |
 | global `FINISHED_BUILDS` | `tuple[FinishedBuild, ...]` — builds finished after hub start, kept 2 h | `sources/jenkins.py` | F2 |
 | global `STARTED_BUILDS` | `frozenset[tuple[IssueKey, str]]` — `(issue, step)` queued or running, appeared after hub start / first read of the job path; leaves when neither is seen | `sources/jenkins.py` | #1725 |
 | cells: `TASKS`, `PR_CELL`, `JENKINS_CELL` | `TaskCount \| None`, per column | the contributor's module | T1, F3, F2 |
@@ -322,7 +322,7 @@ Source: one tree query per poll (5–10 s) for every running build plus the newe
 | `log_label` | `str \| None` | G5 `log_label(text)` on the cached console log of a finished build | tooltip; sets `RowMemory.pending_label` | R-33, R-71 |
 | `mismatch` | dark red reason, or a wait line for `bot_pickup` | F2 rules M1–M3 (D-05) through the shared rule function in `jenkins_operations`; none while Jenkins is unreachable | why line | R-31, R-47 |
 
-Footer: `ExecutorSummary(busy, total, queued, queued_labels)` (G5), `cpu_percent` (psutil, F2), the Jenkins source's `SourceState.last_ok` ("Jenkins unreachable (last OK HH:MM)").
+Footer: `ExecutorSummary(busy, total, queued, queued_labels)` (G5), the configured `coordinator.executor_capacity` (`JenkinsExecutors.capacity`, re-read with the client when config.toml's mtime changes; unset or invalid → `None`, not shown), `cpu_percent` (psutil, F2), the Jenkins source's `SourceState.last_ok` ("Jenkins unreachable (last OK HH:MM)").
 
 ### 4.8 Sessions (`SessionPart`)
 
@@ -414,7 +414,7 @@ A row is an issue, or an open PR that no issue row shows (R-43). Issue rows are 
 | `id` | `str` | `FooterSegment.id`, copied by `build_snapshot`; the UI updates the item in place by it | R-32 |
 | `zone` | `FooterZone = Literal["left", "centre", "right"]` | `FooterSegment.zone`, copied by `build_snapshot`; renderers never set `id` or `zone` | R-32 |
 
-Footer segments (`id`, `order`, `zone`): `last_fetch` 10, `engine_state` 20, `settings_notice` 25, `rate_limit` 30, `kept_merged` 32 (`merged: N` over the scope rows, hidden at 0) — left; `sessions` 35, `launch_bot` 40, `executors` 45 — centre; `cpu` 50, `filters_active` 60 — right. Orders are distinct.
+Footer segments (`id`, `order`, `zone`): `last_fetch` 10, `engine_state` 20, `settings_notice` 25, `rate_limit` 30, `kept_merged` 32 (`merged: N` over the scope rows, hidden at 0) — left; `sessions` 35, `launch_bot` 40, `executors` 45 (`Jenkins <busy>/<total> busy · capacity <n> · queue <n>`, the capacity part only when configured) — centre; `cpu` 50, `filters_active` 60 — right. Orders are distinct.
 
 Notifications (attention transitions into red / dark red) are not part of `HubSnapshot`: F11's tray extension computes them with `notify.diff` over the non-context `scope_rows` of two delivered snapshots, only for keys present in both, and only once the start-up gate is open.
 
