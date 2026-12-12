@@ -31,9 +31,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: Split `test_langchain_streaming.py` → `test_langchain_streaming_agent.py` — [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation: move the agent-mode helpers and four test classes unchanged, copy the shared helpers, drop `_AGENT_MODE` and unused imports from the original; collect-only counts add up (22 → 10 + 12), `check_file_size(max_lines=650)` lists none of the step's files
-- [ ] Quality checks (the issue's acceptance criteria add pylint, vulture, lint-imports, tach) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: move the agent-mode helpers and four test classes unchanged, copy the shared helpers, drop `_AGENT_MODE` and unused imports from the original; collect-only counts add up (22 → 10 + 12), `check_file_size(max_lines=650)` lists none of the step's files
+- [x] Quality checks (the issue's acceptance criteria add pylint, vulture, lint-imports, tach) — fix all issues
+- [x] Commit message prepared
 
 ### Step 3: Move the approval agent harness → `approval_agent_harness.py` — [step_3.md](./steps/step_3.md)
 
