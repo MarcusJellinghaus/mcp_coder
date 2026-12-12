@@ -37,9 +37,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 3: Split `tests/icoder/test_app_core.py` → `_token_usage` — [step_3.md](./steps/step_3.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 4: Split `tests/icoder/ui/test_output_log.py` → `_tiers` + `ui/_output_log_helpers.py` — [step_4.md](./steps/step_4.md)
 
