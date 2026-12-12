@@ -267,6 +267,39 @@ lanes = 2      # default
 merge = "ask"  # default; "on" or "off" to skip the question
 ```
 
+### config get
+
+`mcp-coder config get [SECTION[.KEY]] [--json]` prints the effective value of an allowlist of keys, for skills that cannot read `config.toml`. Readable keys:
+
+- `coordinator.executor_capacity`
+- `coordinator.cache_refresh_minutes`
+- `coordinator.dispatch_delay_seconds`
+- `epic_run.lanes`
+- `epic_run.merge`
+
+Any other key, credentials included, exits 2.
+
+| Form | Example | Output |
+|------|---------|--------|
+| One key | `mcp-coder config get epic_run.lanes` | `2` |
+| A section, or no argument (all readable keys) | `mcp-coder config get epic_run` | `epic_run.lanes = 2`, one line per key |
+| `--json` (with any of the above) | `mcp-coder config get epic_run --json` | `{"epic_run.lanes": {"value": 2, "source": "default"}, ...}` |
+
+- An unset value without a default (`executor_capacity`) prints an empty line, `key = `, or `null` in JSON.
+- `source` is `config` (from `config.toml`), `env` (from an environment variable) or `default`.
+- An invalid value falls back to its default: `source` is `default`, a warning goes to stderr, and the JSON entry gets a `warning` with the same text.
+- Matching is by dotted segments: `epic_run` selects `epic_run.lanes` and `epic_run.merge`; `epic` selects nothing.
+
+Exit codes:
+
+| Code | Meaning |
+|------|---------|
+| 0 | Values printed, also when a value fell back to its default with a warning (out of range, unknown `merge` mode, or a wrong TOML type in the section / all-keys forms) |
+| 1 | `config.toml` cannot be parsed (every form), or a wrong TOML type in the one-key form, with or without `--json` |
+| 2 | `<arg>: not readable via config get` — the key or section has no readable keys |
+
+Exit 2 is also argparse's usage error, and what an older `mcp-coder` without the `config` command returns (`invalid choice: 'config'`). Callers that need to tell these apart must match the message text `not readable via config get`, not the exit code alone.
+
 ### [mcp]
 
 Configures the default MCP (Model Context Protocol) configuration file path. When set, the `--mcp-config` CLI flag becomes optional.

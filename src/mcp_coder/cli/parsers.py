@@ -287,6 +287,40 @@ def add_check_parsers(subparsers: Any) -> None:
     add_project_dir_arg(file_size_parser)
 
 
+def add_config_parsers(subparsers: Any) -> None:
+    """Add the config command parsers (get)."""
+    config_parser = subparsers.add_parser("config", help="Read user config values")
+    config_subparsers = config_parser.add_subparsers(
+        dest="config_subcommand",
+        help="Available config commands",
+        metavar="SUBCOMMAND",
+    )
+
+    get_parser = config_subparsers.add_parser(
+        "get",
+        help=COMMAND_DESCRIPTIONS["config get"],
+        formatter_class=WideHelpFormatter,
+        epilog=(
+            "Exit codes:\n"
+            "  0  values printed\n"
+            "  1  wrong TOML type, or config.toml cannot be parsed\n"
+            "  2  key not readable via config get, or usage error"
+        ),
+    )
+    get_parser.add_argument(
+        "key",
+        nargs="?",
+        default=None,
+        metavar="SECTION[.KEY]",
+        help="Readable key or section; omit for all readable keys",
+    )
+    get_parser.add_argument(
+        "--json",
+        action="store_true",
+        help="Print {key: {value, source[, warning]}} as JSON",
+    )
+
+
 def add_verify_parser(subparsers: Any) -> None:
     """Add the verify command parser."""
     verify_parser = subparsers.add_parser(

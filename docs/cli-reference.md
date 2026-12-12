@@ -57,6 +57,7 @@ Automated stages, normally dispatched by the coordinator. See the [Development P
 | [`gh-tool define-labels`](#gh-tool-define-labels) | Sync workflow status labels to GitHub |
 | [`gh-tool issue-stats`](#gh-tool-issue-stats) | Display issue statistics by workflow status |
 | [`git-tool compact-diff`](#git-tool-compact-diff) | Generate compact git diff suppressing moved-code blocks |
+| [`config get`](#config-get) | Print readable config.toml values with their source |
 
 ## Global Options
 
@@ -614,6 +615,12 @@ mcp-coder git-tool compact-diff
 mcp-coder git-tool compact-diff --committed-only --project-dir /path/to/project
 mcp-coder git-tool compact-diff --exclude "*.log" --exclude "*.lock"
 ```
+
+---
+
+### config get
+
+Print the effective value of allowlisted `config.toml` keys, for skills that cannot read the file: `mcp-coder config get [SECTION[.KEY]] [--json]`. One key prints the bare value; a section or no argument prints `key = value` lines; `--json` adds each value's `source`. Other keys exit 2. Readable keys, output and exit codes: [Configuration](configuration/config.md#config-get).
 
 ---
 
