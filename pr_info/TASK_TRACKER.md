@@ -23,6 +23,19 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: Move hub test builders to `tests/hub/builders.py` — [step_1.md](./steps/step_1.md)
+
+- [ ] Implementation: create `builders.py` (blocks A and B moved unchanged), rewrite builder imports, update `catalogue_config.py` docstring; collect-only count of `tests/hub` unchanged
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 2: Move hub test fakes to `tests/hub/fakes.py`, conftest keeps fixtures only — [step_2.md](./steps/step_2.md)
+
+- [ ] Implementation: create `fakes.py` (blocks C and D moved unchanged), conftest fixtures only with rewritten docstring, rewrite remaining conftest imports, fix stale references in `test_fixtures.py` and `docs/hub/architecture.md`; acceptance criteria from step_2.md met
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
 
 ## Pull Request
+
+- [ ] PR review: compact diff against base branch shows only moves, import lines and the allowed docstring / doc edits
+- [ ] PR summary prepared
