@@ -23,6 +23,37 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: Split `tests/icoder/test_permissions_resolver.py` → `_frame` + `_permissions_resolver_helpers.py` — [step_1.md](./steps/step_1.md)
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 2: Split `tests/icoder/test_icoder_permission_wiring.py` → `_langchain` + CI path + stale comments — [step_2.md](./steps/step_2.md)
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 3: Split `tests/icoder/test_app_core.py` → `_token_usage` — [step_3.md](./steps/step_3.md)
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 4: Split `tests/icoder/ui/test_output_log.py` → `_tiers` + `ui/_output_log_helpers.py` — [step_4.md](./steps/step_4.md)
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 5: Split `tests/icoder/ui/test_app_branch_info.py` → `_pr_fetch` + `ui/_branch_info_helpers.py` — [step_5.md](./steps/step_5.md)
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
 
 ## Pull Request
+
+- [ ] PR review: compact diff shows only moves, imports and the allowed edits; every split file below 650 lines
+- [ ] PR summary prepared
