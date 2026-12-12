@@ -16,3 +16,23 @@ tasks
 
 applied
 applied
+
+## Round 2 — 2026-12-12
+
+**Findings**:
+
+`pr_info/steps/step_1.md:35` — low — The plan keeps the original module docstring's title line `Tests for the iCoder permission resolver (Steps 3 & 4, TDD).` unchanged, but the Step 4 tests move out. The step should say to change "Steps 3 & 4" in that title. Stale names in docstrings are an allowed edit.
+`pr_info/steps/summary.md:36` — low — Per-step verification lists collect-only counts, the 650-line size check and tests, but not the issue's acceptance criterion "Compact diff shows only moves, imports and the allowed edits". Add a compact-diff check (`mcp__mcp-workspace__git` diff, compact) to the per-step verification.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_1.md (around line 35), add an instruction to change the 'Steps 3 & 4' wording in the original module docstring title 'Tests for the iCoder permission resolver (Steps 3 & 4, TDD).', because the Step 4 tests move out of that file. Either name only what stays or drop the step reference.
+- In pr_info/steps/summary.md (around line 36), add a compact-diff check to the per-step verification: run mcp__mcp-workspace__git diff with compact rendering and confirm the diff shows only moves, imports and the allowed edits. This is the issue's acceptance criterion.
+
+**Changes**:
+
+applied
+applied
+applied
