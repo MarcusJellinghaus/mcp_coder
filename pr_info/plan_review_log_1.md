@@ -26,3 +26,22 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-12
+
+**Findings**:
+
+pr_info/steps/summary.md:37 — medium — The plan contradicts itself on `config get <key> --json` when that key has the wrong TOML type. `summary.md:37` says the `--json` forms fall back to the default with a warning and exit 0. But `step_3.md:40` sets `single = selector in READABLE`, which ignores `--json` and re-raises, giving exit 1. Pick one behaviour and state it in summary.md:32/37 and step_6.md:46–48. Then add a `config get epic_run.lanes --json` wrong-type case to the tests at step_6.md:78.
+
+**Decisions**:
+
+tasks
+
+- Resolve the contradiction about `config get <key> --json` with a wrongly typed key. Keep the step_3.md:40 rule: `single = selector in READABLE`, so a single named key re-raises and exits 1 whatever the output format. Change the wording in pr_info/steps/summary.md:32 and :37 and in step_6.md:46-48 to match. Only the section and all-keys forms, with or without --json, fall back to the default with `"source": "default"` and a `"warning"`, and they exit 0.
+- Add a test case to pr_info/steps/step_6.md:78: `config get epic_run.lanes --json` with a wrong TOML type exits 1 and writes the error to stderr.
+
+**Changes**:
+
+applied
+applied
+applied
