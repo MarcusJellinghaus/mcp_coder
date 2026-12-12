@@ -2,8 +2,10 @@
 
 import sys
 from pathlib import Path
-from typing import Any
-from unittest.mock import MagicMock
+from typing import Any, cast
+from unittest.mock import MagicMock, Mock
+
+from requests import Session
 
 from .integration_fixtures import jenkins_client as jenkins_client
 from .integration_fixtures import jenkins_test_setup as jenkins_test_setup
@@ -44,6 +46,20 @@ def _response(status: int, text: str = "") -> MagicMock:
     response.ok = 200 <= status < 400
     response.text = text
     return response
+
+
+def _session(responses: dict[str, MagicMock | Exception]) -> Session:
+    """Build a Session double whose get() is keyed by absolute URL."""
+    session = Mock(spec=Session)
+
+    def _get(url: str, **_kwargs: Any) -> MagicMock:
+        entry = responses[url]
+        if isinstance(entry, Exception):
+            raise entry
+        return entry
+
+    session.get.side_effect = _get
+    return cast(Session, session)
 
 
 def _mock_jenkins(

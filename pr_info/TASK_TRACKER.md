@@ -55,9 +55,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 6: Split `tests/jenkins_operations/test_diagnostics.py` + final acceptance checks — [step_6.md](./steps/step_6.md)
 
-- [ ] Implementation: move `_session` to `conftest.py`, move 404 tests into `test_diagnostics_404.py`, fix `test_client_artifacts.py` docstring (55 tests collected); run the issue's final acceptance checks listed in step_6.md
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: move `_session` to `conftest.py`, move 404 tests into `test_diagnostics_404.py`, fix `test_client_artifacts.py` docstring (55 tests collected); run the issue's final acceptance checks listed in step_6.md
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 
