@@ -49,9 +49,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 5: Split `tests/utils/test_pyproject_config.py` — [step_5.md](./steps/step_5.md)
 
-- [ ] Implementation: move install-config tests into `test_pyproject_config_install.py` (94 tests collected)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: move install-config tests into `test_pyproject_config_install.py` (94 tests collected)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 6: Split `tests/jenkins_operations/test_diagnostics.py` + final acceptance checks — [step_6.md](./steps/step_6.md)
 
