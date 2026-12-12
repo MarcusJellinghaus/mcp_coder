@@ -42,7 +42,8 @@ statements (classes, functions, constants, fixtures), done by hand rather than w
    then run `mcp__mcp-tools-py__run_format_code`.
    - Analytical: ruff treats F401 as a safe fix outside `__init__.py`. If ruff does not
      apply it, remove the imports it reports by hand.
-   - `git status` must show only the step's files changed.
+   - Under `tests/`, `git status` must show only the step's files changed. Changes under
+     `pr_info/` (e.g. `TASK_TRACKER.md`) are ignored by this check.
 4. Change an original module docstring only where it becomes wrong. Only one bullet in
    `test_set_status.py` does.
 5. Verify the test count. Collect-only over the original plus its new files must equal the

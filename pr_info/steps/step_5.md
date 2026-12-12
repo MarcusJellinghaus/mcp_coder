@@ -42,7 +42,8 @@ Not to be confused with `tests/test_pyproject_config.py`. Do not touch that file
 - The docstring of `test_pyproject_config.py` stays as it is.
 - Imports: copy the full import block into the new file. Then run
   `run_ruff_fix(select=["F401"], target_directories=["tests/utils"])` and the formatter.
-- Only the two files of this step may change. If any other file changed, write one line to
+- Under `tests/`, only the two files of this step may change (`pr_info/` is ignored). If any
+  other file under `tests/` changed, write one line to
   `pr_info/.blocked.txt` and stop.
 
 ## ALGORITHM

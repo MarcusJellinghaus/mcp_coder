@@ -11,8 +11,9 @@
   you edit anything. If it reports a different number, write one line to
   `pr_info/.blocked.txt` and stop.
 - `tests/jenkins_operations/conftest.py` must already define `BASE_URL`, `FIXTURE_ERROR` and
-  `_response`, byte-identical to the local copies in `test_diagnostics.py`, and must not
-  define `_session` yet. Issue #1780 may edit this conftest. If either condition does not
+  `_response`, and must not define `_session` yet. The `BASE_URL` and `FIXTURE_ERROR`
+  assignment statements and the `_response` function must match the local copies in
+  `test_diagnostics.py`; the comments above them may differ. Issue #1780 may edit this conftest. If either condition does not
   hold, write one line to `pr_info/.blocked.txt` and stop.
 
 ## WHERE
@@ -30,8 +31,7 @@ def _session(responses: dict[str, MagicMock | Exception]) -> Session:
     """Build a Session double whose get() is keyed by absolute URL."""
 ```
 Add the imports it needs to the conftest by hand: `cast` (from `typing`, next to `Any`),
-`Mock` (from `unittest.mock`, next to `MagicMock`) and `from requests import Session`. Do not
-run the ruff fix on the conftest.
+`Mock` (from `unittest.mock`, next to `MagicMock`) and `from requests import Session`.
 
 **Moves to `test_diagnostics_404.py`:** `class TestDiagnose404`, `class TestDiagnoseBuild404`,
 `class TestDiagnoseArtifact404`.
@@ -61,7 +61,8 @@ comment line) and `_response`. They are byte-identical to the conftest ones.
 - Imports of the two test files: copy the original import block into the new file. Then run
   `run_ruff_fix(select=["F401"], target_directories=["tests/jenkins_operations"])` and the
   formatter.
-- Only the four files of this step may change. If any other file changed, write one line to
+- Under `tests/`, only the four files of this step may change (`pr_info/` is ignored). If any
+  other file under `tests/` changed, write one line to
   `pr_info/.blocked.txt` and stop.
 
 ## ALGORITHM
@@ -79,7 +80,8 @@ collect-only over the 2 files == 55, else write one line to pr_info/.blocked.txt
 2. Run collect-only over all 15 files. The total must be 308 (31 + 18 + 76 + 34 + 94 + 55).
 3. Run the full unit suite, then mypy, ruff, pylint, vulture, lint-imports and tach. All must
    pass.
-4. Read the compact diff against the base branch (`mcp__mcp-workspace__git` with `diff`). Only
+4. Read the compact diff against the base branch (`mcp__mcp-workspace__git` with `diff`,
+   `pathspec=["tests/"]`; `pr_info/` is not part of this check). Only
    moves, imports, the new module docstrings, the `test_set_status.py` docstring bullet, the
    `test_client_artifacts.py` file name and the conftest `_session` move may remain. If
    anything else shows, write one line to `pr_info/.blocked.txt` and stop.
