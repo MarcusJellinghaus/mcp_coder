@@ -18,6 +18,7 @@ from .relations import RelationsContributor
 from .status import StatusContributor
 from .tasks import TasksContributor
 from .unowned import UnownedContributor
+from .work_order import WorkOrderContributor
 
 CONTRIBUTORS: list[RowContributor] = [
     StatusContributor(),
@@ -26,6 +27,7 @@ CONTRIBUTORS: list[RowContributor] = [
     TasksContributor(),
     HoldContributor(),
     RelationsContributor(),
+    WorkOrderContributor(),
     UnownedContributor(),
     JenkinsCellContributor(),
     JenkinsMismatchContributor(),
