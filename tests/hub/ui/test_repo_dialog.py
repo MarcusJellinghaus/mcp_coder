@@ -21,7 +21,7 @@ from mcp_coder.hub.core.settings import Settings
 from mcp_coder.hub.core.settings_ui import SHOW, RepoSetting, RepoSettingKind
 from mcp_coder.hub.ui.base import HubEngineLike, RunAction
 from tests.hub.builders import make_snapshot
-from tests.hub.conftest import FakeActionRunner, FakeEngine
+from tests.hub.fakes import FakeActionRunner, FakeEngine
 
 pytestmark = pytest.mark.hub_ui_integration
 

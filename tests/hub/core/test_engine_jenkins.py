@@ -25,7 +25,7 @@ from mcp_coder.jenkins_operations.client_base import JenkinsError
 from mcp_coder.jenkins_operations.models import BuildInfo, ExecutorSummary
 from mcp_coder.mcp_workspace_github import GitHubRateLimitError
 from tests.hub.builders import NOW, PART_CELL, issue_facts, make_repo_ref, part_cell
-from tests.hub.conftest import (
+from tests.hub.fakes import (
     EngineFactory,
     FakeClock,
     FakeSource,

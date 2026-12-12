@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from mcp_coder.hub.ui.base import HubEngineLike, locked_by_no_launch
-from tests.hub.conftest import EngineFactory, FakeEngine
+from tests.hub.fakes import EngineFactory, FakeEngine
 
 
 def _accepts(engine: HubEngineLike) -> HubEngineLike:

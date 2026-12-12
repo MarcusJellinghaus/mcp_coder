@@ -11,7 +11,7 @@ import pytest
 from mcp_coder.hub.core.columns.basic import REPO_COLUMN
 from mcp_coder.hub.core.model import RepoName, RowView
 from tests.hub.builders import make_row, make_snapshot
-from tests.hub.conftest import FakeEngine
+from tests.hub.fakes import FakeEngine
 
 pytestmark = pytest.mark.hub_ui_integration
 

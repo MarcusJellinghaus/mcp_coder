@@ -23,7 +23,7 @@ from mcp_coder.hub.core.sources.pr_health import (
     PrRowData,
 )
 from tests.hub.builders import NOW, issue_facts, make_issue, make_registry, select_all
-from tests.hub.conftest import EngineFactory, FakeSource, SnapshotRecorder, wait_for
+from tests.hub.fakes import EngineFactory, FakeSource, SnapshotRecorder, wait_for
 
 KEY_1 = ("owner/a", 1)
 

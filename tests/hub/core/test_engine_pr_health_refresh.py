@@ -8,7 +8,7 @@ import pytest
 
 from mcp_coder.hub.core.engine import HubEngine
 from mcp_coder.hub.core.sources.pr_health import SOURCE_NAME as PR_HEALTH
-from tests.hub.conftest import EngineFactory, FakeSource
+from tests.hub.fakes import EngineFactory, FakeSource
 
 
 def _engine(

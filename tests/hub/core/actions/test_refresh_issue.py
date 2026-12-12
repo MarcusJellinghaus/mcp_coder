@@ -29,7 +29,7 @@ from tests.hub.builders import (
     make_row,
     make_snapshot,
 )
-from tests.hub.conftest import EngineFactory, FakeSource, SnapshotRecorder
+from tests.hub.fakes import EngineFactory, FakeSource, SnapshotRecorder
 
 KEY = ("owner/repo", 1)
 

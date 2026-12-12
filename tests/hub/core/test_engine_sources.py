@@ -39,7 +39,7 @@ from tests.hub.builders import (
     part_cell,
     select_all,
 )
-from tests.hub.conftest import (
+from tests.hub.fakes import (
     EngineFactory,
     FakeClock,
     FakeSource,

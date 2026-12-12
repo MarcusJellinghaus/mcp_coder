@@ -20,7 +20,7 @@ from mcp_coder.hub.core.options import HubOptions
 from mcp_coder.hub.core.settings import SETTINGS_VERSION, SETTINGS_VERSION_KEY
 from mcp_coder.mcp_workspace import file_lock
 from tests.hub.builders import make_row, make_snapshot
-from tests.hub.conftest import FakeEngine
+from tests.hub.fakes import FakeEngine
 
 pytestmark = pytest.mark.hub_ui_integration
 

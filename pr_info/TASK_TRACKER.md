@@ -31,9 +31,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: Move hub test fakes to `tests/hub/fakes.py`, conftest keeps fixtures only — [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation: create `fakes.py` (blocks C and D moved unchanged), conftest fixtures only with rewritten docstring, rewrite remaining conftest imports, fix stale references in `test_fixtures.py` and `docs/hub/architecture.md`; acceptance criteria from step_2.md met
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: create `fakes.py` (blocks C and D moved unchanged), conftest fixtures only with rewritten docstring, rewrite remaining conftest imports, fix stale references in `test_fixtures.py` and `docs/hub/architecture.md`; acceptance criteria from step_2.md met
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 

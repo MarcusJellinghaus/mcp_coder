@@ -46,7 +46,7 @@ from tests.hub.builders import (
     make_row,
     make_snapshot,
 )
-from tests.hub.conftest import wait_for
+from tests.hub.fakes import wait_for
 
 EARLIER = NOW - timedelta(minutes=30)
 KEPT = ("kept_merged",)

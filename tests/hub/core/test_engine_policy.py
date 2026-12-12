@@ -14,7 +14,7 @@ from mcp_coder.hub.core.results import RefreshOutcome, SourceResult
 from mcp_coder.hub.core.sources.base import FactSource
 from mcp_coder.mcp_workspace_github import RateLimitStatus
 from tests.hub.builders import NOW
-from tests.hub.conftest import (
+from tests.hub.fakes import (
     EngineFactory,
     FakeClock,
     FakeSource,

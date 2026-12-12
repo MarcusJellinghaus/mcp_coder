@@ -13,7 +13,7 @@ from mcp_coder.hub.core.history import BuildEntry, HistoryPayload, StatusChange
 from mcp_coder.hub.core.results import ActionResult
 from mcp_coder.jenkins_operations.models import BuildInfo
 from tests.hub.builders import DEFAULT_REPO, make_row, make_snapshot
-from tests.hub.conftest import FakeActionRunner, FakeEngine
+from tests.hub.fakes import FakeActionRunner, FakeEngine
 
 pytestmark = pytest.mark.hub_ui_integration
 

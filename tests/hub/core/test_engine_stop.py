@@ -11,7 +11,7 @@ from mcp_coder.hub.core.actions.base import Action, ActionContext
 from mcp_coder.hub.core.cycles.base import CycleContext, Toggle
 from mcp_coder.hub.core.model import Cost, RowView
 from mcp_coder.hub.core.results import ActionResult, CycleResult
-from tests.hub.conftest import EngineFactory, FakeSource, SnapshotRecorder, wait_for
+from tests.hub.fakes import EngineFactory, FakeSource, SnapshotRecorder, wait_for
 
 LAUNCH_ON: dict[str, Any] = {
     "launch": {"interactive": True},

@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 
 from mcp_coder.hub.core.columns import COLUMNS
-from tests.hub.conftest import FakeEngine
+from tests.hub.fakes import FakeEngine
 
 pytestmark = pytest.mark.hub_ui_integration
 

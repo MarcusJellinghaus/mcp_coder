@@ -20,7 +20,7 @@ from mcp_coder.hub.core.results import (
 )
 from mcp_coder.mcp_workspace_github import GitHubRateLimitError
 from tests.hub.builders import NOW, PART_CELL, issue_facts, part_cell
-from tests.hub.conftest import (
+from tests.hub.fakes import (
     EngineFactory,
     FakeClock,
     FakeCycle,

@@ -27,7 +27,7 @@ from mcp_coder.hub.core.sources.sessions import SessionsSource
 from mcp_coder.mcp_workspace_github import RateLimitStatus
 from mcp_coder.utils import user_config
 from tests.hub.builders import issue_facts, make_registry, select_all
-from tests.hub.conftest import FakeSource, wait_for
+from tests.hub.fakes import FakeSource, wait_for
 
 
 class FakeFrontEnd:

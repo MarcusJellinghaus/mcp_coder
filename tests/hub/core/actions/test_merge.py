@@ -43,7 +43,7 @@ from tests.hub.builders import (
     make_row_facts,
     make_snapshot,
 )
-from tests.hub.conftest import EngineFactory, FakeSource, SnapshotRecorder, wait_for
+from tests.hub.fakes import EngineFactory, FakeSource, SnapshotRecorder, wait_for
 
 REAL = catalogue_from_config(load_labels_config(get_labels_config_path()))
 SHA = "0123456789abcdef0123456789abcdef01234567"

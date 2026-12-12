@@ -16,7 +16,7 @@ from mcp_coder.hub.core.model import HubSnapshot, IssueKey, RepoName, RowView
 from mcp_coder.hub.core.results import ActionResult, SourceResult
 from mcp_coder.mcp_workspace_github import GitHubRateLimitError
 from tests.hub.builders import issue_facts
-from tests.hub.conftest import EngineFactory, FakeSource, SnapshotRecorder, wait_for
+from tests.hub.fakes import EngineFactory, FakeSource, SnapshotRecorder, wait_for
 
 K1 = ("owner/repo", 1)
 K2 = ("owner/repo", 2)

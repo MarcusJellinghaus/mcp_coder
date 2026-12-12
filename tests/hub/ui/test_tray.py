@@ -22,7 +22,7 @@ from mcp_coder.hub.core.model import (
 from mcp_coder.hub.core.notify import Notification, format_notification
 from mcp_coder.hub.core.settings import Settings
 from tests.hub.builders import DEFAULT_REPO, NOW, make_row, make_snapshot
-from tests.hub.conftest import FakeEngine
+from tests.hub.fakes import FakeEngine
 
 pytestmark = pytest.mark.hub_ui_integration
 

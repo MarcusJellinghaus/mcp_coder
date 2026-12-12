@@ -16,7 +16,7 @@ from mcp_coder.hub.core.sources.base import PollContext
 from mcp_coder.hub.core.sources.rate_limit import RateLimitSource
 from mcp_coder.mcp_workspace_github import RateLimitStatus
 from tests.hub.builders import NOW, make_registry, make_snapshot
-from tests.hub.conftest import FakeClock
+from tests.hub.fakes import FakeClock
 
 LOGGER = "mcp_coder.hub.core.sources.rate_limit"
 RESET = NOW + timedelta(minutes=30)

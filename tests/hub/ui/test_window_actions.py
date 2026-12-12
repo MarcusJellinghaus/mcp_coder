@@ -29,7 +29,7 @@ from mcp_coder.hub.core.model import (
 from mcp_coder.hub.core.results import ActionResult
 from mcp_coder.hub.ui.base import HubEngineLike, RunAction
 from tests.hub.builders import DEFAULT_REPO, make_row, make_snapshot
-from tests.hub.conftest import FakeActionRunner, FakeEngine
+from tests.hub.fakes import FakeActionRunner, FakeEngine
 
 pytestmark = pytest.mark.hub_ui_integration
 

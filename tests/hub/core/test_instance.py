@@ -14,7 +14,7 @@ from mcp_coder.hub.core.engine import HubEngine, empty_registry
 from mcp_coder.hub.core.options import HubOptions
 from mcp_coder.hub.core.settings import Settings
 from mcp_coder.mcp_workspace import FileLockTimeout
-from tests.hub.conftest import SnapshotRecorder
+from tests.hub.fakes import SnapshotRecorder
 
 
 def _build(tmp_path: Path, *, single_instance: bool) -> HubEngine:

@@ -13,7 +13,7 @@ from mcp_coder.hub.core.labels import load_label_catalogue
 from mcp_coder.hub.core.model import GroupKey, GroupNode, HubSnapshot, RowView
 from mcp_coder.hub.core.sources.pr_health import UNLINKED_KEY
 from tests.hub.builders import DEFAULT_REPO, make_row, make_snapshot
-from tests.hub.conftest import FakeEngine
+from tests.hub.fakes import FakeEngine
 
 pytestmark = pytest.mark.hub_ui_integration
 

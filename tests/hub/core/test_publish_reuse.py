@@ -15,7 +15,7 @@ from tests.hub.builders import (
     make_snapshot,
     part_cell,
 )
-from tests.hub.conftest import EngineFactory, FakeClock, FakeSource, SnapshotRecorder
+from tests.hub.fakes import EngineFactory, FakeClock, FakeSource, SnapshotRecorder
 
 K1 = (DEFAULT_REPO, 1)
 K2 = (DEFAULT_REPO, 2)

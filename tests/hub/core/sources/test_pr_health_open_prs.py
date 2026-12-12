@@ -40,7 +40,7 @@ from mcp_coder.mcp_workspace_github import (
 )
 from mcp_coder.workflows.pr_health.assess import PrHealth
 from tests.hub.builders import NOW, make_issue, make_registry, make_snapshot
-from tests.hub.conftest import FakeClock
+from tests.hub.fakes import FakeClock
 
 REPO = "owner/repo"
 OTHER = "owner/other"

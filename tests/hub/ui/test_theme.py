@@ -102,7 +102,7 @@ def test_theme_menu_lists_exclusive_checkable_themes(hub_window: Any) -> None:
 def test_theme_menu_checks_the_saved_theme(
     make_hub_window: Any, tmp_path: Any, saved: str | None, checked: str
 ) -> None:
-    from tests.hub.conftest import FakeEngine
+    from tests.hub.fakes import FakeEngine
 
     engine = FakeEngine(settings_path=tmp_path / "theme_hub.json")
     if saved is not None:
@@ -117,7 +117,7 @@ def test_theme_menu_checks_the_saved_theme(
 def test_choosing_dark_applies_and_saves_without_notify(
     make_hub_window: Any, tmp_path: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from tests.hub.conftest import FakeEngine
+    from tests.hub.fakes import FakeEngine
 
     applied = _record_apply(monkeypatch)
     engine = FakeEngine(settings_path=tmp_path / "theme_hub.json")

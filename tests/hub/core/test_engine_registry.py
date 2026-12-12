@@ -22,7 +22,7 @@ from mcp_coder.hub.core.sources.issue_cache import (
     LaunchPreview,
 )
 from tests.hub.builders import NOW, FnContributor, issue_facts, make_repo_ref
-from tests.hub.conftest import EngineFactory, FakeSource, wait_for
+from tests.hub.fakes import EngineFactory, FakeSource, wait_for
 
 ISSUE_ERROR: CellKey[str | None] = CellKey("issue_error")
 REPO = RepoName("repo")

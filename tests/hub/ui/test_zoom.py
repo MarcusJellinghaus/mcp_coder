@@ -11,7 +11,7 @@ import pytest
 from mcp_coder.hub.core.actions.menu import ReposPayload
 from mcp_coder.hub.core.columns import COLUMNS
 from tests.hub.builders import make_snapshot
-from tests.hub.conftest import FakeEngine
+from tests.hub.fakes import FakeEngine
 
 pytestmark = pytest.mark.hub_ui_integration
 

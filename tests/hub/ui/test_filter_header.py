@@ -13,7 +13,7 @@ from mcp_coder.hub.core.columns import COLUMNS
 from mcp_coder.hub.core.options import HubOptions
 from mcp_coder.hub.core.results import SourceResult
 from tests.hub.builders import issue_facts, make_registry, make_snapshot
-from tests.hub.conftest import EngineFactory, FakeEngine, FakeSource
+from tests.hub.fakes import EngineFactory, FakeEngine, FakeSource
 
 pytestmark = pytest.mark.hub_ui_integration
 

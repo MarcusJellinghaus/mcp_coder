@@ -28,7 +28,7 @@ from mcp_coder.mcp_workspace_github import (
     RepoIdentifier,
 )
 from tests.hub.builders import NOW, make_issue, make_repo_ref, make_snapshot
-from tests.hub.conftest import FakeClock
+from tests.hub.fakes import FakeClock
 
 JOB = "Windows-Agents/Executor"
 K5: IssueKey = ("owner/repo", 5)

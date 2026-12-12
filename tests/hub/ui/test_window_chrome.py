@@ -22,7 +22,7 @@ from mcp_coder.hub.core.ui_registry import (
     ToolbarToggle,
 )
 from tests.hub.builders import make_snapshot
-from tests.hub.conftest import FakeEngine
+from tests.hub.fakes import FakeEngine
 
 pytestmark = pytest.mark.hub_ui_integration
 

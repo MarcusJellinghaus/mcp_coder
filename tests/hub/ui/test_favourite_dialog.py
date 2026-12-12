@@ -19,7 +19,7 @@ from tests.hub.builders import (
     make_row,
     make_snapshot,
 )
-from tests.hub.conftest import FakeActionRunner, FakeEngine
+from tests.hub.fakes import FakeActionRunner, FakeEngine
 
 pytestmark = pytest.mark.hub_ui_integration
 

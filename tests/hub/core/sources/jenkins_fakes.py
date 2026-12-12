@@ -17,7 +17,7 @@ from mcp_coder.jenkins_operations.client import JenkinsClient
 from mcp_coder.jenkins_operations.log_cache import LogCache
 from mcp_coder.jenkins_operations.models import BuildInfo, ExecutorSummary
 from tests.hub.builders import NOW, make_repo_ref, make_snapshot
-from tests.hub.conftest import FakeClock
+from tests.hub.fakes import FakeClock
 
 JOB = "Windows-Agents/Executor"
 KEY = ("owner/repo", 5)

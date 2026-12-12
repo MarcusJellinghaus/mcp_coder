@@ -27,7 +27,7 @@ from mcp_coder.hub.core.repos import RepoRegistry
 from mcp_coder.hub.core.settings import Settings
 from mcp_coder.utils.subprocess_runner import CommandResult
 from tests.hub.builders import make_registry, make_repo_ref, make_snapshot
-from tests.hub.conftest import EngineFactory, wait_for
+from tests.hub.fakes import EngineFactory, wait_for
 
 REPO_A = RepoName("a")
 REPO_B = RepoName("b")

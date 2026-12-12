@@ -13,7 +13,7 @@ from mcp_coder.hub.core.assess.jenkins_cell import JENKINS_CELL, JenkinsCell
 from mcp_coder.hub.core.columns import COLUMNS
 from mcp_coder.hub.core.model import CellMap
 from tests.hub.builders import DEFAULT_REPO, NOW, make_row, make_snapshot
-from tests.hub.conftest import FakeActionRunner, FakeEngine
+from tests.hub.fakes import FakeActionRunner, FakeEngine
 
 pytestmark = pytest.mark.hub_ui_integration
 

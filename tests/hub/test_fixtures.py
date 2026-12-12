@@ -1,4 +1,7 @@
-"""Tests for the shared hub fixtures in ``tests/hub/conftest.py``."""
+"""Tests for the shared hub fixtures in ``tests/hub/conftest.py``.
+
+Also covers the helpers in ``tests/hub/builders.py`` and ``tests/hub/fakes.py``.
+"""
 
 from __future__ import annotations
 
@@ -12,7 +15,7 @@ from mcp_coder.hub.core.model import HubSnapshot, RepoName
 from mcp_coder.hub.core.repos import RepoRegistry
 from mcp_coder.hub.core.results import ActionResult
 from tests.hub.builders import make_issue, make_row, make_row_facts
-from tests.hub.conftest import FakeActionRunner, FakeEngine
+from tests.hub.fakes import FakeActionRunner, FakeEngine
 
 
 def test_catalogue_fixture(catalogue: LabelCatalogue) -> None:
