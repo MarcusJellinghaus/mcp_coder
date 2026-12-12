@@ -517,7 +517,7 @@ _.args
 # implement's Progress line); vulture can't see the cross-closure read.
 _.caught_exception
 
-# tests/icoder/test_icoder_permission_wiring.py - _FakeSession duck-types the MCP
+# tests/icoder/test_icoder_permission_wiring_langchain.py - _FakeSession duck-types the MCP
 # ClientSession for convert_mcp_tool_to_langchain_tool; the adapter awaits
 # call_tool(name, args, progress_callback=...) so both the method and the
 # signature-mandated parameter are used only through the adapter.
@@ -532,7 +532,7 @@ _._fake_deny_bridge
 # @pytest.mark.usefixtures("fake_deny_bridge"); vulture cannot see that string.
 _.fake_deny_bridge
 
-# tests/icoder/test_icoder_permission_wiring.py - _ScriptedModel implements the
+# tests/langchain_doubles.py - _ScriptedChatModel implements the
 # BaseChatModel contract for create_react_agent; langchain calls these through
 # the framework (bind_tools during agent construction, _agenerate per turn,
 # _llm_type for tracing) and passes run_manager positionally, so vulture sees
