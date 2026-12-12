@@ -65,7 +65,7 @@ def test_epic_run_grants(repo_skills: dict[str, ClaudeSkill]) -> None:
     for grant in (GIT_BRANCH_TOOL, SET_STATUS_TOOL, MERGE_PR_GRANT):
         assert grant not in tools
     assert not [entry for entry in tools if "git rebase" in entry]
-    assert CONFIG_GET_GRANT in tools
+    assert [entry for entry in tools if "mcp-coder" in entry] == [CONFIG_GET_GRANT]
 
 
 @pytest.mark.parametrize("forbidden", ["set-status", "remote get-url"])

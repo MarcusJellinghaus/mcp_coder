@@ -165,7 +165,7 @@ Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in th
 - An event's details (the `log:` scan lines in the growing `watch_<n>.out`): `search_files` on that file or a `read_file` line range, never a full read.
 - Sub-issues at a human step are re-read on each event and at each watcher start.
 - An event during a human step: note it, finish the step, then act.
-- An event while a question is open: handle it, then show the question again.
+- An event while a question is open: handle it, then show the question again. Except the start merge question ("Merging", "Merge choice"): it is shown once, with the first status table, and not again after an event.
 - Run folder: `.scratch/jenkins_watch_epic<epic>_<start date>/`, in list mode `.scratch/jenkins_watch_<run key>_<start date>/`; the date doesn't roll over. Delete it at the epic's end or when the user stops the run. Then delete, with `delete_this_file`, only the logs of this run's own children that are still there: `.scratch/merge_pr_<N>.log` for a local child, `.scratch/merge_pr_<owner>_<repo>_<N>.log` for a child in another repo. Leave every other `merge_pr_*` log alone: `.scratch/` is shared with other sessions.
 - One watcher at a time: `TaskStop` the watcher task and its Monitor before a restart and before deleting the run folder.
 - A watcher restart never stops a running operator `merge` task.
