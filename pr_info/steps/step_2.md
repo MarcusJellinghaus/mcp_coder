@@ -94,7 +94,8 @@ class JenkinsClient(JenkinsClientBase):
   - drop `Callable`, `TypeVar`, `NotFoundException`, `Session` and the `.diagnostics` names
     `AUTH_FAIL_RE`, `clean_jenkins_message`, `diagnose_403`, `diagnose_404`,
     `diagnose_artifact_404`, `diagnose_build_404`, `extract_jenkins_error`;
-  - keep `re`, `Collection`, `Iterable`, `Any`, `cast`, `quote`, `Jenkins`, `JenkinsException`,
+  - keep `import logging` and the module-level `logger = logging.getLogger(__name__)`
+    (`start_job` and `get_console_output` still use `logger`), `re`, `Collection`, `Iterable`, `Any`, `cast`, `quote`, `Jenkins`, `JenkinsException`,
     `Request`, `HTTPError`, `log_function_call`, the `.builds`, `.credentials` and `.models`
     imports, and `http_error_hint`, `job_path_from_build_url`, `job_url_path` from `.diagnostics`;
   - extend step 1's `from .client_base import JenkinsError` to
