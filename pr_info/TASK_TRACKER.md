@@ -31,9 +31,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: Split `test_publish.py` into favourites and globals files — [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation: record baseline collect-only count, move favourites block to `test_publish_favourites.py` and globals block to `test_publish_globals.py` with copied helpers, prune imports, verify counts and file sizes
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: record baseline collect-only count, move favourites block to `test_publish_favourites.py` and globals block to `test_publish_globals.py` with copied helpers, prune imports, verify counts and file sizes
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 3: Move `load_history` tests to `test_history_load.py` — [step_3.md](./steps/step_3.md)
 
