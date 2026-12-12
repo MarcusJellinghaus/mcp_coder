@@ -43,10 +43,10 @@ See [step_2.md](./steps/step_2.md)
 
 See [step_3.md](./steps/step_3.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks — fix all issues
-- [ ] Issue acceptance checks pass (file size ≤ 650, collect-only "After" counts, `hub_ui_integration`, compact diff, issue-named checks — see step_3.md)
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks — fix all issues
+- [x] Issue acceptance checks pass (file size ≤ 650, collect-only "After" counts, `hub_ui_integration`, compact diff, issue-named checks — see step_3.md)
+- [x] Commit message prepared
 
 ## Pull Request
 

@@ -10,6 +10,8 @@ from typing import Any
 import pytest
 
 from mcp_coder.hub.core.cycles import bot_config, launch_bot
+from mcp_coder.hub.core.cycles.bot_summary import BOT_SUMMARY, BotSummary
+from mcp_coder.hub.core.results import CycleResult
 from mcp_coder.workflows.coordinator.cycle import (
     DispatchCycleResult,
     DispatchRecord,
@@ -83,6 +85,14 @@ class FakeClientFactory:
 def bot_messages(log: pytest.LogCaptureFixture) -> list[tuple[int, str]]:
     """Return ``(level, message)`` of the records on ``mcp_coder.hub.bot``."""
     return [(r.levelno, r.getMessage()) for r in log.records if r.name == BOT_LOGGER]
+
+
+def _summary(result: CycleResult) -> Any:
+    return result.global_facts[BOT_SUMMARY].value
+
+
+def _failed(detail: str) -> BotSummary:
+    return BotSummary("failed", detail=detail)
 
 
 @pytest.fixture(name="config_errors")
