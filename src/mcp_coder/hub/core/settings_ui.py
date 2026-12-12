@@ -11,7 +11,7 @@ from mcp_coder.utils.user_config import get_config_values
 from mcp_coder.workflow_utils.issue_helpers import get_issue_status
 
 from .actions.repo_extras import open_repo_session_disabled, verify_repo_disabled
-from .cycles.launch_bot import bot_config_problem
+from .cycles.bot_config import bot_config_problem
 from .model import HubSnapshot, RepoName
 from .settings import Settings
 from .ui_registry import LAUNCH_BOT_TOOLTIP

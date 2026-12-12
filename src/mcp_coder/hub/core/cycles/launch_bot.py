@@ -32,7 +32,7 @@ import logging
 from collections.abc import Callable, Mapping
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
-from typing import Any, Literal, NamedTuple
+from typing import Any, Literal
 
 from mcp_coder.config.label_config import (
     get_ignore_label_names,
@@ -47,7 +47,6 @@ from mcp_coder.jenkins_operations.client import (
 )
 from mcp_coder.jenkins_operations.label_mismatch import executors_idle
 from mcp_coder.mcp_workspace_github import GitHubRateLimitError, IssueData
-from mcp_coder.utils.repo_config import load_repo_config, validate_repo_config
 from mcp_coder.utils.user_config import get_dispatch_delay_seconds
 from mcp_coder.workflow_utils.issue_helpers import has_open_blocker, ignore_reason
 from mcp_coder.workflow_utils.rate_limit import as_rate_limit
@@ -64,6 +63,7 @@ from ..repos import RepoRegistry
 from ..results import CycleResult
 from ..sources.jenkins import EXECUTORS
 from .base import CycleContext, Toggle, repo_full_names
+from .bot_config import bot_config_problem
 from .bot_summary import BOT_SUMMARY, LOGGER_NAME, BotSummary, outcome_line
 
 logger = logging.getLogger(LOGGER_NAME)
@@ -87,56 +87,6 @@ DispatchFn = Callable[..., DispatchCycleResult]
 ClientFactory = Callable[[], JenkinsClient]
 LabelPair = tuple[str, str]  # (old label, new label)
 Promotion = tuple[str, str, str | None]  # (current, promotes_to, when blocked)
-
-
-class BotConfigProblem(NamedTuple):
-    """Why a repo's executor config can't be dispatched.
-
-    Attributes:
-        no_job_path: ``True`` when ``executor_job_path`` is missing; ``False``
-            when it is set but the section fails ``validate_repo_config``, or
-            when the section can't be read.
-        message: The ``load_repo_config`` / ``validate_repo_config`` message.
-    """
-
-    no_job_path: bool
-    message: str
-
-
-def bot_config_problem(repo: RepoName) -> BotConfigProblem | None:
-    """Return why the repo can't be dispatched, split by kind.
-
-    A ``ValueError`` from reading the section (e.g. a wrong-typed key) is a
-    problem of this repo only, so it never fails the whole bot cycle.
-
-    Args:
-        repo: Section name under ``[coordinator.repos]``.
-
-    Returns:
-        The problem, or None when the config is usable.
-    """
-    try:
-        config = load_repo_config(repo)
-    except ValueError as exc:
-        return BotConfigProblem(False, str(exc))
-    try:
-        validate_repo_config(repo, config)
-    except ValueError as exc:
-        return BotConfigProblem(not config.get("executor_job_path"), str(exc))
-    return None
-
-
-def bot_config_error(repo: RepoName) -> str | None:
-    """Return why the repo can't be dispatched (missing executor settings, invalid config).
-
-    Args:
-        repo: Section name under ``[coordinator.repos]``.
-
-    Returns:
-        The ``validate_repo_config`` message, or None when the config is usable.
-    """
-    problem = bot_config_problem(repo)
-    return problem.message if problem is not None else None
 
 
 def _now() -> datetime:

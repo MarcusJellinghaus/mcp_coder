@@ -11,7 +11,7 @@ import pytest
 from mcp_coder.hub.core import settings_ui
 from mcp_coder.hub.core.actions import repo_extras
 from mcp_coder.hub.core.actions.menu import ReposPayload
-from mcp_coder.hub.core.cycles import launch_bot
+from mcp_coder.hub.core.cycles import bot_config
 from mcp_coder.hub.core.model import RepoName
 from mcp_coder.hub.core.options import HubOptions
 from mcp_coder.hub.core.results import ActionResult
@@ -42,8 +42,8 @@ def _validate_repo_config(repo: str, config: dict[str, Any]) -> None:
 @pytest.fixture(autouse=True)
 def _bot_config(monkeypatch: pytest.MonkeyPatch) -> None:
     """Repo ``a`` has a valid executor config, repo ``b`` misses its job path."""
-    monkeypatch.setattr(launch_bot, "load_repo_config", _load_repo_config)
-    monkeypatch.setattr(launch_bot, "validate_repo_config", _validate_repo_config)
+    monkeypatch.setattr(bot_config, "load_repo_config", _load_repo_config)
+    monkeypatch.setattr(bot_config, "validate_repo_config", _validate_repo_config)
 
 
 def _unset(keys: list[tuple[str, str, str | None]]) -> dict[tuple[str, str], Any]:

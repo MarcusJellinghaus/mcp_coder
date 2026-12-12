@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 
 from mcp_coder.hub.core import settings_ui
-from mcp_coder.hub.core.cycles.launch_bot import BotConfigProblem
+from mcp_coder.hub.core.cycles.bot_config import BotConfigProblem
 from mcp_coder.hub.core.model import HubSnapshot, RepoName
 from mcp_coder.hub.core.settings import Settings
 from mcp_coder.hub.core.settings_ui import (

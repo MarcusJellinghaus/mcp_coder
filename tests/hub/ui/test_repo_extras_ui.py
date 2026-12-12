@@ -15,7 +15,7 @@ import pytest
 from mcp_coder.hub.core import settings_ui
 from mcp_coder.hub.core.actions import repo_extras
 from mcp_coder.hub.core.actions.menu import ReposPayload
-from mcp_coder.hub.core.cycles import launch_bot
+from mcp_coder.hub.core.cycles import bot_config
 from mcp_coder.hub.core.model import RepoName
 from mcp_coder.hub.core.results import ActionResult
 from tests.hub.conftest import FakeActionRunner, FakeEngine, make_issue, make_snapshot
@@ -54,8 +54,8 @@ def _repo_urls(
 @pytest.fixture(autouse=True)
 def _config(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """Repo URLs per repo, no ``local_path``, a ``workspace_base`` in ``tmp_path``."""
-    monkeypatch.setattr(launch_bot, "load_repo_config", lambda repo: {"repo": repo})
-    monkeypatch.setattr(launch_bot, "validate_repo_config", lambda repo, cfg: None)
+    monkeypatch.setattr(bot_config, "load_repo_config", lambda repo: {"repo": repo})
+    monkeypatch.setattr(bot_config, "validate_repo_config", lambda repo, cfg: None)
     monkeypatch.setattr(settings_ui, "get_config_values", _repo_urls)
     monkeypatch.setattr(repo_extras, "get_config_values", _unset)
     monkeypatch.setattr(
