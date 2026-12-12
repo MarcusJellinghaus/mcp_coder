@@ -64,4 +64,5 @@ Test counts: original 8 + langchain 2 = 10.
   (`tests/llm/providers/langchain/test_langchain_integration.py tests/icoder/test_icoder_permission_wiring_langchain.py -m langchain_integration --collect-only`)
   includes the 2 tests from the new file.
 - `check_file_size(max_lines=650)` does not list either file.
+- `run_vulture_check` passes (whitelist comments edited).
 - Targeted unit tests pass; project checks per CLAUDE.md.

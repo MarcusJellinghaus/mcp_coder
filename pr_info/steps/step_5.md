@@ -59,4 +59,6 @@ Test counts: original 14 + pr_fetch 8 = 22.
 - Both test files carry `pytestmark = pytest.mark.textual_integration`.
 - `markers=["textual_integration"]` on both files passes (no CI job runs it).
 - `check_file_size(max_lines=650)` does not list either file.
+- `run_lint_imports_check` and `run_tach_check` pass (once for the PR: covers
+  all new `tests.icoder[.ui]._*_helpers` modules).
 - Project checks per CLAUDE.md.

@@ -36,6 +36,10 @@ None to `src/`. Test layout only:
 - Verify per step: `--collect-only -q -n 0` test count of original + new file
   equals the original count, the file-size check at 650 lines, and the
   targeted tests (with the integration marker the file needs).
+- Extra checks: step 2 also runs `run_vulture_check` (it edits
+  `vulture_whitelist.py`); step 5, the last step, also runs
+  `run_lint_imports_check` and `run_tach_check` once for the PR, covering all
+  new `tests.icoder[.ui]._*_helpers` modules.
 
 ## Files
 
