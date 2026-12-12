@@ -16,12 +16,14 @@ from .jenkins import JENKINS_COLUMN
 from .pr import PR_COLUMN
 from .session import SESSION_COLUMN
 from .tasks import TASKS_COLUMN
+from .work_order import WORK_ORDER_COLUMN
 
 COLUMNS: list[ColumnSpec] = [
     REPO_COLUMN,
     ISSUE_COLUMN,
     TITLE_COLUMN,
     STATUS_COLUMN,
+    WORK_ORDER_COLUMN,
     PR_COLUMN,
     JENKINS_COLUMN,
     SESSION_COLUMN,
