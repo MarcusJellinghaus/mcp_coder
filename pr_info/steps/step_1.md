@@ -9,7 +9,7 @@
 
 ## Precondition
 
-Re-read `tests/workflows/review/test_handoff_route.py` and collect it (`--collect-only -q`).
+Re-read `tests/workflows/review/test_handoff_route.py` and collect it (`--collect-only -q`) with no `markers=` argument (or `markers=[]`): the unit marker filter deselects the `git_integration` test and shows 50.
 If it does not collect exactly 51 tests, or the blocks named below are missing, write one line to `pr_info/.blocked.txt` and stop.
 
 ## WHERE
@@ -115,7 +115,7 @@ verify counts 43 + 2 + 6 == 51, marker kept, sizes < 650, checks green; commit
 
 ## DATA / verification
 
-- Collect-only: `test_handoff_route.py` 43, `test_handoff_route_round_log.py` 2, `test_handoff_fail.py` 6 (sum 51).
+- Collect-only, with no `markers=` argument (or `markers=[]`) so `test_route_lands_the_round_log_over_an_unrelated_staged_file` is not deselected: `test_handoff_route.py` 43, `test_handoff_route_round_log.py` 2, `test_handoff_fail.py` 6 (sum 51).
 - The `git_integration` marker run must select `test_route_lands_the_round_log_over_an_unrelated_staged_file` and pass.
 - `check_file_size(max_lines=650)` reports none of the four files.
 - Run the project's checks for the changed test files.
