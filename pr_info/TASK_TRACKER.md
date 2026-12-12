@@ -37,9 +37,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 3: Split `tests/config/test_label_config.py` — [step_3.md](./steps/step_3.md)
 
-- [ ] Implementation: move bundled-content tests into `test_label_config_bundled.py` and ignore-label tests into `test_label_config_ignore.py` (76 tests collected)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: move bundled-content tests into `test_label_config_bundled.py` and ignore-label tests into `test_label_config_ignore.py` (76 tests collected)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 4: Split `tests/utils/test_folder_deletion.py` — [step_4.md](./steps/step_4.md)
 
