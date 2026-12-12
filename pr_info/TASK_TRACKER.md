@@ -37,9 +37,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 3: Split `tests/workflow_utils/test_commit_operations.py` and drop duplicate test — [step_3.md](./steps/step_3.md)
 
-- [ ] Implementation (move 10 LLM error tests to `test_commit_operations_llm_errors.py`, delete duplicate `TestParseLLMCommitResponse`, verify collected count drops by exactly one)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (move 10 LLM error tests to `test_commit_operations_llm_errors.py`, delete duplicate `TestParseLLMCommitResponse`, verify collected count drops by exactly one)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 
