@@ -16,3 +16,17 @@ tasks
 
 applied
 applied
+
+## Round 2 — 2026-12-12
+
+**Findings**:
+
+`pr_info/steps/step_1.md:94` — low — The final-search check names only `mcp_coder.jenkins_operations.client` and relative `.client`. `src/mcp_coder/cli/commands/coordinator/commands.py:10` imports with `from ....jenkins_operations.client import JenkinsClient, JenkinsError`, and a literal search for `.client import` would not match that line. The check should match `jenkins_operations.client import` in any form: absolute, any-depth relative and parenthesised.
+
+**Decisions**:
+
+dismiss
+
+**Changes**:
+
+dismiss
