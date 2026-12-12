@@ -1,0 +1,217 @@
+"""Constants and row helpers shared by the ``NextActionContributor`` tests."""
+
+from __future__ import annotations
+
+import copy
+from collections.abc import Sequence
+from dataclasses import replace
+from typing import Any
+
+from mcp_coder.hub.core.assess import CONTRIBUTORS
+from mcp_coder.hub.core.assess.base import assess_row
+from mcp_coder.hub.core.labels import LabelCatalogue, catalogue_from_config
+from mcp_coder.hub.core.model import (
+    AssessContext,
+    Fact,
+    IssueKey,
+    LinkIndex,
+    PartKey,
+    RowFacts,
+    RowView,
+)
+from mcp_coder.hub.core.options import HubOptions
+from mcp_coder.hub.core.settings import Settings
+from mcp_coder.hub.core.sources.sessions import (
+    SESSIONS,
+    SESSIONS_SUMMARY,
+    SessionPart,
+)
+from mcp_coder.workflows.vscodeclaude.types import (
+    Decision,
+    DirtyReason,
+    IssueState,
+    LivenessRule,
+    LivenessVerdict,
+    SessionAction,
+    SessionAssessment,
+    StatusRow,
+    StatusRowKind,
+    Transition,
+)
+from tests.hub.catalogue_config import CATALOGUE_CONFIG
+from tests.hub.conftest import (
+    DEFAULT_REPO,
+    NOW,
+    FnContributor,
+    make_context,
+    make_issue,
+    make_row_facts,
+)
+from tests.hub.session_fixtures import make_assessment, make_session
+
+KEY: IssueKey = (DEFAULT_REPO, 1)
+S01B = "status-01b:analysed-awaiting-blocker"
+S02 = "status-02:awaiting-planning"
+S03 = "status-03:planning"
+S04 = "status-04:plan-review"
+S10 = "status-10:pr-created"
+S99 = "status-99:merged"
+BUSY = "status-0x:busy"
+SUMMARY_OK: dict[PartKey[Any], Fact[Any]] = {SESSIONS_SUMMARY: Fact(1, NOW)}
+ON = Settings(
+    {"launch": {"interactive": True}, "repos": {"repo": {"interactive": True}}}
+)
+OFF = Settings({})
+BOT_ON = Settings({"launch": {"bot": True}, "repos": {"repo": {"bot": True}}})
+BLOCKER: IssueKey = (DEFAULT_REPO, 2)
+OTHER_BLOCKER: IssueKey = ("owner/x", 5)
+
+
+def _catalogue() -> LabelCatalogue:
+    """Fixture catalogue plus a merged, a ``status-10`` and a step-less bot status."""
+    config = copy.deepcopy(CATALOGUE_CONFIG)
+    config["workflow_labels"].extend(
+        [
+            {
+                "internal_id": "pr_created",
+                "name": S10,
+                "color": "aaaaaa",
+                "description": "PR created",
+                "category": "human_action",
+            },
+            {
+                "internal_id": "merged",
+                "name": S99,
+                "color": "0e8a16",
+                "description": "Merged",
+                "category": "human_action",
+            },
+            {
+                "internal_id": "busy",
+                "name": BUSY,
+                "color": "bbbbbb",
+                "description": "Bot busy without a known step",
+                "category": "bot_busy",
+            },
+        ]
+    )
+    return catalogue_from_config(config)
+
+
+CATALOGUE = _catalogue()
+
+
+def _assessment(  # pylint: disable=too-many-arguments
+    *,
+    active: bool = False,
+    git: str = "Clean",
+    action: SessionAction = SessionAction.SKIP,
+    reason: str = "",
+    is_open: bool = True,
+    eligible: bool = True,
+    stale: bool = False,
+    dependency_blocked: bool = False,
+    dirty_reason: DirtyReason | None = None,
+) -> SessionAssessment:
+    base = make_assessment("C:/w/repo_1")
+    return replace(
+        base,
+        verdict=(
+            base.verdict
+            if active
+            else LivenessVerdict(active=False, rule=LivenessRule.NO_MATCH)
+        ),
+        issue_state=IssueState(
+            is_open=is_open,
+            is_stale=stale,
+            is_blocked=False,
+            is_unassigned=False,
+            is_eligible=eligible,
+            stale_target="status-01:created" if stale else None,
+            dependency_blocked=dependency_blocked,
+        ),
+        transition=Transition(flipped_to_inactive=False, prior_last_active=True),
+        decision=Decision(action=action, reason=reason, destructive=False),
+        git_status=git,
+        dirty_reason=dirty_reason,
+    )
+
+
+def _part(
+    assessment: SessionAssessment | None = None,
+    *,
+    folder: str = "C:/w/repo_1",
+    tbd: bool = False,
+) -> SessionPart:
+    return SessionPart(
+        make_session(1, folder=folder),
+        assessment if assessment is not None else _assessment(active=True),
+        tbd,
+    )
+
+
+def _sessions(
+    *parts: SessionPart, error: str | None = None
+) -> Fact[tuple[SessionPart, ...]]:
+    return Fact(parts, NOW, error=error)
+
+
+def _status_row(kind: SessionAction | StatusRowKind, folder: str | None) -> StatusRow:
+    return StatusRow(
+        repo_full_name=DEFAULT_REPO,
+        number=1,
+        folder=folder,
+        kind=kind,
+        status=S04,
+        git="-",
+        vscode="-",
+        action="-",
+    )
+
+
+def _facts(
+    labels: Sequence[str] = (S04,),
+    *,
+    assignees: Sequence[str] = ("me",),
+    sessions: Fact[tuple[SessionPart, ...]] | None = None,
+    blocked_by_open: int = 0,
+) -> RowFacts:
+    parts = {SESSIONS.name: sessions} if sessions is not None else {}
+    issue = make_issue(1, labels=labels, assignees=assignees)
+    issue["blocked_by_open"] = blocked_by_open
+    return make_row_facts(issue, parts=parts)
+
+
+def _ctx(  # pylint: disable=too-many-arguments
+    *,
+    kind: SessionAction | StatusRowKind | None = None,
+    folder: str | None = None,
+    settings: Settings = OFF,
+    global_facts: dict[PartKey[Any], Fact[Any]] | None = None,
+    blockers: tuple[IssueKey, ...] = (),
+    no_launch: bool = False,
+) -> AssessContext:
+    return make_context(
+        labels=CATALOGUE,
+        status_rows={KEY: _status_row(kind, folder)} if kind is not None else {},
+        settings=settings,
+        global_facts=SUMMARY_OK if global_facts is None else global_facts,
+        links=LinkIndex(open_blockers={KEY: blockers} if blockers else {}),
+        options=HubOptions(no_launch=no_launch),
+    )
+
+
+def _row(
+    facts: RowFacts,
+    ctx: AssessContext | None = None,
+    *,
+    extra: Sequence[FnContributor] = (),
+    selected_by: tuple[str, ...] = ("active",),
+) -> RowView:
+    return assess_row(
+        facts,
+        ctx or _ctx(),
+        [*CONTRIBUTORS, *extra],
+        selected_by=selected_by,
+        stale=frozenset(),
+    )

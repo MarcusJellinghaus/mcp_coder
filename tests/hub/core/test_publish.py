@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import dataclasses
-import logging
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import timedelta
@@ -16,22 +15,14 @@ from mcp_coder.hub.core.actions.base import Action, ActionContext
 from mcp_coder.hub.core.assess import CONTRIBUTORS
 from mcp_coder.hub.core.assess.base import RowContributor, RowDraft
 from mcp_coder.hub.core.columns.basic import REPO_COLUMN
-from mcp_coder.hub.core.footer.base import FooterSegment
-from mcp_coder.hub.core.footer.basic import LAST_FETCH
-from mcp_coder.hub.core.footer.launch_bot import LAUNCH_BOT_SEGMENT
-from mcp_coder.hub.core.footer.sessions import SESSIONS_SEGMENT
-from mcp_coder.hub.core.groups import FAVOURITES_KEY, FlatGrouper
+from mcp_coder.hub.core.groups import FlatGrouper
 from mcp_coder.hub.core.labels import LabelCatalogue, load_label_catalogue
-from mcp_coder.hub.core.launch_notices import log_launch_changes
 from mcp_coder.hub.core.links import LinkIndexBuilder
 from mcp_coder.hub.core.memory import RowMemory
 from mcp_coder.hub.core.model import (
     AssessContext,
-    Attention,
     CellKey,
-    CycleState,
     Fact,
-    FooterItem,
     HubSnapshot,
     IssueKey,
     LinkIndex,
@@ -45,7 +36,6 @@ from mcp_coder.hub.core.publish import (
     PublishInputs,
     Registries,
     build_snapshot,
-    footer_snapshot,
     pre_assess,
 )
 from mcp_coder.hub.core.repos import RepoRegistry
@@ -53,7 +43,7 @@ from mcp_coder.hub.core.results import ActionResult
 from mcp_coder.hub.core.rows import ROW_SELECTORS
 from mcp_coder.hub.core.rows.base import RowSelector
 from mcp_coder.hub.core.settings import Settings
-from mcp_coder.hub.core.sources.issue_cache import LAUNCH_PREVIEW, ME, LaunchPreview
+from mcp_coder.hub.core.sources.issue_cache import LAUNCH_PREVIEW, LaunchPreview
 from mcp_coder.hub.core.sources.sessions import SESSIONS, SessionPart
 from mcp_coder.hub.core.state import StateView
 from mcp_coder.hub.core.view_modes import VIEW_MODES
@@ -378,97 +368,6 @@ def test_inline_action_none_without_actions(calls: Calls) -> None:
     assert [row.inline_action for row in snapshot.scope_rows] == [None]
 
 
-def _favourite_publish(
-    monkeypatch: pytest.MonkeyPatch,
-    issues: dict[IssueKey, Fact[Any]],
-    settings: Settings,
-) -> list[tuple[IssueKey, list[IssueKey]]]:
-    """Publish with the bundled catalogue; return ``(key, child keys)`` per group."""
-    monkeypatch.setattr(publish, "load_label_catalogue", load_label_catalogue)
-    registries = _registries(
-        selectors=[select_all("everything", 5), *ROW_SELECTORS],
-        contributors=list(CONTRIBUTORS),
-    )
-    snapshot, _ = build_snapshot(
-        _inputs(_view(issues=issues), settings=settings), registries
-    )
-    return [
-        (group.key, [child.key for child in group.children])
-        for group in snapshot.groups
-    ]
-
-
-def test_favourite_lifted_into_first_group_despite_show_unassigned_off(
-    calls: Calls, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    del calls
-    issues = {
-        KEY1: Fact(make_issue(1, labels=["status-04:plan-review", "favourite"]), NOW),
-        KEY2: Fact(make_issue(2, labels=["status-04:plan-review"]), NOW),
-    }
-    settings = Settings({"filters": {"show_unassigned": False}})
-    groups = _favourite_publish(monkeypatch, issues, settings)
-    assert groups == [(FAVOURITES_KEY, [KEY1])]
-
-
-def test_no_favourites_group_without_favourite(
-    calls: Calls, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    del calls
-    issues = {KEY2: Fact(make_issue(2, labels=["status-04:plan-review"]), NOW)}
-    groups = _favourite_publish(monkeypatch, issues, Settings({}))
-    assert groups == [(KEY2, [])]
-
-
-def _show_favourites_publish(
-    monkeypatch: pytest.MonkeyPatch, show_favourites: bool
-) -> list[tuple[IssueKey, list[IssueKey]]]:
-    """Publish an active favourite plus a label-only and a local-only favourite."""
-    key3, key4 = ("owner/repo", 3), ("owner/repo", 4)
-    issues = {
-        KEY1: Fact(make_issue(1, labels=["status-04:plan-review", "favourite"]), NOW),
-        KEY2: Fact(make_issue(2, labels=["status-04:plan-review"]), NOW),
-        key3: Fact(make_issue(3, labels=["status-01:created", "favourite"]), NOW),
-        key4: Fact(make_issue(4, labels=["status-01:created"]), NOW),
-    }
-    settings = Settings(
-        {
-            "filters": {"show_favourites": show_favourites},
-            "favourites": {"local": ["owner/repo#4"]},
-        }
-    )
-    monkeypatch.setattr(publish, "load_label_catalogue", load_label_catalogue)
-    registries = _registries(
-        selectors=list(ROW_SELECTORS), contributors=list(CONTRIBUTORS)
-    )
-    snapshot, _ = build_snapshot(
-        _inputs(_view(issues=issues), settings=settings), registries
-    )
-    return [
-        (group.key, [child.key for child in group.children])
-        for group in snapshot.groups
-    ]
-
-
-def test_show_favourites_on_lifts_every_favourite(
-    calls: Calls, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    del calls
-    groups = _show_favourites_publish(monkeypatch, True)
-    assert groups[0][0] == FAVOURITES_KEY
-    assert set(groups[0][1]) == {KEY1, ("owner/repo", 3), ("owner/repo", 4)}
-    assert [key for key, _ in groups[1:]] == [KEY2]
-
-
-def test_show_favourites_off_has_no_favourites_group(
-    calls: Calls, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    del calls
-    groups = _show_favourites_publish(monkeypatch, False)
-    assert FAVOURITES_KEY not in [key for key, _ in groups]
-    assert {key for key, _ in groups} == {KEY1, KEY2}
-
-
 def test_empty_link_index_without_builders(calls: Calls) -> None:
     del calls
     snapshot, _ = build_snapshot(_inputs(_view(issues=issue_facts(1))), _registries())
@@ -528,175 +427,6 @@ def test_contributor_treats_a_changed_status_as_just_seen(calls: Calls) -> None:
     )
     assert snapshot.scope_rows[0].cells.get(AGE) == timedelta(0)
     assert first_seen == {KEY1: ("status-04:plan-review", NOW)}
-
-
-def test_globals_me_footer_and_repo_states(calls: Calls) -> None:
-    del calls
-    registry = RepoRegistry(
-        refs=make_registry("repo").refs, errors={RepoName("broken"): "no repo_url"}
-    )
-    seen_me: list[str | None] = []
-
-    def record(_f: RowFacts, ctx: AssessContext, _d: RowDraft) -> None:
-        seen_me.append(ctx.me)
-
-    segments = [
-        FooterSegment("second", 20, lambda s: FooterItem(f"{len(s.rows)} rows")),
-        FooterSegment("hidden", 15, lambda _s: None),
-        FooterSegment("first", 10, lambda _s: FooterItem("first")),
-    ]
-    state = _view(
-        issues=issue_facts(1),
-        global_facts={"issue_cache": {ME: Fact("alice", NOW)}},
-        repo_fetched={RepoName("repo"): NOW},
-    )
-    snapshot, _ = build_snapshot(
-        _inputs(state, registry=registry),
-        _registries(segments=segments, contributors=[FakeContributor("me", 1, record)]),
-    )
-    assert seen_me == ["alice"]
-    assert snapshot.global_facts[ME] == Fact("alice", NOW)
-    assert [item.text for item in snapshot.footer] == ["first", "1 rows"]
-    assert snapshot.repos[RepoName("repo")].last_fetched == NOW
-    assert snapshot.repos[RepoName("broken")].error == "no repo_url"
-
-
-def test_footer_items_carry_segment_id_and_zone(calls: Calls) -> None:
-    del calls
-    segments = [
-        FooterSegment("right_one", 20, lambda _s: FooterItem("r", id="x"), "right"),
-        FooterSegment("left_one", 10, lambda _s: FooterItem("l", "tip")),
-        FooterSegment(
-            "centre_one",
-            15,
-            lambda _s: FooterItem("c", attention=Attention.RED, zone="right"),
-            "centre",
-        ),
-    ]
-    snapshot, _ = build_snapshot(
-        _inputs(_view(issues=issue_facts(1))), _registries(segments=segments)
-    )
-    assert snapshot.footer == (
-        FooterItem("l", "tip", id="left_one", zone="left"),
-        FooterItem("c", attention=Attention.RED, id="centre_one", zone="centre"),
-        FooterItem("r", id="right_one", zone="right"),
-    )
-
-
-def _stale_state() -> StateView:
-    """Issue 1 read 10 min ago, a fresh ``sessions`` part, an old ``me`` fact."""
-    old = NOW - timedelta(minutes=10)
-    return _view(
-        issues=issue_facts(1, at=old),
-        row_facts={"sessions": {KEY1: Fact((), NOW)}},
-        global_facts={"issue_cache": {ME: Fact("me", old)}},
-        cycles={"cyc": CycleState()},
-        repo_fetched={RepoName("repo"): old},
-    )
-
-
-def test_staleness_filled_from_the_intervals(calls: Calls) -> None:
-    del calls
-    intervals = {"issue_cache": timedelta(minutes=1), "sessions": timedelta(minutes=1)}
-    inputs = dataclasses.replace(_inputs(_stale_state()), intervals=intervals)
-    snapshot, _ = build_snapshot(inputs, _registries())
-    assert snapshot.rows[0].stale == {"issue", "me"}
-    assert snapshot.repos[RepoName("repo")].stale is True
-    assert snapshot.repos[RepoName("repo")].paused is False
-    assert snapshot.paused_until is None
-    assert snapshot.cycles["cyc"].paused_until is None
-
-
-def test_stretched_interval_is_not_stale(calls: Calls) -> None:
-    del calls
-    intervals = {"issue_cache": timedelta(minutes=5), "sessions": timedelta(minutes=1)}
-    inputs = dataclasses.replace(_inputs(_stale_state()), intervals=intervals)
-    snapshot, _ = build_snapshot(inputs, _registries())
-    assert snapshot.rows[0].stale == frozenset()
-    assert snapshot.repos[RepoName("repo")].stale is False
-
-
-def test_rate_limit_pause_clears_staleness(calls: Calls) -> None:
-    del calls
-    until = NOW + timedelta(minutes=5)
-    inputs = dataclasses.replace(
-        _inputs(_stale_state()),
-        intervals={"issue_cache": timedelta(minutes=1)},
-        paused_until=until,
-    )
-    snapshot, _ = build_snapshot(inputs, _registries())
-    assert snapshot.rows[0].stale == frozenset()
-    assert snapshot.repos[RepoName("repo")].stale is False
-    assert snapshot.repos[RepoName("repo")].paused is True
-    assert snapshot.paused_until == until
-    assert snapshot.cycles["cyc"].paused_until == until
-
-
-def test_hidden_repo_does_not_affect_repo_states_or_footer(calls: Calls) -> None:
-    del calls
-    registry = RepoRegistry(
-        refs=make_registry("repo", "other").refs,
-        errors={RepoName("gone"): "no repo_url"},
-    )
-    old = NOW - timedelta(minutes=30)
-    state = _view(
-        issues=issue_facts(1),
-        repo_fetched={RepoName("repo"): NOW, RepoName("other"): old},
-        repo_errors={RepoName("other"): "issue cache build failed"},
-    )
-    settings = Settings({"repos": {"other": {"show": False}, "gone": {"show": False}}})
-    inputs = dataclasses.replace(
-        _inputs(state, registry=registry, settings=settings),
-        intervals={"issue_cache": timedelta(minutes=3)},
-    )
-    snapshot, _ = build_snapshot(inputs, _registries(segments=[LAST_FETCH]))
-    assert set(snapshot.repos) == {RepoName("repo")}
-    assert snapshot.repos[RepoName("repo")].stale is False
-    (item,) = snapshot.footer
-    assert item.attention is Attention.NONE
-    assert item.text == f"Last fetch {NOW.astimezone():%H:%M}"
-    assert "other" not in (item.tooltip or "")
-
-
-LAUNCH_ON = Settings({"launch": {"bot": True, "interactive": True}})
-
-
-def test_full_and_footer_only_publishes_carry_launch_repos(calls: Calls) -> None:
-    del calls
-    inputs = _inputs(_view(issues=issue_facts(1)), settings=LAUNCH_ON)
-    registries = _registries(segments=[LAUNCH_BOT_SEGMENT, SESSIONS_SEGMENT])
-    snapshot, _ = build_snapshot(inputs, registries)
-    expected = {"interactive": (RepoName("repo"),), "bot": ()}
-    assert snapshot.launch_repos == expected
-    assert [item.text for item in snapshot.footer] == ["Bot · no repo enabled"]
-
-    stale = dataclasses.replace(snapshot, launch_repos={}, footer=())
-    refreshed = footer_snapshot(stale, inputs, registries)
-    assert refreshed.launch_repos == expected
-    assert [item.text for item in refreshed.footer] == ["Bot · no repo enabled"]
-
-
-def test_config_error_gives_no_launch_repos(
-    calls: Calls, caplog: pytest.LogCaptureFixture
-) -> None:
-    del calls
-    inputs = dataclasses.replace(
-        _inputs(_view(), registry=RepoRegistry(), settings=LAUNCH_ON),
-        config_error="config.toml unreadable",
-    )
-    with caplog.at_level(logging.INFO, logger="mcp_coder.hub.bot"):
-        snapshot, _ = build_snapshot(
-            inputs, _registries(segments=[LAUNCH_BOT_SEGMENT, SESSIONS_SEGMENT])
-        )
-        # What the engine's publish worker does with each new snapshot.
-        log_launch_changes({}, snapshot.launch_repos, inputs.registry, LAUNCH_ON)
-    assert snapshot.launch_repos == {}
-    assert all("no repo enabled" not in item.text for item in snapshot.footer)
-    assert not [
-        r
-        for r in caplog.records
-        if r.name == "mcp_coder.hub.bot" and r.levelno >= logging.WARNING
-    ]
 
 
 def test_each_column_filter_reads_its_own_column(calls: Calls) -> None:
