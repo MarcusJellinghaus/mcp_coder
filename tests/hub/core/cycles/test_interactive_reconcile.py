@@ -11,15 +11,15 @@ from typing import Any
 
 import pytest
 
-from mcp_coder.hub.core.cycles import interactive_launch
+from mcp_coder.hub.core.cycles import interactive_launch, interactive_ops
 from mcp_coder.hub.core.cycles.base import CycleContext
 from mcp_coder.hub.core.cycles.interactive_launch import (
     LAUNCH_CAPACITY,
-    NOT_STARTED_REASON,
     STATUS_ROWS_KEY,
     InteractiveLaunchCycle,
     LaunchCapacity,
 )
+from mcp_coder.hub.core.cycles.interactive_ops import NOT_STARTED_REASON
 from mcp_coder.hub.core.cycles.interactive_plan import BACKOFF_BASE, Backoff
 from mcp_coder.hub.core.cycles.launch_log import LOGGER_NAME
 from mcp_coder.hub.core.detection_lock import DETECTION_LOCK
@@ -227,10 +227,14 @@ def fixture_fakes(monkeypatch: pytest.MonkeyPatch) -> Iterator[Fakes]:
         "stamp_inactive_since",
         "append_assessment_audit",
         "cleanup_session",
+    ):
+        monkeypatch.setattr(interactive_launch, name, getattr(fakes, name))
+    for name in (
+        "build_assessments",
         "restart_closed_sessions",
         "process_eligible_issues",
     ):
-        monkeypatch.setattr(interactive_launch, name, getattr(fakes, name))
+        monkeypatch.setattr(interactive_ops, name, getattr(fakes, name))
     monkeypatch.setattr(interactive_launch, "_now", lambda: fakes.clock)
     yield fakes
     assert not SESSIONS_LOCK.locked()
