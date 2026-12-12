@@ -10,7 +10,7 @@ from mcp_coder.hub.core.assess.base import RowContributor, RowDraft, assess_row
 from mcp_coder.hub.core.assess.hold import HoldContributor
 from mcp_coder.hub.core.assess.priority import PriorityContributor, rank_of
 from mcp_coder.hub.core.assess.status import StatusContributor
-from mcp_coder.hub.core.model import AssessContext, LinkIndex, RowFacts
+from mcp_coder.hub.core.model import AssessContext, LinkIndex, RowFacts, WorkOrder
 from tests.hub.builders import (
     DEFAULT_REPO,
     make_context,
@@ -138,6 +138,29 @@ def test_more_blocked_first() -> None:
     assert two == (3, -2)
     assert one == (3, -1)
     assert two < one
+
+
+def test_transitive_blocks_count_breaks_the_tie() -> None:
+    links = LinkIndex(
+        blocking={KEY: (OTHER,)}, work_order={KEY: WorkOrder(1, 3, True, False)}
+    )
+    assert _rank(links=links) == (3, -3)
+
+
+def test_without_work_order_falls_back_to_direct_count() -> None:
+    assert _rank(links=LinkIndex(blocking={KEY: (OTHER,)})) == (3, -1)
+
+
+def test_zero_blocks_count_stays_rank_3() -> None:
+    links = LinkIndex(
+        blocking={KEY: (OTHER,)}, work_order={KEY: WorkOrder(1, 0, False, False)}
+    )
+    assert _rank(links=links) == (3, 0)
+
+
+def test_work_order_without_blocking_is_not_rank_3() -> None:
+    links = LinkIndex(work_order={KEY: WorkOrder(1, 2, False, False)})
+    assert _rank(links=links) == (5, 0)
 
 
 def test_closed_blocker_is_not_rank_3() -> None:
