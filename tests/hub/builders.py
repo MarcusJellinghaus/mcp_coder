@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, cast
 
 from mcp_coder.hub.core.assess.base import RowDraft
 from mcp_coder.hub.core.columns import COLUMNS
@@ -78,6 +78,47 @@ def make_issue(  # pylint: disable=too-many-arguments
         "author_association": None,
         "blocked_by_open": 0,
     }
+
+
+def make_ref(repo: str, number: int, state: str = "open") -> dict[str, Any]:
+    """Return a link ref as the issue cache stores it."""
+    return {"repo_full_name": repo, "number": number, "state": state}
+
+
+def make_linked_issue(  # pylint: disable=too-many-arguments
+    repo: str,
+    number: int,
+    *,
+    state: str = "open",
+    labels: Sequence[str] = (),
+    sub_issues: list[dict[str, Any]] | None = None,
+    sub_issues_total: int | None = None,
+    parent: IssueKey | None = None,
+    blocked_by: list[dict[str, Any]] | None = None,
+    blocked_by_open: int | None | str = "unset",
+) -> tuple[IssueKey, IssueData]:
+    """Return ``(key, issue)`` with the given link fields.
+
+    ``blocked_by_open`` defaults to the number of open-state ``blocked_by``
+    refs; pass an int or ``None`` to set the count as given.
+    """
+    data: dict[str, Any] = dict(
+        make_issue(number, repo=repo, state=state, labels=labels)
+    )
+    if sub_issues is not None:
+        data["sub_issues"] = sub_issues
+    if sub_issues_total is not None:
+        data["sub_issues_total"] = sub_issues_total
+    if parent is not None:
+        data["parent"] = {"repo": parent[0], "number": parent[1]}
+    if blocked_by is not None:
+        data["blocked_by"] = blocked_by
+    if blocked_by_open == "unset":
+        if blocked_by is not None:
+            data["blocked_by_open"] = sum(r["state"] == "open" for r in blocked_by)
+    else:
+        data["blocked_by_open"] = blocked_by_open
+    return (repo, number), cast(IssueData, data)
 
 
 def make_catalogue() -> LabelCatalogue:

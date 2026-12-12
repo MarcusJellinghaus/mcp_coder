@@ -12,6 +12,7 @@ from mcp_coder.mcp_workspace_github import IssueData
 from mcp_coder.workflow_utils.issue_helpers import has_open_blocker, ignore_reasons
 
 from .labels import LabelCatalogue
+from .links_work_order import build_work_order
 from .model import GroupKey, IssueKey, LinkIndex
 from .repos import RepoRegistry
 
@@ -274,7 +275,7 @@ def build_work_groups(
     )
 
 
-LINK_INDEX_BUILDERS: list[LinkIndexBuilder] = [build_work_groups]
+LINK_INDEX_BUILDERS: list[LinkIndexBuilder] = [build_work_groups, build_work_order]
 
 
 def build_links(

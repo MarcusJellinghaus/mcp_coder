@@ -162,7 +162,7 @@ Favourites (F11) need no cell: a row is a favourite when `favourites` (label) or
 
 **`AssessContext`** (built once per publish, after the pre-assess pass): `labels` (label catalogue), `repos` (repo registry), `options: HubOptions`, `settings`, `me: str | None`, `links: LinkIndex`, `status_rows: Mapping[IssueKey, StatusRow]` (the `STATUS_ROWS` rows keyed canonically through the registry; first row per key), `memory: Mapping[IssueKey, RowMemory]`, `global_facts: Mapping[PartKey[Any], Fact[Any]]`, `now`.
 
-**`LinkIndex`** (layer 2a; `hub/core/model.py`, all fields default to empty; filled by `build_work_groups` in `hub/core/links.py`, the one entry of `LINK_INDEX_BUILDERS`):
+**`LinkIndex`** (layer 2a; `hub/core/model.py`, all fields default to empty; filled by the two entries of `LINK_INDEX_BUILDERS`, chained in order: `build_work_groups` in `hub/core/links.py`, then `build_work_order` in `hub/core/links_work_order.py`):
 
 | Field | Type | Contents |
 |---|---|---|
@@ -174,6 +174,7 @@ Favourites (F11) need no cell: a row is a favourite when `favourites` (label) or
 | `components` | `Mapping[IssueKey, GroupKey]` | open cached issue → its work group (§1) |
 | `headers` | `Mapping[GroupKey, IssueKey \| None]` | group → header candidate; `None` = several chain heads or a cycle (§4.9) |
 | `next_in_epic`, `next_to_pick` | `frozenset[IssueKey]` | §4.9 |
+| `work_order` | `Mapping[IssueKey, WorkOrder]` | issue → `WorkOrder(position, blocks_count, on_critical_path, in_cycle)`: 1-based position within its component, open issues transitively waiting behind it, on a longest chain, in a dependency cycle. Ranked by `rank_work` (mcp-workspace, via `workflow_utils/work_order.py`) per component with ≥ 2 non-parent nodes; parents and lone issues have no entry. Edges from `open_blockers`; an open blocker outside the component, or one known only by the `blocked_by_open` count, ranks the issue as blocked. No extra GitHub requests |
 
 **`RowMemory`** (memory only, lost on restart; must be harmless to lose):
 
