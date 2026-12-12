@@ -26,7 +26,7 @@ In `tests/icoder/test_repo_skills.py`:
 2. **New "Flow" bullet `Start:`**, placed directly before the bullet "Build and show the status table":
    - Once per `/epic_run` invocation, after reading the journals and before the first status table, run exactly `mcp-coder config get --json` (no redirect, no `2>&1`). The grant lasts only for this turn; later turns use the values already read.
    - Read the stdout line starting with `{`. Use `epic_run.lanes`, `epic_run.merge` and `coordinator.executor_capacity` (`null` = unknown).
-   - Each entry's `warning` → one line to the user and a journal line.
+   - A `warning` on one of these three entries (`epic_run.*`, `coordinator.executor_capacity`) → one line to the user and a journal line. Warnings on any other key (e.g. `coordinator.cache_refresh_minutes`, `coordinator.dispatch_delay_seconds`) are neither shown nor journaled.
    - Journal one line with the values and their `source`. It is informational and not read back on resume.
    - Any non-zero exit → defaults: lanes 2, merge `ask`, capacity unknown. Tell the user in one line and journal `source: fallback (<first error line>)`. No text matching on the error.
    - One Bash-log line: `HH:MM | config | mcp-coder config get --json | no MCP tool; exit <code>`.
