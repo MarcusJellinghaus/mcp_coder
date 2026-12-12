@@ -35,6 +35,10 @@ banner, write one line to `pr_info/.blocked.txt` and stop.
 - `test_permissions_resolver.py` keeps: the Step 3 docstring text (plus the
   ``args`` sentence), the config-path tests, the Step 5 section and the
   cross-layer personal-bit section — 29 tests.
+- Original docstring title `Tests for the iCoder permission resolver (Steps 3 & 4, TDD).`:
+  the Step 4 tests move out, so change `(Steps 3 & 4, TDD)` to
+  `(Step 3, TDD)`. Change only that name (allowed edit: stale names in
+  docstrings).
 
 ## HOW
 - New test file: copy the original import block, add
