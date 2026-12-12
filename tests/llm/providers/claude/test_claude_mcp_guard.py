@@ -4,8 +4,8 @@
 Split from test_claude_cli_stream_mcp_guard.py to keep file sizes manageable.
 Covers find_unavailable_mcp_servers, find_fatal_mcp_servers,
 find_exposed_mcp_tools and load_mcp_server_names; the guard behaviour inside
-the blocking and streaming code paths stays in
-test_claude_cli_stream_mcp_guard.py.
+the blocking code path is in test_claude_code_cli_mcp_guard.py, inside the
+streaming code path in test_claude_cli_stream_mcp_guard.py.
 """
 
 import json

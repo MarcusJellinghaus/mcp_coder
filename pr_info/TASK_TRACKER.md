@@ -49,9 +49,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 5: Split `claude/test_claude_cli_stream_mcp_guard.py` → `claude/test_claude_code_cli_mcp_guard.py` — [step_5.md](./steps/step_5.md)
 
-- [ ] Implementation: move `TestMcpServerGuardInAskClaude` and `TestInitMessageCapture` unchanged, copy `_make_mock_stream`, split the module docstring, update the `test_claude_mcp_guard.py` docstring; collect-only counts add up (17 → 11 + 6), `check_file_size(max_lines=650)` lists none of the step's files
-- [ ] Quality checks (the issue's acceptance criteria add pylint, vulture, lint-imports, tach) — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: move `TestMcpServerGuardInAskClaude` and `TestInitMessageCapture` unchanged, copy `_make_mock_stream`, split the module docstring, update the `test_claude_mcp_guard.py` docstring; collect-only counts add up (17 → 11 + 6), `check_file_size(max_lines=650)` lists none of the step's files
+- [x] Quality checks (the issue's acceptance criteria add pylint, vulture, lint-imports, tach) — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 
