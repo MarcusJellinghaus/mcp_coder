@@ -43,9 +43,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 4: Split `assess/test_next_action.py` with shared row helpers — [step_4.md](./steps/step_4.md)
 
-- [ ] Implementation: record baseline collect-only count, create `assess/next_action_rows.py`, move status block to `assess/test_next_action_status.py` and `test_contributor_spec` to `assess/test_contributors.py`, prune imports, verify counts and file sizes
-- [ ] Quality checks — fix all issues, including the whole-PR final check in step_4.md (the issue's acceptance criteria require mypy, ruff, pylint, vulture, lint-imports, tach and the full unit suite)
-- [ ] Commit message prepared
+- [x] Implementation: record baseline collect-only count, create `assess/next_action_rows.py`, move status block to `assess/test_next_action_status.py` and `test_contributor_spec` to `assess/test_contributors.py`, prune imports, verify counts and file sizes
+- [x] Quality checks — fix all issues, including the whole-PR final check in step_4.md (the issue's acceptance criteria require mypy, ruff, pylint, vulture, lint-imports, tach and the full unit suite)
+- [x] Commit message prepared
 
 ## Pull Request
 

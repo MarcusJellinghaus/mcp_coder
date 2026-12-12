@@ -1,0 +1,240 @@
+"""Tests for hub.core.assess.next_action: status, hold, bot, launch and turn rows."""
+
+from __future__ import annotations
+
+import pytest
+
+from mcp_coder.hub.core.assess.base import RowDraft
+from mcp_coder.hub.core.assess.jenkins_mismatch import (
+    LAUNCH_BOT_OFF,
+)
+from mcp_coder.hub.core.assess.next_action import (
+    REANALYSIS_WHY,
+    WAITS_FOR_BOT_WHY,
+)
+from mcp_coder.hub.core.assess.unowned import UNOWNED_REASON
+from mcp_coder.hub.core.columns.basic import NEXT_ACTION_COLUMN
+from mcp_coder.hub.core.cycles.interactive_launch import (
+    LAUNCH_CAPACITY,
+    LaunchCapacity,
+)
+from mcp_coder.hub.core.model import (
+    AssessContext,
+    Attention,
+    Fact,
+    IssueKey,
+    RowFacts,
+)
+from mcp_coder.hub.core.settings import Settings
+from mcp_coder.workflows.vscodeclaude.types import (
+    StatusRowKind,
+)
+from tests.hub.conftest import (
+    DEFAULT_REPO,
+    NOW,
+    FnContributor,
+)
+from tests.hub.core.assess.next_action_rows import (
+    BLOCKER,
+    BOT_ON,
+    BUSY,
+    OFF,
+    ON,
+    OTHER_BLOCKER,
+    S01B,
+    S02,
+    S03,
+    S04,
+    S10,
+    S99,
+    SUMMARY_OK,
+    _ctx,
+    _facts,
+    _part,
+    _row,
+    _sessions,
+)
+
+
+@pytest.mark.parametrize(
+    "labels", [("status-99:mystery",), (S02, S04)], ids=["unknown", "two"]
+)
+def test_fix_status_labels(labels: tuple[str, ...]) -> None:
+    row = _row(_facts(labels))
+    assert row.next_action == "fix status labels"
+    assert row.attention is Attention.DARK_RED
+
+
+def test_held_by_label() -> None:
+    row = _row(_facts((S04, "wait")))
+    assert row.next_action == "on hold: label wait"
+    assert row.attention is Attention.NONE
+
+
+@pytest.mark.parametrize(
+    ("blocker", "text"),
+    [
+        (BLOCKER, "on hold: blocked by #2"),
+        (OTHER_BLOCKER, "on hold: blocked by #5 (owner/x)"),
+    ],
+    ids=["same repo", "other repo"],
+)
+def test_held_by_blocker(blocker: IssueKey, text: str) -> None:
+    row = _row(_facts(blocked_by_open=1), _ctx(blockers=(blocker,)))
+    assert row.next_action == text
+    assert REANALYSIS_WHY not in row.why
+
+
+def test_held_by_blocker_count_only() -> None:
+    assert _row(_facts(blocked_by_open=2)).next_action == "on hold: blocked by 2"
+
+
+def test_held_by_more_than_three_blockers_names_three_and_counts_the_rest() -> None:
+    blockers = tuple((DEFAULT_REPO, n) for n in (2, 3, 4, 5, 6))
+    row = _row(_facts(blocked_by_open=5), _ctx(blockers=blockers))
+    assert row.next_action == "on hold: blocked by #2, #3, #4 +2"
+
+
+def test_held_by_known_blockers_plus_count_only_remainder() -> None:
+    blockers = ((DEFAULT_REPO, 2), (DEFAULT_REPO, 3))
+    row = _row(_facts(blocked_by_open=4), _ctx(blockers=blockers))
+    assert row.next_action == "on hold: blocked by #2, #3 +2"
+
+
+def test_held_by_many_known_blockers_plus_remainder_counts_both() -> None:
+    blockers = tuple((DEFAULT_REPO, n) for n in (2, 3, 4, 5))
+    row = _row(_facts(blocked_by_open=6), _ctx(blockers=blockers))
+    assert row.next_action == "on hold: blocked by #2, #3, #4 +3"
+
+
+def test_awaiting_blocker_held_by_blocker_adds_reanalysis_why() -> None:
+    row = _row(_facts((S01B,), blocked_by_open=1), _ctx(blockers=(BLOCKER,)))
+    assert row.next_action == "on hold: blocked by #2"
+    assert REANALYSIS_WHY in row.why
+
+
+def test_awaiting_blocker_held_by_label_only_has_no_reanalysis_why() -> None:
+    row = _row(_facts((S01B, "wait")))
+    assert row.next_action == "on hold: label wait"
+    assert REANALYSIS_WHY not in row.why
+
+
+def test_merged() -> None:
+    assert _row(_facts((S99,), assignees=("other",))).next_action == "merged"
+
+
+@pytest.mark.parametrize(
+    ("label", "text"),
+    [(S03, "bot: create-plan running"), (BUSY, "bot: running")],
+    ids=["with step", "without step"],
+)
+def test_bot_running(label: str, text: str) -> None:
+    assert _row(_facts((label,))).next_action == text
+
+
+@pytest.mark.parametrize(
+    ("settings", "why", "absent"),
+    [
+        (OFF, LAUNCH_BOT_OFF, WAITS_FOR_BOT_WHY),
+        (BOT_ON, WAITS_FOR_BOT_WHY, LAUNCH_BOT_OFF),
+    ],
+    ids=["launch bot off", "launch bot on"],
+)
+def test_bot_queued(settings: Settings, why: str, absent: str) -> None:
+    row = _row(_facts((S02,)), _ctx(settings=settings))
+    assert row.next_action == "bot: queued"
+    assert why in row.why
+    assert absent not in row.why
+
+
+def test_bot_queued_names_launch_bot_off_once() -> None:
+    def waiting(_facts: RowFacts, _ctx: AssessContext, draft: RowDraft) -> None:
+        draft.why.extend(["waiting for an executor", LAUNCH_BOT_OFF])
+
+    row = _row(_facts((S02,)), extra=[FnContributor("jenkins_mismatch", 200, waiting)])
+    assert row.next_action == "bot: queued"
+    assert row.why.count(LAUNCH_BOT_OFF) == 1
+
+
+def test_waiting_for_merge_of_another_users_status_10() -> None:
+    assert _row(_facts((S10,), assignees=("alice",))).next_action == (
+        "waiting for merge"
+    )
+
+
+@pytest.mark.parametrize(
+    ("kind", "text", "attention"),
+    [
+        ("needs_branch", "link a branch", Attention.YELLOW),
+        (
+            "create_untrusted",
+            "your turn: review only (untrusted body)",
+            Attention.YELLOW,
+        ),
+    ],
+)
+def test_launch_row_kinds(kind: StatusRowKind, text: str, attention: Attention) -> None:
+    row = _row(_facts(), _ctx(kind=kind))
+    assert row.next_action == text
+    assert row.attention is attention
+
+
+@pytest.mark.parametrize(
+    ("settings", "capacity", "text"),
+    [
+        (ON, None, "your turn: /x — session starts"),
+        (ON, LaunchCapacity(3, 3), "queued: no free session slot"),
+        (OFF, None, "your turn: /x"),
+    ],
+    ids=["on", "queued", "off"],
+)
+def test_create(settings: Settings, capacity: LaunchCapacity | None, text: str) -> None:
+    global_facts = dict(SUMMARY_OK)
+    if capacity is not None:
+        global_facts[LAUNCH_CAPACITY] = Fact(capacity, NOW)
+    row = _row(
+        _facts(), _ctx(kind="create", settings=settings, global_facts=global_facts)
+    )
+    assert row.next_action == text
+    assert row.attention is Attention.NONE
+
+
+def test_assign_to_a_human() -> None:
+    row = _row(_facts(assignees=()))
+    assert row.next_action == "assign to a human"
+    assert row.attention is Attention.YELLOW
+    assert UNOWNED_REASON in row.attention_reasons
+    assert _row(_facts((), assignees=())).next_action == "assign to a human"
+
+
+@pytest.mark.parametrize(
+    ("labels", "text"), [((S04,), "your turn: /x"), ((), "your turn")]
+)
+def test_your_turn(labels: tuple[str, ...], text: str) -> None:
+    assert _row(_facts(labels)).next_action == text
+
+
+def test_waiting_for_others() -> None:
+    row = _row(_facts(assignees=["alice", "bob"]))
+    assert row.next_action == "waiting for @alice, @bob"
+
+
+def test_context_rows_get_no_next_action() -> None:
+    row = _row(_facts(sessions=_sessions(_part())), selected_by=("all_open",))
+    assert row.context is True
+    assert row.next_action == ""
+    assert row.why == ()
+
+
+def test_why_lines() -> None:
+    part = _part()
+    row = _row(_facts(sessions=_sessions(part)))
+    assert list(row.why) == part.assessment.to_explain().splitlines()
+
+
+def test_next_action_tooltip_has_no_session_lines() -> None:
+    row = _row(_facts(sessions=_sessions(_part())))
+    tooltip = NEXT_ACTION_COLUMN.tooltip(row)
+    assert tooltip is not None
+    assert "Folder:" not in tooltip
+    assert "VS Code:" not in tooltip
