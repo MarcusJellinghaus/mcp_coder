@@ -10,13 +10,17 @@ from unittest.mock import patch
 
 import pytest
 
+from mcp_coder.utils.config_readable import READABLE
 from mcp_coder.utils.user_config import (
     get_epic_run_lanes,
     get_epic_run_merge,
     get_executor_capacity,
+    get_readable_values,
 )
+from mcp_coder.utils.user_config_schema import FieldDef
 
 _LOAD_CONFIG = "mcp_coder.utils.user_config.load_config"
+_GET_FIELD_DEF = "mcp_coder.utils.user_config._get_field_def"
 _LOGGER = "mcp_coder.utils.user_config"
 
 
@@ -123,3 +127,95 @@ class TestGetEpicRunMerge:
             pytest.raises(ValueError, match="merge"),
         ):
             get_epic_run_merge()
+
+
+class TestGetReadableValues:
+    """get_readable_values selects readable keys and reports value and source."""
+
+    def test_none_selector_returns_all_defaults_in_registry_order(self) -> None:
+        with patch(_LOAD_CONFIG, return_value={}):
+            result = get_readable_values(None)
+
+        assert list(result) == list(READABLE)
+        assert all(entry["source"] == "default" for entry in result.values())
+        assert all("warning" not in entry for entry in result.values())
+        assert result["coordinator.executor_capacity"]["value"] is None
+
+    def test_section_selector_returns_section_keys(self) -> None:
+        with patch(_LOAD_CONFIG, return_value={"epic_run": {"merge": "on"}}):
+            result = get_readable_values("epic_run")
+
+        assert result == {
+            "epic_run.lanes": {"value": 2, "source": "default"},
+            "epic_run.merge": {"value": "on", "source": "config"},
+        }
+
+    def test_single_key_selector_returns_one_key(self) -> None:
+        with patch(_LOAD_CONFIG, return_value={"epic_run": {"lanes": 3}}):
+            result = get_readable_values("epic_run.lanes")
+
+        assert result == {"epic_run.lanes": {"value": 3, "source": "config"}}
+
+    @pytest.mark.parametrize(
+        "selector",
+        [
+            "epic",
+            "github",
+            "github.token",
+            "llm.langchain.api_key",
+            "epic_run.lanes.x",
+        ],
+    )
+    def test_non_matching_selector_returns_empty(self, selector: str) -> None:
+        with patch(_LOAD_CONFIG, return_value={}):
+            assert get_readable_values(selector) == {}
+
+    def test_out_of_range_falls_back_to_default_with_warning(self) -> None:
+        with patch(_LOAD_CONFIG, return_value={"epic_run": {"lanes": 0}}):
+            result = get_readable_values("epic_run.lanes")
+
+        entry = result["epic_run.lanes"]
+        assert entry["value"] == 2
+        assert entry["source"] == "default"
+        assert "'0'" in entry["warning"]
+
+    def test_wrong_type_single_key_raises(self) -> None:
+        with (
+            patch(_LOAD_CONFIG, return_value={"epic_run": {"lanes": "3"}}),
+            pytest.raises(ValueError, match="lanes"),
+        ):
+            get_readable_values("epic_run.lanes")
+
+    @pytest.mark.parametrize("selector", ["epic_run", None])
+    def test_wrong_type_multi_key_falls_back_with_warning(
+        self, selector: str | None
+    ) -> None:
+        config = {"epic_run": {"lanes": "3", "merge": "off"}}
+        with patch(_LOAD_CONFIG, return_value=config):
+            result = get_readable_values(selector)
+
+        lanes = result["epic_run.lanes"]
+        assert lanes["value"] == 2
+        assert lanes["source"] == "default"
+        assert "lanes" in lanes["warning"]
+        assert "'3'" in lanes["warning"]
+        assert result["epic_run.merge"] == {"value": "off", "source": "config"}
+
+    @pytest.mark.parametrize("selector", ["epic_run.lanes", "epic_run", None])
+    def test_unparseable_config_raises(self, selector: str | None) -> None:
+        with (
+            patch(_LOAD_CONFIG, side_effect=ValueError("invalid TOML")),
+            pytest.raises(ValueError, match="invalid TOML"),
+        ):
+            get_readable_values(selector)
+
+    def test_env_var_reports_env_source(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("X_MERGE", "on")
+        field = FieldDef(str, env_var="X_MERGE", readable=True)
+        with (
+            patch(_LOAD_CONFIG, return_value={}),
+            patch(_GET_FIELD_DEF, return_value=field),
+        ):
+            result = get_readable_values("epic_run.merge")
+
+        assert result == {"epic_run.merge": {"value": "on", "source": "env"}}

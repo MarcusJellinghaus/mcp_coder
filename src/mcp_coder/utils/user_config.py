@@ -19,6 +19,7 @@ from typing import Any, TypeVar
 from ..config.toml_utils import format_toml_error
 from .config_hints import unknown_key_hint
 from .config_readable import (
+    READABLE,
     _cache_refresh_minutes,
     _dispatch_delay_seconds,
     _epic_run_lanes,
@@ -544,3 +545,61 @@ def get_epic_run_merge() -> str:
         ValueError: If the TOML value is not a string (schema type check).
     """
     return _resolve("epic_run", "merge", _epic_run_merge)
+
+
+def get_readable_values(selector: str | None) -> dict[str, dict[str, Any]]:
+    """Effective values of the readable keys matching selector (None = all).
+
+    Matching is by dotted segments: "epic_run" matches "epic_run.lanes",
+    "epic" matches nothing.
+
+    Args:
+        selector: A dotted section or key, or None for every readable key.
+
+    Returns:
+        ``{dotted_key: {"value": ..., "source": "config"|"env"|"default"
+        [, "warning": str]}}`` in registry order; empty dict when no readable
+        key matches. A matched key with the wrong TOML type falls back to its
+        default with source "default" and a "warning" holding the error text,
+        unless the selector names exactly one key.
+
+    Raises:
+        ValueError: If config.toml is unparseable, or the selector names exactly
+            one key and that key has the wrong TOML type.
+    """
+    keys = [
+        k
+        for k in READABLE
+        if selector is None or k == selector or k.startswith(selector + ".")
+    ]
+    if not keys:
+        return {}
+    # Parse once up front so a TOML syntax error raises instead of becoming
+    # a per-key warning below.
+    load_config()
+    single = selector in READABLE
+    result: dict[str, dict[str, Any]] = {}
+    for dotted in keys:
+        section, name = dotted.rsplit(".", 1)
+        helper = READABLE[dotted]
+        try:
+            raw = get_config_values([(section, name, None)])[(section, name)]
+        except ValueError as e:
+            if single:
+                raise
+            default, _ = helper(None)
+            result[dotted] = {"value": default, "source": "default", "warning": str(e)}
+            continue
+        value, warning = helper(raw)
+        field = _get_field_def(section, name)
+        if raw is None or warning:
+            source = "default"
+        elif field and field.env_var and os.getenv(field.env_var):
+            source = "env"
+        else:
+            source = "config"
+        entry: dict[str, Any] = {"value": value, "source": source}
+        if warning:
+            entry["warning"] = warning
+        result[dotted] = entry
+    return result
