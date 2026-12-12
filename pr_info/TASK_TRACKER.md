@@ -33,9 +33,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: Split `tests/hub/core/test_engine_cycles.py` — [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation: move tests into `test_engine_cycle_runs.py`, `test_engine_cycle_triggers.py` and `cycles/test_base.py`; collected count still adds up to 32
-- [ ] Quality checks — fix all issues (issue requires the `hub_ui_integration` tests and file size ≤ 650 lines)
-- [ ] Commit message prepared
+- [x] Implementation: move tests into `test_engine_cycle_runs.py`, `test_engine_cycle_triggers.py` and `cycles/test_base.py`; collected count still adds up to 32
+- [x] Quality checks — fix all issues (issue requires the `hub_ui_integration` tests and file size ≤ 650 lines)
+- [x] Commit message prepared
 
 ## Pull Request
 
