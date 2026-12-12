@@ -25,9 +25,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 1: Split `tests/cli/commands/test_init.py` — [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation: move deploy-skills and build-py tests into `test_init_deploy_skills.py` and `test_init_build_py.py` (31 tests collected)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: move deploy-skills and build-py tests into `test_init_deploy_skills.py` and `test_init_build_py.py` (31 tests collected)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: Split `tests/cli/commands/test_set_status.py` — [step_2.md](./steps/step_2.md)
 
