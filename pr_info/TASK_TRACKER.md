@@ -23,6 +23,19 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: Source split — `interactive_ops.py` and `settle_timer_backoff` ([step_1.md](./steps/step_1.md))
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 2: Test split — back-off and launch sections into new files ([step_2.md](./steps/step_2.md))
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks — fix all issues (the issue also requires pylint, vulture, lint-imports, tach, `check_file_size(max_lines=650)` and the `hub_ui_integration` marker)
+- [ ] Commit message prepared
 
 ## Pull Request
+
+- [ ] PR review — compact diff of the whole branch shows only moves, imports and the allowed edits
+- [ ] PR summary prepared
