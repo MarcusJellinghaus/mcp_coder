@@ -31,9 +31,9 @@
 In `tests/hub/core/cycles/test_interactive_reconcile.py`:
 
 1. Import the new module: `from mcp_coder.hub.core.cycles import interactive_launch, interactive_ops`.
-2. Change the import of `NOT_STARTED_REASON` to come from
-   `mcp_coder.hub.core.cycles.interactive_ops` (drop it from the `interactive_launch`
-   import list).
+2. Do **not** touch the `NOT_STARTED_REASON` import by hand: `move_symbol` (HOW, step 1)
+   rewrites it to `mcp_coder.hub.core.cycles.interactive_ops` itself. Only the fixture
+   loops below are edited by hand.
 3. In `fixture_fakes`, replace the single patch loop with two loops (the `_now` line stays):
 
 ```python
@@ -137,7 +137,9 @@ needed. Module docstring untouched.
 ## HOW — move procedure
 
 1. Dry-run `move_symbol` (source `interactive_launch.py`, dest `interactive_ops.py`) with
-   `NOT_STARTED_REASON`, `OpResult`, `_Batch`; apply.
+   `NOT_STARTED_REASON`, `OpResult`, `_Batch`; apply. Then check the
+   `NOT_STARTED_REASON` import in `test_interactive_reconcile.py`: it must come from
+   `interactive_ops`, exactly once. Fix it by hand only if `move_symbol` did not.
 2. Dry-run and apply `move_symbol` with `_restart`, `_start`, `_grace_wakes`.
    Order matters: constants/types first, else `interactive_ops` imports from
    `interactive_launch` → import cycle.
