@@ -25,9 +25,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 1: Split `tests/icoder/test_permissions_resolver.py` → `_frame` + `_permissions_resolver_helpers.py` — [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: Split `tests/icoder/test_icoder_permission_wiring.py` → `_langchain` + CI path + stale comments — [step_2.md](./steps/step_2.md)
 
