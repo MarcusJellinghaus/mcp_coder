@@ -42,7 +42,8 @@ Add the imports it needs to the conftest by hand: `cast` (from `typing`, next to
 fixture here keeps the `vulture_whitelist.py` comment for `access_denied_html` valid.
 
 **Dropped from `test_diagnostics.py`:** the local `BASE_URL`, `FIXTURE_ERROR` (with its
-comment line) and `_response`. They are byte-identical to the conftest ones.
+comment line) and `_response`. They are equivalent to the conftest ones: the assignments
+and `_response` match (the comments may differ).
 
 ## HOW
 - Imports from the conftest, matching the style of the `test_client_*` files:
@@ -83,7 +84,10 @@ collect-only over the 2 files == 55, else write one line to pr_info/.blocked.txt
 4. Read the compact diff against the base branch (`mcp__mcp-workspace__git` with `diff`,
    `pathspec=["tests/"]`; `pr_info/` is not part of this check). Only
    moves, imports, the new module docstrings, the `test_set_status.py` docstring bullet, the
-   `test_client_artifacts.py` file name and the conftest `_session` move may remain. If
+   `test_client_artifacts.py` file name, the conftest `_session` move, the removal of the
+   local `BASE_URL`, `FIXTURE_ERROR` and `_response` from `test_diagnostics.py`, the
+   intentional copy of `full_labels_config` (step 2) and the intentional copy of
+   `MALFORMED_TOML` (step 5) may remain. If
    anything else shows, write one line to `pr_info/.blocked.txt` and stop.
 
 ## DATA
