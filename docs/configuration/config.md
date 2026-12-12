@@ -136,6 +136,11 @@ post_issue_comments = true
 # update_issue_labels = false  # default true: set false to stop status labels advancing
 # post_issue_comments = false  # default true: set false to stop failure comments
 
+# [epic_run]
+# Settings for the /epic_run skill (read via `mcp-coder config get`)
+# lanes = 2
+# merge = "ask"
+
 [vscodeclaude]
 # VSCodeClaude session configuration
 # workspace_base = "C:/path/to/vscodeclaude/workspaces"
@@ -178,8 +183,11 @@ Coordinator-specific settings for GitHub API caching and Jenkins dispatch.
 |-------|------|-------------|----------|----------|
 | `cache_refresh_minutes` | integer | Minutes before GitHub API cache expires | No | 1440 (24 hours) |
 | `dispatch_delay_seconds` | integer | Seconds to wait after starting a build, before the next dispatch; must exceed the Jenkins quiet period (5 s default) | No | 15 |
+| `executor_capacity` | integer | Executor agents available to the bots (server-level). Shown by the hub and `/epic_run`; does not change the coordinator's capacity gate | No | unset (unknown) |
 
 A non-integer `dispatch_delay_seconds` is a config error (exit 1); a value ≤ 0 logs a warning and 15 is used. Why the delay exists: [Jenkins Setup → Executor Capacity Gate](../repository-setup/jenkins.md#executor-capacity-gate).
+
+A non-integer `executor_capacity` is a config error (exit 1); a value ≤ 0 logs a warning and is treated as unset.
 
 #### Configuration Examples
 
@@ -189,6 +197,7 @@ A non-integer `dispatch_delay_seconds` is a config error (exit 1); a value ≤ 0
 [coordinator]
 cache_refresh_minutes = 1440  # 24 hours (default)
 dispatch_delay_seconds = 15  # default
+# executor_capacity = 4  # optional; unset = unknown
 ```
 
 **Active Development (1-hour refresh):**
@@ -238,6 +247,25 @@ cache_refresh_minutes = 360  # 6 hours - balanced approach
 - Respects GitHub API rate limits
 - Enables frequent coordinator runs without API exhaustion
 - Particularly effective for repositories with 100+ issues
+
+### [epic_run]
+
+Settings for the `/epic_run` skill, read through `mcp-coder config get`.
+
+| Field | Type | Description | Required | Default |
+|-------|------|-------------|----------|---------|
+| `lanes` | integer | Parallel `issue_analyse_supervisor` lanes | No | 2 |
+| `merge` | string | `"ask"`, `"on"` or `"off"`: whether a run merges its sub-issues' PRs through `gh-tool merge-pr`; `"ask"` asks once at the start of the run | No | `"ask"` |
+
+A non-integer `lanes` is a config error (exit 1); a value ≤ 0 logs a warning and 2 is used. `merge` values are exact lowercase strings: any other string logs a warning and `"ask"` is used; `merge = true` (a TOML boolean) is a type error (exit 1).
+
+`merge` is independent of `[coordinator.repos.*] auto_merge`, which is the bot's own merge inside `create-pr` / `fix-ci` (see [Auto-merge](#auto-merge)).
+
+```toml
+[epic_run]
+lanes = 2      # default
+merge = "ask"  # default; "on" or "off" to skip the question
+```
 
 ### [mcp]
 
