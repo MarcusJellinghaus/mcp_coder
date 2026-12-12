@@ -23,6 +23,32 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: Move `bot_summary` out of `launch_bot.py`
+
+See [step_1.md](./steps/step_1.md)
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 2: Move `bot_config` out of `launch_bot.py`; split `test_bot_config.py`
+
+See [step_2.md](./steps/step_2.md)
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 3: Move `launch_bot_records` out of `launch_bot.py`; split `test_launch_bot_records.py`
+
+See [step_3.md](./steps/step_3.md)
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks — fix all issues
+- [ ] Issue acceptance checks pass (file size ≤ 650, collect-only "After" counts, `hub_ui_integration`, compact diff, issue-named checks — see step_3.md)
+- [ ] Commit message prepared
 
 ## Pull Request
+
+- [ ] PR review: compact diff against the base branch shows only moves, imports, patch targets and the allowed edits
+- [ ] PR summary prepared
