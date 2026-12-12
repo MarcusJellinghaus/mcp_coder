@@ -27,9 +27,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 1: Split `HubEngine` into `EnginePublish` → `EngineCommands` → `HubEngine` — [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation: logger string in `test_engine_sources.py`, create `engine_publish.py` and `engine_commands.py`, make `HubEngine` inherit from `EngineCommands`
-- [ ] Quality checks — fix all issues (issue requires the `hub_ui_integration` tests and no cyclic import for the new modules)
-- [ ] Commit message prepared
+- [x] Implementation: logger string in `test_engine_sources.py`, create `engine_publish.py` and `engine_commands.py`, make `HubEngine` inherit from `EngineCommands`
+- [x] Quality checks — fix all issues (issue requires the `hub_ui_integration` tests and no cyclic import for the new modules)
+- [x] Commit message prepared
 
 ### Step 2: Split `tests/hub/core/test_engine_cycles.py` — [step_2.md](./steps/step_2.md)
 
