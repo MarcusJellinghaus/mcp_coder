@@ -17,7 +17,7 @@ There is no test to add for this step: it changes skill prose only. The existing
    - "you work through the epic's sub-issues in epic order" → "you work through the sub-issues in work order (\"Flow\")".
 2. **"Flow": replace the first bullet** ("Read the epic's sub-issues with `github_subissue_list`, `max_results` above the default.") with `Work order:`:
    - At start and on each event, one `github_subissue_list(epic, order="work", max_results=100)` call. That one call serves the work picker, the `blocks` column and the merge-first text.
-   - Epic mode: its open rows in their order, then the other-repo children from the epic's text and the `add` issues, in their current order. List mode: the list order.
+   - Epic mode: its open rows in their order, then the other-repo children from the epic's text, in their current order. List mode: the list order.
    - The ranking is the tool's; never compute or re-sort it yourself.
    - Rows end at the first line not starting with `#` (a `critical path:` line and a `degraded (rate limit)` line may follow). Read only the markers `[blocked by …]`, `[blocks N]`, `[critical]`, `[cycle]`, which sit between the state and the title, before any `[untrusted @login]` prefix.
 3. **"Flow": other-repo bullet:** "They come in the order the text lists all children; if it lists only the other-repo ones, they come after the linked sub-issues." → "They come after the ranked sub-issues (\"Work order\")."
@@ -38,7 +38,7 @@ The only integration point is the MCP tool's `order` argument (mcp-workspace PR 
 
 ```
 rows = github_subissue_list(epic, order="work", max_results=100) until first non-"#" line
-order = open rows + other-repo children + add issues (current order)
+order = open rows + other-repo children (current order)
 for kind in 1..3: first unfinished, unheld sub-issue in order with work of that kind
 blocks column = row markers [blocks N] [critical] [cycle]
 merge-first(#X) = open rows whose [blocked by …] names #X (dropped when degraded)
