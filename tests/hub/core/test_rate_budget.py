@@ -17,7 +17,8 @@ from mcp_coder.hub.core.rate_budget import (
 )
 from mcp_coder.hub.core.scheduler import current_intervals
 from mcp_coder.mcp_workspace_github import RateLimitStatus
-from tests.hub.conftest import NOW, FakeClock, FakeCycle, FakeSource, make_snapshot
+from tests.hub.builders import NOW, make_snapshot
+from tests.hub.conftest import FakeClock, FakeCycle, FakeSource
 
 RESET = NOW + timedelta(minutes=10)
 

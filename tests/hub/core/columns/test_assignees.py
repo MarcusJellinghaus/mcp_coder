@@ -7,7 +7,7 @@ import pytest
 from mcp_coder.hub.core.assess.status import ASSIGNEES
 from mcp_coder.hub.core.columns.assignees import ASSIGNED_TO_COLUMN
 from mcp_coder.hub.core.model import CellMap, RowView
-from tests.hub.conftest import make_row
+from tests.hub.builders import make_row
 
 
 def _row(names: tuple[str, ...] | None) -> RowView:

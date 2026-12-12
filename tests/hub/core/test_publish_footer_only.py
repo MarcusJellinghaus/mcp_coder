@@ -41,8 +41,8 @@ from mcp_coder.hub.core.staleness import next_stale_at
 from mcp_coder.hub.core.state import StateView
 from mcp_coder.hub.core.view_modes import VIEW_MODES
 from mcp_coder.mcp_workspace_github import IssueData
+from tests.hub.builders import NOW, make_issue, make_registry, select_all
 from tests.hub.catalogue_config import CATALOGUE_CONFIG
-from tests.hub.conftest import NOW, make_issue, make_registry, select_all
 
 MINUTE = timedelta(minutes=1)
 SECONDS_3 = timedelta(seconds=3)

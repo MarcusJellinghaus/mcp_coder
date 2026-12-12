@@ -11,7 +11,8 @@ import pytest
 
 from mcp_coder.hub.core.columns import COLUMNS
 from mcp_coder.hub.core.model import Attention, FooterItem, GroupNode, RowView
-from tests.hub.conftest import DEFAULT_REPO, FakeEngine, make_row, make_snapshot
+from tests.hub.builders import DEFAULT_REPO, make_row, make_snapshot
+from tests.hub.conftest import FakeEngine
 
 pytestmark = pytest.mark.hub_ui_integration
 

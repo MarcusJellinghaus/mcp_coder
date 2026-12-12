@@ -17,14 +17,13 @@ from mcp_coder.hub.core.results import SourceResult
 from mcp_coder.hub.core.scheduler import DEBOUNCE, ItemState
 from mcp_coder.hub.core.sources.cpu import CPU
 from mcp_coder.hub.core.sources.cpu import SOURCE_NAME as CPU_SOURCE
+from tests.hub.builders import NOW, make_registry
 from tests.hub.conftest import (
-    NOW,
     EngineFactory,
     FakeClock,
     FakeCycle,
     FakeSource,
     SnapshotRecorder,
-    make_registry,
     wait_for,
 )
 from tests.hub.core.test_engine_cycles import HOUR, SECOND, _engine, _ran

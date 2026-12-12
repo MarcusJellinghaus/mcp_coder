@@ -26,7 +26,7 @@ from mcp_coder.hub.core.settings import Settings
 from mcp_coder.mcp_workspace_github import IssueData
 from mcp_coder.workflows.coordinator.cycle import DispatchCycleResult
 from mcp_coder.workflows.coordinator.dispatch_lock import LockHolder
-from tests.hub.conftest import make_issue, make_registry, make_snapshot
+from tests.hub.builders import make_issue, make_registry, make_snapshot
 from tests.hub.core.cycles.conftest import (
     START,
     Clock,

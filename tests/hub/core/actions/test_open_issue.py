@@ -10,7 +10,7 @@ from mcp_coder.hub.core.actions.open_issue import OPEN_ISSUE
 from mcp_coder.hub.core.options import HubOptions
 from mcp_coder.hub.core.results import ActionResult
 from mcp_coder.hub.core.settings import Settings
-from tests.hub.conftest import make_registry, make_row, make_snapshot
+from tests.hub.builders import make_registry, make_row, make_snapshot
 
 
 def _ctx() -> ActionContext:

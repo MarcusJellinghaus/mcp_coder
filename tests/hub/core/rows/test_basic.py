@@ -26,7 +26,7 @@ from mcp_coder.hub.core.rows.group_members import GROUP_MEMBERS_SELECTOR
 from mcp_coder.hub.core.rows.merged import KEPT_MERGED_SELECTOR
 from mcp_coder.mcp_workspace_github import IssueData
 from mcp_coder.workflows.vscodeclaude.types import SessionAction, StatusRow
-from tests.hub.conftest import DEFAULT_REPO, make_context, make_issue, make_row_facts
+from tests.hub.builders import DEFAULT_REPO, make_context, make_issue, make_row_facts
 
 S01 = "status-01:created"
 S01B = "status-01b:analysed-awaiting-blocker"

@@ -11,13 +11,8 @@ from mcp_coder.hub.core.labels import LabelCatalogue
 from mcp_coder.hub.core.model import HubSnapshot, RepoName
 from mcp_coder.hub.core.repos import RepoRegistry
 from mcp_coder.hub.core.results import ActionResult
-from tests.hub.conftest import (
-    FakeActionRunner,
-    FakeEngine,
-    make_issue,
-    make_row,
-    make_row_facts,
-)
+from tests.hub.builders import make_issue, make_row, make_row_facts
+from tests.hub.conftest import FakeActionRunner, FakeEngine
 
 
 def test_catalogue_fixture(catalogue: LabelCatalogue) -> None:

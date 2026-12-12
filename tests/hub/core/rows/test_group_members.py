@@ -13,7 +13,7 @@ from mcp_coder.hub.core.rows.group_members import (
     select_group_members,
 )
 from mcp_coder.mcp_workspace_github import IssueData
-from tests.hub.conftest import (
+from tests.hub.builders import (
     DEFAULT_REPO,
     make_catalogue,
     make_context,

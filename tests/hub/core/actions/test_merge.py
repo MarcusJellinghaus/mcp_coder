@@ -32,11 +32,8 @@ from mcp_coder.mcp_workspace_github import RepoIdentifier
 from mcp_coder.workflow_steps.merge import MergeOutcome
 from mcp_coder.workflow_utils.failure_handling import CommentField
 from mcp_coder.workflows.pr_health.assess import PrHealth
-from tests.hub.conftest import (
+from tests.hub.builders import (
     NOW,
-    EngineFactory,
-    FakeSource,
-    SnapshotRecorder,
     issue_facts,
     make_context,
     make_issue,
@@ -45,8 +42,8 @@ from tests.hub.conftest import (
     make_row,
     make_row_facts,
     make_snapshot,
-    wait_for,
 )
+from tests.hub.conftest import EngineFactory, FakeSource, SnapshotRecorder, wait_for
 
 REAL = catalogue_from_config(load_labels_config(get_labels_config_path()))
 SHA = "0123456789abcdef0123456789abcdef01234567"

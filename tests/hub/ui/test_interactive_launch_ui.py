@@ -22,13 +22,8 @@ from mcp_coder.hub.core.assess.interactive_session import (
 )
 from mcp_coder.hub.core.model import CellMap, RepoName, RowView
 from mcp_coder.hub.core.results import ActionResult
-from tests.hub.conftest import (
-    DEFAULT_REPO,
-    FakeActionRunner,
-    FakeEngine,
-    make_row,
-    make_snapshot,
-)
+from tests.hub.builders import DEFAULT_REPO, make_row, make_snapshot
+from tests.hub.conftest import FakeActionRunner, FakeEngine
 
 pytestmark = pytest.mark.hub_ui_integration
 

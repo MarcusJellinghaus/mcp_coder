@@ -11,7 +11,7 @@ import pytest
 from mcp_coder.hub.core.columns import COLUMNS
 from mcp_coder.hub.core.groups import FAVOURITES_KEY
 from mcp_coder.hub.core.model import GroupKey, GroupNode, HubSnapshot, RowView
-from tests.hub.conftest import DEFAULT_REPO, make_row, make_snapshot
+from tests.hub.builders import DEFAULT_REPO, make_row, make_snapshot
 
 pytestmark = pytest.mark.hub_ui_integration
 

@@ -14,7 +14,7 @@ from mcp_coder.hub.core.assess.status import (
 )
 from mcp_coder.hub.core.memory import PendingLabel, RowMemory
 from mcp_coder.hub.core.model import AssessContext, Attention
-from tests.hub.conftest import (
+from tests.hub.builders import (
     DEFAULT_REPO,
     make_catalogue,
     make_context,

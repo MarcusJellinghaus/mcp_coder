@@ -13,7 +13,7 @@ from mcp_coder.hub.core.actions.base import (
 )
 from mcp_coder.hub.core.model import HubSnapshot, RepoName, RowView
 from mcp_coder.hub.core.results import ActionResult
-from tests.hub.conftest import make_row, make_snapshot
+from tests.hub.builders import make_row, make_snapshot
 
 Call = tuple[str, RowView | None, RepoName | None]
 

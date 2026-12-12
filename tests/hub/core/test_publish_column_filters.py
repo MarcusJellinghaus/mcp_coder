@@ -15,7 +15,7 @@ from mcp_coder.hub.core.rows import ROW_SELECTORS
 from mcp_coder.hub.core.settings import Settings
 from mcp_coder.hub.core.state import StateView
 from mcp_coder.hub.core.view_modes import VIEW_MODES
-from tests.hub.conftest import NOW, issue_facts, make_issue, make_registry, select_all
+from tests.hub.builders import NOW, issue_facts, make_issue, make_registry, select_all
 
 REGISTRY = make_registry("a", "b")
 KEY_A = ("owner/a", 1)

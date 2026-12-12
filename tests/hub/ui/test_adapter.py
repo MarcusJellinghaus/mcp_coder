@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 
 from mcp_coder.hub.core.model import HubSnapshot
-from tests.hub.conftest import make_snapshot
+from tests.hub.builders import make_snapshot
 
 pytestmark = pytest.mark.hub_ui_integration
 

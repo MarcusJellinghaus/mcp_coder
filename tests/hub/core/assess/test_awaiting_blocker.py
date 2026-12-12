@@ -22,14 +22,14 @@ from mcp_coder.hub.core.sources.sessions import (
 )
 from mcp_coder.mcp_workspace_github import IssueData
 from mcp_coder.workflows.vscodeclaude.types import SessionAction, StatusRow
-from tests.hub.catalogue_config import CATALOGUE_CONFIG
-from tests.hub.conftest import (
+from tests.hub.builders import (
     DEFAULT_REPO,
     NOW,
     make_context,
     make_issue,
     make_row_facts,
 )
+from tests.hub.catalogue_config import CATALOGUE_CONFIG
 from tests.hub.session_fixtures import make_assessment, make_session
 
 S01B = "status-01b:analysed-awaiting-blocker"

@@ -18,7 +18,7 @@ from mcp_coder.hub.core.notify import (
     gate_open,
     worst_level,
 )
-from tests.hub.conftest import DEFAULT_REPO, NOW, make_row, make_snapshot
+from tests.hub.builders import DEFAULT_REPO, NOW, make_row, make_snapshot
 
 KEY = ("owner/repo", 1)
 

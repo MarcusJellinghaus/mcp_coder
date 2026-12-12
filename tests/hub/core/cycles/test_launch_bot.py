@@ -28,12 +28,8 @@ from mcp_coder.workflows.coordinator.cycle import (
     run_dispatch_cycle,
 )
 from mcp_coder.workflows.coordinator.dispatch_lock import DispatchLockError, LockHolder
-from tests.hub.conftest import (
-    EngineFactory,
-    make_registry,
-    make_snapshot,
-    wait_for,
-)
+from tests.hub.builders import make_registry, make_snapshot
+from tests.hub.conftest import EngineFactory, wait_for
 from tests.hub.core.cycles.conftest import (
     CLIENT,
     START,

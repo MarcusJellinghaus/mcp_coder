@@ -34,7 +34,7 @@ from mcp_coder.hub.core.results import ActionResult
 from mcp_coder.hub.core.settings import Settings
 from mcp_coder.hub.core.state import StateView
 from mcp_coder.hub.core.view_modes import VIEW_MODES
-from tests.hub.conftest import (
+from tests.hub.builders import (
     NOW,
     issue_facts,
     make_catalogue,

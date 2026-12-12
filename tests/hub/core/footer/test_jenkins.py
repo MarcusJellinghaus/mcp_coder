@@ -15,7 +15,7 @@ from mcp_coder.hub.core.model import Attention, Fact, FooterItem, PartKey, Sourc
 from mcp_coder.hub.core.sources.cpu import CPU
 from mcp_coder.hub.core.sources.jenkins import EXECUTORS, JenkinsExecutors
 from mcp_coder.jenkins_operations.models import BuildInfo, ExecutorSummary
-from tests.hub.conftest import NOW, make_snapshot
+from tests.hub.builders import NOW, make_snapshot
 
 JOB = "A/Executor"
 EARLIER = NOW - timedelta(minutes=30)

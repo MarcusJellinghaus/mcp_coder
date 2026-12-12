@@ -16,7 +16,7 @@ from mcp_coder.hub.core.history import HistoryPayload
 from mcp_coder.hub.core.model import HubSnapshot
 from mcp_coder.hub.core.options import HubOptions
 from mcp_coder.hub.core.settings import Settings
-from tests.hub.conftest import NOW, make_registry, make_row, make_snapshot
+from tests.hub.builders import NOW, make_registry, make_row, make_snapshot
 
 PAUSED_UNTIL: datetime = NOW + timedelta(minutes=10)
 

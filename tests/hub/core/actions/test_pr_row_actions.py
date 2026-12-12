@@ -14,7 +14,7 @@ from mcp_coder.hub.core.assess.pr_cell import PR_CELL, PrCell
 from mcp_coder.hub.core.model import CellMap, RowView
 from mcp_coder.hub.core.rows.favourites import LOCAL_FAVOURITES
 from mcp_coder.hub.core.sources.pr_health import UNLINKED_PRS
-from tests.hub.conftest import DEFAULT_REPO, make_row, make_snapshot
+from tests.hub.builders import DEFAULT_REPO, make_row, make_snapshot
 
 PR_NUMBER = 518
 PR_URL = f"https://github.com/{DEFAULT_REPO}/pull/{PR_NUMBER}"

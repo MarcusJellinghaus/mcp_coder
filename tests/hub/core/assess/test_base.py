@@ -17,7 +17,7 @@ from mcp_coder.hub.core.model import (
     PartKey,
     RowFacts,
 )
-from tests.hub.conftest import (
+from tests.hub.builders import (
     make_context,
     make_issue,
     make_registry,

@@ -21,7 +21,8 @@ from mcp_coder.hub.core.ui_registry import (
     MenuEntry,
     ToolbarToggle,
 )
-from tests.hub.conftest import FakeEngine, make_snapshot
+from tests.hub.builders import make_snapshot
+from tests.hub.conftest import FakeEngine
 
 pytestmark = pytest.mark.hub_ui_integration
 

@@ -21,7 +21,7 @@ from mcp_coder.hub.core.filters import (
     row_passes,
 )
 from mcp_coder.hub.core.model import RowView
-from tests.hub.conftest import make_catalogue, make_row
+from tests.hub.builders import make_catalogue, make_row
 
 _STATUS_02 = make_catalogue().status("status-02:awaiting-planning")
 

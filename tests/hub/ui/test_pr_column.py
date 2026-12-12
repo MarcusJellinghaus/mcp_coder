@@ -12,7 +12,8 @@ from mcp_coder.hub.core.actions import open_pr
 from mcp_coder.hub.core.assess.pr_cell import PrCell, PrFlag
 from mcp_coder.hub.core.columns import COLUMNS
 from mcp_coder.hub.core.model import Attention, CellMap, RowView
-from tests.hub.conftest import DEFAULT_REPO, FakeEngine, make_row, make_snapshot
+from tests.hub.builders import DEFAULT_REPO, make_row, make_snapshot
+from tests.hub.conftest import FakeEngine
 
 pytestmark = pytest.mark.hub_ui_integration
 

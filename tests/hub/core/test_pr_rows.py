@@ -23,7 +23,7 @@ from mcp_coder.hub.core.rows.favourites import LOCAL_FAVOURITES
 from mcp_coder.hub.core.settings import Settings
 from mcp_coder.hub.core.sources.pr_health import UNLINKED_PRS, OpenPrs, PrRowData
 from mcp_coder.workflows.pr_health.assess import PrHealth
-from tests.hub.conftest import (
+from tests.hub.builders import (
     DEFAULT_REPO,
     make_context,
     make_registry,

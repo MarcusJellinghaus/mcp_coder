@@ -21,7 +21,7 @@ from mcp_coder.hub.core.results import ActionResult
 from mcp_coder.hub.core.settings import Settings
 from mcp_coder.hub.core.ui_registry import MENU_ENTRIES
 from mcp_coder.utils.subprocess_runner import CommandResult
-from tests.hub.conftest import make_registry, make_snapshot
+from tests.hub.builders import make_registry, make_snapshot
 
 
 def _ctx(no_launch: bool = False) -> ActionContext:

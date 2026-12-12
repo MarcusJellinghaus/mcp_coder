@@ -22,16 +22,8 @@ from mcp_coder.workflows.vscodeclaude.types import (
     SessionAssessment,
     VSCodeClaudeSession,
 )
-from tests.hub.conftest import (
-    DEFAULT_REPO,
-    NOW,
-    PART_CELL,
-    EngineFactory,
-    FakeSource,
-    SnapshotRecorder,
-    make_issue,
-    part_cell,
-)
+from tests.hub.builders import DEFAULT_REPO, NOW, PART_CELL, make_issue, part_cell
+from tests.hub.conftest import EngineFactory, FakeSource, SnapshotRecorder
 from tests.hub.session_fixtures import make_assessment, make_session
 
 K1 = (DEFAULT_REPO, 1)

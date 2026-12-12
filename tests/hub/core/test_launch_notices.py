@@ -21,7 +21,7 @@ from mcp_coder.hub.core.settings import (
     Settings,
     SettingsStore,
 )
-from tests.hub.conftest import make_registry, make_repo_ref
+from tests.hub.builders import make_registry, make_repo_ref
 
 LAUNCH_LOGGER = "mcp_coder.hub.launch"
 BOT_LOGGER = "mcp_coder.hub.bot"

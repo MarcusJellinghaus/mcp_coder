@@ -5,7 +5,7 @@ from __future__ import annotations
 from mcp_coder.hub.core.assess.base import RowDraft
 from mcp_coder.hub.core.assess.epic import EpicContributor
 from mcp_coder.hub.core.model import LinkIndex
-from tests.hub.conftest import DEFAULT_REPO, make_context, make_issue, make_row_facts
+from tests.hub.builders import DEFAULT_REPO, make_context, make_issue, make_row_facts
 
 KEY = (DEFAULT_REPO, 1)
 OTHER = (DEFAULT_REPO, 2)

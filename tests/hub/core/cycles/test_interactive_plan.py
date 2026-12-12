@@ -27,7 +27,7 @@ from mcp_coder.workflows.vscodeclaude.types import (
     StatusRow,
     VSCodeClaudeSession,
 )
-from tests.hub.conftest import NOW, make_issue, make_registry
+from tests.hub.builders import NOW, make_issue, make_registry
 from tests.hub.session_fixtures import make_session
 
 A = "owner/a"

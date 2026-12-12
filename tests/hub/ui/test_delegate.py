@@ -11,7 +11,7 @@ from mcp_coder.hub.core.actions.base import Action, ActionContext
 from mcp_coder.hub.core.columns import COLUMNS
 from mcp_coder.hub.core.model import HubSnapshot, RepoName, RowView
 from mcp_coder.hub.core.results import ActionResult
-from tests.hub.conftest import DEFAULT_REPO, make_catalogue, make_row, make_snapshot
+from tests.hub.builders import DEFAULT_REPO, make_catalogue, make_row, make_snapshot
 
 pytestmark = pytest.mark.hub_ui_integration
 

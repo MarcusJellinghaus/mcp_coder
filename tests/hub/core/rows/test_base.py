@@ -7,7 +7,7 @@ from collections.abc import Mapping
 from mcp_coder.hub.core.model import AssessContext, IssueKey, RowFacts, Scope
 from mcp_coder.hub.core.rows.base import RowSelector, SelectFn, run_selectors
 from mcp_coder.mcp_workspace_github import IssueData
-from tests.hub.conftest import make_context, make_issue, make_row_facts
+from tests.hub.builders import make_context, make_issue, make_row_facts
 
 K1: IssueKey = ("owner/repo", 1)
 K2: IssueKey = ("owner/repo", 2)

@@ -30,7 +30,7 @@ from mcp_coder.workflows.coordinator.cycle import (
     DispatchCycleResult,
     DispatchRecord,
 )
-from tests.hub.conftest import (
+from tests.hub.builders import (
     make_issue,
     make_registry,
     make_snapshot,

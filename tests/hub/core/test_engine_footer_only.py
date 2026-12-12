@@ -23,16 +23,8 @@ from mcp_coder.hub.core.sources.base import FactSource
 from mcp_coder.hub.core.sources.cpu import CPU
 from mcp_coder.hub.core.sources.cpu import SOURCE_NAME as CPU_SOURCE
 from mcp_coder.mcp_workspace_github import GitHubRateLimitError
-from tests.hub.conftest import (
-    NOW,
-    EngineFactory,
-    FakeClock,
-    FakeSource,
-    FnContributor,
-    SnapshotRecorder,
-    issue_facts,
-    make_registry,
-)
+from tests.hub.builders import NOW, FnContributor, issue_facts, make_registry
+from tests.hub.conftest import EngineFactory, FakeClock, FakeSource, SnapshotRecorder
 
 MINUTE = timedelta(minutes=1)
 CPU_INTERVAL = timedelta(seconds=3)

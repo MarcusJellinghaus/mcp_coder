@@ -44,7 +44,7 @@ from mcp_coder.hub.core.view_modes import VIEW_MODES
 from mcp_coder.workflows.vscodeclaude.types import (
     StatusRow,
 )
-from tests.hub.conftest import (
+from tests.hub.builders import (
     NOW,
     issue_facts,
     make_catalogue,

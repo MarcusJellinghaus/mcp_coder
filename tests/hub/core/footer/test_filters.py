@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from mcp_coder.hub.core.footer.filters import render_filters_active
 from mcp_coder.hub.core.model import Attention, FooterItem
-from tests.hub.conftest import make_snapshot
+from tests.hub.builders import make_snapshot
 
 
 def test_no_filters_is_hidden() -> None:

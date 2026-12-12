@@ -29,19 +29,21 @@ from mcp_coder.hub.core.model import (
 from mcp_coder.hub.core.repos import RepoRegistry
 from mcp_coder.hub.core.results import RefreshOutcome, SourceResult
 from mcp_coder.hub.core.rows.base import RowSelector
-from tests.hub.conftest import (
+from tests.hub.builders import (
     NOW,
     PART_CELL,
-    EngineFactory,
-    FakeClock,
-    FakeSource,
     FnContributor,
-    SnapshotRecorder,
     issue_facts,
     make_issue,
     make_registry,
     part_cell,
     select_all,
+)
+from tests.hub.conftest import (
+    EngineFactory,
+    FakeClock,
+    FakeSource,
+    SnapshotRecorder,
     wait_for,
 )
 

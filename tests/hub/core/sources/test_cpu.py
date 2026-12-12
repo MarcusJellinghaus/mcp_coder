@@ -7,7 +7,8 @@ from datetime import timedelta
 from mcp_coder.hub.core.settings import Settings
 from mcp_coder.hub.core.sources.base import PollContext
 from mcp_coder.hub.core.sources.cpu import CPU, CpuSource
-from tests.hub.conftest import NOW, FakeClock, make_registry, make_snapshot
+from tests.hub.builders import NOW, make_registry, make_snapshot
+from tests.hub.conftest import FakeClock
 
 
 class Reader:

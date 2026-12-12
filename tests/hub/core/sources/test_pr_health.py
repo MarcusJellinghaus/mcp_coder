@@ -29,7 +29,8 @@ from mcp_coder.mcp_workspace_github import (
     RepoIdentifier,
 )
 from mcp_coder.workflows.pr_health.assess import PrHealth
-from tests.hub.conftest import FakeClock, make_issue, make_registry, make_snapshot
+from tests.hub.builders import make_issue, make_registry, make_snapshot
+from tests.hub.conftest import FakeClock
 
 PR_CREATED = "status-10:pr-created"
 MERGE_CONFLICT = "status-71:merge-conflict"

@@ -9,7 +9,7 @@ from mcp_coder.hub.core.assess.relations import (
     RelationsContributor,
 )
 from mcp_coder.hub.core.model import IssueKey, LinkIndex
-from tests.hub.conftest import DEFAULT_REPO, make_context, make_issue, make_row_facts
+from tests.hub.builders import DEFAULT_REPO, make_context, make_issue, make_row_facts
 
 KEY = (DEFAULT_REPO, 1)
 PARENT = (DEFAULT_REPO, 10)

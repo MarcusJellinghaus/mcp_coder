@@ -17,7 +17,7 @@ from mcp_coder.hub.core.settings_ui import (
     ChoreIssue,
     setting_key,
 )
-from tests.hub.conftest import make_issue, make_snapshot
+from tests.hub.builders import make_issue, make_snapshot
 
 REPO = RepoName("a")
 

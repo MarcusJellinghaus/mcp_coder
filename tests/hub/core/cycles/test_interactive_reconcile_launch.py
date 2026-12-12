@@ -19,7 +19,7 @@ from mcp_coder.hub.core.cycles.launch_log import LOGGER_NAME
 from mcp_coder.hub.core.scheduler import ItemState, due
 from mcp_coder.workflows.vscodeclaude.detection import LAUNCH_GRACE_SECONDS
 from mcp_coder.workflows.vscodeclaude.types import SessionAction, VSCodeClaudeSession
-from tests.hub.conftest import NOW
+from tests.hub.builders import NOW
 from tests.hub.core.cycles.test_interactive_reconcile import (
     Fakes,
     _assessment,

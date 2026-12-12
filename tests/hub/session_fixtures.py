@@ -13,7 +13,7 @@ from mcp_coder.workflows.vscodeclaude.types import (
     Transition,
     VSCodeClaudeSession,
 )
-from tests.hub.conftest import DEFAULT_REPO
+from tests.hub.builders import DEFAULT_REPO
 
 
 def make_session(

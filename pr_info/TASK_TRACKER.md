@@ -25,9 +25,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 1: Move hub test builders to `tests/hub/builders.py` — [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation: create `builders.py` (blocks A and B moved unchanged), rewrite builder imports, update `catalogue_config.py` docstring; collect-only count of `tests/hub` unchanged
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: create `builders.py` (blocks A and B moved unchanged), rewrite builder imports, update `catalogue_config.py` docstring; collect-only count of `tests/hub` unchanged
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: Move hub test fakes to `tests/hub/fakes.py`, conftest keeps fixtures only — [step_2.md](./steps/step_2.md)
 

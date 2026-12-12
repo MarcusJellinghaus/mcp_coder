@@ -38,7 +38,7 @@ from mcp_coder.workflows.vscodeclaude.types import (
     VSCodeClaudeSession,
     VSCodeClaudeSessionStore,
 )
-from tests.hub.conftest import (
+from tests.hub.builders import (
     NOW,
     make_issue,
     make_registry,

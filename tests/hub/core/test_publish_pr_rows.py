@@ -30,7 +30,7 @@ from mcp_coder.hub.core.sources.pr_health import (
 from mcp_coder.hub.core.state import StateView
 from mcp_coder.hub.core.view_modes import VIEW_MODES
 from mcp_coder.workflows.pr_health.assess import PrHealth
-from tests.hub.conftest import NOW, issue_facts, make_registry, select_all
+from tests.hub.builders import NOW, issue_facts, make_registry, select_all
 
 REGISTRY = make_registry("a", "b")
 KEY_A = ("owner/a", 1)

@@ -12,7 +12,7 @@ from mcp_coder.hub.core.favourite_entries import (
 )
 from mcp_coder.hub.core.model import IssueKey
 from mcp_coder.hub.core.settings import DEFAULTS, Settings
-from tests.hub.conftest import make_registry
+from tests.hub.builders import make_registry
 
 
 def _settings(*entries: object) -> Settings:

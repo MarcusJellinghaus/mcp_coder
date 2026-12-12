@@ -14,7 +14,7 @@ from mcp_coder.hub.core.assess.kept_merged import (
     is_kept_closed,
 )
 from mcp_coder.hub.core.model import Attention, RowFacts, RowView
-from tests.hub.conftest import make_context, make_issue, make_row_facts
+from tests.hub.builders import make_context, make_issue, make_row_facts
 
 S01 = "status-01:created"
 S04 = "status-04:plan-review"

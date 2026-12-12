@@ -16,7 +16,7 @@ from mcp_coder.hub.core.view_modes import (
     apply_highlight,
     resolve_view_mode,
 )
-from tests.hub.conftest import make_row
+from tests.hub.builders import make_row
 
 PICK = ("owner/repo", 1)
 OTHER = ("owner/repo", 2)

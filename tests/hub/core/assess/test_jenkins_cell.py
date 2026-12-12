@@ -16,7 +16,7 @@ from mcp_coder.hub.core.memory import RowMemory
 from mcp_coder.hub.core.model import CellMap, Fact, PartKey, RowFacts
 from mcp_coder.hub.core.sources.jenkins import EXECUTORS, JENKINS, JenkinsPart
 from mcp_coder.jenkins_operations.models import BuildInfo
-from tests.hub.conftest import (
+from tests.hub.builders import (
     DEFAULT_REPO,
     NOW,
     make_context,

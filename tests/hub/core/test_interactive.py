@@ -15,7 +15,7 @@ from mcp_coder.hub.core.interactive import (
     snapshot_cache,
 )
 from mcp_coder.hub.core.model import RepoName, RepoState
-from tests.hub.conftest import (
+from tests.hub.builders import (
     NOW,
     make_issue,
     make_registry,

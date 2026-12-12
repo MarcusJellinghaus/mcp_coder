@@ -18,7 +18,7 @@ from mcp_coder.hub.core.rows.merged import (
     select_kept_merged,
 )
 from mcp_coder.mcp_workspace_github import IssueData
-from tests.hub.conftest import DEFAULT_REPO, make_context, make_issue, make_row
+from tests.hub.builders import DEFAULT_REPO, make_context, make_issue, make_row
 
 S01 = "status-01:created"
 S04 = "status-04:plan-review"

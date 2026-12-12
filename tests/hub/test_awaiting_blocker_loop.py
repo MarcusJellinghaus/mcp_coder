@@ -30,7 +30,7 @@ from mcp_coder.workflows.vscodeclaude.issues import (
 )
 from mcp_coder.workflows.vscodeclaude.status import status_rows
 from mcp_coder.workflows.vscodeclaude.types import StatusRow
-from tests.hub.conftest import (
+from tests.hub.builders import (
     DEFAULT_REPO,
     NOW,
     make_context,

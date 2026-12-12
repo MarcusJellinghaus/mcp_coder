@@ -33,7 +33,7 @@ from mcp_coder.mcp_workspace_github import (
     IssueEventType,
     IssueIdentityMismatchError,
 )
-from tests.hub.conftest import make_repo_ref
+from tests.hub.builders import make_repo_ref
 
 T0 = datetime(2026, 1, 1, 10, 0, 0, tzinfo=UTC)
 

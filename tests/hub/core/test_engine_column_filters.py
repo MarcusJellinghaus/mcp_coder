@@ -9,13 +9,8 @@ from typing import Any
 from mcp_coder.hub.core.columns.basic import REPO_COLUMN
 from mcp_coder.hub.core.engine import HubEngine
 from mcp_coder.hub.core.results import SourceResult
-from tests.hub.conftest import (
-    EngineFactory,
-    FakeSource,
-    SnapshotRecorder,
-    issue_facts,
-    make_registry,
-)
+from tests.hub.builders import issue_facts, make_registry
+from tests.hub.conftest import EngineFactory, FakeSource, SnapshotRecorder
 
 DORMANT = {"column_filters": {"gone": ["x"]}}
 

@@ -27,7 +27,7 @@ from mcp_coder.hub.core.sources.jenkins import (
     JenkinsPart,
 )
 from mcp_coder.jenkins_operations.models import BuildInfo, ExecutorSummary
-from tests.hub.conftest import (
+from tests.hub.builders import (
     NOW,
     make_context,
     make_issue,
