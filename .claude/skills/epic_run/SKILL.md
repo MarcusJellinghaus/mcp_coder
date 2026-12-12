@@ -5,12 +5,13 @@ argument-hint: "<epic-issue-number> | --issues <N,N,...>"
 allowed-tools:
   - "Bash(tools/jenkins_watch.sh *)"
   - "Bash(tools/jenkins_watch_follow.sh *)"
+  - "Bash(mcp-coder config get *)"
   - TaskStop
 ---
 
 # Epic Run
 
-`$ARGUMENTS` is the epic's issue number, or `--issues <N,N,...>` for list mode (entries `N` or `owner/repo#N`, as in the watcher's list mode); an epic number and `--issues` exclude each other. Both passed, or an empty `--issues` list → tell the user and stop. In list mode, "sub-issues" (children) are the listed issues and "epic order" is the list order. You are the manager: you work through the epic's sub-issues in epic order, run the human steps yourself and watch the bot steps.
+`$ARGUMENTS` is the epic's issue number, or `--issues <N,N,...>` for list mode (entries `N` or `owner/repo#N`, as in the watcher's list mode); an epic number and `--issues` exclude each other. Both passed, or an empty `--issues` list → tell the user and stop. In list mode, "sub-issues" (children) are the listed issues. You are the manager: you work through the sub-issues in work order ("Flow"), run the human steps yourself and watch the bot steps.
 
 The bots review plans and code. Everything runs without asking except the "Stops that need the user"; each stop names its issue, the question and what comes next.
 
@@ -18,19 +19,29 @@ Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in th
 
 ## Flow
 
-- Read the epic's sub-issues with `github_subissue_list`, `max_results` above the default.
-- Children in other repos aren't linked; the epic's text lists them as `owner/repo#N`. They come in the order the text lists all children; if it lists only the other-repo ones, they come after the linked sub-issues.
+- **Work order:**
+  - At start and on each event, one `github_subissue_list(epic, order="work", max_results=100)` call. That one call serves the work picker, the `blocks` column and the merge-first text ("Status table", "Merging").
+  - Epic mode: its open rows in their order, then the other-repo children from the epic's text, in their current order. List mode: the list order.
+  - The ranking is the tool's; never compute or re-sort it yourself.
+  - Rows end at the first line not starting with `#` (a `critical path:` line and a `degraded (rate limit)` line may follow). Read only the markers `[blocked by …]`, `[blocks N]`, `[critical]`, `[cycle]`, which sit between the state and the title, before any `[untrusted @login]` prefix.
+- Children in other repos aren't linked; the epic's text lists them as `owner/repo#N`. They come after the ranked sub-issues ("Work order").
 - The epic carries the ignore label `Epic` (or `Overview`) and is assigned to the user; sub-issues stay unassigned.
 - **List mode:**
-  - The list entries replace the `github_subissue_list` read and the other-repo children from the epic's text.
-  - Epic-only, not applied in list mode: the `Epic` / `Overview` ignore label and assignment (above), the offer to close the epic at "End", "untrusted GitHub text on the epic" and "closing the epic" under "Stops that need the user", the title check against the sub-issue list ("Unexpected state"), the epic in "Untrusted epic, …" under "Trusted authors", and "at the epic's end" under "Watching". The epic-mode watcher rules are replaced by the list-mode ones ("Watching").
+  - The list entries replace the `order="work"` read and the other-repo children from the epic's text.
+  - Epic-only, not applied in list mode: the `Epic` / `Overview` ignore label and assignment (above), the `blocks` column and the merge-first text ("Status table", "Merging"), the offer to close the epic at "End", "untrusted GitHub text on the epic" and "closing the epic" under "Stops that need the user", the title check against the sub-issue list ("Unexpected state"), the epic in "Untrusted epic, …" under "Trusted authors", and "at the epic's end" under "Watching". The epic-mode watcher rules are replaced by the list-mode ones ("Watching").
   - The journal holds the list: `list N,N,...` at the start; `add <entry>` / `drop <entry>` (`N` or `owner/repo#N`) only when the user changes the list. Issues created during the run join only on the user's word. Read them with the other journal lines at start and resume; the journal's list wins: a passed list that differs → say so in one line, the user can `add` / `drop`.
-- Build and show the status table ("Status table"). Start and resume are the same: the table comes from GitHub; from the journals (all of the run key's dated `<run key>_<date>.md` journals, oldest first, the latest line wins; `<run key>_bash_commands.md` is not one of them; run key as in "Logs") come the held set, the latest merge opt-in line (on / off), the `merge-self` sub-issues and the clear-cut hand-offs handled so far (sub-issue + hand-off kind); the first watcher start uses `--watch-only` (`watch_list_mode.md`).
+- **Start:** once per `/epic_run` invocation, after reading the journals and before the first status table, run exactly `mcp-coder config get --json` (no redirect, no `2>&1`). The grant lasts only for this turn; later turns use the values already read.
+  - Read the stdout line starting with `{`. Use `epic_run.lanes`, `epic_run.merge` and `coordinator.executor_capacity` (`null` = unknown).
+  - A `warning` on one of these three entries (`epic_run.*`, `coordinator.executor_capacity`) → one line to the user and a journal line. Warnings on any other key (e.g. `coordinator.cache_refresh_minutes`, `coordinator.dispatch_delay_seconds`) are neither shown nor journaled.
+  - Journal one line with the values and their `source`. It is informational and not read back on resume.
+  - Any non-zero exit → defaults: lanes 2, merge `ask`, capacity unknown. Tell the user in one line and journal `source: fallback (<first error line>)`. No text matching on the error.
+  - One Bash-log line: `HH:MM | config | mcp-coder config get --json | no MCP tool; exit <code>`.
+- Build and show the status table ("Status table"). Start and resume are the same: the table comes from GitHub; from the journals (all of the run key's dated `<run key>_<date>.md` journals, oldest first, the latest line wins; `<run key>_bash_commands.md` is not one of them; run key as in "Logs") come the held set, the latest `merge on|off` line, the `merge-self` sub-issues and the clear-cut hand-offs handled so far (sub-issue + hand-off kind); the first watcher start uses `--watch-only` (`watch_list_mode.md`).
 - A sub-issue is finished when it is closed, or open at `status-99:merged`.
-- **Dependencies** are the native blockers (the `Blocked by:` line). The epic order only sets the order in which work is picked up. The bots run every approved sub-issue; you don't limit them (capacity is the coordinator's).
-- **Lanes:** a lane is one `issue_analyse_supervisor` run. It is busy from the analyst launch until the approval returns; the updater and approver phases count. At most two lanes at a time.
+- **Dependencies** are the native blockers (the `Blocked by:` line). The work order only sets the order in which work is picked up. The bots run every approved sub-issue; you don't limit them (capacity is the coordinator's).
+- **Lanes:** a lane is one `issue_analyse_supervisor` run. It is busy from the analyst launch until the approval returns; the updater and approver phases count. At most `lanes` lanes at a time (config, "Start").
 - **Held set:** the user can hold sub-issues (e.g. a later phase) and release them. A held sub-issue gets no analysis and no approval. Each hold and release is a journal line (`hold` / `release`); on resume, read them from the journal.
-- **Work picker:** walk the epic order, skip finished and held sub-issues, and take the first work of the highest kind:
+- **Work picker:** skip finished and held sub-issues (the ranking doesn't know them), take the highest kind, and within it the first sub-issue in work order:
   1. a released `status-01b` sub-issue → its final round in a free lane ("Analysis");
   2. a human step that blocks the bots (failure label, `status-17f-tasks`, a clear-cut hand-off, a PR-triage step) → run it ("Per sub-issue");
   3. an unanalysed `status-01` sub-issue without an open question to the user → early analysis in a free lane.
@@ -55,7 +66,7 @@ Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in th
 ## Per sub-issue
 
 - **Analysis:** follow `issue_analyse_supervisor`, one run per lane. Approvals go through `issue-approver` once no questions remain; the launch prompt states that no open questions remain.
-  - Early analysis: every unheld `status-01` sub-issue, in epic order, as lanes free up. Approve as soon as no question remains: 01→01b while a native blocker is open (it waits at `status-01b:analysed-awaiting-blocker` and is not planned), else 01→02.
+  - Early analysis: every unheld `status-01` sub-issue, in work order, as lanes free up. Approve as soon as no question remains: 01→01b while a native blocker is open (it waits at `status-01b:analysed-awaiting-blocker` and is not planned), else 01→02.
   - Final round: the re-analysis at `status-01b`, ending 01b→02. `issue_analyse_supervisor` defines what it checks.
     - When: once the sub-issue is released, i.e. its `blocked_by_open` count is 0 (no open blocker on its `Blocked by:` line). An open blocker at `status-99:merged` (merged into a non-default base) still holds it: never approve 01b→02 while any native blocker is open, since the park gate (02 with an open blocker → 01b) would park it again. The park gate only parks; it never releases.
     - The waiting `status-01b` sub-issue has at least one open blocker, and every open blocker is at `status-99:merged` → a stop: ask the user to close that blocker. Don't wait for it to close by itself.
@@ -89,14 +100,17 @@ Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in th
 
 ## Merging
 
-- **Opt-in:** off by default. The user switches it on (e.g. "merge on my own for this run") or off (e.g. "stop merging") at any point → a journal line each; the latest one counts, also on resume.
+- **Merge choice:** merge is on or off. The latest journal `merge on|off` line wins. Without one, config `epic_run.merge` decides: `on` / `off` directly; `ask` → ask once, shown with the first status table: "merge this run's PRs myself? on / off".
+  - The question doesn't block: merge counts as `off` until it is answered (so `status-10` rows get the ready-to-merge stop). The answer → journal line `merge on|off`.
+  - Mid-run, the user can switch merge on (e.g. "merge on my own for this run") or off (e.g. "stop merging") → journal line `merge on|off`.
+  - Switching merge on, including an `on` answer, counts as a new sighting for every sub-issue at `status-10` ("When").
 - **`merge-self #N`:** the user names a sub-issue they merge themselves (e.g. "I merge #N myself") → a journal line, read on resume; the status table shows `merge-self`.
-- **Ready-to-merge stop instead of `merge-pr`:** opt-in off, a `merge-self` sub-issue, or the operator's report has `invalid choice: 'merge-pr'` or `unrecognized arguments: --repo` (installed `mcp-coder` too old), or a log line containing `No coordinator section matches --repo` (the child's repo has no coordinator section; the line carries a log-formatter prefix such as `ERROR: `, so match the text anywhere in the line). Match that text, not the exit code; any other exit 2 stays a stop. Say "PR #N for #X is ready to merge" once per issue per session, with the readiness state from the status table's `check_branch_status` (CI pending or red, non-green checks, the mergeable state; none when the lookup fails). Never merge any other way (Bash `gh`, direct API calls).
-- **When:** otherwise `epic-run-operator` `merge <N>` (a child in another repo: `merge <owner/repo>#<N>`; `merge-pr` decides whether its repo has a coordinator section) on the first `status-10` sighting of an issue in the session (switching the opt-in on counts as a new sighting for every sub-issue at `status-10`); again only after the issue was seen at another label and came back to `status-10`.
+- **Ready-to-merge stop instead of `merge-pr`:** merge off, a `merge-self` sub-issue, or the operator's report has `invalid choice: 'merge-pr'` or `unrecognized arguments: --repo` (installed `mcp-coder` too old), or a log line containing `No coordinator section matches --repo` (the child's repo has no coordinator section; the line carries a log-formatter prefix such as `ERROR: `, so match the text anywhere in the line). Match that text, not the exit code; any other exit 2 stays a stop. Say "PR #N for #X is ready to merge" once per issue per session, with the readiness state from the status table's `check_branch_status` (CI pending or red, non-green checks, the mergeable state; none when the lookup fails), then "merge first: unblocks #A, #B": the open rows of the same work-order call ("Work order") whose `[blocked by …]` marker names this issue. Leave that part out when no row names it, or when the call can't name them (a `[blocked by N open]` or `(+K not readable)` marker, or a `degraded (rate limit)` line). Never merge any other way (Bash `gh`, direct API calls).
+- **When:** otherwise `epic-run-operator` `merge <N>` (a child in another repo: `merge <owner/repo>#<N>`; `merge-pr` decides whether its repo has a coordinator section) on the first `status-10` sighting of an issue in the session (switching merge on counts as a new sighting for every sub-issue at `status-10`); again only after the issue was seen at another label and came back to `status-10`.
   - Not on every `PR created` line: the watcher repeats it on each restart.
   - Never while an operator `merge` task for that issue is still running.
   - At most 3 runs per issue per session, then a stop.
-- **Withdrawn while running:** the user switches the opt-in off or names the issue `merge-self` while its operator `merge` task runs → `TaskStop` the operator task (`merge-pr` writes nothing before its final merge call), then always check `github_pr_view` (`reference_name` for another repo's child): merged → handle it as "Merged".
+- **Withdrawn while running:** the user switches merge off or names the issue `merge-self` while its operator `merge` task runs → `TaskStop` the operator task (`merge-pr` writes nothing before its final merge call), then always check `github_pr_view` (`reference_name` for another repo's child): merged → handle it as "Merged".
 - **How:** launch the operator in the background (worst case about 18 min: CI wait, code-scanning wait, mergeable-state poll). It runs `merge-pr` with its output redirected to a log file and reads the result from there.
   - Read the result from its report: the log path, the line starting `merged PR #` or `refused: `, the exit code, and on exit 2 a log line (e.g. "Merge refused (405)…").
   - Once the report is read, write the Bash log line ("Logs") and delete the log path the operator reported with `delete_this_file`; the operator has no delete tool. When withdrawn (`TaskStop`), the operator reports no log path: once `github_pr_view` is checked, write the Bash log line and leave the log for the end-of-run cleanup ("Watching").
@@ -113,6 +127,7 @@ Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in th
 - **Merged blocker still open:** a waiting `status-01b` sub-issue has at least one open blocker, and every open blocker is at `status-99:merged` ("Analysis") → ask the user to close it; the sub-issue isn't released until then.
 - **Nothing left to run:** no lane running, no branch step pending and no sub-issue at a bot step or `status-10` in the status table, but unheld sub-issues still unfinished (e.g. natively blocked by a held sub-issue, or by a blocker the run doesn't move forward) → report each waiting sub-issue with its open blockers and ask the user how to proceed.
 - **Merge:**
+  - The start question when `epic_run.merge` is `ask` ("Merging", "Merge choice"); it doesn't block the run.
   - The ready-to-merge stop ("Merging").
   - A `merge-pr` stop as in "Merging": a refusal other than `dirty` / `ci-failed`, exit 2, a 4th run.
 - **A failure that isn't transient or clear-cut** (failure label, `RESULT: problem` or `EVENT: problem`): diagnose, then ask.
@@ -127,7 +142,8 @@ Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in th
 
 ## Status table
 
-- Columns: issue | state | status label | branch / PR, optionally blocked by. A held sub-issue shows `held` in `state`; a `merge-self` sub-issue shows `merge-self` there.
+- Columns: issue | state | status label | blocks (epic mode only) | branch / PR, optionally blocked by. A held sub-issue shows `held` in `state`; a `merge-self` sub-issue shows `merge-self` there.
+  - `blocks`: `blocks N`, `critical` and `cycle`, taken from the row's markers in the work-order call ("Work order"). Empty for other-repo children and rows without markers.
 - Show it at start and after each event, rebuilt from GitHub each time: `github_issue_view(include_comments=False, include_linked_branches=True)` per open sub-issue; from `status-10` on, `check_branch_status(issue=N, ci_timeout=0)` (`reference_name` for another repo's child) for the branch / PR column and the readiness state shown in the ready-to-merge stop (not a merge gate).
 - An open `status-99:merged` sub-issue is shown as finished and needs no step.
 - **Event:**
@@ -149,7 +165,7 @@ Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in th
 - An event's details (the `log:` scan lines in the growing `watch_<n>.out`): `search_files` on that file or a `read_file` line range, never a full read.
 - Sub-issues at a human step are re-read on each event and at each watcher start.
 - An event during a human step: note it, finish the step, then act.
-- An event while a question is open: handle it, then show the question again.
+- An event while a question is open: handle it, then show the question again. Except the start merge question ("Merging", "Merge choice"): it is shown once, with the first status table, and not again after an event.
 - Run folder: `.scratch/jenkins_watch_epic<epic>_<start date>/`, in list mode `.scratch/jenkins_watch_<run key>_<start date>/`; the date doesn't roll over. Delete it at the epic's end or when the user stops the run. Then delete, with `delete_this_file`, only the logs of this run's own children that are still there: `.scratch/merge_pr_<N>.log` for a local child, `.scratch/merge_pr_<owner>_<repo>_<N>.log` for a child in another repo. Leave every other `merge_pr_*` log alone: `.scratch/` is shared with other sessions.
 - One watcher at a time: `TaskStop` the watcher task and its Monitor before a restart and before deleting the run folder.
 - A watcher restart never stops a running operator `merge` task.
@@ -175,7 +191,7 @@ Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in th
 - The analysis's issue edits.
 - Clear-cut fixes on the issue branch, committed and pushed through `commit-pusher`.
 - Fast-forwarding the base branch ("Updating the base branch").
-- The squash-merge by `merge-pr` while the opt-in is on ("Merging"), also in a sibling repo with a coordinator section.
+- The squash-merge by `merge-pr` while merge is on ("Merging", "Merge choice"), also in a sibling repo with a coordinator section.
 - The journal and the Bash log.
 - What a step's own skill writes (commits, pushes, `pr_comment_triage`'s PR replies, comments and thread resolves).
 
@@ -184,7 +200,7 @@ Everything under "Stops that need the user" is asked first. "Without asking" mea
 ## Logs
 
 - Run key: the epic number; in list mode `list<first entry>`, with `/` and `#` of the first entry replaced by `_` (`owner/repo#470` → `listowner_repo_470`). The first entry is that of the starting list, as recorded in the journal's `list` line; `add` and `drop` don't change the key. On resume the first entry passed sets the run key and so which journal, Bash log and run folder are found: a list re-ordered with the same first entry finds them, a different first entry starts a new run. On resume the user passes the same first entry.
-- Journal: `.scratch/logs/epic_run/<run key>_<date>.md`, one line per action: `HH:MM | #N | action | reason`. These are journal lines too and are read on resume from the journals (all of the run key's dated `<run key>_<date>.md` journals, oldest first, the latest line wins; `<run key>_bash_commands.md` is not one of them; run key as in "Logs"): `hold` / `release`, merge opt-in `on` / `off` (`#N` = the run key), in list mode `list N,N,...` / `add <entry>` / `drop <entry>` (`#N` = the run key), `merge-self #N`, and each clear-cut hand-off (a fix, or a `status-08` promotion without one) as `HH:MM | #N | clear-cut fix | <hand-off kind: status-04, status-07 or the failure label>`.
+- Journal: `.scratch/logs/epic_run/<run key>_<date>.md`, one line per action: `HH:MM | #N | action | reason`. These are journal lines too and are read on resume from the journals (all of the run key's dated `<run key>_<date>.md` journals, oldest first, the latest line wins; `<run key>_bash_commands.md` is not one of them; run key as in "Logs"): `hold` / `release`, `merge on` / `merge off`, also the answer to the start question (`#N` = the run key), in list mode `list N,N,...` / `add <entry>` / `drop <entry>` (`#N` = the run key), `merge-self #N`, and each clear-cut hand-off (a fix, or a `status-08` promotion without one) as `HH:MM | #N | clear-cut fix | <hand-off kind: status-04, status-07 or the failure label>`. The config line from "Start" is not read back.
 - Bash log: `.scratch/logs/epic_run/<run key>_bash_commands.md`, one per run key, appended across runs. One line per command run outside MCP tools: `HH:MM | category | command (shortened) | why no MCP tool`. Also one line per `merge <N>` delegated to `epic-run-operator`, once its result is in: `HH:MM | merge | mcp-coder gh-tool merge-pr <N> [--repo <owner/repo>] | no MCP tool; <outcome>`, outcome = the `merged PR #` / `refused: ` line, `exit 2: <log line>`, or `stopped` after a withdrawal. Input for MCP-gap analysis.
 - A child in another repo is written `owner/repo#N` wherever a key or line says `#N` (first `status-10` sighting, run count, `merge-self`, journal and Bash-log lines).
 - Kept: no session deletes either.

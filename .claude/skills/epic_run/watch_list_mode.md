@@ -15,7 +15,7 @@ These are the epic-mode (`--epic`) and list-mode (`--issues`) rules of `tools/je
 | `problem <entry>` | As `RESULT: problem`, without a restart |
 | `stalled <entry>` | As `RESULT: stalled`, without a restart; every stalled build gets its own event |
 | `unresolved <entry>` | As `RESULT: unresolved`, without a restart |
-| `waiting <entry> <label> (<reason>; running builds: epic E, executor job X)` | The entry waited `--idle` minutes at a pickup label. E or X above 0 → one line (capacity, not a fault). Both 0 → stop and report with the reason (`SKILL.md`, "Stops that need the user", waiting pickup label). Replaces the "same pickup label ending `idle` twice" rule in epic mode |
+| `waiting <entry> <label> (<reason>; running builds: epic E, executor job X)` | The entry waited `--idle` minutes at a pickup label. E or X above 0 → one line (capacity, not a fault). With `coordinator.executor_capacity` set (C, `SKILL.md` "Start"), that line reads `waiting <entry> … (executor job X of C)`; unset, it has no `of C`. Both 0 → stop and report with the reason (`SKILL.md`, "Stops that need the user", waiting pickup label). Replaces the "same pickup label ending `idle` twice" rule in epic mode |
 | `heartbeat <entry>` | A build runs longer than `--report` minutes → one line |
 
 - Only `RESULT: done <epic>` (the epic closed, or every candidate closed or at `status-99:merged`) and `RESULT: jenkins-error` end the watch; exit codes as in "Exit codes". Epic mode prints no `idle`, `heartbeat` or `unwatched` result.

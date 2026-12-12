@@ -13,6 +13,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 SET_STATUS_TOOL = "mcp__mcp-workspace__github_issue_set_status"
 GIT_BRANCH_TOOL = "mcp__mcp-workspace__git_branch"
 MERGE_PR_GRANT = "Bash(mcp-coder gh-tool merge-pr *)"
+CONFIG_GET_GRANT = "Bash(mcp-coder config get *)"
 
 STATUS_SKILLS = [
     "issue_approve",
@@ -46,7 +47,7 @@ def test_epic_run_is_user_only(repo_skills: dict[str, ClaudeSkill]) -> None:
     """``epic_run`` writes statuses, commits and may merge, so it is user-only.
 
     It commits through ``commit-pusher``, merges through ``epic-run-operator``
-    after the run's opt-in.
+    when merge is on for the run (config ``epic_run.merge`` or the journal).
     """
     assert repo_skills["epic_run"].disable_model_invocation is True
 
@@ -56,11 +57,15 @@ def test_epic_run_grants(repo_skills: dict[str, ClaudeSkill]) -> None:
 
     Merging, branch switches / deletes and its status writes go through the
     ``epic-run-operator`` agent, whose hook grant outlives the user's reply.
+    Of the ``mcp-coder`` commands, the skill pre-approves only the read-only
+    ``mcp-coder config get``, run once per invocation: a skill grant lasts
+    only for the current turn.
     """
     tools = [str(entry) for entry in repo_skills["epic_run"].allowed_tools]
     for grant in (GIT_BRANCH_TOOL, SET_STATUS_TOOL, MERGE_PR_GRANT):
         assert grant not in tools
     assert not [entry for entry in tools if "git rebase" in entry]
+    assert [entry for entry in tools if "mcp-coder" in entry] == [CONFIG_GET_GRANT]
 
 
 @pytest.mark.parametrize("forbidden", ["set-status", "remote get-url"])
