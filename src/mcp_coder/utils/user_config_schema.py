@@ -1,7 +1,8 @@
 """Schema of the user config file (config.toml).
 
 Defines the known sections and fields: each field's type, whether it is
-required, and the environment variable that overrides it.
+required, the environment variable that overrides it, and whether
+`mcp-coder config get` may print it.
 """
 
 from dataclasses import dataclass
@@ -14,6 +15,7 @@ class FieldDef:
     field_type: type  # str, bool, int, list
     required: bool = False
     env_var: str | None = None
+    readable: bool = False  # readable via `mcp-coder config get`
 
 
 _CONFIG_SCHEMA: dict[str, dict[str, FieldDef]] = {
@@ -48,8 +50,9 @@ _CONFIG_SCHEMA: dict[str, dict[str, FieldDef]] = {
         "api_version": FieldDef(str, env_var="MCP_CODER_LLM_LANGCHAIN_API_VERSION"),
     },
     "coordinator": {
-        "cache_refresh_minutes": FieldDef(int),
-        "dispatch_delay_seconds": FieldDef(int),
+        "cache_refresh_minutes": FieldDef(int, readable=True),
+        "dispatch_delay_seconds": FieldDef(int, readable=True),
+        "executor_capacity": FieldDef(int, readable=True),
     },
     "coordinator.repos.*": {
         "repo_url": FieldDef(str, required=True),
@@ -65,6 +68,10 @@ _CONFIG_SCHEMA: dict[str, dict[str, FieldDef]] = {
         "setup_commands_linux": FieldDef(list),
         "setup_commands_macos": FieldDef(list),
         "local_path": FieldDef(str),
+    },
+    "epic_run": {
+        "lanes": FieldDef(int, readable=True),
+        "merge": FieldDef(str, readable=True),
     },
     "vscodeclaude": {
         "workspace_base": FieldDef(str, required=True),

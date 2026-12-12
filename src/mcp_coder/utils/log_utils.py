@@ -14,7 +14,12 @@ from mcp_coder_utils.log_utils import (
     log_function_call,
 )
 from mcp_coder_utils.log_utils import setup_logging as _upstream_setup_logging
-from mcp_coder_utils.redaction import REDACTED_VALUE, RedactableDict, token_fingerprint
+from mcp_coder_utils.redaction import (
+    REDACTED_VALUE,
+    SENSITIVE_KEY_PATTERNS,
+    RedactableDict,
+    token_fingerprint,
+)
 
 __all__ = [
     "OUTPUT",
@@ -24,6 +29,7 @@ __all__ = [
     "log_function_call",
     "setup_logging",
     "REDACTED_VALUE",
+    "SENSITIVE_KEY_PATTERNS",
     "RedactableDict",
     "token_fingerprint",
 ]

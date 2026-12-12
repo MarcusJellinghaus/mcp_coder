@@ -19,6 +19,7 @@ from ..utils.log_utils import OUTPUT, setup_logging
 from ..utils.ssl_setup import ensure_truststore
 from .commands.check_file_sizes import execute_check_file_sizes
 from .commands.commit import execute_commit_auto
+from .commands.config import execute_config
 from .commands.coordinator import (
     execute_coordinator_run,
     execute_coordinator_test,
@@ -55,6 +56,7 @@ from .parsers import (
     WideHelpFormatter,
     add_check_parsers,
     add_commit_parsers,
+    add_config_parsers,
     add_init_parser,
     add_install_parser,
     add_prompt_parser,
@@ -175,6 +177,7 @@ def create_parser() -> argparse.ArgumentParser:
     add_check_parsers(subparsers)
     add_gh_tool_parsers(subparsers)
     add_git_tool_parsers(subparsers)
+    add_config_parsers(subparsers)
     add_vscodeclaude_parsers(subparsers)
 
     return parser
@@ -402,6 +405,8 @@ def main() -> int:
             return _handle_gh_tool_command(args)
         elif args.command == "git-tool":
             return _handle_git_tool_command(args)
+        elif args.command == "config":
+            return execute_config(args)
         elif args.command == "vscodeclaude":
             return _handle_vscodeclaude_command(args)
 
