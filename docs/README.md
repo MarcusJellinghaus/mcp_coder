@@ -11,6 +11,7 @@ Complete documentation for MCP Coder.
 | Document | Description |
 |----------|-------------|
 | [CLI Reference](cli-reference.md) | All commands with examples |
+| [CLI Command Details](cli-details.md) | Options and behaviour of `init`, `verify`, `check branch-status`, `check file-size` |
 | [Repository Setup](repository-setup/README.md) | GitHub Actions, labels, MCP configuration |
 | [Configuration Guide](configuration/config.md) | User config files and environment variables |
 
@@ -30,6 +31,7 @@ Complete documentation for MCP Coder.
 ### Usage & Workflows
 
 - **[CLI Reference](cli-reference.md)** - Complete command documentation with examples
+- **[CLI Command Details](cli-details.md)** - Details that don't fit the CLI Reference
 - **[Development Process](processes-prompts/development-process.md)** - Process overview; per-process docs hold details and prompt links
 - **[Claude Code Cheat Sheet](processes-prompts/claude_cheat_sheet.md)** - Quick reference for slash commands
 - **[GitHub Issue Workflow Matrix](https://htmlpreview.github.io/?https://github.com/MarcusJellinghaus/mcp_coder/blob/main/docs/processes-prompts/github_Issue_Workflow_Matrix.html)** - Visual workflow state diagram

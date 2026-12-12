@@ -7,7 +7,7 @@ it, the same way on Windows, macOS and Linux:
 mcp-coder setup --project-dir <dir> [--refresh | --check] [--skip-overrides]
 ```
 
-Flags and exit codes: [CLI reference](../cli-reference.md#setup-1).
+Flags and exit codes: [below](#flags-and-exit-codes).
 
 Callers pass only these flags, so setup changes land in mcp-coder alone:
 
@@ -21,6 +21,23 @@ Callers pass only these flags, so setup changes land in mcp-coder alone:
 - Windows Jenkins templates (all workflows and the coordinator test): `--refresh`, before the workflow command. A workflow's failure moves the issue to its failed label and stops the run.
 
 `mcp-coder install` is unchanged; it also builds tool envs and stays Python-only.
+
+## Flags and exit codes
+
+- `--project-dir PATH`: the project to set up (default: current directory). Need not be a git repository.
+- `--refresh`: pass `--refresh` to uv in the `python` built-in, bypassing cached git clones.
+- `--check`: report whether setup is current against the setup record, and whether a Claude settings file overrides a launcher variable; runs no step. Together with `--refresh` it is an argparse error (exit 2).
+- `--skip-overrides`: skip the `[tool.mcp-coder.install-from-github]` step in the `python` built-in. With `--check`, the flag is compared against the record, and the printed update command repeats it.
+
+Steps run in order; the first failure stops the run. In a git repository, setup also fails when it changed tracked files or created untracked files that are not ignored. Exits 0 on success, 1 on a missing project directory, an invalid setup table, a failed step or changed files.
+
+With `--check` the exit codes mean something else:
+
+- `0`: setup is current (or the project has no setup steps) and no Claude settings problem.
+- `10`: warnings only: setup is outdated or there is no setup record (the reason and a copy-paste `mcp-coder setup` command are printed); a missing project directory, an invalid setup table, a `check` command that cannot start or times out; an unreadable Claude settings file.
+- `11`: a Claude settings file sets `VIRTUAL_ENV` or an `MCP_CODER_*` launcher variable in its `env` block ([details](../environments/environments.md#claude-settings-must-not-set-launcher-variables)). Outranks `10`; checked even when the project directory or the setup table is broken.
+
+The launchers compare these codes exactly; any other code (a traceback, an argparse error) means the check could not run.
 
 ## Location
 

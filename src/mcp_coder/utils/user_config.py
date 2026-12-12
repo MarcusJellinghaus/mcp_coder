@@ -12,11 +12,20 @@ For project-level configuration from pyproject.toml, see pyproject_config.py.
 import logging
 import os
 import tomllib
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeVar
 
 from ..config.toml_utils import format_toml_error
 from .config_hints import unknown_key_hint
+from .config_readable import (
+    READABLE,
+    _cache_refresh_minutes,
+    _dispatch_delay_seconds,
+    _epic_run_lanes,
+    _epic_run_merge,
+    _executor_capacity,
+)
 from .user_app_data import get_user_app_data_dir
 from .user_config_schema import _CONFIG_SCHEMA, FieldDef, _get_field_def
 
@@ -452,46 +461,39 @@ def find_repo_section_by_url(repo_url: str) -> str | None:
 logger = logging.getLogger(__name__)
 
 
+_T = TypeVar("_T")
+
+
+def _resolve(
+    section: str, key: str, helper: Callable[[object], tuple[_T, str | None]]
+) -> _T:
+    """Read one key, apply its effective-value helper, log any warning.
+
+    Returns:
+        The effective value computed by ``helper``.
+
+    Raises:
+        ValueError: If config.toml is unparseable or the value has the wrong
+            TOML type (from ``get_config_values``).
+    """
+    raw = get_config_values([(section, key, None)])[(section, key)]
+    value, warning = helper(raw)
+    if warning:
+        logger.warning(warning)
+    return value
+
+
 def get_cache_refresh_minutes() -> int:
     """Get cache refresh threshold from config with default fallback.
 
     Returns:
-        Cache refresh threshold in minutes (default: 1440 = 24 hours)
+        Cache refresh threshold in minutes (default: 1440 = 24 hours),
+        also when the configured value is not positive.
+
+    Raises:
+        ValueError: If the TOML value is not an integer (schema type check).
     """
-    config = get_config_values([("coordinator", "cache_refresh_minutes", None)])
-    value = config[("coordinator", "cache_refresh_minutes")]
-
-    if value is None:
-        return 1440  # Default: 24 hours
-
-    if isinstance(value, int):
-        if value <= 0:
-            logger.warning(
-                f"Invalid cache_refresh_minutes value '{value}' (must be positive), "
-                "using default 1440"
-            )
-            return 1440
-        return value
-
-    # Env var case: value is str
-    try:
-        result = int(str(value))
-        if result <= 0:
-            logger.warning(
-                f"Invalid cache_refresh_minutes value '{value}' (must be positive), "
-                "using default 1440"
-            )
-            return 1440
-        return result
-    except (ValueError, TypeError):
-        logger.warning(
-            f"Invalid cache_refresh_minutes value '{value}' (must be integer), "
-            "using default 1440"
-        )
-        return 1440
-
-
-DEFAULT_DISPATCH_DELAY_SECONDS = 15
+    return _resolve("coordinator", "cache_refresh_minutes", _cache_refresh_minutes)
 
 
 def get_dispatch_delay_seconds() -> int:
@@ -506,19 +508,98 @@ def get_dispatch_delay_seconds() -> int:
     Raises:
         ValueError: If the TOML value is not an integer (schema type check).
     """
-    config = get_config_values([("coordinator", "dispatch_delay_seconds", None)])
-    value = config[("coordinator", "dispatch_delay_seconds")]
+    return _resolve("coordinator", "dispatch_delay_seconds", _dispatch_delay_seconds)
 
-    if value is None:
-        return DEFAULT_DISPATCH_DELAY_SECONDS
 
-    # isinstance narrows the type; the schema check already rejected non-int values.
-    if not isinstance(value, int) or value <= 0:
-        logger.warning(
-            "Invalid dispatch_delay_seconds value '%s' (must be a positive integer), "
-            "using default %d",
-            value,
-            DEFAULT_DISPATCH_DELAY_SECONDS,
-        )
-        return DEFAULT_DISPATCH_DELAY_SECONDS
-    return value
+def get_executor_capacity() -> int | None:
+    """Number of builds the Jenkins executors can run at once.
+
+    Returns:
+        The configured value, or None (unknown) when unset or not positive.
+
+    Raises:
+        ValueError: If the TOML value is not an integer (schema type check).
+    """
+    return _resolve("coordinator", "executor_capacity", _executor_capacity)
+
+
+def get_epic_run_lanes() -> int:
+    """Number of parallel lanes `/epic_run` uses.
+
+    Returns:
+        The configured value, or 2 when unset or not positive.
+
+    Raises:
+        ValueError: If the TOML value is not an integer (schema type check).
+    """
+    return _resolve("epic_run", "lanes", _epic_run_lanes)
+
+
+def get_epic_run_merge() -> str:
+    """Merge mode of `/epic_run`: "ask", "on" or "off".
+
+    Returns:
+        The configured mode, or "ask" when unset or not a known mode.
+
+    Raises:
+        ValueError: If the TOML value is not a string (schema type check).
+    """
+    return _resolve("epic_run", "merge", _epic_run_merge)
+
+
+def get_readable_values(selector: str | None) -> dict[str, dict[str, Any]]:
+    """Effective values of the readable keys matching selector (None = all).
+
+    Matching is by dotted segments: "epic_run" matches "epic_run.lanes",
+    "epic" matches nothing.
+
+    Args:
+        selector: A dotted section or key, or None for every readable key.
+
+    Returns:
+        ``{dotted_key: {"value": ..., "source": "config"|"env"|"default"
+        [, "warning": str]}}`` in registry order; empty dict when no readable
+        key matches. A matched key with the wrong TOML type falls back to its
+        default with source "default" and a "warning" holding the error text,
+        unless the selector names exactly one key.
+
+    Raises:
+        ValueError: If config.toml is unparseable, or the selector names exactly
+            one key and that key has the wrong TOML type.
+    """
+    keys = [
+        k
+        for k in READABLE
+        if selector is None or k == selector or k.startswith(selector + ".")
+    ]
+    if not keys:
+        return {}
+    # Parse once up front so a TOML syntax error raises instead of becoming
+    # a per-key warning below.
+    load_config()
+    single = selector in READABLE
+    result: dict[str, dict[str, Any]] = {}
+    for dotted in keys:
+        section, name = dotted.rsplit(".", 1)
+        helper = READABLE[dotted]
+        try:
+            raw = get_config_values([(section, name, None)])[(section, name)]
+        except ValueError as e:
+            if single:
+                raise
+            default, _ = helper(None)
+            result[dotted] = {"value": default, "source": "default", "warning": str(e)}
+            continue
+        value, warning = helper(raw)
+        field = _get_field_def(section, name)
+        if raw is None or warning:
+            source = "default"
+        elif field and field.env_var and os.getenv(field.env_var):
+            source = "env"
+        else:
+            source = "config"
+        entry: dict[str, Any] = {"value": value, "source": source}
+        if warning:
+            entry["warning"] = warning
+        result[dotted] = entry
+    return result
