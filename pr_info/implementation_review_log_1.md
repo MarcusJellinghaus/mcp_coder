@@ -19,3 +19,20 @@ tasks
 applied
 applied
 applied
+
+## Round 2 — 2026-12-13
+
+**Findings**:
+
+`docs/hub/data-inventory/repo.md:24` — low — The `auto_merge` row still lists "auto-merge pending" (R-41, F3) as a hub display, but this branch removes the auto-merge flag from R-41, and `pr.md` now says "not shown: no hub flag". Update the display column to match.
+
+**Decisions**:
+
+tasks
+
+- In docs/hub/data-inventory/repo.md (~line 24), update the display column of the `auto_merge` row. It still lists "auto-merge pending" (R-41, F3), but this branch removed that flag from R-41. Make it match pr.md, which says "not shown: no hub flag".
+
+**Changes**:
+
+applied
+applied
