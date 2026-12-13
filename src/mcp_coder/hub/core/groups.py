@@ -214,7 +214,11 @@ def _summary(links: LinkIndex, key: IssueKey | None) -> str | None:
 
 
 def _label(header: IssueKey | None, issues: Mapping[IssueKey, IssueData]) -> str:
-    """Return ``#N <title>`` of a header that is not a row, else ``linked issues``."""
+    """Return the ``#N <title>`` label of a node with children, else ``linked issues``.
+
+    Used for every node with children at any depth, with or without its own
+    row, and for label-only nodes; ``None`` (no header) gives ``linked issues``.
+    """
     if header is None:
         return "linked issues"
     issue = issues.get(header)
