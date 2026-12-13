@@ -35,3 +35,5 @@ class RowMemory:
     """
     last_pr_number: int | None = None
     """Last open PR number ``pr_health`` reported; never cleared."""
+    pr_unchanged_since: datetime | None = None
+    """Since when ``pr_health`` has reported the same ``PrHealth`` for this key (issue or PR row)."""

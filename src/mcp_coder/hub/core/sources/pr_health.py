@@ -165,11 +165,29 @@ def is_assessed(
     return key in keys and issue["state"] == "open" and key not in parents
 
 
-def _pr_number_update(number: int) -> MemoryUpdate:
-    """Return the memory update setting ``last_pr_number`` to ``number``."""
+def _since(
+    old: PrHealth | None,
+    old_since: datetime | None,
+    new: PrHealth | None,
+    now: datetime,
+) -> datetime | None:
+    """Return ``old_since`` while the health is unchanged, else ``now``; ``None`` without a health."""
+    if new is None:
+        return None
+    if old_since is not None and old == new:
+        return old_since
+    return now
+
+
+def _memory_update(pr_number: int | None, since: datetime | None) -> MemoryUpdate:
+    """Return the update setting ``pr_unchanged_since`` and, with a number, ``last_pr_number``."""
 
     def update(memory: RowMemory) -> RowMemory:
-        return dataclasses.replace(memory, last_pr_number=number)
+        if pr_number is None:
+            return dataclasses.replace(memory, pr_unchanged_since=since)
+        return dataclasses.replace(
+            memory, last_pr_number=pr_number, pr_unchanged_since=since
+        )
 
     return update
 
@@ -179,13 +197,14 @@ class _Entry:
     """Last fact and row PR number of one issue; ``next_due`` None = final.
 
     ``unknown_streak``: consecutive assessments with an ``unknown`` mergeable
-    state.
+    state. ``since``: when the value last changed (``_since``).
     """
 
     fact: Fact[PrHealth]
     next_due: datetime | None
     last_pr: int | None = None
     unknown_streak: int = 0
+    since: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -193,7 +212,7 @@ class _PrEntry:
     """Last row of one PR; ``closing`` holds for the PR's ``updated_at``.
 
     ``mine``: the PR was mine (``is_mine``) when the row was built.
-    ``unknown_streak``: as on ``_Entry``.
+    ``unknown_streak``, ``since``: as on ``_Entry`` (``since`` of ``row.health``).
     """
 
     row: PrRowData
@@ -202,6 +221,7 @@ class _PrEntry:
     closing: tuple[int, ...]
     mine: bool
     unknown_streak: int = 0
+    since: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -261,9 +281,10 @@ class PrHealthSource:
 
         Returns:
             A ``PR`` fact for every displayed, open issue that is not a parent,
-            a memory update setting ``last_pr_number`` for every fact whose
-            value has a PR number (no other result clears it), and the
-            ``OPEN_PRS`` global fact.
+            a memory update setting ``last_pr_number`` (no other result clears
+            it) and ``pr_unchanged_since`` for every fact whose value has a PR
+            number, one setting ``pr_unchanged_since`` for every PR row with a
+            health, and the ``OPEN_PRS`` global fact.
 
         Raises:
             GitHubRateLimitError: A GitHub call hit a rate limit.
@@ -323,10 +344,13 @@ class PrHealthSource:
         self._pr_memory = {k: e for k, e in self._pr_memory.items() if k in kept}
         self._wake = self._unknown_wake(now)
         memory = {
-            key: _pr_number_update(fact.value.pr_number)
+            key: _memory_update(fact.value.pr_number, self._memory[key].since)
             for key, fact in facts.items()
             if fact.value is not None and fact.value.pr_number is not None
         }
+        for row in rows:
+            if row.health is not None:
+                memory[row.key] = _memory_update(None, self._pr_memory[row.key].since)
         return SourceResult(
             facts=facts,
             memory=memory,
@@ -526,8 +550,14 @@ class PrHealthSource:
             error=error,
             same_repo=is_same_repo(pr, caches.ident.owner),
         )
+        since = _since(
+            entry.row.health if entry else None,
+            entry.since if entry else None,
+            health,
+            run.now,
+        )
         self._pr_memory[key] = _PrEntry(
-            row, next_due, updated_at, closing, is_mine(pr, run.me), streak
+            row, next_due, updated_at, closing, is_mine(pr, run.me), streak, since
         )
         return row
 
@@ -653,11 +683,17 @@ class PrHealthSource:
         last_pr = health.pr_number
         if last_pr is None and _LOST_PR_LOOKUPS.intersection(health.lookup_error):
             last_pr = prev.last_pr if prev else None
-        self._memory[key] = _Entry(fact, next_due, last_pr, streak)
+        since = _since(
+            prev.fact.value if prev else None,
+            prev.since if prev else None,
+            health,
+            now,
+        )
+        self._memory[key] = _Entry(fact, next_due, last_pr, streak, since)
         return fact
 
     def _failed(self, key: IssueKey, error: str, now: datetime) -> Fact[PrHealth]:
-        """Store a failure keeping the previous value and ``last_pr``; due after ``RECHECK``.
+        """Store a failure keeping the previous value, ``last_pr`` and ``since``; due after ``RECHECK``.
 
         The ``unknown`` streak is reset.
 
@@ -667,7 +703,11 @@ class PrHealthSource:
         prev = self._memory.get(key)
         fact: Fact[PrHealth] = Fact(prev.fact.value if prev else None, now, error)
         self._memory[key] = _Entry(
-            fact, now + RECHECK, prev.last_pr if prev else None, unknown_streak=0
+            fact,
+            now + RECHECK,
+            prev.last_pr if prev else None,
+            unknown_streak=0,
+            since=prev.since if prev else None,
         )
         return fact
 

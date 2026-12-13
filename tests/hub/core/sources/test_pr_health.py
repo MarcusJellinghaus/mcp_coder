@@ -527,7 +527,7 @@ def test_pr_number_is_remembered(env: Env) -> None:
     old = RowMemory(busy="x", seen_active_open=True, last_pr_number=7)
     new = result.memory[(REPO, 1)](old)
     assert new.last_pr_number == FINAL.pr_number
-    assert replace(new, last_pr_number=7) == old
+    assert replace(new, last_pr_number=7, pr_unchanged_since=None) == old
 
 
 def test_no_pr_sends_no_memory_update(env: Env) -> None:
