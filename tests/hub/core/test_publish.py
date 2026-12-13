@@ -320,7 +320,7 @@ def test_favourite_label_never_triggers_a_session_or_bot_run(
 ) -> None:
     del calls
     monkeypatch.setattr(publish, "load_label_catalogue", load_label_catalogue)
-    issue = make_issue(1, labels=["status-01:created", "favourite"])
+    issue = make_issue(1, labels=["status-01:created", "pinned"])
     registries = _registries(
         selectors=list(ROW_SELECTORS), contributors=list(CONTRIBUTORS)
     )
@@ -328,7 +328,7 @@ def test_favourite_label_never_triggers_a_session_or_bot_run(
         _inputs(_view(issues={KEY1: Fact(issue, NOW)})), registries
     )
     (row,) = snapshot.scope_rows
-    assert row.selected_by == ("favourites",)
+    assert row.selected_by == ("pinned",)
     assert row.context is True
     assert row.next_action == ""
 

@@ -1,10 +1,10 @@
-"""Local favourites on the UI side: row-action handler and Add favourite… dialog.
+"""Starred rows on the UI side: Star / Unstar handler and Star an issue… dialog.
 
-``add_favourite`` / ``remove_favourite`` are no-ops in the core (an action
-cannot write settings); their shared handler here writes the local list
-through the engine once the action ran ok.
+``add_favourite`` (Star) / ``remove_favourite`` (Unstar) are no-ops in the
+core (an action cannot write settings); their shared handler here writes the
+local list through the engine once the action ran ok.
 
-View → Add favourite… (``add_favourite_dialog``) opens ``AddFavouriteDialog``:
+View → Star an issue… (``add_favourite_dialog``) opens ``AddFavouriteDialog``:
 the typed key is looked up in the window's last snapshot (no GitHub request),
 an open issue is written through the engine and its row selected. Never
 imports ``main_window`` at module level: ``extensions`` imports this module.
@@ -47,9 +47,9 @@ __all__ = [
     "set_favourite_handler",
 ]
 
-HIDDEN_MESSAGE = "added — hidden by Show favourites off / a column filter"
+HIDDEN_MESSAGE = "starred — hidden by a Show button or a column filter"
 _HIDDEN_TIMEOUT_MS = 10_000
-_TITLE = "Add favourite"
+_TITLE = "Star an issue"
 _PLACEHOLDER = "123, repo#123, owner/repo#123 or issue URL"
 
 
@@ -62,7 +62,7 @@ def set_favourite_handler(  # pylint: disable=too-many-arguments
     *,
     on: bool,
 ) -> None:
-    """Add (``on``) or remove the row's local favourite after an ok run.
+    """Star (``on``) or unstar the row after an ok run.
 
     A failed run (e.g. the row is busy) or a missing key changes nothing.
     The engine's future is not awaited: its publish updates the tree.

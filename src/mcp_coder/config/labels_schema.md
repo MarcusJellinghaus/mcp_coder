@@ -6,7 +6,7 @@
 {
   "workflow_labels": [ ... ],
   "ignore_labels": [{"name": ..., "color": ..., "description": ..., "epic": ...}, ...],
-  "hub_labels": [{"name": ..., "color": ..., "description": ..., "favourite": ...}, ...]
+  "hub_labels": [{"name": ..., "color": ..., "description": ..., "pinned": ...}, ...]
 }
 ```
 
@@ -84,4 +84,4 @@ ignoring case. `define-labels` creates them when missing and never changes an ex
 | `name` | string | yes | GitHub label name, unique ignoring case, ≤ 50 chars |
 | `color` | string | yes | Hex color without `#` |
 | `description` | string | yes | Human-readable description, ≤ 100 chars |
-| `favourite` | bool | no | Issues carrying it are always listed in the hub's Favourites group. |
+| `pinned` | bool | no | Issues carrying it are listed in the hub even when not active, in the Pinned & starred group when it is on. |

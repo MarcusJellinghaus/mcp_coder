@@ -13,8 +13,8 @@ from .notify import needs_attention
 from .rows.favourites import is_favourite
 
 FAVOURITES_KEY: GroupKey = ("", 0)
-"""Sentinel key of the label-only Favourites group; no issue has number 0."""
-FAVOURITES_LABEL = "Favourites"
+"""Sentinel key of the label-only Pinned & starred group; no issue has number 0."""
+FAVOURITES_LABEL = "Pinned & starred"
 
 PR_GROUP_KEY: GroupKey = ("", -1)
 """Sentinel key of the label-only Pull requests without issue group; no issue has number -1."""
@@ -144,15 +144,15 @@ def append_pr_group(
 def lift_favourites(
     nodes: Sequence[GroupNode], rows: Sequence[RowView]
 ) -> list[GroupNode]:
-    """Move the favourite rows into a Favourites group placed first.
+    """Move the pinned and starred rows into a Pinned & starred group placed first.
 
     Runs after any grouper. A node that keeps children but loses its header
     row keeps a label-only header; a node emptied by the move is dropped.
-    The Favourites children keep the order of ``rows``.
+    The group's children keep the order of ``rows``.
 
     Returns:
-        ``nodes`` unchanged without a favourite row; otherwise the Favourites
-        group followed by the remaining nodes.
+        ``nodes`` unchanged without a pinned or starred row; otherwise the
+        Pinned & starred group followed by the remaining nodes.
     """
     favourites = [row for row in rows if is_favourite(row)]
     if not favourites:
@@ -189,7 +189,7 @@ def _attention_line(row: RowView) -> str:
 def with_header_attention(nodes: Sequence[GroupNode]) -> list[GroupNode]:
     """Return ``nodes`` with each header's attention taken from its children.
 
-    Runs last in grouping, after the favourites lift. Only children count,
+    Runs last in grouping, after the Pinned & starred lift. Only children count,
     never the header row; context children count for neither the level nor the
     lines. A node without children is returned unchanged.
     """

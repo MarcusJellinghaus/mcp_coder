@@ -39,14 +39,6 @@ def test_toolbar_toggles_registered() -> None:
             "Show",
         ),
         (
-            "show_favourites",
-            "Favourites",
-            32,
-            "filters.show_favourites",
-            "filter",
-            "Show",
-        ),
-        (
             "launch_interactive",
             "Launch interactive",
             35,
@@ -79,7 +71,7 @@ def test_menu_entries_registered() -> None:
     entries = [(e.menu, e.id, e.label, e.order, e.action_id) for e in MENU_ENTRIES]
     assert entries == [
         ("View", "clear_merged", "Clear merged rows", 30, "clear_merged"),
-        ("View", "add_favourite", "Add favourite…", 40, "add_favourite_dialog"),
+        ("View", "add_favourite", "Star an issue…", 40, "add_favourite_dialog"),
         ("Settings", "repos", "Repos…", 10, "repos"),
         ("Settings", "open_config", "Open config", 20, "open_config"),
         ("Settings", "run_verify", "Run verify", 30, "run_verify"),
@@ -163,4 +155,4 @@ def test_fake_toggle_and_menu_entry_are_listed(
     monkeypatch.setattr(ui_registry, "MENU_ENTRIES", [*ui_registry.MENU_ENTRIES, entry])
     assert ui_registry.TOOLBAR_TOGGLES[-1] is toggle
     assert ui_registry.MENU_ENTRIES[-1] is entry
-    assert len(ui_registry.TOOLBAR_TOGGLES) == 7
+    assert len(ui_registry.TOOLBAR_TOGGLES) == 6

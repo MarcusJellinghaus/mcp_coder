@@ -134,9 +134,7 @@ def test_excluded_favourite_leaves_rows_and_favourites_group() -> None:
             make_issue(1, repo="owner/a", labels=["status-04:plan-review"]), NOW
         ),
         KEY_B: Fact(
-            make_issue(
-                2, repo="owner/b", labels=["status-04:plan-review", "favourite"]
-            ),
+            make_issue(2, repo="owner/b", labels=["status-04:plan-review", "pinned"]),
             NOW,
         ),
     }

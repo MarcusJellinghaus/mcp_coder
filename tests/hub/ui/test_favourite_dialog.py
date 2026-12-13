@@ -1,4 +1,4 @@
-"""Favourite UI: row-action handlers and the View → Add favourite… dialog."""
+"""Star UI: row-action handlers and the View → Star an issue… dialog."""
 
 from __future__ import annotations
 
@@ -88,7 +88,7 @@ def test_ui_actions_map_both_ids(tmp_path: Path, action_id: str, on: bool) -> No
     assert engine.local_favourites_set == [(KEY, on)]
 
 
-# ----------------------------------------------------------- Add favourite…
+# ----------------------------------------------------------- Star an issue…
 
 
 def _issues() -> dict[IssueKey, Any]:
@@ -384,9 +384,11 @@ def test_view_menu_entry_opens_the_dialog(
     monkeypatch.setattr(QApplication, "activeWindow", staticmethod(lambda: window))
     assert extensions.UI_ACTIONS["add_favourite_dialog"] is open_add_favourite_dialog
     entry = next(
-        a for a in window.menu("View").actions() if a.text() == "Add favourite…"
+        a for a in window.menu("View").actions() if a.text() == "Star an issue…"
     )
     entry.trigger()
     qtbot.waitUntil(
         lambda: len(window.findChildren(AddFavouriteDialog)) == 1, timeout=2000
     )
+    (dialog,) = window.findChildren(AddFavouriteDialog)
+    assert dialog.windowTitle() == "Star an issue"

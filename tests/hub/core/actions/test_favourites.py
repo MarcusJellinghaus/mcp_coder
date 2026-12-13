@@ -1,4 +1,4 @@
-"""Tests for hub.core.actions.favourites: Add to / Remove from favourites."""
+"""Tests for hub.core.actions.favourites: Star, Unstar and Star an issue…."""
 
 from __future__ import annotations
 
@@ -40,7 +40,8 @@ def _snapshot(row: RowView, *, state: str = "open") -> HubSnapshot:
     [
         (("active",), "open", True, False),
         (("active",), "closed", False, False),
-        ((FAVOURITES,), "open", False, False),
+        ((FAVOURITES,), "open", True, False),
+        ((FAVOURITES,), "closed", False, False),
         ((LOCAL_FAVOURITES,), "open", False, True),
         ((FAVOURITES, LOCAL_FAVOURITES), "open", False, True),
         (("active", LOCAL_FAVOURITES), "open", False, True),
@@ -89,15 +90,23 @@ def test_both_are_registered_row_actions_without_busy_inline_or_confirm() -> Non
         assert action.inline is False
         assert action.confirm is None
     assert ADD_FAVOURITE.id == "add_favourite"
-    assert ADD_FAVOURITE.label == "Add to favourites"
+    assert ADD_FAVOURITE.label == "Star"
     assert REMOVE_FAVOURITE.id == "remove_favourite"
-    assert REMOVE_FAVOURITE.label == "Remove from favourites"
+    assert REMOVE_FAVOURITE.label == "Unstar"
+
+
+def test_add_applies_to_pinned_pr_row_not_starred() -> None:
+    row = make_row(key=KEY, kind="pr", selected_by=(FAVOURITES,))
+    snapshot = make_snapshot(rows=[row], issues={})
+    assert ADD_FAVOURITE.applies(row, None, snapshot) is True
+    assert REMOVE_FAVOURITE.applies(row, None, snapshot) is False
 
 
 @pytest.mark.parametrize(
     ("selected_by", "expected"),
     [
         (("active",), "add_favourite"),
+        ((FAVOURITES,), "add_favourite"),
         ((LOCAL_FAVOURITES,), "remove_favourite"),
         ((FAVOURITES, LOCAL_FAVOURITES), "remove_favourite"),
     ],
@@ -115,7 +124,7 @@ def test_row_menu_lists_exactly_one_of_them(
 def test_add_favourite_dialog_is_a_registered_global_action() -> None:
     assert ADD_FAVOURITE_DIALOG in ACTIONS
     assert ADD_FAVOURITE_DIALOG.id == "add_favourite_dialog"
-    assert ADD_FAVOURITE_DIALOG.label == "Add favourite…"
+    assert ADD_FAVOURITE_DIALOG.label == "Star an issue…"
     assert ADD_FAVOURITE_DIALOG.order == 60
     assert ADD_FAVOURITE_DIALOG.scope == "global"
     assert ADD_FAVOURITE_DIALOG.busy_label is None

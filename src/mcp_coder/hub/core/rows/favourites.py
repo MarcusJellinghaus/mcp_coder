@@ -1,9 +1,10 @@
-"""Favourite row selectors.
+"""Pinned and starred row selectors.
 
-``favourites``: open issues carrying a favourite label. ``local_favourites``:
-open issues listed in ``hub.json`` under ``favourites.local`` on this machine,
-stored as ``"owner/repo#123"``. Both pick a row whatever its status or
-assignment; ``is_favourite`` covers both kinds.
+``pinned``: open issues carrying a pinned label. ``starred``: open issues
+listed in ``hub.json`` under ``favourites.local`` on this machine, stored as
+``"owner/repo#123"``. Both pick a row whatever its status or assignment;
+``is_favourite`` covers both kinds. The selector names show in the Next
+Action tooltip ("listed because: …").
 """
 
 from __future__ import annotations
@@ -21,23 +22,23 @@ from ..model import AssessContext, HubSnapshot, IssueKey, RowFacts, RowView
 from ..repos import RepoRegistry
 from .base import RowSelector
 
-FAVOURITES = "favourites"
-"""Selector name of the label favourites."""
+FAVOURITES = "pinned"
+"""Selector name of the issues carrying a pinned label."""
 
-LOCAL_FAVOURITES = "local_favourites"
-"""Selector name of the favourites listed on this machine."""
+LOCAL_FAVOURITES = "starred"
+"""Selector name of the issues and PRs starred on this machine."""
 
 FAVOURITE_SELECTORS: frozenset[str] = frozenset({FAVOURITES, LOCAL_FAVOURITES})
-"""A row is a favourite when one of these is in ``row.selected_by``."""
+"""A row is pinned or starred when one of these is in ``row.selected_by``."""
 
 
 def is_favourite(row: RowView) -> bool:
-    """Return whether a favourite selector (label or local) picked the row."""
+    """Return whether the pinned or the starred selector picked the row."""
     return any(name in FAVOURITE_SELECTORS for name in row.selected_by)
 
 
 def is_local_favourite(row: RowView) -> bool:
-    """Return whether the ``local_favourites`` selector picked the row."""
+    """Return whether the ``starred`` selector picked the row."""
     return LOCAL_FAVOURITES in row.selected_by
 
 
@@ -107,7 +108,7 @@ def select_favourites(
     selected: Mapping[str, frozenset[IssueKey]],
     ctx: AssessContext,
 ) -> set[IssueKey]:
-    """Pick the open cached issues with a favourite label, compared casefolded.
+    """Pick the open cached issues with a pinned label, compared casefolded.
 
     Status, assignment and ignore labels do not matter; only the open-issue
     cache is read, nothing is fetched.

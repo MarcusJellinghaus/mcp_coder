@@ -63,7 +63,7 @@ class LabelCatalogue:
     ignore_labels: tuple[str, ...] = ()
     # Keys lower-cased; look up with ``label.lower()``
     ignore_specs: Mapping[str, IgnoreLabel] = field(default_factory=dict)
-    # Casefolded names of the hub labels with ``"favourite": true``.
+    # Casefolded names of the hub labels with ``"pinned": true``.
     favourite_labels: frozenset[str] = frozenset()
 
     def status(self, name: str) -> StatusInfo | None:

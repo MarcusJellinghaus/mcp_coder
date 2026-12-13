@@ -72,9 +72,6 @@ TOOLBAR_TOGGLES: list[ToolbarToggle] = [
         "show_unassigned", "Unassigned", 30, "filters.show_unassigned", group="Show"
     ),
     ToolbarToggle(
-        "show_favourites", "Favourites", 32, "filters.show_favourites", group="Show"
-    ),
-    ToolbarToggle(
         "launch_interactive",
         "Launch interactive",
         35,
@@ -98,7 +95,7 @@ MENU_ENTRIES: list[MenuEntry] = [
     MenuEntry(
         "View",
         "add_favourite",
-        "Add favourite…",
+        "Star an issue…",
         40,
         "add_favourite_dialog",
         shortcut="Ctrl+Shift+F",

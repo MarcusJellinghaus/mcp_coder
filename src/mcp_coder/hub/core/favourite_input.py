@@ -1,4 +1,4 @@
-"""Parse the Add favourite… dialog's text into an issue key.
+"""Parse the Star an issue… dialog's text into an issue key.
 
 Pure: no Qt, no GitHub request. Accepted forms: ``123`` / ``#123`` (the
 default repo), ``repo#123`` (a shown repo's section name or repo part),

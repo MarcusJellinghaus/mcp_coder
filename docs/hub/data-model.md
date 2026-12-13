@@ -112,7 +112,7 @@ class ViewMode:                                     # registry VIEW_MODES; toolb
 | Next tasks in groups | `groups` | `next` | F5 |
 | All | `all` | `colours` | H1a |
 
-Scopes: `active` = the `active` selector (+ favourites: the `favourites` and `local_favourites` selectors, F11), which also picks every `AssessContext.status_rows` key with cached `IssueData` (session rows and launch rows); `groups` = `active` plus every open member of a `LinkIndex` component that has an active row (F5's selector; epics and not-started members included); `all` = every open cached issue of the shown repos (H1a's `all_open`). Every scope also runs the `kept_merged` selector (`hub/core/rows/merged.py`): closed issues this run saw open and active (`RowMemory.seen_active_open`) that were merged — label `merged`, or a remembered `RowMemory.last_pr_number` — and not dismissed. Kept rows are context rows: greyed in every mode, `Attention.NONE`, ranked last. Highlight → `dimmed`: `colours` none; `active` = `context`; `next` = `key not in links.next_to_pick`; kept rows in every mode. An unknown saved `view_mode` (step not merged) falls back to `active`.
+Scopes: `active` = the `active` selector (+ the `pinned` and `starred` selectors, F11), which also picks every `AssessContext.status_rows` key with cached `IssueData` (session rows and launch rows); `groups` = `active` plus every open member of a `LinkIndex` component that has an active row (F5's selector; epics and not-started members included); `all` = every open cached issue of the shown repos (H1a's `all_open`). Every scope also runs the `kept_merged` selector (`hub/core/rows/merged.py`): closed issues this run saw open and active (`RowMemory.seen_active_open`) that were merged — label `merged`, or a remembered `RowMemory.last_pr_number` — and not dismissed. Kept rows are context rows: greyed in every mode, `Attention.NONE`, ranked last. Highlight → `dimmed`: `colours` none; `active` = `context`; `next` = `key not in links.next_to_pick`; kept rows in every mode. An unknown saved `view_mode` (step not merged) falls back to `active`.
 
 **Cost rule.** Cheap contributors (status, holds, links, label attention, priority) run for every row of the scope. Expensive sources (PR health, Jenkins builds) cover only issues the `active` selector picks, in every mode. The `sessions` source is not one of them: it reads the whole sessions file every 10 s, independent of the scope. The issue cache already holds every open issue (verified mcp-workspace `cache.py`: full refresh lists `state="open"` without filters or limit), so All adds no GitHub calls.
 
@@ -156,7 +156,7 @@ JENKINS: PartKey[JenkinsPart] = PartKey("jenkins")
 | cell `SESSION_CELL` | `SessionCell` — the row's session data plus `open_mode` (`workspace \| launch \| intervention \| None`) and `can_delete`, read by the Open session / Force-delete actions; `dirty_reason`, `launch_interactive` and `queued` feed the Next Action texts and the Assign to me confirm | `assess/interactive_session.py` | F1 |
 | cell `ASSIGNEES` | `tuple[str, ...]` — the assignees' logins, `me` for the current user (casefolded match); read by the Assigned to column | `assess/status.py` | — |
 
-Favourites (F11) need no cell: a row is a favourite when `favourites` (label) or `local_favourites` (this machine's list) is in `row.selected_by` (`rows/favourites.py`, `is_favourite(row)`); the Favourites group and the `Show favourites` rule read it from there. `Show favourites` on: favourites pass every Show toggle and are lifted into the Favourites group. Off: rows picked only by favourite selectors are dropped, other favourite rows go through the Show toggles like any row, and nothing is lifted.
+Pinned and starred (F11) need no cell: a row is pinned when `pinned` (label) and starred when `starred` (this machine's list) is in `row.selected_by` (`rows/favourites.py`, `is_favourite(row)` covers both); the Pinned & starred group and its switch (`filters.show_favourites`, View → Pinned & starred group) read it from there. Switch on: pinned and starred rows pass every Show button and are lifted into the Pinned & starred group. Off: nothing is lifted; these rows stay in their work group or the Pull requests without issue group and go through the Show buttons like any row, none is dropped for being only pinned or starred. The Title cell prefixes `📌 ` (pinned) and `★ ` (starred), in that order.
 
 `get()` returns `None` when the part does not apply to the issue (source not registered, or the issue is outside its selection, e.g. a closed issue or a parent issue); `Fact.value is None` without error = the source looked and found nothing; `Fact.error` set = the source failed, the old value is kept and its cells grey (N-01).
 
@@ -220,7 +220,7 @@ Polled per shown repo: incremental (default 70 s, D-08), full (`cache_refresh_mi
 |---|---|---|
 | `number`, `title`, `url` | Issue / Title columns, `open_issue` | R-10, R-50 |
 | `state` | row selection (closed only with a session or through `kept_merged`), `LinkIndex` node set | R-01 |
-| `labels` | status resolution, holds, epics, favourites | R-11, R-20 |
+| `labels` | status resolution, holds, epics, pinned | R-11, R-20 |
 | `assignees` | `assignment` | R-01, R-03 |
 | `updated_at` | priority ties; PR and branch slot fingerprints (verified) | R-23 |
 | `body` | `tasks` (T1) | R-110 |
@@ -307,7 +307,7 @@ Hub-derived fields live in F3's `PR_CELL` (`hub/core/assess/pr_cell.py`):
 
 Attention from PR health: §4.10 and F3's mapping table.
 
-**Open PRs without an issue row.** The same source publishes the global fact `OPEN_PRS: PartKey[OpenPrs]` (`hub/core/sources/open_prs.py`): `OpenPrs(rows: tuple[PrRowData, ...], open_numbers: Mapping[str, frozenset[int]])`. A PR is in an issue row iff a selected issue of its repo holds its number (`_Entry.last_pr`, kept after a failed branch / PR lookup); every other open PR of a shown repo that `prs.unlinked` (§4.12) or a local favourite picks becomes a `PrRowData` (key, title, url, author, assignees, draft, head branch, `selected_by`, `for_issues`, `health`, `error`), assessed by `assess_open_pr` and throttled like issues. Details: [data-inventory/pr.md](data-inventory/pr.md) "PR rows".
+**Open PRs without an issue row.** The same source publishes the global fact `OPEN_PRS: PartKey[OpenPrs]` (`hub/core/sources/open_prs.py`): `OpenPrs(rows: tuple[PrRowData, ...], open_numbers: Mapping[str, frozenset[int]])`. A PR is in an issue row iff a selected issue of its repo holds its number (`_Entry.last_pr`, kept after a failed branch / PR lookup); every other open PR of a shown repo that `prs.unlinked` (§4.12) or a starred entry picks becomes a `PrRowData` (key, title, url, author, assignees, draft, head branch, `selected_by`, `for_issues`, `health`, `error`), assessed by `assess_open_pr` and throttled like issues. Details: [data-inventory/pr.md](data-inventory/pr.md) "PR rows".
 
 ### 4.7 Jenkins (`JenkinsPart`, footer)
 
@@ -355,20 +355,20 @@ All from the `LinkIndex` (F5); memory only.
 
 A blocker ref into an unconfigured or unshown repo stays a ref: it shows only as the why-line "blocked by #N (owner/repo)" (§4.4); no header tooltip lists such refs.
 
-PR rows (§4.10) are not `LinkIndex` members. `groups.append_pr_group` puts them into one label-only group `Pull requests without issue` (`PR_GROUP_KEY = ("", -1)`, no issue has number -1) after the issue groups, ordered by `priority`; the favourites lift then moves favourite PR rows out of it. Under a column sort the group stays last.
+PR rows (§4.10) are not `LinkIndex` members. `groups.append_pr_group` puts them into one label-only group `Pull requests without issue` (`PR_GROUP_KEY = ("", -1)`, no issue has number -1) after the issue groups, ordered by `priority`; with the Pinned & starred group on, its lift then moves starred PR rows out of it. Under a column sort the group stays last.
 
 ### 4.10 Row view (`RowView`)
 
 A row is an issue, or an open PR that no issue row shows (R-43). Issue rows are built by `assess_row()` from `RowFacts` + `AssessContext`; PR rows by `pr_rows.build_pr_rows` from the `OPEN_PRS` global fact (§4.6), already finished. The highlight and render stages set `dimmed`, `inline_action` and the render fields at publish time; memory only.
 
-**PR rows.** `kind == "pr"`, key `(repo full name, PR number)` in the registry's canonical spelling (`RepoRegistry.canonical_key`); PRs and issues share one number sequence per repo, so a PR key never equals an issue key. Filled: Repo, `#` (the PR number), Title, `url` (the PR), PR (`#n · flags`, plus a `draft` flag on PR rows only), Assigned to (the PR's assignees), Author (`PR_AUTHOR` cell, `me` for the current user); empty: Status, Session, Jenkins, Tasks. `selected_by`: `unlinked_prs` (picked by `prs.unlinked`, §4.12) and/or `local_favourites`. `context=False`, `dimmed=False` in every view mode, `status`, `category` `None`, `held=False`, `next_to_pick=False`. Next action, first match: `resolve conflict` → `fix CI` → `merge` (`merge_ready`) → `review` (author is not me and the PR is not approved) → `waiting for @<author>`; `priority = (that rank 0–4, PR number)`. Attention: dark red for an untrusted PR author or untrusted feedback, else none. `why`: the PR-health error, if any. Issue-only actions (open issue, refresh issue, history) do not apply to PR rows.
+**PR rows.** `kind == "pr"`, key `(repo full name, PR number)` in the registry's canonical spelling (`RepoRegistry.canonical_key`); PRs and issues share one number sequence per repo, so a PR key never equals an issue key. Filled: Repo, `#` (the PR number), Title, `url` (the PR), PR (`#n · flags`, plus a `draft` flag on PR rows only), Assigned to (the PR's assignees), Author (`PR_AUTHOR` cell, `me` for the current user); empty: Status, Session, Jenkins, Tasks. `selected_by`: `unlinked_prs` (picked by `prs.unlinked`, §4.12) and/or `starred`. `context=False`, `dimmed=False` in every view mode, `status`, `category` `None`, `held=False`, `next_to_pick=False`. Next action, first match: `resolve conflict` → `fix CI` → `merge` (`merge_ready`) → `review` (author is not me and the PR is not approved) → `waiting for @<author>`; `priority = (that rank 0–4, PR number)`. Attention: dark red for an untrusted PR author or untrusted feedback, else none. `why`: the PR-health error, if any. Issue-only actions (open issue, refresh issue, history) do not apply to PR rows.
 
 | Field | Type | Derivation | Shown as | Req |
 |---|---|---|---|---|
 | `kind` | `Literal["issue", "pr"]`, default `"issue"` | `"pr"` for rows built by `build_pr_rows` | the grouper sees only issue rows; PR rows go to the Pull requests without issue group (§4.9) | R-43 |
 | `key`, `repo_name`, `title`, `url` | §4.1–4.2 | copied (PR rows: from the PR) | Issue, Repo, Title | R-10 |
 | `selected_by` | `tuple[str, ...]` | names of the row selectors that picked the row | Next Action tooltip "listed because …" | R-15 |
-| `context` | `bool` | not picked by the `active` selector (Groups / All scope or favourites only, label or local) | no next action; dimmed under highlight Active; kept rows (closed, picked only by `kept_merged`) are greyed in every mode, `Attention.NONE` and ranked last | R-05, R-13, R-100 |
+| `context` | `bool` | not picked by the `active` selector (Groups / All scope, or pinned / starred only) | no next action; dimmed under highlight Active; kept rows (closed, picked only by `kept_merged`) are greyed in every mode, `Attention.NONE` and ranked last | R-05, R-13, R-100 |
 | `status` | `StatusInfo \| None` | §4.3 | Status column | R-11 |
 | `category`, `assignment` | §4.3, §4.2 | — | Show bot / human / unassigned; Show unassigned exempts rows with `attention >= RED` | R-02, R-03 |
 | `attention` | `Attention` NONE / YELLOW / RED / DARK_RED | max over contributors: label `attention`, PR code rules (F3), anomalies (2+ or unknown status labels, 2+ sessions), mismatch (F2), nobody assigned at a session-eligible human step (`unowned`, order 170) | row tint | R-45..R-47 |
@@ -396,7 +396,7 @@ A row is an issue, or an open PR that no issue row shows (R-43). Issue rows are 
 | `view_mode` | `ViewMode` | `hub.json` `view_mode` (§3) | R-05 |
 | `scope_rows` | `tuple[RowView, ...]` | rows of the view mode's scope before the filter stage; value lists of the column filters (F8) | R-108 |
 | `rows` | `tuple[RowView, ...]` | `scope_rows` that pass the Show filters and the column filters (`row_passes`) | R-04, R-10 |
-| `groups` | `tuple[GroupNode, ...]` | grouper; the one tree every front-end renders. Each node with children carries `attention` (worst level of its non-context children) and `attention_lines` (one line per red / dark-red non-context child), set by `groups.with_header_attention` after the favourites lift | R-12, R-105 |
+| `groups` | `tuple[GroupNode, ...]` | grouper; the one tree every front-end renders. Each node with children carries `attention` (worst level of its non-context children) and `attention_lines` (one line per red / dark-red non-context child), set by `groups.with_header_attention` after the Pinned & starred lift | R-12, R-105 |
 | `repos` | `Mapping[RepoName, RepoState(last_fetched, stale, paused, error)]` | issue cache (`stale` from the age of `last_fetched`, §4.1), registry and `issue_cache` errors (§4.1), engine | R-16 |
 | `sources` | `Mapping[str, SourceState(last_ok, last_error, next_due, running, last_started)]` | engine; `last_error` = the error of the latest run (`None` after a successful one); `last_started` = start time of the latest run, set when it starts | N-01 |
 | `cycles` | `Mapping[str, CycleState(running, last_run, last_error, paused_until, rate_limited)]` | engine; `rate_limited` = the latest run returned a rate limit with its partial result | N-01 |
@@ -434,17 +434,17 @@ An unreadable `hub.json` (not a JSON object, zero bytes, NUL bytes) → the sett
 | `repos.<name>` | `{show, interactive, bot: bool}` | H1a (entries F1, F4) | `{true, true, true}` | R-60, D-28 |
 | `launch` | `{interactive, bot: bool}` | H1a (entries F1, F4) | `{false, false}` | R-61 |
 | `view_mode` | `str`, a `ViewMode.id` | H1a (modes F5 too) | `active`; unknown id → `active` | R-05 |
-| `filters` | `{show_bot, show_human, show_unassigned, show_favourites: bool}` | H1a (`show_favourites` F11) | `{true, true, true, true}` | R-02, R-03, R-100 |
+| `filters` | `{show_bot, show_human, show_unassigned, show_favourites: bool}` | H1a (`show_favourites` F11) | `{true, true, true, true}`; `show_favourites` is the Pinned & starred group switch (View menu), the others are the Show buttons | R-02, R-03, R-100 |
 | `column_filters` | `{<column id>: list[str]}` excluded values | F8 | `{}` | R-108 |
 | `table`, `window` | sort, widths, visible columns; geometry | H1b | `ColumnSpec.default_visible` | R-14 |
 | `tray` | `{close_to_tray: bool}` | F11 | `{true}` | R-105 |
 | `repo_extras.<name>.chore_label` | `str` per repo; empty = default | F12 | `chores` | R-102 |
 | `log` | `{level}` | F6 | `INFO` | R-82 |
 | `ui` | `{theme: "system" \| "light" \| "dark"}` | hub UI (#1732) | `system`; unknown value → `system` | — |
-| `favourites.local` | `list[str]` of `owner/repo#N`, this machine's favourites, issue or PR numbers; cleaned on every read and write; written by `HubEngine.set_local_favourite`, pruned after a full publish (an entry goes only when it is no open issue and its repo's fetched open-PR list lacks it) | F11 | `[]` | R-100 |
+| `favourites.local` | `list[str]` of `owner/repo#N`, this machine's starred issues and PRs; cleaned on every read and write; written by `HubEngine.set_local_favourite`, pruned after a full publish (an entry goes only when it is no open issue and its repo's fetched open-PR list lacks it) | F11 | `[]` | R-100 |
 | `prs.unlinked` | `mine` / `all` / `none`: which open PRs without an issue row get a row; mine = author, assignee or requested reviewer is me (`me` unknown → none) | #1726 | `all`; an invalid value → `all` | R-43 |
 
-The favourite label (R-100) is not a `hub.json` key: it is a `labels.json` `hub_labels` entry (`"favourite": true`).
+The pinned label (R-100) is not a `hub.json` key: it is a `labels.json` `hub_labels` entry (`"pinned": true`, default label `pinned`).
 
 ### 4.13 Issue history (`HistoryEntry`, F10)
 
@@ -503,7 +503,7 @@ The cache is shared with the CLI and Jenkins jobs and holds GitHub facts only. N
 
 ### 5.6 `hub.json` holds settings, never facts
 
-No fetched or derived data, no poll timestamps, no notification state, no session state. A deleted `hub.json` loses preferences only. Label **definitions** (favourite, epic, attention) belong in `labels.json`; per-user **choices** in `hub.json`.
+No fetched or derived data, no poll timestamps, no notification state, no session state. A deleted `hub.json` loses preferences only. Label **definitions** (pinned, epic, attention) belong in `labels.json`; per-user **choices** in `hub.json`.
 
 ## 6. Open gaps and owners
 

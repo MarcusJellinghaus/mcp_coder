@@ -142,7 +142,7 @@ def test_favourite_lifted_into_first_group_despite_show_unassigned_off(
 ) -> None:
     del calls
     issues = {
-        KEY1: Fact(make_issue(1, labels=["status-04:plan-review", "favourite"]), NOW),
+        KEY1: Fact(make_issue(1, labels=["status-04:plan-review", "pinned"]), NOW),
         KEY2: Fact(make_issue(2, labels=["status-04:plan-review"]), NOW),
     }
     settings = Settings({"filters": {"show_unassigned": False}})
@@ -165,9 +165,9 @@ def _show_favourites_publish(
     """Publish an active favourite plus a label-only and a local-only favourite."""
     key3, key4 = ("owner/repo", 3), ("owner/repo", 4)
     issues = {
-        KEY1: Fact(make_issue(1, labels=["status-04:plan-review", "favourite"]), NOW),
+        KEY1: Fact(make_issue(1, labels=["status-04:plan-review", "pinned"]), NOW),
         KEY2: Fact(make_issue(2, labels=["status-04:plan-review"]), NOW),
-        key3: Fact(make_issue(3, labels=["status-01:created", "favourite"]), NOW),
+        key3: Fact(make_issue(3, labels=["status-01:created", "pinned"]), NOW),
         key4: Fact(make_issue(4, labels=["status-01:created"]), NOW),
     }
     settings = Settings(
@@ -205,4 +205,9 @@ def test_show_favourites_off_has_no_favourites_group(
     del calls
     groups = _show_favourites_publish(monkeypatch, False)
     assert FAVOURITES_KEY not in [key for key, _ in groups]
-    assert {key for key, _ in groups} == {KEY1, KEY2}
+    assert {key for key, _ in groups} == {
+        KEY1,
+        KEY2,
+        ("owner/repo", 3),
+        ("owner/repo", 4),
+    }

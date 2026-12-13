@@ -369,14 +369,14 @@ class TestExecuteDefineLabelsIgnoreLabels:
                     ],
                     "hub_labels": [
                         {
-                            "name": "favourite",
+                            "name": "pinned",
                             "color": "fbca04",
-                            "description": "Fav",
-                            "favourite": True,
+                            "description": "Pin",
+                            "pinned": True,
                         }
                     ],
                 },
-                [("wait", "fbca04", "Parked"), ("favourite", "fbca04", "Fav")],
+                [("wait", "fbca04", "Parked"), ("pinned", "fbca04", "Pin")],
             ),
             ({}, []),
         ],
@@ -500,11 +500,11 @@ class TestExecuteDefineLabelsIgnoreLabels:
 class TestExecuteDefineLabelsHubLabels:
     """Test that define-labels creates hub labels only when missing."""
 
-    _FAVOURITE = {
-        "name": "favourite",
+    _PINNED = {
+        "name": "pinned",
         "color": "fbca04",
-        "description": "Fav",
-        "favourite": True,
+        "description": "Pin",
+        "pinned": True,
     }
 
     def _run(
@@ -519,13 +519,13 @@ class TestExecuteDefineLabelsHubLabels:
             "description": "Test",
             "default": True,
         }
-        config = {"workflow_labels": [workflow], "hub_labels": [self._FAVOURITE]}
+        config = {"workflow_labels": [workflow], "hub_labels": [self._PINNED]}
         mock_manager = MagicMock()
         mock_manager.get_labels.return_value = [
             {"name": "status-01:created", "color": "10b981", "description": "Test"},
             *existing,
         ]
-        mock_manager.create_label.return_value = {"name": "favourite"}
+        mock_manager.create_label.return_value = {"name": "pinned"}
         prefix = "mcp_coder.cli.commands.define_labels"
         with (
             patch(f"{prefix}.resolve_project_dir", return_value=tmp_path),
@@ -540,24 +540,24 @@ class TestExecuteDefineLabelsHubLabels:
             result = execute_define_labels(_make_namespace(project_dir=str(tmp_path)))
         return result, mock_manager
 
-    def test_missing_favourite_is_created(
+    def test_missing_pinned_is_created(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """A favourite label missing on GitHub is created once."""
+        """A pinned label missing on GitHub is created once."""
         result, mock_manager = self._run(tmp_path, [])
 
         assert result == 0
-        mock_manager.create_label.assert_called_once_with("favourite", "fbca04", "Fav")
+        mock_manager.create_label.assert_called_once_with("pinned", "fbca04", "Pin")
         assert (
             "Create-only labels: Created=1, Unchanged=0, Differs=0"
             in capsys.readouterr().out
         )
 
-    def test_differing_favourite_is_left_unchanged(
+    def test_differing_pinned_is_left_unchanged(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """A favourite label with another colour is reported, never updated."""
-        existing = [{"name": "favourite", "color": "000000", "description": "Fav"}]
+        """A pinned label with another colour is reported, never updated."""
+        existing = [{"name": "pinned", "color": "000000", "description": "Pin"}]
 
         result, mock_manager = self._run(tmp_path, existing)
 
