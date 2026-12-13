@@ -64,6 +64,7 @@ ALLOWED_NEXT_ACTIONS: dict[str, tuple[str, ...]] = {
         "resolve merge conflict",
         "fix failing CI",
         "review follow-up needed",
+        "behind base",
     ),
     SessionAction.KEEP_ACTIVE: ("continue in VS Code",),
     SessionAction.INVESTIGATE_ZOMBIE: ("close the stray VS Code window",),

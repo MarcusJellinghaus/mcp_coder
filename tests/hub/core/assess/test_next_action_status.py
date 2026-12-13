@@ -259,6 +259,38 @@ def test_status_10_waiting_for_merge(health: PrHealth | None, why: str) -> None:
         assert "no open PR" not in row.why
 
 
+BEHIND = replace(PR_GREEN, mergeable_state="behind")
+
+
+@pytest.mark.parametrize(
+    ("health", "settings", "text", "attention"),
+    [
+        (BEHIND, OFF, "behind base — update branch", Attention.RED),
+        (
+            replace(BEHIND, ci_status="in_progress", ci_conclusion=None),
+            OFF,
+            "behind base — update branch",
+            Attention.RED,
+        ),
+        (
+            replace(BEHIND, ci_conclusion="failure"),
+            BOT_ON,
+            "bot will fix failing CI",
+            Attention.YELLOW,
+        ),
+    ],
+    ids=["behind", "behind, CI running", "behind, failing CI"],
+)
+def test_status_10_behind_base(
+    health: PrHealth, settings: Settings, text: str, attention: Attention
+) -> None:
+    row = _row(_facts((S10,), pr=health), _ctx(settings=settings))
+    assert row.next_action == text
+    assert row.attention is attention
+    behind_reason = "PR #518: behind base" in row.attention_reasons
+    assert behind_reason is (text == "behind base — update branch")
+
+
 def test_held_status_10_with_conflict_keeps_hold_text() -> None:
     row = _row(_facts((S10, "wait"), pr=CONFLICT), _ctx(settings=BOT_ON))
     assert row.next_action == "on hold: label wait"
