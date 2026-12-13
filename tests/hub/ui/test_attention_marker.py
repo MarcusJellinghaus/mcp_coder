@@ -2,22 +2,13 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from typing import Any
 
 import pytest
 
-from mcp_coder.hub.core.actions.base import Action, ActionContext
 from mcp_coder.hub.core.columns import COLUMNS
 from mcp_coder.hub.core.groups import attention_lines_text
-from mcp_coder.hub.core.model import (
-    Attention,
-    GroupNode,
-    HubSnapshot,
-    RepoName,
-    RowView,
-)
-from mcp_coder.hub.core.results import ActionResult
+from mcp_coder.hub.core.model import Attention, GroupNode, RowView
 from tests.hub.builders import DEFAULT_REPO, make_row, make_snapshot
 
 pytestmark = pytest.mark.hub_ui_integration
@@ -164,28 +155,6 @@ def test_marker_role_is_served() -> None:
 DARK_RED_TEXT = "Dark red\nuntrusted PR author @x"
 
 
-def _noop(ctx: ActionContext, row: RowView | None) -> ActionResult:
-    del ctx, row
-    return ActionResult(ok=True)
-
-
-def _always(row: RowView | None, repo: RepoName | None, snap: HubSnapshot) -> bool:
-    del row, repo, snap
-    return True
-
-
-def _action(action_id: str = "start") -> Action:
-    return Action(
-        action_id,
-        action_id.capitalize(),
-        10,
-        "row",
-        applies=_always,
-        run=_noop,
-        inline=True,
-    )
-
-
 def _palette(dark: bool) -> Any:
     from PySide6.QtGui import QColor, QPalette
 
@@ -198,9 +167,7 @@ def _palette(dark: bool) -> Any:
     return palette
 
 
-def _marker_view(
-    qtbot: Any, actions: Sequence[Action] = (), **overrides: Any
-) -> tuple[Any, Any, Any]:
+def _marker_view(qtbot: Any, **overrides: Any) -> tuple[Any, Any, Any]:
     """Return view, model and delegate: a dark-red row 1 and a plain row 2."""
     from PySide6.QtWidgets import QTreeView
 
@@ -213,7 +180,7 @@ def _marker_view(
         attention_reasons=("untrusted PR author @x",),
         **overrides,
     )
-    model = HubTreeModel(ORDERED_COLUMNS, actions)
+    model = HubTreeModel(ORDERED_COLUMNS)
     model.apply_snapshot(make_snapshot(rows=(marked, _row(2, **overrides))))
     view = QTreeView()
     qtbot.addWidget(view)
@@ -314,17 +281,12 @@ def _view_item_option(view: Any, index: Any) -> Any:
 
 @pytest.mark.parametrize("dark", [False, True])
 @pytest.mark.parametrize("selected", [False, True])
-@pytest.mark.parametrize("inline", [False, True])
 def test_marker_cells_paint_without_error(
-    qtbot: Any, dark: bool, selected: bool, inline: bool
+    qtbot: Any, dark: bool, selected: bool
 ) -> None:
     from PySide6.QtCore import QItemSelectionModel
 
-    action = _action()
-    if inline:
-        view, model, _ = _marker_view(qtbot, [action], inline_action=action.id)
-    else:
-        view, model, _ = _marker_view(qtbot)
+    view, model, _ = _marker_view(qtbot)
     view.setPalette(_palette(dark))
     if selected:
         view.selectionModel().select(
