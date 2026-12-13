@@ -137,3 +137,29 @@ def test_fake_engine_set_local_favourite_emits_pending_snapshot_first(
     assert seen == [pending]
     assert engine.snapshot is pending
     assert future.result() is None
+
+
+def test_fake_engine_set_extra_labels_writes_store(fake_engine: FakeEngine) -> None:
+    seen: list[HubSnapshot] = []
+    fake_engine.on_snapshot = seen.append
+    future = fake_engine.set_extra_labels(["bug", "BUG", "hub"])
+    assert future.done()
+    assert future.result() is None
+    assert fake_engine.settings.get("view.extra_labels") == ["bug", "hub"]
+    fake_engine.set_extra_labels([])
+    assert fake_engine.settings.get("view.extra_labels") == []
+    assert fake_engine.extra_labels_set == [["bug", "BUG", "hub"], []]
+    assert not seen
+
+
+def test_fake_engine_set_extra_labels_emits_pending_snapshot_first(
+    snapshot_builder: Callable[..., HubSnapshot], tmp_path: Path
+) -> None:
+    pending = snapshot_builder(rows=[make_row(key=("owner/repo", 3))])
+    engine = FakeEngine([pending], settings_path=tmp_path / "hub.json")
+    seen: list[HubSnapshot] = []
+    engine.on_snapshot = seen.append
+    future = engine.set_extra_labels(["bug"])
+    assert seen == [pending]
+    assert engine.snapshot is pending
+    assert future.result() is None

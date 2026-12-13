@@ -56,6 +56,9 @@ class HubEngineLike(ToggleTarget, Protocol):
     def set_local_favourite(self, key: IssueKey, on: bool) -> Future[None]:
         """Add or remove a local favourite and re-publish without a poll."""
 
+    def set_extra_labels(self, labels: Sequence[str]) -> Future[None]:
+        """Save the labels shown in addition and re-publish without a poll."""
+
     def stop(self) -> None:
         """Stop the engine's threads."""
 

@@ -18,6 +18,7 @@ from .filters import (
 )
 from .model import IssueKey, RepoName
 from .results import ActionResult
+from .rows.extra_labels import EXTRA_LABELS_KEY, clean_extra_labels
 from .rows.favourites import toggle_local_favourite
 from .workers import DaemonWorkers
 
@@ -118,5 +119,19 @@ class EngineCommands(EnginePublish):
             LOCAL_FAVOURITES_KEY,
             lambda old: toggle_local_favourite(old, key, on),
             notify=False,
+        )
+        return self._publish_workers.submit(self._publish)
+
+    def set_extra_labels(self, labels: Sequence[str]) -> Future[None]:
+        """Save the chosen labels (cleaned) and re-publish without a poll.
+
+        ``notify=False``: the change callback would refresh ``issue_cache`` and
+        stop cycles, neither of which a display option needs.
+
+        Returns:
+            A future resolving once the re-publish ran.
+        """
+        self._store.update(
+            EXTRA_LABELS_KEY, lambda _old: clean_extra_labels(labels), notify=False
         )
         return self._publish_workers.submit(self._publish)
