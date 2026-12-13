@@ -56,6 +56,30 @@ def _restore_root_level() -> Iterator[None]:
     root.setLevel(level)
 
 
+@pytest.fixture(name="identity_calls", autouse=True)
+def fixture_identity_calls(
+    qapp: Any, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[list[None]]:
+    """Replace ``register_windows_identity`` by a recorder; yield its calls.
+
+    No ``run_hub`` test writes HKCU or sets the test process's AppUserModelID.
+    The shared application's name and window icon are restored at teardown.
+    """
+    from mcp_coder.hub.ui import app as app_module
+
+    calls: list[None] = []
+    monkeypatch.setattr(
+        app_module, "register_windows_identity", lambda: calls.append(None)
+    )
+    name = qapp.applicationName()
+    icon = qapp.windowIcon()
+    try:
+        yield calls
+    finally:
+        qapp.setApplicationName(name)
+        qapp.setWindowIcon(icon)
+
+
 @pytest.fixture(name="applied_themes", autouse=True)
 def fixture_applied_themes(
     monkeypatch: pytest.MonkeyPatch,
@@ -404,6 +428,31 @@ def test_missing_saved_log_level_means_info_without_warning(
         for record in caplog.records
         if record.name == "mcp_coder.hub.ui.app" and record.levelno >= logging.WARNING
     ]
+
+
+@pytest.mark.usefixtures("run_engine")
+def test_app_identity_name_and_window_icon(identity_calls: list[None]) -> None:
+    from PySide6.QtWidgets import QApplication
+
+    from mcp_coder.hub.ui.app import run_hub
+
+    seen: list[tuple[str, str, bool]] = []
+
+    def record() -> None:
+        seen.append(
+            (
+                QApplication.applicationName(),
+                QApplication.applicationDisplayName(),
+                QApplication.windowIcon().isNull(),
+            )
+        )
+
+    _quit_after(100, record)
+
+    assert run_hub(HubOptions()) == 0
+
+    assert identity_calls == [None]
+    assert seen == [("mcp-coder hub", "mcp-coder hub", False)]
 
 
 @pytest.mark.usefixtures("run_engine")
