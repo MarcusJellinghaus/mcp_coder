@@ -6,12 +6,13 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Literal
 
-from mcp_coder.mcp_workspace_github import RepoIdentifier
+from mcp_coder.mcp_workspace_github import IssueData, RepoIdentifier
 from mcp_coder.utils.user_config import get_config_values
 from mcp_coder.workflow_utils.issue_helpers import get_issue_status
 
 from .actions.repo_extras import open_repo_session_disabled, verify_repo_disabled
 from .cycles.bot_config import bot_config_problem
+from .labels import load_label_catalogue
 from .model import HubSnapshot, RepoName
 from .settings import Settings
 from .ui_registry import LAUNCH_BOT_TOOLTIP
@@ -30,7 +31,7 @@ class ChoreIssue:
     number: int
     title: str
     status: str
-    """The ``status-*`` label, ``""`` when none."""
+    """The ignore_status label, else the ``status-*`` label, ``""`` when none."""
     url: str
 
 
@@ -223,8 +224,14 @@ def _chores_value(
     try:
         full_name = _repo_identifier(repo).full_name.casefold()
         label = _chore_label_value(repo, settings, snapshot).casefold()
+        catalogue = load_label_catalogue()
+
+        def status_of(issue: IssueData) -> str:
+            ignored = catalogue.ignore_status_label(issue["labels"])
+            return ignored.name if ignored is not None else get_issue_status(issue)
+
         items = [
-            ChoreIssue(number, issue["title"], get_issue_status(issue), issue["url"])
+            ChoreIssue(number, issue["title"], status_of(issue), issue["url"])
             for (name, number), issue in snapshot.issues.items()
             if name.casefold() == full_name
             and issue["state"] == "open"
