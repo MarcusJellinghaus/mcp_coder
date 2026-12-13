@@ -1,6 +1,6 @@
-"""The hub window's chrome: toolbar, menu bar, refresh and the Help menu.
+"""The hub window's chrome: toolbar, menu bar, refresh, File and Help menus.
 
-Help holds Legend, Copy diagnostics… and About….
+File holds Exit (Ctrl+Q); Help holds Legend, Copy diagnostics… and About….
 """
 
 from __future__ import annotations
@@ -39,6 +39,7 @@ from .window_actions import WindowActions
 
 __all__ = [
     "BUSY_TEXT",
+    "EXIT_SHORTCUT",
     "PINNED_GROUP_TOGGLE",
     "REFRESH_GLYPH",
     "REFRESH_TOOLTIP",
@@ -57,6 +58,8 @@ REFRESH_TOOLTIP = "Refresh all (F5)"
 """Tooltip of the refresh action before the first manual refresh ends."""
 BUSY_TEXT = "refreshing…"
 """Footer busy text while a manual refresh runs."""
+EXIT_SHORTCUT = "Ctrl+Q"
+"""Shortcut of File → Exit."""
 
 _UNLINKED_MENU_TITLE = "Pull requests without issue"
 UNLINKED_LABELS: tuple[tuple[UnlinkedMode, str], ...] = (
@@ -111,7 +114,7 @@ def _set_toggle_text(
 
 
 class WindowChrome(WindowActions):
-    """Toolbar, menu bar and Help → Legend, Copy diagnostics… and About….
+    """Toolbar, menu bar, File → Exit and Help → Legend, Copy diagnostics…, About….
 
     ``HubMainWindow.__init__`` sets the attributes annotated here.
     """
@@ -299,10 +302,20 @@ class WindowChrome(WindowActions):
             self._menus[title] = found
         return found
 
+    def _build_file_menu(self) -> None:
+        """Add File → Exit (Ctrl+Q); created first, so File is the first menu.
+
+        Exit quits through ``QApplication.quit``, the path of tray Quit, so the
+        state is saved via ``aboutToQuit`` also with close-to-tray on.
+        """
+        exit_act = self.menu("File").addAction("Exit")
+        exit_act.setShortcut(QKeySequence(EXIT_SHORTCUT))
+        exit_act.triggered.connect(QApplication.quit)
+
     def _build_menus(self) -> None:
         """Add the menu entries, grouped by menu in order of first appearance.
 
-        The refresh actions come first, so View is the first menu.
+        The refresh actions come first, so View follows File.
         """
         view = self.menu("View")
         view.addAction(self.refresh_action)

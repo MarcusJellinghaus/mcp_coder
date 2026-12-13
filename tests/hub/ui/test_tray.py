@@ -69,6 +69,8 @@ def test_without_tray_there_is_no_icon_and_close_closes(
     assert hub_tray.icon is None
     assert hub_tray.close_to_tray_action is None
     assert not window.close_hooks
+    file_texts = [act.text() for act in window.menu("File").actions()]
+    assert "Close to tray" not in file_texts
 
     window.show()
     qtbot.waitExposed(window)
@@ -233,6 +235,29 @@ def test_unchecking_close_to_tray_is_saved_and_close_closes(
     qtbot.waitExposed(window)
     assert window.close() is True
     assert not window.isVisible()
+
+
+def test_file_menu_holds_the_tray_close_to_tray_action(
+    qapp: Any,
+    fake_tray: Any,
+    make_hub_window: Callable[..., Any],
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "hub.json"
+    window, _engine = _window(make_hub_window, path)
+    action = _hub_tray(window).close_to_tray_action
+    assert action is not None
+    assert action in window.menu("File").actions()
+    assert action in fake_tray.instances[0].menu.actions()
+
+    file_action = next(
+        a for a in window.menu("File").actions() if a.text() == "Close to tray"
+    )
+    file_action.trigger()
+    assert not action.isChecked()
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    assert saved["tray"]["close_to_tray"] is False
+    assert qapp.quitOnLastWindowClosed() is True
 
 
 def test_new_window_starts_with_saved_close_to_tray(

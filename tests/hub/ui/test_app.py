@@ -568,6 +568,39 @@ def test_tray_quit_with_window_visible_saves_state_and_stops_engine(
 
 
 @pytest.mark.usefixtures("fake_tray")
+def test_file_exit_with_window_visible_saves_state_and_stops_engine(
+    run_engine: FakeEngine, tmp_path: Path
+) -> None:
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QApplication
+
+    from mcp_coder.hub.ui.app import run_hub
+
+    exited: list[bool] = []
+
+    def trigger_exit(_hub_tray: Any) -> None:
+        file_menu = _hub_windows()[0].menu("File")
+        exit_act = next((a for a in file_menu.actions() if a.text() == "Exit"), None)
+        if exit_act is None:
+            QApplication.quit()
+        else:
+            exited.append(True)
+            exit_act.trigger()
+
+    state: list[bool] = []
+    QTimer.singleShot(100, _visible_with_close_to_tray(state, trigger_exit))
+
+    assert run_hub(HubOptions()) == 0
+
+    assert exited == [True]
+    assert state == [True, True]
+    saved = json.loads((tmp_path / "hub.json").read_text(encoding="utf-8"))
+    assert "window" in saved
+    assert "table" in saved
+    assert run_engine.stopped
+
+
+@pytest.mark.usefixtures("fake_tray")
 def test_ctrl_c_with_window_visible_and_tray_quits(run_engine: FakeEngine) -> None:
     from PySide6.QtCore import QTimer
 

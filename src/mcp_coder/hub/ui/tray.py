@@ -4,8 +4,8 @@ The icon shows the worst attention level over the rows the window lists as its
 colour and the number of red and dark red rows (issues plus PRs) as its text;
 the tooltip carries the sentence split into issues and PRs, then the reasons.
 While "Close to tray" is on, closing the window hides it and the hub keeps
-running. Without a system tray nothing of this is created and the window
-closes as usual.
+running; the action is in the tray menu and the window's File menu. Without a
+system tray nothing of this is created and the window closes as usual.
 
 Rows rising to red or dark red raise one tray message per publish once the
 start-up gate is open; clicking it shows the window and selects the first
@@ -192,6 +192,8 @@ class HubTray(QObject):
         close_action.setCheckable(True)
         close_action.setChecked(close_to_tray)
         close_action.toggled.connect(self._set_close_to_tray)
+        # One action in both menus, so their checked states never diverge.
+        window.menu("File").addAction(close_action)
         menu.addSeparator()
         quit_action = menu.addAction("Quit")
         quit_action.triggered.connect(app.quit)

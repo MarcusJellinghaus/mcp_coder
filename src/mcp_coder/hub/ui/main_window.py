@@ -113,6 +113,7 @@ class HubMainWindow(WindowChrome):
         self._unlinked_actions = {}
         self._build_refresh_actions()
         self._build_toolbar()
+        self._build_file_menu()
         self._build_menus()
         self._build_prs_menu()
         self._build_pinned_group_action()
