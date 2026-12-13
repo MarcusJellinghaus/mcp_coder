@@ -15,7 +15,7 @@ from .menu import OPEN_CONFIG, REPOS, RUN_VERIFY
 from .merge import MERGE, MERGE_PR
 from .open_console import OPEN_CONSOLE
 from .open_issue import OPEN_ISSUE
-from .open_pr import OPEN_PR
+from .open_pr import OPEN_CI_RUN, OPEN_PR
 from .refresh_issue import REFRESH_ISSUE
 from .repo_extras import OPEN_REPO_SESSION, VERIFY_REPO
 from .sessions import (
@@ -42,6 +42,7 @@ ACTIONS: list[Action] = [
     ASK_DEPENDABOT_REBASE,
     ASK_DEPENDABOT_RECREATE,
     OPEN_PR,
+    OPEN_CI_RUN,
     OPEN_ISSUE,
     REFRESH_ISSUE,
     ASSIGN_ME,

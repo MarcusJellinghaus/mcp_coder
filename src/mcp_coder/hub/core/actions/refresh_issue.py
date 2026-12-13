@@ -2,6 +2,8 @@
 
 An issue the ``pr_health`` source assesses also gets its PR re-checked:
 the result carries a force mark for that source, which bypasses its caches.
+A listed issue row is always displayed, so any open, non-parent issue row
+qualifies, whatever selector listed it.
 """
 
 from __future__ import annotations
@@ -35,7 +37,8 @@ def _refresh(ctx: ActionContext, row: RowView | None) -> ActionResult:
 
     The cache file is the one the ``issue_cache`` source reads, so the
     identifier is built from the repo's full name. When the ``pr_health``
-    source assesses the re-read issue (same rule as the source), the result
+    source assesses the re-read issue (same rule as the source; the row is
+    listed, so it is among the displayed keys), the result
     marks the key for that source and requests its run, so the PR is
     re-checked with cached results bypassed. Exceptions (rate limit,
     ``ValueError``, any other) propagate to the engine's ``_run_action``,
@@ -66,8 +69,8 @@ def _refresh(ctx: ActionContext, row: RowView | None) -> ActionResult:
         issues={row.key: Fact(data, read_at)},
         memory={row.key: lambda m: dataclasses.replace(m, refreshed_at=read_at)},
     )
-    active = frozenset({row.key}) if "active" in row.selected_by else frozenset()
-    if not is_assessed(row.key, data, active, ctx.snapshot.links.is_parent):
+    displayed = frozenset({row.key})
+    if not is_assessed(row.key, data, displayed, ctx.snapshot.links.is_parent):
         return result
     return dataclasses.replace(
         result,

@@ -16,6 +16,9 @@ from ..settings import Settings
 class PollContext:
     """What one source run gets; expensive sources cover only ``active_keys``.
 
+    Exception: ``pr_health`` covers the issue rows of ``snapshot.scope_rows``
+    (``displayed_issue_keys(ctx.snapshot)``) instead.
+
     ``forced``: keys to re-check now, bypassing cached results.
     """
 

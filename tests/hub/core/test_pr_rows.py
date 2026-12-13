@@ -3,24 +3,27 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
 
 from mcp_coder.hub.core.assess.pr_cell import (
+    DRAFT_FLAG,
     PR_CELL,
     PR_NO_LAUNCH,
     PR_SAME_REPO,
     PrCell,
+    PrFlag,
 )
 from mcp_coder.hub.core.assess.status import ASSIGNEES
 from mcp_coder.hub.core.memory import RowMemory
 from mcp_coder.hub.core.model import AssessContext, Attention, RowView
 from mcp_coder.hub.core.options import HubOptions
 from mcp_coder.hub.core.pr_rows import (
-    DRAFT_FLAG,
     FOR_ISSUES,
     PR_AUTHOR,
+    PR_ROW_RED_REASON,
     build_pr_rows,
     pr_next_action,
 )
@@ -173,7 +176,7 @@ def test_favourites_from_settings(
 
 
 def test_pr_cell_with_health() -> None:
-    """The cell carries the health flags, merge-ready and the draft flag on a draft."""
+    """The cell carries the health flags and merge-ready."""
     (row,) = _build(_data(health=GREEN, head_branch="fix-x"))
     cell = row.cells.get(PR_CELL)
     assert cell is not None
@@ -183,14 +186,47 @@ def test_pr_cell_with_health() -> None:
     assert cell.head_sha == "abc123"
     assert cell.base_branch == "main"
     assert cell.merge_ready is True
-    assert DRAFT_FLAG not in cell.flags
+    assert cell.flags == (PrFlag("CI passed", "latest CI run: success"),)
 
-    (row,) = _build(_data(health=CI_FAILED, draft=True))
+    (row,) = _build(_data(health=replace(CI_FAILED, draft=True), draft=True))
     cell = row.cells.get(PR_CELL)
     assert cell is not None
     assert [flag.text for flag in cell.flags] == ["CI failing", "draft"]
     assert cell.merge_ready is False
     assert cell.draft is True
+
+
+def test_pr_cell_draft_flag_shown_once() -> None:
+    """A draft PR with a draft health shows the draft flag once."""
+    (row,) = _build(_data(health=replace(OPEN, draft=True), draft=True))
+    cell = row.cells.get(PR_CELL)
+    assert cell is not None
+    assert cell.flags.count(DRAFT_FLAG) == 1
+
+
+@pytest.mark.parametrize("fresh_draft", [True, False])
+def test_pr_cell_draft_follows_pr_list_over_cached_health(fresh_draft: bool) -> None:
+    """Cached health and the fresh PR list disagree: flag, cell and merge-ready follow the list."""
+    health = replace(GREEN, draft=not fresh_draft)
+    (row,) = _build(_data(health=health, draft=fresh_draft))
+    cell = row.cells.get(PR_CELL)
+    assert cell is not None
+    assert cell.draft is fresh_draft
+    assert (DRAFT_FLAG in cell.flags) is fresh_draft
+    assert cell.merge_ready is not fresh_draft
+
+
+def test_pr_cell_has_no_auto_merge_flag() -> None:
+    """The repo's ``auto_merge`` gives no flag."""
+    ref = replace(REF, auto_merge=True)
+    rows = build_pr_rows(
+        OpenPrs((_data(health=GREEN),), {}),
+        _ctx(),
+        {ref.full_name.casefold(): ref},
+    )
+    cell = rows[0].cells.get(PR_CELL)
+    assert cell is not None
+    assert "auto-merge" not in [flag.text for flag in cell.flags]
 
 
 def test_pr_cell_carries_mergeable_state_only() -> None:
@@ -242,6 +278,57 @@ def test_attention_untrusted_feedback() -> None:
 def test_attention_none_when_clean() -> None:
     """A trusted, clean PR has no attention."""
     (row,) = _build(_data(health=GREEN))
+    assert row.attention == Attention.NONE
+    assert row.attention_reasons == ()
+
+
+@pytest.mark.parametrize(
+    ("health", "problems"),
+    [
+        (CONFLICT, "merge conflict"),
+        (CI_FAILED, "CI failing"),
+        (replace(CONFLICT, ci_conclusion="failure"), "merge conflict, CI failing"),
+        (replace(CI_FAILED, draft=True), "CI failing"),
+    ],
+)
+def test_attention_red_for_conflict_or_failing_ci(
+    health: PrHealth, problems: str
+) -> None:
+    """A conflict or failing CI turns a PR row red with one reason; drafts too."""
+    (row,) = _build(_data(health=health))
+    assert row.attention == Attention.RED
+    assert row.attention_reasons == (f"PR #7: {problems} — {PR_ROW_RED_REASON}",)
+
+
+def test_attention_red_reason_text() -> None:
+    """The PR-row reason says no bot fixes it."""
+    (row,) = _build(_data(health=CONFLICT))
+    assert row.attention_reasons == (
+        "PR #7: merge conflict — no issue, so no bot fixes it",
+    )
+
+
+def test_attention_none_when_only_behind() -> None:
+    """Behind base gives no tint."""
+    (row,) = _build(_data(health=replace(GREEN, mergeable_state="behind")))
+    assert row.attention == Attention.NONE
+    assert row.attention_reasons == ()
+
+
+def test_attention_untrusted_and_conflict() -> None:
+    """Untrusted author plus a conflict: dark red with both reasons."""
+    health = replace(CONFLICT, author_trusted=False, pr_author="mallory")
+    (row,) = _build(_data(health=health))
+    assert row.attention == Attention.DARK_RED
+    assert row.attention_reasons == (
+        "untrusted PR author @mallory",
+        f"PR #7: merge conflict — {PR_ROW_RED_REASON}",
+    )
+
+
+def test_attention_none_without_health() -> None:
+    """Without a health a PR row has no attention."""
+    (row,) = _build(_data())
     assert row.attention == Attention.NONE
     assert row.attention_reasons == ()
 
@@ -330,3 +417,26 @@ def test_old_shaped_row_still_builds() -> None:
     assert row.title == ""
     assert row.url == url
     assert row.next_action == "review"
+
+
+def test_pr_cell_ci_run_url_and_notes() -> None:
+    """With a health and memory the cell has the CI run url and both notes."""
+    since = datetime(2026, 3, 4, 5, 6, tzinfo=UTC)
+    url = "https://github.com/owner/repo/actions/runs/9"
+    health = replace(CI_FAILED, ci_run_url=url, alerts_skipped=404)
+    ctx = _ctx(memory={(DEFAULT_REPO, 7): RowMemory(pr_unchanged_since=since)})
+    (row,) = _build(_data(health=health), ctx=ctx)
+    cell = row.cells.get(PR_CELL)
+    assert cell is not None
+    assert cell.ci_run_url == url
+    assert cell.notes == (
+        "alerts not checked: code scanning off or not accessible (HTTP 404)",
+        f"unchanged since {since.astimezone():%Y-%m-%d %H:%M}",
+    )
+
+    (row,) = _build(_data(health=health))
+    cell = row.cells.get(PR_CELL)
+    assert cell is not None
+    assert cell.notes == (
+        "alerts not checked: code scanning off or not accessible (HTTP 404)",
+    )

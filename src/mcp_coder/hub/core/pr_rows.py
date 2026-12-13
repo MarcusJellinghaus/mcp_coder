@@ -8,30 +8,33 @@ the current settings on every build, so toggling a favourite shows without a
 
 from __future__ import annotations
 
+import dataclasses
 from collections.abc import Mapping
 
-from .assess.attention import untrusted_reasons
+from .assess.attention import automated_problems, untrusted_reasons
 from .assess.pr_cell import (
+    DRAFT_FLAG,
     PR_CELL,
     PR_NO_LAUNCH,
     PR_SAME_REPO,
     PrCell,
-    PrFlag,
     health_flags,
+    health_notes,
     merge_ready,
 )
 from .assess.status import ASSIGNEES, assignee_names, assignment_of
 from .favourite_entries import local_favourite_keys
+from .memory import RowMemory
 from .model import AssessContext, Attention, CellKey, CellMap, RowView
 from .repos import RepoRef
 from .rows.favourites import LOCAL_FAVOURITES
 from .sources.pr_health import OpenPrs, PrRowData
 
 __all__ = [
-    "DRAFT_FLAG",
     "FOR_ISSUES",
     "PR_AUTHOR",
     "PR_NEXT_ACTIONS",
+    "PR_ROW_RED_REASON",
     "build_pr_rows",
     "pr_next_action",
 ]
@@ -42,7 +45,8 @@ PR_AUTHOR: CellKey[str] = CellKey("pr_author")
 FOR_ISSUES: CellKey[tuple[int, ...]] = CellKey("for_issues")
 """Cached issues of the same repo that the PR's branch or closing refs name."""
 
-DRAFT_FLAG = PrFlag("draft", "draft pull request")
+PR_ROW_RED_REASON = "no issue, so no bot fixes it"
+"""Why a PR row without an issue is red: no coordinator acts on it."""
 
 PR_NEXT_ACTIONS = ("resolve conflict", "fix CI", "merge", "review", "waiting for")
 """Next Action texts of PR rows in precedence order (``waiting for`` + ``@author``)."""
@@ -74,18 +78,23 @@ def pr_next_action(data: PrRowData, me: str | None) -> tuple[int, str]:
     return 4, f"{PR_NEXT_ACTIONS[4]} {waited_on}"
 
 
-def _pr_cell(data: PrRowData, ref: RepoRef) -> PrCell:
-    """Return the PR cell; health flags and merge-ready only with a health."""
-    draft_flags = (DRAFT_FLAG,) if data.draft else ()
-    health = data.health
-    if health is None:
+def _pr_cell(data: PrRowData, memory: RowMemory | None) -> PrCell:
+    """Return the PR cell; health flags, merge-ready and notes only with a health.
+
+    The draft flag and merge-ready always follow ``data.draft`` (the PR list,
+    fetched every poll), like ``PrCell.draft``: a health served from memory
+    may hold an older draft state. The age note comes from
+    ``memory.pr_unchanged_since``.
+    """
+    if data.health is None:
         return PrCell(
             number=data.key[1],
             url=data.url,
             branch=data.head_branch,
             draft=data.draft,
-            flags=draft_flags,
+            flags=(DRAFT_FLAG,) if data.draft else (),
         )
+    health = dataclasses.replace(data.health, draft=data.draft)
     return PrCell(
         number=data.key[1],
         url=data.url,
@@ -93,18 +102,34 @@ def _pr_cell(data: PrRowData, ref: RepoRef) -> PrCell:
         head_sha=health.head_sha,
         base_branch=health.base_branch,
         draft=data.draft,
-        flags=(*health_flags(health, ref.auto_merge), *draft_flags),
+        flags=tuple(health_flags(health)),
         merge_ready=merge_ready(health, held=False),
         mergeable_state=health.mergeable_state,
+        ci_run_url=health.ci_run_url,
+        notes=health_notes(
+            health, memory.pr_unchanged_since if memory is not None else None
+        ),
     )
 
 
 def _attention(data: PrRowData) -> tuple[Attention, tuple[str, ...]]:
-    """Return the attention of a PR row: dark red for an untrusted author or feedback."""
-    if data.health is None:
+    """Return a PR row's attention and its reasons.
+
+    Dark red for an untrusted author or feedback; red for a merge conflict or
+    failing CI, since no bot acts on a PR without an issue. Behind base gives
+    no tint; drafts follow the same rules.
+    """
+    health = data.health
+    if health is None:
         return Attention.NONE, ()
-    reasons = untrusted_reasons(data.health)
-    return (Attention.DARK_RED if reasons else Attention.NONE), reasons
+    reasons = list(untrusted_reasons(health))
+    level = Attention.DARK_RED if reasons else Attention.NONE
+    if problems := automated_problems(health):
+        reasons.append(
+            f"PR #{health.pr_number}: {', '.join(problems)} — {PR_ROW_RED_REASON}"
+        )
+        level = max(level, Attention.RED)
+    return level, tuple(reasons)
 
 
 def _row(
@@ -121,7 +146,7 @@ def _row(
     memory = ctx.memory.get(data.key)
     cells = CellMap(
         {
-            PR_CELL.name: _pr_cell(data, ref),
+            PR_CELL.name: _pr_cell(data, memory),
             ASSIGNEES.name: assignee_names(list(data.assignees), ctx.me),
             PR_AUTHOR.name: author,
             FOR_ISSUES.name: data.for_issues,

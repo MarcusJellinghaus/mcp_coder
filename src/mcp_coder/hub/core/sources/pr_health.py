@@ -1,8 +1,10 @@
-"""``pr_health``: read-only PR health of every active, open issue that is not a parent.
+"""``pr_health``: read-only PR health of every displayed, open issue that is not a parent.
 
-Parents (issues with sub-issues, ``snapshot.links.is_parent``) are skipped
-because child PRs mention their epic. Runs G3's ``assess_pr`` in full mode and
-stores the ``PrHealth`` under ``PR``. Read-only: never writes labels or
+Displayed: an issue row of ``snapshot.scope_rows`` (``displayed_issue_keys``),
+whatever selector or group view listed it, before Show toggles and column
+filters. Parents (issues with sub-issues, ``snapshot.links.is_parent``) are
+skipped because child PRs mention their epic. Runs G3's ``assess_pr`` in full
+mode and stores the ``PrHealth`` under ``PR``. Read-only: never writes labels or
 comments. A final result is re-assessed on every run (served from
 mcp-workspace's cache slots); a non-final one (no PR yet, a failed lookup, CI
 running, GitHub still computing) only once its ``next_due`` has passed:
@@ -33,7 +35,7 @@ import dataclasses
 import logging
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Literal
 
 from mcp_coder.config.label_config import (
@@ -75,25 +77,22 @@ from .open_prs import (
     is_mine,
     is_same_repo,
 )
+from .pr_health_rules import GRACE, RECHECK, UNKNOWN_RETRIES, next_due_at
 
 __all__ = [
-    "GRACE",
     "OPEN_PRS",
     "PR",
     "PR_RANGE_IDS",
-    "RECHECK",
     "SOURCE_NAME",
     "UNLINKED_KEY",
     "UNLINKED_MODES",
     "UNLINKED_PRS",
-    "UNKNOWN_RECHECK",
-    "UNKNOWN_RETRIES",
     "OpenPrs",
     "PrHealthSource",
     "PrRowData",
     "UnlinkedMode",
+    "displayed_issue_keys",
     "is_assessed",
-    "is_final",
     "open_pr_numbers",
     "unlinked_mode",
 ]
@@ -102,13 +101,6 @@ logger = logging.getLogger(__name__)
 
 SOURCE_NAME = "pr_health"
 PR: PartKey[PrHealth] = PartKey(SOURCE_NAME)
-RECHECK = timedelta(minutes=2)
-GRACE = timedelta(seconds=5)
-"""Scheduler jitter: a run this close to ``next_due`` counts as due."""
-UNKNOWN_RECHECK = timedelta(seconds=20)
-"""Delay of the next assessment while GitHub still computes the mergeable state."""
-UNKNOWN_RETRIES = 3
-"""Consecutive ``unknown`` assessments re-checked after ``UNKNOWN_RECHECK``."""
 
 PR_RANGE_IDS: frozenset[str] = frozenset(
     {
@@ -158,56 +150,44 @@ def open_pr_numbers(snapshot: HubSnapshot) -> Mapping[str, frozenset[int]]:
     return value.open_numbers
 
 
-def is_final(health: PrHealth) -> bool:
-    """Return whether ``health`` will not change until the PR or its CI changes.
-
-    Not final: no PR, a failed lookup, CI running, no CI run yet, GitHub still
-    computing the mergeable state, or alerts of a trusted author's PR that are
-    not final yet.
-    """
-    if health.pr_number is None or health.lookup_error:
-        return False
-    if health.ci_running or health.ci_status == "none":
-        return False
-    if health.mergeable_state == "unknown":
-        return False
-    return not (health.author_trusted and health.alerts_final is False)
+def displayed_issue_keys(snapshot: HubSnapshot) -> frozenset[IssueKey]:
+    """Return the keys of the issue rows the snapshot lists, before Show and column filters."""
+    return frozenset(row.key for row in snapshot.scope_rows if row.kind == "issue")
 
 
 def is_assessed(
     key: IssueKey,
     issue: IssueData,
-    active_keys: frozenset[IssueKey],
+    keys: frozenset[IssueKey],
     parents: frozenset[IssueKey],
 ) -> bool:
-    """Return whether the source assesses the issue: active, open, not a parent."""
-    return key in active_keys and issue["state"] == "open" and key not in parents
+    """Return whether the source assesses the issue: displayed, open, not a parent."""
+    return key in keys and issue["state"] == "open" and key not in parents
 
 
-def _next_due(
-    health: PrHealth, now: datetime, streak: int
-) -> tuple[datetime | None, int]:
-    """Return ``(next_due, new unknown streak)`` of a fresh assessment.
-
-    Final: never due (``None``). An ``unknown`` mergeable state is due after
-    ``UNKNOWN_RECHECK`` for the first ``UNKNOWN_RETRIES`` consecutive
-    assessments, then after ``RECHECK``; every other non-final result after
-    ``RECHECK``. The streak counts consecutive ``unknown`` assessments.
-    """
-    if is_final(health):
-        return None, 0
-    if health.mergeable_state != "unknown":
-        return now + RECHECK, 0
-    streak += 1
-    delay = UNKNOWN_RECHECK if streak <= UNKNOWN_RETRIES else RECHECK
-    return now + delay, streak
+def _since(
+    old: PrHealth | None,
+    old_since: datetime | None,
+    new: PrHealth | None,
+    now: datetime,
+) -> datetime | None:
+    """Return ``old_since`` while the health is unchanged, else ``now``; ``None`` without a health."""
+    if new is None:
+        return None
+    if old_since is not None and old == new:
+        return old_since
+    return now
 
 
-def _pr_number_update(number: int) -> MemoryUpdate:
-    """Return the memory update setting ``last_pr_number`` to ``number``."""
+def _memory_update(pr_number: int | None, since: datetime | None) -> MemoryUpdate:
+    """Return the update setting ``pr_unchanged_since`` and, with a number, ``last_pr_number``."""
 
     def update(memory: RowMemory) -> RowMemory:
-        return dataclasses.replace(memory, last_pr_number=number)
+        if pr_number is None:
+            return dataclasses.replace(memory, pr_unchanged_since=since)
+        return dataclasses.replace(
+            memory, last_pr_number=pr_number, pr_unchanged_since=since
+        )
 
     return update
 
@@ -217,13 +197,14 @@ class _Entry:
     """Last fact and row PR number of one issue; ``next_due`` None = final.
 
     ``unknown_streak``: consecutive assessments with an ``unknown`` mergeable
-    state.
+    state. ``since``: when the value last changed (``_since``).
     """
 
     fact: Fact[PrHealth]
     next_due: datetime | None
     last_pr: int | None = None
     unknown_streak: int = 0
+    since: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -231,7 +212,7 @@ class _PrEntry:
     """Last row of one PR; ``closing`` holds for the PR's ``updated_at``.
 
     ``mine``: the PR was mine (``is_mine``) when the row was built.
-    ``unknown_streak``: as on ``_Entry``.
+    ``unknown_streak``, ``since``: as on ``_Entry`` (``since`` of ``row.health``).
     """
 
     row: PrRowData
@@ -240,6 +221,7 @@ class _PrEntry:
     closing: tuple[int, ...]
     mine: bool
     unknown_streak: int = 0
+    since: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -267,7 +249,7 @@ class _Caches:
 
 
 class PrHealthSource:
-    """Assesses the PR of every active, open issue that is not a parent."""
+    """Assesses the PR of every displayed, open issue that is not a parent."""
 
     name = SOURCE_NAME
     cost: Literal["github"] = "github"
@@ -290,7 +272,7 @@ class PrHealthSource:
         return self._wake
 
     def enabled(self, settings: Settings) -> bool:
-        """Return ``True``; the active keys limit what is assessed."""
+        """Return ``True``; the displayed keys limit what is assessed."""
         del settings
         return True
 
@@ -298,10 +280,11 @@ class PrHealthSource:
         """Assess the due PRs; serve the others from memory; collect the PR rows.
 
         Returns:
-            A ``PR`` fact for every active, open issue that is not a parent,
-            a memory update setting ``last_pr_number`` for every fact whose
-            value has a PR number (no other result clears it), and the
-            ``OPEN_PRS`` global fact.
+            A ``PR`` fact for every displayed, open issue that is not a parent,
+            a memory update setting ``last_pr_number`` (no other result clears
+            it) and ``pr_unchanged_since`` for every fact whose value has a PR
+            number, one setting ``pr_unchanged_since`` for every PR row with a
+            health, and the ``OPEN_PRS`` global fact.
 
         Raises:
             GitHubRateLimitError: A GitHub call hit a rate limit.
@@ -311,10 +294,11 @@ class PrHealthSource:
             "id_to_name"
         ]
         parents = ctx.snapshot.links.is_parent
+        keys = displayed_issue_keys(ctx.snapshot)
         selected: dict[IssueKey, IssueData] = {}
-        for key in sorted(ctx.active_keys):
+        for key in sorted(keys):
             issue = ctx.snapshot.issues.get(key)
-            if issue is not None and is_assessed(key, issue, ctx.active_keys, parents):
+            if issue is not None and is_assessed(key, issue, keys, parents):
                 selected[key] = issue
         for key in set(self._memory) - set(selected):
             del self._memory[key]
@@ -360,10 +344,13 @@ class PrHealthSource:
         self._pr_memory = {k: e for k, e in self._pr_memory.items() if k in kept}
         self._wake = self._unknown_wake(now)
         memory = {
-            key: _pr_number_update(fact.value.pr_number)
+            key: _memory_update(fact.value.pr_number, self._memory[key].since)
             for key, fact in facts.items()
             if fact.value is not None and fact.value.pr_number is not None
         }
+        for row in rows:
+            if row.health is not None:
+                memory[row.key] = _memory_update(None, self._pr_memory[row.key].since)
         return SourceResult(
             facts=facts,
             memory=memory,
@@ -563,8 +550,14 @@ class PrHealthSource:
             error=error,
             same_repo=is_same_repo(pr, caches.ident.owner),
         )
+        since = _since(
+            entry.row.health if entry else None,
+            entry.since if entry else None,
+            health,
+            run.now,
+        )
         self._pr_memory[key] = _PrEntry(
-            row, next_due, updated_at, closing, is_mine(pr, run.me), streak
+            row, next_due, updated_at, closing, is_mine(pr, run.me), streak, since
         )
         return row
 
@@ -609,7 +602,7 @@ class PrHealthSource:
             if health.lookup_error
             else None
         )
-        next_due, streak = _next_due(
+        next_due, streak = next_due_at(
             health, run.now, entry.unknown_streak if entry is not None else 0
         )
         return health, error, next_due, streak
@@ -671,7 +664,7 @@ class PrHealthSource:
     def _remember(
         self, key: IssueKey, health: PrHealth, now: datetime
     ) -> Fact[PrHealth]:
-        """Store a fresh assessment, next due as ``_next_due`` says.
+        """Store a fresh assessment, next due as ``next_due_at`` says.
 
         ``last_pr`` becomes the PR number; without one it is kept after a
         failed branch or PR lookup and cleared otherwise.
@@ -686,15 +679,21 @@ class PrHealthSource:
         )
         fact = Fact(health, now, error)
         prev = self._memory.get(key)
-        next_due, streak = _next_due(health, now, prev.unknown_streak if prev else 0)
+        next_due, streak = next_due_at(health, now, prev.unknown_streak if prev else 0)
         last_pr = health.pr_number
         if last_pr is None and _LOST_PR_LOOKUPS.intersection(health.lookup_error):
             last_pr = prev.last_pr if prev else None
-        self._memory[key] = _Entry(fact, next_due, last_pr, streak)
+        since = _since(
+            prev.fact.value if prev else None,
+            prev.since if prev else None,
+            health,
+            now,
+        )
+        self._memory[key] = _Entry(fact, next_due, last_pr, streak, since)
         return fact
 
     def _failed(self, key: IssueKey, error: str, now: datetime) -> Fact[PrHealth]:
-        """Store a failure keeping the previous value and ``last_pr``; due after ``RECHECK``.
+        """Store a failure keeping the previous value, ``last_pr`` and ``since``; due after ``RECHECK``.
 
         The ``unknown`` streak is reset.
 
@@ -704,7 +703,11 @@ class PrHealthSource:
         prev = self._memory.get(key)
         fact: Fact[PrHealth] = Fact(prev.fact.value if prev else None, now, error)
         self._memory[key] = _Entry(
-            fact, now + RECHECK, prev.last_pr if prev else None, unknown_streak=0
+            fact,
+            now + RECHECK,
+            prev.last_pr if prev else None,
+            unknown_streak=0,
+            since=prev.since if prev else None,
         )
         return fact
 
