@@ -169,10 +169,12 @@ Claude's `input_tokens` excludes cache tokens, so `total_tokens` is `input_token
 
 **Parameters:**
 - Step 0 logs `model`, `provider` and `working_directory` as run parameters
-- `step_N_all_params.json` holds the per-step fields: `workflow`, `step_name`, `branch_name`, `prompt_length` and `stream_file_url` (plus `model`, `provider`, `working_directory`). It is written before the LLM call and rewritten after it, so failed or killed steps keep it.
+- `step_N_all_params.json` holds the per-step fields: `workflow`, `step_name`, `branch_name`, `prompt_length`, `stream_file_url`, `started_at`, `ended_at` and `status` (plus `model`, `provider`, `working_directory`). It is written before the LLM call (with `started_at` only; `ended_at` and `status` are `null`) and rewritten after it in every outcome — finished, failed or killed. A hard kill of the process leaves only the first write, so such a step has `started_at` and no end.
   - `workflow` — the CLI command name with spaces as `-` (e.g. `implement`, `check-branch-status`)
   - `step_name` — the step within the workflow (e.g. `step_3`, `review_round_2`, `commit_message`); `null` for direct prompts
   - `stream_file_url` — on Jenkins, `<BUILD_URL>artifact/<path relative to WORKSPACE>` of the archived stream file; `null` outside Jenkins or when the file is not under `WORKSPACE`
+  - `started_at`, `ended_at` — when the step started and ended, aware UTC in ISO 8601 (e.g. `2026-12-13T09:00:00.123456+00:00`)
+  - `status` — how the step ended: `finished`, `failed` or `killed`; mirrors the MLflow run end status. A `prompt`-command streaming run whose stream had an `error` event still produced a response, so it logs `finished`
 
 **Run tags** (set when a run is created; a resumed session keeps its run's tags):
 - `provider`, `workflow`, `repo` (`owner/name` of the `origin` remote), `issue_number` (leading number of the branch), `branch_name`, `mcp_coder_version` — each only when known

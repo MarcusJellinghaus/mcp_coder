@@ -9,7 +9,7 @@ from ...llm.env import prepare_llm_environment
 from ...llm.error_summary import summarize_exception
 from ...llm.formatting.formatters import print_stream_event
 from ...llm.interface import prompt_llm, prompt_llm_stream
-from ...llm.mlflow_conversation_logger import mlflow_conversation
+from ...llm.mlflow_conversation_logger import mlflow_conversation, utc_timestamp
 from ...llm.storage import (
     extract_langchain_session_id,
     extract_session_id,
@@ -139,6 +139,8 @@ def execute_prompt(
         if output_format in ("rendered", "text", "ndjson", "json-raw"):
             branch_name = get_branch_name_for_logging(project_dir)
             assembler = ResponseAssembler(provider)
+            # The stream runs before mlflow_conversation, so record the start here
+            started_at = utc_timestamp()
             for event in prompt_llm_stream(
                 args.prompt,
                 provider=provider,
@@ -160,6 +162,7 @@ def execute_prompt(
             metadata = {
                 "branch_name": branch_name,
                 "working_directory": str(project_dir),
+                "started_at": started_at,
             }
             with mlflow_conversation(
                 args.prompt, provider, resume_session_id, metadata

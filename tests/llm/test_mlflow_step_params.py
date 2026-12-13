@@ -20,6 +20,9 @@ class TestStepParams:
             "workflow": "implement",
             "step_name": "step_1",
             "stream_file_url": "https://ci/x",
+            "started_at": "2026-12-13T09:00:00+00:00",
+            "ended_at": "2026-12-13T09:05:00+00:00",
+            "status": "finished",
         }
 
         result = step_params("hello", metadata, "claude")
@@ -33,6 +36,9 @@ class TestStepParams:
             "step_name",
             "stream_file_url",
             "prompt_length",
+            "started_at",
+            "ended_at",
+            "status",
         ]
         assert result == {
             "model": "m",
@@ -43,6 +49,9 @@ class TestStepParams:
             "step_name": "step_1",
             "stream_file_url": "https://ci/x",
             "prompt_length": 5,
+            "started_at": "2026-12-13T09:00:00+00:00",
+            "ended_at": "2026-12-13T09:05:00+00:00",
+            "status": "finished",
         }
 
     def test_missing_metadata_defaults(self) -> None:
@@ -58,6 +67,9 @@ class TestStepParams:
             "workflow",
             "step_name",
             "stream_file_url",
+            "started_at",
+            "ended_at",
+            "status",
         ):
             assert result[key] is None
 

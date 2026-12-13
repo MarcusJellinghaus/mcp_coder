@@ -37,8 +37,9 @@ def step_params(prompt: str, metadata: dict[str, Any], provider: str) -> dict[st
     Args:
         prompt: The user prompt.
         metadata: Conversation metadata (model, working_directory, branch_name,
-            workflow, step_name, stream_file_url); a missing model becomes
-            "unknown", other missing keys None.
+            workflow, step_name, stream_file_url, started_at, ended_at,
+            status); a missing model becomes "unknown", other missing keys
+            None.
         provider: LLM provider name.
 
     Returns:
@@ -53,6 +54,9 @@ def step_params(prompt: str, metadata: dict[str, Any], provider: str) -> dict[st
         "step_name": metadata.get("step_name"),
         "stream_file_url": metadata.get("stream_file_url"),
         "prompt_length": len(prompt),
+        "started_at": metadata.get("started_at"),
+        "ended_at": metadata.get("ended_at"),
+        "status": metadata.get("status"),
     }
 
 
