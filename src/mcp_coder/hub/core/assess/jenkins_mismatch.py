@@ -112,6 +112,7 @@ def mismatch_facts(
         status_first_seen_at=first_seen,
         issue_read_at=max(reads, default=None),
         now=ctx.now,
+        capacity=executors.value.capacity,
     )
 
 

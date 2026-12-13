@@ -21,15 +21,16 @@ def _cpu_text(snapshot: HubSnapshot) -> str | None:
 
 
 def render_executors(snapshot: HubSnapshot) -> FooterItem | None:
-    """Render busy / total executors and the queue length.
+    """Render busy executors (against the capacity when set) and the queue.
 
     Returns:
         ``Jenkins unreachable`` (yellow, the error as tooltip) while the
         ``jenkins`` source fails, ``Jenkins: not configured`` without
-        credentials, else ``Jenkins <busy>/<total> busy · queue <n>`` (with
-        ``· capacity <n>`` before the queue when configured) and a tooltip
-        saying what is counted, the capacity, the build waiting for an agent
-        and the CPU load; ``None`` before the first poll.
+        credentials, else ``Jenkins: <busy> busy · queue <n>``, or
+        ``Jenkins: <busy>/<capacity> busy · queue <n>`` with capacity
+        configured; the tooltip gives the server's busy / total executors
+        (online nodes, built-in node included), the queue, the capacity, the
+        waiting build and the CPU load; ``None`` before the first poll.
     """
     state = snapshot.sources.get(JENKINS_SOURCE)
     if state is not None and state.last_error is not None:
@@ -44,16 +45,14 @@ def render_executors(snapshot: HubSnapshot) -> FooterItem | None:
         return FooterItem("Jenkins: not configured")
     summary = fact.value.summary
     capacity = fact.value.capacity
+    count = f"{summary.busy}/{capacity}" if capacity is not None else f"{summary.busy}"
     lines = [
-        "Busy / total executors of the whole Jenkins server, online nodes only"
-        " (offline agents are not counted) — not only the nodes the executor"
-        " job can use.",
+        f"Server: {summary.busy}/{summary.total} executors on online nodes,"
+        " built-in node included.",
         f"Queue: {summary.queued} items with build parameters (other queue"
         " items are not counted).",
     ]
-    cap = ""
     if capacity is not None:
-        cap = f" · capacity {capacity}"
         lines.append(
             f"Capacity: {capacity} builds at once"
             " (coordinator.executor_capacity in config.toml)."
@@ -67,7 +66,7 @@ def render_executors(snapshot: HubSnapshot) -> FooterItem | None:
     if cpu is not None:
         lines.append(cpu)
     return FooterItem(
-        f"Jenkins {summary.busy}/{summary.total} busy{cap} · queue {summary.queued}",
+        f"Jenkins: {count} busy · queue {summary.queued}",
         "\n".join(lines),
         Attention.NONE,
     )

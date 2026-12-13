@@ -68,13 +68,14 @@ def _ctx(
     previous: BotSummary | None = None,
     requested: bool = False,
     executors: ExecutorSummary | None = None,
+    capacity: int | None = None,
 ) -> CycleContext:
     """Run over repo ``a``; a timer run unless ``requested``."""
     facts: dict[Any, Fact[Any]] = {}
     if previous is not None:
         facts[BOT_SUMMARY] = Fact(previous, None)
     if executors is not None:
-        facts[EXECUTORS] = Fact(JenkinsExecutors(executors, None), START)
+        facts[EXECUTORS] = Fact(JenkinsExecutors(executors, None, capacity), START)
     return CycleContext(
         repos=(RepoName("a"),),
         registry=make_registry("a"),
@@ -215,23 +216,27 @@ def test_pickup_issue_waiting_eleven_minutes_with_idle_executors_warns(
 
 @pytest.mark.usefixtures("config_errors", "ignore_labels")
 @pytest.mark.parametrize(
-    "executors",
+    ("executors", "capacity"),
     [
-        ExecutorSummary(busy=2, total=2, queued=0),
-        ExecutorSummary(busy=1, total=2, queued=1),
-        None,
+        (ExecutorSummary(busy=2, total=2, queued=0), None),
+        (ExecutorSummary(busy=1, total=2, queued=1), None),
+        (None, None),
+        (ExecutorSummary(busy=5, total=7, queued=0), 5),
     ],
-    ids=["all-busy", "queued", "unknown"],
+    ids=["all-busy", "queued", "unknown", "all-busy-at-capacity"],
 )
 def test_busy_queued_or_unknown_executors_raise_no_waiting_warning(
     clock: Clock,
     bot_log: pytest.LogCaptureFixture,
     executors: ExecutorSummary | None,
+    capacity: int | None,
 ) -> None:
     cycle = LaunchBotCycle(FakeDispatch(), FakeClientFactory())
-    cycle.run(_ctx(PENDING, requested=True, executors=executors))
+    cycle.run(_ctx(PENDING, requested=True, executors=executors, capacity=capacity))
     clock.now = START + timedelta(minutes=11)
-    result = cycle.run(_ctx(PENDING, requested=True, executors=executors))
+    result = cycle.run(
+        _ctx(PENDING, requested=True, executors=executors, capacity=capacity)
+    )
     assert _summary(result).warning is None
     assert not _warnings(bot_log)
 
