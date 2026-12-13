@@ -50,7 +50,11 @@ groups = lift_label_groups(
 )
 ```
 Import `EXTRA_LABELS_KEY`, `clean_extra_labels` from `.rows.extra_labels` and `lift_label_groups` from `.groups`.
-Add "→ label groups lift" after "favourites lift" in the module docstring.
+Ordering rule (issue #1813): the label lift runs right after the favourites lift and before #1806's
+group-header attention pass. If that pass exists when this step is implemented, insert the
+`lift_label_groups` call between the favourites lift and that pass.
+Add "→ label groups lift" after "favourites lift" in the module docstring's stage list
+(before the group-header attention pass when it is listed there).
 
 ## ALGORITHM
 ```
