@@ -204,6 +204,14 @@ jobs:
 
             const say = body => github.rest.issues.createComment({ owner, repo, issue_number: issue.number, body });
 
+            // Labels whose issues' status label is ignored; compared ignoring case
+            const ignoreStatus = ["overview", "epic"];
+            const replaced = labels.find(l => ignoreStatus.includes(l.toLowerCase()));
+            if (replaced) {
+              await say(`⚠️ Not promoted: label ${replaced} replaces the status`);
+              return;
+            }
+
             const current = Object.keys(promotions).find(status => labels.includes(status));
             if (!current) {
               const allowed = Object.keys(promotions).map(status => `- \`${status}\``).join('\n');

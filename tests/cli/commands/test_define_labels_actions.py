@@ -22,7 +22,11 @@ from mcp_coder.cli.commands.define_labels_actions import (
     generate_label_new_issues_yml,
     write_github_actions,
 )
-from mcp_coder.config.label_config import get_labels_config_path, load_labels_config
+from mcp_coder.config.label_config import (
+    get_ignore_status_label_names,
+    get_labels_config_path,
+    load_labels_config,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 _WORKFLOW_NAMES = ["label-new-issues.yml", "approve-command.yml"]
@@ -310,6 +314,30 @@ class TestGenerateApproveCommandYml:
         assert "github.event.comment.author_association" in cond
         assert 'fromJSON(\'["OWNER","MEMBER","COLLABORATOR"]\')' in cond
 
+    def test_ignore_status_names_embedded_lower_cased(self) -> None:
+        """ignore_status label names are embedded lower-cased, in order."""
+        script = _script(
+            generate_approve_command_yml(_BLOCKED_PROMOTIONS, ["Overview", "Epic"])
+        )
+        assert 'const ignoreStatus = ["overview", "epic"];' in script
+
+    def test_ignore_status_default_is_empty(self) -> None:
+        """Without ignore_status names the list is empty."""
+        script = _script(generate_approve_command_yml(_BLOCKED_PROMOTIONS))
+        assert "const ignoreStatus = [];" in script
+
+    def test_ignore_status_guard(self) -> None:
+        """The guard compares ignoring case and names the replacing label."""
+        script = _script(generate_approve_command_yml(_BLOCKED_PROMOTIONS, ["Epic"]))
+        assert "ignoreStatus.includes(l.toLowerCase())" in script
+        assert "⚠️ Not promoted: label ${replaced} replaces the status" in script
+
+    def test_ignore_status_guard_before_promotion_lookup(self) -> None:
+        """An ignore_status issue is refused before its status is looked up."""
+        script = _script(generate_approve_command_yml(_BLOCKED_PROMOTIONS, ["Epic"]))
+        assert script.index("const ignoreStatus =") < script.index("const current =")
+        assert script.index("replaces the status") < script.index("const current =")
+
     def test_generic_success_comment(self) -> None:
         """Success comment names the target without a bot hint."""
         content = generate_approve_command_yml(
@@ -406,6 +434,17 @@ class TestWriteGithubActions:
 
         assert any("label-new-issues.yml" in p for p in result)
         assert any("approve-command.yml" in p for p in result)
+
+    def test_approve_embeds_bundled_ignore_status_names(self, tmp_path: Path) -> None:
+        """The approve workflow embeds the bundled ignore_status names."""
+        config = load_labels_config(get_labels_config_path())
+        write_github_actions(tmp_path, config)
+        content = (
+            tmp_path / ".github" / "workflows" / "approve-command.yml"
+        ).read_text(encoding="utf-8")
+        names = [n.lower() for n in get_ignore_status_label_names(config)]
+        assert names
+        assert f"const ignoreStatus = {json.dumps(names)};" in _script(content)
 
     def test_written_files_have_no_crlf_bytes(self, tmp_path: Path) -> None:
         """Written workflow files contain no CRLF bytes."""
