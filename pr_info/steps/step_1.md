@@ -10,7 +10,8 @@ Write the tests first, then the code. One commit: tests + implementation, checks
 - Modify `src/mcp_coder/hub/core/rows/__init__.py` (`ROW_SELECTORS`)
 - Create `tests/hub/core/rows/test_extra_labels.py`
 - Modify `tests/hub/core/rows/test_basic.py` (`test_selector_specs` pins `ROW_SELECTORS`)
-- Modify `tests/hub/core/test_settings.py` only if a test there pins `DEFAULTS`
+- Modify `tests/hub/core/test_settings.py`: add a test asserting `DEFAULTS["view"] == {"extra_labels": []}`
+  (modelled on the `DEFAULTS["favourites"]` check in `tests/hub/core/test_favourite_entries.py:27`)
 
 ## WHAT
 `rows/extra_labels.py` (model it on `rows/favourites.py`):
@@ -63,4 +64,5 @@ select_extra_labels(...):
 - Selector: nothing chosen → empty; picks open issues with a chosen label (case-insensitive); skips closed issues; status and assignment do not matter.
 - `run_selectors(ROW_SELECTORS, scope, ...)` for each of `active` / `groups` / `all`: an issue that is active and `bug` gets `("active", "extra_labels")`; a plain `bug` issue gets `("extra_labels",)` in `active`, and `("all_open", "extra_labels")` in `all`.
 - Spec: name, order 320, all three scopes.
+- `tests/hub/core/test_settings.py`: `DEFAULTS["view"] == {"extra_labels": []}`.
 - Update `test_selector_specs` in `rows/test_basic.py` to include `EXTRA_LABELS_SELECTOR` last.

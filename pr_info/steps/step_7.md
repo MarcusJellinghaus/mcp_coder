@@ -33,7 +33,7 @@ expanded: set[GroupKey] = set()
 def on_layout(*_args: Any) -> None:
     snapshot = window.model.snapshot
     keys = {n.key for n in snapshot.groups if is_pinned_group(n.key)} if snapshot else set()
-    expanded &= keys                       # a group that disappeared expands again next time
+    expanded.intersection_update(keys)     # in place (no rebinding → no nonlocal); a group that disappeared expands again next time
     for key in keys - expanded:
         index = window.model.index_of(key)
         if index.isValid():

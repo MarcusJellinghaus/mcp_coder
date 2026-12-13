@@ -10,8 +10,9 @@ Write the tests first, then the code. One commit: tests + implementation, checks
 - Modify `src/mcp_coder/hub/core/columns/__init__.py` (`COLUMNS`)
 - Modify `tests/hub/core/assess/test_status.py`
 - Create `tests/hub/core/columns/test_labels.py`
-- Modify `tests/hub/core/columns/test_basic.py` (pinned `COLUMNS` ids) and
-  `tests/hub/core/test_column_filters.py` (`test_filterable_columns_of_registry` pins the filterable ids)
+- Modify `tests/hub/core/columns/test_basic.py` (pinned `COLUMNS` ids),
+  `tests/hub/core/test_column_filters.py` (`test_filterable_columns_of_registry` pins the filterable ids) and
+  `tests/hub/core/columns/test_filter_values.py` (`test_filterable_columns` pins the filterable ids: add `"labels"`)
 
 ## WHAT
 `assess/status.py`:
@@ -51,4 +52,4 @@ LABELS_COLUMN = ColumnSpec(
 ## Tests
 - `test_status.py`: `LABELS` holds the non-status labels in issue order; empty tuple when the issue has only status labels.
 - `columns/test_labels.py`: text joins labels; blank when no cell (e.g. a `make_row` without the cell, standing in for a PR row); `filter_values` → labels or `("",)`; hidden by default; sort key casefolded.
-- Update the pinned column ids in `columns/test_basic.py` and the filterable ids set in `test_column_filters.py` (add `"labels"`).
+- Update the pinned column ids in `columns/test_basic.py` and the filterable ids sets in `test_column_filters.py` and `columns/test_filter_values.py` (add `"labels"`).

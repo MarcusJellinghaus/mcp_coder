@@ -13,7 +13,7 @@ table format and wording style; add rows or extend existing rows, don't restruct
   Favourites; the Labels column (hidden by default, filterable).
 - `docs/hub/architecture.md`
   - Row selectors table row and the "Context and rows" paragraph: `extra_labels` (every scope, `view.extra_labels`).
-  - Grouping hook row: `lift_label_groups` runs after `lift_favourites` (also when Show favourites is off), moves rows with `selected_by == ("extra_labels",)` into groups keyed `("label:<casefolded name>", 0)`, placed right after Favourites, kept pinned under any sort.
+  - Grouping hook row: `lift_label_groups` runs after `lift_favourites` (also when Show favourites is off), moves rows with `selected_by == ("extra_labels",)` (with Show favourites off also rows picked by `extra_labels` plus favourite selectors only) into groups keyed `("label:<casefolded name>", 0)`, placed right after Favourites, kept pinned under any sort.
 - `docs/hub/data-model.md` — scopes paragraph: `extra_labels` runs in every scope; the `LABELS` cell (non-status labels) next to the favourites/cells notes; label-only rows are context rows.
 - `docs/hub/data-inventory/row-view.md` — `selected_by` and `context` rows mention `extra_labels`; `cells` row lists `LABELS`; Labels column (blank on PR rows).
 - `docs/hub/data-inventory/work-groups.md` — new "Label: X groups" row next to the Favourites group row; context rows row mentions `extra_labels`; note that in View All the groups stay empty.
