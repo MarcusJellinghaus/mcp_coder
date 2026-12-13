@@ -13,7 +13,8 @@ state; Next Action says what to do or what happens next (issue #1661 §2):
 - ``status-10`` → from ``PrCell.escalation_target``: ``bot will resolve merge
   conflict`` / ``bot will fix failing CI`` (Launch bot on), ``resolve merge
   conflict — Launch bot is off`` / ``fix failing CI — Launch bot is off``,
-  ``review follow-up needed``; else ``ready to merge`` or ``waiting for merge``
+  ``review follow-up needed``; else ``behind base — update branch`` (red),
+  ``ready to merge`` or ``waiting for merge``
 - ``status-99`` → ``merged``; bot statuses → ``bot: <step> running`` /
   ``bot: queued``; a status that needs no session → ``waiting for merge``
 - launch rows → ``link a branch``, ``your turn: review only (untrusted body)``,
@@ -201,6 +202,13 @@ def _pr_created_action(
         return fix + BOT_OFF_SUFFIX
     if target:
         return REVIEW_FOLLOW_UP
+    if (
+        cell is not None
+        and cell.number is not None
+        and cell.mergeable_state == "behind"
+    ):
+        draft.raise_attention(Attention.RED, f"PR #{cell.number}: behind base")
+        return "behind base — update branch"
     if cell is not None and cell.merge_ready:
         return "ready to merge"
     draft.why.append(_waiting_why(cell, checked))

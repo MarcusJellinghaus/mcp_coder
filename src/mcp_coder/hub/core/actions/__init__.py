@@ -22,6 +22,7 @@ from .sessions import (
     REOPEN_SESSION,
     SHOW_SESSION,
 )
+from .update_branch import UPDATE_BRANCH
 
 ACTIONS: list[Action] = [
     CLEAR_MERGED,
@@ -33,6 +34,7 @@ ACTIONS: list[Action] = [
     HAND_TO_BOT_CONFLICT,
     HAND_TO_BOT_CI,
     START_REVIEW_FOLLOW_UP,
+    UPDATE_BRANCH,
     MERGE_PR,
     ASK_DEPENDABOT_REBASE,
     ASK_DEPENDABOT_RECREATE,
