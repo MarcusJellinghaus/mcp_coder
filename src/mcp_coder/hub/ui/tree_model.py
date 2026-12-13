@@ -1,4 +1,4 @@
-"""One-level tree model over ``HubSnapshot.groups``.
+"""Tree model over ``HubSnapshot.groups``, any depth.
 
 Snapshots are applied incrementally by key (remove, insert, reorder,
 ``dataChanged``), never with a model reset, so selection, expansion and
@@ -25,7 +25,6 @@ from PySide6.QtGui import QColor, QFont, QGuiApplication, QPalette
 
 from ..core.columns.base import ColumnSpec
 from ..core.groups import (
-    FAVOURITES_KEY,
     PR_GROUP_KEY,
     attention_lines_text,
     header_text,
@@ -131,32 +130,47 @@ _SERVED_ROLES = frozenset(
 _AnyIndex = QModelIndex | QPersistentModelIndex
 _ROOT = QModelIndex()
 """Invalid index: the root, default parent of the Qt overrides."""
-_Location = tuple[GroupKey, IssueKey | None, int]
-"""Position-free address of a cell: group key, child key (``None``), column."""
+_Location = tuple[tuple[GroupKey, ...], int]
+"""Position-free address of a cell: key path from the top level, column."""
+
+_ROOT_KEY: GroupKey = ("", -2)
+"""Key of the root's synthetic node; never shown, no issue has number -2."""
 
 _ids = itertools.count(1)
 
 
-class _Group:
-    """One top-level node, stable per ``GroupKey`` across snapshots.
+class _Node:
+    """One model node, stable per (parent, key) across snapshots.
 
-    ``children`` is the display order; ``node.children`` the snapshot order.
-    Child indexes carry ``id`` as internal id; 0 marks a top-level index.
+    ``children`` is the display order, ``pos`` its key -> row lookup;
+    ``node.children`` the snapshot order. An index carries the ``id`` of its
+    parent ``_Node`` as internal id. The root's ``node`` is a synthetic
+    ``GroupNode`` whose children are the snapshot's top-level groups.
     """
 
-    __slots__ = ("child_pos", "children", "id", "key", "node")
+    __slots__ = ("children", "id", "key", "node", "parent", "pos")
 
-    def __init__(self, node: GroupNode) -> None:
+    def __init__(self, node: GroupNode, parent: _Node | None) -> None:
         self.key: GroupKey = node.key
         self.node = node
-        self.children: list[RowView] = _child_rows(node)
-        self.child_pos: dict[IssueKey, int] = {}
+        self.parent = parent
+        self.children: list[_Node] = []
+        self.pos: dict[GroupKey, int] = {}
         self.id = next(_ids)
 
+    def set_children(self, children: list[_Node]) -> None:
+        """Set the display order and rebuild ``pos`` from it."""
+        self.children = children
+        self.pos = {child.key: i for i, child in enumerate(children)}
 
-def _child_rows(node: GroupNode) -> list[RowView]:
-    """Return the rows of ``node``'s children, the one level this model shows."""
-    return [child.row for child in node.children if child.row is not None]
+
+def _root_node(groups: Sequence[GroupNode]) -> GroupNode:
+    """Return the synthetic node the root holds: the top-level groups as children."""
+    return GroupNode(_ROOT_KEY, "", None, list(groups), None)
+
+
+def _row_key(node: GroupNode) -> IssueKey | None:
+    return node.row.key if node.row is not None else None
 
 
 def _runs(positions: Iterable[int]) -> list[tuple[int, int]]:
@@ -191,14 +205,6 @@ def header_band(palette: QPalette) -> QColor:
     return base.lighter(135) if is_dark(palette) else base.darker(105)
 
 
-def _is_header(group: _Group) -> bool:
-    """Return whether a top-level node is a group header, not a standalone row.
-
-    Headers: a node with children, a label-only node, or Pinned & starred.
-    """
-    return bool(group.children) or group.node.row is None or group.key == FAVOURITES_KEY
-
-
 _BOLD: QFont | None = None
 """The header font, created on first use (needs no ``QGuiApplication`` before)."""
 
@@ -222,18 +228,16 @@ def _qcolor(hex_colour: str) -> QColor:
     return QColor(hex_colour)
 
 
-def _row_marker(row: RowView, node: GroupNode | None) -> tuple[Attention, str] | None:
+def _row_marker(row: RowView, node: GroupNode) -> tuple[Attention, str] | None:
     """Return the "!" of a row's Next Action cell: level and hover text, or ``None``.
 
-    ``node`` is the top-level node the row heads, if any; its attention lines
-    (red children) follow the row's own reasons and can raise the level.
+    ``node`` is the node whose row is ``row``, at any depth; its attention lines
+    (red descendants) follow the row's own reasons and can raise the level.
     """
     level = row.attention
-    lines = None
-    if node is not None and node.row is row:
-        lines = attention_lines_text(node)
-        if lines:
-            level = max(level, node.attention)
+    lines = attention_lines_text(node)
+    if lines:
+        level = max(level, node.attention)
     if level < Attention.YELLOW:
         return None
     parts = [ATTENTION_LEVELS[level].name, *row.attention_reasons]
@@ -249,7 +253,7 @@ def _label_marker(node: GroupNode) -> tuple[Attention, str] | None:
 
 
 class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-attributes
-    """Groups as top-level nodes, their children one level below.
+    """Groups as top-level nodes, their children below them to any depth.
 
     ``columns`` are in display order (the window sorts by ``ColumnSpec.order``).
     """
@@ -259,13 +263,11 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
     ) -> None:
         super().__init__(parent)
         self._columns = tuple(columns)
-        self._groups: list[_Group] = []
-        self._by_key: dict[GroupKey, _Group] = {}
-        self._by_id: dict[int, _Group] = {}
-        self._pos: dict[GroupKey, int] = {}
-        self._parent_of: dict[IssueKey, GroupKey] = {}
-        self._header_of: dict[IssueKey, GroupKey] = {}
-        self._snapshot_order: list[GroupKey] = []
+        self._root = _Node(_root_node(()), None)
+        self._by_id: dict[int, _Node] = {self._root.id: self._root}
+        """Every node by id: an index's internal id finds its parent node."""
+        self._row_at: dict[IssueKey, _Node] = {}
+        """Row key -> node at any depth; first in display order wins."""
         self._sort: tuple[int, Qt.SortOrder] | None = None
         self._snapshot: HubSnapshot | None = None
         self._band: QColor | None = None
@@ -292,130 +294,84 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
             return
         self._band = None
         self._dark = None
-        nodes = {node.key: node for node in snapshot.groups}
-        removed = self._remove_groups(nodes)
-        # a list, not a generator: every group must be synced before storing
-        synced = [self._sync_children(g, nodes[g.key]) for g in self._groups]
-        inserted = self._insert_groups(
-            [n for n in snapshot.groups if n.key not in self._by_key]
-        )
-        changed, values_reorder = self._store_values(nodes)
-        order = [node.key for node in snapshot.groups]
-        structural = removed or any(synced) or inserted
-        structural = structural or order != self._snapshot_order
-        self._snapshot_order = order
-        if structural or values_reorder:
-            self._reorder()
+        changed: list[_Node] = []
+        self._root.node = _root_node(snapshot.groups)
+        structural = self._sync(self._root, snapshot.groups, changed)
+        self._reorder(force=structural)
+        self._rebuild_row_at()
         last = len(self._columns) - 1
-        for group_key, child_key in changed:
-            first = self._index_at((group_key, child_key, 0))
+        for mnode in changed:
+            first = self._index_of_node(mnode)
             # pylint: disable-next=no-member  # inherited Qt signal
             self.dataChanged.emit(first, first.siblingAtColumn(last))
 
-    def _remove_groups(self, nodes: dict[GroupKey, GroupNode]) -> bool:
-        """Remove the groups missing from ``nodes``.
+    def _sync(
+        self, mnode: _Node, new: Sequence[GroupNode], changed: list[_Node]
+    ) -> bool:
+        """Remove and append ``mnode``'s children by key to match ``new``, recursively.
+
+        Kept children get their new ``GroupNode``; those whose own cells differ
+        are appended to ``changed``. ``pos`` is refreshed before each
+        ``end*Rows`` and before the recursion, so deeper levels resolve their
+        parent index through the current positions.
 
         Returns:
-            Whether a group was removed.
+            Whether a node was removed or added at this level or below, or a
+            kept node's row turned into another issue or label-only.
         """
-        gone = [i for i, group in enumerate(self._groups) if group.key not in nodes]
-        for first, last in _runs(gone):
-            self.beginRemoveRows(QModelIndex(), first, last)
-            for group in self._groups[first : last + 1]:
-                del self._by_key[group.key]
-                del self._by_id[group.id]
-            del self._groups[first : last + 1]
-            self._rebuild_pos()
-            self.endRemoveRows()
-        return bool(gone)
-
-    def _sync_children(self, group: _Group, node: GroupNode) -> bool:
-        """Remove and append ``group``'s children by key to match ``node``.
-
-        Returns:
-            Whether a child was removed or added.
-        """
-        rows = _child_rows(node)
-        keys = {child.key for child in rows}
-        parent = self.createIndex(self._pos[group.key], 0)
-        gone = [i for i, child in enumerate(group.children) if child.key not in keys]
+        fresh = {node.key: node for node in new}
+        parent = self._index_of_node(mnode)
+        gone = [i for i, child in enumerate(mnode.children) if child.key not in fresh]
         for first, last in _runs(gone):
             self.beginRemoveRows(parent, first, last)
-            del group.children[first : last + 1]
+            for child in mnode.children[first : last + 1]:
+                self._unregister(child)
+            mnode.set_children(mnode.children[:first] + mnode.children[last + 1 :])
             self.endRemoveRows()
-        present = {child.key for child in group.children}
-        added = [child for child in rows if child.key not in present]
+        kept = list(mnode.children)
+        added = [node for node in new if node.key not in mnode.pos]
         if added:
-            start = len(group.children)
+            start = len(mnode.children)
             self.beginInsertRows(parent, start, start + len(added) - 1)
-            group.children.extend(added)
+            mnode.set_children(kept + [self._build(node, mnode) for node in added])
             self.endInsertRows()
-        return bool(gone or added)
+        structural = bool(gone or added)
+        for child in kept:
+            node = fresh[child.key]
+            old = child.node
+            if old is node:
+                continue
+            if old.row is not node.row or _node_changed(old, node):
+                changed.append(child)
+            structural = structural or _row_key(old) != _row_key(node)
+            child.node = node
+            structural = self._sync(child, node.children, changed) or structural
+        return structural
 
-    def _insert_groups(self, nodes: list[GroupNode]) -> bool:
-        """Append the groups of ``nodes``.
+    def _build(self, node: GroupNode, parent: _Node) -> _Node:
+        """Return a new registered ``_Node`` subtree for ``node``, snapshot order."""
+        mnode = _Node(node, parent)
+        self._by_id[mnode.id] = mnode
+        mnode.set_children([self._build(child, mnode) for child in node.children])
+        return mnode
 
-        Returns:
-            Whether a group was inserted.
-        """
-        if not nodes:
-            return False
-        start = len(self._groups)
-        self.beginInsertRows(QModelIndex(), start, start + len(nodes) - 1)
-        for node in nodes:
-            group = _Group(node)
-            self._groups.append(group)
-            self._by_key[group.key] = group
-            self._by_id[group.id] = group
-        self._rebuild_pos()
-        self.endInsertRows()
-        return True
+    def _unregister(self, mnode: _Node) -> None:
+        """Forget the ids of ``mnode`` and its subtree."""
+        del self._by_id[mnode.id]
+        for child in mnode.children:
+            self._unregister(child)
 
-    def _store_values(
-        self, nodes: dict[GroupKey, GroupNode]
-    ) -> tuple[list[tuple[GroupKey, IssueKey | None]], bool]:
-        """Store the snapshot's nodes and rows in the kept structure.
-
-        A row counts as changed when it is a new object (identity only).
-
-        Returns:
-            ``(group key, child key | None)`` of every changed node or row, and
-            whether a header row key, a child order or a sort key of the active
-            sort column changed (the display order needs ``_reorder``).
-        """
-        spec = self._columns[self._sort[0]] if self._sort is not None else None
-
-        def resorts(old: RowView | None, new: RowView | None) -> bool:
-            if spec is None or old is None or new is None or old is new:
-                return False
-            return bool(cell(old, spec).sort_key != cell(new, spec).sort_key)
-
-        changed: list[tuple[GroupKey, IssueKey | None]] = []
-        reorder = False
-        for group in self._groups:
-            node = nodes[group.key]
-            old_node = group.node
-            if old_node is not node:
-                if _node_changed(old_node, node):
-                    changed.append((group.key, None))
-                old_head = old_node.row.key if old_node.row is not None else None
-                new_head = node.row.key if node.row is not None else None
-                reorder = (
-                    reorder
-                    or old_head != new_head
-                    or resorts(old_node.row, node.row)
-                    or [c.key for c in _child_rows(old_node)]
-                    != [c.key for c in _child_rows(node)]
-                )
-            group.node = node
-            fresh = {child.key: child for child in _child_rows(node)}
-            for i, old in enumerate(group.children):
-                new = fresh[old.key]
-                if new is not old:
-                    changed.append((group.key, old.key))
-                    reorder = reorder or resorts(old, new)
-                group.children[i] = new
-        return changed, reorder
+    def _rebuild_row_at(self) -> None:
+        """Map every row key to its node, pre-order in display order."""
+        row_at: dict[IssueKey, _Node] = {}
+        stack = list(reversed(self._root.children))
+        while stack:
+            mnode = stack.pop()
+            row = mnode.node.row
+            if row is not None:
+                row_at.setdefault(row.key, mnode)
+            stack.extend(reversed(mnode.children))
+        self._row_at = row_at
 
     # ---------------------------------------------------------------- reorder
 
@@ -424,86 +380,99 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
     ) -> None:
         """Sort each level by the column's ``sort_key``; column ``-1`` clears it."""
         self._sort = (column, order) if 0 <= column < len(self._columns) else None
-        self._reorder()
+        self._reorder(force=True)
+        self._rebuild_row_at()
 
-    def _reorder(self) -> None:
-        """Re-establish snapshot order or the active sort; keep persistent indexes."""
+    def _reorder(self, force: bool) -> None:
+        """Re-establish snapshot order or the active sort; keep persistent indexes.
+
+        Without ``force``, nothing is signalled when every level already has
+        its target order.
+        """
+        targets: dict[_Node, list[_Node]] = {}
+        self._targets(self._root, targets)
+        if not force and all(order == n.children for n, order in targets.items()):
+            return
         # pylint: disable-next=no-member  # inherited Qt signal
         self.layoutAboutToBeChanged.emit()
         old = self.persistentIndexList()
+        # captured before any order changes: _location reads the current children
         locations = [self._location(index) for index in old]
-        groups = [self._by_key[key] for key in self._snapshot_order]
-        if self._sort is None:
-            for group in groups:
-                group.children = _child_rows(group.node)
-        else:
-            groups = self._sorted(groups, *self._sort)
-        self._groups = groups
-        self._rebuild_pos()
-        self._parent_of = {}
-        for group in groups:
-            group.child_pos = {c.key: i for i, c in enumerate(group.children)}
-            self._parent_of.update(dict.fromkeys(group.child_pos, group.key))
-        self._header_of = {
-            g.node.row.key: g.key for g in groups if g.node.row is not None
-        }
+        for mnode, order in targets.items():
+            mnode.set_children(order)
         self.changePersistentIndexList(old, [self._index_at(loc) for loc in locations])
         self.layoutChanged.emit()  # pylint: disable=no-member  # inherited Qt signal
 
-    def _sorted(
-        self, groups: list[_Group], column: int, order: Qt.SortOrder
-    ) -> list[_Group]:
-        spec = self._columns[column]
-        desc = order == Qt.SortOrder.DescendingOrder
+    def _targets(self, mnode: _Node, targets: dict[_Node, list[_Node]]) -> Any | None:
+        """Fill ``targets`` with the display order of every node below ``mnode``.
 
-        def row_key(row: RowView) -> Any:
-            return cell(row, spec).sort_key
+        Leaves ``children`` untouched. Without a sort, the order is the
+        snapshot order; with one, children sort by the extreme sort key over
+        their subtree, those without rows last. The top level keeps pinned
+        groups first and the PR group last.
 
-        for group in groups:
-            group.children = sorted(_child_rows(group.node), key=row_key, reverse=desc)
+        Returns:
+            The extreme sort key over ``mnode``'s row and subtree; ``None``
+            without a sort or without rows.
+        """
+        extremes: dict[_Node, Any] = {
+            child: self._targets(child, targets) for child in mnode.children
+        }
+        base = [mnode.children[mnode.pos[node.key]] for node in mnode.node.children]
+        if self._sort is None:
+            if mnode.children:
+                targets[mnode] = base
+            return None
+        spec = self._columns[self._sort[0]]
+        desc = self._sort[1] == Qt.SortOrder.DescendingOrder
+        top = mnode is self._root
         # snapshot order: Pinned & starred, then label groups in view.extra_labels order
-        pinned = [g for g in groups if is_pinned_group(g.key)]
-        last = [g for g in groups if g.key == PR_GROUP_KEY]
-        rest = [
-            g for g in groups if not is_pinned_group(g.key) and g.key != PR_GROUP_KEY
-        ]
-        keyed = [g for g in rest if g.node.row is not None or g.children]
-        keyless = [g for g in rest if g.node.row is None and not g.children]
-
-        def group_key(group: _Group) -> Any:
-            """Return the extreme sort key over the header row and the children."""
-            rows = list(group.children)
-            if group.node.row is not None:
-                rows.append(group.node.row)
-            keys = [row_key(row) for row in rows]
-            return max(keys) if desc else min(keys)
-
-        return pinned + sorted(keyed, key=group_key, reverse=desc) + keyless + last
-
-    def _rebuild_pos(self) -> None:
-        self._pos = {group.key: i for i, group in enumerate(self._groups)}
+        pinned = [c for c in base if top and is_pinned_group(c.key)]
+        last = [c for c in base if top and c.key == PR_GROUP_KEY]
+        rest = [c for c in base if c not in pinned and c not in last]
+        keyed = [c for c in rest if extremes[c] is not None]
+        keyless = [c for c in rest if extremes[c] is None]
+        keyed.sort(key=extremes.__getitem__, reverse=desc)
+        if mnode.children:
+            targets[mnode] = pinned + keyed + keyless + last
+        keys = [extremes[c] for c in keyed]
+        if mnode.node.row is not None:
+            keys.append(cell(mnode.node.row, spec).sort_key)
+        if not keys:
+            return None
+        return max(keys) if desc else min(keys)
 
     def _location(self, index: _AnyIndex) -> _Location:
-        group = self._group_of(index)
-        if group is None:
-            return (self._groups[index.row()].key, None, index.column())
-        return (group.key, group.children[index.row()].key, index.column())
+        path: list[GroupKey] = []
+        mnode = self._node_of(index)
+        while mnode.parent is not None:
+            path.append(mnode.key)
+            mnode = mnode.parent
+        return tuple(reversed(path)), index.column()
 
     def _index_at(self, location: _Location) -> QModelIndex:
-        group_key, child_key, column = location
-        group = self._by_key.get(group_key)
-        if group is None:
+        path, column = location
+        mnode = self._root
+        for key in path:
+            row = mnode.pos.get(key)
+            if row is None:
+                return QModelIndex()
+            mnode = mnode.children[row]
+        return self._index_of_node(mnode, column)
+
+    def _node_of(self, index: _AnyIndex) -> _Node:
+        """Return the node of a valid index: its parent's child at ``row``."""
+        return self._by_id[index.internalId()].children[index.row()]
+
+    def _index_of_node(self, mnode: _Node, column: int = 0) -> QModelIndex:
+        """Return the index of ``mnode``; invalid for the root or a detached node."""
+        parent = mnode.parent
+        if parent is None:
             return QModelIndex()
-        if child_key is None:
-            return self.createIndex(self._pos[group_key], column)
-        row = group.child_pos.get(child_key)
+        row = parent.pos.get(mnode.key)
         if row is None:
             return QModelIndex()
-        return self.createIndex(row, column, group.id)
-
-    def _group_of(self, index: _AnyIndex) -> _Group | None:
-        """Return the parent group of a child index; ``None`` for a top-level one."""
-        return self._by_id.get(index.internalId())
+        return self.createIndex(row, column, parent.id)
 
     # ----------------------------------------------------------------- lookup
 
@@ -511,25 +480,20 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
         """Return the row of ``index``; ``None`` for a label-only group or invalid."""
         if not index.isValid():
             return None
-        group = self._group_of(index)
-        if group is None:
-            return self._groups[index.row()].node.row
-        return group.children[index.row()]
+        return self._node_of(index).node.row
 
     def index_of(self, key: IssueKey) -> QModelIndex:
-        """Return the column-0 index of row ``key`` (or of a label-only group).
+        """Return the column-0 index of row ``key`` (or of a top-level label-only group).
 
-        Header rows, then children, then label-only group keys: a group's key
-        may equal a child's key when another issue heads the group.
+        Rows at any depth first, then top-level node keys: a group's key may
+        equal a member's row key when another issue heads the group.
         """
-        group_key = self._header_of.get(key)
-        if group_key is not None:
-            return self._index_at((group_key, None, 0))
-        parent_key = self._parent_of.get(key)
-        if parent_key is not None:
-            return self._index_at((parent_key, key, 0))
-        if key in self._by_key:
-            return self._index_at((key, None, 0))
+        mnode = self._row_at.get(key)
+        if mnode is not None:
+            return self._index_of_node(mnode)
+        row = self._root.pos.get(key)
+        if row is not None:
+            return self.createIndex(row, 0, self._root.id)
         return QModelIndex()
 
     # ------------------------------------------------------------ Qt overrides
@@ -538,9 +502,8 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
         """Return the index of a top-level node or of a child of ``parent``."""
         if not self.hasIndex(row, column, parent):
             return QModelIndex()
-        if not parent.isValid():
-            return self.createIndex(row, column)
-        return self.createIndex(row, column, self._groups[parent.row()].id)
+        mnode = self._node_of(parent) if parent.isValid() else self._root
+        return self.createIndex(row, column, mnode.id)
 
     @overload
     def parent(self) -> QObject | None: ...
@@ -549,23 +512,23 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
     def parent(self, child: _AnyIndex) -> QModelIndex: ...
 
     def parent(self, child: _AnyIndex | None = None) -> QObject | QModelIndex | None:
-        """Return the group index of a child; ``QObject.parent()`` without args."""
+        """Return the parent node's index; ``QObject.parent()`` without args."""
         if child is None:
             return super().parent()
         if not child.isValid():
             return QModelIndex()
-        group = self._group_of(child)
-        if group is None or group.key not in self._pos:
+        mnode = self._by_id.get(child.internalId())
+        if mnode is None:
             return QModelIndex()
-        return self.createIndex(self._pos[group.key], 0)
+        return self._index_of_node(mnode)
 
     def rowCount(self, parent: _AnyIndex = _ROOT) -> int:
-        """Return the number of groups, or a group's number of children."""
+        """Return the number of top-level nodes, or a node's number of children."""
         if not parent.isValid():
-            return len(self._groups)
-        if parent.column() != 0 or self._group_of(parent) is not None:
+            return len(self._root.children)
+        if parent.column() != 0:
             return 0
-        return len(self._groups[parent.row()].children)
+        return len(self._node_of(parent).children)
 
     def columnCount(self, parent: _AnyIndex = _ROOT) -> int:
         """Return the number of columns."""
@@ -575,34 +538,29 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
     def data(self, index: _AnyIndex, role: int = Qt.ItemDataRole.DisplayRole) -> Any:
         """Return the node key, cell text, colours, font, tooltip, chip, link or "!".
 
-        Group headers are bold on ``header_band``, unless the cell has its own
-        colour or the row an attention tint.
+        Nodes with children and label-only nodes are bold. Label-only nodes
+        (any depth) and top-level rows with children sit on ``header_band``,
+        unless the cell has its own colour or the node an attention tint.
         """
         if not index.isValid():
             return None
-        parent_group = self._group_of(index)
-        if parent_group is not None:
-            row: RowView | None = parent_group.children[index.row()]
-            node = None
-            header = False
-        else:
-            group = self._groups[index.row()]
-            node = group.node
-            row = node.row
-            header = _is_header(group)
+        mnode = self._node_of(index)
+        node = mnode.node
+        row = node.row
         if role == KEY_ROLE:
-            return row.key if row is not None else node.key if node else None
+            return row.key if row is not None else node.key
         if role not in _SERVED_ROLES:
             return None
         if role == Qt.ItemDataRole.FontRole:
-            return _bold() if header else None
+            return _bold() if mnode.children or row is None else None
         spec = self._columns[index.column()]
-        if role == MARKER_ROLE and row is not None:
-            # answered here: issue-headed headers reach _row_data without their node
-            return _row_marker(row, node) if spec.id == _NEXT_ACTION else None
         if row is None:
-            return self._label_data(spec, node, role) if node is not None else None
-        return self._row_data(spec, row, role, header)
+            return self._label_data(spec, node, role)
+        if role == MARKER_ROLE:
+            # answered here: _row_data gets the row without its node
+            return _row_marker(row, node) if spec.id == _NEXT_ACTION else None
+        band = mnode.parent is self._root and bool(mnode.children)
+        return self._row_data(spec, row, role, band)
 
     def _label_data(self, spec: ColumnSpec, node: GroupNode, role: int) -> Any:
         """Return a label-only group's header text, tooltip, or attention tint / band."""
@@ -619,7 +577,7 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
             return self._header_band()
         return None
 
-    def _row_data(self, spec: ColumnSpec, row: RowView, role: int, header: bool) -> Any:
+    def _row_data(self, spec: ColumnSpec, row: RowView, role: int, band: bool) -> Any:
         """Return a row cell's role value from its precomputed render values.
 
         A parent row's ``(done/total)`` comes from its Title render value, not
@@ -636,7 +594,7 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
             tint = ATTENTION_COLOURS.get(row.attention)
             if tint is not None:
                 return background(tint, self._is_dark())
-            return self._header_band() if header else None
+            return self._header_band() if band else None
         if role == Qt.ItemDataRole.ForegroundRole:
             return GREY if values.grey else None
         if role == CHIP_ROLE:
