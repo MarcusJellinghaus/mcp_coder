@@ -719,6 +719,10 @@ _._redirect_hub_log, _._usable_bot_config, _._bot_config
 # @pytest.fixture(name="calls"), injected by pytest.
 _.fixture_calls
 
+# tests/hub/core/test_publish_extra_labels.py - autouse fixture stubbing
+# status_rows and the label catalogue.
+_.fixture_no_status_rows
+
 # tests/hub/core/test_engine_busy.py - fixture registered via
 # @pytest.fixture(name="blocking"), injected by pytest.
 _.fixture_blocking
