@@ -36,6 +36,9 @@ from mcp_coder.workflows.coordinator.dispatch_lock import (
 )
 from mcp_coder.workflows.pr_health.checks import PR_CREATED_LABEL, check_pr_health
 
+# Module import, not ``from ..engine_actions import action_error``:
+# engine_actions imports this package, so the name may not exist yet at import.
+from .. import engine_actions
 from ..assess.interactive_session import SESSION_CELL
 from ..assess.pr_cell import PR_CELL
 from ..model import Fact, HubSnapshot, IssueKey, RepoName, RowView
@@ -159,8 +162,9 @@ def _run(target: _Target) -> Callable[[ActionContext, RowView | None], ActionRes
         """Re-read the issue and let the PR-health check escalate it.
 
         ``DispatchLockError`` and ``GitHubRateLimitError`` end as
-        ``ok=False``; any other exception propagates to the action runner,
-        which also reports ``ok=False``.
+        ``ok=False``; a rate limit's message is ``action_error``'s, naming the
+        reset time like every other action. Any other exception propagates to
+        the action runner, which also reports ``ok=False``.
 
         Returns:
             ``ok=True`` with the issue carrying the written label once
@@ -206,7 +210,11 @@ def _run(target: _Target) -> Callable[[ActionContext, RowView | None], ActionRes
                 )
         except _HAND_OVER_ERRORS as exc:
             logger.warning("Hub hand to bot: %s #%d failed: %s", ref.name, number, exc)
-            message = f"hand to bot failed: {exc}"
+            message = (
+                engine_actions.action_error(exc)
+                if isinstance(exc, GitHubRateLimitError)
+                else f"hand to bot failed: {exc}"
+            )
             if fresh is None:
                 return ActionResult(ok=False, message=message)
             return _result(False, message, key, fresh, read_at)

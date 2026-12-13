@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 from collections.abc import Iterator
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -21,6 +22,7 @@ from mcp_coder.hub.core.actions.hand_to_bot import (
 )
 from mcp_coder.hub.core.assess.interactive_session import SESSION_CELL, SessionCell
 from mcp_coder.hub.core.assess.pr_cell import PR_CELL, PrCell
+from mcp_coder.hub.core.engine_actions import action_error
 from mcp_coder.hub.core.labels import StatusInfo, catalogue_from_config
 from mcp_coder.hub.core.memory import RowMemory
 from mcp_coder.hub.core.model import CellMap, RowView
@@ -355,11 +357,21 @@ def test_run_rate_limit_is_not_ok_with_fresh_issue(fake: FakeHandOver) -> None:
     row = _row()
     result = HAND_TO_BOT_CONFLICT.run(_ctx(row), row)
     assert result.ok is False
-    assert result.message.startswith("hand to bot failed: ")
-    assert "limit" in result.message
+    assert result.message == "GitHub rate limit, reset time unknown"
     fact = result.issues[KEY]
     assert fact.value is not None
     assert fact.value["labels"] == ["bug", PR_CREATED]
+
+
+def test_run_rate_limit_message_names_the_reset_time(fake: FakeHandOver) -> None:
+    reset = datetime(2026, 12, 13, 14, 35, tzinfo=UTC)
+    error = GitHubRateLimitError("limit", reset_at=reset)
+    fake.escalated = error
+    row = _row()
+    result = HAND_TO_BOT_CONFLICT.run(_ctx(row), row)
+    assert result.ok is False
+    assert result.message == "GitHub rate limit, resets at 14:35 UTC"
+    assert result.message == action_error(error)
 
 
 def test_run_success_replaces_label_inside_the_lock(fake: FakeHandOver) -> None:

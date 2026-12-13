@@ -11,6 +11,7 @@ from mcp_coder.hub.core.assess.jenkins_mismatch import (
     LAUNCH_BOT_OFF,
 )
 from mcp_coder.hub.core.assess.next_action import (
+    PR_NOT_CHECKED_WHY,
     REANALYSIS_WHY,
     REVIEW_FOLLOW_UP,
     WAITS_FOR_BOT_WHY,
@@ -234,14 +235,28 @@ def test_status_10_merge_ready() -> None:
             PrHealth(1, branch="1-feature", branch_status="linked", ci_status="none"),
             "no open PR",
         ),
-        (None, "no open PR"),
+        (
+            PrHealth(1, branch_status="not_found"),
+            "no open PR",
+        ),
+        (None, PR_NOT_CHECKED_WHY),
     ],
-    ids=["CI running", "unknown", "draft", "blocked", "no PR", "no PR fact"],
+    ids=[
+        "CI running",
+        "unknown",
+        "draft",
+        "blocked",
+        "no PR",
+        "checked, no branch",
+        "no PR fact",
+    ],
 )
 def test_status_10_waiting_for_merge(health: PrHealth | None, why: str) -> None:
     row = _row(_facts((S10,), assignees=("alice",), pr=health))
     assert row.next_action == "waiting for merge"
     assert why in row.why
+    if health is None:
+        assert "no open PR" not in row.why
 
 
 def test_held_status_10_with_conflict_keeps_hold_text() -> None:

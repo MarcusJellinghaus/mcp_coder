@@ -33,6 +33,7 @@ from mcp_coder.workflows.vscodeclaude.types import SessionAction, StatusRow
 
 from ..cycles.base import cycle_repos
 from ..model import AssessContext, Attention, Fact, HoldReason, IssueKey, RowFacts
+from ..sources.pr_health import PR
 from ..sources.sessions import SESSIONS, SESSIONS_SUMMARY, SessionPart
 from .awaiting_blocker import AWAITING_BLOCKER_ID
 from .base import RowDraft
@@ -51,6 +52,9 @@ REVIEW_FOLLOW_UP = "review follow-up needed"
 """Next action of a ``status-10`` row the coordinator escalates to review comments."""
 
 BOT_OFF_SUFFIX = " — Launch bot is off"
+
+PR_NOT_CHECKED_WHY = "PR not checked yet"
+"""Why-line of a ``status-10`` row ``pr_health`` has not assessed."""
 
 _BOT_FIX = {
     "merge_conflict": "resolve merge conflict",
@@ -158,10 +162,15 @@ def _label_name(ctx: AssessContext, internal_id: str) -> str:
     return internal_id
 
 
-def _waiting_why(cell: PrCell | None) -> str:
-    """Return why a ``status-10`` row with nothing to escalate is not merge-ready."""
+def _waiting_why(cell: PrCell | None, checked: bool) -> str:
+    """Return why a ``status-10`` row with nothing to escalate is not merge-ready.
+
+    ``checked``: ``pr_health`` has assessed the row (a ``PR`` fact with a
+    value). Without it no PR state is known, so the row does not claim there
+    is no PR (not assessed yet, or a parent issue the source never assesses).
+    """
     if cell is None or cell.number is None:
-        return "no open PR"
+        return "no open PR" if checked else PR_NOT_CHECKED_WHY
     if any(flag.text == "CI running" for flag in cell.flags):
         return "CI running"
     if cell.mergeable_state == "unknown":
@@ -171,11 +180,14 @@ def _waiting_why(cell: PrCell | None) -> str:
     return f"PR not merge-ready (mergeable state: {cell.mergeable_state or 'unknown'})"
 
 
-def _pr_created_action(cell: PrCell | None, ctx: AssessContext, draft: RowDraft) -> str:
+def _pr_created_action(
+    cell: PrCell | None, checked: bool, ctx: AssessContext, draft: RowDraft
+) -> str:
     """Return the text of a ``status-10`` row from the coordinator's escalation target.
 
     Merge conflict and failing CI are bot work: ``bot will …`` while Launch bot
-    runs for the repo, else the fix itself plus ``BOT_OFF_SUFFIX``.
+    runs for the repo, else the fix itself plus ``BOT_OFF_SUFFIX``. ``checked``
+    as for ``_waiting_why``.
     """
     target = cell.escalation_target if cell is not None else None
     if cell is not None and target is not None and target in _BOT_FIX:
@@ -191,7 +203,7 @@ def _pr_created_action(cell: PrCell | None, ctx: AssessContext, draft: RowDraft)
         return REVIEW_FOLLOW_UP
     if cell is not None and cell.merge_ready:
         return "ready to merge"
-    draft.why.append(_waiting_why(cell))
+    draft.why.append(_waiting_why(cell, checked))
     return "waiting for merge"
 
 
@@ -255,8 +267,12 @@ def _action(  # pylint: disable=too-many-arguments,too-many-positional-arguments
         return _hold_text(facts.key, draft.hold_reasons)
     if status is not None and status.internal_id == PR_CREATED_ID:
         found = draft.cells.get(PR_CELL.name)
+        pr_fact = facts.get(PR)
         return _pr_created_action(
-            found if isinstance(found, PrCell) else None, ctx, draft
+            found if isinstance(found, PrCell) else None,
+            pr_fact is not None and pr_fact.value is not None,
+            ctx,
+            draft,
         )
     step = status.step if status is not None else None
     if status is not None and status.internal_id == MERGED_ID:
