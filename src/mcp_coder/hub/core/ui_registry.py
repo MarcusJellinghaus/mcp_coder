@@ -100,6 +100,7 @@ MENU_ENTRIES: list[MenuEntry] = [
         "add_favourite_dialog",
         shortcut="Ctrl+Shift+F",
     ),
+    MenuEntry("View", "extra_labels", "Also show labels…", 45, "extra_labels_dialog"),
     MenuEntry("Settings", "repos", "Repos…", 10, "repos"),
     MenuEntry("Settings", "open_config", "Open config", 20, "open_config"),
     MenuEntry("Settings", "run_verify", "Run verify", 30, "run_verify"),

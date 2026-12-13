@@ -72,6 +72,7 @@ def test_menu_entries_registered() -> None:
     assert entries == [
         ("View", "clear_merged", "Clear merged rows", 30, "clear_merged"),
         ("View", "add_favourite", "Star an issue…", 40, "add_favourite_dialog"),
+        ("View", "extra_labels", "Also show labels…", 45, "extra_labels_dialog"),
         ("Settings", "repos", "Repos…", 10, "repos"),
         ("Settings", "open_config", "Open config", 20, "open_config"),
         ("Settings", "run_verify", "Run verify", 30, "run_verify"),
