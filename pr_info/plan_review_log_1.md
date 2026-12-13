@@ -22,3 +22,20 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-13
+
+**Findings**:
+
+`pr_info/steps/step_2.md:103` — medium — The `_log_tail` format `f"{time:%H:%M:%S} …"` will raise `ValueError` because `LogLine.time` is a float (`record.created`), and a float does not accept a strftime-style format spec. Format the stamp the way `hub/ui/log_view.py:81` does: `time.strftime("%H:%M:%S", time.localtime(line.time))`, or call `datetime.fromtimestamp(line.time)` first. As planned, it breaks the step 2 secrets test and the step 3 production-log-path test, since both pass real `LogLine` values.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_2.md (around line 103), change the `_log_tail` timestamp formatting. `LogLine.time` is a float, so `f"{time:%H:%M:%S}"` raises ValueError. Format it like `hub/ui/log_view.py:81` does: `time.strftime("%H:%M:%S", time.localtime(line.time))`.
+
+**Changes**:
+
+applied
+applied
