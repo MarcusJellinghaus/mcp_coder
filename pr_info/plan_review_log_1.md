@@ -32,3 +32,20 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-13
+
+**Findings**:
+
+`pr_info/steps/step_3.md:42` — low — The step says only "right after the favourites lift". It doesn't carry over the issue's constraint that the label lift must also run before #1806's group-header attention pass. If #1806 lands first, the step should say to call `lift_label_groups` before that pass, and to name it in the docstring stage list.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_3.md (around line 42), add the issue's ordering rule: call `lift_label_groups` right after the favourites lift and before #1806's group-header attention pass, if that pass exists when this step is implemented. Also list `lift_label_groups` in that order in the docstring's stage list.
+
+**Changes**:
+
+applied
+applied
