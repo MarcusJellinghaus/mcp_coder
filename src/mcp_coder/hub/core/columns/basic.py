@@ -25,8 +25,8 @@ NEXT_ACTION_PARTS: frozenset[str] = frozenset(
 )
 """Parts the Next Action column reads, global parts included."""
 
-BLOCKER_MARKER = "⊘"
-"""Issue cell marker of a row held by an open blocker (``BlockerHold``)."""
+BLOCKER_MARKER = "🛑 "
+"""Title cell prefix of a row with an open blocker (``BlockerHold``)."""
 
 LABEL_MARKER = "⏸"
 """Issue cell marker of a row held by an ignore label (any non-blocker hold)."""
@@ -56,53 +56,61 @@ def _none(row: RowView) -> str | None:
     return None
 
 
-def hold_markers(row: RowView) -> str:
-    """Return the hold markers plus a space, or ``""`` for a row without holds.
+def _label_holds(row: RowView) -> list[HoldReason]:
+    """Return the row's non-blocker hold reasons (a plain ``HoldReason`` counts)."""
+    return [r for r in row.hold_reasons if not isinstance(r, BlockerHold)]
 
-    ``⊘`` for an open blocker, ``⏸`` for an ignore label (a plain
-    ``HoldReason`` counts as a label hold), ``⊘⏸`` for both.
+
+def hold_markers(row: RowView) -> str:
+    """Return ``⏸ `` for a row with an ignore-label hold, else ``""``.
+
+    A plain ``HoldReason`` counts as a label hold. Open blockers are not
+    marked here: the Title cell shows them (``BLOCKER_MARKER``).
     """
-    blocker = any(isinstance(r, BlockerHold) for r in row.hold_reasons)
-    label = any(not isinstance(r, BlockerHold) for r in row.hold_reasons)
-    markers = (BLOCKER_MARKER if blocker else "") + (LABEL_MARKER if label else "")
-    return f"{markers} " if markers else ""
+    return f"{LABEL_MARKER} " if _label_holds(row) else ""
 
 
 def _issue_text(row: RowView) -> str:
-    """Return ``#<number>``, prefixed with the hold markers of a held row.
+    """Return ``#<number>``, prefixed with ``⏸ `` for a label hold.
 
-    The sort key stays ``row.key``, so the markers do not change the sort.
+    The sort key stays ``row.key``, so the marker does not change the sort.
     """
     return f"{hold_markers(row)}#{row.key[1]}"
 
 
 def _hold_line(reason: HoldReason) -> str:
-    """Return the indented tooltip line of one hold reason."""
-    if isinstance(reason, BlockerHold):
-        state = f" — {reason.ref.state}" if reason.ref is not None else ""
-        return f"  {BLOCKER_MARKER} {reason.text}{state}"
+    """Return the indented tooltip line of one label hold reason."""
     if isinstance(reason, LabelHold) and reason.description:
         return f'  {LABEL_MARKER} label "{reason.text}" — {reason.description}'
     return f'  {LABEL_MARKER} label "{reason.text}"'
 
 
 def _issue_tip(row: RowView) -> str:
-    """Return the hold explanation lines of a held row, then the issue URL."""
-    lines = [HELD_TIP, *map(_hold_line, row.hold_reasons)] if row.hold_reasons else []
+    """Return ``HELD_TIP`` and one line per label hold, then the issue URL.
+
+    Open blockers get no line: the Blocked by column names them.
+    """
+    labels = _label_holds(row)
+    lines = [HELD_TIP, *map(_hold_line, labels)] if labels else []
     return "\n".join([*lines, row.url])
 
 
 def _title_text(row: RowView) -> str:
-    """Return ``📌 `` (pinned), ``★ `` (starred), title, `` (done/total)`` (parent).
+    """Return ``🛑 `` (blocked), ``📌 `` (pinned), ``★ `` (starred), title, `` (done/total)``.
 
-    A row both pinned and starred shows ``📌 ★ title``. The counter comes
+    A row with all three markers shows ``🛑 📌 ★ title``. The counter comes
     from the ``progress`` cell, so every parent row shows it exactly once.
     The sort key stays the casefolded title, so neither the markers nor the
     counter change the sort.
     """
+    blocked = (
+        BLOCKER_MARKER
+        if any(isinstance(r, BlockerHold) for r in row.hold_reasons)
+        else ""
+    )
     pinned = PINNED_MARKER if FAVOURITES in row.selected_by else ""
     starred = LOCAL_FAVOURITE_MARKER if is_local_favourite(row) else ""
-    text = f"{pinned}{starred}{row.title}"
+    text = f"{blocked}{pinned}{starred}{row.title}"
     if (progress := row.cells.get(PROGRESS)) is not None:
         text += f" ({progress[0]}/{progress[1]})"
     return text

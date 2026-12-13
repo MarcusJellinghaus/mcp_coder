@@ -76,7 +76,7 @@ The steps are the sub-issues of epic [#1561](https://github.com/MarcusJellinghau
 ### Blocking and priority
 
 - **R-20** An issue is held if it carries a label from `ignore_labels` in `labels.json` or has an open native "blocked by" link. Adding or removing a hold reason is a `labels.json` edit plus `gh-tool define-labels`; no code change. `blocked` and `wait` stay as they are.
-- **R-21** Held issues get no session and no bot run. The row shows a held marker; the tooltip gives each reason from data: the label's name, colour and description from `ignore_labels`, or "blocked by #N (repo)". It also lists the issues this one blocks.
+- **R-21** Held issues get no session and no bot run. A row with an open blocker shows 🛑 before its title and names its blockers in the Blocked by column ("#N (repo)"). A label hold shows `⏸` in the Issue cell; the Issue tooltip explains each label from data: its name, colour and description from `ignore_labels`. The issues this one blocks stay in the Next Action and Order tooltips ("blocks …").
 - **R-22** Epic order comes from "blocked by"; no separate order field. Sub-issues without open blockers may run in parallel. "Next in epic" = unblocked and not started; highlighted in view mode Next tasks in groups (R-05).
 - **R-23** Priority for what needs me: waiting on me (human status) → failure statuses → blocking others → next in epic. Same rules for all repos (D-12).
 
