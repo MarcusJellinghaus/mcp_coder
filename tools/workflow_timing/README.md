@@ -15,9 +15,14 @@ compare a new run against).
 | Jenkins executor builds | mcp-coder's Jenkins config (`mcp-coder verify`) | repo, issue, workflow (display name `<repo> - #<issue> - <workflow> - #<n>`), build duration, archived `logs/**` |
 | Jenkins console (`get_console_output`) | the build's console log | phase lines: start/end of each workflow phase (see [Phase lines](#phase-lines)) |
 | Archived MCP server logs | build artifacts `repo/logs/mcp_tools_py_*.log` | server-side start/end of each check |
-| MLflow | DB + artifacts from mcp-coder's MLflow config | which prompts were logged and with which fields (coverage audit only) |
+| MLflow | DB + artifacts from mcp-coder's MLflow config | which prompts were logged and with which fields; per step `started_at` / `ended_at` / `status` (UTC) in `step_N_all_params.json`; `ts` on streamed tool events |
 
-MLflow is not a timing source: its events carry no timestamps (see `logging_coverage.py`).
+MLflow times steps and streamed tool events only for runs logged since these
+fields exist; the transcripts stay the source for per-turn timing and for older
+runs. `logging_coverage.py` reports the share of steps with times
+(`step times set`). MLflow's new times are aware UTC (ISO 8601 with offset),
+unlike the naive local times MLflow already holds (`response_data.timestamp`,
+the `conversation.timestamp` tag): convert before comparing them.
 
 ## Scripts
 

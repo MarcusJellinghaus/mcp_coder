@@ -6,7 +6,8 @@ End to end over the four places a headless run leaves traces:
    ``extract_llm_timing.py --jenkins`` (run it first, same ``--days``).
 2. MLflow - is there a step for the turn's Claude session; how many steps
    per workflow; on Jenkins-workflow steps, are step name, branch, stream-file
-   URL, workflow/repo/issue/version/CI tags and a ``duration_ms`` metric set?
+   URL, step start time, workflow/repo/issue/version/CI tags and a
+   ``duration_ms`` metric set?
 3. Jenkins artifacts (``--artifacts``, one API call per build) - are the
    stream NDJSON files and the MCP server logs archived?
 4. Jenkins builds - which builds ran no LLM turn at all.
@@ -59,6 +60,7 @@ _STEP_FIELDS = (
     ("session_id set", "session_id"),
     ("stream_file_url set", "stream_file_url"),
     ("duration_ms metric", "has_duration_metric"),
+    ("step times set", "started_at"),
 )
 
 

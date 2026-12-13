@@ -74,7 +74,29 @@ def test_mlflow_steps_lists_failed_step(mlflow_run: Path) -> None:
     assert row["step_name"] == "implement_task"
     assert row["session_id"] is None
     assert row["stream_file_url"] is None
+    assert row["started_at"] is None
+    assert row["ended_at"] is None
+    assert row["status"] is None
     assert row["has_duration_metric"] is True
+
+
+def test_mlflow_steps_reads_step_times(mlflow_run: Path) -> None:
+    _write_step(
+        mlflow_run,
+        1,
+        {
+            "workflow": "implement",
+            "started_at": "2026-12-13T10:00:00+00:00",
+            "ended_at": "2026-12-13T10:05:00+00:00",
+            "status": "finished",
+        },
+    )
+
+    (row,) = mlflow_steps(time.time() - 3600)
+
+    assert row["started_at"] == "2026-12-13T10:00:00+00:00"
+    assert row["ended_at"] == "2026-12-13T10:05:00+00:00"
+    assert row["status"] == "finished"
 
 
 def test_mlflow_steps_reads_session_and_stream_url(mlflow_run: Path) -> None:
@@ -130,6 +152,9 @@ def _step(workflow: str | None, **fields: Any) -> dict[str, Any]:
         "step_name": None,
         "branch_name": None,
         "stream_file_url": None,
+        "started_at": None,
+        "ended_at": None,
+        "status": None,
         "tags": {},
         "has_duration_metric": False,
     }
@@ -144,6 +169,7 @@ def test_step_field_counts_only_jenkins_workflows() -> None:
             step_name="implement_task",
             session_id="s",
             stream_file_url="u",
+            started_at="2026-12-13T10:00:00+00:00",
             has_duration_metric=True,
             tags={"workflow": "implement", "ci.build_url": "https://j/1/"},
         ),
@@ -159,6 +185,7 @@ def test_step_field_counts_only_jenkins_workflows() -> None:
     assert fields["session_id set"] == 1
     assert fields["stream_file_url set"] == 1
     assert fields["duration_ms metric"] == 1
+    assert fields["step times set"] == 1
     assert fields["branch_name set"] == 0
     assert fields["tag workflow"] == 1
     assert fields["tag ci.build_url"] == 1

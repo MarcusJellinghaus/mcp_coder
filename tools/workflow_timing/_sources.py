@@ -6,8 +6,9 @@
   stream NDJSON files (``logs/claude-sessions/``) and the MCP server logs.
 - MLflow: the SQLite DB and the local artifact folders named in mcp-coder's
   MLflow config. Read per step: the step params (workflow, step name, branch,
-  archived stream-file URL) and the Claude session id; per run: the tag values
-  and whether a ``duration_ms`` metric exists. Not the conversation content.
+  archived stream-file URL, start/end time and status) and the Claude session
+  id; per run: the tag values and whether a ``duration_ms`` metric exists.
+  Not the conversation content.
 - Jenkins console: the ``log_phase`` start/end lines
   (``phase=<name> event=start|end ...``) paired into phase spans.
 """
@@ -188,9 +189,11 @@ def mlflow_steps(since: float) -> list[dict[str, Any]]:
 
     Returns:
         Rows with ``run_id``, ``step``, ``session_id``, ``workflow``,
-        ``step_name``, ``branch_name``, ``stream_file_url`` (from
-        ``step_N_all_params.json``), ``tags`` (the run's tag values by key)
-        and whether a ``duration_ms`` metric was logged.
+        ``step_name``, ``branch_name``, ``stream_file_url``, ``started_at``,
+        ``ended_at``, ``status`` (from ``step_N_all_params.json``; the times
+        are aware UTC ISO 8601 strings, None on steps logged before these
+        fields existed), ``tags`` (the run's tag values by key) and whether a
+        ``duration_ms`` metric was logged.
     """
     db = mlflow_db()
     if db is None or not db.is_file():
@@ -236,6 +239,9 @@ def mlflow_steps(since: float) -> list[dict[str, Any]]:
                     "step_name": params.get("step_name"),
                     "branch_name": params.get("branch_name"),
                     "stream_file_url": params.get("stream_file_url"),
+                    "started_at": params.get("started_at"),
+                    "ended_at": params.get("ended_at"),
+                    "status": params.get("status"),
                     "tags": tags.get(run_id, {}),
                     "has_duration_metric": run_id in duration_runs,
                 }
