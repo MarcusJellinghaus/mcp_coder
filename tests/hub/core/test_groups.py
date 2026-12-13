@@ -87,12 +87,13 @@ def test_registered_grouper_is_work_group() -> None:
 
 def test_work_group_epic_row_heads_its_children() -> None:
     rows = [_row(CHILD_B), _row(EPIC), _row(CHILD_A)]
-    nodes = WorkGroupGrouper().group(rows, _epic_links(), {})
+    issues = {EPIC: make_issue(10, title="The epic")}
+    nodes = WorkGroupGrouper().group(rows, _epic_links(), issues)
     assert len(nodes) == 1
     node = nodes[0]
     assert node.key == EPIC
     assert node.row is rows[1]
-    assert node.label == "Issue 10"
+    assert node.label == "#10 The epic"
     assert _rows(node) == [rows[0], rows[2]]
     assert node.summary == "(1/3)"
 
@@ -286,14 +287,15 @@ def test_lift_favourite_epic_head_leaves_header_with_its_counter() -> None:
     epic = make_row(key=EPIC, title="Issue 10", selected_by=FAV)
     child_a, child_b = _row(CHILD_A), _row(CHILD_B)
     rows = [epic, child_a, child_b]
-    nodes = WorkGroupGrouper().group(rows, _epic_links(), {})
+    issues = {EPIC: make_issue(10)}
+    nodes = WorkGroupGrouper().group(rows, _epic_links(), issues)
     lifted = lift_favourites(nodes, rows)
     assert [n.key for n in lifted] == [FAVOURITES_KEY, EPIC]
     kept = lifted[1]
     assert kept.row is None
     assert _rows(kept) == [child_a, child_b]
     assert kept.summary == "(1/3)"
-    assert header_text(kept).startswith("Issue 10 (1/3)")
+    assert header_text(kept).startswith("#10 Issue 10 (1/3)")
 
 
 def test_lift_drops_node_whose_header_and_children_are_all_favourites() -> None:

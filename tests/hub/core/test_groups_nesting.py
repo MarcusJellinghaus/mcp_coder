@@ -6,14 +6,25 @@ from typing import Any
 
 from mcp_coder.hub.core.groups import (
     FAVOURITES_KEY,
+    WorkGroupGrouper,
     header_text,
     iter_rows,
     leaf,
     lift_favourites,
+    lift_label_groups,
     with_header_attention,
 )
-from mcp_coder.hub.core.model import Attention, GroupNode, IssueKey, RowView
-from tests.hub.builders import DEFAULT_REPO, make_row
+from mcp_coder.hub.core.model import (
+    Attention,
+    CellMap,
+    GroupNode,
+    IssueKey,
+    LinkIndex,
+    RowView,
+    WorkOrder,
+)
+from mcp_coder.mcp_workspace_github import IssueData
+from tests.hub.builders import DEFAULT_REPO, make_issue, make_linked_issue, make_row
 
 TOP: IssueKey = (DEFAULT_REPO, 1)
 FAV = ("active", "pinned")
@@ -165,3 +176,195 @@ def test_header_text_counts_descendant_rows() -> None:
         _label((DEFAULT_REPO, 6), leaf(_row(7))),
     )
     assert header_text(tree) == "#1 — 5"
+
+
+EPIC: IssueKey = (DEFAULT_REPO, 1)
+SUB: IssueKey = (DEFAULT_REPO, 2)
+BLOCKER: IssueKey = (DEFAULT_REPO, 6)
+"""Epic 1 holds sub-epic 2 and task 5; sub-epic 2 holds tasks 3 and 4.
+
+Issue 6 is in the group only through a blocked-by edge.
+"""
+
+
+def _key(number: int) -> IssueKey:
+    return (DEFAULT_REPO, number)
+
+
+def _links(**overrides: Any) -> LinkIndex:
+    fields: dict[str, Any] = {
+        "components": {_key(n): EPIC for n in range(1, 7)},
+        "headers": {EPIC: EPIC},
+        "epics": {EPIC: (SUB, _key(5)), SUB: (_key(3), _key(4))},
+        "is_parent": frozenset({EPIC, SUB}),
+        "progress": {EPIC: (0, 2), SUB: (1, 3)},
+    }
+    fields.update(overrides)
+    return LinkIndex(**fields)
+
+
+def _issues() -> dict[IssueKey, IssueData]:
+    return {_key(n): make_issue(n) for n in range(1, 7)}
+
+
+def _positions(**by_number: int) -> dict[IssueKey, WorkOrder]:
+    return {
+        _key(int(name[1:])): WorkOrder(position, 0, False, False)
+        for name, position in by_number.items()
+    }
+
+
+def _shape(node: GroupNode) -> Any:
+    """Return ``"N"`` for a row, ``"#N"`` label-only; a tuple with children when it has any."""
+    name = f"{node.key[1]}" if node.row is not None else f"#{node.key[1]}"
+    if not node.children:
+        return name
+    return (name, [_shape(child) for child in node.children])
+
+
+def _group(rows: list[RowView], links: LinkIndex | None = None) -> list[GroupNode]:
+    return WorkGroupGrouper().group(rows, links or _links(), _issues())
+
+
+def test_grouper_epic_sub_epic_tasks_give_three_levels() -> None:
+    rows = [_row(n) for n in range(1, 7)]
+    nodes = _group(rows)
+    assert [_shape(node) for node in nodes] == [("1", [("2", ["3", "4"]), "5", "6"])]
+    top = nodes[0]
+    assert top.key == EPIC
+    assert top.row is rows[0]
+    assert top.label == "#1 Issue 1"
+    assert top.summary == "(0/2)"
+    sub = top.children[0]
+    assert sub.key == SUB
+    assert sub.row is rows[1]
+    assert sub.label == "#2 Issue 2"
+    assert sub.summary == "(1/3)"
+    assert sub.children == [leaf(rows[2]), leaf(rows[3])]
+
+
+def test_grouper_blocked_by_member_sits_at_top_level_under_header() -> None:
+    rows = [_row(6), _row(1), _row(3)]
+    nodes = _group(rows)
+    assert [_shape(node) for node in nodes] == [("1", ["6", ("#2", ["3"])])]
+
+
+def test_grouper_orders_lower_work_order_position_first() -> None:
+    rows = [_row(n) for n in range(1, 7)]
+    links = _links(work_order=_positions(n3=3, n4=1, n5=2))
+    assert [_shape(node) for node in _group(rows, links)] == [
+        ("1", [("2", ["4", "3"]), "5", "6"])
+    ]
+
+
+def test_grouper_parent_ranks_by_best_shown_descendant() -> None:
+    rows = [_row(n) for n in (1, 5, 2, 3, 4)]
+    links = _links(work_order=_positions(n3=1, n5=2))
+    assert [_shape(node) for node in _group(rows, links)] == [
+        ("1", [("2", ["3", "4"]), "5"])
+    ]
+
+
+def test_grouper_position_counts_only_shown_rows() -> None:
+    rows = [_row(n) for n in (1, 2, 4, 5, 6)]
+    links = _links(work_order=_positions(n3=1, n5=2))
+    assert [_shape(node) for node in _group(rows, links)] == [
+        ("1", ["5", ("2", ["4"]), "6"])
+    ]
+
+
+def test_grouper_nodes_without_position_follow_by_priority() -> None:
+    rows = [_row(n) for n in (1, 6, 4, 3, 2, 5)]
+    links = _links(work_order=_positions(n5=1))
+    assert [_shape(node) for node in _group(rows, links)] == [
+        ("1", ["5", "6", ("2", ["4", "3"])])
+    ]
+
+
+def test_grouper_parent_not_a_row_gives_label_only_node_in_place() -> None:
+    rows = [_row(n) for n in (1, 3, 4, 5)]
+    nodes = _group(rows)
+    assert [_shape(node) for node in nodes] == [("1", [("#2", ["3", "4"]), "5"])]
+    inner = nodes[0].children[0]
+    assert inner.row is None
+    assert inner.label == "#2 Issue 2"
+    assert inner.summary == "(1/3)"
+
+
+def test_grouper_non_row_parent_without_rows_below_gives_no_node() -> None:
+    rows = [_row(1), _row(5)]
+    assert [_shape(node) for node in _group(rows)] == [("1", ["5"])]
+
+
+def test_grouper_parent_in_unshown_repo_leaves_children_at_top_level() -> None:
+    hidden: IssueKey = ("owner/hidden", 9)
+    first, second = _key(3), _key(4)
+    links = LinkIndex(components={first: first, second: first}, headers={first: None})
+    issues = {
+        first: make_linked_issue(DEFAULT_REPO, 3, parent=hidden)[1],
+        second: make_linked_issue(DEFAULT_REPO, 4, parent=hidden)[1],
+    }
+    rows = [_row(3), _row(4)]
+    nodes = WorkGroupGrouper().group(rows, links, issues)
+    assert [_shape(node) for node in nodes] == [("#3", ["3", "4"])]
+    assert nodes[0].label == "linked issues"
+
+
+def test_grouper_header_not_a_row_gives_label_only_group_node() -> None:
+    rows = [_row(n) for n in range(2, 7)]
+    nodes = _group(rows)
+    assert [_shape(node) for node in nodes] == [("#1", [("2", ["3", "4"]), "5", "6"])]
+    assert nodes[0].label == "#1 Issue 1"
+    assert nodes[0].summary == "(0/2)"
+
+
+def test_grouper_child_under_two_parents_follows_parent_field() -> None:
+    task = _key(3)
+    links = _links(epics={EPIC: (SUB, _key(5), task), SUB: (task, _key(4))})
+    issues = {**_issues(), task: make_linked_issue(DEFAULT_REPO, 3, parent=EPIC)[1]}
+    rows = [_row(n) for n in range(1, 7)]
+    nodes = WorkGroupGrouper().group(rows, links, issues)
+    assert [_shape(node) for node in nodes] == [("1", [("2", ["4"]), "3", "5", "6"])]
+
+
+def test_grouper_lone_row_stays_a_leaf() -> None:
+    outside = _row(99)
+    nodes = _group([outside])
+    assert nodes == [leaf(outside)]
+
+
+def test_favourite_lift_of_inner_parent_keeps_label_only_subtree() -> None:
+    sub = _row(2, favourite=True)
+    rows = [_row(1), sub, *(_row(n) for n in range(3, 7))]
+    lifted = lift_favourites(_group(rows), rows)
+    assert [_shape(node) for node in lifted] == [
+        ("#0", ["2"]),
+        ("1", [("#2", ["3", "4"]), "5", "6"]),
+    ]
+    assert lifted[0].key == FAVOURITES_KEY
+    assert lifted[0].children == [leaf(sub)]
+
+
+def test_label_lift_of_inner_parent_keeps_label_only_subtree() -> None:
+    sub = make_row(
+        key=SUB,
+        title="Issue 2",
+        selected_by=("extra_labels",),
+        cells=CellMap({"labels": ("bug",)}),
+    )
+    rows = [_row(1), sub, *(_row(n) for n in range(3, 7))]
+    lifted = lift_label_groups(_group(rows), rows, ["bug"], favourites_lifted=True)
+    assert [node.key for node in lifted] == [("label:bug", 0), EPIC]
+    assert lifted[0].children == [leaf(sub)]
+    assert _shape(lifted[1]) == ("1", [("#2", ["3", "4"]), "5", "6"])
+
+
+def test_header_attention_after_grouper_reaches_inner_label_only_node() -> None:
+    red = _row(3, attention=Attention.RED, attention_reasons=("failed",))
+    rows = [_row(1), red, _row(4), _row(5)]
+    top = with_header_attention(_group(rows))[0]
+    inner = top.children[0]
+    assert inner.row is None
+    assert inner.attention == Attention.RED
+    assert inner.attention_lines == ("repo#3 Issue 3 — failed",)
+    assert top.attention == Attention.RED

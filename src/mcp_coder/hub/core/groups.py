@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+import math
 from collections.abc import Iterator, Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from typing import Protocol
@@ -11,6 +12,7 @@ from mcp_coder.mcp_workspace_github import IssueData
 
 from .assess.status import LABELS
 from .model import Attention, GroupKey, GroupNode, IssueKey, LinkIndex, RowView
+from .nesting import nest_group
 from .notify import needs_attention
 from .rows.extra_labels import EXTRA_LABELS
 from .rows.favourites import FAVOURITE_SELECTORS, is_favourite
@@ -70,11 +72,16 @@ class FlatGrouper:
 
 
 class WorkGroupGrouper:
-    """Maps the rows onto the LinkIndex components; header first, groups by best member.
+    """Maps the rows onto the LinkIndex components, nested by sub-issue parent.
 
-    The rows arrive sorted by priority, so each group's first row is its best
-    member: groups keep that order and members keep theirs without a sort.
-    Filters ran before, so a group with no rows produces no node.
+    Group membership comes from ``links.components``; inside a group every
+    member sits under its parent from ``nest_group`` (sub-issue edges only,
+    blocked-by never nests). A parent that is not a row but has rows below
+    becomes a label-only node ``#N <title>``. Siblings at every level are
+    ordered startable first: by the best work-order position of the shown
+    rows in their subtree, then by the best priority index (``rows`` arrive
+    sorted by priority). Groups keep the order of their best row. Filters ran
+    before, so a group with no rows produces no node.
     """
 
     def group(
@@ -85,38 +92,117 @@ class WorkGroupGrouper:
     ) -> list[GroupNode]:
         """Return one node per work group with rows, keyed by its ``GroupKey``.
 
-        The header row heads the node; without a header row the node is a
-        label-only node with every member row as a child. A row outside the
-        graph or alone in its group is a plain node without children.
+        If the header is at the top of the nested tree, it heads the node and
+        the group's other top-level members join its children; otherwise the
+        node is label-only with the top-level members as children. A row
+        alone in its group or outside the graph is a node without children.
         """
-        by_group: dict[GroupKey, list[RowView]] = {}
+        members_of: dict[GroupKey, list[IssueKey]] = {}
+        for key, group_key in links.components.items():
+            members_of.setdefault(group_key, []).append(key)
+        by_group: dict[GroupKey, None] = {}
         for row in rows:
-            by_group.setdefault(links.components.get(row.key, row.key), []).append(row)
-        nodes: list[GroupNode] = []
-        for group_key, members in by_group.items():
-            header = links.headers.get(group_key, group_key)
-            head = next((row for row in members if row.key == header), None)
-            if head is not None:
-                nodes.append(
-                    GroupNode(
-                        key=group_key,
-                        label=head.title,
-                        row=head,
-                        children=[leaf(row) for row in members if row is not head],
-                        summary=_summary(links, head.key),
-                    )
-                )
+            by_group.setdefault(links.components.get(row.key, row.key), None)
+        tree = _TreeBuilder(
+            links=links,
+            issues=issues,
+            rows_by_key={row.key: row for row in rows},
+            prio={row.key: index for index, row in enumerate(rows)},
+        )
+        return [
+            tree.group_node(group_key, members_of.get(group_key, [group_key]))
+            for group_key in by_group
+        ]
+
+
+@dataclasses.dataclass(frozen=True)
+class _TreeBuilder:
+    """Builds the nested node of one work group from its members."""
+
+    links: LinkIndex
+    issues: Mapping[IssueKey, IssueData]
+    rows_by_key: Mapping[IssueKey, RowView]
+    prio: Mapping[IssueKey, int]
+
+    def group_node(self, group_key: GroupKey, members: Sequence[IssueKey]) -> GroupNode:
+        """Return the top-level node of the group ``group_key``; it has at least one row."""
+        kids_of: dict[IssueKey, list[IssueKey]] = {}
+        roots: list[IssueKey] = []
+        for member in nest_group(members, self.links, self.issues):
+            if member.parent is None:
+                roots.append(member.key)
             else:
-                nodes.append(
-                    GroupNode(
-                        key=group_key,
-                        label=_label(header, issues),
-                        row=None,
-                        children=[leaf(row) for row in members],
-                        summary=_summary(links, header),
-                    )
-                )
-        return nodes
+                kids_of.setdefault(member.parent, []).append(member.key)
+        built = [
+            node for node in (self._build(root, kids_of) for root in roots) if node
+        ]
+        header = self.links.headers.get(group_key, group_key)
+        summary = _summary(self.links, header)
+        head = next((node for node in built if node.key == header), None)
+        others = [node for node in built if node is not head]
+        if head is not None and not head.children and not others:
+            return dataclasses.replace(head, key=group_key, summary=summary)
+        if head is not None:
+            return dataclasses.replace(
+                head,
+                key=group_key,
+                label=_label(header, self.issues),
+                children=self._sorted([*head.children, *others]),
+                summary=summary,
+            )
+        return GroupNode(
+            key=group_key,
+            label=_label(header, self.issues),
+            row=None,
+            children=self._sorted(built),
+            summary=summary,
+        )
+
+    def _build(
+        self, key: IssueKey, kids_of: Mapping[IssueKey, Sequence[IssueKey]]
+    ) -> GroupNode | None:
+        """Return the node of ``key`` with its subtree; ``None`` without rows in it."""
+        kids = [
+            node
+            for node in (self._build(kid, kids_of) for kid in kids_of.get(key, ()))
+            if node is not None
+        ]
+        row = self.rows_by_key.get(key)
+        if not kids:
+            return None if row is None else leaf(row)
+        return GroupNode(
+            key=key,
+            label=_label(key, self.issues),
+            row=row,
+            children=self._sorted(kids),
+            summary=_summary(self.links, key),
+        )
+
+    def _sorted(self, nodes: Sequence[GroupNode]) -> list[GroupNode]:
+        """Return ``nodes`` startable first (see ``_rank``)."""
+        return sorted(nodes, key=lambda node: _rank(node, self.links, self.prio))
+
+
+def _rank(
+    node: GroupNode, links: LinkIndex, prio: Mapping[IssueKey, int]
+) -> tuple[float, int]:
+    """Return ``(best work-order position, best priority index)`` of the node's shown rows.
+
+    Counts ``node.row`` and every row below it; ``math.inf`` without a
+    position, ``len(prio)`` without a row.
+    """
+    shown = list(iter_rows(node))
+    if node.row is not None:
+        shown.append(node.row)
+    positions = [
+        links.work_order[row.key].position
+        for row in shown
+        if row.key in links.work_order
+    ]
+    return (
+        float(min(positions, default=math.inf)),
+        min((prio.get(row.key, len(prio)) for row in shown), default=len(prio)),
+    )
 
 
 def _summary(links: LinkIndex, key: IssueKey | None) -> str | None:
