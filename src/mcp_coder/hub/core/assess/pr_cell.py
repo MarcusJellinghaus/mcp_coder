@@ -16,6 +16,7 @@ run and without a merged / merge-failed flag get no cell.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
 
 from mcp_coder.mcp_workspace_github import RepoIdentifier
 from mcp_coder.workflow_utils.issue_helpers import ignore_reason
@@ -60,6 +61,9 @@ class PrCell:  # pylint: disable=too-many-instance-attributes
     mergeable_state: str | None = None
     escalation_target: str | None = None
     bot_on: bool = False
+    ci_run_url: str | None = None
+    notes: tuple[str, ...] = ()
+    """Tooltip-only lines: alerts not checked, unchanged since."""
 
 
 PR_CELL: CellKey[PrCell] = CellKey("pr")
@@ -221,6 +225,23 @@ def health_flags(health: PrHealth) -> list[PrFlag]:
     return _ci_flags(health) + _state_flags(health) + _review_flags(health)
 
 
+def health_notes(health: PrHealth, since: datetime | None) -> tuple[str, ...]:
+    """Return the tooltip-only lines of a PR health (issue rows and PR rows).
+
+    ``since``: since when the health is unchanged, shown in local time;
+    ``None`` gives no age line.
+    """
+    notes: list[str] = []
+    if health.alerts_skipped is not None:
+        notes.append(
+            "alerts not checked: code scanning off or not accessible"
+            f" (HTTP {health.alerts_skipped})"
+        )
+    if since is not None:
+        notes.append(f"unchanged since {since.astimezone():%Y-%m-%d %H:%M}")
+    return tuple(notes)
+
+
 def _label_flags(draft: RowDraft) -> list[PrFlag]:
     """Return the merged / merge-failed flag of the resolved status, if any."""
     status = draft.status
@@ -296,9 +317,14 @@ class PrCellContributor:
                         flags=tuple(flags),
                         escalation_target=escalation_target(health),
                         bot_on=bot_on,
+                        ci_run_url=health.ci_run_url,
+                        # pr_unchanged_since is never cleared: it may still
+                        # hold the time of a PR closed since; no age line here.
+                        notes=health_notes(health, since=None),
                     ),
                 )
             return
+        since = memory.pr_unchanged_since if memory is not None else None
         draft.set_cell(
             PR_CELL,
             PrCell(
@@ -313,5 +339,7 @@ class PrCellContributor:
                 mergeable_state=health.mergeable_state,
                 escalation_target=escalation_target(health),
                 bot_on=bot_on,
+                ci_run_url=health.ci_run_url,
+                notes=health_notes(health, since),
             ),
         )

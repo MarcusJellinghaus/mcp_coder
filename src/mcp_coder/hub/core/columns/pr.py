@@ -24,14 +24,16 @@ def _text(row: RowView) -> str:
 
 
 def _tooltip(row: RowView) -> str | None:
-    """Return the PR url, the branch and one ``<flag>: <source>`` line per flag."""
+    """Return url, branch, CI run, one ``<flag>: <source>`` line per flag, notes."""
     cell = row.cells.get(PR_CELL)
     if cell is None:
         return None
     lines = [
         *([cell.url] if cell.url else []),
         *([f"branch: {cell.branch}"] if cell.branch else []),
+        *([f"CI run: {cell.ci_run_url}"] if cell.ci_run_url else []),
         *(f"{flag.text}: {flag.source}" for flag in cell.flags),
+        *cell.notes,
     ]
     return "\n".join(lines) or None
 

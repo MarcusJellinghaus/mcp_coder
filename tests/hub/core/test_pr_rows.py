@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -357,3 +358,26 @@ def test_old_shaped_row_still_builds() -> None:
     assert row.title == ""
     assert row.url == url
     assert row.next_action == "review"
+
+
+def test_pr_cell_ci_run_url_and_notes() -> None:
+    """With a health and memory the cell has the CI run url and both notes."""
+    since = datetime(2026, 3, 4, 5, 6, tzinfo=UTC)
+    url = "https://github.com/owner/repo/actions/runs/9"
+    health = replace(CI_FAILED, ci_run_url=url, alerts_skipped=404)
+    ctx = _ctx(memory={(DEFAULT_REPO, 7): RowMemory(pr_unchanged_since=since)})
+    (row,) = _build(_data(health=health), ctx=ctx)
+    cell = row.cells.get(PR_CELL)
+    assert cell is not None
+    assert cell.ci_run_url == url
+    assert cell.notes == (
+        "alerts not checked: code scanning off or not accessible (HTTP 404)",
+        f"unchanged since {since.astimezone():%Y-%m-%d %H:%M}",
+    )
+
+    (row,) = _build(_data(health=health))
+    cell = row.cells.get(PR_CELL)
+    assert cell is not None
+    assert cell.notes == (
+        "alerts not checked: code scanning off or not accessible (HTTP 404)",
+    )

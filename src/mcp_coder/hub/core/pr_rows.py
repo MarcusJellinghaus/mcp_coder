@@ -18,10 +18,12 @@ from .assess.pr_cell import (
     PR_SAME_REPO,
     PrCell,
     health_flags,
+    health_notes,
     merge_ready,
 )
 from .assess.status import ASSIGNEES, assignee_names, assignment_of
 from .favourite_entries import local_favourite_keys
+from .memory import RowMemory
 from .model import AssessContext, Attention, CellKey, CellMap, RowView
 from .repos import RepoRef
 from .rows.favourites import LOCAL_FAVOURITES
@@ -71,11 +73,12 @@ def pr_next_action(data: PrRowData, me: str | None) -> tuple[int, str]:
     return 4, f"{PR_NEXT_ACTIONS[4]} {waited_on}"
 
 
-def _pr_cell(data: PrRowData) -> PrCell:
-    """Return the PR cell; health flags and merge-ready only with a health.
+def _pr_cell(data: PrRowData, memory: RowMemory | None) -> PrCell:
+    """Return the PR cell; health flags, merge-ready and notes only with a health.
 
     Without a health the draft flag comes from the PR list; with one, from
-    ``health.draft`` inside ``health_flags``.
+    ``health.draft`` inside ``health_flags``. The age note comes from
+    ``memory.pr_unchanged_since``.
     """
     health = data.health
     if health is None:
@@ -96,6 +99,10 @@ def _pr_cell(data: PrRowData) -> PrCell:
         flags=tuple(health_flags(health)),
         merge_ready=merge_ready(health, held=False),
         mergeable_state=health.mergeable_state,
+        ci_run_url=health.ci_run_url,
+        notes=health_notes(
+            health, memory.pr_unchanged_since if memory is not None else None
+        ),
     )
 
 
@@ -121,7 +128,7 @@ def _row(
     memory = ctx.memory.get(data.key)
     cells = CellMap(
         {
-            PR_CELL.name: _pr_cell(data),
+            PR_CELL.name: _pr_cell(data, memory),
             ASSIGNEES.name: assignee_names(list(data.assignees), ctx.me),
             PR_AUTHOR.name: author,
             FOR_ISSUES.name: data.for_issues,

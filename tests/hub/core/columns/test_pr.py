@@ -27,6 +27,21 @@ NUMBER_ONLY = _row(PrCell(number=518, url=PR_URL, branch="518-fix"))
 NO_PR = _row(PrCell(branch="7-fix", flags=(CI_FAILING,)))
 MERGED_ROW = _row(PrCell(flags=(MERGED,)))
 NO_CELL = _row(None)
+RUN_URL = "https://github.com/owner/repo/actions/runs/9"
+WITH_RUN = _row(
+    PrCell(
+        number=518,
+        url=PR_URL,
+        branch="518-fix",
+        flags=(CI_FAILING,),
+        ci_run_url=RUN_URL,
+        notes=(
+            "alerts not checked: code scanning off or not accessible (HTTP 403)",
+            "unchanged since 2026-03-04 05:06",
+        ),
+    )
+)
+NO_PR_WITH_RUN = _row(PrCell(branch="7-fix", flags=(CI_FAILING,), ci_run_url=RUN_URL))
 
 ALL_ROWS = [FULL, NUMBER_ONLY, NO_PR, MERGED_ROW, NO_CELL]
 
@@ -58,6 +73,17 @@ def test_text(row: RowView, expected: str) -> None:
         (NO_PR, "branch: 7-fix\nCI failing: latest CI run: failure"),
         (MERGED_ROW, "merged: label status-99:merged"),
         (NO_CELL, None),
+        (
+            WITH_RUN,
+            f"{PR_URL}\nbranch: 518-fix\nCI run: {RUN_URL}\n"
+            "CI failing: latest CI run: failure\n"
+            "alerts not checked: code scanning off or not accessible (HTTP 403)\n"
+            "unchanged since 2026-03-04 05:06",
+        ),
+        (
+            NO_PR_WITH_RUN,
+            f"branch: 7-fix\nCI run: {RUN_URL}\nCI failing: latest CI run: failure",
+        ),
     ],
 )
 def test_tooltip(row: RowView, expected: str | None) -> None:
