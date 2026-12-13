@@ -37,7 +37,8 @@ def select_kept_merged(
     """Pick closed issues this run saw open and active that were merged.
 
     An issue counts as merged when a PR number is remembered for it, or when
-    its single status label is the catalogue's ``merged`` status.
+    its single status label is the catalogue's ``merged`` status. The status
+    label of an issue with an ``ignore_status`` label is not counted.
 
     Returns:
         The picked keys.
@@ -52,7 +53,11 @@ def select_kept_merged(
             continue
         labels = status_labels(issue["labels"])
         info = ctx.labels.status(labels[0]) if len(labels) == 1 else None
-        merged_label = info is not None and info.internal_id == MERGED_ID
+        merged_label = (
+            ctx.labels.ignore_status_label(issue["labels"]) is None
+            and info is not None
+            and info.internal_id == MERGED_ID
+        )
         if memory.last_pr_number is not None or merged_label:
             picked.add(key)
     return picked

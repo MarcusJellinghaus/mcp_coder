@@ -37,9 +37,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 3: Row selectors — `select_active`, `select_kept_merged` ([step_3.md](./steps/step_3.md))
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 4: Repo dialog chore list shows the `ignore_status` label ([step_4.md](./steps/step_4.md))
 

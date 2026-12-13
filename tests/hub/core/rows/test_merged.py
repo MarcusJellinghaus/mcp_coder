@@ -42,6 +42,15 @@ CONFIG: dict[str, Any] = {
         _label("plan_review", S04, "human_action"),
         _label("merged", S99, "human_action"),
     ],
+    "ignore_labels": [
+        {
+            "name": "Epic",
+            "color": "d4c5f9",
+            "description": "Epic",
+            "epic": True,
+            "ignore_status": True,
+        },
+    ],
 }
 
 
@@ -97,6 +106,22 @@ def test_two_status_labels_without_pr_are_not_merged() -> None:
     issues = _issues(make_issue(1, labels=[S04, S99], state="closed"))
     ctx = _ctx(RowMemory(seen_active_open=True))
     assert select_kept_merged(issues, {}, {}, ctx) == set()
+
+
+@pytest.mark.parametrize(
+    ("memory", "picked"),
+    [
+        (RowMemory(seen_active_open=True), False),
+        (RowMemory(seen_active_open=True, last_pr_number=12), True),
+    ],
+    ids=["merged_label_ignored", "remembered_pr"],
+)
+def test_ignore_status_issue_is_merged_only_by_a_remembered_pr(
+    memory: RowMemory, picked: bool
+) -> None:
+    issues = _issues(make_issue(1, labels=["Epic", S99], state="closed"))
+    expected = {KEY} if picked else set()
+    assert select_kept_merged(issues, {}, {}, _ctx(memory)) == expected
 
 
 @pytest.mark.parametrize("scope", ["active", "groups", "all"])

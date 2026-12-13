@@ -98,6 +98,36 @@ def test_default_status_assigned_to_me(
     assert bool(_active(issues, make_context(me=me))) is picked
 
 
+@pytest.mark.parametrize(
+    ("labels", "assignees", "state", "picked"),
+    [
+        (["Epic", S01], ["me"], "open", True),
+        (["Epic", S04], [], "open", False),
+        (["epic", S04], ["other"], "open", False),
+        (["Epic"], ["me"], "open", True),
+        (["Epic", S04], ["me"], "closed", False),
+    ],
+    ids=[
+        "default_status_mine",
+        "active_status_unassigned",
+        "active_status_other",
+        "no_status_mine",
+        "closed_mine",
+    ],
+)
+def test_ignore_status_issue_is_picked_only_when_open_and_mine(
+    labels: list[str], assignees: list[str], state: str, picked: bool
+) -> None:
+    issues = _issues(make_issue(1, labels=labels, assignees=assignees, state=state))
+    assert bool(_active(issues, make_context(me="me"))) is picked
+
+
+def test_ignore_status_issue_with_a_status_row_is_picked() -> None:
+    issues = _issues(make_issue(1, labels=["Epic", S04]))
+    ctx = make_context(status_rows={(DEFAULT_REPO, 1): _status_row(1)})
+    assert _active(issues, ctx) == {(DEFAULT_REPO, 1)}
+
+
 def test_closed_issue_with_a_status_row_is_picked() -> None:
     issues = _issues(make_issue(1, labels=[S04], state="closed"))
     ctx = make_context(status_rows={(DEFAULT_REPO, 1): _status_row(1)})
