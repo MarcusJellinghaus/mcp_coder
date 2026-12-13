@@ -22,3 +22,20 @@ tasks
 applied
 applied
 applied
+
+## Round 2 — 2026-12-13
+
+**Findings**:
+
+`pr_info/steps/step_5.md:67` — high — The planned `test_app_identity.py` patches and asserts through `ctypes.windll.shell32…`, `app_identity.winreg.CreateKeyEx` / `SetValueEx` and `winreg.HKEY_CURRENT_USER` / `REG_SZ`. On the Linux CI, mypy (`strict`, `warn_unreachable`) only knows these names on win32, so every such line is a mypy error there. `pytest.mark.skipif` skips the test at run time but mypy still checks the file. The step should use string monkeypatch targets with `raising=False`, as `tests/utils/test_tui_preparation.py` does with `"ctypes.windll"`, or put the test bodies inside an `if sys.platform == "win32":` block. It should also avoid `winreg` attributes in the assertions, or keep them inside that block.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_5.md, change the planned `test_app_identity.py` so it passes strict mypy on non-Windows CI. Replace attribute-based patches on `ctypes.windll.shell32…` and `app_identity.winreg.CreateKeyEx` / `SetValueEx` with string monkeypatch targets using `raising=False`, as `tests/utils/test_tui_preparation.py` does for `"ctypes.windll"`. Alternatively, put the test bodies inside an `if sys.platform == "win32":` block. Keep every reference to `winreg.HKEY_CURRENT_USER` / `REG_SZ` in assertions inside such a block or avoid it, because `pytest.mark.skipif` does not stop mypy from checking these lines.
+
+**Changes**:
+
+applied
+applied
