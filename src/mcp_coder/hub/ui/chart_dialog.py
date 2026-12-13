@@ -51,7 +51,7 @@ from ..core.chart_layout import (
 )
 from ..core.dependency_chart import ChartItem, ChartPayload, chart_payload
 from ..core.labels import LabelCatalogue, load_label_catalogue
-from ..core.model import HubSnapshot, IssueKey, RepoName
+from ..core.model import GroupKey, HubSnapshot, IssueKey, RepoName
 from ..core.results import ActionResult
 from .base import HubEngineLike, RunAction
 from .keep_alive import keep_until_finished
@@ -127,6 +127,7 @@ def notes_html(payload: ChartPayload, dark: bool, closed: bool) -> str:
         html.escape("arrow = blocks"),
         html.escape("dashed arrow = link to or from a parent (no effect on steps)"),
         html.escape("(cycle) = part of a blocking cycle, listed below, not drawn"),
+        _SWATCH.format(swatch["cycle"], "outline = bar in a dependency cycle"),
     ]
     lines = [" &nbsp; ".join(legend)]
     lines.extend(html.escape(line) for line in payload.cycles)
@@ -420,9 +421,21 @@ def _forget(dialog: ChartDialog, *_args: object) -> None:
 
 
 def _on_snapshot(catalogue: LabelCatalogue, snapshot: HubSnapshot) -> None:
-    """Pass ``snapshot`` to every open chart."""
+    """Pass ``snapshot`` to every open chart; close charts that now repeat a group.
+
+    Two groups can merge into one: the oldest updating chart of a group stays,
+    later ones close, so no two windows show the same group.
+    """
+    shown: set[GroupKey] = set()
     for dialog in list(DIALOGS):
         dialog.on_snapshot(snapshot, catalogue)
+        if dialog.closed:
+            continue
+        if dialog.payload.group in shown:
+            dialog.close()
+            _forget(dialog)
+        else:
+            shown.add(dialog.payload.group)
 
 
 def install(

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from itertools import pairwise
 
 import pytest
 
@@ -169,6 +170,76 @@ def test_dashed_flag_is_carried_over() -> None:
     layout = layout_chart(payload, METRICS)
     assert len(layout.arrows) == 1
     assert layout.arrows[0].dashed
+
+
+def crosses(start: tuple[float, float], end: tuple[float, float], rect: Rect) -> bool:
+    """Return whether the axis-aligned segment passes through ``rect``'s interior."""
+    (xa, ya), (xb, yb) = start, end
+    x_low, x_high = min(xa, xb), max(xa, xb)
+    y_low, y_high = min(ya, yb), max(ya, yb)
+    return (
+        x_low < rect.x + rect.w
+        and x_high > rect.x
+        and y_low < rect.y + rect.h
+        and y_high > rect.y
+    )
+
+
+def assert_enters_from_the_left(
+    points: tuple[tuple[float, float], ...], target: Rect
+) -> None:
+    """Assert the arrow ends at the target's left-middle, coming from outside it."""
+    assert points[-1] == (target.x, target.y + target.h / 2)
+    before = points[-2]
+    assert before[0] < target.x
+    assert before[1] == points[-1][1]
+    for start, end in pairwise(points):
+        assert not crosses(start, end, target)
+
+
+def test_arrow_from_a_parent_span_past_the_target_enters_from_the_left() -> None:
+    payload = chart(
+        issue(R, 10, sub_issues=[ref(R, 1), ref(R, 2)]),
+        issue(R, 1),
+        issue(R, 2),
+        issue(R, 5, blocked_by=[ref(R, 10)]),
+    )
+    layout = layout_chart(payload, METRICS)
+    boxes = boxes_by_number(layout)
+    source, target = bar(boxes[10]), bar(boxes[5])
+    assert source.x + source.w > target.x
+    (arrow,) = layout.arrows
+    assert arrow.dashed
+    assert arrow.points[0] == (source.x + source.w, source.y + source.h / 2)
+    assert_enters_from_the_left(arrow.points, target)
+    for start, end in pairwise(arrow.points):
+        assert not crosses(start, end, source)
+
+
+@pytest.mark.parametrize("target_first", [False, True], ids=["below", "above"])
+def test_arrow_from_a_bar_ending_after_the_target_start_avoids_both_bars(
+    target_first: bool,
+) -> None:
+    parent = node(key=(R, 10), ref="#10", is_parent=True, step=1, last_step=2)
+    target = node(key=(R, 5), ref="#5", step=2, last_step=2)
+    items = (target, parent) if target_first else (parent, target)
+    payload = ChartPayload(
+        anchor=(R, 5),
+        group=(R, 10),
+        members=((R, 5), (R, 10)),
+        items=items,
+        edges=(ChartEdge((R, 10), (R, 5), dashed=True),),
+        cycles=(),
+        unplaced=(),
+        steps=2,
+    )
+    layout = layout_chart(payload, METRICS)
+    boxes = boxes_by_number(layout)
+    source_bar, target_bar = bar(boxes[10]), bar(boxes[5])
+    (arrow,) = layout.arrows
+    assert_enters_from_the_left(arrow.points, target_bar)
+    for start, end in pairwise(arrow.points):
+        assert not crosses(start, end, source_bar)
 
 
 def test_cycle_members_get_no_arrow() -> None:

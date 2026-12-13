@@ -175,7 +175,7 @@ def test_double_click_off_the_rows_opens_nothing(
 
 
 def test_notes_list_the_legend(qtbot: Any) -> None:
-    from mcp_coder.hub.ui.chart_dialog import notes_html
+    from mcp_coder.hub.ui.chart_dialog import COLOURS, notes_html
 
     del qtbot
     html = notes_html(_chain(), dark=False, closed=False)
@@ -188,8 +188,10 @@ def test_notes_list_the_legend(qtbot: Any) -> None:
         "blocks",
         "link to or from a parent (no effect on steps)",
         "(cycle)",
+        "outline = bar in a dependency cycle",
     ):
         assert text in html
+    assert f"background:{COLOURS['cycle'][0]}" in html
     assert "group no longer open" not in html
 
 
@@ -494,6 +496,40 @@ def test_no_chartable_group_closes_and_ignores_later_snapshots(
 
     assert dialog.closed is True
     assert dialog.payload is payload
+
+
+def test_merged_groups_keep_one_dialog(qtbot: Any, tmp_path: Path) -> None:
+    from mcp_coder.hub.ui.chart_dialog import DIALOGS
+
+    del qtbot
+    separate = _snapshot(
+        issue(R, 1),
+        issue(R, 2, blocked_by=[ref(R, 1)]),
+        issue(R, 3),
+        issue(R, 4, blocked_by=[ref(R, 3)]),
+    )
+    for key in ((R, 1), (R, 3)):
+        payload = chart_payload(separate, [key], make_catalogue())
+        assert payload is not None
+        _open(tmp_path, payload, key)
+    assert len(DIALOGS) == 2
+    first, second = DIALOGS
+    assert first.payload.group != second.payload.group
+
+    _refresh(
+        _snapshot(
+            issue(R, 1),
+            issue(R, 2, blocked_by=[ref(R, 1)]),
+            issue(R, 3, blocked_by=[ref(R, 2)]),
+            issue(R, 4, blocked_by=[ref(R, 3)]),
+        )
+    )
+
+    assert len(DIALOGS) == 1
+    assert DIALOGS[0] is first
+    assert first.payload.group == (R, 1)
+    assert set(first.payload.members) == {(R, 1), (R, 2), (R, 3), (R, 4)}
+    assert not second.isVisible()
 
 
 def test_anchor_group_below_two_nodes_closes_even_if_a_member_stays_chartable(

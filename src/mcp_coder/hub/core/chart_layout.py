@@ -91,11 +91,23 @@ def _bar(item: ChartItem, row_top: float, metrics: ChartMetrics) -> Rect | None:
 
 
 def _elbow(source: Rect, target: Rect, metrics: ChartMetrics, dashed: bool) -> Arrow:
-    """Return the arrow from ``source``'s right-middle to ``target``'s left-middle."""
+    """Return the arrow from ``source``'s right-middle to ``target``'s left-middle.
+
+    The arrow always enters the target from the left, from the gap before
+    it. When the source bar ends at or after that gap (a parent's span can
+    reach past the issue it blocks), the arrow leaves the source to the
+    right, turns back along the line halfway between the two rows (outside
+    both bars) and drops into the gap before the target.
+    """
+    gap = metrics.step_width * (1 - BAR_FRACTION) / 2
     x1, y1 = source.x + source.w, source.y + source.h / 2
     x2, y2 = target.x, target.y + target.h / 2
-    xm = x1 + metrics.step_width * (1 - BAR_FRACTION) / 2
-    return Arrow(((x1, y1), (xm, y1), (xm, y2), (x2, y2)), dashed)
+    xm = x1 + gap
+    if xm < x2:
+        return Arrow(((x1, y1), (xm, y1), (xm, y2), (x2, y2)), dashed)
+    xl = x2 - gap
+    yc = (y1 + y2) / 2
+    return Arrow(((x1, y1), (xm, y1), (xm, yc), (xl, yc), (xl, y2), (x2, y2)), dashed)
 
 
 def layout_chart(payload: ChartPayload, metrics: ChartMetrics) -> ChartLayout:
