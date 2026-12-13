@@ -7,10 +7,16 @@ from typing import Any
 
 import pytest
 
-from mcp_coder.hub.core.assess.pr_cell import PR_CELL, PrCell
+from mcp_coder.hub.core.assess.pr_cell import (
+    PR_CELL,
+    PR_NO_LAUNCH,
+    PR_SAME_REPO,
+    PrCell,
+)
 from mcp_coder.hub.core.assess.status import ASSIGNEES
 from mcp_coder.hub.core.memory import RowMemory
 from mcp_coder.hub.core.model import AssessContext, Attention, RowView
+from mcp_coder.hub.core.options import HubOptions
 from mcp_coder.hub.core.pr_rows import (
     DRAFT_FLAG,
     FOR_ISSUES,
@@ -284,6 +290,28 @@ def test_cells_assignees_author_for_issues() -> None:
     assert row.assignment == "none"
     (row,) = _build(_data(author=None))
     assert row.cells.get(PR_AUTHOR) == ""
+
+
+@pytest.mark.parametrize("same_repo", [True, False])
+@pytest.mark.parametrize("no_launch", [True, False])
+def test_merge_inputs_in_cells(same_repo: bool, no_launch: bool) -> None:
+    """``PR_SAME_REPO`` from the data, ``PR_NO_LAUNCH`` from the options."""
+    ctx = _ctx(options=HubOptions(no_launch=no_launch))
+    (row,) = _build(_data(health=GREEN, same_repo=same_repo), ctx=ctx)
+    assert row.cells.get(PR_SAME_REPO) is same_repo
+    assert row.cells.get(PR_NO_LAUNCH) is no_launch
+
+
+def test_pr_cell_carries_mergeable_state() -> None:
+    """With a health the cell holds its mergeable state; without one ``None``."""
+    (row,) = _build(_data(health=replace(GREEN, mergeable_state="behind")))
+    cell = row.cells.get(PR_CELL)
+    assert cell is not None
+    assert cell.mergeable_state == "behind"
+    (row,) = _build(_data())
+    cell = row.cells.get(PR_CELL)
+    assert cell is not None
+    assert cell.mergeable_state is None
 
 
 def test_old_shaped_row_still_builds() -> None:

@@ -7,6 +7,11 @@ the same head SHA guard and code-scanning alert gate apply. Only ``merged`` /
 ``merge_failed`` write a label (and, for ``merge_failed``, a comment); every
 not-merged outcome is ``ok=False`` with a fixed reason text the status bar
 shows.
+
+``merge_pr`` (``MERGE_PR``) merges a PR row without an issue through the same
+chain: menu only, same-repo PRs only, and it writes no label, no comment and no
+issue fact. It forces a ``pr_health`` refresh of the row key, so a merged PR
+row goes away.
 """
 
 from __future__ import annotations
@@ -32,7 +37,7 @@ from mcp_coder.workflow_steps.merge import MergeOutcome, run_auto_merge
 from mcp_coder.workflow_steps.merge_finish import finish_merge_outcome
 
 from ..assess.interactive_session import SESSION_CELL
-from ..assess.pr_cell import PR_CELL
+from ..assess.pr_cell import PR_CELL, PR_NO_LAUNCH, PR_SAME_REPO
 from ..model import Fact, HubSnapshot, RepoName, RowView
 from ..rate_budget import utc_now
 from ..results import ActionResult
@@ -216,6 +221,83 @@ def _run(  # pylint: disable=too-many-locals
     )
 
 
+def _applies_pr(
+    row: RowView | None, repo: RepoName | None, snapshot: HubSnapshot
+) -> bool:
+    """Return whether the PR row's same-repo PR is merge-ready and may be merged now."""
+    del repo, snapshot
+    if row is None or row.kind != "pr":
+        return False
+    cell = row.cells.get(PR_CELL)
+    if (
+        cell is None
+        or not cell.merge_ready
+        or cell.draft
+        or cell.number is None
+        or not cell.branch
+        or not cell.head_sha
+    ):
+        return False
+    if SOURCE_NAME in row.stale:
+        return False
+    return row.cells.get(PR_SAME_REPO) is True and row.cells.get(PR_NO_LAUNCH) is False
+
+
+def _run_pr(ctx: ActionContext, row: RowView | None) -> ActionResult:
+    """Merge the PR row's PR at its verified head SHA; no label, comment or issue.
+
+    Returns:
+        ``ok=True`` once the PR is merged, otherwise ``ok=False`` with the
+        reason. Every path that called GitHub forces a ``pr_health`` refresh
+        of the row key.
+    """
+    if ctx.options.no_launch:
+        return ActionResult(ok=False, message="merge disabled (--no-launch)")
+    cell = row.cells.get(PR_CELL) if row is not None else None
+    ref = ctx.registry.by_full_name(row.key[0]) if row is not None else None
+    if (
+        row is None
+        or cell is None
+        or cell.branch is None
+        or cell.head_sha is None
+        or ref is None
+        or not _applies_pr(row, None, ctx.snapshot)
+    ):
+        return ActionResult(ok=False, message="nothing to merge")
+    force = {SOURCE_NAME: frozenset({row.key})}
+    try:
+        outcome = run_auto_merge(ref.repo_url, cell.branch, verified_sha=cell.head_sha)
+    except Exception as exc:  # pylint: disable=broad-exception-caught
+        logger.warning(
+            "Hub merge: PR #%d of %s at %s failed: %s",
+            row.key[1],
+            row.key[0],
+            cell.head_sha,
+            exc,
+        )
+        return ActionResult(
+            ok=False,
+            message=f"merge error: {exc}",
+            refresh=_REFRESH_PR_HEALTH,
+            force=force,
+        )
+    logger.info(
+        "Hub merge: PR #%d of %s at %s → %s (%s)",
+        row.key[1],
+        row.key[0],
+        cell.head_sha,
+        outcome.label_id,
+        outcome.reason,
+    )
+    merged = outcome.label_id == "merged"
+    return ActionResult(
+        ok=merged,
+        message=f"merged PR #{row.key[1]}" if merged else _message(outcome),
+        refresh=_REFRESH_PR_HEALTH,
+        force=force,
+    )
+
+
 MERGE = Action(
     id="merge",
     label="Merge",
@@ -224,6 +306,19 @@ MERGE = Action(
     applies=_applies,
     run=_run,
     inline=True,
+    confirm=_confirm,
+    busy_label="merging…",
+    long_running=True,
+)
+
+MERGE_PR = Action(
+    id="merge_pr",
+    label="Merge",
+    order=71,
+    scope="row",
+    applies=_applies_pr,
+    run=_run_pr,
+    inline=False,
     confirm=_confirm,
     busy_label="merging…",
     long_running=True,

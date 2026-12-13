@@ -51,9 +51,16 @@ class PrCell:  # pylint: disable=too-many-instance-attributes
     draft: bool | None = None
     flags: tuple[PrFlag, ...] = ()
     merge_ready: bool = False
+    mergeable_state: str | None = None
 
 
 PR_CELL: CellKey[PrCell] = CellKey("pr")
+
+PR_SAME_REPO: CellKey[bool] = CellKey("pr_same_repo")
+"""PR rows only: the PR's head branch is in the base repo."""
+
+PR_NO_LAUNCH: CellKey[bool] = CellKey("pr_no_launch")
+"""PR rows only: the hub runs with --no-launch."""
 
 _LABEL_FLAG_TEXT = {"merge_failed": "merge failed", "merged": "merged"}
 """Flag text of the statuses that are flags on their own, by internal id."""

@@ -8,7 +8,9 @@ mcp-workspace's cache slots); a non-final one (no PR yet, a failed lookup, CI
 running, GitHub still computing) only once its ``next_due`` has passed. A key
 in ``PollContext.forced`` that the run selects is re-assessed at once with
 cached results bypassed: its branch-lookup entry is dropped and the PR caches
-ignore the stored results of its known PR. Branch CI of an issue without a PR
+ignore the stored results of its known PR. A forced key that is a remembered
+PR row (e.g. after a hub merge) has its PR's stored results bypassed too, so
+the open-PR list is read anew. Branch CI of an issue without a PR
 is not bypassed: it is served from the cache until the branch's run marker
 moves. The source returns a fact for every
 selected key on every run because its results replace the previous run's facts.
@@ -68,6 +70,7 @@ from .open_prs import (
     branch_issue_numbers,
     closing_issue_numbers,
     is_mine,
+    is_same_repo,
 )
 
 __all__ = [
@@ -402,16 +405,19 @@ class PrHealthSource:
         items: list[tuple[IssueKey, IssueData]],
         forced: frozenset[IssueKey],
     ) -> _Caches:
-        """Return one repo's caches; the branch cache only when issues are due."""
+        """Return one repo's caches; the branch cache only when issues are due.
+
+        The PR cache ignores the stored results of the known PRs of the forced
+        issues and of the repo's forced PR rows (forced keys in ``_pr_memory``).
+        """
         forced_keys = [key for key, _ in items if key in forced]
         ident = RepoIdentifier.from_repo_url(repo.repo_url)
         url = ident.https_url
         for key in forced_keys:
             invalidate_branch_entry(ident, key[1])
         pr_manager = PullRequestManager(repo_url=url)
-        pr_cache = PullRequestCache.load(
-            pr_manager, bypass_prs=self._known_prs(forced_keys)
-        )
+        bypass_prs = self._known_prs(forced_keys) | self._forced_pr_rows(repo, forced)
+        pr_cache = PullRequestCache.load(pr_manager, bypass_prs=bypass_prs)
         branch_cache = (
             BranchLookupCache.load(IssueBranchManager(repo_url=url)) if items else None
         )
@@ -510,6 +516,7 @@ class PrHealthSource:
             for_issues=for_issues,
             health=health,
             error=error,
+            same_repo=is_same_repo(pr, caches.ident.owner),
         )
         self._pr_memory[key] = _PrEntry(
             row, next_due, updated_at, closing, is_mine(pr, run.me)
@@ -593,6 +600,17 @@ class PrHealthSource:
             if value is not None and value.pr_number is not None:
                 numbers.add(value.pr_number)
         return frozenset(numbers)
+
+    def _forced_pr_rows(
+        self, repo: RepoRef, forced: frozenset[IssueKey]
+    ) -> frozenset[int]:
+        """Return the numbers of the repo's forced keys that are remembered PR rows."""
+        folded = repo.full_name.casefold()
+        return frozenset(
+            key[1]
+            for key in forced
+            if key[0].casefold() == folded and key in self._pr_memory
+        )
 
     def _remember(
         self, key: IssueKey, health: PrHealth, now: datetime
