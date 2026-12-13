@@ -5,7 +5,11 @@ from __future__ import annotations
 import pytest
 
 from mcp_coder.hub.core.links import build_links, build_work_groups
-from mcp_coder.hub.core.links_work_order import _node_order, build_work_order
+from mcp_coder.hub.core.links_work_order import (
+    _node_order,
+    build_work_order,
+    work_graph,
+)
 from mcp_coder.hub.core.model import IssueKey, LinkIndex, WorkOrder
 from mcp_coder.mcp_workspace_github import IssueData
 from tests.hub.builders import make_catalogue, make_registry
@@ -155,3 +159,37 @@ def test_node_order_expands_sub_epics_in_place_then_appends_by_key() -> None:
     ]
     assert (R, 1) not in links.work_order
     assert (R, 2) not in links.work_order
+
+
+def group_members(links: LinkIndex, key: IssueKey) -> list[IssueKey]:
+    """Return every member of the work group holding ``key``."""
+    group = links.components[key]
+    return [member for member, other in links.components.items() if other == group]
+
+
+def test_work_graph_nodes_edges_and_outside_blocker() -> None:
+    items = (
+        issue(R, 10, sub_issues=[ref(R, 1), ref(R, 2), ref(R, 3)]),
+        issue(R, 1),
+        issue(R, 2, blocked_by=[ref(R, 1)]),
+        issue(R, 3, blocked_by=[ref(OTH, 9)]),
+    )
+    links = build(*items)
+    graph = work_graph(group_members(links, (R, 1)), links, dict(items))
+    assert graph.nodes == ((R, 1), (R, 2), (R, 3))
+    assert ((R, 1), (R, 2)) in graph.edges
+    assert ((OTH, 9), (R, 3)) in graph.edges
+    assert (R, 10) not in graph.nodes
+    assert not graph.extra
+
+
+def test_work_graph_lists_count_only_blocked_issue_in_extra() -> None:
+    items = (
+        issue(R, 10, sub_issues=[ref(R, 1), ref(R, 2)]),
+        issue(R, 1, blocked_by_open=1),
+        issue(R, 2),
+    )
+    links = build(*items)
+    graph = work_graph(group_members(links, (R, 1)), links, dict(items))
+    assert graph.extra == ((R, 1),)
+    assert not graph.edges
