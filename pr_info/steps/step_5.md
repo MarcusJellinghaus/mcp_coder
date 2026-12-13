@@ -33,7 +33,7 @@ def register_windows_identity() -> None:
 ## HOW
 
 - `winreg` is imported at module level under a platform check, not inside the function (ruff `PLC0415` is selected for `src/` and no allowed noqa reason fits):
-  `if sys.platform == "win32":` / `    import winreg` right after the other imports. Tests patch `app_identity.winreg.CreateKeyEx` / `SetValueEx`.
+  `if sys.platform == "win32":` / `    import winreg` right after the other imports. Tests patch `CreateKeyEx` / `SetValueEx` by string target (see Tests).
 - Inside the function, a positive guard, no early return (mypy `warn_unreachable` on Linux CI), as in `utils/tui_preparation.py`:
   `if sys.platform == "win32" and hasattr(ctypes, "windll"):` → the registry and AppUserModelID calls inside the block.
 - `run_hub`:
@@ -64,5 +64,8 @@ if sys.platform == "win32" and hasattr(ctypes, "windll"):
 
 ## Tests (write first)
 
-- `test_app_identity.py` (`pytest.mark.skipif(sys.platform != "win32")`): monkeypatch `ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID` (or the `windll` attribute with a fake) and `winreg.CreateKeyEx` / `winreg.SetValueEx` with recorders; assert the ID, the key path under `HKEY_CURRENT_USER` and `("DisplayName", REG_SZ, "mcp-coder hub")`; a second test makes `CreateKeyEx` raise `OSError` → no exception, one warning logged. Plain unit test, no Qt fixtures.
+- `test_app_identity.py` (`pytest.mark.skipif(sys.platform != "win32")`): plain unit tests, no Qt fixtures. mypy (strict, Linux CI) checks this file even though the tests are skipped there, and it knows `ctypes.windll` and the `winreg` names only on win32. So the file never names them as attributes:
+  - Patch by string target with `raising=False`, as `tests/utils/test_tui_preparation.py` does: `monkeypatch.setattr("ctypes.windll", fake_windll, raising=False)` (a `MagicMock`, whose `shell32.SetCurrentProcessExplicitAppUserModelID` records the call), `monkeypatch.setattr("mcp_coder.hub.ui.app_identity.winreg.CreateKeyEx", recorder, raising=False)` and the same for `SetValueEx`.
+  - Assertions that need `winreg` constants read them through `winreg = importlib.import_module("winreg")` (a `ModuleType`, so attribute access is `Any` for mypy), or sit inside an `if sys.platform == "win32":` block. No `import winreg` and no `app_identity.winreg` / `ctypes.windll` attribute access in the test file.
+  - Assert the ID, the key path `REGISTRY_KEY` under `HKEY_CURRENT_USER` and `("DisplayName", REG_SZ, "mcp-coder hub")`; a second test makes `CreateKeyEx` raise `OSError` → no exception, one warning logged.
 - `test_app.py`: autouse fixture `monkeypatch.setattr(app_module, "register_windows_identity", recorder)` so no test writes HKCU or sets the test process's AppUserModelID. New test (with `run_engine`, quit via timer as the existing tests do): the recorder ran once, `QApplication.applicationName() == "mcp-coder hub"`, `not QApplication.windowIcon().isNull()`.
