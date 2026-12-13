@@ -28,7 +28,7 @@ LABEL_REASONS: dict[str, str] = {
 }
 
 
-def _automated_problems(health: PrHealth) -> list[str]:
+def automated_problems(health: PrHealth) -> list[str]:
     """Return the problems the coordinator escalates from status-10 itself."""
     problems: list[str] = []
     if health.merge_conflict:
@@ -62,7 +62,7 @@ def _pr_rules(  # pylint: disable=too-many-arguments,too-many-positional-argumen
     problems are yellow only while Launch bot runs for the repo; off, nothing
     picks the escalated label up, so they are red.
     """
-    automated = _automated_problems(health)
+    automated = automated_problems(health)
     review = _review_problems(health)
     prefix = f"PR #{health.pr_number}: " if health.pr_number is not None else ""
     if is_10 and not held and automated:

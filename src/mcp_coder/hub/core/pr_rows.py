@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-from .assess.attention import untrusted_reasons
+from .assess.attention import automated_problems, untrusted_reasons
 from .assess.pr_cell import (
     DRAFT_FLAG,
     PR_CELL,
@@ -33,6 +33,7 @@ __all__ = [
     "FOR_ISSUES",
     "PR_AUTHOR",
     "PR_NEXT_ACTIONS",
+    "PR_ROW_RED_REASON",
     "build_pr_rows",
     "pr_next_action",
 ]
@@ -42,6 +43,9 @@ PR_AUTHOR: CellKey[str] = CellKey("pr_author")
 
 FOR_ISSUES: CellKey[tuple[int, ...]] = CellKey("for_issues")
 """Cached issues of the same repo that the PR's branch or closing refs name."""
+
+PR_ROW_RED_REASON = "no issue, so no bot fixes it"
+"""Why a PR row without an issue is red: no coordinator acts on it."""
 
 PR_NEXT_ACTIONS = ("resolve conflict", "fix CI", "merge", "review", "waiting for")
 """Next Action texts of PR rows in precedence order (``waiting for`` + ``@author``)."""
@@ -107,11 +111,23 @@ def _pr_cell(data: PrRowData, memory: RowMemory | None) -> PrCell:
 
 
 def _attention(data: PrRowData) -> tuple[Attention, tuple[str, ...]]:
-    """Return the attention of a PR row: dark red for an untrusted author or feedback."""
-    if data.health is None:
+    """Return a PR row's attention and its reasons.
+
+    Dark red for an untrusted author or feedback; red for a merge conflict or
+    failing CI, since no bot acts on a PR without an issue. Behind base gives
+    no tint; drafts follow the same rules.
+    """
+    health = data.health
+    if health is None:
         return Attention.NONE, ()
-    reasons = untrusted_reasons(data.health)
-    return (Attention.DARK_RED if reasons else Attention.NONE), reasons
+    reasons = list(untrusted_reasons(health))
+    level = Attention.DARK_RED if reasons else Attention.NONE
+    if problems := automated_problems(health):
+        reasons.append(
+            f"PR #{health.pr_number}: {', '.join(problems)} — {PR_ROW_RED_REASON}"
+        )
+        level = max(level, Attention.RED)
+    return level, tuple(reasons)
 
 
 def _row(

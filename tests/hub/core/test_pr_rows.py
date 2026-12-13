@@ -23,6 +23,7 @@ from mcp_coder.hub.core.options import HubOptions
 from mcp_coder.hub.core.pr_rows import (
     FOR_ISSUES,
     PR_AUTHOR,
+    PR_ROW_RED_REASON,
     build_pr_rows,
     pr_next_action,
 )
@@ -270,6 +271,57 @@ def test_attention_untrusted_feedback() -> None:
 def test_attention_none_when_clean() -> None:
     """A trusted, clean PR has no attention."""
     (row,) = _build(_data(health=GREEN))
+    assert row.attention == Attention.NONE
+    assert row.attention_reasons == ()
+
+
+@pytest.mark.parametrize(
+    ("health", "problems"),
+    [
+        (CONFLICT, "merge conflict"),
+        (CI_FAILED, "CI failing"),
+        (replace(CONFLICT, ci_conclusion="failure"), "merge conflict, CI failing"),
+        (replace(CI_FAILED, draft=True), "CI failing"),
+    ],
+)
+def test_attention_red_for_conflict_or_failing_ci(
+    health: PrHealth, problems: str
+) -> None:
+    """A conflict or failing CI turns a PR row red with one reason; drafts too."""
+    (row,) = _build(_data(health=health))
+    assert row.attention == Attention.RED
+    assert row.attention_reasons == (f"PR #7: {problems} — {PR_ROW_RED_REASON}",)
+
+
+def test_attention_red_reason_text() -> None:
+    """The PR-row reason says no bot fixes it."""
+    (row,) = _build(_data(health=CONFLICT))
+    assert row.attention_reasons == (
+        "PR #7: merge conflict — no issue, so no bot fixes it",
+    )
+
+
+def test_attention_none_when_only_behind() -> None:
+    """Behind base gives no tint."""
+    (row,) = _build(_data(health=replace(GREEN, mergeable_state="behind")))
+    assert row.attention == Attention.NONE
+    assert row.attention_reasons == ()
+
+
+def test_attention_untrusted_and_conflict() -> None:
+    """Untrusted author plus a conflict: dark red with both reasons."""
+    health = replace(CONFLICT, author_trusted=False, pr_author="mallory")
+    (row,) = _build(_data(health=health))
+    assert row.attention == Attention.DARK_RED
+    assert row.attention_reasons == (
+        "untrusted PR author @mallory",
+        f"PR #7: merge conflict — {PR_ROW_RED_REASON}",
+    )
+
+
+def test_attention_none_without_health() -> None:
+    """Without a health a PR row has no attention."""
+    (row,) = _build(_data())
     assert row.attention == Attention.NONE
     assert row.attention_reasons == ()
 
