@@ -43,3 +43,19 @@ tasks
 applied
 applied
 applied
+
+## Round 3 — 2026-12-13
+
+**Findings**:
+
+Round 3 review: no critical or high findings. One low inconsistency in step 8:
+
+pr_info/steps/step_8.md:73 — low — The applies-test case "PR cell with number + `CI failing` → true" does not set `head_sha` or `ci_run_url`. Under the ALGORITHM at line 56, such a cell has no target, so `applies` returns false. The test case should say the cell has `head_sha`, as the run test at line 77 already does.
+
+**Decisions**:
+
+dismiss
+
+**Changes**:
+
+dismiss
