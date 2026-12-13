@@ -47,9 +47,13 @@ each note.
 ## HOW
 
 - `PrCellContributor.contribute`: `since = memory.pr_unchanged_since if memory is not None else None`
-  (the `memory` variable already exists). Open-PR cell and branch-only cell
-  both get `ci_run_url=health.ci_run_url`, `notes=health_notes(health, since)`.
-  Label-only cells (no health) get neither.
+  (the `memory` variable already exists). The open-PR cell gets
+  `ci_run_url=health.ci_run_url`, `notes=health_notes(health, since)`. The
+  branch-only cell gets `ci_run_url=health.ci_run_url`,
+  `notes=health_notes(health, since=None)`: `pr_unchanged_since` is only
+  updated while the issue has an open PR and is never cleared, so after a PR
+  closed it still holds that PR's time. Only cells with an open PR show the
+  age line (summary §3). Label-only cells (no health) get neither.
 - `pr_rows._row`: pass the existing `memory` to `_pr_cell`;
   `_pr_cell(data, memory)` sets, with a health,
   `ci_run_url=health.ci_run_url` and
@@ -79,6 +83,9 @@ health is equal).
 - Contributor: issue row with a PR and `RowMemory(pr_unchanged_since=T)` →
   cell has `ci_run_url` and both notes; branch-only cell with failing CI has
   `ci_run_url`; label-only cell has neither.
+- Contributor: branch-only cell (failing CI, no PR) whose `RowMemory` still
+  holds `pr_unchanged_since=T` from an earlier PR → no `unchanged since` line
+  in `notes`.
 - `pr_rows`: PR row with health and memory → same fields.
 - `columns/test_pr.py`: tooltip contains `CI run: <url>` after the branch line
   and the notes after the flag lines; no `CI run:` line without a URL.

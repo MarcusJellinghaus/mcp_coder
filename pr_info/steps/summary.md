@@ -94,6 +94,7 @@ scheduling rules (`is_final`, `_next_due` and their constants) into
 
 Created:
 - `src/mcp_coder/hub/core/sources/pr_health_rules.py`
+- `tests/hub/core/sources/test_pr_health_rules.py` (the moved `is_final` tests)
 - `pr_info/steps/summary.md`, `pr_info/steps/step_1.md` … `step_9.md`
 
 Modified (source):
@@ -116,7 +117,7 @@ Modified (tests):
 - `tests/workflows/pr_health/test_assess.py`, `test_assess_full_mode.py`,
   `test_assess_review_comments.py`, `test_assess_open_pr.py`
 - `tests/hub/core/assess/test_pr_cell.py`, `tests/hub/core/assess/test_attention.py`
-- `tests/hub/core/test_pr_rows.py`
+- `tests/hub/core/test_pr_rows.py`, `tests/hub/core/test_publish_pr_rows.py`
 - `tests/hub/core/columns/test_pr.py`
 - `tests/hub/core/actions/test_open_pr.py`
 

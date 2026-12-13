@@ -19,7 +19,8 @@ Change 1 of the issue. See `pr_info/steps/summary.md`, section
 - Tests: `tests/hub/core/sources/test_pr_health.py`,
   `tests/hub/core/sources/test_pr_health_open_prs.py` (and any other
   `tests/hub/core/sources/test_pr_health*.py` whose helper builds a
-  `PollContext` for this source), `tests/hub/core/actions/test_refresh_issue.py`
+  `PollContext` for this source), `tests/hub/core/actions/test_refresh_issue.py`,
+  `tests/hub/core/test_publish_pr_rows.py`
 
 ## WHAT
 
@@ -88,6 +89,20 @@ No new types. `PollContext` is unchanged.
   - `displayed_issue_keys` returns only issue-row keys.
 - `test_pr_health_open_prs.py`: the PR held (`last_pr`) by a context-row issue
   is not in the `OPEN_PRS` rows (after that issue was assessed once).
+- `tests/hub/core/test_publish_pr_rows.py` (acceptance "context/All rows get
+  a PR cell"; covers the contributor/publish path the source tests above
+  don't): build the `PR` facts for the keys by polling `PrHealthSource` the
+  way `test_pr_health.py` does (or, if its fakes can't be reused there, with
+  `PrHealth` values like `HEALTH_7`), pass them as `row_facts` to `_state`,
+  and publish:
+  - a context row (a group view mode where the issue is listed only as
+    context; assert `row.context is True`) → its `PR_CELL` has the PR number
+    and the health flags (e.g. `CI running`);
+  - an All-view row picked by a selector other than `active`
+    (`select_all(name=..., scopes=("all",))` with `view_mode` `all`; assert
+    `"active" not in row.selected_by`) → same;
+  - in both cases the PR is not a child of `PR_GROUP_KEY` (R-43 "never in
+    both", with the `OPEN_PRS` rows the source produced).
 - `test_refresh_issue.py`: the `"not-active"` case (row selected by
   `favourite`) now forces `pr_health`; move it to the forcing test. The
   `closed` and `parent` cases still do not force.
