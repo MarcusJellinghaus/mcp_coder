@@ -183,6 +183,16 @@ FIRING = [
         id="waiting-executors-busy-at-capacity",
     ),
     pytest.param(
+        {
+            **PICKUP,
+            "executors": ExecutorSummary(busy=6, total=7, queued=0),
+            "capacity": 5,
+        },
+        "waiting",
+        "waiting: executors busy 6/5",
+        id="waiting-executors-busy-above-capacity",
+    ),
+    pytest.param(
         {**PICKUP, "executors": ExecutorSummary(busy=1, total=2, queued=1)},
         "waiting",
         "waiting: queue: 1",
