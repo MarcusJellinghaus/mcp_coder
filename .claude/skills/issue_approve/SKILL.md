@@ -65,6 +65,9 @@ If no issue number is provided:
    (a test keeps them equal); it is kept here because the skill runs in repos without that
    file.
 
+   - Issue carries `Epic` or `Overview` (any case) → don't promote; report
+     "not approved: label <name> replaces the status". These labels mirror
+     `"ignore_status": true` in mcp-coder's `labels.json` (a test keeps them equal).
    - More than one status label → don't promote; report "nothing to approve (multiple
      status labels: X, Y)".
    - Current status not in the table (including no status label) → don't promote; report
@@ -81,7 +84,7 @@ If no issue number is provided:
        not readable (`<line>`) — a human must resolve" and stop.
      - `unknown (lookup failed)`, or only `N total` (rate-limited) → don't change the
        status. Report "not approved: blocker lookup failed (`<line>`)" and stop.
-     - Ignore labels (`blocked`, `wait`, `Overview`, …) never change the target.
+     - Other ignore labels (`blocked`, `wait`, …) never change the target.
    - Target equals current (`status-01b` still blocked) → don't call; report "not promoted:
      still blocked by <open blockers>".
    - Otherwise call

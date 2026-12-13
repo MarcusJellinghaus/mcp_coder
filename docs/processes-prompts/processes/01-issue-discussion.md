@@ -12,7 +12,7 @@ Turn a raw idea into a refined, approved issue. This is an interactive stage: yo
 
 `status-01:created` → `status-02:awaiting-planning` (or → `status-01b:analysed-awaiting-blocker` with an open native blocker; 01b → 02 after re-analysis)
 
-Only an open native "blocked by" link parks an issue at `status-01b`. Ignore labels (`blocked`, `wait`, …) don't park: approval still sets `status-02`.
+Only an open native "blocked by" link parks an issue at `status-01b`. Ignore labels (`blocked`, `wait`, …) don't park: approval still sets `status-02`. `Epic` and `Overview` refuse approval: their status label is ignored.
 
 Restarting an existing `status-01b` session only fetches (no pull). If the issue was re-blocked after the session launched, a later re-analysis may run on a checkout without the merged blocker — rare and accepted.
 

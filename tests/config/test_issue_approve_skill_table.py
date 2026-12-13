@@ -1,13 +1,15 @@
 """The /issue_approve skill's promotion table must mirror labels.json.
 
 The skill runs in repos without mcp-coder's labels.json, so it carries its
-own copy of the targets; this test keeps that copy equal to get_promotions().
+own copy of the targets and of the ignore_status label names; these tests keep
+them equal to get_promotions() and get_ignore_status_label_names().
 """
 
 import re
 from pathlib import Path
 
 from mcp_coder.config.label_config import (
+    get_ignore_status_label_names,
     get_labels_config_path,
     get_promotions,
     load_labels_config,
@@ -34,3 +36,17 @@ def test_table_equals_labels_json() -> None:
     ]
     expected = get_promotions(load_labels_config(get_labels_config_path()))
     assert sorted(rows, key=str) == sorted(expected, key=str)
+
+
+def test_ignore_status_names_equal_labels_json() -> None:
+    """The step-3 refusal names exactly the ignore_status labels of labels.json."""
+    line = next(
+        line
+        for line in SKILL.read_text(encoding="utf-8").splitlines()
+        if line.strip().startswith("- Issue carries")
+    )
+    names = re.findall(r"`([^`]+)`", line)
+    expected = get_ignore_status_label_names(
+        load_labels_config(get_labels_config_path())
+    )
+    assert set(names) == set(expected)
