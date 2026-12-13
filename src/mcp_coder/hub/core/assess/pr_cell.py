@@ -19,8 +19,9 @@ from dataclasses import dataclass
 
 from mcp_coder.mcp_workspace_github import RepoIdentifier
 from mcp_coder.workflow_utils.issue_helpers import ignore_reason
-from mcp_coder.workflows.pr_health.assess import PrHealth
+from mcp_coder.workflows.pr_health.assess import PrHealth, escalation_target
 
+from ..cycles.base import cycle_repos
 from ..model import AssessContext, CellKey, RowFacts
 from ..sources.pr_health import PR, PR_RANGE_IDS
 from .base import RowDraft
@@ -41,6 +42,11 @@ class PrCell:  # pylint: disable=too-many-instance-attributes
 
     ``number`` None = no PR known (no open PR, and no remembered PR for a
     merged row): flags only.
+
+    ``escalation_target`` is the internal label id the coordinator would
+    escalate the issue to (``escalation_target(health)``); ``None`` without a
+    health or when nothing escalates. ``bot_on``: Launch bot runs for the
+    row's repo.
     """
 
     number: int | None = None
@@ -52,6 +58,8 @@ class PrCell:  # pylint: disable=too-many-instance-attributes
     flags: tuple[PrFlag, ...] = ()
     merge_ready: bool = False
     mergeable_state: str | None = None
+    escalation_target: str | None = None
+    bot_on: bool = False
 
 
 PR_CELL: CellKey[PrCell] = CellKey("pr")
@@ -190,6 +198,9 @@ class PrCellContributor:
         number = remembered if _is_merged(label_flags) else None
         fact = None if kept else facts.get(PR)
         health = fact.value if fact is not None else None
+        bot_on = facts.repo.name in cycle_repos(
+            "bot", ctx.repos, ctx.settings, ctx.options
+        )
         if health is None:
             if label_flags:
                 draft.set_cell(
@@ -198,6 +209,7 @@ class PrCellContributor:
                         number=number,
                         url=_pr_url(facts, number),
                         flags=tuple(label_flags),
+                        bot_on=bot_on,
                     ),
                 )
             return
@@ -214,6 +226,8 @@ class PrCellContributor:
                         url=_pr_url(facts, number),
                         branch=health.branch,
                         flags=tuple(flags),
+                        escalation_target=escalation_target(health),
+                        bot_on=bot_on,
                     ),
                 )
             return
@@ -228,5 +242,8 @@ class PrCellContributor:
                 draft=health.draft,
                 flags=tuple(health_flags(health, facts.repo.auto_merge) + label_flags),
                 merge_ready=merge_ready(health, is_held(facts, ctx)),
+                mergeable_state=health.mergeable_state,
+                escalation_target=escalation_target(health),
+                bot_on=bot_on,
             ),
         )
