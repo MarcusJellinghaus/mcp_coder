@@ -23,3 +23,23 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-13
+
+**Findings**:
+
+pr_info/steps/step_2.md:53 — low — The docstring list leaves out `PollContext` in `src/mcp_coder/hub/core/sources/base.py:17`. It says "expensive sources cover only ``active_keys``", which stops being true once `pr_health` reads `displayed_issue_keys(ctx.snapshot)`. Add that docstring to the step's docstring edits.
+pr_info/steps/step_8.md:56 — low — The target check `cell.number is not None and cell.url` uses the remembered PR number of a merged-label row. On such a row, `PrCellContributor`'s branch-only path sets `number = remembered` when there is no open PR and branch CI fails. "Open CI run" would then open the merged PR's `/checks` instead of `ci_run_url`. Key the `/checks` target on an open PR (for example `cell.head_sha is not None` or a health-backed PR number), and add a test.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_8.md (~line 56), make the target check use '/checks' only when the row has an open PR. Base it on `cell.head_sha is not None` or a health-backed PR number, not on `cell.number is not None and cell.url`. On a merged-label row, the branch-only path sets a remembered PR number; there, 'Open CI run' must fall back to `ci_run_url`. Add a test to the step: a branch-only cell with a remembered merged-PR number and failing branch CI targets `ci_run_url`, not the merged PR's /checks.
+- In pr_info/steps/step_2.md (~line 53), add the `PollContext` docstring in `src/mcp_coder/hub/core/sources/base.py` to the step's docstring edits. It currently says 'expensive sources cover only ``active_keys``'. Note that `pr_health` covers `displayed_issue_keys(ctx.snapshot)` instead.
+
+**Changes**:
+
+applied
+applied
+applied
