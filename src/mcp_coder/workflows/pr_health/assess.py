@@ -45,6 +45,14 @@ class PrHealth:
     ``approved`` is filled only in full mode (``first_hit_only=False``) for a
     trusted PR author, and only when mcp-workspace reports ``approvals``; a
     ``feedback`` cache slot written before that stays ``None`` for up to 6 h.
+
+    ``ci_run_url`` is the latest CI run's ``url`` (with a PR or for the
+    branch). ``alerts_skipped`` is ``AlertsResult.skipped`` (HTTP 403/404:
+    code scanning off or not accessible). ``trusted_threads``,
+    ``trusted_changes_requested`` and ``trusted_comments`` count the trusted
+    items behind ``trusted_feedback`` (same watermark filter, so
+    ``trusted_feedback`` is true iff their sum is > 0); they are set whenever
+    ``trusted_feedback`` is, except on the ``first_hit_only`` early exit.
     """
 
     issue_number: int | None
@@ -64,6 +72,11 @@ class PrHealth:
     trusted_feedback: bool | None = None
     untrusted_feedback: tuple[FeedbackItem, ...] | None = None
     approved: bool | None = None
+    ci_run_url: str | None = None
+    alerts_skipped: int | None = None
+    trusted_threads: int | None = None
+    trusted_changes_requested: int | None = None
+    trusted_comments: int | None = None
     lookup_error: tuple[str, ...] = ()
 
     @property
@@ -398,6 +411,7 @@ def _check_ci(
             health,
             ci_status=run.get("status") or "none",
             ci_conclusion=run.get("conclusion"),
+            ci_run_url=run.get("url") or None,
         )
     except Exception as exc:  # pylint: disable=broad-exception-caught  # non-blocking by design
         return _failed(health, "ci", "check CI status", exc, log_level)
@@ -427,7 +441,10 @@ def _check_alerts(
     try:
         result = pr_cache.alerts(pr, issue)
         return replace(
-            health, alerts=tuple(result["alerts"]), alerts_final=result["final"]
+            health,
+            alerts=tuple(result["alerts"]),
+            alerts_final=result["final"],
+            alerts_skipped=result.get("skipped"),
         )
     except Exception as exc:  # pylint: disable=broad-exception-caught  # non-blocking by design
         return _failed(health, "alerts", "check alerts", exc, log_level)
@@ -467,7 +484,8 @@ def _check_review_comments(
 
     Returns:
         ``health`` with ``trusted_feedback`` (and, unless the check ended at
-        a trusted thread, ``untrusted_feedback``) set, or with
+        a trusted thread, ``untrusted_feedback`` and the three trusted
+        counts) set, or with
         ``"review_comments"`` in ``lookup_error`` on an error.
     """
     try:
@@ -482,37 +500,53 @@ def _check_review_comments(
         if feedback["unavailable"]:
             health = replace(health, lookup_error=(*health.lookup_error, "feedback"))
         threads = feedback["unresolved_threads"]
-        trusted_thread = any(ok(t) for t in threads)
-        if trusted_thread and first_hit_only:
+        trusted_threads = sum(1 for t in threads if ok(t))
+        if trusted_threads and first_hit_only:
             return replace(health, trusted_feedback=True)
 
-        dated: list[tuple[FeedbackItem, str | None]] = []
-        dated.extend((r, r["submitted_at"]) for r in feedback["changes_requested"])
-        if issue is not None:
-            dated.extend(
+        reviews: list[tuple[FeedbackItem, str | None]] = [
+            (r, r["submitted_at"]) for r in feedback["changes_requested"]
+        ]
+        comments: list[tuple[FeedbackItem, str | None]] = (
+            [
                 (c, c["created_at"])
                 for c in feedback["conversation_comments"]
                 if not is_marked(c["body"])
-            )
+            ]
+            if issue is not None
+            else []
+        )
         watermark = (
             _review_comments_watermark(
                 pr_cache.label_events(pr, issue),
                 review_label_name,
                 created_label_name,
             )
-            if dated and issue is not None
+            if (reviews or comments) and issue is not None
             else None
         )
-        new = [
-            item
-            for item, ts in dated
-            if ts is None or watermark is None or ts > watermark
-        ]
+
+        def newer(dated: list[tuple[FeedbackItem, str | None]]) -> list[FeedbackItem]:
+            return [
+                item
+                for item, ts in dated
+                if ts is None or watermark is None or ts > watermark
+            ]
+
+        new_reviews = newer(reviews)
+        new_comments = newer(comments)
+        trusted_changes_requested = sum(1 for r in new_reviews if ok(r))
+        trusted_comments = sum(1 for c in new_comments if ok(c))
         untrusted: list[FeedbackItem] = [t for t in threads if not ok(t)]
-        untrusted.extend(item for item in new if not ok(item))
+        untrusted.extend(item for item in new_reviews + new_comments if not ok(item))
         return replace(
             health,
-            trusted_feedback=trusted_thread or any(ok(item) for item in new),
+            trusted_feedback=(
+                trusted_threads + trusted_changes_requested + trusted_comments > 0
+            ),
+            trusted_threads=trusted_threads,
+            trusted_changes_requested=trusted_changes_requested,
+            trusted_comments=trusted_comments,
             untrusted_feedback=tuple(untrusted),
             approved=(
                 None

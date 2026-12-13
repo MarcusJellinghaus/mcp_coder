@@ -12,9 +12,12 @@ from mcp_coder.workflows.pr_health.assess import (
     escalation_target,
 )
 from tests.workflows.pr_health._review_comments_helpers import (
+    AFTER_WATERMARK,
+    BEFORE_WATERMARK,
     CREATED_LABEL,
     PR,
     REVIEW_LABEL,
+    WATERMARK_EVENTS,
     _assess,
     _comment,
     _empty_pr_feedback,
@@ -167,6 +170,172 @@ class TestFullMode:
         assert health.approved is None
         pr_cache.alerts.assert_not_called()
         pr_cache.feedback.assert_not_called()
+
+
+def _assess_ci_alerts(
+    *,
+    pr_found: bool,
+    run: dict[str, Any] | None,
+    alerts: dict[str, Any] | None = None,
+) -> PrHealth:
+    """Assess a clean issue whose CI status carries ``run`` (None = no key).
+
+    ``pr_found`` False assesses the branch CI without a PR.
+    """
+    status: dict[str, Any] = {"jobs": []}
+    if run is not None:
+        status["run"] = run
+    pr_cache = MagicMock()
+    pr_cache.find_pr.return_value = PR if pr_found else None
+    pr_cache.mergeable_state.return_value = "clean"
+    pr_cache.ci_status.return_value = status
+    pr_cache.branch_ci_status.return_value = status
+    pr_cache.alerts.return_value = alerts or {
+        "alerts": [],
+        "skipped": None,
+        "final": True,
+    }
+    pr_cache.feedback.return_value = _empty_pr_feedback()
+    pr_cache.label_events.return_value = []
+    branch_cache = MagicMock()
+    branch_cache.lookup.return_value = BranchLookup("found", "1-fix")
+    return assess_pr(
+        _make_issue(20),
+        branch_cache=branch_cache,
+        pr_cache=pr_cache,
+        trusted=frozenset(),
+        review_label_name=REVIEW_LABEL,
+        created_label_name=CREATED_LABEL,
+        first_hit_only=False,
+    )
+
+
+RUN_URL = "https://github.com/owner/repo/actions/runs/42"
+
+
+class TestCiRunUrl:
+    """``ci_run_url`` is the latest run's ``url``, with a PR or for the branch."""
+
+    @pytest.mark.parametrize("pr_found", [True, False], ids=["pr", "branch"])
+    def test_run_url_is_recorded(self, pr_found: bool) -> None:
+        """The run's url is kept with a PR and for branch CI."""
+        run = {"status": "completed", "conclusion": "failure", "url": RUN_URL}
+
+        health = _assess_ci_alerts(pr_found=pr_found, run=run)
+
+        assert health.ci_run_url == RUN_URL
+        assert health.ci_failed is True
+
+    @pytest.mark.parametrize(
+        "run",
+        [
+            pytest.param(None, id="no-run"),
+            pytest.param({"status": "completed", "conclusion": "success"}, id="no-url"),
+            pytest.param(
+                {"status": "completed", "conclusion": "success", "url": ""},
+                id="empty-url",
+            ),
+        ],
+    )
+    @pytest.mark.parametrize("pr_found", [True, False], ids=["pr", "branch"])
+    def test_missing_url_is_none(
+        self, run: dict[str, Any] | None, pr_found: bool
+    ) -> None:
+        """No run, no url or an empty url give None."""
+        health = _assess_ci_alerts(pr_found=pr_found, run=run)
+
+        assert health.ci_run_url is None
+        assert health.ci_status is not None
+
+
+class TestAlertsSkipped:
+    """``alerts_skipped`` mirrors ``AlertsResult.skipped``."""
+
+    @pytest.mark.parametrize(
+        ("skipped", "expected"),
+        [
+            pytest.param(403, 403, id="forbidden"),
+            pytest.param(404, 404, id="not-found"),
+            pytest.param(None, None, id="checked"),
+        ],
+    )
+    def test_skipped(self, skipped: int | None, expected: int | None) -> None:
+        """A skipped result keeps its HTTP status; a normal result gives None."""
+        health = _assess_ci_alerts(
+            pr_found=True,
+            run={"status": "completed", "conclusion": "success"},
+            alerts={"alerts": [], "skipped": skipped, "final": True},
+        )
+
+        assert health.alerts_skipped == expected
+        assert health.alerts == ()
+
+
+def _counts(health: PrHealth) -> tuple[int | None, int | None, int | None]:
+    return (
+        health.trusted_threads,
+        health.trusted_changes_requested,
+        health.trusted_comments,
+    )
+
+
+class TestReviewCounts:
+    """The trusted counts behind ``trusted_feedback``."""
+
+    def test_counts_follow_trust_and_watermark(self) -> None:
+        """Untrusted, pre-watermark and ❌-marked items are not counted."""
+        stranger_thread = _thread("stranger", "NONE")
+        health, _ = _assess(
+            _empty_pr_feedback(
+                unresolved_threads=[_thread(), _thread("other"), stranger_thread],
+                changes_requested=[
+                    _review(AFTER_WATERMARK),
+                    _review(BEFORE_WATERMARK),
+                ],
+                conversation_comments=[
+                    _comment(AFTER_WATERMARK),
+                    _comment(AFTER_WATERMARK, "❌ automated note", 2),
+                ],
+            ),
+            events=WATERMARK_EVENTS,
+            first_hit_only=False,
+        )
+
+        assert _counts(health) == (2, 1, 1)
+        assert health.trusted_feedback is True
+        assert health.untrusted_feedback == (stranger_thread,)
+
+    def test_no_trusted_feedback_counts_zero(self) -> None:
+        """Only untrusted feedback: every count is 0."""
+        health, _ = _assess(
+            _empty_pr_feedback(
+                unresolved_threads=[_thread("stranger", "NONE")],
+                conversation_comments=[
+                    _comment(None, author="stranger", association="NONE")
+                ],
+            ),
+            first_hit_only=False,
+        )
+
+        assert _counts(health) == (0, 0, 0)
+        assert health.trusted_feedback is False
+
+    @pytest.mark.parametrize("first_hit_only", [True, False])
+    def test_clean_pr_counts_zero(self, first_hit_only: bool) -> None:
+        """No feedback at all: counts 0 in both modes."""
+        health, _ = _assess(first_hit_only=first_hit_only)
+
+        assert _counts(health) == (0, 0, 0)
+        assert health.trusted_feedback is False
+
+    def test_first_hit_trusted_thread_leaves_counts_none(self) -> None:
+        """The first-hit early exit on a trusted thread sets no counts."""
+        health, _ = _assess(
+            _empty_pr_feedback(unresolved_threads=[_thread()]), first_hit_only=True
+        )
+
+        assert health.trusted_feedback is True
+        assert _counts(health) == (None, None, None)
 
 
 class TestApproved:

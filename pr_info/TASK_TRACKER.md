@@ -37,9 +37,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 3: New `PrHealth` fields: CI run URL, alerts skipped, trusted review counts — [step_3.md](./steps/step_3.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 4: "Unchanged since" per key → `RowMemory.pr_unchanged_since` — [step_4.md](./steps/step_4.md)
 

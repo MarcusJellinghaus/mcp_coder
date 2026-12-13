@@ -162,6 +162,25 @@ class TestFeedbackWithoutIssue:
         assert health.approved is False
         pr_cache.label_events.assert_not_called()
 
+    def test_counts_without_issue(self) -> None:
+        """Every standing trusted review counts; conversation comments never do."""
+        health, _ = _assess_open(
+            _empty_pr_feedback(
+                unresolved_threads=[_thread()],
+                changes_requested=[
+                    _review("2020-01-01T00:00:00+00:00"),
+                    _review(None, author="other"),
+                    _review(None, author="stranger", association="NONE"),
+                ],
+                conversation_comments=[_comment(None)],
+            )
+        )
+
+        assert health.trusted_threads == 1
+        assert health.trusted_changes_requested == 2
+        assert health.trusted_comments == 0
+        assert health.trusted_feedback is True
+
     def test_untrusted_changes_requested_review_is_untrusted_feedback(self) -> None:
         """An untrusted changes-requested review goes to ``untrusted_feedback``."""
         review = _review(None, author="stranger", association="NONE")
