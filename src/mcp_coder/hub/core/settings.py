@@ -46,6 +46,7 @@ DEFAULTS: Mapping[str, Any] = {
     "favourites": {"local": []},
     "ui": {"theme": "system"},
     "prs": {"unlinked": "all"},
+    "view": {"extra_labels": []},
 }
 
 SETTINGS_VERSION_KEY = "settings_version"
