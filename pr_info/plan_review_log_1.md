@@ -31,3 +31,29 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-13
+
+**Findings**:
+
+pr_info/steps/step_5.md:66 — low — Edges with an end that has no bar are skipped and are not listed anywhere. The case: a parent whose span is empty (an open epic whose children are all closed or are parents). Its blocker links then vanish from the chart, against the acceptance line "every blocker → blocked link inside the group is drawn". Fix: list these edges as text in `notes_html` (e.g. `#a blocks #b`), and add a test to step 3 or step 5.
+pr_info/steps/step_3.md:85 — low — Cycle detection looks only at solid edges. A blocking loop through a parent (e.g. parent P blocks node N and N blocks P) is two dashed edges, so it is drawn as a loop and not listed. The acceptance says "a cycle is marked, not drawn as a loop". Fix: either run the same reachability test over all in-group edges, or state in the plan that dashed loops are drawn on purpose.
+pr_info/steps/step_7.md:44 — low — The reuse branch says "set the new payload, `closed = False`" in that order. If `set_payload` rebuilds the notes from `self.closed`, a reused closed dialog keeps the "group no longer open — not updating" note. Fix: set `closed = False` before `set_payload`, and test that the note is gone after reusing a closed dialog.
+pr_info/steps/step_6.md:46 — low — The three-way colour class from Decision 11 (critical / slack / neutral) is decided only inside `paintEvent`. No test checks it (the canvas test only asserts `grab()` is not null), so the acceptance item "critical path is highlighted" has no automated check. Fix: put a pure `colour_role(item) -> str` next to `layout_chart` in `chart_layout.py` and parametrize-test it in step 5.
+
+**Decisions**:
+
+tasks
+
+- pr_info/steps/step_5.md:66 — Stop dropping edges that have an end without a bar. List each one as text in `notes_html` (e.g. `#a blocks #b`), so every blocker → blocked link inside the group still appears. Add a test with a parent whose span is empty (an open epic whose children are all closed or are parents) and assert its blocker links show up in the notes.
+- pr_info/steps/step_3.md:85 — Run cycle detection over all in-group edges, solid and dashed, so a loop through a parent is marked instead of drawn. Add a test where parent P blocks node N and N blocks P, and assert the cycle is detected and listed.
+- pr_info/steps/step_7.md:44 — In the dialog reuse branch, set `closed = False` before calling `set_payload`. Add a test that reuses a closed dialog and asserts the 'group no longer open — not updating' note is gone.
+- pr_info/steps/step_6.md:46 — Move the critical / slack / neutral colour choice (Decision 11) out of `paintEvent` into a pure `colour_role(item) -> str` function in `chart_layout.py`, next to `layout_chart`. Have `paintEvent` call it, and add a parametrized test for it in step 5.
+
+**Changes**:
+
+applied
+applied
+applied
+applied
+applied
