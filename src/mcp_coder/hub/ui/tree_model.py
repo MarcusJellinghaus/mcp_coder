@@ -243,15 +243,6 @@ def _label_marker(node: GroupNode) -> tuple[Attention, str] | None:
     return (node.attention, text) if text else None
 
 
-def _shows_relations(group: _Group | None, spec: ColumnSpec) -> bool:
-    """Return whether a cell shows relations: Title cells of group children only.
-
-    Children of a pinned group (Pinned & starred, "Label: X") are in no work
-    group, so they show none.
-    """
-    return group is not None and not is_pinned_group(group.key) and spec.id == _TITLE
-
-
 class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-attributes
     """Groups as top-level nodes, their children one level below.
 
@@ -605,7 +596,7 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
             return _row_marker(row, node) if spec.id == _NEXT_ACTION else None
         if row is None:
             return self._label_data(spec, node, role) if node is not None else None
-        return self._row_data(spec, row, role, header, parent_group)
+        return self._row_data(spec, row, role, header)
 
     def _label_data(self, spec: ColumnSpec, node: GroupNode, role: int) -> Any:
         """Return a label-only group's header text, tooltip, or attention tint / band."""
@@ -622,31 +613,17 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
             return self._header_band()
         return None
 
-    def _row_data(  # pylint: disable=too-many-arguments,too-many-positional-arguments
-        self,
-        spec: ColumnSpec,
-        row: RowView,
-        role: int,
-        header: bool,
-        parent_group: _Group | None,
-    ) -> Any:
+    def _row_data(self, spec: ColumnSpec, row: RowView, role: int, header: bool) -> Any:
         """Return a row cell's role value from its precomputed render values.
 
         A parent row's ``(done/total)`` comes from its Title render value, not
         from ``GroupNode.summary``, so a header row shows it once.
         """
         if role == Qt.ItemDataRole.ToolTipRole:
-            tip = spec.tooltip(row)
-            if row.relation_lines and _shows_relations(parent_group, spec):
-                lines = row.relation_lines
-                return "\n".join([*lines, tip] if tip else lines)
-            return tip
+            return spec.tooltip(row)
         values = cell(row, spec)
         if role == Qt.ItemDataRole.DisplayRole:
-            text = values.text
-            if row.relation_prefix and _shows_relations(parent_group, spec):
-                return f"{row.relation_prefix} {text}"
-            return text
+            return values.text
         if role == Qt.ItemDataRole.BackgroundRole:
             if values.colour:
                 return background(_qcolor(values.colour), self._is_dark())

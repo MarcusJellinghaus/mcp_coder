@@ -387,9 +387,8 @@ A row is an issue, or an open PR that no issue row shows (R-43). Issue rows are 
 | `dimmed` | `bool` | highlight stage from the view mode (§3): `colours` → `False`; `active` → `context`; `next` → not `next_to_pick`; on top of that, kept rows (`kept_merged`) are greyed in every mode (`colours`, `active`, `next`) | greyed row; nothing else greys a whole row (D-04); `stale` greys cells | R-04, R-05 |
 | `busy` | `str \| None` | `RowMemory.busy` | "refreshing…" | R-71, R-42 |
 | `render` | `Mapping[str, CellRender]` per column id | render stage (publish time, after the highlight stage): text, colour hex, grey flag, sort key, filter values, link, chip hex from the column specs | table cells (model and delegate look them up) | — |
-| `relation_prefix`, `relation_lines` | `str`, `tuple[str, ...]` | render stage, from `RELATIONS` | Title cells of group children (prefix, tooltip lines) | — |
 
-`render`, `relation_prefix` and `relation_lines` are excluded from equality (`compare=False`): they are derived from the other fields and the fixed column set.
+`render` is excluded from equality (`compare=False`): it is derived from the other fields and the fixed column set.
 
 ### 4.11 Snapshot and footer (`HubSnapshot`)
 

@@ -382,13 +382,10 @@ def test_pinned_groups_stay_first_and_pr_group_last_under_any_sort(
         assert keys == expected
 
 
-def test_label_group_child_title_shows_no_relations(qtmodeltester: Any) -> None:
+def test_label_group_child_title_is_plain(qtmodeltester: Any) -> None:
     from PySide6.QtCore import Qt
 
-    from mcp_coder.hub.core.assess.relations import RELATIONS, Relation
-
-    relations = (Relation("↳", (DEFAULT_REPO, 1), "↳ sub-issue of #1"),)
-    child = _row(2, cells=CellMap({RELATIONS.name: relations}))
+    child = _row(2)
     model = _model()
     model.apply_snapshot(_pinned_snapshot(child))
     qtmodeltester.check(model, force_py=True)

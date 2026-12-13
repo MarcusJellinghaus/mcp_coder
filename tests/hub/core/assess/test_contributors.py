@@ -20,7 +20,6 @@ from mcp_coder.hub.core.assess.next_action import (
 )
 from mcp_coder.hub.core.assess.pr_cell import PrCellContributor
 from mcp_coder.hub.core.assess.priority import PriorityContributor
-from mcp_coder.hub.core.assess.relations import RelationsContributor
 from mcp_coder.hub.core.assess.status import StatusContributor
 from mcp_coder.hub.core.assess.tasks import TasksContributor
 from mcp_coder.hub.core.assess.unowned import UnownedContributor
@@ -34,7 +33,6 @@ def test_contributor_spec() -> None:
         ("attention", 120),
         ("tasks", 130),
         ("hold", 150),
-        ("relations", 160),
         ("work_order", 165),
         ("unowned", 170),
         ("jenkins_cell", 150),
@@ -51,15 +49,14 @@ def test_contributor_spec() -> None:
     assert isinstance(CONTRIBUTORS[2], AttentionContributor)
     assert isinstance(CONTRIBUTORS[3], TasksContributor)
     assert isinstance(CONTRIBUTORS[4], HoldContributor)
-    assert isinstance(CONTRIBUTORS[5], RelationsContributor)
-    assert isinstance(CONTRIBUTORS[6], WorkOrderContributor)
-    assert isinstance(CONTRIBUTORS[7], UnownedContributor)
-    assert isinstance(CONTRIBUTORS[8], JenkinsCellContributor)
-    assert isinstance(CONTRIBUTORS[9], JenkinsMismatchContributor)
-    assert isinstance(CONTRIBUTORS[10], EpicContributor)
-    assert isinstance(CONTRIBUTORS[11], PriorityContributor)
-    assert isinstance(CONTRIBUTORS[12], InteractiveSessionContributor)
-    assert isinstance(CONTRIBUTORS[13], AwaitingBlockerContributor)
-    assert isinstance(CONTRIBUTORS[14], NextActionContributor)
-    assert isinstance(CONTRIBUTORS[15], KeptMergedContributor)
+    assert isinstance(CONTRIBUTORS[5], WorkOrderContributor)
+    assert isinstance(CONTRIBUTORS[6], UnownedContributor)
+    assert isinstance(CONTRIBUTORS[7], JenkinsCellContributor)
+    assert isinstance(CONTRIBUTORS[8], JenkinsMismatchContributor)
+    assert isinstance(CONTRIBUTORS[9], EpicContributor)
+    assert isinstance(CONTRIBUTORS[10], PriorityContributor)
+    assert isinstance(CONTRIBUTORS[11], InteractiveSessionContributor)
+    assert isinstance(CONTRIBUTORS[12], AwaitingBlockerContributor)
+    assert isinstance(CONTRIBUTORS[13], NextActionContributor)
+    assert isinstance(CONTRIBUTORS[14], KeptMergedContributor)
     assert max(c.order for c in CONTRIBUTORS) == NextActionContributor.order

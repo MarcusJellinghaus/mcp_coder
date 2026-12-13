@@ -200,9 +200,8 @@ class CellRender:
 class RowView:
     """What front-ends render for one row (data-model §4.10).
 
-    ``render``, ``relation_prefix`` and ``relation_lines`` are set by the
-    render stage and follow from the other fields and the fixed column set,
-    so they take no part in equality.
+    ``render`` is set by the render stage and follows from the other fields
+    and the fixed column set, so it takes no part in equality.
     """
 
     key: IssueKey
@@ -230,10 +229,6 @@ class RowView:
     """``"pr"``: an open PR without an issue row; ``key`` is the PR's number."""
     render: Mapping[str, CellRender] = field(default_factory=dict, compare=False)
     """Render-ready values per column id (render stage)."""
-    relation_prefix: str = field(default="", compare=False)
-    """Joined relation symbols, e.g. ``↳``."""
-    relation_lines: tuple[str, ...] = field(default=(), compare=False)
-    """Relation tooltip lines, one per relation."""
 
 
 @dataclass(frozen=True)

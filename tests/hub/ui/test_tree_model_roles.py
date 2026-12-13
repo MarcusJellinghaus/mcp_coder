@@ -9,7 +9,6 @@ import pytest
 from mcp_coder.hub.core.columns import COLUMNS
 from mcp_coder.hub.core.model import (
     Attention,
-    CellMap,
     GroupNode,
     HubSnapshot,
     RowView,
@@ -223,13 +222,6 @@ def test_changed_attention_lines_repaint_the_header(qtmodeltester: Any) -> None:
     assert [(i.row(), i.column()) for i in headers] == [(0, 0)]
 
 
-def _relations_row(number: int = 2) -> RowView:
-    from mcp_coder.hub.core.assess.relations import RELATIONS, Relation
-
-    relations = (Relation("↳", (DEFAULT_REPO, 1), "↳ sub-issue of #1"),)
-    return _row(number, cells=CellMap({RELATIONS.name: relations}))
-
-
 def _group_model(group_key: tuple[str, int], child: RowView) -> Any:
     from mcp_coder.hub.ui.tree_model import HubTreeModel
 
@@ -242,39 +234,19 @@ def _group_model(group_key: tuple[str, int], child: RowView) -> Any:
     return model
 
 
-def test_group_child_title_shows_relation_symbols(qtmodeltester: Any) -> None:
+def test_work_group_child_title_is_the_plain_render_text(qtmodeltester: Any) -> None:
     from PySide6.QtCore import Qt
 
-    model = _group_model((DEFAULT_REPO, 1), _relations_row())
+    from mcp_coder.hub.core.render import cell
+
+    child = _row(2)
+    model = _group_model((DEFAULT_REPO, 1), child)
     qtmodeltester.check(model, force_py=True)
-    child = model.index(0, COL["title"], model.index(0, 0))
-    assert model.data(child) == "↳ Issue 2"
-    assert model.data(child, Qt.ItemDataRole.ToolTipRole) == (
-        "↳ sub-issue of #1\nIssue 2"
-    )
-    issue = model.index(0, COL["issue"], model.index(0, 0))
-    assert "↳" not in model.data(issue)
-
-
-def test_favourites_child_title_is_plain(qtmodeltester: Any) -> None:
-    from PySide6.QtCore import Qt
-
-    from mcp_coder.hub.core.groups import FAVOURITES_KEY
-
-    model = _group_model(FAVOURITES_KEY, _relations_row())
-    qtmodeltester.check(model, force_py=True)
-    child = model.index(0, COL["title"], model.index(0, 0))
-    assert model.data(child) == "Issue 2"
-    assert model.data(child, Qt.ItemDataRole.ToolTipRole) == "Issue 2"
-
-
-def test_top_level_title_is_plain(qtmodeltester: Any) -> None:
-    from PySide6.QtCore import Qt
-
-    model = _model(_relations_row())
-    qtmodeltester.check(model, force_py=True)
-    assert _data(model, "title", Qt.ItemDataRole.DisplayRole) == "Issue 2"
-    assert _data(model, "title", Qt.ItemDataRole.ToolTipRole) == "Issue 2"
+    index = model.index(0, COL["title"], model.index(0, 0))
+    title_spec = ORDERED_COLUMNS[COL["title"]]
+    assert model.data(index) == cell(child, title_spec).text == "Issue 2"
+    assert "↳" not in model.data(index)
+    assert model.data(index, Qt.ItemDataRole.ToolTipRole) == "Issue 2"
 
 
 def _band() -> Any:
@@ -569,22 +541,6 @@ def test_column_colour_beats_the_attention_tint(qtmodeltester: Any) -> None:
         model.data(model.index(0, 1 + COL["title"]), bg)
         == (ATTENTION_COLOURS[Attention.RED])
     )
-
-
-def test_header_title_carries_no_relation_prefix(qtmodeltester: Any) -> None:
-    from mcp_coder.hub.core.assess.relations import RELATIONS, Relation
-    from mcp_coder.hub.ui.tree_model import HubTreeModel
-
-    relations = (Relation("↳", (DEFAULT_REPO, 9), "↳ sub-issue of #9"),)
-    header = _row(1, cells=CellMap({RELATIONS.name: relations}))
-    child = _row(2)
-    node = GroupNode(
-        key=(DEFAULT_REPO, 1), label="", row=header, children=[child], summary=None
-    )
-    model = HubTreeModel(ORDERED_COLUMNS)
-    model.apply_snapshot(make_snapshot(rows=[header, child], groups=(node,)))
-    qtmodeltester.check(model, force_py=True)
-    assert model.data(model.index(0, COL["title"])) == "Issue 1"
 
 
 def test_sort_reads_the_precomputed_sort_key(qtmodeltester: Any) -> None:

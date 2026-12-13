@@ -14,7 +14,6 @@ from .kept_merged import KeptMergedContributor
 from .next_action import NextActionContributor
 from .pr_cell import PrCellContributor
 from .priority import PriorityContributor
-from .relations import RelationsContributor
 from .status import StatusContributor
 from .tasks import TasksContributor
 from .unowned import UnownedContributor
@@ -26,7 +25,6 @@ CONTRIBUTORS: list[RowContributor] = [
     AttentionContributor(),
     TasksContributor(),
     HoldContributor(),
-    RelationsContributor(),
     WorkOrderContributor(),
     UnownedContributor(),
     JenkinsCellContributor(),

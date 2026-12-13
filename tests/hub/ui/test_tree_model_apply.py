@@ -37,8 +37,6 @@ def _changed(row: RowView, **fields: Any) -> RowView:
     """Return a new rendered row object: ``row`` with ``fields`` replaced."""
     values = {f.name: getattr(row, f.name) for f in dataclasses.fields(row)}
     values.pop("render")
-    values.pop("relation_prefix")
-    values.pop("relation_lines")
     values.update(fields)
     return make_row(**values)
 
