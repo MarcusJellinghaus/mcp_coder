@@ -150,9 +150,16 @@ category, branch and day.
 
 ## Duration analysis and log coverage
 
-MLflow events carry no timestamps. Time analysis (per workflow, per build) and
-the audit of which logs cover a run live in `tools/workflow_timing/`; they read
-Claude Code transcripts, Jenkins builds and the archived MCP server logs.
+Each step carries `started_at`, `ended_at` and `status` in
+`step_N_all_params.json`, and each streamed tool event in `tool_trace` a `ts`
+(UTC). `inspect_mlflow_run.py` shows them in local time: a `Time:` line per
+step, and a `Tool times:` block with a duration where a stamped result pairs
+with its call. Runs logged before these fields existed have neither and show
+`unknown`. The Copilot and langchain blocking paths log no tool event times.
+
+Time analysis (per workflow, per build) and the audit of which logs cover a run
+live in `tools/workflow_timing/`; they read Claude Code transcripts, Jenkins
+builds and the archived MCP server logs.
 
 ## Limitations
 

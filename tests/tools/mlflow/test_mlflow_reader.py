@@ -245,6 +245,25 @@ def test_step_params_default_empty(tmp_path: Path) -> None:
     assert reader.read_step(conv, 2)["params"] == {}
 
 
+def test_step_tool_trace_from_raw_response(tmp_path: Path) -> None:
+    conv = tmp_path / "conversation_data"
+    trace = [
+        {"type": "tool_use_start", "name": "a", "ts": "2026-12-13T09:00:00+00:00"},
+        "not a dict",
+    ]
+    write_step(conv, 1, {"tool_trace": trace})
+    record = reader.read_step(conv, 1)
+    assert record["tool_trace"] == [trace[0]]
+
+
+def test_step_tool_trace_default_empty(tmp_path: Path) -> None:
+    conv = tmp_path / "conversation_data"
+    write_step(conv, 1, _claude_raw())
+    assert reader.read_step(conv, 1)["tool_trace"] == []
+    write_step(conv, 2, None)
+    assert reader.read_step(conv, 2)["tool_trace"] == []
+
+
 def test_run_without_conversation_artifacts(tmp_path: Path) -> None:
     records, problem = reader.read_run_steps(tmp_path.as_uri())
     assert records == []
