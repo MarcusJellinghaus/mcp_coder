@@ -24,3 +24,20 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-13
+
+**Findings**:
+
+pr_info/steps/step_3.md:71 — medium — `_sync` removes rows at one level and then recurses into the kept children, so it computes each child's parent index (`_index_of_node`, through the parent's `pos`) after that level has already changed. The plan only reassigns `pos` in `_reorder` (line 84). The current code calls `_rebuild_pos()` right after each removal and insertion. Without that, a removal or insertion at depth ≥ 2 in the same snapshot as a removal from an earlier sibling at a higher level hands `beginRemoveRows`/`beginInsertRows` the wrong parent index, which corrupts persistent indexes and expand state. State that `_sync` refreshes `mnode.pos` after each removal run and after the append. Add a depth test that removes a higher-level sibling and changes a deeper level in one snapshot.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_3.md (around line 71), state that `_sync` refreshes each node's `pos` mapping (as the current `_rebuild_pos()` does) right after every removal run and right after the append at that level, before it recurses into the kept children. That way `_index_of_node` hands `beginRemoveRows`/`beginInsertRows` the correct parent index at depth ≥ 2. Also add a planned test to `tests/hub/ui/test_tree_model_depth.py`: one snapshot that removes a higher-level sibling and also removes or inserts rows at a deeper level. It asserts that persistent indexes and expand state stay on the correct nodes.
+
+**Changes**:
+
+applied
+applied
