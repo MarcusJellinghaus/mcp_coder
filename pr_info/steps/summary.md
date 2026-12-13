@@ -35,7 +35,7 @@ Part of epic #1768. One PR, six steps, one commit per step.
 | Neutral checked fill: palette `Mid` / `ButtonText` | `hub/ui/chrome.py` `toggle_colours` | Checked no longer looks like a selected tree row. Same 4-tuple, same stylesheet. |
 | Details… row-menu entry | `hub/ui/window_actions.py` `row_menu` | UI-only, not a core Action (Decision 10). Always the last entry, after a separator when core actions precede it. `row_menu` returns `None` only for label-only headers and invalid indexes. |
 | `MARKER_ROLE` (`UserRole + 5`) → `tuple[Attention, str] \| None` | `hub/ui/tree_model.py` | Answered for the Next Action column only. Rows and issue-headed headers are answered in `data()`, where both `row` and `node` are in scope. Label-only headers are answered in `_label_data`. Added to `_SERVED_ROLES`. No new `GroupNode` fields: everything comes from `row`, `node.attention` and `node.attention_lines`, which `_node_changed` already compares. |
-| `_marker_rect`, `_marker_drawer`, `helpEvent` | `hub/ui/delegate.py` | The "!" is read at the start of `paint`. A cell with a marker goes through `_paint_cell` with a drawer that draws the "!", then the elided text offset after it, on the inline-button path as well. `helpEvent` shows the marker text via `QToolTip.showText(..., rect)` only inside the marker rect; the rest of the cell keeps its `ToolTipRole` tooltip. |
+| `_view_option` (shared with `link_rect`), `_marker_rect(index)`, `_marker_colour`, `_marker_drawer`, `helpEvent` | `hub/ui/delegate.py` | The "!" is read at the start of `paint`. A cell with a marker goes through `_paint_cell` with a drawer that draws the "!", then the elided text offset after it, on the inline-button path as well. `helpEvent` shows the marker text via `QToolTip.showText(..., rect)` only inside the marker rect; the rest of the cell keeps its `ToolTipRole` tooltip. |
 
 ### "!" rules
 
@@ -79,6 +79,7 @@ The glyph is bold. Its colour is `ATTENTION_LEVELS[level].marker` (light palette
 - `src/mcp_coder/hub/ui/window_chrome.py`
 - `src/mcp_coder/hub/ui/window_actions.py`
 - `src/mcp_coder/hub/ui/delegate.py`
+- `docs/hub/architecture.md` (`ToggleKind` `filter`: ✓ / ✗ in the text, not the pressed look)
 - `docs/hub/data-model.md` (`hidden_by_show` field, footer segment list)
 - `docs/hub/data-inventory/snapshot-footer.md` (footer zones, `hidden_by_show` segment row)
 - Tests:

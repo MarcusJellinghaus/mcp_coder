@@ -18,6 +18,8 @@ View → Pinned & starred group stays unchanged: native check mark, no tooltip.
 
 - `src/mcp_coder/hub/core/ui_registry.py` — `TOOLBAR_TOGGLES` tooltips, `toggle_text`, the `ToggleKind` docstring
 - `src/mcp_coder/hub/ui/chrome.py` — `toggle_colours`, module and function docstrings
+- `docs/hub/architecture.md` — line 97 defines `ToggleKind` `filter` as "state shown by the
+  pressed look"; update it to say a filter shows its state as ✓ / ✗ before the label.
 - `src/mcp_coder/hub/ui/window_chrome.py` — nothing to change. `_toggle_button` already sets
   `toggle.tooltip` and uses `toggle_text`; `_build_pinned_group_action` uses neither.
 
