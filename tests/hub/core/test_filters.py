@@ -137,7 +137,7 @@ def test_favourites_pass_every_show_toggle(
     "selected_by",
     [("pinned",), ("starred",), ("pinned", "starred")],
 )
-def test_show_favourites_off_drops_favourite_only_rows(
+def test_show_favourites_off_favourite_only_rows_follow_show_toggles(
     selected_by: tuple[str, ...],
 ) -> None:
     favourite = make_row(
@@ -146,8 +146,9 @@ def test_show_favourites_off_drops_favourite_only_rows(
         assignment="me",
         selected_by=selected_by,
     )
-    assert apply_filters([favourite], Filters(show_favourites=False)) == ()
-    assert apply_filters([favourite], Filters()) == (favourite,)
+    assert apply_filters([favourite], Filters(show_favourites=False)) == (favourite,)
+    hidden = Filters(show_favourites=False, show_human=False)
+    assert apply_filters([favourite], hidden) == ()
 
 
 @pytest.mark.parametrize("favourite_selector", ["pinned", "starred"])

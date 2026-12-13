@@ -47,7 +47,7 @@ __all__ = [
     "set_favourite_handler",
 ]
 
-HIDDEN_MESSAGE = "added — hidden by Show favourites off / a column filter"
+HIDDEN_MESSAGE = "starred — hidden by a Show button or a column filter"
 _HIDDEN_TIMEOUT_MS = 10_000
 _TITLE = "Star an issue"
 _PLACEHOLDER = "123, repo#123, owner/repo#123 or issue URL"

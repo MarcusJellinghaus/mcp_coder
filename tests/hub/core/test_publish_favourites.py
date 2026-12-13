@@ -205,4 +205,9 @@ def test_show_favourites_off_has_no_favourites_group(
     del calls
     groups = _show_favourites_publish(monkeypatch, False)
     assert FAVOURITES_KEY not in [key for key, _ in groups]
-    assert {key for key, _ in groups} == {KEY1, KEY2}
+    assert {key for key, _ in groups} == {
+        KEY1,
+        KEY2,
+        ("owner/repo", 3),
+        ("owner/repo", 4),
+    }

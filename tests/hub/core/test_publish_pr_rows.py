@@ -178,15 +178,14 @@ def test_favourite_pr_row_leaves_other_pr_rows_in_pr_group() -> None:
     assert _children(snapshot, PR_GROUP_KEY) == [PR_A8]
 
 
-def test_favourite_only_pr_row_hidden_with_show_favourites_off() -> None:
+def test_starred_only_pr_row_stays_in_pr_group_with_show_favourites_off() -> None:
     settings: dict[str, Any] = {
         "favourites": {"local": ["owner/a#7"]},
         "filters": {"show_favourites": False},
     }
     snapshot = _publish(_state((_pr(PR_A7, selected_by=()), _pr(PR_A8))), settings)
-    assert PR_A7 not in {row.key for row in snapshot.rows}
-    assert PR_A7 in {row.key for row in snapshot.scope_rows}
-    assert _children(snapshot, PR_GROUP_KEY) == [PR_A8]
+    assert _children(snapshot, PR_GROUP_KEY) == [PR_A7, PR_A8]
+    assert FAVOURITES_KEY not in [group.key for group in snapshot.groups]
 
 
 def test_pr_rows_not_dimmed_in_next_tasks_in_groups() -> None:
