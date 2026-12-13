@@ -22,11 +22,6 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import cast
 
-from mcp_coder.config.label_config import (
-    build_label_lookups,
-    get_labels_config_path,
-    load_labels_config,
-)
 from mcp_coder.mcp_workspace_github import (
     GitHubRateLimitError,
     IssueData,
@@ -48,6 +43,7 @@ from ..rate_budget import utc_now
 from ..results import ActionResult
 from ..sources.pr_health import SOURCE_NAME
 from .base import Action, ActionContext
+from .labels import workflow_label_names
 
 logger = logging.getLogger(__name__)
 
@@ -98,12 +94,6 @@ _REVIEW = _Target(
 )
 
 
-def _label_name(internal_id: str) -> str:
-    """Return the workflow label name of ``internal_id`` (bundled ``labels.json``)."""
-    lookups = build_label_lookups(load_labels_config(get_labels_config_path()))
-    return lookups["id_to_name"][internal_id]
-
-
 def _applies(
     target: _Target,
 ) -> Callable[[RowView | None, RepoName | None, HubSnapshot], bool]:
@@ -134,7 +124,7 @@ def _confirm(target: _Target) -> Callable[[RowView | None], str | None]:
     def confirm(row: RowView | None) -> str | None:
         if row is None:
             return None
-        name = _label_name(target.internal_id)
+        name = workflow_label_names()[target.internal_id]
         text = f"Change #{row.key[1]} from {PR_CREATED_LABEL} to {name}? {target.tail}"
         cell = row.cells.get(PR_CELL)
         if target.bot and cell is not None and not cell.bot_on:

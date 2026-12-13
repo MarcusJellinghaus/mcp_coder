@@ -23,11 +23,6 @@ from datetime import UTC
 from types import MappingProxyType
 from typing import cast
 
-from mcp_coder.config.label_config import (
-    build_label_lookups,
-    get_labels_config_path,
-    load_labels_config,
-)
 from mcp_coder.mcp_workspace_github import (
     IssueData,
     RepoIdentifier,
@@ -43,6 +38,7 @@ from ..rate_budget import utc_now
 from ..results import ActionResult
 from ..sources.pr_health import SOURCE_NAME
 from .base import Action, ActionContext
+from .labels import workflow_label_names
 
 logger = logging.getLogger(__name__)
 
@@ -141,12 +137,6 @@ def _force_repo_prs(
     return {SOURCE_NAME: keys} if keys else {}
 
 
-def _label_names() -> dict[str, str]:
-    """Return the workflow label names by internal id (bundled ``labels.json``)."""
-    lookups = build_label_lookups(load_labels_config(get_labels_config_path()))
-    return lookups["id_to_name"]
-
-
 def _run(  # pylint: disable=too-many-locals
     ctx: ActionContext, row: RowView | None
 ) -> ActionResult:
@@ -178,7 +168,7 @@ def _run(  # pylint: disable=too-many-locals
     ):
         return ActionResult(ok=False, message="nothing to merge")
     key = row.key
-    names = _label_names()
+    names = workflow_label_names()
     candidates = {names[i]: i for i in _MERGEABLE_STATUSES if i in names}
     old = next((label for label in issue["labels"] if label in candidates), None)
     from_label_id = candidates[old] if old is not None else row.status.internal_id

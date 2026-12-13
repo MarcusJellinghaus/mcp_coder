@@ -8,11 +8,13 @@ from typing import Any
 
 import pytest
 
+from mcp_coder.hub.core.scheduler import DEBOUNCE, ItemState, due
 from mcp_coder.hub.core.sources import pr_health as pr_health_module
 from mcp_coder.hub.core.sources.pr_health import (
     GRACE,
     OPEN_PRS,
     RECHECK,
+    SOURCE_NAME,
     UNKNOWN_RECHECK,
     UNKNOWN_RETRIES,
     OpenPrs,
@@ -45,6 +47,7 @@ class OpenPrScript:
     prs: list[OpenPullRequest] = field(default_factory=list)
     results: dict[int, PrHealth] = field(default_factory=dict)
     assessed: list[int] = field(default_factory=list)
+    list_error: Exception | None = None
 
 
 @pytest.fixture(name="open_prs")
@@ -55,6 +58,8 @@ def fixture_open_prs(env: Env, monkeypatch: pytest.MonkeyPatch) -> OpenPrScript:
 
     def fake_open_prs(self: FakeCache) -> list[OpenPullRequest]:
         del self
+        if script.list_error is not None:
+            raise script.list_error
         return list(script.prs)
 
     def fake_assess_open_pr(pr: OpenPullRequest, **kwargs: Any) -> PrHealth:
@@ -215,6 +220,38 @@ def test_unknown_pr_row_follows_the_same_rule(open_prs: OpenPrScript) -> None:
     clock.advance(UNKNOWN_RECHECK)
     _open_prs(source, ctx)
     assert open_prs.assessed == [7] * (UNKNOWN_RETRIES + 1)
+
+
+def test_failed_pr_list_after_unknown_does_not_keep_waking(
+    open_prs: OpenPrScript,
+) -> None:
+    open_prs.prs = [_pr(7)]
+    open_prs.results[7] = UNKNOWN
+    clock = FakeClock()
+    source = PrHealthSource(clock=clock)
+    ctx = _pr_ctx()
+    _open_prs(source, ctx)
+    assert source.wake_at() == clock() + UNKNOWN_RECHECK
+
+    open_prs.list_error = RuntimeError("list down")
+    clock.advance(UNKNOWN_RECHECK)
+    rows = _open_prs(source, ctx).rows
+    assert [(row.key[1], row.error) for row in rows] == [
+        (7, "PR list failed: list down")
+    ]
+    assert source.wake_at() is None
+
+    state = ItemState(last_started=clock())
+    clock.advance(DEBOUNCE)
+    _open_prs(source, ctx)
+    assert source.wake_at() is None
+    assert not due(
+        {SOURCE_NAME: state},
+        {SOURCE_NAME: RECHECK},
+        clock(),
+        wakes={SOURCE_NAME: source.wake_at()},
+    )
+    assert open_prs.assessed == [7]
 
 
 def test_pr_row_unknown_then_clean_resets_the_streak(open_prs: OpenPrScript) -> None:

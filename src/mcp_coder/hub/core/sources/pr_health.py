@@ -358,7 +358,7 @@ class PrHealthSource:
                     open_numbers[repo.full_name.casefold()] = numbers
         kept = {row.key for row in rows}
         self._pr_memory = {k: e for k, e in self._pr_memory.items() if k in kept}
-        self._wake = self._unknown_wake()
+        self._wake = self._unknown_wake(now)
         memory = {
             key: _pr_number_update(fact.value.pr_number)
             for key, fact in facts.items()
@@ -708,11 +708,14 @@ class PrHealthSource:
         )
         return fact
 
-    def _unknown_wake(self) -> datetime | None:
-        """Return the earliest ``next_due`` of an ``unknown`` re-checked fast.
+    def _unknown_wake(self, now: datetime) -> datetime | None:
+        """Return the earliest future ``next_due`` of an ``unknown`` re-checked fast.
 
         Issue and PR entries count while their streak is within
-        ``UNKNOWN_RETRIES``; ``None`` when there is none.
+        ``UNKNOWN_RETRIES``; ``None`` when there is none. A ``next_due`` not
+        after ``now`` is skipped: such an entry was not re-assessed this run
+        (a PR row kept from memory after a failed list or cache setup), and
+        a past wake would make the source due at every scheduler gap.
         """
         entries: list[_Entry | _PrEntry] = [
             *self._memory.values(),
@@ -722,6 +725,7 @@ class PrHealthSource:
             entry.next_due
             for entry in entries
             if entry.next_due is not None
+            and entry.next_due > now
             and 1 <= entry.unknown_streak <= UNKNOWN_RETRIES
         ]
         return min(dues, default=None)
