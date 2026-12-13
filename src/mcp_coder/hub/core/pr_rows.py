@@ -8,6 +8,7 @@ the current settings on every build, so toggling a favourite shows without a
 
 from __future__ import annotations
 
+import dataclasses
 from collections.abc import Mapping
 
 from .assess.attention import automated_problems, untrusted_reasons
@@ -80,12 +81,12 @@ def pr_next_action(data: PrRowData, me: str | None) -> tuple[int, str]:
 def _pr_cell(data: PrRowData, memory: RowMemory | None) -> PrCell:
     """Return the PR cell; health flags, merge-ready and notes only with a health.
 
-    Without a health the draft flag comes from the PR list; with one, from
-    ``health.draft`` inside ``health_flags``. The age note comes from
+    The draft flag and merge-ready always follow ``data.draft`` (the PR list,
+    fetched every poll), like ``PrCell.draft``: a health served from memory
+    may hold an older draft state. The age note comes from
     ``memory.pr_unchanged_since``.
     """
-    health = data.health
-    if health is None:
+    if data.health is None:
         return PrCell(
             number=data.key[1],
             url=data.url,
@@ -93,6 +94,7 @@ def _pr_cell(data: PrRowData, memory: RowMemory | None) -> PrCell:
             draft=data.draft,
             flags=(DRAFT_FLAG,) if data.draft else (),
         )
+    health = dataclasses.replace(data.health, draft=data.draft)
     return PrCell(
         number=data.key[1],
         url=data.url,

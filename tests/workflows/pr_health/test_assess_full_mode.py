@@ -304,6 +304,20 @@ class TestReviewCounts:
         assert _counts(health) == (2, 1, 1)
         assert health.trusted_feedback is True
         assert health.untrusted_feedback == (stranger_thread,)
+        assert health.review_watermark == "2024-06-01T00:00:00+00:00"
+
+    def test_no_review_round_leaves_watermark_none(self) -> None:
+        """Without a review round every standing item counts; no watermark."""
+        health, _ = _assess(
+            _empty_pr_feedback(
+                changes_requested=[_review(BEFORE_WATERMARK)],
+                conversation_comments=[_comment(BEFORE_WATERMARK)],
+            ),
+            first_hit_only=False,
+        )
+
+        assert _counts(health) == (0, 1, 1)
+        assert health.review_watermark is None
 
     def test_no_trusted_feedback_counts_zero(self) -> None:
         """Only untrusted feedback: every count is 0."""

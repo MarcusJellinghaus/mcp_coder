@@ -196,17 +196,24 @@ def test_pr_cell_with_health() -> None:
     assert cell.draft is True
 
 
-def test_pr_cell_draft_flag_from_health() -> None:
-    """With a health the draft flag follows ``health.draft``, shown once."""
+def test_pr_cell_draft_flag_shown_once() -> None:
+    """A draft PR with a draft health shows the draft flag once."""
     (row,) = _build(_data(health=replace(OPEN, draft=True), draft=True))
     cell = row.cells.get(PR_CELL)
     assert cell is not None
     assert cell.flags.count(DRAFT_FLAG) == 1
 
-    (row,) = _build(_data(health=OPEN, draft=True))
+
+@pytest.mark.parametrize("fresh_draft", [True, False])
+def test_pr_cell_draft_follows_pr_list_over_cached_health(fresh_draft: bool) -> None:
+    """Cached health and the fresh PR list disagree: flag, cell and merge-ready follow the list."""
+    health = replace(GREEN, draft=not fresh_draft)
+    (row,) = _build(_data(health=health, draft=fresh_draft))
     cell = row.cells.get(PR_CELL)
     assert cell is not None
-    assert DRAFT_FLAG not in cell.flags
+    assert cell.draft is fresh_draft
+    assert (DRAFT_FLAG in cell.flags) is fresh_draft
+    assert cell.merge_ready is not fresh_draft
 
 
 def test_pr_cell_has_no_auto_merge_flag() -> None:

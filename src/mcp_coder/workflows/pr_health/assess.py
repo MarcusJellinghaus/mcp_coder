@@ -53,6 +53,9 @@ class PrHealth:
     items behind ``trusted_feedback`` (same watermark filter, so
     ``trusted_feedback`` is true iff their sum is > 0); they are set whenever
     ``trusted_feedback`` is, except on the ``first_hit_only`` early exit.
+    ``review_watermark`` is the start of the current review round when one
+    filtered the changes-requested reviews and comments; ``None`` = no
+    filter, every standing item counts.
     """
 
     issue_number: int | None
@@ -77,6 +80,7 @@ class PrHealth:
     trusted_threads: int | None = None
     trusted_changes_requested: int | None = None
     trusted_comments: int | None = None
+    review_watermark: str | None = None
     lookup_error: tuple[str, ...] = ()
 
     @property
@@ -547,6 +551,7 @@ def _check_review_comments(
             trusted_threads=trusted_threads,
             trusted_changes_requested=trusted_changes_requested,
             trusted_comments=trusted_comments,
+            review_watermark=watermark,
             untrusted_feedback=tuple(untrusted),
             approved=(
                 None

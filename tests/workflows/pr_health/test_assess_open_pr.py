@@ -180,6 +180,7 @@ class TestFeedbackWithoutIssue:
         assert health.trusted_changes_requested == 2
         assert health.trusted_comments == 0
         assert health.trusted_feedback is True
+        assert health.review_watermark is None
 
     def test_untrusted_changes_requested_review_is_untrusted_feedback(self) -> None:
         """An untrusted changes-requested review goes to ``untrusted_feedback``."""

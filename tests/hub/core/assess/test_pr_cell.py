@@ -63,6 +63,7 @@ CI_PASSED = PrFlag("CI passed", "latest CI run: success")
 CI_RUNNING = {"ci_status": "in_progress", "ci_conclusion": None}
 CI_FAILURE = {"ci_conclusion": "failure"}
 NEWER = "trusted, newer than the last review round"
+WATERMARK = "2024-06-01T00:00:00+00:00"
 
 
 def test_green_pr_has_only_ci_passed() -> None:
@@ -146,12 +147,12 @@ def test_green_pr_has_only_ci_passed() -> None:
             (CI_PASSED, PrFlag("unresolved threads", "2 trusted")),
         ),
         (
-            {"trusted_changes_requested": 1},
+            {"trusted_changes_requested": 1, "review_watermark": WATERMARK},
             (S10,),
             (CI_PASSED, PrFlag("changes requested", f"1 {NEWER}")),
         ),
         (
-            {"trusted_comments": 4},
+            {"trusted_comments": 4, "review_watermark": WATERMARK},
             (S10,),
             (CI_PASSED, PrFlag("comments", f"4 {NEWER}")),
         ),
@@ -258,18 +259,27 @@ def test_mergeability_pending_shows_on_a_draft() -> None:
     ]
 
 
-def test_review_counts_split_into_three_flags() -> None:
+@pytest.mark.parametrize(
+    ("watermark", "dated"),
+    [(WATERMARK, NEWER), (None, "trusted")],
+    ids=["watermark", "no-watermark"],
+)
+def test_review_counts_split_into_three_flags(
+    watermark: str | None, dated: str
+) -> None:
+    """Only a watermark makes the counts "newer than the last review round"."""
     health = replace(
         GREEN,
         trusted_feedback=True,
         trusted_threads=3,
         trusted_changes_requested=1,
         trusted_comments=2,
+        review_watermark=watermark,
     )
     assert health_flags(health)[1:] == [
         PrFlag("unresolved threads", "3 trusted"),
-        PrFlag("changes requested", f"1 {NEWER}"),
-        PrFlag("comments", f"2 {NEWER}"),
+        PrFlag("changes requested", f"1 {dated}"),
+        PrFlag("comments", f"2 {dated}"),
     ]
 
 

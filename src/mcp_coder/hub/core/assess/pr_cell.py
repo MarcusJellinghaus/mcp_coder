@@ -119,6 +119,7 @@ CI_RUNNING = "CI running"
 DRAFT_FLAG = PrFlag("draft", "draft pull request")
 
 _NEWER = "trusted, newer than the last review round"
+_STANDING = "trusted"
 
 
 def _ci_failing(health: PrHealth) -> PrFlag:
@@ -188,7 +189,9 @@ def _count_flag(text: str, count: int | None, source: str) -> list[PrFlag]:
 def _review_flags(health: PrHealth) -> list[PrFlag]:
     """Return the alert, review and trust flags.
 
-    Alerts count only once ``alerts_final`` is true.
+    Alerts count only once ``alerts_final`` is true. The changes-requested
+    and comment counts say "newer than the last review round" only when a
+    review watermark filtered them.
     """
     flags: list[PrFlag] = []
     if health.alerts_final and health.alerts:
@@ -198,9 +201,10 @@ def _review_flags(health: PrHealth) -> list[PrFlag]:
                 f"{len(health.alerts)} open code-scanning alert(s)",
             )
         )
-    flags += _count_flag("unresolved threads", health.trusted_threads, "trusted")
-    flags += _count_flag("changes requested", health.trusted_changes_requested, _NEWER)
-    flags += _count_flag("comments", health.trusted_comments, _NEWER)
+    flags += _count_flag("unresolved threads", health.trusted_threads, _STANDING)
+    dated = _NEWER if health.review_watermark is not None else _STANDING
+    flags += _count_flag("changes requested", health.trusted_changes_requested, dated)
+    flags += _count_flag("comments", health.trusted_comments, dated)
     if logins := health.untrusted_logins:
         authors = ", ".join(f"@{login}" for login in logins)
         flags.append(PrFlag("untrusted feedback", f"from {authors} — review manually"))
