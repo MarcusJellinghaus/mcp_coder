@@ -184,7 +184,11 @@ Claude's `input_tokens` excludes cache tokens, so `total_tokens` is `input_token
 - `step_N_prompt.txt` — the prompt text
 - `step_N_conversation.json` — full request/response data
 - `step_N_all_params.json` — all parameters of the step
-- `step_N_tool_trace.json` — tool calls and results, when the step emitted tool events
+- `step_N_tool_trace.json` — tool calls and results, when the step emitted tool events.
+  Each streamed `tool_use_start` / `tool_result` carries `ts`, the aware UTC ISO 8601
+  time the response assembler received it. The Copilot and langchain blocking paths of
+  `prompt_llm` bypass the assembler and have no event times. Claude's trace holds only
+  `tool_use_start` until tool results are mapped from its stream.
 
 **Learn more about MLflow**:
 - [MLflow Tracking Documentation](https://mlflow.org/docs/latest/tracking/)

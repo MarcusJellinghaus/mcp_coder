@@ -1,5 +1,7 @@
 """Tests for LLM type definitions."""
 
+from unittest.mock import ANY
+
 from mcp_coder.llm.types import (
     LLM_RESPONSE_VERSION,
     SUPPORTED_PROVIDERS,
@@ -224,6 +226,7 @@ class TestResponseAssemblerToolTrace:
                 "name": "read_file",
                 "args": {"path": "x.py"},
                 "tool_call_id": "tc_1",
+                "ts": ANY,
             }
         ]
 
@@ -245,6 +248,7 @@ class TestResponseAssemblerToolTrace:
                 "name": "read_file",
                 "output": "content",
                 "tool_call_id": "tc_1",
+                "ts": ANY,
             }
         ]
 
