@@ -521,7 +521,7 @@ def test_favourite_pr_is_a_candidate(
     rows = {row.key[1]: row for row in open_prs.rows}
     assert rows[8].selected_by == selected_by
     assert (9 in rows) is (mode == "all")
-    assert all("local_favourites" not in row.selected_by for row in open_prs.rows)
+    assert all("starred" not in row.selected_by for row in open_prs.rows)
 
 
 def test_favourite_that_is_an_open_issue_fetches_no_list(env: Env) -> None:

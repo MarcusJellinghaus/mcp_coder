@@ -16,6 +16,7 @@ from mcp_coder.hub.core.columns.basic import (
     LOCAL_FAVOURITE_MARKER,
     LOCAL_FAVOURITE_TIP,
     NEXT_ACTION_COLUMN,
+    PINNED_MARKER,
     REPO_COLUMN,
     STATUS_COLUMN,
     TITLE_COLUMN,
@@ -181,10 +182,10 @@ def test_title_column(row: RowView, expected: tuple[Any, ...]) -> None:
     [
         (("active",), "Fix Login", []),
         ((LOCAL_FAVOURITES,), "★ Fix Login", [LOCAL_FAVOURITE_TIP]),
-        ((FAVOURITES,), "Fix Login", [LABEL_FAVOURITE_TIP]),
+        ((FAVOURITES,), "📌 Fix Login", [LABEL_FAVOURITE_TIP]),
         (
             ("active", FAVOURITES, LOCAL_FAVOURITES),
-            "★ Fix Login",
+            "📌 ★ Fix Login",
             [LOCAL_FAVOURITE_TIP, LABEL_FAVOURITE_TIP],
         ),
     ],
@@ -200,9 +201,10 @@ def test_title_column_favourite_marker_and_tooltip(
 
 
 def test_title_favourite_constants() -> None:
+    assert PINNED_MARKER == "📌 "
     assert LOCAL_FAVOURITE_MARKER == "★ "
-    assert LOCAL_FAVOURITE_TIP == "favourite on this machine"
-    assert LABEL_FAVOURITE_TIP == "favourite by GitHub label"
+    assert LOCAL_FAVOURITE_TIP == "starred on this machine"
+    assert LABEL_FAVOURITE_TIP == "pinned by GitHub label"
 
 
 @pytest.mark.parametrize(

@@ -259,4 +259,4 @@ def test_row_menu_lists_open_refresh_issue_favourite_and_history() -> None:
             scope="row",
         )
     ]
-    assert labels == ["Open issue", "Refresh issue", "Add to favourites", "History"]
+    assert labels == ["Open issue", "Refresh issue", "Star", "History"]

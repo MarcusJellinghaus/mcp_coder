@@ -101,7 +101,7 @@ def test_active_favourite_is_selected_by_both() -> None:
 
 def test_selector_spec() -> None:
     assert (FAVOURITES_SELECTOR.name, FAVOURITES_SELECTOR.order) == (FAVOURITES, 300)
-    assert FAVOURITES == "favourites"
+    assert FAVOURITES == "pinned"
 
 
 def test_is_favourite() -> None:
@@ -130,7 +130,7 @@ def test_is_favourite_covers_both_kinds(
 
 
 def test_favourite_selector_names() -> None:
-    assert LOCAL_FAVOURITES == "local_favourites"
+    assert LOCAL_FAVOURITES == "starred"
     assert frozenset({FAVOURITES, LOCAL_FAVOURITES}) == FAVOURITE_SELECTORS
 
 

@@ -174,7 +174,7 @@ def test_apply_filters_ignores_dormant_and_empty_entries() -> None:
 
 def test_apply_filters_column_stage_has_no_favourites_exception() -> None:
     favourite = _row(
-        "a", 1, status=_STATUS_02, category="bot_pickup", selected_by=("favourites",)
+        "a", 1, status=_STATUS_02, category="bot_pickup", selected_by=("pinned",)
     )
     plain = _row("b", 2, status=_STATUS_02, category="bot_pickup")
     show_off = Filters(show_bot=False)

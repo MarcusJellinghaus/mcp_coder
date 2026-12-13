@@ -389,7 +389,7 @@ def test_add_favourite_menu_entry_has_its_shortcut(
 
     window = make_hub_window()
     view = window.menu("View")
-    entry = next(a for a in view.actions() if a.text() == "Add favourite…")
+    entry = next(a for a in view.actions() if a.text() == "Star an issue…")
     assert entry.shortcut() == QKeySequence("Ctrl+Shift+F")
     refresh = next(a for a in view.actions() if a.text() == "Refresh")
     assert refresh is window.refresh_action

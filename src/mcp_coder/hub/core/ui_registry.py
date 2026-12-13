@@ -98,7 +98,7 @@ MENU_ENTRIES: list[MenuEntry] = [
     MenuEntry(
         "View",
         "add_favourite",
-        "Add favourite…",
+        "Star an issue…",
         40,
         "add_favourite_dialog",
         shortcut="Ctrl+Shift+F",

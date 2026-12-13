@@ -33,14 +33,17 @@ LABEL_MARKER = "⏸"
 HELD_TIP = "Held — the bot will not start work on this issue."
 """First line of the Issue tooltip of a held row."""
 
+PINNED_MARKER = "📌 "
+"""Title cell prefix of a row pinned by GitHub label."""
+
 LOCAL_FAVOURITE_MARKER = "★ "
-"""Title cell prefix of a favourite on this machine."""
+"""Title cell prefix of a row starred on this machine."""
 
-LOCAL_FAVOURITE_TIP = "favourite on this machine"
-"""Title tooltip line of a local favourite."""
+LOCAL_FAVOURITE_TIP = "starred on this machine"
+"""Title tooltip line of a starred row."""
 
-LABEL_FAVOURITE_TIP = "favourite by GitHub label"
-"""Title tooltip line of a label favourite."""
+LABEL_FAVOURITE_TIP = "pinned by GitHub label"
+"""Title tooltip line of a pinned row."""
 
 FOR_ISSUES_TIP = "for"
 """Prefix of the Title tooltip line naming the issues a PR row's PR is for."""
@@ -89,17 +92,18 @@ def _issue_tip(row: RowView) -> str:
 
 
 def _title_text(row: RowView) -> str:
-    """Return the title, prefixed with ``★ `` for a local favourite.
+    """Return the title, prefixed with ``📌 `` when pinned and ``★ `` when starred.
 
-    The sort key stays the casefolded title, so the marker does not change
-    the sort.
+    A row both pinned and starred shows ``📌 ★ title``. The sort key stays
+    the casefolded title, so the markers do not change the sort.
     """
-    marker = LOCAL_FAVOURITE_MARKER if is_local_favourite(row) else ""
-    return f"{marker}{row.title}"
+    pinned = PINNED_MARKER if FAVOURITES in row.selected_by else ""
+    starred = LOCAL_FAVOURITE_MARKER if is_local_favourite(row) else ""
+    return f"{pinned}{starred}{row.title}"
 
 
 def _title_tip(row: RowView) -> str:
-    """Return the title, one line per favourite kind, then ``for #N, #M``.
+    """Return the title, a starred and a pinned line when they apply, then ``for #N, #M``.
 
     The ``for`` line names the cached issues a PR row's branch or closing
     references point to; rows without such issues have no ``for`` line.

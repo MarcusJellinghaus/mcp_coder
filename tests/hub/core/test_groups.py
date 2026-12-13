@@ -1,4 +1,4 @@
-"""Tests for hub.core.groups: the groupers and the favourites lift."""
+"""Tests for hub.core.groups: the groupers and the Pinned & starred lift."""
 
 from __future__ import annotations
 
@@ -49,7 +49,7 @@ def _epic_links() -> LinkIndex:
     )
 
 
-FAV = ("favourites",)
+FAV = ("pinned",)
 
 
 def test_flat_grouper_one_node_per_row_in_order() -> None:
@@ -213,7 +213,7 @@ def test_work_group_empty() -> None:
 
 
 def _lift_row(number: int, *, favourite: bool = False, **overrides: Any) -> RowView:
-    selected_by = ("active", "favourites") if favourite else ("active",)
+    selected_by = ("active", "pinned") if favourite else ("active",)
     return make_row(
         key=("owner/repo", number),
         title=f"Issue {number}",
@@ -245,7 +245,7 @@ def test_lift_flat_grouper_moves_favourite_into_first_group() -> None:
         ("owner/repo", 3),
     ]
     group = lifted[0]
-    assert group.label == FAVOURITES_LABEL
+    assert group.label == FAVOURITES_LABEL == "Pinned & starred"
     assert group.row is None
     assert group.children == [fav]
     assert group.summary is None

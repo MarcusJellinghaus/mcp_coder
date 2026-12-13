@@ -328,7 +328,7 @@ def test_favourite_label_never_triggers_a_session_or_bot_run(
         _inputs(_view(issues={KEY1: Fact(issue, NOW)})), registries
     )
     (row,) = snapshot.scope_rows
-    assert row.selected_by == ("favourites",)
+    assert row.selected_by == ("pinned",)
     assert row.context is True
     assert row.next_action == ""
 
