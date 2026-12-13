@@ -56,6 +56,7 @@ from .model import (
     ISSUE,
     AssessContext,
     Fact,
+    GroupNode,
     HubSnapshot,
     IssueKey,
     PartKey,
@@ -247,14 +248,15 @@ def reuse_previous(prev: HubSnapshot, new: HubSnapshot) -> HubSnapshot:
         return by_key.get(row.key, row)
 
     rows = tuple(pick(row) for row in new.rows)
-    groups = tuple(
-        dataclasses.replace(
+
+    def reuse(node: GroupNode) -> GroupNode:
+        return dataclasses.replace(
             node,
             row=pick(node.row) if node.row is not None else None,
-            children=[pick(child) for child in node.children],
+            children=[reuse(child) for child in node.children],
         )
-        for node in new.groups
-    )
+
+    groups = tuple(reuse(node) for node in new.groups)
     if len(groups) == len(prev.groups) and all(
         a == b for a, b in zip(groups, prev.groups, strict=True)
     ):

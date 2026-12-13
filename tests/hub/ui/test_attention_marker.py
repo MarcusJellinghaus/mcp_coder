@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 
 from mcp_coder.hub.core.columns import COLUMNS
-from mcp_coder.hub.core.groups import attention_lines_text
+from mcp_coder.hub.core.groups import attention_lines_text, leaf
 from mcp_coder.hub.core.model import Attention, GroupNode, RowView
 from tests.hub.builders import DEFAULT_REPO, make_row, make_snapshot
 
@@ -55,7 +55,7 @@ def _header(
         key=(DEFAULT_REPO, 100),
         label="Epic",
         row=row,
-        children=children,
+        children=[leaf(child) for child in children],
         summary=None,
         attention=attention,
         attention_lines=lines,

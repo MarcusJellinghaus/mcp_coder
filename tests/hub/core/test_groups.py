@@ -20,6 +20,7 @@ from mcp_coder.hub.core.groups import (
     header_text,
     header_tooltip,
     is_pinned_group,
+    leaf,
     lift_favourites,
     lift_label_groups,
     with_header_attention,
@@ -42,6 +43,11 @@ CHILD_B: IssueKey = (DEFAULT_REPO, 12)
 
 def _row(key: IssueKey) -> RowView:
     return make_row(key=key, title=f"Issue {key[1]}")
+
+
+def _rows(node: GroupNode) -> list[RowView | None]:
+    """Return the rows of ``node``'s children (``None`` for a label-only child)."""
+    return [child.row for child in node.children]
 
 
 def _epic_links() -> LinkIndex:
@@ -87,7 +93,7 @@ def test_work_group_epic_row_heads_its_children() -> None:
     assert node.key == EPIC
     assert node.row is rows[1]
     assert node.label == "Issue 10"
-    assert node.children == [rows[0], rows[2]]
+    assert _rows(node) == [rows[0], rows[2]]
     assert node.summary == "(1/3)"
 
 
@@ -100,7 +106,7 @@ def test_work_group_header_not_a_row_gives_label_only_node() -> None:
     assert node.key == EPIC
     assert node.row is None
     assert node.label == "#10 The epic"
-    assert node.children == rows
+    assert _rows(node) == rows
     assert node.summary == "(1/3)"
 
 
@@ -125,7 +131,7 @@ def test_work_group_no_header_gives_linked_issues_label() -> None:
     assert node.key == first
     assert node.row is None
     assert node.label == "linked issues"
-    assert node.children == rows
+    assert _rows(node) == rows
     assert node.summary is None
 
 
@@ -144,7 +150,7 @@ def test_work_group_header_child_keeps_group_key() -> None:
     assert node.key == group_key
     assert node.row is not None
     assert node.row.key == header
-    assert node.children == [rows[0]]
+    assert _rows(node) == [rows[0]]
 
 
 def test_work_group_order_follows_best_member() -> None:
@@ -164,9 +170,9 @@ def test_work_group_order_follows_best_member() -> None:
     nodes = WorkGroupGrouper().group(rows, links, {})
     assert [node.key for node in nodes] == [other, EPIC]
     assert nodes[0].row is rows[2]
-    assert nodes[0].children == [rows[0]]
+    assert _rows(nodes[0]) == [rows[0]]
     assert nodes[1].row is rows[3]
-    assert nodes[1].children == [rows[1]]
+    assert _rows(nodes[1]) == [rows[1]]
 
 
 def test_work_group_standalone_rows_are_plain_nodes() -> None:
@@ -191,7 +197,7 @@ def test_work_group_filtered_member_leaves_the_rest() -> None:
     nodes = WorkGroupGrouper().group(rows, _epic_links(), {})
     assert len(nodes) == 1
     assert nodes[0].row is rows[0]
-    assert nodes[0].children == [rows[1]]
+    assert _rows(nodes[0]) == [rows[1]]
 
 
 def test_work_group_all_members_filtered_gives_no_node() -> None:
@@ -230,7 +236,11 @@ def _lift_row(number: int, *, favourite: bool = False, **overrides: Any) -> RowV
 
 def _node(row: RowView, *children: RowView) -> GroupNode:
     return GroupNode(
-        key=row.key, label=row.title, row=row, children=list(children), summary=None
+        key=row.key,
+        label=row.title,
+        row=row,
+        children=[leaf(child) for child in children],
+        summary=None,
     )
 
 
@@ -253,7 +263,7 @@ def test_lift_flat_grouper_moves_favourite_into_first_group() -> None:
     group = lifted[0]
     assert group.label == FAVOURITES_LABEL == "Pinned & starred"
     assert group.row is None
-    assert group.children == [fav]
+    assert _rows(group) == [fav]
     assert group.summary is None
 
 
@@ -264,12 +274,12 @@ def test_lift_favourite_header_with_other_child_keeps_label_only_header() -> Non
     node = _node(header, child)
     lifted = lift_favourites([node], rows)
     assert [n.key for n in lifted] == [FAVOURITES_KEY, header.key]
-    assert lifted[0].children == [header]
+    assert _rows(lifted[0]) == [header]
     kept = lifted[1]
     assert kept.row is None
     assert kept.key == node.key
     assert kept.label == node.label
-    assert kept.children == [child]
+    assert _rows(kept) == [child]
 
 
 def test_lift_favourite_epic_head_leaves_header_with_its_counter() -> None:
@@ -281,7 +291,7 @@ def test_lift_favourite_epic_head_leaves_header_with_its_counter() -> None:
     assert [n.key for n in lifted] == [FAVOURITES_KEY, EPIC]
     kept = lifted[1]
     assert kept.row is None
-    assert kept.children == [child_a, child_b]
+    assert _rows(kept) == [child_a, child_b]
     assert kept.summary == "(1/3)"
     assert header_text(kept).startswith("Issue 10 (1/3)")
 
@@ -292,7 +302,7 @@ def test_lift_drops_node_whose_header_and_children_are_all_favourites() -> None:
     rows = [header, child]
     lifted = lift_favourites([_node(header, child)], rows)
     assert [n.key for n in lifted] == [FAVOURITES_KEY]
-    assert lifted[0].children == [header, child]
+    assert _rows(lifted[0]) == [header, child]
 
 
 def test_lift_moves_favourite_child_out_of_group() -> None:
@@ -302,9 +312,9 @@ def test_lift_moves_favourite_child_out_of_group() -> None:
     rows = [header, fav, other]
     lifted = lift_favourites([_node(header, fav, other)], rows)
     assert [n.key for n in lifted] == [FAVOURITES_KEY, header.key]
-    assert lifted[0].children == [fav]
+    assert _rows(lifted[0]) == [fav]
     assert lifted[1].row == header
-    assert lifted[1].children == [other]
+    assert _rows(lifted[1]) == [other]
 
 
 def test_lift_favourites_follow_rows_order() -> None:
@@ -315,7 +325,7 @@ def test_lift_favourites_follow_rows_order() -> None:
     nodes = [_node(third), _node(second), _node(first)]
     lifted = lift_favourites(nodes, rows)
     assert [n.key for n in lifted] == [FAVOURITES_KEY]
-    assert lifted[0].children == [first, second, third]
+    assert _rows(lifted[0]) == [first, second, third]
 
 
 def test_lift_keeps_untouched_empty_node() -> None:
@@ -339,7 +349,7 @@ def test_append_pr_group_adds_label_only_group_last() -> None:
     assert group.label == PR_GROUP_LABEL
     assert group.row is None
     assert group.summary is None
-    assert group.children == [pr_8, pr_3]
+    assert _rows(group) == [pr_8, pr_3]
 
 
 def test_append_pr_group_without_pr_rows_is_unchanged() -> None:
@@ -397,11 +407,11 @@ def test_lift_labels_moves_label_only_header_out_of_work_group() -> None:
     assert group.label == "Label: bug"
     assert group.row is None
     assert group.summary is None
-    assert group.children == [header]
+    assert _rows(group) == [header]
     kept = lifted[1]
     assert kept.row is None
     assert kept.label == node.label
-    assert kept.children == [child]
+    assert _rows(kept) == [child]
 
 
 def test_lift_labels_drops_emptied_node() -> None:
@@ -497,7 +507,11 @@ def test_is_pinned_group() -> None:
 
 def _label_node(*children: RowView, summary: str | None = None) -> GroupNode:
     return GroupNode(
-        key=EPIC, label="#10 Epic", row=None, children=list(children), summary=summary
+        key=EPIC,
+        label="#10 Epic",
+        row=None,
+        children=[leaf(child) for child in children],
+        summary=summary,
     )
 
 
@@ -577,7 +591,7 @@ def test_header_attention_is_value_equal_across_calls() -> None:
 
 
 def test_header_text_without_summary_or_attention() -> None:
-    node = GroupNode(PR_GROUP_KEY, PR_GROUP_LABEL, None, [_row(CHILD_A)], None)
+    node = GroupNode(PR_GROUP_KEY, PR_GROUP_LABEL, None, [leaf(_row(CHILD_A))], None)
     assert header_text(node) == "Pull requests without issue — 1"
 
 

@@ -149,9 +149,14 @@ class _Group:
     def __init__(self, node: GroupNode) -> None:
         self.key: GroupKey = node.key
         self.node = node
-        self.children: list[RowView] = list(node.children)
+        self.children: list[RowView] = _child_rows(node)
         self.child_pos: dict[IssueKey, int] = {}
         self.id = next(_ids)
+
+
+def _child_rows(node: GroupNode) -> list[RowView]:
+    """Return the rows of ``node``'s children, the one level this model shows."""
+    return [child.row for child in node.children if child.row is not None]
 
 
 def _runs(positions: Iterable[int]) -> list[tuple[int, int]]:
@@ -330,7 +335,8 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
         Returns:
             Whether a child was removed or added.
         """
-        keys = {child.key for child in node.children}
+        rows = _child_rows(node)
+        keys = {child.key for child in rows}
         parent = self.createIndex(self._pos[group.key], 0)
         gone = [i for i, child in enumerate(group.children) if child.key not in keys]
         for first, last in _runs(gone):
@@ -338,7 +344,7 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
             del group.children[first : last + 1]
             self.endRemoveRows()
         present = {child.key for child in group.children}
-        added = [child for child in node.children if child.key not in present]
+        added = [child for child in rows if child.key not in present]
         if added:
             start = len(group.children)
             self.beginInsertRows(parent, start, start + len(added) - 1)
@@ -398,11 +404,11 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
                     reorder
                     or old_head != new_head
                     or resorts(old_node.row, node.row)
-                    or [c.key for c in old_node.children]
-                    != [c.key for c in node.children]
+                    or [c.key for c in _child_rows(old_node)]
+                    != [c.key for c in _child_rows(node)]
                 )
             group.node = node
-            fresh = {child.key: child for child in node.children}
+            fresh = {child.key: child for child in _child_rows(node)}
             for i, old in enumerate(group.children):
                 new = fresh[old.key]
                 if new is not old:
@@ -429,7 +435,7 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
         groups = [self._by_key[key] for key in self._snapshot_order]
         if self._sort is None:
             for group in groups:
-                group.children = list(group.node.children)
+                group.children = _child_rows(group.node)
         else:
             groups = self._sorted(groups, *self._sort)
         self._groups = groups
@@ -454,7 +460,7 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
             return cell(row, spec).sort_key
 
         for group in groups:
-            group.children = sorted(group.node.children, key=row_key, reverse=desc)
+            group.children = sorted(_child_rows(group.node), key=row_key, reverse=desc)
         # snapshot order: Pinned & starred, then label groups in view.extra_labels order
         pinned = [g for g in groups if is_pinned_group(g.key)]
         last = [g for g in groups if g.key == PR_GROUP_KEY]

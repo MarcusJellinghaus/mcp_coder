@@ -9,7 +9,13 @@ import pytest
 
 from mcp_coder.hub.core.assess.epic import PROGRESS
 from mcp_coder.hub.core.columns import COLUMNS
-from mcp_coder.hub.core.groups import FAVOURITES_KEY, PR_GROUP_KEY, PR_GROUP_LABEL
+from mcp_coder.hub.core.groups import (
+    FAVOURITES_KEY,
+    PR_GROUP_KEY,
+    PR_GROUP_LABEL,
+    iter_rows,
+    leaf,
+)
 from mcp_coder.hub.core.labels import load_label_catalogue
 from mcp_coder.hub.core.model import (
     CellMap,
@@ -43,7 +49,11 @@ def _node(
     row: RowView, children: Sequence[RowView] = (), summary: str | None = None
 ) -> GroupNode:
     return GroupNode(
-        key=row.key, label=row.title, row=row, children=list(children), summary=summary
+        key=row.key,
+        label=row.title,
+        row=row,
+        children=[leaf(child) for child in children],
+        summary=summary,
     )
 
 
@@ -54,14 +64,18 @@ def _header(
         key=(DEFAULT_REPO, number),
         label=label,
         row=None,
-        children=list(children),
+        children=[leaf(child) for child in children],
         summary=summary,
     )
 
 
+def _header_at(key: GroupKey, label: str, *children: RowView) -> GroupNode:
+    return GroupNode(key, label, None, [leaf(child) for child in children], None)
+
+
 def _snap(*groups: GroupNode) -> HubSnapshot:
     rows = [g.row for g in groups if g.row is not None]
-    rows += [child for g in groups for child in g.children]
+    rows += [row for g in groups for row in iter_rows(g)]
     return make_snapshot(rows=rows, groups=groups)
 
 
@@ -328,7 +342,9 @@ def test_favourites_group_stays_first_under_any_sort(qtmodeltester: Any) -> None
 
     model = _model()
     fav_a, fav_b = _row(1, "n"), _row(2, "m")
-    favourites = GroupNode(FAVOURITES_KEY, "Favourites", None, [fav_a, fav_b], None)
+    favourites = GroupNode(
+        FAVOURITES_KEY, "Favourites", None, [leaf(fav_a), leaf(fav_b)], None
+    )
     node_x, node_y = _node(_row(3, "b")), _node(_row(4, "y"))
     model.apply_snapshot(_snap(favourites, node_x, node_y))
     qtmodeltester.check(model, force_py=True)
@@ -354,11 +370,11 @@ LABEL_BUG_KEY: GroupKey = ("label:bug", 0)
 
 def _pinned_snapshot(label_child: RowView | None = None) -> HubSnapshot:
     """Favourites, "Label: bug", a work group and the PR group, snapshot order."""
-    favourites = GroupNode(FAVOURITES_KEY, "Favourites", None, [_row(1, "n")], None)
+    favourites = _header_at(FAVOURITES_KEY, "Favourites", _row(1, "n"))
     label_child = label_child if label_child is not None else _row(2, "z")
-    label_group = GroupNode(LABEL_BUG_KEY, "Label: bug", None, [label_child], None)
+    label_group = _header_at(LABEL_BUG_KEY, "Label: bug", label_child)
     work = _node(_row(3, "m"), [_row(4, "a")])
-    pr_group = GroupNode(PR_GROUP_KEY, PR_GROUP_LABEL, None, [_row(5, "b")], None)
+    pr_group = _header_at(PR_GROUP_KEY, PR_GROUP_LABEL, _row(5, "b"))
     return _snap(favourites, label_group, work, pr_group)
 
 
@@ -421,7 +437,7 @@ def test_index_of_tells_child_from_header_when_child_key_is_group_key(
         key=(DEFAULT_REPO, 1),
         label=header.title,
         row=header,
-        children=[child],
+        children=[leaf(child)],
         summary="(0/1)",
     )
     model.apply_snapshot(_snap(group))

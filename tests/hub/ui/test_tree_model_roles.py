@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 
 from mcp_coder.hub.core.columns import COLUMNS
+from mcp_coder.hub.core.groups import iter_rows, leaf
 from mcp_coder.hub.core.model import (
     Attention,
     GroupNode,
@@ -153,7 +154,7 @@ def test_label_only_group_tooltip_is_its_summary(qtmodeltester: Any) -> None:
         key=(DEFAULT_REPO, 100),
         label="Epic",
         row=None,
-        children=[child],
+        children=[leaf(child)],
         summary="(3/10)",
     )
     snapshot: HubSnapshot = make_snapshot(rows=[child], groups=(header,))
@@ -172,7 +173,7 @@ def _attention_node(lines: tuple[str, ...]) -> GroupNode:
         key=(DEFAULT_REPO, 100),
         label="Epic",
         row=None,
-        children=[_row(2), _row(3)],
+        children=[leaf(_row(2)), leaf(_row(3))],
         summary=None,
         attention=Attention.DARK_RED,
         attention_lines=lines,
@@ -187,7 +188,7 @@ def test_label_only_group_shows_its_attention(qtmodeltester: Any) -> None:
 
     node = _attention_node(("repo#2 Issue 2",))
     model = HubTreeModel(ORDERED_COLUMNS)
-    model.apply_snapshot(make_snapshot(rows=node.children, groups=(node,)))
+    model.apply_snapshot(make_snapshot(rows=list(iter_rows(node)), groups=(node,)))
     qtmodeltester.check(model, force_py=True)
 
     assert _data(model, "title", Qt.ItemDataRole.DisplayRole) == header_text(node)
@@ -209,7 +210,8 @@ def test_changed_attention_lines_repaint_the_header(qtmodeltester: Any) -> None:
 
     node = _attention_node(("repo#2 Issue 2",))
     model = HubTreeModel(ORDERED_COLUMNS)
-    model.apply_snapshot(make_snapshot(rows=node.children, groups=(node,)))
+    rows = list(iter_rows(node))
+    model.apply_snapshot(make_snapshot(rows=rows, groups=(node,)))
     qtmodeltester.check(model, force_py=True)
 
     changed: list[Any] = []
@@ -217,7 +219,7 @@ def test_changed_attention_lines_repaint_the_header(qtmodeltester: Any) -> None:
     model.dataChanged.connect(lambda tl, br, *_: changed.append(tl))
     lines = ("repo#2 Issue 2", "repo#3 Issue 3")
     new = dataclasses.replace(node, attention_lines=lines)
-    model.apply_snapshot(make_snapshot(rows=node.children, groups=(new,)))
+    model.apply_snapshot(make_snapshot(rows=rows, groups=(new,)))
     headers = [i for i in changed if not i.parent().isValid()]
     assert [(i.row(), i.column()) for i in headers] == [(0, 0)]
 
@@ -227,7 +229,7 @@ def _group_model(group_key: tuple[str, int], child: RowView) -> Any:
 
     header = _row(1)
     node = GroupNode(
-        key=group_key, label="", row=header, children=[child], summary=None
+        key=group_key, label="", row=header, children=[leaf(child)], summary=None
     )
     model = HubTreeModel(ORDERED_COLUMNS)
     model.apply_snapshot(make_snapshot(rows=[header, child], groups=(node,)))
@@ -377,7 +379,11 @@ def test_label_only_group_is_bold_on_the_band(qtmodeltester: Any) -> None:
 
     child = _row(2)
     node = GroupNode(
-        key=(DEFAULT_REPO, 100), label="Epic", row=None, children=[child], summary=None
+        key=(DEFAULT_REPO, 100),
+        label="Epic",
+        row=None,
+        children=[leaf(child)],
+        summary=None,
     )
     model = HubTreeModel(ORDERED_COLUMNS)
     model.apply_snapshot(make_snapshot(rows=[child], groups=(node,)))
@@ -395,7 +401,7 @@ def test_favourites_group_is_bold_on_the_band(qtmodeltester: Any) -> None:
         key=FAVOURITES_KEY,
         label="Favourites",
         row=None,
-        children=[child],
+        children=[leaf(child)],
         summary=None,
     )
     model = HubTreeModel(ORDERED_COLUMNS)
@@ -420,7 +426,11 @@ def test_header_with_attention_keeps_its_tint_and_is_bold(
     header = _row(1, attention=Attention.YELLOW)
     child = _row(2)
     node = GroupNode(
-        key=(DEFAULT_REPO, 1), label="", row=header, children=[child], summary=None
+        key=(DEFAULT_REPO, 1),
+        label="",
+        row=header,
+        children=[leaf(child)],
+        summary=None,
     )
     model = HubTreeModel(ORDERED_COLUMNS)
     model.apply_snapshot(make_snapshot(rows=[header, child], groups=(node,)))
@@ -554,16 +564,14 @@ def test_sort_reads_the_precomputed_sort_key(qtmodeltester: Any) -> None:
     header = _row(1, columns=columns)
     children = [_row(n, columns=columns) for n in (2, 3)]
     node = GroupNode(
-        key=(DEFAULT_REPO, 1), label="", row=header, children=children, summary=None
+        key=(DEFAULT_REPO, 1),
+        label="",
+        row=header,
+        children=[leaf(child) for child in children],
+        summary=None,
     )
     loose = [_row(n, columns=columns) for n in (4, 5)]
-    groups = (
-        node,
-        *(
-            GroupNode(key=r.key, label=r.title, row=r, children=[], summary=None)
-            for r in loose
-        ),
-    )
+    groups = (node, *(leaf(r) for r in loose))
     model = HubTreeModel(columns)
     model.apply_snapshot(make_snapshot(rows=[header, *children, *loose], groups=groups))
     qtmodeltester.check(model, force_py=True)

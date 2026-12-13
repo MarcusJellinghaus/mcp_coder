@@ -233,17 +233,20 @@ class RowView:
 
 @dataclass(frozen=True)
 class GroupNode:
-    """One top-level node of the row tree; ``key`` is stable across snapshots."""
+    """One node of the row tree; ``key`` is stable across snapshots.
+
+    A leaf is a node with a row and no children.
+    """
 
     key: GroupKey
     label: str
     row: RowView | None
-    children: list[RowView]
+    children: list[GroupNode]
     summary: str | None
     attention: Attention = Attention.NONE
-    """Worst attention of the non-context children; ``NONE`` without children."""
+    """Worst attention of the non-context descendant rows; ``NONE`` without children."""
     attention_lines: tuple[str, ...] = ()
-    """One line per child needing attention (red / dark red, non-context), children order.
+    """One line per descendant row needing attention (red / dark red, non-context), tree order.
 
     The header's "need attention" count is ``len(attention_lines)``.
     """

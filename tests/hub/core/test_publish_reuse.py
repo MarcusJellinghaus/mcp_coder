@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import dataclasses
 
+from mcp_coder.hub.core.groups import leaf
 from mcp_coder.hub.core.model import Fact, GroupNode, HubSnapshot, RowView
 from mcp_coder.hub.core.publish import reuse_previous
 from mcp_coder.hub.core.results import SourceResult
@@ -20,6 +21,7 @@ from tests.hub.fakes import EngineFactory, FakeClock, FakeSource, SnapshotRecord
 K1 = (DEFAULT_REPO, 1)
 K2 = (DEFAULT_REPO, 2)
 K3 = (DEFAULT_REPO, 3)
+K9 = (DEFAULT_REPO, 9)
 
 
 def _rows(*numbers: int, title: str = "") -> tuple[RowView, ...]:
@@ -34,10 +36,23 @@ def _grouped(rows: tuple[RowView, ...]) -> HubSnapshot:
         key=rows[0].key,
         label=rows[0].title,
         row=rows[0],
-        children=list(rows[1:]),
+        children=[leaf(row) for row in rows[1:]],
         summary=None,
     )
     return make_snapshot(rows=rows, groups=(node,))
+
+
+def _nested(rows: tuple[RowView, ...]) -> HubSnapshot:
+    """Return a snapshot with a label-only group → ``rows[0]`` → leaves ``rows[1:]``."""
+    inner = GroupNode(
+        key=rows[0].key,
+        label=rows[0].title,
+        row=rows[0],
+        children=[leaf(row) for row in rows[1:]],
+        summary=None,
+    )
+    top = GroupNode(key=K9, label="#9 Epic", row=None, children=[inner], summary=None)
+    return make_snapshot(rows=rows, groups=(top,))
 
 
 def test_unchanged_rows_are_previous_objects() -> None:
@@ -66,15 +81,32 @@ def test_changed_child_builds_new_groups_with_reused_rows() -> None:
     assert result.groups is not prev.groups
     node = result.groups[0]
     assert node.row is prev.scope_rows[0]
-    assert node.children[0] is prev.scope_rows[1]
-    assert node.children[1] is changed
+    assert node.children[0].row is prev.scope_rows[1]
+    assert node.children[1].row is changed
+
+
+def test_equal_nested_trees_reuse_groups() -> None:
+    prev = _nested(_rows(1, 2, 3))
+    result = reuse_previous(prev, _nested(_rows(1, 2, 3)))
+    assert result.groups is prev.groups
+
+
+def test_changed_nested_row_reuses_equal_rows_at_depth_two() -> None:
+    prev = _nested(_rows(1, 2, 3))
+    changed = make_row(key=K3, title="changed")
+    result = reuse_previous(prev, _nested((*_rows(1, 2), changed)))
+    assert result.groups is not prev.groups
+    inner = result.groups[0].children[0]
+    assert inner.row is prev.scope_rows[0]
+    assert inner.children[0].row is prev.scope_rows[1]
+    assert inner.children[1].row is changed
 
 
 def test_other_header_row_builds_new_groups() -> None:
     prev = _grouped(_rows(1, 2))
     rows = _rows(1, 2)
     swapped = GroupNode(
-        key=K1, label="Issue 1", row=rows[1], children=[rows[0]], summary=None
+        key=K1, label="Issue 1", row=rows[1], children=[leaf(rows[0])], summary=None
     )
     result = reuse_previous(prev, make_snapshot(rows=rows, groups=(swapped,)))
     assert result.groups is not prev.groups
@@ -85,12 +117,16 @@ def test_header_row_dropped_builds_new_groups() -> None:
     prev = _grouped(_rows(1, 2))
     rows = _rows(1, 2)
     label_only = GroupNode(
-        key=K1, label="Issue 1", row=None, children=list(rows), summary=None
+        key=K1,
+        label="Issue 1",
+        row=None,
+        children=[leaf(row) for row in rows],
+        summary=None,
     )
     result = reuse_previous(prev, make_snapshot(rows=rows, groups=(label_only,)))
     assert result.groups is not prev.groups
     assert result.groups[0].row is None
-    assert result.groups[0].children[0] is prev.scope_rows[0]
+    assert result.groups[0].children[0].row is prev.scope_rows[0]
 
 
 def test_result_equals_new_field_by_field() -> None:

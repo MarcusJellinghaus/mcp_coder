@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 
 from mcp_coder.hub.core.columns import COLUMNS
+from mcp_coder.hub.core.groups import leaf
 from mcp_coder.hub.core.model import Attention, FooterItem, GroupNode, RowView
 from tests.hub.builders import DEFAULT_REPO, make_row, make_snapshot
 from tests.hub.fakes import FakeEngine
@@ -76,12 +77,10 @@ def test_emitted_snapshot_renders_rows_and_label_only_groups(
         key=(DEFAULT_REPO, 9),
         label="Epic",
         row=None,
-        children=[member_a, member_b],
+        children=[leaf(member_a), leaf(member_b)],
         summary=None,
     )
-    plain_node = GroupNode(
-        key=plain.key, label=plain.title, row=plain, children=[], summary=None
-    )
+    plain_node = leaf(plain)
     snapshot = make_snapshot(
         rows=[plain, member_a, member_b], groups=(plain_node, header)
     )
@@ -320,7 +319,7 @@ def test_app_palette_change_resets_the_model_palette_cache(
         key=(DEFAULT_REPO, 9),
         label="Epic",
         row=None,
-        children=[member],
+        children=[leaf(member)],
         summary=None,
     )
     window = make_hub_window(

@@ -22,6 +22,7 @@ from mcp_coder.hub.core.diagnostics import (
     scrub_text,
     to_jsonable,
 )
+from mcp_coder.hub.core.groups import leaf
 from mcp_coder.hub.core.labels import StatusInfo
 from mcp_coder.hub.core.log_buffer import LogLine
 from mcp_coder.hub.core.model import (
@@ -103,10 +104,12 @@ def test_datetime_and_date_iso() -> None:
 
 def test_nested_row_becomes_key_text() -> None:
     row = make_row(key=("o/r", 7))
-    node = GroupNode(key=row.key, label="x", row=row, children=[row], summary=None)
+    node = GroupNode(
+        key=row.key, label="x", row=row, children=[leaf(row)], summary=None
+    )
     result = to_jsonable(node)
     assert result["row"] == "o/r#7"
-    assert result["children"] == ["o/r#7"]
+    assert [child["row"] for child in result["children"]] == ["o/r#7"]
     assert result["key"] == ["o/r", 7]
 
 
@@ -135,7 +138,7 @@ def test_every_result_dumps() -> None:
         frozenset({1, "a", ("x", 2)}),
         datetime(2026, 1, 2, tzinfo=UTC),
         row,
-        GroupNode(key=row.key, label="x", row=row, children=[row], summary=None),
+        GroupNode(key=row.key, label="x", row=row, children=[leaf(row)], summary=None),
         _Opaque(),
         _Holder(Attention.NONE, {}),
     ]

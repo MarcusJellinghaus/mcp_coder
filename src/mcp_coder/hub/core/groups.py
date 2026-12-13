@@ -1,9 +1,9 @@
-"""Grouping stage: turns the filtered rows into one level of ``GroupNode``s."""
+"""Grouping stage: turns the filtered rows into a tree of ``GroupNode``s."""
 
 from __future__ import annotations
 
 import dataclasses
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from typing import Protocol
 
@@ -30,6 +30,19 @@ ATTENTION_LINES_MAX = 10
 """Attention lines a header tooltip lists before ``…and K more``."""
 
 
+def leaf(row: RowView) -> GroupNode:
+    """Return the node of ``row`` without children, keyed and labelled by the row."""
+    return GroupNode(key=row.key, label=row.title, row=row, children=[], summary=None)
+
+
+def iter_rows(node: GroupNode) -> Iterator[RowView]:
+    """Yield the rows below ``node`` in pre-order; ``node.row`` itself is left out."""
+    for child in node.children:
+        if child.row is not None:
+            yield child.row
+        yield from iter_rows(child)
+
+
 class Grouper(Protocol):
     """Builds the row tree; gets the snapshot issues to title non-row groups."""
 
@@ -53,10 +66,7 @@ class FlatGrouper:
     ) -> list[GroupNode]:
         """Return one node per row, keyed by the row's issue key, same order."""
         del links, issues
-        return [
-            GroupNode(key=row.key, label=row.title, row=row, children=[], summary=None)
-            for row in rows
-        ]
+        return [leaf(row) for row in rows]
 
 
 class WorkGroupGrouper:
@@ -92,7 +102,7 @@ class WorkGroupGrouper:
                         key=group_key,
                         label=head.title,
                         row=head,
-                        children=[row for row in members if row is not head],
+                        children=[leaf(row) for row in members if row is not head],
                         summary=_summary(links, head.key),
                     )
                 )
@@ -102,7 +112,7 @@ class WorkGroupGrouper:
                         key=group_key,
                         label=_label(header, issues),
                         row=None,
-                        children=members,
+                        children=[leaf(row) for row in members],
                         summary=_summary(links, header),
                     )
                 )
@@ -141,7 +151,7 @@ def append_pr_group(
         key=PR_GROUP_KEY,
         label=PR_GROUP_LABEL,
         row=None,
-        children=pr_rows,
+        children=[leaf(row) for row in pr_rows],
         summary=None,
     )
     return [*nodes, group]
@@ -152,9 +162,9 @@ def lift_favourites(
 ) -> list[GroupNode]:
     """Move the pinned and starred rows into a Pinned & starred group placed first.
 
-    Runs after any grouper. A node that keeps children but loses its header
-    row keeps a label-only header; a node emptied by the move is dropped.
-    The group's children keep the order of ``rows``.
+    Runs after any grouper. A node at any depth that keeps rows below but
+    loses its own row becomes label-only; a node left without rows is
+    dropped. The group's children are leaves in the order of ``rows``.
 
     Returns:
         ``nodes`` unchanged without a pinned or starred row; otherwise the
@@ -168,7 +178,7 @@ def lift_favourites(
         key=FAVOURITES_KEY,
         label=FAVOURITES_LABEL,
         row=None,
-        children=favourites,
+        children=[leaf(row) for row in favourites],
         summary=None,
     )
     return [favourites_group, *out]
@@ -184,21 +194,23 @@ def is_pinned_group(key: GroupKey) -> bool:
 def _remove_rows(
     nodes: Sequence[GroupNode], keys: AbstractSet[IssueKey]
 ) -> list[GroupNode]:
-    """Remove the rows of ``keys`` from ``nodes``.
+    """Remove the rows of ``keys`` from ``nodes`` at every depth.
 
     Returns:
-        The nodes in order; a node losing its header keeps a label-only
-        header, an emptied node is dropped, an untouched node is returned as is.
+        The nodes in order; a node losing its row but keeping children
+        becomes label-only, a node left with neither is dropped, an untouched
+        node (no removed row in its subtree) is returned as is.
     """
     out: list[GroupNode] = []
     for node in nodes:
-        header_moved = node.row is not None and node.row.key in keys
-        if not header_moved and not any(c.key in keys for c in node.children):
+        children = _remove_rows(node.children, keys)
+        row = None if node.row is not None and node.row.key in keys else node.row
+        unchanged = len(children) == len(node.children) and all(
+            new is old for new, old in zip(children, node.children, strict=True)
+        )
+        if row is node.row and unchanged:
             out.append(node)
-            continue
-        row = None if header_moved else node.row
-        children = [child for child in node.children if child.key not in keys]
-        if row is not None or children:
+        elif row is not None or children:
             out.append(dataclasses.replace(node, row=row, children=children))
     return out
 
@@ -242,7 +254,7 @@ def lift_label_groups(
             key=(f"{LABEL_GROUP_PREFIX}{folded}", 0),
             label=f"Label: {name}",
             row=None,
-            children=members,
+            children=[leaf(row) for row in members],
             summary=None,
         )
         for folded, (name, members) in buckets.items()
@@ -250,7 +262,12 @@ def lift_label_groups(
     ]
     if not groups:
         return list(nodes)
-    keys = {row.key for group in groups for row in group.children}
+    keys = {
+        child.row.key
+        for group in groups
+        for child in group.children
+        if child.row is not None
+    }
     rest = _remove_rows(nodes, keys)
     at = 1 if rest and rest[0].key == FAVOURITES_KEY else 0
     return [*rest[:at], *groups, *rest[at:]]
@@ -265,36 +282,41 @@ def _attention_line(row: RowView) -> str:
 
 
 def with_header_attention(nodes: Sequence[GroupNode]) -> list[GroupNode]:
-    """Return ``nodes`` with each header's attention taken from its children.
+    """Return ``nodes`` with each node's attention taken from its descendant rows.
 
-    Runs last in grouping, after the Pinned & starred lift. Only children count,
-    never the header row; context children count for neither the level nor the
-    lines. A node without children is returned unchanged.
+    Runs last in grouping, after the Pinned & starred lift, on every node
+    with children at any depth. Only the rows below count, never the node's
+    own row; context rows count for neither the level nor the lines. A node
+    without children is returned unchanged.
     """
     out: list[GroupNode] = []
     for node in nodes:
         if not node.children:
             out.append(node)
             continue
+        children = with_header_attention(node.children)
+        rows = list(iter_rows(node))
         level = max(
-            (child.attention for child in node.children if not child.context),
+            (row.attention for row in rows if not row.context),
             default=Attention.NONE,
         )
-        lines = tuple(
-            _attention_line(child) for child in node.children if needs_attention(child)
+        lines = tuple(_attention_line(row) for row in rows if needs_attention(row))
+        out.append(
+            dataclasses.replace(
+                node, children=children, attention=level, attention_lines=lines
+            )
         )
-        out.append(dataclasses.replace(node, attention=level, attention_lines=lines))
     return out
 
 
 def header_text(node: GroupNode) -> str:
-    """Return ``<label> [summary] — <children>[ · <k> need attention]``.
+    """Return ``<label> [summary] — <rows>[ · <k> need attention]``.
 
-    ``<children>`` counts all children, context rows included; ``k`` is the
+    ``<rows>`` counts all descendant rows, context rows included; ``k`` is the
     number of attention lines.
     """
     base = f"{node.label} {node.summary}" if node.summary else node.label
-    text = f"{base} — {len(node.children)}"
+    text = f"{base} — {sum(1 for _ in iter_rows(node))}"
     count = len(node.attention_lines)
     return f"{text} · {count} need attention" if count else text
 

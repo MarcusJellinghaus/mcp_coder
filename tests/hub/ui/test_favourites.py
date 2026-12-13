@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from mcp_coder.hub.core.groups import FAVOURITES_KEY
+from mcp_coder.hub.core.groups import FAVOURITES_KEY, leaf
 from mcp_coder.hub.core.model import GroupKey, GroupNode, HubSnapshot, RowView
 from tests.hub.builders import DEFAULT_REPO, make_row, make_snapshot
 from tests.hub.fakes import FakeEngine
@@ -33,8 +33,8 @@ def _plain(*rows: RowView) -> HubSnapshot:
 
 def _with_favourites(favourite: RowView, *rows: RowView) -> HubSnapshot:
     groups = (
-        GroupNode(FAVOURITES_KEY, "Favourites", None, [favourite], None),
-        *(GroupNode(r.key, r.title, r, [], None) for r in rows),
+        GroupNode(FAVOURITES_KEY, "Favourites", None, [leaf(favourite)], None),
+        *(leaf(r) for r in rows),
     )
     return make_snapshot(rows=(favourite, *rows), groups=groups)
 
@@ -44,8 +44,8 @@ LABEL_BUG_KEY: GroupKey = ("label:bug", 0)
 
 def _with_label_group(labelled: RowView, *rows: RowView) -> HubSnapshot:
     groups = (
-        GroupNode(LABEL_BUG_KEY, "Label: bug", None, [labelled], None),
-        *(GroupNode(r.key, r.title, r, [], None) for r in rows),
+        GroupNode(LABEL_BUG_KEY, "Label: bug", None, [leaf(labelled)], None),
+        *(leaf(r) for r in rows),
     )
     return make_snapshot(rows=(labelled, *rows), groups=groups)
 

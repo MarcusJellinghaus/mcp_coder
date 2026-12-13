@@ -28,7 +28,7 @@ import pytest
 
 from mcp_coder.hub.core import assess, footer, groups, links, rows
 from mcp_coder.hub.core.columns import COLUMNS
-from mcp_coder.hub.core.model import Fact, HubSnapshot, IssueKey
+from mcp_coder.hub.core.model import Fact, GroupNode, HubSnapshot, IssueKey
 from mcp_coder.hub.core.options import HubOptions
 from mcp_coder.hub.core.publish import (
     PublishInputs,
@@ -139,14 +139,15 @@ def _rebuilt(snapshot: HubSnapshot, changed: set[IssueKey]) -> HubSnapshot:
         )
         for row in snapshot.scope_rows
     }
-    groups_ = tuple(
-        dataclasses.replace(
+
+    def rebuilt(node: GroupNode) -> GroupNode:
+        return dataclasses.replace(
             node,
             row=new[node.row.key] if node.row is not None else None,
-            children=[new[child.key] for child in node.children],
+            children=[rebuilt(child) for child in node.children],
         )
-        for node in snapshot.groups
-    )
+
+    groups_ = tuple(rebuilt(node) for node in snapshot.groups)
     return dataclasses.replace(
         snapshot,
         scope_rows=tuple(new[row.key] for row in snapshot.scope_rows),
