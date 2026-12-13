@@ -138,7 +138,7 @@ def test_show_toggle_hiding_the_row_removes_label_group() -> None:
 def test_label_group_follows_favourites() -> None:
     issues = {
         **_default_issues(),
-        **_issues(n4=["status-01:created", "favourite"]),
+        **_issues(n4=["status-01:created", "pinned"]),
     }
     groups = _publish(issues, {"view": {"extra_labels": ["bug"]}})
     assert groups[0] == (FAVOURITES_KEY, [("owner/repo", 4)])
@@ -146,13 +146,13 @@ def test_label_group_follows_favourites() -> None:
 
 
 def test_favourite_bug_issue_in_favourites_with_show_favourites_on() -> None:
-    issues = _issues(n1=["status-01:created", "favourite", "bug"])
+    issues = _issues(n1=["status-01:created", "pinned", "bug"])
     groups = _publish(issues, {"view": {"extra_labels": ["bug"]}})
     assert groups == [(FAVOURITES_KEY, [LABEL_ONLY])]
 
 
 def test_favourite_bug_issue_in_label_group_with_show_favourites_off() -> None:
-    issues = _issues(n1=["status-01:created", "favourite", "bug"])
+    issues = _issues(n1=["status-01:created", "pinned", "bug"])
     groups = _publish(
         issues,
         {"view": {"extra_labels": ["bug"]}, "filters": {"show_favourites": False}},

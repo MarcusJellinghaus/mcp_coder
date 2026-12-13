@@ -426,13 +426,13 @@ def test_lift_labels_keeps_row_another_selector_picked(
 
 
 def test_lift_labels_moves_favourite_when_favourites_not_lifted() -> None:
-    row = _labelled_row(1, ("bug",), ("favourites", "extra_labels"))
+    row = _labelled_row(1, ("bug",), ("pinned", "extra_labels"))
     lifted = lift_label_groups([_node(row)], [row], ["bug"], favourites_lifted=False)
     assert _group_summary(lifted) == [(("label:bug", 0), [row.key])]
 
 
 def test_lift_labels_keeps_favourite_when_favourites_lifted() -> None:
-    row = _labelled_row(1, ("bug",), ("favourites", "extra_labels"))
+    row = _labelled_row(1, ("bug",), ("pinned", "extra_labels"))
     nodes = [_node(row)]
     lifted = lift_label_groups(nodes, [row], ["bug"], favourites_lifted=True)
     assert lifted == nodes
