@@ -5,6 +5,8 @@ from __future__ import annotations
 import dataclasses
 from typing import Any
 
+import pytest
+
 from mcp_coder.hub.core.assess import CONTRIBUTORS
 from mcp_coder.hub.core.assess.pr_cell import PR_CELL
 from mcp_coder.hub.core.columns.basic import REPO_COLUMN, TITLE_COLUMN
@@ -19,19 +21,26 @@ from mcp_coder.hub.core.model import Attention, Fact, HubSnapshot, IssueKey
 from mcp_coder.hub.core.options import HubOptions
 from mcp_coder.hub.core.publish import PublishInputs, Registries, build_snapshot
 from mcp_coder.hub.core.rows import ROW_SELECTORS
+from mcp_coder.hub.core.rows.base import RowSelector
 from mcp_coder.hub.core.rows.favourites import LOCAL_FAVOURITES
 from mcp_coder.hub.core.settings import Settings
+from mcp_coder.hub.core.sources.base import PollContext
 from mcp_coder.hub.core.sources.pr_health import (
     OPEN_PRS,
     PR,
     UNLINKED_PRS,
     OpenPrs,
+    PrHealthSource,
     PrRowData,
 )
 from mcp_coder.hub.core.state import StateView
 from mcp_coder.hub.core.view_modes import VIEW_MODES
 from mcp_coder.workflows.pr_health.assess import PrHealth
 from tests.hub.builders import NOW, issue_facts, make_registry, select_all
+from tests.hub.core.sources.test_pr_health_open_prs import Env
+from tests.hub.core.sources.test_pr_health_open_prs import _pr as _open_pr
+from tests.hub.core.sources.test_pr_health_open_prs import fixture_env as fixture_env
+from tests.hub.fakes import FakeClock
 
 REGISTRY = make_registry("a", "b")
 KEY_A = ("owner/a", 1)
@@ -97,9 +106,11 @@ def _state(
     )
 
 
-def _registries() -> Registries:
+def _registries(selectors: list[RowSelector] | None = None) -> Registries:
+    if selectors is None:
+        selectors = [select_all(scopes=("active", "groups", "all")), *ROW_SELECTORS]
     return Registries(
-        selectors=[select_all(scopes=("active", "groups", "all")), *ROW_SELECTORS],
+        selectors=selectors,
         contributors=list(CONTRIBUTORS),
         view_modes=VIEW_MODES,
         link_builders=[],
@@ -109,7 +120,11 @@ def _registries() -> Registries:
     )
 
 
-def _publish(state: StateView, settings: dict[str, Any] | None = None) -> HubSnapshot:
+def _publish(
+    state: StateView,
+    settings: dict[str, Any] | None = None,
+    registries: Registries | None = None,
+) -> HubSnapshot:
     inputs = PublishInputs(
         state=state,
         registry=REGISTRY,
@@ -118,7 +133,7 @@ def _publish(state: StateView, settings: dict[str, Any] | None = None) -> HubSna
         options=HubOptions(),
         now=NOW,
     )
-    snapshot, _ = build_snapshot(inputs, _registries())
+    snapshot, _ = build_snapshot(inputs, registries or _registries())
     return snapshot
 
 
@@ -157,6 +172,52 @@ def test_issue_pr_and_open_pr_never_in_both_places() -> None:
     assert cell.number == 7
     assert _children(snapshot, PR_GROUP_KEY) == [PR_A8]
     assert PR_A7 not in {row.key for row in snapshot.scope_rows}
+
+
+@pytest.mark.parametrize(
+    ("selector", "view_mode"),
+    [
+        (select_all(name="groups", scopes=("groups",)), "active_groups"),
+        (select_all(name="everything", scopes=("all",)), "all"),
+    ],
+    ids=["context_row", "all_view_row"],
+)
+def test_displayed_row_not_picked_by_active_gets_its_pr_cell(
+    env: Env, selector: RowSelector, view_mode: str
+) -> None:
+    env.issue_prs[1] = HEALTH_7
+    env.prs["https://github.com/owner/a"] = [
+        _open_pr(7, repo="owner/a"),
+        _open_pr(8, repo="owner/a"),
+    ]
+    settings: dict[str, Any] = {"view_mode": view_mode, "prs": {"unlinked": "all"}}
+    registries = _registries([selector, *ROW_SELECTORS])
+    listed = _publish(_state(None), settings, registries)
+    result = PrHealthSource(clock=FakeClock()).poll(
+        PollContext(
+            repos=REGISTRY,
+            settings=Settings(settings),
+            snapshot=listed,
+            active_keys=frozenset(),
+            full=False,
+        )
+    )
+    open_prs = result.global_facts[OPEN_PRS].value
+    assert isinstance(open_prs, OpenPrs)
+
+    snapshot = _publish(
+        _state(open_prs.rows, {PR.name: dict(result.facts)}), settings, registries
+    )
+
+    row = next(r for r in snapshot.scope_rows if r.key == KEY_A)
+    assert "active" not in row.selected_by
+    assert row.context is True
+    cell = row.cells.get(PR_CELL)
+    assert cell is not None
+    assert cell.number == 7
+    assert "CI running" in [flag.text for flag in cell.flags]
+    assert _children(snapshot, PR_GROUP_KEY) == [PR_A8]
+    assert PR_A7 not in {r.key for r in snapshot.scope_rows}
 
 
 def test_favourite_pr_row_is_lifted_and_emptied_group_dropped() -> None:

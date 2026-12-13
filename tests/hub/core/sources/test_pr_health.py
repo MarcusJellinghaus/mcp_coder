@@ -10,11 +10,16 @@ from typing import Any
 import pytest
 
 from mcp_coder.hub.core.memory import RowMemory
-from mcp_coder.hub.core.model import Fact, IssueKey, LinkIndex
+from mcp_coder.hub.core.model import Fact, IssueKey, LinkIndex, RowView
 from mcp_coder.hub.core.settings import Settings
 from mcp_coder.hub.core.sources import pr_health as pr_health_module
 from mcp_coder.hub.core.sources.base import PollContext
-from mcp_coder.hub.core.sources.pr_health import PR, PrHealthSource, is_assessed
+from mcp_coder.hub.core.sources.pr_health import (
+    PR,
+    PrHealthSource,
+    displayed_issue_keys,
+    is_assessed,
+)
 from mcp_coder.hub.core.sources.pr_health_rules import GRACE, RECHECK
 from mcp_coder.hub.core.state import EngineState
 from mcp_coder.mcp_workspace_github import (
@@ -23,7 +28,7 @@ from mcp_coder.mcp_workspace_github import (
     RepoIdentifier,
 )
 from mcp_coder.workflows.pr_health.assess import PrHealth
-from tests.hub.builders import make_issue, make_registry, make_snapshot
+from tests.hub.builders import make_issue, make_registry, make_row, make_snapshot
 from tests.hub.fakes import FakeClock
 
 PR_CREATED = "status-10:pr-created"
@@ -170,20 +175,30 @@ def fixture_env(monkeypatch: pytest.MonkeyPatch) -> Env:
     return env
 
 
-def _ctx(
+def _ctx(  # pylint: disable=too-many-arguments
     issues: dict[IssueKey, IssueData],
     active: set[IssueKey] | None = None,
     *,
     repos: tuple[str, ...] = ("repo",),
     links: LinkIndex | None = None,
     forced: set[IssueKey] | None = None,
+    rows: tuple[RowView, ...] | None = None,
 ) -> PollContext:
+    """Return a poll context; ``active`` (default: all issues) become issue rows.
+
+    ``rows`` replaces the rows built from ``active``.
+    """
+    keys = frozenset(issues if active is None else active)
+    if rows is None:
+        rows = tuple(make_row(key=key) for key in sorted(keys))
     return PollContext(
         repos=make_registry(*repos),
         # No unlinked PR rows: these tests count the reads of issue rows only.
         settings=Settings({"prs": {"unlinked": "none"}}),
-        snapshot=make_snapshot(issues=issues, links=links or LinkIndex()),
-        active_keys=frozenset(issues if active is None else active),
+        snapshot=make_snapshot(
+            issues=issues, links=links or LinkIndex(), scope_rows=rows
+        ),
+        active_keys=keys,
         full=False,
         forced=frozenset(forced or ()),
     )
@@ -210,7 +225,7 @@ def test_source_attributes() -> None:
     assert source.enabled(Settings({})) is True
 
 
-def test_selects_active_open_non_parent_issues(env: Env) -> None:
+def test_selects_displayed_open_non_parent_issues(env: Env) -> None:
     issues = dict(
         [
             _issue(1),
@@ -231,6 +246,59 @@ def test_selects_active_open_non_parent_issues(env: Env) -> None:
     assert set(result.facts) == {(REPO, 1), (REPO, 2), (REPO, 3), (REPO, 6)}
     assert sorted(env.assessed()) == [1, 2, 3, 6]
     assert env.trusted_calls == 1
+
+
+@pytest.mark.parametrize(
+    ("context", "selected_by"),
+    [(True, ("groups",)), (False, ("favourite",))],
+    ids=["context_row", "other_selector"],
+)
+def test_displayed_row_not_picked_by_active_is_assessed(
+    env: Env, context: bool, selected_by: tuple[str, ...]
+) -> None:
+    key, issue = _issue(1)
+    row = make_row(key=key, context=context, selected_by=selected_by)
+
+    result = PrHealthSource(clock=FakeClock()).poll(
+        _ctx({key: issue}, set(), rows=(row,))
+    )
+
+    assert result.facts[key].value == replace(FINAL, issue_number=1)
+    assert env.assessed() == [1]
+
+
+def test_cached_issue_without_a_row_is_not_assessed(env: Env) -> None:
+    issues = dict([_issue(1), _issue(2)])
+
+    result = PrHealthSource(clock=FakeClock()).poll(
+        _ctx(issues, rows=(make_row(key=(REPO, 2)),))
+    )
+
+    assert set(result.facts) == {(REPO, 2)}
+    assert env.assessed() == [2]
+
+
+def test_pr_row_key_is_not_assessed_as_an_issue(env: Env) -> None:
+    key, issue = _issue(1)
+
+    result = PrHealthSource(clock=FakeClock()).poll(
+        _ctx({key: issue}, rows=(make_row(key=key, kind="pr"),))
+    )
+
+    assert not result.facts
+    assert not env.assessed()
+
+
+def test_displayed_issue_keys_returns_issue_rows_only() -> None:
+    rows = (
+        make_row(key=(REPO, 1)),
+        make_row(key=(REPO, 2), context=True, selected_by=("groups",)),
+        make_row(key=(REPO, 3), kind="pr"),
+    )
+
+    keys = displayed_issue_keys(make_snapshot(rows=rows))
+
+    assert keys == frozenset({(REPO, 1), (REPO, 2)})
 
 
 def test_nothing_selected_reads_nothing(env: Env) -> None:
@@ -517,13 +585,13 @@ def test_remembered_pr_number_survives_a_later_no_pr_result(env: Env) -> None:
 def test_is_assessed_truth_table() -> None:
     key, issue = _issue(1)
     _, closed = _issue(1, state="closed")
-    active = frozenset({key})
+    displayed = frozenset({key})
     none: frozenset[IssueKey] = frozenset()
 
-    assert is_assessed(key, issue, active, none) is True
+    assert is_assessed(key, issue, displayed, none) is True
     assert is_assessed(key, issue, none, none) is False
-    assert is_assessed(key, closed, active, none) is False
-    assert is_assessed(key, issue, active, frozenset({key})) is False
+    assert is_assessed(key, closed, displayed, none) is False
+    assert is_assessed(key, issue, displayed, frozenset({key})) is False
 
 
 def test_forced_key_is_due_despite_next_due(env: Env) -> None:
@@ -600,7 +668,7 @@ def test_forced_key_affects_only_its_repo(env: Env) -> None:
     assert invalidated == [f"{OTHER_URL}#7"]
 
 
-@pytest.mark.parametrize("reason", ["closed", "inactive"])
+@pytest.mark.parametrize("reason", ["closed", "not_displayed"])
 def test_forced_key_not_selected_is_dropped(env: Env, reason: str) -> None:
     if reason == "closed":
         issues = dict([_issue(1, state="closed"), _issue(2)])

@@ -16,7 +16,7 @@ from typing import Any, cast
 
 import pytest
 
-from mcp_coder.hub.core.model import Fact, IssueKey
+from mcp_coder.hub.core.model import Fact, IssueKey, RowView
 from mcp_coder.hub.core.settings import Settings
 from mcp_coder.hub.core.sources.base import PollContext
 from mcp_coder.hub.core.sources.issue_cache import ME
@@ -40,7 +40,7 @@ from mcp_coder.mcp_workspace_github import (
     OpenPullRequest,
 )
 from mcp_coder.workflows.pr_health.assess import PrHealth
-from tests.hub.builders import NOW, make_issue, make_registry, make_snapshot
+from tests.hub.builders import NOW, make_issue, make_registry, make_row, make_snapshot
 from tests.hub.fakes import FakeClock
 
 REPO = "owner/repo"
@@ -211,16 +211,23 @@ def _ctx(  # pylint: disable=too-many-arguments
     me: str | None = "me",
     favourites: tuple[str, ...] = (),
     repos: tuple[str, ...] = ("repo",),
+    rows: tuple[RowView, ...] | None = None,
 ) -> PollContext:
+    """Return a poll context; ``rows`` default to one issue row per ``active`` key."""
     issues = issues or {}
+    keys = frozenset(issues if active is None else active)
+    if rows is None:
+        rows = tuple(make_row(key=key) for key in sorted(keys))
     global_facts: dict[Any, Fact[Any]] = {ME: Fact(me, NOW)} if me else {}
     return PollContext(
         repos=make_registry(*repos),
         settings=Settings(
             {"prs": {"unlinked": mode}, "favourites": {"local": list(favourites)}}
         ),
-        snapshot=make_snapshot(issues=issues, global_facts=global_facts),
-        active_keys=frozenset(issues if active is None else active),
+        snapshot=make_snapshot(
+            issues=issues, global_facts=global_facts, scope_rows=rows
+        ),
+        active_keys=keys,
         full=False,
     )
 
@@ -320,6 +327,18 @@ def test_pr_of_an_issue_row_gets_no_row(env: Env) -> None:
 
     assert _numbers(open_prs) == [8]
     assert open_prs.rows[0].key == (REPO, 8)
+
+
+def test_pr_of_a_context_row_gets_no_row(env: Env) -> None:
+    env.issue_prs[1] = replace(FINAL, pr_number=7)
+    env.prs[REPO_URL] = [_pr(7), _pr(8)]
+    key, issue = _issue(1)
+    row = make_row(key=key, context=True, selected_by=("groups",))
+    source = PrHealthSource(clock=FakeClock())
+    ctx = _ctx({key: issue}, active=set(), rows=(row,))
+    source.poll(ctx)
+
+    assert _numbers(_open_prs(source, ctx)) == [8]
 
 
 @pytest.mark.parametrize(

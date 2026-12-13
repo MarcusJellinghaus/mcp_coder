@@ -1,8 +1,10 @@
-"""``pr_health``: read-only PR health of every active, open issue that is not a parent.
+"""``pr_health``: read-only PR health of every displayed, open issue that is not a parent.
 
-Parents (issues with sub-issues, ``snapshot.links.is_parent``) are skipped
-because child PRs mention their epic. Runs G3's ``assess_pr`` in full mode and
-stores the ``PrHealth`` under ``PR``. Read-only: never writes labels or
+Displayed: an issue row of ``snapshot.scope_rows`` (``displayed_issue_keys``),
+whatever selector or group view listed it, before Show toggles and column
+filters. Parents (issues with sub-issues, ``snapshot.links.is_parent``) are
+skipped because child PRs mention their epic. Runs G3's ``assess_pr`` in full
+mode and stores the ``PrHealth`` under ``PR``. Read-only: never writes labels or
 comments. A final result is re-assessed on every run (served from
 mcp-workspace's cache slots); a non-final one (no PR yet, a failed lookup, CI
 running, GitHub still computing) only once its ``next_due`` has passed:
@@ -89,6 +91,7 @@ __all__ = [
     "PrHealthSource",
     "PrRowData",
     "UnlinkedMode",
+    "displayed_issue_keys",
     "is_assessed",
     "open_pr_numbers",
     "unlinked_mode",
@@ -147,14 +150,19 @@ def open_pr_numbers(snapshot: HubSnapshot) -> Mapping[str, frozenset[int]]:
     return value.open_numbers
 
 
+def displayed_issue_keys(snapshot: HubSnapshot) -> frozenset[IssueKey]:
+    """Return the keys of the issue rows the snapshot lists, before Show and column filters."""
+    return frozenset(row.key for row in snapshot.scope_rows if row.kind == "issue")
+
+
 def is_assessed(
     key: IssueKey,
     issue: IssueData,
-    active_keys: frozenset[IssueKey],
+    keys: frozenset[IssueKey],
     parents: frozenset[IssueKey],
 ) -> bool:
-    """Return whether the source assesses the issue: active, open, not a parent."""
-    return key in active_keys and issue["state"] == "open" and key not in parents
+    """Return whether the source assesses the issue: displayed, open, not a parent."""
+    return key in keys and issue["state"] == "open" and key not in parents
 
 
 def _pr_number_update(number: int) -> MemoryUpdate:
@@ -221,7 +229,7 @@ class _Caches:
 
 
 class PrHealthSource:
-    """Assesses the PR of every active, open issue that is not a parent."""
+    """Assesses the PR of every displayed, open issue that is not a parent."""
 
     name = SOURCE_NAME
     cost: Literal["github"] = "github"
@@ -244,7 +252,7 @@ class PrHealthSource:
         return self._wake
 
     def enabled(self, settings: Settings) -> bool:
-        """Return ``True``; the active keys limit what is assessed."""
+        """Return ``True``; the displayed keys limit what is assessed."""
         del settings
         return True
 
@@ -252,7 +260,7 @@ class PrHealthSource:
         """Assess the due PRs; serve the others from memory; collect the PR rows.
 
         Returns:
-            A ``PR`` fact for every active, open issue that is not a parent,
+            A ``PR`` fact for every displayed, open issue that is not a parent,
             a memory update setting ``last_pr_number`` for every fact whose
             value has a PR number (no other result clears it), and the
             ``OPEN_PRS`` global fact.
@@ -265,10 +273,11 @@ class PrHealthSource:
             "id_to_name"
         ]
         parents = ctx.snapshot.links.is_parent
+        keys = displayed_issue_keys(ctx.snapshot)
         selected: dict[IssueKey, IssueData] = {}
-        for key in sorted(ctx.active_keys):
+        for key in sorted(keys):
             issue = ctx.snapshot.issues.get(key)
-            if issue is not None and is_assessed(key, issue, ctx.active_keys, parents):
+            if issue is not None and is_assessed(key, issue, keys, parents):
                 selected[key] = issue
         for key in set(self._memory) - set(selected):
             del self._memory[key]

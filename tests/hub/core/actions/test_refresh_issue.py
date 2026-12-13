@@ -133,12 +133,21 @@ def test_refresh_returns_issue_fact_and_memory_update(
     assert updated.refreshed_at == read_at
 
 
+@pytest.mark.parametrize(
+    "row",
+    [
+        make_row(),
+        make_row(selected_by=("favourite",)),
+        make_row(context=True, selected_by=("groups",)),
+    ],
+    ids=["active", "not-active", "context"],
+)
 def test_refresh_of_assessed_issue_forces_pr_health(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, row: RowView
 ) -> None:
     data = make_issue(1)
     _patch(monkeypatch, data)
-    result = REFRESH_ISSUE.run(_ctx(), make_row())
+    result = REFRESH_ISSUE.run(_ctx(), row)
 
     assert result.ok is True
     assert result.force == {"pr_health": frozenset({KEY})}
@@ -152,14 +161,13 @@ def test_refresh_of_assessed_issue_forces_pr_health(
     ("issue", "row", "snapshot"),
     [
         (make_issue(1, state="closed"), make_row(), make_snapshot()),
-        (make_issue(1), make_row(selected_by=("favourite",)), make_snapshot()),
         (
             make_issue(1),
             make_row(),
             make_snapshot(links=LinkIndex(is_parent=frozenset({KEY}))),
         ),
     ],
-    ids=["closed", "not-active", "parent"],
+    ids=["closed", "parent"],
 )
 def test_refresh_of_unassessed_issue_does_not_force(
     monkeypatch: pytest.MonkeyPatch,
