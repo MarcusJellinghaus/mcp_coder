@@ -1,4 +1,4 @@
-"""HubTreeModel roles: background, foreground, tooltips, busy text, header legend."""
+"""HubTreeModel roles: background, foreground, tooltips, busy text, header tooltip."""
 
 from __future__ import annotations
 
@@ -475,33 +475,27 @@ def test_header_bold_keeps_the_view_font_size(qtmodeltester: Any) -> None:
     assert resolved.pointSize() == 23
 
 
-def test_next_action_header_tooltip_is_the_legend() -> None:
+def test_next_action_header_tooltip_is_the_header_tip() -> None:
     from PySide6.QtCore import Qt
 
-    from mcp_coder.hub.ui.tree_model import ATTENTION_LEGEND, HubTreeModel
+    from mcp_coder.hub.ui.tree_model import NEXT_ACTION_HEADER_TIP, HubTreeModel
 
     model = HubTreeModel(ORDERED_COLUMNS)
     tip = Qt.ItemDataRole.ToolTipRole
     horizontal = Qt.Orientation.Horizontal
-    assert model.headerData(COL["next_action"], horizontal, tip) == ATTENTION_LEGEND
+    header_tip = model.headerData(COL["next_action"], horizontal, tip)
+    assert header_tip == NEXT_ACTION_HEADER_TIP
+    assert "\n" not in header_tip
     assert model.headerData(COL["title"], horizontal, tip) is None
 
 
-def test_legend_explains_grey_text_and_links() -> None:
-    from PySide6.QtCore import Qt
+def test_attention_colours_are_the_level_tints() -> None:
+    from mcp_coder.hub.ui.tree_model import ATTENTION_COLOURS, ATTENTION_LEVELS
 
-    from mcp_coder.hub.ui.tree_model import HubTreeModel
-
-    model = HubTreeModel(ORDERED_COLUMNS)
-    legend = model.headerData(
-        COL["next_action"], Qt.Orientation.Horizontal, Qt.ItemDataRole.ToolTipRole
-    )
-    lines = legend.splitlines()
-    assert "Grey text = dimmed by the view mode, or data that is out of date." in lines
-    assert (
-        "Underlined numbers in the link colour (Issue, PR, Jenkins) open the issue,"
-        " PR or build on a click." in lines
-    )
+    assert set(ATTENTION_COLOURS) == set(ATTENTION_LEVELS)
+    assert Attention.NONE not in ATTENTION_LEVELS
+    for level, entry in ATTENTION_LEVELS.items():
+        assert ATTENTION_COLOURS[level].name() == entry.tint
 
 
 def _counting_spec(calls: dict[str, int], colour: str | None = None) -> Any:

@@ -244,19 +244,14 @@ def test_help_legend_is_the_last_menu_and_shows_the_legend(
     make_hub_window: Callable[..., Any],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from PySide6.QtWidgets import QMessageBox
-
-    from mcp_coder.hub.ui.tree_model import ATTENTION_LEGEND
-
     _patch_registries(monkeypatch)
     window = make_hub_window()
-    shown: list[tuple[Any, str, str]] = []
+    parents: list[Any] = []
 
-    def information(parent: Any, title: str, text: str) -> Any:
-        shown.append((parent, title, text))
-        return QMessageBox.StandardButton.Ok
+    def spy(parent: Any) -> None:
+        parents.append(parent)
 
-    monkeypatch.setattr(QMessageBox, "information", information)
+    monkeypatch.setattr("mcp_coder.hub.ui.window_chrome.show_legend_dialog", spy)
 
     last = window.menuBar().actions()[-1]
     assert last.text() == "Help"
@@ -265,7 +260,7 @@ def test_help_legend_is_the_last_menu_and_shows_the_legend(
     entry = next(a for a in help_menu.actions() if a.text() == "Legend")
     entry.trigger()
 
-    assert shown == [(window, "Legend", ATTENTION_LEGEND)]
+    assert parents == [window]
 
 
 def test_help_about_opens_the_about_dialog(

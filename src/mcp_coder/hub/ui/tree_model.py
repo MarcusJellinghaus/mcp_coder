@@ -12,7 +12,7 @@ from __future__ import annotations
 import functools
 import itertools
 from collections.abc import Iterable, Sequence
-from typing import Any, overload
+from typing import Any, NamedTuple, overload
 
 from PySide6.QtCore import (
     QAbstractItemModel,
@@ -44,11 +44,13 @@ from .theme import background, is_dark
 
 __all__ = [
     "ATTENTION_COLOURS",
-    "ATTENTION_LEGEND",
+    "ATTENTION_LEVELS",
     "CHIP_ROLE",
     "GREY",
     "KEY_ROLE",
     "LINK_ROLE",
+    "NEXT_ACTION_HEADER_TIP",
+    "AttentionLevel",
     "HubTreeModel",
     "header_band",
 ]
@@ -65,21 +67,41 @@ LINK_ROLE: int = Qt.ItemDataRole.UserRole + 4
 GREY = QColor(128, 128, 128)
 """Text colour of dimmed rows and of cells reading a stale part."""
 
+
+class AttentionLevel(NamedTuple):
+    """Name and colours of one attention level; the one table the legend and the "!" read."""
+
+    name: str
+    """Level name shown in the legend and the "!" tooltip, e.g. ``"Dark red"``."""
+    tint: str
+    """Light row background, ``#rrggbb``; ``theme.background`` maps it for dark."""
+    marker: str
+    """Colour of the "!" in a light palette."""
+    dark_marker: str
+    """Colour of the "!" in a dark palette."""
+
+
+ATTENTION_LEVELS: dict[Attention, AttentionLevel] = {
+    Attention.YELLOW: AttentionLevel("Yellow", "#fff4c2", "#8a5a00", "#ffd54f"),
+    Attention.RED: AttentionLevel("Red", "#f9c9c9", "#c62828", "#ff8a80"),
+    Attention.DARK_RED: AttentionLevel("Dark red", "#e39a9a", "#6d0000", "#ffcdd2"),
+}
+"""Name, row tint and "!" colours per attention level; ``Attention.NONE`` has none.
+
+The tints are keys of ``theme.DARK_BACKGROUNDS``: changing one needs a matching
+dark entry there.
+"""
+
 ATTENTION_COLOURS: dict[Attention, QColor] = {
-    Attention.YELLOW: QColor("#fff4c2"),
-    Attention.RED: QColor("#f9c9c9"),
-    Attention.DARK_RED: QColor("#e39a9a"),
+    level: QColor(entry.tint) for level, entry in ATTENTION_LEVELS.items()
 }
 """Row background tint per attention level; ``Attention.NONE`` has none."""
 
-ATTENTION_LEGEND = (
-    "Row colour = attention: yellow (low), red (high), dark red (highest).\n"
-    "The reasons are listed in each row's Next Action tooltip.\n"
-    "Grey text = dimmed by the view mode, or data that is out of date.\n"
-    "Underlined numbers in the link colour (Issue, PR, Jenkins) open the issue,"
-    " PR or build on a click."
+NEXT_ACTION_HEADER_TIP = (
+    "Row colour = attention; hover a row's ! for the reasons."
+    " Help → Legend explains the colours."
 )
-"""Header tooltip of the Next Action column and the text of Help → Legend."""
+"""Header tooltip of the Next Action column; Help → Legend has the full text."""
 
 _TITLE = "title"
 """Column id whose cells carry a group's label and summary."""
@@ -640,7 +662,7 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
                 else Qt.SortOrder.AscendingOrder
             )
         if role == Qt.ItemDataRole.ToolTipRole and spec.id == _NEXT_ACTION:
-            return ATTENTION_LEGEND
+            return NEXT_ACTION_HEADER_TIP
         return None
 
     def flags(self, index: _AnyIndex) -> Qt.ItemFlag:
