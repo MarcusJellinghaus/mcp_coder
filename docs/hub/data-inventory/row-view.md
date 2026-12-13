@@ -41,10 +41,10 @@ Rows with `kind == "pr"` (R-43) are built by `build_pr_rows` (`hub/core/pr_rows.
 |---|---|
 | Repo, Title | from the PR; Title tooltip adds `for #N, #M` (`FOR_ISSUES` cell, see pr.md "PR rows") |
 | `#` | the PR number; double-click runs the first applicable of `open_issue`, `open_pr` → the PR |
-| PR | `PR_CELL`: `#n · flags`, health flags and `merge_ready` only with a health, plus `draft` (PR rows only) |
+| PR | `PR_CELL`: `#n · flags`, the same `health_flags` as issue rows; health flags, `merge_ready`, `ci_run_url` and tooltip notes only with a health (without one: the `draft` flag from the PR list) |
 | Assigned to | the PR's assignees (`ASSIGNEES`, `me` for the current user) |
 | Author | `PR_AUTHOR`: the PR author, `me` for the current user; hidden by default; empty on issue rows (filters as "(Blanks)") |
 | Next Action | `resolve conflict` → `fix CI` → `merge` → `review` → `waiting for @<author>` (`pr_next_action`); why-line: the PR-health error |
 | Status, Blocked by, Session, Jenkins, Tasks, Labels | empty |
 
-Selectors: `unlinked_prs` (picked by `prs.unlinked`, set in `pr_health`) and `starred` (added from the current `favourites.local` on every build). Actions: `open_issue`, `refresh_issue` and `history` do not apply (so no Status double-click); Star / Unstar does. Attention: dark red for an untrusted PR author or untrusted feedback, else none. `busy` comes from `RowMemory` under the PR key.
+Selectors: `unlinked_prs` (picked by `prs.unlinked`, set in `pr_health`) and `starred` (added from the current `favourites.local` on every build). Actions: `open_issue`, `refresh_issue` and `history` do not apply (so no Status double-click); Star / Unstar does. Attention: dark red for an untrusted PR author or untrusted feedback; red for a merge conflict or failing CI ("no issue, so no bot fixes it"); behind base gives no tint. `busy` comes from `RowMemory` under the PR key.
