@@ -340,6 +340,12 @@ def _label_node(*children: RowView, summary: str | None = None) -> GroupNode:
     )
 
 
+def _single_with_attention(node: GroupNode) -> GroupNode:
+    out = with_header_attention([node])
+    assert len(out) == 1
+    return out[0]
+
+
 def test_header_attention_dark_red_child_sets_level_and_line() -> None:
     red = make_row(
         key=("owner/repo", 5),
@@ -348,14 +354,14 @@ def test_header_attention_dark_red_child_sets_level_and_line() -> None:
         attention_reasons=("untrusted PR author @eve",),
     )
     plain = make_row(key=("owner/repo", 6), title="Fine")
-    [node] = with_header_attention([_label_node(plain, red)])
+    node = _single_with_attention(_label_node(plain, red))
     assert node.attention == Attention.DARK_RED
     assert node.attention_lines == ("repo#5 Broken — untrusted PR author @eve",)
 
 
 def test_header_attention_line_without_reasons_has_no_dash() -> None:
     red = make_row(key=("owner/repo", 5), title="Broken", attention=Attention.RED)
-    [node] = with_header_attention([_label_node(red)])
+    node = _single_with_attention(_label_node(red))
     assert node.attention_lines == ("repo#5 Broken",)
 
 
@@ -366,7 +372,7 @@ def test_header_attention_joins_several_reasons() -> None:
         attention=Attention.RED,
         attention_reasons=("a", "b"),
     )
-    [node] = with_header_attention([_label_node(red)])
+    node = _single_with_attention(_label_node(red))
     assert node.attention_lines == ("repo#5 Broken — a; b",)
 
 
@@ -375,14 +381,14 @@ def test_header_attention_ignores_red_context_child() -> None:
         key=("owner/repo", 5), title="Ctx", attention=Attention.RED, context=True
     )
     yellow = make_row(key=("owner/repo", 6), title="Y", attention=Attention.YELLOW)
-    [node] = with_header_attention([_label_node(context, yellow)])
+    node = _single_with_attention(_label_node(context, yellow))
     assert node.attention == Attention.YELLOW
     assert node.attention_lines == ()
 
 
 def test_header_attention_yellow_children_give_level_without_lines() -> None:
     yellow = make_row(key=("owner/repo", 6), title="Y", attention=Attention.YELLOW)
-    [node] = with_header_attention([_label_node(yellow)])
+    node = _single_with_attention(_label_node(yellow))
     assert node.attention == Attention.YELLOW
     assert node.attention_lines == ()
 
@@ -390,7 +396,7 @@ def test_header_attention_yellow_children_give_level_without_lines() -> None:
 def test_header_attention_ignores_the_header_row() -> None:
     header = make_row(key=EPIC, title="Epic", attention=Attention.DARK_RED)
     child = make_row(key=CHILD_A, title="Child")
-    [node] = with_header_attention([_node(header, child)])
+    node = _single_with_attention(_node(header, child))
     assert node.attention == Attention.NONE
     assert node.attention_lines == ()
 
@@ -398,7 +404,7 @@ def test_header_attention_ignores_the_header_row() -> None:
 def test_header_attention_keeps_node_without_children() -> None:
     row = make_row(key=EPIC, title="Epic", attention=Attention.DARK_RED)
     plain = _node(row)
-    [node] = with_header_attention([plain])
+    node = _single_with_attention(plain)
     assert node is plain
     assert node.attention == Attention.NONE
 
@@ -424,7 +430,7 @@ def test_header_text_with_attention_count() -> None:
         make_row(key=("owner/repo", n), title=f"PR {n}", attention=Attention.RED)
         for n in (1, 2)
     ]
-    [node] = with_header_attention([_label_node(*reds, _row(CHILD_A))])
+    node = _single_with_attention(_label_node(*reds, _row(CHILD_A)))
     assert header_text(node) == "#10 Epic — 3 · 2 need attention"
 
 
