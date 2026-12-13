@@ -54,7 +54,7 @@ itself when the blocker closes, also across repos. A just-added link can be miss
 reliable guard. vscodeclaude keeps an existing session for a natively blocked issue
 (`Blocked (dependency)`) instead of deleting it.
 
-Create-only sync covers the ignore labels and the `hub_labels` entries (e.g. `favourite`):
+Create-only sync covers the ignore labels and the `hub_labels` entries (e.g. `pinned`, the label that pins an issue in the hub):
 `define-labels` creates the missing ones and never updates or deletes an existing one; a
 difference in color, description or name case is logged at INFO.
 
