@@ -129,12 +129,12 @@ _LOST_PR_LOOKUPS = frozenset({"branch", "pr"})
 
 
 def unlinked_mode(settings: Settings) -> UnlinkedMode:
-    """Return the saved mode; anything outside ``UNLINKED_MODES`` reads as ``"mine"``."""
+    """Return the saved mode; anything outside ``UNLINKED_MODES`` reads as ``"all"``."""
     value = settings.get(UNLINKED_KEY)
     for mode in UNLINKED_MODES:
         if value == mode:
             return mode
-    return "mine"
+    return "all"
 
 
 def open_pr_numbers(snapshot: HubSnapshot) -> Mapping[str, frozenset[int]]:

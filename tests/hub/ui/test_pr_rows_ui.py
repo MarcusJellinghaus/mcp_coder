@@ -116,20 +116,20 @@ def _unlinked_actions(window: Any) -> dict[str, Any]:
     return {act.text(): act for act in submenus[0].actions()}
 
 
-def test_unlinked_submenu_defaults_to_mine(hub_window: Any) -> None:
+def test_unlinked_submenu_defaults_to_all(hub_window: Any) -> None:
     actions = _unlinked_actions(hub_window)
     assert list(actions) == ["Mine", "All", "None"]
     assert all(act.isCheckable() for act in actions.values())
-    assert [label for label, act in actions.items() if act.isChecked()] == ["Mine"]
+    assert [label for label, act in actions.items() if act.isChecked()] == ["All"]
 
 
 def test_unlinked_submenu_saves_choice(hub_window: Any) -> None:
     actions = _unlinked_actions(hub_window)
-    actions["All"].trigger()
+    actions["None"].trigger()
 
-    assert hub_window.engine.settings.get(UNLINKED_KEY) == "all"
-    assert actions["All"].isChecked()
-    assert not actions["Mine"].isChecked()
+    assert hub_window.engine.settings.get(UNLINKED_KEY) == "none"
+    assert actions["None"].isChecked()
+    assert not actions["All"].isChecked()
 
 
 def test_unlinked_submenu_starts_on_saved_mode(

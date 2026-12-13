@@ -18,8 +18,8 @@ def _settings(value: Any) -> Settings:
     return Settings({"prs": {"unlinked": value}})
 
 
-def test_default_is_mine() -> None:
-    assert unlinked_mode(Settings({})) == "mine"
+def test_default_is_all() -> None:
+    assert unlinked_mode(Settings({})) == "all"
 
 
 def test_key_and_modes() -> None:
@@ -33,5 +33,5 @@ def test_valid_modes_round_trip(mode: str) -> None:
 
 
 @pytest.mark.parametrize("value", ["ALL", 3, None, []])
-def test_invalid_value_reads_as_mine(value: Any) -> None:
-    assert unlinked_mode(_settings(value)) == "mine"
+def test_invalid_value_reads_as_all(value: Any) -> None:
+    assert unlinked_mode(_settings(value)) == "all"

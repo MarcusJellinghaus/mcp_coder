@@ -45,7 +45,7 @@ DEFAULTS: Mapping[str, Any] = {
     "tray": {"close_to_tray": True},
     "favourites": {"local": []},
     "ui": {"theme": "system"},
-    "prs": {"unlinked": "mine"},
+    "prs": {"unlinked": "all"},
 }
 
 SETTINGS_VERSION_KEY = "settings_version"
