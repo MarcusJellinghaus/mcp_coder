@@ -80,7 +80,8 @@ SHOW_HUMAN_TOOLTIP = (
 )
 SHOW_UNASSIGNED_TOOLTIP = (
     "Unassigned: rows past status-01 with nobody assigned (red rows stay visible). "
-    "Off hides them. "
+    "Off hides them "
+    "(pinned and starred rows stay while View → Pinned & starred group is on). "
     "Rows without a category (PR rows, ignore_status rows) are never hidden by Show."
 )
 

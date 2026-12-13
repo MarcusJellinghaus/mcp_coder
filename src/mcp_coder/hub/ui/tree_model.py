@@ -40,6 +40,7 @@ from ..core.model import (
     IssueKey,
     RowView,
 )
+from ..core.notify import ATTENTION_MARKER
 from ..core.render import cell
 from .theme import background, is_dark
 
@@ -103,7 +104,7 @@ ATTENTION_COLOURS: dict[Attention, QColor] = {
 """Row background tint per attention level; ``Attention.NONE`` has none."""
 
 NEXT_ACTION_HEADER_TIP = (
-    "Row colour = attention; hover a row's ! for the reasons."
+    f"Row colour = attention; hover a row's {ATTENTION_MARKER} for the reasons."
     " Help → Legend explains the colours."
 )
 """Header tooltip of the Next Action column; Help → Legend has the full text."""

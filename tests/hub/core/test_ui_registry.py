@@ -56,7 +56,7 @@ def test_show_toggles_explain_what_off_does() -> None:
     tooltips = {t.id: t.tooltip or "" for t in TOOLBAR_TOGGLES}
     for toggle_id in ("show_bot", "show_human", "show_unassigned"):
         assert "Off hides them" in tooltips[toggle_id], toggle_id
-    for toggle_id in ("show_bot", "show_human"):
+    for toggle_id in ("show_bot", "show_human", "show_unassigned"):
         assert "Pinned & starred group" in tooltips[toggle_id], toggle_id
 
 
