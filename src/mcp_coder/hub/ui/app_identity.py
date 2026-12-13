@@ -7,7 +7,7 @@ import logging
 import sys
 
 if sys.platform == "win32":
-    import winreg
+    import winreg  # pylint: disable=import-error
 
 __all__ = [
     "APP_NAME",
