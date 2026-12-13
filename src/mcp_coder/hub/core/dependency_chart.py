@@ -1,0 +1,273 @@
+"""Dependency chart payload: one work group as steps, spans, edges and notes.
+
+Qt-free. Computed from a snapshot's ``links`` and ``issues`` only, so a chart
+window can recompute it per snapshot and compare payloads by value.
+"""
+
+from __future__ import annotations
+
+from collections import deque
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+
+from mcp_coder.jenkins_operations.console_log import status_labels
+from mcp_coder.mcp_workspace_github import IssueData
+from mcp_coder.workflow_utils.issue_helpers import has_open_blocker
+from mcp_coder.workflow_utils.work_order import rank_work, unit_weight
+
+from .assess.hold import short_ref
+from .labels import LabelCatalogue
+from .links_work_order import work_graph
+from .model import GroupKey, HubSnapshot, IssueKey, LinkIndex
+from .nesting import NestedMember, nest_group
+
+Edge = tuple[IssueKey, IssueKey]
+
+COUNT_ONLY = "blocked by an open issue (count only)"
+
+
+@dataclass(frozen=True)
+class ChartItem:  # pylint: disable=too-many-instance-attributes
+    """One chart row: a node (bar) or a parent (summary bar over its span)."""
+
+    key: IssueKey
+    ref: str
+    """Short ref relative to the group's repo, e.g. ``#112`` or ``#9 (owner/other)``."""
+    title: str
+    url: str
+    status: str
+    """``04: implementing``; ``""`` without a known status label; several joined by ``, ``."""
+    depth: int
+    is_parent: bool
+    step: int
+    """Node: its step; parent: first step of its span; 0: no bar."""
+    last_step: int
+    """Node: equal to ``step``; parent: last step of its span; 0: no bar."""
+    path: int
+    """Nodes only, else 0."""
+    slack: int
+    """Nodes only, else 0."""
+    on_critical_path: bool
+    in_cycle: bool
+    blocks_count: int
+    outside: tuple[str, ...]
+    """Blockers outside the group, e.g. ``blocked by #9 (owner/other)``."""
+
+
+@dataclass(frozen=True)
+class ChartEdge:
+    """A drawable blocker link between two members."""
+
+    blocker: IssueKey
+    blocked: IssueKey
+    dashed: bool
+    """An end is a parent: drawn dashed, no effect on steps."""
+
+
+@dataclass(frozen=True)
+class ChartPayload:
+    """The chart of one work group; compares by value."""
+
+    anchor: IssueKey
+    """The anchor the chart was built for."""
+    group: GroupKey
+    members: tuple[IssueKey, ...]
+    items: tuple[ChartItem, ...]
+    """In ``nest_group`` order."""
+    edges: tuple[ChartEdge, ...]
+    """Drawable edges; cycle edges are left out."""
+    cycles: tuple[str, ...]
+    """``cycle: #1 ↔ #2`` / ``cycle: #1 → #2``."""
+    unplaced: tuple[str, ...]
+    """``#a blocks #b`` for each edge with an end at step 0."""
+    steps: int
+    """Number of step columns."""
+
+
+def _status_text(issue: IssueData, catalogue: LabelCatalogue) -> str:
+    """Return the known status labels as ``NN: name``, joined by ``, ``."""
+    parts = [
+        f"{info.short}: {name.split(':', 1)[1]}"
+        for name in status_labels(issue["labels"])
+        if (info := catalogue.status(name)) is not None and ":" in name
+    ]
+    return ", ".join(parts)
+
+
+def _spans(
+    nested: Sequence[NestedMember], steps: Mapping[IssueKey, int]
+) -> dict[IssueKey, tuple[int, int]]:
+    """Return ``(first, last)`` step of every node and of every parent with a node below it."""
+    spans = {key: (step, step) for key, step in steps.items()}
+    for member in reversed(nested):
+        if member.parent is None or member.key not in spans:
+            continue
+        first, last = spans[member.key]
+        if member.parent in spans:
+            old_first, old_last = spans[member.parent]
+            first, last = min(first, old_first), max(last, old_last)
+        spans[member.parent] = (first, last)
+    return spans
+
+
+def _reaches(
+    adjacency: Mapping[IssueKey, list[IssueKey]], start: IssueKey
+) -> set[IssueKey]:
+    """Return the members reachable from ``start`` over at least one edge."""
+    seen: set[IssueKey] = set()
+    queue = deque(adjacency.get(start, ()))
+    while queue:
+        key = queue.popleft()
+        if key not in seen:
+            seen.add(key)
+            queue.extend(adjacency.get(key, ()))
+    return seen
+
+
+def _cycle_edges(edges: Sequence[Edge]) -> list[Edge]:
+    """Return the edges ``(a, b)`` with ``a == b`` or ``a`` reachable from ``b``."""
+    adjacency: dict[IssueKey, list[IssueKey]] = {}
+    for blocker, blocked in edges:
+        adjacency.setdefault(blocker, []).append(blocked)
+    reach = {key: _reaches(adjacency, key) for key in {b for _, b in edges}}
+    return [(a, b) for a, b in edges if a == b or a in reach[b]]
+
+
+def _cycle_lines(cycle: Sequence[Edge], ref: Mapping[IssueKey, str]) -> list[str]:
+    """Return one line per cycle edge; a pair in both directions gives one ``↔`` line."""
+    edges = set(cycle)
+    lines: list[str] = []
+    done: set[Edge] = set()
+    for a, b in cycle:
+        if (a, b) in done:
+            continue
+        if a != b and (b, a) in edges:
+            first, second = sorted((a, b))
+            done.update({(a, b), (b, a)})
+            lines.append(f"cycle: {ref[first]} ↔ {ref[second]}")
+        else:
+            done.add((a, b))
+            lines.append(f"cycle: {ref[a]} → {ref[b]}")
+    return lines
+
+
+def _outside(
+    key: IssueKey,
+    members: frozenset[IssueKey],
+    links: LinkIndex,
+    issue: IssueData,
+    origin: IssueKey,
+) -> tuple[str, ...]:
+    """Return the member's blockers outside the group, plus the count-only line."""
+    lines = [
+        f"blocked by {short_ref(origin, blocker)}"
+        for blocker in links.open_blockers.get(key, ())
+        if blocker not in members
+    ]
+    if has_open_blocker(issue) and not links.open_blockers.get(key):
+        lines.append(COUNT_ONLY)
+    return tuple(lines)
+
+
+def chart_payload(  # pylint: disable=too-many-locals
+    snapshot: HubSnapshot,
+    anchors: Sequence[IssueKey],
+    catalogue: LabelCatalogue,
+) -> ChartPayload | None:
+    """Return the chart of the first open anchor's work group.
+
+    Closed anchors (not in ``components``) are skipped. Returns ``None``
+    when no anchor is open or the first open anchor's group has fewer than
+    two ranked nodes; a later anchor's group is never used then.
+    """
+    links, issues = snapshot.links, snapshot.issues
+    anchor = next(
+        (key for key in anchors if links.components.get(key) is not None), None
+    )
+    if anchor is None:
+        return None
+    group = links.components[anchor]
+    members = tuple(sorted(k for k, g in links.components.items() if g == group))
+    graph = work_graph(members, links, issues)
+    if len(graph.nodes) < 2:
+        return None
+
+    node_set = frozenset(graph.nodes)
+    forward = {
+        rank.key: rank
+        for rank in rank_work(
+            graph.nodes, graph.edges, lambda _: True, unit_weight, graph.extra
+        )
+    }
+    backward = rank_work(
+        graph.nodes,
+        [(blocked, blocker) for blocker, blocked in graph.edges if blocker in node_set],
+        lambda _: True,
+    )
+    step = {rank.key: int(rank.path) for rank in backward}
+    path = {key: int(rank.path) for key, rank in forward.items()}
+    top = max(step[key] + path[key] - 1 for key in graph.nodes)
+
+    nested = nest_group(members, links, issues)
+    spans = _spans(nested, step)
+    origin = (group[0], 0)
+    ref = {key: short_ref(origin, key) for key in members}
+    member_set = frozenset(members)
+
+    in_group = list(
+        dict.fromkeys(
+            (blocker, member.key)
+            for member in nested
+            for blocker in links.open_blockers.get(member.key, ())
+            if blocker in member_set
+        )
+    )
+    cycle = _cycle_edges(in_group)
+    cycle_set = set(cycle)
+    cycle_ends = {key for edge in cycle for key in edge}
+    drawn = [
+        ChartEdge(a, b, dashed=a in links.is_parent or b in links.is_parent)
+        for a, b in in_group
+        if (a, b) not in cycle_set
+    ]
+    unplaced = [
+        f"{ref[edge.blocker]} blocks {ref[edge.blocked]}"
+        for edge in drawn
+        if spans.get(edge.blocker, (0, 0))[0] == 0
+        or spans.get(edge.blocked, (0, 0))[0] == 0
+    ]
+
+    items = []
+    for member in nested:
+        key = member.key
+        rank = forward.get(key)
+        first, last = spans.get(key, (0, 0))
+        items.append(
+            ChartItem(
+                key=key,
+                ref=ref[key],
+                title=issues[key]["title"],
+                url=issues[key]["url"],
+                status=_status_text(issues[key], catalogue),
+                depth=member.depth,
+                is_parent=key not in node_set,
+                step=first,
+                last_step=last,
+                path=path.get(key, 0),
+                slack=top - (step[key] + path[key] - 1) if key in node_set else 0,
+                on_critical_path=rank is not None and rank.on_critical_path,
+                in_cycle=(rank is not None and rank.in_cycle) or key in cycle_ends,
+                blocks_count=rank.blocks_count if rank is not None else 0,
+                outside=_outside(key, member_set, links, issues[key], origin),
+            )
+        )
+    return ChartPayload(
+        anchor=anchor,
+        group=group,
+        members=members,
+        items=tuple(items),
+        edges=tuple(drawn),
+        cycles=tuple(_cycle_lines(cycle, ref)),
+        unplaced=tuple(unplaced),
+        steps=top,
+    )
