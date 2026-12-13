@@ -91,7 +91,7 @@ def test_emitted_snapshot_renders_rows_and_label_only_groups(
 
     model = window.model
     group = model.index(1, TITLE_COL, QModelIndex())
-    assert model.data(group) == "Epic"
+    assert model.data(group) == "Epic — 2"
     parent = model.index(1, 0, QModelIndex())
     assert model.rowCount(parent) == 2
     children = [model.data(model.index(r, TITLE_COL, parent)) for r in range(2)]

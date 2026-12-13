@@ -5,7 +5,7 @@ Show filter → label catalogue → link index → pre-assess pass (``STATUS_ROW
 → ``AssessContext`` → row selectors → ``assess_row`` → first-seen statuses →
 highlight + render values → PR rows (``OPEN_PRS``, never dimmed) → Show +
 column filters → grouper (issue rows) → PR group appended → favourites lift
-(skipped with Show favourites off) → footer.
+(skipped with Show favourites off) → header attention → footer.
 
 A footer-only publish (``footer_snapshot``) skips the row stages: it keeps the
 previous rows and groups while ``rows_reusable`` holds for the last full build.
@@ -41,7 +41,12 @@ from .filters import (
     filterable_columns,
 )
 from .footer.base import FooterSegment
-from .groups import Grouper, append_pr_group, lift_favourites
+from .groups import (
+    Grouper,
+    append_pr_group,
+    lift_favourites,
+    with_header_attention,
+)
 from .labels import load_label_catalogue
 from .links import LinkIndexBuilder, build_links
 from .model import (
@@ -386,6 +391,7 @@ def build_snapshot(  # pylint: disable=too-many-locals
     issue_rows = [row for row in rows if row.kind == "issue"]
     grouped = append_pr_group(registries.grouper.group(issue_rows, links, issues), rows)
     groups = lift_favourites(grouped, rows) if filters.show_favourites else grouped
+    groups = with_header_attention(groups)
     snapshot = HubSnapshot(
         issues=issues,
         global_facts=global_facts,

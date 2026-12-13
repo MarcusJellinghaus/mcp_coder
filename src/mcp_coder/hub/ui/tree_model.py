@@ -25,7 +25,7 @@ from PySide6.QtGui import QColor, QFont, QGuiApplication, QPalette
 
 from ..core.actions.base import Action
 from ..core.columns.base import ColumnSpec
-from ..core.groups import FAVOURITES_KEY, PR_GROUP_KEY
+from ..core.groups import FAVOURITES_KEY, PR_GROUP_KEY, header_text, header_tooltip
 from ..core.model import (
     Attention,
     GroupKey,
@@ -138,7 +138,13 @@ def _runs(positions: Iterable[int]) -> list[tuple[int, int]]:
 
 def _node_changed(old: GroupNode, new: GroupNode) -> bool:
     """Return whether the fields a group's own cells show differ."""
-    return old.row != new.row or old.label != new.label or old.summary != new.summary
+    return (
+        old.row != new.row
+        or old.label != new.label
+        or old.summary != new.summary
+        or old.attention != new.attention
+        or old.attention_lines != new.attention_lines
+    )
 
 
 def header_band(palette: QPalette) -> QColor:
@@ -546,14 +552,15 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
         return self._row_data(spec, row, role, node, header, parent_group)
 
     def _label_data(self, spec: ColumnSpec, node: GroupNode, role: int) -> Any:
-        """Return a label-only group's text, summary tooltip or header band."""
+        """Return a label-only group's header text, tooltip, or attention tint / band."""
         if role == Qt.ItemDataRole.DisplayRole:
-            if spec.id != _TITLE:
-                return ""
-            return f"{node.label} {node.summary}" if node.summary else node.label
+            return header_text(node) if spec.id == _TITLE else ""
         if role == Qt.ItemDataRole.ToolTipRole and spec.id == _TITLE:
-            return node.summary
+            return header_tooltip(node)
         if role == Qt.ItemDataRole.BackgroundRole:
+            tint = ATTENTION_COLOURS.get(node.attention)
+            if tint is not None:
+                return background(tint, self._is_dark())
             return self._header_band()
         return None
 

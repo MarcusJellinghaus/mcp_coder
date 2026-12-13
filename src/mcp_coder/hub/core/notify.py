@@ -25,6 +25,11 @@ class Notification:
     reason: str
 
 
+def needs_attention(row: RowView) -> bool:
+    """Return whether a row counts for the tray and group headers: non-context, red or dark red."""
+    return not row.context and row.attention >= Attention.RED
+
+
 def compared_rows(snapshot: HubSnapshot) -> dict[IssueKey, RowView]:
     """Return the non-context scope rows by key, in ``scope_rows`` order."""
     return {row.key: row for row in snapshot.scope_rows if not row.context}
@@ -32,9 +37,7 @@ def compared_rows(snapshot: HubSnapshot) -> dict[IssueKey, RowView]:
 
 def attention_count(snapshot: HubSnapshot) -> int:
     """Return how many compared rows are red or dark red."""
-    return sum(
-        1 for row in compared_rows(snapshot).values() if row.attention >= Attention.RED
-    )
+    return sum(1 for row in compared_rows(snapshot).values() if needs_attention(row))
 
 
 def worst_level(snapshot: HubSnapshot) -> Attention:
@@ -61,7 +64,7 @@ def diff(prev: HubSnapshot, new: HubSnapshot) -> list[Notification]:
         before = old.get(key)
         if (
             before is not None
-            and row.attention >= Attention.RED
+            and needs_attention(row)
             and row.attention > before.attention
         ):
             # Reasons are in contributor order without their level, so all

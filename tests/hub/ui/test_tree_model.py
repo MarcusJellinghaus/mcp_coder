@@ -200,7 +200,7 @@ def test_label_only_group_header(qtmodeltester: Any) -> None:
 
     index = model.index(0, 0, QModelIndex())
     assert model.rowCount(index) == 2
-    assert _title(model, 0) == "Epic (3/10)"
+    assert _title(model, 0) == "Epic (3/10) — 2"
     for col in range(len(ORDERED_COLUMNS)):
         if col != TITLE_COL:
             assert model.data(model.index(0, col, QModelIndex())) == ""
@@ -260,7 +260,7 @@ def test_label_only_group_sorts_by_its_first_child(qtmodeltester: Any) -> None:
     qtmodeltester.check(model, force_py=True)
 
     model.sort(TITLE_COL, Qt.SortOrder.AscendingOrder)
-    assert _tree(model) == [("b", []), ("Epic", ["c", "m"]), ("d", [])]
+    assert _tree(model) == [("b", []), ("Epic — 2", ["c", "m"]), ("d", [])]
 
 
 def test_group_sorts_by_its_most_advanced_member(qtmodeltester: Any) -> None:
@@ -310,14 +310,14 @@ def test_favourites_group_stays_first_under_any_sort(qtmodeltester: Any) -> None
 
     model.sort(TITLE_COL, Qt.SortOrder.AscendingOrder)
     assert model.data(model.index(0, 0, QModelIndex()), KEY_ROLE) == FAVOURITES_KEY
-    assert _tree(model) == [("Favourites", ["m", "n"]), ("b", []), ("y", [])]
+    assert _tree(model) == [("Favourites — 2", ["m", "n"]), ("b", []), ("y", [])]
 
     model.sort(TITLE_COL, Qt.SortOrder.DescendingOrder)
     assert model.data(model.index(0, 0, QModelIndex()), KEY_ROLE) == FAVOURITES_KEY
-    assert _tree(model) == [("Favourites", ["n", "m"]), ("y", []), ("b", [])]
+    assert _tree(model) == [("Favourites — 2", ["n", "m"]), ("y", []), ("b", [])]
 
     model.sort(-1)
-    assert _tree(model) == [("Favourites", ["n", "m"]), ("b", []), ("y", [])]
+    assert _tree(model) == [("Favourites — 2", ["n", "m"]), ("b", []), ("y", [])]
 
     child = model.index_of(fav_a.key)
     assert child.isValid()
