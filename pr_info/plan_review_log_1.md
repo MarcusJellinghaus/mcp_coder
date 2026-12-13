@@ -22,3 +22,26 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-13
+
+**Findings**:
+
+pr_info/steps/step_3.md:62 — medium — The catch list targets the wrong branch-lookup error. `check_pr_health` (`workflows/pr_health/checks.py:100-101`) handles `BranchLookupError`, `ValueError` and `GithubException` itself and returns `{}`. Only branch-lookup errors outside those types reach the caller. So the `BranchLookupError` entry in `_HAND_OVER_ERRORS` can never trigger, and the errors the issue asked to catch go to `ActionRunner._run` instead. That path drops the fresh issue and the `pr_health` force. Fix: either catch what actually gets through (needs a broad catch after `raise_if_rate_limited`), or remove `BranchLookupError` and say in the step that such errors go to `ActionRunner._run` on purpose.
+pr_info/steps/step_3.md:109 — medium — The test "rate limit / branch error from `check_pr_health` → not ok with fresh issue" mocks `check_pr_health` to raise `BranchLookupError`, which the real function never raises. The test passes, but it doesn't cover the issue's requirement. Base the test on the error type that really gets through, once the step 3 line 62 finding is resolved.
+pr_info/steps/summary.md:82 — medium — The "Hand-to-bot errors" decision (also design change 4 at `summary.md:49`) has the same `BranchLookupError` mistake. It should match whatever step 3 decides.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_3.md:62, remove `BranchLookupError` from `_HAND_OVER_ERRORS`. `check_pr_health` already handles `BranchLookupError`, `ValueError` and `GithubException` itself and returns `{}`, so that entry can never trigger. Keep `DispatchLockError` and `GitHubRateLimitError`. Add a sentence to the step: any other branch-lookup error reaches `ActionRunner._run` / `action_error`, and that is deliberate.
+- In pr_info/steps/step_3.md:109, change the test so it mocks `check_pr_health` to raise `GitHubRateLimitError` instead of `BranchLookupError`, and keep the assertion that the result is not ok with a fresh issue. Add one test where `check_pr_health` returns `{}`, the path a swallowed branch-lookup failure takes, and assert the resulting behaviour.
+- Update pr_info/steps/summary.md:82 (the "Hand-to-bot errors" decision) and design change 4 at summary.md:49 to match step 3. Drop `BranchLookupError` from the caught list. Note that `check_pr_health` handles branch-lookup errors itself and returns `{}`, and that any other error goes to `ActionRunner._run` on purpose.
+
+**Changes**:
+
+applied
+applied
+applied
+applied
