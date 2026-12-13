@@ -44,7 +44,7 @@ def _markdown(value: Any, depth: int = 0) -> list[str]
 
 ## HOW
 
-- Imports: `json`, `logging` (level names); `Filters`, `_passes`, `row_passes`,
+- Imports: `json`, `logging` (level names), `time` (log stamps); `Filters`, `_passes`, `row_passes`,
   `filterable_columns` from `.filters`; `unlinked_mode` from `.sources.pr_health`;
   `OPEN_PRS` from `.sources.open_prs`; `LAUNCH_PREVIEW` from `.sources.issue_cache`;
   `WORK_ORDER` from `.assess.work_order`; `LogLine` from `.log_buffer`; `Settings` from
@@ -100,7 +100,8 @@ if len(ordered) > MAX_ROWS: entries.append(f"…and {len(ordered) - MAX_ROWS} mo
 `clean` caps the lists.
 
 `_log_tail`: `None` → `NO_LOG_TEXT`; else for the last `LOG_TAIL_LINES` lines:
-`f"{time:%H:%M:%S} {logging.getLevelName(level)} {logger}: {message}"` plus
+`f"{time.strftime('%H:%M:%S', time.localtime(line.time))} {logging.getLevelName(line.level)} {line.logger}: {line.message}"`
+(`LogLine.time` is a float, as in `hub/ui/log_view.py`) plus
 `"\n" + exc_text` when set (cut by `MAX_TEXT` in `clean`).
 
 `_markdown(value, depth)` — generic, indent `"  " * depth`:
