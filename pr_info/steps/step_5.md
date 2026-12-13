@@ -32,8 +32,10 @@ def register_windows_identity() -> None:
 
 ## HOW
 
-- Positive guard, no early return (mypy `warn_unreachable` on Linux CI), as in `utils/tui_preparation.py`:
-  `if sys.platform == "win32" and hasattr(ctypes, "windll"):` → `import winreg` inside the block.
+- `winreg` is imported at module level under a platform check, not inside the function (ruff `PLC0415` is selected for `src/` and no allowed noqa reason fits):
+  `if sys.platform == "win32":` / `    import winreg` right after the other imports. Tests patch `app_identity.winreg.CreateKeyEx` / `SetValueEx`.
+- Inside the function, a positive guard, no early return (mypy `warn_unreachable` on Linux CI), as in `utils/tui_preparation.py`:
+  `if sys.platform == "win32" and hasattr(ctypes, "windll"):` → the registry and AppUserModelID calls inside the block.
 - `run_hub`:
   1. `register_windows_identity()` as its first statement (before `QApplication(...)`); referenced as a module attribute (`from .app_identity import APP_NAME, register_windows_identity` — tests patch `app_module.register_windows_identity`).
   2. After the app exists: `app.setApplicationName(APP_NAME)` (no `setApplicationDisplayName`; it then returns the name and the window title is not doubled) and `app.setWindowIcon(tray.paint_icon(Attention.NONE, 0))` (dialogs get it too).
@@ -42,8 +44,12 @@ def register_windows_identity() -> None:
 ## ALGORITHM
 
 ```
-if sys.platform == "win32" and hasattr(ctypes, "windll"):
+# module level
+if sys.platform == "win32":
     import winreg
+
+# register_windows_identity
+if sys.platform == "win32" and hasattr(ctypes, "windll"):
     try:
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_USER_MODEL_ID)
         with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, REGISTRY_KEY) as key:

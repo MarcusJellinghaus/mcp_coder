@@ -7,7 +7,7 @@ Read `pr_info/steps/summary.md`, then implement this step (`pr_info/steps/step_1
 ## WHERE
 
 - `src/mcp_coder/hub/core/assess/next_action.py`
-- `tests/hub/core/assess/next_action_rows.py` (add the `S99F` label constant)
+- `tests/hub/core/assess/next_action_rows.py` (add the `S99F` label constant and a `merge_failed` entry in `_catalogue()`)
 - `tests/hub/core/assess/test_next_action_status.py`
 - `tests/hub/test_real_data_probe.py`
 - `docs/hub/data-model.md` (the `next_action` order text in the RowView table, §4.10)
@@ -56,7 +56,24 @@ if status is merge_failed:
 
 ## Tests (write first)
 
-In `test_next_action_status.py` (import `READY_TO_MERGE`, `MERGE_FAILED_READY_WHY`; add `S99F = "status-99f:merge-failed"` to `next_action_rows.py`):
+In `next_action_rows.py`: add `S99F = "status-99f:merge-failed"`, and extend `_catalogue()` (built on `tests/hub/catalogue_config.py`, which has no 99f label) with a `merge_failed` workflow label, as in `src/mcp_coder/config/labels.json`:
+
+```python
+{
+    "internal_id": "merge_failed",
+    "name": S99F,
+    "color": "b60205",
+    "description": "Merge failed",
+    "category": "human_action",
+    "failure": True,
+    "attention": "dark_red",
+    "vscodeclaude": {"commands": ["/check_branch_status"]},
+},
+```
+
+Without it a `S99F` row has no known status and reads `fix status labels`, so every 99f test below fails (the `DARK_RED` assertion included). The non-empty `vscodeclaude.commands` make the status `session_eligible`, as in the real config, so a not-merge-ready row falls through to the launch / assignment texts.
+
+In `test_next_action_status.py` (import `READY_TO_MERGE`, `MERGE_FAILED_READY_WHY`, `S99F`):
 
 - `test_status_10_merge_ready` asserts `READY_TO_MERGE` (constant, not the literal).
 - `test_merge_failed_merge_ready`: `_row(_facts((S99F,), pr=PR_GREEN))` → `READY_TO_MERGE`, why-line present, attention `DARK_RED`.
