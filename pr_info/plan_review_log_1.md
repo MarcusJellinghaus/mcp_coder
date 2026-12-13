@@ -22,3 +22,20 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-13
+
+**Findings**:
+
+pr_info/steps/summary.md:83 — medium — The docs list leaves out the data-inventory rows whose consumer columns this PR makes wrong. `docs/hub/data-inventory/work-groups.md:20` says `GroupNode.attention_lines` is read only by `header_text` / `header_tooltip`, and only on label-only headers. After Step 5 it also feeds the "!" tooltip on issue-headed headers through `attention_lines_text`. `docs/hub/data-inventory/row-view.md:22` and `docs/hub/data-model.md:375` say `attention_reasons` is shown only in "tooltip". After Steps 4–6 it is also shown in the "!" hover and in Details…. Add these doc updates to Step 5 (or Step 6) and to the summary's Modified list.
+
+**Decisions**:
+
+tasks
+
+- Add doc updates to pr_info/steps/step_5.md (or step_6.md). In `docs/hub/data-inventory/work-groups.md:20`, add the consumer: `GroupNode.attention_lines` also feeds the "!" tooltip on issue-headed headers through `attention_lines_text`. In `docs/hub/data-inventory/row-view.md:22` and `docs/hub/data-model.md:375`, say that `attention_reasons` is also shown in the "!" hover and in Details…, not only in the tooltip. Add all three files to the Modified list in pr_info/steps/summary.md (around line 83).
+
+**Changes**:
+
+applied
+applied
