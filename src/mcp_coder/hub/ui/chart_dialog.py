@@ -295,7 +295,6 @@ class ChartDialog(QDialog):
         self.canvas = ChartCanvas(payload)
         scroll = QScrollArea(self)
         scroll.setWidget(self.canvas)
-        self.scroll_area = scroll
         self.notes = QLabel(self)
         self.notes.setTextFormat(Qt.TextFormat.RichText)
         self.notes.setWordWrap(True)
