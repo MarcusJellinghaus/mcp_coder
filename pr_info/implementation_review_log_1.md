@@ -20,3 +20,24 @@ tasks
 applied
 applied
 applied
+
+## Round 2 — 2026-12-13
+
+**Findings**:
+
+`src/mcp_coder/hub/core/assess/next_action.py:163` — low — `_waiting_why` returns "no open PR" whenever the PR cell is missing. That includes a status-10 row that `pr_health` has not assessed yet (no `PR` fact at startup) and a parent issue, which `pr_health` never assesses. In those cases the why-line claims there is no PR without having checked. The test pins this as the "no PR fact" case in `tests/hub/core/assess/test_next_action_status.py`. Distinguish "PR not checked yet" from a checked no-PR result.
+
+`src/mcp_coder/hub/core/actions/hand_to_bot.py:212` — low — A caught `GitHubRateLimitError` is reported as `hand to bot failed: <exc>` instead of going through `action_error(exc)` (`engine_actions.py`). The status bar then loses the "GitHub rate limit, resets at HH:MM UTC" text that merge and other actions show.
+
+**Decisions**:
+
+tasks
+
+- In src/mcp_coder/hub/core/assess/next_action.py (_waiting_why, ~line 163): stop returning "no open PR" when the PR cell is missing. Return "no open PR" only for a checked no-PR result from pr_health. When no PR fact exists yet (a status-10 row before pr_health has assessed it, or a parent issue that pr_health never assesses), return a neutral why-line such as "PR not checked yet" instead. Update tests/hub/core/assess/test_next_action_status.py: the "no PR fact" case expects the new text, and add a case for the checked no-PR result.
+- In src/mcp_coder/hub/core/actions/hand_to_bot.py (~line 212): report a caught GitHubRateLimitError through action_error(exc) from engine_actions.py, as merge and the other actions do, instead of the generic 'hand to bot failed: <exc>' text, so the status bar shows the rate-limit reset time. Add a test that asserts the rate-limit message.
+
+**Changes**:
+
+applied
+applied
+applied
