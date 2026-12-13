@@ -28,12 +28,12 @@ from mcp_coder.hub.core.sources.open_prs import (
 )
 from mcp_coder.hub.core.sources.pr_health import (
     OPEN_PRS,
-    RECHECK,
     UNLINKED_PRS,
     OpenPrs,
     PrHealthSource,
     open_pr_numbers,
 )
+from mcp_coder.hub.core.sources.pr_health_rules import RECHECK
 from mcp_coder.mcp_workspace_github import (
     GitHubRateLimitError,
     IssueData,

@@ -33,7 +33,7 @@ import dataclasses
 import logging
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Literal
 
 from mcp_coder.config.label_config import (
@@ -75,25 +75,21 @@ from .open_prs import (
     is_mine,
     is_same_repo,
 )
+from .pr_health_rules import GRACE, RECHECK, UNKNOWN_RETRIES, next_due_at
 
 __all__ = [
-    "GRACE",
     "OPEN_PRS",
     "PR",
     "PR_RANGE_IDS",
-    "RECHECK",
     "SOURCE_NAME",
     "UNLINKED_KEY",
     "UNLINKED_MODES",
     "UNLINKED_PRS",
-    "UNKNOWN_RECHECK",
-    "UNKNOWN_RETRIES",
     "OpenPrs",
     "PrHealthSource",
     "PrRowData",
     "UnlinkedMode",
     "is_assessed",
-    "is_final",
     "open_pr_numbers",
     "unlinked_mode",
 ]
@@ -102,13 +98,6 @@ logger = logging.getLogger(__name__)
 
 SOURCE_NAME = "pr_health"
 PR: PartKey[PrHealth] = PartKey(SOURCE_NAME)
-RECHECK = timedelta(minutes=2)
-GRACE = timedelta(seconds=5)
-"""Scheduler jitter: a run this close to ``next_due`` counts as due."""
-UNKNOWN_RECHECK = timedelta(seconds=20)
-"""Delay of the next assessment while GitHub still computes the mergeable state."""
-UNKNOWN_RETRIES = 3
-"""Consecutive ``unknown`` assessments re-checked after ``UNKNOWN_RECHECK``."""
 
 PR_RANGE_IDS: frozenset[str] = frozenset(
     {
@@ -158,22 +147,6 @@ def open_pr_numbers(snapshot: HubSnapshot) -> Mapping[str, frozenset[int]]:
     return value.open_numbers
 
 
-def is_final(health: PrHealth) -> bool:
-    """Return whether ``health`` will not change until the PR or its CI changes.
-
-    Not final: no PR, a failed lookup, CI running, no CI run yet, GitHub still
-    computing the mergeable state, or alerts of a trusted author's PR that are
-    not final yet.
-    """
-    if health.pr_number is None or health.lookup_error:
-        return False
-    if health.ci_running or health.ci_status == "none":
-        return False
-    if health.mergeable_state == "unknown":
-        return False
-    return not (health.author_trusted and health.alerts_final is False)
-
-
 def is_assessed(
     key: IssueKey,
     issue: IssueData,
@@ -182,25 +155,6 @@ def is_assessed(
 ) -> bool:
     """Return whether the source assesses the issue: active, open, not a parent."""
     return key in active_keys and issue["state"] == "open" and key not in parents
-
-
-def _next_due(
-    health: PrHealth, now: datetime, streak: int
-) -> tuple[datetime | None, int]:
-    """Return ``(next_due, new unknown streak)`` of a fresh assessment.
-
-    Final: never due (``None``). An ``unknown`` mergeable state is due after
-    ``UNKNOWN_RECHECK`` for the first ``UNKNOWN_RETRIES`` consecutive
-    assessments, then after ``RECHECK``; every other non-final result after
-    ``RECHECK``. The streak counts consecutive ``unknown`` assessments.
-    """
-    if is_final(health):
-        return None, 0
-    if health.mergeable_state != "unknown":
-        return now + RECHECK, 0
-    streak += 1
-    delay = UNKNOWN_RECHECK if streak <= UNKNOWN_RETRIES else RECHECK
-    return now + delay, streak
 
 
 def _pr_number_update(number: int) -> MemoryUpdate:
@@ -609,7 +563,7 @@ class PrHealthSource:
             if health.lookup_error
             else None
         )
-        next_due, streak = _next_due(
+        next_due, streak = next_due_at(
             health, run.now, entry.unknown_streak if entry is not None else 0
         )
         return health, error, next_due, streak
@@ -671,7 +625,7 @@ class PrHealthSource:
     def _remember(
         self, key: IssueKey, health: PrHealth, now: datetime
     ) -> Fact[PrHealth]:
-        """Store a fresh assessment, next due as ``_next_due`` says.
+        """Store a fresh assessment, next due as ``next_due_at`` says.
 
         ``last_pr`` becomes the PR number; without one it is kept after a
         failed branch or PR lookup and cleared otherwise.
@@ -686,7 +640,7 @@ class PrHealthSource:
         )
         fact = Fact(health, now, error)
         prev = self._memory.get(key)
-        next_due, streak = _next_due(health, now, prev.unknown_streak if prev else 0)
+        next_due, streak = next_due_at(health, now, prev.unknown_streak if prev else 0)
         last_pr = health.pr_number
         if last_pr is None and _LOST_PR_LOOKUPS.intersection(health.lookup_error):
             last_pr = prev.last_pr if prev else None

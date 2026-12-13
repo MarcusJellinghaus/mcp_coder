@@ -1,4 +1,4 @@
-"""Tests for hub.core.sources.pr_health: ``PrHealthSource`` and ``is_final``."""
+"""Tests for hub.core.sources.pr_health: ``PrHealthSource``."""
 
 from __future__ import annotations
 
@@ -14,14 +14,8 @@ from mcp_coder.hub.core.model import Fact, IssueKey, LinkIndex
 from mcp_coder.hub.core.settings import Settings
 from mcp_coder.hub.core.sources import pr_health as pr_health_module
 from mcp_coder.hub.core.sources.base import PollContext
-from mcp_coder.hub.core.sources.pr_health import (
-    GRACE,
-    PR,
-    RECHECK,
-    PrHealthSource,
-    is_assessed,
-    is_final,
-)
+from mcp_coder.hub.core.sources.pr_health import PR, PrHealthSource, is_assessed
+from mcp_coder.hub.core.sources.pr_health_rules import GRACE, RECHECK
 from mcp_coder.hub.core.state import EngineState
 from mcp_coder.mcp_workspace_github import (
     GitHubRateLimitError,
@@ -214,16 +208,6 @@ def test_source_attributes() -> None:
     assert source.interval == RECHECK == timedelta(minutes=2)
     assert source.after == ("issue_cache",)
     assert source.enabled(Settings({})) is True
-
-
-@pytest.mark.parametrize("health", NON_FINAL.values(), ids=NON_FINAL.keys())
-def test_is_final_false(health: PrHealth) -> None:
-    assert is_final(health) is False
-
-
-@pytest.mark.parametrize("health", FINAL_VARIANTS.values(), ids=FINAL_VARIANTS.keys())
-def test_is_final_true(health: PrHealth) -> None:
-    assert is_final(health) is True
 
 
 def test_selects_active_open_non_parent_issues(env: Env) -> None:

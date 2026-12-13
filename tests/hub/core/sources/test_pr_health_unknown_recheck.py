@@ -11,14 +11,16 @@ import pytest
 from mcp_coder.hub.core.scheduler import DEBOUNCE, ItemState, due
 from mcp_coder.hub.core.sources import pr_health as pr_health_module
 from mcp_coder.hub.core.sources.pr_health import (
-    GRACE,
     OPEN_PRS,
-    RECHECK,
     SOURCE_NAME,
-    UNKNOWN_RECHECK,
-    UNKNOWN_RETRIES,
     OpenPrs,
     PrHealthSource,
+)
+from mcp_coder.hub.core.sources.pr_health_rules import (
+    GRACE,
+    RECHECK,
+    UNKNOWN_RECHECK,
+    UNKNOWN_RETRIES,
 )
 from mcp_coder.mcp_workspace_github import OpenPullRequest
 from mcp_coder.workflows.pr_health.assess import PrHealth
