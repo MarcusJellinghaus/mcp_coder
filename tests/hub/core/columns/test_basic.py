@@ -6,7 +6,9 @@ from typing import Any
 
 import pytest
 
+from mcp_coder.config.label_config import IgnoreLabel
 from mcp_coder.hub.core.assess.hold import BlockerHold, LabelHold
+from mcp_coder.hub.core.assess.status import IGNORED_STATUS
 from mcp_coder.hub.core.assess.work_order import WORK_ORDER, WorkOrderCell
 from mcp_coder.hub.core.columns import COLUMNS
 from mcp_coder.hub.core.columns.base import ColumnSpec
@@ -244,6 +246,33 @@ def test_status_column(row: RowView, expected: tuple[Any, ...]) -> None:
 def test_status_chip_is_the_label_colour(row: RowView, chip: str | None) -> None:
     assert STATUS_COLUMN.chip is not None
     assert STATUS_COLUMN.chip(row) == chip
+
+
+_EPIC_SPEC = IgnoreLabel(
+    name="Epic",
+    color="d4c5f9",
+    description="Parent of sub-issues",
+    epic=True,
+    ignore_status=True,
+)
+IGNORED = make_row(
+    key=("owner/repo", 10),
+    status=None,
+    cells=CellMap({IGNORED_STATUS.name: _EPIC_SPEC}),
+)
+
+
+def test_status_column_shows_the_ignore_status_label() -> None:
+    assert _render(STATUS_COLUMN, IGNORED) == (
+        "Epic",
+        None,
+        "Parent of sub-issues",
+        (0, 0, "", _NO_POSITION),
+    )
+    assert STATUS_COLUMN.chip is not None
+    assert STATUS_COLUMN.chip(IGNORED) == "#d4c5f9"
+    assert STATUS_COLUMN.filter_values is not None
+    assert tuple(STATUS_COLUMN.filter_values(IGNORED)) == ("Epic",)
 
 
 def test_only_the_status_column_has_a_chip() -> None:

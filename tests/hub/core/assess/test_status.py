@@ -6,9 +6,11 @@ from collections.abc import Sequence
 
 import pytest
 
+from mcp_coder.config.label_config import IgnoreLabel
 from mcp_coder.hub.core.assess.base import RowDraft
 from mcp_coder.hub.core.assess.status import (
     ASSIGNEES,
+    IGNORED_STATUS,
     StatusContributor,
     assignee_names,
 )
@@ -125,3 +127,50 @@ def test_assignee_names(
 def test_assignees_cell(assignees: list[str], names: tuple[str, ...]) -> None:
     draft = _draft([S04], assignees=assignees, ctx=make_context(me="alice"))
     assert draft.cells[ASSIGNEES.name] == names
+
+
+def test_ignore_status_label_leaves_the_status_empty() -> None:
+    draft = _draft(["Epic", S04])
+    assert draft.status is None
+    assert draft.category is None
+    assert draft.status_labels == ()
+    assert draft.attention is Attention.NONE
+    assert not draft.attention_reasons
+    assert draft.cells[IGNORED_STATUS.name] == IgnoreLabel(
+        name="Epic",
+        color="d4c5f9",
+        description="Epic",
+        epic=True,
+        ignore_status=True,
+    )
+
+
+def test_ignore_status_label_with_two_status_labels_is_not_dark_red() -> None:
+    draft = _draft(["Epic", S02, S04])
+    assert draft.status is None
+    assert draft.status_labels == ()
+    assert draft.attention is Attention.NONE
+    assert not draft.attention_reasons
+
+
+def test_ignore_status_label_ignores_the_pending_label() -> None:
+    ctx = make_context(
+        memory={(DEFAULT_REPO, 1): RowMemory(pending_label=PendingLabel(S04))}
+    )
+    draft = _draft(["Epic", S02], ctx=ctx)
+    assert draft.status is None
+    assert draft.status_labels == ()
+    assert IGNORED_STATUS.name in draft.cells
+
+
+def test_ignore_status_label_keeps_the_assignment() -> None:
+    draft = _draft(["Epic"], assignees=["Me", "bob"], ctx=make_context(me="me"))
+    assert draft.assignment == "me"
+    assert draft.cells[ASSIGNEES.name] == ("me", "bob")
+
+
+def test_label_without_ignore_status_keeps_the_status() -> None:
+    draft = _draft(["Overview", S04])
+    assert draft.status is not None
+    assert draft.status.name == S04
+    assert IGNORED_STATUS.name not in draft.cells
