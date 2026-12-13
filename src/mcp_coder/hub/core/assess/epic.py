@@ -1,25 +1,31 @@
-"""``epic`` contributor: epic progress and next-in-epic why-lines.
+"""``epic`` contributor: the ``progress`` cell and epic why-lines.
 
-Adds why-lines only. The tree shows progress through the grouper's
-``GroupNode.summary``; rank 4 comes from ``priority``, which reads
-``links.next_in_epic`` itself. Dict and set lookups only, no per-row scans.
+Sets ``PROGRESS`` on every row with listed sub-issues; the Title column
+shows it as `` (done/total)``. Label-only group headers show progress through
+the grouper's ``GroupNode.summary`` instead. Rank 4 comes from ``priority``,
+which reads ``links.next_in_epic`` itself. Dict and set lookups only, no
+per-row scans.
 """
 
 from __future__ import annotations
 
-from ..model import AssessContext, RowFacts
+from ..model import AssessContext, CellKey, RowFacts
 from .base import RowDraft
+
+PROGRESS: CellKey[tuple[int, int]] = CellKey("progress")
+"""``(done, total)`` sub-issues of a parent row; unset without listed sub-issues."""
 
 
 class EpicContributor:
-    """Adds ``epic: done/total done`` and ``next in epic`` why-lines."""
+    """Sets ``progress``; adds ``epic: done/total done`` and ``next in epic``."""
 
     name = "epic"
     order = 200
 
     def contribute(self, facts: RowFacts, ctx: AssessContext, draft: RowDraft) -> None:
-        """Append the epic's progress and whether the row is next in its epic."""
+        """Set the progress cell; append the progress and next-in-epic why-lines."""
         if progress := ctx.links.progress.get(facts.key):
+            draft.set_cell(PROGRESS, progress)
             draft.why.append(f"epic: {progress[0]}/{progress[1]} done")
         if facts.key in ctx.links.next_in_epic:
             draft.why.append("next in epic")

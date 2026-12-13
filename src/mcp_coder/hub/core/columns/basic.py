@@ -8,6 +8,7 @@ from __future__ import annotations
 from ..actions.open_issue import OPEN_ISSUE
 from ..actions.open_pr import OPEN_PR
 from ..actions.refresh_issue import REFRESH_ISSUE
+from ..assess.epic import PROGRESS
 from ..assess.hold import BlockerHold, LabelHold
 from ..assess.status import IGNORED_STATUS, is_status_reason
 from ..assess.work_order import WORK_ORDER
@@ -92,14 +93,19 @@ def _issue_tip(row: RowView) -> str:
 
 
 def _title_text(row: RowView) -> str:
-    """Return the title, prefixed with ``📌 `` when pinned and ``★ `` when starred.
+    """Return ``📌 `` (pinned), ``★ `` (starred), title, `` (done/total)`` (parent).
 
-    A row both pinned and starred shows ``📌 ★ title``. The sort key stays
-    the casefolded title, so the markers do not change the sort.
+    A row both pinned and starred shows ``📌 ★ title``. The counter comes
+    from the ``progress`` cell, so every parent row shows it exactly once.
+    The sort key stays the casefolded title, so neither the markers nor the
+    counter change the sort.
     """
     pinned = PINNED_MARKER if FAVOURITES in row.selected_by else ""
     starred = LOCAL_FAVOURITE_MARKER if is_local_favourite(row) else ""
-    return f"{pinned}{starred}{row.title}"
+    text = f"{pinned}{starred}{row.title}"
+    if (progress := row.cells.get(PROGRESS)) is not None:
+        text += f" ({progress[0]}/{progress[1]})"
+    return text
 
 
 def _title_tip(row: RowView) -> str:

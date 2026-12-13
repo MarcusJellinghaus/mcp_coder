@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 
 from mcp_coder.config.label_config import IgnoreLabel
+from mcp_coder.hub.core.assess.epic import PROGRESS
 from mcp_coder.hub.core.assess.hold import BlockerHold, LabelHold
 from mcp_coder.hub.core.assess.status import IGNORED_STATUS
 from mcp_coder.hub.core.assess.work_order import WORK_ORDER, WorkOrderCell
@@ -200,6 +201,19 @@ def test_title_column_favourite_marker_and_tooltip(
     assert TITLE_COLUMN.text(row) == text
     assert TITLE_COLUMN.sort_key(row) == "fix login"
     assert TITLE_COLUMN.tooltip(row) == "\n".join(["Fix Login", *tip_lines])
+
+
+@pytest.mark.parametrize(
+    ("selected_by", "text"),
+    [(("active",), "Issue 1 (2/5)"), ((LOCAL_FAVOURITES,), "★ Issue 1 (2/5)")],
+    ids=["plain", "local favourite"],
+)
+def test_title_column_progress_counter(selected_by: tuple[str, ...], text: str) -> None:
+    row = make_row(selected_by=selected_by, cells=CellMap({PROGRESS.name: (2, 5)}))
+    assert TITLE_COLUMN.text(row) == text
+    assert TITLE_COLUMN.sort_key(row) == "issue 1"
+    plain = make_row(selected_by=selected_by)
+    assert TITLE_COLUMN.tooltip(row) == TITLE_COLUMN.tooltip(plain)
 
 
 def test_title_favourite_constants() -> None:

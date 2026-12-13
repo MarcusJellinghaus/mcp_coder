@@ -10,7 +10,7 @@ from collections.abc import Sequence
 
 from mcp_coder.hub.core.assess import CONTRIBUTORS
 from mcp_coder.hub.core.assess.base import assess_row
-from mcp_coder.hub.core.columns.basic import STATUS_COLUMN
+from mcp_coder.hub.core.columns.basic import STATUS_COLUMN, TITLE_COLUMN
 from mcp_coder.hub.core.filters import Filters, apply_filters
 from mcp_coder.hub.core.labels import load_label_catalogue
 from mcp_coder.hub.core.model import Attention, LinkIndex, RowView
@@ -73,6 +73,7 @@ def test_epic_parent_with_open_sub_issues_has_no_action() -> None:
     assert row.next_action == "—"
     assert row.priority[0] != 1
     assert row.attention is Attention.NONE
+    assert TITLE_COLUMN.text(row).endswith("(2/5)")
 
 
 def test_epic_parent_with_all_sub_issues_closed_says_close_the_epic() -> None:
@@ -80,3 +81,17 @@ def test_epic_parent_with_all_sub_issues_closed_says_close_the_epic() -> None:
     row = _row(["Epic", S01], ["me"], links)
     assert row.next_action == "close the epic"
     assert row.attention is Attention.YELLOW
+    assert TITLE_COLUMN.text(row).endswith("(5/5)")
+
+
+def test_non_epic_parent_keeps_its_status_and_shows_the_counter() -> None:
+    links = LinkIndex(is_parent=frozenset({KEY}), progress={KEY: (1, 3)})
+    row = _row([S04], ["me"], links)
+    assert STATUS_COLUMN.text(row) == "04:plan-review"
+    assert TITLE_COLUMN.text(row).endswith("(1/3)")
+
+
+def test_parent_without_progress_shows_no_counter() -> None:
+    links = LinkIndex(is_parent=frozenset({KEY}))
+    row = _row(["Epic", S01], ["me"], links)
+    assert TITLE_COLUMN.text(row) == row.title
