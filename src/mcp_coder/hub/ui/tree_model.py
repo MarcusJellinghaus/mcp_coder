@@ -549,7 +549,7 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
         spec = self._columns[index.column()]
         if row is None:
             return self._label_data(spec, node, role) if node is not None else None
-        return self._row_data(spec, row, role, node, header, parent_group)
+        return self._row_data(spec, row, role, header, parent_group)
 
     def _label_data(self, spec: ColumnSpec, node: GroupNode, role: int) -> Any:
         """Return a label-only group's header text, tooltip, or attention tint / band."""
@@ -569,11 +569,14 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
         spec: ColumnSpec,
         row: RowView,
         role: int,
-        node: GroupNode | None,
         header: bool,
         parent_group: _Group | None,
     ) -> Any:
-        """Return a row cell's role value from its precomputed render values."""
+        """Return a row cell's role value from its precomputed render values.
+
+        A parent row's ``(done/total)`` comes from its Title render value, not
+        from ``GroupNode.summary``, so a header row shows it once.
+        """
         if role == Qt.ItemDataRole.ToolTipRole:
             tip = spec.tooltip(row)
             if row.relation_lines and _shows_relations(parent_group, spec):
@@ -587,8 +590,6 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
         values = cell(row, spec)
         if role == Qt.ItemDataRole.DisplayRole:
             text = values.text
-            if node is not None and node.summary and spec.id == _TITLE:
-                text = f"{text} {node.summary}"
             if row.relation_prefix and _shows_relations(parent_group, spec):
                 return f"{row.relation_prefix} {text}"
             return text

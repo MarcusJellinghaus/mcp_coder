@@ -10,6 +10,8 @@ state; Next Action says what to do or what happens next (issue #1661 §2):
 - one live session → the session texts of ``_session_action``
 - unknown or 2+ status labels → ``fix status labels``
 - held → ``on hold: blocked by #N`` / ``on hold: label <name>``
+- ``ignore_status`` parent → ``—`` / ``close the epic`` (yellow, all
+  sub-issues closed)
 - ``status-10`` → from ``PrCell.escalation_target``: ``bot will resolve merge
   conflict`` / ``bot will fix failing CI`` (Launch bot on), ``resolve merge
   conflict — Launch bot is off`` / ``fix failing CI — Launch bot is off``,
@@ -42,6 +44,7 @@ from .hold import BlockerHold, LabelHold, blocker_refs
 from .interactive_session import NO_LAUNCH_REFUSAL, SESSION_CELL, SessionCell
 from .jenkins_mismatch import LAUNCH_BOT_OFF
 from .pr_cell import PR_CELL, PrCell
+from .status import IGNORED_STATUS
 
 MERGED_ID = "merged"
 """``internal_id`` of the ``status-99`` label."""
@@ -70,6 +73,12 @@ MISSING_OFF_WHY = (
     "Launch interactive is off for this repo — the entry stays until it is on"
 )
 WAITS_FOR_BOT_WHY = "waits for the Launch bot"
+
+NO_ACTION = "—"
+"""Next action of an ignore_status parent with open sub-issues."""
+
+CLOSE_EPIC = "close the epic"
+"""Next action of an ignore_status parent whose sub-issues are all closed."""
 
 _SHOWN_BLOCKERS = 3
 """Blockers named in the hold text; the rest are counted as ``+K``."""
@@ -273,6 +282,13 @@ def _action(  # pylint: disable=too-many-arguments,too-many-positional-arguments
         ):
             draft.why.append(REANALYSIS_WHY)
         return _hold_text(facts.key, draft.hold_reasons)
+    # Not held → a parent: an epic label holds an issue without sub-issues.
+    if draft.cells.get(IGNORED_STATUS.name) is not None:
+        progress = ctx.links.progress.get(facts.key)
+        if progress is not None and progress[0] == progress[1]:
+            draft.raise_attention(Attention.YELLOW, "all sub-issues closed")
+            return CLOSE_EPIC
+        return NO_ACTION
     if status is not None and status.internal_id == PR_CREATED_ID:
         found = draft.cells.get(PR_CELL.name)
         pr_fact = facts.get(PR)

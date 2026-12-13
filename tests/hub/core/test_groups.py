@@ -266,6 +266,20 @@ def test_lift_favourite_header_with_other_child_keeps_label_only_header() -> Non
     assert kept.children == [child]
 
 
+def test_lift_favourite_epic_head_leaves_header_with_its_counter() -> None:
+    epic = make_row(key=EPIC, title="Issue 10", selected_by=FAV)
+    child_a, child_b = _row(CHILD_A), _row(CHILD_B)
+    rows = [epic, child_a, child_b]
+    nodes = WorkGroupGrouper().group(rows, _epic_links(), {})
+    lifted = lift_favourites(nodes, rows)
+    assert [n.key for n in lifted] == [FAVOURITES_KEY, EPIC]
+    kept = lifted[1]
+    assert kept.row is None
+    assert kept.children == [child_a, child_b]
+    assert kept.summary == "(1/3)"
+    assert header_text(kept).startswith("Issue 10 (1/3)")
+
+
 def test_lift_drops_node_whose_header_and_children_are_all_favourites() -> None:
     header = _lift_row(1, favourite=True)
     child = _lift_row(2, favourite=True)

@@ -269,6 +269,54 @@ def test_ignore_specs_keyed_lower_case() -> None:
     assert catalogue.ignore_specs["wait"].epic is False
 
 
+_IGNORE_STATUS_CONFIG: dict[str, Any] = {
+    "workflow_labels": [],
+    "ignore_labels": [
+        {
+            "name": "Overview",
+            "color": "d4c5f9",
+            "description": "Groups issues",
+            "epic": True,
+            "ignore_status": True,
+        },
+        {
+            "name": "Epic",
+            "color": "5319e7",
+            "description": "Parent issue",
+            "epic": True,
+            "ignore_status": True,
+        },
+        {"name": "wait", "color": "cccccc", "description": "Waiting"},
+    ],
+}
+
+
+def test_ignore_status_label_first_in_file_order() -> None:
+    catalogue = catalogue_from_config(_IGNORE_STATUS_CONFIG)
+    spec = catalogue.ignore_status_label(["bug", "Epic", "Overview"])
+    assert spec is not None
+    assert spec.name == "Overview"
+    assert spec.color == "d4c5f9"
+    assert spec.description == "Groups issues"
+    assert spec.ignore_status is True
+
+
+def test_ignore_status_label_keeps_the_name_as_written() -> None:
+    catalogue = catalogue_from_config(_IGNORE_STATUS_CONFIG)
+    spec = catalogue.ignore_status_label(["epic"])
+    assert spec is not None
+    assert spec.name == "epic"
+    assert spec.color == "5319e7"
+
+
+@pytest.mark.parametrize("issue_labels", [["wait"], [], ["status-01:created"]])
+def test_ignore_status_label_none_without_a_flagged_label(
+    issue_labels: list[str],
+) -> None:
+    catalogue = catalogue_from_config(_IGNORE_STATUS_CONFIG)
+    assert catalogue.ignore_status_label(issue_labels) is None
+
+
 def test_ignore_specs_empty_without_ignore_labels() -> None:
     catalogue = catalogue_from_config({"workflow_labels": []})
     assert not catalogue.ignore_specs

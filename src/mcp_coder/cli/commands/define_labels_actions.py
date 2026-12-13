@@ -7,10 +7,14 @@ This module handles generating and writing GitHub Action workflow files
 import json
 import logging
 import textwrap
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from mcp_coder.config.label_config import get_promotions
+from mcp_coder.config.label_config import (
+    get_ignore_status_label_names,
+    get_promotions,
+)
 from mcp_coder.utils.text_io import write_repo_text
 
 logger = logging.getLogger(__name__)
@@ -20,7 +24,8 @@ _GITHUB_SCRIPT_REF = (
 )
 
 # Plain JavaScript for the /approve github-script step. __PROMOTIONS__ is
-# replaced with a one-line JSON object; raw string so JS escapes pass through.
+# replaced with a one-line JSON object, __IGNORE_STATUS__ with a one-line JSON
+# list of lower-cased label names; raw string so JS escapes pass through.
 _APPROVE_SCRIPT = r"""const comment = context.payload.comment.body.trim();
 
 // Only process if comment is exactly /approve
@@ -36,6 +41,14 @@ const labels = issue.labels.map(l => l.name);
 const promotions = __PROMOTIONS__;
 
 const say = body => github.rest.issues.createComment({ owner, repo, issue_number: issue.number, body });
+
+// Labels whose issues' status label is ignored; compared ignoring case
+const ignoreStatus = __IGNORE_STATUS__;
+const replaced = labels.find(l => ignoreStatus.includes(l.toLowerCase()));
+if (replaced) {
+  await say(`⚠️ Not promoted: label ${replaced} replaces the status`);
+  return;
+}
 
 const current = Object.keys(promotions).find(status => labels.includes(status));
 if (!current) {
@@ -143,12 +156,15 @@ jobs:
 
 def generate_approve_command_yml(
     promotions: list[tuple[str, str, str | None]],
+    ignore_status_labels: Sequence[str] = (),
 ) -> str:
     """Return the YAML content for approve-command.yml.
 
     Args:
         promotions: (current_label, promotes_to, promotes_to_when_blocked)
                    tuples from get_promotions().
+        ignore_status_labels: Names of labels whose issues' status label is
+            ignored; /approve refuses such an issue.
 
     Returns:
         Complete YAML file content as string.
@@ -159,7 +175,10 @@ def generate_approve_command_yml(
             for current, target, when_blocked in promotions
         }
     )
-    script = _APPROVE_SCRIPT.replace("__PROMOTIONS__", promotions_json)
+    ignore_status_json = json.dumps([name.lower() for name in ignore_status_labels])
+    script = _APPROVE_SCRIPT.replace("__PROMOTIONS__", promotions_json).replace(
+        "__IGNORE_STATUS__", ignore_status_json
+    )
 
     header = f"""name: Approve Command
 
@@ -226,7 +245,9 @@ def write_github_actions(
         workflows_dir / "label-new-issues.yml": generate_label_new_issues_yml(
             default_label
         ),
-        workflows_dir / "approve-command.yml": generate_approve_command_yml(promotions),
+        workflows_dir / "approve-command.yml": generate_approve_command_yml(
+            promotions, get_ignore_status_label_names(labels_config)
+        ),
     }
 
     if dry_run:

@@ -8,8 +8,9 @@ from __future__ import annotations
 from ..actions.open_issue import OPEN_ISSUE
 from ..actions.open_pr import OPEN_PR
 from ..actions.refresh_issue import REFRESH_ISSUE
+from ..assess.epic import PROGRESS
 from ..assess.hold import BlockerHold, LabelHold
-from ..assess.status import is_status_reason
+from ..assess.status import IGNORED_STATUS, is_status_reason
 from ..assess.work_order import WORK_ORDER
 from ..model import ISSUE, HoldReason, RowView
 from ..pr_rows import FOR_ISSUES
@@ -92,14 +93,19 @@ def _issue_tip(row: RowView) -> str:
 
 
 def _title_text(row: RowView) -> str:
-    """Return the title, prefixed with ``📌 `` when pinned and ``★ `` when starred.
+    """Return ``📌 `` (pinned), ``★ `` (starred), title, `` (done/total)`` (parent).
 
-    A row both pinned and starred shows ``📌 ★ title``. The sort key stays
-    the casefolded title, so the markers do not change the sort.
+    A row both pinned and starred shows ``📌 ★ title``. The counter comes
+    from the ``progress`` cell, so every parent row shows it exactly once.
+    The sort key stays the casefolded title, so neither the markers nor the
+    counter change the sort.
     """
     pinned = PINNED_MARKER if FAVOURITES in row.selected_by else ""
     starred = LOCAL_FAVOURITE_MARKER if is_local_favourite(row) else ""
-    return f"{pinned}{starred}{row.title}"
+    text = f"{pinned}{starred}{row.title}"
+    if (progress := row.cells.get(PROGRESS)) is not None:
+        text += f" ({progress[0]}/{progress[1]})"
+    return text
 
 
 def _title_tip(row: RowView) -> str:
@@ -119,13 +125,15 @@ def _title_tip(row: RowView) -> str:
 
 
 def _status_text(row: RowView) -> str:
-    """Return the status name without ``status-``.
+    """Return the status name without ``status-``, else the ignore_status label.
 
     ``?`` only for unknown or 2+ status labels; other attention reasons on a
     row without a status leave the cell empty.
     """
     if row.status is not None:
         return row.status.name.removeprefix("status-")
+    if (ignored := row.cells.get(IGNORED_STATUS)) is not None:
+        return ignored.name
     return "?" if any(map(is_status_reason, row.attention_reasons)) else ""
 
 
@@ -150,17 +158,24 @@ def _status_sort(row: RowView) -> tuple[int, int, str, float]:
 
 
 def _status_chip(row: RowView) -> str | None:
-    """Return the label colour as ``#rrggbb``; ``None`` without a status.
+    """Return the status (else ignore_status) label colour as ``#rrggbb``.
 
-    Drawn as a chip, so the attention tint stays visible across the cell.
+    ``None`` without either. Drawn as a chip, so the attention tint stays
+    visible across the cell.
     """
-    return f"#{row.status.color}" if row.status is not None else None
+    if row.status is not None:
+        return f"#{row.status.color}"
+    if (ignored := row.cells.get(IGNORED_STATUS)) is not None:
+        return f"#{ignored.color}"
+    return None
 
 
 def _status_tip(row: RowView) -> str | None:
-    """Return the label description, else the attention reasons."""
+    """Return the status, else ignore_status, label description; else the reasons."""
     if row.status is not None:
         return row.status.description
+    if (ignored := row.cells.get(IGNORED_STATUS)) is not None:
+        return ignored.description
     return "\n".join(row.attention_reasons) or None
 
 

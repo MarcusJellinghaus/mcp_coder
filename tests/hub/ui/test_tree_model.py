@@ -7,10 +7,17 @@ from typing import Any
 
 import pytest
 
+from mcp_coder.hub.core.assess.epic import PROGRESS
 from mcp_coder.hub.core.columns import COLUMNS
 from mcp_coder.hub.core.groups import FAVOURITES_KEY
 from mcp_coder.hub.core.labels import load_label_catalogue
-from mcp_coder.hub.core.model import GroupKey, GroupNode, HubSnapshot, RowView
+from mcp_coder.hub.core.model import (
+    CellMap,
+    GroupKey,
+    GroupNode,
+    HubSnapshot,
+    RowView,
+)
 from tests.hub.builders import DEFAULT_REPO, make_row, make_snapshot
 
 pytestmark = pytest.mark.hub_ui_integration
@@ -212,13 +219,31 @@ def test_label_only_group_header(qtmodeltester: Any) -> None:
     assert model.headerData(TITLE_COL, Qt.Orientation.Horizontal) == "Title"
 
 
-def test_row_group_summary_is_appended_to_the_title(qtmodeltester: Any) -> None:
+def _parent(number: int, done: int, total: int) -> RowView:
+    return _row(number, cells=CellMap({PROGRESS.name: (done, total)}))
+
+
+def test_header_row_shows_its_counter_once(qtmodeltester: Any) -> None:
     model = _model()
-    model.apply_snapshot(_snap(_node(_row(1), [_row(2)], summary="(1/2)")))
+    model.apply_snapshot(_snap(_node(_parent(1, 1, 2), [_row(2)], summary="(1/2)")))
     qtmodeltester.check(model, force_py=True)
 
     assert _title(model, 0) == "Issue 1 (1/2)"
     assert model.data(model.index(0, ISSUE_COL)) == "#1"
+
+
+def test_child_parent_row_shows_its_own_counter(qtmodeltester: Any) -> None:
+    from PySide6.QtCore import QModelIndex
+
+    model = _model()
+    sub_epic = _parent(2, 0, 3)
+    model.apply_snapshot(_snap(_node(_parent(1, 1, 2), [sub_epic, _row(3)])))
+    qtmodeltester.check(model, force_py=True)
+
+    head = model.index(0, 0, QModelIndex())
+    assert _title(model, 0) == "Issue 1 (1/2)"
+    assert _title(model, 0, head) == "Issue 2 (0/3)"
+    assert _title(model, 1, head) == "Issue 3"
 
 
 def test_default_order_sort_and_sort_cleared(qtmodeltester: Any) -> None:

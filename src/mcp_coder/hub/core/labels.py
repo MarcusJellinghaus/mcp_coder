@@ -6,8 +6,8 @@ Leaf module: imports nothing from ``hub.core``.
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping
-from dataclasses import dataclass, field
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, field, replace
 from typing import Any, Literal, cast
 
 from mcp_coder.config.label_config import (
@@ -69,6 +69,17 @@ class LabelCatalogue:
     def status(self, name: str) -> StatusInfo | None:
         """Return the workflow label with this name; ``None`` if unknown."""
         return self.statuses.get(name)
+
+    def ignore_status_label(self, labels: Iterable[str]) -> IgnoreLabel | None:
+        """Return the issue's first ``ignore_status`` label in ``labels.json`` order.
+
+        ``name`` is the label as written on the issue; ``None`` without one.
+        """
+        on_issue = {label.lower(): label for label in labels}
+        for key, spec in self.ignore_specs.items():
+            if spec.ignore_status and key in on_issue:
+                return replace(spec, name=on_issue[key])
+        return None
 
 
 def short_name(name: str) -> str:

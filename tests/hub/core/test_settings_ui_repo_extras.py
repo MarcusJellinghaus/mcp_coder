@@ -114,6 +114,22 @@ def test_chores_lists_open_labelled_issues_of_the_repo() -> None:
 
 
 @pytest.mark.usefixtures("repo_url")
+def test_chores_show_the_ignore_status_label_instead_of_the_status() -> None:
+    issues = {
+        ("owner/a", 8): make_issue(
+            8,
+            repo="owner/a",
+            labels=["chores", "Epic", "status-01:created"],
+            title="Eight",
+        ),
+    }
+    value = CHORES.value(REPO, Settings({}), make_snapshot(issues=issues))
+    assert value == (
+        ChoreIssue(8, "Eight", "Epic", "https://github.com/owner/a/issues/8"),
+    )
+
+
+@pytest.mark.usefixtures("repo_url")
 def test_chores_uses_the_saved_label() -> None:
     issues = {
         ("owner/a", 1): make_issue(1, repo="owner/a", labels=["chores"]),

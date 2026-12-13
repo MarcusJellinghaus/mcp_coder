@@ -5,6 +5,7 @@ Every later contributor reads the resolved status from the draft.
 
 from __future__ import annotations
 
+from mcp_coder.config.label_config import IgnoreLabel
 from mcp_coder.jenkins_operations.console_log import status_labels
 
 from ..model import AssessContext, Assignment, Attention, CellKey, RowFacts
@@ -12,6 +13,9 @@ from .base import RowDraft
 
 ASSIGNEES: CellKey[tuple[str, ...]] = CellKey("assignees")
 """The issue's assignee logins; the current user (casefolded match) shows as ``me``."""
+
+IGNORED_STATUS: CellKey[IgnoreLabel] = CellKey("ignored_status")
+"""The issue's ignore_status label; set instead of a status."""
 
 TWO_LABELS_REASON = "2+ status labels"
 """Start of the attention reason for an issue with 2+ status labels."""
@@ -50,16 +54,31 @@ class StatusContributor:
         """Set the status labels, status, category, assignment and assignees.
 
         2+ or unknown status labels leave the status ``None`` and raise a dark
-        red reason.
+        red reason. An ``ignore_status`` label replaces the status: the
+        ``IGNORED_STATUS`` cell is set and the ``status-*`` labels (pending
+        label included) are not read, so every status-driven rule skips the row.
         """
         issue = facts.issue.value
         if issue is None:
             return
+        ignored = ctx.labels.ignore_status_label(issue["labels"])
+        if ignored is not None:
+            draft.set_cell(IGNORED_STATUS, ignored)
+        else:
+            self._resolve_status(issue["labels"], facts, ctx, draft)
+        draft.assignment = assignment_of(issue["assignees"], ctx.me)
+        draft.set_cell(ASSIGNEES, assignee_names(issue["assignees"], ctx.me))
+
+    @staticmethod
+    def _resolve_status(
+        issue_labels: list[str], facts: RowFacts, ctx: AssessContext, draft: RowDraft
+    ) -> None:
+        """Set the status labels, status and category from the ``status-*`` labels."""
         memory = ctx.memory.get(facts.key)
         if memory is not None and memory.pending_label is not None:
             labels: tuple[str, ...] = (memory.pending_label.label,)
         else:
-            labels = tuple(status_labels(issue["labels"]))
+            labels = tuple(status_labels(issue_labels))
         draft.status_labels = labels
         if len(labels) >= 2:
             draft.raise_attention(
@@ -74,5 +93,3 @@ class StatusContributor:
             else:
                 draft.status = info
                 draft.category = info.category
-        draft.assignment = assignment_of(issue["assignees"], ctx.me)
-        draft.set_cell(ASSIGNEES, assignee_names(issue["assignees"], ctx.me))

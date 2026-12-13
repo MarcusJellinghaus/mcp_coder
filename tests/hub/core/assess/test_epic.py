@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from mcp_coder.hub.core.assess.base import RowDraft
-from mcp_coder.hub.core.assess.epic import EpicContributor
+from mcp_coder.hub.core.assess.epic import PROGRESS, EpicContributor
 from mcp_coder.hub.core.model import LinkIndex
 from tests.hub.builders import DEFAULT_REPO, make_context, make_issue, make_row_facts
 
@@ -11,12 +11,26 @@ KEY = (DEFAULT_REPO, 1)
 OTHER = (DEFAULT_REPO, 2)
 
 
-def _why(links: LinkIndex) -> list[str]:
+def _draft(links: LinkIndex) -> RowDraft:
     draft = RowDraft()
     EpicContributor().contribute(
         make_row_facts(make_issue(1)), make_context(links=links), draft
     )
-    return draft.why
+    return draft
+
+
+def _why(links: LinkIndex) -> list[str]:
+    return _draft(links).why
+
+
+def test_progress_cell_set_for_a_listed_parent() -> None:
+    draft = _draft(LinkIndex(progress={KEY: (2, 5)}))
+    assert draft.cells == {PROGRESS.name: (2, 5)}
+
+
+def test_progress_cell_unset_without_listed_sub_issues() -> None:
+    assert PROGRESS.name not in _draft(LinkIndex()).cells
+    assert PROGRESS.name not in _draft(LinkIndex(progress={OTHER: (1, 2)})).cells
 
 
 def test_contributor_spec() -> None:

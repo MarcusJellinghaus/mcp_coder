@@ -43,7 +43,9 @@ def select_active(
 
     Open issues with an active status, open default-status issues assigned to
     me, and every cached issue ``status_rows`` lists (closed session issues
-    included, so cleanup stays visible).
+    included, so cleanup stays visible). An open issue with an
+    ``ignore_status`` label is picked only when assigned to me, whatever its
+    status label.
 
     Returns:
         The picked keys.
@@ -53,6 +55,10 @@ def select_active(
     default = ctx.labels.default_status
     for key, issue in issues.items():
         if issue["state"] != "open":
+            continue
+        if ctx.labels.ignore_status_label(issue["labels"]) is not None:
+            if _assigned_to(issue, ctx.me):
+                picked.add(key)
             continue
         labels = status_labels(issue["labels"])
         mine = (

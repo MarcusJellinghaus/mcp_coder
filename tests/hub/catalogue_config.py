@@ -59,7 +59,13 @@ CATALOGUE_CONFIG: dict[str, Any] = {
         },
     ],
     "ignore_labels": [
-        {"name": "Epic", "color": "d4c5f9", "description": "Epic", "epic": True},
+        {
+            "name": "Epic",
+            "color": "d4c5f9",
+            "description": "Epic",
+            "epic": True,
+            "ignore_status": True,
+        },
         {
             "name": "Overview",
             "color": "d4c5f9",

@@ -125,8 +125,8 @@ def make_catalogue() -> LabelCatalogue:
     """Return the fixture catalogue.
 
     Statuses 01 (default), 01b, 02, 03, 04 and 06f (failure); 01, 04 and 06f
-    are session-eligible. Ignore labels ``Epic`` and ``Overview`` (epic) and
-    ``wait``.
+    are session-eligible. Ignore labels ``Epic`` (epic, ignore_status),
+    ``Overview`` (epic) and ``wait``.
     """
     return catalogue_from_config(CATALOGUE_CONFIG)
 
