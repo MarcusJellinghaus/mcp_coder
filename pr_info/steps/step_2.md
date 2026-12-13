@@ -62,7 +62,7 @@ contributor reads `bot_on` from the row's `PR_CELL` (`draft.cells`; absent →
 target = cell.escalation_target if cell else None
 if target in _BOT_FIX:
     if cell.bot_on: return f"bot will {_BOT_FIX[target]}"
-    why += f"{LAUNCH_BOT_OFF} — the scheduled job escalates to {_label_name(target)}"
+    why += f"{LAUNCH_BOT_OFF} — the scheduled job may escalate to {_label_name(target)}"
     return _BOT_FIX[target] + BOT_OFF_SUFFIX
 if target: return REVIEW_FOLLOW_UP
 if cell and cell.merge_ready: return "ready to merge"

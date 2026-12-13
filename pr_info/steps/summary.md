@@ -45,8 +45,10 @@ and re-checks an `unknown` mergeable state after ~20 s (3 times at most).
    `workflows/pr_health/checks.check_pr_health` for the one re-read issue,
    inside the shared dispatch lock
    (`workflows/coordinator/dispatch_lock.dispatch_lock`), so the hub and the
-   coordinator never write concurrently. One `except Exception` maps every
-   failure to `ok=False`.
+   coordinator never write concurrently. The errors the issue lists
+   (`DispatchLockError`, `GitHubRateLimitError`, `BranchLookupError`) become
+   `ok=False` in the action; any other exception is left to
+   `ActionRunner._run`, which also turns it into `ok=False`.
 
 5. **Post-merge recheck via the existing force mechanism.**
    `hub/core/actions/merge.py` adds `ActionResult.force = {"pr_health": keys}`
@@ -77,7 +79,7 @@ and re-checks an `unknown` mergeable state after ~20 s (3 times at most).
 | `unknown` recheck | 20 s, 3 retries, then `RECHECK`; counter on the entries. |
 | Hand-to-bot pool | `long_running=True`. |
 | Post-merge force | Every active issue row with a PR number in the repo (not-final entries would otherwise be served from memory until due). |
-| Hand-to-bot errors | One `except Exception` around lock + re-read + `check_pr_health`; message `hand to bot failed: <exc>`. |
+| Hand-to-bot errors | Catch only `DispatchLockError`, `GitHubRateLimitError` and `BranchLookupError` around lock + re-read + `check_pr_health`; message `hand to bot failed: <exc>`. Every other exception propagates to `ActionRunner._run` (`ok=False`, `action_error`). |
 | Rows at status-99f, PR rows without issue, new flags, update branch | Out of scope (#1809, #1806, #1811, #1814). |
 
 ## Files

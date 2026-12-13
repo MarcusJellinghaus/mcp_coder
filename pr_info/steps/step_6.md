@@ -79,5 +79,8 @@ assessments; `wake_at()` → `datetime | None`.
 - a poll before the due time (minus `GRACE`) serves from memory;
 - PR row (`_pr_health`) follows the same rule and contributes to `wake_at()`;
 - forced key after a merge: final `clean` → forced poll returns `unknown` →
-  `wake_at()` ≤ 30 s after the forced poll (the "~30 s" acceptance with the
-  injected clock).
+  `wake_at()` ≤ 30 s after the forced poll; then a second poll with the
+  injected clock at `wake_at()`, the fake `mergeable_state` now returning
+  `dirty` → the key's fact shows the conflict (`merge_conflict` true) and
+  `wake_at()` is `None` (the "~30 s" acceptance: forced poll → `unknown` →
+  wake → conflict).
