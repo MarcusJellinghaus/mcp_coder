@@ -211,6 +211,7 @@ def test_glyphs_are_painted_for_the_filterable_columns(
     assert {IDS[section] for section in sections} == {
         "repo",
         "status",
+        "blocked_by",
         "pr",
         "jenkins",
         "session",

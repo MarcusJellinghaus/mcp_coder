@@ -46,6 +46,6 @@ Rows with `kind == "pr"` (R-43) are built by `build_pr_rows` (`hub/core/pr_rows.
 | Assigned to | the PR's assignees (`ASSIGNEES`, `me` for the current user) |
 | Author | `PR_AUTHOR`: the PR author, `me` for the current user; hidden by default; empty on issue rows (filters as "(Blanks)") |
 | Next Action | `resolve conflict` → `fix CI` → `merge` → `review` → `waiting for @<author>` (`pr_next_action`); why-line: the PR-health error |
-| Status, Session, Jenkins, Tasks, Labels | empty |
+| Status, Blocked by, Session, Jenkins, Tasks, Labels | empty |
 
 Selectors: `unlinked_prs` (picked by `prs.unlinked`, set in `pr_health`) and `starred` (added from the current `favourites.local` on every build). Actions: `open_issue`, `refresh_issue` and `history` do not apply (so no Status double-click); Star / Unstar does. Attention: dark red for an untrusted PR author or untrusted feedback, else none. `busy` comes from `RowMemory` under the PR key.

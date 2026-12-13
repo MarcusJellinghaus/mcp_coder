@@ -193,6 +193,7 @@ def test_filterable_columns_of_registry() -> None:
     assert set(columns) == {
         "repo",
         "status",
+        "blocked_by",
         "pr",
         "jenkins",
         "session",

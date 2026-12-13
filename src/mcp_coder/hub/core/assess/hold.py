@@ -33,7 +33,8 @@ class LabelHold(HoldReason):
 class BlockerHold(HoldReason):
     """Held by an open blocker; ``ref`` is ``None`` for count-only lines.
 
-    ``more`` is the number of open blockers a ``+K more`` line stands for.
+    ``more`` is the number of open blockers a ``+K more`` line or a
+    count-only line stands for.
     """
 
     ref: IssueRef | None = None
@@ -62,10 +63,11 @@ def blocker_refs(key: IssueKey, reasons: Sequence[HoldReason]) -> tuple[str, ...
 def blocker_holds(count: int, blockers: Sequence[IssueKey]) -> list[BlockerHold]:
     """Return one reason per known open blocker, plus ``+K more`` for the rest.
 
-    Without known blockers the count alone is the reason (``blocked by N``).
+    Without known blockers the count alone is the reason (``blocked by N``,
+    ``more=N``).
     """
     if not blockers:
-        return [BlockerHold(f"blocked by {count}")]
+        return [BlockerHold(f"blocked by {count}", more=count)]
     holds = [
         BlockerHold(f"blocked by {issue_ref_text(key)}", ref=IssueRef(key, "open"))
         for key in blockers

@@ -61,6 +61,7 @@ def test_filterable_columns() -> None:
     assert ids == {
         "repo",
         "status",
+        "blocked_by",
         "pr",
         "jenkins",
         "session",
