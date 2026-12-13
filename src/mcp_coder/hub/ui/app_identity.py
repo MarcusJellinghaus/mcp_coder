@@ -40,9 +40,15 @@ def register_windows_identity() -> None:
     # reported as unreachable by mypy (warn_unreachable) on other platforms.
     if sys.platform == "win32" and hasattr(ctypes, "windll"):
         try:
-            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(
+            result = ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(
                 APP_USER_MODEL_ID
             )
+            if result != 0:
+                # HRESULT: the low 32 bits, shown unsigned as Windows does.
+                logger.warning(
+                    "Could not set the hub's AppUserModelID: HRESULT 0x%08X",
+                    result & 0xFFFFFFFF,
+                )
             with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, REGISTRY_KEY) as key:
                 winreg.SetValueEx(key, "DisplayName", 0, winreg.REG_SZ, APP_NAME)
         except OSError as exc:

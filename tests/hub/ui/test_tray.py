@@ -247,7 +247,10 @@ def test_file_menu_holds_the_tray_close_to_tray_action(
     window, _engine = _window(make_hub_window, path)
     action = _hub_tray(window).close_to_tray_action
     assert action is not None
-    assert action in window.menu("File").actions()
+    file_actions = window.menu("File").actions()
+    assert [a.isSeparator() for a in file_actions] == [False, True, False]
+    assert file_actions[0] is action
+    assert file_actions[2] is window.exit_action
     assert action in fake_tray.instances[0].menu.actions()
 
     file_action = next(

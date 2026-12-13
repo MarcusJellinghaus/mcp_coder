@@ -193,7 +193,10 @@ class HubTray(QObject):
         close_action.setChecked(close_to_tray)
         close_action.toggled.connect(self._set_close_to_tray)
         # One action in both menus, so their checked states never diverge.
-        window.menu("File").addAction(close_action)
+        # Inserted before Exit, so Exit stays the last File entry.
+        file_menu = window.menu("File")
+        file_menu.insertAction(window.exit_action, close_action)
+        file_menu.insertSeparator(window.exit_action)
         menu.addSeparator()
         quit_action = menu.addAction("Quit")
         quit_action.triggered.connect(app.quit)

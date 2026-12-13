@@ -130,6 +130,7 @@ class WindowChrome(WindowActions):
     refresh_action: QAction
     full_refresh_action: QAction
     pinned_group_action: QAction
+    exit_action: QAction
 
     def _build_refresh_actions(self) -> None:
         """Create Refresh (F5) and Full refresh (Shift+F5).
@@ -311,9 +312,9 @@ class WindowChrome(WindowActions):
         Exit quits through ``QApplication.quit``, the path of tray Quit, so the
         state is saved via ``aboutToQuit`` also with close-to-tray on.
         """
-        exit_act = self.menu("File").addAction("Exit")
-        exit_act.setShortcut(QKeySequence(EXIT_SHORTCUT))
-        exit_act.triggered.connect(QApplication.quit)
+        self.exit_action = self.menu("File").addAction("Exit")
+        self.exit_action.setShortcut(QKeySequence(EXIT_SHORTCUT))
+        self.exit_action.triggered.connect(QApplication.quit)
 
     def _build_menus(self) -> None:
         """Add the menu entries, grouped by menu in order of first appearance.
