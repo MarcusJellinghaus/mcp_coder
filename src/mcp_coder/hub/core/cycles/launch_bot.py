@@ -363,7 +363,9 @@ class LaunchBotCycle:
         if (
             executors is None
             or executors.value is None
-            or not executors_idle(executors.value.summary)
+            or not executors_idle(
+                executors.value.summary, capacity=executors.value.capacity
+            )
         ):
             return None
         waiting = sorted(

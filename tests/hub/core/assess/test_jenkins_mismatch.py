@@ -207,6 +207,24 @@ def test_pickup_with_launch_bot_on_has_no_launch_line() -> None:
     assert draft.why == ["waiting: nothing running or queued"]
 
 
+def test_pickup_waits_with_executors_busy_at_capacity() -> None:
+    at_capacity: dict[PartKey[Any], Fact[Any]] = {
+        EXECUTORS: Fact(
+            JenkinsExecutors(
+                ExecutorSummary(busy=5, total=7, queued=0), None, capacity=5
+            ),
+            NOW,
+        )
+    }
+    draft = _draft(
+        _facts(PLAN_READY),
+        memory=_seen(PLAN_READY, 10),
+        global_facts=at_capacity,
+        settings=LAUNCH_BOT_ON,
+    )
+    assert draft.why == ["waiting: executors busy 5/5"]
+
+
 def test_pickup_with_queued_build_does_not_wait() -> None:
     part = JenkinsPart(None, {}, frozenset({"implement"}), None)
     _assert_nothing(_draft(_facts(PLAN_READY, part=part)))

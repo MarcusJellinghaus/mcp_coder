@@ -183,11 +183,13 @@ Coordinator-specific settings for GitHub API caching and Jenkins dispatch.
 |-------|------|-------------|----------|----------|
 | `cache_refresh_minutes` | integer | Minutes before GitHub API cache expires | No | 1440 (24 hours) |
 | `dispatch_delay_seconds` | integer | Seconds to wait after starting a build, before the next dispatch; must exceed the Jenkins quiet period (5 s default) | No | 15 |
-| `executor_capacity` | integer | Executor agents available to the bots (server-level). Shown by the hub and `/epic_run`; does not change the coordinator's capacity gate | No | unset (unknown) |
+| `executor_capacity` | integer | Executor agents available to the bots (server-level). Shown by the hub and `/epic_run`; decides when the hub treats the executors as all busy (busy ≥ capacity); does not change the coordinator's capacity gate | No | unset (unknown) |
 
 A non-integer `dispatch_delay_seconds` is a config error (exit 1); a value ≤ 0 logs a warning and 15 is used. Why the delay exists: [Jenkins Setup → Executor Capacity Gate](../repository-setup/jenkins.md#executor-capacity-gate).
 
 A non-integer `executor_capacity` is a config error (exit 1); a value ≤ 0 logs a warning and is treated as unset.
+
+`executor_capacity` also decides when the hub treats the executors as all busy — for a row's wait reason and the launch bot's waiting warning: all busy = busy ≥ capacity. Set it to get those right; unset, all busy is busy ≥ the server's online total (built-in node included), which in practice is not reached. It still does not change the coordinator's capacity gate. With agents offline, capacity can exceed the online executors and all busy may not be reached.
 
 #### Configuration Examples
 

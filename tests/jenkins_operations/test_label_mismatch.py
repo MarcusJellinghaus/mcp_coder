@@ -173,6 +173,16 @@ FIRING = [
         id="waiting-executors-busy-and-queue",
     ),
     pytest.param(
+        {
+            **PICKUP,
+            "executors": ExecutorSummary(busy=5, total=7, queued=0),
+            "capacity": 5,
+        },
+        "waiting",
+        "waiting: executors busy 5/5",
+        id="waiting-executors-busy-at-capacity",
+    ),
+    pytest.param(
         {**PICKUP, "executors": ExecutorSummary(busy=1, total=2, queued=1)},
         "waiting",
         "waiting: queue: 1",
@@ -288,16 +298,30 @@ def test_unreachable_fires_nothing(
 
 
 @pytest.mark.parametrize(
-    ("executors", "idle"),
+    ("executors", "capacity", "idle"),
     [
-        (ExecutorSummary(busy=2, total=2, queued=0), False),
-        (ExecutorSummary(busy=1, total=2, queued=1), False),
-        (ExecutorSummary(busy=2, total=2, queued=3), False),
-        (ExecutorSummary(busy=1, total=2, queued=0), True),
-        (ExecutorSummary(busy=0, total=0, queued=0), True),
+        (ExecutorSummary(busy=2, total=2, queued=0), None, False),
+        (ExecutorSummary(busy=1, total=2, queued=1), None, False),
+        (ExecutorSummary(busy=2, total=2, queued=3), None, False),
+        (ExecutorSummary(busy=1, total=2, queued=0), None, True),
+        (ExecutorSummary(busy=0, total=0, queued=0), None, True),
+        (ExecutorSummary(busy=5, total=7, queued=0), 5, False),
+        (ExecutorSummary(busy=6, total=7, queued=0), 5, False),
+        (ExecutorSummary(busy=2, total=2, queued=0), 5, True),
     ],
-    ids=["all-busy", "queued", "busy-and-queued", "free-executor", "no-executors"],
+    ids=[
+        "all-busy",
+        "queued",
+        "busy-and-queued",
+        "free-executor",
+        "no-executors",
+        "at-capacity",
+        "above-capacity",
+        "capacity-replaces-total",
+    ],
 )
-def test_executors_idle(executors: ExecutorSummary, idle: bool) -> None:
-    """Idle: no executor fully busy and nothing queued."""
-    assert executors_idle(executors) is idle
+def test_executors_idle(
+    executors: ExecutorSummary, capacity: int | None, idle: bool
+) -> None:
+    """Idle: busy below the limit (capacity, else total) and nothing queued."""
+    assert executors_idle(executors, capacity=capacity) is idle

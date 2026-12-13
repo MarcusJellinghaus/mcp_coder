@@ -68,6 +68,8 @@ class MismatchFacts:
         status_first_seen_at: When the current status label was first seen
         issue_read_at: When the issue was last read from GitHub
         now: Current time
+        capacity: Configured executor capacity; None when unset. Replaces
+            ``executors.total`` as the all-busy limit.
     """
 
     status: str
@@ -83,6 +85,7 @@ class MismatchFacts:
     status_first_seen_at: datetime
     issue_read_at: datetime | None
     now: datetime
+    capacity: int | None = None
 
 
 @dataclass(frozen=True)
@@ -106,25 +109,37 @@ def _read_after(facts: MismatchFacts, build: StepBuild) -> bool:
     )
 
 
-def _all_busy(executors: ExecutorSummary) -> bool:
-    """Return True when every executor of a server with executors is busy."""
-    return executors.busy >= executors.total > 0
+def _limit(executors: ExecutorSummary, capacity: int | None) -> int:
+    """Return the all-busy limit: the configured capacity, else the server total."""
+    return capacity if capacity is not None else executors.total
 
 
-def executors_idle(executors: ExecutorSummary) -> bool:
-    """Return True when no executor is fully busy and nothing is queued.
+def _all_busy(executors: ExecutorSummary, *, capacity: int | None = None) -> bool:
+    """Return True when the busy executors reach a positive limit.
+
+    The limit is ``capacity`` when set, else the server's online total.
+    """
+    return executors.busy >= _limit(executors, capacity) > 0
+
+
+def executors_idle(executors: ExecutorSummary, *, capacity: int | None = None) -> bool:
+    """Return True when the executors are not all busy and nothing is queued.
 
     Args:
         executors: Executors and queue of the server.
+        capacity: Configured executor capacity; when set it replaces
+            ``executors.total`` as the all-busy limit.
 
     Returns:
-        True when an executor is free (or the server has none) and the queue
+        True when busy is below the limit (or the limit is 0) and the queue
         holds no item.
     """
-    return not _all_busy(executors) and executors.queued == 0
+    return not _all_busy(executors, capacity=capacity) and executors.queued == 0
 
 
-def _wait_reason(executors: ExecutorSummary | None) -> str:
+def _wait_reason(
+    executors: ExecutorSummary | None, *, capacity: int | None = None
+) -> str:
     """Explain why a pickup label has nothing running or queued.
 
     Returns:
@@ -132,11 +147,11 @@ def _wait_reason(executors: ExecutorSummary | None) -> str:
     """
     if executors is None:
         return "waiting: executors unknown"
-    if executors_idle(executors):
+    if executors_idle(executors, capacity=capacity):
         return "waiting: nothing running or queued"
     parts: list[str] = []
-    if _all_busy(executors):
-        parts.append(f"executors busy {executors.busy}/{executors.total}")
+    if _all_busy(executors, capacity=capacity):
+        parts.append(f"executors busy {executors.busy}/{_limit(executors, capacity)}")
     if executors.queued > 0:
         parts.append(f"queue: {executors.queued}")
     return "waiting: " + "; ".join(parts)
@@ -201,6 +216,8 @@ def check_label_mismatch(facts: MismatchFacts) -> MismatchResult | None:
         return MismatchResult("M1", reason)
 
     if facts.category == "bot_pickup" and running is None and not facts.queued_steps:
-        return MismatchResult("waiting", _wait_reason(facts.executors))
+        return MismatchResult(
+            "waiting", _wait_reason(facts.executors, capacity=facts.capacity)
+        )
 
     return None
