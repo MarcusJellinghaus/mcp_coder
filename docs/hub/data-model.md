@@ -421,7 +421,7 @@ Footer segments (`id`, `order`, `zone`): `last_fetch` 10, `engine_state` 20, `se
 
 Notifications (attention transitions into red / dark red) are not part of `HubSnapshot`: F11's tray extension computes them with `notify.diff` over the non-context `rows` (not `scope_rows`, so what the window lists) of two delivered snapshots, only for keys present in both, and only once the start-up gate is open.
 
-Diagnostics export: Help → Copy diagnostics… renders the last applied snapshot with `build_diagnostics` (`hub/core/diagnostics.py`) as Markdown plus one JSON block of the same structure. Enums appear by name; mapping keys as `owner/repo#N` / part names. Sensitive keys and tokens are redacted (commit SHAs kept). Global facts carry values only for the whitelisted facts and counts for large ones (`LAUNCH_PREVIEW` and `STATUS_ROWS` values never). Rows are capped at 500 (attention ≥ yellow first); hidden-row counts are split by Show / column filters; the log tail holds the last 200 lines.
+Diagnostics export: Help → Copy diagnostics… renders the last applied snapshot with `build_diagnostics` (`hub/core/diagnostics.py`) as Markdown plus one JSON block of the same structure. Enums appear by name; mapping keys as `owner/repo#N` / part names. Values of sensitive field names (dataclass / NamedTuple fields) and tokens in text are redacted; mapping keys such as repo names are data and never trigger redaction (commit SHAs kept). Global facts carry values only for the whitelisted facts and counts for large ones (`LAUNCH_PREVIEW` and `STATUS_ROWS` values never). Rows are capped at 500 (attention ≥ yellow first); hidden-row counts are split by Show / column filters; the log tail holds the last 200 lines.
 
 ### 4.12 Hub settings (`hub.json`)
 

@@ -33,6 +33,7 @@ from mcp_coder.hub.core.model import (
     HubSnapshot,
     LinkIndex,
     PartKey,
+    RepoState,
     SourceState,
 )
 from mcp_coder.hub.core.publish import STATUS_ROWS
@@ -184,10 +185,30 @@ def test_scrub_keeps_sha() -> None:
     assert scrub_text(f"head_sha={SHA}") == f"head_sha={SHA}"
 
 
-def test_clean_redacts_sensitive_keys() -> None:
-    assert clean({"api_token": "x"}) == {"api_token": "***"}
-    assert clean({"Password": {"a": 1}}) == {"Password": "***"}
-    assert clean([{"secret_value": 3, "ok": 4}]) == [{"secret_value": "***", "ok": 4}]
+@dataclass(frozen=True)
+class _Config:
+    api_token: str
+    Password: dict[str, int]
+    ok: int
+
+
+class _Login(NamedTuple):
+    user: str
+    secret_value: int
+
+
+def test_sensitive_field_names_are_redacted() -> None:
+    config = _Config(api_token="x", Password={"a": 1}, ok=4)
+    assert to_jsonable(config) == {"api_token": "***", "Password": "***", "ok": 4}
+    assert to_jsonable(_Login("me", 3)) == {"user": "me", "secret_value": "***"}
+
+
+def test_data_mapping_keys_are_not_redacted() -> None:
+    state = RepoState(error="boom")
+    repos = {"credential_helper": state, "owner/token-tool": state}
+    result = clean(to_jsonable(repos))
+    assert result["credential_helper"]["error"] == "boom"
+    assert result["owner/token-tool"]["error"] == "boom"
 
 
 def test_clean_scrubs_strings() -> None:
@@ -313,6 +334,7 @@ def test_build_redacts_secrets_keeps_sha() -> None:
     snapshot = make_snapshot(
         rows=[row],
         sources={"issue_cache": SourceState(last_error=f"bad token={token} here")},
+        repos={"credential_helper": RepoState(stale=True)},
     )
     log = [
         LogLine(
@@ -331,6 +353,7 @@ def test_build_redacts_secrets_keeps_sha() -> None:
     assert SHA in text
     data = _json_block(text)
     assert data["rows"][0]["pr"]["head_sha"] == SHA
+    assert data["repos"]["credential_helper"]["stale"] is True
     assert "ERROR hub: sent Authorization" in data["log_tail"][0]
     assert "\nTraceback\n" in data["log_tail"][0]
 

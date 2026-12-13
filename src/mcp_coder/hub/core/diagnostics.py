@@ -15,7 +15,7 @@ import json
 import logging
 import re
 import time
-from collections.abc import Mapping, Sequence, Sized
+from collections.abc import Iterable, Mapping, Sequence, Sized
 from dataclasses import fields, is_dataclass
 from datetime import date, datetime
 from enum import Enum
@@ -118,6 +118,19 @@ def _key(key: object) -> str:
     return str(key)
 
 
+def _sensitive(name: str) -> bool:
+    lowered = name.lower()
+    return any(pattern in lowered for pattern in SENSITIVE_KEY_PATTERNS)
+
+
+def _record(items: Iterable[tuple[str, object]]) -> dict[str, Any]:
+    """Return field name → converted value; sensitive field names are redacted."""
+    return {
+        name: REDACTED_VALUE if _sensitive(name) else to_jsonable(value)
+        for name, value in items
+    }
+
+
 def to_jsonable(obj: object) -> Any:
     """Return ``obj`` as dicts, lists, strings, numbers, booleans and ``None``.
 
@@ -125,6 +138,11 @@ def to_jsonable(obj: object) -> Any:
     fields, datetimes ISO text, sets sorted lists. A nested ``RowView``
     becomes its key text so group trees stay small. Anything else becomes
     ``str(obj)``, so ``json.dumps`` of the result always succeeds.
+
+    A NamedTuple or dataclass field whose name contains a
+    ``SENSITIVE_KEY_PATTERNS`` entry (case-insensitive) becomes
+    ``REDACTED_VALUE``. Mapping keys are data (repo, source, part, column
+    names, issue keys), so a repo named ``credential_helper`` keeps its state.
     """
     if obj is None or isinstance(obj, (bool, str)):
         return obj
@@ -137,9 +155,9 @@ def to_jsonable(obj: object) -> Any:
     if isinstance(obj, RowView):
         return key_text(obj.key)
     if isinstance(obj, tuple) and hasattr(obj, "_asdict"):
-        return to_jsonable(obj._asdict())
+        return _record(obj._asdict().items())
     if is_dataclass(obj) and not isinstance(obj, type):
-        return {f.name: to_jsonable(getattr(obj, f.name)) for f in fields(obj)}
+        return _record((f.name, getattr(obj, f.name)) for f in fields(obj))
     if isinstance(obj, Mapping):
         return {_key(k): to_jsonable(v) for k, v in obj.items()}
     if isinstance(obj, (set, frozenset)):
@@ -159,22 +177,15 @@ def scrub_text(text: str) -> str:
     return _PAIR_RE.sub(lambda m: m[1] + m[2] + REDACTED_VALUE, text)
 
 
-def _sensitive(key: str) -> bool:
-    lowered = key.lower()
-    return any(pattern in lowered for pattern in SENSITIVE_KEY_PATTERNS)
-
-
 def clean(obj: Any) -> Any:
-    """Return the ``to_jsonable`` output ``obj`` redacted and size-capped.
+    """Return the ``to_jsonable`` output ``obj`` scrubbed and size-capped.
 
-    Values under a sensitive key become ``REDACTED_VALUE``; every string is
-    scrubbed and cut at ``MAX_TEXT`` characters; lists keep ``MAX_ITEMS``
-    items followed by a ``"…and K more"`` marker.
+    Every string is scrubbed and cut at ``MAX_TEXT`` characters; lists keep
+    ``MAX_ITEMS`` items followed by a ``"…and K more"`` marker. Keys are left
+    alone: ``to_jsonable`` already redacted sensitive field names.
     """
     if isinstance(obj, dict):
-        return {
-            k: REDACTED_VALUE if _sensitive(k) else clean(v) for k, v in obj.items()
-        }
+        return {k: clean(v) for k, v in obj.items()}
     if isinstance(obj, list):
         items = [clean(v) for v in obj[:MAX_ITEMS]]
         if len(obj) > MAX_ITEMS:
@@ -231,7 +242,7 @@ def build_diagnostics(
             "taken_at": snapshot.taken_at,
             "view_mode": snapshot.view_mode.id,
             "pr_mode": unlinked_mode(settings),
-            "show": Filters.from_settings(settings).to_dict(),
+            "show": Filters.from_settings(settings),
             "paused_until": snapshot.paused_until,
             "config_error": snapshot.config_error,
             "settings_problem": snapshot.settings_problem,
