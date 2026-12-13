@@ -12,11 +12,11 @@ from collections.abc import Mapping
 
 from .assess.attention import untrusted_reasons
 from .assess.pr_cell import (
+    DRAFT_FLAG,
     PR_CELL,
     PR_NO_LAUNCH,
     PR_SAME_REPO,
     PrCell,
-    PrFlag,
     health_flags,
     merge_ready,
 )
@@ -28,7 +28,6 @@ from .rows.favourites import LOCAL_FAVOURITES
 from .sources.pr_health import OpenPrs, PrRowData
 
 __all__ = [
-    "DRAFT_FLAG",
     "FOR_ISSUES",
     "PR_AUTHOR",
     "PR_NEXT_ACTIONS",
@@ -41,8 +40,6 @@ PR_AUTHOR: CellKey[str] = CellKey("pr_author")
 
 FOR_ISSUES: CellKey[tuple[int, ...]] = CellKey("for_issues")
 """Cached issues of the same repo that the PR's branch or closing refs name."""
-
-DRAFT_FLAG = PrFlag("draft", "draft pull request")
 
 PR_NEXT_ACTIONS = ("resolve conflict", "fix CI", "merge", "review", "waiting for")
 """Next Action texts of PR rows in precedence order (``waiting for`` + ``@author``)."""
@@ -74,9 +71,12 @@ def pr_next_action(data: PrRowData, me: str | None) -> tuple[int, str]:
     return 4, f"{PR_NEXT_ACTIONS[4]} {waited_on}"
 
 
-def _pr_cell(data: PrRowData, ref: RepoRef) -> PrCell:
-    """Return the PR cell; health flags and merge-ready only with a health."""
-    draft_flags = (DRAFT_FLAG,) if data.draft else ()
+def _pr_cell(data: PrRowData) -> PrCell:
+    """Return the PR cell; health flags and merge-ready only with a health.
+
+    Without a health the draft flag comes from the PR list; with one, from
+    ``health.draft`` inside ``health_flags``.
+    """
     health = data.health
     if health is None:
         return PrCell(
@@ -84,7 +84,7 @@ def _pr_cell(data: PrRowData, ref: RepoRef) -> PrCell:
             url=data.url,
             branch=data.head_branch,
             draft=data.draft,
-            flags=draft_flags,
+            flags=(DRAFT_FLAG,) if data.draft else (),
         )
     return PrCell(
         number=data.key[1],
@@ -93,7 +93,7 @@ def _pr_cell(data: PrRowData, ref: RepoRef) -> PrCell:
         head_sha=health.head_sha,
         base_branch=health.base_branch,
         draft=data.draft,
-        flags=(*health_flags(health, ref.auto_merge), *draft_flags),
+        flags=tuple(health_flags(health)),
         merge_ready=merge_ready(health, held=False),
         mergeable_state=health.mergeable_state,
     )
@@ -121,7 +121,7 @@ def _row(
     memory = ctx.memory.get(data.key)
     cells = CellMap(
         {
-            PR_CELL.name: _pr_cell(data, ref),
+            PR_CELL.name: _pr_cell(data),
             ASSIGNEES.name: assignee_names(list(data.assignees), ctx.me),
             PR_AUTHOR.name: author,
             FOR_ISSUES.name: data.for_issues,

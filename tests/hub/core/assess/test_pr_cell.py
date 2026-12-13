@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 from collections.abc import Sequence
 from dataclasses import replace
 from typing import Any
@@ -14,6 +15,7 @@ from mcp_coder.hub.core.assess.pr_cell import (
     PrCell,
     PrCellContributor,
     PrFlag,
+    health_flags,
     is_held,
     merge_ready,
 )
@@ -167,47 +169,101 @@ def test_contributor_spec() -> None:
     assert (contributor.name, contributor.order) == ("pr_cell", 110)
 
 
-def test_green_pr_has_no_flags() -> None:
+CI_PASSED = PrFlag("CI passed", "latest CI run: success")
+CI_RUNNING = {"ci_status": "in_progress", "ci_conclusion": None}
+CI_FAILURE = {"ci_conclusion": "failure"}
+NEWER = "trusted, newer than the last review round"
+
+
+def test_green_pr_has_only_ci_passed() -> None:
     cell = _cell(_row(GREEN))
     assert cell is not None
-    assert cell.flags == ()
+    assert cell.flags == (CI_PASSED,)
 
 
 @pytest.mark.parametrize(
-    ("changes", "labels", "auto_merge", "flag"),
+    ("changes", "labels", "flags"),
     [
         (
             {"mergeable_state": "dirty"},
             (S71,),
-            False,
-            PrFlag("merge conflict", "GitHub mergeable_state: dirty"),
+            (PrFlag("merge conflict", "GitHub mergeable_state: dirty"), CI_PASSED),
         ),
         (
-            {"ci_conclusion": "failure"},
+            CI_FAILURE,
             (S10,),
-            False,
-            PrFlag("CI failing", "latest CI run: failure"),
+            (PrFlag("CI failing", "latest CI run: failure"),),
         ),
         (
-            {"ci_status": "in_progress", "ci_conclusion": None},
+            CI_RUNNING,
             (S10,),
-            False,
-            PrFlag("CI running", "latest CI run not completed"),
+            (PrFlag("CI running", "latest CI run not completed"),),
+        ),
+        (
+            {"mergeable_state": "behind"},
+            (S10,),
+            (
+                CI_PASSED,
+                PrFlag(
+                    "behind base",
+                    "GitHub mergeable_state: behind — the head is out of date"
+                    " with the base",
+                ),
+            ),
+        ),
+        (
+            {"mergeable_state": "blocked"},
+            (S10,),
+            (
+                CI_PASSED,
+                PrFlag(
+                    "blocked",
+                    "branch protection: a required review or check is missing",
+                ),
+            ),
+        ),
+        (
+            {"mergeable_state": "unstable"},
+            (S10,),
+            (CI_PASSED, PrFlag("unstable", "a non-required check is not passing")),
+        ),
+        (
+            {"mergeable_state": "unknown"},
+            (S10,),
+            (
+                CI_PASSED,
+                PrFlag(
+                    "mergeability pending", "GitHub is still computing mergeability"
+                ),
+            ),
+        ),
+        (
+            {"draft": True},
+            (S10,),
+            (CI_PASSED, PrFlag("draft", "draft pull request")),
         ),
         (
             {"alerts": (ALERT, ALERT)},
             (S10,),
-            False,
-            PrFlag("code-scanning alerts", "2 open code-scanning alert(s)"),
+            (
+                CI_PASSED,
+                PrFlag("code-scanning alerts", "2 open code-scanning alert(s)"),
+            ),
         ),
         (
-            {"trusted_feedback": True},
+            {"trusted_threads": 2},
             (S10,),
-            False,
-            PrFlag(
-                "review feedback",
-                "trusted unresolved threads, changes requested or new comments",
-            ),
+            (CI_PASSED, PrFlag("unresolved threads", "2 trusted")),
+        ),
+        (
+            {"trusted_changes_requested": 1},
+            (S10,),
+            (CI_PASSED, PrFlag("changes requested", f"1 {NEWER}")),
+        ),
+        (
+            {"trusted_comments": 4},
+            (S10,),
+            (CI_PASSED, PrFlag("comments", f"4 {NEWER}")),
         ),
         (
             {
@@ -218,8 +274,10 @@ def test_green_pr_has_no_flags() -> None:
                 )
             },
             (S10,),
-            False,
-            PrFlag("untrusted feedback", "from @alice, @bob — review manually"),
+            (
+                CI_PASSED,
+                PrFlag("untrusted feedback", "from @alice, @bob — review manually"),
+            ),
         ),
         (
             {
@@ -231,42 +289,42 @@ def test_green_pr_has_no_flags() -> None:
                 "untrusted_feedback": None,
             },
             (S10,),
-            False,
-            PrFlag(
-                "untrusted PR author",
-                "@stranger: alerts and review comments not checked",
+            (
+                CI_PASSED,
+                PrFlag(
+                    "untrusted PR author",
+                    "@stranger: alerts and review comments not checked",
+                ),
             ),
         ),
         (
             {"approved": True},
             (S10,),
-            False,
-            PrFlag("approved", "approved by a trusted reviewer"),
-        ),
-        (
-            {},
-            (S10,),
-            True,
-            PrFlag("auto-merge", "auto_merge in this machine's config.toml"),
+            (CI_PASSED, PrFlag("approved", "approved by a trusted reviewer")),
         ),
         (
             {},
             (S99F,),
-            False,
-            PrFlag("merge failed", "label status-99f:merge-failed"),
+            (CI_PASSED, PrFlag("merge failed", "label status-99f:merge-failed")),
         ),
-        ({}, (S99,), False, PrFlag("merged", "label status-99:merged")),
+        ({}, (S99,), (CI_PASSED, PrFlag("merged", "label status-99:merged"))),
     ],
     ids=[
         "merge conflict",
         "CI failing",
         "CI running",
+        "behind base",
+        "blocked",
+        "unstable",
+        "mergeability pending",
+        "draft",
         "alerts",
-        "review feedback",
+        "unresolved threads",
+        "changes requested",
+        "comments",
         "untrusted feedback",
         "untrusted PR author",
         "approved",
-        "auto-merge",
         "merge failed",
         "merged",
     ],
@@ -274,18 +332,81 @@ def test_green_pr_has_no_flags() -> None:
 def test_flag(
     changes: dict[str, Any],
     labels: tuple[str, ...],
-    auto_merge: bool,
-    flag: PrFlag,
+    flags: tuple[PrFlag, ...],
 ) -> None:
-    cell = _cell(_row(replace(GREEN, **changes), labels, auto_merge=auto_merge))
+    cell = _cell(_row(replace(GREEN, **changes), labels))
     assert cell is not None
-    assert cell.flags == (flag,)
+    assert cell.flags == flags
+
+
+@pytest.mark.parametrize("state", ["blocked", "unstable"])
+@pytest.mark.parametrize("ci", [CI_RUNNING, CI_FAILURE], ids=["running", "failing"])
+def test_blocked_and_unstable_hidden_while_ci_busy(
+    state: str, ci: dict[str, Any]
+) -> None:
+    health = replace(GREEN, mergeable_state=state, **ci)
+    assert state not in [flag.text for flag in health_flags(health)]
+
+
+@pytest.mark.parametrize(
+    ("state", "text"),
+    [("behind", "behind base"), ("blocked", "blocked"), ("unstable", "unstable")],
+)
+def test_state_flags_hidden_on_a_draft(state: str, text: str) -> None:
+    texts = [flag.text for flag in health_flags(replace(GREEN, mergeable_state=state))]
+    assert text in texts
+    draft = replace(GREEN, mergeable_state=state, draft=True)
+    assert [flag.text for flag in health_flags(draft)] == ["CI passed", "draft"]
+
+
+def test_mergeability_pending_shows_on_a_draft() -> None:
+    health = replace(GREEN, mergeable_state="unknown", draft=True)
+    assert [flag.text for flag in health_flags(health)] == [
+        "CI passed",
+        "mergeability pending",
+        "draft",
+    ]
+
+
+def test_review_counts_split_into_three_flags() -> None:
+    health = replace(
+        GREEN,
+        trusted_feedback=True,
+        trusted_threads=3,
+        trusted_changes_requested=1,
+        trusted_comments=2,
+    )
+    assert health_flags(health)[1:] == [
+        PrFlag("unresolved threads", "3 trusted"),
+        PrFlag("changes requested", f"1 {NEWER}"),
+        PrFlag("comments", f"2 {NEWER}"),
+    ]
+
+
+@pytest.mark.parametrize("counts", [(0, 0, 0), (None, None, None)])
+def test_no_review_flags_without_counts(counts: tuple[int | None, ...]) -> None:
+    threads, changes, comments = counts
+    health = replace(
+        GREEN,
+        trusted_feedback=True,
+        trusted_threads=threads,
+        trusted_changes_requested=changes,
+        trusted_comments=comments,
+    )
+    assert health_flags(health) == [CI_PASSED]
+
+
+def test_no_auto_merge_flag() -> None:
+    cell = _cell(_row(GREEN, auto_merge=True))
+    assert cell is not None
+    assert cell.flags == (CI_PASSED,)
+    assert len(inspect.signature(health_flags).parameters) == 1
 
 
 def test_alerts_not_final_give_no_flag() -> None:
     cell = _cell(_row(replace(GREEN, alerts=(ALERT,), alerts_final=False)))
     assert cell is not None
-    assert cell.flags == ()
+    assert cell.flags == (CI_PASSED,)
 
 
 def test_flags_keep_table_order() -> None:
@@ -294,6 +415,9 @@ def test_flags_keep_table_order() -> None:
         mergeable_state="dirty",
         ci_conclusion="failure",
         trusted_feedback=True,
+        trusted_threads=1,
+        trusted_changes_requested=1,
+        trusted_comments=1,
         approved=True,
     )
     cell = _cell(_row(health, (S99F,), auto_merge=True))
@@ -301,10 +425,38 @@ def test_flags_keep_table_order() -> None:
     assert [flag.text for flag in cell.flags] == [
         "merge conflict",
         "CI failing",
-        "review feedback",
+        "unresolved threads",
+        "changes requested",
+        "comments",
         "approved",
-        "auto-merge",
         "merge failed",
+    ]
+
+
+def test_full_flag_order() -> None:
+    health = replace(
+        GREEN,
+        mergeable_state="unknown",
+        draft=True,
+        alerts=(ALERT,),
+        trusted_threads=1,
+        trusted_changes_requested=1,
+        trusted_comments=1,
+        untrusted_feedback=(_comment("eve"),),
+        author_trusted=False,
+        approved=True,
+    )
+    assert [flag.text for flag in health_flags(health)] == [
+        "CI passed",
+        "mergeability pending",
+        "draft",
+        "code-scanning alerts",
+        "unresolved threads",
+        "changes requested",
+        "comments",
+        "untrusted feedback",
+        "untrusted PR author",
+        "approved",
     ]
 
 
@@ -317,7 +469,7 @@ def test_all_fields_from_full_health() -> None:
         head_sha="abc123",
         base_branch="main",
         draft=True,
-        flags=(),
+        flags=(CI_PASSED, PrFlag("draft", "draft pull request")),
         merge_ready=False,
         mergeable_state="clean",
         escalation_target=None,
@@ -345,6 +497,19 @@ def test_no_pr_ci_failing() -> None:
         branch="1-feature",
         flags=(PrFlag("CI failing", "latest CI run: failure"),),
         escalation_target="failing_ci",
+    )
+
+
+def test_no_pr_ci_running() -> None:
+    health = PrHealth(
+        1,
+        branch="1-feature",
+        branch_status="linked",
+        ci_status="in_progress",
+    )
+    assert _cell(_row(health)) == PrCell(
+        branch="1-feature",
+        flags=(PrFlag("CI running", "latest CI run not completed"),),
     )
 
 

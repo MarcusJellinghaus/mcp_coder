@@ -9,8 +9,8 @@ issue kept by ``kept_merged``), from a remembered PR number. A row with the
 A kept row ignores any leftover ``PR`` fact: the last fact may still show the
 PR as open, and a kept cell must never be merge-ready.
 
-Runs on context rows too. Rows without a PR, without a failing CI run and
-without a merged / merge-failed flag get no cell.
+Runs on context rows too. Rows without a PR, without a failing or running CI
+run and without a merged / merge-failed flag get no cell.
 """
 
 from __future__ import annotations
@@ -108,22 +108,85 @@ def merge_ready(health: PrHealth, held: bool) -> bool:
     )
 
 
+CI_FAILING = "CI failing"
+CI_RUNNING = "CI running"
+"""Flag text matched by the Next Action's waiting reason; keep it as is."""
+
+DRAFT_FLAG = PrFlag("draft", "draft pull request")
+
+_NEWER = "trusted, newer than the last review round"
+
+
 def _ci_failing(health: PrHealth) -> PrFlag:
-    return PrFlag("CI failing", f"latest CI run: {health.ci_conclusion}")
+    return PrFlag(CI_FAILING, f"latest CI run: {health.ci_conclusion}")
 
 
-def health_flags(health: PrHealth, auto_merge: bool) -> list[PrFlag]:
-    """Return the flags of an open PR, in display order.
+def _ci_running() -> PrFlag:
+    return PrFlag(CI_RUNNING, "latest CI run not completed")
 
-    Alerts count only once ``alerts_final`` is true.
-    """
+
+def _ci_flags(health: PrHealth) -> list[PrFlag]:
+    """Return the conflict and CI flags."""
     flags: list[PrFlag] = []
     if health.merge_conflict:
         flags.append(PrFlag("merge conflict", "GitHub mergeable_state: dirty"))
     if health.ci_failed:
         flags.append(_ci_failing(health))
     if health.ci_running:
-        flags.append(PrFlag("CI running", "latest CI run not completed"))
+        flags.append(_ci_running())
+    if health.ci_status == "completed" and health.ci_conclusion == "success":
+        flags.append(PrFlag("CI passed", "latest CI run: success"))
+    return flags
+
+
+def _state_flags(health: PrHealth) -> list[PrFlag]:
+    """Return the mergeable-state flags and the draft flag.
+
+    ``behind base``, ``blocked`` and ``unstable`` never show on a draft;
+    ``blocked`` and ``unstable`` only while CI is neither running nor failing
+    (a running or failing check explains them already).
+    """
+    state = health.mergeable_state
+    not_draft = health.draft is not True
+    ci_busy = bool(health.ci_running or health.ci_failed)
+    flags: list[PrFlag] = []
+    if not_draft and state == "behind":
+        flags.append(
+            PrFlag(
+                "behind base",
+                "GitHub mergeable_state: behind — the head is out of date with the base",
+            )
+        )
+    if not_draft and not ci_busy and state == "blocked":
+        flags.append(
+            PrFlag(
+                "blocked", "branch protection: a required review or check is missing"
+            )
+        )
+    if not_draft and not ci_busy and state == "unstable":
+        flags.append(PrFlag("unstable", "a non-required check is not passing"))
+    if state == "unknown":
+        flags.append(
+            PrFlag("mergeability pending", "GitHub is still computing mergeability")
+        )
+    if health.draft is True:
+        flags.append(DRAFT_FLAG)
+    return flags
+
+
+def _count_flag(text: str, count: int | None, source: str) -> list[PrFlag]:
+    """Return ``[flag]`` with ``<count> <source>`` when ``count`` is positive."""
+    if count is None or count <= 0:
+        return []
+    return [PrFlag(text, f"{count} {source}")]
+
+
+def _review_flags(health: PrHealth) -> list[PrFlag]:
+    """Return the alert, review and trust flags.
+
+    Alerts count only once ``alerts_final`` is true.
+    """
+    flags: list[PrFlag] = []
     if health.alerts_final and health.alerts:
         flags.append(
             PrFlag(
@@ -131,13 +194,9 @@ def health_flags(health: PrHealth, auto_merge: bool) -> list[PrFlag]:
                 f"{len(health.alerts)} open code-scanning alert(s)",
             )
         )
-    if health.trusted_feedback is True:
-        flags.append(
-            PrFlag(
-                "review feedback",
-                "trusted unresolved threads, changes requested or new comments",
-            )
-        )
+    flags += _count_flag("unresolved threads", health.trusted_threads, "trusted")
+    flags += _count_flag("changes requested", health.trusted_changes_requested, _NEWER)
+    flags += _count_flag("comments", health.trusted_comments, _NEWER)
     if logins := health.untrusted_logins:
         authors = ", ".join(f"@{login}" for login in logins)
         flags.append(PrFlag("untrusted feedback", f"from {authors} — review manually"))
@@ -150,9 +209,16 @@ def health_flags(health: PrHealth, auto_merge: bool) -> list[PrFlag]:
         )
     if health.approved is True:
         flags.append(PrFlag("approved", "approved by a trusted reviewer"))
-    if auto_merge:
-        flags.append(PrFlag("auto-merge", "auto_merge in this machine's config.toml"))
     return flags
+
+
+def health_flags(health: PrHealth) -> list[PrFlag]:
+    """Return the flags of an open PR, in display order (issue rows and PR rows).
+
+    Flag texts carry no counts (counts go into ``source``), so the PR
+    column's filter values stay stable.
+    """
+    return _ci_flags(health) + _state_flags(health) + _review_flags(health)
 
 
 def _label_flags(draft: RowDraft) -> list[PrFlag]:
@@ -217,6 +283,8 @@ class PrCellContributor:
             draft.why.append(f"no PR: branch {health.branch_status}")
         if health.pr_number is None:
             flags = [_ci_failing(health)] if health.ci_failed else []
+            if health.ci_running:
+                flags.append(_ci_running())
             flags += label_flags
             if flags:
                 draft.set_cell(
@@ -240,7 +308,7 @@ class PrCellContributor:
                 head_sha=health.head_sha,
                 base_branch=health.base_branch,
                 draft=health.draft,
-                flags=tuple(health_flags(health, facts.repo.auto_merge) + label_flags),
+                flags=tuple(health_flags(health) + label_flags),
                 merge_ready=merge_ready(health, is_held(facts, ctx)),
                 mergeable_state=health.mergeable_state,
                 escalation_target=escalation_target(health),

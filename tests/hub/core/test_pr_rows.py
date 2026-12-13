@@ -8,17 +8,18 @@ from typing import Any
 import pytest
 
 from mcp_coder.hub.core.assess.pr_cell import (
+    DRAFT_FLAG,
     PR_CELL,
     PR_NO_LAUNCH,
     PR_SAME_REPO,
     PrCell,
+    PrFlag,
 )
 from mcp_coder.hub.core.assess.status import ASSIGNEES
 from mcp_coder.hub.core.memory import RowMemory
 from mcp_coder.hub.core.model import AssessContext, Attention, RowView
 from mcp_coder.hub.core.options import HubOptions
 from mcp_coder.hub.core.pr_rows import (
-    DRAFT_FLAG,
     FOR_ISSUES,
     PR_AUTHOR,
     build_pr_rows,
@@ -173,7 +174,7 @@ def test_favourites_from_settings(
 
 
 def test_pr_cell_with_health() -> None:
-    """The cell carries the health flags, merge-ready and the draft flag on a draft."""
+    """The cell carries the health flags and merge-ready."""
     (row,) = _build(_data(health=GREEN, head_branch="fix-x"))
     cell = row.cells.get(PR_CELL)
     assert cell is not None
@@ -183,14 +184,40 @@ def test_pr_cell_with_health() -> None:
     assert cell.head_sha == "abc123"
     assert cell.base_branch == "main"
     assert cell.merge_ready is True
-    assert DRAFT_FLAG not in cell.flags
+    assert cell.flags == (PrFlag("CI passed", "latest CI run: success"),)
 
-    (row,) = _build(_data(health=CI_FAILED, draft=True))
+    (row,) = _build(_data(health=replace(CI_FAILED, draft=True), draft=True))
     cell = row.cells.get(PR_CELL)
     assert cell is not None
     assert [flag.text for flag in cell.flags] == ["CI failing", "draft"]
     assert cell.merge_ready is False
     assert cell.draft is True
+
+
+def test_pr_cell_draft_flag_from_health() -> None:
+    """With a health the draft flag follows ``health.draft``, shown once."""
+    (row,) = _build(_data(health=replace(OPEN, draft=True), draft=True))
+    cell = row.cells.get(PR_CELL)
+    assert cell is not None
+    assert cell.flags.count(DRAFT_FLAG) == 1
+
+    (row,) = _build(_data(health=OPEN, draft=True))
+    cell = row.cells.get(PR_CELL)
+    assert cell is not None
+    assert DRAFT_FLAG not in cell.flags
+
+
+def test_pr_cell_has_no_auto_merge_flag() -> None:
+    """The repo's ``auto_merge`` gives no flag."""
+    ref = replace(REF, auto_merge=True)
+    rows = build_pr_rows(
+        OpenPrs((_data(health=GREEN),), {}),
+        _ctx(),
+        {ref.full_name.casefold(): ref},
+    )
+    cell = rows[0].cells.get(PR_CELL)
+    assert cell is not None
+    assert "auto-merge" not in [flag.text for flag in cell.flags]
 
 
 def test_pr_cell_carries_mergeable_state_only() -> None:
