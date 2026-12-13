@@ -71,7 +71,7 @@ TEXT_MAX = 256
 """Longest Windows balloon text."""
 
 NOTIFY_TITLE = "mcp-coder hub"
-"""Title of the message listing the rows that turned red in one publish."""
+"""Title of every tray message: the start-up summary and the rows that turned red."""
 
 CLOSE_TO_TRAY_KEY = "tray.close_to_tray"
 
@@ -220,9 +220,10 @@ class HubTray(QObject):
         """Paint the icon from ``snapshot`` and notify the rows that turned red.
 
         Until the start-up gate opens nothing is notified; the snapshot that
-        opens it notifies one summary of the rows needing attention. After
-        that, each snapshot notifies the rows that rose since the previous
-        delivered one, coalesced into one message.
+        opens it notifies one summary of the rows needing attention, titled
+        ``NOTIFY_TITLE`` with the summary and reasons in the body. After that,
+        each snapshot notifies the rows that rose since the previous delivered
+        one, coalesced into one message.
 
         A snapshot sharing ``rows`` with the previous one (a footer-only
         publish) reuses the previous level, counts and reasons and notifies no
@@ -245,8 +246,8 @@ class HubTray(QObject):
             if gate_open(snapshot, self._first_taken_at):
                 self._gate_open = True
                 if sum(counts):
-                    title = attention_text(*counts)
-                    self._notify(title, [title, *reasons], None)
+                    summary = attention_text(*counts)
+                    self._notify(NOTIFY_TITLE, [summary, *reasons], None)
         elif self._prev is not None and not same_rows:
             notes = diff(self._prev, snapshot)
             if notes:

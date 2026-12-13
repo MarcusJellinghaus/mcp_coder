@@ -349,9 +349,11 @@ def test_gate_opening_shows_one_summary(
             rows=(_row(1, Attention.RED), _row(2, Attention.RED)), sources=RAN
         ),
     )
+    from mcp_coder.hub.ui.tray import NOTIFY_TITLE
+
     _emit_all(qtbot, window, engine, 2)
     summary = "2 issues need attention"
-    assert fake_tray.instances[0].messages == [(summary, summary)]
+    assert fake_tray.instances[0].messages == [(NOTIFY_TITLE, summary)]
     assert _tray_log(caplog) == [summary]
 
 
@@ -380,9 +382,11 @@ def test_gate_opens_after_ten_minutes_with_a_source_never_run(
             taken_at=NOW + timedelta(minutes=10),
         ),
     )
+    from mcp_coder.hub.ui.tray import NOTIFY_TITLE
+
     _emit_all(qtbot, window, engine, 2)
     summary = "1 issue needs attention"
-    assert fake_tray.instances[0].messages == [(summary, summary)]
+    assert fake_tray.instances[0].messages == [(NOTIFY_TITLE, summary)]
 
 
 def test_rows_rising_in_one_publish_share_one_message(
@@ -492,9 +496,11 @@ def test_summary_click_shows_window_without_selection(
         tmp_path / "hub.json",
         make_snapshot(rows=(_row(1, Attention.RED),)),
     )
+    from mcp_coder.hub.ui.tray import NOTIFY_TITLE
+
     _emit_all(qtbot, window, engine, 1)
     assert fake_tray.instances[0].messages == [
-        ("1 issue needs attention", "1 issue needs attention")
+        (NOTIFY_TITLE, "1 issue needs attention")
     ]
 
     fake_tray.instances[0].messageClicked.emit()
@@ -606,9 +612,9 @@ def test_counts_issue_and_pr_rows_apart(
     pr_row = make_row(key=_key(2), attention=Attention.DARK_RED, kind="pr")
     hub_tray.on_snapshot(make_snapshot(rows=(_row(1, Attention.RED), pr_row)))
     assert icon.tooltips[-1] == "mcp-coder hub: 1 issue, 1 PR need attention"
-    assert icon.messages == [
-        ("1 issue, 1 PR need attention", "1 issue, 1 PR need attention")
-    ]
+    from mcp_coder.hub.ui.tray import NOTIFY_TITLE
+
+    assert icon.messages == [(NOTIFY_TITLE, "1 issue, 1 PR need attention")]
 
 
 def test_startup_message_lists_the_reasons(
@@ -629,10 +635,12 @@ def test_startup_message_lists_the_reasons(
             kind="pr",
         ),
     )
+    from mcp_coder.hub.ui.tray import NOTIFY_TITLE
+
     hub_tray.on_snapshot(make_snapshot(rows=rows))
-    title = "1 issue, 1 PR need attention"
+    summary = "1 issue, 1 PR need attention"
     assert fake_tray.instances[0].messages == [
-        (title, "\n".join([title, "CI failed", "stale PR"]))
+        (NOTIFY_TITLE, "\n".join([summary, "CI failed", "stale PR"]))
     ]
 
 
@@ -693,9 +701,11 @@ def test_same_rows_open_gate_with_cached_counts(
     hub_tray.on_snapshot(first)
     assert icon.messages == []
 
+    from mcp_coder.hub.ui.tray import NOTIFY_TITLE
+
     hub_tray.on_snapshot(dataclasses.replace(first, sources=RAN))
     summary = "2 issues need attention"
-    assert icon.messages == [(summary, summary)]
+    assert icon.messages == [(NOTIFY_TITLE, summary)]
     assert len(counts) == 1
 
 
