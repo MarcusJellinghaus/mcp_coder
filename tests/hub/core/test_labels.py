@@ -89,15 +89,15 @@ def test_favourite_labels_casefolded() -> None:
         **CONFIG,
         "hub_labels": [
             {
-                "name": "Favourite",
+                "name": "Pinned",
                 "color": "fbca04",
                 "description": "Always listed",
-                "favourite": True,
+                "pinned": True,
             },
             {"name": "Marker", "color": "fbca04", "description": "No flag"},
         ],
     }
-    assert catalogue_from_config(config).favourite_labels == frozenset({"favourite"})
+    assert catalogue_from_config(config).favourite_labels == frozenset({"pinned"})
 
 
 def test_favourite_labels_empty_without_hub_labels() -> None:

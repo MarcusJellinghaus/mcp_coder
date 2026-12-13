@@ -89,7 +89,7 @@ def validate_labels_config(labels_config: dict[str, Any]) -> None:
     9. Each ignore-label name/description is within the GitHub limits above
     10. Ignore-label names are unique, compared ignoring case
     11. "attention", when present, is "yellow", "red" or "dark_red"
-    12. Hub labels: same checks as ignore labels, flag ``favourite``
+    12. Hub labels: same checks as ignore labels, flag ``pinned``
     13. "flow", when present, is an int; labels sharing a value all have
         "failure": true
 
@@ -127,7 +127,7 @@ def validate_labels_config(labels_config: dict[str, Any]) -> None:
             )
 
     _validate_label_list(labels_config.get("ignore_labels", []))
-    _validate_label_list(labels_config.get("hub_labels", []), "Hub label", "favourite")
+    _validate_label_list(labels_config.get("hub_labels", []), "Hub label", "pinned")
 
 
 def _validate_promotions(labels: list[dict[str, Any]]) -> None:
@@ -250,7 +250,7 @@ def _validate_label_list(
     """Check a label list: required fields, GitHub limits, unique names.
 
     Used for ``ignore_labels`` (flag ``epic``) and ``hub_labels`` (flag
-    ``favourite``). The flag, when present, must be a bool.
+    ``pinned``). The flag, when present, must be a bool.
 
     Args:
         labels: The entries to check.
@@ -314,14 +314,14 @@ def get_epic_label_names(labels_config: dict[str, Any]) -> list[str]:
 
 
 def get_favourite_label_names(labels_config: dict[str, Any]) -> list[str]:
-    """Return names of hub labels with ``"favourite": true``, in file order.
+    """Return names of hub labels with ``"pinned": true``, in file order.
 
     Names keep their configured case; [] when ``hub_labels`` is absent.
     """
     return [
         label["name"]
         for label in labels_config.get("hub_labels", [])
-        if label.get("favourite", False) is True
+        if label.get("pinned", False) is True
     ]
 
 

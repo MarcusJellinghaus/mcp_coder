@@ -320,7 +320,7 @@ def test_favourite_label_never_triggers_a_session_or_bot_run(
 ) -> None:
     del calls
     monkeypatch.setattr(publish, "load_label_catalogue", load_label_catalogue)
-    issue = make_issue(1, labels=["status-01:created", "favourite"])
+    issue = make_issue(1, labels=["status-01:created", "pinned"])
     registries = _registries(
         selectors=list(ROW_SELECTORS), contributors=list(CONTRIBUTORS)
     )

@@ -743,10 +743,10 @@
   ],
   "hub_labels": [
     {
-      "name": "favourite",
+      "name": "pinned",
       "color": "fbca04",
-      "description": "Always listed in the hub's Favourites group; no workflow effect.",
-      "favourite": true
+      "description": "Listed in the hub even when not active; shown in the Pinned & starred group when it is on",
+      "pinned": true
     }
   ]
 }
