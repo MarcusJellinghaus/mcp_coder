@@ -49,7 +49,9 @@ _ask(ctx, row, command):
   cell = _dependabot_cell(row); ref = registry.by_full_name(row.key[0]); missing → not-ok "nothing to ask"
   try comment = IssueManager(repo_url=ref.repo_url).add_comment(cell.number, f"@dependabot {command}")
   except Exception as exc: log warning; not-ok f"ask dependabot error: {exc}"
-  if comment["id"] == 0: not-ok "ask dependabot failed — see hub.log"
+  if not comment.get("id"): not-ok "ask dependabot failed — see hub.log"
+    # missing or 0 id = failure: add_comment returns id 0 on a swallowed error,
+    # or an empty dict when the repository is unavailable (no KeyError)
   log info; ok f"asked dependabot to {command}"
 ```
 
@@ -63,5 +65,5 @@ _ask(ctx, row, command):
 - Recreate applies to any dependabot PR row; `confirm` text names the PR number.
 - Neither applies to: another author's PR row, an issue row, a row with `PR_NO_LAUNCH` True. Author match is case-insensitive (`Dependabot[bot]`).
 - `run` posts `@dependabot rebase` / `@dependabot recreate` on the PR number (patch `IssueManager` in the module); message `asked dependabot to rebase` / `… recreate`; no refresh in the result.
-- `add_comment` returning `id == 0` → `ok=False`; raising → `ok=False`; `no_launch` → refused without a call.
+- `add_comment` returning `id == 0` → `ok=False` with `ask dependabot failed — see hub.log`; returning an empty dict `{}` → same failure, no exception; raising → `ok=False`; `no_launch` → refused without a call.
 - Both actions are in `ACTIONS`.

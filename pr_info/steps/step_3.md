@@ -27,15 +27,15 @@ def top_reasons(snapshot: HubSnapshot) -> tuple[str, ...]
 ```python
 def attention_text(issues: int, prs: int) -> str
 def tooltip_text(issues: int, prs: int, reasons: Sequence[str] = ()) -> str
-def summary_text(issues: int, prs: int) -> str   # = attention_text; caller ensures total > 0
 ```
+Remove `summary_text` (it would duplicate `attention_text`): drop it from `__all__`, add `attention_text`; callers and tests use `attention_text`.
 `HubTray` state: `self._counts: tuple[int, int]`, `self._reasons: tuple[str, ...]`, `self._icon_state: tuple[Attention, str] | None` (level, tooltip).
 
 `on_snapshot`:
 - `same_rows = self._prev is not None and snapshot.rows is self._prev.rows`.
 - When not same: `_level = worst_level`, `_counts = attention_counts`, `_reasons = top_reasons`.
 - `tooltip = tooltip_text(*counts, reasons)`; repaint when `(level, tooltip) != _icon_state`: `paint_icon(level, sum(counts))`, `setToolTip(tooltip)`.
-- Start-up gate: when `sum(counts)`: `title = summary_text(*counts)`; `self._notify(title, [title, *reasons], None)` (`_notify` already clips to `TITLE_MAX` / `TEXT_MAX`).
+- Start-up gate: when `sum(counts)`: `title = attention_text(*counts)`; `self._notify(title, [title, *reasons], None)` (`_notify` already clips to `TITLE_MAX` / `TEXT_MAX`).
 - `_build`: initial tooltip `tooltip_text(0, 0)`.
 
 ## ALGORITHM
@@ -64,7 +64,7 @@ tooltip_text(i, p, reasons): text = "mcp-coder hub: " + attention_text(i, p)
   - `top_reasons` de-duplicates and keeps rows order.
   - adapt existing tests to `rows` / `attention_counts`.
 - `test_tray.py`:
-  - `attention_text` cases above and zero.
+  - `attention_text` cases above and zero; existing `summary_text` tests move to `attention_text`.
   - `tooltip_text` starts with `mcp-coder hub: `, never exceeds 127 characters with long reasons, includes reasons that fit.
   - icon is repainted when only the reasons change (same level and counts).
   - a footer-only snapshot (same `rows` object) keeps counts and notifies nothing.

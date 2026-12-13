@@ -52,11 +52,12 @@ def _applies_pr(row: RowView | None, repo: RepoName | None, snapshot: HubSnapsho
 def _run_pr(ctx: ActionContext, row: RowView | None) -> ActionResult
 
 MERGE_PR = Action(
-    id="merge_pr", label="Merge", order=70, scope="row",
+    id="merge_pr", label="Merge", order=71, scope="row",
     applies=_applies_pr, run=_run_pr, inline=False,
     confirm=_confirm, busy_label="merging…", long_running=True,
 )
 ```
+`order=71`, not 70: `MERGE` uses 70, and `test_action_flags_and_registration` (`tests/hub/core/actions/test_merge.py`) asserts `orders.count(MERGE.order) == 1` — that test must stay green unchanged.
 Update the module docstring: `MERGE_PR` merges a PR row without an issue; no label, comment or issue fact.
 
 ## ALGORITHM
@@ -96,7 +97,7 @@ _run_pr(ctx, row):
   - `run` not merged (e.g. `pr_changed`) → `ok=False`, `_message` text, still forced refresh.
   - `run` raises → `ok=False`, `merge error: …`.
   - `run` with `no_launch` → refused without calling `run_auto_merge`.
-  - `MERGE_PR` is in `ACTIONS`.
+  - `MERGE_PR` is in `ACTIONS`; its order (71) differs from `MERGE.order`.
 - `test_pr_rows.py`: PR row cells carry `PR_SAME_REPO`, `PR_NO_LAUNCH` (from options) and `PrCell.mergeable_state`.
 - `test_pr_health_open_prs.py`:
   - `same_repo` True for `head_label="owner:branch"` (owner in other case too), False for a fork owner and for a missing `head_label`.
