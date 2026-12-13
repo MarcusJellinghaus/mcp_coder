@@ -513,7 +513,7 @@ def test_merged_groups_keep_one_dialog(qtbot: Any, tmp_path: Path) -> None:
         assert payload is not None
         _open(tmp_path, payload, key)
     assert len(DIALOGS) == 2
-    first, second = DIALOGS
+    first, second = DIALOGS[0], DIALOGS[1]
     assert first.payload.group != second.payload.group
 
     _refresh(
