@@ -20,7 +20,7 @@ every parent row, and `/approve` refuses such issues.
 | Row selectors | `select_active`: an issue with an `ignore_status` label is picked only when open and assigned to me (the `status_rows` pick stays). `select_kept_merged`: its merged-status label is not counted for such an issue. | These two read labels directly, so the switch does not reach them. |
 | Repo dialog (`settings_ui.py`) | Chore list shows the `ignore_status` label name before falling back to `get_issue_status()`. | |
 | Next Action (`assess/next_action.py`) | New branch after the held branch: an issue with the `IGNORED_STATUS` cell returns `close the epic` (yellow) when `links.progress` done == total, else `—`. | Such an issue that is not held is always a parent (`Epic`/`Overview` hold non-parents), so no `is_parent` check is needed. Non-parents keep the hold text; context rows keep a blank cell (existing rule). |
-| Sub-issue counter | `EpicContributor` sets cell `PROGRESS: CellKey[tuple[int, int]]` from `links.progress`; Title column text appends ` (done/total)`. `HubTreeModel._row_data` no longer appends `node.summary`; `groups.py` sets `summary=None` on issue-headed nodes; label-only headers (`_label_data`) keep it. | Counter lives on the row, so every parent row shows it once (nested sub-epics, implementation parents, header rows). `GroupNode.summary` then only holds label-only header text. |
+| Sub-issue counter | `EpicContributor` sets cell `PROGRESS: CellKey[tuple[int, int]]` from `links.progress`; Title column text appends ` (done/total)`. `HubTreeModel._row_data` no longer appends `node.summary`; label-only headers (`_label_data`) keep it. `groups.py` unchanged. | Counter lives on the row, so every parent row shows it once (nested sub-epics, implementation parents, header rows). Issue-headed nodes keep `summary`: `lift_favourites` turns them into label-only headers when the head row moves to Favourites, and those still show the counter. |
 | `/approve` Action (`define_labels_actions.py`) | Generated script embeds the lower-cased `ignore_status` names and, before the promotion lookup, refuses with `⚠️ Not promoted: label <name> replaces the status`. | Names come from `labels.json`, no hard-coding. |
 | `/issue_approve` skill | Stops for an issue carrying `Epic` or `Overview`; a test keeps those names equal to `labels.json`. | The skill runs in repos without `labels.json`. |
 
@@ -42,7 +42,6 @@ Unchanged on purpose: `label-new-issues.yml`, existing epics' labels,
 - `src/mcp_coder/hub/core/assess/next_action.py` — epic branch, constants
 - `src/mcp_coder/hub/core/assess/epic.py` — `PROGRESS` cell
 - `src/mcp_coder/hub/ui/tree_model.py` — drop the row-summary append
-- `src/mcp_coder/hub/core/groups.py` — no summary on issue-headed nodes
 - `src/mcp_coder/cli/commands/define_labels_actions.py` — `/approve` guard
 - `.github/workflows/approve-command.yml` — regenerated
 - `.claude/skills/issue_approve/SKILL.md` — refusal
