@@ -69,9 +69,11 @@ child's parent node is the root, else `_index_of_node(parent_node)`; `rowCount` 
 ```
 _sync(mnode, new, changed):              # new = snapshot children of mnode
   drop children whose key is not in new (runs, beginRemoveRows on mnode's index; unregister subtree ids)
+    -> refresh mnode.pos right after each removal run (as _rebuild_pos() does today)
+  append new keys as fresh _Node subtrees (beginInsertRows at the end), register ids
+    -> refresh mnode.pos right after the append
   for kept child: if child.node is not new_child and fields differ (_node_changed or row identity): changed.append
                   child.node = new_child; structural |= _sync(child, new_child.children, changed)
-  append new keys as fresh _Node subtrees (beginInsertRows at the end), register ids
   return structural
 
 apply_snapshot: same groups object → return; structural = _sync(root, snapshot.groups, changed)
@@ -91,6 +93,10 @@ _targets(mnode, targets):
   if mnode has children: targets[mnode] = order                     # new list, mnode.children untouched
   return extreme over own row's sort key and extremes (None without a sort)
 ```
+`pos` is refreshed at a level before `_sync` recurses into that level's kept
+children: `_index_of_node` resolves a node's row through its parent's `pos`, so
+`beginRemoveRows` / `beginInsertRows` at depth ≥ 2 get the correct parent index even
+when a higher level changed in the same snapshot.
 `sort()` stores the sort and calls `_reorder(force=True)`. `_location` resolves
 `index.row()` through the current `children`, so `children` / `pos` must not change
 between `persistentIndexList()` and the location capture.
@@ -106,6 +112,10 @@ Hand-built snapshots (`make_snapshot(..., groups=...)` with nested `GroupNode`s)
 - apply: insert and remove a row at depth 2 (rowsInserted / rowsRemoved with the
   right parent); unchanged snapshot emits no signals; a changed row at depth 3 emits
   only `dataChanged` for that row.
+- mixed levels: one snapshot removes a higher-level sibling (before the parent in
+  display order) and also removes or inserts rows at a deeper level under a later
+  sibling; persistent indexes at depth ≥ 2 still point at the same keys and
+  `QTreeView.isExpanded` of the deeper parent stays True.
 - reorder at depth: a persistent index at depth 3 still points at the same key after
   a snapshot reorders its level and after `sort()`.
 - row ↔ label-only switch of an inner parent keeps the node: `QTreeView.isExpanded`
