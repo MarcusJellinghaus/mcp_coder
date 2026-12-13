@@ -55,10 +55,10 @@ def _hub_tray(window: Any) -> Any:
     return found
 
 
-def _tooltip(count: int) -> str:
+def _tooltip(issues: int, prs: int = 0, reasons: tuple[str, ...] = ()) -> str:
     from mcp_coder.hub.ui.tray import tooltip_text
 
-    return tooltip_text(count)
+    return tooltip_text(issues, prs, reasons)
 
 
 def test_without_tray_there_is_no_icon_and_close_closes(
@@ -131,13 +131,47 @@ def test_paint_icon_is_not_null(qapp: Any, level: Attention, count: int) -> None
     assert not paint_icon(level, count).isNull()
 
 
+@pytest.mark.parametrize(
+    ("issues", "prs", "text"),
+    [
+        (0, 0, "nothing needs attention"),
+        (1, 0, "1 issue needs attention"),
+        (3, 0, "3 issues need attention"),
+        (0, 1, "1 PR needs attention"),
+        (0, 10, "10 PRs need attention"),
+        (1, 1, "1 issue, 1 PR need attention"),
+        (3, 10, "3 issues, 10 PRs need attention"),
+    ],
+)
+def test_attention_text(issues: int, prs: int, text: str) -> None:
+    from mcp_coder.hub.ui.tray import attention_text
+
+    assert attention_text(issues, prs) == text
+
+
 def test_tooltip_text() -> None:
     from mcp_coder.hub.ui.tray import TOOLTIP_MAX
 
-    assert _tooltip(0) == "mcp-coder hub: no issue needs attention"
+    assert _tooltip(0) == "mcp-coder hub: nothing needs attention"
     assert _tooltip(1) == "mcp-coder hub: 1 issue needs attention"
-    assert _tooltip(3) == "mcp-coder hub: 3 issues need attention"
-    assert len(_tooltip(10**200)) <= TOOLTIP_MAX
+    assert _tooltip(3, 10) == "mcp-coder hub: 3 issues, 10 PRs need attention"
+    assert len(_tooltip(10**200, 10**200)) <= TOOLTIP_MAX
+
+
+def test_tooltip_text_lists_reasons_that_fit() -> None:
+    from mcp_coder.hub.ui.tray import TOOLTIP_MAX
+
+    text = _tooltip(1, 2, ("CI failed", "x" * 200, "stale PR"))
+    assert text.startswith("mcp-coder hub: ")
+    assert len(text) <= TOOLTIP_MAX
+    assert text.split("\n") == [
+        "mcp-coder hub: 1 issue, 2 PRs need attention",
+        "CI failed",
+    ]
+
+    many = _tooltip(5, 0, tuple(f"reason number {n}" for n in range(20)))
+    assert len(many) <= TOOLTIP_MAX
+    assert many.split("\n")[1] == "reason number 0"
 
 
 def test_tray_click_shows_hidden_window(
@@ -386,7 +420,7 @@ def test_message_click_shows_window_and_selects_first_row(
     assert window.tree.currentIndex() == expected
 
 
-def test_message_click_on_filtered_row_only_shows_window(
+def test_red_row_filtered_out_of_the_window_is_not_notified(
     qtbot: Any, fake_tray: Any, make_hub_window: Callable[..., Any], tmp_path: Path
 ) -> None:
     listed = _row(1, Attention.NONE)
@@ -397,7 +431,26 @@ def test_message_click_on_filtered_row_only_shows_window(
         make_snapshot(rows=(listed,), scope_rows=(listed, _row(2, Attention.RED))),
     )
     _emit_all(qtbot, window, engine, 2)
-    assert fake_tray.instances[0].messages
+    icon = fake_tray.instances[0]
+    assert icon.messages == []
+    assert icon.tooltips[-1] == _tooltip(0)
+
+
+def test_message_click_on_row_filtered_since_only_shows_window(
+    qtbot: Any, fake_tray: Any, make_hub_window: Callable[..., Any], tmp_path: Path
+) -> None:
+    listed = _row(1, Attention.NONE)
+    window, engine = _window(
+        make_hub_window,
+        tmp_path / "hub.json",
+        make_snapshot(rows=(listed, _row(2, Attention.NONE))),
+        make_snapshot(rows=(listed, _row(2, Attention.RED))),
+        make_snapshot(rows=(listed,), scope_rows=(listed, _row(2, Attention.RED))),
+    )
+    _emit_all(qtbot, window, engine, 3)
+    assert fake_tray.instances[0].messages == [
+        ("mcp-coder hub", _line(2, Attention.RED))
+    ]
     before = window.tree.currentIndex()
 
     fake_tray.instances[0].messageClicked.emit()
@@ -494,7 +547,88 @@ def test_equal_level_and_count_paint_once(
     assert icon.tooltips == [_tooltip(0), _tooltip(1)]
 
 
-def test_same_scope_rows_skip_diff_and_repaint(
+def test_icon_repaints_when_only_reasons_change(
+    fake_tray: Any, make_hub_window: Callable[..., Any], tmp_path: Path
+) -> None:
+    window, _engine = _window(make_hub_window, tmp_path / "hub.json")
+    hub_tray = _hub_tray(window)
+    icon = fake_tray.instances[0]
+    for reason in ("CI failed", "branch not found"):
+        hub_tray.on_snapshot(
+            make_snapshot(
+                rows=(
+                    make_row(
+                        key=_key(1),
+                        attention=Attention.RED,
+                        attention_reasons=(reason,),
+                    ),
+                )
+            )
+        )
+    assert len(icon.icons) == 3
+    assert icon.tooltips[1:] == [
+        _tooltip(1, 0, ("CI failed",)),
+        _tooltip(1, 0, ("branch not found",)),
+    ]
+
+
+def test_counts_issue_and_pr_rows_apart(
+    fake_tray: Any, make_hub_window: Callable[..., Any], tmp_path: Path
+) -> None:
+    window, _engine = _window(make_hub_window, tmp_path / "hub.json")
+    hub_tray = _hub_tray(window)
+    icon = fake_tray.instances[0]
+    pr_row = make_row(key=_key(2), attention=Attention.DARK_RED, kind="pr")
+    hub_tray.on_snapshot(make_snapshot(rows=(_row(1, Attention.RED), pr_row)))
+    assert icon.tooltips[-1] == "mcp-coder hub: 1 issue, 1 PR need attention"
+    assert icon.messages == [
+        ("1 issue, 1 PR need attention", "1 issue, 1 PR need attention")
+    ]
+
+
+def test_startup_message_lists_the_reasons(
+    fake_tray: Any, make_hub_window: Callable[..., Any], tmp_path: Path
+) -> None:
+    window, _engine = _window(make_hub_window, tmp_path / "hub.json")
+    hub_tray = _hub_tray(window)
+    rows = (
+        make_row(
+            key=_key(1),
+            attention=Attention.RED,
+            attention_reasons=("CI failed", "stale PR"),
+        ),
+        make_row(
+            key=_key(2),
+            attention=Attention.RED,
+            attention_reasons=("CI failed",),
+            kind="pr",
+        ),
+    )
+    hub_tray.on_snapshot(make_snapshot(rows=rows))
+    title = "1 issue, 1 PR need attention"
+    assert fake_tray.instances[0].messages == [
+        (title, "\n".join([title, "CI failed", "stale PR"]))
+    ]
+
+
+def test_footer_only_snapshot_keeps_counts_and_notifies_nothing(
+    fake_tray: Any, make_hub_window: Callable[..., Any], tmp_path: Path
+) -> None:
+    window, _engine = _window(make_hub_window, tmp_path / "hub.json")
+    hub_tray = _hub_tray(window)
+    icon = fake_tray.instances[0]
+    first = make_snapshot(rows=(_row(1, Attention.RED),))
+    hub_tray.on_snapshot(first)
+    messages = list(icon.messages)
+    tooltips = list(icon.tooltips)
+    hub_tray.on_snapshot(
+        dataclasses.replace(first, taken_at=NOW + timedelta(seconds=3))
+    )
+    assert icon.messages == messages
+    assert icon.tooltips == tooltips == [_tooltip(0), _tooltip(1)]
+
+
+def test_same_rows_skip_diff_and_repaint(
     fake_tray: Any,
     make_hub_window: Callable[..., Any],
     tmp_path: Path,
@@ -518,13 +652,13 @@ def test_same_scope_rows_skip_diff_and_repaint(
     assert icon.messages[-1] == ("mcp-coder hub", _line(1, Attention.RED))
 
 
-def test_same_scope_rows_open_gate_with_cached_count(
+def test_same_rows_open_gate_with_cached_counts(
     fake_tray: Any,
     make_hub_window: Callable[..., Any],
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    counts = _counting(monkeypatch, "attention_count")
+    counts = _counting(monkeypatch, "attention_counts")
     window, _engine = _window(make_hub_window, tmp_path / "hub.json")
     hub_tray = _hub_tray(window)
     icon = fake_tray.instances[0]

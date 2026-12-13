@@ -31,13 +31,36 @@ def needs_attention(row: RowView) -> bool:
 
 
 def compared_rows(snapshot: HubSnapshot) -> dict[IssueKey, RowView]:
-    """Return the non-context scope rows by key, in ``scope_rows`` order."""
-    return {row.key: row for row in snapshot.scope_rows if not row.context}
+    """Return the non-context rows the window lists, by key, in ``rows`` order.
+
+    ``rows`` is the scope after Show toggles and column filters, so the tray
+    counts what the window shows and a filter change never notifies.
+    """
+    return {row.key: row for row in snapshot.rows if not row.context}
 
 
-def attention_count(snapshot: HubSnapshot) -> int:
-    """Return how many compared rows are red or dark red."""
-    return sum(1 for row in compared_rows(snapshot).values() if needs_attention(row))
+def attention_counts(snapshot: HubSnapshot) -> tuple[int, int]:
+    """Return ``(issues, prs)``: compared rows needing attention, split by ``kind``."""
+    issues = prs = 0
+    for row in compared_rows(snapshot).values():
+        if needs_attention(row):
+            if row.kind == "pr":
+                prs += 1
+            else:
+                issues += 1
+    return issues, prs
+
+
+def top_reasons(snapshot: HubSnapshot) -> tuple[str, ...]:
+    """Return the attention reasons of the rows needing attention.
+
+    Rows order, each reason once (first occurrence wins).
+    """
+    reasons: dict[str, None] = {}
+    for row in compared_rows(snapshot).values():
+        if needs_attention(row):
+            reasons.update(dict.fromkeys(row.attention_reasons))
+    return tuple(reasons)
 
 
 def worst_level(snapshot: HubSnapshot) -> Attention:
@@ -52,10 +75,10 @@ def diff(prev: HubSnapshot, new: HubSnapshot) -> list[Notification]:
     """Return the rows of ``new`` that rose to red or dark red since ``prev``.
 
     Rows compared in both snapshots only: added, removed and context rows never
-    notify, so a row entering the scope already red stays silent.
+    notify, so a row entering the scope or a filter already red stays silent.
 
     Returns:
-        One notification per risen row, in ``new.scope_rows`` (priority) order;
+        One notification per risen row, in ``new.rows`` order;
         its reason joins all of the row's attention reasons with ``"; "``.
     """
     old = compared_rows(prev)
