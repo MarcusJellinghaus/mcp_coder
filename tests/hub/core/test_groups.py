@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+import pytest
+
 from mcp_coder.hub.core.groups import (
     ATTENTION_LINES_MAX,
     FAVOURITES_KEY,
@@ -16,11 +18,14 @@ from mcp_coder.hub.core.groups import (
     append_pr_group,
     header_text,
     header_tooltip,
+    is_pinned_group,
     lift_favourites,
+    lift_label_groups,
     with_header_attention,
 )
 from mcp_coder.hub.core.model import (
     Attention,
+    CellMap,
     GroupKey,
     GroupNode,
     IssueKey,
@@ -346,6 +351,147 @@ def test_lift_favourites_drops_emptied_pr_group() -> None:
     pr_row = make_row(key=(DEFAULT_REPO, 8), title="PR 8", kind="pr", selected_by=FAV)
     out = lift_favourites(append_pr_group([], [pr_row]), [pr_row])
     assert [node.key for node in out] == [FAVOURITES_KEY]
+
+
+LABEL_ONLY = ("extra_labels",)
+
+
+def _labelled_row(
+    number: int, labels: tuple[str, ...], selected_by: tuple[str, ...] = LABEL_ONLY
+) -> RowView:
+    return make_row(
+        key=("owner/repo", number),
+        title=f"Issue {number}",
+        selected_by=selected_by,
+        cells=CellMap({"labels": labels}),
+    )
+
+
+def _group_summary(nodes: list[GroupNode]) -> list[tuple[GroupKey, list[IssueKey]]]:
+    return [(node.key, [child.key for child in node.children]) for node in nodes]
+
+
+def test_lift_labels_without_labels_returns_nodes_unchanged() -> None:
+    rows = [_labelled_row(1, ("bug",))]
+    nodes = FlatGrouper().group(rows, LinkIndex(), {})
+    lifted = lift_label_groups(nodes, rows, [], favourites_lifted=True)
+    assert all(a is b for a, b in zip(lifted, nodes, strict=True))
+
+
+def test_lift_labels_without_label_only_rows_returns_nodes_unchanged() -> None:
+    rows = [_labelled_row(1, ("bug",), ("active",))]
+    nodes = FlatGrouper().group(rows, LinkIndex(), {})
+    lifted = lift_label_groups(nodes, rows, ["bug"], favourites_lifted=True)
+    assert all(a is b for a, b in zip(lifted, nodes, strict=True))
+
+
+def test_lift_labels_moves_label_only_header_out_of_work_group() -> None:
+    header = _labelled_row(1, ("bug",))
+    child = _lift_row(2)
+    rows = [header, child]
+    node = _node(header, child)
+    lifted = lift_label_groups([node], rows, ["bug"], favourites_lifted=True)
+    assert [n.key for n in lifted] == [("label:bug", 0), header.key]
+    group = lifted[0]
+    assert group.label == "Label: bug"
+    assert group.row is None
+    assert group.summary is None
+    assert group.children == [header]
+    kept = lifted[1]
+    assert kept.row is None
+    assert kept.label == node.label
+    assert kept.children == [child]
+
+
+def test_lift_labels_drops_emptied_node() -> None:
+    row = _labelled_row(1, ("bug",))
+    other = _lift_row(2)
+    rows = [row, other]
+    lifted = lift_label_groups(
+        [_node(row), _node(other)], rows, ["bug"], favourites_lifted=True
+    )
+    assert _group_summary(lifted) == [(("label:bug", 0), [row.key]), (other.key, [])]
+
+
+@pytest.mark.parametrize("favourites_lifted", [True, False])
+def test_lift_labels_keeps_row_another_selector_picked(
+    favourites_lifted: bool,
+) -> None:
+    row = _labelled_row(1, ("bug",), ("active", "extra_labels"))
+    nodes = [_node(row)]
+    lifted = lift_label_groups(
+        nodes, [row], ["bug"], favourites_lifted=favourites_lifted
+    )
+    assert lifted == nodes
+
+
+def test_lift_labels_moves_favourite_when_favourites_not_lifted() -> None:
+    row = _labelled_row(1, ("bug",), ("favourites", "extra_labels"))
+    lifted = lift_label_groups([_node(row)], [row], ["bug"], favourites_lifted=False)
+    assert _group_summary(lifted) == [(("label:bug", 0), [row.key])]
+
+
+def test_lift_labels_keeps_favourite_when_favourites_lifted() -> None:
+    row = _labelled_row(1, ("bug",), ("favourites", "extra_labels"))
+    nodes = [_node(row)]
+    lifted = lift_label_groups(nodes, [row], ["bug"], favourites_lifted=True)
+    assert lifted == nodes
+
+
+def test_lift_labels_first_chosen_label_wins_and_groups_follow_labels_order() -> None:
+    both = _labelled_row(1, ("docs", "Bug"))
+    docs = _labelled_row(2, ("docs",))
+    rows = [both, docs]
+    nodes = [_node(both), _node(docs)]
+    lifted = lift_label_groups(nodes, rows, ["bug", "docs"], favourites_lifted=True)
+    assert _group_summary(lifted) == [
+        (("label:bug", 0), [both.key]),
+        (("label:docs", 0), [docs.key]),
+    ]
+    assert [n.label for n in lifted] == ["Label: bug", "Label: docs"]
+
+
+def test_lift_labels_skips_row_without_chosen_label() -> None:
+    row = _labelled_row(1, ("docs",))
+    nodes = [_node(row)]
+    assert lift_label_groups(nodes, [row], ["bug"], favourites_lifted=True) == nodes
+
+
+def test_lift_labels_children_follow_rows_order() -> None:
+    first = _labelled_row(5, ("bug",))
+    second = _labelled_row(3, ("bug",))
+    rows = [first, second]
+    lifted = lift_label_groups(
+        [_node(second), _node(first)], rows, ["bug"], favourites_lifted=True
+    )
+    assert _group_summary(lifted) == [(("label:bug", 0), [first.key, second.key])]
+
+
+def test_lift_labels_placed_after_leading_favourites() -> None:
+    fav = make_row(key=("owner/repo", 9), title="Fav", selected_by=FAV)
+    row = _labelled_row(1, ("bug",))
+    other = _lift_row(2)
+    rows = [fav, row, other]
+    nodes = lift_favourites([_node(row), _node(other), _node(fav)], rows)
+    lifted = lift_label_groups(nodes, rows, ["bug"], favourites_lifted=True)
+    assert [n.key for n in lifted] == [FAVOURITES_KEY, ("label:bug", 0), other.key]
+
+
+def test_lift_labels_placed_first_without_favourites() -> None:
+    other = _lift_row(2)
+    row = _labelled_row(1, ("bug",))
+    rows = [other, row]
+    lifted = lift_label_groups(
+        [_node(other), _node(row)], rows, ["bug"], favourites_lifted=True
+    )
+    assert [n.key for n in lifted] == [("label:bug", 0), other.key]
+
+
+def test_is_pinned_group() -> None:
+    assert is_pinned_group(FAVOURITES_KEY)
+    assert is_pinned_group(("label:bug", 0))
+    assert not is_pinned_group(EPIC)
+    assert not is_pinned_group(PR_GROUP_KEY)
 
 
 def _label_node(*children: RowView, summary: str | None = None) -> GroupNode:

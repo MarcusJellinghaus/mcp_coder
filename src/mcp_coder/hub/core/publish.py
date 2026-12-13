@@ -5,7 +5,8 @@ Show filter → label catalogue → link index → pre-assess pass (``STATUS_ROW
 → ``AssessContext`` → row selectors → ``assess_row`` → first-seen statuses →
 highlight + render values → PR rows (``OPEN_PRS``, never dimmed) → Show +
 column filters → grouper (issue rows) → PR group appended → favourites lift
-(skipped with the Pinned & starred group off) → header attention → footer.
+(skipped with the Pinned & starred group off) → label groups lift → header
+attention → footer.
 
 A footer-only publish (``footer_snapshot``) skips the row stages: it keeps the
 previous rows and groups while ``rows_reusable`` holds for the last full build.
@@ -45,6 +46,7 @@ from .groups import (
     Grouper,
     append_pr_group,
     lift_favourites,
+    lift_label_groups,
     with_header_attention,
 )
 from .labels import load_label_catalogue
@@ -69,6 +71,7 @@ from .pr_rows import build_pr_rows
 from .render import make_finisher
 from .repos import RepoRegistry
 from .rows.base import RowSelector, run_selectors
+from .rows.extra_labels import EXTRA_LABELS_KEY, clean_extra_labels
 from .settings import Settings, SettingsLoadProblem
 from .sources.cpu import SOURCE_NAME as CPU_SOURCE
 from .sources.issue_cache import LAUNCH_PREVIEW, ME, SOURCE_NAME, LaunchPreview
@@ -391,6 +394,12 @@ def build_snapshot(  # pylint: disable=too-many-locals
     issue_rows = [row for row in rows if row.kind == "issue"]
     grouped = append_pr_group(registries.grouper.group(issue_rows, links, issues), rows)
     groups = lift_favourites(grouped, rows) if filters.show_favourites else grouped
+    groups = lift_label_groups(
+        groups,
+        rows,
+        clean_extra_labels(settings.get(EXTRA_LABELS_KEY, [])),
+        favourites_lifted=filters.show_favourites,
+    )
     groups = with_header_attention(groups)
     snapshot = HubSnapshot(
         issues=issues,
