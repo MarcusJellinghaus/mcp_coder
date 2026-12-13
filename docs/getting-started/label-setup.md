@@ -40,8 +40,8 @@ fields of a label (`default`, `promotes_to`, `failure`, categories, timeouts), s
 
 | Label | Meaning |
 |-------|---------|
-| `Overview` | Groups other issues; cannot be implemented by itself (still accepted; use `Epic` for new epics) |
-| `Epic` | Parent of sub-issues; cannot be implemented by itself |
+| `Overview` | Groups other issues; cannot be implemented by itself (still accepted; use `Epic` for new epics). Its status label is ignored. |
+| `Epic` | Parent of sub-issues; cannot be implemented by itself. Its status label is ignored. |
 | `blocked` | Blocked, e.g. by another issue |
 | `wait` | Parked on purpose until the label is removed |
 

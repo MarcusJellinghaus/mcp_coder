@@ -35,6 +35,7 @@ class IgnoreLabel:
     color: str
     description: str
     epic: bool = False
+    ignore_status: bool = False
 
 
 def build_label_lookups(labels_config: dict[str, Any]) -> LabelLookups:
@@ -92,6 +93,8 @@ def validate_labels_config(labels_config: dict[str, Any]) -> None:
     12. Hub labels: same checks as ignore labels, flag ``pinned``
     13. "flow", when present, is an int; labels sharing a value all have
         "failure": true
+    14. "ignore_status", when present on an ignore label, is a bool
+    15. "ignore_status" is rejected on workflow and hub labels
 
     A missing ``ignore_labels`` or ``hub_labels`` key is valid.
 
@@ -113,6 +116,11 @@ def validate_labels_config(labels_config: dict[str, Any]) -> None:
 
     # Check GitHub length limits
     for label in labels:
+        if "ignore_status" in label:
+            raise ValueError(
+                f"Label '{label['internal_id']}': ignore_status is only valid "
+                f"on ignore labels"
+            )
         name_len = len(label["name"])
         if name_len > 50:
             raise ValueError(
@@ -127,7 +135,7 @@ def validate_labels_config(labels_config: dict[str, Any]) -> None:
             )
 
     _validate_label_list(labels_config.get("ignore_labels", []))
-    _validate_label_list(labels_config.get("hub_labels", []), "Hub label", "pinned")
+    _validate_label_list(labels_config.get("hub_labels", []), "Hub label", ("pinned",))
 
 
 def _validate_promotions(labels: list[dict[str, Any]]) -> None:
@@ -245,17 +253,18 @@ def get_promotions(labels_config: dict[str, Any]) -> list[tuple[str, str, str | 
 def _validate_label_list(
     labels: list[dict[str, Any]],
     kind: str = "Ignore label",
-    flag: str = "epic",
+    flags: tuple[str, ...] = ("epic", "ignore_status"),
 ) -> None:
     """Check a label list: required fields, GitHub limits, unique names.
 
-    Used for ``ignore_labels`` (flag ``epic``) and ``hub_labels`` (flag
-    ``pinned``). The flag, when present, must be a bool.
+    Used for ``ignore_labels`` (flags ``epic``, ``ignore_status``) and
+    ``hub_labels`` (flag ``pinned``). Each flag, when present, must be a
+    bool; ``ignore_status`` is rejected on a list whose flags lack it.
 
     Args:
         labels: The entries to check.
         kind: Label kind named in error messages, e.g. ``"Hub label"``.
-        flag: Name of the optional bool field.
+        flags: Names of the optional bool fields.
 
     Raises:
         ValueError: If any entry is invalid.
@@ -266,8 +275,13 @@ def _validate_label_list(
         missing = [k for k in ("name", "color", "description") if k not in label]
         if missing:
             raise ValueError(f"{kind} {ref} is missing: {', '.join(missing)}")
-        if not isinstance(label.get(flag, False), bool):
-            raise ValueError(f"{kind} {ref} {flag} must be true or false")
+        for flag in flags:
+            if not isinstance(label.get(flag, False), bool):
+                raise ValueError(f"{kind} {ref} {flag} must be true or false")
+        if "ignore_status" not in flags and "ignore_status" in label:
+            raise ValueError(
+                f"{kind} {ref}: ignore_status is only valid on ignore labels"
+            )
         name = label["name"]
         if len(name) > 50:
             raise ValueError(
@@ -298,6 +312,7 @@ def get_ignore_label_specs(labels_config: dict[str, Any]) -> list[IgnoreLabel]:
             color=label["color"],
             description=label["description"],
             epic=label.get("epic", False),
+            ignore_status=label.get("ignore_status", False),
         )
         for label in labels_config.get("ignore_labels", [])
     ]
@@ -311,6 +326,15 @@ def ignore_labels_by_name(labels_config: dict[str, Any]) -> dict[str, IgnoreLabe
 def get_epic_label_names(labels_config: dict[str, Any]) -> list[str]:
     """Return names of ignore labels with ``"epic": true``, in file order."""
     return [spec.name for spec in get_ignore_label_specs(labels_config) if spec.epic]
+
+
+def get_ignore_status_label_names(labels_config: dict[str, Any]) -> list[str]:
+    """Return names of ignore labels with ``"ignore_status": true``, in file order."""
+    return [
+        spec.name
+        for spec in get_ignore_label_specs(labels_config)
+        if spec.ignore_status
+    ]
 
 
 def get_favourite_label_names(labels_config: dict[str, Any]) -> list[str]:

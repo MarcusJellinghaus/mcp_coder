@@ -5,7 +5,7 @@
 ```json
 {
   "workflow_labels": [ ... ],
-  "ignore_labels": [{"name": ..., "color": ..., "description": ..., "epic": ...}, ...],
+  "ignore_labels": [{"name": ..., "color": ..., "description": ..., "epic": ..., "ignore_status": ...}, ...],
   "hub_labels": [{"name": ..., "color": ..., "description": ..., "pinned": ...}, ...]
 }
 ```
@@ -73,6 +73,7 @@ Issues with an open native GitHub "blocked by" link are skipped the same way.
 | `color` | string | yes | Hex color without `#` |
 | `description` | string | yes | Human-readable description, ≤ 100 chars |
 | `epic` | bool | no | Marks an epic label (`Epic`, `Overview`). Does not change the hold. |
+| `ignore_status` | bool | no | The issue's status-* label is ignored: never shown, never acted on, never removed (Epic, Overview). |
 
 ## Hub-label Fields
 
