@@ -80,8 +80,13 @@ The glyph is bold. Its colour is `ATTENTION_LEVELS[level].marker` (light palette
 - `src/mcp_coder/hub/ui/window_actions.py`
 - `src/mcp_coder/hub/ui/delegate.py`
 - `docs/hub/architecture.md` (`ToggleKind` `filter`: ✓ / ✗ in the text, not the pressed look)
-- `docs/hub/data-model.md` (`hidden_by_show` field, footer segment list)
+- `docs/hub/data-model.md` (`hidden_by_show` field, footer segment list; `attention_reasons`
+  also shown in the "!" hover and Details…)
 - `docs/hub/data-inventory/snapshot-footer.md` (footer zones, `hidden_by_show` segment row)
+- `docs/hub/data-inventory/work-groups.md` (`attention_lines` also feeds the "!" tooltip via
+  `attention_lines_text`)
+- `docs/hub/data-inventory/row-view.md` (`attention_reasons` also shown in the "!" hover and
+  Details…)
 - Tests:
   - `tests/hub/core/test_filters.py`
   - `tests/hub/core/test_publish_column_filters.py`

@@ -15,6 +15,13 @@ with which hover text. Nothing is painted yet (Step 6).
 - `src/mcp_coder/hub/core/groups.py` — new `attention_lines_text`; `header_tooltip` reuses it
 - `src/mcp_coder/hub/ui/tree_model.py` — `MARKER_ROLE`, `_SERVED_ROLES`, `_row_marker`,
   `_label_marker`, `data()`, `_label_data`, `__all__`
+- Docs (consumer columns):
+  - `docs/hub/data-inventory/work-groups.md` (the `GroupNode.attention_lines` row, ~line 20):
+    add the consumer: `attention_lines` also feeds the "!" tooltip on issue-headed headers
+    (and label-only headers) through `attention_lines_text`.
+  - `docs/hub/data-inventory/row-view.md` (the `attention_reasons` row, ~line 22) and
+    `docs/hub/data-model.md` (the `attention_reasons` row, ~line 375): say it is also shown in
+    the "!" hover and in Details…, not only in the tooltip.
 
 ## WHAT
 
