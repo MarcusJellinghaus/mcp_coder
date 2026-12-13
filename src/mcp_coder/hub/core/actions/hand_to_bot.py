@@ -247,6 +247,6 @@ def _make(target: _Target, order: int) -> Action:
     )
 
 
-HAND_TO_BOT_CONFLICT = _make(_CONFLICT, 71)
-HAND_TO_BOT_CI = _make(_CI, 72)
-START_REVIEW_FOLLOW_UP = _make(_REVIEW, 73)
+HAND_TO_BOT_CONFLICT = _make(_CONFLICT, 74)
+HAND_TO_BOT_CI = _make(_CI, 75)
+START_REVIEW_FOLLOW_UP = _make(_REVIEW, 76)
