@@ -151,7 +151,9 @@ def test_pr_rows_land_in_the_last_group() -> None:
     assert last.row is None
     assert last.summary is None
     assert [child.key for child in last.children] == [PR_A7, PR_B9]
-    assert all(child.kind == "pr" for child in last.children)
+    assert all(
+        child.row is not None and child.row.kind == "pr" for child in last.children
+    )
     assert {row.key for row in snapshot.scope_rows} >= {PR_A7, PR_B9}
     assert {row.key for row in snapshot.rows} >= {PR_A7, PR_B9}
 

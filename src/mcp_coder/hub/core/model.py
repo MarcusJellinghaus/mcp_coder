@@ -200,9 +200,8 @@ class CellRender:
 class RowView:
     """What front-ends render for one row (data-model §4.10).
 
-    ``render``, ``relation_prefix`` and ``relation_lines`` are set by the
-    render stage and follow from the other fields and the fixed column set,
-    so they take no part in equality.
+    ``render`` is set by the render stage and follows from the other fields
+    and the fixed column set, so it takes no part in equality.
     """
 
     key: IssueKey
@@ -230,25 +229,24 @@ class RowView:
     """``"pr"``: an open PR without an issue row; ``key`` is the PR's number."""
     render: Mapping[str, CellRender] = field(default_factory=dict, compare=False)
     """Render-ready values per column id (render stage)."""
-    relation_prefix: str = field(default="", compare=False)
-    """Joined relation symbols, e.g. ``↳``."""
-    relation_lines: tuple[str, ...] = field(default=(), compare=False)
-    """Relation tooltip lines, one per relation."""
 
 
 @dataclass(frozen=True)
 class GroupNode:
-    """One top-level node of the row tree; ``key`` is stable across snapshots."""
+    """One node of the row tree; ``key`` is stable across snapshots.
+
+    A leaf is a node with a row and no children.
+    """
 
     key: GroupKey
     label: str
     row: RowView | None
-    children: list[RowView]
+    children: list[GroupNode]
     summary: str | None
     attention: Attention = Attention.NONE
-    """Worst attention of the non-context children; ``NONE`` without children."""
+    """Worst attention of the non-context descendant rows; ``NONE`` without children."""
     attention_lines: tuple[str, ...] = ()
-    """One line per child needing attention (red / dark red, non-context), children order.
+    """One line per descendant row needing attention (red / dark red, non-context), tree order.
 
     The header's "need attention" count is ``len(attention_lines)``.
     """

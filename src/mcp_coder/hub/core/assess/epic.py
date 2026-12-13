@@ -1,7 +1,7 @@
 """``epic`` contributor: the ``progress`` cell and epic why-lines.
 
 Sets ``PROGRESS`` on every row with listed sub-issues; the Title column
-shows it as `` (done/total)``. Label-only group headers show progress through
+shows it as `` (done/total)``. Label-only nodes, at any depth, show progress through
 the grouper's ``GroupNode.summary`` instead. Rank 4 comes from ``priority``,
 which reads ``links.next_in_epic`` itself. Dict and set lookups only, no
 per-row scans.

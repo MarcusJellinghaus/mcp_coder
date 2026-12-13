@@ -8,7 +8,12 @@ from typing import Any
 import pytest
 
 from mcp_coder.hub.core.columns import COLUMNS
-from mcp_coder.hub.core.groups import FAVOURITES_KEY, PR_GROUP_KEY, PR_GROUP_LABEL
+from mcp_coder.hub.core.groups import (
+    FAVOURITES_KEY,
+    PR_GROUP_KEY,
+    PR_GROUP_LABEL,
+    leaf,
+)
 from mcp_coder.hub.core.labels import load_label_catalogue
 from mcp_coder.hub.core.model import GroupKey, GroupNode, HubSnapshot, RowView
 from mcp_coder.hub.core.sources.pr_health import UNLINKED_KEY
@@ -44,23 +49,22 @@ def _pr(number: int, **overrides: Any) -> RowView:
     )
 
 
-def _node(row: RowView) -> GroupNode:
-    return GroupNode(key=row.key, label=row.title, row=row, children=[], summary=None)
-
-
 def _snapshot() -> HubSnapshot:
     favourite = _issue(20, "status-04:plan-review")
-    favourites = GroupNode(FAVOURITES_KEY, "Favourites", None, [favourite], None)
+    favourites = GroupNode(FAVOURITES_KEY, "Favourites", None, [leaf(favourite)], None)
     issues = [
-        _node(_issue(10, "status-08:ready-pr")),
-        _node(_issue(11, "status-01:created")),
+        leaf(_issue(10, "status-08:ready-pr")),
+        leaf(_issue(11, "status-01:created")),
     ]
-    pr_group = GroupNode(PR_GROUP_KEY, PR_GROUP_LABEL, None, [_pr(3), _pr(2)], None)
+    prs = [_pr(3), _pr(2)]
+    pr_group = GroupNode(
+        PR_GROUP_KEY, PR_GROUP_LABEL, None, [leaf(pr) for pr in prs], None
+    )
     groups = [favourites, *issues, pr_group]
     rows = [
         favourite,
         *(n.row for n in issues if n.row is not None),
-        *pr_group.children,
+        *prs,
     ]
     return make_snapshot(rows=rows, groups=groups)
 

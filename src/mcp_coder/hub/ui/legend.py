@@ -64,7 +64,7 @@ JENKINS_CELLS: tuple[tuple[str, str], ...] = (
 
 TASKS_TEXT = (
     "Tasks column = open / total checkbox tasks in the issue body;"
-    " (d/t) after a parent row's title = done / total sub-issues of the epic."
+    " (d/t) after a parent's title = done / total sub-issues of the epic."
 )
 """Meaning of the Tasks column and of the epic progress after a title."""
 

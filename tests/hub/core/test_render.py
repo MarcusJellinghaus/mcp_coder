@@ -8,17 +8,15 @@ from typing import Any
 import pytest
 
 from mcp_coder.hub.core import publish
-from mcp_coder.hub.core.assess.relations import RELATIONS, Relation
 from mcp_coder.hub.core.columns import COLUMNS
 from mcp_coder.hub.core.columns.base import ColumnSpec
 from mcp_coder.hub.core.groups import FlatGrouper
-from mcp_coder.hub.core.model import CellMap, CellRender, LinkIndex, RowView
+from mcp_coder.hub.core.model import CellRender, LinkIndex, RowView
 from mcp_coder.hub.core.options import HubOptions
 from mcp_coder.hub.core.publish import PublishInputs, Registries, build_snapshot
 from mcp_coder.hub.core.render import (
     cell,
     make_finisher,
-    relation_parts,
     render_cell,
     render_row,
     render_values,
@@ -113,19 +111,6 @@ def test_render_values_keyed_by_column_id() -> None:
     assert values["b"].text == "b"
 
 
-def test_relation_parts_joins_symbols_in_order() -> None:
-    relations = (
-        Relation("↳", ("owner/repo", 2), "↳ sub-issue of #2"),
-        Relation("⇢", ("owner/repo", 3), "⇢ blocked by #3"),
-    )
-    row = _plain_row(cells=CellMap({RELATIONS.name: relations}))
-    assert relation_parts(row) == ("↳⇢", ("↳ sub-issue of #2", "⇢ blocked by #3"))
-
-
-def test_relation_parts_empty_without_relations() -> None:
-    assert relation_parts(_plain_row()) == ("", ())
-
-
 def test_cell_returns_the_stored_value() -> None:
     spec = _spec()
     stored = CellRender("stored", None, False, 0, None, None, None)
@@ -142,16 +127,10 @@ def test_cell_falls_back_to_computing_a_missing_column() -> None:
 
 
 def test_make_finisher_sets_dimmed_and_render_in_one_row() -> None:
-    relations = (Relation("⇠", ("owner/repo", 4), "⇠ blocks #4"),)
-    row = _plain_row(cells=CellMap({RELATIONS.name: relations}))
-    finished = make_finisher([_spec()])(row, True)
+    finished = make_finisher([_spec()])(_plain_row(), True)
     assert finished.dimmed is True
     assert set(finished.render) == {"probe"}
     assert finished.render["probe"].grey is True
-    assert (finished.relation_prefix, finished.relation_lines) == (
-        "⇠",
-        ("⇠ blocks #4",),
-    )
 
 
 def test_render_fields_do_not_take_part_in_equality() -> None:

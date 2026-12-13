@@ -15,6 +15,7 @@ from typing import Any, cast
 from mcp_coder.hub.core.assess.base import RowDraft
 from mcp_coder.hub.core.columns import COLUMNS
 from mcp_coder.hub.core.columns.base import ColumnSpec
+from mcp_coder.hub.core.groups import leaf
 from mcp_coder.hub.core.labels import LabelCatalogue, catalogue_from_config
 from mcp_coder.hub.core.model import (
     AssessContext,
@@ -22,7 +23,6 @@ from mcp_coder.hub.core.model import (
     CellKey,
     CellMap,
     Fact,
-    GroupNode,
     HubSnapshot,
     IssueKey,
     LinkIndex,
@@ -243,10 +243,7 @@ def make_snapshot(
         "view_mode": ACTIVE_MODE,
         "scope_rows": tuple(rows),
         "rows": tuple(rows),
-        "groups": tuple(
-            GroupNode(key=row.key, label=row.title, row=row, children=[], summary=None)
-            for row in rows
-        ),
+        "groups": tuple(leaf(row) for row in rows),
         "footer": (),
         "repos": {},
         "sources": {},

@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 
 from mcp_coder.hub.core.columns import COLUMNS
-from mcp_coder.hub.core.groups import FAVOURITES_KEY
+from mcp_coder.hub.core.groups import FAVOURITES_KEY, iter_rows, leaf
 from mcp_coder.hub.core.model import GroupKey, GroupNode, HubSnapshot, RowView
 from tests.hub.builders import DEFAULT_REPO, make_row, make_snapshot
 
@@ -37,21 +37,23 @@ def _changed(row: RowView, **fields: Any) -> RowView:
     """Return a new rendered row object: ``row`` with ``fields`` replaced."""
     values = {f.name: getattr(row, f.name) for f in dataclasses.fields(row)}
     values.pop("render")
-    values.pop("relation_prefix")
-    values.pop("relation_lines")
     values.update(fields)
     return make_row(**values)
 
 
 def _node(row: RowView, children: Sequence[RowView] = ()) -> GroupNode:
     return GroupNode(
-        key=row.key, label=row.title, row=row, children=list(children), summary=None
+        key=row.key,
+        label=row.title,
+        row=row,
+        children=[leaf(child) for child in children],
+        summary=None,
     )
 
 
 def _snap(*groups: GroupNode) -> HubSnapshot:
     rows = [g.row for g in groups if g.row is not None]
-    rows += [child for g in groups for child in g.children]
+    rows += [row for g in groups for row in iter_rows(g)]
     return make_snapshot(rows=rows, groups=tuple(groups))
 
 
@@ -224,11 +226,11 @@ def test_header_row_to_another_issue_relayouts() -> None:
     model = _model()
     r1, r2, r3 = _row(1), _row(2), _row(3)
     key = (DEFAULT_REPO, 99)
-    first = GroupNode(key=key, label="group", row=r1, children=[r3], summary=None)
+    first = GroupNode(key=key, label="group", row=r1, children=[leaf(r3)], summary=None)
     model.apply_snapshot(_snap(first))
     counter = _Counter(model)
 
-    node = GroupNode(key=key, label="group", row=r2, children=[r3], summary=None)
+    node = GroupNode(key=key, label="group", row=r2, children=[leaf(r3)], summary=None)
     model.apply_snapshot(_snap(node))
 
     assert counter.layouts == 1
@@ -244,7 +246,7 @@ def test_header_swapped_with_child_finds_both() -> None:
     model.apply_snapshot(_snap(_node(r1, [r2])))
     counter = _Counter(model)
 
-    node = GroupNode(key=key, label="group", row=r2, children=[r1], summary=None)
+    node = GroupNode(key=key, label="group", row=r2, children=[leaf(r1)], summary=None)
     model.apply_snapshot(_snap(node))
 
     assert counter.layouts == 1
@@ -261,9 +263,15 @@ def test_header_lifted_to_favourites_finds_it_as_child() -> None:
     counter = _Counter(model)
 
     favourites = GroupNode(
-        key=FAVOURITES_KEY, label="Favourites", row=None, children=[r1], summary=None
+        key=FAVOURITES_KEY,
+        label="Favourites",
+        row=None,
+        children=[leaf(r1)],
+        summary=None,
     )
-    group = GroupNode(key=r1.key, label="group", row=None, children=[r2], summary=None)
+    group = GroupNode(
+        key=r1.key, label="group", row=None, children=[leaf(r2)], summary=None
+    )
     model.apply_snapshot(_snap(favourites, group))
 
     assert counter.layouts == 1
@@ -279,7 +287,9 @@ def test_header_to_none_without_membership_change_relayouts() -> None:
     model.apply_snapshot(_snap(_node(r1, [r2])))
     counter = _Counter(model)
 
-    group = GroupNode(key=r1.key, label="group", row=None, children=[r2], summary=None)
+    group = GroupNode(
+        key=r1.key, label="group", row=None, children=[leaf(r2)], summary=None
+    )
     model.apply_snapshot(make_snapshot(rows=[r2], groups=(group,)))
 
     assert counter.layouts == 1

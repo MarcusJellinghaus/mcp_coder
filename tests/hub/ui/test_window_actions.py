@@ -18,6 +18,7 @@ from mcp_coder.hub.core.assess.interactive_session import (
     SessionCell,
 )
 from mcp_coder.hub.core.columns import COLUMNS
+from mcp_coder.hub.core.groups import leaf
 from mcp_coder.hub.core.model import (
     CellMap,
     GroupNode,
@@ -222,7 +223,11 @@ def test_row_menu_none_for_label_only_group(
 ) -> None:
     member = _row(2)
     header = GroupNode(
-        key=(DEFAULT_REPO, 9), label="Epic", row=None, children=[member], summary=None
+        key=(DEFAULT_REPO, 9),
+        label="Epic",
+        row=None,
+        children=[leaf(member)],
+        summary=None,
     )
     snapshot = make_snapshot(rows=[member], groups=(header,))
     window = _window(

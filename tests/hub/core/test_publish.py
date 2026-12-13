@@ -14,14 +14,15 @@ from mcp_coder.hub.core import publish
 from mcp_coder.hub.core.assess import CONTRIBUTORS
 from mcp_coder.hub.core.assess.base import RowContributor, RowDraft
 from mcp_coder.hub.core.columns.basic import REPO_COLUMN
-from mcp_coder.hub.core.groups import FlatGrouper
+from mcp_coder.hub.core.groups import GROUPER, FlatGrouper
 from mcp_coder.hub.core.labels import LabelCatalogue, load_label_catalogue
-from mcp_coder.hub.core.links import LinkIndexBuilder
+from mcp_coder.hub.core.links import LINK_INDEX_BUILDERS, LinkIndexBuilder
 from mcp_coder.hub.core.memory import RowMemory
 from mcp_coder.hub.core.model import (
     AssessContext,
     CellKey,
     Fact,
+    GroupNode,
     IssueKey,
     LinkIndex,
     RowFacts,
@@ -52,6 +53,8 @@ from tests.hub.builders import (
     issue_facts,
     make_catalogue,
     make_issue,
+    make_linked_issue,
+    make_ref,
     make_registry,
     select_all,
 )
@@ -332,6 +335,37 @@ def test_empty_link_index_without_builders(calls: Calls) -> None:
     del calls
     snapshot, _ = build_snapshot(_inputs(_view(issues=issue_facts(1))), _registries())
     assert snapshot.links == LinkIndex()
+
+
+def _shape(node: GroupNode) -> tuple[int, frozenset[Any]]:
+    """Return ``(number, {child shapes})``; sibling order is left out."""
+    return node.key[1], frozenset(_shape(child) for child in node.children)
+
+
+def test_work_group_grouper_nests_epic_sub_epic_and_tasks(calls: Calls) -> None:
+    del calls
+    repo = "owner/repo"
+    linked = [
+        make_linked_issue(repo, 1, sub_issues=[make_ref(repo, 2), make_ref(repo, 5)]),
+        make_linked_issue(
+            repo, 2, parent=(repo, 1), sub_issues=[make_ref(repo, 3), make_ref(repo, 4)]
+        ),
+        make_linked_issue(repo, 3, parent=(repo, 2)),
+        make_linked_issue(repo, 4, parent=(repo, 2)),
+        make_linked_issue(repo, 5, parent=(repo, 1)),
+    ]
+    issues = {key: Fact(issue, NOW) for key, issue in linked}
+    registries = _registries(link_builders=LINK_INDEX_BUILDERS, grouper=GROUPER)
+    snapshot, _ = build_snapshot(_inputs(_view(issues=issues)), registries)
+    none: frozenset[Any] = frozenset()
+    sub_shape = (2, frozenset({(3, none), (4, none)}))
+    assert [_shape(node) for node in snapshot.groups] == [
+        (1, frozenset({sub_shape, (5, none)}))
+    ]
+    top = snapshot.groups[0]
+    assert top.row is not None and top.row.key == KEY1
+    sub = next(child for child in top.children if child.key == KEY2)
+    assert sub.row is not None and sub.label == "#2 Issue 2"
 
 
 def test_first_seen_recorded_for_new_and_changed_status(calls: Calls) -> None:
