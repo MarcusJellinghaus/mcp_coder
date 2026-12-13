@@ -223,22 +223,3 @@ def apply_column_filters(
     if not active:
         return tuple(rows)
     return tuple(row for row in rows if row_passes(row, active, known))
-
-
-def apply_filters(
-    rows: Sequence[RowView],
-    filters: Filters,
-    *,
-    column_filters: Mapping[str, Sequence[str]] | None = None,
-    columns: Mapping[str, ValueFn] | None = None,
-) -> tuple[RowView, ...]:
-    """Drop the rows failing a Show toggle or a column filter.
-
-    Same result as ``apply_column_filters`` over ``apply_show``.
-
-    Returns:
-        The passing rows in the same order.
-    """
-    return apply_column_filters(
-        apply_show(rows, filters), column_filters=column_filters, columns=columns
-    )

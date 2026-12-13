@@ -11,7 +11,7 @@ from collections.abc import Sequence
 from mcp_coder.hub.core.assess import CONTRIBUTORS
 from mcp_coder.hub.core.assess.base import assess_row
 from mcp_coder.hub.core.columns.basic import STATUS_COLUMN, TITLE_COLUMN
-from mcp_coder.hub.core.filters import Filters, apply_filters
+from mcp_coder.hub.core.filters import Filters, apply_show
 from mcp_coder.hub.core.labels import load_label_catalogue
 from mcp_coder.hub.core.model import Attention, LinkIndex, RowView
 from tests.hub.builders import DEFAULT_REPO, make_context, make_issue, make_row_facts
@@ -51,7 +51,7 @@ def test_epic_status_label_is_ignored() -> None:
 def test_epic_survives_every_show_toggle_off() -> None:
     row = _row(["Epic", S10])
     filters = Filters(show_bot=False, show_human=False, show_unassigned=False)
-    assert apply_filters([row], filters) == (row,)
+    assert apply_show([row], filters) == (row,)
 
 
 def test_epic_with_two_status_labels_is_not_dark_red() -> None:

@@ -39,6 +39,7 @@ from .filters import (
     apply_column_filters,
     apply_show,
     clean_column_filters,
+    count_hidden_by_show,
     filterable_columns,
 )
 from .footer.base import FooterSegment
@@ -376,10 +377,8 @@ def build_snapshot(  # pylint: disable=too-many-locals
     saved_filters = clean_column_filters(settings.get(COLUMN_FILTERS_KEY, {}))
     column_filters = {cid: ex for cid, ex in saved_filters.items() if cid in filterable}
     filters = Filters.from_settings(settings)
-    # One Show pass serves both the rows and the hidden-by-Show count.
-    shown_rows = apply_show(scope_rows, filters)
     rows = apply_column_filters(
-        shown_rows,
+        apply_show(scope_rows, filters),
         column_filters=column_filters,
         columns=_filter_lookups(filterable),
     )
@@ -403,7 +402,7 @@ def build_snapshot(  # pylint: disable=too-many-locals
         groups=tuple(groups),
         footer=(),
         column_filters=column_filters,
-        hidden_by_show=len(scope_rows) - len(shown_rows),
+        hidden_by_show=count_hidden_by_show(scope_rows, filters),
         **_envelope(inputs),
     )
     return _with_footer(snapshot, registries.segments), first_seen

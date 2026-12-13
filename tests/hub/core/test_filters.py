@@ -10,7 +10,7 @@ import pytest
 from mcp_coder.hub.core.columns.basic import REPO_COLUMN
 from mcp_coder.hub.core.filters import (
     Filters,
-    apply_filters,
+    apply_show,
     count_hidden_by_show,
     distinct_values,
 )
@@ -86,7 +86,7 @@ def test_truth_table(
 ) -> None:
     filters = Filters(*flags)
     row = make_row(status=status, category=category, assignment=assignment)
-    shown = apply_filters([row], filters) == (row,)
+    shown = apply_show([row], filters) == (row,)
     assert shown is all(filters.to_dict()[name] for name in needs)
 
 
@@ -110,7 +110,7 @@ def test_show_unassigned_never_hides_red_or_higher(
         assignment="none",
         attention=attention,
     )
-    assert (apply_filters([row], filters) == (row,)) is shown
+    assert (apply_show([row], filters) == (row,)) is shown
 
 
 @pytest.mark.parametrize(
@@ -135,7 +135,7 @@ def test_favourites_pass_every_show_toggle(
         selected_by=("active", "pinned"),
     )
     plain = make_row(status=status, category=category, assignment=assignment)
-    assert apply_filters([favourite, plain], filters) == (favourite,)
+    assert apply_show([favourite, plain], filters) == (favourite,)
 
 
 @pytest.mark.parametrize(
@@ -151,9 +151,9 @@ def test_show_favourites_off_favourite_only_rows_follow_show_toggles(
         assignment="me",
         selected_by=selected_by,
     )
-    assert apply_filters([favourite], Filters(show_favourites=False)) == (favourite,)
+    assert apply_show([favourite], Filters(show_favourites=False)) == (favourite,)
     hidden = Filters(show_favourites=False, show_human=False)
-    assert apply_filters([favourite], hidden) == ()
+    assert apply_show([favourite], hidden) == ()
 
 
 @pytest.mark.parametrize("favourite_selector", ["pinned", "starred"])
@@ -166,9 +166,9 @@ def test_show_favourites_off_other_favourite_rows_follow_show_toggles(
         assignment="me",
         selected_by=("active", favourite_selector),
     )
-    assert apply_filters([row], Filters(show_favourites=False)) == (row,)
+    assert apply_show([row], Filters(show_favourites=False)) == (row,)
     hidden = Filters(show_bot=False, show_favourites=False)
-    assert apply_filters([row], hidden) == ()
+    assert apply_show([row], hidden) == ()
 
 
 def test_defaults_all_on() -> None:
@@ -194,15 +194,15 @@ def test_from_settings_saved_values() -> None:
     )
 
 
-def test_apply_filters_keeps_order() -> None:
+def test_apply_show_keeps_order() -> None:
     rows = [
         make_row(key=("owner/repo", 1), status=STATUS_02, category="bot_pickup"),
         make_row(key=("owner/repo", 2), status=STATUS_04, category="human_action"),
         make_row(key=("owner/repo", 3)),
     ]
-    result = apply_filters(rows, Filters(show_bot=False))
+    result = apply_show(rows, Filters(show_bot=False))
     assert [row.key[1] for row in result] == [2, 3]
-    assert apply_filters([], Filters()) == ()
+    assert apply_show([], Filters()) == ()
 
 
 def test_count_hidden_by_show_counts_human_and_unassigned() -> None:
