@@ -299,20 +299,27 @@ def header_text(node: GroupNode) -> str:
     return f"{text} · {count} need attention" if count else text
 
 
-def header_tooltip(node: GroupNode) -> str | None:
-    """Return the summary, then up to ``ATTENTION_LINES_MAX`` attention lines.
+def attention_lines_text(node: GroupNode) -> str | None:
+    """Return up to ``ATTENTION_LINES_MAX`` attention lines, ``…and K more`` after a capped list.
 
     Returns:
-        The lines joined by newlines, ``…and K more`` after a capped list;
-        ``None`` without summary and lines.
+        The lines joined by newlines; ``None`` without lines.
     """
     lines = list(node.attention_lines[:ATTENTION_LINES_MAX])
     extra = len(node.attention_lines) - ATTENTION_LINES_MAX
     if extra > 0:
         lines.append(f"…and {extra} more")
-    if node.summary:
-        lines.insert(0, node.summary)
     return "\n".join(lines) or None
+
+
+def header_tooltip(node: GroupNode) -> str | None:
+    """Return the summary, then the ``attention_lines_text`` of the node.
+
+    Returns:
+        The parts joined by newlines; ``None`` without summary and lines.
+    """
+    parts = [node.summary, attention_lines_text(node)]
+    return "\n".join(part for part in parts if part) or None
 
 
 GROUPER: Grouper = WorkGroupGrouper()

@@ -27,6 +27,7 @@ from ..core.columns.base import ColumnSpec
 from ..core.groups import (
     FAVOURITES_KEY,
     PR_GROUP_KEY,
+    attention_lines_text,
     header_text,
     header_tooltip,
     is_pinned_group,
@@ -49,6 +50,7 @@ __all__ = [
     "GREY",
     "KEY_ROLE",
     "LINK_ROLE",
+    "MARKER_ROLE",
     "NEXT_ACTION_HEADER_TIP",
     "AttentionLevel",
     "HubTreeModel",
@@ -63,6 +65,9 @@ CHIP_ROLE: int = Qt.ItemDataRole.UserRole + 3
 
 LINK_ROLE: int = Qt.ItemDataRole.UserRole + 4
 """Role returning the cell's link text (e.g. ``#7``); ``None`` without a link."""
+
+MARKER_ROLE: int = Qt.ItemDataRole.UserRole + 5
+"""Role returning ``(level, hover text)`` of the cell's "!" marker, or ``None``; Next Action cells only."""
 
 GREY = QColor(128, 128, 128)
 """Text colour of dimmed rows and of cells reading a stale part."""
@@ -117,6 +122,7 @@ _SERVED_ROLES = frozenset(
         int(Qt.ItemDataRole.ToolTipRole),
         CHIP_ROLE,
         LINK_ROLE,
+        MARKER_ROLE,
     }
 )
 """Roles ``data()`` answers besides ``KEY_ROLE``; others return ``None`` at once."""
@@ -208,6 +214,32 @@ def _bold() -> QFont:
 def _qcolor(hex_colour: str) -> QColor:
     """Return the ``QColor`` of a hex colour; cached, the set of colours is small."""
     return QColor(hex_colour)
+
+
+def _row_marker(row: RowView, node: GroupNode | None) -> tuple[Attention, str] | None:
+    """Return the "!" of a row's Next Action cell: level and hover text, or ``None``.
+
+    ``node`` is the top-level node the row heads, if any; its attention lines
+    (red children) follow the row's own reasons and can raise the level.
+    """
+    level = row.attention
+    lines = None
+    if node is not None and node.row is row:
+        lines = attention_lines_text(node)
+        if lines:
+            level = max(level, node.attention)
+    if level < Attention.YELLOW:
+        return None
+    parts = [ATTENTION_LEVELS[level].name, *row.attention_reasons]
+    if lines:
+        parts.append(lines)
+    return level, "\n".join(parts)
+
+
+def _label_marker(node: GroupNode) -> tuple[Attention, str] | None:
+    """Return the "!" of a label-only header: its attention and lines, or ``None``."""
+    text = attention_lines_text(node)
+    return (node.attention, text) if text else None
 
 
 def _shows_relations(group: _Group | None, spec: ColumnSpec) -> bool:
@@ -543,7 +575,7 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
         return len(self._columns)
 
     def data(self, index: _AnyIndex, role: int = Qt.ItemDataRole.DisplayRole) -> Any:
-        """Return the node key, cell text, colours, font, tooltip, chip or link.
+        """Return the node key, cell text, colours, font, tooltip, chip, link or "!".
 
         Group headers are bold on ``header_band``, unless the cell has its own
         colour or the row an attention tint.
@@ -567,6 +599,9 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
         if role == Qt.ItemDataRole.FontRole:
             return _bold() if header else None
         spec = self._columns[index.column()]
+        if role == MARKER_ROLE and row is not None:
+            # answered here: issue-headed headers reach _row_data without their node
+            return _row_marker(row, node) if spec.id == _NEXT_ACTION else None
         if row is None:
             return self._label_data(spec, node, role) if node is not None else None
         return self._row_data(spec, row, role, header, parent_group)
@@ -577,6 +612,8 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
             return header_text(node) if spec.id == _TITLE else ""
         if role == Qt.ItemDataRole.ToolTipRole and spec.id == _TITLE:
             return header_tooltip(node)
+        if role == MARKER_ROLE:
+            return _label_marker(node) if spec.id == _NEXT_ACTION else None
         if role == Qt.ItemDataRole.BackgroundRole:
             tint = ATTENTION_COLOURS.get(node.attention)
             if tint is not None:
