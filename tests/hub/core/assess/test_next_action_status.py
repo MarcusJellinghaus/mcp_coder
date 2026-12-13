@@ -12,8 +12,10 @@ from mcp_coder.hub.core.assess.jenkins_mismatch import (
 )
 from mcp_coder.hub.core.assess.next_action import (
     CLOSE_EPIC,
+    MERGE_FAILED_READY_WHY,
     NO_ACTION,
     PR_NOT_CHECKED_WHY,
+    READY_TO_MERGE,
     REANALYSIS_WHY,
     REVIEW_FOLLOW_UP,
     WAITS_FOR_BOT_WHY,
@@ -61,6 +63,7 @@ from tests.hub.core.assess.next_action_rows import (
     S71,
     S81,
     S99,
+    S99F,
     SUMMARY_OK,
     _ctx,
     _facts,
@@ -220,8 +223,32 @@ def test_status_10_review_feedback(settings: Settings) -> None:
 
 def test_status_10_merge_ready() -> None:
     row = _row(_facts((S10,), pr=PR_GREEN))
-    assert row.next_action == "ready to merge"
+    assert row.next_action == READY_TO_MERGE
     assert row.attention is Attention.NONE
+
+
+def test_merge_failed_merge_ready() -> None:
+    row = _row(_facts((S99F,), pr=PR_GREEN))
+    assert row.next_action == READY_TO_MERGE
+    assert MERGE_FAILED_READY_WHY in row.why
+    assert row.attention is Attention.DARK_RED
+
+
+@pytest.mark.parametrize("health", [CONFLICT, None], ids=["conflict", "no PR fact"])
+def test_merge_failed_not_merge_ready_falls_through(health: PrHealth | None) -> None:
+    row = _row(_facts((S99F,), pr=health))
+    assert row.next_action != READY_TO_MERGE
+    assert MERGE_FAILED_READY_WHY not in row.why
+
+
+def test_held_merge_failed_keeps_hold_text() -> None:
+    row = _row(_facts((S99F, "wait"), pr=PR_GREEN))
+    assert row.next_action == "on hold: label wait"
+
+
+def test_merge_failed_with_one_live_session_keeps_session_text() -> None:
+    row = _row(_facts((S99F,), pr=PR_GREEN, sessions=_sessions(_part())))
+    assert row.next_action == "continue in VS Code"
 
 
 @pytest.mark.parametrize(

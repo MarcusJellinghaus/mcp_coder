@@ -54,7 +54,7 @@ _CLOSED_SESSION_TEXTS = (
 )
 
 ALLOWED_NEXT_ACTIONS: dict[str, tuple[str, ...]] = {
-    "create": ("your turn", "queued"),
+    "create": ("your turn", "queued", "ready to merge"),
     "create_untrusted": ("your turn: review only",),
     "needs_branch": ("link a branch",),
     "awaiting_merge": (

@@ -60,6 +60,7 @@ S10 = "status-10:pr-created"
 S71 = "status-71:merge-conflict"
 S81 = "status-81:failing-ci"
 S99 = "status-99:merged"
+S99F = "status-99f:merge-failed"
 BUSY = "status-0x:busy"
 SUMMARY_OK: dict[PartKey[Any], Fact[Any]] = {SESSIONS_SUMMARY: Fact(1, NOW)}
 ON = Settings(
@@ -91,7 +92,7 @@ PR_GREEN = PrHealth(
 
 
 def _catalogue() -> LabelCatalogue:
-    """Fixture catalogue plus a merged, a ``status-10`` and a step-less bot status."""
+    """Fixture catalogue plus merged, merge-failed, ``status-10`` and bot statuses."""
     config = copy.deepcopy(CATALOGUE_CONFIG)
     config["workflow_labels"].extend(
         [
@@ -108,6 +109,16 @@ def _catalogue() -> LabelCatalogue:
                 "color": "0e8a16",
                 "description": "Merged",
                 "category": "human_action",
+            },
+            {
+                "internal_id": "merge_failed",
+                "name": S99F,
+                "color": "b60205",
+                "description": "Merge failed",
+                "category": "human_action",
+                "failure": True,
+                "attention": "dark_red",
+                "vscodeclaude": {"commands": ["/check_branch_status"]},
             },
             {
                 "internal_id": "busy",

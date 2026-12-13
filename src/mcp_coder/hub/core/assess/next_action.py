@@ -17,6 +17,7 @@ state; Next Action says what to do or what happens next (issue #1661 §2):
   conflict — Launch bot is off`` / ``fix failing CI — Launch bot is off``,
   ``review follow-up needed``; else ``behind base — update branch`` (red),
   ``ready to merge`` or ``waiting for merge``
+- ``status-99f`` → ``ready to merge`` when the PR is merge-ready
 - ``status-99`` → ``merged``; bot statuses → ``bot: <step> running`` /
   ``bot: queued``; a status that needs no session → ``waiting for merge``
 - launch rows → ``link a branch``, ``your turn: review only (untrusted body)``,
@@ -51,6 +52,15 @@ MERGED_ID = "merged"
 
 PR_CREATED_ID = "pr_created"
 """``internal_id`` of the ``status-10`` label."""
+
+MERGE_FAILED_ID = "merge_failed"
+"""``internal_id`` of the ``status-99f`` label."""
+
+READY_TO_MERGE = "ready to merge"
+"""Next action of a row whose PR is merge-ready (status-10 and status-99f)."""
+
+MERGE_FAILED_READY_WHY = "last merge failed; the PR is merge-ready now"
+"""Why-line of a ``status-99f`` row whose PR is merge-ready."""
 
 REVIEW_FOLLOW_UP = "review follow-up needed"
 """Next action of a ``status-10`` row the coordinator escalates to review comments."""
@@ -219,9 +229,21 @@ def _pr_created_action(
         draft.raise_attention(Attention.RED, f"PR #{cell.number}: behind base")
         return "behind base — update branch"
     if cell is not None and cell.merge_ready:
-        return "ready to merge"
+        return READY_TO_MERGE
     draft.why.append(_waiting_why(cell, checked))
     return "waiting for merge"
+
+
+def _merge_failed_action(cell: PrCell | None, draft: RowDraft) -> str | None:
+    """Return ``READY_TO_MERGE`` for a status-99f row whose PR is merge-ready.
+
+    Returns:
+        ``None`` when the PR is not merge-ready, so ``_action`` falls through.
+    """
+    if cell is None or not cell.merge_ready:
+        return None
+    draft.why.append(MERGE_FAILED_READY_WHY)
+    return READY_TO_MERGE
 
 
 def _launch_action(
@@ -298,6 +320,11 @@ def _action(  # pylint: disable=too-many-arguments,too-many-positional-arguments
             ctx,
             draft,
         )
+    if status is not None and status.internal_id == MERGE_FAILED_ID:
+        found = draft.cells.get(PR_CELL.name)
+        text = _merge_failed_action(found if isinstance(found, PrCell) else None, draft)
+        if text is not None:
+            return text
     step = status.step if status is not None else None
     if status is not None and status.internal_id == MERGED_ID:
         return "merged"
