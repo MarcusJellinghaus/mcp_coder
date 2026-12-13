@@ -98,7 +98,7 @@ The steps are the sub-issues of epic [#1561](https://github.com/MarcusJellinghau
 
 Levels come from the status label's `attention` field in `labels.json`, plus rules in code for PR health, label combinations and mismatches (D-22).
 
-- **R-45** Yellow: a problem the automation handles itself (merge conflict → fix-conflict, failing CI → fix-ci).
+- **R-45** Yellow: a problem the automation handles itself (merge conflict → fix-conflict, failing CI → fix-ci). Only while Launch bot runs for the repo; with Launch bot off the same problem is red ("… — Launch bot is off").
 - **R-46** Red: needs me, and a known process covers it, so an interactive session opens (review comments → `/pr_comment_triage`).
 - **R-47** Dark red: no process covers it, I have to look (label/Jenkins mismatch, several status labels, merge failed, stuck bot label, untrusted PR feedback).
 

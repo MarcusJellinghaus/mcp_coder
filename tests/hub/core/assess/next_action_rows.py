@@ -21,11 +21,13 @@ from mcp_coder.hub.core.model import (
 )
 from mcp_coder.hub.core.options import HubOptions
 from mcp_coder.hub.core.settings import Settings
+from mcp_coder.hub.core.sources.pr_health import PR
 from mcp_coder.hub.core.sources.sessions import (
     SESSIONS,
     SESSIONS_SUMMARY,
     SessionPart,
 )
+from mcp_coder.workflows.pr_health.assess import PrHealth
 from mcp_coder.workflows.vscodeclaude.types import (
     Decision,
     DirtyReason,
@@ -55,6 +57,8 @@ S02 = "status-02:awaiting-planning"
 S03 = "status-03:planning"
 S04 = "status-04:plan-review"
 S10 = "status-10:pr-created"
+S71 = "status-71:merge-conflict"
+S81 = "status-81:failing-ci"
 S99 = "status-99:merged"
 BUSY = "status-0x:busy"
 SUMMARY_OK: dict[PartKey[Any], Fact[Any]] = {SESSIONS_SUMMARY: Fact(1, NOW)}
@@ -65,6 +69,25 @@ OFF = Settings({})
 BOT_ON = Settings({"launch": {"bot": True}, "repos": {"repo": {"bot": True}}})
 BLOCKER: IssueKey = (DEFAULT_REPO, 2)
 OTHER_BLOCKER: IssueKey = ("owner/x", 5)
+PR_GREEN = PrHealth(
+    issue_number=1,
+    branch="1-feature",
+    branch_status="linked",
+    pr_number=518,
+    pr_author="me",
+    head_sha="abc123",
+    draft=False,
+    base_branch="main",
+    mergeable_state="clean",
+    ci_status="completed",
+    ci_conclusion="success",
+    author_trusted=True,
+    alerts=(),
+    alerts_final=True,
+    trusted_feedback=False,
+    untrusted_feedback=(),
+)
+"""An open PR without any problem: merge-ready."""
 
 
 def _catalogue() -> LabelCatalogue:
@@ -92,6 +115,20 @@ def _catalogue() -> LabelCatalogue:
                 "color": "bbbbbb",
                 "description": "Bot busy without a known step",
                 "category": "bot_busy",
+            },
+            {
+                "internal_id": "merge_conflict",
+                "name": S71,
+                "color": "fda4af",
+                "description": "Merge conflict",
+                "category": "bot_pickup",
+            },
+            {
+                "internal_id": "failing_ci",
+                "name": S81,
+                "color": "fda4af",
+                "description": "Failing CI",
+                "category": "bot_pickup",
             },
         ]
     )
@@ -175,8 +212,13 @@ def _facts(
     assignees: Sequence[str] = ("me",),
     sessions: Fact[tuple[SessionPart, ...]] | None = None,
     blocked_by_open: int = 0,
+    pr: PrHealth | None = None,
 ) -> RowFacts:
-    parts = {SESSIONS.name: sessions} if sessions is not None else {}
+    parts: dict[str, Fact[Any]] = {}
+    if sessions is not None:
+        parts[SESSIONS.name] = sessions
+    if pr is not None:
+        parts[PR.name] = Fact(pr, NOW)
     issue = make_issue(1, labels=labels, assignees=assignees)
     issue["blocked_by_open"] = blocked_by_open
     return make_row_facts(issue, parts=parts)

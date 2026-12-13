@@ -20,6 +20,7 @@ from mcp_coder.hub.core.model import (
     RowFacts,
     RowView,
 )
+from mcp_coder.hub.core.settings import Settings
 from mcp_coder.hub.core.sources.pr_health import PR
 from mcp_coder.mcp_workspace_github import AlertData, ConversationCommentData
 from mcp_coder.workflows.pr_health.assess import PrHealth
@@ -71,7 +72,10 @@ def _config(code_review: str | None = None) -> dict[str, Any]:
     }
 
 
-CTX = make_context(labels=catalogue_from_config(_config()))
+BOT_ON = Settings({"launch": {"bot": True}, "repos": {"repo": {"bot": True}}})
+CTX = make_context(labels=catalogue_from_config(_config()), settings=BOT_ON)
+"""Launch bot on: the coordinator escalates automated problems."""
+BOT_OFF_CTX = make_context(labels=catalogue_from_config(_config()))
 
 ALERT: AlertData = {
     "number": 51,
@@ -354,6 +358,45 @@ def test_pr_rule(
     row = _row(health, labels)
     assert row.attention is level
     assert row.attention_reasons == reasons
+
+
+@pytest.mark.parametrize(
+    ("health", "reason"),
+    [
+        (
+            replace(GREEN, mergeable_state="dirty"),
+            "PR #518: merge conflict — Launch bot is off",
+        ),
+        (
+            replace(GREEN, ci_conclusion="failure"),
+            "PR #518: CI failing — Launch bot is off",
+        ),
+        (
+            replace(GREEN, mergeable_state="dirty", ci_conclusion="failure"),
+            "PR #518: merge conflict, CI failing — Launch bot is off",
+        ),
+    ],
+    ids=["conflict", "CI failing", "both"],
+)
+def test_status_10_automated_problem_with_launch_bot_off_is_red(
+    health: PrHealth, reason: str
+) -> None:
+    row = _row(health, ctx=BOT_OFF_CTX)
+    assert row.attention is Attention.RED
+    assert row.attention_reasons == (reason,)
+    assert not any("escalates it automatically" in r for r in row.attention_reasons)
+
+
+def test_status_10_review_feedback_with_launch_bot_off_is_unchanged() -> None:
+    row = _row(replace(GREEN, trusted_feedback=True), ctx=BOT_OFF_CTX)
+    assert row.attention is Attention.RED
+    assert row.attention_reasons == ("PR #518: review feedback not yet escalated",)
+
+
+def test_held_conflict_with_launch_bot_off_keeps_held_reason() -> None:
+    row = _row(replace(GREEN, mergeable_state="dirty"), (S10, BLOCKED), ctx=BOT_OFF_CTX)
+    assert row.attention is Attention.RED
+    assert row.attention_reasons == ("held: automation won't handle merge conflict",)
 
 
 def test_no_pr_ci_failing_has_no_pr_number() -> None:
