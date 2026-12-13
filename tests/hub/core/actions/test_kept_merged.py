@@ -154,7 +154,7 @@ def test_merged_action_stops_the_selector_picking_the_key(action_id: str) -> Non
 def test_actions_are_registered() -> None:
     assert DISMISS_MERGED in ACTIONS
     assert CLEAR_MERGED in ACTIONS
-    assert ACTIONS[-1] is HISTORY
+    assert ACTIONS[-2] is HISTORY
     assert (DISMISS_MERGED.scope, CLEAR_MERGED.scope) == ("row", "global")
     assert (DISMISS_MERGED.label, CLEAR_MERGED.label) == (
         "Dismiss merged/closed issue",

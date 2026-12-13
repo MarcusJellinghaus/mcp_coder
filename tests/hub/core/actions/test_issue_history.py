@@ -60,8 +60,8 @@ def _payload(
     )
 
 
-def test_history_is_last_registered_row_action() -> None:
-    assert ACTIONS[-1] is HISTORY
+def test_history_is_registered_before_dependency_chart() -> None:
+    assert ACTIONS[-2] is HISTORY
     assert HISTORY.id == "history"
     assert HISTORY.label == "History"
     assert HISTORY.order == 130

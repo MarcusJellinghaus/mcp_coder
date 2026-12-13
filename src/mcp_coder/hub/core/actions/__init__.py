@@ -5,6 +5,7 @@ from __future__ import annotations
 from .assign import ASSIGN_ME, UNASSIGN_ME
 from .base import Action
 from .dependabot import ASK_DEPENDABOT_REBASE, ASK_DEPENDABOT_RECREATE
+from .dependency_chart import DEPENDENCY_CHART
 from .extra_labels import EXTRA_LABELS_DIALOG
 from .favourites import ADD_FAVOURITE, ADD_FAVOURITE_DIALOG, REMOVE_FAVOURITE
 from .hand_to_bot import HAND_TO_BOT_CI, HAND_TO_BOT_CONFLICT, START_REVIEW_FOLLOW_UP
@@ -56,4 +57,5 @@ ACTIONS: list[Action] = [
     OPEN_REPO_SESSION,
     DISMISS_MERGED,
     HISTORY,
+    DEPENDENCY_CHART,
 ]
