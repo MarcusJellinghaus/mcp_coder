@@ -4,13 +4,20 @@
 layout answers double-clicks (``item_at``). ``ChartDialog`` holds the canvas
 in a scroll area above a rich-text notes label (``notes_html``) and follows
 the main window's zoom. Colours come in light / dark pairs (``COLOURS``),
-chosen from the widget palette at paint time. Never imports ``extensions``:
-``extensions`` imports this module.
+chosen from the widget palette at paint time.
+
+One dialog per work group, kept in ``DIALOGS``: running Dependency chart for
+a member of an open chart reuses that dialog. Open charts follow each new
+snapshot by recomputing ``chart_payload`` on the UI thread, never through the
+engine: every action's finish publishes a snapshot, so re-running the action
+would loop. Never imports ``extensions``: ``extensions`` imports this module.
 """
 
 from __future__ import annotations
 
 import html
+from functools import partial
+from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, QUrl
 from PySide6.QtGui import (
@@ -42,11 +49,29 @@ from ..core.chart_layout import (
     item_at,
     layout_chart,
 )
-from ..core.dependency_chart import ChartItem, ChartPayload
+from ..core.dependency_chart import ChartItem, ChartPayload, chart_payload
+from ..core.labels import LabelCatalogue, load_label_catalogue
+from ..core.model import HubSnapshot, IssueKey, RepoName
+from ..core.results import ActionResult
+from .base import HubEngineLike, RunAction
+from .keep_alive import keep_until_finished
 from .theme import is_dark
 from .zoom import find_zoom_controller, zoomed_font
 
-__all__ = ["COLOURS", "ChartCanvas", "ChartDialog", "colour", "notes_html"]
+if TYPE_CHECKING:
+    from .adapter import QtSnapshotBridge
+    from .main_window import HubMainWindow
+
+__all__ = [
+    "COLOURS",
+    "DIALOGS",
+    "ChartCanvas",
+    "ChartDialog",
+    "colour",
+    "install",
+    "notes_html",
+    "open_dependency_chart",
+]
 
 COLOURS: dict[str, tuple[str, str]] = {
     "critical": ("#d9534f", "#ef7a76"),
@@ -308,6 +333,25 @@ class ChartDialog(QDialog):
             notes_html(self.payload, is_dark(self.palette()), self.closed)
         )
 
+    def on_snapshot(self, snapshot: HubSnapshot, catalogue: LabelCatalogue) -> None:
+        """Follow ``snapshot``: show the recomputed chart when it differs.
+
+        The first open anchor (the chart's anchor, then its members) decides
+        the group. Without a chartable group the dialog is ``closed``: it
+        keeps the last chart, shows the note and ignores later snapshots.
+        """
+        if self.closed:
+            return
+        new = chart_payload(
+            snapshot, (self.payload.anchor, *self.payload.members), catalogue
+        )
+        if new is None:
+            self.closed = True
+            self._update_notes()
+            return
+        if new != self.payload:
+            self.set_payload(new)
+
     def apply_zoom(self, level: float) -> None:
         """Show the dialog at zoom ``level``: the canvas relayouts on the font change."""
         self.setFont(zoomed_font(QApplication.font(), level))
@@ -318,3 +362,75 @@ class ChartDialog(QDialog):
         # Qt may send a change event before __init__ has built the notes.
         if event.type() == QEvent.Type.PaletteChange and hasattr(self, "notes"):
             self._update_notes()
+
+
+DIALOGS: list[ChartDialog] = []
+"""Open dependency charts; tests clear it."""
+
+
+def open_dependency_chart(
+    result: ActionResult,
+    key: IssueKey | None,
+    repo: RepoName | None,
+    engine: HubEngineLike,
+    run_action: RunAction,
+) -> None:
+    """``UI_ACTIONS`` handler of ``dependency_chart``: show the group's chart.
+
+    A failed result opens nothing: the status bar already shows its message.
+    An open chart whose members contain ``key`` is reused, also a closed one,
+    which then follows snapshots again.
+
+    Raises:
+        TypeError: An ok result carries no ``ChartPayload``.
+    """
+    del repo, engine, run_action
+    if not result.ok or key is None:
+        return
+    payload = result.payload
+    if not isinstance(payload, ChartPayload):
+        raise TypeError(f"dependency_chart result without a ChartPayload: {payload!r}")
+    dialog = next((d for d in DIALOGS if key in d.payload.members), None)
+    if dialog is None:
+        parent = QApplication.activeWindow()
+        # Never parent to another chart: closing it (WA_DeleteOnClose) would
+        # destroy this one too.
+        if isinstance(parent, ChartDialog):
+            parent = parent.parentWidget()
+        dialog = ChartDialog(payload, parent)
+        DIALOGS.append(dialog)
+        forget = partial(_forget, dialog)
+        dialog.finished.connect(forget)  # pylint: disable=no-member
+        dialog.destroyed.connect(forget)  # pylint: disable=no-member
+        if parent is None:
+            keep_until_finished(dialog)
+    else:
+        # Reset first: set_payload rebuilds the notes without the closed note.
+        dialog.closed = False
+        dialog.set_payload(payload)
+    # raise_() alone leaves a minimized dialog minimized: the rerun would show nothing.
+    dialog.setWindowState(dialog.windowState() & ~Qt.WindowState.WindowMinimized)
+    dialog.show()
+    dialog.raise_()
+    dialog.activateWindow()
+
+
+def _forget(dialog: ChartDialog, *_args: object) -> None:
+    """Drop ``dialog`` from ``DIALOGS`` (finished and destroyed both call this)."""
+    DIALOGS[:] = [d for d in DIALOGS if d is not dialog]
+
+
+def _on_snapshot(catalogue: LabelCatalogue, snapshot: HubSnapshot) -> None:
+    """Pass ``snapshot`` to every open chart."""
+    for dialog in list(DIALOGS):
+        dialog.on_snapshot(snapshot, catalogue)
+
+
+def install(
+    window: HubMainWindow,  # pylint: disable=unused-argument
+    bridge: QtSnapshotBridge,
+    app: QApplication,  # pylint: disable=unused-argument
+    engine: HubEngineLike,  # pylint: disable=unused-argument
+) -> None:
+    """Forward each snapshot to the open charts, with the catalogue loaded once."""
+    bridge.snapshot_ready.connect(partial(_on_snapshot, load_label_catalogue()))
