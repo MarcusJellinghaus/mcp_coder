@@ -160,7 +160,7 @@ def header_band(palette: QPalette) -> QColor:
 def _is_header(group: _Group) -> bool:
     """Return whether a top-level node is a group header, not a standalone row.
 
-    Headers: a node with children, a label-only node, or Favourites.
+    Headers: a node with children, a label-only node, or Pinned & starred.
     """
     return bool(group.children) or group.node.row is None or group.key == FAVOURITES_KEY
 
@@ -191,7 +191,7 @@ def _qcolor(hex_colour: str) -> QColor:
 def _shows_relations(group: _Group | None, spec: ColumnSpec) -> bool:
     """Return whether a cell shows relations: Title cells of group children only.
 
-    Favourites children are no work group, so they show none.
+    Pinned & starred children are no work group, so they show none.
     """
     return group is not None and group.key != FAVOURITES_KEY and spec.id == _TITLE
 
