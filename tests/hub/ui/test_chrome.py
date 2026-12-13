@@ -142,3 +142,41 @@ def test_toolbar_stylesheet_carries_the_checked_rules(
         f"{switch_fill.name()}" in sheet
     )
     assert hub_window.styleSheet() == ""
+
+
+def test_toolbar_separator_rule_uses_the_line_colour(hub_window: Any) -> None:
+    from mcp_coder.hub.ui.chrome import apply_chrome, chrome_colours
+
+    hub_window.setPalette(_palette("#f0f0f0", "#a0a0a0"))
+    apply_chrome(hub_window, hub_window.toolbar)
+    _tint, line = chrome_colours(hub_window.palette())
+
+    sheet = hub_window.toolbar.styleSheet()
+    assert (
+        f"QToolBar::separator {{ width: 1px; background: {line.name()}; "
+        "margin: 0 10px; }" in sheet
+    )
+
+
+def test_refresh_button_is_one_and_a_half_times_the_app_font(
+    hub_window: Any,
+) -> None:
+    """The size follows the application font: re-applying or zooming keeps it."""
+    from PySide6.QtWidgets import QApplication
+
+    from mcp_coder.hub.ui.chrome import REFRESH_BUTTON_NAME, apply_chrome
+
+    button = hub_window.toolbar.widgetForAction(hub_window.refresh_action)
+    expected = QApplication.font().pointSizeF() * 1.5
+
+    assert button.objectName() == REFRESH_BUTTON_NAME
+    button.ensurePolished()
+    assert button.font().pointSizeF() == pytest.approx(expected)
+
+    apply_chrome(hub_window, hub_window.toolbar)
+    button.ensurePolished()
+    assert button.font().pointSizeF() == pytest.approx(expected)
+
+    hub_window.set_zoom(2.0)
+    button.ensurePolished()
+    assert button.font().pointSizeF() == pytest.approx(expected)

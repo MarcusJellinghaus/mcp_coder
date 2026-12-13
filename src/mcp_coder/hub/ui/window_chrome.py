@@ -33,6 +33,7 @@ from ..core.model import HubSnapshot, RepoName
 from ..core.options import HubOptions
 from ..core.sources.pr_health import UNLINKED_KEY, UnlinkedMode, unlinked_mode
 from .base import HubEngineLike, locked_by_no_launch
+from .chrome import REFRESH_BUTTON_NAME
 from .text_dialog import show_text_dialog
 from .tree_model import ATTENTION_LEGEND
 from .window_actions import WindowActions
@@ -221,6 +222,8 @@ class WindowChrome(WindowActions):
         )
         toolbar.addWidget(spacer)
         toolbar.addAction(self.refresh_action)
+        refresh_button = toolbar.widgetForAction(self.refresh_action)
+        refresh_button.setObjectName(REFRESH_BUTTON_NAME)
 
     def _build_prs_combo(self) -> None:
         """Add ``PRs:`` and the Mine / All / None combo for ``prs.unlinked``.
