@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import dataclasses
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 
 from mcp_coder.mcp_workspace_github import IssueData
 from mcp_coder.workflow_utils.issue_helpers import has_open_blocker
@@ -51,6 +52,41 @@ def _node_order(members: Sequence[IssueKey], links: LinkIndex) -> list[IssueKey]
     return nodes
 
 
+@dataclass(frozen=True)
+class WorkGraph:
+    """The ranked nodes of one work group and the inputs ``rank_work`` takes."""
+
+    nodes: tuple[IssueKey, ...]
+    """Non-parent members in epic order (``_node_order``)."""
+    edges: tuple[tuple[IssueKey, IssueKey], ...]
+    """``(blocker, blocked)`` for every open blocker of a node; the blocker may be
+    outside the group or a parent."""
+    extra: tuple[IssueKey, ...]
+    """Nodes blocked only by the ``blocked_by_open`` count (no open blocker ref)."""
+
+
+def work_graph(
+    members: Sequence[IssueKey],
+    links: LinkIndex,
+    issues: Mapping[IssueKey, IssueData],
+) -> WorkGraph:
+    """Return the nodes, edges and count-only blocked nodes of one work group.
+
+    Reads ``epics``, ``is_parent`` and ``open_blockers`` of ``links``; the
+    work-order ranking and the dependency chart both rank this graph.
+    """
+    nodes = _node_order(members, links)
+    edges = [
+        (blocker, key) for key in nodes for blocker in links.open_blockers.get(key, ())
+    ]
+    extra = [
+        key
+        for key in nodes
+        if has_open_blocker(issues[key]) and not links.open_blockers.get(key)
+    ]
+    return WorkGraph(tuple(nodes), tuple(edges), tuple(extra))
+
+
 def build_work_order(
     links: LinkIndex,
     issues: Mapping[IssueKey, IssueData],
@@ -73,20 +109,12 @@ def build_work_order(
         members_of.setdefault(group, []).append(key)
     work_order: dict[IssueKey, WorkOrder] = {}
     for members in members_of.values():
-        nodes = _node_order(members, links)
-        if len(nodes) < 2:
+        graph = work_graph(members, links, issues)
+        if len(graph.nodes) < 2:
             continue
-        edges = [
-            (blocker, key)
-            for key in nodes
-            for blocker in links.open_blockers.get(key, ())
-        ]
-        extra = [
-            key
-            for key in nodes
-            if has_open_blocker(issues[key]) and not links.open_blockers.get(key)
-        ]
-        ranks = rank_work(nodes, edges, lambda _: True, unit_weight, extra)
+        ranks = rank_work(
+            graph.nodes, graph.edges, lambda _: True, unit_weight, graph.extra
+        )
         for position, rank in enumerate(ranks, 1):
             work_order[rank.key] = WorkOrder(
                 position, rank.blocks_count, rank.on_critical_path, rank.in_cycle

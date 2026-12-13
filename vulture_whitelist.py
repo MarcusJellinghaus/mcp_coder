@@ -774,6 +774,10 @@ _.Password, _.secret_value
 _.fixture_work_pending, _.fixture_clock, _.fixture_bad_problem
 _.fixture_ignore_labels
 
+# tests/hub/core/actions/test_dependency_chart.py - autouse fixture patching
+# the label catalogue, injected by pytest.
+_._fixture_catalogue
+
 # =============================================================================
 # Hub core — slots for later steps
 # =============================================================================
@@ -805,10 +809,12 @@ _.status_first_seen_at, _.pending_label, _.refreshed_at, _.last_build
 _.removed_issues, _.repo_fetched, _.repo_errors, _.RefreshOutcome, _.DONE
 
 # Qt overrides, called by Qt: hub/ui/tree_model.py (QAbstractItemModel),
-# delegate.py (QStyledItemDelegate), main_window.py (QMainWindow) and
+# delegate.py (QStyledItemDelegate), main_window.py (QMainWindow),
+# hub/ui/chart_dialog.py (QWidget) and
 # tests/hub/ui/ test_persistence.py (QObject), conftest.py (fake tray signal)
 _.index, _.parent, _.rowCount, _.columnCount, _.data, _.headerData, _.flags, _.sort
 _.paint, _.editorEvent, _.closeEvent, _.eventFilter, _.drawControl, _.messageClicked
+_.paintEvent
 
 # tests/hub/ui/ conftest.py and test_*.py - fixtures registered via
 # @pytest.fixture(name=...) and autouse fixtures, injected by pytest

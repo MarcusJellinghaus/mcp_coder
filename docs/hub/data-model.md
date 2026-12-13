@@ -452,6 +452,16 @@ The pinned label (R-100) is not a `hub.json` key: it is a `labels.json` `hub_lab
 
 Fetched only when the history view opens (R-52), never part of `HubSnapshot` and never cached: `build_history(label_events, builds) -> list[HistoryEntry]`, `HistoryEntry = StatusChange(at, from_label, to_label, actor) | StateChange(at, event, actor) | BuildEntry(BuildInfo, step)`. `StateChange` is the issue being closed or reopened. Events without a parseable time are skipped.
 
+### 4.14 Dependency chart (`ChartPayload`)
+
+Computed on demand (R-53) by `chart_payload(snapshot, anchors, catalogue)` (`hub/core/dependency_chart.py`), never part of `HubSnapshot` and never cached. The first open anchor (closed anchors skipped) decides the group; fewer than two ranked nodes → `None`, no fall-through to a later anchor. Nodes and edges come from `work_graph` (`hub/core/links_work_order.py`), the same as `build_work_order`, so the chart ranks what the Order column ranks. `rank_work` runs forward (path, critical path, cycles, blocks count) and on the reversed edges (its `path` is the step); `top = max(step + path − 1)`, slack = top − (step + path − 1). Rows follow `nest_group` (`hub/core/nesting.py`).
+
+- `ChartItem`: `key`, `ref` (short ref relative to the group's repo), `title`, `url`, `status` (`NN: name`), `depth`, `is_parent`, `step` / `last_step` (node: its step; parent: its span; 0: no bar), `path`, `slack` (nodes only), `on_critical_path`, `in_cycle`, `blocks_count`, `outside` (blockers outside the group, count-only line).
+- `ChartEdge`: `blocker`, `blocked`, `dashed` (an end is a parent; no effect on steps).
+- `ChartPayload`: `anchor`, `group`, `members`, `items` (`nest_group` order), `edges` (drawable; cycle edges left out), `cycles` (`cycle: #1 ↔ #2` / `cycle: #1 → #2`), `unplaced` (`#a blocks #b` for an edge with an end without a bar), `steps` (= top).
+
+Refresh: an open chart recomputes the payload per delivered snapshot on the UI thread, never through the engine (every action's finish publishes a snapshot), and repaints only when the payload differs. The first open anchor decides; its group dropping below two ranked nodes ends the refresh ("group no longer open").
+
 ## 5. Rules
 
 ### 5.1 Writers

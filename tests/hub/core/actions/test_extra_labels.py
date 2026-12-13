@@ -47,7 +47,7 @@ def test_label_choices_without_issues_or_saved_is_empty() -> None:
 def test_extra_labels_dialog_is_a_registered_global_action() -> None:
     assert EXTRA_LABELS_DIALOG in ACTIONS
     assert ACTIONS.index(EXTRA_LABELS_DIALOG) == ACTIONS.index(ADD_FAVOURITE_DIALOG) + 1
-    assert ACTIONS[-1] is HISTORY
+    assert ACTIONS[-2] is HISTORY
     assert EXTRA_LABELS_DIALOG.id == "extra_labels_dialog"
     assert EXTRA_LABELS_DIALOG.label == "Also show labels…"
     assert EXTRA_LABELS_DIALOG.order == 65
