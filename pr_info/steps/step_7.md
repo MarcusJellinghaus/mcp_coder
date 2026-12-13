@@ -1,41 +1,84 @@
-# Step 7 — Docs
+# Step 7 — Chart handler, `DIALOGS` reuse, snapshot refresh and registration
 
 ## LLM prompt
 
-Read `pr_info/steps/summary.md`, then implement this step (`pr_info/steps/step_7.md`) only: document
-the dependency chart in the hub docs. Match the existing style of each file (terse, one requirement per
-bullet, tables unchanged in shape). No code changes. One commit.
+Read `pr_info/steps/summary.md`, then implement this step (`pr_info/steps/step_7.md`) only. It uses
+`chart_payload` (step 3), the action id `dependency_chart` (step 4) and `ChartDialog` (step 6). Model the
+handler and registry on `src/mcp_coder/hub/ui/history_dialog.py`. Write the tests first. One commit.
 
 ## WHERE
 
-- `docs/hub/requirements.md`
-- `docs/hub/data-model.md`
-- `docs/hub/data-inventory/work-groups.md`
+- `src/mcp_coder/hub/ui/chart_dialog.py`
+- `src/mcp_coder/hub/ui/extensions/__init__.py`
+- `tests/hub/ui/test_chart_dialog.py`
 
 ## WHAT
 
-1. `requirements.md`, section "Actions":
-   - R-50: add "dependency chart" to the action list (after "history").
-   - New **R-53** after R-52: Dependency chart (right-click an issue row whose work group has at least
-     two ranked members): a non-modal window per work group from the current snapshot only; rows in
-     sub-issue order with parents as summary bars; one column per step (1 issue = 1 step; issues
-     without open blockers among the group's ranked issues at step 1, each blocked issue one step after
-     its latest blocker; outside, count-only and parent blockers add no step); an arrow per
-     blocker → blocked link, dashed at parents; critical path strong, slack light, slack 0 off a
-     critical path neutral; cycles marked and listed, not drawn; outside blockers listed; legend; light
-     and dark theme; follows the hub zoom and new snapshots ("group no longer open" note when the group
-     is gone); double-click opens the issue.
-2. `data-model.md`: new **§4.14 Dependency chart (`ChartPayload`)** after §4.13: computed on demand by
-   `chart_payload(snapshot, anchors, catalogue)` (`hub/core/dependency_chart.py`), never part of
-   `HubSnapshot`, never cached; `rank_work` forward (path, critical path, cycles, blocks count) and on
-   the reversed edges (`path` = step) over `work_graph`'s nodes and edges; slack = top − (step + path −
-   1); fields of `ChartItem` / `ChartEdge` / `ChartPayload` in one short list; refresh = recompute per
-   delivered snapshot on the UI thread, anchors tried in order.
-3. `work-groups.md`: one table row `dependency chart` (field = `ChartPayload`; derived on demand from
-   `LinkIndex` + issues; produced by `chart_payload`; used by the chart window; status "exists as-is";
-   relevance "useful"; note: shares `work_graph` with `build_work_order` and `nest_group` with #1818).
-   Update the summary counts line accordingly.
+```python
+DIALOGS: list[ChartDialog] = []
+"""Open dependency charts; tests clear it."""
 
-## HOW / ALGORITHM / DATA
+class ChartDialog(QDialog):
+    def on_snapshot(self, snapshot: HubSnapshot, catalogue: LabelCatalogue) -> None: ...
 
-Documentation only; no code.
+def open_dependency_chart(
+    result: ActionResult, key: IssueKey | None, repo: RepoName | None,
+    engine: HubEngineLike, run_action: RunAction,
+) -> None: ...   # UI_ACTIONS handler
+
+def _on_snapshot(catalogue: LabelCatalogue, snapshot: HubSnapshot) -> None: ...
+
+def install(window: HubMainWindow, bridge: QtSnapshotBridge, app: QApplication,
+            engine: HubEngineLike) -> None: ...   # UiExtension
+```
+
+## HOW
+
+- **Refresh** (`on_snapshot`): skip when `closed`;
+  `new = chart_payload(snapshot, (payload.anchor, *payload.members), catalogue)`. Step 3's rule: the
+  first open anchor decides. `None` (no anchor open, or the first open anchor's group has fewer than
+  two ranked nodes) → `closed = True`, show the note, keep the last chart; `new != payload` →
+  `set_payload(new)`. Never calls `run_action` (every action's finish publishes a snapshot: it would
+  loop).
+- **Handler** `open_dependency_chart`: not ok or no key → return; payload not a `ChartPayload` →
+  `TypeError`. Reuse the first dialog in `DIALOGS` whose `payload.members` contains `key` (set the new
+  payload, `closed = False`), else create one: parent `QApplication.activeWindow()`, but never another
+  `ChartDialog` (use its `parentWidget()`); append to `DIALOGS`; remove on `finished` / `destroyed`;
+  `keep_until_finished(dialog)` without a parent. Then un-minimise, `show`, `raise_`, `activateWindow`.
+- **Extension** `install`: `bridge.snapshot_ready.connect(partial(_on_snapshot, load_label_catalogue()))`
+  — the catalogue is loaded once and bound, no module-level state. `_on_snapshot(catalogue, snapshot)`
+  calls `on_snapshot(snapshot, catalogue)` on every dialog in `list(DIALOGS)`.
+- **Registration** in `extensions/__init__.py`: `"dependency_chart": open_dependency_chart` in
+  `UI_ACTIONS`; `UiExtension("dependency_chart", chart_dialog.install)` in `UI_EXTENSIONS`.
+
+## ALGORITHM (on_snapshot)
+
+```
+if self.closed: return
+new = chart_payload(snapshot, (self.payload.anchor, *self.payload.members), catalogue)
+if new is None: self.closed = True; refresh notes; return
+if new != self.payload: self.set_payload(new)
+```
+
+## DATA
+
+`DIALOGS: list[ChartDialog]`; dialog state = `payload` + `closed`.
+
+## Tests (write first)
+
+Autouse fixture clears `DIALOGS` before and closes / clears after (like `test_history_dialog.py`).
+Payloads built with `chart_payload` over a small chained group; `_on_snapshot` called directly with a
+catalogue from `make_catalogue()` (no `install` needed).
+
+- handler with an ok result opens one non-modal dialog; a second call for another member of the same
+  group reuses it (`len(DIALOGS) == 1`); a failed result opens nothing; a wrong payload type raises.
+- right-click menu on a chained issue row shows "Dependency chart" (via `window.row_menu`, with a
+  `FakeActionRunner` result) and opens the dialog.
+- `_on_snapshot` with a changed group updates `payload`; an identical snapshot leaves the payload object
+  unchanged; anchor closed → follows the next member; no chartable group left → `closed` and the note
+  in the label text, later snapshots ignored.
+- `_on_snapshot` with the anchor still open but its group dropped below two ranked nodes (its blocker
+  link removed), while another former member's group stays chartable → `closed`, the note shown, the
+  last payload kept.
+- `extensions.UI_ACTIONS["dependency_chart"] is open_dependency_chart` and `"dependency_chart"` in the
+  `UI_EXTENSIONS` ids.

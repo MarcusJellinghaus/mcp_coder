@@ -1,25 +1,22 @@
-# Step 6 — Chart window, UI handler and snapshot extension
+# Step 6 — Chart window: canvas, dialog, legend, zoom, double-click
 
 ## LLM prompt
 
 Read `pr_info/steps/summary.md`, then implement this step (`pr_info/steps/step_6.md`) only. It uses
-`chart_payload` (step 3), the action id `dependency_chart` (step 4) and `layout_chart` / `item_at`
-(step 5). Model the dialog plumbing on `src/mcp_coder/hub/ui/history_dialog.py` and the zoom follow on
-`RepoDialog` in `src/mcp_coder/hub/ui/repo_dialog.py`. Write the tests first. One commit.
+`chart_payload` (step 3) and `layout_chart` / `item_at` (step 5). The handler, the `DIALOGS` registry,
+snapshot refresh and registration follow in step 7. Model the zoom follow on `RepoDialog` in
+`src/mcp_coder/hub/ui/repo_dialog.py` and the dialog shape on `src/mcp_coder/hub/ui/history_dialog.py`.
+Write the tests first. One commit.
 
 ## WHERE
 
 - New `src/mcp_coder/hub/ui/chart_dialog.py`
-- `src/mcp_coder/hub/ui/extensions/__init__.py`
 - New `tests/hub/ui/test_chart_dialog.py` (`pytestmark = pytest.mark.hub_ui_integration`,
   `importorskip` of `pytestqt` and `PySide6.QtWidgets`, as `test_history_dialog.py`)
 
 ## WHAT
 
 ```python
-DIALOGS: list[ChartDialog] = []
-"""Open dependency charts; tests clear it."""
-
 COLOURS: dict[str, tuple[str, str]]
 """Role -> (light, dark) colour: "critical", "slack", "neutral", "summary", "arrow", "cycle", "grid"."""
 
@@ -34,20 +31,11 @@ class ChartCanvas(QWidget):
 class ChartDialog(QDialog):
     def __init__(self, payload: ChartPayload, parent: QWidget | None = None) -> None: ...
     payload: ChartPayload
-    closed: bool                     # group no longer open: stops updating
-    def set_payload(self, payload: ChartPayload) -> None: ...
-    def on_snapshot(self, snapshot: HubSnapshot, catalogue: LabelCatalogue) -> None: ...
+    closed: bool                     # False here; set by the refresh of step 7
+    def set_payload(self, payload: ChartPayload) -> None: ...   # canvas + notes
     def apply_zoom(self, level: float) -> None: ...
 
 def notes_html(payload: ChartPayload, dark: bool, closed: bool) -> str: ...
-
-def open_dependency_chart(
-    result: ActionResult, key: IssueKey | None, repo: RepoName | None,
-    engine: HubEngineLike, run_action: RunAction,
-) -> None: ...   # UI_ACTIONS handler
-
-def install(window: HubMainWindow, bridge: QtSnapshotBridge, app: QApplication,
-            engine: HubEngineLike) -> None: ...   # UiExtension
 ```
 
 ## HOW
@@ -67,54 +55,24 @@ def install(window: HubMainWindow, bridge: QtSnapshotBridge, app: QApplication,
   critical path / has slack / no slack, off the critical path / summary span; text for arrow =
   "blocks", dashed = "link to or from a parent (no effect on steps)", "(cycle)" marker), then cycle
   lines, then `"{ref}: {line}"` for every item's `outside` lines, then the note "group no longer open —
-  not updating" when closed. Rebuilt on `PaletteChange`.
+  not updating" when `closed`. Rebuilt on `PaletteChange`.
 - **Zoom**: `zoom = find_zoom_controller(parent)`; with one, `apply_zoom(zoom.level)` and
   `zoom.changed.connect(self.apply_zoom)`; `apply_zoom` sets `zoomed_font(QApplication.font(), level)`
   on the dialog (canvas relayouts on `FontChange`).
-- **Refresh** (`on_snapshot`): skip when `closed`;
-  `new = chart_payload(snapshot, (payload.anchor, *payload.members), catalogue)`; `None` → `closed =
-  True`, show the note, keep the last chart; `new != payload` → `set_payload(new)`. Never calls
-  `run_action` (every action's finish publishes a snapshot: it would loop).
-- **Handler** `open_dependency_chart`: not ok or no key → return; payload not a `ChartPayload` →
-  `TypeError`. Reuse the first dialog in `DIALOGS` whose `payload.members` contains `key` (set the new
-  payload, `closed = False`), else create one: parent `QApplication.activeWindow()`, but never another
-  `ChartDialog` (use its `parentWidget()`); append to `DIALOGS`; remove on `finished` / `destroyed`;
-  `keep_until_finished(dialog)` without a parent. Then un-minimise, `show`, `raise_`, `activateWindow`.
-- **Extension** `install`: load `load_label_catalogue()` once into a module variable; connect
-  `bridge.snapshot_ready` to `_on_snapshot(snapshot)`, which calls `on_snapshot(snapshot, catalogue)`
-  on every dialog in `list(DIALOGS)`.
-- **Registration** in `extensions/__init__.py`: `"dependency_chart": open_dependency_chart` in
-  `UI_ACTIONS`; `UiExtension("dependency_chart", chart_dialog.install)` in `UI_EXTENSIONS`.
-
-## ALGORITHM (on_snapshot)
-
-```
-if self.closed: return
-new = chart_payload(snapshot, (self.payload.anchor, *self.payload.members), catalogue)
-if new is None: self.closed = True; refresh notes; return
-if new != self.payload: self.set_payload(new)
-```
 
 ## DATA
 
-`DIALOGS: list[ChartDialog]`; dialog state = `payload` + `closed`.
+Dialog state = `payload` + `closed` (always `False` in this step).
 
 ## Tests (write first)
 
-Autouse fixture clears `DIALOGS` before and closes / clears after (like `test_history_dialog.py`).
-Payloads built with `chart_payload` over a small chained group.
+Payloads built with `chart_payload` over a small chained group; dialogs constructed directly
+(`ChartDialog(payload)`), added to `qtbot`.
 
-- handler with an ok result opens one non-modal dialog; a second call for another member of the same
-  group reuses it (`len(DIALOGS) == 1`); a failed result opens nothing; a wrong payload type raises.
-- right-click menu on a chained issue row shows "Dependency chart" (via `window.row_menu`, with a
-  `FakeActionRunner` result) and opens the dialog.
-- `_on_snapshot` with a changed group updates `payload`; an identical snapshot leaves the payload object
-  unchanged; anchor closed → follows the next member; no chartable group left → `closed` and the note
-  in the label text, later snapshots ignored.
+- the dialog is non-modal, titled with the group ref; `set_payload` with a changed payload updates
+  `payload` and the canvas minimum size.
 - zoom: a `ZoomController` on the parent window; `announce(1.5)` changes the dialog font size.
-- double-click on a bar opens the item's url (the `opened_urls` fixture used by
-  `test_history_dialog.py`).
-- `notes_html` lists every legend entry, cycle lines and outside-blocker lines; light and dark use
-  different swatch colours; `canvas.grab()` is not null in both palettes.
-- `extensions.UI_ACTIONS["dependency_chart"] is open_dependency_chart` and `"dependency_chart"` in the
-  `UI_EXTENSIONS` ids.
+- double-click on a bar opens the item's url (the `opened_urls` fixture of `tests/hub/ui/conftest.py`).
+- `notes_html` lists every legend entry, cycle lines and outside-blocker lines; the "group no longer
+  open" note only with `closed=True`; light and dark use different swatch colours.
+- `canvas.grab()` is not null in both palettes.

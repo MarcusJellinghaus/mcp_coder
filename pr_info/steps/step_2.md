@@ -53,7 +53,8 @@ candidates[c] = [p for p in sorted(parents) if c in epics[p] and c in member_set
 chosen[c] = match of issues[c]["parent"] among candidates[c], else min(candidates[c])
 children[p] = [c for c in members if chosen.get(c) == p]; rank(k) memoised with a guard
 walk(k, depth, parent): skip if visited; emit; walk children sorted by (rank, key) at depth+1
-for root in sorted(members without chosen parent) then sorted(unvisited): walk(root, 0, None)
+by_rank = key (rank(k), k)
+for root in sorted(members without chosen parent, by_rank) then sorted(unvisited, by_rank): walk(root, 0, None)
 ```
 
 ## DATA

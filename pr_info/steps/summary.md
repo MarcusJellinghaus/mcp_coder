@@ -21,8 +21,9 @@ light / dark theme.
   `ChartEdge`, `ChartPayload`) and one function `chart_payload(snapshot, anchors, catalogue)`:
   `rank_work` forward (path, critical path, cycles, blocks count) and on the reversed edges (`path` used
   as `step`, Decision 5); slack, summary spans, dashed parent edges, cycle lines, outside-blocker lines.
-  Trying the anchors in order also re-finds the group after a snapshot change (Decision 13) — no separate
-  re-find function.
+  The first open anchor (closed anchors skipped) decides the group, which also re-finds it after a
+  snapshot change (Decision 13) — no separate re-find function. That group having fewer than two
+  ranked nodes gives `None` ("group no longer open"); there is no fall-through to a later anchor.
 - **Row action (core, new `hub/core/actions/dependency_chart.py`).** `DEPENDENCY_CHART`, scope `row`,
   `busy_label=None`, appended after `HISTORY` in `ACTIONS`. `applies` is one cheap expression: an issue
   row whose work group has a ranked member (`build_work_order` ranks only groups with ≥ 2 members).
@@ -36,7 +37,8 @@ light / dark theme.
   `PaletteChange`; font follows `ZoomController.changed`. Double-click opens the item's url with
   `QDesktopServices`. A `DIALOGS` list (one window per group: an open chart whose members contain the
   clicked key is reused). Registered as `UI_ACTIONS["dependency_chart"]` plus a `UiExtension` whose
-  `install` loads the label catalogue once and forwards `bridge.snapshot_ready` to every open chart.
+  `install` loads the label catalogue once, binds it with `functools.partial` and forwards
+  `bridge.snapshot_ready` to every open chart (no module-level catalogue).
 - **Refresh never goes through the engine.** A chart recomputes `chart_payload` on the UI thread per
   snapshot (≤ 8 ms) and repaints only when the frozen payload differs. Re-running the action per
   snapshot would loop: every action's finish publishes a snapshot.
@@ -88,5 +90,6 @@ Modified:
 3. Chart payload `chart_payload`.
 4. Row action `DEPENDENCY_CHART`.
 5. Pure layout `layout_chart` / `item_at`.
-6. Chart window, handler and snapshot extension.
-7. Docs.
+6. Chart window: `ChartCanvas`, `ChartDialog`, `notes_html`, colours, zoom, double-click.
+7. Chart handler `open_dependency_chart`, `DIALOGS` reuse, snapshot refresh, `install` and registration.
+8. Docs.

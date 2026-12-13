@@ -56,7 +56,8 @@ def chart_payload(
     anchors: Sequence[IssueKey],
     catalogue: LabelCatalogue,
 ) -> ChartPayload | None:
-    """Return the chart of the first anchor whose work group has ≥ 2 ranked nodes; else ``None``."""
+    """Return the chart of the first open anchor's work group; ``None`` when no anchor is open
+    or that group has fewer than 2 ranked nodes."""
 ```
 
 ## HOW
@@ -72,9 +73,10 @@ def chart_payload(
 ## ALGORITHM
 
 ```
-for anchor in anchors: group = components.get(anchor); skip if None
+anchor = first of anchors with components.get(anchor) is not None (closed anchors skipped); none → None
+  group = components[anchor]
   members = sorted(k for k, g in components.items() if g == group); graph = work_graph(...)
-  skip if len(graph.nodes) < 2
+  len(graph.nodes) < 2 → None (no fall-through to another anchor's group: Decision 13)
   fwd = rank_work(nodes, edges, open, unit_weight, extra); back = rank_work(nodes, reversed edges, open)
   step/path/slack per node; top = max(step + path - 1); spans: walk nest_group reversed, widen parent
   edges = open_blockers among members (dashed if an end is a parent); split solid cycle edges into text
@@ -84,9 +86,10 @@ Cycle edge test: `(a, b)` solid with `a == b` or `a` reachable from `b` over the
 helper). A pair present in both directions becomes one line `cycle: #a ↔ #b`; any other cycle edge
 `cycle: #a → #b`.
 
-Outside lines per node: one per `links.open_blockers[k]` entry not in `members`
-(`f"blocked by {short_ref(...)}"`), plus `"blocked by an open issue (count only)"` when `k` is in
-`graph.extra`.
+Outside lines per member (nodes and parents, Decision 9): one per `links.open_blockers[k]` entry not
+in `members` (`f"blocked by {short_ref(...)}"`), plus `"blocked by an open issue (count only)"` when
+`has_open_blocker(issues[k]) and not links.open_blockers.get(k)` (the same rule as `graph.extra`,
+applied to every member; `has_open_blocker` from `mcp_coder.workflow_utils.issue_helpers`).
 
 ## DATA
 
@@ -100,6 +103,8 @@ Build snapshots with `make_snapshot(issues=..., links=build_links([build_work_gr
 - an independent sibling 4 in the same epic: step 1, slack 2, not critical.
 - blocker outside the group, count-only blocker, and a parent as blocker: the node stays at step 1 and
   gets the matching `outside` line (outside / count-only) or a dashed edge (parent).
+- a parent member (epic) blocked by an issue outside the group gets the `outside` line
+  `blocked by #N (owner/other)` on its own item.
 - issue with two blockers at steps 1 and 3 → step 4.
 - summary spans: an epic over children at steps 1..3 has `step == 1`, `last_step == 3`; a nested
   sub-epic spans only its own children; a parent with no node below it has `step == last_step == 0`.
@@ -108,4 +113,5 @@ Build snapshots with `make_snapshot(issues=..., links=build_links([build_work_gr
 - every solid in-group blocker link appears once in `edges` (an issue blocking three gets three edges).
 - refs: a member in `owner/other` shows `#N (owner/other)`.
 - anchors: first anchor closed (not in `components`) → second anchor's chart, `anchor` set to it;
-  group with fewer than two nodes → `None`; empty anchors → `None`.
+  first anchor open but its group has fewer than two nodes → `None`, even when a later anchor's
+  group is chartable; all anchors closed → `None`; empty anchors → `None`.
