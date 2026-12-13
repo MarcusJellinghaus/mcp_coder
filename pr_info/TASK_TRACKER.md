@@ -70,9 +70,9 @@ See [step_6.md](./steps/step_6.md)
 ### Step 7: Pinned label groups in the tree (sort, relations, auto-expand)
 See [step_7.md](./steps/step_7.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 8: Docs
 See [step_8.md](./steps/step_8.md)

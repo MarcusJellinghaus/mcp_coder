@@ -9,7 +9,7 @@ import pytest
 
 from mcp_coder.hub.core.assess.epic import PROGRESS
 from mcp_coder.hub.core.columns import COLUMNS
-from mcp_coder.hub.core.groups import FAVOURITES_KEY
+from mcp_coder.hub.core.groups import FAVOURITES_KEY, PR_GROUP_KEY, PR_GROUP_LABEL
 from mcp_coder.hub.core.labels import load_label_catalogue
 from mcp_coder.hub.core.model import (
     CellMap,
@@ -347,6 +347,55 @@ def test_favourites_group_stays_first_under_any_sort(qtmodeltester: Any) -> None
     child = model.index_of(fav_a.key)
     assert child.isValid()
     assert _key(model, child.parent()) == FAVOURITES_KEY
+
+
+LABEL_BUG_KEY: GroupKey = ("label:bug", 0)
+
+
+def _pinned_snapshot(label_child: RowView | None = None) -> HubSnapshot:
+    """Favourites, "Label: bug", a work group and the PR group, snapshot order."""
+    favourites = GroupNode(FAVOURITES_KEY, "Favourites", None, [_row(1, "n")], None)
+    label_child = label_child if label_child is not None else _row(2, "z")
+    label_group = GroupNode(LABEL_BUG_KEY, "Label: bug", None, [label_child], None)
+    work = _node(_row(3, "m"), [_row(4, "a")])
+    pr_group = GroupNode(PR_GROUP_KEY, PR_GROUP_LABEL, None, [_row(5, "b")], None)
+    return _snap(favourites, label_group, work, pr_group)
+
+
+@pytest.mark.parametrize("column_id", [c.id for c in ORDERED_COLUMNS])
+def test_pinned_groups_stay_first_and_pr_group_last_under_any_sort(
+    qtmodeltester: Any, column_id: str
+) -> None:
+    from PySide6.QtCore import QModelIndex, Qt
+
+    model = _model()
+    model.apply_snapshot(_pinned_snapshot())
+    qtmodeltester.check(model, force_py=True)
+    column = [c.id for c in ORDERED_COLUMNS].index(column_id)
+    expected = [FAVOURITES_KEY, LABEL_BUG_KEY, (DEFAULT_REPO, 3), PR_GROUP_KEY]
+    for order in (Qt.SortOrder.AscendingOrder, Qt.SortOrder.DescendingOrder):
+        model.sort(column, order)
+        keys = [
+            _key(model, model.index(r, 0, QModelIndex()))
+            for r in range(model.rowCount(QModelIndex()))
+        ]
+        assert keys == expected
+
+
+def test_label_group_child_title_shows_no_relations(qtmodeltester: Any) -> None:
+    from PySide6.QtCore import Qt
+
+    from mcp_coder.hub.core.assess.relations import RELATIONS, Relation
+
+    relations = (Relation("↳", (DEFAULT_REPO, 1), "↳ sub-issue of #1"),)
+    child = _row(2, cells=CellMap({RELATIONS.name: relations}))
+    model = _model()
+    model.apply_snapshot(_pinned_snapshot(child))
+    qtmodeltester.check(model, force_py=True)
+    index = model.index_of(child.key).siblingAtColumn(TITLE_COL)
+    assert _key(model, index.parent()) == LABEL_BUG_KEY
+    assert model.data(index) == "Issue 2"
+    assert model.data(index, Qt.ItemDataRole.ToolTipRole) == "Issue 2"
 
 
 def test_index_of_and_snapshot(qtmodeltester: Any) -> None:
