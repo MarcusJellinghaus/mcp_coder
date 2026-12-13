@@ -11,6 +11,8 @@ from mcp_coder.hub.core.assess.jenkins_mismatch import (
     LAUNCH_BOT_OFF,
 )
 from mcp_coder.hub.core.assess.next_action import (
+    CLOSE_EPIC,
+    NO_ACTION,
     PR_NOT_CHECKED_WHY,
     REANALYSIS_WHY,
     REVIEW_FOLLOW_UP,
@@ -27,6 +29,7 @@ from mcp_coder.hub.core.model import (
     Attention,
     Fact,
     IssueKey,
+    LinkIndex,
     RowFacts,
 )
 from mcp_coder.hub.core.settings import Settings
@@ -38,11 +41,14 @@ from tests.hub.builders import (
     DEFAULT_REPO,
     NOW,
     FnContributor,
+    make_context,
 )
 from tests.hub.core.assess.next_action_rows import (
     BLOCKER,
     BOT_ON,
     BUSY,
+    CATALOGUE,
+    KEY,
     OFF,
     ON,
     OTHER_BLOCKER,
@@ -327,6 +333,46 @@ def test_your_turn(labels: tuple[str, ...], text: str) -> None:
 def test_waiting_for_others() -> None:
     row = _row(_facts(assignees=["alice", "bob"]))
     assert row.next_action == "waiting for @alice, @bob"
+
+
+def _epic_ctx(links: LinkIndex) -> AssessContext:
+    return make_context(labels=CATALOGUE, global_facts=SUMMARY_OK, links=links)
+
+
+@pytest.mark.parametrize(
+    "links",
+    [
+        LinkIndex(is_parent=frozenset({KEY}), progress={KEY: (2, 5)}),
+        LinkIndex(is_parent=frozenset({KEY})),
+    ],
+    ids=["open sub-issues", "no progress entry"],
+)
+def test_ignore_status_parent_with_open_sub_issues_has_no_action(
+    links: LinkIndex,
+) -> None:
+    row = _row(_facts(("Epic", S04)), _epic_ctx(links))
+    assert row.next_action == NO_ACTION
+    assert row.attention is Attention.NONE
+
+
+def test_ignore_status_parent_with_all_sub_issues_closed_says_close_the_epic() -> None:
+    links = LinkIndex(is_parent=frozenset({KEY}), progress={KEY: (5, 5)})
+    row = _row(_facts(("Epic", S04)), _epic_ctx(links))
+    assert row.next_action == CLOSE_EPIC
+    assert row.attention is Attention.YELLOW
+    assert "all sub-issues closed" in row.attention_reasons
+
+
+def test_ignore_status_non_parent_keeps_the_hold_text() -> None:
+    row = _row(_facts(("Epic", S04)), _epic_ctx(LinkIndex()))
+    assert row.next_action == "on hold: label Epic"
+
+
+def test_ignore_status_context_row_gets_no_next_action() -> None:
+    links = LinkIndex(is_parent=frozenset({KEY}), progress={KEY: (5, 5)})
+    row = _row(_facts(("Epic", S04)), _epic_ctx(links), selected_by=("all_open",))
+    assert row.context is True
+    assert row.next_action == ""
 
 
 def test_context_rows_get_no_next_action() -> None:
