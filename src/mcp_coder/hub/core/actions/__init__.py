@@ -4,11 +4,12 @@ from __future__ import annotations
 
 from .assign import ASSIGN_ME, UNASSIGN_ME
 from .base import Action
+from .dependabot import ASK_DEPENDABOT_REBASE, ASK_DEPENDABOT_RECREATE
 from .favourites import ADD_FAVOURITE, ADD_FAVOURITE_DIALOG, REMOVE_FAVOURITE
 from .issue_history import HISTORY
 from .kept_merged import CLEAR_MERGED, DISMISS_MERGED
 from .menu import OPEN_CONFIG, REPOS, RUN_VERIFY
-from .merge import MERGE
+from .merge import MERGE, MERGE_PR
 from .open_console import OPEN_CONSOLE
 from .open_issue import OPEN_ISSUE
 from .open_pr import OPEN_PR
@@ -28,6 +29,9 @@ ACTIONS: list[Action] = [
     RUN_VERIFY,
     ADD_FAVOURITE_DIALOG,
     MERGE,
+    MERGE_PR,
+    ASK_DEPENDABOT_REBASE,
+    ASK_DEPENDABOT_RECREATE,
     OPEN_PR,
     OPEN_ISSUE,
     REFRESH_ISSUE,

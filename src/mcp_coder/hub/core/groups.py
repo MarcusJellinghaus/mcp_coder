@@ -8,7 +8,8 @@ from typing import Protocol
 
 from mcp_coder.mcp_workspace_github import IssueData
 
-from .model import GroupKey, GroupNode, IssueKey, LinkIndex, RowView
+from .model import Attention, GroupKey, GroupNode, IssueKey, LinkIndex, RowView
+from .notify import needs_attention
 from .rows.favourites import is_favourite
 
 FAVOURITES_KEY: GroupKey = ("", 0)
@@ -18,6 +19,9 @@ FAVOURITES_LABEL = "Favourites"
 PR_GROUP_KEY: GroupKey = ("", -1)
 """Sentinel key of the label-only Pull requests without issue group; no issue has number -1."""
 PR_GROUP_LABEL = "Pull requests without issue"
+
+ATTENTION_LINES_MAX = 10
+"""Attention lines a header tooltip lists before ``…and K more``."""
 
 
 class Grouper(Protocol):
@@ -172,6 +176,65 @@ def lift_favourites(
         summary=None,
     )
     return [favourites_group, *out]
+
+
+def _attention_line(row: RowView) -> str:
+    """Return ``<repo>#<n> <title>``, plus `` — <reasons>`` when the row has reasons."""
+    text = f"{row.key[0].split('/')[-1]}#{row.key[1]} {row.title}"
+    if row.attention_reasons:
+        return f"{text} — {'; '.join(row.attention_reasons)}"
+    return text
+
+
+def with_header_attention(nodes: Sequence[GroupNode]) -> list[GroupNode]:
+    """Return ``nodes`` with each header's attention taken from its children.
+
+    Runs last in grouping, after the favourites lift. Only children count,
+    never the header row; context children count for neither the level nor the
+    lines. A node without children is returned unchanged.
+    """
+    out: list[GroupNode] = []
+    for node in nodes:
+        if not node.children:
+            out.append(node)
+            continue
+        level = max(
+            (child.attention for child in node.children if not child.context),
+            default=Attention.NONE,
+        )
+        lines = tuple(
+            _attention_line(child) for child in node.children if needs_attention(child)
+        )
+        out.append(dataclasses.replace(node, attention=level, attention_lines=lines))
+    return out
+
+
+def header_text(node: GroupNode) -> str:
+    """Return ``<label> [summary] — <children>[ · <k> need attention]``.
+
+    ``<children>`` counts all children, context rows included; ``k`` is the
+    number of attention lines.
+    """
+    base = f"{node.label} {node.summary}" if node.summary else node.label
+    text = f"{base} — {len(node.children)}"
+    count = len(node.attention_lines)
+    return f"{text} · {count} need attention" if count else text
+
+
+def header_tooltip(node: GroupNode) -> str | None:
+    """Return the summary, then up to ``ATTENTION_LINES_MAX`` attention lines.
+
+    Returns:
+        The lines joined by newlines, ``…and K more`` after a capped list;
+        ``None`` without summary and lines.
+    """
+    lines = list(node.attention_lines[:ATTENTION_LINES_MAX])
+    extra = len(node.attention_lines) - ATTENTION_LINES_MAX
+    if extra > 0:
+        lines.append(f"…and {extra} more")
+    if node.summary:
+        lines.insert(0, node.summary)
+    return "\n".join(lines) or None
 
 
 GROUPER: Grouper = WorkGroupGrouper()

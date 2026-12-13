@@ -46,6 +46,8 @@ token = "ghp_your_github_personal_access_token_here"
 # Extra logins whose PR/issue comments are trusted, besides repo
 # owners, members and collaborators (e.g. a CI machine user)
 # List GitHub App bots as "<slug>[bot]"; a bare name trusts a user account
+# List bots that open PRs (e.g. "dependabot[bot]") so the hub assesses them
+# Also decides issue-body trust and bot dispatch, not only PR display
 # trusted_commenters = ["your-ci-user"]
 # GitHub traffic log (read by mcp-workspace; opt-in, only `true` enables it)
 # traffic_log = true

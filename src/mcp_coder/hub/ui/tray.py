@@ -1,10 +1,11 @@
 """UI extension: the hub's system tray icon, its menu and close-to-tray.
 
-The icon shows the worst attention level over the compared rows as its colour
-and the number of red and dark red rows as its text; the tooltip carries the
-full sentence. While "Close to tray" is on, closing the window hides it and
-the hub keeps running. Without a system tray nothing of this is created and
-the window closes as usual.
+The icon shows the worst attention level over the rows the window lists as its
+colour and the number of red and dark red rows (issues plus PRs) as its text;
+the tooltip carries the sentence split into issues and PRs, then the reasons.
+While "Close to tray" is on, closing the window hides it and the hub keeps
+running. Without a system tray nothing of this is created and the window
+closes as usual.
 
 Rows rising to red or dark red raise one tray message per publish once the
 start-up gate is open; clicking it shows the window and selects the first
@@ -17,6 +18,7 @@ time, so tests replace them with a fake tray.
 from __future__ import annotations
 
 import logging
+from collections.abc import Sequence
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
@@ -26,10 +28,11 @@ from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
 from ..core.model import Attention, HubSnapshot, IssueKey
 from ..core.notify import (
-    attention_count,
+    attention_counts,
     diff,
     format_notification,
     gate_open,
+    top_reasons,
     worst_level,
 )
 from .base import HubEngineLike
@@ -47,8 +50,8 @@ __all__ = [
     "TRAY_CLASS",
     "HubTray",
     "install",
+    "attention_text",
     "paint_icon",
-    "summary_text",
     "tooltip_text",
     "tray_available",
 ]
@@ -111,22 +114,31 @@ def paint_icon(level: Attention, count: int) -> QIcon:
     return QIcon(pixmap)
 
 
-def tooltip_text(count: int) -> str:
-    """Return the tray tooltip for ``count`` rows needing attention."""
-    if count == 0:
-        text = "mcp-coder hub: no issue needs attention"
-    elif count == 1:
-        text = "mcp-coder hub: 1 issue needs attention"
-    else:
-        text = f"mcp-coder hub: {count} issues need attention"
+def attention_text(issues: int, prs: int) -> str:
+    """Return e.g. ``"3 issues, 10 PRs need attention"``; zero parts are left out."""
+    parts = []
+    if issues:
+        parts.append(f"{issues} issue{'s' if issues != 1 else ''}")
+    if prs:
+        parts.append(f"{prs} PR{'s' if prs != 1 else ''}")
+    if not parts:
+        return "nothing needs attention"
+    verb = "needs" if issues + prs == 1 else "need"
+    return f"{', '.join(parts)} {verb} attention"
+
+
+def tooltip_text(issues: int, prs: int, reasons: Sequence[str] = ()) -> str:
+    """Return the tray tooltip: the attention text, then the reasons that fit.
+
+    One reason per line, in order, stopping at the first that would pass
+    ``TOOLTIP_MAX``; the whole text never exceeds it.
+    """
+    text = "mcp-coder hub: " + attention_text(issues, prs)
+    for reason in reasons:
+        if len(text) + 1 + len(reason) > TOOLTIP_MAX:
+            break
+        text += "\n" + reason
     return text[:TOOLTIP_MAX]
-
-
-def summary_text(count: int) -> str:
-    """Return the start-up summary for ``count`` rows (``count`` above 0)."""
-    if count == 1:
-        return "1 issue needs attention"
-    return f"{count} issues need attention"
 
 
 def _clip(text: str, limit: int) -> str:
@@ -153,10 +165,12 @@ class HubTray(QObject):
         self._prev: HubSnapshot | None = None
         self._level = Attention.NONE
         """Worst level of ``self._prev``."""
-        self._count = 0
-        """Attention count of ``self._prev``."""
-        self._icon_state: tuple[Attention, int] | None = None
-        """``(level, count)`` last painted from a snapshot."""
+        self._counts: tuple[int, int] = (0, 0)
+        """``(issues, prs)`` needing attention in ``self._prev``."""
+        self._reasons: tuple[str, ...] = ()
+        """Attention reasons of the rows needing attention in ``self._prev``."""
+        self._icon_state: tuple[Attention, str] | None = None
+        """``(level, tooltip)`` last painted from a snapshot."""
         self._first_taken_at: datetime | None = None
         self._gate_open = False
         self._target: IssueKey | None = None
@@ -186,7 +200,7 @@ class HubTray(QObject):
 
         icon = TRAY_CLASS(window)
         icon.setIcon(paint_icon(Attention.NONE, 0))
-        icon.setToolTip(tooltip_text(0))
+        icon.setToolTip(tooltip_text(0, 0))
         icon.setContextMenu(menu)
         icon.activated.connect(self._on_activated)  # pylint: disable=no-member
         icon.messageClicked.connect(  # pylint: disable=no-member
@@ -208,29 +222,29 @@ class HubTray(QObject):
         that, each snapshot notifies the rows that rose since the previous
         delivered one, coalesced into one message.
 
-        A snapshot sharing ``scope_rows`` with the previous one (a footer-only
-        publish) reuses the previous level and count and notifies no rows; the
-        icon is repainted only when ``(level, count)`` changes.
+        A snapshot sharing ``rows`` with the previous one (a footer-only
+        publish) reuses the previous level, counts and reasons and notifies no
+        rows; the icon is repainted only when ``(level, tooltip)`` changes.
         """
-        same_rows = (
-            self._prev is not None and snapshot.scope_rows is self._prev.scope_rows
-        )
+        same_rows = self._prev is not None and snapshot.rows is self._prev.rows
         if not same_rows:
             self._level = worst_level(snapshot)
-            self._count = attention_count(snapshot)
-        level, count = self._level, self._count
-        if self.icon is not None and (level, count) != self._icon_state:
-            self.icon.setIcon(paint_icon(level, count))
-            self.icon.setToolTip(tooltip_text(count))
-            self._icon_state = (level, count)
+            self._counts = attention_counts(snapshot)
+            self._reasons = top_reasons(snapshot)
+        level, counts, reasons = self._level, self._counts, self._reasons
+        tooltip = tooltip_text(*counts, reasons)
+        if self.icon is not None and (level, tooltip) != self._icon_state:
+            self.icon.setIcon(paint_icon(level, sum(counts)))
+            self.icon.setToolTip(tooltip)
+            self._icon_state = (level, tooltip)
         if self._first_taken_at is None:
             self._first_taken_at = snapshot.taken_at
         if not self._gate_open:
             if gate_open(snapshot, self._first_taken_at):
                 self._gate_open = True
-                if count:
-                    title = summary_text(count)
-                    self._notify(title, [title], None)
+                if sum(counts):
+                    title = attention_text(*counts)
+                    self._notify(title, [title, *reasons], None)
         elif self._prev is not None and not same_rows:
             notes = diff(self._prev, snapshot)
             if notes:

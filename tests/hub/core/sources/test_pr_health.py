@@ -186,7 +186,8 @@ def _ctx(
 ) -> PollContext:
     return PollContext(
         repos=make_registry(*repos),
-        settings=Settings({}),
+        # No unlinked PR rows: these tests count the reads of issue rows only.
+        settings=Settings({"prs": {"unlinked": "none"}}),
         snapshot=make_snapshot(issues=issues, links=links or LinkIndex()),
         active_keys=frozenset(issues if active is None else active),
         full=False,

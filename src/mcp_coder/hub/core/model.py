@@ -246,6 +246,13 @@ class GroupNode:
     row: RowView | None
     children: list[RowView]
     summary: str | None
+    attention: Attention = Attention.NONE
+    """Worst attention of the non-context children; ``NONE`` without children."""
+    attention_lines: tuple[str, ...] = ()
+    """One line per child needing attention (red / dark red, non-context), children order.
+
+    The header's "need attention" count is ``len(attention_lines)``.
+    """
 
 
 @dataclass(frozen=True)

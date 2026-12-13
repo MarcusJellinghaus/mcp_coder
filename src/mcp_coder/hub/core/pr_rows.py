@@ -11,7 +11,15 @@ from __future__ import annotations
 from collections.abc import Mapping
 
 from .assess.attention import untrusted_reasons
-from .assess.pr_cell import PR_CELL, PrCell, PrFlag, health_flags, merge_ready
+from .assess.pr_cell import (
+    PR_CELL,
+    PR_NO_LAUNCH,
+    PR_SAME_REPO,
+    PrCell,
+    PrFlag,
+    health_flags,
+    merge_ready,
+)
 from .assess.status import ASSIGNEES, assignee_names, assignment_of
 from .favourite_entries import local_favourite_keys
 from .model import AssessContext, Attention, CellKey, CellMap, RowView
@@ -87,6 +95,7 @@ def _pr_cell(data: PrRowData, ref: RepoRef) -> PrCell:
         draft=data.draft,
         flags=(*health_flags(health, ref.auto_merge), *draft_flags),
         merge_ready=merge_ready(health, held=False),
+        mergeable_state=health.mergeable_state,
     )
 
 
@@ -116,6 +125,8 @@ def _row(
             ASSIGNEES.name: assignee_names(list(data.assignees), ctx.me),
             PR_AUTHOR.name: author,
             FOR_ISSUES.name: data.for_issues,
+            PR_SAME_REPO.name: data.same_repo,
+            PR_NO_LAUNCH.name: ctx.options.no_launch,
         }
     )
     return RowView(

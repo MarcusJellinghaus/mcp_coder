@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 from typing import Any
 
 from mcp_coder.hub.core.assess import CONTRIBUTORS
@@ -14,7 +15,7 @@ from mcp_coder.hub.core.groups import (
     PR_GROUP_LABEL,
     FlatGrouper,
 )
-from mcp_coder.hub.core.model import Fact, HubSnapshot, IssueKey
+from mcp_coder.hub.core.model import Attention, Fact, HubSnapshot, IssueKey
 from mcp_coder.hub.core.options import HubOptions
 from mcp_coder.hub.core.publish import PublishInputs, Registries, build_snapshot
 from mcp_coder.hub.core.rows import ROW_SELECTORS
@@ -213,6 +214,33 @@ def test_pr_row_of_hidden_repo_is_not_listed() -> None:
     snapshot = _publish(_state((_pr(PR_A7), _pr(PR_B9))), settings)
     assert PR_B9 not in {row.key for row in snapshot.scope_rows}
     assert _children(snapshot, PR_GROUP_KEY) == [PR_A7]
+
+
+def _red_pr(key: IssueKey) -> PrRowData:
+    """Return a PR row whose untrusted author makes it dark red."""
+    health = dataclasses.replace(
+        HEALTH_7, pr_number=key[1], pr_author="eve", author_trusted=False
+    )
+    return dataclasses.replace(_pr(key), health=health)
+
+
+def test_red_pr_row_gives_the_pr_group_its_attention() -> None:
+    snapshot = _publish(_state((_red_pr(PR_A7), _pr(PR_A8))))
+    group = next(g for g in snapshot.groups if g.key == PR_GROUP_KEY)
+    assert group.attention == Attention.DARK_RED
+    assert group.attention_lines == ("a#7 PR 7 — untrusted PR author @eve",)
+
+
+def test_red_favourite_row_gives_the_favourites_group_its_attention() -> None:
+    settings = {"favourites": {"local": ["owner/a#7"]}}
+    snapshot = _publish(_state((_red_pr(PR_A7), _pr(PR_A8))), settings)
+    favourites = snapshot.groups[0]
+    assert favourites.key == FAVOURITES_KEY
+    assert favourites.attention == Attention.DARK_RED
+    assert len(favourites.attention_lines) == 1
+    pr_group = next(g for g in snapshot.groups if g.key == PR_GROUP_KEY)
+    assert pr_group.attention == Attention.NONE
+    assert pr_group.attention_lines == ()
 
 
 def test_column_filter_applies_to_pr_rows() -> None:

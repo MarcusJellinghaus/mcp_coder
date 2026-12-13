@@ -12,7 +12,7 @@ from mcp_coder.hub.core.sources import pr_health as pr_health_module
 import functools
 from dataclasses import dataclass, field, replace
 from datetime import timedelta
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -24,6 +24,7 @@ from mcp_coder.hub.core.sources.open_prs import (
     branch_issue_numbers,
     closing_issue_numbers,
     is_mine,
+    is_same_repo,
 )
 from mcp_coder.hub.core.sources.pr_health import (
     OPEN_PRS,
@@ -47,6 +48,7 @@ OTHER = "owner/other"
 REPO_URL = "https://github.com/owner/repo"
 OTHER_URL = "https://github.com/owner/other"
 UPDATED = "2026-01-01T00:00:00Z"
+_MISSING: Any = object()
 
 FINAL = PrHealth(
     issue_number=None,
@@ -82,6 +84,8 @@ class Env:  # pylint: disable=too-many-instance-attributes
     events: list[tuple[str, str]] = field(default_factory=list)
     assessed_prs: list[int] = field(default_factory=list)
     closing_calls: list[int] = field(default_factory=list)
+    bypass: list[frozenset[int]] = field(default_factory=list)
+    """``bypass_prs`` of every ``PullRequestCache.load``."""
 
     def count(self, event: str, url: str | None = None) -> int:
         """Number of recorded ``event``s, optionally of one repo URL."""
@@ -117,8 +121,9 @@ class FakeCacheClass:
         self._kind = kind
 
     def load(self, manager: Any, *, bypass_prs: frozenset[int] = frozenset()) -> Any:
-        """Record the load."""
-        del bypass_prs
+        """Record the load and, for the PR cache, its ``bypass_prs``."""
+        if self._kind == "pr":
+            self._env.bypass.append(bypass_prs)
         self._env.events.append((f"{self._kind}.load", manager.repo_url))
         return FakeCache(self._env, self._kind, manager.repo_url)
 
@@ -249,6 +254,51 @@ def _numbers(open_prs: OpenPrs) -> list[int]:
 )
 def test_branch_issue_numbers(branch: str, expected: set[int]) -> None:
     assert branch_issue_numbers(branch) == expected
+
+
+@pytest.mark.parametrize(
+    ("label", "expected"),
+    [
+        ("owner:topic", True),
+        ("OWNER:topic", True),
+        ("fork:topic", False),
+        ("owner", False),
+        ("", False),
+        (None, False),
+        (_MISSING, False),
+    ],
+)
+def test_is_same_repo(label: Any, expected: bool) -> None:
+    pr: dict[str, Any] = dict(_pr(1))
+    if label is _MISSING:
+        del pr["head_label"]
+    else:
+        pr["head_label"] = label
+    assert is_same_repo(cast(OpenPullRequest, pr), "Owner") is expected
+
+
+@pytest.mark.parametrize(
+    ("label", "expected"),
+    [("owner:topic-8", True), ("OWNER:topic-8", True), ("fork:topic-8", False)],
+)
+def test_row_same_repo_from_head_label(env: Env, label: str, expected: bool) -> None:
+    pr = _pr(8)
+    pr["head_label"] = label
+    env.prs[REPO_URL] = [pr]
+
+    row = _open_prs(PrHealthSource(clock=FakeClock()), _ctx()).rows[0]
+
+    assert row.same_repo is expected
+
+
+def test_row_without_head_label_is_a_fork(env: Env) -> None:
+    pr = _pr(8)
+    del pr["head_label"]  # type: ignore[misc]
+    env.prs[REPO_URL] = [pr]
+
+    row = _open_prs(PrHealthSource(clock=FakeClock()), _ctx()).rows[0]
+
+    assert row.same_repo is False
 
 
 def test_is_mine_compares_casefolded() -> None:
@@ -633,6 +683,37 @@ def test_row_carries_the_pr_fields(env: Env) -> None:
     assert (row.assignees, row.draft, row.head_branch) == (("a",), False, "b")
     assert row.health == replace(FINAL, pr_number=8)
     assert row.error is None
+
+
+# ------------------------------------------------------------ forced PR rows
+
+
+def test_forced_pr_row_key_is_bypassed(env: Env) -> None:
+    env.prs[REPO_URL] = [_pr(7), _pr(8)]
+    clock = FakeClock()
+    source = PrHealthSource(clock=clock)
+    source.poll(_ctx())
+    assert env.bypass == [frozenset()]
+
+    clock.advance(timedelta(seconds=10))
+    source.poll(replace(_ctx(), forced=frozenset({(REPO, 8)})))
+
+    assert env.bypass[-1] == frozenset({8})
+
+
+def test_forced_key_without_a_pr_row_adds_nothing(env: Env) -> None:
+    env.prs[REPO_URL] = [_pr(7)]
+    env.prs[OTHER_URL] = [_pr(3, repo=OTHER)]
+    clock = FakeClock()
+    source = PrHealthSource(clock=clock)
+    ctx = _ctx(repos=("repo", "other"))
+    source.poll(ctx)
+
+    clock.advance(timedelta(seconds=10))
+    env.bypass.clear()
+    source.poll(replace(ctx, forced=frozenset({(REPO, 99), (OTHER, 7)})))
+
+    assert env.bypass == [frozenset(), frozenset()]
 
 
 # ------------------------------------------------------------ open_pr_numbers

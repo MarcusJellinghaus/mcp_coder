@@ -210,7 +210,7 @@ def test_toggles_are_raised_push_buttons_in_labelled_groups(
             labels.append(widget.text())
             assert index > 0
             assert actions[index - 1].isSeparator(), widget.text()
-    assert labels == ["Show:", "Automation:"]
+    assert labels == ["PRs:", "Show:", "Automation:"]
 
     assert window.toggle_actions["show_bot"].text() == "Bot"
     launch_bot = window.toggle_actions["launch_bot"]

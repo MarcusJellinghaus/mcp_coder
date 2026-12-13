@@ -44,6 +44,8 @@ class PrRowData:  # pylint: disable=too-many-instance-attributes
     for_issues: tuple[int, ...]
     health: PrHealth | None
     error: str | None
+    same_repo: bool = False
+    """The PR's head branch is in the base repo (``head_label`` owner); fork or unknown → False."""
 
 
 @dataclass(frozen=True)
@@ -72,6 +74,17 @@ def is_mine(pr: OpenPullRequest, me: str | None) -> bool:
     wanted = me.casefold()
     logins = [pr["user"], *pr.get("assignees", []), *pr.get("requested_reviewers", [])]
     return any(login is not None and login.casefold() == wanted for login in logins)
+
+
+def is_same_repo(pr: OpenPullRequest, owner: str) -> bool:
+    """Return whether the PR's head branch lives in the base repo.
+
+    Compares the owner part of ``head_label`` (``owner:branch``) casefolded with
+    ``owner``; a missing or malformed label counts as a fork.
+    """
+    label = pr.get("head_label") or ""
+    head_owner, sep, _ = label.partition(":")
+    return bool(sep) and head_owner.casefold() == owner.casefold()
 
 
 def branch_issue_numbers(branch: str) -> set[int]:

@@ -168,6 +168,61 @@ def test_label_only_group_tooltip_is_its_summary(qtmodeltester: Any) -> None:
     assert _data(model, "title", Qt.ItemDataRole.ForegroundRole) is None
 
 
+def _attention_node(lines: tuple[str, ...]) -> GroupNode:
+    return GroupNode(
+        key=(DEFAULT_REPO, 100),
+        label="Epic",
+        row=None,
+        children=[_row(2), _row(3)],
+        summary=None,
+        attention=Attention.DARK_RED,
+        attention_lines=lines,
+    )
+
+
+def test_label_only_group_shows_its_attention(qtmodeltester: Any) -> None:
+    from PySide6.QtCore import Qt
+
+    from mcp_coder.hub.core.groups import header_text
+    from mcp_coder.hub.ui.tree_model import ATTENTION_COLOURS, HubTreeModel
+
+    node = _attention_node(("repo#2 Issue 2",))
+    model = HubTreeModel(ORDERED_COLUMNS)
+    model.apply_snapshot(make_snapshot(rows=node.children, groups=(node,)))
+    qtmodeltester.check(model, force_py=True)
+
+    assert _data(model, "title", Qt.ItemDataRole.DisplayRole) == header_text(node)
+    assert _data(model, "title", Qt.ItemDataRole.DisplayRole) == (
+        "Epic — 2 · 1 need attention"
+    )
+    assert _data(model, "title", Qt.ItemDataRole.ToolTipRole) == "repo#2 Issue 2"
+    for column in COL:
+        assert (
+            _data(model, column, Qt.ItemDataRole.BackgroundRole)
+            == ATTENTION_COLOURS[Attention.DARK_RED]
+        ), column
+
+
+def test_changed_attention_lines_repaint_the_header(qtmodeltester: Any) -> None:
+    import dataclasses
+
+    from mcp_coder.hub.ui.tree_model import HubTreeModel
+
+    node = _attention_node(("repo#2 Issue 2",))
+    model = HubTreeModel(ORDERED_COLUMNS)
+    model.apply_snapshot(make_snapshot(rows=node.children, groups=(node,)))
+    qtmodeltester.check(model, force_py=True)
+
+    changed: list[Any] = []
+    # pylint: disable-next=no-member  # inherited Qt signal
+    model.dataChanged.connect(lambda tl, br, *_: changed.append(tl))
+    lines = ("repo#2 Issue 2", "repo#3 Issue 3")
+    new = dataclasses.replace(node, attention_lines=lines)
+    model.apply_snapshot(make_snapshot(rows=node.children, groups=(new,)))
+    headers = [i for i in changed if not i.parent().isValid()]
+    assert [(i.row(), i.column()) for i in headers] == [(0, 0)]
+
+
 def _relations_row(number: int = 2) -> RowView:
     from mcp_coder.hub.core.assess.relations import RELATIONS, Relation
 

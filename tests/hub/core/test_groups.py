@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from mcp_coder.hub.core.groups import (
+    ATTENTION_LINES_MAX,
     FAVOURITES_KEY,
     FAVOURITES_LABEL,
     GROUPER,
@@ -13,9 +14,19 @@ from mcp_coder.hub.core.groups import (
     FlatGrouper,
     WorkGroupGrouper,
     append_pr_group,
+    header_text,
+    header_tooltip,
     lift_favourites,
+    with_header_attention,
 )
-from mcp_coder.hub.core.model import GroupKey, GroupNode, IssueKey, LinkIndex, RowView
+from mcp_coder.hub.core.model import (
+    Attention,
+    GroupKey,
+    GroupNode,
+    IssueKey,
+    LinkIndex,
+    RowView,
+)
 from tests.hub.builders import DEFAULT_REPO, make_issue, make_row
 
 EPIC: IssueKey = (DEFAULT_REPO, 10)
@@ -321,3 +332,124 @@ def test_lift_favourites_drops_emptied_pr_group() -> None:
     pr_row = make_row(key=(DEFAULT_REPO, 8), title="PR 8", kind="pr", selected_by=FAV)
     out = lift_favourites(append_pr_group([], [pr_row]), [pr_row])
     assert [node.key for node in out] == [FAVOURITES_KEY]
+
+
+def _label_node(*children: RowView, summary: str | None = None) -> GroupNode:
+    return GroupNode(
+        key=EPIC, label="#10 Epic", row=None, children=list(children), summary=summary
+    )
+
+
+def _single_with_attention(node: GroupNode) -> GroupNode:
+    out = with_header_attention([node])
+    assert len(out) == 1
+    return out[0]
+
+
+def test_header_attention_dark_red_child_sets_level_and_line() -> None:
+    red = make_row(
+        key=("owner/repo", 5),
+        title="Broken",
+        attention=Attention.DARK_RED,
+        attention_reasons=("untrusted PR author @eve",),
+    )
+    plain = make_row(key=("owner/repo", 6), title="Fine")
+    node = _single_with_attention(_label_node(plain, red))
+    assert node.attention == Attention.DARK_RED
+    assert node.attention_lines == ("repo#5 Broken — untrusted PR author @eve",)
+
+
+def test_header_attention_line_without_reasons_has_no_dash() -> None:
+    red = make_row(key=("owner/repo", 5), title="Broken", attention=Attention.RED)
+    node = _single_with_attention(_label_node(red))
+    assert node.attention_lines == ("repo#5 Broken",)
+
+
+def test_header_attention_joins_several_reasons() -> None:
+    red = make_row(
+        key=("owner/repo", 5),
+        title="Broken",
+        attention=Attention.RED,
+        attention_reasons=("a", "b"),
+    )
+    node = _single_with_attention(_label_node(red))
+    assert node.attention_lines == ("repo#5 Broken — a; b",)
+
+
+def test_header_attention_ignores_red_context_child() -> None:
+    context = make_row(
+        key=("owner/repo", 5), title="Ctx", attention=Attention.RED, context=True
+    )
+    yellow = make_row(key=("owner/repo", 6), title="Y", attention=Attention.YELLOW)
+    node = _single_with_attention(_label_node(context, yellow))
+    assert node.attention == Attention.YELLOW
+    assert node.attention_lines == ()
+
+
+def test_header_attention_yellow_children_give_level_without_lines() -> None:
+    yellow = make_row(key=("owner/repo", 6), title="Y", attention=Attention.YELLOW)
+    node = _single_with_attention(_label_node(yellow))
+    assert node.attention == Attention.YELLOW
+    assert node.attention_lines == ()
+
+
+def test_header_attention_ignores_the_header_row() -> None:
+    header = make_row(key=EPIC, title="Epic", attention=Attention.DARK_RED)
+    child = make_row(key=CHILD_A, title="Child")
+    node = _single_with_attention(_node(header, child))
+    assert node.attention == Attention.NONE
+    assert node.attention_lines == ()
+
+
+def test_header_attention_keeps_node_without_children() -> None:
+    row = make_row(key=EPIC, title="Epic", attention=Attention.DARK_RED)
+    plain = _node(row)
+    node = _single_with_attention(plain)
+    assert node is plain
+    assert node.attention == Attention.NONE
+
+
+def test_header_attention_is_value_equal_across_calls() -> None:
+    red = make_row(key=("owner/repo", 5), title="Broken", attention=Attention.RED)
+    nodes = [_label_node(red, _row(CHILD_A))]
+    assert with_header_attention(nodes) == with_header_attention(nodes)
+
+
+def test_header_text_without_summary_or_attention() -> None:
+    node = GroupNode(PR_GROUP_KEY, PR_GROUP_LABEL, None, [_row(CHILD_A)], None)
+    assert header_text(node) == "Pull requests without issue — 1"
+
+
+def test_header_text_with_summary() -> None:
+    node = _label_node(_row(CHILD_A), _row(CHILD_B), summary="(3/5)")
+    assert header_text(node) == "#10 Epic (3/5) — 2"
+
+
+def test_header_text_with_attention_count() -> None:
+    reds = [
+        make_row(key=("owner/repo", n), title=f"PR {n}", attention=Attention.RED)
+        for n in (1, 2)
+    ]
+    node = _single_with_attention(_label_node(*reds, _row(CHILD_A)))
+    assert header_text(node) == "#10 Epic — 3 · 2 need attention"
+
+
+def test_header_tooltip_summary_first() -> None:
+    node = GroupNode(EPIC, "#10 Epic", None, [], "(1/3)", Attention.RED, ("x", "y"))
+    assert header_tooltip(node) == "(1/3)\nx\ny"
+
+
+def test_header_tooltip_summary_alone() -> None:
+    assert header_tooltip(_label_node(_row(CHILD_A), summary="(1/3)")) == "(1/3)"
+
+
+def test_header_tooltip_none_without_summary_and_lines() -> None:
+    assert header_tooltip(_label_node(_row(CHILD_A))) is None
+
+
+def test_header_tooltip_caps_the_lines() -> None:
+    lines = tuple(f"line {n}" for n in range(ATTENTION_LINES_MAX + 2))
+    node = GroupNode(EPIC, "#10 Epic", None, [], None, Attention.RED, lines)
+    tip = header_tooltip(node)
+    assert tip is not None
+    assert tip.splitlines() == [*lines[:ATTENTION_LINES_MAX], "…and 2 more"]

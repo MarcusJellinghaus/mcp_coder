@@ -393,7 +393,7 @@ A row is an issue, or an open PR that no issue row shows (R-43). Issue rows are 
 | `view_mode` | `ViewMode` | `hub.json` `view_mode` (§3) | R-05 |
 | `scope_rows` | `tuple[RowView, ...]` | rows of the view mode's scope before the filter stage; value lists of the column filters (F8) | R-108 |
 | `rows` | `tuple[RowView, ...]` | `scope_rows` that pass the Show filters and the column filters (`row_passes`) | R-04, R-10 |
-| `groups` | `tuple[GroupNode, ...]` | grouper; the one tree every front-end renders | R-12 |
+| `groups` | `tuple[GroupNode, ...]` | grouper; the one tree every front-end renders. Each node with children carries `attention` (worst level of its non-context children) and `attention_lines` (one line per red / dark-red non-context child), set by `groups.with_header_attention` after the favourites lift | R-12, R-105 |
 | `repos` | `Mapping[RepoName, RepoState(last_fetched, stale, paused, error)]` | issue cache (`stale` from the age of `last_fetched`, §4.1), registry and `issue_cache` errors (§4.1), engine | R-16 |
 | `sources` | `Mapping[str, SourceState(last_ok, last_error, next_due, running, last_started)]` | engine; `last_error` = the error of the latest run (`None` after a successful one); `last_started` = start time of the latest run, set when it starts | N-01 |
 | `cycles` | `Mapping[str, CycleState(running, last_run, last_error, paused_until, rate_limited)]` | engine; `rate_limited` = the latest run returned a rate limit with its partial result | N-01 |
@@ -416,7 +416,7 @@ A row is an issue, or an open PR that no issue row shows (R-43). Issue rows are 
 
 Footer segments (`id`, `order`, `zone`): `last_fetch` 10, `engine_state` 20, `settings_notice` 25, `rate_limit` 30, `kept_merged` 32 (`merged: N` over the scope rows, hidden at 0) — left; `sessions` 35, `launch_bot` 40, `executors` 45 (`Jenkins: <busy> busy · queue <n>`, `Jenkins: <busy>/<capacity> busy · queue <n>` with capacity configured; server busy / total in the tooltip) — centre; `cpu` 50, `filters_active` 60 — right. Orders are distinct.
 
-Notifications (attention transitions into red / dark red) are not part of `HubSnapshot`: F11's tray extension computes them with `notify.diff` over the non-context `scope_rows` of two delivered snapshots, only for keys present in both, and only once the start-up gate is open.
+Notifications (attention transitions into red / dark red) are not part of `HubSnapshot`: F11's tray extension computes them with `notify.diff` over the non-context `rows` (not `scope_rows`, so what the window lists) of two delivered snapshots, only for keys present in both, and only once the start-up gate is open.
 
 ### 4.12 Hub settings (`hub.json`)
 
@@ -437,7 +437,7 @@ An unreadable `hub.json` (not a JSON object, zero bytes, NUL bytes) → the sett
 | `log` | `{level}` | F6 | `INFO` | R-82 |
 | `ui` | `{theme: "system" \| "light" \| "dark"}` | hub UI (#1732) | `system`; unknown value → `system` | — |
 | `favourites.local` | `list[str]` of `owner/repo#N`, this machine's favourites, issue or PR numbers; cleaned on every read and write; written by `HubEngine.set_local_favourite`, pruned after a full publish (an entry goes only when it is no open issue and its repo's fetched open-PR list lacks it) | F11 | `[]` | R-100 |
-| `prs.unlinked` | `mine` / `all` / `none`: which open PRs without an issue row get a row; mine = author, assignee or requested reviewer is me (`me` unknown → none) | #1726 | `mine`; an invalid value → `mine` | R-43 |
+| `prs.unlinked` | `mine` / `all` / `none`: which open PRs without an issue row get a row; mine = author, assignee or requested reviewer is me (`me` unknown → none) | #1726 | `all`; an invalid value → `all` | R-43 |
 
 The favourite label (R-100) is not a `hub.json` key: it is a `labels.json` `hub_labels` entry (`"favourite": true`).
 

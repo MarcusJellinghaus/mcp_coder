@@ -11,11 +11,12 @@ from mcp_coder.hub.core.model import Attention, RowView, SourceState
 from mcp_coder.hub.core.notify import (
     GATE_TIMEOUT,
     Notification,
-    attention_count,
+    attention_counts,
     compared_rows,
     diff,
     format_notification,
     gate_open,
+    top_reasons,
     worst_level,
 )
 from tests.hub.builders import DEFAULT_REPO, NOW, make_row, make_snapshot
@@ -110,7 +111,7 @@ def test_diff_empty_reasons_give_empty_reason() -> None:
     assert diff(prev, new) == [Notification(KEY, Attention.RED, "")]
 
 
-def test_diff_keeps_new_scope_rows_order() -> None:
+def test_diff_keeps_new_rows_order() -> None:
     first = ("owner/repo", 5)
     second = ("owner/repo", 2)
     prev = make_snapshot(rows=[make_row(key=second), make_row(key=first)])
@@ -131,7 +132,7 @@ def test_compared_rows_skips_context_rows() -> None:
     assert compared_rows(make_snapshot(rows=[plain, context])) == {plain.key: plain}
 
 
-def test_attention_count_counts_red_and_dark_red_non_context() -> None:
+def test_attention_counts_count_red_and_dark_red_non_context() -> None:
     rows = [
         make_row(key=("owner/repo", 1), attention=Attention.NONE),
         make_row(key=("owner/repo", 2), attention=Attention.YELLOW),
@@ -140,7 +141,68 @@ def test_attention_count_counts_red_and_dark_red_non_context() -> None:
         make_row(key=("owner/repo", 5), attention=Attention.RED, context=True),
     ]
 
-    assert attention_count(make_snapshot(rows=rows)) == 2
+    assert attention_counts(make_snapshot(rows=rows)) == (2, 0)
+
+
+def test_attention_counts_split_issues_and_prs() -> None:
+    rows = [
+        make_row(key=("owner/repo", 1), attention=Attention.RED),
+        make_row(key=("owner/repo", 2), attention=Attention.RED, kind="pr"),
+        make_row(key=("owner/repo", 3), attention=Attention.DARK_RED, kind="pr"),
+        make_row(key=("owner/repo", 4), attention=Attention.YELLOW, kind="pr"),
+        make_row(
+            key=("owner/repo", 5), attention=Attention.RED, kind="pr", context=True
+        ),
+    ]
+
+    assert attention_counts(make_snapshot(rows=rows)) == (1, 2)
+
+
+def test_row_only_in_scope_rows_is_not_counted_nor_notified() -> None:
+    shown = make_row(key=("owner/repo", 1))
+    hidden_before = make_row(key=("owner/repo", 2))
+    hidden_after = make_row(
+        key=("owner/repo", 2), attention=Attention.RED, attention_reasons=("CI",)
+    )
+    prev = make_snapshot(rows=[shown], scope_rows=(shown, hidden_before))
+    new = make_snapshot(rows=[shown], scope_rows=(shown, hidden_after))
+
+    assert attention_counts(new) == (0, 0)
+    assert worst_level(new) is Attention.NONE
+    assert top_reasons(new) == ()
+    assert not diff(prev, new)
+
+
+def test_top_reasons_deduplicate_in_rows_order() -> None:
+    rows = [
+        make_row(
+            key=("owner/repo", 1),
+            attention=Attention.RED,
+            attention_reasons=("CI failed", "stale PR"),
+        ),
+        make_row(
+            key=("owner/repo", 2),
+            attention=Attention.YELLOW,
+            attention_reasons=("not red",),
+        ),
+        make_row(
+            key=("owner/repo", 3),
+            attention=Attention.DARK_RED,
+            attention_reasons=("branch not found", "CI failed"),
+        ),
+        make_row(
+            key=("owner/repo", 4),
+            attention=Attention.RED,
+            attention_reasons=("context",),
+            context=True,
+        ),
+    ]
+
+    assert top_reasons(make_snapshot(rows=rows)) == (
+        "CI failed",
+        "stale PR",
+        "branch not found",
+    )
 
 
 def test_worst_level_is_max_over_non_context_rows() -> None:
@@ -176,7 +238,7 @@ def test_unowned_row_tints_only_and_never_notifies(
     new = make_snapshot(rows=[_unowned_row(Attention.YELLOW), *others])
 
     assert worst_level(new) is level
-    assert attention_count(new) == count
+    assert attention_counts(new) == (count, 0)
     assert not diff(prev, new)
 
 
