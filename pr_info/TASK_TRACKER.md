@@ -77,9 +77,9 @@ See [step_7.md](./steps/step_7.md)
 ### Step 8: Docs
 See [step_8.md](./steps/step_8.md)
 
-- [ ] Implementation (docs only, no code)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (docs only, no code)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 
