@@ -17,6 +17,9 @@ ASSIGNEES: CellKey[tuple[str, ...]] = CellKey("assignees")
 IGNORED_STATUS: CellKey[IgnoreLabel] = CellKey("ignored_status")
 """The issue's ignore_status label; set instead of a status."""
 
+LABELS: CellKey[tuple[str, ...]] = CellKey("labels")
+"""The issue's labels without ``status-*`` ones, in issue order."""
+
 TWO_LABELS_REASON = "2+ status labels"
 """Start of the attention reason for an issue with 2+ status labels."""
 
@@ -51,7 +54,7 @@ class StatusContributor:
     order = 100
 
     def contribute(self, facts: RowFacts, ctx: AssessContext, draft: RowDraft) -> None:
-        """Set the status labels, status, category, assignment and assignees.
+        """Set the status labels, status, category, assignment, assignees and labels.
 
         2+ or unknown status labels leave the status ``None`` and raise a dark
         red reason. An ``ignore_status`` label replaces the status: the
@@ -68,6 +71,13 @@ class StatusContributor:
             self._resolve_status(issue["labels"], facts, ctx, draft)
         draft.assignment = assignment_of(issue["assignees"], ctx.me)
         draft.set_cell(ASSIGNEES, assignee_names(issue["assignees"], ctx.me))
+        # The cached labels, not the pending label: the column and the label
+        # groups describe the issue as GitHub has it.
+        cached_status = set(status_labels(issue["labels"]))
+        draft.set_cell(
+            LABELS,
+            tuple(label for label in issue["labels"] if label not in cached_status),
+        )
 
     @staticmethod
     def _resolve_status(

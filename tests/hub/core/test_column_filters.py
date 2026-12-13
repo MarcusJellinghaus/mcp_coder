@@ -198,6 +198,7 @@ def test_filterable_columns_of_registry() -> None:
         "session",
         "assigned_to",
         "author",
+        "labels",
     }
     for spec in COLUMNS:
         if spec.id in columns:

@@ -11,6 +11,7 @@ from mcp_coder.hub.core.assess.base import RowDraft
 from mcp_coder.hub.core.assess.status import (
     ASSIGNEES,
     IGNORED_STATUS,
+    LABELS,
     StatusContributor,
     assignee_names,
 )
@@ -174,3 +175,25 @@ def test_label_without_ignore_status_keeps_the_status() -> None:
     assert draft.status is not None
     assert draft.status.name == S04
     assert IGNORED_STATUS.name not in draft.cells
+
+
+@pytest.mark.parametrize(
+    ("labels", "expected"),
+    [
+        (["hub", S02, "bug"], ("hub", "bug")),
+        ([S02], ()),
+        ([], ()),
+    ],
+    ids=["mixed", "status_only", "none"],
+)
+def test_labels_cell_drops_status_labels(
+    labels: list[str], expected: tuple[str, ...]
+) -> None:
+    assert _draft(labels).cells[LABELS.name] == expected
+
+
+def test_labels_cell_uses_cached_labels_not_pending() -> None:
+    ctx = make_context(
+        memory={(DEFAULT_REPO, 1): RowMemory(pending_label=PendingLabel(S04))}
+    )
+    assert _draft(["bug", S02], ctx=ctx).cells[LABELS.name] == ("bug",)

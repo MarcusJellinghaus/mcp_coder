@@ -13,6 +13,7 @@ from .basic import (
     TITLE_COLUMN,
 )
 from .jenkins import JENKINS_COLUMN
+from .labels import LABELS_COLUMN
 from .pr import PR_COLUMN
 from .session import SESSION_COLUMN
 from .tasks import TASKS_COLUMN
@@ -30,5 +31,6 @@ COLUMNS: list[ColumnSpec] = [
     NEXT_ACTION_COLUMN,
     ASSIGNED_TO_COLUMN,
     AUTHOR_COLUMN,
+    LABELS_COLUMN,
     TASKS_COLUMN,
 ]
