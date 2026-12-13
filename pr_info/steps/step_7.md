@@ -41,8 +41,9 @@ def install(window: HubMainWindow, bridge: QtSnapshotBridge, app: QApplication,
   `set_payload(new)`. Never calls `run_action` (every action's finish publishes a snapshot: it would
   loop).
 - **Handler** `open_dependency_chart`: not ok or no key → return; payload not a `ChartPayload` →
-  `TypeError`. Reuse the first dialog in `DIALOGS` whose `payload.members` contains `key` (set the new
-  payload, `closed = False`), else create one: parent `QApplication.activeWindow()`, but never another
+  `TypeError`. Reuse the first dialog in `DIALOGS` whose `payload.members` contains `key` (first
+  `closed = False`, then `set_payload(payload)`, so the notes are rebuilt without the "group no longer
+  open" note), else create one: parent `QApplication.activeWindow()`, but never another
   `ChartDialog` (use its `parentWidget()`); append to `DIALOGS`; remove on `finished` / `destroyed`;
   `keep_until_finished(dialog)` without a parent. Then un-minimise, `show`, `raise_`, `activateWindow`.
 - **Extension** `install`: `bridge.snapshot_ready.connect(partial(_on_snapshot, load_label_catalogue()))`
@@ -72,6 +73,8 @@ catalogue from `make_catalogue()` (no `install` needed).
 
 - handler with an ok result opens one non-modal dialog; a second call for another member of the same
   group reuses it (`len(DIALOGS) == 1`); a failed result opens nothing; a wrong payload type raises.
+- reuse of a closed dialog (made `closed` by `_on_snapshot`): a new ok result for one of its members
+  sets `closed is False` and the label text no longer contains "group no longer open — not updating".
 - right-click menu on a chained issue row shows "Dependency chart" (via `window.row_menu`, with a
   `FakeActionRunner` result) and opens the dialog.
 - `_on_snapshot` with a changed group updates `payload`; an identical snapshot leaves the payload object

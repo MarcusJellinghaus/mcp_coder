@@ -22,7 +22,8 @@ bullet, tables unchanged in shape). No code changes. One commit.
      without open blockers among the group's ranked issues at step 1, each blocked issue one step after
      its latest blocker; outside, count-only and parent blockers add no step); an arrow per
      blocker → blocked link, dashed at parents; critical path strong, slack light, slack 0 off a
-     critical path neutral; cycles marked and listed, not drawn; outside blockers listed; legend; light
+     critical path neutral; cycles (also through parents) marked and listed, not drawn; links at a
+     parent without a bar listed as text; outside blockers listed; legend; light
      and dark theme; follows the hub zoom and new snapshots ("group no longer open" note when the group
      is gone); double-click opens the issue.
 2. `data-model.md`: new **§4.14 Dependency chart (`ChartPayload`)** after §4.13: computed on demand by

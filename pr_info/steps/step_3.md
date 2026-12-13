@@ -48,6 +48,7 @@ class ChartPayload:
     items: tuple[ChartItem, ...]   # nest_group order
     edges: tuple[ChartEdge, ...]   # drawable edges: cycle edges left out
     cycles: tuple[str, ...]        # "cycle: #1 ↔ #2" / "cycle: #1 → #2"
+    unplaced: tuple[str, ...]      # "#a blocks #b" for each entry of edges with an end at step 0
     steps: int                     # top: number of step columns
 
 
@@ -79,12 +80,15 @@ anchor = first of anchors with components.get(anchor) is not None (closed anchor
   len(graph.nodes) < 2 → None (no fall-through to another anchor's group: Decision 13)
   fwd = rank_work(nodes, edges, open, unit_weight, extra); back = rank_work(nodes, reversed edges, open)
   step/path/slack per node; top = max(step + path - 1); spans: walk nest_group reversed, widen parent
-  edges = open_blockers among members (dashed if an end is a parent); split solid cycle edges into text
+  edges = open_blockers among members (dashed if an end is a parent); split cycle edges into text
+  in_cycle = fwd in_cycle (nodes) or an end of a cycle edge (adds loops through parents)
+  unplaced = "#a blocks #b" for each remaining edge whose blocker or blocked item has step 0
 ```
 
-Cycle edge test: `(a, b)` solid with `a == b` or `a` reachable from `b` over the solid edges (small BFS
-helper). A pair present in both directions becomes one line `cycle: #a ↔ #b`; any other cycle edge
-`cycle: #a → #b`.
+Cycle edge test: `(a, b)` among **all** in-group edges, solid and dashed, with `a == b` or `a` reachable
+from `b` over those edges (small BFS helper). So a loop through a parent is listed, not drawn; steps
+are unaffected (they keep `rank_work`'s rule). A pair present in both directions becomes one line
+`cycle: #a ↔ #b`; any other cycle edge `cycle: #a → #b`.
 
 Outside lines per member (nodes and parents, Decision 9): one per `links.open_blockers[k]` entry not
 in `members` (`f"blocked by {short_ref(...)}"`), plus `"blocked by an open issue (count only)"` when
@@ -110,6 +114,12 @@ Build snapshots with `make_snapshot(issues=..., links=build_links([build_work_gr
   sub-epic spans only its own children; a parent with no node below it has `step == last_step == 0`.
 - cycle 1 ↔ 2 with a third member: both `in_cycle`, both step 1, no edge between them in `edges`,
   `cycles == ("cycle: #1 ↔ #2",)`.
+- loop through a parent: parent P (epic over nodes N and M) blocks N and N blocks P → one `cycles`
+  line naming `#N` and `#P` with `↔`, neither edge in `edges`, both items `in_cycle`; N's step is
+  unchanged (1).
+- unplaced: an open epic whose children are all closed (no node below it, `step == 0`) blocks a node
+  → the edge stays in `edges` (dashed) and `unplaced == ("#epic blocks #node",)`; a group whose
+  edges all have bars → `unplaced == ()`.
 - every solid in-group blocker link appears once in `edges` (an issue blocking three gets three edges).
 - refs: a member in `owner/other` shows `#N (owner/other)`.
 - anchors: first anchor closed (not in `components`) → second anchor's chart, `anchor` set to it;

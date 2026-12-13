@@ -44,7 +44,8 @@ def notes_html(payload: ChartPayload, dark: bool, closed: bool) -> str: ...
   `"Step 00"`, label width = max over items of `depth * indent + advance(label text)` + padding);
   `layout_chart` cached on `set_payload` / `FontChange`; `setMinimumSize` from the layout.
   Paint: step header texts, label `"{ref} {title}  {status}"` (append `"(cycle)"` for `in_cycle`),
-  node bars by colour class (critical / slack / neutral), summary bars in `summary`, a `cycle`-coloured
+  every bar in `colour(colour_role(item), dark)` (`colour_role` from `chart_layout`, step 5: no colour
+  choice inside `paintEvent`), a `cycle`-coloured
   outline on cycle members, arrows as polylines with a small triangular head, `Qt.DashLine` when
   `dashed`. `dark = is_dark(self.palette())` (`hub/ui/theme.py`). No emoji anywhere.
 - **Double-click**: `item_at(layout, x, y)` → the item's `url` → `QDesktopServices.openUrl(QUrl(url))`
@@ -54,7 +55,8 @@ def notes_html(payload: ChartPayload, dark: bool, closed: bool) -> str: ...
   `notes_html`: legend (colour swatches as `<span style="background:...">&nbsp;&nbsp;&nbsp;</span>` for
   critical path / has slack / no slack, off the critical path / summary span; text for arrow =
   "blocks", dashed = "link to or from a parent (no effect on steps)", "(cycle)" marker), then cycle
-  lines, then `"{ref}: {line}"` for every item's `outside` lines, then the note "group no longer open —
+  lines, then the `payload.unplaced` lines (links without a bar to draw from or to), then
+  `"{ref}: {line}"` for every item's `outside` lines, then the note "group no longer open —
   not updating" when `closed`. Rebuilt on `PaletteChange`.
 - **Zoom**: `zoom = find_zoom_controller(parent)`; with one, `apply_zoom(zoom.level)` and
   `zoom.changed.connect(self.apply_zoom)`; `apply_zoom` sets `zoomed_font(QApplication.font(), level)`
@@ -75,4 +77,6 @@ Payloads built with `chart_payload` over a small chained group; dialogs construc
 - double-click on a bar opens the item's url (the `opened_urls` fixture of `tests/hub/ui/conftest.py`).
 - `notes_html` lists every legend entry, cycle lines and outside-blocker lines; the "group no longer
   open" note only with `closed=True`; light and dark use different swatch colours.
+- `notes_html` for a group with an open epic whose span is empty (its children all closed) that blocks
+  a node: the note text contains `#epic blocks #node`.
 - `canvas.grab()` is not null in both palettes.

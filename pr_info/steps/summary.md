@@ -20,7 +20,8 @@ light / dark theme.
 - **Chart payload (core, new `hub/core/dependency_chart.py`).** Frozen dataclasses (`ChartItem`,
   `ChartEdge`, `ChartPayload`) and one function `chart_payload(snapshot, anchors, catalogue)`:
   `rank_work` forward (path, critical path, cycles, blocks count) and on the reversed edges (`path` used
-  as `step`, Decision 5); slack, summary spans, dashed parent edges, cycle lines, outside-blocker lines.
+  as `step`, Decision 5); slack, summary spans, dashed parent edges, cycle lines (loops through
+  parents included), unplaced-edge lines, outside-blocker lines.
   The first open anchor (closed anchors skipped) decides the group, which also re-finds it after a
   snapshot change (Decision 13) — no separate re-find function. That group having fewer than two
   ranked nodes gives `None` ("group no longer open"); there is no fall-through to a later anchor.
@@ -30,10 +31,11 @@ light / dark theme.
   `run` returns the payload.
 - **Pure layout (core, new `hub/core/chart_layout.py`).** Grid geometry from plain numbers (row height,
   step width, label width): label / bar / summary-bar rectangles, elbow arrows (none for cycle edges),
-  and `item_at` hit-testing. Used for painting and double-click (Decision 14); Qt-free and unit-tested.
+  `item_at` hit-testing, and `colour_role` (Decision 11's colour choice). Used for painting and
+  double-click (Decision 14); Qt-free and unit-tested.
 - **Window (UI, new `hub/ui/chart_dialog.py`).** `ChartCanvas` (custom `QWidget` in a `QScrollArea`)
   paints labels, bars and arrows from the layout; one rich-text `QLabel` below holds the legend, cycle
-  lines, outside blockers and the "group no longer open" note. Light / dark colour pairs, repaint on
+  lines, unplaced edges, outside blockers and the "group no longer open" note. Light / dark colour pairs, repaint on
   `PaletteChange`; font follows `ZoomController.changed`. Double-click opens the item's url with
   `QDesktopServices`. A `DIALOGS` list (one window per group: an open chart whose members contain the
   clicked key is reused). Registered as `UI_ACTIONS["dependency_chart"]` plus a `UiExtension` whose
@@ -52,9 +54,13 @@ light / dark theme.
   (`work_graph`). A group is chartable when it has ≥ 2 nodes.
 - **step** = `int(path)` of `rank_work` on the reversed edges; **path** = `int(path)` of the forward call;
   **top** = `max(step + path - 1)` over the nodes; **slack** = `top - (step + path - 1)`.
-- **Colour class** of a node: `critical` (`on_critical_path`), else `slack` (slack > 0), else `neutral`.
-- **Dashed edge**: blocker or blocked is a parent. **Cycle edge**: a solid edge `(a, b)` where `a` is
-  reachable from `b` over solid edges (or `a == b`); not drawn, listed as text.
+- **Colour role** (`colour_role`, `chart_layout.py`): `summary` for a parent; for a node `critical`
+  (`on_critical_path`), else `slack` (slack > 0), else `neutral`.
+- **Dashed edge**: blocker or blocked is a parent. **Cycle edge**: an in-group edge, solid or dashed,
+  `(a, b)` where `a` is reachable from `b` over in-group edges (or `a == b`); not drawn, listed as text;
+  steps still follow `rank_work` (loops through parents do not change them).
+- **Unplaced edge**: a drawn edge with an end that has no bar (a parent without a span); no arrow,
+  listed as `#a blocks #b` in the notes (`ChartPayload.unplaced`).
 
 ## Files
 
@@ -89,7 +95,7 @@ Modified:
 2. Nesting helper `nest_group`.
 3. Chart payload `chart_payload`.
 4. Row action `DEPENDENCY_CHART`.
-5. Pure layout `layout_chart` / `item_at`.
+5. Pure layout `layout_chart` / `item_at` / `colour_role`.
 6. Chart window: `ChartCanvas`, `ChartDialog`, `notes_html`, colours, zoom, double-click.
 7. Chart handler `open_dependency_chart`, `DIALOGS` reuse, snapshot refresh, `install` and registration.
 8. Docs.
