@@ -232,7 +232,7 @@ class RowView:
     render: Mapping[str, CellRender] = field(default_factory=dict, compare=False)
     """Render-ready values per column id (render stage)."""
     relation_prefix: str = field(default="", compare=False)
-    """Joined relation symbols, e.g. ``↳⇢``."""
+    """Joined relation symbols, e.g. ``↳``."""
     relation_lines: tuple[str, ...] = field(default=(), compare=False)
     """Relation tooltip lines, one per relation."""
 

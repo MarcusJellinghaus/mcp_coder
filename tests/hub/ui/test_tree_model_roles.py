@@ -226,10 +226,7 @@ def test_changed_attention_lines_repaint_the_header(qtmodeltester: Any) -> None:
 def _relations_row(number: int = 2) -> RowView:
     from mcp_coder.hub.core.assess.relations import RELATIONS, Relation
 
-    relations = (
-        Relation("↳", (DEFAULT_REPO, 1), "↳ sub-issue of #1"),
-        Relation("⇢", (DEFAULT_REPO, 3), "⇢ blocked by #3"),
-    )
+    relations = (Relation("↳", (DEFAULT_REPO, 1), "↳ sub-issue of #1"),)
     return _row(number, cells=CellMap({RELATIONS.name: relations}))
 
 
@@ -251,9 +248,9 @@ def test_group_child_title_shows_relation_symbols(qtmodeltester: Any) -> None:
     model = _group_model((DEFAULT_REPO, 1), _relations_row())
     qtmodeltester.check(model, force_py=True)
     child = model.index(0, COL["title"], model.index(0, 0))
-    assert model.data(child) == "↳⇢ Issue 2"
+    assert model.data(child) == "↳ Issue 2"
     assert model.data(child, Qt.ItemDataRole.ToolTipRole) == (
-        "↳ sub-issue of #1\n⇢ blocked by #3\nIssue 2"
+        "↳ sub-issue of #1\nIssue 2"
     )
     issue = model.index(0, COL["issue"], model.index(0, 0))
     assert "↳" not in model.data(issue)

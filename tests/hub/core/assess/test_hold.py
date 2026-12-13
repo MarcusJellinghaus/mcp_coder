@@ -73,7 +73,7 @@ def test_issue_ref_text() -> None:
 @pytest.mark.parametrize(
     ("count", "blockers", "expected"),
     [
-        (2, (), [BlockerHold("blocked by 2")]),
+        (2, (), [BlockerHold("blocked by 2", more=2)]),
         (
             2,
             (X5, Y7),

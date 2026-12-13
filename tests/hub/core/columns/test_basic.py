@@ -14,6 +14,7 @@ from mcp_coder.hub.core.assess.work_order import WORK_ORDER, WorkOrderCell
 from mcp_coder.hub.core.columns import COLUMNS
 from mcp_coder.hub.core.columns.base import ColumnSpec
 from mcp_coder.hub.core.columns.basic import (
+    BLOCKER_MARKER,
     ISSUE_COLUMN,
     LABEL_FAVOURITE_TIP,
     LOCAL_FAVOURITE_MARKER,
@@ -102,10 +103,11 @@ def test_issue_column(row: RowView, expected: tuple[Any, ...]) -> None:
 _BLOCKER = BlockerHold(
     "blocked by #1588 (owner/repo)", ref=IssueRef(("owner/repo", 1588), "open")
 )
-_COUNT_ONLY = BlockerHold("blocked by 2")
+_COUNT_ONLY = BlockerHold("blocked by 2", more=2)
 _WAIT = LabelHold("wait", "ededed", "Waiting on something")
 _BARE_LABEL = LabelHold("Overview")
 _HELD = "Held — the bot will not start work on this issue."
+_WAIT_LINE = '  ⏸ label "wait" — Waiting on something'
 
 
 def _held_row(*reasons: HoldReason) -> RowView:
@@ -116,37 +118,13 @@ def _held_row(*reasons: HoldReason) -> RowView:
     ("reasons", "text", "tip_lines"),
     [
         ((), "#1", []),
-        (
-            (_BLOCKER,),
-            "⊘ #1",
-            [_HELD, "  ⊘ blocked by #1588 (owner/repo) — open"],
-        ),
-        ((_COUNT_ONLY,), "⊘ #1", [_HELD, "  ⊘ blocked by 2"]),
-        (
-            (_WAIT,),
-            "⏸ #1",
-            [_HELD, '  ⏸ label "wait" — Waiting on something'],
-        ),
+        ((_BLOCKER,), "#1", []),
+        ((_COUNT_ONLY,), "#1", []),
+        ((_WAIT,), "⏸ #1", [_HELD, _WAIT_LINE]),
         ((_BARE_LABEL,), "⏸ #1", [_HELD, '  ⏸ label "Overview"']),
         ((HoldReason("wait"),), "⏸ #1", [_HELD, '  ⏸ label "wait"']),
-        (
-            (_BLOCKER, _WAIT),
-            "⊘⏸ #1",
-            [
-                _HELD,
-                "  ⊘ blocked by #1588 (owner/repo) — open",
-                '  ⏸ label "wait" — Waiting on something',
-            ],
-        ),
-        (
-            (_WAIT, _COUNT_ONLY),
-            "⊘⏸ #1",
-            [
-                _HELD,
-                '  ⏸ label "wait" — Waiting on something',
-                "  ⊘ blocked by 2",
-            ],
-        ),
+        ((_BLOCKER, _WAIT), "⏸ #1", [_HELD, _WAIT_LINE]),
+        ((_WAIT, _COUNT_ONLY), "⏸ #1", [_HELD, _WAIT_LINE]),
     ],
     ids=[
         "not held",
@@ -156,7 +134,7 @@ def _held_row(*reasons: HoldReason) -> RowView:
         "label without description",
         "plain hold reason",
         "blocker and label",
-        "reasons keep their order",
+        "label and count-only blocker",
     ],
 )
 def test_issue_column_hold_markers_and_tooltip(
@@ -204,6 +182,46 @@ def test_title_column_favourite_marker_and_tooltip(
 
 
 @pytest.mark.parametrize(
+    ("reasons", "selected_by", "text"),
+    [
+        ((), ("active",), "Fix Login"),
+        ((_BLOCKER,), ("active",), "🛑 Fix Login"),
+        ((_COUNT_ONLY,), ("active",), "🛑 Fix Login"),
+        ((_WAIT,), ("active",), "Fix Login"),
+        ((_BLOCKER, _WAIT), ("active",), "🛑 Fix Login"),
+        (
+            (_BLOCKER,),
+            ("active", FAVOURITES, LOCAL_FAVOURITES),
+            "🛑 📌 ★ Fix Login",
+        ),
+    ],
+    ids=[
+        "none",
+        "blocker",
+        "count-only blocker",
+        "label",
+        "blocker and label",
+        "blocker, pinned, starred",
+    ],
+)
+def test_title_column_blocker_marker(
+    reasons: tuple[HoldReason, ...], selected_by: tuple[str, ...], text: str
+) -> None:
+    row = make_row(
+        title="Fix Login",
+        selected_by=selected_by,
+        held=bool(reasons),
+        hold_reasons=reasons,
+    )
+    unheld = make_row(title="Fix Login", selected_by=selected_by)
+    assert TITLE_COLUMN.text(row) == text
+    assert TITLE_COLUMN.sort_key(row) == "fix login"
+    assert TITLE_COLUMN.tooltip(row) == TITLE_COLUMN.tooltip(unheld)
+    if selected_by == ("active",):
+        assert TITLE_COLUMN.tooltip(row) == "Fix Login"
+
+
+@pytest.mark.parametrize(
     ("selected_by", "text"),
     [(("active",), "Issue 1 (2/5)"), ((LOCAL_FAVOURITES,), "★ Issue 1 (2/5)")],
     ids=["plain", "local favourite"],
@@ -216,7 +234,17 @@ def test_title_column_progress_counter(selected_by: tuple[str, ...], text: str) 
     assert TITLE_COLUMN.tooltip(row) == TITLE_COLUMN.tooltip(plain)
 
 
+def test_title_column_blocker_marker_with_progress_counter() -> None:
+    row = make_row(
+        held=True,
+        hold_reasons=(_BLOCKER,),
+        cells=CellMap({PROGRESS.name: (2, 5)}),
+    )
+    assert TITLE_COLUMN.text(row) == "🛑 Issue 1 (2/5)"
+
+
 def test_title_favourite_constants() -> None:
+    assert BLOCKER_MARKER == "🛑 "
     assert PINNED_MARKER == "📌 "
     assert LOCAL_FAVOURITE_MARKER == "★ "
     assert LOCAL_FAVOURITE_TIP == "starred on this machine"
@@ -470,6 +498,7 @@ def test_default_visible_columns_by_order() -> None:
         "title",
         "status",
         "work_order",
+        "blocked_by",
         "pr",
         "jenkins",
         "session",
@@ -489,6 +518,7 @@ def test_registry_lists_columns_by_order() -> None:
         "title",
         "status",
         "work_order",
+        "blocked_by",
         "pr",
         "jenkins",
         "session",

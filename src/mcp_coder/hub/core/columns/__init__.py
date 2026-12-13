@@ -12,6 +12,7 @@ from .basic import (
     STATUS_COLUMN,
     TITLE_COLUMN,
 )
+from .blocked_by import BLOCKED_BY_COLUMN
 from .jenkins import JENKINS_COLUMN
 from .labels import LABELS_COLUMN
 from .pr import PR_COLUMN
@@ -25,6 +26,7 @@ COLUMNS: list[ColumnSpec] = [
     TITLE_COLUMN,
     STATUS_COLUMN,
     WORK_ORDER_COLUMN,
+    BLOCKED_BY_COLUMN,
     PR_COLUMN,
     JENKINS_COLUMN,
     SESSION_COLUMN,
