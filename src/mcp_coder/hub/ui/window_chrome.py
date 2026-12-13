@@ -7,7 +7,7 @@ from datetime import datetime
 from functools import partial
 
 import PySide6
-from PySide6.QtCore import Qt, qVersion
+from PySide6.QtCore import QSignalBlocker, Qt, qVersion
 from PySide6.QtGui import QAction, QActionGroup, QKeySequence
 from PySide6.QtWidgets import (
     QApplication,
@@ -58,7 +58,8 @@ UNLINKED_LABELS: tuple[tuple[UnlinkedMode, str], ...] = (
     ("all", "All"),
     ("none", "None"),
 )
-"""Items of View → Pull requests without issue, in menu order."""
+"""Items of View → Pull requests without issue and the toolbar combo, in order."""
+_PRS_LABEL = "PRs:"
 
 
 def current_about() -> AboutInfo:
@@ -105,6 +106,8 @@ class WindowChrome(WindowActions):
     _options: HubOptions
     toolbar: QToolBar
     view_mode_combo: QComboBox
+    prs_combo: QComboBox
+    _unlinked_actions: dict[str, QAction]
     toggle_actions: dict[str, QPushButton]
     _menus: dict[str, QMenu]
     refresh_action: QAction
@@ -161,7 +164,7 @@ class WindowChrome(WindowActions):
         )
 
     def _build_toolbar(self) -> None:
-        """Add the view mode combo, the toolbar toggles and the refresh button.
+        """Add the view mode and PR mode combos, the toggles and the refresh button.
 
         Toggles are grouped by ``group`` in order of first appearance; each
         group starts with a separator and, when named, a ``<group>:`` label.
@@ -181,6 +184,7 @@ class WindowChrome(WindowActions):
         # pylint: disable-next=no-member  # inherited Qt signal
         combo.currentIndexChanged.connect(self._on_view_mode_changed)
         toolbar.addWidget(combo)
+        self._build_prs_combo()
 
         groups: dict[str | None, list[ui_registry.ToolbarToggle]] = {}
         for toggle in sorted(ui_registry.TOOLBAR_TOGGLES, key=lambda t: t.order):
@@ -200,6 +204,31 @@ class WindowChrome(WindowActions):
         )
         toolbar.addWidget(spacer)
         toolbar.addAction(self.refresh_action)
+
+    def _build_prs_combo(self) -> None:
+        """Add ``PRs:`` and the Mine / All / None combo for ``prs.unlinked``.
+
+        Like the toggle groups, the label follows a separator. The saved mode
+        is selected before ``currentIndexChanged`` is connected, so building
+        the combo writes nothing to ``hub.json``.
+        """
+        self.toolbar.addSeparator()
+        self.toolbar.addWidget(QLabel(_PRS_LABEL))
+        combo = self.prs_combo
+        for mode, label in UNLINKED_LABELS:
+            combo.addItem(label, mode)
+        current = unlinked_mode(self._engine.settings.snapshot())
+        combo.setCurrentIndex(max(combo.findData(current), 0))
+        # pylint: disable-next=no-member  # inherited Qt signal
+        combo.currentIndexChanged.connect(self._on_prs_combo_changed)
+        self.toolbar.addWidget(combo)
+
+    def _on_prs_combo_changed(self, index: int) -> None:
+        """Slot of the PR mode combo; the item's data is its mode."""
+        mode = self.prs_combo.itemData(index)
+        for known, _label in UNLINKED_LABELS:
+            if mode == known:
+                self._on_unlinked_mode(known, True)
 
     def _toggle_button(self, toggle: ui_registry.ToolbarToggle) -> QPushButton:
         """Return a checkable button for ``toggle``, wired to the engine.
@@ -292,6 +321,7 @@ class WindowChrome(WindowActions):
             act.setChecked(mode == current)
             act.setData(mode)
             group.addAction(act)
+            self._unlinked_actions[mode] = act
         # The group's signal, not ``partial`` on each action's ``triggered``:
         # PySide6 does not pass ``checked`` to a ``partial`` slot.
         # pylint: disable-next=no-member  # inherited Qt signal
@@ -305,13 +335,28 @@ class WindowChrome(WindowActions):
                 self._on_unlinked_mode(known, act.isChecked())
 
     def _on_unlinked_mode(self, mode: UnlinkedMode, checked: bool) -> None:
-        """Save ``prs.unlinked`` when an item is checked.
+        """Save ``prs.unlinked`` when an item is checked; show it in both places.
 
         ``notify`` stays on, so the engine re-publishes and refreshes
-        ``pr_health``.
+        ``pr_health``. Called once per user choice, from the combo or the
+        submenu.
         """
         if checked:
             self._engine.settings.update(UNLINKED_KEY, lambda _old: mode)
+            self._show_unlinked_mode(mode)
+
+    def _show_unlinked_mode(self, mode: UnlinkedMode) -> None:
+        """Select ``mode`` in the toolbar combo and the View submenu.
+
+        The combo's signals are blocked, so its slot does not save again;
+        ``setChecked`` does not emit ``triggered``, so the submenu's slot
+        does not run either.
+        """
+        with QSignalBlocker(self.prs_combo):
+            self.prs_combo.setCurrentIndex(self.prs_combo.findData(mode))
+        act = self._unlinked_actions.get(mode)
+        if act is not None:
+            act.setChecked(True)
 
     def _build_help_menu(self) -> None:
         """Add Help → Legend and About…; UI-only, so not ``ui_registry.MenuEntry``."""

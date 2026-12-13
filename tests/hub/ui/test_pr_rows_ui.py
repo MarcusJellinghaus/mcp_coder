@@ -140,3 +140,74 @@ def test_unlinked_submenu_starts_on_saved_mode(
 
     actions = _unlinked_actions(make_hub_window(engine))
     assert [label for label, act in actions.items() if act.isChecked()] == ["None"]
+
+
+def _toolbar_labels(window: Any) -> list[str]:
+    """Return the texts of the toolbar's ``QLabel`` widgets."""
+    from PySide6.QtWidgets import QLabel
+
+    return [label.text() for label in window.toolbar.findChildren(QLabel)]
+
+
+def _count_unlinked_writes(window: Any, monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Record every ``prs.unlinked`` write of ``window``'s settings store."""
+    settings = window.engine.settings
+    original = settings.update
+    writes: list[str] = []
+
+    def update(key: str, *args: Any, **kwargs: Any) -> Any:
+        if key == UNLINKED_KEY:
+            writes.append(key)
+        return original(key, *args, **kwargs)
+
+    monkeypatch.setattr(settings, "update", update)
+    return writes
+
+
+def test_prs_combo_on_toolbar_defaults_to_all(hub_window: Any) -> None:
+    combo = hub_window.prs_combo
+    assert "PRs:" in _toolbar_labels(hub_window)
+    assert [combo.itemText(i) for i in range(combo.count())] == [
+        "Mine",
+        "All",
+        "None",
+    ]
+    assert [combo.itemData(i) for i in range(combo.count())] == [
+        "mine",
+        "all",
+        "none",
+    ]
+    assert combo.currentText() == "All"
+
+
+def test_prs_combo_starts_on_saved_mode(make_hub_window: Any, tmp_path: Path) -> None:
+    engine = FakeEngine(settings_path=tmp_path / "hub.json")
+    engine.settings.update(UNLINKED_KEY, lambda _old: "mine", notify=False)
+
+    assert make_hub_window(engine).prs_combo.currentText() == "Mine"
+
+
+def test_prs_combo_saves_once_and_checks_submenu(
+    hub_window: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    writes = _count_unlinked_writes(hub_window, monkeypatch)
+    combo = hub_window.prs_combo
+
+    combo.setCurrentIndex(combo.findData("none"))
+
+    assert writes == [UNLINKED_KEY]
+    assert hub_window.engine.settings.get(UNLINKED_KEY) == "none"
+    actions = _unlinked_actions(hub_window)
+    assert [label for label, act in actions.items() if act.isChecked()] == ["None"]
+
+
+def test_submenu_moves_combo_and_saves_once(
+    hub_window: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    writes = _count_unlinked_writes(hub_window, monkeypatch)
+
+    _unlinked_actions(hub_window)["Mine"].trigger()
+
+    assert writes == [UNLINKED_KEY]
+    assert hub_window.engine.settings.get(UNLINKED_KEY) == "mine"
+    assert hub_window.prs_combo.currentText() == "Mine"
