@@ -19,3 +19,20 @@ tasks
 applied
 applied
 applied
+
+## Round 2 — 2026-12-13
+
+**Findings**:
+
+`pr_info/steps/step_1.md:51` — medium — The algorithm uses `metadata.setdefault("started_at", utc_timestamp())`, but `setdefault` always evaluates its default argument, so `utc_timestamp()` runs even when the caller already passed `started_at`. That breaks the new test at `step_1.md:89` ("only one `utc_timestamp` call, for `ended_at`"): with `side_effect=["T0","T1"]` the default consumes "T0" and `ended_at` becomes "T1", so the call-count assertion fails. Pick one fix: compute the value only when it is missing (`if "started_at" not in metadata:`), or drop the call-count assertion and check only that the caller's value is kept and `ended_at` comes from the last patched value. `pr_info/steps/summary.md:19` has the same wording and needs the same fix.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_1.md:51 and pr_info/steps/summary.md:19, replace `metadata.setdefault("started_at", utc_timestamp())` with a conditional: `if "started_at" not in metadata: metadata["started_at"] = utc_timestamp()`. This calls `utc_timestamp()` only when `started_at` is missing, so the test at step_1.md:89 (caller's `started_at` kept, exactly one `utc_timestamp` call, which sets `ended_at`) stays valid.
+
+**Changes**:
+
+applied
+applied
