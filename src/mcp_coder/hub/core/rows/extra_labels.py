@@ -2,8 +2,9 @@
 
 ``extra_labels``: open cached issues carrying a label chosen under
 ``view.extra_labels`` in ``hub.json`` (View → Also show labels…), whatever
-their status or assignment. Every match is picked, so ``selected_by`` lists
-it even when another selector picked the row too.
+their status or assignment; ``status-*`` labels never match. Every match is
+picked, so ``selected_by`` lists it even when another selector picked the row
+too.
 """
 
 from __future__ import annotations
@@ -12,6 +13,7 @@ from collections.abc import Mapping
 
 from mcp_coder.mcp_workspace_github import IssueData
 
+from ..labels import non_status_labels
 from ..model import AssessContext, IssueKey, RowFacts
 from .base import RowSelector
 
@@ -52,8 +54,10 @@ def select_extra_labels(
 ) -> set[IssueKey]:
     """Pick the open cached issues with a chosen label, compared casefolded.
 
-    Status and assignment do not matter; only the open-issue cache is read,
-    nothing is fetched.
+    Only non-status labels match, as in the ``LABELS`` cell the label groups
+    read: a ``status-*`` entry in ``view.extra_labels`` picks nothing. Status
+    and assignment do not matter; only the open-issue cache is read, nothing
+    is fetched.
 
     Returns:
         The picked keys.
@@ -69,7 +73,9 @@ def select_extra_labels(
         key
         for key, issue in issues.items()
         if issue["state"] == "open"
-        and any(label.casefold() in wanted for label in issue["labels"])
+        and any(
+            label.casefold() in wanted for label in non_status_labels(issue["labels"])
+        )
     }
 
 

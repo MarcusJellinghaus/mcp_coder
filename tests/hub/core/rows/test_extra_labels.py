@@ -89,6 +89,16 @@ def test_picks_open_issues_with_a_chosen_label_casefolded() -> None:
     }
 
 
+def test_status_label_chosen_picks_nothing() -> None:
+    issues = _issues(
+        make_issue(1, labels=[S01]),
+        make_issue(2, labels=[S01, "bug"]),
+        make_issue(3, labels=[S04]),
+    )
+    assert select_extra_labels(issues, {}, {}, _ctx(S01, S04.upper())) == set()
+    assert select_extra_labels(issues, {}, {}, _ctx(S01, "bug")) == {(DEFAULT_REPO, 2)}
+
+
 def test_selector_spec() -> None:
     assert (EXTRA_LABELS_SELECTOR.name, EXTRA_LABELS_SELECTOR.order) == (
         EXTRA_LABELS,

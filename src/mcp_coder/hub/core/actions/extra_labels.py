@@ -10,9 +10,9 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
-from mcp_coder.jenkins_operations.console_log import status_labels
 from mcp_coder.mcp_workspace_github import IssueData
 
+from ..labels import non_status_labels
 from ..model import RowView
 from ..results import ActionResult
 from ..rows.extra_labels import EXTRA_LABELS_KEY, clean_extra_labels
@@ -41,10 +41,8 @@ def label_choices(issues: Iterable[IssueData], saved: Sequence[str]) -> tuple[st
     for name in saved:
         seen.setdefault(name.casefold(), name)
     for issue in issues:
-        status = set(status_labels(issue["labels"]))
-        for name in issue["labels"]:
-            if name not in status:
-                seen.setdefault(name.casefold(), name)
+        for name in non_status_labels(issue["labels"]):
+            seen.setdefault(name.casefold(), name)
     return tuple(seen[key] for key in sorted(seen))
 
 

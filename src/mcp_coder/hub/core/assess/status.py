@@ -8,6 +8,7 @@ from __future__ import annotations
 from mcp_coder.config.label_config import IgnoreLabel
 from mcp_coder.jenkins_operations.console_log import status_labels
 
+from ..labels import non_status_labels
 from ..model import AssessContext, Assignment, Attention, CellKey, RowFacts
 from .base import RowDraft
 
@@ -73,11 +74,7 @@ class StatusContributor:
         draft.set_cell(ASSIGNEES, assignee_names(issue["assignees"], ctx.me))
         # The cached labels, not the pending label: the column and the label
         # groups describe the issue as GitHub has it.
-        cached_status = set(status_labels(issue["labels"]))
-        draft.set_cell(
-            LABELS,
-            tuple(label for label in issue["labels"] if label not in cached_status),
-        )
+        draft.set_cell(LABELS, non_status_labels(issue["labels"]))
 
     @staticmethod
     def _resolve_status(
