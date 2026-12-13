@@ -16,6 +16,7 @@ Change 1 of the issue. See `pr_info/steps/summary.md`, section
 
 - `src/mcp_coder/hub/core/sources/pr_health.py`
 - `src/mcp_coder/hub/core/actions/refresh_issue.py`
+- `src/mcp_coder/hub/core/sources/base.py` (`PollContext` docstring only)
 - Tests: `tests/hub/core/sources/test_pr_health.py`,
   `tests/hub/core/sources/test_pr_health_open_prs.py` (and any other
   `tests/hub/core/sources/test_pr_health*.py` whose helper builds a
@@ -53,6 +54,10 @@ third parameter (`active_keys` → `keys`); callers pass it positionally.
 - Update the docstrings that say "active" for the assessed set: module
   docstring, `PrHealthSource` class docstring, `poll` "Returns", `enabled`
   ("the displayed keys limit what is assessed").
+- `src/mcp_coder/hub/core/sources/base.py`: the `PollContext` docstring says
+  "expensive sources cover only ``active_keys``"; reword it so `pr_health`
+  is the exception: it covers `displayed_issue_keys(ctx.snapshot)` (issue
+  rows of `snapshot.scope_rows`) instead. Docstring only.
 - `refresh_issue._refresh`: replace the `active = …` line with
   `displayed = frozenset({row.key})` (a listed issue row is always in
   `scope_rows`) and pass it to `is_assessed`. Update the module and function

@@ -53,9 +53,15 @@ Update the module docstring to cover both actions.
 ```
 cell = row.cells.get(PR_CELL) if row else None
 if cell is None or no flag with text CI_FAILING: return None
-if cell.number is not None and cell.url: return f"{cell.url}/checks"
+if cell.head_sha is not None and cell.url: return f"{cell.url}/checks"   # open PR
 return cell.ci_run_url          # branch-only row; None when unknown
 ```
+
+`cell.head_sha` is set only on cells built from an open PR's health (issue
+rows with an open PR, PR rows with a health). A merged-label row's
+branch-only cell carries the remembered (merged) PR number but no
+`head_sha`, so it falls back to `ci_run_url` instead of the merged PR's
+`/checks`.
 
 ## DATA
 
@@ -68,7 +74,10 @@ target / browser failure.
   `CI failing` → false; branch-only cell with `CI failing` and `ci_run_url`
   → true; branch-only with `CI failing` but no `ci_run_url` → false; no cell
   / no row → false.
-- run: PR cell → opens `<url>/checks`; branch-only → opens `ci_run_url`;
-  browser failure → not ok with `could not open <url>`.
+- run: PR cell (with `head_sha`) → opens `<url>/checks`; branch-only →
+  opens `ci_run_url`; browser failure → not ok with `could not open <url>`.
+- branch-only cell with a remembered merged-PR number and url (no
+  `head_sha`), `CI failing` and `ci_run_url` → targets `ci_run_url`, not
+  `<merged PR url>/checks`.
 - registration: `OPEN_CI_RUN in ACTIONS`, id, label, order 105, scope `row`.
 - existing `OPEN_PR` tests stay green unchanged.
