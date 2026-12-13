@@ -759,6 +759,10 @@ _.fixture_fake
 # @pytest.fixture(name="repo_url") and name="config_fails", injected by pytest.
 _.fixture_repo_url, _.fixture_config_fails
 
+# tests/hub/core/test_diagnostics.py - field names read only via
+# dataclass/NamedTuple reflection in to_jsonable redaction tests
+_.Password, _.secret_value
+
 # tests/hub/core/cycles/test_launch_bot.py, cycles/conftest.py,
 # test_launch_bot_outcome.py and test_launch_bot_warning.py - fixtures
 # registered via @pytest.fixture(name="work_pending"), name="clock",

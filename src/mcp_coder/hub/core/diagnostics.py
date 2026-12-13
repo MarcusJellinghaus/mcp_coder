@@ -1,0 +1,429 @@
+"""Diagnostics export of the hub: JSON-safe conversion, redaction, row details.
+
+``build_diagnostics`` renders the last snapshot, settings-derived modes, the
+About text and the log tail as Markdown sections plus one JSON block, both
+from the same redacted, size-capped data.
+
+Qt-free. Imported only from ``hub/ui``: nothing in ``hub/core`` may import
+this module, because ``columns/basic.py`` imports ``publish`` and an import
+from core would close a cycle through it.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import re
+import time
+from collections.abc import Iterable, Mapping, Sequence, Sized
+from dataclasses import fields, is_dataclass
+from datetime import date, datetime
+from enum import Enum
+from typing import TYPE_CHECKING, Any, TypeGuard
+
+from mcp_coder.utils.log_utils import REDACTED_VALUE, SENSITIVE_KEY_PATTERNS
+
+from .assess.pr_cell import PR_CELL
+from .assess.work_order import WORK_ORDER
+from .filters import Filters, _passes, filterable_columns, row_passes
+from .log_buffer import LogLine
+from .model import Attention, HubSnapshot, IssueKey, PartKey, RowView
+from .settings import Settings
+from .sources.issue_cache import LaunchPreview
+from .sources.open_prs import OpenPrs
+from .sources.pr_health import unlinked_mode
+
+if TYPE_CHECKING:
+    from .columns.base import ColumnSpec
+
+__all__ = [
+    "LOG_TAIL_LINES",
+    "MAX_ITEMS",
+    "MAX_ROWS",
+    "MAX_TEXT",
+    "NO_LOG_TEXT",
+    "NO_SNAPSHOT_TEXT",
+    "VALUE_FACTS",
+    "build_diagnostics",
+    "clean",
+    "key_text",
+    "row_details_text",
+    "scrub_text",
+    "to_jsonable",
+]
+
+MAX_TEXT = 2000
+"""Characters kept per string by ``clean``."""
+MAX_ITEMS = 1000
+"""Items kept per list by ``clean``."""
+MAX_ROWS = 500
+"""Rows listed by ``build_diagnostics``; the rest are counted."""
+LOG_TAIL_LINES = 200
+"""Most recent log lines exported."""
+NO_SNAPSHOT_TEXT = "no snapshot yet"
+"""Diagnostics text while the window has no snapshot."""
+NO_LOG_TEXT = "log buffer unavailable"
+"""``log_tail`` section when there is no log buffer."""
+VALUE_FACTS = frozenset(
+    {
+        "executors",
+        "rate_limit",
+        "cpu",
+        "bot_summary",
+        "launch_capacity",
+        "sessions_summary",
+        "me",
+    }
+)
+"""Global facts exported with their value; others get a count at most.
+
+Values such as ``launch_preview`` and ``status_rows`` carry issue bodies and
+local paths, so they stay out.
+"""
+
+_KEYS = "|".join(re.escape(p) for p in sorted(SENSITIVE_KEY_PATTERNS))
+_TOKEN_RE = re.compile(
+    r"\b(?:gh[opsu]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{16,})"
+    r"|\b(?i:bearer)\s+[A-Za-z0-9._~+/=-]+"
+)
+"""GitHub tokens and ``Bearer <credential>``."""
+_PAIR_RE = re.compile(
+    rf"\b([\w.-]*(?:{_KEYS})[\w.-]*)([\"']?\s*[=:]\s*)(\"[^\"]*\"|'[^']*'|[^\s,;&\"']+)",
+    re.IGNORECASE,
+)
+"""``key=value`` / ``key: value`` whose key contains a sensitive pattern."""
+
+
+def key_text(key: IssueKey) -> str:
+    """Return ``owner/repo#N``."""
+    return f"{key[0]}#{key[1]}"
+
+
+def _is_issue_key(obj: object) -> TypeGuard[IssueKey]:
+    return (
+        isinstance(obj, tuple)
+        and len(obj) == 2
+        and isinstance(obj[0], str)
+        and isinstance(obj[1], int)
+        and not isinstance(obj[1], bool)
+    )
+
+
+def _key(key: object) -> str:
+    """Return the JSON object key of a mapping key."""
+    if _is_issue_key(key):
+        return key_text(key)
+    if isinstance(key, PartKey):
+        return key.name
+    return str(key)
+
+
+def _sensitive(name: str) -> bool:
+    lowered = name.lower()
+    return any(pattern in lowered for pattern in SENSITIVE_KEY_PATTERNS)
+
+
+def _record(items: Iterable[tuple[str, object]]) -> dict[str, Any]:
+    """Return field name → converted value; sensitive field names are redacted."""
+    return {
+        name: REDACTED_VALUE if _sensitive(name) else to_jsonable(value)
+        for name, value in items
+    }
+
+
+def to_jsonable(obj: object) -> Any:
+    """Return ``obj`` as dicts, lists, strings, numbers, booleans and ``None``.
+
+    Enums become their name, NamedTuples and dataclasses dicts of their
+    fields, datetimes ISO text, sets sorted lists. A nested ``RowView``
+    becomes its key text so group trees stay small. Anything else becomes
+    ``str(obj)``, so ``json.dumps`` of the result always succeeds.
+
+    A NamedTuple or dataclass field whose name contains a
+    ``SENSITIVE_KEY_PATTERNS`` entry (case-insensitive) becomes
+    ``REDACTED_VALUE``. Mapping keys are data (repo, source, part, column
+    names, issue keys), so a repo named ``credential_helper`` keeps its state.
+    """
+    if obj is None or isinstance(obj, (bool, str)):
+        return obj
+    if isinstance(obj, Enum):
+        return obj.name
+    if isinstance(obj, (int, float)):
+        return obj
+    if isinstance(obj, (datetime, date)):
+        return obj.isoformat()
+    if isinstance(obj, RowView):
+        return key_text(obj.key)
+    if isinstance(obj, tuple) and hasattr(obj, "_asdict"):
+        return _record(obj._asdict().items())
+    if is_dataclass(obj) and not isinstance(obj, type):
+        return _record((f.name, getattr(obj, f.name)) for f in fields(obj))
+    if isinstance(obj, Mapping):
+        return {_key(k): to_jsonable(v) for k, v in obj.items()}
+    if isinstance(obj, (set, frozenset)):
+        return [to_jsonable(v) for v in sorted(obj, key=str)]
+    if isinstance(obj, (list, tuple)):
+        return [to_jsonable(v) for v in obj]
+    return str(obj)
+
+
+def scrub_text(text: str) -> str:
+    """Return ``text`` with tokens and sensitive ``key=value`` values redacted.
+
+    Tokens go first: a pair value stops at whitespace, so ``token=Bearer x``
+    needs the token rule. Bare hex is kept, so commit SHAs survive.
+    """
+    text = _TOKEN_RE.sub(REDACTED_VALUE, text)
+    return _PAIR_RE.sub(lambda m: m[1] + m[2] + REDACTED_VALUE, text)
+
+
+def clean(obj: Any) -> Any:
+    """Return the ``to_jsonable`` output ``obj`` scrubbed and size-capped.
+
+    Every string is scrubbed and cut at ``MAX_TEXT`` characters; lists keep
+    ``MAX_ITEMS`` items followed by a ``"…and K more"`` marker. Keys are left
+    alone: ``to_jsonable`` already redacted sensitive field names.
+    """
+    if isinstance(obj, dict):
+        return {k: clean(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        items = [clean(v) for v in obj[:MAX_ITEMS]]
+        if len(obj) > MAX_ITEMS:
+            items.append(f"…and {len(obj) - MAX_ITEMS} more")
+        return items
+    if isinstance(obj, str):
+        text = scrub_text(obj)
+        if len(text) > MAX_TEXT:
+            return text[:MAX_TEXT] + f"…(+{len(text) - MAX_TEXT} chars)"
+        return text
+    return obj
+
+
+def row_details_text(row: RowView) -> str:
+    """Return the row's details: attention, why-lines, selectors, PR flags, holds.
+
+    Sections without entries are left out, except attention and selectors.
+    """
+    lines = [f"Attention: {row.attention.name}"]
+    lines += [f"  {reason}" for reason in row.attention_reasons]
+    if row.why:
+        lines.append("Why:")
+        lines += [f"  {line}" for line in row.why]
+    lines.append(f"Listed because: {', '.join(row.selected_by)}")
+    cell = row.cells.get(PR_CELL)
+    if cell is not None and cell.flags:
+        lines.append("PR flags:")
+        lines += [f"  {flag.text}: {flag.source}" for flag in cell.flags]
+    if row.hold_reasons:
+        lines.append("Held:")
+        lines += [f"  {reason.text}" for reason in row.hold_reasons]
+    return "\n".join(lines)
+
+
+def build_diagnostics(
+    snapshot: HubSnapshot,
+    about_text: str,
+    log_tail: Sequence[LogLine] | None,
+    settings: Settings,
+    columns: Sequence[ColumnSpec],
+) -> str:
+    """Return the diagnostics text: Markdown sections, then one fenced JSON block.
+
+    Both parts render the same data after ``to_jsonable`` and ``clean``, so
+    neither carries a secret or an unbounded list the other leaves out.
+
+    Returns:
+        ``# mcp-coder hub diagnostics``, one ``## <section>`` per data key,
+        then ``## json`` with the cleaned data as a fenced ``json`` block.
+    """
+    data: dict[str, object] = {
+        "about": about_text,
+        "overview": {
+            "taken_at": snapshot.taken_at,
+            "view_mode": snapshot.view_mode.id,
+            "pr_mode": unlinked_mode(settings),
+            "show": Filters.from_settings(settings),
+            "paused_until": snapshot.paused_until,
+            "config_error": snapshot.config_error,
+            "settings_problem": snapshot.settings_problem,
+        },
+        "sources": snapshot.sources,
+        "cycles": snapshot.cycles,
+        "repos": snapshot.repos,
+        "global_facts": _global_facts(snapshot),
+        "hidden_rows": _hidden_rows(snapshot, settings, columns),
+        "rows": _rows(snapshot),
+        "links": _links(snapshot),
+        "footer": snapshot.footer,
+        "log_tail": _log_tail(log_tail),
+    }
+    safe = clean(to_jsonable(data))
+    lines = ["# mcp-coder hub diagnostics"]
+    for name, value in safe.items():
+        lines += ["", f"## {name}", "", *(_markdown(value) or ["(empty)"])]
+    lines += [
+        "",
+        "## json",
+        "",
+        "```json",
+        json.dumps(safe, indent=1, ensure_ascii=False),
+        "```",
+        "",
+    ]
+    return "\n".join(lines)
+
+
+def _global_facts(snapshot: HubSnapshot) -> dict[str, dict[str, object]]:
+    """Return each global fact's time and error, plus its value or item count.
+
+    Only ``VALUE_FACTS`` keep their value; the others get a ``count`` when
+    the value is sized.
+    """
+    result: dict[str, dict[str, object]] = {}
+    for part, fact in sorted(snapshot.global_facts.items(), key=lambda i: i[0].name):
+        entry: dict[str, object] = {"fetched_at": fact.fetched_at, "error": fact.error}
+        value = fact.value
+        if part.name in VALUE_FACTS:
+            entry["value"] = value
+        elif isinstance(value, OpenPrs):
+            entry["count"] = len(value.rows)
+        elif isinstance(value, LaunchPreview):
+            entry["count"] = len(value.eligible)
+        elif isinstance(value, Sized) and not isinstance(value, str):
+            entry["count"] = len(value)
+        result[part.name] = entry
+    return result
+
+
+def _hidden_rows(
+    snapshot: HubSnapshot, settings: Settings, columns: Sequence[ColumnSpec]
+) -> dict[str, int]:
+    """Count the scope rows hidden by Show toggles and by column filters.
+
+    A row failing both counts under ``show`` only.
+
+    Returns:
+        ``scope_rows`` and ``rows`` totals and the ``show`` and
+        ``column_filters`` hidden counts.
+    """
+    filters = Filters.from_settings(settings)
+    lookups = filterable_columns(columns)
+    active = {cid: frozenset(ex) for cid, ex in snapshot.column_filters.items()}
+    show = 0
+    by_column = 0
+    for row in snapshot.scope_rows:
+        if not _passes(row, filters):
+            show += 1
+        elif not row_passes(row, active, lookups):
+            by_column += 1
+    return {
+        "scope_rows": len(snapshot.scope_rows),
+        "rows": len(snapshot.rows),
+        "show": show,
+        "column_filters": by_column,
+    }
+
+
+def _rows(snapshot: HubSnapshot) -> list[object]:
+    """Return up to ``MAX_ROWS`` row entries, attention yellow or higher first."""
+    ordered = [r for r in snapshot.rows if r.attention >= Attention.YELLOW]
+    ordered += [r for r in snapshot.rows if r.attention < Attention.YELLOW]
+    entries: list[object] = [_row_entry(row) for row in ordered[:MAX_ROWS]]
+    if len(ordered) > MAX_ROWS:
+        entries.append(f"…and {len(ordered) - MAX_ROWS} more rows")
+    return entries
+
+
+def _row_entry(row: RowView) -> dict[str, object]:
+    """Return one row's identity, state, details, cell texts and PR cell."""
+    work_order = row.cells.get(WORK_ORDER)
+    pr = row.cells.get(PR_CELL)
+    return {
+        "key": key_text(row.key),
+        "kind": row.kind,
+        "status": row.status.name if row.status is not None else None,
+        "category": row.category,
+        "assignment": row.assignment,
+        "work_order": work_order.order if work_order is not None else None,
+        "stale": row.stale,
+        "details": row_details_text(row),
+        "cells": {cid: render.text for cid, render in row.render.items()},
+        "pr": pr,
+    }
+
+
+def _links(snapshot: HubSnapshot) -> dict[str, object]:
+    """Return link counts, open blockers, epic progress and the group tree."""
+    links = snapshot.links
+    return {
+        "counts": {
+            "blocking": len(links.blocking),
+            "epics": len(links.epics),
+            "open_blockers": len(links.open_blockers),
+        },
+        "open_blockers": [
+            f"{key_text(key)} ← {', '.join(map(key_text, blockers))}"
+            for key, blockers in links.open_blockers.items()
+        ],
+        "epic_progress": [
+            f"{key_text(key)}: {done}/{total}"
+            for key, (done, total) in links.progress.items()
+        ],
+        "groups": snapshot.groups,
+    }
+
+
+def _log_tail(lines: Sequence[LogLine] | None) -> list[str] | str:
+    """Return the last ``LOG_TAIL_LINES`` log lines as text, or ``NO_LOG_TEXT``."""
+    if lines is None:
+        return NO_LOG_TEXT
+    result = []
+    for line in lines[-LOG_TAIL_LINES:]:
+        stamp = time.strftime("%H:%M:%S", time.localtime(line.time))
+        text = (
+            f"{stamp} {logging.getLevelName(line.level)} {line.logger}: {line.message}"
+        )
+        if line.exc_text:
+            text += "\n" + line.exc_text
+        result.append(text)
+    return result
+
+
+def _scalar(value: Any) -> str:
+    """Return a string as it is, any other scalar or empty container as JSON."""
+    return value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
+
+
+def _bullet(prefix: str, value: Any, depth: int) -> list[str]:
+    """Return ``- <prefix><value>``; further lines of a value one level deeper."""
+    pad = "  " * depth
+    first, *rest = _scalar(value).split("\n")
+    return [f"{pad}- {prefix}{first}", *(f"{pad}  {line}" for line in rest)]
+
+
+def _markdown(value: Any, depth: int = 0) -> list[str]:
+    """Return ``value`` (``clean`` output) as nested Markdown bullets.
+
+    A top-level string keeps its lines as they are.
+    """
+    pad = "  " * depth
+    lines: list[str] = []
+    if isinstance(value, dict):
+        for key, item in value.items():
+            if isinstance(item, (dict, list)) and item:
+                lines.append(f"{pad}- {key}:")
+                lines += _markdown(item, depth + 1)
+            else:
+                lines += _bullet(f"{key}: ", item, depth)
+        return lines
+    if isinstance(value, list):
+        for item in value:
+            if isinstance(item, (dict, list)) and item:
+                lines.append(f"{pad}-")
+                lines += _markdown(item, depth + 1)
+            else:
+                lines += _bullet("", item, depth)
+        return lines
+    if isinstance(value, str) and depth == 0:
+        return value.split("\n")
+    return _bullet("", value, depth)
