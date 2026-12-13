@@ -191,14 +191,22 @@ def count_hidden_by_show(rows: Iterable[RowView], filters: Filters) -> int:
     return sum(1 for row in rows if not _passes(row, filters))
 
 
-def apply_filters(
+def apply_show(rows: Iterable[RowView], filters: Filters) -> tuple[RowView, ...]:
+    """Drop the rows failing a Show toggle; column filters are not considered.
+
+    Returns:
+        The passing rows in the same order.
+    """
+    return tuple(row for row in rows if _passes(row, filters))
+
+
+def apply_column_filters(
     rows: Sequence[RowView],
-    filters: Filters,
     *,
     column_filters: Mapping[str, Sequence[str]] | None = None,
     columns: Mapping[str, ValueFn] | None = None,
 ) -> tuple[RowView, ...]:
-    """Drop the rows failing a Show toggle or a column filter.
+    """Drop the rows failing a column filter; Show toggles are not considered.
 
     The column filters have no favourites exemption; entries for columns
     missing from ``columns`` and empty entries are skipped.
@@ -212,8 +220,25 @@ def apply_filters(
         for column_id, excluded in (column_filters or {}).items()
         if excluded and column_id in known
     }
-    return tuple(
-        row
-        for row in rows
-        if _passes(row, filters) and (not active or row_passes(row, active, known))
+    if not active:
+        return tuple(rows)
+    return tuple(row for row in rows if row_passes(row, active, known))
+
+
+def apply_filters(
+    rows: Sequence[RowView],
+    filters: Filters,
+    *,
+    column_filters: Mapping[str, Sequence[str]] | None = None,
+    columns: Mapping[str, ValueFn] | None = None,
+) -> tuple[RowView, ...]:
+    """Drop the rows failing a Show toggle or a column filter.
+
+    Same result as ``apply_column_filters`` over ``apply_show``.
+
+    Returns:
+        The passing rows in the same order.
+    """
+    return apply_column_filters(
+        apply_show(rows, filters), column_filters=column_filters, columns=columns
     )
