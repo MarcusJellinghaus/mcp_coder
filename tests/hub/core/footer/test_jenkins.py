@@ -57,11 +57,8 @@ def _facts(**facts: Fact[Any]) -> dict[PartKey[Any], Fact[Any]]:
     return {keys[name]: fact for name, fact in facts.items()}
 
 
-EXECUTORS_LINE = (
-    "Busy / total executors of the whole Jenkins server, online nodes only"
-    " (offline agents are not counted) — not only the nodes the executor job"
-    " can use."
-)
+def _server_line(busy: int, total: int) -> str:
+    return f"Server: {busy}/{total} executors on online nodes, built-in node included."
 
 
 def _queue_line(n: int) -> str:
@@ -70,11 +67,16 @@ def _queue_line(n: int) -> str:
     )
 
 
+CAPACITY_5_LINE = (
+    "Capacity: 5 builds at once (coordinator.executor_capacity in config.toml)."
+)
+
+
 def test_executors_without_waiting_build_or_queue() -> None:
     snapshot = make_snapshot(global_facts=_facts(executors=_executors()))
     assert render_executors(snapshot) == FooterItem(
-        "Jenkins 2/4 busy · queue 0",
-        f"{EXECUTORS_LINE}\n{_queue_line(0)}",
+        "Jenkins: 2 busy · queue 0",
+        f"{_server_line(2, 4)}\n{_queue_line(0)}",
         Attention.NONE,
     )
 
@@ -86,10 +88,10 @@ def test_executors_with_waiting_build_queue_and_cpu() -> None:
         )
     )
     assert render_executors(snapshot) == FooterItem(
-        "Jenkins 4/4 busy · queue 3",
+        "Jenkins: 4 busy · queue 3",
         "\n".join(
             [
-                EXECUTORS_LINE,
+                _server_line(4, 4),
                 _queue_line(3),
                 "executor job busy: build #42 waiting for an agent",
                 "CPU 95 %",
@@ -100,19 +102,25 @@ def test_executors_with_waiting_build_queue_and_cpu() -> None:
 
 
 def test_executors_with_capacity() -> None:
-    snapshot = make_snapshot(global_facts=_facts(executors=_executors(capacity=2)))
+    snapshot = make_snapshot(
+        global_facts=_facts(executors=_executors(busy=6, total=7, capacity=5))
+    )
     assert render_executors(snapshot) == FooterItem(
-        "Jenkins 2/4 busy · capacity 2 · queue 0",
-        "\n".join(
-            [
-                EXECUTORS_LINE,
-                _queue_line(0),
-                "Capacity: 2 builds at once"
-                " (coordinator.executor_capacity in config.toml).",
-            ]
-        ),
+        "Jenkins: 6/5 busy · queue 0",
+        "\n".join([_server_line(6, 7), _queue_line(0), CAPACITY_5_LINE]),
         Attention.NONE,
     )
+
+
+def test_executors_idle_with_capacity() -> None:
+    snapshot = make_snapshot(
+        global_facts=_facts(executors=_executors(busy=0, total=7, capacity=5))
+    )
+    item = render_executors(snapshot)
+    assert item is not None
+    assert item.text == "Jenkins: 0/5 busy · queue 0"
+    assert item.tooltip is not None
+    assert item.tooltip.startswith(_server_line(0, 7))
 
 
 def test_executors_not_configured() -> None:
