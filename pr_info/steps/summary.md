@@ -83,9 +83,11 @@ tests/hub/core/test_labels.py                           # step 1
 tests/hub/core/test_publish.py                          # steps 1, 2
 tests/hub/core/test_publish_column_filters.py           # step 1
 tests/hub/core/test_publish_favourites.py               # steps 1, 3
+tests/hub/core/test_publish_pr_rows.py                  # step 3
 tests/hub/core/rows/test_favourites.py                  # step 2
 tests/hub/core/columns/test_basic.py                    # step 2
 tests/hub/core/actions/test_favourites.py               # step 2
+tests/hub/core/actions/test_refresh_issue.py            # step 2
 tests/hub/core/test_groups.py                           # step 2
 tests/hub/core/test_filters.py                          # steps 2, 3
 tests/hub/core/test_column_filters.py                   # step 2

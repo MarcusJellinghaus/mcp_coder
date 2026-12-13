@@ -73,6 +73,8 @@ _applies_add:
 - `tests/hub/core/rows/test_favourites.py`: `FAVOURITES == "pinned"`, `LOCAL_FAVOURITES == "starred"`.
 - `tests/hub/core/columns/test_basic.py`: parametrized title test — label-only → `"📌 Fix Login"`, both → `"📌 ★ Fix Login"`; constants test asserts `PINNED_MARKER == "📌 "` and the new tip texts.
 - `tests/hub/core/actions/test_favourites.py`: `(FAVOURITES,)` open → add True; PR row pinned but not starred → add True; labels `"Star"`, `"Unstar"`, `"Star an issue…"`; row-menu test adds `(FAVOURITES,)` → `"add_favourite"`.
+- `tests/hub/core/actions/test_refresh_issue.py` (~line 262): expected row-menu labels
+  `["Open issue", "Refresh issue", "Star", "History"]` (was `"Add to favourites"`).
 - `tests/hub/core/test_groups.py`: group label is `"Pinned & starred"`; selector literals `"favourites"` → `"pinned"`.
 - `tests/hub/core/test_ui_registry.py`: menu entry label `"Star an issue…"`.
 - `tests/hub/ui/test_window_chrome.py` (~line 297) and `tests/hub/ui/test_favourite_dialog.py` (~line 387): find the View action by `"Star an issue…"`; assert the dialog title `"Star an issue"`.

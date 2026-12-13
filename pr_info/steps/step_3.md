@@ -11,7 +11,8 @@ button. The toolbar button stays until step 4. One commit.
 
 - `src/mcp_coder/hub/core/filters.py` — `_passes`, module / `Filters` / `_passes` docstrings, import
 - `src/mcp_coder/hub/ui/favourite_dialog.py` — `HIDDEN_MESSAGE`
-- Tests: `tests/hub/core/test_filters.py`, `tests/hub/core/test_publish_favourites.py`
+- Tests: `tests/hub/core/test_filters.py`, `tests/hub/core/test_publish_favourites.py`,
+  `tests/hub/core/test_publish_pr_rows.py`
 
 ## WHAT
 
@@ -52,3 +53,10 @@ hides it.
   `test_show_favourites_off_has_no_favourites_group` — no `FAVOURITES_KEY`
   group, and the group keys are `{KEY1, KEY2, ("owner/repo", 3), ("owner/repo", 4)}`
   (the pinned-only and starred-only rows stay listed).
+- `tests/hub/core/test_publish_pr_rows.py` (~line 181): rename
+  `test_favourite_only_pr_row_hidden_with_show_favourites_off` to
+  `test_starred_only_pr_row_stays_in_pr_group_with_show_favourites_off`; with
+  the same setup (`PR_A7` picked only by the local-favourite selector,
+  `filters.show_favourites` off) assert
+  `_children(snapshot, PR_GROUP_KEY) == [PR_A7, PR_A8]` and
+  `FAVOURITES_KEY not in [group.key for group in snapshot.groups]`.

@@ -68,3 +68,5 @@ slot: ui_registry.apply_toggle(self._engine, PINNED_GROUP_TOGGLE, checked)
   - `act = window.pinned_group_action`; it is in `window.menu("View").actions()`, `act.text() == "Pinned && starred group"`, checkable, checked;
   - `act.setChecked(False)` → `engine.filters_set[-1] == Filters(show_bot=False, show_favourites=False)`;
   - a reopened window's `pinned_group_action` is unchecked.
+- `tests/hub/ui/test_window_chrome.py` (in `test_snapshot_sets_launch_tooltips_only`, ~line 458):
+  remove `"show_favourites"` from the `toggle_id` tuple; the toggle is no longer in `TOOLBAR_TOGGLES`.
