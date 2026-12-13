@@ -22,3 +22,23 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-13
+
+**Findings**:
+
+`src/mcp_coder/hub/core/publish.py:390` — low — Publish works out the hidden-by-Show count as `len(scope_rows) - len(shown_rows)` and never calls `count_hidden_by_show`. Decision 15 says publish and diagnostics' `_hidden_rows` share that one helper, so there are now two code paths for the same number. The `HubSnapshot.hidden_by_show` docstring (`model.py:351`) also names a helper that publish does not call.
+`src/mcp_coder/hub/core/filters.py:228` — low — `apply_filters` has no production caller now that publish uses `apply_show` + `apply_column_filters`; only tests still call it. This branch created that dead code: remove it and point its tests at the two new functions, or have publish call it again.
+
+**Decisions**:
+
+tasks
+
+- In src/mcp_coder/hub/core/publish.py:390, get the hidden-by-Show count from count_hidden_by_show instead of len(scope_rows) - len(shown_rows), so publish and diagnostics' _hidden_rows share one helper (Decision 15). Check that the HubSnapshot.hidden_by_show docstring at model.py:351 names the helper publish now calls, and keep or adjust the tests that cover the count.
+- Remove apply_filters from src/mcp_coder/hub/core/filters.py:228, since it has no production caller. Move its tests to apply_show + apply_column_filters, keeping the behaviour they cover, and delete tests that only duplicate existing coverage of those two functions. Also drop any leftover re-exports or references to apply_filters.
+
+**Changes**:
+
+applied
+applied
+applied
