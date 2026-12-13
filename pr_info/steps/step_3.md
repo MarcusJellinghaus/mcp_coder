@@ -56,16 +56,16 @@ Confirm tails (issue table):
 - `run` imports: `dispatch_lock`, `dispatch_lock_path`, `DispatchLockError`
   (`workflows/coordinator/dispatch_lock.py`); `check_pr_health`,
   `PR_CREATED_LABEL` (`workflows/pr_health/checks.py`); `IssueManager`,
-  `RepoIdentifier`, `refresh_issue_in_cache`, `GitHubRateLimitError`,
-  `BranchLookupError` (`mcp_workspace_github`); `SOURCE_NAME` of
-  `sources/pr_health.py`; `utc_now`.
-- Errors caught in `run`, as the issue lists them: `DispatchLockError`,
-  `GitHubRateLimitError` and the branch-lookup error `BranchLookupError`
-  (`_HAND_OVER_ERRORS` tuple). Every other exception, including
-  `GithubException` / `ValueError` / `RuntimeError` from
+  `RepoIdentifier`, `refresh_issue_in_cache`, `GitHubRateLimitError`
+  (`mcp_workspace_github`); `SOURCE_NAME` of `sources/pr_health.py`; `utc_now`.
+- Errors caught in `run`: `DispatchLockError` and `GitHubRateLimitError`
+  (`_HAND_OVER_ERRORS` tuple). `check_pr_health` handles `BranchLookupError`,
+  `ValueError` and `GithubException` itself and returns `{}` (→ "nothing
+  escalated — see hub.log"), so they are not caught here. Every other
+  exception, including `GithubException` / `ValueError` / `RuntimeError` from
   `refresh_issue_in_cache` (as in `refresh_issue.py`) and any other
-  branch-lookup error `check_pr_health` lets through, propagates to
-  `ActionRunner._run`, which logs it and returns `ok=False` with
+  branch-lookup error `check_pr_health` lets through, deliberately propagates
+  to `ActionRunner._run`, which logs it and returns `ok=False` with
   `action_error(exc)`.
   Do not import `engine_actions` (circular import through `actions/__init__`).
 - `ref.update_issue_labels` is ignored (as the coordinator does).
@@ -106,8 +106,11 @@ Patch `dispatch_lock`, `dispatch_lock_path`, `refresh_issue_in_cache`,
   errors (e.g. `RuntimeError` from `refresh_issue_in_cache`) propagates out
   of `run`; issue gone → `removed_issues`; no longer
   status-10 → not ok, `check_pr_health` not called, fresh issue returned;
-  `{}` → "nothing escalated — see hub.log" + force; rate limit / branch error
-  from `check_pr_health` → not ok with fresh issue; success → ok, replacement
+  `{}` (also the path of a branch-lookup failure `check_pr_health` swallows)
+  → not ok, "nothing escalated — see hub.log", fresh issue returned with its
+  labels unchanged, `pr_health` force + refresh; `GitHubRateLimitError` from
+  `check_pr_health` → not ok, "hand to bot failed: …", fresh issue returned;
+  success → ok, replacement
   labels, message names the written label (also when it differs from the
   menu's target), force + refresh for `pr_health`.
 - Actions are registered in `ACTIONS` and have `long_running=True`.
