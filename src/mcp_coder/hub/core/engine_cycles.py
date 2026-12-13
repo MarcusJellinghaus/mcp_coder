@@ -10,17 +10,11 @@ from datetime import datetime, timedelta
 from .cycles.base import Cycle, CycleContext
 from .model import RepoName
 from .results import CycleResult
-from .scheduler import DEBOUNCE, ItemState, due, timer_due
+from .scheduler import DEBOUNCE, ItemState, due, timer_due, wake_time
 from .workers import DaemonWorkers
 
 CycleDone = Callable[[Cycle, CycleResult | None, BaseException | None], None]
 MakeContext = Callable[[Cycle, threading.Event], CycleContext | None]
-
-
-def _wake_at(cycle: Cycle) -> datetime | None:
-    """Return the cycle's ``wake_at()`` time; ``None`` for a cycle without one."""
-    wake_at: Callable[[], datetime | None] | None = getattr(cycle, "wake_at", None)
-    return None if wake_at is None else wake_at()
 
 
 class CycleRunner:
@@ -58,7 +52,7 @@ class CycleRunner:
             name: getattr(cycle, "min_gap", DEBOUNCE)
             for name, cycle in self._cycles.items()
         }
-        wakes = {name: _wake_at(cycle) for name, cycle in self._cycles.items()}
+        wakes = {name: wake_time(cycle) for name, cycle in self._cycles.items()}
         with self._lock:
             names = due(
                 self._items,

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 import pytest
@@ -14,6 +14,7 @@ from mcp_coder.hub.core.scheduler import (
     current_intervals,
     due,
     next_due,
+    wake_time,
 )
 from tests.hub.builders import NOW, make_snapshot
 
@@ -261,3 +262,23 @@ def test_next_due() -> None:
     assert next_due(ItemState(), MINUTE, NOW) == NOW
     assert next_due(ItemState(last_started=NOW), MINUTE, NOW) == NOW + MINUTE
     assert next_due(ItemState(last_started=NOW), None, NOW) is None
+
+
+class _Waking:
+    """Item with a scripted ``wake_at()``."""
+
+    def __init__(self, wake: datetime | None) -> None:
+        self._wake = wake
+
+    def wake_at(self) -> datetime | None:
+        """Return the scripted wake time."""
+        return self._wake
+
+
+def test_wake_time_returns_the_wake_at_value() -> None:
+    assert wake_time(_Waking(NOW + MINUTE)) == NOW + MINUTE
+    assert wake_time(_Waking(None)) is None
+
+
+def test_wake_time_is_none_without_wake_at() -> None:
+    assert wake_time(object()) is None

@@ -21,7 +21,7 @@ from .model import HubSnapshot, IssueKey
 from .publish import FOOTER_ONLY_SOURCES
 from .repos import RepoRegistry
 from .results import RefreshOutcome, SourceResult
-from .scheduler import IntervalPolicy, ItemState, current_intervals, due
+from .scheduler import IntervalPolicy, ItemState, current_intervals, due, wake_time
 from .settings import Settings
 from .sources.base import FactSource, PollContext
 from .state import EngineState
@@ -110,8 +110,25 @@ class SourceRunner:  # pylint: disable=too-many-instance-attributes
         *,
         paused: bool,
     ) -> list[str]:
-        """Return the due sources; the caller holds the scheduler lock."""
-        return due(self._items, intervals, now, paused=paused, github=self._github)
+        """Return the due sources; the caller holds the scheduler lock.
+
+        A source's optional ``wake_at()`` time makes it due like a cycle's
+        (``scheduler.due``), but only while its current interval is set and
+        not longer than its own ``interval``: a budget stretch ignores wakes.
+        """
+        wakes: dict[str, datetime | None] = {}
+        for name, source in self._sources.items():
+            interval = intervals.get(name)
+            if interval is not None and interval <= source.interval:
+                wakes[name] = wake_time(source)
+        return due(
+            self._items,
+            intervals,
+            now,
+            paused=paused,
+            github=self._github,
+            wakes=wakes,
+        )
 
     def add_forced(self, marks: Mapping[str, frozenset[IssueKey]]) -> None:
         """Add force marks; the source's next run takes them. Unknown names are ignored."""
