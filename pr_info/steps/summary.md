@@ -16,8 +16,8 @@ in local time; old runs without them still read and show `unknown`.
    produced by one helper `utc_timestamp()` in `llm/mlflow_conversation_logger.py`.
 
 2. **`mlflow_conversation` owns the step boundaries.**
-   - Phase 1: `metadata.setdefault("started_at", utc_timestamp())` before
-     `start_run`, so the phase-1 params file already carries `started_at`
+   - Phase 1: `if "started_at" not in metadata: metadata["started_at"] = utc_timestamp()`
+     before `start_run` (`utc_timestamp()` runs only when the caller passed none), so the phase-1 params file already carries `started_at`
      (a hard kill leaves exactly that).
    - Phase 2: the first statement of `finally` is `ended_at = utc_timestamp()`.
      `status` mirrors the MLflow end status of the branch: `finished` / `failed` /
@@ -32,7 +32,7 @@ in local time; old runs without them still read and show `unknown`.
 3. **Callers that stream before logging pass their own start.**
    The `prompt` command's streaming formats consume the whole stream before
    entering `mlflow_conversation`; they record `started_at` before the loop and pass
-   it in metadata. `setdefault` keeps it (same pattern as `workflow`).
+   it in metadata; `mlflow_conversation` keeps it (the conditional above).
 
 4. **Tool events are stamped in `ResponseAssembler.add`, on a copy.**
    Only `tool_use_start` / `tool_result`: one shallow copy per event, `ts` set with

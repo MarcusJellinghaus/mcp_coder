@@ -48,7 +48,7 @@ Update its docstring's metadata key list.
 ## ALGORITHM (`mlflow_conversation`, enabled path)
 
 ```
-metadata = {**(metadata or {})}; setdefault("workflow", ...); setdefault("started_at", utc_timestamp())
+metadata = {**(metadata or {})}; setdefault("workflow", ...); if "started_at" not in metadata: metadata["started_at"] = utc_timestamp()
 ... start_run; step = current_step(); log prompt artifact
 def write_params(): log_artifact(json.dumps(step_params(prompt, metadata, provider), ...), f"step_{step}_all_params.json")
 write_params()                                   # phase 1
