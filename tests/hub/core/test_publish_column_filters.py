@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+import pytest
+
 from mcp_coder.hub.core.assess import CONTRIBUTORS
 from mcp_coder.hub.core.columns.base import ColumnSpec
 from mcp_coder.hub.core.columns.basic import REPO_COLUMN
@@ -151,3 +153,44 @@ def test_excluded_favourite_leaves_rows_and_favourites_group() -> None:
         (group.key, [child.key for child in group.children])
         for group in snapshot.groups
     ] == [(KEY_A, [])]
+
+
+@pytest.mark.parametrize(
+    ("settings", "hidden", "shown"),
+    [
+        ({"filters": {"show_human": False}}, 1, [KEY_B]),
+        ({"filters": {"show_bot": False}}, 1, [KEY_A]),
+        ({"column_filters": {"repo": ["b"]}}, 0, [KEY_A]),
+        (
+            {"column_filters": {"repo": ["b"]}, "filters": {"show_human": False}},
+            1,
+            [],
+        ),
+        (
+            {"column_filters": {"repo": ["a"]}, "filters": {"show_human": False}},
+            1,
+            [KEY_B],
+        ),
+    ],
+)
+def test_hidden_by_show_counts_show_hidden_scope_rows_only(
+    settings: dict[str, Any], hidden: int, shown: list[Any]
+) -> None:
+    issues = {
+        KEY_A: Fact(
+            make_issue(1, repo="owner/a", labels=["status-04:plan-review"]), NOW
+        ),
+        KEY_B: Fact(
+            make_issue(2, repo="owner/b", labels=["status-02:awaiting-planning"]),
+            NOW,
+        ),
+    }
+    registries = _registries(contributors=list(CONTRIBUTORS))
+    snapshot = _publish(settings, registries, issues)
+    assert snapshot.hidden_by_show == hidden
+    assert [row.key for row in snapshot.rows] == shown
+    assert {row.key for row in snapshot.scope_rows} == {KEY_A, KEY_B}
+
+
+def test_hidden_by_show_is_zero_for_rows_without_category() -> None:
+    assert _publish({}).hidden_by_show == 0

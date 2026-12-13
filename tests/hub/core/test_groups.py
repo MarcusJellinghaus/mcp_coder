@@ -16,6 +16,7 @@ from mcp_coder.hub.core.groups import (
     FlatGrouper,
     WorkGroupGrouper,
     append_pr_group,
+    attention_lines_text,
     header_text,
     header_tooltip,
     is_pinned_group,
@@ -613,3 +614,22 @@ def test_header_tooltip_caps_the_lines() -> None:
     tip = header_tooltip(node)
     assert tip is not None
     assert tip.splitlines() == [*lines[:ATTENTION_LINES_MAX], "…and 2 more"]
+
+
+def test_attention_lines_text_none_without_lines() -> None:
+    node = GroupNode(EPIC, "#10 Epic", None, [], "(1/3)")
+    assert attention_lines_text(node) is None
+
+
+def test_attention_lines_text_joins_the_lines_without_summary() -> None:
+    node = GroupNode(EPIC, "#10 Epic", None, [], "(1/3)", Attention.RED, ("x", "y"))
+    assert attention_lines_text(node) == "x\ny"
+
+
+def test_attention_lines_text_caps_the_lines() -> None:
+    lines = tuple(f"line {n}" for n in range(ATTENTION_LINES_MAX + 2))
+    node = GroupNode(EPIC, "#10 Epic", None, [], None, Attention.RED, lines)
+    text = attention_lines_text(node)
+    assert text is not None
+    assert text.splitlines() == [*lines[:ATTENTION_LINES_MAX], "…and 2 more"]
+    assert text.endswith("…and 2 more")

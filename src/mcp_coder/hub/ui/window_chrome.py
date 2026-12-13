@@ -17,7 +17,6 @@ from PySide6.QtWidgets import (
     QComboBox,
     QLabel,
     QMenu,
-    QMessageBox,
     QPushButton,
     QSizePolicy,
     QToolBar,
@@ -34,8 +33,8 @@ from ..core.options import HubOptions
 from ..core.sources.pr_health import UNLINKED_KEY, UnlinkedMode, unlinked_mode
 from .base import HubEngineLike, locked_by_no_launch
 from .chrome import REFRESH_BUTTON_NAME
+from .legend import show_legend_dialog
 from .text_dialog import show_text_dialog
-from .tree_model import ATTENTION_LEGEND
 from .window_actions import WindowActions
 
 __all__ = [
@@ -425,8 +424,8 @@ class WindowChrome(WindowActions):
         about.triggered.connect(partial(self._on_view_entry, self.show_about))
 
     def show_legend(self) -> None:
-        """Show the attention, grey text and link legend in a message box."""
-        QMessageBox.information(self, "Legend", ATTENTION_LEGEND)
+        """Show the colour legend (attention, grey text, Jenkins) in a dialog."""
+        show_legend_dialog(self)
 
     def show_about(self) -> None:
         """Show the version and environment text, built on each call, with Copy."""

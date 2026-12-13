@@ -68,11 +68,12 @@ def chrome_colours(palette: QPalette) -> tuple[QColor, QColor]:
 def toggle_colours(palette: QPalette) -> tuple[QColor, QColor, QColor, QColor]:
     """Return ``(checked fill, checked text, switch fill, switch text)``.
 
-    A checked toggle uses the palette's ``Highlight`` / ``HighlightedText``;
-    a checked switch the green of the light or dark palette.
+    A checked toggle uses the palette's neutral ``Mid`` / ``ButtonText``, so
+    it does not look like a selected tree row; a checked switch the green of
+    the light or dark palette.
     """
-    fill = palette.color(QPalette.ColorRole.Highlight)
-    text = palette.color(QPalette.ColorRole.HighlightedText)
+    fill = palette.color(QPalette.ColorRole.Mid)
+    text = palette.color(QPalette.ColorRole.ButtonText)
     switch_fill, switch_text = (
         DARK_SWITCH_COLOURS if is_dark(palette) else SWITCH_COLOURS
     )

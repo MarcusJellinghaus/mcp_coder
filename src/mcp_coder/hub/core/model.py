@@ -346,6 +346,8 @@ class HubSnapshot:
     A key only while the global toggle is on, without ``--no-launch`` and
     without a ``config_error``; ``()`` = no repo enabled.
     """
+    hidden_by_show: int = 0
+    """Scope rows hidden by a Show button (``filters.count_hidden_by_show``); column filters not counted."""
 
 
 def empty_snapshot(view_mode: ViewMode, now: datetime) -> HubSnapshot:

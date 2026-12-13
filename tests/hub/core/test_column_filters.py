@@ -13,7 +13,8 @@ from mcp_coder.hub.core.filters import (
     COLUMN_FILTERS_KEY,
     Filters,
     ValueFn,
-    apply_filters,
+    apply_column_filters,
+    apply_show,
     clean_column_filters,
     distinct_values,
     filterable_columns,
@@ -139,53 +140,54 @@ def test_merge_clear_all_keeps_dormant() -> None:
     assert merge_column_filters(old, {}, {"repo"}) == {"gone": ["z"]}
 
 
-# --- apply_filters ---------------------------------------------------------
+# --- apply_column_filters --------------------------------------------------
 
 
-def test_apply_filters_positional_unchanged() -> None:
-    rows = [_row("a", 1), _row("b", 2)]
-    assert apply_filters(rows, Filters()) == tuple(rows)
-
-
-def test_apply_filters_empty_mapping_keeps_all_rows() -> None:
+def test_apply_column_filters_without_filters_keeps_all_rows() -> None:
     rows = [_row("a", 1), _row("", 2)]
-    result = apply_filters(rows, Filters(), column_filters={}, columns=COLUMNS_BY_TITLE)
+    assert apply_column_filters(rows) == tuple(rows)
+    result = apply_column_filters(rows, column_filters={}, columns=COLUMNS_BY_TITLE)
     assert result == tuple(rows)
 
 
-def test_apply_filters_drops_excluded_rows() -> None:
+def test_apply_column_filters_drops_excluded_rows() -> None:
     rows = [_row("a", 1), _row("b", 2), _row("a,b", 3)]
-    result = apply_filters(
-        rows, Filters(), column_filters={"tags": ["a"]}, columns=COLUMNS_BY_TITLE
+    result = apply_column_filters(
+        rows, column_filters={"tags": ["a"]}, columns=COLUMNS_BY_TITLE
     )
     assert [row.key[1] for row in result] == [2, 3]
 
 
-def test_apply_filters_ignores_dormant_and_empty_entries() -> None:
+def test_apply_column_filters_ignores_dormant_and_empty_entries() -> None:
     rows = [_row("a", 1)]
-    result = apply_filters(
+    result = apply_column_filters(
         rows,
-        Filters(),
         column_filters={"gone": ["a"], "tags": []},
         columns=COLUMNS_BY_TITLE,
     )
     assert result == tuple(rows)
 
 
-def test_apply_filters_column_stage_has_no_favourites_exception() -> None:
+def test_apply_column_filters_has_no_favourites_exception() -> None:
     favourite = _row(
         "a", 1, status=_STATUS_02, category="bot_pickup", selected_by=("pinned",)
     )
     plain = _row("b", 2, status=_STATUS_02, category="bot_pickup")
-    show_off = Filters(show_bot=False)
-    assert apply_filters([favourite, plain], show_off) == (favourite,)
-    result = apply_filters(
+    result = apply_column_filters(
         [favourite, plain],
-        Filters(),
         column_filters={"tags": ["a"]},
         columns=COLUMNS_BY_TITLE,
     )
     assert result == (plain,)
+
+
+def test_apply_column_filters_ignores_show_toggles() -> None:
+    hidden_by_show = _row("b", 1, status=_STATUS_02, category="bot_pickup")
+    assert apply_show([hidden_by_show], Filters(show_bot=False)) == ()
+    result = apply_column_filters(
+        [hidden_by_show], column_filters={"tags": ["a"]}, columns=COLUMNS_BY_TITLE
+    )
+    assert result == (hidden_by_show,)
 
 
 def test_filterable_columns_of_registry() -> None:

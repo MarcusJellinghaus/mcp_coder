@@ -1,4 +1,4 @@
-"""Tree-wide cell delegate: row height, the chip, links.
+"""Tree-wide cell delegate: row height, the chip, links, the "!" marker.
 
 Installed for every column, because the tree's uniform row height comes from
 the size hint of every column. A cell whose ``CHIP_ROLE`` holds a ``QColor``
@@ -6,7 +6,9 @@ gets a colour square before its text, over the cell's normal background. A
 cell whose ``LINK_ROLE`` text occurs in its display text draws that part
 underlined in the link colour; the delegate, installed as event filter on the
 view's viewport, shows a hand cursor over it and emits ``link_clicked`` on a
-left-button release on it.
+left-button release on it. A cell whose ``MARKER_ROLE`` holds ``(level, text)``
+gets a bold, level-coloured "!" before its text; hovering the "!" shows only
+``text``, the rest of the cell keeps its ``ToolTipRole`` tooltip.
 """
 
 from __future__ import annotations
@@ -24,17 +26,35 @@ from PySide6.QtCore import (
     Qt,
     Signal,
 )
-from PySide6.QtGui import QColor, QFont, QFontMetrics, QMouseEvent, QPainter, QPalette
+from PySide6.QtGui import (
+    QColor,
+    QFont,
+    QFontMetrics,
+    QHelpEvent,
+    QMouseEvent,
+    QPainter,
+    QPalette,
+)
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
     QStyle,
     QStyledItemDelegate,
     QStyleOptionViewItem,
+    QToolTip,
     QWidget,
 )
 
-from .tree_model import CHIP_ROLE, KEY_ROLE, LINK_ROLE
+from ..core.model import Attention
+from ..core.notify import ATTENTION_MARKER
+from .theme import is_dark
+from .tree_model import (
+    ATTENTION_LEVELS,
+    CHIP_ROLE,
+    KEY_ROLE,
+    LINK_ROLE,
+    MARKER_ROLE,
+)
 
 __all__ = ["CellDelegate"]
 
@@ -46,6 +66,8 @@ _CHIP_INSET = 3
 """Space between the text rect's left edge and the chip, in pixels."""
 _CHIP_GAP = 4
 """Space between the chip and the text, in pixels."""
+_MARKER_GAP = 4
+"""Space between the "!" and the cell text, in pixels."""
 
 DrawText = Callable[[QPainter, QRect, QStyleOptionViewItem], None]
 """Draws a cell's content into the style's text rect; the option holds the text."""
@@ -86,8 +108,48 @@ def _link_start(text: str, link: object) -> int:
     return text.find(link)
 
 
+def _marker_of(
+    index: QModelIndex | QPersistentModelIndex,
+) -> tuple[Attention, str] | None:
+    """Return the index's ``MARKER_ROLE`` value when it is a ``(level, text)`` tuple."""
+    value = index.data(MARKER_ROLE)
+    if (
+        isinstance(value, tuple)
+        and len(value) == 2
+        and isinstance(value[0], Attention)
+        and isinstance(value[1], str)
+    ):
+        return value[0], value[1]
+    return None
+
+
+def _marker_font(font: QFont) -> QFont:
+    """Return ``font`` in bold: the "!" font."""
+    bold = QFont(font)
+    bold.setBold(True)
+    return bold
+
+
+def _marker_colour(opt: QStyleOptionViewItem, level: Attention) -> QColor:
+    """Return the "!" colour: the selected text colour, else the level's dark or light marker."""
+    if opt.state & QStyle.StateFlag.State_Selected:
+        return _text_colour(opt)
+    entry = ATTENTION_LEVELS[level]
+    return QColor(entry.dark_marker if is_dark(opt.palette) else entry.marker)
+
+
+def _draw_elided(painter: QPainter, rect: QRect, opt: QStyleOptionViewItem) -> None:
+    """Draw ``opt.text`` elided into ``rect`` in the cell's text colour."""
+    painter.setFont(opt.font)
+    painter.setPen(_text_colour(opt))
+    elided = QFontMetrics(opt.font).elidedText(
+        opt.text, Qt.TextElideMode.ElideRight, rect.width()
+    )
+    painter.drawText(rect, int(opt.displayAlignment), elided)
+
+
 class CellDelegate(QStyledItemDelegate):
-    """Sizes every cell; paints chips and links; hit-tests links."""
+    """Sizes every cell; paints chips, links and the "!"; hit-tests links and "!"."""
 
     link_clicked = Signal(int, object)
     """Column and the row's ``IssueKey`` of a clicked link."""
@@ -122,7 +184,7 @@ class CellDelegate(QStyledItemDelegate):
         option: QStyleOptionViewItem,
         index: QModelIndex | QPersistentModelIndex,
     ) -> None:
-        """Paint a chip cell, a link cell, or a plain cell."""
+        """Paint a chip cell, a link cell, a marker cell, or a plain cell."""
         colour = index.data(CHIP_ROLE)
         if isinstance(colour, QColor):
             self._paint_cell(painter, option, index, self._chip_drawer(colour))
@@ -132,6 +194,10 @@ class CellDelegate(QStyledItemDelegate):
             plain = isinstance(index.data(Qt.ItemDataRole.ForegroundRole), QColor)
             drawer = self._link_drawer(str(link), plain)
             self._paint_cell(painter, option, index, drawer)
+            return
+        marker = _marker_of(index)
+        if marker is not None:
+            self._paint_cell(painter, option, index, self._marker_drawer(marker[0]))
             return
         super().paint(painter, option, index)
 
@@ -176,12 +242,30 @@ class CellDelegate(QStyledItemDelegate):
             painter.drawRect(chip.adjusted(0, 0, -1, -1))
             left = chip.right() + 1 + _CHIP_GAP
             text_rect = QRect(left, rect.top(), rect.right() - left + 1, rect.height())
-            painter.setFont(opt.font)
-            painter.setPen(_text_colour(opt))
-            elided = metrics.elidedText(
-                opt.text, Qt.TextElideMode.ElideRight, text_rect.width()
+            _draw_elided(painter, text_rect, opt)
+
+        return draw
+
+    @staticmethod
+    def _marker_drawer(level: Attention) -> DrawText:
+        """Return a ``DrawText`` drawing the "!", then the elided text after it."""
+
+        def draw(painter: QPainter, rect: QRect, opt: QStyleOptionViewItem) -> None:
+            bold = _marker_font(opt.font)
+            left = rect.left() + _text_margin(opt)
+            width = QFontMetrics(bold).horizontalAdvance(ATTENTION_MARKER)
+            painter.setFont(bold)
+            painter.setPen(_marker_colour(opt, level))
+            painter.drawText(
+                QRect(left, rect.top(), width, rect.height()),
+                int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
+                ATTENTION_MARKER,
             )
-            painter.drawText(text_rect, int(opt.displayAlignment), elided)
+            text_left = left + width + _MARKER_GAP
+            text_rect = QRect(
+                text_left, rect.top(), rect.right() - text_left + 1, rect.height()
+            )
+            _draw_elided(painter, text_rect, opt)
 
         return draw
 
@@ -236,11 +320,13 @@ class CellDelegate(QStyledItemDelegate):
         parent = self.parent()
         return parent if isinstance(parent, QAbstractItemView) else None
 
-    def link_rect(self, index: QModelIndex | QPersistentModelIndex) -> QRect | None:
-        """Return the link text's rect in viewport coordinates; ``None`` without one.
+    def _view_option(
+        self, index: QModelIndex | QPersistentModelIndex
+    ) -> QStyleOptionViewItem | None:
+        """Return the initialised option of ``index`` as the view lays it out.
 
-        Laid out as ``_link_drawer`` paints it: the style's text rect, its text
-        margin, then the advance of the text before the link.
+        Returns:
+            The option; ``None`` without a view or for an invalid index.
         """
         view = self._view()
         if view is None or not index.isValid():
@@ -251,12 +337,23 @@ class CellDelegate(QStyledItemDelegate):
         opt.font = view.font()
         opt.widget = view
         self.initStyleOption(opt, index)
+        return opt
+
+    def link_rect(self, index: QModelIndex | QPersistentModelIndex) -> QRect | None:
+        """Return the link text's rect in viewport coordinates; ``None`` without one.
+
+        Laid out as ``_link_drawer`` paints it: the style's text rect, its text
+        margin, then the advance of the text before the link.
+        """
+        opt = self._view_option(index)
+        if opt is None:
+            return None
         link = index.data(LINK_ROLE)
         start = _link_start(opt.text, link)
         if start < 0:
             return None
         text_rect = _style(opt).subElementRect(
-            QStyle.SubElement.SE_ItemViewItemText, opt, view
+            QStyle.SubElement.SE_ItemViewItemText, opt, opt.widget
         )
         metrics = QFontMetrics(opt.font)
         left = (
@@ -266,6 +363,44 @@ class CellDelegate(QStyledItemDelegate):
         )
         width = metrics.horizontalAdvance(str(link))
         return QRect(left, text_rect.top(), width, text_rect.height())
+
+    def _marker_rect(self, index: QModelIndex | QPersistentModelIndex) -> QRect | None:
+        """Return the "!" rect in viewport coordinates; ``None`` without a marker.
+
+        Laid out as ``_marker_drawer`` paints it: the style's text rect, its
+        text margin, then the advance of ``ATTENTION_MARKER`` in the bold font.
+        """
+        if _marker_of(index) is None:
+            return None
+        opt = self._view_option(index)
+        if opt is None:
+            return None
+        text_rect = _style(opt).subElementRect(
+            QStyle.SubElement.SE_ItemViewItemText, opt, opt.widget
+        )
+        width = QFontMetrics(_marker_font(opt.font)).horizontalAdvance(ATTENTION_MARKER)
+        left = text_rect.left() + _text_margin(opt)
+        return QRect(left, text_rect.top(), width, text_rect.height())
+
+    def helpEvent(
+        self,
+        event: QHelpEvent,
+        view: QAbstractItemView,
+        option: QStyleOptionViewItem,
+        index: QModelIndex | QPersistentModelIndex,
+    ) -> bool:
+        """Show the marker text over the "!"; elsewhere the base tooltip.
+
+        Returns:
+            ``True`` when the marker text was shown; else the base result.
+        """
+        if event.type() == QEvent.Type.ToolTip:
+            marker = _marker_of(index)
+            rect = self._marker_rect(index)
+            if marker is not None and rect is not None and rect.contains(event.pos()):
+                QToolTip.showText(event.globalPos(), marker[1], view.viewport(), rect)
+                return True
+        return super().helpEvent(event, view, option, index)
 
     def _link_at(self, pos: QPoint) -> QModelIndex | None:
         """Return the index whose link contains viewport point ``pos``, else ``None``."""

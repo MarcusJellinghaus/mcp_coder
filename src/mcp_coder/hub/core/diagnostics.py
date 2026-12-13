@@ -25,7 +25,13 @@ from mcp_coder.utils.log_utils import REDACTED_VALUE, SENSITIVE_KEY_PATTERNS
 
 from .assess.pr_cell import PR_CELL
 from .assess.work_order import WORK_ORDER
-from .filters import Filters, _passes, filterable_columns, row_passes
+from .filters import (
+    Filters,
+    _passes,
+    count_hidden_by_show,
+    filterable_columns,
+    row_passes,
+)
 from .log_buffer import LogLine
 from .model import Attention, HubSnapshot, IssueKey, PartKey, RowView
 from .settings import Settings
@@ -309,13 +315,12 @@ def _hidden_rows(
     filters = Filters.from_settings(settings)
     lookups = filterable_columns(columns)
     active = {cid: frozenset(ex) for cid, ex in snapshot.column_filters.items()}
-    show = 0
-    by_column = 0
-    for row in snapshot.scope_rows:
-        if not _passes(row, filters):
-            show += 1
-        elif not row_passes(row, active, lookups):
-            by_column += 1
+    show = count_hidden_by_show(snapshot.scope_rows, filters)
+    by_column = sum(
+        1
+        for row in snapshot.scope_rows
+        if _passes(row, filters) and not row_passes(row, active, lookups)
+    )
     return {
         "scope_rows": len(snapshot.scope_rows),
         "rows": len(snapshot.rows),

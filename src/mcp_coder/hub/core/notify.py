@@ -15,6 +15,9 @@ from .model import Attention, HubSnapshot, IssueKey, RowView
 GATE_TIMEOUT = timedelta(minutes=10)
 """Notifications start at the latest this long after the first snapshot."""
 
+ATTENTION_MARKER = "!"
+"""Glyph drawn in the Next Action cell of a row at yellow or above."""
+
 
 @dataclass(frozen=True)
 class Notification:

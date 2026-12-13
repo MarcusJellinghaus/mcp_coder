@@ -216,7 +216,7 @@ def test_toggles_are_raised_push_buttons_in_labelled_groups(
             assert actions[index - 1].isSeparator(), widget.text()
     assert labels == ["PRs:", "Show:", "Automation:"]
 
-    assert window.toggle_actions["show_bot"].text() == "Bot"
+    assert window.toggle_actions["show_bot"].text() == "✓ Bot"
     launch_bot = window.toggle_actions["launch_bot"]
     assert launch_bot.text() == "Launch bot: OFF"
     launch_bot.setChecked(True)
@@ -224,23 +224,34 @@ def test_toggles_are_raised_push_buttons_in_labelled_groups(
     assert SettingsStore(path).get("launch.bot") is True
 
 
+def test_show_button_text_follows_its_state_and_pinned_group_is_unchanged(
+    make_hub_window: Callable[..., Any], tmp_path: Path
+) -> None:
+    window = make_hub_window(FakeEngine(settings_path=tmp_path / "show_hub.json"))
+
+    show_human = window.toggle_actions["show_human"]
+    assert show_human.text() == "✓ Human"
+    show_human.setChecked(False)
+    assert show_human.text() == "✗ Human"
+
+    pinned_group = window.pinned_group_action
+    assert pinned_group.isCheckable()
+    # No tooltip of its own: Qt's default is the text with "&&" unescaped.
+    assert pinned_group.toolTip() == pinned_group.text().replace("&&", "&")
+
+
 def test_help_legend_is_the_last_menu_and_shows_the_legend(
     make_hub_window: Callable[..., Any],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from PySide6.QtWidgets import QMessageBox
-
-    from mcp_coder.hub.ui.tree_model import ATTENTION_LEGEND
-
     _patch_registries(monkeypatch)
     window = make_hub_window()
-    shown: list[tuple[Any, str, str]] = []
+    parents: list[Any] = []
 
-    def information(parent: Any, title: str, text: str) -> Any:
-        shown.append((parent, title, text))
-        return QMessageBox.StandardButton.Ok
+    def spy(parent: Any) -> None:
+        parents.append(parent)
 
-    monkeypatch.setattr(QMessageBox, "information", information)
+    monkeypatch.setattr("mcp_coder.hub.ui.window_chrome.show_legend_dialog", spy)
 
     last = window.menuBar().actions()[-1]
     assert last.text() == "Help"
@@ -249,7 +260,7 @@ def test_help_legend_is_the_last_menu_and_shows_the_legend(
     entry = next(a for a in help_menu.actions() if a.text() == "Legend")
     entry.trigger()
 
-    assert shown == [(window, "Legend", ATTENTION_LEGEND)]
+    assert parents == [window]
 
 
 def test_help_about_opens_the_about_dialog(
