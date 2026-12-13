@@ -1,6 +1,8 @@
 """The hub window's action path.
 
 Row menu, link and double-click, footer message and UI handlers.
+The row menu ends with Details…, a UI-only entry (not a core Action) that shows
+the row's details in a read-only dialog.
 """
 
 from __future__ import annotations
@@ -15,18 +17,23 @@ from PySide6.QtWidgets import QMainWindow, QMenu, QMessageBox, QTreeView
 from ..core import actions
 from ..core.actions.base import Action, applicable_actions
 from ..core.columns.base import ColumnSpec
+from ..core.diagnostics import key_text, row_details_text
 from ..core.model import IssueKey, RepoName, RowView
 from ..core.results import ActionResult
 from . import extensions
 from .adapter import QtSnapshotBridge
 from .base import HubEngineLike
 from .footer import FooterBar
+from .text_dialog import show_text_dialog
 from .tree_model import HubTreeModel
 
-__all__ = ["WindowActions"]
+__all__ = ["DETAILS_LABEL", "WindowActions"]
 
 _MESSAGE_TIMEOUT_MS = 10_000
 """How long a failed action's message or a refusal stays in the footer."""
+
+DETAILS_LABEL = "Details…"
+"""Text of the last row-menu entry."""
 
 
 class WindowActions(QMainWindow):
@@ -103,20 +110,27 @@ class WindowActions(QMainWindow):
         """Return the context menu of the row at ``index`` (built, not shown).
 
         Returns:
-            One entry per applying row action in registry order; ``None`` for a
-            label-only group, an invalid index or no applying action.
+            The applying row actions in registry order, a separator, then
+            Details… (no separator without actions); ``None`` only for a
+            label-only group or an invalid index.
         """
         row = self.model.row_view(index)
         if row is None:
             return None
-        row_actions = self._row_actions(row)
-        if not row_actions:
-            return None
         menu = QMenu(self)
-        for action in row_actions:
+        for action in self._row_actions(row):
             entry = menu.addAction(action.label)
             entry.triggered.connect(partial(self._on_menu_entry, action, row))
+        if menu.actions():
+            menu.addSeparator()
+        details = menu.addAction(DETAILS_LABEL)
+        details.triggered.connect(partial(self._show_details, row))
         return menu
+
+    def _show_details(self, row: RowView, _checked: bool = False) -> None:
+        """Slot of Details…: the row's details in a read-only dialog with Copy."""
+        title = f"Details — {key_text(row.key)}"
+        show_text_dialog(title, row_details_text(row), self, copy=True)
 
     def _on_menu_entry(
         self, action: Action, row: RowView, _checked: bool = False

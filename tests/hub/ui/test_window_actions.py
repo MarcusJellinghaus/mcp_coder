@@ -154,7 +154,64 @@ def test_row_menu_lists_applying_row_actions_in_registry_order(
     window = _window(qtbot, make_hub_window, monkeypatch, tmp_path, registered)
     menu = window.row_menu(window.model.index(0, 0))
     assert menu is not None
-    assert [entry.text() for entry in menu.actions()] == ["Second", "First"]
+    entries = menu.actions()
+    assert [entry.text() for entry in entries] == [
+        "Second",
+        "First",
+        "",
+        "Details…",
+    ]
+    assert entries[-2].isSeparator()
+
+
+def test_row_menu_without_applying_actions_has_only_details(
+    qtbot: Any,
+    make_hub_window: Callable[..., Any],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    window = _window(
+        qtbot,
+        make_hub_window,
+        monkeypatch,
+        tmp_path,
+        [_action("skipped", applies=_never)],
+    )
+    menu = window.row_menu(window.model.index(0, 0))
+    assert menu is not None
+    assert [entry.text() for entry in menu.actions()] == ["Details…"]
+
+
+def test_details_entry_opens_the_row_details_dialog(
+    qtbot: Any,
+    make_hub_window: Callable[..., Any],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    from mcp_coder.hub.core.diagnostics import row_details_text
+    from mcp_coder.hub.ui import window_actions
+
+    shown: list[tuple[str, str, Any, bool]] = []
+
+    def spy(title: str, text: str, parent: Any = None, *, copy: bool = False) -> None:
+        shown.append((title, text, parent, copy))
+
+    monkeypatch.setattr(window_actions, "show_text_dialog", spy)
+    row = _row(1)
+    window = _window(
+        qtbot,
+        make_hub_window,
+        monkeypatch,
+        tmp_path,
+        [_action("go")],
+        snapshot=make_snapshot(rows=[row]),
+    )
+    menu = window.row_menu(window.model.index(0, 0))
+    menu.actions()[-1].trigger()
+    assert shown == [
+        (f"Details — {DEFAULT_REPO}#1", row_details_text(row), window, True)
+    ]
+    assert not window.engine.runner.calls
 
 
 def test_row_menu_none_for_label_only_group(
