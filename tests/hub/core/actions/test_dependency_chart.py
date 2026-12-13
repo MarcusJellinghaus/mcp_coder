@@ -73,7 +73,6 @@ def test_dependency_chart_is_registered_after_history() -> None:
     assert DEPENDENCY_CHART.order == 140
     assert DEPENDENCY_CHART.scope == "row"
     assert DEPENDENCY_CHART.busy_label is None
-    assert DEPENDENCY_CHART.inline is False
 
 
 @pytest.mark.parametrize(

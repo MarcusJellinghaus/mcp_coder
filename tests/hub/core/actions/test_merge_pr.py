@@ -150,7 +150,6 @@ def test_issue_merge_does_not_apply_to_pr_rows() -> None:
 
 
 def test_action_flags_and_registration() -> None:
-    assert MERGE_PR.inline is False
     assert MERGE_PR.long_running is True
     assert MERGE_PR.busy_label == "merging…"
     assert MERGE_PR.scope == "row"

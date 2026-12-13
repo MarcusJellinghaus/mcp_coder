@@ -1,6 +1,6 @@
-"""The hub window's chrome: toolbar, menu bar, refresh and the Help menu.
+"""The hub window's chrome: toolbar, menu bar, refresh, File and Help menus.
 
-Help holds Legend, Copy diagnostics… and About….
+File holds Exit (Ctrl+Q); Help holds Legend, Copy diagnostics… and About….
 """
 
 from __future__ import annotations
@@ -33,12 +33,14 @@ from ..core.model import HubSnapshot, RepoName
 from ..core.options import HubOptions
 from ..core.sources.pr_health import UNLINKED_KEY, UnlinkedMode, unlinked_mode
 from .base import HubEngineLike, locked_by_no_launch
+from .chrome import REFRESH_BUTTON_NAME
 from .text_dialog import show_text_dialog
 from .tree_model import ATTENTION_LEGEND
 from .window_actions import WindowActions
 
 __all__ = [
     "BUSY_TEXT",
+    "EXIT_SHORTCUT",
     "PINNED_GROUP_TOGGLE",
     "REFRESH_GLYPH",
     "REFRESH_TOOLTIP",
@@ -57,6 +59,8 @@ REFRESH_TOOLTIP = "Refresh all (F5)"
 """Tooltip of the refresh action before the first manual refresh ends."""
 BUSY_TEXT = "refreshing…"
 """Footer busy text while a manual refresh runs."""
+EXIT_SHORTCUT = "Ctrl+Q"
+"""Shortcut of File → Exit."""
 
 _UNLINKED_MENU_TITLE = "Pull requests without issue"
 UNLINKED_LABELS: tuple[tuple[UnlinkedMode, str], ...] = (
@@ -111,7 +115,7 @@ def _set_toggle_text(
 
 
 class WindowChrome(WindowActions):
-    """Toolbar, menu bar and Help → Legend, Copy diagnostics… and About….
+    """Toolbar, menu bar, File → Exit and Help → Legend, Copy diagnostics…, About….
 
     ``HubMainWindow.__init__`` sets the attributes annotated here.
     """
@@ -126,6 +130,7 @@ class WindowChrome(WindowActions):
     refresh_action: QAction
     full_refresh_action: QAction
     pinned_group_action: QAction
+    exit_action: QAction
 
     def _build_refresh_actions(self) -> None:
         """Create Refresh (F5) and Full refresh (Shift+F5).
@@ -218,6 +223,8 @@ class WindowChrome(WindowActions):
         )
         toolbar.addWidget(spacer)
         toolbar.addAction(self.refresh_action)
+        refresh_button = toolbar.widgetForAction(self.refresh_action)
+        refresh_button.setObjectName(REFRESH_BUTTON_NAME)
 
     def _build_prs_combo(self) -> None:
         """Add ``PRs:`` and the Mine / All / None combo for ``prs.unlinked``.
@@ -299,10 +306,20 @@ class WindowChrome(WindowActions):
             self._menus[title] = found
         return found
 
+    def _build_file_menu(self) -> None:
+        """Add File → Exit (Ctrl+Q); created first, so File is the first menu.
+
+        Exit quits through ``QApplication.quit``, the path of tray Quit, so the
+        state is saved via ``aboutToQuit`` also with close-to-tray on.
+        """
+        self.exit_action = self.menu("File").addAction("Exit")
+        self.exit_action.setShortcut(QKeySequence(EXIT_SHORTCUT))
+        self.exit_action.triggered.connect(QApplication.quit)
+
     def _build_menus(self) -> None:
         """Add the menu entries, grouped by menu in order of first appearance.
 
-        The refresh actions come first, so View is the first menu.
+        The refresh actions come first, so View follows File.
         """
         view = self.menu("View")
         view.addAction(self.refresh_action)

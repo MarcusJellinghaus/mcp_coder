@@ -4,8 +4,8 @@ The icon shows the worst attention level over the rows the window lists as its
 colour and the number of red and dark red rows (issues plus PRs) as its text;
 the tooltip carries the sentence split into issues and PRs, then the reasons.
 While "Close to tray" is on, closing the window hides it and the hub keeps
-running. Without a system tray nothing of this is created and the window
-closes as usual.
+running; the action is in the tray menu and the window's File menu. Without a
+system tray nothing of this is created and the window closes as usual.
 
 Rows rising to red or dark red raise one tray message per publish once the
 start-up gate is open; clicking it shows the window and selects the first
@@ -71,7 +71,7 @@ TEXT_MAX = 256
 """Longest Windows balloon text."""
 
 NOTIFY_TITLE = "mcp-coder hub"
-"""Title of the message listing the rows that turned red in one publish."""
+"""Title of every tray message: the start-up summary and the rows that turned red."""
 
 CLOSE_TO_TRAY_KEY = "tray.close_to_tray"
 
@@ -192,6 +192,11 @@ class HubTray(QObject):
         close_action.setCheckable(True)
         close_action.setChecked(close_to_tray)
         close_action.toggled.connect(self._set_close_to_tray)
+        # One action in both menus, so their checked states never diverge.
+        # Inserted before Exit, so Exit stays the last File entry.
+        file_menu = window.menu("File")
+        file_menu.insertAction(window.exit_action, close_action)
+        file_menu.insertSeparator(window.exit_action)
         menu.addSeparator()
         quit_action = menu.addAction("Quit")
         quit_action.triggered.connect(app.quit)
@@ -218,9 +223,10 @@ class HubTray(QObject):
         """Paint the icon from ``snapshot`` and notify the rows that turned red.
 
         Until the start-up gate opens nothing is notified; the snapshot that
-        opens it notifies one summary of the rows needing attention. After
-        that, each snapshot notifies the rows that rose since the previous
-        delivered one, coalesced into one message.
+        opens it notifies one summary of the rows needing attention, titled
+        ``NOTIFY_TITLE`` with the summary and reasons in the body. After that,
+        each snapshot notifies the rows that rose since the previous delivered
+        one, coalesced into one message.
 
         A snapshot sharing ``rows`` with the previous one (a footer-only
         publish) reuses the previous level, counts and reasons and notifies no
@@ -243,8 +249,8 @@ class HubTray(QObject):
             if gate_open(snapshot, self._first_taken_at):
                 self._gate_open = True
                 if sum(counts):
-                    title = attention_text(*counts)
-                    self._notify(title, [title, *reasons], None)
+                    summary = attention_text(*counts)
+                    self._notify(NOTIFY_TITLE, [summary, *reasons], None)
         elif self._prev is not None and not same_rows:
             notes = diff(self._prev, snapshot)
             if notes:

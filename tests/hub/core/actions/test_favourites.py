@@ -81,13 +81,12 @@ def test_run_is_an_ok_no_op(action: Action) -> None:
     assert action.run(ctx, row) == ActionResult(ok=True)
 
 
-def test_both_are_registered_row_actions_without_busy_inline_or_confirm() -> None:
+def test_both_are_registered_row_actions_without_busy_or_confirm() -> None:
     for action in (ADD_FAVOURITE, REMOVE_FAVOURITE):
         assert action in ACTIONS
         assert action.scope == "row"
         assert action.order == 130
         assert action.busy_label is None
-        assert action.inline is False
         assert action.confirm is None
     assert ADD_FAVOURITE.id == "add_favourite"
     assert ADD_FAVOURITE.label == "Star"

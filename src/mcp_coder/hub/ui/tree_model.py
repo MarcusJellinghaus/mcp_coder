@@ -23,7 +23,6 @@ from PySide6.QtCore import (
 )
 from PySide6.QtGui import QColor, QFont, QGuiApplication, QPalette
 
-from ..core.actions.base import Action
 from ..core.columns.base import ColumnSpec
 from ..core.groups import (
     FAVOURITES_KEY,
@@ -48,7 +47,6 @@ __all__ = [
     "ATTENTION_LEGEND",
     "CHIP_ROLE",
     "GREY",
-    "INLINE_ACTION_ROLE",
     "KEY_ROLE",
     "LINK_ROLE",
     "HubTreeModel",
@@ -57,9 +55,6 @@ __all__ = [
 
 KEY_ROLE: int = Qt.ItemDataRole.UserRole + 1
 """Role returning the node's key: the row key, or the key of a label-only group."""
-
-INLINE_ACTION_ROLE: int = Qt.ItemDataRole.UserRole + 2
-"""Role returning the row's inline ``Action`` (or ``None``); Next Action cells only."""
 
 CHIP_ROLE: int = Qt.ItemDataRole.UserRole + 3
 """Role returning the cell's chip ``QColor`` (or ``None``); columns with a ``chip``."""
@@ -89,7 +84,7 @@ ATTENTION_LEGEND = (
 _TITLE = "title"
 """Column id whose cells carry a group's label and summary."""
 _NEXT_ACTION = "next_action"
-"""Column id with the attention legend header tooltip and the inline action."""
+"""Column id with the attention legend header tooltip."""
 
 _SERVED_ROLES = frozenset(
     {
@@ -98,7 +93,6 @@ _SERVED_ROLES = frozenset(
         int(Qt.ItemDataRole.BackgroundRole),
         int(Qt.ItemDataRole.ForegroundRole),
         int(Qt.ItemDataRole.ToolTipRole),
-        INLINE_ACTION_ROLE,
         CHIP_ROLE,
         LINK_ROLE,
     }
@@ -206,20 +200,14 @@ def _shows_relations(group: _Group | None, spec: ColumnSpec) -> bool:
 class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-attributes
     """Groups as top-level nodes, their children one level below.
 
-    ``columns`` are in display order (the window sorts by ``ColumnSpec.order``);
-    ``actions`` resolve each row's ``inline_action`` id (set at publish time)
-    to the Next Action cell's inline button.
+    ``columns`` are in display order (the window sorts by ``ColumnSpec.order``).
     """
 
     def __init__(
-        self,
-        columns: Sequence[ColumnSpec],
-        actions: Sequence[Action] = (),
-        parent: QObject | None = None,
+        self, columns: Sequence[ColumnSpec], parent: QObject | None = None
     ) -> None:
         super().__init__(parent)
         self._columns = tuple(columns)
-        self._action_by_id = {action.id: action for action in actions}
         self._groups: list[_Group] = []
         self._by_key: dict[GroupKey, _Group] = {}
         self._by_id: dict[int, _Group] = {}
@@ -533,7 +521,7 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
         return len(self._columns)
 
     def data(self, index: _AnyIndex, role: int = Qt.ItemDataRole.DisplayRole) -> Any:
-        """Return the node key, cell text, colours, font, tooltip or inline action.
+        """Return the node key, cell text, colours, font, tooltip, chip or link.
 
         Group headers are bold on ``header_band``, unless the cell has its own
         colour or the row an attention tint.
@@ -593,10 +581,6 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
                 lines = row.relation_lines
                 return "\n".join([*lines, tip] if tip else lines)
             return tip
-        if role == INLINE_ACTION_ROLE:
-            if spec.id != _NEXT_ACTION or not row.inline_action:
-                return None
-            return self._action_by_id.get(row.inline_action)
         values = cell(row, spec)
         if role == Qt.ItemDataRole.DisplayRole:
             text = values.text

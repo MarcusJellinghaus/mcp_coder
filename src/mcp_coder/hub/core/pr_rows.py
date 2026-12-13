@@ -145,7 +145,6 @@ def _row(
         hold_reasons=(),
         next_action=next_action,
         why=(f"PR health: {data.error}",) if data.error else (),
-        inline_action=None,
         cells=cells,
         priority=(rank, data.key[1]),
         stale=stale,

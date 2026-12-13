@@ -220,7 +220,6 @@ class RowView:
     hold_reasons: tuple[HoldReason, ...]
     next_action: str
     why: tuple[str, ...]
-    inline_action: str | None
     cells: CellMap
     priority: tuple[Any, ...]
     stale: frozenset[str]

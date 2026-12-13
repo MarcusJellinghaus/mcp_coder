@@ -96,4 +96,3 @@ def test_open_pr_is_registered_row_action() -> None:
     assert OPEN_PR.order == 100
     assert OPEN_PR.scope == "row"
     assert OPEN_PR.busy_label is None
-    assert OPEN_PR.inline is False

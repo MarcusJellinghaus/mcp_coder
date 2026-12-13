@@ -1,6 +1,6 @@
 """The hub window's action path.
 
-Row menu, inline button, link and double-click, footer message and UI handlers.
+Row menu, link and double-click, footer message and UI handlers.
 """
 
 from __future__ import annotations
@@ -32,7 +32,7 @@ _MESSAGE_TIMEOUT_MS = 10_000
 class WindowActions(QMainWindow):
     """Action dispatch of the hub window.
 
-    Row menu, inline button, links, double-click and footer messages.
+    Row menu, links, double-click and footer messages.
     ``HubMainWindow.__init__`` sets the attributes annotated here.
     """
 
@@ -130,14 +130,6 @@ class WindowActions(QMainWindow):
             menu.exec(self.tree.viewport().mapToGlobal(pos))
             # One menu per right-click: without this they pile up on the window.
             menu.deleteLater()
-
-    def _on_inline(self, action_id: str, key: IssueKey) -> None:
-        """Run the inline button's action through ``_trigger`` (honours confirm)."""
-        action = next((a for a in actions.ACTIONS if a.id == action_id), None)
-        row = self.model.row_view(self.model.index_of(key))
-        if action is None or row is None:
-            return
-        self._trigger(action, row)
 
     def _on_link(self, column: int, key: IssueKey) -> None:
         """Run the column's first applicable ``double_click`` action on row ``key``."""

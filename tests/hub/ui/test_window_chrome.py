@@ -403,13 +403,18 @@ def test_add_favourite_menu_entry_has_its_shortcut(
     assert full.shortcut() == QKeySequence("Shift+F5")
 
 
-def test_view_is_the_first_menu_and_starts_with_the_refresh_actions(
+def test_file_is_the_first_menu_and_view_starts_with_the_refresh_actions(
     make_hub_window: Callable[..., Any],
 ) -> None:
+    from PySide6.QtGui import QKeySequence
+
     window = make_hub_window()
     menus = window.menuBar().actions()
-    assert menus[0].text() == "View"
+    assert menus[0].text() == "File"
+    assert menus[1].text() == "View"
     assert menus[-1].text() == "Help"
+    exit_act = next(a for a in window.menu("File").actions() if a.text() == "Exit")
+    assert exit_act.shortcut() == QKeySequence("Ctrl+Q")
     view = window.menu("View").actions()
     assert view[0] is window.refresh_action
     assert view[1] is window.full_refresh_action

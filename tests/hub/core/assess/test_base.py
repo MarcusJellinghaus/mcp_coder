@@ -165,7 +165,6 @@ def test_row_identity_priority_and_defaults() -> None:
     assert row.held is False
     assert row.hold_reasons == ()
     assert row.next_action == ""
-    assert row.inline_action is None
 
 
 def test_priority_without_updated_at() -> None:
@@ -212,7 +211,6 @@ def test_draft_fields_copied_to_row() -> None:
     assert row.category == "human_action"
     assert row.assignment == "me"
     assert row.next_action == "Review plan"
-    assert row.inline_action is None
 
 
 def test_contributor_reads_global_fact() -> None:

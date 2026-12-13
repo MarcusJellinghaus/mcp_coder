@@ -262,7 +262,6 @@ def test_row_fields_and_shown_repos() -> None:
     assert row.held is False
     assert row.dimmed is False
     assert row.next_to_pick is False
-    assert row.inline_action is None
     assert row.why == ("PR health: PR list failed: boom",)
 
 

@@ -8,17 +8,29 @@ application: a window- or app-wide stylesheet would replace the tree header's
 from __future__ import annotations
 
 from PySide6.QtGui import QColor, QPalette
-from PySide6.QtWidgets import QMainWindow, QToolBar
+from PySide6.QtWidgets import QApplication, QMainWindow, QToolBar
 
 from .theme import is_dark
 
 __all__ = [
     "DARK_SWITCH_COLOURS",
+    "REFRESH_BUTTON_NAME",
+    "REFRESH_FONT_SCALE",
+    "SEPARATOR_MARGIN",
     "SWITCH_COLOURS",
     "apply_chrome",
     "chrome_colours",
     "toggle_colours",
 ]
+
+REFRESH_BUTTON_NAME = "refresh_button"
+"""Object name of the toolbar's refresh button; the stylesheet sizes it."""
+
+REFRESH_FONT_SCALE = 1.5
+"""Refresh button font size relative to the application font."""
+
+SEPARATOR_MARGIN = 10
+"""Horizontal space on each side of a toolbar separator, in pixels."""
 
 SWITCH_COLOURS = ("#2e7d32", "#ffffff")
 """``(fill, text)`` of a checked switch button in a light palette."""
@@ -71,11 +83,16 @@ def apply_chrome(window: QMainWindow, toolbar: QToolBar) -> None:
     """Tint ``window``'s menu bar and ``toolbar``; draw a line under the toolbar.
 
     The toolbar stylesheet also fills checked toggle buttons; ``switch``
-    buttons (dynamic property ``kind``) get the green fill.
+    buttons (dynamic property ``kind``) get the green fill. Every toolbar
+    separator is a 1 px line with ``SEPARATOR_MARGIN`` on each side. The
+    refresh button (object name ``REFRESH_BUTTON_NAME``) gets
+    ``REFRESH_FONT_SCALE`` times the application font; the size never
+    depends on the zoom, which changes only the tree and footer fonts.
     """
     palette = window.palette()
     tint, line = chrome_colours(palette)
     fill, text, switch_fill, switch_text = toggle_colours(palette)
+    size = QApplication.font().pointSizeF() * REFRESH_FONT_SCALE
     window.menuBar().setStyleSheet(f"QMenuBar {{ background-color: {tint.name()}; }}")
     toolbar.setStyleSheet(
         f"QToolBar {{ background-color: {tint.name()}; border: none; "
@@ -83,5 +100,8 @@ def apply_chrome(window: QMainWindow, toolbar: QToolBar) -> None:
         f"QToolBar QPushButton:checked {{ background-color: {fill.name()}; "
         f"color: {text.name()}; }}\n"
         f'QToolBar QPushButton[kind="switch"]:checked {{ '
-        f"background-color: {switch_fill.name()}; color: {switch_text.name()}; }}"
+        f"background-color: {switch_fill.name()}; color: {switch_text.name()}; }}\n"
+        f"QToolBar::separator {{ width: 1px; background: {line.name()}; "
+        f"margin: 0 {SEPARATOR_MARGIN}px; }}\n"
+        f"QToolButton#{REFRESH_BUTTON_NAME} {{ font-size: {size:g}pt; }}"
     )

@@ -420,7 +420,6 @@ def test_assign_me_follows_refresh_issue_in_actions() -> None:
     assert ASSIGN_ME.id == "assign_me"
     assert ASSIGN_ME.label == "Assign to me"
     assert ASSIGN_ME.scope == "row"
-    assert ASSIGN_ME.inline is False
     assert ASSIGN_ME.busy_label == "assigning…"
     orders = [action.order for action in ACTIONS]
     assert orders.count(ASSIGN_ME.order) == 2
@@ -431,6 +430,5 @@ def test_unassign_me_follows_assign_me_in_actions() -> None:
     assert UNASSIGN_ME.id == "unassign_me"
     assert UNASSIGN_ME.label == "Unassign me"
     assert UNASSIGN_ME.scope == "row"
-    assert UNASSIGN_ME.inline is False
     assert UNASSIGN_ME.confirm is None
     assert UNASSIGN_ME.busy_label == "unassigning…"

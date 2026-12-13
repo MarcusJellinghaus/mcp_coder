@@ -76,8 +76,7 @@ def assess_row(
     """Apply the contributors by ``order`` and build the row.
 
     A row is a context row when the ``active`` selector did not pick it.
-    ``dimmed`` is left ``False`` and ``inline_action`` ``None`` for the
-    highlight and render stages.
+    ``dimmed`` is left ``False`` for the highlight and render stages.
 
     Returns:
         The assessed row; ``priority`` is ``(rank, tie-break, updated_at,
@@ -110,7 +109,6 @@ def assess_row(
         hold_reasons=tuple(draft.hold_reasons),
         next_action=draft.next_action,
         why=tuple(draft.why),
-        inline_action=None,
         cells=CellMap(dict(draft.cells)),
         priority=(
             *draft.rank,
