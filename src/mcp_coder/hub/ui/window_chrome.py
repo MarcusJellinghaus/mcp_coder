@@ -1,4 +1,7 @@
-"""The hub window's chrome: toolbar, menu bar, refresh and Help → Legend and About."""
+"""The hub window's chrome: toolbar, menu bar, refresh and the Help menu.
+
+Help holds Legend, Copy diagnostics… and About….
+"""
 
 from __future__ import annotations
 
@@ -23,7 +26,9 @@ from PySide6.QtWidgets import (
 
 from ..core import ui_registry, view_modes
 from ..core.about import AboutInfo, build_about
+from ..core.diagnostics import LOG_TAIL_LINES, NO_SNAPSHOT_TEXT, build_diagnostics
 from ..core.filters import Filters
+from ..core.log_buffer import LOG_BUFFER_ID, RingBufferHandler
 from ..core.model import HubSnapshot, RepoName
 from ..core.options import HubOptions
 from ..core.sources.pr_health import UNLINKED_KEY, UnlinkedMode, unlinked_mode
@@ -98,7 +103,7 @@ def _set_toggle_text(
 
 
 class WindowChrome(WindowActions):
-    """Toolbar, menu bar and Help → Legend and About of the hub window.
+    """Toolbar, menu bar and Help → Legend, Copy diagnostics… and About….
 
     ``HubMainWindow.__init__`` sets the attributes annotated here.
     """
@@ -359,10 +364,17 @@ class WindowChrome(WindowActions):
             act.setChecked(True)
 
     def _build_help_menu(self) -> None:
-        """Add Help → Legend and About…; UI-only, so not ``ui_registry.MenuEntry``."""
+        """Add Help → Legend, Copy diagnostics… and About….
+
+        UI-only, so not ``ui_registry.MenuEntry``.
+        """
         help_menu = self.menu("Help")
         legend = help_menu.addAction("Legend")
         legend.triggered.connect(partial(self._on_view_entry, self.show_legend))
+        diagnostics = help_menu.addAction("Copy diagnostics…")
+        diagnostics.triggered.connect(
+            partial(self._on_view_entry, self.show_diagnostics)
+        )
         about = help_menu.addAction("About…")
         about.triggered.connect(partial(self._on_view_entry, self.show_about))
 
@@ -373,6 +385,31 @@ class WindowChrome(WindowActions):
     def show_about(self) -> None:
         """Show the version and environment text, built on each call, with Copy."""
         show_text_dialog("About mcp-coder hub", current_about().text, self, copy=True)
+
+    def show_diagnostics(self) -> None:
+        """Show the redacted diagnostics of the last applied snapshot, with Copy.
+
+        The dialog lets the user review the text before copying it. Without a
+        ``RingBufferHandler`` the log tail reads as unavailable.
+        """
+        snapshot = self.model.snapshot
+        if snapshot is None:
+            text = NO_SNAPSHOT_TEXT
+        else:
+            handler = self._engine.log_handlers.get(LOG_BUFFER_ID)
+            tail = (
+                handler.snapshot_since(0)[-LOG_TAIL_LINES:]
+                if isinstance(handler, RingBufferHandler)
+                else None
+            )
+            text = build_diagnostics(
+                snapshot,
+                current_about().text,
+                tail,
+                self._engine.settings.snapshot(),
+                self._columns,
+            )
+        show_text_dialog("Diagnostics", text, self, copy=True)
 
     @staticmethod
     def _on_view_entry(slot: Callable[[], None], _checked: bool = False) -> None:

@@ -258,7 +258,11 @@ def test_help_about_opens_the_about_dialog(
     last = window.menuBar().actions()[-1]
     assert last.text() == "Help"
     help_menu = last.menu()
-    assert [a.text() for a in help_menu.actions()] == ["Legend", "About…"]
+    assert [a.text() for a in help_menu.actions()] == [
+        "Legend",
+        "Copy diagnostics…",
+        "About…",
+    ]
 
     entry = next(a for a in help_menu.actions() if a.text() == "About…")
     entry.trigger()
@@ -283,6 +287,97 @@ def test_help_about_opens_the_about_dialog(
         assert "\n\nEnvironment\n" in text
         buttons = [b.text() for b in dialog.findChildren(QPushButton)]
         assert "Copy" in buttons
+    finally:
+        dialog.close()
+
+
+def _visible_dialog(title: str) -> Any:
+    """Return the visible top-level dialog titled ``title``, else ``None``."""
+    from PySide6.QtWidgets import QApplication, QDialog
+
+    return next(
+        (
+            w
+            for w in QApplication.topLevelWidgets()
+            if isinstance(w, QDialog) and w.isVisible() and w.windowTitle() == title
+        ),
+        None,
+    )
+
+
+def _open_diagnostics(window: Any, qtbot: Any) -> Any:
+    """Trigger Help → Copy diagnostics… and return the shown dialog."""
+    help_menu = window.menu("Help")
+    entry = next(a for a in help_menu.actions() if a.text() == "Copy diagnostics…")
+    entry.trigger()
+    qtbot.waitUntil(lambda: _visible_dialog("Diagnostics") is not None, timeout=2000)
+    return _visible_dialog("Diagnostics")
+
+
+def test_help_copy_diagnostics_shows_the_snapshot_text(
+    make_hub_window: Callable[..., Any], qtbot: Any, tmp_path: Path
+) -> None:
+    from PySide6.QtWidgets import QPlainTextEdit, QPushButton
+
+    from tests.hub.builders import make_row
+
+    engine = FakeEngine(
+        [make_snapshot(rows=[make_row()])], settings_path=tmp_path / "hub.json"
+    )
+    window = make_hub_window(engine)
+
+    first = _open_diagnostics(window, qtbot)
+    try:
+        assert first.findChild(QPlainTextEdit).toPlainText() == "no snapshot yet"
+        assert "Copy" in [b.text() for b in first.findChildren(QPushButton)]
+    finally:
+        first.close()
+    qtbot.waitUntil(lambda: _visible_dialog("Diagnostics") is None, timeout=2000)
+
+    engine.emit_next()
+    qtbot.waitUntil(lambda: window.model.snapshot is not None, timeout=2000)
+    second = _open_diagnostics(window, qtbot)
+    try:
+        text = second.findChild(QPlainTextEdit).toPlainText()
+        assert text.startswith("# mcp-coder hub diagnostics")
+        assert "log buffer unavailable" in text
+    finally:
+        second.close()
+
+
+def test_help_copy_diagnostics_includes_the_redacted_log_tail(
+    make_hub_window: Callable[..., Any], qtbot: Any, tmp_path: Path
+) -> None:
+    import logging
+
+    from PySide6.QtWidgets import QPlainTextEdit
+
+    from mcp_coder.hub.core.log_buffer import LOG_BUFFER_ID, RingBufferHandler
+
+    handler = RingBufferHandler()
+    handler.handle(
+        logging.LogRecord(
+            "mcp_coder.hub",
+            logging.INFO,
+            __file__,
+            1,
+            "diag probe api_token=PLANTED_SECRET_123",
+            None,
+            None,
+        )
+    )
+    engine = FakeEngine([make_snapshot()], settings_path=tmp_path / "hub.json")
+    engine.log_handlers[LOG_BUFFER_ID] = handler
+    window = make_hub_window(engine)
+
+    engine.emit_next()
+    qtbot.waitUntil(lambda: window.model.snapshot is not None, timeout=2000)
+    dialog = _open_diagnostics(window, qtbot)
+    try:
+        text = dialog.findChild(QPlainTextEdit).toPlainText()
+        assert "diag probe" in text
+        assert "PLANTED_SECRET_123" not in text
+        assert "log buffer unavailable" not in text
     finally:
         dialog.close()
 
