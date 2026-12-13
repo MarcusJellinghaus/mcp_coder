@@ -43,6 +43,7 @@ if TYPE_CHECKING:
 __all__ = [
     "HIDDEN_MESSAGE",
     "AddFavouriteDialog",
+    "find_window",
     "open_add_favourite_dialog",
     "set_favourite_handler",
 ]
@@ -184,7 +185,7 @@ class AddFavouriteDialog(QDialog):
         self.accept()
 
 
-def _find_window() -> HubMainWindow | None:
+def find_window() -> HubMainWindow | None:
     """Return the active hub window, else the first one; ``None`` without one."""
     # Imported here: ``main_window`` imports ``extensions``, which imports
     # this module.
@@ -223,7 +224,7 @@ def open_add_favourite_dialog(
         raise TypeError(
             f"add_favourite_dialog result without an AddFavouritePayload: {payload!r}"
         )
-    window = _find_window()
+    window = find_window()
     if window is None:
         return
     dialog = AddFavouriteDialog(payload, window, engine)

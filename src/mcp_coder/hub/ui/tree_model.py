@@ -25,7 +25,13 @@ from PySide6.QtGui import QColor, QFont, QGuiApplication, QPalette
 
 from ..core.actions.base import Action
 from ..core.columns.base import ColumnSpec
-from ..core.groups import FAVOURITES_KEY, PR_GROUP_KEY, header_text, header_tooltip
+from ..core.groups import (
+    FAVOURITES_KEY,
+    PR_GROUP_KEY,
+    header_text,
+    header_tooltip,
+    is_pinned_group,
+)
 from ..core.model import (
     Attention,
     GroupKey,
@@ -191,9 +197,10 @@ def _qcolor(hex_colour: str) -> QColor:
 def _shows_relations(group: _Group | None, spec: ColumnSpec) -> bool:
     """Return whether a cell shows relations: Title cells of group children only.
 
-    Pinned & starred children are no work group, so they show none.
+    Children of a pinned group (Pinned & starred, "Label: X") are in no work
+    group, so they show none.
     """
-    return group is not None and group.key != FAVOURITES_KEY and spec.id == _TITLE
+    return group is not None and not is_pinned_group(group.key) and spec.id == _TITLE
 
 
 class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-attributes
@@ -414,9 +421,12 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
 
         for group in groups:
             group.children = sorted(group.node.children, key=row_key, reverse=desc)
-        pinned = [g for g in groups if g.key == FAVOURITES_KEY]
+        # snapshot order: Pinned & starred, then label groups in view.extra_labels order
+        pinned = [g for g in groups if is_pinned_group(g.key)]
         last = [g for g in groups if g.key == PR_GROUP_KEY]
-        rest = [g for g in groups if g.key not in (FAVOURITES_KEY, PR_GROUP_KEY)]
+        rest = [
+            g for g in groups if not is_pinned_group(g.key) and g.key != PR_GROUP_KEY
+        ]
         keyed = [g for g in rest if g.node.row is not None or g.children]
         keyless = [g for g in rest if g.node.row is None and not g.children]
 

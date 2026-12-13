@@ -4,17 +4,23 @@ from __future__ import annotations
 
 import dataclasses
 from collections.abc import Mapping, Sequence
+from collections.abc import Set as AbstractSet
 from typing import Protocol
 
 from mcp_coder.mcp_workspace_github import IssueData
 
+from .assess.status import LABELS
 from .model import Attention, GroupKey, GroupNode, IssueKey, LinkIndex, RowView
 from .notify import needs_attention
-from .rows.favourites import is_favourite
+from .rows.extra_labels import EXTRA_LABELS
+from .rows.favourites import FAVOURITE_SELECTORS, is_favourite
 
 FAVOURITES_KEY: GroupKey = ("", 0)
 """Sentinel key of the label-only Pinned & starred group; no issue has number 0."""
 FAVOURITES_LABEL = "Pinned & starred"
+
+LABEL_GROUP_PREFIX = "label:"
+"""Key prefix of the label groups; their key is ``(f"label:{name.casefold()}", 0)``."""
 
 PR_GROUP_KEY: GroupKey = ("", -1)
 """Sentinel key of the label-only Pull requests without issue group; no issue has number -1."""
@@ -157,7 +163,33 @@ def lift_favourites(
     favourites = [row for row in rows if is_favourite(row)]
     if not favourites:
         return list(nodes)
-    keys = {row.key for row in favourites}
+    out = _remove_rows(nodes, {row.key for row in favourites})
+    favourites_group = GroupNode(
+        key=FAVOURITES_KEY,
+        label=FAVOURITES_LABEL,
+        row=None,
+        children=favourites,
+        summary=None,
+    )
+    return [favourites_group, *out]
+
+
+def is_pinned_group(key: GroupKey) -> bool:
+    """Return whether ``key`` is the Favourites group or a label group (kept first under any sort)."""
+    return key == FAVOURITES_KEY or (
+        key[1] == 0 and key[0].startswith(LABEL_GROUP_PREFIX)
+    )
+
+
+def _remove_rows(
+    nodes: Sequence[GroupNode], keys: AbstractSet[IssueKey]
+) -> list[GroupNode]:
+    """Remove the rows of ``keys`` from ``nodes``.
+
+    Returns:
+        The nodes in order; a node losing its header keeps a label-only
+        header, an emptied node is dropped, an untouched node is returned as is.
+    """
     out: list[GroupNode] = []
     for node in nodes:
         header_moved = node.row is not None and node.row.key in keys
@@ -168,14 +200,60 @@ def lift_favourites(
         children = [child for child in node.children if child.key not in keys]
         if row is not None or children:
             out.append(dataclasses.replace(node, row=row, children=children))
-    favourites_group = GroupNode(
-        key=FAVOURITES_KEY,
-        label=FAVOURITES_LABEL,
-        row=None,
-        children=favourites,
-        summary=None,
+    return out
+
+
+def lift_label_groups(
+    nodes: Sequence[GroupNode],
+    rows: Sequence[RowView],
+    labels: Sequence[str],
+    favourites_lifted: bool,
+) -> list[GroupNode]:
+    """Move the label-only rows into one "Label: <name>" group per chosen label.
+
+    Label-only: ``extra_labels`` picked the row and no other selector did;
+    with ``favourites_lifted`` False (Show favourites off) favourite selectors
+    may have picked it too, so such a favourite is not left as a loose node.
+    A row goes into the group of the first label of ``labels`` it carries
+    (compared casefolded); a row carrying none stays in place. Groups follow
+    ``labels`` order, children the order of ``rows``.
+
+    Returns:
+        ``nodes`` unchanged when nothing moves; otherwise the label groups
+        placed right after a leading Favourites group (first without one).
+    """
+    others_ok: frozenset[str] = (
+        frozenset() if favourites_lifted else FAVOURITE_SELECTORS
     )
-    return [favourites_group, *out]
+    buckets: dict[str, tuple[str, list[RowView]]] = {}
+    for label in labels:
+        buckets.setdefault(label.casefold(), (label, []))
+    for row in rows:
+        if EXTRA_LABELS not in row.selected_by:
+            continue
+        if not set(row.selected_by) - {EXTRA_LABELS} <= others_ok:
+            continue
+        have = {label.casefold() for label in row.cells.get(LABELS) or ()}
+        first = next((folded for folded in buckets if folded in have), None)
+        if first is not None:
+            buckets[first][1].append(row)
+    groups = [
+        GroupNode(
+            key=(f"{LABEL_GROUP_PREFIX}{folded}", 0),
+            label=f"Label: {name}",
+            row=None,
+            children=members,
+            summary=None,
+        )
+        for folded, (name, members) in buckets.items()
+        if members
+    ]
+    if not groups:
+        return list(nodes)
+    keys = {row.key for group in groups for row in group.children}
+    rest = _remove_rows(nodes, keys)
+    at = 1 if rest and rest[0].key == FAVOURITES_KEY else 0
+    return [*rest[:at], *groups, *rest[at:]]
 
 
 def _attention_line(row: RowView) -> str:

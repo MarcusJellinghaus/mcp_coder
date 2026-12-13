@@ -13,6 +13,7 @@ import pytest
 
 from mcp_coder.hub.core import settings as settings_module
 from mcp_coder.hub.core.settings import (
+    DEFAULTS,
     SETTINGS_VERSION,
     SETTINGS_VERSION_KEY,
     Settings,
@@ -38,6 +39,11 @@ def test_defaults_without_file(hub_json: Path) -> None:
     assert store.get("repos.mcp_coder.interactive") is True
     assert store.get("unknown.key", "fallback") == "fallback"
     assert not hub_json.exists()
+
+
+def test_view_extra_labels_default_is_empty() -> None:
+    assert DEFAULTS["view"] == {"extra_labels": []}
+    assert Settings({}).get("view.extra_labels") == []
 
 
 def test_saved_returns_saved_values_only() -> None:

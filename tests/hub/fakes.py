@@ -45,6 +45,7 @@ from mcp_coder.hub.core.results import (
     RefreshOutcome,
     SourceResult,
 )
+from mcp_coder.hub.core.rows.extra_labels import EXTRA_LABELS_KEY, clean_extra_labels
 from mcp_coder.hub.core.rows.favourites import toggle_local_favourite
 from mcp_coder.hub.core.settings import (
     SETTINGS_VERSION,
@@ -118,6 +119,7 @@ class FakeEngine:  # pylint: disable=too-many-instance-attributes
         self.filters_set: list[Filters] = []
         self.column_filters_set: list[dict[str, list[str]]] = []
         self.local_favourites_set: list[tuple[IssueKey, bool]] = []
+        self.extra_labels_set: list[list[str]] = []
         self.refreshes: list[tuple[str | None, bool]] = []
         self.refresh_future: Future[RefreshOutcome] = resolved(RefreshOutcome.DONE)
 
@@ -165,6 +167,21 @@ class FakeEngine:  # pylint: disable=too-many-instance-attributes
             notify=False,
         )
         self.local_favourites_set.append((key, on))
+        if self._pending:
+            self.emit_next()
+        return _resolved_none()
+
+    def set_extra_labels(self, labels: Sequence[str]) -> Future[None]:
+        """Save the cleaned labels to the store, record them, emit a pending snapshot.
+
+        A pending scripted snapshot reaches ``on_snapshot`` before the future is
+        returned, as the real engine publishes before its future resolves;
+        with none pending nothing is emitted.
+        """
+        self.settings.update(
+            EXTRA_LABELS_KEY, lambda _old: clean_extra_labels(labels), notify=False
+        )
+        self.extra_labels_set.append(list(labels))
         if self._pending:
             self.emit_next()
         return _resolved_none()

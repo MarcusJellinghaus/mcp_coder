@@ -495,6 +495,7 @@ def test_registry_lists_columns_by_order() -> None:
         "next_action",
         "assigned_to",
         "author",
+        "labels",
         "tasks",
     ]
     assert [column.order for column in COLUMNS] == sorted(
@@ -503,5 +504,6 @@ def test_registry_lists_columns_by_order() -> None:
     assert [c.id for c in COLUMNS if not c.default_visible] == [
         "assigned_to",
         "author",
+        "labels",
         "tasks",
     ]

@@ -66,6 +66,7 @@ def test_filterable_columns() -> None:
         "session",
         "assigned_to",
         "author",
+        "labels",
     }
 
 

@@ -18,6 +18,7 @@ from mcp_coder.hub.core.rows.basic import (
     select_active,
     select_all_open,
 )
+from mcp_coder.hub.core.rows.extra_labels import EXTRA_LABELS_SELECTOR
 from mcp_coder.hub.core.rows.favourites import (
     FAVOURITES_SELECTOR,
     LOCAL_FAVOURITES_SELECTOR,
@@ -166,6 +167,7 @@ def test_selector_specs() -> None:
         ALL_OPEN_SELECTOR,
         FAVOURITES_SELECTOR,
         LOCAL_FAVOURITES_SELECTOR,
+        EXTRA_LABELS_SELECTOR,
     ]
     assert (ACTIVE_SELECTOR.name, ACTIVE_SELECTOR.order) == ("active", 100)
     assert ACTIVE_SELECTOR.scopes == {"active", "groups", "all"}
