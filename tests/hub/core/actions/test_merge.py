@@ -472,6 +472,105 @@ def test_run_error_is_not_ok(fake: _FakeMerge) -> None:
     assert not fake.cache_calls
 
 
+# ------------------------------------------------------------ post-merge force
+
+
+def _scope_ctx(
+    row: RowView, *, registry: RepoRegistry | None = None
+) -> tuple[ActionContext, frozenset[tuple[str, int]]]:
+    """Return a context scoping ``row`` and its neighbours, and the forced keys."""
+    same_pr = _row(key=K2)
+    same_pr_casefold = _row(key=("Owner/Repo", 3))
+    no_pr = _row(key=("owner/repo", 4), pr=None)
+    pr_without_number = _row(key=("owner/repo", 5), pr=_pr(number=None))
+    other_repo = _row(key=("other/repo", 6))
+    pr_row = _row(key=("owner/repo", 8), kind="pr")
+    context_row = _row(key=("owner/repo", 9), context=True, selected_by=("parent",))
+    rows = [
+        row,
+        same_pr,
+        same_pr_casefold,
+        no_pr,
+        pr_without_number,
+        other_repo,
+        pr_row,
+        context_row,
+    ]
+    ctx = ActionContext(
+        options=HubOptions(),
+        settings=Settings({}),
+        registry=registry or make_registry("repo"),
+        snapshot=make_snapshot(
+            rows=rows, issues={KEY: make_issue(1, labels=["bug", PR_CREATED])}
+        ),
+        repo=None,
+    )
+    return ctx, frozenset({KEY, K2, ("Owner/Repo", 3)})
+
+
+def test_run_merged_forces_pr_health_for_the_repos_active_prs(
+    fake: _FakeMerge,
+) -> None:
+    row = _row()
+    ctx, expected = _scope_ctx(row)
+    result = MERGE.run(ctx, row)
+    assert result.ok is True
+    assert result.issues
+    assert dict(result.force) == {"pr_health": expected}
+    assert result.refresh == {"pr_health": False}
+    assert fake.cache_calls
+
+
+def test_run_merged_but_label_write_failed_still_forces(fake: _FakeMerge) -> None:
+    fake.finish_result = (1, False)
+    row = _row()
+    ctx, expected = _scope_ctx(row)
+    result = MERGE.run(ctx, row)
+    assert result.ok is False
+    assert result.message == "merged PR #7 — label update failed"
+    assert dict(result.force) == {"pr_health": expected}
+
+
+def test_run_merged_with_labels_off_still_forces(fake: _FakeMerge) -> None:
+    ref = dataclasses.replace(make_repo_ref("repo"), update_issue_labels=False)
+    fake.finish_result = (0, False)
+    row = _row()
+    ctx, expected = _scope_ctx(row, registry=RepoRegistry(refs=(ref,)))
+    result = MERGE.run(ctx, row)
+    assert result.ok is True
+    assert not result.issues
+    assert dict(result.force) == {"pr_health": expected}
+
+
+@pytest.mark.usefixtures("fake")
+def test_run_merged_without_other_rows_forces_the_merged_row() -> None:
+    row = _row()
+    result = MERGE.run(_ctx(row), row)
+    assert dict(result.force) == {"pr_health": frozenset({KEY})}
+
+
+@pytest.mark.parametrize(
+    "outcome",
+    [
+        pytest.param(MergeOutcome("pr_created", reason="dirty"), id="dirty"),
+        pytest.param(
+            MergeOutcome("merge_failed", reason="merge_failed"), id="merge-failed"
+        ),
+        pytest.param(RuntimeError("boom"), id="exception"),
+    ],
+)
+def test_run_not_merged_forces_nothing(
+    fake: _FakeMerge, outcome: MergeOutcome | Exception
+) -> None:
+    fake.outcome = outcome
+    row = _row()
+    ctx, _ = _scope_ctx(row)
+    result = MERGE.run(ctx, row)
+    assert result.ok is False
+    assert not result.force
+    assert result.refresh == {"pr_health": False}
+
+
 @pytest.mark.usefixtures("fake")
 def test_run_logs_one_line_per_merge(caplog: pytest.LogCaptureFixture) -> None:
     row = _row()

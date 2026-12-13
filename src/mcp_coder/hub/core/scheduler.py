@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import Future
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -89,6 +89,17 @@ def _request_due(state: ItemState, gap: timedelta, now: datetime) -> bool:
     if state.requested_at is None or now < state.requested_at + DEBOUNCE:
         return False
     return _gap_passed(state, gap, now)
+
+
+def wake_time(item: object) -> datetime | None:
+    """Return the item's optional ``wake_at()`` time; ``None`` without one.
+
+    ``wake_at()`` is called on the scheduler's tick thread, under the
+    scheduler lock or right before it: it must return a stored attribute,
+    never compute from state another thread mutates.
+    """
+    wake_at: Callable[[], datetime | None] | None = getattr(item, "wake_at", None)
+    return None if wake_at is None else wake_at()
 
 
 def _wake_due(

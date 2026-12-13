@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from mcp_coder.hub.core.assess.base import RowDraft
@@ -9,7 +11,9 @@ from mcp_coder.hub.core.assess.jenkins_mismatch import (
     LAUNCH_BOT_OFF,
 )
 from mcp_coder.hub.core.assess.next_action import (
+    PR_NOT_CHECKED_WHY,
     REANALYSIS_WHY,
+    REVIEW_FOLLOW_UP,
     WAITS_FOR_BOT_WHY,
 )
 from mcp_coder.hub.core.assess.unowned import UNOWNED_REASON
@@ -26,6 +30,7 @@ from mcp_coder.hub.core.model import (
     RowFacts,
 )
 from mcp_coder.hub.core.settings import Settings
+from mcp_coder.workflows.pr_health.assess import PrHealth
 from mcp_coder.workflows.vscodeclaude.types import (
     StatusRowKind,
 )
@@ -41,11 +46,14 @@ from tests.hub.core.assess.next_action_rows import (
     OFF,
     ON,
     OTHER_BLOCKER,
+    PR_GREEN,
     S01B,
     S02,
     S03,
     S04,
     S10,
+    S71,
+    S81,
     S99,
     SUMMARY_OK,
     _ctx,
@@ -156,10 +164,112 @@ def test_bot_queued_names_launch_bot_off_once() -> None:
     assert row.why.count(LAUNCH_BOT_OFF) == 1
 
 
-def test_waiting_for_merge_of_another_users_status_10() -> None:
-    assert _row(_facts((S10,), assignees=("alice",))).next_action == (
-        "waiting for merge"
+CONFLICT = replace(PR_GREEN, mergeable_state="dirty")
+FAILING = replace(PR_GREEN, ci_conclusion="failure")
+
+
+@pytest.mark.parametrize(
+    ("health", "text"),
+    [
+        (CONFLICT, "bot will resolve merge conflict"),
+        (FAILING, "bot will fix failing CI"),
+    ],
+    ids=["conflict", "failing CI"],
+)
+def test_status_10_bot_fix_with_launch_bot_on(health: PrHealth, text: str) -> None:
+    row = _row(_facts((S10,), pr=health), _ctx(settings=BOT_ON))
+    assert row.next_action == text
+    assert row.attention is Attention.YELLOW
+    assert not any(line.startswith(LAUNCH_BOT_OFF) for line in row.why)
+
+
+@pytest.mark.parametrize(
+    ("health", "text", "label"),
+    [
+        (CONFLICT, "resolve merge conflict — Launch bot is off", S71),
+        (FAILING, "fix failing CI — Launch bot is off", S81),
+    ],
+    ids=["conflict", "failing CI"],
+)
+def test_status_10_bot_fix_with_launch_bot_off(
+    health: PrHealth, text: str, label: str
+) -> None:
+    row = _row(_facts((S10,), pr=health), _ctx(settings=OFF))
+    assert row.next_action == text
+    assert row.attention is Attention.RED
+    lines = [line for line in row.why if line.startswith(LAUNCH_BOT_OFF)]
+    assert len(lines) == 1
+    assert label in lines[0]
+
+
+@pytest.mark.parametrize("settings", [BOT_ON, OFF], ids=["bot on", "bot off"])
+def test_status_10_review_feedback(settings: Settings) -> None:
+    row = _row(
+        _facts((S10,), pr=replace(PR_GREEN, trusted_feedback=True)),
+        _ctx(settings=settings),
     )
+    assert row.next_action == REVIEW_FOLLOW_UP
+    assert row.attention is Attention.RED
+
+
+def test_status_10_merge_ready() -> None:
+    row = _row(_facts((S10,), pr=PR_GREEN))
+    assert row.next_action == "ready to merge"
+    assert row.attention is Attention.NONE
+
+
+@pytest.mark.parametrize(
+    ("health", "why"),
+    [
+        (replace(PR_GREEN, ci_status="in_progress", ci_conclusion=None), "CI running"),
+        (
+            replace(PR_GREEN, mergeable_state="unknown"),
+            "GitHub is still computing mergeability",
+        ),
+        (replace(PR_GREEN, draft=True), "PR is a draft"),
+        (
+            replace(PR_GREEN, mergeable_state="blocked"),
+            "PR not merge-ready (mergeable state: blocked)",
+        ),
+        (
+            PrHealth(1, branch="1-feature", branch_status="linked", ci_status="none"),
+            "no open PR",
+        ),
+        (
+            PrHealth(1, branch_status="not_found"),
+            "no open PR",
+        ),
+        (None, PR_NOT_CHECKED_WHY),
+    ],
+    ids=[
+        "CI running",
+        "unknown",
+        "draft",
+        "blocked",
+        "no PR",
+        "checked, no branch",
+        "no PR fact",
+    ],
+)
+def test_status_10_waiting_for_merge(health: PrHealth | None, why: str) -> None:
+    row = _row(_facts((S10,), assignees=("alice",), pr=health))
+    assert row.next_action == "waiting for merge"
+    assert why in row.why
+    if health is None:
+        assert "no open PR" not in row.why
+
+
+def test_held_status_10_with_conflict_keeps_hold_text() -> None:
+    row = _row(_facts((S10, "wait"), pr=CONFLICT), _ctx(settings=BOT_ON))
+    assert row.next_action == "on hold: label wait"
+
+
+def test_status_10_with_one_live_session_keeps_session_text() -> None:
+    row = _row(
+        _facts((S10,), pr=CONFLICT, sessions=_sessions(_part())),
+        _ctx(settings=BOT_ON),
+    )
+    assert row.next_action == "continue in VS Code"
 
 
 @pytest.mark.parametrize(

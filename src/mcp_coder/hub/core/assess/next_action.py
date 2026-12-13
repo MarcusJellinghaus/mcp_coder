@@ -10,6 +10,10 @@ state; Next Action says what to do or what happens next (issue #1661 §2):
 - one live session → the session texts of ``_session_action``
 - unknown or 2+ status labels → ``fix status labels``
 - held → ``on hold: blocked by #N`` / ``on hold: label <name>``
+- ``status-10`` → from ``PrCell.escalation_target``: ``bot will resolve merge
+  conflict`` / ``bot will fix failing CI`` (Launch bot on), ``resolve merge
+  conflict — Launch bot is off`` / ``fix failing CI — Launch bot is off``,
+  ``review follow-up needed``; else ``ready to merge`` or ``waiting for merge``
 - ``status-99`` → ``merged``; bot statuses → ``bot: <step> running`` /
   ``bot: queued``; a status that needs no session → ``waiting for merge``
 - launch rows → ``link a branch``, ``your turn: review only (untrusted body)``,
@@ -29,15 +33,34 @@ from mcp_coder.workflows.vscodeclaude.types import SessionAction, StatusRow
 
 from ..cycles.base import cycle_repos
 from ..model import AssessContext, Attention, Fact, HoldReason, IssueKey, RowFacts
+from ..sources.pr_health import PR
 from ..sources.sessions import SESSIONS, SESSIONS_SUMMARY, SessionPart
 from .awaiting_blocker import AWAITING_BLOCKER_ID
 from .base import RowDraft
 from .hold import BlockerHold, LabelHold, blocker_refs
 from .interactive_session import NO_LAUNCH_REFUSAL, SESSION_CELL, SessionCell
 from .jenkins_mismatch import LAUNCH_BOT_OFF
+from .pr_cell import PR_CELL, PrCell
 
 MERGED_ID = "merged"
 """``internal_id`` of the ``status-99`` label."""
+
+PR_CREATED_ID = "pr_created"
+"""``internal_id`` of the ``status-10`` label."""
+
+REVIEW_FOLLOW_UP = "review follow-up needed"
+"""Next action of a ``status-10`` row the coordinator escalates to review comments."""
+
+BOT_OFF_SUFFIX = " — Launch bot is off"
+
+PR_NOT_CHECKED_WHY = "PR not checked yet"
+"""Why-line of a ``status-10`` row ``pr_health`` has not assessed."""
+
+_BOT_FIX = {
+    "merge_conflict": "resolve merge conflict",
+    "failing_ci": "fix failing CI",
+}
+"""What the bot does for an escalation target it handles, by internal label id."""
 
 REANALYSIS_WHY = "re-analysis once it closes"
 """Why-line of a ``status-01b`` row held by an open blocker."""
@@ -131,6 +154,59 @@ def _bot_queued_why(facts: RowFacts, ctx: AssessContext, draft: RowDraft) -> Non
         draft.why.append(WAITS_FOR_BOT_WHY)
 
 
+def _label_name(ctx: AssessContext, internal_id: str) -> str:
+    """Return the name of the status label with ``internal_id``; the id if none."""
+    for info in ctx.labels.statuses.values():
+        if info.internal_id == internal_id:
+            return info.name
+    return internal_id
+
+
+def _waiting_why(cell: PrCell | None, checked: bool) -> str:
+    """Return why a ``status-10`` row with nothing to escalate is not merge-ready.
+
+    ``checked``: ``pr_health`` has assessed the row (a ``PR`` fact with a
+    value). Without it no PR state is known, so the row does not claim there
+    is no PR (not assessed yet, or a parent issue the source never assesses).
+    """
+    if cell is None or cell.number is None:
+        return "no open PR" if checked else PR_NOT_CHECKED_WHY
+    if any(flag.text == "CI running" for flag in cell.flags):
+        return "CI running"
+    if cell.mergeable_state == "unknown":
+        return "GitHub is still computing mergeability"
+    if cell.draft:
+        return "PR is a draft"
+    return f"PR not merge-ready (mergeable state: {cell.mergeable_state or 'unknown'})"
+
+
+def _pr_created_action(
+    cell: PrCell | None, checked: bool, ctx: AssessContext, draft: RowDraft
+) -> str:
+    """Return the text of a ``status-10`` row from the coordinator's escalation target.
+
+    Merge conflict and failing CI are bot work: ``bot will …`` while Launch bot
+    runs for the repo, else the fix itself plus ``BOT_OFF_SUFFIX``. ``checked``
+    as for ``_waiting_why``.
+    """
+    target = cell.escalation_target if cell is not None else None
+    if cell is not None and target is not None and target in _BOT_FIX:
+        fix = _BOT_FIX[target]
+        if cell.bot_on:
+            return f"bot will {fix}"
+        draft.why.append(
+            f"{LAUNCH_BOT_OFF} — the scheduled job may escalate to "
+            f"{_label_name(ctx, target)}"
+        )
+        return fix + BOT_OFF_SUFFIX
+    if target:
+        return REVIEW_FOLLOW_UP
+    if cell is not None and cell.merge_ready:
+        return "ready to merge"
+    draft.why.append(_waiting_why(cell, checked))
+    return "waiting for merge"
+
+
 def _launch_action(
     kind: str, step: str | None, cell: SessionCell | None, draft: RowDraft
 ) -> str | None:
@@ -189,6 +265,15 @@ def _action(  # pylint: disable=too-many-arguments,too-many-positional-arguments
         ):
             draft.why.append(REANALYSIS_WHY)
         return _hold_text(facts.key, draft.hold_reasons)
+    if status is not None and status.internal_id == PR_CREATED_ID:
+        found = draft.cells.get(PR_CELL.name)
+        pr_fact = facts.get(PR)
+        return _pr_created_action(
+            found if isinstance(found, PrCell) else None,
+            pr_fact is not None and pr_fact.value is not None,
+            ctx,
+            draft,
+        )
     step = status.step if status is not None else None
     if status is not None and status.internal_id == MERGED_ID:
         return "merged"

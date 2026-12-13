@@ -193,6 +193,16 @@ def test_pr_cell_with_health() -> None:
     assert cell.draft is True
 
 
+def test_pr_cell_carries_mergeable_state_only() -> None:
+    """A PR-row cell has the mergeable state; no escalation target, bot off."""
+    (row,) = _build(_data(health=CONFLICT))
+    cell = row.cells.get(PR_CELL)
+    assert cell is not None
+    assert cell.mergeable_state == "dirty"
+    assert cell.escalation_target is None
+    assert cell.bot_on is False
+
+
 def test_pr_cell_without_health() -> None:
     """Without health: number, url, branch, draft, and only the draft flag."""
     (row,) = _build(_data(draft=True))

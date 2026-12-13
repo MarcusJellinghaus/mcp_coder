@@ -6,6 +6,7 @@ from .assign import ASSIGN_ME, UNASSIGN_ME
 from .base import Action
 from .dependabot import ASK_DEPENDABOT_REBASE, ASK_DEPENDABOT_RECREATE
 from .favourites import ADD_FAVOURITE, ADD_FAVOURITE_DIALOG, REMOVE_FAVOURITE
+from .hand_to_bot import HAND_TO_BOT_CI, HAND_TO_BOT_CONFLICT, START_REVIEW_FOLLOW_UP
 from .issue_history import HISTORY
 from .kept_merged import CLEAR_MERGED, DISMISS_MERGED
 from .menu import OPEN_CONFIG, REPOS, RUN_VERIFY
@@ -29,6 +30,9 @@ ACTIONS: list[Action] = [
     RUN_VERIFY,
     ADD_FAVOURITE_DIALOG,
     MERGE,
+    HAND_TO_BOT_CONFLICT,
+    HAND_TO_BOT_CI,
+    START_REVIEW_FOLLOW_UP,
     MERGE_PR,
     ASK_DEPENDABOT_REBASE,
     ASK_DEPENDABOT_RECREATE,

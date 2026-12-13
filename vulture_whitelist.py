@@ -739,6 +739,10 @@ _.fixture_record
 # @pytest.fixture(name="env"), injected by pytest.
 _.fixture_env
 
+# tests/hub/core/sources/test_pr_health_unknown_recheck.py - fixture registered
+# via @pytest.fixture(name="open_prs"), injected by pytest.
+_.fixture_open_prs
+
 # tests/hub/core/test_interactive.py - autouse fixture checking both locks
 # are free after each test.
 _._locks_free

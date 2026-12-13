@@ -20,7 +20,9 @@ from mcp_coder.hub.core.assess.pr_cell import (
 from mcp_coder.hub.core.assess.status import StatusContributor
 from mcp_coder.hub.core.labels import catalogue_from_config
 from mcp_coder.hub.core.memory import RowMemory
-from mcp_coder.hub.core.model import Fact, RowFacts, RowView
+from mcp_coder.hub.core.model import AssessContext, Fact, RowFacts, RowView
+from mcp_coder.hub.core.options import HubOptions
+from mcp_coder.hub.core.settings import Settings
 from mcp_coder.hub.core.sources.pr_health import PR
 from mcp_coder.mcp_workspace_github import AlertData, ConversationCommentData
 from mcp_coder.workflows.pr_health.assess import PrHealth
@@ -65,6 +67,7 @@ CONFIG: dict[str, Any] = {
     ],
 }
 CTX = make_context(labels=catalogue_from_config(CONFIG))
+BOT_ON = Settings({"launch": {"bot": True}, "repos": {"repo": {"bot": True}}})
 
 ALERT: AlertData = {
     "number": 51,
@@ -127,11 +130,11 @@ def _row(  # pylint: disable=too-many-arguments
     selected_by: tuple[str, ...] = ("active",),
     state: str = "open",
     remembered: int | None = None,
+    ctx: AssessContext = CTX,
 ) -> RowView:
     facts = _facts(health, labels, auto_merge=auto_merge, state=state)
-    ctx = CTX
     if remembered is not None:
-        ctx = replace(CTX, memory={facts.key: RowMemory(last_pr_number=remembered)})
+        ctx = replace(ctx, memory={facts.key: RowMemory(last_pr_number=remembered)})
     return assess_row(
         facts,
         ctx,
@@ -316,6 +319,9 @@ def test_all_fields_from_full_health() -> None:
         draft=True,
         flags=(),
         merge_ready=False,
+        mergeable_state="clean",
+        escalation_target=None,
+        bot_on=False,
     )
 
 
@@ -336,7 +342,9 @@ def test_no_pr_ci_failing() -> None:
         ci_conclusion="failure",
     )
     assert _cell(_row(health)) == PrCell(
-        branch="1-feature", flags=(PrFlag("CI failing", "latest CI run: failure"),)
+        branch="1-feature",
+        flags=(PrFlag("CI failing", "latest CI run: failure"),),
+        escalation_target="failing_ci",
     )
 
 
@@ -526,3 +534,84 @@ def test_cell_merge_ready_respects_held(labels: tuple[str, ...], ready: bool) ->
     cell = _cell(_row(GREEN, labels))
     assert cell is not None
     assert cell.merge_ready is ready
+
+
+def test_open_pr_cell_carries_mergeable_state() -> None:
+    cell = _cell(_row(replace(GREEN, mergeable_state="dirty"), (S71,)))
+    assert cell is not None
+    assert cell.mergeable_state == "dirty"
+    assert cell.escalation_target == "merge_conflict"
+
+
+@pytest.mark.parametrize(
+    ("changes", "target"),
+    [
+        ({"mergeable_state": "dirty"}, "merge_conflict"),
+        ({"ci_conclusion": "failure"}, "failing_ci"),
+        ({"alerts": (ALERT,)}, "pr_review_comments"),
+        ({"trusted_feedback": True}, "pr_review_comments"),
+        ({}, None),
+        ({"mergeable_state": "dirty", "ci_conclusion": "failure"}, "merge_conflict"),
+    ],
+    ids=[
+        "conflict",
+        "failing CI",
+        "final alerts",
+        "trusted feedback",
+        "clean",
+        "conflict wins over failing CI",
+    ],
+)
+def test_escalation_target(changes: dict[str, Any], target: str | None) -> None:
+    cell = _cell(_row(replace(GREEN, **changes)))
+    assert cell is not None
+    assert cell.escalation_target == target
+
+
+def test_alerts_not_final_do_not_escalate() -> None:
+    cell = _cell(_row(replace(GREEN, alerts=(ALERT,), alerts_final=False)))
+    assert cell is not None
+    assert cell.escalation_target is None
+
+
+def test_label_only_cell_has_no_escalation_target() -> None:
+    cell = _cell(_row(None, (S99,)))
+    assert cell is not None
+    assert cell.escalation_target is None
+    assert cell.mergeable_state is None
+
+
+@pytest.mark.parametrize(
+    ("settings", "options", "bot_on"),
+    [
+        (BOT_ON, HubOptions(), True),
+        (Settings({}), HubOptions(), False),
+        (
+            Settings({"launch": {"bot": True}, "repos": {"repo": {"bot": False}}}),
+            HubOptions(),
+            False,
+        ),
+        (BOT_ON, HubOptions(no_launch=True), False),
+    ],
+    ids=["bot on", "bot off", "repo off", "no-launch"],
+)
+@pytest.mark.parametrize(
+    ("health", "labels"),
+    [
+        (GREEN, (S10,)),
+        (replace(NO_PR, ci_conclusion="failure"), (S10,)),
+        (None, (S99,)),
+    ],
+    ids=["open PR", "no PR", "label only"],
+)
+def test_bot_on(
+    settings: Settings,
+    options: HubOptions,
+    bot_on: bool,
+    health: PrHealth | None,
+    labels: tuple[str, ...],
+) -> None:
+    ctx = replace(CTX, settings=settings, options=options)
+    cell = _cell(_row(health, labels, ctx=ctx))
+    assert cell is not None
+    assert cell.bot_on is bot_on

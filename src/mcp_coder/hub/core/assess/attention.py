@@ -14,7 +14,7 @@ from mcp_coder.workflows.pr_health.assess import PrHealth
 from ..model import AssessContext, Attention, RowFacts
 from ..sources.pr_health import PR
 from .base import RowDraft
-from .pr_cell import in_pr_range, is_held
+from .pr_cell import PR_CELL, PrCell, in_pr_range, is_held
 
 LEVELS: dict[str, Attention] = {
     "yellow": Attention.YELLOW,
@@ -48,22 +48,35 @@ def _review_problems(health: PrHealth) -> list[str]:
     return problems
 
 
-def _pr_rules(
-    health: PrHealth, held: bool, is_10: bool, in_range: bool, draft: RowDraft
+def _pr_rules(  # pylint: disable=too-many-arguments,too-many-positional-arguments
+    health: PrHealth,
+    held: bool,
+    is_10: bool,
+    in_range: bool,
+    bot_on: bool,
+    draft: RowDraft,
 ) -> None:
     """Raise the levels of F3's PR rules.
 
-    The held rule applies only when the status is in the PR range.
+    The held rule applies only when the status is in the PR range. Automated
+    problems are yellow only while Launch bot runs for the repo; off, nothing
+    picks the escalated label up, so they are red.
     """
     automated = _automated_problems(health)
     review = _review_problems(health)
     prefix = f"PR #{health.pr_number}: " if health.pr_number is not None else ""
     if is_10 and not held and automated:
-        draft.raise_attention(
-            Attention.YELLOW,
-            f"{prefix}{', '.join(automated)}"
-            " — the coordinator escalates it automatically",
-        )
+        if bot_on:
+            draft.raise_attention(
+                Attention.YELLOW,
+                f"{prefix}{', '.join(automated)}"
+                " — the coordinator escalates it automatically",
+            )
+        else:
+            draft.raise_attention(
+                Attention.RED,
+                f"{prefix}{', '.join(automated)} — Launch bot is off",
+            )
     if is_10 and review:
         draft.raise_attention(
             Attention.RED, f"{prefix}{', '.join(review)} not yet escalated"
@@ -113,4 +126,6 @@ class AttentionContributor:
         if health is None:
             return
         is_10 = status is not None and status.internal_id == "pr_created"
-        _pr_rules(health, is_held(facts, ctx), is_10, in_pr_range(draft), draft)
+        cell = draft.cells.get(PR_CELL.name)
+        bot_on = isinstance(cell, PrCell) and cell.bot_on
+        _pr_rules(health, is_held(facts, ctx), is_10, in_pr_range(draft), bot_on, draft)
