@@ -1,4 +1,4 @@
-"""HubMainWindow action path: row menu, inline, double-click, footer, UI_ACTIONS."""
+"""HubMainWindow action path: row menu, double-click, footer, UI_ACTIONS."""
 
 from __future__ import annotations
 
@@ -61,7 +61,6 @@ def _action(  # pylint: disable=too-many-arguments
     *,
     scope: ActionScope = "row",
     applies: Any = _always,
-    inline: bool = False,
     confirm: Callable[[RowView | None], str | None] | None = None,
 ) -> Action:
     return Action(
@@ -71,7 +70,6 @@ def _action(  # pylint: disable=too-many-arguments
         scope,
         applies=applies,
         run=_noop,
-        inline=inline,
         confirm=confirm,
     )
 
@@ -88,11 +86,6 @@ def _row(number: int = 1, **overrides: Any) -> RowView:
         url=f"https://github.com/{DEFAULT_REPO}/issues/{number}",
         **overrides,
     )
-
-
-def _inline_snapshot(action_id: str) -> HubSnapshot:
-    """Return a snapshot whose row shows ``action_id`` as its inline button."""
-    return make_snapshot(rows=[_row(1, inline_action=action_id)])
 
 
 KEY = (DEFAULT_REPO, 1)
@@ -247,70 +240,6 @@ def test_menu_entry_with_confirm_runs_only_on_yes(  # pylint: disable=too-many-a
     window.row_menu(window.model.index(0, 0)).actions()[0].trigger()
     assert asked == ["Really for #1?"]
     assert window.engine.runner.calls == ([("go", KEY, None)] if sent else [])
-
-
-# ---------------------------------------------------------------- inline
-
-
-def test_inline_click_sends_the_action(
-    qtbot: Any,
-    make_hub_window: Callable[..., Any],
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-) -> None:
-    window = _window(
-        qtbot,
-        make_hub_window,
-        monkeypatch,
-        tmp_path,
-        [_action("go", inline=True)],
-        snapshot=_inline_snapshot("go"),
-    )
-    window._delegate.inline_clicked.emit("go", KEY)
-    assert window.engine.runner.calls == [("go", KEY, None)]
-
-
-@pytest.mark.parametrize(("answer", "sent"), [("No", False), ("Yes", True)])
-def test_inline_click_with_confirm_runs_only_on_yes(  # pylint: disable=too-many-arguments
-    qtbot: Any,
-    make_hub_window: Callable[..., Any],
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-    answer: str,
-    sent: bool,
-) -> None:
-    asked = _patch_question(monkeypatch, answer)
-    registered = [_action("merge", inline=True, confirm=_ask)]
-    window = _window(
-        qtbot,
-        make_hub_window,
-        monkeypatch,
-        tmp_path,
-        registered,
-        snapshot=_inline_snapshot("merge"),
-    )
-    window._delegate.inline_clicked.emit("merge", KEY)
-    assert asked == ["Really for #1?"]
-    assert window.engine.runner.calls == ([("merge", KEY, None)] if sent else [])
-
-
-def test_inline_click_with_unknown_id_or_key_sends_nothing(
-    qtbot: Any,
-    make_hub_window: Callable[..., Any],
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-) -> None:
-    window = _window(
-        qtbot,
-        make_hub_window,
-        monkeypatch,
-        tmp_path,
-        [_action("go", inline=True)],
-        snapshot=_inline_snapshot("go"),
-    )
-    window._delegate.inline_clicked.emit("missing", KEY)
-    window._delegate.inline_clicked.emit("go", (DEFAULT_REPO, 404))
-    assert not window.engine.runner.calls
 
 
 # ---------------------------------------------------------- double-click

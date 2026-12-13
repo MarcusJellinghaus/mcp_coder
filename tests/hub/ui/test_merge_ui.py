@@ -1,4 +1,4 @@
-"""Merge inline button: the real ``MERGE`` action through the hub window."""
+"""Merge in the row's context menu: the real ``MERGE`` action through the hub window."""
 
 from __future__ import annotations
 
@@ -9,12 +9,10 @@ from typing import Any
 import pytest
 
 from mcp_coder.config.label_config import get_labels_config_path, load_labels_config
-from mcp_coder.hub.core import actions as core_actions
-from mcp_coder.hub.core.actions.base import inline_action
 from mcp_coder.hub.core.assess.interactive_session import SESSION_CELL, SessionCell
 from mcp_coder.hub.core.assess.pr_cell import PR_CELL, PrCell
 from mcp_coder.hub.core.labels import catalogue_from_config
-from mcp_coder.hub.core.model import CellMap, HubSnapshot, RowView
+from mcp_coder.hub.core.model import CellMap, RowView
 from mcp_coder.hub.core.results import ActionResult
 from tests.hub.builders import DEFAULT_REPO, make_row, make_snapshot
 from tests.hub.fakes import FakeActionRunner, FakeEngine
@@ -57,14 +55,11 @@ def _merge_ready_row() -> RowView:
     )
 
 
-def _window(
-    qtbot: Any, make_hub_window: Callable[..., Any], tmp_path: Path
-) -> tuple[Any, RowView, HubSnapshot]:
+def _window(qtbot: Any, make_hub_window: Callable[..., Any], tmp_path: Path) -> Any:
     """Build a window over one merge-ready row with the real action registry."""
     from PySide6.QtCore import QModelIndex
 
-    row = _merge_ready_row()
-    snapshot = make_snapshot(rows=[row])
+    snapshot = make_snapshot(rows=[_merge_ready_row()])
     engine = FakeEngine(
         [snapshot],
         FakeActionRunner({"merge": ActionResult(ok=False, message=NOT_MERGED)}),
@@ -73,7 +68,7 @@ def _window(
     window = make_hub_window(engine)
     engine.emit_next()
     qtbot.waitUntil(lambda: window.model.rowCount(QModelIndex()) == 1, timeout=2000)
-    return window, row, snapshot
+    return window
 
 
 def _patch_question(monkeypatch: pytest.MonkeyPatch, answer: str) -> list[str]:
@@ -90,18 +85,27 @@ def _patch_question(monkeypatch: pytest.MonkeyPatch, answer: str) -> list[str]:
     return asked
 
 
-def test_merge_is_the_rows_inline_action(
+def test_next_action_cell_has_no_button(
     qtbot: Any, make_hub_window: Callable[..., Any], tmp_path: Path
 ) -> None:
-    window, row, snapshot = _window(qtbot, make_hub_window, tmp_path)
-    assert window.model.row_view(window.model.index_of(KEY)) is not None
-    chosen = inline_action(core_actions.ACTIONS, row, snapshot)
-    assert chosen is not None
-    assert chosen.id == "merge"
+    from PySide6.QtCore import Qt
+
+    from mcp_coder.hub.ui import tree_model
+
+    window = _window(qtbot, make_hub_window, tmp_path)
+    delegate = window._delegate  # pylint: disable=protected-access
+    assert not hasattr(delegate, "inline_clicked")
+    assert not hasattr(delegate, "button_rect")
+    assert not hasattr(tree_model, "INLINE_ACTION_ROLE")
+    column = next(
+        i for i, spec in enumerate(window._columns) if spec.id == "next_action"
+    )
+    index = window.model.index_of(KEY).siblingAtColumn(column)
+    assert window.model.data(index, Qt.ItemDataRole.UserRole + 2) is None
 
 
 @pytest.mark.parametrize(("answer", "sent"), [("No", False), ("Yes", True)])
-def test_merge_click_asks_and_runs_only_on_yes(  # pylint: disable=too-many-arguments
+def test_right_click_merge_asks_and_runs_only_on_yes(  # pylint: disable=too-many-arguments
     qtbot: Any,
     make_hub_window: Callable[..., Any],
     monkeypatch: pytest.MonkeyPatch,
@@ -110,8 +114,11 @@ def test_merge_click_asks_and_runs_only_on_yes(  # pylint: disable=too-many-argu
     sent: bool,
 ) -> None:
     asked = _patch_question(monkeypatch, answer)
-    window, _row, _snapshot = _window(qtbot, make_hub_window, tmp_path)
-    window._delegate.inline_clicked.emit("merge", KEY)
+    window = _window(qtbot, make_hub_window, tmp_path)
+    menu = window.row_menu(window.model.index_of(KEY))
+    assert menu is not None
+    (entry,) = [a for a in menu.actions() if a.text() == "Merge"]
+    entry.trigger()
     assert asked == ["Squash-merge PR #7 into main?"]
     assert window.engine.runner.calls == ([("merge", KEY, None)] if sent else [])
     if sent:

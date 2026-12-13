@@ -138,7 +138,6 @@ class HubEngine(EngineCommands):  # pylint: disable=too-many-instance-attributes
             grouper=grouper,
             segments=tuple(segments),
             columns=self._columns,
-            actions=tuple(actions),
         )
         self._store = settings
         self._on_snapshot = on_snapshot

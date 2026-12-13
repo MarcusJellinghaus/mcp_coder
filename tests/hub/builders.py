@@ -213,7 +213,6 @@ def make_row(**overrides: Any) -> RowView:
         "hold_reasons": (),
         "next_action": "",
         "why": (),
-        "inline_action": None,
         "cells": CellMap(),
         "priority": (0, "", 0, 1),
         "stale": frozenset(),

@@ -16,7 +16,7 @@ Status: snapshot of 2026-12-05, not maintained. The exists / missing columns go 
 | Written by | Who changes the underlying value. |
 | Refresh & cost | When it is read, and how many requests. |
 | Hub use | Requirement, step, column or rule that needs it. |
-| Shown as / actions | Column, tooltip or detail; double-click, menu, inline button. |
+| Shown as / actions | Column, tooltip or detail; double-click, menu. |
 | Status | Exists as is / exists, needs a change / missing (and which step adds it). |
 | Relevance | Must (a Phase 1 requirement depends on it) / useful / unused (drop candidate). |
 | Notes / risks | Anything surprising. |

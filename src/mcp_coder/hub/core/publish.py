@@ -30,7 +30,6 @@ from mcp_coder.workflows.vscodeclaude.types import (
     VSCodeClaudeSession,
 )
 
-from .actions.base import Action
 from .assess.base import RowContributor, assess_row
 from .cycles.base import launch_repo_sets
 from .filters import (
@@ -64,7 +63,6 @@ from .model import (
     RowFacts,
     RowView,
     ViewMode,
-    empty_snapshot,
 )
 from .options import HubOptions
 from .pr_rows import build_pr_rows
@@ -99,8 +97,8 @@ STATUS_ROWS: PartKey[tuple[StatusRow, ...]] = PartKey(STATUS_ROWS_NAME)
 class Registries:  # pylint: disable=too-many-instance-attributes
     """The registered stages a publish runs.
 
-    ``actions`` are the candidates of each row's inline action. Nothing under
-    ``actions/`` or ``assess/`` may import this module (runtime import here).
+    Nothing under ``actions/`` or ``assess/`` may import this module (runtime
+    import here).
     """
 
     selectors: Sequence[RowSelector]
@@ -110,7 +108,6 @@ class Registries:  # pylint: disable=too-many-instance-attributes
     grouper: Grouper
     segments: Sequence[FooterSegment]
     columns: Sequence[ColumnSpec] = ()
-    actions: Sequence[Action] = ()
 
 
 @dataclass(frozen=True)
@@ -360,14 +357,7 @@ def build_snapshot(  # pylint: disable=too-many-locals
         if stored is None or stored[0] != status_name:
             first_seen[row.key] = (status_name, now)
 
-    # Inline actions' ``applies`` see the build's data, not yet its rows.
-    provisional = dataclasses.replace(
-        empty_snapshot(mode, now),
-        issues=issues,
-        global_facts=global_facts,
-        links=links,
-    )
-    finish = make_finisher(registries.columns, registries.actions, provisional)
+    finish = make_finisher(registries.columns)
     pr_stale = (
         frozenset({PR.name, ISSUE})
         if OPEN_PRS.name in stale_globals and not paused

@@ -23,7 +23,6 @@ from PySide6.QtWidgets import (
     QTreeView,
 )
 
-from ..core import actions
 from ..core.model import FooterItem, HubSnapshot, IssueKey
 from ..core.options import HubOptions
 from . import extensions, layout, persistence, theme
@@ -95,7 +94,7 @@ class HubMainWindow(WindowChrome):
         self._base_widths: dict[str, float] = {
             spec.id: float(spec.width) for spec in self._columns
         }
-        self.model = HubTreeModel(self._columns, actions.ACTIONS, self)
+        self.model = HubTreeModel(self._columns, parent=self)
         self.tree = QTreeView(self)
         self._delegate = CellDelegate(self.tree)
         self._save_timer = QTimer(self)
@@ -171,7 +170,6 @@ class HubMainWindow(WindowChrome):
         # pylint: disable-next=no-member  # inherited Qt signal
         tree.customContextMenuRequested.connect(self._on_row_menu_requested)
         tree.doubleClicked.connect(self._on_double_click)  # pylint: disable=no-member
-        self._delegate.inline_clicked.connect(self._on_inline)
         # Link cells: hand cursor on hover (needs tracking), open on click.
         tree.setMouseTracking(True)
         tree.viewport().installEventFilter(self._delegate)

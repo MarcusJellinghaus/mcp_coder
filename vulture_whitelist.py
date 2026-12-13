@@ -800,7 +800,7 @@ _.fetched_at, _.highlight, _.no_launch
 _.blocking, _.epics, _.components, _.next_in_epic
 _.progress, _.headers, _.open_blockers
 _.assignment, _.attention, _.hold_reasons
-_.inline_action, _.priority, _.dimmed, _.children
+_.priority, _.dimmed, _.children
 _.last_ok, _.next_due, _.last_started, _.last_run, _.cycles
 _.me, _.memory, _.global_facts
 _.status_first_seen_at, _.pending_label, _.refreshed_at, _.last_build
@@ -813,7 +813,7 @@ _.removed_issues, _.repo_fetched, _.repo_errors, _.RefreshOutcome, _.DONE
 # hub/ui/chart_dialog.py (QWidget) and
 # tests/hub/ui/ test_persistence.py (QObject), conftest.py (fake tray signal)
 _.index, _.parent, _.rowCount, _.columnCount, _.data, _.headerData, _.flags, _.sort
-_.paint, _.editorEvent, _.closeEvent, _.eventFilter, _.drawControl, _.messageClicked
+_.paint, _.closeEvent, _.eventFilter, _.drawControl, _.messageClicked
 _.paintEvent
 
 # tests/hub/ui/ conftest.py and test_*.py - fixtures registered via

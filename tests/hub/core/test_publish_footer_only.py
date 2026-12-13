@@ -7,7 +7,7 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
-from mcp_coder.hub.core import actions, assess, footer, groups, links, rows
+from mcp_coder.hub.core import assess, footer, groups, links, rows
 from mcp_coder.hub.core.columns import COLUMNS
 from mcp_coder.hub.core.footer.base import FooterSegment
 from mcp_coder.hub.core.groups import FlatGrouper
@@ -100,7 +100,6 @@ def _real_registries() -> Registries:
         grouper=groups.GROUPER,
         segments=footer.SEGMENTS,
         columns=COLUMNS,
-        actions=actions.ACTIONS,
     )
 
 
@@ -141,9 +140,6 @@ def test_cpu_value_changes_no_row_or_group() -> None:
     assert a.rows == b.rows
     assert a.groups == b.groups
     assert [r.render for r in a.scope_rows] == [r.render for r in b.scope_rows]
-    assert [r.inline_action for r in a.scope_rows] == [
-        r.inline_action for r in b.scope_rows
-    ]
 
 
 # --- next_stale_at ------------------------------------------------------------

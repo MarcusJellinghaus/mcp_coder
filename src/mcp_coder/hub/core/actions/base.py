@@ -36,7 +36,6 @@ class Action:  # pylint: disable=too-many-instance-attributes
     scope: ActionScope
     applies: Callable[[RowView | None, RepoName | None, HubSnapshot], bool]
     run: Callable[[ActionContext, RowView | None], ActionResult]
-    inline: bool = False
     confirm: Callable[[RowView | None], str | None] | None = None
     busy_label: str | None = None
     long_running: bool = False
@@ -65,17 +64,3 @@ def applicable_actions(
         for action in actions
         if action.scope == scope and action.applies(row, target, snapshot)
     ]
-
-
-def inline_action(
-    actions: Sequence[Action], row: RowView, snapshot: HubSnapshot
-) -> Action | None:
-    """Return the applicable inline row action with the lowest ``order``."""
-    candidates = [
-        action
-        for action in applicable_actions(
-            actions, row=row, repo=None, snapshot=snapshot, scope="row"
-        )
-        if action.inline
-    ]
-    return min(candidates, key=lambda action: action.order, default=None)

@@ -26,7 +26,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from mcp_coder.hub.core import actions, assess, footer, groups, links, rows
+from mcp_coder.hub.core import assess, footer, groups, links, rows
 from mcp_coder.hub.core.columns import COLUMNS
 from mcp_coder.hub.core.model import Fact, HubSnapshot, IssueKey
 from mcp_coder.hub.core.options import HubOptions
@@ -61,7 +61,7 @@ BUILD_BOUND_SECONDS = 1.75
 
 Measured ~1.2 s serial. About 0.3 s of it is the render stage: every column
 spec's text, sort key, background, filter values, link and chip run once per
-row and column (one ``CellRender`` per cell); the inline action adds ~0.1 s.
+row and column (one ``CellRender`` per cell).
 """
 UI_BOUND_SECONDS = 1.0
 """Bound for each UI-thread phase (model apply + relayout, sort)."""
@@ -117,7 +117,6 @@ def _registries() -> Registries:
         grouper=groups.GROUPER,
         segments=footer.SEGMENTS,
         columns=COLUMNS,
-        actions=actions.ACTIONS,
     )
 
 
@@ -179,7 +178,7 @@ def _applied(qtbot: Any) -> tuple[HubSnapshot, HubTreeModel, QTreeView]:
     from mcp_coder.hub.ui.tree_model import HubTreeModel
 
     snapshot, _ = build_snapshot(_inputs(), _registries())
-    model = HubTreeModel(sorted(COLUMNS, key=lambda c: c.order), [])
+    model = HubTreeModel(sorted(COLUMNS, key=lambda c: c.order))
     model.apply_snapshot(snapshot)
     view = _view(qtbot, model)
     assert model.rowCount(QModelIndex()) == REPOS * ISSUES_PER_REPO

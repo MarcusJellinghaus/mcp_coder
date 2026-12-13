@@ -145,7 +145,6 @@ def test_recreate_confirm_names_pr_number() -> None:
 def test_actions_registered_menu_only() -> None:
     for action in (ASK_DEPENDABOT_REBASE, ASK_DEPENDABOT_RECREATE):
         assert action in ACTIONS
-        assert action.inline is False
         assert action.scope == "row"
         assert action.busy_label == "asking dependabot…"
     assert ASK_DEPENDABOT_REBASE.label == "Ask dependabot to rebase"

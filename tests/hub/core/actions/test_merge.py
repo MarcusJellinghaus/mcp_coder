@@ -241,7 +241,6 @@ def test_applies_and_runs_with_auto_merge_on(fake: _FakeMerge) -> None:
 
 
 def test_action_flags_and_registration() -> None:
-    assert MERGE.inline is True
     assert MERGE.long_running is True
     assert MERGE.busy_label == "merging…"
     assert MERGE.scope == "row"
