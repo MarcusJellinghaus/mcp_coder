@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from .base import FooterSegment
 from .basic import ENGINE_STATE, KEPT_MERGED_SEGMENT, LAST_FETCH, SETTINGS_NOTICE
-from .filters import FILTERS_ACTIVE_SEGMENT
+from .filters import FILTERS_ACTIVE_SEGMENT, HIDDEN_BY_SHOW_SEGMENT
 from .jenkins import CPU_SEGMENT, EXECUTORS_SEGMENT
 from .launch_bot import LAUNCH_BOT_SEGMENT
 from .rate_limit import RATE_LIMIT_SEGMENT
@@ -21,4 +21,5 @@ SEGMENTS: list[FooterSegment] = [
     EXECUTORS_SEGMENT,
     CPU_SEGMENT,
     FILTERS_ACTIVE_SEGMENT,
+    HIDDEN_BY_SHOW_SEGMENT,
 ]

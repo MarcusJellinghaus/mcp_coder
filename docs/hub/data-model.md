@@ -407,6 +407,7 @@ A row is an issue, or an open PR that no issue row shows (R-43). Issue rows are 
 | `config_error` | `str \| None` | engine: config.toml unparseable (the registry stays empty at start, keeps its previous value on a rebuild); `engine_state` footer segment | N-01 |
 | `settings_problem` | `SettingsLoadProblem \| None` | `SettingsStore.load_problem`: hub.json unreadable at start, restored from hub.json.bak or defaults; `settings_notice` footer segment | N-01 |
 | `column_filters` | `Mapping[str, tuple[str, ...]]` | `hub.json` `column_filters` (§4.12), registered filterable columns only; filter-icon marks and the `filters_active` footer segment | R-108 |
+| `hidden_by_show` | `int` (default `0`) | `filters.count_hidden_by_show(scope_rows, Filters.from_settings(settings))` in `build_snapshot`: scope rows failing a Show button, column filters not counted; kept by `footer_snapshot`; `hidden_by_show` footer segment | R-108 |
 
 `FooterItem` — one footer segment's rendered text:
 
@@ -418,7 +419,7 @@ A row is an issue, or an open PR that no issue row shows (R-43). Issue rows are 
 | `id` | `str` | `FooterSegment.id`, copied by `build_snapshot`; the UI updates the item in place by it | R-32 |
 | `zone` | `FooterZone = Literal["left", "centre", "right"]` | `FooterSegment.zone`, copied by `build_snapshot`; renderers never set `id` or `zone` | R-32 |
 
-Footer segments (`id`, `order`, `zone`): `last_fetch` 10, `engine_state` 20, `settings_notice` 25, `rate_limit` 30, `kept_merged` 32 (`merged: N` over the scope rows, hidden at 0) — left; `sessions` 35, `launch_bot` 40, `executors` 45 (`Jenkins: <busy> busy · queue <n>`, `Jenkins: <busy>/<capacity> busy · queue <n>` with capacity configured; server busy / total in the tooltip) — centre; `cpu` 50, `filters_active` 60 — right. Orders are distinct.
+Footer segments (`id`, `order`, `zone`): `last_fetch` 10, `engine_state` 20, `settings_notice` 25, `rate_limit` 30, `kept_merged` 32 (`merged: N` over the scope rows, hidden at 0) — left; `sessions` 35, `launch_bot` 40, `executors` 45 (`Jenkins: <busy> busy · queue <n>`, `Jenkins: <busy>/<capacity> busy · queue <n>` with capacity configured; server busy / total in the tooltip) — centre; `cpu` 50, `filters_active` 60, `hidden_by_show` 61 (`N rows hidden by Show`, hidden at 0) — right. Orders are distinct.
 
 Notifications (attention transitions into red / dark red) are not part of `HubSnapshot`: F11's tray extension computes them with `notify.diff` over the non-context `rows` (not `scope_rows`, so what the window lists) of two delivered snapshots, only for keys present in both, and only once the start-up gate is open.
 

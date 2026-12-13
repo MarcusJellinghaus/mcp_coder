@@ -23,7 +23,10 @@ from mcp_coder.hub.core.footer.basic import (
     render_last_fetch,
     render_settings_notice,
 )
-from mcp_coder.hub.core.footer.filters import FILTERS_ACTIVE_SEGMENT
+from mcp_coder.hub.core.footer.filters import (
+    FILTERS_ACTIVE_SEGMENT,
+    HIDDEN_BY_SHOW_SEGMENT,
+)
 from mcp_coder.hub.core.footer.jenkins import CPU_SEGMENT, EXECUTORS_SEGMENT
 from mcp_coder.hub.core.footer.launch_bot import LAUNCH_BOT_SEGMENT
 from mcp_coder.hub.core.footer.rate_limit import RATE_LIMIT_SEGMENT
@@ -216,6 +219,7 @@ def test_segments_registered_in_order() -> None:
         EXECUTORS_SEGMENT,
         CPU_SEGMENT,
         FILTERS_ACTIVE_SEGMENT,
+        HIDDEN_BY_SHOW_SEGMENT,
     ]
     assert [s.id for s in footer.SEGMENTS] == [
         "last_fetch",
@@ -228,6 +232,7 @@ def test_segments_registered_in_order() -> None:
         "executors",
         "cpu",
         "filters_active",
+        "hidden_by_show",
     ]
 
 
@@ -245,6 +250,7 @@ def test_segment_orders_are_distinct_and_zones_as_listed() -> None:
         ("executors", 45, "centre"),
         ("cpu", 50, "right"),
         ("filters_active", 60, "right"),
+        ("hidden_by_show", 61, "right"),
     ]
 
 

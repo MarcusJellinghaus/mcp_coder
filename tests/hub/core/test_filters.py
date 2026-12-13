@@ -8,7 +8,12 @@ import itertools
 import pytest
 
 from mcp_coder.hub.core.columns.basic import REPO_COLUMN
-from mcp_coder.hub.core.filters import Filters, apply_filters, distinct_values
+from mcp_coder.hub.core.filters import (
+    Filters,
+    apply_filters,
+    count_hidden_by_show,
+    distinct_values,
+)
 from mcp_coder.hub.core.labels import Category, StatusInfo
 from mcp_coder.hub.core.model import Assignment, Attention, RepoName
 from mcp_coder.hub.core.settings import Settings
@@ -198,6 +203,37 @@ def test_apply_filters_keeps_order() -> None:
     result = apply_filters(rows, Filters(show_bot=False))
     assert [row.key[1] for row in result] == [2, 3]
     assert apply_filters([], Filters()) == ()
+
+
+def test_count_hidden_by_show_counts_human_and_unassigned() -> None:
+    rows = [
+        make_row(status=STATUS_04, category="human_action", assignment="me"),
+        make_row(status=STATUS_02, category="bot_pickup", assignment="none"),
+        make_row(
+            status=STATUS_02,
+            category="bot_pickup",
+            assignment="none",
+            attention=Attention.RED,
+        ),
+        make_row(status=STATUS_04, category=None, assignment="none"),
+        make_row(status=STATUS_02, category="bot_pickup", assignment="me"),
+    ]
+    filters = Filters(show_human=False, show_unassigned=False)
+    assert count_hidden_by_show(rows, filters) == 2
+    assert count_hidden_by_show(rows, Filters()) == 0
+    assert count_hidden_by_show([], filters) == 0
+
+
+def test_count_hidden_by_show_favourite_follows_group_switch() -> None:
+    favourite = make_row(
+        status=STATUS_04,
+        category="human_action",
+        assignment="me",
+        selected_by=("active", "pinned"),
+    )
+    hidden = Filters(show_human=False, show_favourites=False)
+    assert count_hidden_by_show([favourite], hidden) == 1
+    assert count_hidden_by_show([favourite], Filters(show_human=False)) == 0
 
 
 def test_distinct_values_same_with_and_without_render() -> None:

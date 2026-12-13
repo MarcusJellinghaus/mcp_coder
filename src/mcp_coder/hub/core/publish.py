@@ -38,6 +38,7 @@ from .filters import (
     ValueFn,
     apply_filters,
     clean_column_filters,
+    count_hidden_by_show,
     filterable_columns,
 )
 from .footer.base import FooterSegment
@@ -401,6 +402,7 @@ def build_snapshot(  # pylint: disable=too-many-locals
         groups=tuple(groups),
         footer=(),
         column_filters=column_filters,
+        hidden_by_show=count_hidden_by_show(scope_rows, filters),
         **_envelope(inputs),
     )
     return _with_footer(snapshot, registries.segments), first_seen

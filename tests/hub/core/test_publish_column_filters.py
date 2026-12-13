@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from typing import Any
+
+import pytest
 
 from mcp_coder.hub.core.assess import CONTRIBUTORS
 from mcp_coder.hub.core.columns.base import ColumnSpec
 from mcp_coder.hub.core.columns.basic import REPO_COLUMN
+from mcp_coder.hub.core.filters import Filters
 from mcp_coder.hub.core.groups import FAVOURITES_KEY, FlatGrouper
-from mcp_coder.hub.core.model import Fact, HubSnapshot
+from mcp_coder.hub.core.model import Fact, HubSnapshot, RowView
 from mcp_coder.hub.core.options import HubOptions
 from mcp_coder.hub.core.publish import PublishInputs, Registries, build_snapshot
 from mcp_coder.hub.core.rows import ROW_SELECTORS
@@ -151,3 +155,27 @@ def test_excluded_favourite_leaves_rows_and_favourites_group() -> None:
         (group.key, [child.key for child in group.children])
         for group in snapshot.groups
     ] == [(KEY_A, [])]
+
+
+def test_hidden_by_show_counts_scope_rows_with_saved_show_state(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[tuple[list[RowView], Filters]] = []
+
+    def spy(rows: Iterable[RowView], filters: Filters) -> int:
+        calls.append((list(rows), filters))
+        return 7
+
+    monkeypatch.setattr("mcp_coder.hub.core.publish.count_hidden_by_show", spy)
+    snapshot = _publish(
+        {"column_filters": {"repo": ["b"]}, "filters": {"show_human": False}}
+    )
+    assert snapshot.hidden_by_show == 7
+    assert len(calls) == 1
+    rows, filters = calls[0]
+    assert {row.key for row in rows} == {KEY_A, KEY_B}
+    assert filters == Filters(show_human=False)
+
+
+def test_hidden_by_show_is_zero_for_rows_without_category() -> None:
+    assert _publish({}).hidden_by_show == 0

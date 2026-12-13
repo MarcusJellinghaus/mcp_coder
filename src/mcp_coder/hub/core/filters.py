@@ -186,6 +186,11 @@ def _passes(row: RowView, filters: Filters) -> bool:
     return not hidden
 
 
+def count_hidden_by_show(rows: Iterable[RowView], filters: Filters) -> int:
+    """Return how many rows fail a Show button; column filters are not considered."""
+    return sum(1 for row in rows if not _passes(row, filters))
+
+
 def apply_filters(
     rows: Sequence[RowView],
     filters: Filters,
