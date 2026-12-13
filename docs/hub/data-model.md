@@ -483,7 +483,7 @@ GitHub is the arbiter for issue facts; there are several writers by nature. **Th
 | `blocked_by`, `sub_issues` | `None` (not fetched) | `[]` | show counts only while `None` |
 | `sub_issues_total` | `None` | `0` | progress only when > 0 (D-20) |
 | `approved` | `None` until MW3 W-6 | `False` | no "approved" state while `None` |
-| `mergeable_state` | `None` / `"unknown"` | — | no conflict flag; re-assess in 2 min |
+| `mergeable_state` | `None` / `"unknown"` | — | no conflict flag; `unknown`: re-assess in 20 s, 3 times, then every 2 min (`UNKNOWN_RECHECK`, `UNKNOWN_RETRIES`; the source's `wake_at()` runs it early); `None`: re-assess in 2 min |
 | `alerts` | `final == False` | `final` and `alerts == []` | flag only when final |
 | PR / branch | `PrHealth.lookup_error` (G3; incl. `"ci"` when the branch-CI lookup raises) | no PR, or `branch_status` `not_found` / `ambiguous` | greyed PR cell vs. empty cell — with a why line when `branch_status` is `not_found` / `ambiguous` and the status is in the PR range, without one otherwise |
 | sessions | sessions file unreadable → `Fact.error` (strict loader, G2) | `()` | a failed read never turns rows into "session starts" texts (`retrying — see tooltip`) |

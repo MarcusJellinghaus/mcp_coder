@@ -285,7 +285,11 @@ def test_fact_carries_the_assessment(env: Env) -> None:
     assert env.assessed() == [1]
 
 
-@pytest.mark.parametrize("health", NON_FINAL.values(), ids=NON_FINAL.keys())
+THROTTLED = {k: v for k, v in NON_FINAL.items() if k != "mergeable_unknown"}
+"""Non-final results due after ``RECHECK``; ``unknown`` is re-checked sooner."""
+
+
+@pytest.mark.parametrize("health", THROTTLED.values(), ids=THROTTLED.keys())
 def test_non_final_is_throttled(env: Env, health: PrHealth) -> None:
     env.results[1] = health
     clock = FakeClock()
