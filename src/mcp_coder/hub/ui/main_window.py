@@ -116,6 +116,7 @@ class HubMainWindow(WindowChrome):
         self._build_toolbar()
         self._build_menus()
         self._build_prs_menu()
+        self._build_pinned_group_action()
         apply_chrome(self, self.toolbar)
         self._build_docks()
         self.apply_default_layout()

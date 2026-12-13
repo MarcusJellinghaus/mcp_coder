@@ -5,7 +5,7 @@ Show filter → label catalogue → link index → pre-assess pass (``STATUS_ROW
 → ``AssessContext`` → row selectors → ``assess_row`` → first-seen statuses →
 highlight + render values → PR rows (``OPEN_PRS``, never dimmed) → Show +
 column filters → grouper (issue rows) → PR group appended → favourites lift
-(skipped with Show favourites off) → header attention → footer.
+(skipped with the Pinned & starred group off) → header attention → footer.
 
 A footer-only publish (``footer_snapshot``) skips the row stages: it keeps the
 previous rows and groups while ``rows_reusable`` holds for the last full build.

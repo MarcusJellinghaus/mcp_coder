@@ -72,9 +72,6 @@ TOOLBAR_TOGGLES: list[ToolbarToggle] = [
         "show_unassigned", "Unassigned", 30, "filters.show_unassigned", group="Show"
     ),
     ToolbarToggle(
-        "show_favourites", "Favourites", 32, "filters.show_favourites", group="Show"
-    ),
-    ToolbarToggle(
         "launch_interactive",
         "Launch interactive",
         35,

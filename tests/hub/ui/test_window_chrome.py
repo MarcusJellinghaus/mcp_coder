@@ -123,12 +123,16 @@ def test_registries_build_the_window_chrome(
     assert show_bot.isChecked()
     show_bot.setChecked(False)
     assert engine.filters_set == [Filters(show_bot=False)]
-    show_favourites = window.toggle_actions["show_favourites"]
-    assert show_favourites.isChecked()
-    show_favourites.setChecked(False)
+    assert "show_favourites" not in window.toggle_actions
+    pinned_group = window.pinned_group_action
+    assert pinned_group in window.menu("View").actions()
+    assert pinned_group.text() == "Pinned && starred group"
+    assert pinned_group.isCheckable()
+    assert pinned_group.isChecked()
+    pinned_group.setChecked(False)
     assert engine.filters_set[-1] == Filters(show_bot=False, show_favourites=False)
     reopened = make_hub_window(FakeEngine(settings_path=settings_path))
-    assert not reopened.toggle_actions["show_favourites"].isChecked()
+    assert not reopened.pinned_group_action.isChecked()
     assert not reopened.toggle_actions["show_bot"].isChecked()
     probe = window.toggle_actions["probe"]
     assert not probe.isChecked()
@@ -550,7 +554,7 @@ def test_snapshot_sets_launch_tooltips_only(
 
     engine.emit_next()
     qtbot.waitUntil(lambda: actions["launch_bot"].toolTip() == expected, timeout=2000)
-    for toggle_id in ("show_bot", "show_human", "show_unassigned", "show_favourites"):
+    for toggle_id in ("show_bot", "show_human", "show_unassigned"):
         assert actions[toggle_id].toolTip() == before[toggle_id]
     interactive = actions["launch_interactive"]
     assert interactive.toolTip() == before["launch_interactive"]

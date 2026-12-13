@@ -39,6 +39,7 @@ from .window_actions import WindowActions
 
 __all__ = [
     "BUSY_TEXT",
+    "PINNED_GROUP_TOGGLE",
     "REFRESH_GLYPH",
     "REFRESH_TOOLTIP",
     "UNLINKED_LABELS",
@@ -65,6 +66,13 @@ UNLINKED_LABELS: tuple[tuple[UnlinkedMode, str], ...] = (
 )
 """Items of View → Pull requests without issue and the toolbar combo, in order."""
 _PRS_LABEL = "PRs:"
+
+PINNED_GROUP_TOGGLE = ui_registry.ToolbarToggle(
+    "show_favourites", "Pinned & starred group", 0, "filters.show_favourites"
+)
+"""View-menu switch of the Pinned & starred group; not in ``TOOLBAR_TOGGLES``."""
+_PINNED_GROUP_TEXT = "Pinned && starred group"
+"""Menu text of ``PINNED_GROUP_TOGGLE``; ``&&``, as a single ``&`` is a mnemonic."""
 
 
 def current_about() -> AboutInfo:
@@ -117,6 +125,7 @@ class WindowChrome(WindowActions):
     _menus: dict[str, QMenu]
     refresh_action: QAction
     full_refresh_action: QAction
+    pinned_group_action: QAction
 
     def _build_refresh_actions(self) -> None:
         """Create Refresh (F5) and Full refresh (Shift+F5).
@@ -331,6 +340,26 @@ class WindowChrome(WindowActions):
         # PySide6 does not pass ``checked`` to a ``partial`` slot.
         # pylint: disable-next=no-member  # inherited Qt signal
         group.triggered.connect(self._on_unlinked_action)
+
+    def _build_pinned_group_action(self) -> None:
+        """Add the checkable View → Pinned & starred group.
+
+        UI-only, so not a ``ui_registry.MenuEntry``: a ``MenuEntry`` cannot be
+        checkable. The saved state is set before ``toggled`` is connected, so
+        building the window writes nothing to ``hub.json``.
+        """
+        act = self.menu("View").addAction(_PINNED_GROUP_TEXT)
+        act.setCheckable(True)
+        act.setChecked(_toggle_checked(self._engine, PINNED_GROUP_TOGGLE))
+        # A bound method, not ``partial``: PySide6 does not pass ``checked``
+        # to a ``partial`` slot on actions.
+        # pylint: disable-next=no-member  # inherited Qt signal
+        act.toggled.connect(self._on_pinned_group_toggled)
+        self.pinned_group_action = act
+
+    def _on_pinned_group_toggled(self, checked: bool) -> None:
+        """Slot of ``toggled``: save the switch through the engine's filters."""
+        ui_registry.apply_toggle(self._engine, PINNED_GROUP_TOGGLE, checked)
 
     def _on_unlinked_action(self, act: QAction) -> None:
         """Slot of the submenu's action group; the action's data is its mode."""
