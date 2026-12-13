@@ -10,7 +10,9 @@ and order every level startable first. One commit.
 ## WHERE
 
 - `src/mcp_coder/hub/core/groups.py` (`WorkGroupGrouper`, class docstring)
-- `tests/hub/core/test_groups.py`
+- `tests/hub/core/test_groups_nesting.py` (created in step 2; new grouper tests go
+  here so `tests/hub/core/test_groups.py` stays under the 750-line limit)
+- `tests/hub/core/test_groups.py`: adapt only existing tests that pin the flat shape
 - `tests/hub/core/test_publish.py` (or the closest existing publish test file): one
   end-to-end nesting test
 - `tests/hub/ui/test_work_groups.py`: adapt if it asserts the flat shape
@@ -44,7 +46,7 @@ per group: members = members_of.get(gk, [gk]); parent = {m.key: m.parent for m i
 `math.inf` without any; ties and position-less nodes by the best `prio` index
 (Decision 13). A lone row (alone in its group or outside the graph) stays a leaf.
 
-## Tests (first) — `tests/hub/core/test_groups.py`
+## Tests (first) — `tests/hub/core/test_groups_nesting.py`
 
 - epic → sub-epic → tasks gives three levels; the sub-epic's tasks sit under it.
 - a member linked only by blocked-by sits at the group's top level, under the header row.

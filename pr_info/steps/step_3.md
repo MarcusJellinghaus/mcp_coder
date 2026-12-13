@@ -37,8 +37,9 @@ class HubTreeModel(QAbstractItemModel):
 
     def apply_snapshot(self, snapshot: HubSnapshot) -> None
     def _sync(self, mnode: _Node, new: Sequence[GroupNode], changed: list[_Node]) -> bool
-    def _target(self, mnode: _Node) -> list[_Node]           # snapshot or sorted order of one level
-    def _sort_level(self, mnode, spec, desc) -> Any | None    # sorts children, returns extreme
+    def _targets(self, mnode, targets: dict[_Node, list[_Node]]) -> Any | None
+        # one recursive pass: fills targets[n] (snapshot or sorted order) for every node
+        # with children, returns the node's extreme sort value; never touches n.children
     def _reorder(self, force: bool) -> None
     def _node_of(self, index) -> _Node                       # _by_id[internalId].children[row]
     def _index_of_node(self, mnode: _Node, column: int = 0) -> QModelIndex
@@ -76,17 +77,29 @@ _sync(mnode, new, changed):              # new = snapshot children of mnode
 apply_snapshot: same groups object → return; structural = _sync(root, snapshot.groups, changed)
   _reorder(force=structural); rebuild _row_at; emit dataChanged per changed node (column 0..last)
 
-_reorder(force): targets = {n: _target(n) for every node with children}
-  if not force and every target == n.children: return
-  layoutAboutToBeChanged; old = persistentIndexList(); locs = [_location(i) for i in old]
+_reorder(force): targets = {}; _targets(root, targets)       # read-only, children unchanged
+  if not force and every targets[n] == n.children: return
+  layoutAboutToBeChanged
+  old = persistentIndexList(); locs = [_location(i) for i in old]   # captured BEFORE any assignment
   assign children / pos from targets; changePersistentIndexList(old, [_index_at(l) ...]); layoutChanged
 
-_sort_level(mnode): extremes = {c: _sort_level(c)}; keyed = sorted(c with extreme, by extreme, desc); keyless after
-  top level only: pinned (snapshot order) + keyed + keyless + PR group; return extreme over own row key and extremes
+_targets(mnode, targets):
+  extremes = {c: _targets(c, targets) for c in mnode.children}      # recurse first
+  no sort → order = mnode.node.children order (root: snapshot.groups order)
+  sort    → keyed = sorted(c with extreme, by extreme, desc); keyless after
+            top level only: pinned (snapshot order) + keyed + keyless + PR group
+  if mnode has children: targets[mnode] = order                     # new list, mnode.children untouched
+  return extreme over own row's sort key and extremes (None without a sort)
 ```
-`sort()` stores the sort and calls `_reorder(force=True)`.
+`sort()` stores the sort and calls `_reorder(force=True)`. `_location` resolves
+`index.row()` through the current `children`, so `children` / `pos` must not change
+between `persistentIndexList()` and the location capture.
 
 ## Tests (first) — `tests/hub/ui/test_tree_model_depth.py`
+
+Like the other hub/ui test files, the new file declares
+`pytestmark = pytest.mark.hub_ui_integration` and guards with
+`pytest.importorskip("pytestqt")` and `pytest.importorskip("PySide6.QtWidgets")`.
 
 Hand-built snapshots (`make_snapshot(..., groups=...)` with nested `GroupNode`s):
 - three levels: `rowCount` / `index` / `parent` round-trip at depth 2 and 3; `row_view`.
@@ -106,6 +119,11 @@ Hand-built snapshots (`make_snapshot(..., groups=...)` with nested `GroupNode`s)
 
 `tests/hub/ui/test_scale.py` (marker `hub_ui_integration`, local Qt only): its bounds
 must hold; the issue requires it.
+
+Verification: the unit filter excludes `hub_ui_integration`, so run every hub/ui test
+file this step changes or adds (`test_tree_model_depth.py`, `test_tree_model*.py`,
+`test_attention_marker.py`, `test_favourites.py`, `test_scale.py`) with
+`markers=["hub_ui_integration"]` and the file paths in `extra_args`.
 
 ## DATA
 

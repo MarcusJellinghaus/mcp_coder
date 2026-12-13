@@ -46,6 +46,11 @@ update the tests that pin it, and adjust the two doc rows named below. One commi
 - `test_tree_model_apply.py`: remove the `values.pop("relation_prefix")` /
   `values.pop("relation_lines")` lines.
 
+Verification: the unit filter excludes `hub_ui_integration`, so also run the changed
+hub/ui test files (`tests/hub/ui/test_tree_model.py`, `test_tree_model_roles.py`,
+`test_tree_model_apply.py`) with `markers=["hub_ui_integration"]` and the file paths
+in `extra_args`.
+
 ## DATA
 
 `RowView` loses two fields; `make_finisher` returns rows with `dimmed` and `render` set.

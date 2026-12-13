@@ -74,7 +74,9 @@ with_header_attention(nodes):
 
 ## Tests (first)
 
-`tests/hub/core/test_groups.py` (hand-built nested trees):
+New `tests/hub/core/test_groups_nesting.py` (hand-built nested trees; keeps
+`tests/hub/core/test_groups.py` under the 750-line limit — only adapt the existing
+tests there):
 - `iter_rows` yields descendant rows pre-order, not the node's own row.
 - `_remove_rows` / `lift_favourites`: removing an inner parent row leaves a label-only
   node with its subtree; removing the only row of a subtree drops the emptied nodes
@@ -89,6 +91,12 @@ an equal row at depth 2 is swapped for `prev`'s object.
 
 Adapt the existing tests to leaves (`leaf(row)` in `tests/hub/builders.py` usage or
 import from `groups`). All existing behaviour stays.
+
+Verification: the unit filter excludes `hub_ui_integration`, so also run every
+`tests/hub/ui/*` file this step changes (e.g. `test_tree_model*.py`,
+`test_attention_marker.py`, `test_favourites.py`, `test_main_window.py`,
+`test_pr_rows_ui.py`, `test_window_actions.py`, `test_scale.py` if touched) with
+`markers=["hub_ui_integration"]` and the file paths in `extra_args`.
 
 ## DATA
 

@@ -16,7 +16,7 @@ relation prefix and all relations plumbing go away.
 | `WorkGroupGrouper` | Header row + every member flat under it | Parents from `nesting.nest_group` (structure only). Non-row parents with rows below become label-only nodes `#N <title>` with `(d/t)`. If the header is at the top of the nested tree, it heads the group and the other top-level members join its children; else a label-only group node. Siblings sort by `(best work-order position, best priority index)` over the subtree's shown rows. |
 | Node labels | Header-row group label = row title | Every node with children (or without a row) is labelled `#N <title>` (`_label`), so a lift needs no special case. |
 | `reuse_previous` (`hub/core/publish.py`) | Rebuilds top-level `row` / `children` | Recursive rebuild. |
-| `HubTreeModel` (`hub/ui/tree_model.py`) | `_Group` per top-level node, internal id 0 = top level, three sync functions, `resorts` tracking | One `_Node` class with a root node. An index's internal id = id of its parent `_Node`. One recursive `_sync` does remove / recurse / insert per level and stores values. Persistent-index location = path of keys from the top + column. Reorder = compute the target order of every level, emit `layoutChanged` only if structure changed or an order differs. Sort = one recursive function returning each node's extreme value. `index_of`: row at any depth, else a top-level key. |
+| `HubTreeModel` (`hub/ui/tree_model.py`) | `_Group` per top-level node, internal id 0 = top level, three sync functions, `resorts` tracking | One `_Node` class with a root node. An index's internal id = id of its parent `_Node`. One recursive `_sync` does remove / recurse / insert per level and stores values. Persistent-index location = path of keys from the top + column. Reorder = compute the target order of every level, emit `layoutChanged` only if structure changed or an order differs. Sort = one read-only recursive pass that fills each level's target order and returns each node's extreme value; persistent-index locations are captured before any order is applied. `index_of`: row at any depth, else a top-level key. |
 | Styling | `_is_header` top-level only | bold = node has children or is label-only; band = label-only (any depth) or top-level node with children. "!" marker gets the node at every depth. |
 | Relations | `RelationsContributor`, `Relation`, `SUB_ISSUE_OF`, `RELATIONS`, `relation_parts`, `RowView.relation_prefix` / `relation_lines`, `_shows_relations` | Deleted. |
 
@@ -34,6 +34,7 @@ Deleted:
 
 Created:
 - `tests/hub/ui/test_tree_model_depth.py`
+- `tests/hub/core/test_groups_nesting.py` (nested-tree grouping tests, steps 2 and 4)
 
 Modified (source):
 - `src/mcp_coder/hub/core/assess/__init__.py`
