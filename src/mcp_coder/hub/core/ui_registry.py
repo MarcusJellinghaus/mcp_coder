@@ -12,7 +12,10 @@ from .settings import SettingsStore
 _FILTERS_PREFIX = "filters."
 
 ToggleKind = Literal["filter", "switch"]
-"""``filter``: the pressed look shows the state; ``switch``: the text does."""
+"""How a toggle shows its state.
+
+``filter``: ✓ / ✗ before the label; ``switch``: ``ON`` / ``OFF`` after it.
+"""
 
 
 class ToggleTarget(Protocol):
@@ -65,11 +68,46 @@ LAUNCH_BOT_TOOLTIP = (
     "dispatches every configured repo: turning a repo off here doesn't stop it."
 )
 
+SHOW_BOT_TOOLTIP = (
+    "Bot: rows waiting for or run by the bot. Off hides them "
+    "(pinned and starred rows stay while View → Pinned & starred group is on). "
+    "Rows without a category (PR rows, ignore_status rows) are never hidden by Show."
+)
+SHOW_HUMAN_TOOLTIP = (
+    "Human: rows waiting for a human step. Off hides them "
+    "(pinned and starred rows stay while View → Pinned & starred group is on). "
+    "Rows without a category (PR rows, ignore_status rows) are never hidden by Show."
+)
+SHOW_UNASSIGNED_TOOLTIP = (
+    "Unassigned: rows past status-01 with nobody assigned (red rows stay visible). "
+    "Off hides them. "
+    "Rows without a category (PR rows, ignore_status rows) are never hidden by Show."
+)
+
 TOOLBAR_TOGGLES: list[ToolbarToggle] = [
-    ToolbarToggle("show_bot", "Bot", 10, "filters.show_bot", group="Show"),
-    ToolbarToggle("show_human", "Human", 20, "filters.show_human", group="Show"),
     ToolbarToggle(
-        "show_unassigned", "Unassigned", 30, "filters.show_unassigned", group="Show"
+        "show_bot",
+        "Bot",
+        10,
+        "filters.show_bot",
+        tooltip=SHOW_BOT_TOOLTIP,
+        group="Show",
+    ),
+    ToolbarToggle(
+        "show_human",
+        "Human",
+        20,
+        "filters.show_human",
+        tooltip=SHOW_HUMAN_TOOLTIP,
+        group="Show",
+    ),
+    ToolbarToggle(
+        "show_unassigned",
+        "Unassigned",
+        30,
+        "filters.show_unassigned",
+        tooltip=SHOW_UNASSIGNED_TOOLTIP,
+        group="Show",
     ),
     ToolbarToggle(
         "launch_interactive",
@@ -110,11 +148,12 @@ MENU_ENTRIES: list[MenuEntry] = [
 def toggle_text(toggle: ToolbarToggle, checked: bool, no_launch: bool) -> str:
     """Return the button text of ``toggle``.
 
-    A filter shows its label alone. A switch appends ``ON`` / ``OFF``, or
-    ``OFF (--no-launch)`` when ``--no-launch`` locks it.
+    A filter prefixes its label with ✓ (shown) or ✗ (hidden). A switch
+    appends ``ON`` / ``OFF``, or ``OFF (--no-launch)`` when ``--no-launch``
+    locks it.
     """
     if toggle.kind == "filter":
-        return toggle.label
+        return f"{'✓' if checked else '✗'} {toggle.label}"
     if no_launch:
         return f"{toggle.label}: OFF (--no-launch)"
     return f"{toggle.label}: {'ON' if checked else 'OFF'}"

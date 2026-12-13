@@ -119,8 +119,8 @@ def test_toggle_colours_follow_the_palette(
     fill, text, switch_fill, switch_text = chrome.toggle_colours(palette)
 
     expected_fill, expected_text = getattr(chrome, switch_colours_name)
-    assert fill == palette.color(QPalette.ColorRole.Highlight)
-    assert text == palette.color(QPalette.ColorRole.HighlightedText)
+    assert fill == palette.color(QPalette.ColorRole.Mid)
+    assert text == palette.color(QPalette.ColorRole.ButtonText)
     assert switch_fill.name() == expected_fill
     assert switch_text.name() == expected_text
 

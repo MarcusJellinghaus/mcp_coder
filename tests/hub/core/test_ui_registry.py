@@ -52,6 +52,14 @@ def test_toolbar_toggles_registered() -> None:
     assert tooltips["launch_bot"] == LAUNCH_BOT_TOOLTIP
 
 
+def test_show_toggles_explain_what_off_does() -> None:
+    tooltips = {t.id: t.tooltip or "" for t in TOOLBAR_TOGGLES}
+    for toggle_id in ("show_bot", "show_human", "show_unassigned"):
+        assert "Off hides them" in tooltips[toggle_id], toggle_id
+    for toggle_id in ("show_bot", "show_human"):
+        assert "Pinned & starred group" in tooltips[toggle_id], toggle_id
+
+
 def test_launch_bot_tooltip_names_the_scheduled_job_caveat() -> None:
     assert "mcp-coder coordinator --all" in LAUNCH_BOT_TOOLTIP
     assert "turning a repo off here doesn't stop it" in LAUNCH_BOT_TOOLTIP
@@ -98,8 +106,8 @@ SWITCH = ToolbarToggle("s", "Launch bot", 2, "launch.bot", kind="switch")
 @pytest.mark.parametrize(
     ("toggle", "checked", "no_launch", "expected"),
     [
-        (FILTER, True, False, "Bot"),
-        (FILTER, False, False, "Bot"),
+        (FILTER, True, False, "✓ Bot"),
+        (FILTER, False, False, "✗ Bot"),
         (SWITCH, True, False, "Launch bot: ON"),
         (SWITCH, False, False, "Launch bot: OFF"),
         (SWITCH, True, True, "Launch bot: OFF (--no-launch)"),
