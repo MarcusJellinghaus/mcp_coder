@@ -53,8 +53,9 @@ set/frozenset → [to_jsonable(v) for v in sorted(obj, key=str)]; list/tuple →
 _KEYS = "|".join(re.escape(p) for p in sorted(SENSITIVE_KEY_PATTERNS))
 _TOKEN_RE = r"\b(?:gh[opsu]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{16,})|\bBearer\s+[A-Za-z0-9._~+/=-]+"   # (?i) for Bearer
 _PAIR_RE  = (?i)\b([\w.-]*(?:_KEYS)[\w.-]*)(["']?\s*[=:]\s*)("[^"]*"|'[^']*'|[^\s,;&"']+)
-text = _PAIR_RE.sub(lambda m: m[1] + m[2] + REDACTED_VALUE, text)
-return _TOKEN_RE.sub(REDACTED_VALUE, text)        # no bare-hex rule: 40-hex SHAs survive
+text = _TOKEN_RE.sub(REDACTED_VALUE, text)        # first: a pair value stops at whitespace,
+return _PAIR_RE.sub(lambda m: m[1] + m[2] + REDACTED_VALUE, text)   # so "token=Bearer x" needs the token rule
+# no bare-hex rule: 40-hex SHAs survive
 ```
 
 `clean(obj)`:
@@ -90,7 +91,8 @@ Use `make_row` from `tests/hub/builders.py`.
   result succeeds. Do not assert the exact field set of `PrCell` / `GroupNode`.
 - `scrub_text`: `ghp_` + 36 alnum, `github_pat_…`, `Authorization: Bearer abc.def`,
   `api_token=abc123`, `"password": "hunter2"` → secret gone, `***` present, key kept for
-  pairs; a 40-hex SHA alone and as `head_sha=<sha>` is unchanged.
+  pairs; `token: Bearer abc.def` and `auth_token=Bearer abc.def` → neither `abc.def` nor any
+  part of it remains; a 40-hex SHA alone and as `head_sha=<sha>` is unchanged.
 - `clean`: `{"api_token": "x"}` and `{"Password": {"a": 1}}` → `"***"`; nested in a list;
   a string over `MAX_TEXT` is cut with the `…(+N chars)` suffix; a list over `MAX_ITEMS`
   ends with `"…and K more"`.

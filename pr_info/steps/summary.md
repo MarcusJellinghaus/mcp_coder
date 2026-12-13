@@ -57,8 +57,8 @@ Constants in `diagnostics.py`: `MAX_TEXT = 2000`, `MAX_ITEMS = 1000`, `MAX_ROWS 
 
 Created:
 - `src/mcp_coder/hub/core/diagnostics.py`
-- `tests/hub/core/test_diagnostics.py` (step 1: conversion, redaction, row details)
-- `tests/hub/core/test_diagnostics_build.py` (step 2: the builder)
+- `tests/hub/core/test_diagnostics.py` (step 1: conversion, redaction, row details;
+  step 2 adds the builder tests)
 
 Modified:
 - `src/mcp_coder/hub/ui/window_chrome.py` (Help → Copy diagnostics…, `show_diagnostics`)

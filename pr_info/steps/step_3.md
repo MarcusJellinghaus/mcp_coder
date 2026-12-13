@@ -60,6 +60,12 @@ show_text_dialog("Diagnostics", text, self, copy=True)
   trigger again → text starts with `"# mcp-coder hub diagnostics"` and contains
   `"log buffer unavailable"` (`FakeEngine.log_handlers` is empty). Close the dialogs in
   `finally`.
+- New test (production log path): a `RingBufferHandler()` that has handled one
+  `logging.LogRecord` with message `"diag probe api_token=PLANTED_SECRET_123"`, put into
+  `engine.log_handlers[LOG_BUFFER_ID]` before the window is built; `engine.emit_next()`, wait
+  until `window.model.snapshot` is set, trigger Copy diagnostics… → the dialog text contains
+  `"diag probe"` and does not contain `"PLANTED_SECRET_123"` or `"log buffer unavailable"`.
+  Close the dialog in `finally`.
 
 ## Docs (`docs/hub/data-model.md`)
 

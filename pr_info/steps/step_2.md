@@ -4,15 +4,15 @@
 
 > Read `pr_info/steps/summary.md`, then implement `pr_info/steps/step_2.md` only.
 > Step 1 (`to_jsonable`, `clean`, `row_details_text` in
-> `src/mcp_coder/hub/core/diagnostics.py`) is done. Write the tests first
-> (`tests/hub/core/test_diagnostics_build.py`), then add `build_diagnostics` and its
+> `src/mcp_coder/hub/core/diagnostics.py`) is done. Write the tests first (append to
+> `tests/hub/core/test_diagnostics.py`), then add `build_diagnostics` and its
 > section helpers to `diagnostics.py`. Do not touch the UI. Run the project's checks for
 > the changed modules and make them pass; one commit.
 
 ## WHERE
 
 - Modify: `src/mcp_coder/hub/core/diagnostics.py`
-- New: `tests/hub/core/test_diagnostics_build.py`
+- Modify: `tests/hub/core/test_diagnostics.py` (builder tests added to the step 1 file)
 
 ## WHAT
 
@@ -116,7 +116,7 @@ top-level str (e.g. about): its lines as they are
 - Return: one `str` — `# mcp-coder hub diagnostics`, one `## <section>` per data key in
   the order above, then `## json` with one fenced `json` block of the same cleaned dict.
 
-## Tests (`tests/hub/core/test_diagnostics_build.py`, written first)
+## Tests (added to `tests/hub/core/test_diagnostics.py`, written first)
 
 Use `make_row`, `make_snapshot`, `NOW` from `tests/hub/builders.py`, `COLUMNS` from
 `mcp_coder.hub.core.columns`, `Settings({...})`, `LogLine(...)`.
