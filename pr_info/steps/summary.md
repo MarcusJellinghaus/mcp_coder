@@ -56,6 +56,8 @@ Modified:
 - `tests/hub/core/assess/test_hold.py`
 - `tests/hub/core/columns/test_basic.py`
 - `tests/hub/core/test_column_filters.py`
+- `tests/hub/core/columns/test_filter_values.py`
+- `tests/hub/ui/test_filter_header.py`
 - `tests/hub/core/assess/test_relations.py`
 - `tests/hub/ui/test_tree_model_roles.py`
 - `docs/hub/requirements.md` (R-10, R-21)

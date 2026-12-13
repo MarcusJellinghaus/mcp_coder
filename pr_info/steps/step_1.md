@@ -13,7 +13,9 @@
 - `src/mcp_coder/hub/core/columns/__init__.py` — import and register
 - Tests: `tests/hub/core/columns/test_blocked_by.py` (new),
   `tests/hub/core/assess/test_hold.py`, `tests/hub/core/columns/test_basic.py`,
-  `tests/hub/core/test_column_filters.py`
+  `tests/hub/core/test_column_filters.py`,
+  `tests/hub/core/columns/test_filter_values.py`,
+  `tests/hub/ui/test_filter_header.py`
 - Docs: `docs/hub/requirements.md` (R-10), `docs/hub/data-model.md`
   (PR-rows paragraph, `hold_reasons` row), `docs/hub/data-inventory/holds.md`
   (`count-only blocker reason`, `BlockerHold(ref)` rows),
@@ -98,6 +100,10 @@ tip   = "\n".join(h.text for h in holds) or None
   `test_registry_lists_columns_by_order`.
 - `test_column_filters.py::test_filterable_columns_of_registry`: add
   `"blocked_by"`.
+- `tests/hub/core/columns/test_filter_values.py::test_filterable_columns`: add
+  `"blocked_by"` to the expected set.
+- `tests/hub/ui/test_filter_header.py::test_glyphs_are_painted_for_the_filterable_columns`
+  (`hub_ui_integration`): add `"blocked_by"` to the expected glyph columns.
 
 ## Docs
 
