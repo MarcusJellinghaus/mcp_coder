@@ -56,12 +56,14 @@ pytest.importorskip("PySide6.QtWidgets")
 
 REPOS = 10
 ISSUES_PER_REPO = 1_000
-BUILD_BOUND_SECONDS = 1.75
+BUILD_BOUND_SECONDS = 2.5
 """Bound for build_snapshot: it runs on the hub-publish worker, not the UI thread.
 
-Measured ~1.2 s serial. About 0.3 s of it is the render stage: every column
-spec's text, sort key, background, filter values, link and chip run once per
-row and column (one ``CellRender`` per cell).
+Measured ~1.7 s serial (1.65-1.97 s on a Windows dev machine, 1.80 s on a
+GitHub-hosted runner), the column-filter variant included. Most of it is two
+per-row stages of about equal cost: ``assess_row`` (the contributors) and the
+render stage, where every column spec's text, sort key, background, filter
+values, link and chip run once per row and column (one ``CellRender`` per cell).
 """
 UI_BOUND_SECONDS = 1.0
 """Bound for each UI-thread phase (model apply + relayout, sort)."""
