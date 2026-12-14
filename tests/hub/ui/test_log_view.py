@@ -395,6 +395,34 @@ def test_auto_scroll_unless_scrolled_up(
     assert top < scroll_bar.maximum()
 
 
+def test_multi_line_last_row_keeps_single_line_height(
+    qtbot: Any, log_dock: Any, log_engine: FakeEngine
+) -> None:
+    from PySide6.QtCore import Qt
+
+    window = log_dock.window()
+    window.show()
+    window.docks["log"].show()
+    qtbot.waitExposed(window)
+    buffer = _buffer(log_engine)
+    model = log_dock.model
+    view = log_dock.view
+
+    _feed(buffer, 3)
+    qtbot.waitUntil(lambda: model.rowCount() == 3)
+    height = view.visualRect(model.index(0)).height()
+
+    message = "UI stalled\nsample 1\nsample 2"
+    buffer.handle(_record(msg=message))
+    qtbot.waitUntil(lambda: model.rowCount() == 4)
+
+    assert view.visualRect(model.index(0)).height() == height
+    assert view.visualRect(model.index(3)).height() == height
+    display = model.data(model.index(3), Qt.ItemDataRole.DisplayRole)
+    assert display.endswith("UI stalled (+2 lines)")
+    assert model.data(model.index(3), Qt.ItemDataRole.ToolTipRole) == message
+
+
 def test_deleted_dock_ignores_queued_drain(
     qtbot: Any,
     log_dock: Any,

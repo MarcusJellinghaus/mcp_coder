@@ -95,12 +95,18 @@ class LogListModel(QAbstractListModel):
         return 0 if parent.isValid() else len(self._rows)
 
     def data(self, index: _Index, role: int = Qt.ItemDataRole.DisplayRole) -> Any:
-        """Return the line text, its level colour or its exception text."""
+        """Return the line's first text line, its level colour or its full text.
+
+        The display text is one line: the view's uniform item sizes take the
+        last row's height for every row, so a multi-line row would stretch them
+        all. The tooltip carries the full message and exception text.
+        """
         if not index.isValid() or not 0 <= index.row() < len(self._rows):
             return None
         line = self._rows[index.row()]
         if role == Qt.ItemDataRole.DisplayRole:
-            return format_line(line)
+            first, *rest = format_line(line).splitlines()
+            return f"{first} (+{len(rest)} lines)" if rest else first
         if role == Qt.ItemDataRole.ForegroundRole:
             if line.level >= logging.ERROR:
                 pair = _ERROR_COLOURS
@@ -111,7 +117,12 @@ class LogListModel(QAbstractListModel):
             # Read per call, not cached: the view repaints on a palette change.
             return pair[1] if is_dark(QGuiApplication.palette()) else pair[0]
         if role == Qt.ItemDataRole.ToolTipRole:
-            return line.exc_text
+            if len(line.message.splitlines()) <= 1 and not line.exc_text:
+                return None
+            text = line.message
+            if line.exc_text:
+                text += "\n" + line.exc_text
+            return text
         return None
 
     def line(self, row: int) -> LogLine:
