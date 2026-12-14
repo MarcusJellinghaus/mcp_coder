@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import pytest
 
+from mcp_coder.hub.core.assess import CONTRIBUTORS
+from mcp_coder.hub.core.assess.base import assess_row
 from mcp_coder.hub.core.assess.epic import PROGRESS
 from mcp_coder.hub.core.assess.hold import BlockerHold, LabelHold
-from mcp_coder.hub.core.assess.interactive_session import _session_text
 from mcp_coder.hub.core.assess.jenkins_cell import JENKINS_CELL, JenkinsCell
 from mcp_coder.hub.core.assess.work_order import WORK_ORDER, WorkOrderCell
 from mcp_coder.hub.core.columns.base import ColumnSpec
@@ -20,19 +21,26 @@ from mcp_coder.hub.core.columns.jenkins import JENKINS_COLUMN
 from mcp_coder.hub.core.columns.session import SESSION_COLUMN
 from mcp_coder.hub.core.columns.work_order import WORK_ORDER_COLUMN
 from mcp_coder.hub.core.legend import SYMBOLS
-from mcp_coder.hub.core.model import CellMap, LinkIndex, RowView, WorkOrder
+from mcp_coder.hub.core.model import (
+    AssessContext,
+    CellMap,
+    Fact,
+    LinkIndex,
+    RowFacts,
+    RowView,
+    WorkOrder,
+)
 from mcp_coder.hub.core.notify import ATTENTION_MARKER
 from mcp_coder.hub.core.rows.favourites import FAVOURITES, LOCAL_FAVOURITES
-from mcp_coder.hub.core.sources.sessions import SessionPart
-from tests.hub.builders import NOW, make_context, make_row
-from tests.hub.core.assess.next_action_rows import (
-    CATALOGUE,
-    KEY,
-    S04,
-    SUMMARY_OK,
-    _facts,
-    _row,
+from mcp_coder.hub.core.sources.sessions import SESSIONS, SessionPart
+from tests.hub.builders import (
+    NOW,
+    make_context,
+    make_issue,
+    make_row,
+    make_row_facts,
 )
+from tests.hub.core.assess.next_action_rows import CATALOGUE, KEY, S04, SUMMARY_OK
 from tests.hub.session_fixtures import make_assessment, make_session
 
 
@@ -56,13 +64,32 @@ def _work_order_row(position: int) -> RowView:
     return make_row(cells=CellMap({WORK_ORDER.name: cell}))
 
 
+def _assessed(facts: RowFacts, ctx: AssessContext) -> RowView:
+    """Return the row the hub's contributors assess from ``facts``."""
+    return assess_row(
+        facts, ctx, list(CONTRIBUTORS), selected_by=("active",), stale=frozenset()
+    )
+
+
 def _epic_parent_row() -> RowView:
     links = LinkIndex(is_parent=frozenset({KEY}), progress={KEY: (2, 5)})
     ctx = make_context(labels=CATALOGUE, global_facts=SUMMARY_OK, links=links)
-    return _row(_facts(("Epic", S04)), ctx)
+    issue = make_issue(1, labels=("Epic", S04), assignees=("me",))
+    return _assessed(make_row_facts(issue), ctx)
 
 
 OPEN_SESSION = SessionPart(make_session(1), make_assessment("C:/w/repo_1"), False)
+
+
+def _session_row(*, known: bool) -> RowView:
+    """Return a row with one active session; unknown without the sessions summary."""
+    facts = make_row_facts(
+        make_issue(1, labels=(S04,), assignees=("me",)),
+        parts={SESSIONS.name: Fact((OPEN_SESSION,), NOW)},
+    )
+    ctx = make_context(labels=CATALOGUE, global_facts=SUMMARY_OK if known else {})
+    return _assessed(facts, ctx)
+
 
 CASES: list[tuple[str, ColumnSpec, str]] = [
     (
@@ -98,8 +125,8 @@ CASES: list[tuple[str, ColumnSpec, str]] = [
     ("#1", WORK_ORDER_COLUMN, WORK_ORDER_COLUMN.text(_work_order_row(1))),
     ("✓", JENKINS_COLUMN, JENKINS_COLUMN.text(_jenkins_row("success"))),
     ("✗", JENKINS_COLUMN, JENKINS_COLUMN.text(_jenkins_row("failure"))),
-    ("▶ open", SESSION_COLUMN, _session_text(True, (OPEN_SESSION,))),
-    ("?", SESSION_COLUMN, _session_text(False, ())),
+    ("▶ open", SESSION_COLUMN, SESSION_COLUMN.text(_session_row(known=True))),
+    ("?", SESSION_COLUMN, SESSION_COLUMN.text(_session_row(known=False))),
     # No hub.core code emits the attention marker; only the Qt delegate draws
     # it, so this case pins the constant itself.
     ("!", NEXT_ACTION_COLUMN, ATTENTION_MARKER),
