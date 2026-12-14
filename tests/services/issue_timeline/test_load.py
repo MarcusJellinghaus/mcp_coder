@@ -225,11 +225,16 @@ class FakePrLookup:
         return self.result
 
 
+OPENED = "2026-01-01T10:30:00Z"
+MERGED = "2026-01-01T11:00:00Z"
+CLOSED = "2026-01-01T11:05:00Z"
+
+
 def _pr(
     ref: str = "#12",
     state: str = "open",
     author: str = "alice",
-    created_at: str | None = "2026-01-01T10:30:00Z",
+    created_at: str | None = OPENED,
     merged_at: str | None = None,
     closed_at: str | None = None,
 ) -> IssuePR:
@@ -709,11 +714,6 @@ def test_load_timeline_second_request_fails(
     assert timeline.jenkins_note == f"searched the newest 100 builds of {JOB}{suffix}"
     assert _builds_only(timeline) == OWN_ENTRIES
     assert len(_warnings(caplog)) == 1
-
-
-OPENED = "2026-01-01T10:30:00Z"
-MERGED = "2026-01-01T11:00:00Z"
-CLOSED = "2026-01-01T11:05:00Z"
 
 
 @pytest.mark.parametrize(
