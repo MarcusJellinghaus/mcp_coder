@@ -1,4 +1,4 @@
-"""Tests for JenkinsClient.get_builds_overview.
+"""Tests for JenkinsClient.get_builds_overview and JenkinsClient.get_job_builds.
 
 python-jenkins is mocked; the pure query/selection logic is covered by
 ``test_builds.py``.
@@ -9,11 +9,11 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
-from jenkins import JenkinsException
+from jenkins import JenkinsException, TimeoutException
 
 from mcp_coder.jenkins_operations.builds import build_tree_query
 from mcp_coder.jenkins_operations.client import JenkinsClient
-from mcp_coder.jenkins_operations.client_base import JenkinsError
+from mcp_coder.jenkins_operations.client_base import JenkinsError, JenkinsTimeoutError
 
 from .conftest import BASE_URL, _mock_jenkins
 
@@ -140,3 +140,64 @@ class TestGetBuildsOverview:
             client.get_builds_overview(["A/Executor"], -1)
 
         mock_client.get_info.assert_not_called()
+
+
+class TestGetJobBuilds:
+    """Tests for JenkinsClient.get_job_builds."""
+
+    @patch(_JENKINS)
+    def test_requests_all_builds_range_with_parameters(
+        self, mock_jenkins_class: MagicMock
+    ) -> None:
+        """One allBuilds range request with parameters; Jenkins order is kept."""
+        mock_client = _mock_jenkins(mock_jenkins_class)
+        mock_client.get_info.return_value = {
+            "fullName": "A/Executor",
+            "allBuilds": [_build(150, 2_000_000), _build(149, 3_000_000)],
+        }
+
+        client = JenkinsClient(BASE_URL, "user", "token")
+        builds = client.get_job_builds("A/Executor", 100, 1000)
+
+        mock_client.get_info.assert_called_once_with(
+            item="job/A/job/Executor",
+            query=(
+                "?tree=fullName,allBuilds[number,building,result,timestamp,"
+                "duration,url,displayName,actions[parameters[name,value]]]"
+                "{100,1000}"
+            ),
+        )
+        assert [(b.job_path, b.number, b.label) for b in builds] == [
+            ("A/Executor", 150, "label 150"),
+            ("A/Executor", 149, "label 149"),
+        ]
+
+    @patch(_JENKINS)
+    def test_empty_range_returns_empty_list(
+        self, mock_jenkins_class: MagicMock
+    ) -> None:
+        """A range past the job's last build returns []."""
+        mock_client = _mock_jenkins(mock_jenkins_class)
+        mock_client.get_info.return_value = {"fullName": "A/Executor", "allBuilds": []}
+
+        client = JenkinsClient(BASE_URL, "user", "token")
+
+        assert client.get_job_builds("A/Executor", 100, 1000) == []
+
+    @patch(_JENKINS)
+    def test_timeout_raises_jenkins_timeout_error(
+        self, mock_jenkins_class: MagicMock
+    ) -> None:
+        """A request timeout is reported as JenkinsTimeoutError with context."""
+        mock_client = _mock_jenkins(mock_jenkins_class)
+        mock_client.get_info.side_effect = TimeoutException(
+            "Error in request: timed out"
+        )
+
+        client = JenkinsClient(BASE_URL, "user", "token")
+        with pytest.raises(JenkinsTimeoutError) as exc_info:
+            client.get_job_builds("A/Executor", 100, 1000)
+
+        assert str(exc_info.value).startswith(
+            "Failed to list builds 100-1000 of 'A/Executor'"
+        )
