@@ -351,9 +351,10 @@ def rescue_commit(project_dir: Path, reason: str) -> str:
         reason: The failure reason, used in the commit message.
 
     Returns:
-        One line for the failure comment: "pushed <sha>", "committed <sha>,
-        push failed", "nothing to commit" or "commit failed: <error>". Never
-        raises: the original failure reason must win.
+        The ``Work saved`` value for the failure comment: "nothing
+        uncommitted", "pushed <sha>", "committed <sha>, push failed — the
+        commit is only in this checkout, not on the remote" or "commit
+        failed: <error>". Never raises: the original failure reason must win.
     """
     try:
         read_and_clear_blocked(project_dir)
@@ -367,18 +368,23 @@ def rescue_commit(project_dir: Path, reason: str) -> str:
         result = commit_all_changes(
             RESCUE_COMMIT_MESSAGE.format(reason=reason), project_dir
         )
+        sha = result["commit_hash"]
+        if not sha and (
+            result["success"] or result["error_category"] == "nothing_to_commit"
+        ):
+            logger.info("Rescue commit: nothing to commit")
+            return "nothing uncommitted"
         if not result["success"]:
             logger.error("Rescue commit failed: %s", result["error"])
             return f"commit failed: {result['error']}"
-        sha = result["commit_hash"]
-        if not sha:
-            logger.info("Rescue commit: nothing to commit")
-            return "nothing to commit"
         if push_changes(project_dir):
             logger.info("Rescue commit %s pushed", sha)
             return f"pushed {sha}"
         logger.error("Rescue commit %s could not be pushed", sha)
-        return f"committed {sha}, push failed"
+        return (
+            f"committed {sha}, push failed — the commit is only in this"
+            " checkout, not on the remote"
+        )
     except Exception as e:  # pylint: disable=broad-exception-caught
         logger.error("Rescue commit failed: %s", e)
         return f"commit failed: {e}"
