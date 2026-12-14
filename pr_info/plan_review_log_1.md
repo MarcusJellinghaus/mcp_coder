@@ -36,3 +36,17 @@ tasks
 
 applied
 applied
+
+## Round 3 — 2026-12-14
+
+**Findings**:
+
+`pr_info/steps/step_2.md:76` — medium — The plan fixes the `"/logs/mcp_"` MCP-server-log count only in `build_timeline.main()`. `tools/workflow_timing/logging_coverage.py:161` (`mcp_logs = sum(1 for p in paths if "/logs/mcp_" in p)`) uses the same filter. Once this feature ships, it will count every archived `mcp_coder_*.jsonl` file in its `mcp_server_logs` column. Fix: use `is_mcp_server_log` there too, and list `logging_coverage.py` in WHERE and in the summary's Files table.
+
+**Decisions**:
+
+dismiss
+
+**Changes**:
+
+dismiss
