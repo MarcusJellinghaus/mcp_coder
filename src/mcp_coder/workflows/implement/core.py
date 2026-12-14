@@ -126,7 +126,7 @@ def _final_check_failure(checks: CheckOutcome) -> tuple[str, str]:
     )
 
 
-def run_implement_workflow(
+def run_implement_workflow(  # noqa: C901  # complexity baseline, #1887
     project_dir: Path,
     provider: str,
     mcp_config: str | None = None,
@@ -205,7 +205,7 @@ def run_implement_workflow(
         rescue = rescue_commit(project_dir, reason)
         return fail(reason, stage=stage, message=message, work_saved=rescue)
 
-    def body() -> int:
+    def body() -> int:  # noqa: C901  # complexity baseline, #1887
         formatter_err = check_formatter_config(project_dir, warn_legacy_key=True)
         if formatter_err:
             return fail(

@@ -194,7 +194,7 @@ def _attribute(result: dict[str, float], active: dict[str, int], dt: float) -> N
         result[label] += dt / len(chosen)
 
 
-def analyse_turn(
+def analyse_turn(  # noqa: C901  # complexity baseline, #1894
     turn: list[dict[str, Any]], session: str, path: Path
 ) -> tuple[dict[str, Any], list[dict[str, Any]], list[dict[str, Any]]] | None:
     """Rebuild one turn's timeline.

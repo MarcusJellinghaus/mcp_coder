@@ -89,7 +89,7 @@ def _map_stream_message_to_event(msg: StreamMessage) -> Iterator[StreamEvent]:
         }
 
 
-def ask_claude_code_cli_stream(
+def ask_claude_code_cli_stream(  # noqa: C901  # complexity baseline, #1844 section C
     question: str,
     session_id: str | None = None,
     timeout: int = 30,

@@ -220,7 +220,7 @@ def _report_error(report: Any) -> str | None:
     return None
 
 
-def _parse_step(
+def _parse_step(  # noqa: C901  # complexity baseline, #1893
     raw: Any, defaults: _Defaults
 ) -> tuple[Step | None, list[str], list[str]]:
     """Return the step (None when malformed), its errors and its warnings."""

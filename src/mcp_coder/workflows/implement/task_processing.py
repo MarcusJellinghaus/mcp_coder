@@ -217,7 +217,7 @@ def process_single_task(
     return outcome
 
 
-def _run_task(  # pylint: disable=too-many-arguments
+def _run_task(  # pylint: disable=too-many-arguments  # noqa: C901  # complexity baseline, #1887
     project_dir: Path,
     provider: str,
     *,

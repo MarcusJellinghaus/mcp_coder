@@ -256,7 +256,7 @@ def _check_model_listed(model: str | None, listing: dict[str, Any]) -> dict[str,
     }
 
 
-def check_provider(
+def check_provider(  # noqa: C901  # complexity baseline, #1892
     config: Mapping[str, str | None], check_models: bool = False
 ) -> dict[str, Any]:
     """Check a LangChain provider configuration, its packages and its probes.

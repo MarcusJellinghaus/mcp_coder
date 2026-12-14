@@ -354,7 +354,7 @@ def _handle_git_tool_command(args: argparse.Namespace) -> int:
         return 1
 
 
-def main() -> int:
+def main() -> int:  # noqa: C901  # complexity baseline, #1766
     """Main CLI entry point.
 
     Returns:

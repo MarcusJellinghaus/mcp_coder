@@ -90,7 +90,7 @@ def safe_print(text: str) -> None:
         print(text.encode("ascii", "replace").decode("ascii"))
 
 
-def print_tool_trace(  # pylint: disable=too-many-positional-arguments
+def print_tool_trace(  # pylint: disable=too-many-positional-arguments  # noqa: C901  # complexity baseline, #1894
     messages: list[dict[str, Any]],
     response: str | None,
     filter_text: str | None = None,

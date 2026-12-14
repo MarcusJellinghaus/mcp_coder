@@ -314,7 +314,7 @@ def squash_merge(target: Target, pr: PullRequestData, sha: str) -> MergeResult:
 
 
 @log_phase("auto_merge")
-def run_auto_merge(  # pylint: disable=too-many-return-statements
+def run_auto_merge(  # pylint: disable=too-many-return-statements  # noqa: C901  # complexity baseline, #1891
     target: Target, branch: str, *, verified_sha: str | None = None
 ) -> MergeOutcome:
     """Squash-merge the branch's PR once CI really passed on its HEAD.

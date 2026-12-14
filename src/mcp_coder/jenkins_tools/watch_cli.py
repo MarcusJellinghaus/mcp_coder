@@ -34,7 +34,7 @@ from mcp_coder.jenkins_tools.watch_since import (
 )
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None) -> int:  # noqa: C901  # complexity baseline, #1879
     """Run the tool.
 
     Args:

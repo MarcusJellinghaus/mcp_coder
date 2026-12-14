@@ -51,7 +51,7 @@ logger = logging.getLogger(__name__)
 ENFORCE_SKILL_TOOLS = False
 
 
-def execute_icoder(args: argparse.Namespace) -> int:
+def execute_icoder(args: argparse.Namespace) -> int:  # noqa: C901  # complexity baseline, #1766
     """Execute the iCoder interactive TUI.
 
     Resolves CLI parameters, creates core components, launches Textual app.

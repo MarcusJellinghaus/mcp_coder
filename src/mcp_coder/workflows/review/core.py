@@ -81,7 +81,7 @@ _CI_NOTE = (
 )
 
 
-def run_review_workflow(
+def run_review_workflow(  # noqa: C901  # complexity baseline, #1888
     config: ReviewConfig,
     project_dir: Path,
     provider: str,
@@ -120,7 +120,7 @@ def run_review_workflow(
     # Most recently parsed verdict; carried into the failure comment when set.
     last_verdict: Verdict | None = None
 
-    def body() -> int:
+    def body() -> int:  # noqa: C901  # complexity baseline, #1888
         nonlocal supervisor_sid, pending_ci_note, pending_noop_note, last_verdict
 
         # Formatter pre-flight (both lanes): an unresolvable formatter would

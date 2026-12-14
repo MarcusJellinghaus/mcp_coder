@@ -104,7 +104,7 @@ def _resolve_package_path(source: str) -> Path | None:
     return None
 
 
-def _load_content(source: str) -> str:
+def _load_content(source: str) -> str:  # noqa: C901  # complexity baseline, #1893
     """Load content from source (auto-detect file path vs string content).
 
     For directories/wildcards, concatenate all .md files.

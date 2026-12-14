@@ -75,7 +75,7 @@ def _handle_workflow_failure(
     )
 
 
-def run_create_plan_workflow(
+def run_create_plan_workflow(  # noqa: C901  # complexity baseline, #1886
     issue_number: int,
     project_dir: Path,
     provider: str,
@@ -115,7 +115,7 @@ def run_create_plan_workflow(
     logger.info(f"GitHub issue number: {issue_number}")
     logger.info(f"LLM provider: {provider}")
 
-    def body() -> int:
+    def body() -> int:  # noqa: C901  # complexity baseline, #1886
         # Step 1: Validate prerequisites
         logger.log(
             OUTPUT, "%s step 1/7: Validating prerequisites...", PLAN_CREATION_LABEL

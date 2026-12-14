@@ -105,7 +105,7 @@ def _tokens(command: str) -> list[str]:
     return command.split()
 
 
-def classify_purpose(command: str) -> str:
+def classify_purpose(command: str) -> str:  # noqa: C901  # complexity baseline, #1894
     """Classify a raw Bash command string into a purpose bucket."""
     eff = effective_command(command)
     toks = _tokens(eff)

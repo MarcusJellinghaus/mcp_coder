@@ -87,7 +87,7 @@ def _normalize_event_to_ndjson(event: StreamEvent) -> dict[str, object] | None:
     return None
 
 
-def print_stream_event(
+def print_stream_event(  # noqa: C901  # complexity baseline, #1892
     event: StreamEvent,
     output_format: str,
     file: IO[str] | None = None,

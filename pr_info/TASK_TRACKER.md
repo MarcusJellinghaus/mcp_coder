@@ -25,9 +25,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 1: Enable ruff C901 at max-complexity 15 with the noqa baseline — [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation: select `C901` and add `[tool.ruff.lint.mccabe] max-complexity = 15` in `pyproject.toml`; record the red run; add `# noqa: C901  # complexity baseline, <owner>` to every hit per the summary table
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared (body includes the red-run line)
+- [x] Implementation: select `C901` and add `[tool.ruff.lint.mccabe] max-complexity = 15` in `pyproject.toml`; record the red run; add `# noqa: C901  # complexity baseline, <owner>` to every hit per the summary table
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared (body includes the red-run line)
 
 ### Step 2: Document the C901 gate — [step_2.md](./steps/step_2.md)
 

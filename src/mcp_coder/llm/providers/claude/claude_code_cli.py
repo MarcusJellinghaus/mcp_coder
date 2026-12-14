@@ -328,7 +328,7 @@ def _find_claude_executable() -> str:
     return result
 
 
-def ask_claude_code_cli(
+def ask_claude_code_cli(  # noqa: C901  # complexity baseline, #1844 section C
     question: str,
     session_id: str | None = None,
     timeout: int = 30,

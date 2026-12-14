@@ -126,7 +126,7 @@ def _strip_internal_done_keys(event: StreamEvent) -> StreamEvent:
     return {k: v for k, v in event.items() if k not in _INTERNAL_DONE_KEYS}
 
 
-def _ask_agent_stream(
+def _ask_agent_stream(  # noqa: C901  # complexity baseline, #1892
     question: str,
     config: dict[str, str | None],
     session_id: str,
