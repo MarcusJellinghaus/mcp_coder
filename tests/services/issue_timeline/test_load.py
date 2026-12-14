@@ -10,7 +10,10 @@ from typing import Any
 
 import pytest
 
-from mcp_coder.jenkins_operations.client_base import JenkinsError
+from mcp_coder.jenkins_operations.client_base import (
+    JenkinsError,
+    JenkinsTimeoutError,
+)
 from mcp_coder.jenkins_operations.models import BuildInfo
 from mcp_coder.mcp_workspace_github import (
     EventData,
@@ -20,6 +23,7 @@ from mcp_coder.mcp_workspace_github import (
 )
 from mcp_coder.services.issue_timeline import load
 from mcp_coder.services.issue_timeline.load import (
+    BUILDS_CAP_HISTORY,
     BUILDS_SEARCHED,
     HISTORY_EVENT_TYPES,
     load_timeline,
@@ -100,7 +104,7 @@ class FakeIssueManager:
 
 
 class FakeClient:
-    """Records ``get_builds_overview`` calls; returns or raises a scripted outcome."""
+    """Records the build-list calls; returns or raises a scripted outcome."""
 
     def __init__(
         self, builds: Iterable[BuildInfo] = (), error: Exception | None = None
@@ -108,6 +112,9 @@ class FakeClient:
         self.builds = list(builds)
         self.error = error
         self.calls: list[tuple[list[str], int]] = []
+        self.older: list[BuildInfo] = []
+        self.older_error: Exception | None = None
+        self.range_calls: list[tuple[str, int, int]] = []
 
     def get_builds_overview(
         self, paths: Iterable[str], recent_limit: int
@@ -117,6 +124,13 @@ class FakeClient:
         if self.error is not None:
             raise self.error
         return list(self.builds)
+
+    def get_job_builds(self, job_path: str, start: int, end: int) -> list[BuildInfo]:
+        """Record the range; raise ``older_error`` or return the older builds."""
+        self.range_calls.append((job_path, start, end))
+        if self.older_error is not None:
+            raise self.older_error
+        return list(self.older)
 
 
 class ClientFactory:
@@ -157,7 +171,20 @@ OWN_ENTRIES = [
     BuildEntry(UNNAMED_BUILD, "implement"),
 ]
 EXPECTED_EVENT_ROWS = build_timeline(changes_from_events(EVENTS), [], NOW)
-NOTE = f"searched the newest 100 builds of {JOB}"
+NOTE = f"searched the newest {len(BUILDS)} builds of {JOB}"
+
+
+def _page(first_number: int, count: int, newest: datetime) -> list[BuildInfo]:
+    """Return ``count`` builds of another issue, newest first, 1 s apart."""
+    return [
+        _build(
+            first_number - i,
+            newest - timedelta(seconds=i),
+            "repo - #2 - implement",
+            f"repo - #2 - implement - #{first_number - i}",
+        )
+        for i in range(count)
+    ]
 
 
 class Fakes:
@@ -196,8 +223,9 @@ def test_load_timeline_both_parts_ok(fakes: Fakes) -> None:
         IssueEventType.REOPENED,
     }
     assert fakes.factory.calls == 1
-    assert fakes.client.calls == [([JOB], 100)]
-    assert BUILDS_SEARCHED == 100
+    assert fakes.client.calls == [([JOB], BUILDS_SEARCHED)]
+    assert fakes.client.range_calls == []
+    assert BUILDS_CAP_HISTORY == 1000
     assert timeline == IssueTimeline(
         rows=build_timeline(changes_from_events(EVENTS), OWN_ENTRIES, NOW),
         now=NOW,
@@ -340,3 +368,115 @@ def test_issue_timeline_is_frozen() -> None:
 
     with pytest.raises(dataclasses.FrozenInstanceError):
         timeline.now = T0  # type: ignore[misc]
+
+
+PAGE1_NEWEST = T0 + timedelta(hours=1)
+
+
+def _warnings(caplog: pytest.LogCaptureFixture) -> list[logging.LogRecord]:
+    return [
+        r
+        for r in caplog.records
+        if r.name == load.__name__ and r.levelno == logging.WARNING
+    ]
+
+
+def test_load_timeline_loads_older_builds(fakes: Fakes) -> None:
+    page1 = _page(2000, 100, PAGE1_NEWEST)
+    fakes.client.builds = page1
+    fakes.client.older = [page1[-1], OWN_BUILD]
+
+    timeline = _load()
+
+    assert fakes.client.range_calls == [(JOB, 100, 1000)]
+    assert fakes.factory.calls == 1
+    assert _builds_only(timeline) == [BuildEntry(OWN_BUILD, "implement")]
+    assert timeline.jenkins_error is None
+    assert timeline.jenkins_note == f"searched the newest 101 builds of {JOB}"
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "issue-start-reached",
+        "github-failed",
+        "github-paused",
+        "no-status-events",
+        "short-page",
+    ],
+)
+def test_load_timeline_one_page(fakes: Fakes, case: str) -> None:
+    fakes.client.builds = _page(2000, 100, PAGE1_NEWEST)
+    paused_until: datetime | None = None
+    if case == "issue-start-reached":
+        fakes.client.builds = _page(2000, 100, T0 + timedelta(seconds=50))
+    elif case == "github-failed":
+        fakes.github.error = RuntimeError("github down")
+    elif case == "github-paused":
+        paused_until = PAUSED_UNTIL
+    elif case == "no-status-events":
+        fakes.github.events = [EVENTS[1]]
+    elif case == "short-page":
+        fakes.client.builds = _page(2000, 99, PAGE1_NEWEST)
+
+    timeline = _load(paused_until=paused_until)
+
+    assert fakes.client.range_calls == []
+    assert timeline.jenkins_error is None
+    assert timeline.jenkins_note == (
+        f"searched the newest {len(fakes.client.builds)} builds of {JOB}"
+    )
+
+
+@pytest.mark.parametrize("cut", [True, False], ids=["cap-reached", "start-reached"])
+def test_load_timeline_cap(fakes: Fakes, cut: bool) -> None:
+    fakes.client.builds = _page(2000, 100, PAGE1_NEWEST)
+    older_newest = (
+        PAGE1_NEWEST - timedelta(seconds=100) if cut else T0 + timedelta(seconds=800)
+    )
+    fakes.client.older = _page(1900, 900, older_newest)
+    oldest = fakes.client.older[-1].timestamp
+
+    timeline = _load()
+
+    assert fakes.client.range_calls == [(JOB, 100, 1000)]
+    assert (oldest > T0) is cut
+    base = f"searched the newest 1000 builds of {JOB}"
+    if cut:
+        assert timeline.jenkins_note == (
+            f"{base}; builds before {oldest.astimezone():%Y-%m-%d %H:%M} not loaded"
+        )
+    else:
+        assert timeline.jenkins_note == base
+
+
+@pytest.mark.parametrize(
+    ("error", "suffix"),
+    [
+        pytest.param(
+            JenkinsTimeoutError("Failed to list builds: timed out"),
+            "; older builds not loaded (Jenkins timed out); rerun",
+            id="timeout",
+        ),
+        pytest.param(
+            JenkinsError("boom"), "; older builds not loaded: boom", id="other-error"
+        ),
+    ],
+)
+def test_load_timeline_second_request_fails(
+    fakes: Fakes, caplog: pytest.LogCaptureFixture, error: Exception, suffix: str
+) -> None:
+    page1 = [*_page(2000, 98, PAGE1_NEWEST), OWN_BUILD, UNNAMED_BUILD]
+    assert len(page1) == BUILDS_SEARCHED
+    assert all(build.timestamp > T0 for build in page1)
+    fakes.client.builds = page1
+    fakes.client.older_error = error
+
+    with caplog.at_level(logging.WARNING, logger=load.__name__):
+        timeline = _load()
+
+    assert fakes.client.range_calls == [(JOB, 100, 1000)]
+    assert timeline.jenkins_error is None
+    assert timeline.jenkins_note == f"searched the newest 100 builds of {JOB}{suffix}"
+    assert _builds_only(timeline) == OWN_ENTRIES
+    assert len(_warnings(caplog)) == 1

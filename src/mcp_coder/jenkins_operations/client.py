@@ -31,6 +31,7 @@ from .builds import (
     BUILD_QUERY,
     BUILDS_CAP,
     EXECUTORS_QUERY,
+    PARAMETER_BUILD_FIELDS,
     QUEUE_QUERY,
     build_tree_query,
     flatten_builds,
@@ -358,6 +359,32 @@ class JenkinsClient(JenkinsClientBase):
             found = self._get_json(item, query, context, flatten_builds, path)
             result += select_overview(found, recent_limit)
         return result
+
+    # No @log_function_call: the caller logs (same as get_builds_overview).
+    def get_job_builds(self, job_path: str, start: int, end: int) -> list[BuildInfo]:
+        """List one job's builds ``start`` to ``end - 1``, newest first, with parameters.
+
+        Always uses ``allBuilds`` (``builds`` never pages past 100). A range past the
+        end returns fewer builds or ``[]``.
+
+        Args:
+            job_path: Jenkins fullName, e.g. "A/Executor".
+            start: Index of the first build, 0 being the newest.
+            end: Index after the last build.
+
+        Returns:
+            Builds in Jenkins order (newest first), with ``label``.
+
+        Raises:
+            JenkinsError: For any Jenkins or transport failure; JenkinsTimeoutError
+                on a timeout.
+        """  # noqa: DOC502 - raised by _get_json, part of this contract
+        # fullName is requested because flatten_builds reads it as the job_path.
+        query = f"?tree=fullName,allBuilds[{PARAMETER_BUILD_FIELDS}]{{{start},{end}}}"
+        context = f"Failed to list builds {start}-{end} of '{job_path}'"
+        return self._get_json(
+            _info_item(job_path), query, context, flatten_builds, job_path
+        )
 
     # No @log_function_call: the hub polls this every 10 s; the caller logs.
     def get_executor_summary(self) -> ExecutorSummary:

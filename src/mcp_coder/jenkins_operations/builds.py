@@ -34,6 +34,7 @@ QUEUE_QUERY = "?tree=items[id,inQueueSince,actions[parameters[name,value]]]"
 _BUILD_FIELDS = "number,building,result,timestamp,duration,url,displayName"
 BUILD_QUERY = "?tree=" + _BUILD_FIELDS
 _PARAMETERS = ",actions[parameters[name,value]]"
+PARAMETER_BUILD_FIELDS = _BUILD_FIELDS + _PARAMETERS
 _INVALID_FILENAME_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 
 

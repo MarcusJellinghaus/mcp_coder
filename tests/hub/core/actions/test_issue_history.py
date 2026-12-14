@@ -68,6 +68,7 @@ def test_history_is_registered_before_dependency_chart() -> None:
     assert HISTORY.order == 130
     assert HISTORY.scope == "row"
     assert HISTORY.busy_label == "loading history…"
+    assert HISTORY.long_running is True
     assert HISTORY.applies(None, None, make_snapshot()) is True
 
 

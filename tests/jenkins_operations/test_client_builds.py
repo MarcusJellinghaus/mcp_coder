@@ -15,7 +15,10 @@ from requests import Request
 
 from mcp_coder.jenkins_operations.builds import build_tree_query
 from mcp_coder.jenkins_operations.client import JenkinsClient
-from mcp_coder.jenkins_operations.client_base import JenkinsError
+from mcp_coder.jenkins_operations.client_base import (
+    JenkinsError,
+    JenkinsTimeoutError,
+)
 
 from .conftest import (
     BASE_URL,
@@ -258,7 +261,22 @@ class TestGetRecentBuilds:
         with pytest.raises(JenkinsError, match="timed out") as excinfo:
             client.get_recent_builds()
 
+        assert type(excinfo.value) is JenkinsTimeoutError
         assert excinfo.value.__cause__ is None
+
+    @patch(_JENKINS)
+    def test_other_jenkins_exception_is_not_a_timeout(
+        self, mock_jenkins_class: MagicMock
+    ) -> None:
+        """Only TimeoutException becomes JenkinsTimeoutError."""
+        mock_client = _mock_jenkins(mock_jenkins_class)
+        mock_client.get_info.side_effect = JenkinsException("Error in request: boom")
+
+        client = JenkinsClient(BASE_URL, "user", "token")
+        with pytest.raises(JenkinsError) as excinfo:
+            client.get_recent_builds()
+
+        assert type(excinfo.value) is JenkinsError
 
     @patch(_JENKINS)
     def test_connection_error_goes_through_generic_branch(

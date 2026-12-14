@@ -54,4 +54,5 @@ HISTORY = Action(
     applies=_issue_row,
     run=_history,
     busy_label="loading history…",
+    long_running=True,
 )

@@ -3,15 +3,23 @@
 Takes plain values, not the hub's repo registry, so any front-end can call it.
 Each part fails on its own; its reason ends up in the ``IssueTimeline`` and
 the other part still shows.
+
+Builds are searched back to the issue's first status change, at most the
+newest ``BUILDS_CAP_HISTORY``: page 1 holds the newest ``BUILDS_SEARCHED``, a
+second request the rest when page 1 does not reach the issue's start.
+``jenkins_note`` says which builds were searched and which were not loaded.
 """
 
 from __future__ import annotations
 
 import logging
+from collections.abc import Sequence
 from datetime import datetime
 
-from mcp_coder.jenkins_operations.client import create_jenkins_client
+from mcp_coder.jenkins_operations.client import JenkinsClient, create_jenkins_client
+from mcp_coder.jenkins_operations.client_base import JenkinsTimeoutError
 from mcp_coder.jenkins_operations.executor import parse_build
+from mcp_coder.jenkins_operations.models import BuildInfo
 from mcp_coder.mcp_workspace_github import (
     EventData,
     IssueEventType,
@@ -20,11 +28,19 @@ from mcp_coder.mcp_workspace_github import (
 )
 from mcp_coder.workflow_utils.rate_limit import as_rate_limit
 
-from .timeline import BuildEntry, IssueTimeline, build_timeline, changes_from_events
+from .timeline import (
+    BuildEntry,
+    IssueTimeline,
+    StateChange,
+    StatusChange,
+    build_timeline,
+    changes_from_events,
+)
 
 logger = logging.getLogger(__name__)
 
 BUILDS_SEARCHED = 100
+BUILDS_CAP_HISTORY = 1000
 HISTORY_EVENT_TYPES = (
     IssueEventType.LABELED,
     IssueEventType.UNLABELED,
@@ -63,24 +79,77 @@ def _github_part(
     return events, None
 
 
-def _jenkins_part(
-    repo_name: str, job: str | None, number: int
-) -> tuple[list[BuildEntry], str | None]:
-    """Return the issue's executor-job builds, or ``[]`` and the reason.
+def _issue_start(changes: Sequence[StatusChange | StateChange]) -> datetime | None:
+    """Return when the issue's first status change happened; ``None`` if none."""
+    return next((c.at for c in changes if isinstance(c, StatusChange)), None)
 
-    Searches the newest ``BUILDS_SEARCHED`` builds; a build belongs to the
-    issue by its ``LABEL``, else its display name (``parse_build``), matched by
+
+def _cut_off(page: Sequence[BuildInfo], size: int, start: datetime) -> bool:
+    """Return whether ``page`` is full and its oldest build started after ``start``.
+
+    Then older builds of the issue may exist beyond the page.
+    """
+    return len(page) == size and min(b.timestamp for b in page) > start
+
+
+def _older_builds(
+    client: JenkinsClient, job: str, page1: Sequence[BuildInfo], start: datetime
+) -> tuple[list[BuildInfo], str]:
+    """Return the builds after page 1 up to ``BUILDS_CAP_HISTORY``, and a note suffix.
+
+    Builds already on page 1 are dropped. The suffix says when the cap cut the
+    range before ``start``, or why the request failed; then no builds are
+    returned and page 1 stays usable.
+    """
+    try:
+        page2 = client.get_job_builds(job, BUILDS_SEARCHED, BUILDS_CAP_HISTORY)
+    # Page 1 already loaded: a failing second request only shortens the range.
+    # The call does not log its own failure, so it is logged here.
+    except Exception as exc:  # pylint: disable=broad-exception-caught
+        logger.warning("Timeline: older Jenkins builds of %s not loaded: %s", job, exc)
+        if isinstance(exc, JenkinsTimeoutError):
+            return [], "; older builds not loaded (Jenkins timed out); rerun"
+        return [], f"; older builds not loaded: {exc}"
+    seen = {(b.job_path, b.number) for b in page1}
+    older = [b for b in page2 if (b.job_path, b.number) not in seen]
+    suffix = ""
+    if _cut_off(page2, BUILDS_CAP_HISTORY - BUILDS_SEARCHED, start):
+        oldest = min(b.timestamp for b in page2)
+        suffix = f"; builds before {oldest.astimezone():%Y-%m-%d %H:%M} not loaded"
+    return older, suffix
+
+
+def _jenkins_part(
+    repo_name: str, job: str | None, number: int, start: datetime | None
+) -> tuple[list[BuildEntry], str | None, str | None]:
+    """Return the issue's executor-job builds, why they are missing, and a note.
+
+    Searches the newest ``BUILDS_SEARCHED`` builds; when the issue's ``start``
+    is known and that page is full and newer than it, also the builds after
+    it, up to the newest ``BUILDS_CAP_HISTORY``. A build belongs to the issue
+    by its ``LABEL``, else its display name (``parse_build``), matched by
     config section name and issue number.
+
+    Returns:
+        The matched builds, the error (``None`` when page 1 loaded), and the
+        note on which builds were searched and which were not loaded
+        (``None`` on error).
     """
     if not job:
-        return [], f"no executor_job_path for {repo_name}"
+        return [], f"no executor_job_path for {repo_name}", None
     try:
-        builds = create_jenkins_client().get_builds_overview([job], BUILDS_SEARCHED)
+        client = create_jenkins_client()
+        builds = client.get_builds_overview([job], BUILDS_SEARCHED)
     # Each part must fail on its own: any error drops only the Jenkins part.
     # Neither call logs its own failure, so it is logged here.
     except Exception as exc:  # pylint: disable=broad-exception-caught
         logger.warning("Timeline: Jenkins builds of %s not loaded: %s", job, exc)
-        return [], str(exc)
+        return [], str(exc), None
+    suffix = ""
+    if start is not None and _cut_off(builds, BUILDS_SEARCHED, start):
+        older, suffix = _older_builds(client, job, builds, start)
+        builds = [*builds, *older]
+    note = f"searched the newest {len(builds)} builds of {job}{suffix}"
     entries = [
         BuildEntry(build, parsed.step)
         for build in builds
@@ -88,7 +157,7 @@ def _jenkins_part(
         and parsed.repo == repo_name
         and parsed.issue == number
     ]
-    return entries, None
+    return entries, None, note
 
 
 def load_timeline(
@@ -99,7 +168,7 @@ def load_timeline(
     paused_until: datetime | None,
     now: datetime,
 ) -> IssueTimeline:
-    """Load the timeline of one issue: at most one GitHub and one Jenkins request.
+    """Load the timeline of one issue: at most one GitHub and two Jenkins requests.
 
     Args:
         repo_name: Config section name of the issue's repo; builds match it.
@@ -114,11 +183,9 @@ def load_timeline(
         The timeline rows plus, per part, the reason it failed.
     """
     events, github_error = _github_part(repo_url, number, paused_until)
-    builds, jenkins_error = _jenkins_part(repo_name, executor_job_path, number)
-    note = (
-        None
-        if jenkins_error
-        else f"searched the newest {BUILDS_SEARCHED} builds of {executor_job_path}"
+    changes = changes_from_events(events)
+    builds, jenkins_error, note = _jenkins_part(
+        repo_name, executor_job_path, number, _issue_start(changes)
     )
-    rows = build_timeline(changes_from_events(events), builds, now)
+    rows = build_timeline(changes, builds, now)
     return IssueTimeline(rows, now, github_error, jenkins_error, note)

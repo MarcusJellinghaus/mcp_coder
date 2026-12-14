@@ -4,7 +4,7 @@ import logging
 from collections.abc import Callable
 from typing import Any, TypeVar
 
-from jenkins import Jenkins, JenkinsException, NotFoundException
+from jenkins import Jenkins, JenkinsException, NotFoundException, TimeoutException
 from requests import Session
 
 from .diagnostics import (
@@ -30,6 +30,10 @@ class JenkinsError(Exception):
 
     The original exception is preserved via exception chaining for debugging.
     """
+
+
+class JenkinsTimeoutError(JenkinsError):
+    """A Jenkins request timed out (python-jenkins ``TimeoutException``)."""
 
 
 class JenkinsClientBase:
@@ -163,7 +167,10 @@ class JenkinsClientBase:
             logger.debug("Jenkins diagnosis failed", exc_info=True)
             detail = clean_jenkins_message(str(exc))
 
-        return JenkinsError(f"{context}: {detail}")
+        error_type = (
+            JenkinsTimeoutError if isinstance(exc, TimeoutException) else JenkinsError
+        )
+        return error_type(f"{context}: {detail}")
 
     def _get_json(
         self,
