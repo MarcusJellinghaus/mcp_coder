@@ -16,3 +16,20 @@ tasks
 
 applied
 applied
+
+## Round 2 — 2026-12-14
+
+**Findings**:
+
+`src/mcp_coder/hub/core/legend.py:56` — low — The 📌 and ★ meanings repeat the strings "pinned by GitHub label" and "starred on this machine" as literals. Those texts already exist as `LABEL_FAVOURITE_TIP` and `LOCAL_FAVOURITE_TIP` in `hub/core/columns/basic.py`, which this module already imports from. Importing the two constants would give the legend and the Title tooltip one source each, as Decision 6 intends.
+
+**Decisions**:
+
+tasks
+
+- In src/mcp_coder/hub/core/legend.py (around line 56), drop the literal strings "pinned by GitHub label" and "starred on this machine" from the 📌 and ★ meanings. Import `LABEL_FAVOURITE_TIP` and `LOCAL_FAVOURITE_TIP` from `hub/core/columns/basic.py` and use them, so the legend and the Title tooltip share one source (Decision 6).
+
+**Changes**:
+
+applied
+applied
