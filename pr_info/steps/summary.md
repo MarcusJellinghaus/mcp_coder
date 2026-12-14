@@ -36,7 +36,8 @@ Fix three gaps in `/epic_run`'s merge path through the `epic-run-operator` agent
 
 KISS choices:
 - `DENY` is one module constant next to `ALLOW`, with no separate reason constant.
-- `decide` changes only its final return.
+- `decide` returns `DENY` for every Bash payload that doesn't match a merge-pr pattern, including the early
+  non-dict `tool_input` branch that returns None today.
 - The existing Bash test cases move from the abstain test to a deny test. The only new case is
   `_bash("echo waiting")`, the read-only command that got through in the incident.
 - The skill's interim rule lives once in "Merging" → "How"; the event list only points to it.
@@ -53,7 +54,7 @@ KISS choices:
 | `tests/tools/hooks/test_epic_run_operator_allow.py` | 2 | deny test (Bash cases), abstain test (non-Bash), main deny test |
 | `docs/repository-setup/agent-permissions.md` | 2 | "no decision: the call prompts …" passage → deny |
 | `.claude/agents/epic-run-operator.md` | 3 | `merge` operation text, "Failures" |
-| `.claude/skills/epic_run/SKILL.md` | 3 | "Merging" → "How", "Status table" → "Event" |
+| `.claude/skills/epic_run/SKILL.md` | 3 | "Operator" stop rule, "Merging" → "How", "Status table" → "Event" |
 
 ## Steps
 

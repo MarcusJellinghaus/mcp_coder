@@ -54,7 +54,12 @@ Frontmatter: unchanged.
    > except `EVENT: heartbeat`, a capacity `EVENT: waiting` (`watch_list_mode.md`, "Epic mode") and an
    > `epic-run-operator` task notification `waiting: …` ("Merging", "How") → one short line, no tool calls;
 
-Leave the rest of the skill unchanged, including the "Operator" stop rule.
+3. **"Operator"**: change the stop rule "A report that the call prompted, was refused or failed → a stop." to:
+   > A report that the operation's own call prompted, was refused or failed → a stop.
+
+   A denied extra call that the operator mentions in its report is not a stop.
+
+Leave the rest of the skill unchanged.
 
 ## DATA
 
