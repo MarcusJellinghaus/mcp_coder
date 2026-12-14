@@ -645,7 +645,8 @@ def test_paint_role_carries_chip_link_marker_and_plain(qtmodeltester: Any) -> No
             paint = model.data(index, PAINT_ROLE)
             assert isinstance(paint, CellPaint), (row, column)
             if column == "status" and row == 0:
-                assert paint.chip == model.data(index, CHIP_ROLE) is not None
+                assert paint.chip is not None
+                assert paint.chip == model.data(index, CHIP_ROLE)
             else:
                 assert paint.chip is None, (row, column)
             if column == "issue" and row == 0:
@@ -653,7 +654,8 @@ def test_paint_role_carries_chip_link_marker_and_plain(qtmodeltester: Any) -> No
             else:
                 assert paint.link is None, (row, column)
             if column == "next_action":
-                assert paint.marker == model.data(index, MARKER_ROLE) is not None
+                assert paint.marker is not None
+                assert paint.marker == model.data(index, MARKER_ROLE)
             else:
                 assert paint.marker is None, (row, column)
             grey = model.data(index, Qt.ItemDataRole.ForegroundRole) == GREY
