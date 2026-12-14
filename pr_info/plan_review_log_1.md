@@ -24,3 +24,23 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-14
+
+**Findings**:
+
+`pr_info/steps/step_1.md:23` — medium — `tests/hub/ui/test_tree_model_roles.py` is listed as the guard for the `_bold()` rewrite, but the file has `pytestmark = pytest.mark.hub_ui_integration`. The unit filter and the gate both exclude that marker, so the test never runs in this step. The same applies to `tests/hub/ui/test_delegate.py` (step_1.md:147–148, which says the edit "must be right by construction"). Both need only local PySide6, so CLAUDE.md allows running them. Fix: tell the implementer to run both files with `markers=["hub_ui_integration"]` after the `tree_model.py` and `delegate.py` edits, and drop "right by construction".
+`pr_info/steps/summary.md:84` — low — "Outside the steps → Propagation" names 4 repos and says the issues will be filed later. The issue's comments say 5 are already filed, including `agent-workbench#40`, and that AutoRunner stays unchanged by decision. Fix: say the propagation issues are filed (mcp-tools-py#336, mcp-workspace#496, mcp-coder-utils#98, mcp-tools-sql#111, agent-workbench#40), so the implement workflow doesn't try to file them again.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_1.md (line 23 and lines 147-148), after the tree_model.py and delegate.py edits, tell the implementer to run tests/hub/ui/test_tree_model_roles.py and tests/hub/ui/test_delegate.py with markers=["hub_ui_integration"], since they only need local PySide6. Remove the 'must be right by construction' wording.
+- In pr_info/steps/summary.md around line 84 ('Outside the steps -> Propagation'), say the propagation issues are already filed: mcp-tools-py#336, mcp-workspace#496, mcp-coder-utils#98, mcp-tools-sql#111, agent-workbench#40. Note that AutoRunner stays unchanged by decision, and that the implement workflow must not file these issues again.
+
+**Changes**:
+
+applied
+applied
+applied
