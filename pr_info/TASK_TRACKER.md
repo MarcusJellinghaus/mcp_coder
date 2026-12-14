@@ -25,4 +25,15 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 <!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
 
+### Step 1: Drop the `run_pylint_check` assertion from the rebase rendered-prompt test
+
+See [step_1.md](./steps/step_1.md).
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
 ## Pull Request
+
+- [ ] PR review
+- [ ] PR summary prepared
