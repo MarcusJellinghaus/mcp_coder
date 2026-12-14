@@ -25,3 +25,25 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-14
+
+**Findings**:
+
+Round 2 review of the #1849 plan found two issues, both minor. The round-1 tasks are all in the plan files. Steps 1–6 cover every step of the issue and its "Done when" list.
+
+pr_info/steps/step_2.md:45 — medium — The plan creates `self._delegate` inside `_setup_tree` instead of `__init__`. That triggers pylint W0201 (attribute-defined-outside-init), which is enabled in `pyproject.toml` and checked by the `implement_final` gate. Fix: keep `self._delegate = install_delegates(self.tree, self._columns)` in `HubMainWindow.__init__` where `CellDelegate(self.tree)` is today (`main_window.py:99`), and drop only the `setItemDelegate` line from `_setup_tree`.
+pr_info/steps/step_6.md:25 — low — `MAX_CPU_TEXT` and `format_cpu` go into `hub/ui/stall.py`, but they share one size budget with `MAX_STALL_TEXT` in `hub/core/stall_text.py`, the Qt-free module for stall-record text. Fix: put `MAX_CPU_TEXT` and `format_cpu` in `stall_text.py` next to `MAX_STALL_TEXT`. `thread_cpu_times` and `watched_threads` stay in `stall.py`.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_2.md (around line 45), keep `self._delegate = install_delegates(self.tree, self._columns)` in `HubMainWindow.__init__`, where `CellDelegate(self.tree)` is created today (main_window.py:99), and only remove the `setItemDelegate` line from `_setup_tree`. This avoids pylint W0201 (attribute-defined-outside-init).
+- In pr_info/steps/step_6.md (around line 25), place `MAX_CPU_TEXT` and `format_cpu` in `hub/core/stall_text.py` next to `MAX_STALL_TEXT`, since they share its size budget. Keep `thread_cpu_times` and `watched_threads` in `hub/ui/stall.py`.
+
+**Changes**:
+
+applied
+applied
+applied
