@@ -9,7 +9,7 @@ Details that don't fit the [CLI Reference](cli-reference.md).
 **Existing files:** default `init` never overwrites them (`Skipped (exists)`). To refresh them after upgrading mcp-coder, use `--update`:
 
 - Overwrites files that differ from the bundled copy; line endings are ignored when comparing, and an overwritten file keeps its line endings. Never deletes.
-- Prints one line per file — `added`, `overwritten`, `unchanged` or `not in source` (in the target's `skills/`, `knowledge_base/` or `agents/` but not deployed) — then a summary line with the counts, the source path and the mcp-coder version.
+- Prints one line per file — `added`, `overwritten`, `unchanged`, `not in source` (in the target's `skills/`, `knowledge_base/` or `agents/` but not deployed) or `skipped (not UTF-8)` (target file left alone) — then a summary line with the counts, the source path and the mcp-coder version.
 - Review the result with `git diff` and restore deliberate local changes.
 - Update the mcp-coder tool env first: the refresh deploys the installed version's copy.
 

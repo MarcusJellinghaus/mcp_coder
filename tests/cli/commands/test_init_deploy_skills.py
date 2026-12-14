@@ -528,6 +528,33 @@ class TestUpdateSkills:
         assert not (project / ".claude" / "knowledge_base").exists()
         assert "dry run" in caplog.text
 
+    @pytest.mark.parametrize("dry_run", [False, True])
+    def test_non_utf8_target_skipped(
+        self, dry_run: bool, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """A non-UTF-8 target file is reported and kept; the others still run."""
+        source = self._make_source(tmp_path / "source")
+        project = tmp_path / "project"
+        cp1252 = "café – old\n".encode("cp1252")
+        bad = self._write(project / ".claude" / "skills" / "skills.md", cp1252)
+        other = self._write(project / ".claude" / "agents" / "agents.md", b"old\n")
+
+        with caplog.at_level(logging.DEBUG):
+            result = _update_skills(source, project, skip_python=False, dry_run=dry_run)
+
+        assert result == {
+            "agents/agents.md": "overwritten",
+            "knowledge_base/knowledge_base.md": "added",
+            "skills/skills.md": "skipped (not UTF-8)",
+        }
+        assert bad.read_bytes() == cp1252
+        assert "skipped (not UTF-8): skills/skills.md" in caplog.text
+        assert "1 skipped (not UTF-8)" in caplog.text
+        expected_other = b"old\n" if dry_run else b"content of agents\n"
+        assert other.read_bytes() == expected_other
+        kb = project / ".claude" / "knowledge_base" / "knowledge_base.md"
+        assert kb.exists() is not dry_run
+
     def test_logs_per_file_and_summary(
         self, tmp_path: Path, caplog: pytest.LogCaptureFixture
     ) -> None:

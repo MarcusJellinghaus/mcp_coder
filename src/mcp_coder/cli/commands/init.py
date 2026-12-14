@@ -189,7 +189,13 @@ def _deploy_skills(
     return added, skipped
 
 
-_UPDATE_OUTCOMES = ("added", "overwritten", "unchanged", "not in source")
+_UPDATE_OUTCOMES = (
+    "added",
+    "overwritten",
+    "unchanged",
+    "not in source",
+    "skipped (not UTF-8)",
+)
 
 
 def _read_text(path: Path) -> str:
@@ -208,7 +214,8 @@ def _update_skills(
 
     Never deletes. Logs one OUTPUT line per file and a summary line. Files
     whose text matches after line-ending normalisation count as unchanged;
-    an overwrite keeps the target's dominant line ending.
+    an overwrite keeps the target's dominant line ending. A target file that
+    is not valid UTF-8 is reported and left alone.
 
     Args:
         source_dir: Path containing skills/, knowledge_base/, agents/ subdirs.
@@ -218,7 +225,7 @@ def _update_skills(
 
     Returns:
         Posix relative path -> outcome: "added", "overwritten", "unchanged",
-        or "not in source".
+        "not in source", or "skipped (not UTF-8)".
     """
     target = project_dir / ".claude"
     wanted = _source_files(source_dir, skip_python)
@@ -234,7 +241,13 @@ def _update_skills(
                 shutil.copy2(src, dest)
             continue
         source_text = _read_text(src)
-        if source_text == _read_text(dest):
+        try:
+            target_text = _read_text(dest)
+        except UnicodeDecodeError:
+            # Left as is: overwriting would discard text we could not compare
+            out[rel.as_posix()] = "skipped (not UTF-8)"
+            continue
+        if source_text == target_text:
             out[rel.as_posix()] = "unchanged"
         else:
             out[rel.as_posix()] = "overwritten"
