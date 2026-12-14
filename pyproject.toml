@@ -415,8 +415,9 @@ ignore = [
 # tools/: low-priority helper scripts that may move to an MCP server or be deleted;
 # Returns sections are not required there.
 "tools/**" = ["DOC201", "PLC0415"]
-# Phase code moved verbatim from tools/workflow_timing; its docstrings predate
-# the Returns-section requirement.
+# Only for the phase code moved verbatim from tools/workflow_timing, whose
+# docstrings predate the Returns-section requirement; new functions in this
+# file still document Returns.
 "src/mcp_coder/jenkins_operations/phase_timeline.py" = ["DOC201"]
 # Optional extras (langchain, mlflow) are imported lazily by design.
 "src/mcp_coder/llm/providers/langchain/**" = ["PLC0415"]

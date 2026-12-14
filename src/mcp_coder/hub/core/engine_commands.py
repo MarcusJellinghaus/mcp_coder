@@ -29,6 +29,18 @@ from .workers import DaemonWorkers
 __all__ = ["EngineCommands"]
 
 
+def _load_build_phases_now(job_path: str, number: int) -> BuildPhases:
+    """Load one build's phases with ``now`` read when the job runs.
+
+    The long pool may be busy, so a time read at submit could be older than
+    the build data and cut a running build's trailing pipeline time.
+
+    Returns:
+        The build's phase timeline.
+    """
+    return build_phases.load_build_phases(job_path, number, utc_now())
+
+
 class EngineCommands(EnginePublish):
     """Actions and settings setters of ``HubEngine``.
 
@@ -79,7 +91,7 @@ class EngineCommands(EnginePublish):
         """
         try:
             return self._action_runner.submit_long(
-                build_phases.load_build_phases, job_path, number, utc_now()
+                _load_build_phases_now, job_path, number
             )
         except RuntimeError:
             future: Future[BuildPhases] = Future()

@@ -3,10 +3,11 @@
 Takes plain values (job path, build number), so any front-end can call it.
 
 Phases come from the build's archived ``mcp_coder_*.jsonl`` logs, each paired
-on its own, else from the console through the on-disk log cache (a running
-build is fetched fresh). Console times are naive executor-local asctimes and
-are corrected with the executor's UTC offset from a Timestamper prefix; without
-one this machine's zone is used and a note says so.
+on its own, else from the console through the on-disk log cache (a build
+without a final result is fetched fresh and not stored). Console times are
+naive executor-local asctimes and are corrected with the executor's UTC offset
+from a Timestamper prefix; without one this machine's zone is used and a note
+says so.
 
 Requests per load: the build, its artifact list, one download per
 ``mcp_coder_*.jsonl`` file, and the console only when there is no such file.
@@ -191,6 +192,8 @@ def load_build_phases(job_path: str, number: int, now: datetime) -> BuildPhases:
     client = create_jenkins_client()
     build = client.get_build(job_path, number)
     running = build.status == "running"
+    # "unknown" (not building, no result yet) may still grow: never cache it.
+    finished = build.status not in ("running", "unknown")
     start = build.timestamp.timestamp()
     end = start + build.duration_ms / 1000 if build.duration_ms else now.timestamp()
 
@@ -208,7 +211,7 @@ def load_build_phases(job_path: str, number: int, now: datetime) -> BuildPhases:
             ""
             if texts
             else open_log_cache().get(
-                job_path, number, not running, client.get_console_output
+                job_path, number, finished, client.get_console_output
             )
         )
         spans, source = select_phases(texts, console)

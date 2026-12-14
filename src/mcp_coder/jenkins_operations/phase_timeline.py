@@ -80,6 +80,10 @@ def console_offset(text: str) -> timedelta | None:
     The offset is asctime minus UTC (``+1:00`` for CET), the sign of a
     ``timezone`` offset, so callers can use ``timezone(offset)``. Rounding
     absorbs the seconds between the prefix and the asctime.
+
+    Returns:
+        The offset in whole quarter hours, or ``None`` when no line carries
+        both an ISO ``Z`` prefix and an asctime.
     """
     for line in text.splitlines():
         m = _STAMPED.match(line)

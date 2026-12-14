@@ -229,8 +229,8 @@ def test_nested_phase_depth_and_self_time(fakes: Fakes) -> None:
 
 @pytest.mark.parametrize(
     ("status", "duration_ms", "finished"),
-    [("success", 600_000, True), ("running", None, False)],
-    ids=["finished", "running"],
+    [("success", 600_000, True), ("running", None, False), ("unknown", None, False)],
+    ids=["finished", "running", "unknown"],
 )
 def test_console_through_cache(
     fakes: Fakes, status: str, duration_ms: int | None, finished: bool
@@ -264,7 +264,7 @@ def test_console_through_cache(
     assert by_name["implement"].status == "unfinished"
     assert by_name["implement"].end == _at(3)
     assert (by_name["push"].start, by_name["push"].end) == (_at(2), _at(3))
-    end = NOW if status == "running" else _at(10)
+    end = _at(10) if finished else NOW
     assert phases.rows[-1] == PhaseTimelineRow("pipeline", PIPELINE, _at(3), end)
 
 
