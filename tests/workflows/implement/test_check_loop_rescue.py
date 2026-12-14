@@ -32,7 +32,12 @@ def _mocks_fixture() -> Iterator[_Mocks]:
         patch(f"{_CL}.run_formatters", return_value=True) as formatters,
         patch(
             f"{_CL}.commit_all_changes",
-            return_value={"success": True, "commit_hash": "abc1234", "error": None},
+            return_value={
+                "success": True,
+                "commit_hash": "abc1234",
+                "error": None,
+                "error_category": None,
+            },
         ) as commit,
         patch(f"{_CL}.push_changes", return_value=True) as push,
     ):
@@ -62,7 +67,12 @@ class TestRescueCommit:
         def _commit(*_args: Any) -> dict[str, Any]:
             seen.append((tmp_path / BLOCKED_FILE).exists())
             seen.append((tmp_path / COMMIT_MESSAGE_FILE).exists())
-            return {"success": True, "commit_hash": "abc1234", "error": None}
+            return {
+                "success": True,
+                "commit_hash": "abc1234",
+                "error": None,
+                "error_category": None,
+            }
 
         mocks.commit.side_effect = _commit
 
@@ -97,7 +107,10 @@ class TestRescueCommit:
         """A failed push keeps the local commit."""
         mocks.push.return_value = False
 
-        assert rescue_commit(tmp_path, "timeout") == "committed abc1234, push failed"
+        assert rescue_commit(tmp_path, "timeout") == (
+            "committed abc1234, push failed — the commit is only in this"
+            " checkout, not on the remote"
+        )
 
     def test_nothing_to_commit(self, mocks: _Mocks, tmp_path: Path) -> None:
         """A clean tree is reported and nothing is pushed."""
@@ -105,9 +118,22 @@ class TestRescueCommit:
             "success": True,
             "commit_hash": None,
             "error": None,
+            "error_category": None,
         }
 
-        assert rescue_commit(tmp_path, "general") == "nothing to commit"
+        assert rescue_commit(tmp_path, "general") == "nothing uncommitted"
+        mocks.push.assert_not_called()
+
+    def test_git_nothing_to_commit(self, mocks: _Mocks, tmp_path: Path) -> None:
+        """Git finding nothing after staging reads the same as a clean tree."""
+        mocks.commit.return_value = {
+            "success": False,
+            "commit_hash": None,
+            "error": "nothing to commit",
+            "error_category": "nothing_to_commit",
+        }
+
+        assert rescue_commit(tmp_path, "general") == "nothing uncommitted"
         mocks.push.assert_not_called()
 
     def test_commit_failed(self, mocks: _Mocks, tmp_path: Path) -> None:
@@ -116,6 +142,7 @@ class TestRescueCommit:
             "success": False,
             "commit_hash": None,
             "error": "index locked",
+            "error_category": "commit_failed",
         }
 
         assert rescue_commit(tmp_path, "general") == "commit failed: index locked"

@@ -114,7 +114,7 @@ def _final_check_failure(checks: CheckOutcome) -> tuple[str, str]:
         # The detail carries the real turn count: the loop can cap early
         return "checks_exhausted", checks.detail
     if checks.status == "error":
-        return "general", checks.detail
+        return "check_error", checks.detail
     if checks.status == "blocked":
         logger.error("Implementation blocked: %s", checks.detail)
         return "blocked", checks.detail
@@ -203,7 +203,7 @@ def run_implement_workflow(
         # Every check-stage abort first commits and pushes the work in the
         # tree, so it survives a discarded checkout. The original reason wins.
         rescue = rescue_commit(project_dir, reason)
-        return fail(reason, stage=stage, message=f"{message} — rescue commit: {rescue}")
+        return fail(reason, stage=stage, message=message, work_saved=rescue)
 
     def body() -> int:
         formatter_err = check_formatter_config(project_dir, warn_legacy_key=True)
@@ -317,9 +317,10 @@ def run_implement_workflow(
                 if outcome.reason == "error":
                     # Error occurred during task processing. A plain fallback,
                     # not append_detail: "(agent reported: ...)" is the wrong
-                    # framing for e.g. an unreadable tracker.
+                    # framing for e.g. an unreadable tracker. An error from the
+                    # check stage (tool timeout, missing tool) is check_error.
                     return task_fail(
-                        "general",
+                        "check_error" if outcome.checks_failed else "general",
                         stage="Task implementation",
                         message=outcome.detail or "Task processing failed",
                     )

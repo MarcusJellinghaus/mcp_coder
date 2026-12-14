@@ -40,6 +40,7 @@ def _fail_comment(
     project_dir: Path = PROJECT,
     diff_stat: str = "",
     next_step: str | None = None,
+    work_saved: str | None = None,
 ) -> str:
     """Run _fail with handle_workflow_failure mocked and return the comment."""
     with (
@@ -58,6 +59,7 @@ def _fail_comment(
             message=message,
             start_time=time.time(),
             next_step=next_step,
+            work_saved=work_saved,
         )
     comment: str = mock_handle.call_args[1]["comment_body"]
     return comment
@@ -100,6 +102,11 @@ class TestFailureLabels:
         """An auth failure reuses the general label with its own Category."""
         assert FAILURE_LABELS["auth"] == "implementing_failed"
         assert CATEGORY_DISPLAY["auth"] == "Auth"
+
+    def test_check_error_maps_to_implementing_failed(self) -> None:
+        """A check-stage error reuses the general label with its own Category."""
+        assert FAILURE_LABELS["check_error"] == "implementing_failed"
+        assert CATEGORY_DISPLAY["check_error"] == "Check Error"
 
     def test_labels_and_display_share_keys(self) -> None:
         """Every reason has both a label and a Category display."""
@@ -224,6 +231,10 @@ class TestFailComment:
 
         assert "**Category:** No Progress After Retries" in result
 
+    def test_check_error_renders_check_error_category(self) -> None:
+        """Reason 'check_error' renders 'Check Error' (not 'General')."""
+        assert "**Category:** Check Error" in _fail_comment("check_error")
+
     def test_next_step_renders_field(self) -> None:
         """A given next_step renders its field and the branch_moved category."""
         result = _fail_comment("branch_moved", next_step="Set the label.")
@@ -234,6 +245,19 @@ class TestFailComment:
     def test_no_next_step_renders_no_field(self) -> None:
         """Without next_step the comment has no Next step line."""
         assert "Next step" not in _fail_comment()
+
+    def test_work_saved_follows_error(self) -> None:
+        """A given work_saved renders its own line right after Error."""
+        lines = _fail_comment(
+            message="boom", work_saved="nothing uncommitted"
+        ).splitlines()
+
+        idx = lines.index("**Error:** boom")
+        assert lines[idx + 1] == "**Work saved:** nothing uncommitted"
+
+    def test_no_work_saved_renders_no_field(self) -> None:
+        """Without work_saved the comment has no Work saved line."""
+        assert "Work saved" not in _fail_comment()
 
     def test_includes_tracker_progress(self, tmp_path: Path) -> None:
         """Includes the tracker's done/total when it has tasks."""
