@@ -105,11 +105,13 @@ New (issue start = `T0`, the first status event in `EVENTS`):
 - `test_load_timeline_cap` (parametrized): `older` = 900 builds after `T0` → note ends with
   `; builds before {oldest.astimezone():%Y-%m-%d %H:%M} not loaded`; `older` = 900 builds whose
   oldest is before `T0` → no cap text.
-- `test_load_timeline_second_request_fails` (parametrized):
-  `JenkinsTimeoutError("…timed out")` → note ends with
+- `test_load_timeline_second_request_fails` (parametrized): page 1 = `_page(…, 98)` plus
+  `OWN_BUILD` and `UNNAMED_BUILD`, all 100 builds timestamped after `T0` (so the second request
+  is sent); `JenkinsTimeoutError("…timed out")` → note ends with
   `; older builds not loaded (Jenkins timed out); rerun`; `JenkinsError("boom")` → note ends with
-  `; older builds not loaded: boom`. Both: `jenkins_error is None`, page-1 builds of the issue
-  still in the rows, one warning logged.
+  `; older builds not loaded: boom`. Both: `range_calls == [(JOB, 100, 1000)]`,
+  `jenkins_error is None`, `_builds_only(timeline) == OWN_ENTRIES` (page-1 builds of the issue
+  kept), one warning logged.
 
 ## Docs
 
