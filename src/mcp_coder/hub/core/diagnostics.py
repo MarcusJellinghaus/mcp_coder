@@ -153,7 +153,9 @@ def to_jsonable(obj: object) -> Any:
 
     Enums become their name, NamedTuples and dataclasses dicts of their
     fields, datetimes ISO text, sets sorted lists. A nested ``RowView``
-    becomes its key text so group trees stay small. Anything else becomes
+    becomes its key text so group trees stay small. Issue keys become
+    ``owner/repo#N``, in values as in mapping keys, so group-tree keys,
+    ``components`` and ``headers`` share one spelling. Anything else becomes
     ``str(obj)``, so ``json.dumps`` of the result always succeeds.
 
     A NamedTuple or dataclass field whose name contains a
@@ -177,6 +179,8 @@ def to_jsonable(obj: object) -> Any:
         return _record((f.name, getattr(obj, f.name)) for f in fields(obj))
     if isinstance(obj, Mapping):
         return {_key(k): to_jsonable(v) for k, v in obj.items()}
+    if _is_issue_key(obj):
+        return key_text(obj)
     if isinstance(obj, (set, frozenset)):
         return [to_jsonable(v) for v in sorted(obj, key=str)]
     if isinstance(obj, (list, tuple)):
@@ -390,8 +394,34 @@ def _row_entry(row: RowView) -> dict[str, object]:
 
 
 def _links(snapshot: HubSnapshot) -> dict[str, object]:
-    """Return link counts, open blockers, epic progress and the group tree."""
+    """Return link counts, open blockers, epic progress, groups and member links.
+
+    ``components`` maps each work group to its members, ``headers`` each
+    group to its header issue. ``members`` covers every member of each work
+    group that holds a shown row: ``is_parent`` plus the raw ``parent``,
+    ``sub_issues`` and ``blocked_by`` fields (``None`` = not fetched), so
+    both edge sides are exported (a parent's ``sub_issues``, a child's
+    ``parent``). Fields are read one at a time, never the whole issue, which
+    carries the body.
+    """
     links = snapshot.links
+    members_of: dict[IssueKey, list[IssueKey]] = {}
+    for key, group in links.components.items():
+        members_of.setdefault(group, []).append(key)
+    shown = {
+        links.components[r.key] for r in snapshot.rows if r.key in links.components
+    }
+    members = {
+        key: {
+            "is_parent": key in links.is_parent,
+            "parent": issue.get("parent"),
+            "sub_issues": issue.get("sub_issues"),
+            "blocked_by": issue.get("blocked_by"),
+        }
+        for group in sorted(shown)
+        for key in members_of[group]
+        if (issue := snapshot.issues.get(key)) is not None
+    }
     return {
         "counts": {
             "blocking": len(links.blocking),
@@ -406,6 +436,9 @@ def _links(snapshot: HubSnapshot) -> dict[str, object]:
             f"{key_text(key)}: {done}/{total}"
             for key, (done, total) in links.progress.items()
         ],
+        "components": members_of,
+        "headers": links.headers,
+        "members": members,
         "groups": snapshot.groups,
     }
 

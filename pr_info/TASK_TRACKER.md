@@ -43,9 +43,9 @@ See [step_2.md](./steps/step_2.md)
 
 See [step_3.md](./steps/step_3.md)
 
-- [ ] Implementation (tests + production code): issue-key tuples as `owner/repo#N` in `to_jsonable`, `_links` adds `components` / `headers` / `members`, docs data-model
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code): issue-key tuples as `owner/repo#N` in `to_jsonable`, `_links` adds `components` / `headers` / `members`, docs data-model
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 
