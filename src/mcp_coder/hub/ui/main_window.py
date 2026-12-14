@@ -20,7 +20,6 @@ from PySide6.QtWidgets import (
     QMenu,
     QPushButton,
     QToolBar,
-    QTreeView,
 )
 
 from ..core.model import FooterItem, HubSnapshot, IssueKey
@@ -33,6 +32,7 @@ from .delegate import install_delegates
 from .footer import FooterBar
 from .layout import TitleFitter
 from .tree_model import HubTreeModel
+from .tree_view import HubTreeView
 from .window_chrome import WindowChrome
 from .zoom import (
     WheelZoomFilter,
@@ -95,7 +95,7 @@ class HubMainWindow(WindowChrome):
             spec.id: float(spec.width) for spec in self._columns
         }
         self.model = HubTreeModel(self._columns, parent=self)
-        self.tree = QTreeView(self)
+        self.tree = HubTreeView(self)
         self._delegate = install_delegates(self.tree, self._columns)
         self._save_timer = QTimer(self)
         self._save_timer.setSingleShot(True)
