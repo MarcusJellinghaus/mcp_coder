@@ -28,3 +28,26 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-14
+
+**Findings**:
+
+pr_info/steps/step_3.md:45 — high — `{"kind": type(value).__name__, **fields}` lets a dataclass field named `kind` overwrite the type name. Sibling #1836 (Decision 5) defines its PR row as a frozen dataclass with a `kind` field (`opened` / `merged` / `closed`), so those rows would serialise as `"kind": "merged"` and lose the type discriminator Decision 4 promises. That makes step 3's line 32 claim ("row types added later serialise without change") false. Fix: have `_to_json` raise on a dataclass field named `kind`, with a test, so the conflict fails loudly. If #1836 has landed first, rename its field in this PR; otherwise record the constraint for #1836 (e.g. `action`).
+pr_info/steps/step_4.md:53 — medium — `issue` is a plain `type=int`, so `0` and negative numbers pass argparse. `validate_issue_number` raises inside `_github_part`, the error becomes `github_error`, the Jenkins part loads with zero builds, and the command exits 0. Decision 3 says exit 0 only when "the issue exists". Fix: use a positive-int argparse type so these exit 2 as usage errors, and add the parsing test cases.
+pr_info/steps/step_4.md:96 — medium — `_resolve_repo` separates "no section" from config-load errors by matching the text prefix of a `ValueError` message. Cleaner: `resolve_repo_section` raises a dedicated `RepoSectionNotFoundError(ValueError)` subclass (existing `resolve_repo_url` callers still see a `ValueError`), and the CLI catches that subclass. Add it to step 1's WHAT/tests and use it in step 4's ALGORITHM and tests.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_3.md:45, stop a dataclass field named `kind` from silently overwriting the type discriminator. `_to_json` must raise (e.g. ValueError) when a row dataclass has a field named `kind`. Add a test that triggers this. Make line 32's claim ('row types added later serialise without change') conditional on that rule. If #1836's PR row with a `kind` field exists at implementation time, rename that field in this PR (e.g. to `action`). Otherwise record the constraint for #1836 in the step file.
+- In pr_info/steps/step_4.md:53, change the `issue` argument from `type=int` to a positive-int argparse type so `0` and negative numbers exit 2 as usage errors. Add parsing test cases for 0 and a negative number.
+- In pr_info/steps/step_1.md, add a dedicated `RepoSectionNotFoundError(ValueError)` that `resolve_repo_section` raises for the no-match case, with a test. In pr_info/steps/step_4.md:96, have `_resolve_repo` catch only that subclass instead of matching the message prefix, and update step 4's algorithm and tests to match.
+
+**Changes**:
+
+applied
+applied
+applied
+applied
