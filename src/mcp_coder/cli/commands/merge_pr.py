@@ -4,7 +4,7 @@ Works only through the GitHub API on the PR's head SHA: never reads the local
 HEAD, never checks out, and writes nothing besides the merge itself (no labels,
 comments, rebase or push). Works on a local checkout (``--project-dir``) or,
 with ``--repo``, on a coordinator repo without any checkout. Prints one result
-line on stdout: ``merged PR #<pr> into <base>`` (exit 0) or
+line on stdout: ``merged PR #<pr> for issue #<N> into <base>`` (exit 0) or
 ``refused: <token>`` (exit 1). Every error raises and ends at the top-level
 handler (exit 2).
 """
@@ -144,7 +144,8 @@ def _decide(  # pylint: disable=too-many-return-statements
         issue_number: GitHub issue number.
 
     Returns:
-        The stdout line: ``merged PR #<pr> into <base>`` or ``refused: <token>``.
+        The stdout line: ``merged PR #<pr> for issue #<N> into <base>`` or
+        ``refused: <token>``.
 
     Raises:
         RuntimeError: On a rate limit reported by the alert gate or the merge
@@ -200,7 +201,7 @@ def _decide(  # pylint: disable=too-many-return-statements
 
     result = squash_merge(target, pr, sha)
     if result["outcome"] == "merged":
-        return f"merged PR #{number} into {pr['base_branch']}"
+        return f"merged PR #{number} for issue #{issue_number} into {pr['base_branch']}"
     if result["status"] == 409:
         logger.warning("Merge refused, head moved: %s", result["message"])
         return "refused: head-moved"
@@ -218,7 +219,8 @@ def execute_merge_pr(args: argparse.Namespace) -> int:
             ``repo``.
 
     Returns:
-        0: Merged - ``merged PR #N into <base>`` printed to stdout
+        0: Merged - ``merged PR #N for issue #<issue> into <base>`` printed
+           to stdout
         1: Refused - ``refused: <token>`` printed to stdout
         2: Error (invalid project dir, unknown --repo, --repo with
            --project-dir, no GitHub token, auth error, rate limit, branch

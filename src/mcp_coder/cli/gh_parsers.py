@@ -178,7 +178,7 @@ Exit codes:
         "showstopper blocks it; otherwise refuse. Writes nothing else.",
         formatter_class=WideHelpFormatter,
         epilog="""Exit codes:
-  0  Merged - "merged PR #N into <base>" printed to stdout
+  0  Merged - "merged PR #N for issue #<issue> into <base>" printed to stdout
   1  Refused - "refused: <token>" printed to stdout
   2  Error (invalid project dir, unknown --repo, --repo with --project-dir,
      no repository or GitHub token, auth error, rate limit, branch listing

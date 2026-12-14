@@ -177,7 +177,7 @@ class TestHappyPath:
         rc, out = _run(capsys)
 
         assert rc == 0
-        assert out == "merged PR #7 into main\n"
+        assert out == "merged PR #7 for issue #123 into main\n"
         mocks.resolve.assert_called_once_with(None)
         mocks.remote.assert_called_once_with(_PROJECT)
         mocks.pr_manager.find_pull_request_by_head.assert_called_once_with(
@@ -462,7 +462,7 @@ class TestRepo:
         rc, out = _run_repo(capsys)
 
         assert rc == 0
-        assert out == "merged PR #7 into main\n"
+        assert out == "merged PR #7 for issue #123 into main\n"
         mocks.resolve.assert_not_called()
         mocks.remote.assert_not_called()
         mocks.resolve_repo.assert_called_once_with("o/r")
