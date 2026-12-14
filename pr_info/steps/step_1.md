@@ -16,7 +16,13 @@ If it doesn't, write one line to `pr_info/.blocked.txt` and stop.
 
 - `src/mcp_coder/mcp_workspace_github.py`
 - `src/mcp_coder/services/issue_timeline/timeline.py`
+- `src/mcp_coder/services/issue_timeline/render.py` (`row_cells` PR branch, `_pr_who` only)
 - `tests/services/issue_timeline/test_timeline.py`
+- `tests/services/issue_timeline/test_render.py` (`row_cells` PR test only)
+
+`render.py` is part of this step because `row_cells` treats every row that is not a
+`Period` / `StateChange` as a `BuildEntry` (`row.build`): once `PrEvent` joins
+`TimelineRow`, mypy fails there without the explicit branch.
 
 ## WHAT
 
@@ -61,6 +67,21 @@ def build_timeline(changes, builds, now, *, prs: Sequence[PrEvent] = ()) -> tupl
 `_row_time` returns `row.at` for a `PrEvent`. Update the module docstring and the
 `build_timeline` docstring (PR rows, their role, and the order at equal times).
 
+`render.py`:
+
+```python
+def _pr_who(row: PrEvent) -> str
+```
+
+- `row_cells`: add an explicit `isinstance(row, PrEvent)` branch before the build fallback:
+  `(_local(row.at), "", "", _pr_who(row), f"PR {row.ref} {row.kind}")`.
+- `_pr_who`:
+  - role `bot` → `"bot"`;
+  - `opened` → `_human_who(row.author or None)`;
+  - otherwise → `"human"`.
+
+  The PR author is not the merger, and the query has no `mergedBy`.
+
 ## ALGORITHM
 
 ```
@@ -98,3 +119,16 @@ that returns `PrEvent(_m(minutes), kind, "#12", "alice", "https://github.com/o/r
   minute, sort as period/close, then PR, then build.
 - PR rows stay top-level: they never appear in a `Period.builds`, and an incoming
   `role="bot"` is overwritten to `human` outside any bot-busy period.
+
+## Tests (`test_render.py`)
+
+Use `PrEvent(T0, kind, ref, author, url, role)` rows. Parametrized `row_cells` test:
+
+- opened, human, author `alice` → Who `human · alice`, Details `PR #12 opened`;
+- opened, empty author → `human`;
+- merged, human, author `alice` → `human` (no author), Details `PR #12 merged`;
+- closed, human → `human`, Details `PR #12 closed`;
+- opened, role bot → `bot`;
+- cross-repo ref `o/other#3` → `PR o/other#3 opened`.
+
+Duration and Phase are `""` in every case.

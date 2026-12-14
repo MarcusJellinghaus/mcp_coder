@@ -59,11 +59,11 @@ History load as a part of its own and fails on its own, with the note `PRs: PR l
 Modified:
 - `src/mcp_coder/mcp_workspace_github.py` — re-exports (step 1)
 - `src/mcp_coder/services/issue_timeline/timeline.py` — `PrEvent`, `pr_error`, `build_timeline(prs=)` (step 1)
-- `src/mcp_coder/services/issue_timeline/render.py` — PR rows, `_row_url`, notes (step 2)
+- `src/mcp_coder/services/issue_timeline/render.py` — `row_cells` PR branch, `_pr_who` (step 1); `_row_url`, notes (step 2)
 - `src/mcp_coder/services/issue_timeline/load.py` — PR part, `pr_events` (step 3)
 - `src/mcp_coder/hub/ui/history_dialog.py` — module docstring only (step 3)
 - `tests/services/issue_timeline/test_timeline.py` (step 1)
-- `tests/services/issue_timeline/test_render.py` (step 2)
+- `tests/services/issue_timeline/test_render.py` (steps 1 and 2)
 - `tests/services/issue_timeline/test_load.py` (step 3)
 - `docs/hub/requirements.md` (R-52), `docs/hub/data-model.md` (§4.13),
   `docs/hub/data-inventory/pr.md` (step 3)
@@ -72,6 +72,7 @@ Created: none (besides these plan files).
 
 ## Steps
 
-1. Shim re-exports, `PrEvent`, `IssueTimeline.pr_error`, `build_timeline(prs=())` with role and sort.
-2. Rendering of PR rows and the `PRs:` note.
+1. Shim re-exports, `PrEvent`, `IssueTimeline.pr_error`, `build_timeline(prs=())` with role and sort,
+   and the `row_cells` PR branch (keeps mypy green once `PrEvent` joins `TimelineRow`).
+2. PR row URLs in the table and text renderers, and the `PRs:` note.
 3. Loading of the PR part (`load.py`), docs and the dialog docstring.

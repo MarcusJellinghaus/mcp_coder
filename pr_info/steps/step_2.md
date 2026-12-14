@@ -3,7 +3,8 @@
 ## LLM prompt
 
 Read `pr_info/steps/summary.md`, then implement this step (`pr_info/steps/step_2.md`) only.
-Step 1 is done (`PrEvent`, `IssueTimeline.pr_error`). Write the tests first, then the code.
+Step 1 is done (`PrEvent`, `IssueTimeline.pr_error`, the `row_cells` PR branch with
+`_pr_who`). Write the tests first, then the code.
 Run the project's checks and make exactly one commit.
 
 ## WHERE
@@ -14,18 +15,9 @@ Run the project's checks and make exactly one commit.
 ## WHAT
 
 ```python
-def _pr_who(row: PrEvent) -> str
 def _row_url(row: TimelineRow) -> str | None
 ```
 
-- `row_cells`: add an explicit `isinstance(row, PrEvent)` branch before the build fallback:
-  `(_local(row.at), "", "", _pr_who(row), f"PR {row.ref} {row.kind}")`.
-- `_pr_who`:
-  - role `bot` → `"bot"`;
-  - `opened` → `_human_who(row.author or None)`;
-  - otherwise → `"human"`.
-
-  The PR author is not the merger, and the query has no `mergedBy`.
 - `_row_url`: `console_url(row.build)` for a `BuildEntry`, `row.url` for a `PrEvent`,
   `None` otherwise.
 - `table_rows`: rows with a URL (builds, PRs) become `TableRow(cells, url, url)`, as
@@ -58,15 +50,6 @@ PR `TableRow`: `cells` as above, `tooltip == url`, `url` = PR page, `children ==
 
 - Extend `_timeline(...)` with `pr_error: str | None = None` and pass it through. Use
   `PrEvent(T0, kind, ref, author, url, role)` rows.
-- Parametrized `row_cells` test:
-  - opened, human, author `alice` → Who `human · alice`, Details `PR #12 opened`;
-  - opened, empty author → `human`;
-  - merged, human, author `alice` → `human` (no author), Details `PR #12 merged`;
-  - closed, human → `human`, Details `PR #12 closed`;
-  - opened, role bot → `bot`;
-  - cross-repo ref `o/other#3` → `PR o/other#3 opened`.
-
-  Duration and Phase are `""` in every case.
 - `table_rows`: a PR row has `url == tooltip == pr.url` and no children.
 - `timeline_text`: the PR row's line ends with `f"  {pr.url}"`.
 - `notes`, new parametrized cases:
