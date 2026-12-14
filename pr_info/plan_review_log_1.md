@@ -19,3 +19,20 @@ tasks
 applied
 applied
 applied
+
+## Round 2 — 2026-12-14
+
+**Findings**:
+
+`pr_info/steps/step_3.md:73` — low — The update test through `execute_init` (`update=True, dry_run=False`) doesn't set `just_skills` and doesn't patch `create_default_config`. Unlike the dry-run test at line 75, this run reaches the config step, so a test built with `just_skills=False` could write a real user config. Say `just_skills=True`, or patch `create_default_config`.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_3.md (around line 73), change the `execute_init` update test (`update=True, dry_run=False`) so it cannot write a real user config: set `just_skills=True`, or patch `create_default_config` as the dry-run test at line 75 does.
+
+**Changes**:
+
+applied
+applied
