@@ -203,7 +203,7 @@ def run_implement_workflow(
         # Every check-stage abort first commits and pushes the work in the
         # tree, so it survives a discarded checkout. The original reason wins.
         rescue = rescue_commit(project_dir, reason)
-        return fail(reason, stage=stage, message=f"{message} — rescue commit: {rescue}")
+        return fail(reason, stage=stage, message=message, work_saved=rescue)
 
     def body() -> int:
         formatter_err = check_formatter_config(project_dir, warn_legacy_key=True)

@@ -14,7 +14,6 @@ from mcp_coder.workflows.implement.core import run_implement_workflow
 from mcp_coder.workflows.implement.task_processing import TaskOutcome
 
 _CORE = "mcp_coder.workflows.implement.core"
-_SUFFIX = " — rescue commit: pushed abc1234"
 
 
 @dataclass
@@ -62,11 +61,16 @@ def _mocks_fixture() -> Iterator[_Mocks]:
         yield _Mocks(task, check, rescue, fail)
 
 
-def _failure(mocks: _Mocks) -> tuple[str, str, str]:
-    """Return (reason, stage, message) of the single _fail call."""
+def _failure(mocks: _Mocks) -> tuple[str, str, str, str | None]:
+    """Return (reason, stage, message, work_saved) of the single _fail call."""
     mocks.fail.assert_called_once()
     call = mocks.fail.call_args
-    return call.args[1], call.kwargs["stage"], call.kwargs["message"]
+    return (
+        call.args[1],
+        call.kwargs["stage"],
+        call.kwargs["message"],
+        call.kwargs.get("work_saved"),
+    )
 
 
 _TASK_REASONS = [
@@ -95,10 +99,12 @@ class TestTaskCheckAbort:
         assert run_implement_workflow(tmp_path, "claude") == 1
 
         mocks.rescue.assert_called_once_with(tmp_path, fail_reason)
-        reason, stage, message = _failure(mocks)
+        reason, stage, message, work_saved = _failure(mocks)
         assert reason == fail_reason
         assert stage == "Task implementation"
-        assert message.endswith(_SUFFIX)
+        assert "detail" in message
+        assert "rescue commit" not in message
+        assert work_saved == "pushed abc1234"
         mocks.check.assert_not_called()
 
     @pytest.mark.parametrize("task_reason,fail_reason", _TASK_REASONS)
@@ -111,9 +117,9 @@ class TestTaskCheckAbort:
         assert run_implement_workflow(tmp_path, "claude") == 1
 
         mocks.rescue.assert_not_called()
-        reason, _, message = _failure(mocks)
+        reason, _, _, work_saved = _failure(mocks)
         assert reason == fail_reason
-        assert "rescue commit" not in message
+        assert work_saved is None
 
 
 class TestFinalCheckAbort:
@@ -126,10 +132,11 @@ class TestFinalCheckAbort:
         assert run_implement_workflow(tmp_path, "claude") == 1
 
         mocks.rescue.assert_called_once_with(tmp_path, "checks_exhausted")
-        reason, stage, message = _failure(mocks)
+        reason, stage, message, work_saved = _failure(mocks)
         assert reason == "checks_exhausted"
         assert stage == "Final checks"
-        assert message.endswith(_SUFFIX)
+        assert message == "2 left"
+        assert work_saved == "pushed abc1234"
 
     @pytest.mark.parametrize(
         "status,fail_reason",
@@ -149,9 +156,11 @@ class TestFinalCheckAbort:
         assert run_implement_workflow(tmp_path, "claude") == 1
 
         mocks.rescue.assert_called_once_with(tmp_path, fail_reason)
-        reason, _, message = _failure(mocks)
+        reason, _, message, work_saved = _failure(mocks)
         assert reason == fail_reason
-        assert message.endswith(_SUFFIX)
+        assert "detail" in message
+        assert "rescue commit" not in message
+        assert work_saved == "pushed abc1234"
 
     def test_failed_rescue_keeps_reason(self, mocks: _Mocks, tmp_path: Path) -> None:
         """A failed rescue commit does not replace the original reason."""
@@ -160,9 +169,10 @@ class TestFinalCheckAbort:
 
         assert run_implement_workflow(tmp_path, "claude") == 1
 
-        reason, _, message = _failure(mocks)
+        reason, _, message, work_saved = _failure(mocks)
         assert reason == "checks_exhausted"
-        assert message.endswith(" — rescue commit: commit failed: x")
+        assert message == "2 left"
+        assert work_saved == "commit failed: x"
 
     def test_config_error_is_check_error_with_message(
         self, mocks: _Mocks, tmp_path: Path
@@ -175,5 +185,6 @@ class TestFinalCheckAbort:
         assert _failure(mocks) == (
             "check_error",
             "Final checks",
-            f"bad toolkit config{_SUFFIX}",
+            "bad toolkit config",
+            "pushed abc1234",
         )

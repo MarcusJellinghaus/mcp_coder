@@ -42,6 +42,7 @@ FIELD_ORDER: tuple[str, ...] = (
     "Category",
     "Stage",
     "Error",
+    "Work saved",
     "Reason",
     "Branch",
     "Base",

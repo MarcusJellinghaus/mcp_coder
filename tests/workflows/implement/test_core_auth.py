@@ -102,7 +102,7 @@ class TestTaskAuth:
         assert reason == "auth"
         assert stage == "Task implementation"
         assert AUTH_HINT in message
-        assert "rescue commit" not in message
+        assert mocks.fail.call_args.kwargs.get("work_saved") is None
         assert _label(mocks) == "implementing_failed"
 
     def test_fix_turn_auth_is_rescued(self, mocks: _Mocks, tmp_path: Path) -> None:
@@ -119,7 +119,8 @@ class TestTaskAuth:
         assert reason == "auth"
         assert stage == "Task implementation"
         assert AUTH_HINT in message
-        assert message.endswith(" — rescue commit: pushed abc1234")
+        assert mocks.fail.call_args.kwargs["work_saved"] == "pushed abc1234"
+        assert " — rescue commit" not in message
         mocks.check.assert_not_called()
 
 

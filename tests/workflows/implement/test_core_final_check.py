@@ -16,7 +16,7 @@ from mcp_coder.workflows.implement.task_processing import TaskOutcome
 
 _CORE = "mcp_coder.workflows.implement.core"
 _STAGE = "Final checks"
-_SUFFIX = " — rescue commit: pushed abc1234"
+_SAVED = "pushed abc1234"
 
 
 @dataclass
@@ -65,11 +65,16 @@ def _mocks_fixture() -> Iterator[_Mocks]:
         yield _Mocks(check, fail, formatters, finalisation, process)
 
 
-def _failure(mocks: _Mocks) -> tuple[str, str, str]:
-    """Return (reason, stage, message) of the single _fail call."""
+def _failure(mocks: _Mocks) -> tuple[str, str, str, str | None]:
+    """Return (reason, stage, message, work_saved) of the single _fail call."""
     mocks.fail.assert_called_once()
     call = mocks.fail.call_args
-    return call.args[1], call.kwargs["stage"], call.kwargs["message"]
+    return (
+        call.args[1],
+        call.kwargs["stage"],
+        call.kwargs["message"],
+        call.kwargs.get("work_saved"),
+    )
 
 
 class TestFinalCheckGate:
@@ -91,10 +96,11 @@ class TestFinalCheckGate:
 
         assert run_implement_workflow(tmp_path, "claude") == 1
 
-        reason, stage, message = _failure(mocks)
+        reason, stage, message, work_saved = _failure(mocks)
         assert reason == "checks_exhausted"
         assert stage == _STAGE
-        assert message == f"{detail}{_SUFFIX}"
+        assert message == detail
+        assert work_saved == _SAVED
         mocks.formatters.assert_not_called()
         mocks.finalisation.assert_not_called()
 
@@ -107,9 +113,10 @@ class TestFinalCheckGate:
 
         assert run_implement_workflow(tmp_path, "claude") == 1
 
-        reason, _stage, message = _failure(mocks)
+        reason, _stage, message, work_saved = _failure(mocks)
         assert reason == "checks_exhausted"
-        assert message == f"{detail}{_SUFFIX}"
+        assert message == detail
+        assert work_saved == _SAVED
         assert f"after {MAX_FIX_TURNS} fix turns" not in message
 
     def test_error_is_check_error_with_detail(
@@ -123,7 +130,8 @@ class TestFinalCheckGate:
         assert _failure(mocks) == (
             "check_error",
             _STAGE,
-            f"bad toolkit config{_SUFFIX}",
+            "bad toolkit config",
+            _SAVED,
         )
         mocks.finalisation.assert_not_called()
 
@@ -133,7 +141,7 @@ class TestFinalCheckGate:
 
         assert run_implement_workflow(tmp_path, "claude") == 1
 
-        assert _failure(mocks) == ("blocked", _STAGE, f"cannot fix{_SUFFIX}")
+        assert _failure(mocks) == ("blocked", _STAGE, "cannot fix", _SAVED)
 
     def test_marker_after_clean_is_blocked(self, mocks: _Mocks, tmp_path: Path) -> None:
         """A marker read in the finally turns a clean result into blocked."""
@@ -147,7 +155,7 @@ class TestFinalCheckGate:
 
         assert run_implement_workflow(tmp_path, "claude") == 1
 
-        assert _failure(mocks) == ("blocked", _STAGE, f"gave up{_SUFFIX}")
+        assert _failure(mocks) == ("blocked", _STAGE, "gave up", _SAVED)
         assert not (tmp_path / BLOCKED_FILE).exists()
         mocks.formatters.assert_not_called()
 
@@ -160,11 +168,12 @@ class TestFinalCheckGate:
 
         assert run_implement_workflow(tmp_path, "claude") == 1
 
-        reason, stage, message = _failure(mocks)
+        reason, stage, message, work_saved = _failure(mocks)
         assert reason == status
         assert stage == _STAGE
         assert message.startswith("LLM failure during final checks")
         assert "server hung" in message
+        assert work_saved == _SAVED
 
 
 class TestFinalCheckWithoutCompletedTasks:
@@ -189,7 +198,7 @@ class TestFinalCheckWithoutCompletedTasks:
 
         assert run_implement_workflow(tmp_path, "claude") == 1
 
-        reason, stage, _message = _failure(mocks)
+        reason, stage, _message, _work_saved = _failure(mocks)
         assert reason == "checks_exhausted"
         assert stage == _STAGE
         mocks.finalisation.assert_not_called()

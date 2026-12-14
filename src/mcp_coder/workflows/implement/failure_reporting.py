@@ -134,6 +134,7 @@ def _fail(
     update_issue_labels: bool = False,
     post_issue_comments: bool = False,
     next_step: str | None = None,
+    work_saved: str | None = None,
 ) -> int:
     """Handle a deliberate implement failure: build comment, set label, log.
 
@@ -150,6 +151,7 @@ def _fail(
         update_issue_labels: Whether to attempt a label transition.
         post_issue_comments: Whether to post a failure comment.
         next_step: Recovery instructions for the comment; omitted when None.
+        work_saved: What the rescue commit saved; omitted when None.
 
     Returns:
         Always ``1`` (a deliberate, terminal failure exit code).
@@ -163,6 +165,7 @@ def _fail(
         fields=[
             ("Stage", stage),
             ("Error", message),
+            ("Work saved", work_saved),
             ("Next step", next_step),
             *fields,
         ],

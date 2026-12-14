@@ -49,7 +49,7 @@ Human. vscodeclaude opens a session on every failure label.
 
 General recovery, for every label above:
 
-1. Read the failure comment on the issue (Category / Stage / Error).
+1. Read the failure comment on the issue (Category / Stage / Error; after a check-stage abort, `Work saved` says what the rescue commit pushed).
 2. Fix the cause; commit and push every fix.
 3. Last, `mcp-coder gh-tool set-status <retry label>` (the retry label is listed in the owner doc).
 4. The bot picks the issue up on its next poll, possibly within seconds.

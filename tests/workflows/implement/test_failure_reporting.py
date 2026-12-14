@@ -40,6 +40,7 @@ def _fail_comment(
     project_dir: Path = PROJECT,
     diff_stat: str = "",
     next_step: str | None = None,
+    work_saved: str | None = None,
 ) -> str:
     """Run _fail with handle_workflow_failure mocked and return the comment."""
     with (
@@ -58,6 +59,7 @@ def _fail_comment(
             message=message,
             start_time=time.time(),
             next_step=next_step,
+            work_saved=work_saved,
         )
     comment: str = mock_handle.call_args[1]["comment_body"]
     return comment
@@ -243,6 +245,19 @@ class TestFailComment:
     def test_no_next_step_renders_no_field(self) -> None:
         """Without next_step the comment has no Next step line."""
         assert "Next step" not in _fail_comment()
+
+    def test_work_saved_follows_error(self) -> None:
+        """A given work_saved renders its own line right after Error."""
+        lines = _fail_comment(
+            message="boom", work_saved="nothing uncommitted"
+        ).splitlines()
+
+        idx = lines.index("**Error:** boom")
+        assert lines[idx + 1] == "**Work saved:** nothing uncommitted"
+
+    def test_no_work_saved_renders_no_field(self) -> None:
+        """Without work_saved the comment has no Work saved line."""
+        assert "Work saved" not in _fail_comment()
 
     def test_includes_tracker_progress(self, tmp_path: Path) -> None:
         """Includes the tracker's done/total when it has tasks."""
