@@ -51,9 +51,9 @@ See [step_3.md](./steps/step_3.md)
 
 See [step_4.md](./steps/step_4.md)
 
-- [ ] Implementation: `cli-reference.md`, `cli-details.md`, `repository-setup/README.md`, `claude-code.md`, `agent-permissions.md`; no stale "never overwrite" / "delete a file first" phrasing about `init` left in `docs/`
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: `cli-reference.md`, `cli-details.md`, `repository-setup/README.md`, `claude-code.md`, `agent-permissions.md`; no stale "never overwrite" / "delete a file first" phrasing about `init` left in `docs/`
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 

@@ -62,8 +62,8 @@ adapt:
   replace or remove them.
 - Knowledge base: add language notes for your stack if reviews should apply them.
 
-This is a reminder, not a complete list. `init` never overwrites: delete a deployed file
-to get its current version.
+This is a reminder, not a complete list. Refresh deployed files with
+`mcp-coder init --just-skills --update` (preview with `--dry-run`).
 
 ## Detail Documentation
 
@@ -95,7 +95,8 @@ The following files in this repository serve as references/templates for other p
 | `.claude/agents/commit-pusher.md` | G | No | Yes | Requires an mcp-workspace version with the git-write tools (mcp-workspace#220). Its frontmatter hook allows `git_commit` / `git_push` only in a trusted folder; untrusted or `-p` → they prompt (interactive) or are denied (`-p`) |
 | `.claude/agents/issue-updater.md` | G | No | Yes | Requires an mcp-workspace version with `github_issue_edit`; cross-repo updates also need `get_reference_projects` and the target configured as an mcp-workspace reference project with a `url`. Its frontmatter hook allows `github_issue_edit` only in a trusted folder |
 | `.claude/agents/issue-approver.md` | G | No | Yes | Requires the status labels and an mcp-workspace version with `github_issue_set_status` and `get_reference_projects`; cross-repo approval also needs the target configured as an mcp-workspace reference project with a `url` (explicit `url=` or detected from its checkout's git `origin`). Its frontmatter hook allows `github_issue_set_status` only in a trusted folder |
-| `.claude/agents/epic-run-operator.md` | I | No | Yes | Launched by `/epic_run`; mcp-coder only — its hook script is in `tools/hooks/` of this repo. The hook allows `git_branch`, `git_branch_delete`, `github_issue_set_status` and `Bash` only for exactly `mcp-coder gh-tool merge-pr <N>`, optionally with `--repo`, redirected to its log file ([patterns](agent-permissions.md)), in a trusted folder |
+| `.claude/agents/epic-run-operator.md` | I | No | Yes | Launched by `/epic_run`; mcp-coder only, not deployed by `init` — its hook script is in `tools/hooks/` of this repo. The hook allows `git_branch`, `git_branch_delete`, `github_issue_set_status` and `Bash` only for exactly `mcp-coder gh-tool merge-pr <N>`, optionally with `--repo`, redirected to its log file ([patterns](agent-permissions.md)), in a trusted folder |
+| `.claude/skills/epic_run/` | I | — | — | mcp-coder only; not deployed by `init` (routes merges, branch and status writes through `epic-run-operator`) |
 | `.claude/agents/issue-analyst.md` | G | No | Yes | Launched by `/issue_analyse_supervisor` and `/epic_run`; needs `.claude/skills/issue_analyse/` and the tools it lists allow-listed in `.claude/settings.local.json` |
 | `.claude/agents/plan-engineer.md` | G | No | Yes | Launched by `/plan_review_supervisor`; needs `.claude/skills/plan_review/`, `plan_update/` and its tools allow-listed |
 | `.claude/agents/code-engineer.md` | G | No | Yes | Launched by `/implementation_review_supervisor`; needs `.claude/skills/implementation_review/`, `check_branch_status/` and its tools allow-listed |
@@ -147,7 +148,7 @@ The following files in this repository serve as references/templates for other p
 
 - **Mandatory** = required for MCP Coder workflows to function. **Optional** files enhance the workflow but are not required.
 - **Copy as-is = Yes** means the file works in any project without edits. **Mostly** means small path tweaks may be needed. **No** means the file is project-specific and must be authored or adapted.
-- Skills, knowledge base, and agents are deployed via `mcp-coder init`. Re-run `mcp-coder init` after upgrading mcp-coder — existing files are never overwritten (delete a file first to refresh it). Other files must be re-pulled manually.
+- Skills, knowledge base, and agents are deployed via `mcp-coder init`. Default `init` keeps existing files; after upgrading mcp-coder, refresh them with `mcp-coder init --just-skills --update`. Other files must be re-pulled manually.
 
 ## Target-Repo Contracts
 
