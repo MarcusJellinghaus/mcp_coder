@@ -1,0 +1,90 @@
+# Step 3 — `build_llm.py`: LLM steps, intervals and placement
+
+## LLM prompt
+
+> Read `pr_info/steps/summary.md`, then implement `pr_info/steps/step_3.md`
+> (issue #1839, Decisions 4, 5, 6). Write
+> `tests/services/issue_timeline/test_build_llm.py` first, then
+> `src/mcp_coder/services/issue_timeline/build_llm.py`. This module must not
+> import `build_phases`. One commit.
+
+## WHERE
+
+- Create `src/mcp_coder/services/issue_timeline/build_llm.py`
+- Create `tests/services/issue_timeline/test_build_llm.py`
+
+## WHAT
+
+```python
+NO_END_TIME = "no end time"
+
+@dataclass(frozen=True)
+class ToolCall:
+    name: str
+    start: datetime | None         # aware UTC from the call's ts
+    duration: timedelta | None     # only where a stamped result pairs with it
+
+@dataclass(frozen=True)
+class LlmStep:
+    name: str                      # step_name, else "step N"
+    workflow: str | None
+    start: datetime | None         # aware UTC; None for steps logged before #1847
+    end: datetime | None
+    status: str | None             # finished / failed / killed, NO_END_TIME when open
+    tools: tuple[ToolCall, ...]
+
+@dataclass(frozen=True)
+class LlmPart:
+    steps: tuple[LlmStep, ...]     # timed steps by start, then untimed in run/step order
+    error: str | None              # the StoreProblem message
+    store: str | None
+
+def load_llm_part(job_path: str, number: int, build_end: float) -> LlmPart: ...
+def llm_intervals(part: LlmPart) -> list[Interval]: ...   # Interval from jenkins_operations.phase_timeline
+def place(start: float, phases: list[tuple[float, float, int]]) -> int: ...
+```
+
+## HOW
+
+- Imports: `find_build_runs`, `step_numbers`, `read_step_params`,
+  `read_tool_trace`, `parse_ts`, `tool_timings` from `mcp_coder.llm.mlflow_reader`;
+  `Interval` from `mcp_coder.jenkins_operations.phase_timeline`.
+- Tool calls come from `step_N_tool_trace.json` through `tool_timings`; a
+  missing trace gives no tool calls.
+
+## ALGORITHM
+
+```
+found = find_build_runs(job_path, number); if found.problem: return LlmPart((), found.problem.message, found.store)
+for run in found.runs, n in step_numbers(run.folder): params = read_step_params(...)
+  start, end = parse_ts(params started_at / ended_at)
+  if start and not end: end = run.end_ms/1000 if run.end_ms else build_end (as UTC); status = NO_END_TIME
+  tools = [ToolCall(name, parse_ts(ts), timedelta(seconds=d) if d is not None else None) for row in tool_timings(read_tool_trace(...))]
+steps = sorted(timed, key=start) + untimed;  return LlmPart(tuple(steps), None, found.store)
+```
+
+- `llm_intervals`: `(start.timestamp(), end.timestamp())` of every step with
+  both times (overlaps are allowed; #1837's maths takes the union).
+- `place`: among `phases` with `p_start <= start <= p_end`, the one with the
+  largest depth → `depth + 1`; none → `0` (top level).
+
+## Tests (first)
+
+Patch `build_llm.find_build_runs` to return a `BuildRuns` whose runs point at
+`tmp_path` folders with written `step_N_prompt.txt` / `step_N_all_params.json`
+/ `step_N_tool_trace.json`.
+
+- Steps with times: start / end / status / workflow / name read; steps of two
+  runs merged and sorted by start.
+- Step without times: start / end None, sorted after timed steps.
+- Open step: ends at the run's `end_ms`; without one at `build_end`; status
+  `NO_END_TIME`.
+- Tool calls: name only when no `ts`; start and duration when a stamped result
+  pairs; none when there is no trace file.
+- A `problem` gives `LlmPart((), message, store)`.
+- `llm_intervals` skips untimed steps.
+- `place`: innermost of two nested phases; a start outside every phase → 0.
+
+## DATA
+
+`LlmPart.error is None` ⇔ the part loaded; times are aware UTC.
