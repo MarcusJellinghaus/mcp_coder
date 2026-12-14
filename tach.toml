@@ -100,6 +100,7 @@ depends_on = [
     { path = "mcp_coder.mcp_workspace_github" },
     { path = "mcp_coder.mcp_workspace" },        # Shared file lock
     { path = "mcp_coder.mcp_workspace_git" },  # Checkout HEAD in Help → About
+    { path = "mcp_coder.services" },             # Issue timeline (History)
     { path = "mcp_coder.utils" },
     { path = "mcp_coder.config" },
     { path = "mcp_coder.constants" },
@@ -182,11 +183,12 @@ depends_on = [
 [[modules]]
 path = "mcp_coder.services"
 layer = "application"
-# Read-only data services for cross-cutting state (branch info, etc.).
-# Consumers: icoder (now), vscodeclaude/web (later).
+# Read-only data services for cross-cutting state (branch info, issue timeline).
+# Consumers: icoder and hub (now), the issue-timeline CLI and vscodeclaude/web (later).
 depends_on = [
     { path = "mcp_coder.mcp_workspace_git" },     # Git operations shim
     { path = "mcp_coder.mcp_workspace_github" },  # GitHub operations shim
+    { path = "mcp_coder.workflow_utils" },        # as_rate_limit
 ]
 
 [[modules]]

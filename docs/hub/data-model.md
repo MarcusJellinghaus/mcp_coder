@@ -452,9 +452,15 @@ An unreadable `hub.json` (not a JSON object, zero bytes, NUL bytes) → the sett
 
 The pinned label (R-100) is not a `hub.json` key: it is a `labels.json` `hub_labels` entry (`"pinned": true`, default label `pinned`).
 
-### 4.13 Issue history (`HistoryEntry`, F10)
+### 4.13 Issue timeline (`IssueTimeline`, F10)
 
-Fetched only when the history view opens (R-52), never part of `HubSnapshot` and never cached: `build_history(label_events, builds) -> list[HistoryEntry]`, `HistoryEntry = StatusChange(at, from_label, to_label, actor) | StateChange(at, event, actor) | BuildEntry(BuildInfo, step)`. `StateChange` is the issue being closed or reopened. Events without a parseable time are skipped.
+Fetched only when the History dialog opens (R-52), never part of `HubSnapshot` and never cached. Lives in `mcp_coder.services.issue_timeline` (Qt-free, hub-free): `load_timeline(repo_name, repo_url, executor_job_path, number, paused_until, now) -> IssueTimeline` fetches the GitHub part and the Jenkins part, each failing on its own with its reason; `build_timeline(changes, builds, now) -> tuple[TimelineRow, ...]` is pure. Times are aware UTC; events without a parseable time are skipped.
+
+- `TimelineRow = Period | StateChange | BuildEntry`. `StateChange(at, event, actor)` is only the "closed" row; `BuildEntry(BuildInfo, step)` at top level is a build outside every `bot_busy` period.
+- `Period`: `start`, `label` (`None` after a one-sided removal), `from_label`, `role` (`coordinator` / `bot` / `human`), `actor`, `duration` (`None` for a change while closed or a one-sided removal), `current` (runs until `now`), `reopened`, `builds` (the period's builds by start), `bot_build` (for a bot transition, the newest build of the busy period it ends).
+- `IssueTimeline`: `rows`, `now`, `github_error`, `jenkins_error`, `jenkins_note` (which builds were searched).
+
+Rules: a status change while open ends the running period and starts the next; a close ends it and is a row of its own; a change while closed is a period without duration; a reopen is a period with the last known label that restarts the clock; the last running period lasts until `now` and is shown "as of HH:MM". Phase is the label's `category` in `labels.json` (`bot_pickup`, `bot_busy`, `human_action`; anything else "—"). The role comes from the transition, not the actor: `bot_pickup → bot_busy` is coordinator, any transition out of `bot_busy` is bot, everything else (including reopen) is human. A build attaches to the `bot_busy` period whose window `[start − BUILD_START_TOLERANCE, end)` contains its start; among several, the period labelled `BUSY_OF_STEP[step]` wins, then the latest-starting one. Builds are matched by config section name plus issue number (`parse_build`), so two sections pointing to the same repo don't share builds.
 
 ### 4.14 Dependency chart (`ChartPayload`)
 

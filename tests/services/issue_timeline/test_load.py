@@ -1,4 +1,4 @@
-"""Tests for hub.core.history: ``load_history`` with faked GitHub and Jenkins."""
+"""Tests for services.issue_timeline.load: ``load_timeline`` with faked GitHub and Jenkins."""
 
 from __future__ import annotations
 
@@ -10,21 +10,6 @@ from typing import Any
 
 import pytest
 
-from mcp_coder.hub.core import history
-from mcp_coder.hub.core.footer.base import hhmm
-from mcp_coder.hub.core.history import (
-    BUILDS_SEARCHED,
-    HISTORY_EVENT_TYPES,
-    BuildEntry,
-    HistoryEntry,
-    HistoryPayload,
-    StateChange,
-    StatusChange,
-    load_history,
-    rate_limit_text,
-)
-from mcp_coder.hub.core.model import IssueKey, RepoName
-from mcp_coder.hub.core.repos import RepoRegistry
 from mcp_coder.jenkins_operations.client_base import JenkinsError
 from mcp_coder.jenkins_operations.models import BuildInfo
 from mcp_coder.mcp_workspace_github import (
@@ -33,9 +18,27 @@ from mcp_coder.mcp_workspace_github import (
     IssueEventType,
     IssueIdentityMismatchError,
 )
-from tests.hub.builders import make_repo_ref
+from mcp_coder.services.issue_timeline import load
+from mcp_coder.services.issue_timeline.load import (
+    BUILDS_SEARCHED,
+    HISTORY_EVENT_TYPES,
+    load_timeline,
+    rate_limit_text,
+)
+from mcp_coder.services.issue_timeline.timeline import (
+    BuildEntry,
+    IssueTimeline,
+    StateChange,
+    TimelineRow,
+    build_timeline,
+    changes_from_events,
+)
 
 T0 = datetime(2026, 1, 1, 10, 0, 0, tzinfo=UTC)
+NOW = T0 + timedelta(hours=2)
+URL = "https://github.com/owner/repo"
+JOB = "A/Executor"
+PAUSED_UNTIL = T0 + timedelta(hours=1)
 
 
 def _iso(at: datetime) -> str:
@@ -49,29 +52,20 @@ def _event(
 
 
 def _build(
-    number: int,
-    ts: datetime,
-    status: str = "success",
-    duration_ms: int | None = 60000,
-    url: str | None = None,
+    number: int, ts: datetime, label: str | None, display_name: str
 ) -> BuildInfo:
     return BuildInfo(
         job_path="Windows-Agents/Executor",
         folder="Windows-Agents",
         job_name="Executor",
         number=number,
-        status=status,
+        status="success",
         timestamp=ts,
-        duration_ms=duration_ms,
-        url=url if url is not None else f"https://jenkins/job/Executor/{number}/",
+        duration_ms=60000,
+        url=f"https://jenkins/job/Executor/{number}/",
+        display_name=display_name,
+        label=label,
     )
-
-
-# --- load_history ------------------------------------------------------------
-
-KEY: IssueKey = ("owner/repo", 1)
-JOB = "A/Executor"
-PAUSED_UNTIL = T0 + timedelta(hours=1)
 
 
 class FakeIssueManager:
@@ -140,45 +134,29 @@ class ClientFactory:
         return self.client
 
 
-def _registry(job: str | None = JOB) -> RepoRegistry:
-    return RepoRegistry(
-        refs=(
-            dataclasses.replace(make_repo_ref("repo"), executor_job_path=job),
-            dataclasses.replace(make_repo_ref("repo2", 1), executor_job_path=job),
-        )
-    )
-
-
-def _named(
-    number: int, ts: datetime, label: str | None, display_name: str
-) -> BuildInfo:
-    return dataclasses.replace(
-        _build(number, ts), label=label, display_name=display_name
-    )
-
-
 EVENTS = [
     _event("labeled", "status-01:created", _iso(T0)),
     _event("closed", None, _iso(T0 + timedelta(minutes=10)), "bob"),
 ]
-OWN_BUILD = _named(
+OWN_BUILD = _build(
     5,
     T0 + timedelta(minutes=5),
     "repo - #1 - implement",
     "repo - #1 - implement - #5",
 )
-UNNAMED_BUILD = _named(7, T0 + timedelta(minutes=20), "repo - #1 - implement", "#7")
+UNNAMED_BUILD = _build(7, T0 + timedelta(minutes=20), "repo - #1 - implement", "#7")
 BUILDS = [
     UNNAMED_BUILD,
-    _named(6, T0, "repo - #2 - implement", "repo - #2 - implement - #6"),
-    _named(8, T0, "repo2 - #1 - plan", "repo2 - #1 - plan - #8"),
-    _named(9, T0, None, "repo - main - test"),
+    _build(6, T0, "repo - #2 - implement", "repo - #2 - implement - #6"),
+    _build(8, T0, "repo2 - #1 - plan", "repo2 - #1 - plan - #8"),
+    _build(9, T0, None, "repo - main - test"),
     OWN_BUILD,
 ]
-EXPECTED_EVENTS: tuple[HistoryEntry, ...] = (
-    StatusChange(T0, None, "status-01:created", "alice"),
-    StateChange(T0 + timedelta(minutes=10), "closed", "bob"),
-)
+OWN_ENTRIES = [
+    BuildEntry(OWN_BUILD, "implement"),
+    BuildEntry(UNNAMED_BUILD, "implement"),
+]
+EXPECTED_EVENT_ROWS = build_timeline(changes_from_events(EVENTS), [], NOW)
 NOTE = f"searched the newest 100 builds of {JOB}"
 
 
@@ -189,8 +167,8 @@ class Fakes:
         self.github = FakeIssueManager(EVENTS)
         self.client = FakeClient(BUILDS)
         self.factory = ClientFactory(self.client)
-        monkeypatch.setattr(history, "IssueManager", self.github)
-        monkeypatch.setattr(history, "create_jenkins_client", self.factory)
+        monkeypatch.setattr(load, "IssueManager", self.github)
+        monkeypatch.setattr(load, "create_jenkins_client", self.factory)
 
 
 @pytest.fixture(name="fakes")
@@ -198,31 +176,18 @@ def fixture_fakes(monkeypatch: pytest.MonkeyPatch) -> Fakes:
     return Fakes(monkeypatch)
 
 
-def _load(
-    registry: RepoRegistry | None = None,
-    repo: str = "repo",
-    paused_until: datetime | None = None,
-) -> HistoryPayload:
-    return load_history(
-        registry if registry is not None else _registry(),
-        RepoName(repo),
-        KEY,
-        paused_until,
-    )
+def _load(job: str | None = JOB, paused_until: datetime | None = None) -> IssueTimeline:
+    return load_timeline("repo", URL, job, 1, paused_until, NOW)
 
 
-def _builds_only(payload: HistoryPayload) -> list[HistoryEntry]:
-    return [e for e in payload.entries if isinstance(e, BuildEntry)]
+def _builds_only(timeline: IssueTimeline) -> list[TimelineRow]:
+    return [row for row in timeline.rows if isinstance(row, BuildEntry)]
 
 
-def _events_only(payload: HistoryPayload) -> tuple[HistoryEntry, ...]:
-    return tuple(e for e in payload.entries if not isinstance(e, BuildEntry))
+def test_load_timeline_both_parts_ok(fakes: Fakes) -> None:
+    timeline = _load()
 
-
-def test_load_history_both_parts_ok(fakes: Fakes) -> None:
-    payload = _load()
-
-    assert fakes.github.constructed == ["https://github.com/owner/repo"]
+    assert fakes.github.constructed == [URL]
     assert fakes.github.calls == [(1, list(HISTORY_EVENT_TYPES))]
     assert set(HISTORY_EVENT_TYPES) == {
         IssueEventType.LABELED,
@@ -233,32 +198,30 @@ def test_load_history_both_parts_ok(fakes: Fakes) -> None:
     assert fakes.factory.calls == 1
     assert fakes.client.calls == [([JOB], 100)]
     assert BUILDS_SEARCHED == 100
-    assert payload == HistoryPayload(
-        entries=(
-            StatusChange(T0, None, "status-01:created", "alice"),
-            BuildEntry(OWN_BUILD, "implement"),
-            StateChange(T0 + timedelta(minutes=10), "closed", "bob"),
-            BuildEntry(UNNAMED_BUILD, "implement"),
-        ),
+    assert timeline == IssueTimeline(
+        rows=build_timeline(changes_from_events(EVENTS), OWN_ENTRIES, NOW),
+        now=NOW,
         github_error=None,
         jenkins_error=None,
         jenkins_note=NOTE,
     )
+    assert _builds_only(timeline) == OWN_ENTRIES
+    assert any(
+        isinstance(row, StateChange) and row.event == "closed" for row in timeline.rows
+    )
 
 
-def test_load_history_engine_pause_skips_github(fakes: Fakes) -> None:
-    payload = _load(paused_until=PAUSED_UNTIL)
+def test_load_timeline_engine_pause_skips_github(fakes: Fakes) -> None:
+    timeline = _load(paused_until=PAUSED_UNTIL)
 
     assert not fakes.github.constructed
-    assert payload.github_error == rate_limit_text(PAUSED_UNTIL)
-    assert payload.github_error == f"rate limited until {hhmm(PAUSED_UNTIL)}"
-    assert payload.jenkins_error is None
-    assert payload.jenkins_note == NOTE
-    assert _builds_only(payload) == [
-        BuildEntry(OWN_BUILD, "implement"),
-        BuildEntry(UNNAMED_BUILD, "implement"),
-    ]
-    assert not _events_only(payload)
+    assert timeline.github_error == rate_limit_text(PAUSED_UNTIL)
+    assert (
+        timeline.github_error == f"rate limited until {PAUSED_UNTIL.astimezone():%H:%M}"
+    )
+    assert timeline.jenkins_error is None
+    assert timeline.jenkins_note == NOTE
+    assert timeline.rows == tuple(OWN_ENTRIES)
 
 
 @pytest.mark.parametrize(
@@ -266,7 +229,7 @@ def test_load_history_engine_pause_skips_github(fakes: Fakes) -> None:
     [
         pytest.param(
             GitHubRateLimitError("x", reset_at=PAUSED_UNTIL),
-            f"rate limited until {hhmm(PAUSED_UNTIL)}",
+            f"rate limited until {PAUSED_UNTIL.astimezone():%H:%M}",
             id="rate-limit-with-reset",
         ),
         pytest.param(
@@ -282,42 +245,41 @@ def test_load_history_engine_pause_skips_github(fakes: Fakes) -> None:
         pytest.param(RuntimeError("boom"), "boom", id="other-error"),
     ],
 )
-def test_load_history_github_errors(
+def test_load_timeline_github_errors(
     fakes: Fakes, error: Exception, expected: str
 ) -> None:
     fakes.github.error = error
 
-    payload = _load()
+    timeline = _load()
 
-    assert payload.github_error == expected
-    assert payload.jenkins_error is None
-    assert payload.jenkins_note == NOTE
-    assert len(_builds_only(payload)) == 2
-    assert not _events_only(payload)
+    assert timeline.github_error == expected
+    assert timeline.jenkins_error is None
+    assert timeline.jenkins_note == NOTE
+    assert timeline.rows == tuple(OWN_ENTRIES)
 
 
-def test_load_history_issue_manager_constructor_error(fakes: Fakes) -> None:
+def test_load_timeline_issue_manager_constructor_error(fakes: Fakes) -> None:
     fakes.github.init_error = ValueError("GitHub token not configured")
 
-    payload = _load()
+    timeline = _load()
 
-    assert payload.github_error == "GitHub token not configured"
+    assert timeline.github_error == "GitHub token not configured"
     assert not fakes.github.calls
-    assert len(_builds_only(payload)) == 2
+    assert timeline.rows == tuple(OWN_ENTRIES)
 
 
 def test_rate_limit_text_without_reset() -> None:
     assert rate_limit_text(None) == "rate limited (reset time unknown)"
 
 
-def test_load_history_without_executor_job_path(fakes: Fakes) -> None:
-    payload = _load(registry=_registry(job=None))
+def test_load_timeline_without_executor_job_path(fakes: Fakes) -> None:
+    timeline = _load(job=None)
 
     assert fakes.factory.calls == 0
-    assert payload.jenkins_error == "no executor_job_path for repo"
-    assert payload.jenkins_note is None
-    assert payload.github_error is None
-    assert payload.entries == EXPECTED_EVENTS
+    assert timeline.jenkins_error == "no executor_job_path for repo"
+    assert timeline.jenkins_note is None
+    assert timeline.github_error is None
+    assert timeline.rows == EXPECTED_EVENT_ROWS
 
 
 @pytest.mark.parametrize(
@@ -337,7 +299,7 @@ def test_load_history_without_executor_job_path(fakes: Fakes) -> None:
         ),
     ],
 )
-def test_load_history_jenkins_errors(
+def test_load_timeline_jenkins_errors(
     fakes: Fakes,
     caplog: pytest.LogCaptureFixture,
     factory_error: Exception | None,
@@ -347,36 +309,34 @@ def test_load_history_jenkins_errors(
     fakes.factory.error = factory_error
     fakes.client.error = client_error
 
-    with caplog.at_level(logging.WARNING, logger=history.__name__):
-        payload = _load()
+    with caplog.at_level(logging.WARNING, logger=load.__name__):
+        timeline = _load()
 
-    assert payload.jenkins_error == expected
-    assert payload.jenkins_note is None
-    assert payload.github_error is None
-    assert payload.entries == EXPECTED_EVENTS
+    assert timeline.jenkins_error == expected
+    assert timeline.jenkins_note is None
+    assert timeline.github_error is None
+    assert timeline.rows == EXPECTED_EVENT_ROWS
     warnings = [
         r
         for r in caplog.records
-        if r.name == history.__name__ and r.levelno == logging.WARNING
+        if r.name == load.__name__ and r.levelno == logging.WARNING
     ]
     assert len(warnings) == 1
     assert JOB in warnings[0].getMessage()
     assert expected in warnings[0].getMessage()
 
 
-def test_load_history_both_parts_failing(fakes: Fakes) -> None:
+def test_load_timeline_both_parts_failing(fakes: Fakes) -> None:
     fakes.github.error = RuntimeError("github down")
     fakes.client.error = JenkinsError("jenkins down")
 
-    payload = _load()
+    timeline = _load()
 
-    assert payload == HistoryPayload((), "github down", "jenkins down", None)
+    assert timeline == IssueTimeline((), NOW, "github down", "jenkins down", None)
 
 
-def test_load_history_repo_not_configured(fakes: Fakes) -> None:
-    payload = _load(repo="other")
+def test_issue_timeline_is_frozen() -> None:
+    timeline = IssueTimeline((), NOW, None, None, None)
 
-    reason = "repo other not configured"
-    assert payload == HistoryPayload((), reason, reason, None)
-    assert not fakes.github.constructed
-    assert fakes.factory.calls == 0
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        timeline.now = T0  # type: ignore[misc]

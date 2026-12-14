@@ -1,9 +1,11 @@
-"""The issue history dialog and the ``history`` UI handler.
+"""The issue timeline dialog and the ``history`` UI handler.
 
 One non-modal dialog per issue, kept in ``DIALOGS``: running History again
-for an open issue replaces its content and raises it. Console links open
-with the desktop's browser. Never imports ``extensions``: ``extensions``
-imports this module.
+for an open issue replaces its content and raises it. The timeline is a tree:
+one row per period, the builds of a period as its collapsed children.
+Double-clicking a build opens its console with the desktop's browser; Copy as
+text puts the full-detail text on the clipboard. Never imports
+``extensions``: ``extensions`` imports this module.
 """
 
 from __future__ import annotations
@@ -17,70 +19,104 @@ from PySide6.QtWidgets import (
     QApplication,
     QDialog,
     QDialogButtonBox,
-    QTextBrowser,
+    QLabel,
+    QTreeWidget,
+    QTreeWidgetItem,
     QVBoxLayout,
     QWidget,
 )
 
-from ..core.history import BuildEntry, HistoryPayload, console_url, entry_text
+from mcp_coder.services.issue_timeline.render import (
+    COLUMNS,
+    TableRow,
+    notes,
+    table_rows,
+    timeline_text,
+)
+from mcp_coder.services.issue_timeline.timeline import IssueTimeline
+
 from ..core.model import IssueKey, RepoName
 from ..core.results import ActionResult
 from .base import HubEngineLike, RunAction
 from .keep_alive import keep_until_finished
 
-__all__ = ["DIALOGS", "HistoryDialog", "history_html", "open_history_dialog"]
+__all__ = ["DIALOGS", "HistoryDialog", "open_history_dialog"]
 
 DIALOGS: dict[IssueKey, HistoryDialog] = {}
 """Open history dialogs by issue; tests clear it."""
 
-_GREY = '<div style="color: grey">{}</div>'
-_NOTE = '<div style="color: grey"><small>{}</small></div>'
-# pre-wrap keeps the two-space column gaps of ``entry_text``.
-_ENTRY = '<div style="white-space: pre-wrap">{}</div>'
+_URL_ROLE = Qt.ItemDataRole.UserRole
 
 
 class HistoryDialog(QDialog):
-    """Non-modal, read-only history of one issue; deletes itself when closed."""
+    """Non-modal, read-only timeline of one issue; deletes itself when closed."""
 
     def __init__(self, key: IssueKey, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setWindowTitle(f"History — {key[0]}#{key[1]}")
         self.setModal(False)
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-        self.browser = QTextBrowser(self)
-        self.browser.setOpenLinks(False)
+        self.text = ""
+        self.notes = QLabel(self)
+        self.notes.setTextFormat(Qt.TextFormat.PlainText)
+        self.notes.setStyleSheet("color: grey")
+        self.notes.setWordWrap(True)
+        self.notes.setVisible(False)
+        self.tree = QTreeWidget(self)
+        self.tree.setColumnCount(len(COLUMNS))
+        self.tree.setHeaderLabels(list(COLUMNS))
         # pylint: disable-next=no-member  # inherited Qt signal
-        self.browser.anchorClicked.connect(_open_link)
+        self.tree.itemDoubleClicked.connect(_open_item)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close, self)
+        copy = buttons.addButton("Copy as text", QDialogButtonBox.ButtonRole.ActionRole)
+        copy.clicked.connect(self._copy)  # pylint: disable=no-member
         buttons.rejected.connect(self.reject)  # pylint: disable=no-member
         layout = QVBoxLayout(self)
-        layout.addWidget(self.browser)
+        layout.addWidget(self.notes)
+        layout.addWidget(self.tree)
         layout.addWidget(buttons)
-        self.resize(800, 600)
+        self.resize(900, 600)
 
-    def set_payload(self, payload: HistoryPayload) -> None:
-        """Replace the shown history with ``payload``."""
-        self.browser.setHtml(history_html(payload))
+    def set_payload(self, timeline: IssueTimeline) -> None:
+        """Replace the shown timeline with ``timeline``."""
+        lines = notes(timeline)
+        self.notes.setText("\n".join(lines))
+        self.notes.setVisible(bool(lines))
+        self.tree.clear()
+        self.tree.addTopLevelItems([_item(row) for row in table_rows(timeline)])
+        self.text = timeline_text(timeline)
+        for column in range(len(COLUMNS)):
+            self.tree.resizeColumnToContents(column)
+
+    def _copy(self) -> None:
+        """Put the full-detail timeline text on the clipboard."""
+        QApplication.clipboard().setText(self.text)
 
 
-def history_html(payload: HistoryPayload) -> str:
-    """Return the payload as HTML: failing parts greyed, one line per entry."""
-    parts: list[str] = []
-    if payload.github_error:
-        parts.append(_GREY.format(html.escape(f"GitHub: {payload.github_error}")))
-    if payload.jenkins_error:
-        parts.append(_GREY.format(html.escape(f"Jenkins: {payload.jenkins_error}")))
-    elif payload.jenkins_note:
-        parts.append(_NOTE.format(html.escape(payload.jenkins_note)))
-    for entry in payload.entries:
-        line = html.escape(entry_text(entry))
-        if isinstance(entry, BuildEntry):
-            url = html.escape(console_url(entry.build), quote=True)
-            line += f' <a href="{url}">console</a>'
-        parts.append(_ENTRY.format(line))
-    if not payload.entries and not payload.github_error and not payload.jenkins_error:
-        parts.append("<div>no history</div>")
-    return "\n".join(parts)
+def _item(row: TableRow) -> QTreeWidgetItem:
+    """Return the tree item of ``row``, with its children.
+
+    The cells are plain text. The tooltip is escaped and forced to rich text
+    (``<qt>``) so Qt never guesses the format of the plain text; ``<br>``
+    keeps the line breaks of a multi-line tooltip. A build's console URL is
+    stored in ``UserRole`` of column 0.
+    """
+    item = QTreeWidgetItem(list(row.cells))
+    tooltip = "<qt>" + html.escape(row.tooltip).replace("\n", "<br>")
+    for column in range(len(row.cells)):
+        item.setToolTip(column, tooltip)
+    if row.url:
+        item.setData(0, _URL_ROLE, row.url)
+    item.addChildren([_item(child) for child in row.children])
+    return item
+
+
+def _open_item(item: QTreeWidgetItem, column: int) -> None:
+    """Open a double-clicked build's console page in the desktop's browser."""
+    del column
+    url = item.data(0, _URL_ROLE)
+    if url:
+        QDesktopServices.openUrl(QUrl(url))
 
 
 def open_history_dialog(
@@ -90,20 +126,20 @@ def open_history_dialog(
     engine: HubEngineLike,
     run_action: RunAction,
 ) -> None:
-    """``UI_ACTIONS`` handler of ``history``: show the issue's history dialog.
+    """``UI_ACTIONS`` handler of ``history``: show the issue's timeline dialog.
 
     A failed result opens nothing: the status bar already shows its message.
     An issue that already has a dialog gets the new content in that dialog.
 
     Raises:
-        TypeError: An ok result carries no ``HistoryPayload``.
+        TypeError: An ok result carries no ``IssueTimeline``.
     """
     del repo, engine, run_action
     if not result.ok or key is None:
         return
     payload = result.payload
-    if not isinstance(payload, HistoryPayload):
-        raise TypeError(f"history result without a HistoryPayload: {payload!r}")
+    if not isinstance(payload, IssueTimeline):
+        raise TypeError(f"history result without an IssueTimeline: {payload!r}")
     dialog = DIALOGS.get(key)
     if dialog is None:
         parent = QApplication.activeWindow()
@@ -130,8 +166,3 @@ def _forget(key: IssueKey, dialog: HistoryDialog, *_args: object) -> None:
     """Drop ``dialog`` from ``DIALOGS`` unless a newer dialog took its place."""
     if DIALOGS.get(key) is dialog:
         del DIALOGS[key]
-
-
-def _open_link(url: QUrl) -> None:
-    """Open a clicked link (a build's console page) in the desktop's browser."""
-    QDesktopServices.openUrl(url)

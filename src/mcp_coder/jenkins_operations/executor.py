@@ -107,6 +107,18 @@ def parse_build_name(text: str) -> BuildName | None:
     return BuildName(match["repo"], int(match["issue"]), match["step"])
 
 
+def parse_build(build: BuildInfo) -> BuildName | None:
+    """Return repo, issue and step of an Executor build: its LABEL, else its display name.
+
+    Args:
+        build: A build; ``label`` is set only by the overview query.
+
+    Returns:
+        The parsed name, or None for test builds and unnamed builds without LABEL.
+    """
+    return parse_build_name(build.label or build.display_name)
+
+
 def find_waiting_build(
     jenkins_client: JenkinsClient, job_path: str
 ) -> BuildInfo | None:

@@ -16,7 +16,7 @@ from mcp_coder.config.workflow_mapping import (
     STEP_OF_LABEL,
 )
 from mcp_coder.jenkins_operations.builds import build_end
-from mcp_coder.jenkins_operations.executor import is_unnamed, parse_build_name
+from mcp_coder.jenkins_operations.executor import is_unnamed, parse_build
 from mcp_coder.jenkins_operations.label_mismatch import (
     MismatchFacts,
     StepBuild,
@@ -51,7 +51,7 @@ def _running(part: JenkinsPart | None) -> StepBuild | None:
     if part is None or part.running is None:
         return None
     build = part.running
-    parsed = parse_build_name(build.label or build.display_name)
+    parsed = parse_build(build)
     if parsed is None:
         return None
     return _step_build(build, parsed.step)
