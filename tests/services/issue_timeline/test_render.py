@@ -205,13 +205,13 @@ def test_close_row() -> None:
         _local(T0),
         "",
         "",
-        "alice",
+        "human · alice",
         "issue closed",
     )
 
 
 def test_close_row_without_actor() -> None:
-    assert row_cells(StateChange(T0, "closed", None), NOW)[3] == ""
+    assert row_cells(StateChange(T0, "closed", None), NOW)[3] == "human"
 
 
 def test_finished_build() -> None:

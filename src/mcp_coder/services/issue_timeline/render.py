@@ -95,7 +95,12 @@ def _period_who(period: Period) -> str:
         if period.bot_build is None:
             return "bot"
         return f"bot · {period.bot_build.step} #{period.bot_build.build.number}"
-    return f"human · {period.actor}" if period.actor else "human"
+    return _human_who(period.actor)
+
+
+def _human_who(actor: str | None) -> str:
+    """Return the Who text of a human transition: the role, then the actor."""
+    return f"human · {actor}" if actor else "human"
 
 
 def _period_details(period: Period) -> str:
@@ -137,7 +142,8 @@ def row_cells(row: TimelineRow, now: datetime) -> Cells:
             _period_details(row),
         )
     if isinstance(row, StateChange):
-        return (_local(row.at), "", "", row.actor or "", f"issue {row.event}")
+        # Close / reopen are human transitions, as the reopen period's role.
+        return (_local(row.at), "", "", _human_who(row.actor), f"issue {row.event}")
     build = row.build
     return (
         _local(build.timestamp),
