@@ -510,7 +510,7 @@ def llm_permissions(
         are dropped for non-Claude providers; empty if the toolkit fails to
         load.
     """
-    global _bash_drop_warned  # pylint: disable=global-statement
+    global _bash_drop_warned  # noqa: PLW0603  # module-level state, reset by tests
     try:
         loaded = load_toolkit(project_dir)
     except ValueError as exc:

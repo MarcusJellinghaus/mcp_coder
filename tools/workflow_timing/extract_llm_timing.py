@@ -164,8 +164,8 @@ def exclusive_seconds(
     same class share the moment evenly. Uncovered time is ``harness``.
     """
     points: list[tuple[float, int, str]] = []
-    for a, b, label in intervals:
-        a, b = max(a, start), min(b, end)
+    for raw_a, raw_b, label in intervals:
+        a, b = max(raw_a, start), min(raw_b, end)
         if b > a:
             points.append((a, 1, label))
             points.append((b, -1, label))

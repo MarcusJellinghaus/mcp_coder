@@ -222,21 +222,16 @@ def header_band(palette: QPalette) -> QColor:
     return base.lighter(135) if is_dark(palette) else base.darker(105)
 
 
-_BOLD: QFont | None = None
-"""The header font, created on first use (needs no ``QGuiApplication`` before)."""
-
-
+@functools.lru_cache(maxsize=1)
 def _bold() -> QFont:
-    """Return a font that sets only the weight.
+    """Return a font that sets only the weight; created on first use, then cached.
 
     Its resolve mask holds only the weight, so the view's font (family, zoomed
     size) still applies to the rest when the delegate resolves it.
     """
-    global _BOLD  # pylint: disable=global-statement  # lazy module-level cache
-    if _BOLD is None:
-        _BOLD = QFont()
-        _BOLD.setBold(True)
-    return _BOLD
+    font = QFont()
+    font.setBold(True)
+    return font
 
 
 @functools.lru_cache(maxsize=256)

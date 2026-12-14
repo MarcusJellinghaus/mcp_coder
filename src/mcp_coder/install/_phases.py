@@ -130,8 +130,8 @@ def phase_install_main(config: InstallConfig, uv_bin: str, py_v: Path) -> bool:
         # <cwd>/.venv — the cwd's .venv must equal our target venv.
         # InstallConfig.from_args enforces local_path == target.
         sync_cmd = [uv_bin, "sync"]
-        for extra in config.extras.split(","):
-            extra = extra.strip()
+        for raw_extra in config.extras.split(","):
+            extra = raw_extra.strip()
             if extra:
                 sync_cmd += ["--extra", extra]
         if config.refresh:

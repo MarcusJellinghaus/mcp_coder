@@ -187,8 +187,8 @@ def load_bash_events(path: Path) -> list[dict[str, Any]]:
         path = path / "permission_events.jsonl"
     events: list[dict[str, Any]] = []
     with open(path, encoding="utf-8") as f:
-        for line in f:
-            line = line.strip()
+        for raw_line in f:
+            line = raw_line.strip()
             if not line:
                 continue
             e = json.loads(line)

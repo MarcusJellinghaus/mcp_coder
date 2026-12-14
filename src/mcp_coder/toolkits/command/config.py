@@ -328,8 +328,8 @@ def parse_config(config: Mapping[str, Any]) -> ParsedConfig:
             continue
         depths: dict[str, list[Step]] = {}
         steps[action] = depths
-        for depth, raw_steps in table.items():
-            depth = str(depth)
+        for raw_depth, raw_steps in table.items():
+            depth = str(raw_depth)
             scope = (action, depth)
             depths[depth] = []
             if not isinstance(raw_steps, list):
