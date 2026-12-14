@@ -157,6 +157,11 @@ step, and a `Tool times:` block with a duration where a stamped result pairs
 with its call. Runs logged before these fields existed have neither and show
 `unknown`. The Copilot and langchain blocking paths log no tool event times.
 
+`parse_ts`, `tool_timings` and `artifact_dir` live in
+`mcp_coder.llm.mlflow_reader` (read-only, raw `sqlite3`), which these tools
+import. The hub's Build timeline dialog reads the same module, so it shows the
+same step and tool times.
+
 Time analysis (per workflow, per build) and the audit of which logs cover a run
 live in `tools/workflow_timing/`; they read Claude Code transcripts, Jenkins
 builds and the archived MCP server logs.

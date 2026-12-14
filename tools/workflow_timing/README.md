@@ -18,6 +18,9 @@ compare a new run against).
 | Archived MCP server logs | build artifacts `repo/logs/mcp_tools_py_*.log` only (not `mcp_coder_*`) | server-side start/end of each check |
 | MLflow | DB + artifacts from mcp-coder's MLflow config | which prompts were logged and with which fields; per step `started_at` / `ended_at` / `status` (UTC) in `step_N_all_params.json`; `ts` on streamed tool events |
 
+The MLflow source is read through `mcp_coder.llm.mlflow_reader` (`mlflow_db`,
+`mlflow_steps`; read-only), shared with the hub's Build timeline dialog.
+
 MLflow times steps and streamed tool events only for runs logged since these
 fields exist; the transcripts stay the source for per-turn timing and for older
 runs. `logging_coverage.py` reports the share of steps with times
