@@ -1,16 +1,10 @@
 """Tests for ``phase_spans``: pairing log_phase lines of a Jenkins console."""
 
-import importlib
 import json
 from datetime import UTC, datetime
 from typing import Any
 
-# The tool modules live in tools/workflow_timing (put on sys.path by conftest.py);
-# import them by name at runtime, as the scripts do.
-_sources = importlib.import_module("_sources")
-
-phase_spans = _sources.phase_spans
-PhaseSpan = _sources.PhaseSpan
+from mcp_coder.jenkins_operations.phase_timeline import PhaseSpan, phase_spans
 
 _LOGGER = "mcp_coder.workflow_utils.phase_log - INFO - "
 _WF = "workflow=review-implementation"
