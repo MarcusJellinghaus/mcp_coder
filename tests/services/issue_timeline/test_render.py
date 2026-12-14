@@ -518,6 +518,26 @@ def test_table_rows_busy_period_has_build_children() -> None:
     assert console_url(TOP.build) in top.tooltip
 
 
+def test_table_rows_build_rows_carry_build() -> None:
+    busy, close, top = table_rows(TIMELINE)
+    assert [child.build for child in busy.children] == [
+        ("Windows-Agents/Executor", 10),
+        ("Windows-Agents/Executor", 11),
+    ]
+    assert top.build == ("Windows-Agents/Executor", 20)
+    assert busy.build is None
+    assert close.build is None
+
+
+def test_table_rows_comment_rows_carry_no_build() -> None:
+    comment = _comment("note", url=COMMENT_URL)
+    entry = BuildEntry(_build(7, T0), "implement", (comment,))
+    rows = table_rows(_timeline((comment, entry)))
+    assert rows[0].build is None
+    assert rows[1].build == ("Windows-Agents/Executor", 7)
+    assert rows[1].children[0].build is None
+
+
 def test_table_rows_are_plain_text() -> None:
     period = _period(label="status-<b>&", from_label=None)
     rows = table_rows(_timeline((period,)))
