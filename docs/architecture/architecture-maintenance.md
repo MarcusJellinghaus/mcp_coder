@@ -15,6 +15,7 @@ Do not copy facts that have a home elsewhere:
 | Why a boundary is enforced | [enforcement.md](enforcement.md) |
 | Label names and flow | [Development Process](../processes-prompts/development-process.md), `src/mcp_coder/config/labels.json` |
 | What a module does | its docstring |
+| What a package owns and what does not belong there | its package docstring (`Responsibility:` / `Not here:`), enforced by `tests/test_package_structure.py` |
 | Root cause of one defect, rationale for one change | the issue or PR |
 
 ## When to review it

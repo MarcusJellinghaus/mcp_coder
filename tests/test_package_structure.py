@@ -4,14 +4,26 @@ Every ``src/**/__init__.py`` may hold only a docstring, imports, module-level
 (annotated) assignments and ``if TYPE_CHECKING:`` blocks without ``else``.
 Logic belongs in a submodule. ``INIT_EXCEPTIONS`` lists the few statement
 types a specific file may additionally contain, with the reason.
+
+Every ``tach.toml`` module that is a package states in its docstring what it
+owns (``Responsibility:``) and what does not belong there (``Not here:``).
 """
 
 import ast
+import tomllib
 from pathlib import Path
 
 import pytest
 
-SRC_DIR: Path = Path(__file__).resolve().parents[1] / "src"
+REPO_DIR: Path = Path(__file__).resolve().parents[1]
+SRC_DIR: Path = REPO_DIR / "src"
+
+# tach module path -> reason it needs no responsibility docstring
+DOCSTRING_EXCLUDED: dict[str, str] = {
+    "mcp_coder": "root docstring documents the public API",
+    "tests": "test package, not source",
+}
+REQUIRED_SECTIONS: tuple[str, ...] = ("Responsibility:", "Not here:")
 
 # rel path (posix, relative to src/) -> (allowed statement labels, reason)
 INIT_EXCEPTIONS: dict[str, tuple[frozenset[str], str]] = {
@@ -123,3 +135,23 @@ def test_init_files_follow_content_rule() -> None:
             find_init_violations(text, path.relative_to(SRC_DIR).as_posix())
         )
     assert not violations, "\n".join(violations)
+
+
+def test_tach_packages_have_responsibility_docstring() -> None:
+    """Every ``tach.toml`` package docstring has the required sections."""
+    tach = tomllib.loads((REPO_DIR / "tach.toml").read_text(encoding="utf-8"))
+    failures: list[str] = []
+    for module in tach["modules"]:
+        path: str = module["path"]
+        if path in DOCSTRING_EXCLUDED:
+            continue
+        init = SRC_DIR / path.replace(".", "/") / "__init__.py"
+        if not init.exists():  # single-file module
+            continue
+        doc = ast.get_docstring(ast.parse(init.read_text(encoding="utf-8"))) or ""
+        failures.extend(
+            f"{path}: missing {section}"
+            for section in REQUIRED_SECTIONS
+            if section not in doc
+        )
+    assert not failures, "\n".join(failures)

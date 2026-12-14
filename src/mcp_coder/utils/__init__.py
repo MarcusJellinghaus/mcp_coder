@@ -1,14 +1,19 @@
-"""Utilities module for MCP Coder.
+"""Technical helpers and shims for shared libraries.
 
-This module provides various utility functions including
-subprocess execution, and other helper functions.
+Responsibility:
+    Technical helpers and the shims to shared libraries: subprocess, logging,
+    user config, toolkit contract, user app data, fs (line endings, path
+    containment).
 
-Import Organization:
-    Layer 1: Core utilities with no internal dependencies
-    Layer 2: Operations that depend on Layer 1 utilities
+Not here:
+    - git / GitHub operations → `mcp_workspace_git` / `mcp_workspace_github`
+    - workflow helpers → `workflow_utils`
+    - config data → `config`
 
 Note: Import order is critical to prevent circular imports.
-      import sorting is disabled for this file - do not reorder imports.
+      Layer 1 (core utilities without internal dependencies) comes before
+      Layer 2 (operations that depend on Layer 1). Import sorting is
+      disabled for this file - do not reorder imports.
 """
 
 # isort: skip_file
