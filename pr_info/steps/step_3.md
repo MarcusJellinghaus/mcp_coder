@@ -35,11 +35,12 @@ if args.command == "init" and args.dry_run and not args.update:
     parser.error("--dry-run requires --update")
 ```
 
-`_GENERIC_REMINDER` second line:
+`_GENERIC_REMINDER` second line (worded to hold in every mode, since the reminder is printed
+after default, `--update` and `--dry-run` runs alike):
 
 ```python
-"Without --update, files that already existed were kept; preview a refresh with "
-"'mcp-coder init --just-skills --update --dry-run'.",
+"Default init keeps existing files; refresh them with "
+"'mcp-coder init --just-skills --update' (preview with --dry-run).",
 ```
 
 ## HOW / ALGORITHM — `execute_init` step 2
