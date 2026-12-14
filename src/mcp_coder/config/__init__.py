@@ -1,12 +1,16 @@
-"""Configuration package for MCP Coder.
+"""Foundation configuration data for MCP Coder.
 
-This package contains configuration files and data used by the MCP Coder system.
+Responsibility:
+    Config data the rest of the application builds on: label definitions
+    (`labels.json`), workflow mapping, the MLflow config type, TOML helpers.
+    No internal dependencies.
+
+Not here:
+    - reading the user config file → `utils.user_config`
+    - loading the MLflow config → `utils.mlflow_config_loader`
 """
 
 from .mlflow_config import MLflowConfig
-
-# Note: load_mlflow_config moved to utils.mlflow_config_loader (infrastructure layer)
-# Import from mcp_coder.utils.load_mlflow_config or mcp_coder.utils.mlflow_config_loader
 
 __all__ = [
     "MLflowConfig",

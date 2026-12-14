@@ -9,13 +9,10 @@ monkeypatch them.
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from dataclasses import dataclass
 from functools import partial
-from typing import TYPE_CHECKING
 
 from .. import chart_dialog, filter_header, tray
-from ..base import HubEngineLike, RunAction, UiActionHandler
+from ..base import RunAction, UiActionHandler
 from ..chart_dialog import open_dependency_chart
 from ..desktop import open_config
 from ..extra_labels_dialog import open_extra_labels_dialog
@@ -24,12 +21,7 @@ from ..history_dialog import open_history_dialog
 from ..log_view import make_log_dock
 from ..repo_dialog import open_repo_dialog
 from ..text_dialog import show_verify_output
-
-if TYPE_CHECKING:
-    from PySide6.QtWidgets import QApplication, QWidget
-
-    from ..adapter import QtSnapshotBridge
-    from ..main_window import HubMainWindow
+from .specs import DockSpec, UiExtension
 
 __all__ = [
     "DOCKS",
@@ -40,32 +32,6 @@ __all__ = [
     "UiActionHandler",
     "UiExtension",
 ]
-
-
-@dataclass(frozen=True)
-class DockSpec:
-    """A dock widget on the window's right side, toggled from the View menu.
-
-    ``id`` names the dock (``objectName`` ``dock_<id>``, matched when the
-    window state is restored).
-    """
-
-    id: str
-    title: str
-    order: int
-    factory: Callable[[HubMainWindow, QtSnapshotBridge], QWidget]
-    default_visible: bool = True
-
-
-@dataclass(frozen=True)
-class UiExtension:
-    """A hook installed after the window's toolbar, menus and docks exist."""
-
-    id: str
-    install: Callable[
-        [HubMainWindow, QtSnapshotBridge, QApplication, HubEngineLike], None
-    ]
-
 
 UI_ACTIONS: dict[str, UiActionHandler] = {
     "repos": open_repo_dialog,

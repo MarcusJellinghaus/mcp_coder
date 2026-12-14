@@ -171,7 +171,10 @@ class TestExecuteInstall:
         )
 
         with (
-            patch("mcp_coder.install.ensure_system_uv", return_value="/stub/bin/uv"),
+            patch(
+                "mcp_coder.install._runner.ensure_system_uv",
+                return_value="/stub/bin/uv",
+            ),
             caplog.at_level(logging.ERROR),
         ):
             assert execute_install(args) == 1

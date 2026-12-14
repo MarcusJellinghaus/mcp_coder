@@ -1,10 +1,13 @@
 """LLM functionality - provider interfaces, formatting, and session management.
 
-This package consolidates all LLM-related functionality including:
-- Provider interfaces (Claude, future providers)
-- Response formatting (text, verbose, raw)
-- Session management (storage, finding, resolution)
-- Type definitions and serialization
+Responsibility:
+    One interface over Claude Code CLI (primary), Copilot CLI and LangChain.
+    Owns streaming, response formatting, session storage and logging of LLM
+    calls. Provider specifics stay in `llm.providers`.
+
+Not here:
+    - prompt templates → `prompts` / `prompt_manager`
+    - subprocess primitives → `utils.subprocess_runner`
 """
 
 from mcp_coder.llm.interface import prompt_llm

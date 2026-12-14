@@ -1,7 +1,13 @@
-"""Workflow utilities for automated development processes.
+"""Primitives for workflows.
 
-This package provides tools for managing development workflows, including
-task tracking, project status monitoring, and automation helpers.
+Responsibility:
+    Building blocks the workflows and composed steps share: task tracker,
+    label transitions, failure handling, commit messages, base branch, issue
+    trust, rate limits.
+
+Not here:
+    - composed steps → `workflow_steps`
+    - workflow orchestration → `workflows`
 
 Note: the commit_operations and label_transitions names are resolved lazily
       (PEP 562 ``__getattr__``) so importing this package doesn't load
