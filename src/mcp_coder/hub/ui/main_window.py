@@ -29,6 +29,7 @@ from .adapter import QtSnapshotBridge
 from .base import HubEngineLike
 from .chrome import apply_chrome
 from .delegate import install_delegates
+from .expansion import TreeExpansion
 from .footer import FooterBar
 from .layout import TitleFitter
 from .tree_model import HubTreeModel
@@ -102,6 +103,13 @@ class HubMainWindow(WindowChrome):
         self._save_timer.setInterval(persistence.SAVE_DELAY_MS)
         self._save_timer.timeout.connect(self.save_table)  # pylint: disable=no-member
         self._setup_tree()
+        # Before apply_default_layout: its sort emits the first layoutChanged.
+        self.expansion = TreeExpansion(
+            self.tree,
+            self.model,
+            engine.settings.get(persistence.COLLAPSED_KEY),
+            self._schedule_save,
+        )
         self.setCentralWidget(self.tree)
         self.footer = FooterBar(self)
         self.statusBar().addPermanentWidget(self.footer, 1)
@@ -348,15 +356,21 @@ class HubMainWindow(WindowChrome):
         self._save_timer.stop()
 
     def reset_layout(self) -> None:
-        """Forget the saved table, window and zoom, then apply zoom 1.0 and defaults."""
+        """Forget the saved table, window, zoom and collapses, then apply the defaults.
+
+        The collapses are cleared before ``apply_default_layout``: its sort
+        emits the ``layoutChanged`` that expands every parent node.
+        """
         settings = self._engine.settings
         for key in (
             persistence.TABLE_KEY,
             persistence.WINDOW_KEY,
             persistence.ZOOM_KEY,
+            persistence.COLLAPSED_KEY,
         ):
             settings.update(key, lambda _old: None, notify=False)
         self._apply_zoom(1.0)
+        self.expansion.clear()
         self.apply_default_layout()
 
     # ------------------------------------------------------------ persistence
@@ -366,13 +380,15 @@ class HubMainWindow(WindowChrome):
         self._save_timer.start()
 
     def save_table(self) -> None:
-        """Write the table state and the zoom to ``hub.json`` (no re-publish)."""
+        """Write the table state, zoom and collapsed nodes to ``hub.json`` (no re-publish)."""
         self._save_timer.stop()
         state = persistence.table_state(self.tree, self._columns)
         settings = self._engine.settings
         settings.update(persistence.TABLE_KEY, lambda _old: state, notify=False)
         zoom = self.zoom
         settings.update(persistence.ZOOM_KEY, lambda _old: zoom, notify=False)
+        collapsed = [list(key) for key in sorted(self.expansion.collapsed)]
+        settings.update(persistence.COLLAPSED_KEY, lambda _old: collapsed, notify=False)
 
     def save_state(self) -> None:
         """Write the table and window state to ``hub.json`` (no re-publish)."""
