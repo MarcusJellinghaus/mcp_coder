@@ -65,6 +65,8 @@ Modified:
 - `tests/services/issue_timeline/test_timeline.py` (step 1)
 - `tests/services/issue_timeline/test_render.py` (steps 1 and 2)
 - `tests/services/issue_timeline/test_load.py` (step 3)
+- `tests/test_mcp_workspace_github_smoke.py` — `__all__` count 54 → 57 (step 1)
+- `tests/test_mcp_workspace_github_exports.py` — `test_issue_prs_names_exported` (step 1)
 - `docs/hub/requirements.md` (R-52), `docs/hub/data-model.md` (§4.13),
   `docs/hub/data-inventory/pr.md` (step 3)
 

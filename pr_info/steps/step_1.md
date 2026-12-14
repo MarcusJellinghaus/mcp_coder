@@ -19,6 +19,8 @@ If it doesn't, write one line to `pr_info/.blocked.txt` and stop.
 - `src/mcp_coder/services/issue_timeline/render.py` (`row_cells` PR branch, `_pr_who` only)
 - `tests/services/issue_timeline/test_timeline.py`
 - `tests/services/issue_timeline/test_render.py` (`row_cells` PR test only)
+- `tests/test_mcp_workspace_github_smoke.py` (`__all__` count)
+- `tests/test_mcp_workspace_github_exports.py` (new export test)
 
 `render.py` is part of this step because `row_cells` treats every row that is not a
 `Period` / `StateChange` as a `BuildEntry` (`row.build`): once `PrEvent` joins
@@ -102,6 +104,14 @@ Leave `_attach_builds` unchanged. Implement the rank as a small helper
 
 `build_timeline` returns the same tuple as before plus the PR rows, with their role set. Calls
 without `prs` give exactly the old result.
+
+## Tests (shim)
+
+- `tests/test_mcp_workspace_github_exports.py`: add `test_issue_prs_names_exported`,
+  parametrized over `IssuePR`, `IssuePRs`, `query_issue_prs`, following the existing
+  `*_names_exported` tests (`hasattr(shim, name)` and `name in shim.__all__`).
+- `tests/test_mcp_workspace_github_smoke.py`: change `assert len(__all__) == 54` (line 17)
+  to `57` for the three new exports.
 
 ## Tests (`test_timeline.py`)
 
