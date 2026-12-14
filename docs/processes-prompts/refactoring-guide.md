@@ -155,7 +155,6 @@ mcp__mcp-tools-py__run_tach_check
 mcp__mcp-tools-py__run_vulture_check
 mcp__mcp-tools-py__run_ruff_check
 mcp__mcp-tools-py__run_pytest_check
-mcp__mcp-tools-py__run_pylint_check
 mcp__mcp-tools-py__run_mypy_check
 ```
 

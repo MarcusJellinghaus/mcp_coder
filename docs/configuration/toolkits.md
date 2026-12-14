@@ -171,9 +171,9 @@ As of mcp-tools-py's `toolkit.py`, `toolkit_checks.py` and
 | Action | Depth | Runs | Default timeout |
 |--------|-------|------|-----------------|
 | `format` | `apply`, `check` | the configured formatter | — |
-| `check` | `quick` | mypy | mypy, pylint 600 s; others 120 s |
-| | `standard` | + pylint | |
-| | `full` | + vulture, lint-imports, tach, ruff, bandit, deptry | |
+| `check` | `quick` | mypy, ruff | mypy, pylint 600 s; others 120 s |
+| | `standard` | same as `quick` | |
+| | `full` | + pylint, vulture, lint-imports, tach, bandit, deptry | |
 | `test` | `quick` | pytest without the registered markers ending in `integration` (`error` if the marker list can't be read; unfiltered if none is registered) | 300 s |
 | | `unattended` | pytest without `claude_cli_integration`, `copilot_cli_integration`, `langchain_integration`, `llm_integration`, `jenkins_integration`, `install_integration`; `strict_markers=false` | 1800 s |
 | | `standard` | pytest, unfiltered | 1800 s |
@@ -339,9 +339,9 @@ the last 200 lines of stdout followed by stderr.
 [tool.mcp-coder.toolkit]
 toolkit = "mcp-tools-py"
 
-# Optional: relax the implement gate
+# Optional: turn the implement gate off
 [tool.mcp-coder.toolkit.bindings]
-implement_final = ["check@quick", "test@quick"]
+implement_final = []
 
 [tool.mcp-tools-py]
 formatter = "ruff"

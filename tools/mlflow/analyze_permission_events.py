@@ -42,8 +42,8 @@ def load_events(path: Path) -> list[Event]:
         path = path / "permission_events.jsonl"
     events: list[Event] = []
     with open(path, encoding="utf-8") as f:
-        for line in f:
-            line = line.strip()
+        for raw_line in f:
+            line = raw_line.strip()
             if line:
                 events.append(json.loads(line))
     return events

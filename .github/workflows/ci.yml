@@ -1,8 +1,8 @@
 name: Python CI
 
 # Which job runs on which event:
-#   Feature push  → first-line checks + tests: fast, catch most errors early.
-#   Pull request  → backup checks + tests: slow, or redundant with earlier gates.
+#   Feature push  → first-line checks + tests: catch most errors early.
+#   Pull request  → backup checks + tests: rarely triggered, or redundant with earlier gates.
 #   Main push / dispatch → both sets (post-merge safety net).
 #   Dispatch with lowest-deps: true → the same jobs with the libraries at their
 #     pyproject.toml minimums (lowest-direct); the usual install then adds the
@@ -186,6 +186,8 @@ jobs:
           - {name: "forbidden-calls", cmd: "python tools/check_forbidden_calls.py"}
           - {name: "import-linter", cmd: "uv pip show import-linter | grep Version && lint-imports"}
           - {name: "vulture", cmd: "vulture --version && vulture src tests vulture_whitelist.py --min-confidence 60"}
+          # Qt system libs: astroid imports the allow-listed PySide6 C extensions; script shared with integration-tests
+          - {name: "pylint", install: ".[dev,langchain,hub]", cmd: "bash tools/ci_install_qt_libs.sh && pylint --version && pylint --jobs 0 ./src ./tests ./tools"}  # configuration via pyproject.toml; --jobs 0: runners aren't shared
     name: ${{ matrix.check.name }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -228,8 +230,6 @@ jobs:
       fail-fast: false
       matrix:
         check:
-          # Qt system libs: astroid imports the allow-listed PySide6 C extensions; script shared with integration-tests
-          - {name: "pylint", install: ".[dev,langchain,hub]", cmd: "bash tools/ci_install_qt_libs.sh && pylint --version && pylint ./src ./tests ./tools"}  # configuration via pyproject.toml
           - {name: "tach", cmd: "tach --version && tach check"}
           - {name: "deptry", cmd: "deptry --version && deptry src"}
     name: ${{ matrix.check.name }}

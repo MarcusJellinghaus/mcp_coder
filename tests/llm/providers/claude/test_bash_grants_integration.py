@@ -49,8 +49,8 @@ def _git_config_get(repo: Path, key: str) -> str | None:
 
 def _result_line(stdout: str) -> dict[str, Any]:
     """Return the ``result`` message from NDJSON stdout."""
-    for line in stdout.splitlines():
-        line = line.strip()
+    for raw_line in stdout.splitlines():
+        line = raw_line.strip()
         if not line:
             continue
         try:

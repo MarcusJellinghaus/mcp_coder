@@ -19,8 +19,7 @@ Configuration reference: [toolkits](../configuration/toolkits.md).
   - An `error` result aborts the step (Category `Check Error`, label `implementing_failed`).
   - Every check-stage abort makes a rescue commit `wip(implement): checks failed (<reason>)` and pushes it.
 - **Opt out of the per-task check:** `implement_task = []` under `[tool.mcp-coder.toolkit.bindings]`.
-- **Relax the gate per repo:** `implement_final = ["check@quick", "test@quick"]`, or `[]` to turn it off.
-- **pylint required.** `check@standard` needs pylint in the project env. A missing tool is `error` and aborts `implement_final` without a fix turn.
+- **Turn the gate off per repo:** `implement_final = []`.
 - **Repos without mypy** abort at the per-task `check@quick` with `error`. Set `implement_task = []` and `implement_final = ["test@quick"]`; `implement_task = []` alone isn't enough, because `check@standard` also runs mypy.
 - **Test budget.** Check the `test@quick` budget against the suite: mcp-tools-py's default is 300 s, and a timeout is `error`. Raise it with `pytest-timeout` in `[tool.mcp-tools-py]` (overrides every depth; this repo uses 1800).
 - **Paths without the project venv.** Windows `implement.bat` activates the tool env until AutoRunner#59. Where project dependencies aren't installed, collection failures become findings and the run fails at the cap, or at once as `general` if `conftest.py` can't import.

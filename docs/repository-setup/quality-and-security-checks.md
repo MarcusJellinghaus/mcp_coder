@@ -42,14 +42,14 @@ linked config files, docs and issues.
 ## CI events
 
 Which [`ci.yml`](../../.github/workflows/ci.yml) job runs on which event. First-line checks run
-on feature-branch push: fast, they catch most errors early. Backup checks run on the PR: slow,
-or redundant with earlier gates. Every check runs at least once before merge (#1354).
+on feature-branch push: they catch most errors early. Backup checks run on the PR: rarely
+triggered, or redundant with earlier gates. Every check runs at least once before merge (#1354).
 
 | Job | Feature push | PR | Main push / dispatch | Why |
 |---|---|---|---|---|
-| ruff-format, ruff, mypy, file-size, no-url-deps, forbidden-calls, vulture, import-linter | ✅ | — | ✅ | First-line: no automated gate before CI (`implement` runs the `implement_task` / `implement_final` bindings — mypy per task; mypy, pylint and fast pytest at the end, as a gate — and ruff-format on commit); the push run covers the PR |
+| ruff-format, ruff, mypy, file-size, no-url-deps, forbidden-calls, vulture, import-linter | ✅ | — | ✅ | First-line: no automated gate before CI (`implement` runs the `implement_task` / `implement_final` bindings — mypy and ruff per task; mypy, ruff and fast pytest at the end, as a gate — and ruff-format on commit); the push run covers the PR |
 | unit-tests, integration-tests | ✅ | ✅ | ✅ | Every event: `coverage` needs them in the PR run; integration markers are excluded locally |
-| pylint | — | ✅ | ✅ | Backup: ruff is the main linter (#1163); pylint also runs in the `implement_final` gate and in `mcp-coder rebase` |
+| pylint | ✅ | — | ✅ | First-line: no local gate runs it (#1860); ruff is the main linter (#1163) |
 | tach, deptry | — | ✅ | ✅ | Backup: rarely triggered |
 | vscodeclaude-template-install | — | ✅ | ✅ | Backup: its inputs (installer, `pyproject.toml`, sibling HEADs) rarely change |
 | check-forbidden-folders | — | ✅ | — | `pr_info/` is allowed on branches, not in a merge |
@@ -59,7 +59,8 @@ or redundant with earlier gates. Every check runs at least once before merge (#1
 ## Lint
 
 ruff, with rule groups chosen in #1164–#1172 (`TRY` rejected, #1172), plus `D` (Google
-convention), `PLW1510`, `PLE2502`, `PLC0415` (function-local imports need a `noqa` reason)
+convention), `PLE` and `PLW` (not `PL` as a whole: it would enable `PLR`; pylint `W0603` is
+owned by ruff `PLW0603`), `PLC0415` (function-local imports need a `noqa` reason)
 and `I` (#1175). Gotcha: `explicit-preview-rules = true`, so preview rules fire only when
 selected by exact code; a bare `DOC` prefix enforces nothing.
 CI job `ruff`. See [`pyproject.toml`](../../pyproject.toml) `[tool.ruff.lint]`.
@@ -81,14 +82,16 @@ mcp-coder-utils, mcp-workspace and mcp-tools-py, on `repository_dispatch` or
 
 Errors and warnings; `C` and `R` are off except `R0401` (cyclic imports). It runs alongside
 ruff because ruff does not fully cover pylint. CI job `pylint`, over `src`, `tests` and
-`tools`. See [`pyproject.toml`](../../pyproject.toml) `[tool.pylint.messages_control]`.
+`tools`, runs on every push with `--jobs 0`. It is not part of the local check gates: run
+`run_pylint_check` only when CI reports a finding or when asked. See
+[`pyproject.toml`](../../pyproject.toml) `[tool.pylint.messages_control]`.
 
 ## Architecture
 
 import-linter ([`.importlinter`](../../.importlinter)), tach ([`tach.toml`](../../tach.toml))
 and vulture run in CI, on the events in [CI events](#ci-events) (deptry too, see
-[Dependencies](#dependencies)). Cycle checks: import-linter layer contracts run on push;
-pylint `R0401` and tach run on the PR. See
+[Dependencies](#dependencies)). Cycle checks: import-linter layer contracts and pylint
+`R0401` run on push; tach runs on the PR. See
 [`python.md`](python.md#architecture-enforcement). Why: [`enforcement.md`](../architecture/enforcement.md).
 
 ## File size

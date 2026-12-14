@@ -202,10 +202,10 @@ def _convert_server_tools(
     from langchain_mcp_adapters.tools import convert_mcp_tool_to_langchain_tool
 
     lc_tools: list[Any] = []
-    for tool in raw_tools:
-        sanitized = _sanitize_tool_schema(tool.inputSchema)
+    for raw_tool in raw_tools:
+        sanitized = _sanitize_tool_schema(raw_tool.inputSchema)
         # Shallow copy to avoid mutating the original MCP tool
-        tool = tool.model_copy(update={"inputSchema": sanitized})
+        tool = raw_tool.model_copy(update={"inputSchema": sanitized})
         lc_tools.append(
             convert_mcp_tool_to_langchain_tool(
                 None,

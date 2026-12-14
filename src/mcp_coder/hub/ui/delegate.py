@@ -317,16 +317,19 @@ class CellDelegate(RowHeightDelegate):
             underlined.setUnderline(True)
             align = int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
             left = area.left()
-            for part, font, pen, elide in (
+            for raw_part, font, pen, elide in (
                 (prefix, opt.font, normal, False),
                 (link, underlined, colour, False),
                 (suffix, opt.font, normal, True),
             ):
                 width = area.right() - left + 1
-                if not part or width <= 0:
+                if not raw_part or width <= 0:
                     continue
-                if elide:
-                    part = metrics.elidedText(part, Qt.TextElideMode.ElideRight, width)
+                part = (
+                    metrics.elidedText(raw_part, Qt.TextElideMode.ElideRight, width)
+                    if elide
+                    else raw_part
+                )
                 painter.setFont(font)
                 painter.setPen(pen)
                 painter.drawText(

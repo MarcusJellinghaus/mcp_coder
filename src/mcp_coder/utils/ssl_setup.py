@@ -19,7 +19,7 @@ def ensure_truststore() -> None:
 
     Idempotent — calls truststore.inject_into_ssl() at most once.
     """
-    global _injected  # noqa: PLW0603  # pylint: disable=global-statement
+    global _injected  # noqa: PLW0603  # module-level state, reset by tests
     if _injected:
         return
     truststore.inject_into_ssl()

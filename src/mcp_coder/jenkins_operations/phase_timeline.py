@@ -175,8 +175,8 @@ CONTAINMENT_TOLERANCE_S = 0.1
 def _merged(intervals: list[Interval], lo: float, hi: float) -> list[Interval]:
     """Union of ``intervals`` clipped to ``[lo, hi]``, sorted and disjoint."""
     merged: list[Interval] = []
-    for a, b in sorted(intervals):
-        a, b = max(a, lo), min(b, hi)
+    for raw_a, raw_b in sorted(intervals):
+        a, b = max(raw_a, lo), min(raw_b, hi)
         if b <= a:
             continue
         if merged and a <= merged[-1][1]:

@@ -81,7 +81,7 @@ The general CI workflow structure is documented in [github.md](github.md#code-qu
 | `forbidden-calls` | — | `python tools/check_forbidden_calls.py` |
 | `import-linter` | `run_lint_imports_check` | `lint-imports` |
 | `vulture` | `run_vulture_check` | `vulture src tests vulture_whitelist.py --min-confidence 60` |
-| `pylint` | `run_pylint_check` | `pylint ./src ./tests ./tools` |
+| `pylint` | `run_pylint_check` | `pylint --jobs 0 ./src ./tests ./tools` |
 | `tach` | `run_tach_check` | `tach check` |
 | `deptry` | `run_deptry_check` | `deptry src` |
 

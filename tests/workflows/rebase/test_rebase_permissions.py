@@ -15,9 +15,9 @@ from mcp_coder.workflows.rebase_permissions import (
 _PATCH_PERMS = "mcp_coder.workflows.rebase_permissions.llm_permissions"
 
 _PYTHON_PERMS = [
-    "mcp__mcp-tools-py__run_pylint_check",
-    "mcp__mcp-tools-py__run_pytest_check",
     "mcp__mcp-tools-py__run_mypy_check",
+    "mcp__mcp-tools-py__run_ruff_check",
+    "mcp__mcp-tools-py__run_pytest_check",
 ]
 _COMMAND_PERMS = ["Bash(npm test)", "Bash(npm run lint)"]
 

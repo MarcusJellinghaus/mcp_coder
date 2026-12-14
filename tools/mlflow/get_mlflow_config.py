@@ -83,8 +83,8 @@ def parse_tracking_uri_simple(config_path: Path) -> str:
     try:
         with open(config_path, encoding="utf-8") as f:
             in_mlflow_section = False
-            for line in f:
-                line = line.strip()
+            for raw_line in f:
+                line = raw_line.strip()
 
                 # Check for [mlflow] section
                 if line == "[mlflow]":
