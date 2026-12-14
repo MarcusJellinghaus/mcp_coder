@@ -52,6 +52,12 @@ triangle: size = min(font_height * 0.6, rect.width() - 2, rect.height() - 2), at
 - Painting: `QImage` filled white, `QPainter`, `QStyleOption` initialised with
   `initFrom(QTreeView())`, rect = image rect, state `State_Children` → some
   pixel is not white; without `State_Children` → all pixels white.
+  These two alone also pass under plain Fusion, so add: paint with
+  `State_Children` twice, once with a small and once with a large option font
+  (`option.fontMetrics = QFontMetrics(font)`, rect large enough not to clamp);
+  the bounding box of non-white pixels is larger with the large font, and
+  larger than Fusion's 4×8 px arrow. This checks that `drawPrimitive` passes
+  the font height to `triangle`.
 - Window: `window.tree.style()` is a `BranchArrowStyle`,
   `baseStyle().name().lower() == "fusion"`; `window.tree.header().style()` is
   still a `FilterHeaderStyle`.

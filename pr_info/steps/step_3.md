@@ -82,6 +82,10 @@ Keep the moved helpers (`_row`, `_plain`, `_with_favourites`, `_with_label_group
   its key → new `FakeEngine` on the same settings path + new window + same
   snapshot → that node collapsed, all others expanded.
 - A later snapshot (refresh) and a sort (`window.model.sort(col)`) keep the collapse.
+  The refresh snapshot must change the structure (e.g. add a row, as
+  `test_user_collapse_is_respected_on_later_snapshots` does): a refresh without
+  a structural change emits no `layoutChanged`, so the test would pass whatever
+  the code does.
 - A new epic in a later snapshot appears expanded.
 - Expanding a collapsed node removes its key; save scheduled
   (`window._save_timer.isActive()`).
