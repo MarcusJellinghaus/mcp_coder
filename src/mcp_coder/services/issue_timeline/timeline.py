@@ -91,6 +91,25 @@ class Period:
 TimelineRow = Period | StateChange | BuildEntry
 
 
+@dataclass(frozen=True)
+class IssueTimeline:
+    """The timeline of one issue at load time, with the reason for each part that failed.
+
+    Attributes:
+        rows: Timeline rows sorted by time (``build_timeline``).
+        now: Load time; the current period's duration is "as of" this.
+        github_error: Why the GitHub part is missing; ``None`` when it loaded.
+        jenkins_error: Why the Jenkins part is missing; ``None`` when it loaded.
+        jenkins_note: Which builds were searched; set when the Jenkins part loaded.
+    """
+
+    rows: tuple[TimelineRow, ...]
+    now: datetime
+    github_error: str | None
+    jenkins_error: str | None
+    jenkins_note: str | None
+
+
 @functools.cache
 def _categories() -> dict[str, str]:
     """Read the categories of the bundled labels.json.
