@@ -100,7 +100,8 @@ class IssueTimeline:
         now: Load time; the current period's duration is "as of" this.
         github_error: Why the GitHub part is missing; ``None`` when it loaded.
         jenkins_error: Why the Jenkins part is missing; ``None`` when it loaded.
-        jenkins_note: Which builds were searched; set when the Jenkins part loaded.
+        jenkins_note: Which builds were searched and which were not loaded; set
+            when the Jenkins part loaded.
     """
 
     rows: tuple[TimelineRow, ...]
