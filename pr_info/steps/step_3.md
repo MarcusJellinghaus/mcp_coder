@@ -68,7 +68,10 @@ def place(start: float, phases: list[tuple[float, float, int]]) -> int: ...
 found = find_build_runs(job_path, number); if found.problem: return LlmPart((), found.problem.message, found.store)
 for run in found.runs, n in step_numbers(run.folder): params = read_step_params(...)
   start, end = parse_ts(params started_at / ended_at)
-  if start and not end: end = run.end_ms/1000 if run.end_ms else build_end (as UTC); status = NO_END_TIME
+  if start and not end:
+    # a resumed run keeps the previous step's end_time, which can precede this start
+    end = run.end_ms/1000 if run.end_ms and run.end_ms/1000 > start.timestamp() else build_end (as UTC)
+    status = NO_END_TIME
   tools = _tool_calls(read_tool_trace(...))
     # streamed: ToolCall(name, parse_ts(ts), timedelta(seconds=d) if d is not None else None) per tool_timings row
     # blocking (no "type", has name + args): ToolCall(name, None, None)
@@ -89,8 +92,9 @@ Patch `build_llm.find_build_runs` to return a `BuildRuns` whose runs point at
 - Steps with times: start / end / status / workflow / name read; steps of two
   runs merged and sorted by start.
 - Step without times: start / end None, sorted after timed steps.
-- Open step: ends at the run's `end_ms`; without one at `build_end`; status
-  `NO_END_TIME`.
+- Open step: ends at the run's `end_ms` when it is after the step's start;
+  without one at `build_end`; with a run `end_ms` earlier than the step's
+  start (resumed run) also at `build_end`; status `NO_END_TIME`.
 - Tool calls: name only when no `ts`; start and duration when a stamped result
   pairs; none when there is no trace file.
 - Tool calls from a langchain blocking trace (`{name, args, result}` entries
