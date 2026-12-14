@@ -28,7 +28,7 @@ Python quality tools (pytest, pylint, mypy, ruff, vulture, bandit, import-linter
 
 ## No import cycles
 
-Cycles make import order fragile and the layering meaningless. Two guards catch them, at different grain: [pylint `R0401`](https://pylint.readthedocs.io/en/stable/user_guide/messages/refactor/cyclic-import.html) ([`pyproject.toml`](../../pyproject.toml)) finds any cyclic import between modules and also runs locally, and tach `forbid_circular_dependencies` ([`tach.toml`](../../tach.toml)) catches cycles between the declared top-level modules. The `mlflow_logger_no_cycles` contract in [`.importlinter`](../../.importlinter) is not a general guard but a specific boundary: the MLflow logger must not import the modules that call it.
+Cycles make import order fragile and the layering meaningless. Two guards catch them, at different grain: [pylint `R0401`](https://pylint.readthedocs.io/en/stable/user_guide/messages/refactor/cyclic-import.html) ([`pyproject.toml`](../../pyproject.toml)) finds any cyclic import between modules and runs in CI on every push, and tach `forbid_circular_dependencies` ([`tach.toml`](../../tach.toml)) catches cycles between the declared top-level modules. The `mlflow_logger_no_cycles` contract in [`.importlinter`](../../.importlinter) is not a general guard but a specific boundary: the MLflow logger must not import the modules that call it.
 
 ## No dead code
 
