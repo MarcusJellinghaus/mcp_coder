@@ -61,9 +61,9 @@ See [step_5.md](./steps/step_5.md)
 ### Step 6: Hub switch — action, tree dialog with Copy as text, delete `hub/core/history.py`
 See [step_6.md](./steps/step_6.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 7: Docs — R-52, §4.13, `issue_builds` row, architecture tach bullets
 See [step_7.md](./steps/step_7.md)
