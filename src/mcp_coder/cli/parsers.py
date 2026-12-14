@@ -321,6 +321,55 @@ def add_config_parsers(subparsers: Any) -> None:
     )
 
 
+def _positive_int(value: str) -> int:
+    """Validate a positional issue number is a positive integer.
+
+    Returns:
+        Validated positive integer value.
+
+    Raises:
+        ArgumentTypeError: If value is not an integer of at least 1.
+    """
+    try:
+        ivalue = int(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(
+            f"issue must be an integer, got '{value}'"
+        ) from exc
+    if ivalue < 1:
+        raise argparse.ArgumentTypeError(f"issue must be positive, got {ivalue}")
+    return ivalue
+
+
+def add_issue_timeline_parser(subparsers: Any) -> None:
+    """Add the issue-timeline command parser."""
+    parser = subparsers.add_parser(
+        "issue-timeline",
+        help=COMMAND_DESCRIPTIONS["issue-timeline"],
+        formatter_class=WideHelpFormatter,
+        epilog=(
+            "Exit codes:\n"
+            "  0  Timeline printed; the issue exists and at least one part loaded\n"
+            "  1  Timeline printed, but the issue does not exist or every part failed\n"
+            "  2  Error (unknown --repo, no git repo or origin remote in the current\n"
+            "     directory, usage error)"
+        ),
+    )
+    parser.add_argument("issue", type=_positive_int, help="GitHub issue or PR number")
+    parser.add_argument(
+        "--repo",
+        metavar="REPO",
+        default=None,
+        help="Coordinator section name or owner/repo "
+        "(default: the current directory's origin remote)",
+    )
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        help="Print the timeline model as JSON",
+    )
+
+
 def add_verify_parser(subparsers: Any) -> None:
     """Add the verify command parser."""
     verify_parser = subparsers.add_parser(

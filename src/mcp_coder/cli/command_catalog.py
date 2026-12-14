@@ -43,6 +43,7 @@ COMMAND_DESCRIPTIONS: dict[str, str] = {
     "gh-tool issue-stats": "Display issue statistics by workflow status",
     "git-tool compact-diff": "Generate compact git diff suppressing moved-code blocks",
     "config get": "Print readable config.toml values with their source",
+    "issue-timeline": "Print an issue's timeline as text or JSON",
 }
 
 # (category_title, ordered command names) - the single readable layout source.
@@ -81,6 +82,7 @@ COMMAND_CATEGORIES: list[tuple[str, list[str]]] = [
             "gh-tool issue-stats",
             "git-tool compact-diff",
             "config get",
+            "issue-timeline",
         ],
     ),
 ]

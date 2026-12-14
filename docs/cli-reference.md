@@ -58,6 +58,7 @@ Automated stages, normally dispatched by the coordinator. See the [Development P
 | [`gh-tool issue-stats`](#gh-tool-issue-stats) | Display issue statistics by workflow status |
 | [`git-tool compact-diff`](#git-tool-compact-diff) | Generate compact git diff suppressing moved-code blocks |
 | [`config get`](#config-get) | Print readable config.toml values with their source |
+| [`issue-timeline`](#issue-timeline) | Print an issue's timeline as text or JSON |
 
 ## Global Options
 
@@ -621,6 +622,34 @@ mcp-coder git-tool compact-diff --exclude "*.log" --exclude "*.lock"
 ### config get
 
 Print the effective value of allowlisted `config.toml` keys, for skills that cannot read the file: `mcp-coder config get [SECTION[.KEY]] [--json]`. One key prints the bare value; a section or no argument prints `key = value` lines; `--json` adds each value's `source`. Other keys exit 2. Readable keys, output and exit codes: [Configuration](configuration/config.md#config-get).
+
+---
+
+### issue-timeline
+
+Print one issue's timeline — its status periods, state changes and executor builds, as the hub shows them — without opening the hub, for a terminal or an LLM session.
+
+```bash
+mcp-coder issue-timeline ISSUE [--repo REPO] [--json]
+```
+
+- `--repo` takes a `[coordinator.repos.<name>]` section name (exact) or `owner/repo` (case-insensitive). Without it, the origin remote of the current directory is matched by `owner/repo` against the sections. When no section matches the origin remote, only the GitHub part loads and the Jenkins part reports `no executor_job_path for <owner/repo>`.
+- Text output (default) is one line per row and per build, with a note for each part that failed.
+- `--json` prints the timeline model as compact JSON: every object carries `kind` (its type name, e.g. `IssueTimeline`, `Period`, `BuildEntry`), times are UTC ISO 8601 (`+00:00`), durations are seconds. The top-level object has `rows`, `now`, `github_error` and `jenkins_error` (the reason a part failed, `null` when it loaded), `jenkins_note` (which builds were searched) and `github_not_found` (GitHub answered 404 / 410).
+- Only the timeline goes to stdout; errors and logging go to stderr.
+
+Exit codes:
+
+| Code | Meaning |
+|------|---------|
+| 0 | Timeline printed; the issue exists and at least one part loaded |
+| 1 | Timeline printed, but the issue does not exist or every part failed |
+| 2 | Error: unknown `--repo`, no git repo or origin remote in the current directory, usage error |
+
+```bash
+mcp-coder issue-timeline 1838
+mcp-coder issue-timeline 1838 --repo mcp_coder --json
+```
 
 ---
 

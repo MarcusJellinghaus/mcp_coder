@@ -413,6 +413,7 @@ class TestTrafficLogContext:
             ),
             (argparse.Namespace(command="commit"), "commit"),
             (argparse.Namespace(command="coordinator"), "coordinator"),
+            (argparse.Namespace(command="issue-timeline"), "issue-timeline"),
         ],
     )
     def test_command_name(self, namespace: argparse.Namespace, expected: str) -> None:
