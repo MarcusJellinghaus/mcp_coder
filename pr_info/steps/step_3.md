@@ -99,3 +99,12 @@ lines, no children. Text: one line per comment, indented under its period / buil
 - the `dialog.notes.text() == NOTE` assertion expects `f"{NOTE}\n{NO_COMMENTS_NOTE}"`;
 - `test_notes_are_hidden_when_there_is_nothing_to_note` passes rows with one
   top-level `CommentEntry` (and `jenkins_note=None`).
+
+## Checks
+
+Besides the unit tests of the changed modules, run the dialog tests with their
+marker: the unit filter and the `implement_final` gate both skip them.
+
+```python
+mcp__mcp-tools-py__run_pytest_check(markers=["hub_ui_integration"], extra_args=["tests/hub/ui/test_history_dialog.py"])
+```
