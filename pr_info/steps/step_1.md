@@ -125,7 +125,10 @@ does); `LinkIndex` from `mcp_coder.hub.core.model`; build the
 `JenkinsCell` inline as in `tests/hub/core/columns/test_jenkins.py::_cell`.
 
 Tests:
-1. `test_symbols_are_in_row_reading_order` — `[(e.glyph, e.column) for e in SYMBOLS] == [(g, c) for g, c, _ in CASES]`.
+1. `test_symbols_are_in_row_reading_order` — `[(e.glyph, e.column) for e in SYMBOLS] == [(g, c) for g, c, _ in CASES]`,
+   and `[e.column.order for e in SYMBOLS] == sorted(e.column.order for e in SYMBOLS)`
+   (Decision 4: column `order` first, so a reordered column or a misplaced
+   entry fails too).
 2. `test_each_glyph_is_what_the_cell_shows` — parametrised over `CASES`: `glyph in produced`.
 
 Formatter tests, next to their modules' existing tests:
