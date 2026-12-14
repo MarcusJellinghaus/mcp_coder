@@ -26,6 +26,7 @@ unreadable stdin keep abstaining.
 - New `test_decide_denies(payload: object) -> None`:
   - parametrized with **every Bash case** currently in `test_decide_abstains`, including
     `{"tool_name": "Bash"}`, `_bash(12)` and `{"tool_name": "Bash", "tool_input": "mcp-coder gh-tool merge-pr 12"}`;
+  - plus one new case, `_bash("echo waiting")`: the read-only command that got through in the incident;
   - asserts `hook.decide(payload) == hook.DENY`.
 - `test_decide_abstains`: keeps only the non-Bash cases,
   `{"tool_name": "mcp__mcp-workspace__git_push", "tool_input": {}}` and `[]`. It still asserts `is None`.

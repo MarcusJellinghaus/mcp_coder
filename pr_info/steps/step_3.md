@@ -32,7 +32,9 @@
    so on.
 2. Change **"Failures"** to:
    > If the operation's own call prompts, is refused or fails, stop and report. Never retry another way.
-   > A denied extra call: don't retry it; in a `merge`, still end your turn with `waiting: <log path>`.
+   > A denied extra call before the completion notice: don't retry it; in a `merge`, still end your turn with
+   > `waiting: <log path>`. After the completion notice, always go on to `read_file` the log and send the
+   > final report, never another `waiting:` message.
 
 Frontmatter: unchanged.
 

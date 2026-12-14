@@ -37,7 +37,8 @@ Fix three gaps in `/epic_run`'s merge path through the `epic-run-operator` agent
 KISS choices:
 - `DENY` is one module constant next to `ALLOW`, with no separate reason constant.
 - `decide` changes only its final return.
-- The existing Bash test cases move from the abstain test to a deny test; no new cases.
+- The existing Bash test cases move from the abstain test to a deny test. The only new case is
+  `_bash("echo waiting")`, the read-only command that got through in the incident.
 - The skill's interim rule lives once in "Merging" → "How"; the event list only points to it.
 
 ## Files modified (none created besides these plan files)
