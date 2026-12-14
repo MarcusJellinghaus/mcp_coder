@@ -160,9 +160,9 @@ def command_toolkit() -> Iterator[None]:
 def test_rendered_prompt_python_toolkit(tmp_path: Path) -> None:
     """``PythonToolkit``: the MCP check tools are named; shell stays banned."""
     prompt = _render(llm_permissions(tmp_path, "claude", "rebase"))
+    # Only tools granted at the rebase depth by every mcp-tools-py version.
     for tool in (
         "mcp__mcp-tools-py__run_pytest_check",
-        "mcp__mcp-tools-py__run_pylint_check",
         "mcp__mcp-tools-py__run_mypy_check",
     ):
         assert tool in prompt
