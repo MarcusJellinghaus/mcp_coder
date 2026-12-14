@@ -560,6 +560,11 @@ def test_build_timeline_build_match_wins_over_time() -> None:
             id="build-not-loaded",
         ),
         pytest.param(
+            _failure_body("https://jenkins/job/Windows-Agents/job/Other/5/"),
+            True,
+            id="same-number-other-job",
+        ),
+        pytest.param(
             _failure_body("https://jenkins/job/Windows-Agents/job/Executor/"),
             True,
             id="job-url",
@@ -592,11 +597,11 @@ def test_build_timeline_comment_at_period_end_goes_to_next_period() -> None:
     assert busy.comments == (comment,)
 
 
-def test_build_timeline_comment_after_now_in_current_period() -> None:
+def test_build_timeline_comment_after_now_is_top_level() -> None:
     comment = _comment(70)
     rows = build_timeline(_BUSY_CHANGES, [], _m(60), comments=[comment])
-    current = next(p for p in _periods(rows) if p.current)
-    assert current.comments == (comment,)
+    assert rows[-1] == comment
+    assert all(p.comments == () for p in _periods(rows))
 
 
 def test_build_timeline_period_comments_keep_input_order() -> None:

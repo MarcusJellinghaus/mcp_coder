@@ -492,15 +492,16 @@ def _attach_comments_to_builds(
 def _period_index(rows: _PeriodRows, at: datetime | None) -> int | None:
     """Return the row index of the period running at ``at``.
 
-    A period's window is ``[start, start + duration)``; the current period is
-    open-ended. Periods without a duration match nothing.
+    A period's window is ``[start, start + duration)``; the current period's
+    ends at ``now``, so a comment after ``now`` matches nothing. Periods
+    without a duration match nothing.
     """
     if at is None:
         return None
     for index, row in enumerate(rows):
         if not isinstance(row, Period) or row.duration is None:
             continue
-        if row.start <= at and (row.current or at < row.start + row.duration):
+        if row.start <= at < row.start + row.duration:
             return index
     return None
 
