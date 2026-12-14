@@ -83,6 +83,20 @@ def fixture_clear_dialogs() -> Iterator[None]:
     history_dialog.DIALOGS.clear()
 
 
+@pytest.fixture(autouse=True, name="_clear_build_dialogs")
+def fixture_clear_build_dialogs() -> Iterator[None]:
+    """Start and end every test with no open build timeline dialog."""
+    from mcp_coder.hub.ui import build_timeline_dialog
+
+    for dialog in list(build_timeline_dialog.BUILD_DIALOGS.values()):
+        dialog.close()
+    build_timeline_dialog.BUILD_DIALOGS.clear()
+    yield
+    for dialog in list(build_timeline_dialog.BUILD_DIALOGS.values()):
+        dialog.close()
+    build_timeline_dialog.BUILD_DIALOGS.clear()
+
+
 def _no_run(action_id: str, key: Any, repo: Any) -> None:
     del action_id, key, repo
 
@@ -91,13 +105,23 @@ def _engine(tmp_path: Path) -> FakeEngine:
     return FakeEngine(settings_path=tmp_path / "hub.json")
 
 
-def _open(tmp_path: Path, timeline: IssueTimeline) -> Any:
+def _open(
+    tmp_path: Path, timeline: IssueTimeline, engine: FakeEngine | None = None
+) -> Any:
     from mcp_coder.hub.ui.history_dialog import DIALOGS, open_history_dialog
 
     open_history_dialog(
-        ActionResult(ok=True, payload=timeline), KEY, None, _engine(tmp_path), _no_run
+        ActionResult(ok=True, payload=timeline),
+        KEY,
+        None,
+        engine or _engine(tmp_path),
+        _no_run,
     )
     return DIALOGS[KEY]
+
+
+def _menu_action(menu: Any, text: str) -> Any:
+    return next(a for a in menu.actions() if a.text() == text)
 
 
 def _window(qtbot: Any, make_hub_window: Callable[..., Any], tmp_path: Path) -> Any:
@@ -324,3 +348,100 @@ def test_new_dialog_is_not_parented_to_another_history_dialog(
     assert second.isVisible()
     second.close()
     qtbot.waitUntil(lambda: other not in DIALOGS, timeout=2000)
+
+
+JOB = "Windows-Agents/Executor"
+
+
+def test_build_menu_on_a_build_row_has_its_entries(qtbot: Any, tmp_path: Path) -> None:
+    del qtbot
+    dialog = _open(tmp_path, _timeline())
+    period = dialog.tree.topLevelItem(0)
+
+    menu = dialog.build_menu(period.child(0))
+
+    assert [a.text() for a in menu.actions()] == ["Build timeline…", "Open console"]
+    assert dialog.build_menu(period) is None
+    assert dialog.build_menu(None) is None
+
+
+def test_build_timeline_entry_opens_the_build_dialog(
+    qtbot: Any, tmp_path: Path
+) -> None:
+    from mcp_coder.hub.ui.build_timeline_dialog import BUILD_DIALOGS
+
+    del qtbot
+    engine = _engine(tmp_path)
+    dialog = _open(tmp_path, _timeline(), engine)
+    menu = dialog.build_menu(dialog.tree.topLevelItem(0).child(0))
+
+    _menu_action(menu, "Build timeline…").trigger()
+
+    build_dialog = BUILD_DIALOGS[(JOB, 7)]
+    assert engine.build_phases_calls == [(JOB, 7)]
+    assert build_dialog.parentWidget() is not dialog
+    assert build_dialog.isVisible()
+
+
+def test_open_console_entry_opens_the_console(
+    qtbot: Any, opened_urls: list[Any], tmp_path: Path
+) -> None:
+    from PySide6.QtCore import QUrl
+
+    del qtbot
+    dialog = _open(tmp_path, _timeline())
+    menu = dialog.build_menu(dialog.tree.topLevelItem(0).child(0))
+
+    _menu_action(menu, "Open console").trigger()
+
+    assert opened_urls == [QUrl(CONSOLE)]
+
+
+def test_closing_history_leaves_the_build_dialog_open(
+    qtbot: Any, tmp_path: Path
+) -> None:
+    from mcp_coder.hub.ui.build_timeline_dialog import BUILD_DIALOGS
+    from mcp_coder.hub.ui.history_dialog import DIALOGS
+
+    dialog = _open(tmp_path, _timeline())
+    menu = dialog.build_menu(dialog.tree.topLevelItem(0).child(0))
+    _menu_action(menu, "Build timeline…").trigger()
+    build_dialog = BUILD_DIALOGS[(JOB, 7)]
+
+    dialog.close()
+    qtbot.waitUntil(lambda: KEY not in DIALOGS, timeout=2000)
+
+    assert BUILD_DIALOGS.get((JOB, 7)) is build_dialog
+    assert build_dialog.isVisible()
+
+
+def test_history_is_not_parented_to_an_active_build_dialog(
+    qtbot: Any, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from PySide6.QtWidgets import QApplication, QWidget
+
+    from mcp_coder.hub.ui.build_timeline_dialog import (
+        BUILD_DIALOGS,
+        open_build_timeline_dialog,
+    )
+    from mcp_coder.hub.ui.history_dialog import DIALOGS, open_history_dialog
+
+    main = QWidget()
+    engine = _engine(tmp_path)
+    build_dialog = open_build_timeline_dialog((JOB, 7), engine, main)
+    monkeypatch.setattr(
+        QApplication, "activeWindow", staticmethod(lambda: build_dialog)
+    )
+
+    result = ActionResult(ok=True, payload=_timeline())
+    open_history_dialog(result, KEY, None, engine, _no_run)
+    history = DIALOGS[KEY]
+
+    assert history.parentWidget() is not build_dialog
+    assert history.parentWidget() is main
+    build_dialog.close()
+    qtbot.waitUntil(lambda: (JOB, 7) not in BUILD_DIALOGS, timeout=2000)
+    assert DIALOGS.get(KEY) is history
+    assert history.isVisible()
+    history.close()
+    qtbot.waitUntil(lambda: KEY not in DIALOGS, timeout=2000)
