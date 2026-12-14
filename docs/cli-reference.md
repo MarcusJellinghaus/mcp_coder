@@ -635,7 +635,7 @@ mcp-coder issue-timeline ISSUE [--repo REPO] [--json]
 
 - `--repo` takes a `[coordinator.repos.<name>]` section name (exact) or `owner/repo` (case-insensitive). Without it, the origin remote of the current directory is matched by `owner/repo` against the sections. When no section matches the origin remote, only the GitHub part loads and the Jenkins part reports `no executor_job_path for <owner/repo>`.
 - Text output (default) is one line per row and per build, with a note for each part that failed.
-- `--json` prints the timeline model as compact JSON: every object carries `kind` (its type name, e.g. `IssueTimeline`, `Period`, `BuildEntry`), times are UTC ISO 8601 (`+00:00`), durations are seconds. The top-level object has `rows`, `now`, `github_error` and `jenkins_error` (the reason a part failed, `null` when it loaded), `jenkins_note` (which builds were searched) and `github_not_found` (GitHub answered 404 / 410).
+- `--json` prints the timeline model as compact JSON: every object carries `kind` (its type name, e.g. `IssueTimeline`, `Period`, `BuildEntry`), times are UTC ISO 8601 (`+00:00`), durations are seconds. The top-level object has `rows`, `now`, `github_error`, `jenkins_error` and `comments_error` (the reason a part failed, `null` when it loaded), `jenkins_note` (which builds were searched) and `github_not_found` (GitHub answered 404 / 410).
 - Only the timeline goes to stdout; errors and logging go to stderr.
 
 Exit codes:

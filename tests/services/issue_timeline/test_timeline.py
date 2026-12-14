@@ -765,17 +765,13 @@ def test_issue_timeline_github_not_found_defaults_to_false() -> None:
         pytest.param("github down", None, None, id="github-failed"),
         pytest.param(None, "jenkins down", None, id="jenkins-failed"),
         pytest.param(None, None, "comments down", id="comments-failed"),
-        pytest.param(
-            "github down", "jenkins down", "comments down", id="all-failed"
-        ),
+        pytest.param("github down", "jenkins down", "comments down", id="all-failed"),
     ],
 )
 def test_issue_timeline_part_errors(
     github_error: str | None, jenkins_error: str | None, comments_error: str | None
 ) -> None:
-    timeline = IssueTimeline(
-        (), T0, github_error, jenkins_error, None, comments_error
-    )
+    timeline = IssueTimeline((), T0, github_error, jenkins_error, None, comments_error)
 
     assert timeline.part_errors() == {
         "github": github_error,
