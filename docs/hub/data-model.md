@@ -442,6 +442,7 @@ An unreadable `hub.json` (not a JSON object, zero bytes, NUL bytes) → the sett
 | `filters` | `{show_bot, show_human, show_unassigned, show_favourites: bool}` | H1a (`show_favourites` F11) | `{true, true, true, true}`; `show_favourites` is the Pinned & starred group switch (View menu), the others are the Show buttons | R-02, R-03, R-100 |
 | `column_filters` | `{<column id>: list[str]}` excluded values | F8 | `{}` | R-108 |
 | `table`, `window` | sort, widths, visible columns; geometry | H1b | `ColumnSpec.default_visible` | R-14 |
+| `collapsed` | sorted `list` of `[repo, number]`: tree nodes the user collapsed; key = the top-level node's header issue, else the node key (sentinels for Pinned & starred, Label: X, Pull requests without issue); validated on load (`load_collapsed`); an issue entry is pruned when its repo has scope rows, is fetched and error-free and the issue is closed or missing; cleared by View → Reset layout | hub UI (#1854) | absent = none collapsed | R-10 |
 | `tray` | `{close_to_tray: bool}` | F11 | `{true}` | R-105 |
 | `repo_extras.<name>.chore_label` | `str` per repo; empty = default | F12 | `chores` | R-102 |
 | `log` | `{level}` | F6 | `INFO` | R-82 |
