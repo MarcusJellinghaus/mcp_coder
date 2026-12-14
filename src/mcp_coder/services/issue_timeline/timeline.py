@@ -1,23 +1,34 @@
 """Issue timeline model and rules.
 
-A pure module: no I/O, no ``hub``, no Qt. Holds the timeline types, the
-parsing of GitHub issue events and the pairing of unlabeled / labeled
-status events into status changes.
+A pure module: no network I/O, no ``hub``, no Qt. Holds the timeline types,
+the parsing of GitHub issue events, the pairing of unlabeled / labeled status
+events into status changes, and ``build_timeline``, which turns those changes
+and the issue's builds into periods with roles, durations and child builds.
+The only file read is the bundled ``labels.json``, cached in-process.
 """
 
 from __future__ import annotations
 
+import functools
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
+from typing import Literal
 
+from mcp_coder.config.label_config import get_labels_config_path, load_labels_config
+from mcp_coder.config.workflow_mapping import BUSY_OF_STEP
 from mcp_coder.jenkins_operations.models import BuildInfo
 from mcp_coder.mcp_workspace_github import EventData
 
 STATUS_PREFIX = "status-"
 STATUS_PAIR_WINDOW_SECONDS = 5
 
+BUILD_START_TOLERANCE = timedelta(minutes=2)
+"""Dispatch starts the build before it writes the bot_busy label (coordinator dispatch_workflow)."""
+
 _STATE_EVENTS = ("closed", "reopened")
+
+Role = Literal["coordinator", "bot", "human"]
 
 
 @dataclass(frozen=True)
@@ -45,6 +56,71 @@ class BuildEntry:
 
     build: BuildInfo
     step: str
+
+
+@dataclass(frozen=True)
+class Period:
+    """One row with Phase and Who: a status period, a reopen, or a change without duration.
+
+    Attributes:
+        start: Start time, aware UTC.
+        label: Status label of the period; ``None`` after a one-sided removal.
+        from_label: Status label before the change.
+        role: Who made the transition, derived from the labels.
+        actor: GitHub login of the event's actor.
+        duration: ``None`` for a change while closed or a one-sided removal.
+        current: The period runs until the load time (``now``).
+        reopened: Started by a reopen, not by a status change.
+        builds: Builds that ran in this ``bot_busy`` period, by start time.
+        bot_build: For a bot transition, the newest build of the busy period
+            it ends.
+    """
+
+    start: datetime
+    label: str | None
+    from_label: str | None
+    role: Role
+    actor: str | None
+    duration: timedelta | None
+    current: bool = False
+    reopened: bool = False
+    builds: tuple[BuildEntry, ...] = ()
+    bot_build: BuildEntry | None = None
+
+
+TimelineRow = Period | StateChange | BuildEntry
+
+
+@functools.cache
+def _categories() -> dict[str, str]:
+    """Read the categories of the bundled labels.json.
+
+    Returns:
+        Status label name -> category, for the labels that have one.
+    """
+    config = load_labels_config(get_labels_config_path())
+    return {
+        item["name"]: item["category"]
+        for item in config["workflow_labels"]
+        if "category" in item
+    }
+
+
+def label_category(label: str | None) -> str | None:
+    """Return the ``labels.json`` category of ``label``; ``None`` when unknown."""
+    if label is None:
+        return None
+    return _categories().get(label)
+
+
+def _role(from_label: str | None, to_label: str | None) -> Role:
+    """Return who makes the transition ``from_label -> to_label``."""
+    from_category = label_category(from_label)
+    if from_category == "bot_pickup" and label_category(to_label) == "bot_busy":
+        return "coordinator"
+    if from_category == "bot_busy":
+        return "bot"
+    return "human"
 
 
 _TimedEvent = tuple[datetime, EventData]
@@ -152,4 +228,166 @@ def changes_from_events(
     changes: list[StatusChange | StateChange] = [*_pair_status_events(timed), *states]
     return sorted(
         changes, key=lambda change: (change.at, isinstance(change, StatusChange))
+    )
+
+
+_PeriodRows = list[Period | StateChange]
+
+
+def _period_rows(
+    changes: Sequence[StatusChange | StateChange], now: datetime
+) -> tuple[_PeriodRows, dict[int, int]]:
+    """Turn sorted changes into period and close rows.
+
+    Returns:
+        The rows in change order, and for each period started by a transition
+        out of a running period, row index -> row index of the period it ended.
+    """
+    rows: _PeriodRows = []
+    ended_by: dict[int, int] = {}
+    is_open = True
+    label: str | None = None
+    running: int | None = None
+
+    def end(at: datetime, current: bool = False) -> int | None:
+        """End the running period at ``at``.
+
+        Returns:
+            The row index of the ended period; ``None`` when none was running.
+        """
+        nonlocal running
+        index, running = running, None
+        if index is not None:
+            period = rows[index]
+            if isinstance(period, Period):
+                rows[index] = replace(
+                    period, duration=at - period.start, current=current
+                )
+        return index
+
+    for change in changes:
+        if isinstance(change, StateChange):
+            end(change.at)
+            if change.event == "reopened":
+                is_open = True
+                rows.append(
+                    Period(
+                        change.at,
+                        label,
+                        label,
+                        "human",
+                        change.actor,
+                        None,
+                        reopened=True,
+                    )
+                )
+                running = len(rows) - 1
+            else:
+                is_open = False
+                rows.append(change)
+            continue
+        from_label = change.from_label or label
+        label = change.to_label
+        period = Period(
+            change.at,
+            change.to_label,
+            from_label,
+            _role(from_label, change.to_label),
+            change.actor,
+            None,
+        )
+        if not is_open:
+            rows.append(period)
+            continue
+        previous = end(change.at)
+        rows.append(period)
+        if previous is not None:
+            ended_by[len(rows) - 1] = previous
+        if change.to_label:
+            running = len(rows) - 1
+    end(now, current=True)
+    return rows, ended_by
+
+
+def _build_key(entry: BuildEntry) -> tuple[datetime, int]:
+    return entry.build.timestamp, entry.build.number
+
+
+def _attach_builds(
+    rows: _PeriodRows, builds: Sequence[BuildEntry]
+) -> tuple[dict[int, list[BuildEntry]], list[BuildEntry]]:
+    """Assign each build to the ``bot_busy`` period it ran in.
+
+    A period's window is ``[start - BUILD_START_TOLERANCE, end)``. Among
+    several matching periods the one labelled ``BUSY_OF_STEP[step]`` wins,
+    then the latest-starting one.
+
+    Returns:
+        Row index -> builds of that period, and the builds matching no period.
+    """
+    busy = [
+        (index, row.start, row.start + row.duration, row.label)
+        for index, row in enumerate(rows)
+        if isinstance(row, Period)
+        and row.duration is not None
+        and label_category(row.label) == "bot_busy"
+    ]
+    children: dict[int, list[BuildEntry]] = {}
+    top_level: list[BuildEntry] = []
+    for entry in builds:
+        at = entry.build.timestamp
+        hits = [
+            (index, start, label)
+            for index, start, end, label in busy
+            if start - BUILD_START_TOLERANCE <= at < end
+        ]
+        if not hits:
+            top_level.append(entry)
+            continue
+        busy_label = BUSY_OF_STEP.get(entry.step)
+        best = max(hits, key=lambda hit: (hit[2] == busy_label, hit[1]))
+        children.setdefault(best[0], []).append(entry)
+    return children, top_level
+
+
+def _row_time(row: TimelineRow) -> datetime:
+    if isinstance(row, Period):
+        return row.start
+    if isinstance(row, StateChange):
+        return row.at
+    return row.build.timestamp
+
+
+def build_timeline(
+    changes: Sequence[StatusChange | StateChange],
+    builds: Sequence[BuildEntry],
+    now: datetime,
+) -> tuple[TimelineRow, ...]:
+    """Return the timeline rows of an issue, sorted by time.
+
+    Args:
+        changes: Status and state changes, sorted as ``changes_from_events``
+            returns them.
+        builds: The issue's executor builds.
+        now: Load time; the last running period lasts until it.
+
+    Returns:
+        Periods (with their builds as children), close rows and the builds
+        outside every ``bot_busy`` period. At equal times a period or close
+        sorts before a build.
+    """
+    rows, ended_by = _period_rows(changes, now)
+    children, top_level = _attach_builds(rows, builds)
+    for index, entries in children.items():
+        period = rows[index]
+        if isinstance(period, Period):
+            rows[index] = replace(period, builds=tuple(sorted(entries, key=_build_key)))
+    for index, ended in ended_by.items():
+        period = rows[index]
+        if isinstance(period, Period) and period.role == "bot" and children.get(ended):
+            newest = max(children[ended], key=_build_key)
+            rows[index] = replace(period, bot_build=newest)
+    timeline: list[TimelineRow] = [*rows, *top_level]
+    return tuple(
+        sorted(timeline, key=lambda row: (_row_time(row), isinstance(row, BuildEntry)))
     )

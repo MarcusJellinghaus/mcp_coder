@@ -1,4 +1,4 @@
-"""Tests for services.issue_timeline.timeline: event parsing and pairing."""
+"""Tests for services.issue_timeline.timeline: parsing, pairing, build_timeline."""
 
 from __future__ import annotations
 
@@ -6,15 +6,28 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from mcp_coder.jenkins_operations.models import BuildInfo
 from mcp_coder.mcp_workspace_github import EventData
 from mcp_coder.services.issue_timeline.timeline import (
+    BUILD_START_TOLERANCE,
+    BuildEntry,
+    Period,
     StateChange,
     StatusChange,
+    build_timeline,
     changes_from_events,
+    label_category,
     parse_event_time,
 )
 
 T0 = datetime(2026, 1, 1, 10, 0, 0, tzinfo=UTC)
+
+P03 = "status-03:planning"  # bot_busy of create-plan
+P04 = "status-04:plan-review"  # human_action
+P05 = "status-05:plan-ready"  # bot_pickup
+P06 = "status-06:implementing"  # bot_busy of implement
+P07 = "status-07:code-review"  # human_action
+MERGED = "status-99:merged"
 
 
 def _iso(at: datetime) -> str:
@@ -208,3 +221,211 @@ def test_changes_from_events_state_change_first_at_equal_time() -> None:
         StateChange(T0, "closed", "bob"),
         StatusChange(T0, None, "status-09:done", "bob"),
     ]
+
+
+# --- build_timeline ---------------------------------------------------------
+
+
+def _m(minutes: float) -> datetime:
+    return T0 + timedelta(minutes=minutes)
+
+
+def _sc(
+    minutes: float, frm: str | None, to: str | None, actor: str | None = "alice"
+) -> StatusChange:
+    return StatusChange(_m(minutes), frm, to, actor)
+
+
+def _build(number: int, minutes: float, step: str = "implement") -> BuildEntry:
+    return BuildEntry(
+        BuildInfo(
+            job_path="Windows-Agents/Executor",
+            folder="Windows-Agents",
+            job_name="Executor",
+            number=number,
+            status="SUCCESS",
+            timestamp=_m(minutes),
+            duration_ms=None,
+            url=f"https://jenkins/job/Executor/{number}/",
+        ),
+        step,
+    )
+
+
+def _periods(rows: tuple[object, ...]) -> list[Period]:
+    return [row for row in rows if isinstance(row, Period)]
+
+
+@pytest.mark.parametrize(
+    ("label", "expected"),
+    [
+        (P05, "bot_pickup"),
+        (P06, "bot_busy"),
+        (P07, "human_action"),
+        ("status-xx:unknown", None),
+        (None, None),
+    ],
+)
+def test_label_category(label: str | None, expected: str | None) -> None:
+    assert label_category(label) == expected
+
+
+def test_build_timeline_periods_durations_and_roles() -> None:
+    changes: list[StatusChange | StateChange] = [
+        _sc(0, None, P04),
+        _sc(10, P04, P05, "alice"),
+        _sc(20, P05, P06, "bot"),
+        _sc(50, P06, P07, "bot"),
+    ]
+    rows = build_timeline(changes, [], _m(60))
+    assert rows == (
+        Period(_m(0), P04, None, "human", "alice", timedelta(minutes=10)),
+        Period(_m(10), P05, P04, "human", "alice", timedelta(minutes=10)),
+        Period(_m(20), P06, P05, "coordinator", "bot", timedelta(minutes=30)),
+        Period(_m(50), P07, P06, "bot", "bot", timedelta(minutes=10), current=True),
+    )
+
+
+def test_build_timeline_empty() -> None:
+    assert build_timeline([], [], _m(60)) == ()
+
+
+def test_build_timeline_close_stops_the_clock() -> None:
+    closed = StateChange(_m(10), "closed", "bob")
+    rows = build_timeline([_sc(0, None, P07), closed], [], _m(60))
+    assert rows == (
+        Period(_m(0), P07, None, "human", "alice", timedelta(minutes=10)),
+        closed,
+    )
+    assert not any(p.current for p in _periods(rows))
+
+
+def test_build_timeline_change_while_closed_has_no_duration() -> None:
+    closed = StateChange(_m(10), "closed", "bob")
+    rows = build_timeline(
+        [_sc(0, None, P07), closed, _sc(11, P07, MERGED, "bob")], [], _m(60)
+    )
+    assert rows[-1] == Period(_m(11), MERGED, P07, "human", "bob", None)
+    assert not any(p.current for p in _periods(rows))
+
+
+def test_build_timeline_reopen_restarts_with_last_known_label() -> None:
+    changes: list[StatusChange | StateChange] = [
+        _sc(0, None, P07),
+        StateChange(_m(10), "closed", "bob"),
+        _sc(11, P07, P04, "bob"),
+        StateChange(_m(20), "reopened", "carol"),
+    ]
+    rows = build_timeline(changes, [], _m(60))
+    assert rows[2] == Period(_m(11), P04, P07, "human", "bob", None)
+    assert rows[-1] == Period(
+        _m(20),
+        P04,
+        P04,
+        "human",
+        "carol",
+        timedelta(minutes=40),
+        current=True,
+        reopened=True,
+    )
+
+
+def test_build_timeline_one_sided_labeled_takes_role_from_running_label() -> None:
+    rows = build_timeline(
+        [_sc(0, None, P06, "bot"), _sc(10, None, P07, "bot")], [], _m(60)
+    )
+    assert rows == (
+        Period(_m(0), P06, None, "human", "bot", timedelta(minutes=10)),
+        Period(_m(10), P07, P06, "bot", "bot", timedelta(minutes=50), current=True),
+    )
+
+
+def test_build_timeline_one_sided_unlabeled_ends_the_running_period() -> None:
+    rows = build_timeline([_sc(0, None, P07), _sc(10, P07, None, "bob")], [], _m(60))
+    assert rows == (
+        Period(_m(0), P07, None, "human", "alice", timedelta(minutes=10)),
+        Period(_m(10), None, P07, "human", "bob", None),
+    )
+    assert not any(p.current for p in _periods(rows))
+
+
+_BUSY_CHANGES: list[StatusChange | StateChange] = [
+    _sc(0, None, P05),
+    _sc(10, P05, P06, "bot"),
+    _sc(40, P06, P07, "bot"),
+]
+
+
+@pytest.mark.parametrize(
+    ("minutes", "attached"),
+    [
+        pytest.param(15, True, id="inside"),
+        pytest.param(10, True, id="at-start"),
+        pytest.param(
+            10 - BUILD_START_TOLERANCE / timedelta(minutes=1) + 0.5,
+            True,
+            id="within-tolerance",
+        ),
+        pytest.param(
+            10 - BUILD_START_TOLERANCE / timedelta(minutes=1) - 0.5,
+            False,
+            id="before-tolerance",
+        ),
+        pytest.param(40, False, id="at-end-exclusive"),
+        pytest.param(45, False, id="after-end"),
+    ],
+)
+def test_build_timeline_attaches_build_to_busy_period(
+    minutes: float, attached: bool
+) -> None:
+    build = _build(7, minutes)
+    rows = build_timeline(_BUSY_CHANGES, [build], _m(60))
+    busy = next(p for p in _periods(rows) if p.label == P06)
+    if attached:
+        assert busy.builds == (build,)
+        assert build not in rows
+    else:
+        assert busy.builds == ()
+        assert build in rows
+
+
+@pytest.mark.parametrize(
+    ("step", "winner"),
+    [
+        pytest.param("implement", P06, id="busy-label-of-step-wins-over-earlier"),
+        pytest.param("create-plan", P03, id="busy-label-of-step-wins-over-later"),
+        pytest.param("fix-ci", P06, id="no-label-match-latest-start-wins"),
+    ],
+)
+def test_build_timeline_overlapping_candidates(step: str, winner: str) -> None:
+    changes: list[StatusChange | StateChange] = [
+        _sc(0, None, P03, "bot"),
+        _sc(10, P03, P04, "bot"),
+        _sc(11, P04, P06, "bot"),
+        _sc(30, P06, P07, "bot"),
+    ]
+    build = _build(3, 9.5, step)
+    rows = build_timeline(changes, [build], _m(60))
+    with_build = [p.label for p in _periods(rows) if p.builds]
+    assert with_build == [winner]
+
+
+def test_build_timeline_bot_build_is_newest_build_of_ended_busy_period() -> None:
+    older, newer = _build(1, 12), _build(2, 25)
+    rows = build_timeline(_BUSY_CHANGES, [newer, older], _m(60))
+    busy = next(p for p in _periods(rows) if p.label == P06)
+    after = next(p for p in _periods(rows) if p.label == P07)
+    assert busy.builds == (older, newer)
+    assert after.role == "bot"
+    assert after.bot_build == newer
+    assert all(p.bot_build is None for p in _periods(rows) if p is not after)
+
+
+def test_build_timeline_rows_sorted_period_before_build_at_same_time() -> None:
+    early, same = _build(1, -5, "create-plan"), _build(2, 0, "create-plan")
+    rows = build_timeline([_sc(0, None, P04)], [same, early], _m(60))
+    assert rows == (
+        early,
+        Period(_m(0), P04, None, "human", "alice", timedelta(minutes=60), current=True),
+        same,
+    )
