@@ -27,6 +27,7 @@ from ..core.options import HubOptions
 from . import extensions, layout, persistence, theme
 from .adapter import QtSnapshotBridge
 from .base import HubEngineLike
+from .branch_style import BranchArrowStyle
 from .chrome import apply_chrome
 from .delegate import install_delegates
 from .expansion import TreeExpansion
@@ -157,6 +158,10 @@ class HubMainWindow(WindowChrome):
         tree.setModel(self.model)
         # Expand arrows and indentation sit in Title, so Repo and Issue stay aligned.
         tree.setTreePosition(self._title_column)
+        # Font-sized ▸/▾ arrows; the header keeps the style filter_header sets.
+        branch_style = BranchArrowStyle()
+        branch_style.setParent(tree)  # keeps it alive
+        tree.setStyle(branch_style)
 
         header = tree.header()
         # Title takes the leftover width (TitleFitter), not the last section.
