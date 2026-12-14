@@ -77,9 +77,12 @@ from mcp_workspace.github_operations.issues import (
     IssueData,
     IssueEventType,
     IssueManager,
+    IssuePR,
+    IssuePRs,
     create_empty_issue_data,
     get_all_cached_issues,
     get_issue_cache_last_checked,
+    query_issue_prs,
     refresh_issue_in_cache,
     update_issue_labels_in_cache,
 )
@@ -159,6 +162,9 @@ __all__: list[str] = [
     "get_issue_cache_last_checked",
     "update_issue_labels_in_cache",
     "refresh_issue_in_cache",
+    "IssuePR",
+    "IssuePRs",
+    "query_issue_prs",
     "check_linked_branch",
     "LinkedBranchStatus",
     # Base branch detection

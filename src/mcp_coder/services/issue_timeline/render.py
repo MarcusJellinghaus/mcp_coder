@@ -21,6 +21,7 @@ from .timeline import (
     CommentEntry,
     IssueTimeline,
     Period,
+    PrEvent,
     StateChange,
     TimelineRow,
     label_category,
@@ -115,6 +116,19 @@ def _human_who(actor: str | None) -> str:
     return f"human · {actor}" if actor else "human"
 
 
+def _pr_who(row: PrEvent) -> str:
+    """Return the Who text of a PR row; only ``opened`` names the author.
+
+    The PR author is not the one who merged or closed it, and the lookup does
+    not return who did.
+    """
+    if row.role == "bot":
+        return "bot"
+    if row.kind == "opened":
+        return _human_who(row.author or None)
+    return "human"
+
+
 def _period_details(period: Period) -> str:
     if period.reopened:
         return f"issue reopened ({period.label or NO_VALUE})"
@@ -188,6 +202,8 @@ def row_cells(row: TimelineRow, now: datetime, *, withhold: bool = False) -> Cel
         who = "bot" if row.failure else _human_who(row.author)
         start = _local(row.at) if row.at else ""
         return (start, "", "", who, _comment_details(row, withhold))
+    if isinstance(row, PrEvent):
+        return (_local(row.at), "", "", _pr_who(row), f"PR {row.ref} {row.kind}")
     build = row.build
     return (
         _local(build.timestamp),

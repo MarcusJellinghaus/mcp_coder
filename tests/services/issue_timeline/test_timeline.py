@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
@@ -16,6 +17,9 @@ from mcp_coder.services.issue_timeline.timeline import (
     BuildEntry,
     CommentEntry,
     Period,
+    PrEvent,
+    PrEventKind,
+    Role,
     StateChange,
     StatusChange,
     TimelineRow,
@@ -661,3 +665,82 @@ def test_row_sort_key_period_then_build_then_comment_at_equal_time() -> None:
     untimed = _comment(None)
     rows: list[TimelineRow] = [untimed, comment, build, period]
     assert sorted(rows, key=row_sort_key) == [period, build, comment, untimed]
+
+
+def test_row_sort_key_pr_between_period_and_build() -> None:
+    period = Period(_m(0), P04, None, "human", "alice", timedelta(minutes=5))
+    pr = _pr(0)
+    build = _build(1, 0)
+    comment = _comment(0)
+    rows: list[TimelineRow] = [comment, build, pr, period]
+    assert sorted(rows, key=row_sort_key) == [period, pr, build, comment]
+
+
+# --- build_timeline: PR rows ------------------------------------------------
+
+
+def _pr(minutes: float, kind: PrEventKind = "opened") -> PrEvent:
+    return PrEvent(_m(minutes), kind, "#12", "alice", "https://github.com/o/r/pull/12")
+
+
+_PR_CHANGES: list[StatusChange | StateChange] = [
+    _sc(0, None, P04),
+    _sc(10, P04, P05),
+    _sc(20, P05, P06),
+    _sc(50, P06, P07),
+]
+
+
+@pytest.mark.parametrize(
+    ("minutes", "role"),
+    [
+        pytest.param(30, "bot", id="inside-bot-busy"),
+        pytest.param(50, "bot", id="end-of-bot-busy-shared-boundary"),
+        pytest.param(55, "human", id="human-period"),
+        pytest.param(5, "human", id="before-bot-busy"),
+    ],
+)
+def test_build_timeline_pr_role(minutes: float, role: Role) -> None:
+    rows = build_timeline(_PR_CHANGES, [], _m(60), prs=[_pr(minutes)])
+    pr_rows = [row for row in rows if isinstance(row, PrEvent)]
+    assert pr_rows == [replace(_pr(minutes), role=role)]
+
+
+def test_build_timeline_pr_in_running_bot_busy_period_is_bot() -> None:
+    rows = build_timeline([_sc(0, None, P06)], [], _m(60), prs=[_pr(30)])
+    assert [row.role for row in rows if isinstance(row, PrEvent)] == ["bot"]
+
+
+def test_build_timeline_pr_sorts_after_period_and_close_before_build() -> None:
+    closed = StateChange(_m(10), "closed", "bob")
+    build = _build(5, 10, "create-plan")
+    pr = _pr(10, "merged")
+    rows = build_timeline(
+        [_sc(0, None, P07), _sc(10, P07, P04), closed], [build], _m(60), prs=[pr]
+    )
+    assert [type(row) for row in rows[1:]] == [
+        Period,
+        StateChange,
+        PrEvent,
+        BuildEntry,
+    ]
+    assert rows[-2] == pr
+    assert rows[-1] == build
+
+
+def test_build_timeline_pr_rows_stay_top_level_and_role_is_recomputed() -> None:
+    pr = replace(_pr(5), role="bot")
+    build = _build(7, 30)
+    rows = build_timeline(_PR_CHANGES, [build], _m(60), prs=[pr])
+    assert replace(pr, role="human") in rows
+    assert all(
+        not isinstance(entry, PrEvent) for p in _periods(rows) for entry in p.builds
+    )
+    busy = next(p for p in _periods(rows) if p.label == P06)
+    assert busy.builds == (build,)
+
+
+def test_build_timeline_without_prs_is_unchanged() -> None:
+    assert build_timeline(_PR_CHANGES, [], _m(60)) == build_timeline(
+        _PR_CHANGES, [], _m(60), prs=()
+    )

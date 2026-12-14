@@ -24,6 +24,9 @@ from mcp_coder.services.issue_timeline.timeline import (
     CommentEntry,
     IssueTimeline,
     Period,
+    PrEvent,
+    PrEventKind,
+    Role,
     StateChange,
     TimelineRow,
 )
@@ -310,6 +313,77 @@ def test_untrusted_comment_withheld_only_on_request() -> None:
     assert row_cells(comment, NOW, withhold=True)[4] == (
         "[untrusted @mallory] body withheld"
     )
+
+
+# --- row_cells: PR rows -----------------------------------------------------
+
+PR_URL = "https://github.com/o/r/pull/12"
+
+
+@pytest.mark.parametrize(
+    ("kind", "ref", "author", "role", "who", "details"),
+    [
+        pytest.param(
+            "opened",
+            "#12",
+            "alice",
+            "human",
+            "human · alice",
+            "PR #12 opened",
+            id="opened-names-author",
+        ),
+        pytest.param(
+            "opened",
+            "#12",
+            "",
+            "human",
+            "human",
+            "PR #12 opened",
+            id="opened-deleted-author",
+        ),
+        pytest.param(
+            "merged",
+            "#12",
+            "alice",
+            "human",
+            "human",
+            "PR #12 merged",
+            id="merged-no-author",
+        ),
+        pytest.param(
+            "closed",
+            "#12",
+            "alice",
+            "human",
+            "human",
+            "PR #12 closed",
+            id="closed-no-author",
+        ),
+        pytest.param(
+            "opened",
+            "#12",
+            "alice",
+            "bot",
+            "bot",
+            "PR #12 opened",
+            id="opened-by-bot",
+        ),
+        pytest.param(
+            "opened",
+            "o/other#3",
+            "alice",
+            "human",
+            "human · alice",
+            "PR o/other#3 opened",
+            id="cross-repo-ref",
+        ),
+    ],
+)
+def test_pr_row_cells(
+    kind: PrEventKind, ref: str, author: str, role: Role, who: str, details: str
+) -> None:
+    row = PrEvent(T0, kind, ref, author, PR_URL, role)
+    assert row_cells(row, NOW) == (_local(T0), "", "", who, details)
 
 
 # --- notes ------------------------------------------------------------------
