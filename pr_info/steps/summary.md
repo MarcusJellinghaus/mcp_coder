@@ -55,9 +55,11 @@ mcp-coder issue-timeline <issue> [--repo <name>] [--json]
    dataclass → `{"kind": type name, **fields}` (every dataclass, including
    `IssueTimeline` and `BuildInfo`); `datetime` → aware UTC ISO 8601
    (`+00:00`); `timedelta` → total seconds; tuple / list → list. Row types
-   added later flow through without change. Untrusted comment bodies: the
-   model has no comment rows yet; #1835 applies its withholding helper here if
-   it lands after this issue.
+   added later flow through without change. Untrusted comment bodies: if
+   #1835 has landed when step 3 is implemented (comment row type and
+   withholding helper exist), `_to_json` applies the helper, with a test that
+   an untrusted body is absent from the JSON; otherwise #1835 applies it here
+   when it lands after this issue.
 5. **CLI command** `cli/commands/issue_timeline.py`: resolve the repo, call
    `load.load_timeline` (through the module, so tests can patch it), print,
    derive the exit code. Registered as a top-level command in TOOLS.

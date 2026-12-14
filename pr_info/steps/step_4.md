@@ -28,7 +28,8 @@ def _resolve_repo(repo: str | None) -> RepoSection:
     """Return --repo's section, else the cwd origin's section, else the bare cwd repo.
 
     Raises:
-        ValueError: Unknown --repo, or no GitHub origin remote in the current directory.
+        ValueError: Unknown --repo, no GitHub origin remote in the current
+            directory, or an unreadable / malformed config.toml.
     """
 
 def execute_issue_timeline(args: argparse.Namespace) -> int:
@@ -91,7 +92,9 @@ elif args.command == "issue-timeline":
 _resolve_repo: if repo: return resolve_repo_section(repo)
   ident = get_repository_identifier(Path.cwd()); None -> ValueError("No GitHub origin remote in <cwd>: run from the repo root or pass --repo")
   try: return resolve_repo_section(ident.full_name)
-  except ValueError: return RepoSection(ident.full_name, ident.https_url, None)
+  except ValueError as exc:
+      if not str(exc).startswith("No coordinator section matches"): raise   # config.toml unreadable / malformed -> exit 2
+      return RepoSection(ident.full_name, ident.https_url, None)
 execute: try section = _resolve_repo(args.repo) except ValueError as e: logger.error("%s", e); return 2
   timeline = load.load_timeline(section.name, section.repo_url, section.executor_job_path, args.issue, None, datetime.now(UTC))
   print(timeline_json(timeline) if args.json else timeline_text(timeline))
@@ -129,8 +132,13 @@ recording its arguments); no GitHub / Jenkins calls:
   number, `paused_until=None` and an aware `now`.
 - cwd remote with a section: `resolve_repo_section` called with `owner/repo`;
   the section is used.
-- cwd remote without a section (`resolve_repo_section` raises `ValueError`):
+- cwd remote without a section (`resolve_repo_section` raises
+  `ValueError("No coordinator section matches --repo '...' ...")`):
   `load_timeline` gets `(owner/repo, https_url, None)`.
+- cwd remote with a broken config (`resolve_repo_section` raises another
+  `ValueError`, e.g. the TOML parse error `load_config()` raises): exit 2,
+  the config error is logged, `load_timeline` not called, stdout empty — no
+  `no executor_job_path` output.
 - No origin (`get_repository_identifier` → `None`): exit 2, error mentions
   "run from the repo root or pass --repo", `load_timeline` not called, stdout empty.
 - Unknown `--repo` (`ValueError`): exit 2, stdout empty.

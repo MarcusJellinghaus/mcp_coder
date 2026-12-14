@@ -30,6 +30,11 @@ def part_errors(self) -> dict[str, str | None]:
     return {"github": self.github_error, "jenkins": self.jenkins_error}
 ```
 
+**Conditional — siblings landed first:** `part_errors()` returns every
+`*_error` field `IssueTimeline` has when this step is implemented, not only
+`github` and `jenkins` — e.g. `"comments": self.comments_error` (#1835) and
+`"pr": self.pr_error` (#1836) if those fields exist.
+
 Document `github_not_found` in the class docstring: GitHub answered 404 / 410
 for the issue.
 
@@ -71,6 +76,12 @@ return [], str(exc), not_found
 `test_timeline.py`:
 - `github_not_found` defaults to `False` with positional construction.
 - `part_errors()` with no part failed, one failed, both failed.
+- `part_errors()` has one key per `*_error` field of `IssueTimeline`
+  (compare against `dataclasses.fields`), so a sibling's part
+  (`comments_error`, `pr_error`) can't be left out. If such a field exists:
+  GitHub and Jenkins failed but that part loaded → not every value is set
+  (the CLI's "every part failed" exit 1 does not apply); all failed → every
+  value set.
 
 `test_load.py` (existing `Fakes`; `fakes.github.error = ...`):
 - `GithubException(404, {"message": "Not Found"})` → `github_not_found is True`,

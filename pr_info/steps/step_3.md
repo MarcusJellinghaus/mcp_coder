@@ -32,6 +32,11 @@ def timeline_json(timeline: IssueTimeline) -> str:
 - Generic over `dataclasses.fields`: row types added later (#1835 / #1836)
   serialise without change. Not `dataclasses.asdict` (it cannot add `kind`
   and fails on `timedelta`).
+- **Conditional — #1835 landed first:** if `timeline.py` has a comment row
+  type and `render.py` has #1835's withholding helper (`[untrusted @login] body
+  withheld`) when this step is implemented, `_to_json` applies that helper to
+  a comment row's body, so `--json` never carries an untrusted body. If #1835
+  has not landed, skip this; #1835 then applies it here.
 
 ## ALGORITHM
 
@@ -69,3 +74,6 @@ In `test_render.py` (reuse `_period`, `_entry`, `_timeline`; parse with `json.lo
 - A datetime in a non-UTC zone comes out as the same instant ending in `+00:00`.
 - Part errors and `jenkins_note` appear with their values.
 - Output is a single line.
+- Only if #1835 landed first (see HOW): a timeline with an untrusted
+  author's comment → the comment's body text does not appear anywhere in the
+  JSON output, and the withheld form does; a trusted author's body does appear.

@@ -25,9 +25,11 @@
 - In the "Bash left" table, after the `mcp-coder config get *` row:
   `| \`mcp-coder issue-timeline\` | Issue timeline (status periods, builds) as text or JSON for LLM analysis; read-only, calls GitHub and Jenkins, no MCP tool | \`settings.local.json\` (\`Bash(mcp-coder issue-timeline:*)\`, added by a human after merge; bot sessions load it too — accepted) |`
 
-`docs/hub/architecture.md` (the `services/issue_timeline` row): "used by the
-History dialog (R-52) and the later CLI" → "used by the History dialog (R-52)
-and `mcp-coder issue-timeline`".
+`docs/hub/architecture.md` (the `services/issue_timeline` row):
+- "table and text renderers (`render.py`)" → "table, text and JSON
+  (`timeline_json`) renderers (`render.py`)".
+- "used by the History dialog (R-52) and the later CLI" → "used by the
+  History dialog (R-52) and `mcp-coder issue-timeline`".
 
 `tach.toml` (comment on `mcp_coder.services`): "the issue-timeline CLI and
 vscodeclaude/web (later)" → "the issue-timeline CLI (now), vscodeclaude/web (later)".
