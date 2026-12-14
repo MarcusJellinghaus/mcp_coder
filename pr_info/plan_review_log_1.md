@@ -22,3 +22,20 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-14
+
+**Findings**:
+
+`pr_info/steps/step_3.md:71` — high — An open step (has `started_at`, no `ended_at`) is given its run's `end_ms` as its end whenever the run has one. That value is often earlier than the step's start. When MLflow resumes a run, `update_run_info` only overwrites `end_time` when a new one is passed (`sqlalchemy_store.py:1303`), so a resumed run keeps the previous step's `end_time` until `end_run` is called again. A hard-killed step N≥1 in a resumed run would therefore end before it starts: the End cell is earlier than Start, the duration is negative, and the interval is silently dropped. Use the run's end only when it is later than the step's start, otherwise the build's end. Add a step-3 test for an open step whose run `end_ms` is earlier than its start.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_3.md (around line 71), change how an open step (has `started_at`, no `ended_at`) gets its end. Use the run's `end_ms` only when it is later than the step's start; otherwise use the build's end. A resumed run keeps the previous step's `end_time`, so without this a hard-killed step can end before it starts. Add a step-3 test for an open step whose run `end_ms` is earlier than its start, and assert that the end falls back to the build's end.
+
+**Changes**:
+
+applied
+applied
