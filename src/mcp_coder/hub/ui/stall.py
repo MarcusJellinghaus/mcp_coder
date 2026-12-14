@@ -3,11 +3,15 @@
 A ``QTimer`` on the UI thread records a heartbeat every ``BEAT_MS``; the
 ``stall-watch`` daemon thread checks it every ``POLL_SECONDS``. Once the beat is
 late by the threshold, the watcher samples the stacks of the UI thread and of
-every ``hub-*`` thread once, and logs one record when the beat resumes.
+every ``hub-*`` thread once, plus their CPU times (psutil), and logs one record
+when the beat resumes.
 
-The record is condensed (``hub/core/stall_text.py``): one line per frame,
-innermost first; the UI stack only down to the frame running the event loop;
-an idle ``hub-*`` thread as one line; the whole text capped.
+The record is condensed (``hub/core/stall_text.py``): one ``CPU over stall:``
+line with the CPU seconds each of those threads used from detection to the end
+of the stall, largest first (the time before the threshold was crossed is not
+in it; a thread that exits during the stall is left out); then the stacks, one
+line per frame, innermost first; the UI stack only down to the frame running
+the event loop; an idle ``hub-*`` thread as one line; the whole text capped.
 """
 
 from __future__ import annotations
@@ -19,10 +23,17 @@ import time
 from collections.abc import Callable, Mapping
 from types import CodeType, FrameType
 
+import psutil
 from PySide6.QtCore import QTimer
 
 from ..core.log_buffer import HUB_FILE_ID, LOG_BUFFER_ID
-from ..core.stall_text import STALL_LOGGER, STALL_MESSAGE, UI_NAME, format_stacks
+from ..core.stall_text import (
+    STALL_LOGGER,
+    STALL_MESSAGE,
+    UI_NAME,
+    format_cpu,
+    format_stacks,
+)
 
 __all__ = [
     "BEAT_MS",
@@ -33,6 +44,8 @@ __all__ = [
     "WARN_SECONDS",
     "StallWatch",
     "sample_stacks",
+    "thread_cpu_times",
+    "watched_threads",
 ]
 
 WARN_SECONDS = 0.5
@@ -87,6 +100,40 @@ def sample_stacks(ui_ident: int, loop_code: CodeType | None = None) -> str:
     return format_stacks(pairs, loop_code)
 
 
+def thread_cpu_times() -> dict[int, float]:
+    """User + system CPU seconds per native thread id of this process (psutil).
+
+    Returns:
+        ``{native id: seconds}``; ``{}`` when psutil fails.
+    """
+    try:
+        threads = psutil.Process().threads()
+    except (psutil.Error, OSError):
+        return {}
+    return {thread.id: thread.user_time + thread.system_time for thread in threads}
+
+
+def watched_threads(ui_ident: int) -> dict[int, str]:
+    """Native id -> label of the UI thread (``UI_NAME``) and every live ``hub-*`` thread.
+
+    Args:
+        ui_ident: ``threading.get_ident()`` of the UI thread.
+
+    Returns:
+        Labels by ``Thread.native_id``, the id psutil reports.
+    """
+    names: dict[int, str] = {}
+    for thread in threading.enumerate():
+        native_id = thread.native_id
+        if native_id is None:
+            continue
+        if thread.ident == ui_ident:
+            names[native_id] = UI_NAME
+        elif thread.name.startswith(_HUB_THREAD_PREFIX):
+            names[native_id] = thread.name
+    return names
+
+
 class StallWatch:
     """Heartbeat on the UI thread plus a watcher thread that logs stalls."""
 
@@ -97,6 +144,7 @@ class StallWatch:
         clock: Callable[[], float] = time.monotonic,
         ui_ident: int | None = None,
         loop_code: CodeType | None = None,
+        cpu_times: Callable[[], Mapping[int, float]] = thread_cpu_times,
     ) -> None:
         """Watch the calling thread, or ``ui_ident``, for stalls.
 
@@ -107,14 +155,19 @@ class StallWatch:
             ui_ident: Thread to watch; defaults to the constructing thread.
             loop_code: Code of the frame running the event loop; records list
                 only the UI frames above it. ``None`` keeps the full UI stack.
+            cpu_times: CPU seconds per native thread id; sampled at detection
+                and at the end of each stall.
         """
         self._handlers = handlers
         self._clock = clock
         self._ui_ident = threading.get_ident() if ui_ident is None else ui_ident
         self._loop_code = loop_code
+        self._cpu_times = cpu_times
         self._last = clock()
         self._start: float | None = None
         self._stacks = ""
+        self._names: dict[int, str] = {}
+        self._cpu: Mapping[int, float] = {}
         self._stop = threading.Event()
         self._timer: QTimer | None = None
         self._thread: threading.Thread | None = None
@@ -149,16 +202,19 @@ class StallWatch:
             due = last + BEAT_MS / 1000
             if now - due >= self.threshold():
                 self._start = due
+                self._names = watched_threads(self._ui_ident)
+                self._cpu = self._cpu_times()
                 self._stacks = sample_stacks(self._ui_ident, self._loop_code)
             return
         if last <= self._start:
             return
         duration = last - self._start
         if duration <= SLEEP_GAP_SECONDS:
+            cpu = format_cpu(self._names, self._cpu, self._cpu_times())
+            text = f"{cpu}\n{self._stacks}" if cpu else self._stacks
             level = logging.WARNING if duration >= WARN_SECONDS else logging.DEBUG
-            logger.log(level, STALL_MESSAGE, duration * 1000, self._stacks)
-        self._start = None
-        self._stacks = ""
+            logger.log(level, STALL_MESSAGE, duration * 1000, text)
+        self._reset()
 
     def start(self) -> None:
         """Start the heartbeat timer and the ``stall-watch`` daemon thread."""
@@ -185,8 +241,13 @@ class StallWatch:
         if self._thread is not None:
             self._thread.join()
             self._thread = None
+        self._reset()
+
+    def _reset(self) -> None:
         self._start = None
         self._stacks = ""
+        self._names = {}
+        self._cpu = {}
 
     def _run(self) -> None:
         while not self._stop.wait(POLL_SECONDS):
