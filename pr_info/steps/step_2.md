@@ -9,6 +9,7 @@
 ## WHERE
 
 - `src/mcp_coder/services/issue_timeline/timeline.py`
+- `src/mcp_coder/services/issue_timeline/render.py` (type narrowing only, see HOW)
 - `tests/services/issue_timeline/test_timeline.py`
 
 ## WHAT
@@ -52,6 +53,11 @@ Changed types:
   `failure = parse_failure_comment(data["body"]) if trusted else None`.
 - Update the module docstring (comments are placed too) and `build_timeline`'s docstring.
 - `_build_key` (sort key of builds) keeps its name; the URL helper is `_build_ref`.
+- `render.row_cells`: adding `CommentEntry` to `TimelineRow` makes its build
+  fallback (`build = row.build`) fail mypy. Add a minimal `CommentEntry` branch
+  before it: `(_local(row.at) if row.at else "", "", "", _human_who(row.author), "")`
+  (import `CommentEntry` from `.timeline`). Step 3 fills in Who and Details; no
+  render tests in this step.
 
 ## ALGORITHM
 

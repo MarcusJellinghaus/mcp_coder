@@ -35,7 +35,7 @@ Private helpers: `_first_line(text)`, `_comment_details(comment, withhold)`,
 - `comment_body`: `comment.body` when `comment.trusted`, else
   `f"[untrusted @{comment.author or 'ghost'}] body withheld"` (the form of
   mcp-workspace `formatters.untrusted_prefix`, inlined). Pure; reused by #1838's JSON.
-- `row_cells` for a `CommentEntry` (new branch before the build fallback):
+- `row_cells` for a `CommentEntry` (completes the minimal branch step 2 added before the build fallback):
   `(_local(at) if at else "", "", "", who, details)`; who = `"bot"` when
   `comment.failure` else `_human_who(comment.author)`.
 - `_comment_details`: failure → `f"❌ {title} {kind}"` plus `f": {error or reason}"`
