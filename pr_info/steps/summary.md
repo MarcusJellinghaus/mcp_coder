@@ -97,7 +97,7 @@ Five `def` lines already carry a `# pylint: disable=...` (append the `noqa` afte
 No folders or modules are created. Modified:
 
 - `pyproject.toml` — `select` gains `"C901"`; new `[tool.ruff.lint.mccabe]` table (step 1).
-- The 37 source files of the baseline table above — one comment per listed `def` line,
+- The 36 source files of the baseline table above — one comment per listed `def` line,
   42 comments total (step 1):
   - `src/mcp_coder/cli/main.py`
   - `src/mcp_coder/cli/commands/` — `verify.py`, `verify_toolkit_rows.py`,

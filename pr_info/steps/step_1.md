@@ -11,7 +11,7 @@
 ## WHERE
 
 - `pyproject.toml` — `[tool.ruff.lint]` and a new `[tool.ruff.lint.mccabe]` table.
-- The 37 files of the baseline table in `summary.md` (`src/`, `tools/`, `tests/`).
+- The 36 files of the baseline table in `summary.md` (`src/`, `tools/`, `tests/`).
 
 ## WHAT
 
