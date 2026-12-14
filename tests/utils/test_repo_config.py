@@ -7,9 +7,12 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from mcp_coder.utils.repo_config import (
+    RepoSection,
+    RepoSectionNotFoundError,
     configured_executor_jobs,
     get_repo_flag,
     load_repo_config,
+    resolve_repo_section,
     resolve_repo_url,
     validate_repo_config,
 )
@@ -404,6 +407,114 @@ class TestResolveRepoUrl:
         monkeypatch.setattr(_LOAD_CONFIG, lambda: _with_repos("oops"))
         with pytest.raises(ValueError, match="configured sections: none"):
             resolve_repo_url("mcp_coder")
+
+
+class TestResolveRepoSection:
+    """Tests for resolve_repo_section."""
+
+    def test_section_name_returns_name_url_and_job(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A section name returns the section's name, repo_url and job."""
+        config = _with_repos(
+            {
+                "other": {"repo_url": "https://github.com/o/other.git"},
+                "mcp_coder": {
+                    "repo_url": "https://github.com/owner/repo.git",
+                    "executor_job_path": "W/Executor",
+                },
+            }
+        )
+        monkeypatch.setattr(_LOAD_CONFIG, lambda: config)
+        assert resolve_repo_section("mcp_coder") == RepoSection(
+            name="mcp_coder",
+            repo_url="https://github.com/owner/repo.git",
+            executor_job_path="W/Executor",
+        )
+
+    def test_owner_repo_case_insensitive_returns_section_name(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """owner/repo matches regardless of case and yields the section name."""
+        config = _with_repos(
+            {
+                "mcp_coder": {
+                    "repo_url": "https://github.com/owner/repo.git",
+                    "executor_job_path": "W/Executor",
+                }
+            }
+        )
+        monkeypatch.setattr(_LOAD_CONFIG, lambda: config)
+        section = resolve_repo_section("Owner/Repo")
+        assert section.name == "mcp_coder"
+        assert section.repo_url == "https://github.com/owner/repo.git"
+        assert section.executor_job_path == "W/Executor"
+
+    def test_owner_repo_matches_ssh_url(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """owner/repo matches an SSH repo_url."""
+        config = _with_repos({"a": {"repo_url": "git@github.com:owner/repo.git"}})
+        monkeypatch.setattr(_LOAD_CONFIG, lambda: config)
+        section = resolve_repo_section("owner/repo")
+        assert section.name == "a"
+        assert section.repo_url == "git@github.com:owner/repo.git"
+
+    @pytest.mark.parametrize(
+        "section_body",
+        [
+            {},
+            {"executor_job_path": ""},
+            {"executor_job_path": "   "},
+            {"executor_job_path": 5},
+        ],
+        ids=["missing", "empty", "blank", "non_string"],
+    )
+    def test_unusable_job_path_is_none(
+        self, monkeypatch: pytest.MonkeyPatch, section_body: dict[str, Any]
+    ) -> None:
+        """A missing, blank or non-string executor_job_path becomes None."""
+        config = _with_repos(
+            {"a": {"repo_url": "https://github.com/owner/repo.git", **section_body}}
+        )
+        monkeypatch.setattr(_LOAD_CONFIG, lambda: config)
+        assert resolve_repo_section("a").executor_job_path is None
+        assert resolve_repo_section("owner/repo").executor_job_path is None
+
+    def test_unparseable_url_matches_by_name(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A non-empty but unparseable repo_url still matches by section name."""
+        config = _with_repos({"bad": {"repo_url": "not a url"}})
+        monkeypatch.setattr(_LOAD_CONFIG, lambda: config)
+        section = resolve_repo_section("bad")
+        assert section == RepoSection(
+            name="bad", repo_url="not a url", executor_job_path=None
+        )
+
+    def test_unknown_value_raises_not_found(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """No match raises RepoSectionNotFoundError, a ValueError subclass."""
+        config = _with_repos({"alpha": {"repo_url": "https://github.com/o/alpha.git"}})
+        monkeypatch.setattr(_LOAD_CONFIG, lambda: config)
+        with pytest.raises(RepoSectionNotFoundError) as exc_info:
+            resolve_repo_section("o/beta")
+        assert isinstance(exc_info.value, ValueError)
+        message = str(exc_info.value)
+        assert message.startswith("No coordinator section matches --repo 'o/beta'")
+        assert "configured sections: alpha" in message
+
+    def test_config_load_error_is_plain_value_error(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A load_config() error propagates unchanged, not as not-found."""
+
+        def _raise() -> dict[str, Any]:
+            raise ValueError("bad toml")
+
+        monkeypatch.setattr(_LOAD_CONFIG, _raise)
+        with pytest.raises(ValueError, match="bad toml") as exc_info:
+            resolve_repo_section("mcp_coder")
+        assert not isinstance(exc_info.value, RepoSectionNotFoundError)
 
 
 class TestGetRepoFlag:

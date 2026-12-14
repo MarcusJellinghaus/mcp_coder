@@ -25,9 +25,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 1: Repo resolver `RepoSection` / `resolve_repo_section` in `utils/repo_config.py` — [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: `IssueTimeline.github_not_found`, `part_errors()` and 404 / 410 detection — [step_2.md](./steps/step_2.md)
 
