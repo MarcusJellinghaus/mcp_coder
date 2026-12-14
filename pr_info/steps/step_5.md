@@ -30,8 +30,21 @@ class TableRow:
 def format_duration(delta: timedelta) -> str
 def console_url(build: BuildInfo) -> str                    # moved unchanged
 def row_cells(row: TimelineRow, now: datetime) -> Cells
+def notes(timeline: IssueTimeline) -> list[str]
 def table_rows(timeline: IssueTimeline) -> list[TableRow]
 def timeline_text(timeline: IssueTimeline) -> str
+```
+
+`notes` is the one place that builds the note lines, used by `timeline_text` and by the hub dialog
+(step 6):
+
+```
+lines = []
+if github_error: lines += [f"GitHub: {github_error}"]
+if jenkins_error: lines += [f"Jenkins: {jenkins_error}"]
+elif jenkins_note: lines += [jenkins_note]
+if no rows and no errors: lines += ["no history"]
+return lines                      # never contains None or empty strings
 ```
 
 `format_duration` (rounded down):
@@ -78,8 +91,7 @@ for row in timeline.rows:
 
 ```
 lines = [f"Issue timeline as of {local now}"]
-+ "GitHub: <reason>" / "Jenkins: <reason>" / jenkins_note lines
-+ "no history" when there are no rows and no errors
++ notes(timeline)
 + one line per row: "  |  ".join(row_cells(...))
 + per child build: "    build: " + cells + "  " + console URL
 return "\n".join(lines)
@@ -100,7 +112,9 @@ Imports from `.timeline`: `IssueTimeline`, `Period`, `StateChange`, `BuildEntry`
     helper did);
   - an unknown label gives Phase "—";
   - a running build shows "running".
+- `notes` (parametrized): GitHub reason only; Jenkins reason (the note is not shown); Jenkins
+  note only; both reasons; no rows and no errors → `["no history"]`; rows, no errors and
+  `jenkins_note=None` → `[]`.
 - `table_rows`: a busy period's builds become children with their console URL; a top-level build
   carries its URL; plain text only (no HTML escaping applied here).
-- `timeline_text`: contains the error lines, the note, every row's Details and every build's
-  console URL; "no history" for an empty timeline without errors.
+- `timeline_text`: contains the `notes` lines, every row's Details and every build's console URL.

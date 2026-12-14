@@ -65,9 +65,7 @@ def open_history_dialog(...)       # unchanged except: isinstance(payload, Issue
 ## ALGORITHM (`set_payload`)
 
 ```
-notes = ["GitHub: e" if github_error] + ["Jenkins: e" if jenkins_error else jenkins_note]
-if no rows and no errors: notes += ["no history"]
-notes = [n for n in notes if n]          # drop None entries (e.g. no jenkins_note)
+notes = render.notes(timeline)          # the one note builder (step 5); never holds None
 self.notes.setText("\n".join(notes)); self.notes.setVisible(bool(notes))
 self.tree.clear(); self.tree.addTopLevelItems([_item(r) for r in table_rows(timeline)])
 self.text = timeline_text(timeline); resize columns to contents
@@ -77,6 +75,10 @@ self.text = timeline_text(timeline); resize columns to contents
 
 - `DIALOGS`, `_forget`, the parent choice, `keep_until_finished`, un-minimize / raise and
   `WA_DeleteOnClose` all stay as they are.
+- `history_dialog.py` imports `notes`, `table_rows`, `timeline_text`, `TableRow` and `COLUMNS`
+  from `mcp_coder.services.issue_timeline.render` (`render.notes` above stands for that import),
+  and `IssueTimeline` from `...timeline`. The dialog builds no note text of its own; the note
+  cases are tested once, on `notes`, in step 5.
 - Builds stay collapsed under their period (expandable).
 - `extensions/__init__.py` keeps mapping `"history": open_history_dialog`.
 

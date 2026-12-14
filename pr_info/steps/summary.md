@@ -21,8 +21,11 @@ of `hub/` into a Qt-free, hub-free service, `mcp_coder.services.issue_timeline`,
     fails on its own and keeps its reason.
   - `render.py`: two renderers over one cell formatter, `row_cells`. `table_rows` gives plain-text
     rows for the hub dialog; `timeline_text` gives the full-detail text for LLM use and Copy as text.
+    `notes` builds the note lines (part errors, Jenkins note, "no history") for both the text and
+    the dialog.
 - **One build matcher.** A new `jenkins_operations.executor.parse_build(build)` parses LABEL, else
-  the display name. The hub's `build_issue` and the timeline both use it. The timeline matches by
+  the display name. The hub's `build_issue`, its `jenkins_cell` / `jenkins_mismatch` assessors and
+  the timeline all use it. The timeline matches by
   config section name plus issue number (accepted: two sections pointing to the same repo don't
   share builds).
 - **Model** (kept small, reusing the existing types):
@@ -93,6 +96,8 @@ Modified:
 
 - `src/mcp_coder/jenkins_operations/executor.py` (`parse_build`)
 - `src/mcp_coder/hub/core/sources/jenkins.py` (`build_issue` uses `parse_build`)
+- `src/mcp_coder/hub/core/assess/jenkins_cell.py`, `src/mcp_coder/hub/core/assess/jenkins_mismatch.py`
+  (use `parse_build`)
 - `src/mcp_coder/hub/core/actions/issue_history.py`
 - `src/mcp_coder/hub/ui/history_dialog.py`
 - `tach.toml`
@@ -112,10 +117,11 @@ Deleted:
 
 ## Steps
 
-1. `parse_build` in `jenkins_operations.executor`; the hub's `build_issue` uses it.
+1. `parse_build` in `jenkins_operations.executor`; the hub's `build_issue`, `jenkins_cell` and
+   `jenkins_mismatch` use it.
 2. `services/issue_timeline/timeline.py` part 1: model types, event parsing and pairing.
 3. `timeline.py` part 2: `build_timeline` (periods, phase category, roles, durations, builds).
 4. `services/issue_timeline/load.py`: `load_timeline` with the GitHub and Jenkins parts; tach entry.
-5. `services/issue_timeline/render.py`: `row_cells`, `table_rows`, `timeline_text`.
+5. `services/issue_timeline/render.py`: `row_cells`, `notes`, `table_rows`, `timeline_text`.
 6. Hub switch: action, tree dialog with Copy as text, delete `hub/core/history.py` and its tests.
 7. Docs: R-52, §4.13, `issue_builds` row, architecture tach bullets.
