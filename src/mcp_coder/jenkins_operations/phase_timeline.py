@@ -13,9 +13,13 @@ import json
 import re
 from collections import defaultdict
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import NamedTuple
 
+# The phase lines are written by ``mcp_coder.workflow_utils.phase_log.log_phase``
+# and ``PHASE_LOGGER`` is that module's logger name. ``jenkins_operations``
+# cannot import ``workflow_utils``, so the format is duplicated here: change
+# both together (as ``console_log.LABEL_CHANGE`` says for its emitters).
 PHASE_LOGGER = "mcp_coder.workflow_utils.phase_log"
 
 # Console: optional Timestamper prefix, the asctime, anything, then the text
@@ -57,6 +61,35 @@ def _phase_event(line: str) -> tuple[float, str] | None:
         return None
     moment = datetime.strptime(m.group(1), "%Y-%m-%d %H:%M:%S,%f")
     return moment.timestamp(), m.group(2)
+
+
+# A console line with both the Timestamper ISO ``Z`` prefix and the asctime.
+_STAMPED = re.compile(
+    r"^\[(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?)Z\] "
+    r"(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2},\d{3}) "
+)
+
+
+def console_offset(text: str) -> timedelta | None:
+    """The executor's UTC offset: Timestamper prefix minus asctime, rounded to 15 min.
+
+    Uses the first console line that carries both an ISO ``Z`` Timestamper
+    prefix (``[YYYY-MM-DDTHH:MM:SS(.fff)Z]``) and an asctime; ``None`` when no
+    line does (no Timestamper, or a short ``[HH:MM:SS]`` prefix).
+
+    The offset is asctime minus UTC (``+1:00`` for CET), the sign of a
+    ``timezone`` offset, so callers can use ``timezone(offset)``. Rounding
+    absorbs the seconds between the prefix and the asctime.
+    """
+    for line in text.splitlines():
+        m = _STAMPED.match(line)
+        if not m:
+            continue
+        utc = datetime.fromisoformat(m.group(1))
+        local = datetime.strptime(m.group(2), "%Y-%m-%d %H:%M:%S,%f")
+        quarters = round((local - utc).total_seconds() / 900)
+        return timedelta(minutes=15 * quarters)
+    return None
 
 
 @dataclass(frozen=True)
