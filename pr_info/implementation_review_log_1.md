@@ -21,3 +21,20 @@ tasks
 applied
 applied
 applied
+
+## Round 2 — 2026-12-14
+
+**Findings**:
+
+src/mcp_coder/services/issue_timeline/timeline.py:442 — low — `_build_ref` repeats the parsing that `job_path_from_build_url` already does (`urlsplit`, the `/job/` search, splitting into segments) and then calls that function too, so the URL is parsed twice in two places. Split the segments once, take the build number from them, and drop the duplicated logic.
+
+**Decisions**:
+
+tasks
+
+- In src/mcp_coder/services/issue_timeline/timeline.py around line 442, remove the duplicated URL parsing from `_build_ref` (the `urlsplit` call, the `/job/` search and the segment split). Parse the build URL once, take both the job path and the build number from that single result, and reuse `job_path_from_build_url` or its parsing instead of reimplementing it. Behaviour must stay the same, and the existing build-match tests must still pass.
+
+**Changes**:
+
+applied
+applied
