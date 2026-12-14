@@ -5,7 +5,7 @@
 > Read `pr_info/steps/summary.md`, then implement this step (`pr_info/steps/step_3.md`) only.
 > Steps 1–2 are done (`JenkinsTimeoutError` in `client_base`, `JenkinsClient.get_job_builds`).
 > Write the tests first, then the code. Stay inside the Jenkins part of `load.py` and the
-> `jenkins_note` text; do not add fields to `IssueTimeline`. One commit for this step.
+> `jenkins_note` text; do not add fields to `IssueTimeline` (only its `jenkins_note` docstring changes). One commit for this step.
 
 ## Precondition
 
@@ -16,6 +16,9 @@ calling `changes_from_events(events)`. If either is gone, write one line to
 ## WHERE
 
 - `src/mcp_coder/services/issue_timeline/load.py`
+- `src/mcp_coder/services/issue_timeline/timeline.py` — docstring only: the `jenkins_note`
+  attribute of `IssueTimeline` reads "Which builds were searched and which were not loaded; set
+  when the Jenkins part loaded." (matches `data-model.md` §4.13); the field itself is unchanged
 - `tests/services/issue_timeline/test_load.py`
 - `docs/hub/data-inventory/jenkins.md` (`issue_builds` row)
 - `docs/hub/data-model.md` (§4.13)

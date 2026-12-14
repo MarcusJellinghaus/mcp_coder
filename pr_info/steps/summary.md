@@ -44,7 +44,9 @@ rule for both "send the second request" and "the cap cut the range".
   #1833's "one Jenkins call").
 - **Threading**: History moves from the `hub-action` pool to the long-running pool, so a slow cold
   `allBuilds` request does not block normal row actions.
-- No change to `IssueTimeline`, `render.py`, or the hub UI.
+- No change to `IssueTimeline`'s fields, `render.py`, or the hub UI. Only the `jenkins_note`
+  attribute docstring in `timeline.py` changes: "Which builds were searched and which were not
+  loaded" (matches `data-model.md` §4.13).
 
 ## Files
 
@@ -56,6 +58,7 @@ Modified (no new source modules, no new folders):
 | `src/mcp_coder/jenkins_operations/builds.py` | public `PARAMETER_BUILD_FIELDS` constant |
 | `src/mcp_coder/jenkins_operations/client.py` | `JenkinsClient.get_job_builds` |
 | `src/mcp_coder/services/issue_timeline/load.py` | issue start, second request, de-duplication, cut-off, note |
+| `src/mcp_coder/services/issue_timeline/timeline.py` | `IssueTimeline.jenkins_note` docstring only |
 | `src/mcp_coder/hub/core/actions/issue_history.py` | `long_running=True` |
 | `tests/jenkins_operations/test_client_builds.py` | timeout → `JenkinsTimeoutError` |
 | `tests/jenkins_operations/test_client_overview.py` | `TestGetJobBuilds` |
