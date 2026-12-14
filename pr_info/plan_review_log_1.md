@@ -22,3 +22,22 @@ tasks
 applied
 applied
 applied
+
+## Round 2 — 2026-12-14
+
+**Findings**:
+
+`pr_info/steps/step_8.md:30` — medium — `open_history_dialog` only steps past an active window that is a `HistoryDialog`, and it reads `QApplication.activeWindow()` when the History result arrives, which is after the network load. This plan adds Build timeline dialogs that delete themselves on close (`WA_DeleteOnClose`). If one of them is focused when that result arrives, History is parented to it, and closing the Build timeline dialog also destroys History. Build timeline dialogs opened later from that History then get the Build timeline dialog as `parentWidget()`, so the chain grows. Step 8 should extend the guard: when the active window is a `BuildTimelineDialog`, use its `parentWidget()` as well. It should also add a test for a History result that arrives while a Build timeline dialog is active.
+
+`pr_info/steps/step_4.md:82` — low — `LOCAL_ZONE_NOTE` is added whenever the source is the console and `console_offset` is `None`, even when the console has no phase lines. That is the common case for builds that ran at `OUTPUT`, so the time-zone note appears next to `NO_PHASES_NOTICE` / `RUNNING_NOTICE` where no times are shown. Add the note only when there are spans.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_8.md (around line 30), extend the `open_history_dialog` parent guard: when `QApplication.activeWindow()` is a `BuildTimelineDialog`, use its `parentWidget()` as the parent, as is already done for a `HistoryDialog`. Closing a self-deleting Build timeline dialog must not destroy History, and parent chains must not grow. Also plan a test where the History result arrives while a Build timeline dialog is the active window. It should check that History is not parented to that dialog and survives when the dialog closes.
+
+**Changes**:
+
+applied
+applied
