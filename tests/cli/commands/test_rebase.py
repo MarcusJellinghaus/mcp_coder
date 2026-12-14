@@ -59,7 +59,11 @@ class TestExecuteRebase:
 
     @patch(
         "mcp_coder.workflows.rebase_permissions.llm_permissions",
-        return_value=["mcp__mcp-tools-py__run_pylint_check"],
+        return_value=[
+            "mcp__mcp-tools-py__run_mypy_check",
+            "mcp__mcp-tools-py__run_ruff_check",
+            "mcp__mcp-tools-py__run_pytest_check",
+        ],
     )
     @patch(
         "mcp_coder.cli.commands.rebase.run_rebase_workflow",
