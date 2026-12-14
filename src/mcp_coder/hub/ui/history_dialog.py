@@ -114,7 +114,7 @@ def _item(row: TableRow) -> QTreeWidgetItem:
 
 
 def _open_item(item: QTreeWidgetItem, column: int) -> None:
-    """Open a double-clicked row's URL (build console or comment) in the browser."""
+    """Open a double-clicked row's URL (build console, comment or PR) in the browser."""
     del column
     url = item.data(0, _URL_ROLE)
     if url:
