@@ -23,6 +23,19 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: Enable ruff C901 at max-complexity 15 with the noqa baseline — [step_1.md](./steps/step_1.md)
+
+- [ ] Implementation: select `C901` and add `[tool.ruff.lint.mccabe] max-complexity = 15` in `pyproject.toml`; record the red run; add `# noqa: C901  # complexity baseline, <owner>` to every hit per the summary table
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared (body includes the red-run line)
+
+### Step 2: Document the C901 gate — [step_2.md](./steps/step_2.md)
+
+- [ ] Implementation: name `C901` in `docs/repository-setup/quality-and-security-checks.md` (Overview Lint row, Lint section); add the generic complexity-limit bullet to `.claude/knowledge_base/python.md`
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
 
 ## Pull Request
+
+- [ ] PR review: review the full branch diff against the base branch and address findings
+- [ ] PR summary prepared (includes the step 1 red-run line once, as proof the gate fires)
