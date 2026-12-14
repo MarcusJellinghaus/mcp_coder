@@ -5,6 +5,9 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from concurrent.futures import Future
 
+from mcp_coder.services.issue_timeline import build_phases
+from mcp_coder.services.issue_timeline.build_phases import BuildPhases
+
 from .actions.base import ActionContext
 from .columns.base import ColumnSpec
 from .engine_actions import ActionRunner
@@ -17,6 +20,7 @@ from .filters import (
     merge_column_filters,
 )
 from .model import IssueKey, RepoName
+from .rate_budget import utc_now
 from .results import ActionResult
 from .rows.extra_labels import EXTRA_LABELS_KEY, clean_extra_labels
 from .rows.favourites import toggle_local_favourite
@@ -62,6 +66,25 @@ class EngineCommands(EnginePublish):
             repo=repo,
         )
         return self._action_runner.run(action_id, key, repo, ctx)
+
+    def load_build_phases(self, job_path: str, number: int) -> Future[BuildPhases]:
+        """Load one build's phase timeline on the long-running pool.
+
+        Not on the publish worker: a Jenkins load there would stall every
+        snapshot publish. Not an action: build rows are not hub rows.
+
+        Returns:
+            The load's future; already resolved with ``RuntimeError("hub is
+            stopping")`` while the engine stops.
+        """
+        try:
+            return self._action_runner.submit_long(
+                build_phases.load_build_phases, job_path, number, utc_now()
+            )
+        except RuntimeError:
+            future: Future[BuildPhases] = Future()
+            future.set_exception(RuntimeError("hub is stopping"))
+            return future
 
     def _merge_action(self, result: ActionResult) -> None:
         self._state.merge(

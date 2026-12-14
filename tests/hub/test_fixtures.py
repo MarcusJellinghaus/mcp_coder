@@ -6,7 +6,10 @@ Also covers the helpers in ``tests/hub/builders.py`` and ``tests/hub/fakes.py``.
 from __future__ import annotations
 
 from collections.abc import Callable
+from datetime import timedelta
 from pathlib import Path
+
+import pytest
 
 from mcp_coder.hub.core.columns import COLUMNS
 from mcp_coder.hub.core.filters import Filters
@@ -14,7 +17,9 @@ from mcp_coder.hub.core.labels import LabelCatalogue
 from mcp_coder.hub.core.model import HubSnapshot, RepoName
 from mcp_coder.hub.core.repos import RepoRegistry
 from mcp_coder.hub.core.results import ActionResult
-from tests.hub.builders import make_issue, make_row, make_row_facts
+from mcp_coder.jenkins_operations.models import BuildInfo
+from mcp_coder.services.issue_timeline.build_phases import BuildPhases
+from tests.hub.builders import NOW, make_issue, make_row, make_row_facts
 from tests.hub.fakes import FakeActionRunner, FakeEngine
 
 
@@ -163,3 +168,45 @@ def test_fake_engine_set_extra_labels_emits_pending_snapshot_first(
     assert seen == [pending]
     assert engine.snapshot is pending
     assert future.result() is None
+
+
+def _build_phases() -> BuildPhases:
+    build = BuildInfo(
+        job_path="A/Executor",
+        folder="A",
+        job_name="Executor",
+        number=7,
+        status="SUCCESS",
+        timestamp=NOW,
+        duration_ms=60_000,
+        url="https://jenkins/job/A/Executor/7/",
+    )
+    return BuildPhases(build, NOW, (), "console", timedelta(0), (), None)
+
+
+def test_fake_engine_load_build_phases_resolves_scripted_result(
+    fake_engine: FakeEngine,
+) -> None:
+    value = _build_phases()
+    fake_engine.build_phases_result = value
+    future = fake_engine.load_build_phases("A/Executor", 7)
+    assert future.result(timeout=0) is value
+    assert fake_engine.build_phases_calls == [("A/Executor", 7)]
+
+
+def test_fake_engine_load_build_phases_raises_scripted_exception(
+    fake_engine: FakeEngine,
+) -> None:
+    fake_engine.build_phases_result = RuntimeError("boom")
+    future = fake_engine.load_build_phases("A/Executor", 8)
+    with pytest.raises(RuntimeError, match="boom"):
+        future.result(timeout=0)
+    assert fake_engine.build_phases_calls == [("A/Executor", 8)]
+
+
+def test_fake_engine_load_build_phases_pending_without_result(
+    fake_engine: FakeEngine,
+) -> None:
+    future = fake_engine.load_build_phases("A/Executor", 9)
+    assert not future.done()
+    assert fake_engine.build_phases_calls == [("A/Executor", 9)]
