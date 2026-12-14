@@ -149,9 +149,21 @@ def test_decide_allows(payload: dict[str, object]) -> None:
         _bash(_with_repo("o/r", "o_r", tail="")),
         _bash(f"{_BARE} --repo mcp_coder >> .scratch/merge_pr_mcp_coder_12.log 2>&1"),
         _bash(f"{_BARE} --repo o/r >> .scratch/merge_pr_o_r_12.log 2>&1"),
+        # malformed Bash payloads
         {"tool_name": "Bash"},
         _bash(12),
         {"tool_name": "Bash", "tool_input": "mcp-coder gh-tool merge-pr 12"},
+        # a read-only command, which normal permission handling auto-accepts
+        _bash("echo waiting"),
+    ],
+)
+def test_decide_denies(payload: object) -> None:
+    assert hook.decide(payload) == hook.DENY
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
         {"tool_name": "mcp__mcp-workspace__git_push", "tool_input": {}},
         [],
     ],
@@ -177,13 +189,15 @@ def test_main_allowed_payload_prints_allow(
     assert json.loads(out) == hook.ALLOW
 
 
-def test_main_refused_payload_prints_nothing(
+def test_main_refused_payload_prints_deny(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     raw = json.dumps(_bash("gh pr merge 12")).encode("utf-8")
     code, out = _run_main(raw, monkeypatch, capsys)
     assert code == 0
-    assert out == ""
+    decision = json.loads(out)
+    assert decision == hook.DENY
+    assert decision["hookSpecificOutput"]["permissionDecisionReason"]
 
 
 @pytest.mark.parametrize("raw", [b"{", b"\xff"])
