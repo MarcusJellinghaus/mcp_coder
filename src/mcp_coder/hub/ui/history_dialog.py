@@ -2,9 +2,11 @@
 
 One non-modal dialog per issue, kept in ``DIALOGS``: running History again
 for an open issue replaces its content and raises it. The timeline is a tree:
-one row per period, the builds of a period as its collapsed children.
-Double-clicking a build opens its console with the desktop's browser; Copy as
-text puts the full-detail text on the clipboard. Never imports
+one row per period, the builds of a period as its collapsed children. Issue
+comments are rows too: children of their build or period, else top level.
+Double-clicking a build opens its console, double-clicking a comment opens it
+on GitHub, both with the desktop's browser; Copy as text puts the full-detail
+text on the clipboard. Never imports
 ``extensions``: ``extensions`` imports this module.
 """
 
@@ -98,8 +100,8 @@ def _item(row: TableRow) -> QTreeWidgetItem:
 
     The cells are plain text. The tooltip is escaped and forced to rich text
     (``<qt>``) so Qt never guesses the format of the plain text; ``<br>``
-    keeps the line breaks of a multi-line tooltip. A build's console URL is
-    stored in ``UserRole`` of column 0.
+    keeps the line breaks of a multi-line tooltip. The row's URL (a build's
+    console or a comment on GitHub) is stored in ``UserRole`` of column 0.
     """
     item = QTreeWidgetItem(list(row.cells))
     tooltip = "<qt>" + html.escape(row.tooltip).replace("\n", "<br>")
@@ -112,7 +114,7 @@ def _item(row: TableRow) -> QTreeWidgetItem:
 
 
 def _open_item(item: QTreeWidgetItem, column: int) -> None:
-    """Open a double-clicked build's console page in the desktop's browser."""
+    """Open a double-clicked row's URL (build console or comment) in the browser."""
     del column
     url = item.data(0, _URL_ROLE)
     if url:
