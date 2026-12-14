@@ -71,6 +71,12 @@ No new data; `_BUILD_ROLE` holds `(job_path, number)`.
 
 ## Tests (`hub_ui_integration`)
 
+Add an autouse fixture next to the existing `fixture_clear_dialogs` in
+`tests/hub/ui/test_history_dialog.py` that closes every dialog in
+`build_timeline_dialog.BUILD_DIALOGS` and clears it before and after each test
+(the existing fixture only clears `history_dialog.DIALOGS`), so the Build
+timeline dialogs these tests open don't carry over into later tests.
+
 - `build_menu` on a build child row has "Build timeline…" and "Open console";
   on a period row it is `None`.
 - triggering "Build timeline…" opens a dialog in `BUILD_DIALOGS` for

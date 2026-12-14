@@ -64,6 +64,11 @@ open_build_timeline_dialog: reuse BUILD_DIALOGS[build] or create (forget on fini
 
 ## Tests (`hub_ui_integration`)
 
+Autouse fixture `_clear_build_dialogs` (as `fixture_clear_dialogs` in
+`tests/hub/ui/test_history_dialog.py`): close every dialog in
+`build_timeline_dialog.BUILD_DIALOGS` and clear it before and after each test,
+so no open dialog carries over into a later test.
+
 - a scripted `BuildPhases` with rows → one tree item per row, notes show the
   source line; `engine.build_phases_calls == [(job, number)]`.
 - no rows + `NO_PHASES_NOTICE` → the notice in the notes, no items.

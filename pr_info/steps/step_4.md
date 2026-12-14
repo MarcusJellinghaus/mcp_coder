@@ -24,7 +24,7 @@ NO_PHASES_NOTICE = ("No phase lines in the archived mcp_coder_*.jsonl logs or th
 RUNNING_NOTICE = ("No phase lines in the console yet (the console needs INFO log level);"
                   " the mcp_coder_*.jsonl log file is archived when the build ends")
 LOCAL_ZONE_NOTE = "console times without Jenkins timestamps: read in this machine's time zone"
-COLUMNS = ("Start", "Duration", "What", "Status", "Self-time")
+COLUMNS = ("Start", "End", "Duration", "What", "Status", "Self-time")
 
 RowKind = Literal["phase", "pipeline", "outside"]
 
@@ -50,7 +50,7 @@ class BuildPhases:
     phases_error: str | None             # reason the phase part is missing
 
 def load_build_phases(job_path: str, number: int, now: datetime) -> BuildPhases: ...
-def row_cells(row: PhaseTimelineRow) -> tuple[str, str, str, str, str]: ...
+def row_cells(row: PhaseTimelineRow) -> tuple[str, str, str, str, str, str]: ...
 def header_lines(phases: BuildPhases) -> list[str]: ...
 def build_phases_text(phases: BuildPhases) -> str: ...
 ```
@@ -100,7 +100,8 @@ All maths runs on corrected epoch floats; convert to aware UTC with
 
 ## Renderer
 
-- `row_cells`: Start as local `%H:%M:%S`; Duration `format_duration(end - start)`;
+- `row_cells` (one cell per `COLUMNS` entry): Start and End as local
+  `%H:%M:%S`; Duration `format_duration(end - start)`;
   What `"  " * depth + name` plus ` step=<s>` when set; Status or `""`;
   Self-time `format_duration(self_time)` or `""`.
 - `header_lines`: `"<display_name or #number>  <status>"`, `"source: <source>"`
@@ -124,4 +125,5 @@ All maths runs on corrected epoch floats; convert to aware UTC with
 - depth and self-time of a nested phase; `unfinished` status of an open phase.
 - malformed phase line (end without `status`) → `phases_error`, no rows.
 - `JenkinsError` from the artifact list → `phases_error`; from `get_build` → raised.
-- `row_cells` / `build_phases_text` produce the expected text for one row.
+- `row_cells` / `build_phases_text` produce the expected text for one row,
+  including its end time.
