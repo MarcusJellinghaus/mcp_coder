@@ -28,6 +28,13 @@ class HistoryDialog(QDialog):
 ## HOW
 
 - `open_history_dialog` no longer drops `engine`: it passes it to `HistoryDialog`.
+- `open_history_dialog` parent guard: the active window is read when the
+  History result arrives, after the load, so a Build timeline dialog may be
+  active then. Extend the existing guard to
+  `if isinstance(parent, (HistoryDialog, BuildTimelineDialog)): parent = parent.parentWidget()`
+  — both delete themselves on close (`WA_DeleteOnClose`) and would destroy
+  History with them; it also keeps parent chains from growing. Update the
+  guard's comment.
 - `_item` stores `row.build` in `_BUILD_ROLE` of column 0 when set (read it
   back as `job_path, number = item.data(0, _BUILD_ROLE)`; Qt may return a list).
 - `tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)`;
@@ -84,3 +91,8 @@ timeline dialogs these tests open don't carry over into later tests.
 - triggering "Open console" opens the console URL (`opened_urls` fixture).
 - double-click on a build row still opens its console (existing test stays green).
 - closing the History dialog leaves the Build timeline dialog open.
+- a History result arriving while a Build timeline dialog is the active window
+  (patch `QApplication.activeWindow` to return it): the History dialog's
+  parent is not that dialog (it is the dialog's `parentWidget()`), and the
+  History dialog survives closing the Build timeline dialog (still in
+  `DIALOGS`, not destroyed).
