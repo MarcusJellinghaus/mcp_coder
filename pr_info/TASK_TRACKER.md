@@ -35,9 +35,9 @@ See [step_1.md](./steps/step_1.md)
 
 See [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation (tests + production code): `utils.fs` re-export (+ shim test, CLAUDE.md table row), `_update_skills` with `TestUpdateSkills`
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code): `utils.fs` re-export (+ shim test, CLAUDE.md table row), `_update_skills` with `TestUpdateSkills`
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 3: CLI wiring — `--update`, `--dry-run`, refusal on the mcp-coder repo, reminder
 

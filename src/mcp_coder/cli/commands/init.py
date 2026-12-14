@@ -6,7 +6,10 @@ import shutil
 from importlib.resources import files
 from pathlib import Path
 
+from ... import __version__
+from ...utils.fs import normalize_line_endings
 from ...utils.log_utils import OUTPUT
+from ...utils.text_io import write_repo_text
 from ...utils.toolkit_runner import PYTHON_TOOLKIT, load_toolkit_config
 from ...utils.user_config import get_config_file_path
 from ...utils.user_config_template import create_default_config
@@ -183,6 +186,88 @@ def _deploy_skills(
             shutil.copy2(source_dir / rel, dest)
             added += 1
     return added, skipped
+
+
+_UPDATE_OUTCOMES = ("added", "overwritten", "unchanged", "not in source")
+
+
+def _read_text(path: Path) -> str:
+    """Read *path* as UTF-8 with LF line endings.
+
+    Returns:
+        The decoded text, CRLF and CR converted to LF.
+    """
+    return normalize_line_endings(path.read_bytes().decode("utf-8"))
+
+
+def _update_skills(
+    source_dir: Path, project_dir: Path, skip_python: bool, dry_run: bool
+) -> dict[str, str]:
+    """Refresh the deployed files from source_dir, overwriting files that differ.
+
+    Never deletes. Logs one OUTPUT line per file and a summary line. Files
+    whose text matches after line-ending normalisation count as unchanged;
+    an overwrite keeps the target's dominant line ending.
+
+    Args:
+        source_dir: Path containing skills/, knowledge_base/, agents/ subdirs.
+        project_dir: Target project root.
+        skip_python: Leave out knowledge_base/python.md, in source and target.
+        dry_run: Decide and report every outcome, but write nothing.
+
+    Returns:
+        Posix relative path -> outcome: "added", "overwritten", "unchanged",
+        or "not in source".
+    """
+    target = project_dir / ".claude"
+    wanted = _source_files(source_dir, skip_python)
+    wanted_set = set(wanted)
+    out: dict[str, str] = {}
+
+    for rel in wanted:
+        src, dest = source_dir / rel, target / rel
+        if not dest.exists():
+            out[rel.as_posix()] = "added"
+            if not dry_run:
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(src, dest)
+            continue
+        source_text = _read_text(src)
+        if source_text == _read_text(dest):
+            out[rel.as_posix()] = "unchanged"
+        else:
+            out[rel.as_posix()] = "overwritten"
+            if not dry_run:
+                write_repo_text(dest, source_text)
+
+    for subdir_name in DEPLOY_SUBDIRS:
+        target_sub = target / subdir_name
+        if not target_sub.is_dir():
+            continue
+        for dest_file in target_sub.rglob("*"):
+            if not dest_file.is_file():
+                continue
+            rel = dest_file.relative_to(target)
+            if rel in wanted_set or (skip_python and rel == PYTHON_ONLY_FILE):
+                continue
+            out[rel.as_posix()] = "not in source"
+
+    for path in sorted(out):
+        logger.log(OUTPUT, "%s: %s", out[path], path)
+    counts = ", ".join(
+        f"{sum(1 for o in out.values() if o == outcome)} {outcome}"
+        for outcome in _UPDATE_OUTCOMES
+    )
+    suffix = " — dry run, nothing written" if dry_run else ""
+    logger.log(
+        OUTPUT,
+        "Skills update: %s (source: %s, mcp-coder %s)%s",
+        counts,
+        source_dir,
+        __version__,
+        suffix,
+    )
+    return out
 
 
 def _write_gitignore_entries(project_dir: Path) -> bool:
