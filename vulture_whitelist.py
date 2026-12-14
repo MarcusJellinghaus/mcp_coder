@@ -167,6 +167,9 @@ _._resolvable_formatter
 # conftest.py - Autouse fixture keeping real Claude settings out of tests
 _._isolate_claude_settings
 
+# conftest.py - Autouse fixture keeping the Jenkins log file out of tests
+_._no_jenkins_build_url
+
 # test_verify_project_section.py - Autouse fixture stubbing the toolkit registry
 _._stub_toolkit
 
