@@ -345,15 +345,17 @@ class TestInstallDriver:
         monkeypatch: pytest.MonkeyPatch,
         caplog: pytest.LogCaptureFixture,
     ) -> None:
-        monkeypatch.setattr("mcp_coder.install.ensure_system_uv", lambda: "uv")
+        monkeypatch.setattr("mcp_coder.install._runner.ensure_system_uv", lambda: "uv")
         for name in (
             "phase_venv",
             "phase_bootstrap_pip_uv",
             "phase_overrides",
             "phase_report_versions",
         ):
-            monkeypatch.setattr(f"mcp_coder.install.{name}", lambda *_a: None)
-        monkeypatch.setattr("mcp_coder.install.phase_install_main", lambda *_a: False)
+            monkeypatch.setattr(f"mcp_coder.install._runner.{name}", lambda *_a: None)
+        monkeypatch.setattr(
+            "mcp_coder.install._runner.phase_install_main", lambda *_a: False
+        )
 
         with pytest.raises(SystemExit):
             install(_config(tmp_path, [["nowhere"]]))

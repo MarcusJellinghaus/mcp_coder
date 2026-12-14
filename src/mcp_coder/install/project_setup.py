@@ -22,7 +22,8 @@ from ..mcp_workspace_git import get_working_tree_status, is_git_repository
 from ..utils.executable import resolve_executable, setup_env_overlay
 from ..utils.setup_config import SetupStep, load_setup_config
 from ..utils.subprocess_runner import CommandOptions, execute_subprocess
-from . import InstallConfig, install
+from ._env import InstallConfig
+from ._runner import install
 from .setup_state import RECORD_PATH, write_record
 
 logger = logging.getLogger(__name__)

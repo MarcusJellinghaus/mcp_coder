@@ -76,7 +76,7 @@ class TestPhaseOverridesDryRun:
         different commands depending on whether uv happens to be on PATH.
         """
         monkeypatch.setattr(
-            "mcp_coder.install.ensure_system_uv", lambda: _STUB_UV, raising=True
+            "mcp_coder.install._runner.ensure_system_uv", lambda: _STUB_UV, raising=True
         )
         monkeypatch.setattr(shutil, "which", lambda _: _STUB_UV)
 
@@ -303,7 +303,7 @@ class TestBootstrapSkippedOnlyForLocalSync:
     @pytest.fixture(autouse=True)
     def _stub_uv_lookup(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(
-            "mcp_coder.install.ensure_system_uv", lambda: _STUB_UV, raising=True
+            "mcp_coder.install._runner.ensure_system_uv", lambda: _STUB_UV, raising=True
         )
         monkeypatch.setattr(shutil, "which", lambda _: _STUB_UV)
 
@@ -312,7 +312,7 @@ class TestBootstrapSkippedOnlyForLocalSync:
     ) -> None:
         calls: list[object] = []
         monkeypatch.setattr(
-            "mcp_coder.install.phase_bootstrap_pip_uv",
+            "mcp_coder.install._runner.phase_bootstrap_pip_uv",
             lambda *a, **_k: calls.append(a),
             raising=True,
         )
@@ -335,7 +335,7 @@ class TestBootstrapSkippedOnlyForLocalSync:
     ) -> None:
         calls: list[object] = []
         monkeypatch.setattr(
-            "mcp_coder.install.phase_bootstrap_pip_uv",
+            "mcp_coder.install._runner.phase_bootstrap_pip_uv",
             lambda *a, **_k: calls.append(a),
             raising=True,
         )
@@ -398,9 +398,9 @@ class TestRetryCallSites:
             return 0
 
         monkeypatch.setattr("mcp_coder.install._phases.run", _rec, raising=True)
-        monkeypatch.setattr("mcp_coder.install.run", _rec, raising=True)
+        monkeypatch.setattr("mcp_coder.install._runner.run", _rec, raising=True)
         monkeypatch.setattr(
-            "mcp_coder.install.ensure_system_uv", lambda: _STUB_UV, raising=True
+            "mcp_coder.install._runner.ensure_system_uv", lambda: _STUB_UV, raising=True
         )
         monkeypatch.setattr(shutil, "which", lambda _: which)
         if pyproject:
