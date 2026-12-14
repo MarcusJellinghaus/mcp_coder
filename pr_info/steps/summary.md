@@ -58,9 +58,9 @@ first and falls back to the console only when a build has none.
 | `tests/cli/test_main.py` | gate / path naming tests, `main()` wiring test |
 | `docs/architecture/logging.md` | section "Detailed log file (Jenkins)" |
 | `tools/workflow_timing/_sources.py` | `_phase_event` (console + JSON), `phase_spans` uses it; `timestamp` in `server_check_spans`' skip set; docstring |
-| `tools/workflow_timing/build_timeline.py` | `select_phases`, source priority, MCP-log filter, reworded `NO_PHASES_NOTICE`, docstring |
+| `tools/workflow_timing/build_timeline.py` | `select_phases`, source priority, path helpers `jsonl_logs` / `is_mcp_server_log` (MCP-log filter), reworded `NO_PHASES_NOTICE`, docstring |
 | `tests/tools/workflow_timing/test_phase_spans.py` | JSON record tests |
-| `tests/tools/workflow_timing/test_build_timeline.py` | `select_phases` tests, new notice text |
+| `tests/tools/workflow_timing/test_build_timeline.py` | `select_phases` tests, path helper tests, new notice text |
 | `tests/tools/workflow_timing/test_llm_timing.py` | `timestamp` not in the server-check detail |
 | `tools/workflow_timing/README.md` | Sources table, `build_timeline.py` row, "Phase lines" |
 
