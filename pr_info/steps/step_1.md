@@ -10,6 +10,7 @@ tests + implementation + docs, all checks passing.
 
 - Create `src/mcp_coder/hub/core/stall_text.py`
 - Create `tests/hub/core/test_stall_text.py` (unit tests, no Qt)
+- Modify `tests/hub/builders.py` (add `wait_for_top_frame`, shared thread-poll helper)
 - Modify `src/mcp_coder/hub/ui/stall.py`
 - Modify `src/mcp_coder/hub/ui/app.py` (one line in `run_hub`)
 - Modify `tests/hub/ui/test_stall.py` (`hub_ui_integration`)
@@ -91,8 +92,11 @@ core/engine_publish.py:123 _publish: ...
 
 ## TESTS first — `tests/hub/core/test_stall_text.py` (unit, no markers)
 
-Helper: start daemon threads and poll `sys._current_frames()[thread.ident]` (≤ 2 s) until the
-expected top frame is reached; release them in a fixture teardown.
+Helper `wait_for_top_frame(thread: threading.Thread, code: CodeType, timeout: float = 2.0) -> None`
+in `tests/hub/builders.py` (shared with `tests/hub/ui/test_stall.py`): poll
+`sys._current_frames()[thread.ident].f_code is code` until true; on timeout fail the test
+(`pytest.fail`). Tests start daemon threads, call it with the expected top-frame code, and
+release the threads in a fixture teardown.
 
 - `Event.wait`, `queue.Queue().get()` and a `DaemonWorkers("hub-w", 1)` worker → `is_idle` true;
   `format_stacks` prints `--- hub-x --- idle` for each. A thread blocked directly in
@@ -112,6 +116,9 @@ expected top frame is reached; release them in a fixture teardown.
 - `stall_ms("UI stalled 700 ms\n…") == 700`; `stall_ms("other") is None`.
 
 `tests/hub/ui/test_stall.py`: `test_sample_stacks_covers_ui_and_hub_threads` — the named thread
-waits in `Event.wait`, so assert `f"--- {named_thread} --- idle"` in the text; keep the
+waits in `Event.wait`. `thread.start()` returns before it reaches `Condition.wait`, so the
+`named_thread` fixture calls `wait_for_top_frame(thread, threading.Condition.wait.__code__)`
+for the `hub-test-0` thread before it yields (no race with `sample_stacks`). Then assert
+`f"--- {named_thread} --- idle"` in the text; keep the
 `stall-watch` exclusion and the `"--- UI ---"` assertion (without `loop_code` the UI block is the
 full stack, header `--- UI --- (innermost first)`). Other tests unchanged.

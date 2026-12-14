@@ -61,7 +61,8 @@ Modified:
 - `src/mcp_coder/hub/ui/stall.py` — uses `stall_text`; `StallWatch(loop_code=...)`
 - `src/mcp_coder/hub/ui/app.py` — passes `loop_code=run_hub.__code__`
 - `src/mcp_coder/hub/core/diagnostics.py` — JSON only, `stalls`, row fields, issue-key text, links
-- `tests/hub/ui/test_stall.py` — idle hub thread now one line
+- `tests/hub/ui/test_stall.py` — idle hub thread now one line (fixture waits for `Condition.wait`)
+- `tests/hub/builders.py` — `wait_for_top_frame` thread-poll helper
 - `tests/hub/core/test_diagnostics.py` — format, rows, stalls, links, issue-key text
 - `docs/hub/architecture.md` — U7 stall logger
 - `docs/hub/data-model.md` — diagnostics export paragraph
