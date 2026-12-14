@@ -16,3 +16,20 @@ tasks
 
 applied
 applied
+
+## Round 2 — 2026-12-14
+
+**Findings**:
+
+pr_info/steps/step_3.md:85 — medium — `test_load_timeline_second_request_fails` requires "page-1 builds of the issue still in the rows". But the `_page` helper (step_3.md:75) builds only issue #2 builds, so the page 1 this test describes has none of the issue's builds and the assertion would pass without checking anything. Fix: make page 1 for this case contain own builds, e.g. `_page(…, 98)` plus `OWN_BUILD` and `UNNAMED_BUILD`, all after `T0`, and assert `_builds_only(timeline) == OWN_ENTRIES`.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_3.md (around line 85), fix the setup of `test_load_timeline_second_request_fails`. As written, page 1 holds only issue #2 builds, so the assertion that the issue's page-1 builds are still in the rows checks nothing. Build page 1 from `_page(…, 98)` plus `OWN_BUILD` and `UNNAMED_BUILD`, all timestamped after `T0`. Then assert `_builds_only(timeline) == OWN_ENTRIES`.
+
+**Changes**:
+
+applied
+applied
