@@ -24,6 +24,10 @@ the step is done when it reports none. Existing tests (e.g.
 `tests/utils/test_ssl_setup.py`, `tests/llm/test_mlflow_logger.py`,
 `tests/workflows/vscodeclaude/test_detection*.py`) guard behaviour.
 
+The `hub/ui` tests are `hub_ui_integration` (outside the unit filter) but need only local
+PySide6. After the `tree_model.py` and `delegate.py` edits, run them explicitly:
+`run_pytest_check(markers=["hub_ui_integration"], extra_args=["tests/hub/ui/test_tree_model_roles.py", "tests/hub/ui/test_delegate.py"])`.
+
 ## WHERE / WHAT / HOW
 
 ### 1. `pyproject.toml`
@@ -145,7 +149,7 @@ for raw_part, font, pen, elide in (
 ```
 
 Its tests (`tests/hub/ui/test_delegate.py`) are `hub_ui_integration`, outside the unit
-filter: the edit must be right by construction.
+filter: run them with `markers=["hub_ui_integration"]` (see the test-first note).
 
 ### 5. Boy Scout (decision 6)
 

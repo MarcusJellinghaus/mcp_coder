@@ -81,10 +81,11 @@ Step 3:
 
 ## Outside the steps
 
-- **Propagation** (issue scope 4): one issue each in `mcp-tools-py`, `mcp-workspace`,
-  `mcp-coder-utils`, `mcp-tools-sql`, citing #1860 — CI move (own branch ruleset), ruff
-  `PLE` + `PLW` with that repo's hits re-measured and fixed, the CLAUDE.md rule, and copying
-  `.claude/knowledge_base/python.md` from mcp_coder's `main` after #1860 merges. Filed from
-  the interactive session with the user's approval, not by the implement workflow.
+- **Propagation** (issue scope 4): already filed, each citing #1860 — mcp-tools-py#336,
+  mcp-workspace#496, mcp-coder-utils#98, mcp-tools-sql#111, agent-workbench#40 (CI move or
+  `--jobs 0`, ruff `PLE` + `PLW` with that repo's hits re-measured and fixed, the rules
+  text, copying `.claude/knowledge_base/python.md` from mcp_coder's `main` after #1860
+  merges). AutoRunner stays unchanged by decision. The implement workflow must not file
+  these issues again.
 - **After merge** (not doable with MCP tools): check the `pylint` job on a feature-branch
   push and its duration; check the `protect main` ruleset's required checks.
