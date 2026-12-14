@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import logging
+import re
 from datetime import timedelta
 from typing import Any
+
+import pytest
 
 from mcp_coder.hub.core.assess.base import RowDraft
 from mcp_coder.hub.core.cycles.base import Cycle
@@ -166,6 +170,44 @@ def test_cpu_poll_after_the_floor_builds_in_full(engine_factory: EngineFactory) 
     _poll_cpu(engine, cpu, clock, 7.0)
     assert builds.calls > calls
     assert _footer(engine.snapshot) == ["cpu 7.0"]
+
+
+PUBLISH_LOGGER = "mcp_coder.hub.core.engine_publish"
+
+
+def _build_lines(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [
+        record.getMessage()
+        for record in caplog.records
+        if record.name == PUBLISH_LOGGER
+        and record.getMessage().startswith("build_snapshot")
+    ]
+
+
+def test_full_build_logs_its_timing(
+    engine_factory: EngineFactory, caplog: pytest.LogCaptureFixture
+) -> None:
+    src, cpu = _sources()
+    engine, _, clock, _ = _start(engine_factory, src, cpu)
+    clock.advance(FULL_BUILD_FLOOR)
+    with caplog.at_level(logging.DEBUG, logger=PUBLISH_LOGGER):
+        _poll_cpu(engine, cpu, clock, 7.0)
+    lines = _build_lines(caplog)
+    assert len(lines) == 1
+    assert re.fullmatch(r"build_snapshot \d+ ms wall, \d+ ms CPU, 2 issues", lines[0])
+
+
+def test_footer_only_publish_logs_no_build_timing(
+    engine_factory: EngineFactory, caplog: pytest.LogCaptureFixture
+) -> None:
+    src, cpu = _sources()
+    engine, _, clock, _ = _start(engine_factory, src, cpu)
+    before = engine.snapshot
+    clock.advance(CPU_INTERVAL)
+    with caplog.at_level(logging.DEBUG, logger=PUBLISH_LOGGER):
+        _poll_cpu(engine, cpu, clock, 50.0)
+    assert engine.snapshot.groups is before.groups
+    assert not _build_lines(caplog)
 
 
 def test_tick_publishes_on_a_changed_registry_only(
