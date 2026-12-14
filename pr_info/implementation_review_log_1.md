@@ -22,3 +22,20 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-14
+
+**Findings**:
+
+`src/mcp_coder/services/issue_timeline/build_phases.py:46` — low — `NO_PHASES_NOTICE` is a second copy of the string that `tools/workflow_timing/build_timeline.py` also defines. Decision 5 says the hub uses the tool's `NO_PHASES_NOTICE`, so the two can drift apart. Keep one definition: the tool can import it from `services.issue_timeline.build_phases`, since it already imports from `src`.
+
+**Decisions**:
+
+tasks
+
+- Remove the duplicate NO_PHASES_NOTICE definition from tools/workflow_timing/build_timeline.py. Import it there from mcp_coder.services.issue_timeline.build_phases so the hub and the tool share one string. Keep or update any tool test that checks the notice so it still passes.
+
+**Changes**:
+
+applied
+applied
