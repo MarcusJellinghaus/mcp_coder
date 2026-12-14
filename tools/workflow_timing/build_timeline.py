@@ -51,12 +51,9 @@ from mcp_coder.jenkins_operations.phase_timeline import (
     select_phases,
     uncovered,
 )
+from mcp_coder.services.issue_timeline.build_phases import NO_PHASES_NOTICE
 
 OUTSIDE_LLM = "outside LLM (mcp-coder, git, GitHub, CI)"
-NO_PHASES_NOTICE = (
-    "No phase lines in the archived mcp_coder_*.jsonl logs or the console"
-    " (the console needs INFO log level)"
-)
 
 Row = tuple[float, float, str]
 
