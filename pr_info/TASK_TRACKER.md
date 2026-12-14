@@ -23,6 +23,31 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: Condensed stall records (Qt-free formatter, wired into the stall logger)
+
+See [step_1.md](./steps/step_1.md)
+
+- [ ] Implementation (tests + production code): `hub/core/stall_text.py`, `wait_for_top_frame` helper, `hub/ui/stall.py`, `run_hub` `loop_code`, docs U7 row
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 2: Diagnostics — JSON only, slim rows, stall summary
+
+See [step_2.md](./steps/step_2.md)
+
+- [ ] Implementation (tests + production code): JSON-only `build_diagnostics`, slim `_row_entry`, `_stalls` summary, docs data-model
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 3: Diagnostics — link data, issue keys as text
+
+See [step_3.md](./steps/step_3.md)
+
+- [ ] Implementation (tests + production code): issue-key tuples as `owner/repo#N` in `to_jsonable`, `_links` adds `components` / `headers` / `members`, docs data-model
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
 
 ## Pull Request
+
+- [ ] PR review: review the full branch diff against the base branch, fix any issues found
+- [ ] PR summary prepared
