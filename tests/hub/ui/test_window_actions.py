@@ -380,7 +380,7 @@ def test_tree_decoration_sits_in_the_title_column(
 ) -> None:
     window = _window(qtbot, make_hub_window, monkeypatch, tmp_path, [_action("go")])
     assert window.tree.treePosition() == COL["title"]
-    assert window.tree.indentation() == 11
+    assert window.tree.indentation() == 16
 
 
 def test_double_click_issue_and_status_run_open_and_refresh_issue(
