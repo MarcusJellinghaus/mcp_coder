@@ -727,6 +727,10 @@ _.fixture_no_status_rows
 # @pytest.fixture(name="blocking"), injected by pytest.
 _.fixture_blocking
 
+# tests/hub/core/test_stall_text.py - fixture registered via
+# @pytest.fixture(name="threads"), injected by pytest.
+_.fixture_threads
+
 # tests/workflows/vscodeclaude/test_folder_git_state.py - fixture registered
 # via @pytest.fixture(name="git"), injected by pytest.
 _.fixture_git

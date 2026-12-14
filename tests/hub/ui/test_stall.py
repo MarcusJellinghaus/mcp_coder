@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 
 from mcp_coder.hub.core.log_buffer import HUB_FILE_ID, LOG_BUFFER_ID
+from tests.hub.builders import wait_for_top_frame
 
 pytestmark = pytest.mark.hub_ui_integration
 
@@ -144,7 +145,10 @@ def test_sleep_sized_gap_is_dropped(caplog: pytest.LogCaptureFixture) -> None:
 
 @pytest.fixture(name="named_thread")
 def fixture_named_thread() -> Iterator[str]:
-    """Run a thread per name in ``hub-test-0`` and ``stall-watch`` until teardown."""
+    """Run a thread per name in ``hub-test-0`` and ``stall-watch`` until teardown.
+
+    ``hub-test-0`` has reached ``Condition.wait`` when the fixture yields.
+    """
     stop = threading.Event()
     threads = [
         threading.Thread(target=stop.wait, name=name, daemon=True)
@@ -153,6 +157,7 @@ def fixture_named_thread() -> Iterator[str]:
     for thread in threads:
         thread.start()
     try:
+        wait_for_top_frame(threads[0], threading.Condition.wait.__code__)
         yield "hub-test-0"
     finally:
         stop.set()
@@ -163,10 +168,14 @@ def fixture_named_thread() -> Iterator[str]:
 def test_sample_stacks_covers_ui_and_hub_threads(named_thread: str) -> None:
     from mcp_coder.hub.ui.stall import sample_stacks
 
-    text = sample_stacks(threading.get_ident())
+    # Cut at this test: the full pytest stack alone can exceed the text cap.
+    text = sample_stacks(
+        threading.get_ident(),
+        test_sample_stacks_covers_ui_and_hub_threads.__code__,
+    )
 
-    assert "--- UI ---" in text
-    assert f"--- {named_thread} ---" in text
+    assert "--- UI --- (innermost first)\nui/stall.py:" in text
+    assert f"--- {named_thread} --- idle" in text
     assert "--- stall-watch ---" not in text
 
 

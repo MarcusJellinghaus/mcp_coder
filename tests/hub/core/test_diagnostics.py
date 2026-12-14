@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import json
 import logging
-import re
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Any, NamedTuple
 
 from mcp_coder.hub.core.assess.pr_cell import PR_CELL, PrCell, PrFlag
+from mcp_coder.hub.core.assess.work_order import WORK_ORDER, WorkOrderCell
 from mcp_coder.hub.core.columns import COLUMNS
 from mcp_coder.hub.core.diagnostics import (
     MAX_ITEMS,
@@ -36,14 +36,23 @@ from mcp_coder.hub.core.model import (
     PartKey,
     RepoState,
     SourceState,
+    WorkOrder,
 )
 from mcp_coder.hub.core.publish import STATUS_ROWS
 from mcp_coder.hub.core.settings import Settings
 from mcp_coder.hub.core.sources.cpu import CPU
 from mcp_coder.hub.core.sources.issue_cache import LAUNCH_PREVIEW, LaunchPreview
 from mcp_coder.hub.core.sources.open_prs import OPEN_PRS, OpenPrs, PrRowData
+from mcp_coder.hub.core.stall_text import STALL_LOGGER
 from mcp_coder.workflows.vscodeclaude.types import StatusRow
-from tests.hub.builders import NOW, make_issue, make_row, make_snapshot
+from tests.hub.builders import (
+    NOW,
+    make_issue,
+    make_linked_issue,
+    make_ref,
+    make_row,
+    make_snapshot,
+)
 
 SHA = "0123456789abcdef0123456789abcdef01234567"
 
@@ -92,8 +101,19 @@ def test_mapping_keys() -> None:
 def test_frozenset_sorts_mixed_items() -> None:
     result = to_jsonable(frozenset({1, "a", ("x", 2)}))
     assert isinstance(result, list)
-    assert sorted(map(str, result)) == sorted(["1", "a", str(["x", 2])])
+    assert sorted(map(str, result)) == sorted(["1", "a", "x#2"])
     assert len(result) == 3
+
+
+class _Named(NamedTuple):
+    repo: str
+    number: int
+
+
+def test_issue_key_tuple_becomes_text() -> None:
+    assert to_jsonable([("o/r", 5)]) == ["o/r#5"]
+    assert to_jsonable(("o/r", True)) == ["o/r", True]
+    assert to_jsonable(_Named("o/r", 5)) == {"repo": "o/r", "number": 5}
 
 
 def test_datetime_and_date_iso() -> None:
@@ -110,7 +130,7 @@ def test_nested_row_becomes_key_text() -> None:
     result = to_jsonable(node)
     assert result["row"] == "o/r#7"
     assert [child["row"] for child in result["children"]] == ["o/r#7"]
-    assert result["key"] == ["o/r", 7]
+    assert result["key"] == "o/r#7"
 
 
 def test_dataclass_fields_and_scalars() -> None:
@@ -280,6 +300,7 @@ SECTIONS = [
     "rows",
     "links",
     "footer",
+    "stalls",
     "log_tail",
 ]
 MARKER = "DO-NOT-EXPORT-7f3a"
@@ -310,24 +331,32 @@ def _build(
 
 
 def _json_block(text: str) -> dict[str, Any]:
-    body = text.split("## json\n\n```json\n", 1)[1].rsplit("\n```", 1)[0]
+    body = text.split("```json\n", 1)[1].rsplit("\n```", 1)[0]
     result: dict[str, Any] = json.loads(body)
     return result
 
 
+def _log(logger: str, message: str, seq: int = 1) -> LogLine:
+    return LogLine(
+        seq=seq,
+        time=NOW.timestamp(),
+        level=logging.WARNING,
+        logger=logger,
+        message=message,
+        exc_text=None,
+    )
+
+
 def test_build_section_order_and_json() -> None:
     text = _build(make_snapshot(rows=[make_row()]))
-    assert text.startswith("# mcp-coder hub diagnostics\n")
-    headings = re.findall(r"^## (\w+)$", text, flags=re.MULTILINE)
-    assert headings == [*SECTIONS, "json"]
+    assert text.startswith("# mcp-coder hub diagnostics\n\n```json\n")
+    assert "\n## " not in text
     data = _json_block(text)
     assert list(data) == SECTIONS
     assert data["about"] == "mcp-coder 1.0\nPython 3.11"
     assert data["overview"]["view_mode"] == "active"
     assert data["overview"]["taken_at"] == NOW.isoformat()
     assert data["overview"]["show"]["show_bot"] is True
-    # The about text is rendered with its lines as they are.
-    assert "## about\n\nmcp-coder 1.0\nPython 3.11\n" in text
 
 
 def test_build_redacts_secrets_keeps_sha() -> None:
@@ -378,8 +407,77 @@ def test_build_lists_yellow_rows_first() -> None:
     assert keys == ["owner/repo#3", "owner/repo#1", "owner/repo#2"]
     entry = data["rows"][0]
     assert entry["kind"] == "issue"
-    assert entry["details"].startswith("Attention: YELLOW")
+    assert entry["attention"] == "YELLOW"
     assert entry["cells"]["title"] == "Issue 1"
+
+
+def test_row_entry_fields() -> None:
+    pr = PrCell(number=3, flags=(PrFlag("CI failing", "latest CI run: failure"),))
+    order = WorkOrderCell(WorkOrder(1, 2, True, False), (), ())
+    row = make_row(
+        status=_status("status-03:review", "human_action"),
+        category="human_action",
+        attention=Attention.RED,
+        attention_reasons=("CI failing",),
+        why=("no PR: branch not_found",),
+        selected_by=("active", "favourites"),
+        cells=CellMap({PR_CELL.name: pr, WORK_ORDER.name: order}),
+        held=True,
+        hold_reasons=(HoldReason("label wait"),),
+    )
+    entry = _json_block(_build(make_snapshot(rows=[row])))["rows"][0]
+    assert "details" not in entry
+    assert entry["status"] == "status-03:review"
+    assert entry["category"] == "human_action"
+    assert entry["attention"] == "RED"
+    assert entry["attention_reasons"] == ["CI failing"]
+    assert entry["why"] == ["no PR: branch not_found"]
+    assert entry["selected_by"] == ["active", "favourites"]
+    assert entry["hold_reasons"] == ["label wait"]
+    assert entry["work_order"] == {
+        "position": 1,
+        "blocks_count": 2,
+        "on_critical_path": True,
+        "in_cycle": False,
+    }
+    assert entry["pr"]["flags"] == [
+        {"text": "CI failing", "source": "latest CI run: failure"}
+    ]
+    assert not {"status", "repo", "issue", "work_order"} & set(entry["cells"])
+    assert entry["cells"]["title"] == "Issue 1"
+
+
+def test_row_entry_omits_empty_values() -> None:
+    entry = _json_block(_build(make_snapshot(rows=[make_row()])))["rows"][0]
+    for name in (
+        "why",
+        "hold_reasons",
+        "attention_reasons",
+        "stale",
+        "pr",
+        "status",
+        "category",
+        "work_order",
+    ):
+        assert name not in entry
+    assert "" not in entry["cells"].values()
+    assert entry["kind"] == "issue"
+    assert entry["assignment"] == "none"
+    assert entry["attention"] == "NONE"
+
+
+def test_build_stall_summary() -> None:
+    log = [
+        _log(STALL_LOGGER, "UI stalled 700 ms\n--- UI --- (innermost first)", 1),
+        _log("hub", "UI stalled 9999 ms", 2),
+        _log(STALL_LOGGER, "UI stalled 1234 ms\nUI at app.exec()", 3),
+    ]
+    data = _json_block(_build(make_snapshot(), log_tail=log))
+    assert data["stalls"] == {"count": 2, "max_ms": 1234}
+    data = _json_block(_build(make_snapshot(), log_tail=[]))
+    assert data["stalls"] == {"count": 0, "max_ms": None}
+    data = _json_block(_build(make_snapshot(), log_tail=None))
+    assert data["stalls"] == NO_LOG_TEXT
 
 
 def test_build_hidden_rows() -> None:
@@ -445,20 +543,64 @@ def test_build_global_facts() -> None:
     assert facts["launch_preview"]["count"] == 1
 
 
-def test_build_links() -> None:
-    a, b, c = ("owner/repo", 1), ("owner/repo", 2), ("owner/repo", 3)
+def _linked_snapshot(body: str = "") -> HubSnapshot:
+    """Return a snapshot with group ``#3`` (members 1, 2, 3; row #1) and group ``#9``.
+
+    Epic #3 lists #1 as sub-issue; #2 names #3 as parent only. #1 has no
+    ``blocked_by`` field, #2 an empty one.
+    """
+    a, b, c, d = (("owner/repo", n) for n in (1, 2, 3, 9))
+    issues = dict(
+        [
+            make_linked_issue("owner/repo", 1),
+            make_linked_issue("owner/repo", 2, parent=c, blocked_by=[]),
+            make_linked_issue("owner/repo", 3, sub_issues=[make_ref("owner/repo", 1)]),
+            make_linked_issue("owner/repo", 9),
+        ]
+    )
+    for issue in issues.values():
+        issue["body"] = body
     links = LinkIndex(
         blocking={a: (b,)},
         epics={c: (a, b)},
+        is_parent=frozenset({c}),
+        components={a: c, b: c, c: c, d: d},
+        headers={c: c, d: None},
         open_blockers={b: (a, c)},
         progress={c: (1, 2)},
     )
-    data = _json_block(_build(make_snapshot(rows=[make_row()], links=links)))
+    return make_snapshot(rows=[make_row()], issues=issues, links=links)
+
+
+def test_build_links() -> None:
+    data = _json_block(_build(_linked_snapshot()))
     result = data["links"]
     assert result["counts"] == {"blocking": 1, "epics": 1, "open_blockers": 1}
     assert result["open_blockers"] == ["owner/repo#2 ← owner/repo#1, owner/repo#3"]
     assert result["epic_progress"] == ["owner/repo#3: 1/2"]
     assert result["groups"][0]["row"] == "owner/repo#1"
+    assert result["components"] == {
+        "owner/repo#3": ["owner/repo#1", "owner/repo#2", "owner/repo#3"],
+        "owner/repo#9": ["owner/repo#9"],
+    }
+    assert result["headers"] == {"owner/repo#3": "owner/repo#3", "owner/repo#9": None}
+    members = result["members"]
+    assert set(members) == {"owner/repo#1", "owner/repo#2", "owner/repo#3"}
+    assert members["owner/repo#3"]["is_parent"] is True
+    assert members["owner/repo#1"]["is_parent"] is False
+    assert members["owner/repo#3"]["sub_issues"] == [
+        {"repo_full_name": "owner/repo", "number": 1, "state": "open"}
+    ]
+    assert members["owner/repo#2"]["parent"] == {"repo": "owner/repo", "number": 3}
+    assert members["owner/repo#2"]["sub_issues"] is None
+    assert members["owner/repo#1"]["blocked_by"] is None
+    assert members["owner/repo#2"]["blocked_by"] == []
+    assert result["groups"][0]["key"] == "owner/repo#1"
+
+
+def test_build_links_never_exports_issue_bodies() -> None:
+    text = _build(_linked_snapshot(body=MARKER))
+    assert MARKER not in text
 
 
 def test_build_log_tail_missing() -> None:

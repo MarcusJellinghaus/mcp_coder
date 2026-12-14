@@ -1,8 +1,8 @@
 """Diagnostics export of the hub: JSON-safe conversion, redaction, row details.
 
 ``build_diagnostics`` renders the last snapshot, settings-derived modes, the
-About text and the log tail as Markdown sections plus one JSON block, both
-from the same redacted, size-capped data.
+About text, a stall summary and the log tail as one fenced JSON block from
+redacted, size-capped data.
 
 Qt-free. Imported only from ``hub/ui``: nothing in ``hub/core`` may import
 this module, because ``columns/basic.py`` imports ``publish`` and an import
@@ -38,6 +38,7 @@ from .settings import Settings
 from .sources.issue_cache import LaunchPreview
 from .sources.open_prs import OpenPrs
 from .sources.pr_health import unlinked_mode
+from .stall_text import STALL_LOGGER, stall_ms
 
 if TYPE_CHECKING:
     from .columns.base import ColumnSpec
@@ -99,6 +100,16 @@ _PAIR_RE = re.compile(
 )
 """``key=value`` / ``key: value`` whose key contains a sensitive pattern."""
 
+_REPEATED_CELLS = frozenset(
+    {
+        "status",  # the entry's ``status``
+        "repo",  # the repo part of ``key``
+        "issue",  # the number part of ``key``
+        "work_order",  # the entry's ``work_order``
+    }
+)
+"""Column ids whose text a row entry already holds in another field."""
+
 
 def key_text(key: IssueKey) -> str:
     """Return ``owner/repo#N``."""
@@ -142,7 +153,9 @@ def to_jsonable(obj: object) -> Any:
 
     Enums become their name, NamedTuples and dataclasses dicts of their
     fields, datetimes ISO text, sets sorted lists. A nested ``RowView``
-    becomes its key text so group trees stay small. Anything else becomes
+    becomes its key text so group trees stay small. Issue keys become
+    ``owner/repo#N``, in values as in mapping keys, so group-tree keys,
+    ``components`` and ``headers`` share one spelling. Anything else becomes
     ``str(obj)``, so ``json.dumps`` of the result always succeeds.
 
     A NamedTuple or dataclass field whose name contains a
@@ -166,6 +179,8 @@ def to_jsonable(obj: object) -> Any:
         return _record((f.name, getattr(obj, f.name)) for f in fields(obj))
     if isinstance(obj, Mapping):
         return {_key(k): to_jsonable(v) for k, v in obj.items()}
+    if _is_issue_key(obj):
+        return key_text(obj)
     if isinstance(obj, (set, frozenset)):
         return [to_jsonable(v) for v in sorted(obj, key=str)]
     if isinstance(obj, (list, tuple)):
@@ -233,14 +248,14 @@ def build_diagnostics(
     settings: Settings,
     columns: Sequence[ColumnSpec],
 ) -> str:
-    """Return the diagnostics text: Markdown sections, then one fenced JSON block.
+    """Return the diagnostics text: a header line and one fenced JSON block.
 
-    Both parts render the same data after ``to_jsonable`` and ``clean``, so
-    neither carries a secret or an unbounded list the other leaves out.
+    The data passes ``to_jsonable`` and ``clean``, so it carries no secret
+    and no unbounded list.
 
     Returns:
-        ``# mcp-coder hub diagnostics``, one ``## <section>`` per data key,
-        then ``## json`` with the cleaned data as a fenced ``json`` block.
+        ``# mcp-coder hub diagnostics``, then the cleaned data as one fenced
+        ``json`` block.
     """
     data: dict[str, object] = {
         "about": about_text,
@@ -261,22 +276,20 @@ def build_diagnostics(
         "rows": _rows(snapshot),
         "links": _links(snapshot),
         "footer": snapshot.footer,
+        "stalls": _stalls(log_tail),
         "log_tail": _log_tail(log_tail),
     }
     safe = clean(to_jsonable(data))
-    lines = ["# mcp-coder hub diagnostics"]
-    for name, value in safe.items():
-        lines += ["", f"## {name}", "", *(_markdown(value) or ["(empty)"])]
-    lines += [
-        "",
-        "## json",
-        "",
-        "```json",
-        json.dumps(safe, indent=1, ensure_ascii=False),
-        "```",
-        "",
-    ]
-    return "\n".join(lines)
+    return "\n".join(
+        [
+            "# mcp-coder hub diagnostics",
+            "",
+            "```json",
+            json.dumps(safe, indent=1, ensure_ascii=False),
+            "```",
+            "",
+        ]
+    )
 
 
 def _global_facts(snapshot: HubSnapshot) -> dict[str, dict[str, object]]:
@@ -339,27 +352,76 @@ def _rows(snapshot: HubSnapshot) -> list[object]:
     return entries
 
 
+def _empty(value: object) -> bool:
+    """Whether a row-entry value is left out.
+
+    Returns:
+        True for ``None``, ``""`` and an empty container; ``0`` and ``False``
+        are values and give False.
+    """
+    return value is None or (isinstance(value, Sized) and len(value) == 0)
+
+
 def _row_entry(row: RowView) -> dict[str, object]:
-    """Return one row's identity, state, details, cell texts and PR cell."""
+    """Return one row's identity, state, reasons, cell texts and PR cell.
+
+    Cells repeating another field (``_REPEATED_CELLS``) and empty values are
+    left out.
+    """
     work_order = row.cells.get(WORK_ORDER)
     pr = row.cells.get(PR_CELL)
-    return {
+    entry: dict[str, object] = {
         "key": key_text(row.key),
         "kind": row.kind,
         "status": row.status.name if row.status is not None else None,
         "category": row.category,
         "assignment": row.assignment,
+        "attention": row.attention,
+        "attention_reasons": row.attention_reasons,
+        "why": row.why,
+        "selected_by": row.selected_by,
+        "hold_reasons": [reason.text for reason in row.hold_reasons],
         "work_order": work_order.order if work_order is not None else None,
         "stale": row.stale,
-        "details": row_details_text(row),
-        "cells": {cid: render.text for cid, render in row.render.items()},
+        "cells": {
+            cid: render.text
+            for cid, render in row.render.items()
+            if cid not in _REPEATED_CELLS and render.text
+        },
         "pr": pr,
     }
+    return {name: value for name, value in entry.items() if not _empty(value)}
 
 
 def _links(snapshot: HubSnapshot) -> dict[str, object]:
-    """Return link counts, open blockers, epic progress and the group tree."""
+    """Return link counts, open blockers, epic progress, groups and member links.
+
+    ``components`` maps each work group to its members, ``headers`` each
+    group to its header issue. ``members`` covers every member of each work
+    group that holds a shown row: ``is_parent`` plus the raw ``parent``,
+    ``sub_issues`` and ``blocked_by`` fields (``None`` = not fetched), so
+    both edge sides are exported (a parent's ``sub_issues``, a child's
+    ``parent``). Fields are read one at a time, never the whole issue, which
+    carries the body.
+    """
     links = snapshot.links
+    members_of: dict[IssueKey, list[IssueKey]] = {}
+    for key, group in links.components.items():
+        members_of.setdefault(group, []).append(key)
+    shown = {
+        links.components[r.key] for r in snapshot.rows if r.key in links.components
+    }
+    members = {
+        key: {
+            "is_parent": key in links.is_parent,
+            "parent": issue.get("parent"),
+            "sub_issues": issue.get("sub_issues"),
+            "blocked_by": issue.get("blocked_by"),
+        }
+        for group in sorted(shown)
+        for key in members_of[group]
+        if (issue := snapshot.issues.get(key)) is not None
+    }
     return {
         "counts": {
             "blocking": len(links.blocking),
@@ -374,6 +436,9 @@ def _links(snapshot: HubSnapshot) -> dict[str, object]:
             f"{key_text(key)}: {done}/{total}"
             for key, (done, total) in links.progress.items()
         ],
+        "components": members_of,
+        "headers": links.headers,
+        "members": members,
         "groups": snapshot.groups,
     }
 
@@ -394,41 +459,18 @@ def _log_tail(lines: Sequence[LogLine] | None) -> list[str] | str:
     return result
 
 
-def _scalar(value: Any) -> str:
-    """Return a string as it is, any other scalar or empty container as JSON."""
-    return value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
+def _stalls(lines: Sequence[LogLine] | None) -> dict[str, int | None] | str:
+    """Return count and longest duration of the stall records in the exported tail.
 
-
-def _bullet(prefix: str, value: Any, depth: int) -> list[str]:
-    """Return ``- <prefix><value>``; further lines of a value one level deeper."""
-    pad = "  " * depth
-    first, *rest = _scalar(value).split("\n")
-    return [f"{pad}- {prefix}{first}", *(f"{pad}  {line}" for line in rest)]
-
-
-def _markdown(value: Any, depth: int = 0) -> list[str]:
-    """Return ``value`` (``clean`` output) as nested Markdown bullets.
-
-    A top-level string keeps its lines as they are.
+    Returns:
+        ``{"count": N, "max_ms": M}`` (``max_ms`` ``None`` without records),
+        or ``NO_LOG_TEXT`` when there is no log buffer.
     """
-    pad = "  " * depth
-    lines: list[str] = []
-    if isinstance(value, dict):
-        for key, item in value.items():
-            if isinstance(item, (dict, list)) and item:
-                lines.append(f"{pad}- {key}:")
-                lines += _markdown(item, depth + 1)
-            else:
-                lines += _bullet(f"{key}: ", item, depth)
-        return lines
-    if isinstance(value, list):
-        for item in value:
-            if isinstance(item, (dict, list)) and item:
-                lines.append(f"{pad}-")
-                lines += _markdown(item, depth + 1)
-            else:
-                lines += _bullet("", item, depth)
-        return lines
-    if isinstance(value, str) and depth == 0:
-        return value.split("\n")
-    return _bullet("", value, depth)
+    if lines is None:
+        return NO_LOG_TEXT
+    durations = [
+        ms
+        for line in lines[-LOG_TAIL_LINES:]
+        if line.logger == STALL_LOGGER and (ms := stall_ms(line.message)) is not None
+    ]
+    return {"count": len(durations), "max_ms": max(durations, default=None)}
