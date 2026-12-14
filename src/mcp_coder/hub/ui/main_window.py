@@ -27,8 +27,10 @@ from ..core.options import HubOptions
 from . import extensions, layout, persistence, theme
 from .adapter import QtSnapshotBridge
 from .base import HubEngineLike
+from .branch_style import BranchArrowStyle
 from .chrome import apply_chrome
 from .delegate import install_delegates
+from .expansion import TreeExpansion
 from .footer import FooterBar
 from .layout import TitleFitter
 from .tree_model import HubTreeModel
@@ -48,8 +50,8 @@ CloseHook = Callable[[], bool]
 """Called on close; ``True`` keeps the window open (it is hidden instead)."""
 
 _TITLE = "mcp-coder hub"
-_INDENT = 11
-"""Tree indentation per level, in pixels."""
+_INDENT = 16
+"""Tree indentation per level at zoom 1.0, in pixels; scaled like the column widths."""
 
 
 class HubMainWindow(WindowChrome):
@@ -102,6 +104,13 @@ class HubMainWindow(WindowChrome):
         self._save_timer.setInterval(persistence.SAVE_DELAY_MS)
         self._save_timer.timeout.connect(self.save_table)  # pylint: disable=no-member
         self._setup_tree()
+        # Before apply_default_layout: its sort emits the first layoutChanged.
+        self.expansion = TreeExpansion(
+            self.tree,
+            self.model,
+            engine.settings.get(persistence.COLLAPSED_KEY),
+            self._schedule_save,
+        )
         self.setCentralWidget(self.tree)
         self.footer = FooterBar(self)
         self.statusBar().addPermanentWidget(self.footer, 1)
@@ -149,7 +158,10 @@ class HubMainWindow(WindowChrome):
         tree.setModel(self.model)
         # Expand arrows and indentation sit in Title, so Repo and Issue stay aligned.
         tree.setTreePosition(self._title_column)
-        tree.setIndentation(_INDENT)
+        # Font-sized ▸/▾ arrows; the header keeps the style filter_header sets.
+        branch_style = BranchArrowStyle()
+        branch_style.setParent(tree)  # keeps it alive
+        tree.setStyle(branch_style)
 
         header = tree.header()
         # Title takes the leftover width (TitleFitter), not the last section.
@@ -295,16 +307,19 @@ class HubMainWindow(WindowChrome):
         self.set_zoom(step_zoom(self.zoom, direction))
 
     def _apply_zoom(self, level: float) -> None:
-        """Set the zoomed font and every non-Title width (base × ``level``).
+        """Set the zoomed font, indentation and every non-Title width (× ``level``).
 
         The widths come from the stored base widths, never from the current
-        ones, so they are not recorded as user resizes. The level is then
-        announced, so an open Repos dialog follows.
+        ones, so they are not recorded as user resizes. The indentation is
+        ``_INDENT × level``; construction sets it here too, via
+        ``_restore_state``. The level is then announced, so an open Repos
+        dialog follows.
         """
         self.zoom = level
         font = zoomed_font(QApplication.font(), level)
         self.tree.setFont(font)
         self.footer.setFont(font)
+        self.tree.setIndentation(round(_INDENT * level))
         self._programmatic_resize = True
         try:
             for column, spec in enumerate(self._columns):
@@ -348,15 +363,21 @@ class HubMainWindow(WindowChrome):
         self._save_timer.stop()
 
     def reset_layout(self) -> None:
-        """Forget the saved table, window and zoom, then apply zoom 1.0 and defaults."""
+        """Forget the saved table, window, zoom and collapses, then apply the defaults.
+
+        The collapses are cleared before ``apply_default_layout``: its sort
+        emits the ``layoutChanged`` that expands every parent node.
+        """
         settings = self._engine.settings
         for key in (
             persistence.TABLE_KEY,
             persistence.WINDOW_KEY,
             persistence.ZOOM_KEY,
+            persistence.COLLAPSED_KEY,
         ):
             settings.update(key, lambda _old: None, notify=False)
         self._apply_zoom(1.0)
+        self.expansion.clear()
         self.apply_default_layout()
 
     # ------------------------------------------------------------ persistence
@@ -366,13 +387,15 @@ class HubMainWindow(WindowChrome):
         self._save_timer.start()
 
     def save_table(self) -> None:
-        """Write the table state and the zoom to ``hub.json`` (no re-publish)."""
+        """Write the table state, zoom and collapsed nodes to ``hub.json`` (no re-publish)."""
         self._save_timer.stop()
         state = persistence.table_state(self.tree, self._columns)
         settings = self._engine.settings
         settings.update(persistence.TABLE_KEY, lambda _old: state, notify=False)
         zoom = self.zoom
         settings.update(persistence.ZOOM_KEY, lambda _old: zoom, notify=False)
+        collapsed = [list(key) for key in sorted(self.expansion.collapsed)]
+        settings.update(persistence.COLLAPSED_KEY, lambda _old: collapsed, notify=False)
 
     def save_state(self) -> None:
         """Write the table and window state to ``hub.json`` (no re-publish)."""

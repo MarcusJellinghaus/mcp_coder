@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from functools import partial
 from typing import TYPE_CHECKING
 
-from .. import chart_dialog, favourites, filter_header, tray
+from .. import chart_dialog, filter_header, tray
 from ..base import HubEngineLike, RunAction, UiActionHandler
 from ..chart_dialog import open_dependency_chart
 from ..desktop import open_config
@@ -83,7 +83,6 @@ DOCKS: list[DockSpec] = [
     DockSpec("log", "Log", 10, make_log_dock, default_visible=False)
 ]
 UI_EXTENSIONS: list[UiExtension] = [
-    UiExtension("favourites", favourites.install),
     UiExtension("tray", tray.install),
     UiExtension("column_filters", filter_header.install),
     UiExtension("dependency_chart", chart_dialog.install),

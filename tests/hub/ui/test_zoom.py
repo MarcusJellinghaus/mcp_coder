@@ -279,6 +279,21 @@ def test_reset_layout_returns_to_zoom_one(make_hub_window: Builder) -> None:
     assert window.tree.columnWidth(STATUS_COL) == ORDERED[STATUS_COL].width
 
 
+def test_indentation_follows_the_zoom(make_hub_window: Builder, tmp_path: Path) -> None:
+    window = make_hub_window()
+
+    window.set_zoom(1.5)
+    assert window.tree.indentation() == 24
+    window.set_zoom(2.0)
+    assert window.tree.indentation() == 32
+    _entry(window, "Reset layout").trigger()
+    assert window.tree.indentation() == 16
+
+    engine = FakeEngine(settings_path=tmp_path / "zoom_hub.json")
+    engine.settings.update("zoom", lambda _old: 1.5, notify=False)
+    assert make_hub_window(engine).tree.indentation() == 24
+
+
 # ------------------------------------------------------------- Repos dialog
 
 

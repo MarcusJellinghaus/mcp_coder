@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import functools
 import itertools
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from typing import Any, NamedTuple, cast, overload
 
 from PySide6.QtCore import (
@@ -524,6 +524,39 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
         if row is not None:
             return self.createIndex(row, 0, self._root.id)
         return QModelIndex()
+
+    def expansion_key(self, index: _AnyIndex) -> GroupKey | None:
+        """Return the key under which the node's collapse is remembered; ``None`` without children.
+
+        A top-level group is remembered by its header issue
+        (``snapshot.links.headers``), which stays stable while the group key
+        (sole epic, else smallest member) shifts as members come and go.
+        Top-level groups without a header, inner nodes and sentinel groups use
+        their node key.
+        """
+        if not index.isValid():
+            return None
+        return self._expansion_key(self._node_of(index))
+
+    def parent_nodes(self) -> Iterator[tuple[GroupKey, QModelIndex]]:
+        """Yield ``(expansion key, column-0 index)`` of every node with children, any depth."""
+        stack = list(reversed(self._root.children))
+        while stack:
+            mnode = stack.pop()
+            key = self._expansion_key(mnode)
+            if key is not None:
+                yield key, self._index_of_node(mnode)
+            stack.extend(reversed(mnode.children))
+
+    def _expansion_key(self, mnode: _Node) -> GroupKey | None:
+        """Return ``mnode``'s expansion key; see ``expansion_key``."""
+        if not mnode.children:
+            return None
+        if mnode.parent is self._root and self._snapshot is not None:
+            header = self._snapshot.links.headers.get(mnode.key)
+            if header is not None:
+                return header
+        return mnode.key
 
     # ------------------------------------------------------------ Qt overrides
 
