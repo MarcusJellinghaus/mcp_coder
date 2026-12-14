@@ -40,7 +40,9 @@ the step is done when it reports none. Existing tests (e.g.
 with
 
 ```toml
-    # PLE and PLW, not PL as a whole: PL would also enable PLR, pylint's refactor
+    # PLE and PLW: ruff takes over pylint's E/W checks while developing, because
+    # pylint runs only in CI (#1860).
+    # Not PL as a whole: PL would also enable PLR, pylint's refactor
     # category, which is off here (#1163).
     # PLE includes PLE2502 bidirectional-unicode: covers bandit B613 (trojansource), which has no S port.
     "PLE",
@@ -95,15 +97,19 @@ ALGORITHM (same at every site):
 
 ```
 for <name> in ...:          ->  for raw_<name> in ...:
+    <reads before the rebinding use raw_<name>>
     <name> = f(<name>)      ->      <name> = f(raw_<name>)
     ... rest unchanged (keeps using <name>)
 ```
+
+When the rebinding is conditional (`if cond: <name> = f(<name>)`), bind `<name>`
+unconditionally so it is never unbound: `<name> = f(raw_<name>) if cond else raw_<name>`.
 
 Sites (13 hits, 11 lines):
 
 | File | Loop | New loop variable(s) |
 |---|---|---|
-| `src/mcp_coder/hub/ui/delegate.py` (~329) | `part` | `raw_part` — check the loop header first: if `part` is read before the `elide` rebinding, use `raw_part` there too |
+| `src/mcp_coder/hub/ui/delegate.py` (~320–329) | `for part, font, pen, elide in (...)` | `raw_part` — see the exact edit below |
 | `src/mcp_coder/install/_phases.py` (~133) | `for extra in config.extras.split(",")` | `raw_extra` |
 | `src/mcp_coder/llm/providers/langchain/_mcp_tools.py` (~205) | `for tool in raw_tools` | `raw_tool` (`_sanitize_tool_schema(raw_tool.inputSchema)`, `tool = raw_tool.model_copy(...)`) |
 | `src/mcp_coder/toolkits/command/config.py` (~331) | `for depth, raw_steps in table.items()` | `raw_depth` |
@@ -117,6 +123,30 @@ Sites (13 hits, 11 lines):
 
 No per-file ignore for `tools/`.
 
+`delegate.py` (`_link_drawer.draw`): the rebinding there is conditional (`if elide:`), so
+`part` must be bound on every iteration. Exact edit:
+
+```python
+for raw_part, font, pen, elide in (
+    (prefix, opt.font, normal, False),
+    (link, underlined, colour, False),
+    (suffix, opt.font, normal, True),
+):
+    width = area.right() - left + 1
+    if not raw_part or width <= 0:
+        continue
+    part = (
+        metrics.elidedText(raw_part, Qt.TextElideMode.ElideRight, width)
+        if elide
+        else raw_part
+    )
+    painter.setFont(font)
+    ... rest unchanged (keeps using part)
+```
+
+Its tests (`tests/hub/ui/test_delegate.py`) are `hub_ui_integration`, outside the unit
+filter: the edit must be right by construction.
+
 ### 5. Boy Scout (decision 6)
 
 `tests/integration/test_verify_llm_integration.py`: remove the stale `  # noqa: PLW0127`
@@ -129,6 +159,11 @@ No new data structures or return values. `_bold()` still returns one shared `QFo
 ## Done when
 
 - ruff (project config) reports no findings over `src`, `tests`, `tools`.
+- The PLE/PLW hit set is checked with both ruff versions: the gate's ruff
+  (`run_ruff_check`, mcp-tools-py env, `ruff>=0.16.8`) and CI's ruff (`dev` extra,
+  `ruff~=0.17.2`; the CI `ruff` job on the step's push, via `check_branch_status`). If
+  the two report different hits, record the mismatch (rule, file, both versions) in a
+  short note at the end of this file.
 - No `# pylint: disable=global-statement` left; every `noqa: PLW0603` carries a reason.
 - `tree_model.py` is not longer than before.
 - The project's required checks pass.
