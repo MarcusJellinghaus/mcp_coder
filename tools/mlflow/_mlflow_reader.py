@@ -67,6 +67,7 @@ class StepRecord(TypedDict):
     source: str | None
     messages: list[dict[str, Any]]
     sources: list[SourceStatus]
+    tool_trace: list[dict[str, Any]]
 
 
 def get_mlflow_db_path() -> Path:
@@ -334,6 +335,7 @@ def _record(
         "source": None,
         "messages": [],
         "sources": [],
+        "tool_trace": [],
     }
     if not conv_file.is_file():
         record["conversation_error"] = CONVERSATION_MISSING
@@ -347,7 +349,11 @@ def _record(
         response_data = {}
     text = response_data.get("text")
     record["response"] = text if isinstance(text, str) else None
-    source, messages, statuses = _sources(response_data.get("raw_response"), step)
+    raw = response_data.get("raw_response")
+    trace = raw.get("tool_trace") if isinstance(raw, dict) else None
+    if isinstance(trace, list):
+        record["tool_trace"] = [e for e in trace if isinstance(e, dict)]
+    source, messages, statuses = _sources(raw, step)
     record["source"] = source
     record["messages"] = messages
     record["sources"] = statuses

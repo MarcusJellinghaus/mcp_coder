@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib
 import sys
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -133,6 +134,104 @@ def test_step_without_sources_lists_missing(
     assert "  stream_file: missing" in out
     assert "  tool_trace: missing" in out
     assert "(no message data available)" in out
+
+
+_START = "2026-12-13T09:00:00+00:00"
+_END = "2026-12-13T09:01:30+00:00"
+
+
+def _local(iso: str) -> str:
+    return datetime.fromisoformat(iso).astimezone().strftime("%Y-%m-%d %H:%M:%S")
+
+
+def test_step_time_line_from_params(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    db = make_db(tmp_path)
+    art = tmp_path / "art"
+    params = {"started_at": _START, "ended_at": _END, "status": "finished"}
+    write_step(art / "conversation_data", 0, {}, params=params)
+    add_run(db, "run-time", art.as_uri())
+
+    out = _run_main(monkeypatch, capsys, db, "run-time")
+
+    expected = (
+        f"Time: {_local(_START)} -> {_local(_END)} | duration 90.0s | status finished"
+    )
+    assert expected in out
+
+
+def test_step_time_line_unknown_without_params(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    db = make_db(tmp_path)
+    art = tmp_path / "art"
+    write_step(art / "conversation_data", 0, {})
+    add_run(db, "run-old", art.as_uri())
+
+    out = _run_main(monkeypatch, capsys, db, "run-old")
+
+    assert "Time: unknown -> unknown | duration unknown | status unknown" in out
+
+
+def test_failed_step_still_shows_time_line(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    db = make_db(tmp_path)
+    art = tmp_path / "art"
+    params = {"started_at": _START, "ended_at": _END, "status": "failed"}
+    write_step(art / "conversation_data", 0, None, params=params)
+    add_run(db, "run-failed", art.as_uri())
+
+    out = _run_main(monkeypatch, capsys, db, "run-failed")
+
+    time_pos = out.index("Time: " + _local(_START))
+    assert "status failed" in out
+    assert time_pos < out.index("conversation artifact missing (step failed?)")
+
+
+def test_tool_times_block_with_paired_result(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    db = make_db(tmp_path)
+    art = tmp_path / "art"
+    trace = [
+        {
+            "type": "tool_use_start",
+            "name": "Bash",
+            "args": {"command": "ls"},
+            "tool_use_id": "u1",
+            "ts": "2026-12-13T09:00:00.000000+00:00",
+        },
+        {
+            "type": "tool_result",
+            "name": "Bash",
+            "output": "ok",
+            "tool_use_id": "u1",
+            "ts": "2026-12-13T09:00:02.500000+00:00",
+        },
+    ]
+    write_step(art / "conversation_data", 0, {"tool_trace": trace})
+    add_run(db, "run-tooltimes", art.as_uri())
+
+    out = _run_main(monkeypatch, capsys, db, "run-tooltimes")
+
+    assert "Tool times:\n" in out
+    assert f"  {_local(_START)}  Bash  (2.5s)" in out
+
+
+def test_tool_times_unknown_without_ts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    db = make_db(tmp_path)
+    art = tmp_path / "art"
+    trace = [{"type": "tool_use_start", "name": "Read", "args": {}}]
+    write_step(art / "conversation_data", 0, {"tool_trace": trace})
+    add_run(db, "run-nots", art.as_uri())
+
+    out = _run_main(monkeypatch, capsys, db, "run-nots")
+
+    assert "Tool times: unknown" in out
 
 
 def test_step_filter_not_found_lists_available(

@@ -4,7 +4,7 @@ This module provides TypedDict definitions and constants for structured
 LLM responses with session management and versioned serialization support.
 """
 
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import TypedDict
 
 __all__ = [
@@ -139,6 +139,12 @@ providers, and from any log recorded before they existed):
 - ``tool_run_id`` — the langgraph ``run_id`` on **both** tool events, i.e. the
   one field that does pair them. Pairing falls back to name-FIFO only when a
   ``tool_result`` carries no ``tool_run_id`` at all
+
+``ts`` on the two tool events: set by :class:`ResponseAssembler` on its stored
+copy of each ``tool_use_start`` / ``tool_result`` — an aware UTC ISO 8601 string,
+the time the assembler received the event, never overwritten when already
+present. Absent from live streams and from the iCoder session log, which see
+the provider's original dict.
 """
 
 
@@ -163,6 +169,10 @@ class ResponseAssembler:
     def add(self, event: StreamEvent) -> None:
         """Process a single stream event, accumulating text and metadata."""
         event_type = event.get("type")
+        if event_type in ("tool_use_start", "tool_result"):
+            # Copy: the caller's dict (live consumers, iCoder session log) stays unstamped
+            event = {**event}
+            event.setdefault("ts", datetime.now(UTC).isoformat())
         # `raw_line` events duplicate the parsed events and are already persisted
         # separately in `stream_file`; keep them out of the assembled `events`
         # list to avoid ~2x payload. `approval_request` is transient for a

@@ -26,6 +26,10 @@ from _mlflow_reader import (  # type: ignore[import-not-found]
     get_mlflow_db_path,
     read_run_steps,
 )
+from _mlflow_trace import (  # type: ignore[import-not-found]
+    parse_ts,
+    tool_timings,
+)
 
 
 def format_timestamp(timestamp_ms: int) -> str:
@@ -264,17 +268,69 @@ def _print_header(run: dict[str, Any]) -> None:
     print("=" * 80)
 
 
+def _local(value: Any) -> str:
+    """Format an aware ISO 8601 time in local time, or ``"unknown"``."""
+    parsed = parse_ts(value)
+    if parsed is None:
+        return "unknown"
+    return str(parsed.astimezone().strftime("%Y-%m-%d %H:%M:%S"))
+
+
+def _print_step_time(params: dict[str, Any]) -> None:
+    """Print the step's start, end, duration and status from its params.
+
+    Args:
+        params: The step's ``step_N_all_params.json`` content.
+    """
+    start = parse_ts(params.get("started_at"))
+    end = parse_ts(params.get("ended_at"))
+    duration = (
+        f"{(end - start).total_seconds():.1f}s"
+        if start is not None and end is not None
+        else "unknown"
+    )
+    status = params.get("status") or "unknown"
+    print(
+        f"Time: {_local(params.get('started_at'))} -> "
+        f"{_local(params.get('ended_at'))} | duration {duration} | status {status}"
+    )
+
+
+def _print_tool_times(trace: list[dict[str, Any]]) -> None:
+    """Print each streamed tool call's local start time and duration.
+
+    Prints nothing for an empty trace, and ``Tool times: unknown`` when no
+    call carries a ``ts``.
+
+    Args:
+        trace: The step's raw ``tool_trace`` dicts.
+    """
+    if not trace:
+        return
+    rows = tool_timings(trace)
+    if not any(row["ts"] for row in rows):
+        print("\nTool times: unknown")
+        return
+    print("\nTool times:")
+    for row in rows:
+        line = f"  {_local(row['ts'])}  {row['name']}"
+        if row["duration_s"] is not None:
+            line += f"  ({row['duration_s']:.1f}s)"
+        safe_print(line)
+
+
 def _print_step(rec: dict[str, Any], args: argparse.Namespace) -> None:
-    """Print one step: prompt, checked sources and tool trace.
+    """Print one step: times, prompt, checked sources and tool trace.
 
     A step without a readable conversation stops after the sources, which
-    already name the conversation problem.
+    already name the conversation problem; its time line still shows.
 
     Args:
         rec: The step record from ``read_run_steps``.
         args: The parsed command line.
     """
     print(f"\n{'─' * 40} Step {rec['step']} {'─' * 40}")
+    _print_step_time(rec["params"])
 
     prompt = rec["prompt"]
     if prompt is None:
@@ -300,6 +356,7 @@ def _print_step(rec: dict[str, Any], args: argparse.Namespace) -> None:
         show_content=args.show_content,
         content_limit=args.content_limit,
     )
+    _print_tool_times(rec["tool_trace"])
 
 
 def main() -> None:

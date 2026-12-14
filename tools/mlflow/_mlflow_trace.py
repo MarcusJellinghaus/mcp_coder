@@ -11,8 +11,13 @@ with its call copies the semantics of ``stream_renderer.pop_pending_tool``
 (a supplied ``tool_run_id`` is strict, name FIFO only without one), with a
 ``tool_use_id`` step added in front. ``tool_call_id`` is never used for
 pairing: langchain reuses it across unrelated events.
+
+``tool_timings`` uses the same pairing to give each streamed call its ``ts``
+and, where a stamped result pairs with it, a duration. ``parse_ts`` accepts
+aware times only, so an aware time is never subtracted from a naive one.
 """
 
+from datetime import datetime
 from typing import Any
 
 Message = dict[str, Any]
@@ -183,3 +188,68 @@ def trace_to_messages(trace: list[Any], step: int) -> tuple[list[Message], int]:
             out.append(_tool_use_message(cid, event["name"], event["args"]))
             out.append(_tool_result_message(cid, event.get("result"), False))
     return out, unpaired
+
+
+def parse_ts(value: Any) -> datetime | None:
+    """Parse an aware ISO 8601 time.
+
+    Args:
+        value: The logged value.
+
+    Returns:
+        The datetime, or None when ``value`` is not a string, is not ISO
+        8601 or has no time zone (naive).
+    """
+    if not isinstance(value, str):
+        return None
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    return None if parsed.tzinfo is None else parsed
+
+
+def tool_timings(trace: list[Any]) -> list[dict[str, Any]]:
+    """List each streamed tool call with its start time and duration.
+
+    Results pair with calls as in ``trace_to_messages``. A duration needs
+    an aware ``ts`` on both the call and its paired result.
+
+    Args:
+        trace: The logged ``tool_trace`` entries; non-dicts are skipped.
+
+    Returns:
+        One ``{"name", "ts", "duration_s"}`` row per ``tool_use_start``, in
+        trace order; ``duration_s`` is None when it cannot be computed.
+    """
+    open_calls: list[dict[str, Any]] = []
+    rows: list[dict[str, Any]] = []
+    for event in trace:
+        if not isinstance(event, dict):
+            continue
+        kind = event.get("type")
+        if kind == "tool_use_start":
+            ts = event.get("ts")
+            row: dict[str, Any] = {
+                "name": event.get("name"),
+                "ts": ts if isinstance(ts, str) else None,
+                "duration_s": None,
+            }
+            rows.append(row)
+            open_calls.append(
+                {
+                    "use_id": event.get("tool_use_id") or None,
+                    "run_id": event.get("tool_run_id") or None,
+                    "name": event.get("name"),
+                    "row": row,
+                }
+            )
+        elif kind == "tool_result":
+            call = _pop_open(open_calls, event)
+            if call is None:
+                continue
+            start = parse_ts(call["row"]["ts"])
+            end = parse_ts(event.get("ts"))
+            if start is not None and end is not None:
+                call["row"]["duration_s"] = (end - start).total_seconds()
+    return rows

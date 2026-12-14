@@ -107,6 +107,7 @@ def write_step(
     raw_response: dict[str, Any] | None,
     prompt: str | None = "prompt",
     text: str = "answer",
+    params: dict[str, Any] | None = None,
 ) -> None:
     """Write one step's artifacts into ``conversation_data``.
 
@@ -117,10 +118,16 @@ def write_step(
             conversation file.
         prompt: The prompt text; None writes no prompt file.
         text: The response text.
+        params: The step's ``all_params`` content; None writes no params
+            file.
     """
     conv_dir.mkdir(parents=True, exist_ok=True)
     if prompt is not None:
         (conv_dir / f"step_{step}_prompt.txt").write_text(prompt, encoding="utf-8")
+    if params is not None:
+        (conv_dir / f"step_{step}_all_params.json").write_text(
+            json.dumps(params), encoding="utf-8"
+        )
     if raw_response is not None:
         data = {
             "prompt": prompt,

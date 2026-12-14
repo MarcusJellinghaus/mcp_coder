@@ -1,12 +1,16 @@
 """Tests for MLflow conversation context manager (two-phase logging)."""
 
 import json
+from datetime import datetime, timedelta
 from typing import Any
 from unittest.mock import MagicMock, call, patch
 
 import pytest
 
-from mcp_coder.llm.mlflow_conversation_logger import mlflow_conversation
+from mcp_coder.llm.mlflow_conversation_logger import (
+    mlflow_conversation,
+    utc_timestamp,
+)
 from mcp_coder.llm.run_context import set_workflow
 
 
@@ -35,12 +39,18 @@ class TestMlflowConversationHappyPath:
 
         response_data = {"text": "hello", "session_id": "sid-1", "provider": "claude"}
 
-        with mlflow_conversation(
-            prompt="What is Python?",
-            provider="claude",
-            session_id=None,
-            metadata={"model": "claude-3"},
-        ) as result:
+        with (
+            patch(
+                "mcp_coder.llm.mlflow_conversation_logger.utc_timestamp",
+                side_effect=["T0", "T1"],
+            ),
+            mlflow_conversation(
+                prompt="What is Python?",
+                provider="claude",
+                session_id=None,
+                metadata={"model": "claude-3"},
+            ) as result,
+        ):
             # Verify Phase 1 happened: start_run, prompt and step params artifacts
             mock_logger.start_run.assert_called_once()
             artifact_calls = mock_logger.log_artifact.call_args_list
@@ -54,7 +64,14 @@ class TestMlflowConversationHappyPath:
         mock_logger.log_conversation.assert_called_once_with(
             "What is Python?",
             response_data,
-            {"model": "claude-3", "workflow": None, "stream_file_url": None},
+            {
+                "model": "claude-3",
+                "workflow": None,
+                "started_at": "T0",
+                "ended_at": "T1",
+                "status": "finished",
+                "stream_file_url": None,
+            },
         )
         mock_logger.end_run.assert_called_once_with("FINISHED", session_id="sid-1")
 
@@ -330,16 +347,13 @@ def _enabled_logger() -> MagicMock:
     return mock_logger
 
 
-def _phase1_params(mock_logger: MagicMock) -> dict[str, Any]:
-    """Return the parsed step_0_all_params.json logged by phase 1."""
-    params_calls = [
-        c
+def _params_writes(mock_logger: MagicMock) -> list[dict[str, Any]]:
+    """Return every parsed step_0_all_params.json write, in order."""
+    return [
+        json.loads(c[0][0])
         for c in mock_logger.log_artifact.call_args_list
         if c[0][1] == "step_0_all_params.json"
     ]
-    assert len(params_calls) == 1
-    parsed: dict[str, Any] = json.loads(params_calls[0][0][0])
-    return parsed
 
 
 class TestMlflowConversationWorkflowAndStepParams:
@@ -359,7 +373,7 @@ class TestMlflowConversationWorkflowAndStepParams:
         ) as result:
             result["response_data"] = {"text": "ok", "provider": "claude"}
 
-        params = _phase1_params(mock_logger)
+        params = _params_writes(mock_logger)[0]
         assert params["workflow"] == "implement"
         assert params["step_name"] == "step_1"
         assert params["branch_name"] == "b"
@@ -380,7 +394,7 @@ class TestMlflowConversationWorkflowAndStepParams:
         ) as result:
             result["response_data"] = {"text": "ok", "provider": "claude"}
 
-        assert _phase1_params(mock_logger)["workflow"] == "custom"
+        assert _params_writes(mock_logger)[0]["workflow"] == "custom"
         assert mock_logger.log_conversation.call_args[0][2]["workflow"] == "custom"
 
     @patch("mcp_coder.llm.mlflow_conversation_logger.get_mlflow_logger")
@@ -390,7 +404,13 @@ class TestMlflowConversationWorkflowAndStepParams:
         mock_get_logger.return_value = mock_logger
         set_workflow("review-implementation")
 
-        with pytest.raises(RuntimeError, match="boom"):
+        with (
+            patch(
+                "mcp_coder.llm.mlflow_conversation_logger.utc_timestamp",
+                side_effect=["T0", "T1"],
+            ),
+            pytest.raises(RuntimeError, match="boom"),
+        ):
             with mlflow_conversation(
                 prompt="go",
                 provider="claude",
@@ -398,9 +418,15 @@ class TestMlflowConversationWorkflowAndStepParams:
             ):
                 raise RuntimeError("boom")
 
-        params = _phase1_params(mock_logger)
-        assert params["workflow"] == "review-implementation"
-        assert params["step_name"] == "review_round_1"
+        writes = _params_writes(mock_logger)
+        assert len(writes) == 2
+        assert writes[0]["workflow"] == "review-implementation"
+        assert writes[0]["step_name"] == "review_round_1"
+        assert writes[0]["status"] is None
+        assert writes[-1]["status"] == "failed"
+        assert writes[-1]["ended_at"] == "T1"
+        assert writes[-1]["workflow"] == "review-implementation"
+        assert writes[-1]["step_name"] == "review_round_1"
         mock_logger.log_conversation.assert_not_called()
 
     @patch("mcp_coder.llm.mlflow_conversation_logger.get_mlflow_logger")
@@ -416,3 +442,106 @@ class TestMlflowConversationWorkflowAndStepParams:
             result["response_data"] = {"text": "ok", "provider": "claude"}
 
         assert metadata == {"step_name": "s"}
+
+
+_UTC_TIMESTAMP = "mcp_coder.llm.mlflow_conversation_logger.utc_timestamp"
+
+
+class TestMlflowConversationStepTimes:
+    """started_at / ended_at / status in step_N_all_params.json."""
+
+    @patch("mcp_coder.llm.mlflow_conversation_logger.get_mlflow_logger")
+    def test_phase1_params_have_started_at_only(self, mock_get_logger: Any) -> None:
+        """The phase-1 write carries started_at; ended_at and status are null."""
+        mock_logger = _enabled_logger()
+        mock_get_logger.return_value = mock_logger
+
+        with (
+            patch(_UTC_TIMESTAMP, side_effect=["T0", "T1"]),
+            mlflow_conversation(prompt="go", provider="claude") as result,
+        ):
+            phase1 = _params_writes(mock_logger)
+            result["response_data"] = {"text": "ok", "provider": "claude"}
+
+        assert len(phase1) == 1
+        assert phase1[0]["started_at"] == "T0"
+        assert phase1[0]["ended_at"] is None
+        assert phase1[0]["status"] is None
+
+    @patch("mcp_coder.llm.mlflow_conversation_logger.get_mlflow_logger")
+    def test_failed_rewrite_before_error_metrics_uses_phase1_step(
+        self, mock_get_logger: Any
+    ) -> None:
+        """The failed rewrite precedes log_error_metrics and keeps the phase-1 step."""
+        mock_logger = _enabled_logger()
+        mock_logger.current_step.side_effect = [0, 5]
+        mock_get_logger.return_value = mock_logger
+
+        with (
+            patch(_UTC_TIMESTAMP, side_effect=["T0", "T1"]),
+            pytest.raises(RuntimeError, match="boom"),
+        ):
+            with mlflow_conversation(prompt="go", provider="claude"):
+                raise RuntimeError("boom")
+
+        names = [
+            c.args[1] if c[0] == "log_artifact" else c[0]
+            for c in mock_logger.mock_calls
+            if c[0] in ("log_artifact", "log_error_metrics")
+        ]
+        assert names == [
+            "step_0_prompt.txt",
+            "step_0_all_params.json",
+            "step_0_all_params.json",
+            "log_error_metrics",
+        ]
+        writes = _params_writes(mock_logger)
+        assert writes[-1]["status"] == "failed"
+        assert writes[-1]["started_at"] == "T0"
+        assert writes[-1]["ended_at"] == "T1"
+
+    @patch("mcp_coder.llm.mlflow_conversation_logger.get_mlflow_logger")
+    def test_killed_path_rewrites_params(self, mock_get_logger: Any) -> None:
+        """No response and no error: params rewritten with status killed."""
+        mock_logger = _enabled_logger()
+        mock_get_logger.return_value = mock_logger
+
+        with (
+            patch(_UTC_TIMESTAMP, side_effect=["T0", "T1"]),
+            mlflow_conversation(prompt="go", provider="claude", session_id="sid-k"),
+        ):
+            pass
+
+        writes = _params_writes(mock_logger)
+        assert len(writes) == 2
+        assert writes[-1]["status"] == "killed"
+        assert writes[-1]["started_at"] == "T0"
+        assert writes[-1]["ended_at"] == "T1"
+        mock_logger.end_run.assert_called_once_with("KILLED", session_id="sid-k")
+
+    @patch("mcp_coder.llm.mlflow_conversation_logger.get_mlflow_logger")
+    def test_caller_started_at_wins(self, mock_get_logger: Any) -> None:
+        """A started_at passed in metadata is kept; utc_timestamp runs once."""
+        mock_logger = _enabled_logger()
+        mock_get_logger.return_value = mock_logger
+
+        with (
+            patch(_UTC_TIMESTAMP, side_effect=["T1"]) as mock_ts,
+            mlflow_conversation(
+                prompt="go", provider="claude", metadata={"started_at": "C0"}
+            ) as result,
+        ):
+            result["response_data"] = {"text": "ok", "provider": "claude"}
+
+        assert mock_ts.call_count == 1
+        assert _params_writes(mock_logger)[0]["started_at"] == "C0"
+        logged = mock_logger.log_conversation.call_args[0][2]
+        assert logged["started_at"] == "C0"
+        assert logged["ended_at"] == "T1"
+        assert logged["status"] == "finished"
+
+    def test_utc_timestamp_is_aware_utc_iso(self) -> None:
+        """utc_timestamp returns an ISO 8601 string with a zero UTC offset."""
+        parsed = datetime.fromisoformat(utc_timestamp())
+
+        assert parsed.utcoffset() == timedelta(0)

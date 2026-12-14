@@ -3,12 +3,13 @@
 Covers shape detection of logged message lists and the conversion of a
 ``tool_trace`` into Claude-style ``tool_use`` / ``tool_result`` messages,
 including the pairing rules (``tool_use_id``, then ``tool_run_id``, then
-name FIFO).
+name FIFO), plus ``parse_ts`` and the per-call ``tool_timings``.
 """
 
 from __future__ import annotations
 
 import importlib
+from datetime import datetime, timedelta
 from typing import Any
 
 import pytest
@@ -256,3 +257,81 @@ def test_non_dict_entries_ignored() -> None:
     messages, unpaired = _mlflow_trace.trace_to_messages(["x", 1, None], 1)
     assert messages == []
     assert unpaired == 0
+
+
+# --- parse_ts ---------------------------------------------------------------
+
+
+def test_parse_ts_aware_utc() -> None:
+    parsed = _mlflow_trace.parse_ts("2026-12-13T09:00:00+00:00")
+    assert isinstance(parsed, datetime)
+    assert parsed.utcoffset() == timedelta(0)
+
+
+@pytest.mark.parametrize(
+    "value", ["2026-12-13T09:00:00", "not a time", None, 1765616400]
+)
+def test_parse_ts_rejects(value: Any) -> None:
+    assert _mlflow_trace.parse_ts(value) is None
+
+
+# --- tool_timings -----------------------------------------------------------
+
+_T0 = "2026-12-13T09:00:00.000000+00:00"
+_T1 = "2026-12-13T09:00:02.500000+00:00"
+
+
+def test_tool_timings_paired_stamped_call_has_duration() -> None:
+    trace = [
+        {"type": "tool_use_start", "name": "Bash", "tool_use_id": "u1", "ts": _T0},
+        {"type": "tool_result", "name": "Bash", "tool_use_id": "u1", "ts": _T1},
+    ]
+    assert _mlflow_trace.tool_timings(trace) == [
+        {"name": "Bash", "ts": _T0, "duration_s": 2.5}
+    ]
+
+
+def test_tool_timings_unstamped_result_has_no_duration() -> None:
+    trace = [
+        {"type": "tool_use_start", "name": "a", "ts": _T0},
+        {"type": "tool_result", "name": "a"},
+    ]
+    assert _mlflow_trace.tool_timings(trace) == [
+        {"name": "a", "ts": _T0, "duration_s": None}
+    ]
+
+
+def test_tool_timings_aware_call_naive_result_no_duration() -> None:
+    trace = [
+        {"type": "tool_use_start", "name": "a", "ts": _T0},
+        {"type": "tool_result", "name": "a", "ts": "2026-12-13T09:00:02"},
+    ]
+    rows = _mlflow_trace.tool_timings(trace)
+    assert rows[0]["duration_s"] is None
+
+
+def test_tool_timings_unpaired_call_has_no_duration() -> None:
+    trace = [
+        {"type": "tool_use_start", "name": "a", "ts": _T0},
+        {"type": "tool_result", "name": "b", "ts": _T1},
+    ]
+    assert _mlflow_trace.tool_timings(trace) == [
+        {"name": "a", "ts": _T0, "duration_s": None}
+    ]
+
+
+def test_tool_timings_pairs_by_tool_run_id() -> None:
+    trace = [
+        {"type": "tool_use_start", "name": "a", "tool_run_id": "r1", "ts": _T0},
+        {"type": "tool_use_start", "name": "a", "tool_run_id": "r2", "ts": _T0},
+        {"type": "tool_result", "name": "a", "tool_run_id": "r2", "ts": _T1},
+    ]
+    rows = _mlflow_trace.tool_timings(trace)
+    assert [r["duration_s"] for r in rows] == [None, 2.5]
+
+
+def test_tool_timings_skips_non_dicts() -> None:
+    trace = ["x", None, {"type": "tool_use_start", "name": "a"}]
+    assert _mlflow_trace.tool_timings(trace) == [
+        {"name": "a", "ts": None, "duration_s": None}
+    ]

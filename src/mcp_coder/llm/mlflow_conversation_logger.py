@@ -11,6 +11,7 @@ import logging
 import os
 from collections.abc import Generator
 from contextlib import contextmanager
+from datetime import UTC, datetime
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Any
@@ -25,7 +26,7 @@ from .run_context import get_workflow
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["mlflow_conversation"]
+__all__ = ["mlflow_conversation", "utc_timestamp"]
 
 # Run tag -> Jenkins environment variable. A fixed list, never an env dump.
 _CI_ENV_TAGS = {
@@ -34,6 +35,15 @@ _CI_ENV_TAGS = {
     "ci.build_url": "BUILD_URL",
     "ci.executor": "EXECUTOR_NUMBER",
 }
+
+
+def utc_timestamp() -> str:
+    """Return the current time as aware UTC in ISO 8601.
+
+    Returns:
+        E.g. ``2026-12-13T09:00:00.123456+00:00``.
+    """
+    return datetime.now(UTC).isoformat()
 
 
 def _mcp_coder_version() -> str:
@@ -138,6 +148,9 @@ def mlflow_conversation(
     # Copy: the caller's dict stays untouched; an explicit workflow wins
     metadata = {**(metadata or {})}
     metadata.setdefault("workflow", get_workflow())
+    # A caller that ran the LLM before entering passes its own start
+    if "started_at" not in metadata:
+        metadata["started_at"] = utc_timestamp()
 
     # Phase 1: persist prompt and step params immediately (survives timeout/kill)
     is_resuming = session_id is not None and mlflow_logger.has_session(session_id)
@@ -152,10 +165,15 @@ def mlflow_conversation(
     mlflow_logger.start_run(session_id=session_id, run_name=run_name, tags=tags)
     step = mlflow_logger.current_step()
     mlflow_logger.log_artifact(prompt, f"step_{step}_prompt.txt")
-    mlflow_logger.log_artifact(
-        json.dumps(step_params(prompt, metadata, provider), indent=2, default=str),
-        f"step_{step}_all_params.json",
-    )
+
+    def write_params() -> None:
+        # Uses the phase-1 step: log_error_metrics advances the step counter
+        mlflow_logger.log_artifact(
+            json.dumps(step_params(prompt, metadata, provider), indent=2, default=str),
+            f"step_{step}_all_params.json",
+        )
+
+    write_params()
 
     result: dict[str, Any] = {"response_data": None, "error": None}
     try:
@@ -165,8 +183,17 @@ def mlflow_conversation(
         raise
     finally:
         # Phase 2: log response or error, end run
+        ended_at = utc_timestamp()
         try:
+            metadata["ended_at"] = ended_at
             if result["response_data"]:
+                status = "finished"
+            elif result["error"]:
+                status = "failed"
+            else:
+                status = "killed"
+            metadata["status"] = status
+            if status == "finished":
                 metadata["stream_file_url"] = _archived_stream_url(
                     result["response_data"]
                 )
@@ -183,10 +210,12 @@ def mlflow_conversation(
                     )
                 response_sid = result["response_data"].get("session_id")
                 mlflow_logger.end_run("FINISHED", session_id=response_sid)
-            elif result["error"]:
-                mlflow_logger.log_error_metrics(result["error"])
-                mlflow_logger.end_run("FAILED", session_id=session_id)
             else:
-                mlflow_logger.end_run("KILLED", session_id=session_id)
+                write_params()
+                if status == "failed":
+                    mlflow_logger.log_error_metrics(result["error"])
+                    mlflow_logger.end_run("FAILED", session_id=session_id)
+                else:
+                    mlflow_logger.end_run("KILLED", session_id=session_id)
         except Exception as exc:
             logger.warning("Phase 2 MLflow logging failed: %s", exc, exc_info=True)
