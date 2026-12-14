@@ -145,11 +145,11 @@ def _status_view(qtbot: Any) -> tuple[Any, Any, Any]:
 def test_delegate_paints_a_status_chip_into_an_image(qtbot: Any) -> None:
     from PySide6.QtGui import QImage, QPainter
 
-    from mcp_coder.hub.ui.tree_model import CHIP_ROLE
+    from mcp_coder.hub.ui.tree_model import PAINT_ROLE
 
     view, model, delegate = _status_view(qtbot)
     index = model.index(0, COL["status"])
-    colour = index.data(CHIP_ROLE)
+    colour = index.data(PAINT_ROLE).chip
     assert colour is not None
     option = _option(view, index)
     image = QImage(view.viewport().size(), QImage.Format.Format_ARGB32)

@@ -53,30 +53,30 @@ def test_status_colour_is_a_chip_and_the_tint_spans_the_row(
     from PySide6.QtCore import Qt
     from PySide6.QtGui import QColor
 
-    from mcp_coder.hub.ui.tree_model import ATTENTION_COLOURS, CHIP_ROLE
+    from mcp_coder.hub.ui.tree_model import ATTENTION_COLOURS, PAINT_ROLE
 
     assert STATUS is not None
     model = _model(_row(status=STATUS, attention=Attention.RED))
     qtmodeltester.check(model, force_py=True)
     bg = Qt.ItemDataRole.BackgroundRole
 
-    assert _data(model, "status", CHIP_ROLE) == QColor(f"#{STATUS.color}")
+    assert _data(model, "status", PAINT_ROLE).chip == QColor(f"#{STATUS.color}")
     assert _data(model, "status", Qt.ItemDataRole.ToolTipRole) == STATUS.description
     for column in ("issue", "title", "repo", "status", "next_action"):
         assert _data(model, column, bg) == ATTENTION_COLOURS[Attention.RED]
 
 
-def test_chip_role_is_set_on_status_cells_only(qtmodeltester: Any) -> None:
-    from mcp_coder.hub.ui.tree_model import CHIP_ROLE
+def test_paint_chip_is_set_on_status_cells_only(qtmodeltester: Any) -> None:
+    from mcp_coder.hub.ui.tree_model import PAINT_ROLE
 
     assert STATUS is not None
     model = _model(_row(1, status=STATUS), _row(2, status=None))
     qtmodeltester.check(model, force_py=True)
     for column in COL:
         if column != "status":
-            assert _data(model, column, CHIP_ROLE) is None, column
-    assert _data(model, "status", CHIP_ROLE) is not None
-    assert _data(model, "status", CHIP_ROLE, row=1) is None
+            assert _data(model, column, PAINT_ROLE).chip is None, column
+    assert _data(model, "status", PAINT_ROLE).chip is not None
+    assert _data(model, "status", PAINT_ROLE, row=1).chip is None
 
 
 def test_plain_row_has_no_colours(qtmodeltester: Any) -> None:
@@ -512,7 +512,7 @@ def test_cell_roles_are_lookups_and_tooltip_runs_once(qtmodeltester: Any) -> Non
     from PySide6.QtCore import Qt
     from PySide6.QtGui import QColor
 
-    from mcp_coder.hub.ui.tree_model import CHIP_ROLE, LINK_ROLE, HubTreeModel
+    from mcp_coder.hub.ui.tree_model import LINK_ROLE, PAINT_ROLE, HubTreeModel
 
     calls: dict[str, int] = {}
     spec = _counting_spec(calls, colour="#123456")
@@ -526,7 +526,7 @@ def test_cell_roles_are_lookups_and_tooltip_runs_once(qtmodeltester: Any) -> Non
     assert model.data(index) == "#1"
     assert model.data(index, Qt.ItemDataRole.BackgroundRole) == QColor("#123456")
     assert model.data(index, Qt.ItemDataRole.ForegroundRole) is None
-    assert model.data(index, CHIP_ROLE) == QColor("#00ff00")
+    assert model.data(index, PAINT_ROLE).chip == QColor("#00ff00")
     assert model.data(index, LINK_ROLE) == "#1"
     assert not calls
     assert model.data(index, Qt.ItemDataRole.ToolTipRole) == "tip"
@@ -627,9 +627,9 @@ def test_multi_data_writes_what_data_returns(qtmodeltester: Any) -> None:
 
 def test_paint_role_carries_chip_link_marker_and_plain(qtmodeltester: Any) -> None:
     from PySide6.QtCore import Qt
+    from PySide6.QtGui import QColor
 
     from mcp_coder.hub.ui.tree_model import (
-        CHIP_ROLE,
         GREY,
         LINK_ROLE,
         MARKER_ROLE,
@@ -637,6 +637,7 @@ def test_paint_role_carries_chip_link_marker_and_plain(qtmodeltester: Any) -> No
         CellPaint,
     )
 
+    assert STATUS is not None
     model = _paint_model()
     qtmodeltester.check(model, force_py=True)
     for row in (0, 1):
@@ -645,8 +646,7 @@ def test_paint_role_carries_chip_link_marker_and_plain(qtmodeltester: Any) -> No
             paint = model.data(index, PAINT_ROLE)
             assert isinstance(paint, CellPaint), (row, column)
             if column == "status" and row == 0:
-                assert paint.chip is not None
-                assert paint.chip == model.data(index, CHIP_ROLE)
+                assert paint.chip == QColor(f"#{STATUS.color}")
             else:
                 assert paint.chip is None, (row, column)
             if column == "issue" and row == 0:

@@ -56,6 +56,7 @@ from .tree_model import (
     KEY_ROLE,
     LINK_ROLE,
     MARKER_ROLE,
+    NEXT_ACTION_COLUMN,
     PAINT_ROLE,
     CellPaint,
 )
@@ -66,9 +67,6 @@ __all__ = [
     "custom_columns",
     "install_delegates",
 ]
-
-_MARKER_COLUMN = "next_action"
-"""Column id whose cells carry the "!" marker."""
 
 _ROW_PADDING = 10
 """Vertical space added to the font height for every row, in pixels."""
@@ -504,7 +502,9 @@ def custom_columns(columns: Sequence[ColumnSpec]) -> list[int]:
     return [
         i
         for i, spec in enumerate(columns)
-        if spec.chip is not None or spec.link is not None or spec.id == _MARKER_COLUMN
+        if spec.chip is not None
+        or spec.link is not None
+        or spec.id == NEXT_ACTION_COLUMN
     ]
 
 

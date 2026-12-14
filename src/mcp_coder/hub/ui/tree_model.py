@@ -48,11 +48,11 @@ from .theme import background, is_dark
 __all__ = [
     "ATTENTION_COLOURS",
     "ATTENTION_LEVELS",
-    "CHIP_ROLE",
     "GREY",
     "KEY_ROLE",
     "LINK_ROLE",
     "MARKER_ROLE",
+    "NEXT_ACTION_COLUMN",
     "NEXT_ACTION_HEADER_TIP",
     "PAINT_ROLE",
     "AttentionLevel",
@@ -63,9 +63,6 @@ __all__ = [
 
 KEY_ROLE: int = Qt.ItemDataRole.UserRole + 1
 """Role returning the node's key: the row key, or the key of a label-only group."""
-
-CHIP_ROLE: int = Qt.ItemDataRole.UserRole + 3
-"""Role returning the cell's chip ``QColor`` (or ``None``); columns with a ``chip``."""
 
 LINK_ROLE: int = Qt.ItemDataRole.UserRole + 4
 """Role returning the cell's link text (e.g. ``#7``); ``None`` without a link."""
@@ -84,7 +81,7 @@ class CellPaint(NamedTuple):
     """What the delegate paints beyond Qt's default: one value per custom element."""
 
     chip: QColor | None
-    """Chip colour, as ``CHIP_ROLE``."""
+    """Chip colour of a column with a ``chip``; ``None`` without one."""
     link: str | None
     """Link text, as ``LINK_ROLE``, but ``None`` unless it occurs in the cell text."""
     marker: tuple[Attention, str] | None
@@ -130,8 +127,8 @@ NEXT_ACTION_HEADER_TIP = (
 
 _TITLE = "title"
 """Column id whose cells carry a group's label and summary."""
-_NEXT_ACTION = "next_action"
-"""Column id with the attention legend header tooltip."""
+NEXT_ACTION_COLUMN = "next_action"
+"""Column id with the "!" marker and the attention legend header tooltip."""
 
 _SERVED_ROLES = frozenset(
     {
@@ -140,7 +137,6 @@ _SERVED_ROLES = frozenset(
         int(Qt.ItemDataRole.BackgroundRole),
         int(Qt.ItemDataRole.ForegroundRole),
         int(Qt.ItemDataRole.ToolTipRole),
-        CHIP_ROLE,
         LINK_ROLE,
         MARKER_ROLE,
         PAINT_ROLE,
@@ -280,7 +276,7 @@ def _row_paint(spec: ColumnSpec, row: RowView, node: GroupNode) -> CellPaint:
     return CellPaint(
         _qcolor(values.chip) if values.chip else None,
         link,
-        _row_marker(row, node) if spec.id == _NEXT_ACTION else None,
+        _row_marker(row, node) if spec.id == NEXT_ACTION_COLUMN else None,
         values.grey,
     )
 
@@ -622,7 +618,7 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
             return self._label_data(spec, node, role)
         if role == MARKER_ROLE:
             # answered here: _row_data gets the row without its node
-            return _row_marker(row, node) if spec.id == _NEXT_ACTION else None
+            return _row_marker(row, node) if spec.id == NEXT_ACTION_COLUMN else None
         if role == PAINT_ROLE:
             return _row_paint(spec, row, node)
         band = mnode.parent is self._root and bool(mnode.children)
@@ -635,9 +631,9 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
         if role == Qt.ItemDataRole.ToolTipRole and spec.id == _TITLE:
             return header_tooltip(node)
         if role == MARKER_ROLE:
-            return _label_marker(node) if spec.id == _NEXT_ACTION else None
+            return _label_marker(node) if spec.id == NEXT_ACTION_COLUMN else None
         if role == PAINT_ROLE:
-            marker = _label_marker(node) if spec.id == _NEXT_ACTION else None
+            marker = _label_marker(node) if spec.id == NEXT_ACTION_COLUMN else None
             return CellPaint(None, None, marker, False)
         if role == Qt.ItemDataRole.BackgroundRole:
             tint = ATTENTION_COLOURS.get(node.attention)
@@ -666,8 +662,6 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
             return self._header_band() if band else None
         if role == Qt.ItemDataRole.ForegroundRole:
             return GREY if values.grey else None
-        if role == CHIP_ROLE:
-            return _qcolor(values.chip) if values.chip else None
         if role == LINK_ROLE:
             return values.link
         return None
@@ -709,6 +703,6 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
                 if spec.first_order == "desc"
                 else Qt.SortOrder.AscendingOrder
             )
-        if role == Qt.ItemDataRole.ToolTipRole and spec.id == _NEXT_ACTION:
+        if role == Qt.ItemDataRole.ToolTipRole and spec.id == NEXT_ACTION_COLUMN:
             return NEXT_ACTION_HEADER_TIP
         return None
