@@ -349,8 +349,11 @@ def timeline_text(timeline: IssueTimeline) -> str:
     return "\n".join(lines)
 
 
-_RENAMED_FIELDS: dict[type, dict[str, str]] = {FailureComment: {"kind": "failure_kind"}}
-"""JSON names of fields named ``kind`` in types the timeline embeds but does not own."""
+_RENAMED_FIELDS: dict[type, dict[str, str]] = {
+    FailureComment: {"kind": "failure_kind"},
+    PrEvent: {"kind": "pr_kind"},
+}
+"""JSON names of fields named ``kind``: ``kind`` holds the type name."""
 
 
 def _to_json(value: object) -> object:

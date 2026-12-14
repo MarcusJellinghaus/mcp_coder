@@ -32,6 +32,7 @@ def _timeline(
     jenkins_error: str | None = None,
     github_not_found: bool = False,
     comments_error: str | None = None,
+    pr_error: str | None = None,
 ) -> IssueTimeline:
     note = None if jenkins_error else "searched the newest 100 builds of Jobs/Executor"
     return IssueTimeline(
@@ -41,6 +42,7 @@ def _timeline(
         jenkins_error,
         note,
         comments_error,
+        pr_error,
         github_not_found=github_not_found,
     )
 
@@ -239,19 +241,29 @@ class TestOutputAndExitCode:
             (_timeline(jenkins_error="Jenkins not configured: no URL"), 0),
             (
                 _timeline(
-                    github_error="boom", jenkins_error="down", comments_error="boom"
+                    github_error="boom",
+                    jenkins_error="down",
+                    comments_error="boom",
+                    pr_error="boom",
                 ),
                 1,
             ),
             (_timeline(github_error="boom", jenkins_error="down"), 0),
+            (
+                _timeline(
+                    github_error="boom", jenkins_error="down", comments_error="boom"
+                ),
+                0,
+            ),
             (_timeline(github_error="404 Not Found", github_not_found=True), 1),
         ],
         ids=[
             "both-ok",
             "github-failed",
             "jenkins-failed",
-            "both-failed",
+            "all-parts-failed",
             "comments-loaded",
+            "prs-loaded",
             "issue-not-found",
         ],
     )

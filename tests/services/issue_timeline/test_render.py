@@ -2,10 +2,7 @@
 
 from __future__ import annotations
 
-import json
-from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta, timezone
-from typing import Any
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -14,14 +11,12 @@ from mcp_coder.services.issue_timeline.render import (
     NO_COMMENTS_NOTE,
     NO_VALUE,
     TOOLTIP_LINES,
-    _to_json,
     comment_body,
     console_url,
     format_duration,
     notes,
     row_cells,
     table_rows,
-    timeline_json,
     timeline_text,
 )
 from mcp_coder.services.issue_timeline.timeline import (
@@ -648,149 +643,3 @@ def test_timeline_text_pr_row_ends_with_url() -> None:
 def test_timeline_text_without_rows() -> None:
     lines = timeline_text(_timeline(github_error="boom")).splitlines()
     assert lines == [f"Issue timeline as of {_local(NOW)}", "GitHub: boom"]
-
-
-# --- timeline_json ----------------------------------------------------------
-
-
-def _json(timeline: IssueTimeline) -> Any:
-    return json.loads(timeline_json(timeline))
-
-
-def test_timeline_json_top_level() -> None:
-    data = _json(TIMELINE)
-    assert data["kind"] == "IssueTimeline"
-    assert set(data) == {
-        "kind",
-        "rows",
-        "now",
-        "github_error",
-        "jenkins_error",
-        "jenkins_note",
-        "comments_error",
-        "github_not_found",
-    }
-    assert data["now"] == "2026-01-01T13:00:00+00:00"
-    assert data["github_not_found"] is False
-
-
-def test_timeline_json_row_kinds_and_nesting() -> None:
-    busy, close, top = _json(TIMELINE)["rows"]
-    assert [busy["kind"], close["kind"], top["kind"]] == [
-        "Period",
-        "StateChange",
-        "BuildEntry",
-    ]
-    assert top["build"]["kind"] == "BuildInfo"
-    assert top["build"]["number"] == 20
-    assert top["step"] == "create-plan"
-    assert [child["kind"] for child in busy["builds"]] == ["BuildEntry", "BuildEntry"]
-    assert [child["build"]["number"] for child in busy["builds"]] == [10, 11]
-    assert busy["builds"][1]["build"]["status"] == "failure"
-    assert busy["bot_build"] is None
-    assert close == {
-        "kind": "StateChange",
-        "at": "2026-01-01T11:00:00+00:00",
-        "event": "closed",
-        "actor": "alice",
-    }
-
-
-def test_timeline_json_bot_build_is_nested() -> None:
-    period = _period(from_label=P06, role="bot", bot_build=_entry(2935))
-    row = _json(_timeline((period,)))["rows"][0]
-    assert row["bot_build"]["kind"] == "BuildEntry"
-    assert row["bot_build"]["build"]["kind"] == "BuildInfo"
-    assert row["bot_build"]["build"]["number"] == 2935
-
-
-def test_timeline_json_durations_in_seconds() -> None:
-    rows = _json(_timeline((_period(), _period(duration=None))))["rows"]
-    assert rows[0]["duration"] == 300.0
-    assert rows[1]["duration"] is None
-
-
-def test_timeline_json_times_in_utc() -> None:
-    plus_two = timezone(timedelta(hours=2))
-    start = datetime(2026, 1, 1, 12, 0, 0, tzinfo=plus_two)
-    row = _json(_timeline((_period(start=start),)))["rows"][0]
-    assert row["start"] == "2026-01-01T10:00:00+00:00"
-
-
-def test_timeline_json_part_errors_and_note() -> None:
-    data = _json(
-        _timeline(github_error="boom", jenkins_error="down", jenkins_note="searched")
-    )
-    assert data["github_error"] == "boom"
-    assert data["jenkins_error"] == "down"
-    assert data["jenkins_note"] == "searched"
-    assert data["comments_error"] is None
-
-
-def test_timeline_json_comments_error() -> None:
-    assert _json(_timeline(comments_error="limited"))["comments_error"] == "limited"
-
-
-def test_timeline_json_comment_rows() -> None:
-    failure_comment = _comment("## ❌ ...", failure=_failure(), url=COMMENT_URL)
-    entry = BuildEntry(_build(7, T0), "implement", (failure_comment,))
-    plain = _comment("note", url=COMMENT_URL + "1")
-    period = _period(builds=(entry,), comments=(plain,))
-    row = _json(_timeline((period,)))["rows"][0]
-
-    assert row["comments"] == [
-        {
-            "kind": "CommentEntry",
-            "at": "2026-01-01T10:00:00+00:00",
-            "author": "alice",
-            "body": "note",
-            "url": COMMENT_URL + "1",
-            "trusted": True,
-            "failure": None,
-        }
-    ]
-    nested = row["builds"][0]["comments"][0]
-    assert nested["kind"] == "CommentEntry"
-    assert nested["failure"] == {
-        "kind": "FailureComment",
-        "title": "Implementation",
-        "failure_kind": "Failed",
-        "error": "boom",
-        "reason": None,
-        "build_url": None,
-    }
-
-
-def test_timeline_json_withholds_untrusted_body() -> None:
-    untrusted = _comment("secret body", author="mallory", trusted=False)
-    text = timeline_json(_timeline((untrusted,)))
-    row = json.loads(text)["rows"][0]
-
-    assert "secret" not in text
-    assert row["body"] == "[untrusted @mallory] body withheld"
-    assert row["trusted"] is False
-
-
-def test_timeline_json_github_not_found() -> None:
-    timeline = IssueTimeline((), NOW, "not found", None, None, github_not_found=True)
-    assert _json(timeline)["github_not_found"] is True
-
-
-def test_timeline_json_is_one_line() -> None:
-    assert "\n" not in timeline_json(TIMELINE)
-
-
-@dataclass(frozen=True)
-class _KindRow:
-    kind: str
-
-
-def test_to_json_rejects_field_named_kind() -> None:
-    with pytest.raises(ValueError, match="_KindRow"):
-        _to_json(_KindRow("opened"))
-
-
-def test_timeline_json_rejects_row_with_field_named_kind() -> None:
-    row: Any = _KindRow("opened")
-    with pytest.raises(ValueError, match="'kind' is reserved"):
-        timeline_json(_timeline((row,)))
