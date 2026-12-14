@@ -51,9 +51,13 @@ def select_phases(
   - `_PHASE_FIELDS = re.compile(r"^phase=(\S+) event=(start|end)(.*)$")` is
     applied to that text, for console and JSON alike.
 - `phase_spans` loop: call `ev = _phase_event(line)` and skip the line when it
-  is `None`; otherwise match `_PHASE_FIELDS` on the text. Everything below
-  stays unchanged: start/end pairing, the `duration_s` fallback, `unfinished`,
-  sorting.
+  is `None`; otherwise match `_PHASE_FIELDS` on the text. When that match
+  fails (no `event=start|end`, or an earlier unrelated `phase=` token), skip
+  the line without raising. Set `last = ts` only after `_PHASE_FIELDS` has
+  matched. This keeps today's single-regex behaviour: a line that is not a
+  full phase line neither raises nor moves the end of `unfinished` spans.
+  Everything below stays unchanged: start/end pairing, the `duration_s`
+  fallback, `unfinished`, sorting.
 - `server_check_spans`: add `"timestamp"` to its `skip` set.
 - `build_timeline.main()`:
   - get `paths` before the phases;
@@ -78,8 +82,17 @@ if line.startswith("{"):
     rec = json.loads(line) (JSONDecodeError → None); not a dict → None
     if rec.get("name") != PHASE_LOGGER or not str(rec.get("message", "")).startswith("phase="): None
     ts = rec.get("timestamp"); not a str → None
-    return datetime.fromisoformat(ts).timestamp(), rec["message"]   # never a fixed strptime format
+    dt = datetime.fromisoformat(ts) (ValueError → None)   # never a fixed strptime format
+    dt.tzinfo is None → None                               # naive: zone unknown, ignore
+    return dt.timestamp(), rec["message"]
 m = _PHASE_LINE.match(line); return (strptime(m[1], "%Y-%m-%d %H:%M:%S,%f").timestamp(), m[2]) if m else None
+```
+
+`phase_spans` loop:
+```
+ev = _phase_event(line); None → skip
+f = _PHASE_FIELDS.match(ev[1]); None → skip (no raise, `last` unchanged)
+last = ev[0]; pair as today
 ```
 
 `select_phases`:
@@ -109,7 +122,12 @@ return phase_spans(console_text), "console"                         # never both
   - a record of another logger whose message starts with `phase=`;
   - a phase-logger record whose message does not start with `phase=`;
   - a phase-logger record without `timestamp`;
+  - a phase-logger record with a malformed `timestamp` (e.g. `"not-a-time"`);
+  - a phase-logger record with a naive `timestamp` (e.g. `"2026-12-08T10:00:00"`);
   - a line that is not valid JSON.
+- Console: a line with an `asctime` and `phase=x` but no `event=start|end` is
+  ignored without raising, and does not move the end of an `unfinished` span
+  (put it after the last full phase line and check that span's end).
 - The existing console tests stay unchanged and must pass. This includes the
   JSON `Starting pytest check` line in `CONSOLE`, which must still be ignored.
 
