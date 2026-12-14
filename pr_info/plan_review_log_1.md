@@ -39,3 +39,20 @@ tasks
 
 applied
 applied
+
+## Round 3 — 2026-12-14
+
+**Findings**:
+
+`pr_info/steps/step_4.md:83` — high — This test expectation can't pass with correct code. In the fixture, `implement` (1–5 min) contains `ci_wait` (2–3 min), and the step-4 tests put one LLM step inside `ci_wait` and one outside every phase. `phase_rows` takes `implement`'s self-time as its span minus the union of its child phases and the LLM intervals. An LLM step inside `ci_wait` is already covered by `ci_wait`, so `implement`'s self-time stays at 3 min. Only `ci_wait`'s self-time shrinks, and `outside_total` shrinks only through the step outside every phase. Fix: assert that `ci_wait`'s self-time shrinks by the inside step's LLM time and that `outside_total` shrinks by the outside step's time. Alternatively, add an LLM step that lies in `implement` but outside `ci_wait` if `implement`'s self-time should be tested too.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_4.md (around line 83), fix the test expectation, which cannot pass as written. An LLM step inside `ci_wait` doesn't reduce `implement`'s self-time, because `ci_wait` already covers that interval. Assert instead that `ci_wait`'s self-time shrinks by the inside LLM step's time and that `outside_total` shrinks by the outside LLM step's time. If `implement`'s self-time reduction should also be covered, add an LLM step that lies inside `implement` but outside `ci_wait`, and assert that `implement`'s self-time shrinks by that step's time.
+
+**Changes**:
+
+applied
+applied
