@@ -23,6 +23,21 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: Symbol constants, formatters and the core legend table
+See [step_1.md](./steps/step_1.md)
+
+- [ ] Implementation: `tests/hub/core/test_legend.py` and formatter tests first, then constants/formatters in `epic.py`, `interactive_session.py`, `basic.py`, `jenkins.py`, `work_order.py`, `groups.py` and new `hub/core/legend.py` with `SYMBOLS`
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 2: Render the Symbols section in Help → Legend
+See [step_2.md](./steps/step_2.md)
+
+- [ ] Implementation: update `tests/hub/ui/test_legend.py` first, then `_symbols_html()` / `SYMBOLS_HEADING` in `hub/ui/legend.py` (drop `TASKS_TEXT` and the `!` line) and `NEXT_ACTION_HEADER_TIP` in `hub/ui/tree_model.py`
+- [ ] Quality checks — fix all issues (include the `hub_ui_integration` legend tests)
+- [ ] Commit message prepared
 
 ## Pull Request
+
+- [ ] PR review: review the full branch diff against the base branch
+- [ ] PR summary prepared
