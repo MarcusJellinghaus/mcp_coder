@@ -63,14 +63,14 @@ The decisions (from the issue and the plan review):
 | `src/mcp_coder/hub/ui/app.py` | 3 — switch interval |
 | `src/mcp_coder/hub/core/engine_publish.py` | 5 — `build_snapshot` DEBUG line |
 | `src/mcp_coder/hub/ui/stall.py` | 6 — per-thread CPU time |
-| `src/mcp_coder/hub/core/stall_text.py` | 6 — `MAX_STALL_TEXT` lowered |
+| `src/mcp_coder/hub/core/stall_text.py` | 6 — `MAX_STALL_TEXT` lowered; `MAX_CPU_TEXT`, `format_cpu` |
 | `docs/hub/architecture.md` | 2, 3, 4, 5, 6 — UI thread budget rules (new U8, U7 update) |
 | `tests/hub/ui/test_tree_model_roles.py` | 1 |
 | `tests/hub/ui/test_tree_model.py` | 1 |
 | `tests/hub/ui/test_delegate.py`, `tests/hub/ui/test_attention_marker.py`, `tests/hub/ui/test_scale.py` | 2 — delegate setup through `install_delegates` |
 | `tests/hub/ui/test_app.py` | 3 |
 | `tests/hub/core/test_engine_footer_only.py` | 5 |
-| `tests/hub/ui/test_stall.py` | 6 |
+| `tests/hub/ui/test_stall.py`, `tests/hub/core/test_stall_text.py` | 6 |
 
 ## Steps
 

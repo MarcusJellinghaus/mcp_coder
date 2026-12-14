@@ -14,17 +14,31 @@ to `pr_info/.blocked.txt` and stop — do not add a dependency.
 
 ## WHERE
 
-- `src/mcp_coder/hub/ui/stall.py`
-- `src/mcp_coder/hub/core/stall_text.py` (`MAX_STALL_TEXT`)
+- `src/mcp_coder/hub/ui/stall.py` (`thread_cpu_times`, `watched_threads`,
+  `StallWatch`)
+- `src/mcp_coder/hub/core/stall_text.py` (`MAX_CPU_TEXT`, `format_cpu` next to
+  `MAX_STALL_TEXT`; they share its size budget)
 - `docs/hub/architecture.md` (rule U7)
-- Test: `tests/hub/ui/test_stall.py`
+- Tests: `tests/hub/core/test_stall_text.py` (`format_cpu`),
+  `tests/hub/ui/test_stall.py`
 
 ## WHAT
+
+In `hub/core/stall_text.py` (Qt-free; add both to `__all__`):
 
 ```python
 MAX_CPU_TEXT = 150
 """Cap of the CPU line; MAX_STALL_TEXT is lowered by as much."""
 
+def format_cpu(names: Mapping[int, str], before: Mapping[int, float],
+               after: Mapping[int, float]) -> str:
+    """'CPU over stall: UI 1.20 s, hub-publish-0 0.85 s' — largest first,
+    threads in both samples only; '' when none; capped at MAX_CPU_TEXT."""
+```
+
+In `hub/ui/stall.py`:
+
+```python
 def thread_cpu_times() -> dict[int, float]:
     """User + system CPU seconds per native thread id of this process (psutil).
 
@@ -33,11 +47,6 @@ def thread_cpu_times() -> dict[int, float]:
 
 def watched_threads(ui_ident: int) -> dict[int, str]:
     """Native id -> label of the UI thread (UI_NAME) and every live hub-* thread."""
-
-def format_cpu(names: Mapping[int, str], before: Mapping[int, float],
-               after: Mapping[int, float]) -> str:
-    """'CPU over stall: UI 1.20 s, hub-publish-0 0.85 s' — largest first,
-    threads in both samples only; '' when none; capped at MAX_CPU_TEXT."""
 
 class StallWatch:
     def __init__(self, handlers, *, clock=time.monotonic, ui_ident=None,
@@ -83,11 +92,13 @@ Stall record text: `UI stalled N ms\nCPU over stall: …\n--- UI --- …`.
 
 ## Tests (write first)
 
-In `tests/hub/ui/test_stall.py`:
+In `tests/hub/core/test_stall_text.py`:
 
 - `format_cpu`: largest delta first, two decimals; threads missing from either
   sample are left out; `""` without data; a long line is cut at
   `MAX_CPU_TEXT` with `…`.
+
+In `tests/hub/ui/test_stall.py`:
 - `StallWatch` with a fake `cpu_times` returning increasing values per call:
   the WARNING record contains `CPU over stall: UI` with the expected delta,
   before `--- UI ---`.

@@ -10,7 +10,7 @@
 ## WHERE
 
 - `src/mcp_coder/hub/ui/delegate.py`
-- `src/mcp_coder/hub/ui/main_window.py` (`_setup_tree`)
+- `src/mcp_coder/hub/ui/main_window.py` (`__init__`, `_setup_tree`)
 - `docs/hub/architecture.md` (UI thread budget: new rule U8)
 - Tests: new `tests/hub/ui/test_repaint_calls.py`; update
   `tests/hub/ui/test_delegate.py`, `tests/hub/ui/test_attention_marker.py`,
@@ -42,9 +42,12 @@ Update the module docstring (no longer "installed for every column").
   relies on its parent being the view).
   `tree.setItemDelegate(RowHeightDelegate(tree))`; one `CellDelegate(tree)` set
   with `tree.setItemDelegateForColumn(i, cell)` for each `i` in `custom_columns`.
-- `main_window._setup_tree`: replace `tree.setItemDelegate(self._delegate)` with
-  `self._delegate = install_delegates(tree, self._columns)` (create it there, not
-  in `__init__`); keep the viewport event filter and `link_clicked` wiring.
+- `main_window.HubMainWindow.__init__`: replace `self._delegate =
+  CellDelegate(self.tree)` (today at `main_window.py:99`) with
+  `self._delegate = install_delegates(self.tree, self._columns)` — it stays in
+  `__init__` (pylint W0201, attribute-defined-outside-init). In `_setup_tree`
+  only remove `tree.setItemDelegate(self._delegate)`; keep the viewport event
+  filter and `link_clicked` wiring.
 - With uniform row heights the tree asks `sizeHint` only for the first row, so
   the tree-wide `RowHeightDelegate` keeps the padding even when every custom
   column is hidden, at no per-paint cost.
