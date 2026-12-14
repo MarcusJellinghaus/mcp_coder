@@ -19,3 +19,20 @@ tasks
 applied
 applied
 applied
+
+## Round 2 — 2026-12-14
+
+**Findings**:
+
+`pr_info/steps/step_2.md:68` — low — The plan changes the MCP-server-log count in `build_timeline.main()` (`"/logs/mcp_"` and not `"/logs/mcp_coder_"`), but no test covers it. The same goes for the `mcp_coder_*.jsonl` artifact filter at line 64. Both are "Done when" items in the issue, and `build_timeline.main()` has no test today. Possible fix: move the two path filters into a small pure helper, e.g. `jsonl_logs(paths)` / `is_mcp_server_log(path)`, and test it in `test_build_timeline.py` with one `mcp_coder_*.jsonl` path, one `mcp_tools_py_*.log` path and one other artifact path.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_2.md (around lines 64-68): move the `mcp_coder_*.jsonl` artifact filter and the MCP-server-log check (`"/logs/mcp_"` but not `"/logs/mcp_coder_"`) in `build_timeline.main()` into a small pure helper (e.g. `jsonl_logs(paths)` / `is_mcp_server_log(path)`). Plan a test for it in `test_build_timeline.py` using one `mcp_coder_*.jsonl` path, one `mcp_tools_py_*.log` path and one unrelated artifact path.
+
+**Changes**:
+
+applied
+applied
