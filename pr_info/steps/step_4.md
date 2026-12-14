@@ -76,11 +76,14 @@ Tool row: `kind="tool"`, `name=call.name`, `start=call.start`,
   `config.toml`. Existing tests keep their expectations;
   `test_artifact_list_error_is_phases_error` adds `llm_error`. Tests that use
   `r.start` / `r.end` as datetimes narrow the `Optional` first.
-- Loaded LLM part (step inside `ci_wait`, step outside every phase, tool call
-  without `ts`):
+- Loaded LLM part (step inside `ci_wait`, step inside `implement` but outside
+  `ci_wait`, step outside every phase, tool call without `ts`):
   - the inside step follows `ci_wait` at depth 2, its tool row at depth 3;
   - the outside step is a top-level row at its start position;
-  - `implement`'s self-time and `outside_total` shrink by the LLM time;
+  - `ci_wait`'s self-time shrinks by the step inside `ci_wait`; `implement`'s
+    self-time shrinks by the step inside `implement` but outside `ci_wait`
+    only (`ci_wait` already covers the other); `outside_total` shrinks by the
+    step outside every phase;
   - hole rows and the header read `outside phases and LLM`.
 - Greyed LLM part: rows, self-time, `outside_total` and labels as in #1837;
   the header has `LLM steps: <reason>`.
