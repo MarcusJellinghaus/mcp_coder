@@ -15,8 +15,9 @@ from pathlib import Path
 
 from mcp_coder.jenkins_operations import JenkinsError
 from mcp_coder.jenkins_operations.log_files import save_log
+from mcp_coder.utils.argparse_types import positive_int
 
-from .builds import make_client, positive_int
+from .builds import make_client
 
 
 def main(argv: list[str] | None = None) -> int:

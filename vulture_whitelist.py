@@ -294,6 +294,12 @@ _._mocks
 _._pr_manager
 _._feedback_mock
 
+# cli/commands/test_issue_timeline.py - Fixtures registered under alias
+# name="fake_load" / "resolve" / "identifier", never requested by function name
+_.fake_load_fixture
+_.resolve_fixture
+_.identifier_fixture
+
 # create_pr/test_failure_handling.py, test_create_pr_integration.py and
 # create_pr/test_workflow.py - Autouse fixtures stubbing post-creation polling
 # and the open-PR lookup so phase A runs without GitHub

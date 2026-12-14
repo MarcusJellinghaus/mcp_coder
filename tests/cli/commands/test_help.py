@@ -72,8 +72,9 @@ def test_command_categories_contains_all_commands() -> None:
         "gh-tool issue-stats",
         "git-tool compact-diff",
         "config get",
+        "issue-timeline",
     ]
-    assert len(all_command_names) == 29
+    assert len(all_command_names) == 30
     for cmd in expected_commands:
         assert cmd in all_command_names, f"Missing command: {cmd}"
 
@@ -95,6 +96,7 @@ def test_command_categories_contains_all_commands() -> None:
         "gh-tool issue-stats",
         "git-tool compact-diff",
         "config get",
+        "issue-timeline",
     ]
 
 

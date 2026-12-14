@@ -12,6 +12,7 @@ import sys
 from pathlib import Path
 from typing import Any, NoReturn
 
+from ..utils.argparse_types import positive_int
 from ..workflow_steps.constants import CI_MAX_FIX_ATTEMPTS
 from .command_catalog import COMMAND_DESCRIPTIONS
 from .shared_args import (
@@ -318,6 +319,35 @@ def add_config_parsers(subparsers: Any) -> None:
         "--json",
         action="store_true",
         help="Print {key: {value, source[, warning]}} as JSON",
+    )
+
+
+def add_issue_timeline_parser(subparsers: Any) -> None:
+    """Add the issue-timeline command parser."""
+    parser = subparsers.add_parser(
+        "issue-timeline",
+        help=COMMAND_DESCRIPTIONS["issue-timeline"],
+        formatter_class=WideHelpFormatter,
+        epilog=(
+            "Exit codes:\n"
+            "  0  Timeline printed; the issue exists and at least one part loaded\n"
+            "  1  Timeline printed, but the issue does not exist or every part failed\n"
+            "  2  Error (unknown --repo, no git repo or origin remote in the current\n"
+            "     directory, usage error)"
+        ),
+    )
+    parser.add_argument("issue", type=positive_int, help="GitHub issue or PR number")
+    parser.add_argument(
+        "--repo",
+        metavar="REPO",
+        default=None,
+        help="Coordinator section name or owner/repo "
+        "(default: the current directory's origin remote)",
+    )
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        help="Print the timeline model as JSON",
     )
 
 

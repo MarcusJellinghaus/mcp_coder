@@ -62,6 +62,7 @@ from .parsers import (
     add_config_parsers,
     add_init_parser,
     add_install_parser,
+    add_issue_timeline_parser,
     add_prompt_parser,
     add_setup_parser,
     add_verify_parser,
@@ -206,6 +207,7 @@ def create_parser() -> argparse.ArgumentParser:
     add_gh_tool_parsers(subparsers)
     add_git_tool_parsers(subparsers)
     add_config_parsers(subparsers)
+    add_issue_timeline_parser(subparsers)
     add_vscodeclaude_parsers(subparsers)
 
     return parser
@@ -442,6 +444,12 @@ def main() -> int:
             return _handle_git_tool_command(args)
         elif args.command == "config":
             return execute_config(args)
+        elif args.command == "issue-timeline":
+            from .commands.issue_timeline import (  # noqa: PLC0415  # startup
+                execute_issue_timeline,
+            )
+
+            return execute_issue_timeline(args)
         elif args.command == "vscodeclaude":
             return _handle_vscodeclaude_command(args)
 

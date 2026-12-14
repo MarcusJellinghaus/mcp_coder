@@ -162,6 +162,7 @@ class IssueTimeline:
         comments_error: Why the comments part is missing; ``None`` when it
             loaded.
         pr_error: Why the PR part is missing; ``None`` when it loaded or found nothing.
+        github_not_found: GitHub answered 404 / 410 for the issue.
     """
 
     rows: tuple[TimelineRow, ...]
@@ -171,6 +172,19 @@ class IssueTimeline:
     jenkins_note: str | None
     comments_error: str | None = None
     pr_error: str | None = None
+    github_not_found: bool = False
+
+    def part_errors(self) -> dict[str, str | None]:
+        """Return each part's failure reason; ``None`` for a part that loaded.
+
+        A new timeline part adds its ``*_error`` field here.
+        """
+        return {
+            "github": self.github_error,
+            "jenkins": self.jenkins_error,
+            "comments": self.comments_error,
+            "pr": self.pr_error,
+        }
 
 
 @functools.cache
