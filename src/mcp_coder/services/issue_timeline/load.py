@@ -1,8 +1,8 @@
-"""Issue timeline loading: the GitHub events and executor-job builds of one issue.
+"""Issue timeline loading: GitHub events, comments and executor-job builds of an issue.
 
 Takes plain values, not the hub's repo registry, so any front-end can call it.
-Each part fails on its own; its reason ends up in the ``IssueTimeline`` and
-the other part still shows.
+Each part fails on its own (events, comments, builds); its reason ends up in
+the ``IssueTimeline`` and the other parts still show.
 
 Builds are searched back to the issue's first status change, at most the
 newest ``BUILDS_CAP_HISTORY``: page 1 holds the newest ``BUILDS_SEARCHED``, a
@@ -23,18 +23,21 @@ from mcp_coder.jenkins_operations.models import BuildInfo
 from mcp_coder.mcp_workspace_github import (
     EventData,
     IssueEventType,
-    IssueIdentityMismatchError,
     IssueManager,
+    get_trusted_commenters,
+    is_trusted_author,
 )
 from mcp_coder.workflow_utils.rate_limit import as_rate_limit
 
 from .timeline import (
     BuildEntry,
+    CommentEntry,
     IssueTimeline,
     StateChange,
     StatusChange,
     build_timeline,
     changes_from_events,
+    comment_entry,
 )
 
 logger = logging.getLogger(__name__)
@@ -56,27 +59,54 @@ def rate_limit_text(until: datetime | None) -> str:
     return f"rate limited until {until.astimezone():%H:%M}"
 
 
+def _reason(exc: Exception) -> tuple[str, bool]:
+    """Return the reason text of a failed GitHub request and if it was a rate limit."""
+    rate_limit = as_rate_limit(exc)
+    if rate_limit is not None:
+        return rate_limit_text(rate_limit.reset_at), True
+    return str(exc), False
+
+
 def _github_part(
     repo_url: str, number: int, paused_until: datetime | None
-) -> tuple[list[EventData], str | None]:
-    """Return the issue's label and state events, or ``[]`` and the reason.
+) -> tuple[list[EventData], list[CommentEntry], str | None, str | None]:
+    """Return events, comments, the events reason and the comments reason.
 
-    Makes no GitHub call while the engine is paused by a rate limit.
+    One ``IssueManager`` serves both requests. Makes no GitHub call while the
+    engine is paused by a rate limit; a rate limit on the events request
+    skips the comments request. A failed part is ``[]`` with its reason.
     """
     if paused_until is not None:
-        return [], rate_limit_text(paused_until)
+        reason = rate_limit_text(paused_until)
+        return [], [], reason, reason
     try:
         manager = IssueManager(repo_url=repo_url)
-        events = manager.get_issue_events(number, event_types=list(HISTORY_EVENT_TYPES))
-    except IssueIdentityMismatchError as exc:
-        return [], str(exc)
-    # Each part must fail on its own: any error drops only the GitHub part.
+    # Each part must fail on its own: no manager drops both GitHub parts.
     except Exception as exc:  # pylint: disable=broad-exception-caught
-        rate_limit = as_rate_limit(exc)
-        if rate_limit is not None:
-            return [], rate_limit_text(rate_limit.reset_at)
-        return [], str(exc)
-    return events, None
+        reason = _reason(exc)[0]
+        return [], [], reason, reason
+    events: list[EventData] = []
+    events_error: str | None = None
+    try:
+        events = manager.get_issue_events(number, event_types=list(HISTORY_EVENT_TYPES))
+    # Each part must fail on its own: any error drops only the events part.
+    except Exception as exc:  # pylint: disable=broad-exception-caught
+        events_error, limited = _reason(exc)
+        if limited:
+            return [], [], events_error, events_error
+    try:
+        trusted = get_trusted_commenters()
+        comments = [
+            comment_entry(
+                data,
+                is_trusted_author(data["user"], data["author_association"], trusted),
+            )
+            for data in manager.get_comments(number)
+        ]
+    # Each part must fail on its own: any error drops only the comments part.
+    except Exception as exc:  # pylint: disable=broad-exception-caught
+        return events, [], events_error, _reason(exc)[0]
+    return events, comments, events_error, None
 
 
 def _issue_start(changes: Sequence[StatusChange | StateChange]) -> datetime | None:
@@ -168,7 +198,11 @@ def load_timeline(
     paused_until: datetime | None,
     now: datetime,
 ) -> IssueTimeline:
-    """Load the timeline of one issue: at most one GitHub and two Jenkins requests.
+    """Load one issue's timeline: its GitHub part and at most two Jenkins requests.
+
+    The GitHub part is an events request plus an issue GET and one comments
+    page per 30 comments. Comments are skipped while paused or after a rate
+    limit on the events request.
 
     Args:
         repo_name: Config section name of the issue's repo; builds match it.
@@ -182,10 +216,12 @@ def load_timeline(
     Returns:
         The timeline rows plus, per part, the reason it failed.
     """
-    events, github_error = _github_part(repo_url, number, paused_until)
+    events, comments, github_error, comments_error = _github_part(
+        repo_url, number, paused_until
+    )
     changes = changes_from_events(events)
     builds, jenkins_error, note = _jenkins_part(
         repo_name, executor_job_path, number, _issue_start(changes)
     )
-    rows = build_timeline(changes, builds, now)
-    return IssueTimeline(rows, now, github_error, jenkins_error, note)
+    rows = build_timeline(changes, builds, now, comments=comments)
+    return IssueTimeline(rows, now, github_error, jenkins_error, note, comments_error)

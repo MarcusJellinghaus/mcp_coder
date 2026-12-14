@@ -8,7 +8,10 @@ import pytest
 
 from mcp_coder.jenkins_operations.models import BuildInfo
 from mcp_coder.services.issue_timeline.render import (
+    NO_COMMENTS_NOTE,
     NO_VALUE,
+    TOOLTIP_LINES,
+    comment_body,
     console_url,
     format_duration,
     notes,
@@ -18,11 +21,13 @@ from mcp_coder.services.issue_timeline.render import (
 )
 from mcp_coder.services.issue_timeline.timeline import (
     BuildEntry,
+    CommentEntry,
     IssueTimeline,
     Period,
     StateChange,
     TimelineRow,
 )
+from mcp_coder.workflow_utils.failure_handling import FailureComment
 
 T0 = datetime(2026, 1, 1, 10, 0, 0, tzinfo=UTC)
 NOW = T0 + timedelta(hours=3)
@@ -79,13 +84,38 @@ def _period(**overrides: object) -> Period:
     return Period(**values)  # type: ignore[arg-type]
 
 
+def _comment(
+    body: str = "\n  first line  \nsecond line",
+    *,
+    at: datetime | None = T0,
+    author: str | None = "alice",
+    trusted: bool = True,
+    failure: FailureComment | None = None,
+    url: str = "https://github.com/o/r/issues/1#issuecomment-1",
+) -> CommentEntry:
+    return CommentEntry(at, author, body, url, trusted, failure)
+
+
+def _failure(error: str | None = "boom", reason: str | None = None) -> FailureComment:
+    return FailureComment(
+        title="Implementation",
+        kind="Failed",
+        error=error,
+        reason=reason,
+        build_url=None,
+    )
+
+
 def _timeline(
     rows: tuple[TimelineRow, ...] = (),
     github_error: str | None = None,
     jenkins_error: str | None = None,
     jenkins_note: str | None = None,
+    comments_error: str | None = None,
 ) -> IssueTimeline:
-    return IssueTimeline(rows, NOW, github_error, jenkins_error, jenkins_note)
+    return IssueTimeline(
+        rows, NOW, github_error, jenkins_error, jenkins_note, comments_error
+    )
 
 
 # --- format_duration --------------------------------------------------------
@@ -228,9 +258,64 @@ def test_build_without_duration() -> None:
     assert row_cells(_entry(7, status="aborted", duration_ms=None), NOW)[1] == ""
 
 
+# --- comments ---------------------------------------------------------------
+
+
+def test_comment_body_trusted() -> None:
+    assert comment_body(_comment("hello")) == "hello"
+
+
+def test_comment_body_untrusted() -> None:
+    comment = _comment("evil", author="mallory", trusted=False)
+    assert comment_body(comment) == "[untrusted @mallory] body withheld"
+
+
+def test_comment_body_untrusted_without_author() -> None:
+    comment = _comment("evil", author=None, trusted=False)
+    assert comment_body(comment) == "[untrusted @ghost] body withheld"
+
+
+def test_human_comment_cells() -> None:
+    assert row_cells(_comment(), NOW) == (
+        _local(T0),
+        "",
+        "",
+        "human · alice",
+        "first line",
+    )
+
+
+def test_failure_comment_cells() -> None:
+    cells = row_cells(_comment("## ❌ ...", failure=_failure()), NOW)
+    assert cells[3:] == ("bot", "❌ Implementation Failed: boom")
+
+
+def test_failure_comment_falls_back_to_reason() -> None:
+    cells = row_cells(_comment(failure=_failure(error=None, reason="why")), NOW)
+    assert cells[4] == "❌ Implementation Failed: why"
+
+
+def test_failure_comment_without_error_or_reason() -> None:
+    cells = row_cells(_comment(failure=_failure(error=None)), NOW)
+    assert cells[4] == "❌ Implementation Failed"
+
+
+def test_comment_without_time_has_empty_start() -> None:
+    assert row_cells(_comment(at=None), NOW)[0] == ""
+
+
+def test_untrusted_comment_withheld_only_on_request() -> None:
+    comment = _comment("secret line\nmore", author="mallory", trusted=False)
+    assert row_cells(comment, NOW)[4] == "secret line"
+    assert row_cells(comment, NOW, withhold=True)[4] == (
+        "[untrusted @mallory] body withheld"
+    )
+
+
 # --- notes ------------------------------------------------------------------
 
 ROW = _period()
+TOP_COMMENT = _comment()
 
 
 @pytest.mark.parametrize(
@@ -243,12 +328,12 @@ ROW = _period()
         ),
         pytest.param(
             _timeline((ROW,), jenkins_error="down", jenkins_note="searched"),
-            ["Jenkins: down"],
+            ["Jenkins: down", NO_COMMENTS_NOTE],
             id="jenkins-reason-hides-note",
         ),
         pytest.param(
             _timeline((ROW,), jenkins_note="searched"),
-            ["searched"],
+            ["searched", NO_COMMENTS_NOTE],
             id="jenkins-note-only",
         ),
         pytest.param(
@@ -256,8 +341,36 @@ ROW = _period()
             ["GitHub: boom", "Jenkins: down"],
             id="both-reasons",
         ),
-        pytest.param(_timeline(), ["no history"], id="no-rows-no-errors"),
-        pytest.param(_timeline((ROW,)), [], id="rows-no-errors-no-note"),
+        pytest.param(
+            _timeline(), [NO_COMMENTS_NOTE, "no history"], id="no-rows-no-errors"
+        ),
+        pytest.param(_timeline((ROW,)), [NO_COMMENTS_NOTE], id="rows-no-comments"),
+        pytest.param(
+            _timeline((ROW,), jenkins_note="searched", comments_error="limited"),
+            ["searched", "Comments: limited"],
+            id="comments-reason",
+        ),
+        pytest.param(
+            _timeline(comments_error="limited"),
+            ["Comments: limited"],
+            id="comments-reason-no-rows",
+        ),
+        pytest.param(_timeline((ROW, TOP_COMMENT)), [], id="top-level-comment"),
+        pytest.param(
+            _timeline((_period(comments=(TOP_COMMENT,)),)), [], id="period-comment"
+        ),
+        pytest.param(
+            _timeline(
+                (_period(builds=(BuildEntry(_build(1, T0), "x", (TOP_COMMENT,)),)),)
+            ),
+            [],
+            id="period-build-comment",
+        ),
+        pytest.param(
+            _timeline((BuildEntry(_build(1, T0), "x", (TOP_COMMENT,)),)),
+            [],
+            id="top-level-build-comment",
+        ),
     ],
 )
 def test_notes(timeline: IssueTimeline, expected: list[str]) -> None:
@@ -329,6 +442,81 @@ def test_timeline_text() -> None:
     assert any(
         line.startswith("    build: ") and console_url(CHILD_A.build) in line
         for line in lines
+    )
+
+
+COMMENT_URL = "https://github.com/o/r/issues/1#issuecomment-9"
+
+
+def test_table_rows_comment_row() -> None:
+    body = "\n".join(f"line {i}" for i in range(12))
+    comment = _comment(body, url=COMMENT_URL)
+    rows = table_rows(_timeline((comment,)))
+    assert len(rows) == 1
+    row = rows[0]
+    assert row.cells == row_cells(comment, NOW)
+    assert row.url == COMMENT_URL
+    assert row.tooltip.splitlines() == [f"line {i}" for i in range(TOOLTIP_LINES)]
+    assert TOOLTIP_LINES == 10
+    assert row.children == ()
+
+
+def test_table_rows_period_children_ordered_by_time() -> None:
+    late_build = _entry(10, T0 + timedelta(minutes=3))
+    early_comment = _comment("early", at=T0 + timedelta(minutes=1), url=COMMENT_URL)
+    period = _period(builds=(late_build,), comments=(early_comment,))
+    rows = table_rows(_timeline((period,)))
+    assert [child.url for child in rows[0].children] == [
+        COMMENT_URL,
+        console_url(late_build.build),
+    ]
+
+
+def test_table_rows_build_comment_is_child() -> None:
+    comment = _comment("note", url=COMMENT_URL)
+    entry = BuildEntry(_build(7, T0), "implement", (comment,))
+    rows = table_rows(_timeline((_period(builds=(entry,)), entry)))
+    period_build = rows[0].children[0]
+    top_build = rows[1]
+    for build_row in (period_build, top_build):
+        assert [child.url for child in build_row.children] == [COMMENT_URL]
+        assert build_row.children[0].cells == row_cells(comment, NOW)
+
+
+def test_timeline_text_comments() -> None:
+    untrusted = _comment(
+        "secret first\nsecret second",
+        author="mallory",
+        trusted=False,
+        url=COMMENT_URL,
+    )
+    build_comment = _comment("under build", url=COMMENT_URL + "0")
+    entry = BuildEntry(
+        _build(7, T0 + timedelta(minutes=1)), "implement", (build_comment,)
+    )
+    period = _period(builds=(entry,), comments=(untrusted,))
+    top = _comment("top note", at=NOW, url=COMMENT_URL + "1")
+    text = timeline_text(_timeline((period, top)))
+    lines = text.splitlines()
+
+    assert "secret" not in text
+    assert "[untrusted @mallory] body withheld" in text
+    for url in (COMMENT_URL, COMMENT_URL + "0", COMMENT_URL + "1"):
+        assert url in text
+    assert any(
+        line.startswith("    comment: ") and line.endswith(f"  {COMMENT_URL}")
+        for line in lines
+    )
+    assert any(
+        line.startswith("    build: ") and console_url(entry.build) in line
+        for line in lines
+    )
+    assert any(
+        line.startswith("        comment: ") and "under build" in line for line in lines
+    )
+    assert (
+        "  |  ".join(row_cells(top, NOW, withhold=True)) + (f"  {COMMENT_URL}1")
+        in lines
     )
 
 

@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import dataclasses
 import logging
+import os
 from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 
@@ -16,6 +19,7 @@ from mcp_coder.jenkins_operations.client_base import (
 )
 from mcp_coder.jenkins_operations.models import BuildInfo
 from mcp_coder.mcp_workspace_github import (
+    CommentData,
     EventData,
     GitHubRateLimitError,
     IssueEventType,
@@ -31,18 +35,23 @@ from mcp_coder.services.issue_timeline.load import (
 )
 from mcp_coder.services.issue_timeline.timeline import (
     BuildEntry,
+    CommentEntry,
     IssueTimeline,
+    Period,
     StateChange,
     TimelineRow,
     build_timeline,
     changes_from_events,
+    comment_entry,
 )
+from mcp_coder.workflow_utils.failure_handling import build_failure_comment
 
 T0 = datetime(2026, 1, 1, 10, 0, 0, tzinfo=UTC)
 NOW = T0 + timedelta(hours=2)
 URL = "https://github.com/owner/repo"
 JOB = "A/Executor"
 PAUSED_UNTIL = T0 + timedelta(hours=1)
+_FAILURE_MODULE = "mcp_coder.workflow_utils.failure_handling"
 
 
 def _iso(at: datetime) -> str:
@@ -72,6 +81,42 @@ def _build(
     )
 
 
+def _comment_data(
+    at: datetime,
+    body: str = "text",
+    author: str = "alice",
+    association: str = "OWNER",
+    comment_id: int = 1,
+) -> CommentData:
+    return {
+        "id": comment_id,
+        "body": body,
+        "user": author,
+        "created_at": _iso(at),
+        "updated_at": _iso(at),
+        "url": f"https://github.com/owner/repo/issues/1#issuecomment-{comment_id}",
+        "author_association": association,
+    }
+
+
+def _failure_body() -> str:
+    """Return a workflow failure comment naming ``OWN_BUILD``."""
+    with (
+        patch(f"{_FAILURE_MODULE}._branch_head", return_value=("feat", "abc1234")),
+        patch.dict(
+            os.environ,
+            {"BUILD_URL": "https://jenkins/job/Windows-Agents/job/Executor/5/"},
+            clear=True,
+        ),
+    ):
+        return build_failure_comment(
+            Path("/fake/project"),
+            title="Implementation",
+            kind="Failed",
+            fields=[("Error", "boom")],
+        )
+
+
 class FakeIssueManager:
     """Stands in for the ``IssueManager`` class; records constructions and calls."""
 
@@ -80,12 +125,17 @@ class FakeIssueManager:
         events: Iterable[EventData] = (),
         error: Exception | None = None,
         init_error: Exception | None = None,
+        comments: Iterable[CommentData] = (),
+        comments_error: Exception | None = None,
     ) -> None:
         self.events = list(events)
         self.error = error
         self.init_error = init_error
+        self.comments = list(comments)
+        self.comments_error = comments_error
         self.constructed: list[str] = []
         self.calls: list[tuple[int, Any]] = []
+        self.comment_calls: list[int] = []
 
     def __call__(self, *, repo_url: str) -> FakeIssueManager:
         self.constructed.append(repo_url)
@@ -101,6 +151,13 @@ class FakeIssueManager:
         if self.error is not None:
             raise self.error
         return list(self.events)
+
+    def get_comments(self, issue_number: int) -> list[CommentData]:
+        """Record the call; raise ``comments_error`` or return the comments."""
+        self.comment_calls.append(issue_number)
+        if self.comments_error is not None:
+            raise self.comments_error
+        return list(self.comments)
 
 
 class FakeClient:
@@ -196,6 +253,9 @@ class Fakes:
         self.factory = ClientFactory(self.client)
         monkeypatch.setattr(load, "IssueManager", self.github)
         monkeypatch.setattr(load, "create_jenkins_client", self.factory)
+        monkeypatch.setattr(
+            load, "get_trusted_commenters", lambda: frozenset({"trusted-login"})
+        )
 
 
 @pytest.fixture(name="fakes")
@@ -361,6 +421,129 @@ def test_load_timeline_both_parts_failing(fakes: Fakes) -> None:
     timeline = _load()
 
     assert timeline == IssueTimeline((), NOW, "github down", "jenkins down", None)
+
+
+def _all_comments(rows: Iterable[TimelineRow]) -> list[CommentEntry]:
+    """Return every comment in the row tree: top level, under periods and builds."""
+    found: list[CommentEntry] = []
+    for row in rows:
+        if isinstance(row, CommentEntry):
+            found.append(row)
+        elif isinstance(row, BuildEntry):
+            found.extend(row.comments)
+        elif isinstance(row, Period):
+            found.extend(row.comments)
+            for build in row.builds:
+                found.extend(build.comments)
+    return found
+
+
+COMMENTS = [
+    _comment_data(T0 + timedelta(minutes=2), "plain note", comment_id=1),
+    _comment_data(T0 + timedelta(minutes=6), _failure_body(), comment_id=2),
+]
+
+
+def test_load_timeline_comments_loaded(fakes: Fakes) -> None:
+    fakes.github.comments = COMMENTS
+
+    timeline = _load()
+
+    assert fakes.github.constructed == [URL]
+    assert fakes.github.comment_calls == [1]
+    entries = [comment_entry(c, True) for c in COMMENTS]
+    assert timeline.rows == build_timeline(
+        changes_from_events(EVENTS), OWN_ENTRIES, NOW, comments=entries
+    )
+    assert timeline.comments_error is None
+    assert timeline.github_error is None
+    assert len(_all_comments(timeline.rows)) == 2
+    own = next(
+        row
+        for row in _all_comments(timeline.rows)
+        if row.url.endswith("issuecomment-2")
+    )
+    assert own.failure is not None
+
+
+def test_load_timeline_comment_trust(fakes: Fakes) -> None:
+    body = _failure_body()
+    fakes.github.comments = [
+        _comment_data(T0, body, "trusted-login", "NONE", comment_id=1),
+        _comment_data(T0, body, "mallory", "NONE", comment_id=2),
+    ]
+
+    timeline = _load()
+
+    by_author = {c.author: c for c in _all_comments(timeline.rows)}
+    assert by_author["trusted-login"].trusted
+    assert by_author["trusted-login"].failure is not None
+    assert not by_author["mallory"].trusted
+    assert by_author["mallory"].failure is None
+
+
+def test_load_timeline_comments_error_alone(fakes: Fakes) -> None:
+    fakes.github.comments_error = RuntimeError("boom")
+
+    timeline = _load()
+
+    assert timeline.comments_error == "boom"
+    assert timeline.github_error is None
+    assert any(isinstance(row, StateChange) for row in timeline.rows)
+    assert not _all_comments(timeline.rows)
+
+
+def test_load_timeline_comments_rate_limit(fakes: Fakes) -> None:
+    fakes.github.comments_error = GitHubRateLimitError("x", reset_at=PAUSED_UNTIL)
+
+    timeline = _load()
+
+    assert timeline.comments_error == rate_limit_text(PAUSED_UNTIL)
+    assert timeline.github_error is None
+
+
+def test_load_timeline_events_rate_limit_skips_comments(fakes: Fakes) -> None:
+    fakes.github.error = GitHubRateLimitError("x", reset_at=PAUSED_UNTIL)
+    fakes.github.comments = COMMENTS
+
+    timeline = _load()
+
+    assert not fakes.github.comment_calls
+    assert timeline.github_error == rate_limit_text(PAUSED_UNTIL)
+    assert timeline.comments_error == timeline.github_error
+    assert timeline.rows == tuple(OWN_ENTRIES)
+
+
+def test_load_timeline_events_error_still_requests_comments(fakes: Fakes) -> None:
+    fakes.github.error = RuntimeError("events down")
+    fakes.github.comments = COMMENTS
+
+    timeline = _load()
+
+    assert fakes.github.comment_calls == [1]
+    assert timeline.github_error == "events down"
+    assert timeline.comments_error is None
+    assert len(_all_comments(timeline.rows)) == 2
+
+
+def test_load_timeline_pause_sets_both_reasons(fakes: Fakes) -> None:
+    timeline = _load(paused_until=PAUSED_UNTIL)
+
+    assert not fakes.github.constructed
+    assert not fakes.github.comment_calls
+    assert timeline.github_error == rate_limit_text(PAUSED_UNTIL)
+    assert timeline.comments_error == timeline.github_error
+
+
+def test_load_timeline_constructor_error_sets_both_reasons(fakes: Fakes) -> None:
+    fakes.github.init_error = ValueError("GitHub token not configured")
+
+    timeline = _load()
+
+    assert timeline.github_error == "GitHub token not configured"
+    assert timeline.comments_error == "GitHub token not configured"
+    assert not fakes.github.calls
+    assert not fakes.github.comment_calls
 
 
 def test_issue_timeline_is_frozen() -> None:

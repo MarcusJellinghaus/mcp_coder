@@ -11,9 +11,14 @@ import pytest
 
 from mcp_coder.hub.core.results import ActionResult
 from mcp_coder.jenkins_operations.models import BuildInfo
-from mcp_coder.services.issue_timeline.render import TableRow, timeline_text
+from mcp_coder.services.issue_timeline.render import (
+    NO_COMMENTS_NOTE,
+    TableRow,
+    timeline_text,
+)
 from mcp_coder.services.issue_timeline.timeline import (
     BuildEntry,
+    CommentEntry,
     IssueTimeline,
     Period,
 )
@@ -133,7 +138,7 @@ def test_history_entry_opens_a_non_modal_dialog(
     assert item.childCount() == 1
     assert item.child(0).text(4) == "implement #7  success"
     assert not item.isExpanded()
-    assert dialog.notes.text() == NOTE
+    assert dialog.notes.text() == f"{NOTE}\n{NO_COMMENTS_NOTE}"
     assert window.engine.runner.calls == [("history", KEY, None)]
 
 
@@ -207,7 +212,8 @@ def test_notes_are_hidden_when_there_is_nothing_to_note(
     qtbot: Any, tmp_path: Path
 ) -> None:
     del qtbot
-    dialog = _open(tmp_path, _timeline(jenkins_note=None))
+    comment = CommentEntry(AT, "alice", "hello", "https://github.com/c/1", True)
+    dialog = _open(tmp_path, _timeline(rows=(comment,), jenkins_note=None))
 
     assert dialog.notes.isHidden()
 
