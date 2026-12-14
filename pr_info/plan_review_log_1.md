@@ -17,3 +17,21 @@ tasks
 
 applied
 applied
+
+## Round 2 — 2026-12-14
+
+**Findings**:
+
+`pr_info/steps/summary.md:56` — low — The plan puts a comment created after `now` into the running period. Issue Decision 6 explicitly lists "comments after `now`" as top-level rows. The issue's own "(the current period open-ended)" wording contradicts that, so the issue author should confirm which one holds. The step_2.md:101 test ("after `now` in the current period") encodes the deviation.
+`pr_info/steps/step_3.md:97` — low — Step 3 edits `tests/hub/ui/test_history_dialog.py` (the `NO_COMMENTS_NOTE` assertion and the hidden-notes test), but that file is marked `hub_ui_integration`. The unit filter skips it, and so does the `implement_final` gate. The step should say to run that file with `markers=["hub_ui_integration"]`; otherwise a broken dialog assertion only shows up in CI.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_3.md, add an instruction to the step's checks to run `tests/hub/ui/test_history_dialog.py` with `markers=["hub_ui_integration"]`. The step edits that file's `NO_COMMENTS_NOTE` assertion and its hidden-notes test, and the unit filter and the `implement_final` gate both skip it.
+
+**Changes**:
+
+applied
+applied
