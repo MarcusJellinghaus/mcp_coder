@@ -14,10 +14,15 @@ from .base import ColumnSpec
 from .pr import _none
 
 
+def order_text(position: int) -> str:
+    """Return the Order cell text ``#<position>``."""
+    return f"#{position}"
+
+
 def _text(row: RowView) -> str:
     """Return ``#<position>``, or ``""`` without a work order."""
     cell = row.cells.get(WORK_ORDER)
-    return "" if cell is None else f"#{cell.order.position}"
+    return "" if cell is None else order_text(cell.order.position)
 
 
 def _sort_key(row: RowView) -> tuple[int, int]:

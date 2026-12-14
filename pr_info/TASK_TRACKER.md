@@ -26,9 +26,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 ### Step 1: Symbol constants, formatters and the core legend table
 See [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation: `tests/hub/core/test_legend.py` and formatter tests first, then constants/formatters in `epic.py`, `interactive_session.py`, `basic.py`, `jenkins.py`, `work_order.py`, `groups.py` and new `hub/core/legend.py` with `SYMBOLS`
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: `tests/hub/core/test_legend.py` and formatter tests first, then constants/formatters in `epic.py`, `interactive_session.py`, `basic.py`, `jenkins.py`, `work_order.py`, `groups.py` and new `hub/core/legend.py` with `SYMBOLS`
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: Render the Symbols section in Help → Legend
 See [step_2.md](./steps/step_2.md)

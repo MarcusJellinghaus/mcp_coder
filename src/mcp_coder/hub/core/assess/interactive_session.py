@@ -39,6 +39,12 @@ _LAUNCH_KINDS = ("create", "create_untrusted")
 
 LAUNCHES_NEXT_CYCLE = "launches shortly"
 
+SESSION_OPEN = "▶ open"
+"""Session cell text of the issue's single live, active session."""
+
+SESSION_UNKNOWN = "?"
+"""Session cell text while the issue's sessions are unknown."""
+
 
 @dataclass(frozen=True)
 class SessionCell:  # pylint: disable=too-many-instance-attributes
@@ -122,7 +128,7 @@ def _open_mode(  # pylint: disable=too-many-arguments,too-many-return-statements
 def _session_text(known: bool, parts: Sequence[SessionPart]) -> str:
     """Return the Session column text of the issue's sessions."""
     if not known:
-        return "?"
+        return SESSION_UNKNOWN
     if not parts:
         return ""
     live = [part for part in parts if not part.to_be_deleted]
@@ -132,7 +138,7 @@ def _session_text(known: bool, parts: Sequence[SessionPart]) -> str:
         return f"{len(live)} sessions"
     assessment = live[0].assessment
     if assessment.verdict.active:
-        return "▶ open"
+        return SESSION_OPEN
     if assessment.git_status == "Missing":
         return "missing"
     if assessment.git_status == "Dirty":
