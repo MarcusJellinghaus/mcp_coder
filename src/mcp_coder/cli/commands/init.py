@@ -21,6 +21,11 @@ logger = logging.getLogger(__name__)
 
 DEPLOY_SUBDIRS = ("skills", "knowledge_base", "agents")
 
+# Never deployed; posix prefixes relative to the source dir. epic-run-operator's
+# hook script exists only in mcp_coder's tools/hooks/, and epic_run routes every
+# merge / branch / status write through that operator.
+MCP_CODER_ONLY = ("agents/epic-run-operator.md", "skills/epic_run/")
+
 # Deployed only with the mcp-tools-py toolkit; relative to the source dir
 PYTHON_ONLY_FILE = Path("knowledge_base") / "python.md"
 _ADAPT_URL = (
@@ -43,6 +48,45 @@ def _has_all_subdirs(base: Path) -> bool:
         True if all required subdirectories exist under *base*.
     """
     return all((base / name).is_dir() for name in DEPLOY_SUBDIRS)
+
+
+def _is_mcp_coder_repo(path: Path) -> bool:
+    """Check whether *path* is the mcp-coder repo root.
+
+    Returns:
+        True if path holds src/mcp_coder/__init__.py (the mcp-coder repo marker).
+    """
+    return (path / "src" / "mcp_coder" / "__init__.py").is_file()
+
+
+def _source_files(source_dir: Path, skip_python: bool) -> list[Path]:
+    """List the files to deploy from *source_dir*.
+
+    Leaves out the ``MCP_CODER_ONLY`` files and, with *skip_python*,
+    ``knowledge_base/python.md``.
+
+    Args:
+        source_dir: Path containing skills/, knowledge_base/, agents/ subdirs.
+        skip_python: Leave out knowledge_base/python.md.
+
+    Returns:
+        Relative paths of the files to deploy, sorted.
+    """
+    result: list[Path] = []
+    for subdir_name in DEPLOY_SUBDIRS:
+        src_sub = source_dir / subdir_name
+        if not src_sub.is_dir():
+            continue
+        for src_file in src_sub.rglob("*"):
+            if not src_file.is_file():
+                continue
+            rel = src_file.relative_to(source_dir)
+            if skip_python and rel == PYTHON_ONLY_FILE:
+                continue
+            if rel.as_posix().startswith(MCP_CODER_ONLY):
+                continue
+            result.append(rel)
+    return sorted(result)
 
 
 def _find_claude_source_dir() -> Path:
@@ -73,8 +117,11 @@ def _find_claude_source_dir() -> Path:
     for ancestor in Path(__file__).resolve().parents:
         candidate = ancestor / ".claude"
         tried.append(candidate)
-        marker = ancestor / "src" / "mcp_coder" / "__init__.py"
-        if candidate.is_dir() and _has_all_subdirs(candidate) and marker.is_file():
+        if (
+            candidate.is_dir()
+            and _has_all_subdirs(candidate)
+            and _is_mcp_coder_repo(ancestor)
+        ):
             return candidate
 
     # 3. Both failed
@@ -113,37 +160,28 @@ def _deploy_skills(
     """Deploy Claude skills, knowledge_base, and agents to a project.
 
     Copies files from source_dir into project_dir/.claude/. Never overwrites
-    existing files — skips them with a warning.
+    existing files — skips them with a warning. Files left out by
+    ``_source_files`` count as neither added nor skipped.
 
     Args:
         source_dir: Path containing skills/, knowledge_base/, agents/ subdirs.
         project_dir: Target project root.
-        skip_python: Leave out knowledge_base/python.md; it counts as
-            neither added nor skipped.
+        skip_python: Leave out knowledge_base/python.md.
 
     Returns:
         Tuple of (files_added, files_skipped).
     """
     added, skipped = 0, 0
     target_base = project_dir / ".claude"
-    for subdir_name in DEPLOY_SUBDIRS:
-        src_sub = source_dir / subdir_name
-        if not src_sub.is_dir():
-            continue
-        for src_file in src_sub.rglob("*"):
-            if not src_file.is_file():
-                continue
-            rel = src_file.relative_to(source_dir)
-            if skip_python and rel == PYTHON_ONLY_FILE:
-                continue
-            dest = target_base / rel
-            if dest.exists():
-                logger.warning("Skipped (exists): %s", rel)
-                skipped += 1
-            else:
-                dest.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(src_file, dest)
-                added += 1
+    for rel in _source_files(source_dir, skip_python):
+        dest = target_base / rel
+        if dest.exists():
+            logger.warning("Skipped (exists): %s", rel)
+            skipped += 1
+        else:
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source_dir / rel, dest)
+            added += 1
     return added, skipped
 
 
@@ -271,8 +309,7 @@ def execute_init(args: argparse.Namespace) -> int:
 
     # 2. Resolve source and detect self-deploy
     source_dir = _find_claude_source_dir()
-    target_base = project_dir / ".claude"
-    if source_dir.resolve() == target_base.resolve():
+    if _is_mcp_coder_repo(project_dir):
         logger.info("Skipping deploy: running inside mcp-coder source repo")
     else:
         python = _is_python_toolkit(project_dir)

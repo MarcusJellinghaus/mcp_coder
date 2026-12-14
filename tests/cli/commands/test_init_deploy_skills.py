@@ -10,6 +10,8 @@ from mcp_coder.cli.commands.init import (
     _deploy_skills,
     _find_claude_source_dir,
     _has_all_subdirs,
+    _is_mcp_coder_repo,
+    _source_files,
 )
 
 
@@ -289,3 +291,90 @@ class TestDeploySkills:
 
         assert added == 2
         assert skipped == 0
+
+
+class TestMcpCoderOnlyExclusions:
+    """mcp-coder-only files are never deployed."""
+
+    @staticmethod
+    def _make_source(base: Path) -> Path:
+        """Create a source dir with mcp-coder-only files next to generic ones."""
+        files_to_write = (
+            "agents/epic-run-operator.md",
+            "agents/other.md",
+            "skills/epic_run/SKILL.md",
+            "skills/epic_run/watch_list_mode.md",
+            "skills/epic_runner/SKILL.md",
+            "knowledge_base/kb.md",
+        )
+        for rel in files_to_write:
+            path = base / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(f"content of {rel}")
+        return base
+
+    def test_excluded_files_not_deployed(self, tmp_path: Path) -> None:
+        """epic-run-operator and skills/epic_run/ stay out; neighbours deploy."""
+        source = self._make_source(tmp_path / "source")
+        project = tmp_path / "project"
+        project.mkdir()
+
+        _deploy_skills(source, project)
+
+        target = project / ".claude"
+        assert not (target / "agents" / "epic-run-operator.md").exists()
+        assert not (target / "skills" / "epic_run").exists()
+        assert (target / "agents" / "other.md").exists()
+        assert (target / "skills" / "epic_runner" / "SKILL.md").exists()
+        assert (target / "knowledge_base" / "kb.md").exists()
+
+    def test_excluded_files_not_counted(self, tmp_path: Path) -> None:
+        """Excluded files count as neither added nor skipped."""
+        source = self._make_source(tmp_path / "source")
+        project = tmp_path / "project"
+        existing = project / ".claude" / "agents" / "epic-run-operator.md"
+        existing.parent.mkdir(parents=True)
+        existing.write_text("old operator")
+
+        added, skipped = _deploy_skills(source, project)
+
+        assert (added, skipped) == (3, 0)
+        assert existing.read_text() == "old operator"
+
+    def test_source_files_sorted_and_filtered(self, tmp_path: Path) -> None:
+        """_source_files returns sorted relative paths without excluded files."""
+        source = self._make_source(tmp_path / "source")
+        (source / "knowledge_base" / "python.md").write_text("python")
+
+        result = _source_files(source, skip_python=True)
+
+        assert result == sorted(
+            [
+                Path("agents/other.md"),
+                Path("knowledge_base/kb.md"),
+                Path("skills/epic_runner/SKILL.md"),
+            ]
+        )
+
+    def test_source_files_keeps_python_without_skip(self, tmp_path: Path) -> None:
+        """knowledge_base/python.md is listed when skip_python is False."""
+        source = self._make_source(tmp_path / "source")
+        (source / "knowledge_base" / "python.md").write_text("python")
+
+        result = _source_files(source, skip_python=False)
+
+        assert Path("knowledge_base/python.md") in result
+
+
+class TestIsMcpCoderRepo:
+    """Tests for _is_mcp_coder_repo() marker check."""
+
+    def test_true_with_marker(self, tmp_path: Path) -> None:
+        marker = tmp_path / "src" / "mcp_coder" / "__init__.py"
+        marker.parent.mkdir(parents=True)
+        marker.touch()
+        assert _is_mcp_coder_repo(tmp_path) is True
+
+    def test_false_without_marker(self, tmp_path: Path) -> None:
+        (tmp_path / "src" / "mcp_coder").mkdir(parents=True)
+        assert _is_mcp_coder_repo(tmp_path) is False

@@ -27,9 +27,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 See [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation (tests + production code): `MCP_CODER_ONLY`, `_is_mcp_coder_repo`, `_source_files`; `_deploy_skills`, `_find_claude_source_dir` and the `execute_init` self-guard use them
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code): `MCP_CODER_ONLY`, `_is_mcp_coder_repo`, `_source_files`; `_deploy_skills`, `_find_claude_source_dir` and the `execute_init` self-guard use them
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: `normalize_line_endings` shim and `_update_skills`
 

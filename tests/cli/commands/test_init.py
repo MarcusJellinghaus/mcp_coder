@@ -295,11 +295,13 @@ class TestExecuteInitWithDeploy:
         monkeypatch: pytest.MonkeyPatch,
         caplog: pytest.LogCaptureFixture,
     ) -> None:
-        """When source_dir.resolve() == target_base.resolve(), skip deploy."""
+        """A project holding the mcp-coder repo marker skips the deploy."""
         project = tmp_path / "project"
-        project.mkdir()
-        # source_dir IS the target .claude/ dir
-        source = project / ".claude"
+        marker = project / "src" / "mcp_coder" / "__init__.py"
+        marker.parent.mkdir(parents=True)
+        marker.touch()
+        # Source dir outside the project: the marker alone triggers the guard
+        source = tmp_path / "source"
         source.mkdir()
         monkeypatch.setattr(
             "mcp_coder.cli.commands.init._find_claude_source_dir",
