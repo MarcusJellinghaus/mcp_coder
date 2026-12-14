@@ -16,3 +16,20 @@ tasks
 
 applied
 applied
+
+## Round 2 — 2026-12-14
+
+**Findings**:
+
+pr_info/steps/summary.md:100 — low — The plan says the baseline covers "37 source files", but the table and the file list add up to 36 distinct files (1 + 6 + 8 + 2 + 7 + 5 + 2 + 4 + 1). The same wrong count is at `pr_info/steps/step_1.md:14`, so the implementer may go looking for a 37th file that doesn't exist.
+
+**Decisions**:
+
+tasks
+
+- Make the source-file count in pr_info/steps/summary.md:100 and pr_info/steps/step_1.md:14 match the listed files. The table and file list add up to 36 distinct files, so change "37 source files" to "36". If a 37th file really is in the baseline, add it to the table and the list instead.
+
+**Changes**:
+
+applied
+applied
