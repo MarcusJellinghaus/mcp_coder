@@ -117,6 +117,7 @@ Write = publishes off-machine.
 | `mcp-coder gh-tool get-base-branch` | U | read | `get_base_branch` | ✓ |
 | `mcp-coder gh-tool checkout-issue-branch:*` | L | branch checkout (`implement_direct`) | none (other subcommands: `set-status` → `github_issue_set_status`, `get-base-branch` → `get_base_branch`; not allow-listed) | ✗ |
 | `tools/jenkins_*.sh:*` | L | Jenkins read | none | ✗ |
+| `mcp-coder issue-timeline:*` | L | read (GitHub, Jenkins) | none | ✗ |
 
 **Skills / agents / CLAUDE.md**
 
@@ -128,7 +129,7 @@ Write = publishes off-machine.
 | `mcp-coder gh-tool set-status *` | `github_issue_set_status` | approve skills, pr_comment_triage, implement_direct, epic_run, issue-approver, epic-run-operator, CLAUDE.md |
 | `/approve` comment for cross-repo issues | `github_issue_set_status` with `reference_name` (the Action only swaps the label + posts a confirmation) | issue_approve, issue-approver |
 
-**Bash only as last resort.** Bash pre-approved by this repo: the L rows above (6 entries in `settings.local.json`) and the turn-scoped `rebase` / `implement_direct` / `jenkins_watch` / `epic_run` (`jenkins_watch`, `config get`) skill grants below. Any other Bash call prompts unless a user (U) pattern matches. Per-item decision (MCP tool or narrow Bash): [#1434](https://github.com/MarcusJellinghaus/mcp_coder/issues/1434).
+**Bash only as last resort.** Bash pre-approved by this repo: the L rows above (7 entries in `settings.local.json`) and the turn-scoped `rebase` / `implement_direct` / `jenkins_watch` / `epic_run` (`jenkins_watch`, `config get`) skill grants below. Any other Bash call prompts unless a user (U) pattern matches. Per-item decision (MCP tool or narrow Bash): [#1434](https://github.com/MarcusJellinghaus/mcp_coder/issues/1434).
 
 | Bash left | Why | Pre-approved by |
 |---|---|---|
@@ -140,3 +141,4 @@ Write = publishes off-machine.
 | `mcp-coder gh-tool checkout-issue-branch` | `implement_direct` branch checkout, no MCP tool | `settings.local.json`, `implement_direct` skill — the only `gh-tool` subcommand pre-approved in `settings.local.json`; define-labels / issue-stats prompt (human CLI actions) |
 | `mcp-coder gh-tool merge-pr *` | `/epic_run` guarded squash-merge, no MCP tool | `epic-run-operator` agent only (hook script allows exactly `merge-pr <N>`, optionally with `--repo`, redirected to its log file; [patterns](../agent-permissions.md)) — deliberately not in `settings.local.json`, which the bots' sessions load |
 | `mcp-coder config get *` | Reads allowlisted config values (the skill uses `epic_run.*` and `coordinator.executor_capacity`) for skills that can't read `config.toml`; read-only, no MCP tool | `epic_run` skill (turn-scoped; run once per invocation) — not in `settings.local.json` |
+| `mcp-coder issue-timeline` | Issue timeline (status periods, builds) as text or JSON for LLM analysis; read-only, calls GitHub and Jenkins, no MCP tool | `settings.local.json` (`Bash(mcp-coder issue-timeline:*)`, added by a human after merge; bot sessions load it too — accepted) |
