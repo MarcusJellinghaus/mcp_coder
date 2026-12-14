@@ -12,11 +12,13 @@ from __future__ import annotations
 import functools
 import itertools
 from collections.abc import Iterable, Sequence
-from typing import Any, NamedTuple, overload
+from typing import Any, NamedTuple, cast, overload
 
 from PySide6.QtCore import (
     QAbstractItemModel,
     QModelIndex,
+    QModelRoleData,
+    QModelRoleDataSpan,
     QObject,
     QPersistentModelIndex,
     Qt,
@@ -52,7 +54,9 @@ __all__ = [
     "LINK_ROLE",
     "MARKER_ROLE",
     "NEXT_ACTION_HEADER_TIP",
+    "PAINT_ROLE",
     "AttentionLevel",
+    "CellPaint",
     "HubTreeModel",
     "header_band",
 ]
@@ -69,8 +73,24 @@ LINK_ROLE: int = Qt.ItemDataRole.UserRole + 4
 MARKER_ROLE: int = Qt.ItemDataRole.UserRole + 5
 """Role returning ``(level, hover text)`` of the cell's "!" marker, or ``None``; Next Action cells only."""
 
+PAINT_ROLE: int = Qt.ItemDataRole.UserRole + 6
+"""Role returning the cell's ``CellPaint``: everything ``CellDelegate.paint`` reads, in one call."""
+
 GREY = QColor(128, 128, 128)
 """Text colour of dimmed rows and of cells reading a stale part."""
+
+
+class CellPaint(NamedTuple):
+    """What the delegate paints beyond Qt's default: one value per custom element."""
+
+    chip: QColor | None
+    """Chip colour, as ``CHIP_ROLE``."""
+    link: str | None
+    """Link text, as ``LINK_ROLE``, but ``None`` unless it occurs in the cell text."""
+    marker: tuple[Attention, str] | None
+    """The "!" marker, as ``MARKER_ROLE``."""
+    plain: bool
+    """Whether ``ForegroundRole`` is ``GREY`` (dimmed row or stale cell)."""
 
 
 class AttentionLevel(NamedTuple):
@@ -123,6 +143,7 @@ _SERVED_ROLES = frozenset(
         CHIP_ROLE,
         LINK_ROLE,
         MARKER_ROLE,
+        PAINT_ROLE,
     }
 )
 """Roles ``data()`` answers besides ``KEY_ROLE``; others return ``None`` at once."""
@@ -250,6 +271,18 @@ def _label_marker(node: GroupNode) -> tuple[Attention, str] | None:
     """Return the "!" of a label-only header: its attention and lines, or ``None``."""
     text = attention_lines_text(node)
     return (node.attention, text) if text else None
+
+
+def _row_paint(spec: ColumnSpec, row: RowView, node: GroupNode) -> CellPaint:
+    """Return the ``CellPaint`` of a row cell from its precomputed render values."""
+    values = cell(row, spec)
+    link = values.link if values.link and values.link in values.text else None
+    return CellPaint(
+        _qcolor(values.chip) if values.chip else None,
+        link,
+        _row_marker(row, node) if spec.id == _NEXT_ACTION else None,
+        values.grey,
+    )
 
 
 class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-attributes
@@ -499,10 +532,19 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
     # ------------------------------------------------------------ Qt overrides
 
     def index(self, row: int, column: int, parent: _AnyIndex = _ROOT) -> QModelIndex:
-        """Return the index of a top-level node or of a child of ``parent``."""
-        if not self.hasIndex(row, column, parent):
+        """Return the index of a top-level node or of a child of ``parent``.
+
+        Bounds are checked here, not with ``hasIndex``: that would call
+        ``rowCount`` and ``columnCount`` back through Python.
+        """
+        if parent.isValid():
+            if parent.column() != 0:
+                return QModelIndex()
+            mnode = self._node_of(parent)
+        else:
+            mnode = self._root
+        if not (0 <= row < len(mnode.children) and 0 <= column < len(self._columns)):
             return QModelIndex()
-        mnode = self._node_of(parent) if parent.isValid() else self._root
         return self.createIndex(row, column, mnode.id)
 
     @overload
@@ -536,7 +578,7 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
         return len(self._columns)
 
     def data(self, index: _AnyIndex, role: int = Qt.ItemDataRole.DisplayRole) -> Any:
-        """Return the node key, cell text, colours, font, tooltip, chip, link or "!".
+        """Return the node key, cell text, colours, font, tooltip, chip, link, "!" or paint.
 
         Nodes with children and label-only nodes are bold. Label-only nodes
         (any depth) and top-level rows with children sit on ``header_band``,
@@ -544,7 +586,29 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
         """
         if not index.isValid():
             return None
+        return self._value(self._node_of(index), index.column(), role)
+
+    def multiData(
+        self, index: _AnyIndex, roleDataSpan: QModelRoleDataSpan | QModelRoleData
+    ) -> None:
+        """Fill every requested role of one cell, as ``data()`` answers it.
+
+        Qt's ``initStyleOption`` asks several roles per painted cell; answering
+        them in one call saves a Python crossing per role.
+        """
+        if not index.isValid():
+            return
         mnode = self._node_of(index)
+        column = index.column()
+        for role_data in cast(Iterable[QModelRoleData], roleDataSpan):
+            value = self._value(mnode, column, role_data.role())
+            if value is None:
+                role_data.clearData()
+            else:
+                role_data.setData(value)
+
+    def _value(self, mnode: _Node, column: int, role: int) -> Any:
+        """Return the value of ``role`` for the cell of ``mnode`` at ``column``."""
         node = mnode.node
         row = node.row
         if role == KEY_ROLE:
@@ -553,12 +617,14 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
             return None
         if role == Qt.ItemDataRole.FontRole:
             return _bold() if mnode.children or row is None else None
-        spec = self._columns[index.column()]
+        spec = self._columns[column]
         if row is None:
             return self._label_data(spec, node, role)
         if role == MARKER_ROLE:
             # answered here: _row_data gets the row without its node
             return _row_marker(row, node) if spec.id == _NEXT_ACTION else None
+        if role == PAINT_ROLE:
+            return _row_paint(spec, row, node)
         band = mnode.parent is self._root and bool(mnode.children)
         return self._row_data(spec, row, role, band)
 
@@ -570,6 +636,9 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
             return header_tooltip(node)
         if role == MARKER_ROLE:
             return _label_marker(node) if spec.id == _NEXT_ACTION else None
+        if role == PAINT_ROLE:
+            marker = _label_marker(node) if spec.id == _NEXT_ACTION else None
+            return CellPaint(None, None, marker, False)
         if role == Qt.ItemDataRole.BackgroundRole:
             tint = ATTENTION_COLOURS.get(node.attention)
             if tint is not None:
@@ -643,9 +712,3 @@ class HubTreeModel(QAbstractItemModel):  # pylint: disable=too-many-instance-att
         if role == Qt.ItemDataRole.ToolTipRole and spec.id == _NEXT_ACTION:
             return NEXT_ACTION_HEADER_TIP
         return None
-
-    def flags(self, index: _AnyIndex) -> Qt.ItemFlag:
-        """Return enabled and selectable for every valid cell."""
-        if not index.isValid():
-            return Qt.ItemFlag.NoItemFlags
-        return Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
