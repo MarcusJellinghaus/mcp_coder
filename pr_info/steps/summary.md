@@ -22,6 +22,10 @@ over 15 fails ruff and the baseline only shrinks.
 - **Gate only.** No function body changes; behaviour is unchanged. No tests are added or
   changed (no test reads the ruff config). The "test" is ruff itself: it fails on the 42
   hits once `C901` is selected (red) and passes once the baseline is in place (green).
+- **PR description carries the proof.** The PR description must include, once, the red-run
+  line recorded in the step 1 commit body — a function over complexity 15 without a `noqa`
+  fails ruff `C901`, e.g. `Without the baseline, ruff reports 42 C901 hits (src 35, tools 6,
+  tests 1).` (issue Done-when).
 - **Policy for agents.** `.claude/knowledge_base/python.md` gets one generic rule: in repos
   selecting `C901`, split a function over the limit; never add a `noqa: C901`. The file is
   deployed to other repos by `mcp-coder init`, so it names no mcp-coder paths or issues.

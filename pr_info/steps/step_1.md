@@ -71,3 +71,6 @@ run the ruff check again -> no C901 hits (green); then the project's usual check
 
 Commit body: one line with the red run's result as proof that the gate fires, e.g.
 `Without the baseline, ruff reports 42 C901 hits (src 35, tools 6, tests 1).`
+
+The PR description must include this red-run line once, as proof that a function over
+complexity 15 without a `noqa` fails ruff `C901` (issue Done-when; see `summary.md`).
