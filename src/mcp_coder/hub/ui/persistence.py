@@ -3,7 +3,8 @@
 Table state is a plain dict keyed by ``ColumnSpec.id`` so added or removed
 columns never break a restore: unknown ids are ignored, columns missing from
 the state keep their spec defaults. Window geometry and dock / toolbar state
-are Qt's opaque byte arrays, stored as base64 text.
+are Qt's opaque byte arrays, stored as base64 text. The tree nodes the user
+collapsed are stored under ``COLLAPSED_KEY`` as ``[repo, number]`` pairs.
 """
 
 from __future__ import annotations
@@ -17,13 +18,16 @@ from PySide6.QtCore import QByteArray, Qt
 from PySide6.QtWidgets import QMainWindow, QTreeView
 
 from ..core.columns.base import ColumnSpec
+from ..core.model import GroupKey
 
 __all__ = [
+    "COLLAPSED_KEY",
     "FLEX_COLUMN",
     "SAVE_DELAY_MS",
     "TABLE_KEY",
     "WINDOW_KEY",
     "ZOOM_KEY",
+    "load_collapsed",
     "restore_table",
     "restore_window",
     "table_state",
@@ -34,6 +38,8 @@ TABLE_KEY = "table"
 WINDOW_KEY = "window"
 ZOOM_KEY = "zoom"
 """Zoom level (float), saved together with the table state."""
+COLLAPSED_KEY = "collapsed"
+"""Tree nodes the user collapsed: a sorted list of ``[repo, number]`` pairs."""
 SAVE_DELAY_MS = 500
 """Debounce of the table save after a header change."""
 FLEX_COLUMN = "title"
@@ -107,6 +113,28 @@ def restore_table(
         else Qt.SortOrder.AscendingOrder
     )
     tree.sortByColumn(ids.index(sort_column), order)
+
+
+def load_collapsed(value: Any) -> set[GroupKey]:
+    """Return the collapsed keys saved under ``COLLAPSED_KEY``.
+
+    Malformed parts are skipped. Sentinel keys (empty repo, numbers 0 / -1,
+    ``label:`` repos) are valid.
+    """
+    keys: set[GroupKey] = set()
+    if not isinstance(value, (list, tuple)):
+        return keys
+    for entry in value:
+        if not isinstance(entry, (list, tuple)) or len(entry) != 2:
+            continue
+        repo, number = entry
+        if (
+            isinstance(repo, str)
+            and isinstance(number, int)
+            and not isinstance(number, bool)
+        ):
+            keys.add((repo, number))
+    return keys
 
 
 def _encode(data: QByteArray) -> str:
