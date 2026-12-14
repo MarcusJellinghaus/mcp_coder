@@ -19,3 +19,20 @@ tasks
 applied
 applied
 applied
+
+## Round 2 — 2026-12-14
+
+**Findings**:
+
+`pr_info/steps/step_1.md:128` — low — `test_symbols_are_in_row_reading_order` only checks `SYMBOLS` against the hand-ordered `CASES` list, so Decision 4's "sorted by `ColumnSpec.order`" rule is never checked against the column specs. Add `[e.column.order for e in SYMBOLS] == sorted(e.column.order for e in SYMBOLS)`, so a reordered column or a misplaced entry fails the test.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_1.md (around line 128), extend `test_symbols_are_in_row_reading_order` so it also checks the Decision 4 ordering against the column specs. Add `assert [e.column.order for e in SYMBOLS] == sorted(e.column.order for e in SYMBOLS)`; then a reordered column or a misplaced entry fails the test, not only a mismatch with the hand-ordered `CASES` list.
+
+**Changes**:
+
+applied
+applied
