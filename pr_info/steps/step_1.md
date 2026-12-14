@@ -11,6 +11,8 @@ constants and formatters. One commit for the whole step.
 
 - New: `src/mcp_coder/hub/core/legend.py`
 - New: `tests/hub/core/test_legend.py`
+- Modified tests: `tests/hub/core/assess/test_epic.py`,
+  `tests/hub/core/columns/test_work_order.py`
 - Modified: `src/mcp_coder/hub/core/assess/epic.py`,
   `src/mcp_coder/hub/core/assess/interactive_session.py`,
   `src/mcp_coder/hub/core/columns/basic.py`,
@@ -108,18 +110,27 @@ One list `CASES: list[tuple[str, ColumnSpec, str]]` of
 | `✗` | `JENKINS_COLUMN` | `JENKINS_COLUMN.text(...)` of a `JenkinsCell` with `status="failure"` |
 | `▶ open` | `SESSION_COLUMN` | `_session_text(True, (SessionPart(make_session(1), make_assessment("C:/w/repo_1"), False),))` |
 | `?` | `SESSION_COLUMN` | `_session_text(False, ())` |
-| `!` | `NEXT_ACTION_COLUMN` | `ATTENTION_MARKER` (the delegate draws it) |
-| `—` | `NEXT_ACTION_COLUMN` | `NO_ACTION` |
+| `!` | `NEXT_ACTION_COLUMN` | `ATTENTION_MARKER` — pins the literal constant only (see below) |
+| `—` | `NEXT_ACTION_COLUMN` | `NEXT_ACTION_COLUMN.text(_row(_facts(("Epic", S04)), make_context(labels=CATALOGUE, global_facts=SUMMARY_OK, links=LinkIndex(is_parent=frozenset({KEY}), progress={KEY: (2, 5)}))))` — the next_action contributor's text for an ignore_status parent with open sub-issues |
 
 The glyphs are written as literals in `CASES`, so the test pins them.
-Helpers: `make_row`, `NOW` from `tests.hub.builders`;
-`make_session`, `make_assessment` from `tests.hub.session_fixtures`; build the
+The `!` case cannot go through cell code: no `hub.core` function emits
+`ATTENTION_MARKER`; only the Qt delegate (`hub/ui/delegate.py`) draws it, and
+this test stays Qt-free. So that case only pins the literal constant.
+Helpers: `make_row`, `make_context`, `NOW` from `tests.hub.builders`;
+`make_session`, `make_assessment` from `tests.hub.session_fixtures`;
+`_row`, `_facts`, `CATALOGUE`, `SUMMARY_OK`, `KEY`, `S04` from
+`tests.hub.core.assess.next_action_rows` (as `test_next_action_status.py`
+does); `LinkIndex` from `mcp_coder.hub.core.model`; build the
 `JenkinsCell` inline as in `tests/hub/core/columns/test_jenkins.py::_cell`.
 
 Tests:
 1. `test_symbols_are_in_row_reading_order` — `[(e.glyph, e.column) for e in SYMBOLS] == [(g, c) for g, c, _ in CASES]`.
 2. `test_each_glyph_is_what_the_cell_shows` — parametrised over `CASES`: `glyph in produced`.
-3. `test_progress_text_and_order_text` — `progress_text(2, 5) == "(2/5)"`, `order_text(3) == "#3"`.
+
+Formatter tests, next to their modules' existing tests:
+- `tests/hub/core/assess/test_epic.py`: `test_progress_text` — `progress_text(2, 5) == "(2/5)"`.
+- `tests/hub/core/columns/test_work_order.py`: `test_order_text` — `order_text(3) == "#3"`.
 
 Existing tests (`test_basic.py`, `test_jenkins.py`, `test_work_order.py`,
 `test_session.py`, `test_groups*.py`, `test_interactive_session.py`) must pass

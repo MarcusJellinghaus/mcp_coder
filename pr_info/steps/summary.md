@@ -78,6 +78,8 @@ Modified:
 - `src/mcp_coder/hub/ui/legend.py` — Symbols section; `TASKS_TEXT` and the `!` line removed
 - `src/mcp_coder/hub/ui/tree_model.py` — `NEXT_ACTION_HEADER_TIP` text
 - `tests/hub/ui/test_legend.py` — old assertions removed, Symbols tests added
+- `tests/hub/core/assess/test_epic.py` — `progress_text` test
+- `tests/hub/core/columns/test_work_order.py` — `order_text` test
 
 ## Steps
 
