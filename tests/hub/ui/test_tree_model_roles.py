@@ -53,30 +53,30 @@ def test_status_colour_is_a_chip_and_the_tint_spans_the_row(
     from PySide6.QtCore import Qt
     from PySide6.QtGui import QColor
 
-    from mcp_coder.hub.ui.tree_model import ATTENTION_COLOURS, CHIP_ROLE
+    from mcp_coder.hub.ui.tree_model import ATTENTION_COLOURS, PAINT_ROLE
 
     assert STATUS is not None
     model = _model(_row(status=STATUS, attention=Attention.RED))
     qtmodeltester.check(model, force_py=True)
     bg = Qt.ItemDataRole.BackgroundRole
 
-    assert _data(model, "status", CHIP_ROLE) == QColor(f"#{STATUS.color}")
+    assert _data(model, "status", PAINT_ROLE).chip == QColor(f"#{STATUS.color}")
     assert _data(model, "status", Qt.ItemDataRole.ToolTipRole) == STATUS.description
     for column in ("issue", "title", "repo", "status", "next_action"):
         assert _data(model, column, bg) == ATTENTION_COLOURS[Attention.RED]
 
 
-def test_chip_role_is_set_on_status_cells_only(qtmodeltester: Any) -> None:
-    from mcp_coder.hub.ui.tree_model import CHIP_ROLE
+def test_paint_chip_is_set_on_status_cells_only(qtmodeltester: Any) -> None:
+    from mcp_coder.hub.ui.tree_model import PAINT_ROLE
 
     assert STATUS is not None
     model = _model(_row(1, status=STATUS), _row(2, status=None))
     qtmodeltester.check(model, force_py=True)
     for column in COL:
         if column != "status":
-            assert _data(model, column, CHIP_ROLE) is None, column
-    assert _data(model, "status", CHIP_ROLE) is not None
-    assert _data(model, "status", CHIP_ROLE, row=1) is None
+            assert _data(model, column, PAINT_ROLE).chip is None, column
+    assert _data(model, "status", PAINT_ROLE).chip is not None
+    assert _data(model, "status", PAINT_ROLE, row=1).chip is None
 
 
 def test_plain_row_has_no_colours(qtmodeltester: Any) -> None:
@@ -512,7 +512,7 @@ def test_cell_roles_are_lookups_and_tooltip_runs_once(qtmodeltester: Any) -> Non
     from PySide6.QtCore import Qt
     from PySide6.QtGui import QColor
 
-    from mcp_coder.hub.ui.tree_model import CHIP_ROLE, LINK_ROLE, HubTreeModel
+    from mcp_coder.hub.ui.tree_model import LINK_ROLE, PAINT_ROLE, HubTreeModel
 
     calls: dict[str, int] = {}
     spec = _counting_spec(calls, colour="#123456")
@@ -526,7 +526,7 @@ def test_cell_roles_are_lookups_and_tooltip_runs_once(qtmodeltester: Any) -> Non
     assert model.data(index) == "#1"
     assert model.data(index, Qt.ItemDataRole.BackgroundRole) == QColor("#123456")
     assert model.data(index, Qt.ItemDataRole.ForegroundRole) is None
-    assert model.data(index, CHIP_ROLE) == QColor("#00ff00")
+    assert model.data(index, PAINT_ROLE).chip == QColor("#00ff00")
     assert model.data(index, LINK_ROLE) == "#1"
     assert not calls
     assert model.data(index, Qt.ItemDataRole.ToolTipRole) == "tip"
@@ -586,3 +586,98 @@ def test_sort_reads_the_precomputed_sort_key(qtmodeltester: Any) -> None:
         3,
         2,
     ]
+
+
+def _paint_model() -> Any:
+    """Return a model with a chip, link, marker and stale row plus a label-only header."""
+    from mcp_coder.hub.ui.tree_model import HubTreeModel
+
+    assert STATUS is not None
+    row = _row(
+        1,
+        status=STATUS,
+        attention=Attention.RED,
+        attention_reasons=("failed step",),
+        stale=frozenset({"issue"}),
+    )
+    header = _attention_node(("repo#2 Issue 2",))
+    groups = (leaf(row), header)
+    model = HubTreeModel(ORDERED_COLUMNS)
+    model.apply_snapshot(make_snapshot(rows=[row, *iter_rows(header)], groups=groups))
+    return model
+
+
+def test_multi_data_writes_what_data_returns(qtmodeltester: Any) -> None:
+    from PySide6.QtCore import QModelRoleData
+
+    from mcp_coder.hub.ui.tree_model import _SERVED_ROLES, KEY_ROLE
+
+    model = _paint_model()
+    qtmodeltester.check(model, force_py=True)
+    roles = sorted(_SERVED_ROLES | {KEY_ROLE})
+    for row in (0, 1):
+        for column in range(len(ORDERED_COLUMNS)):
+            index = model.index(row, column)
+            for role in roles:
+                role_data = QModelRoleData(role)
+                role_data.setData("stale value")
+                index.multiData(role_data)
+                assert role_data.data() == model.data(index, role), (row, column, role)
+
+
+def test_paint_role_carries_chip_link_marker_and_plain(qtmodeltester: Any) -> None:
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QColor
+
+    from mcp_coder.hub.ui.tree_model import (
+        GREY,
+        LINK_ROLE,
+        MARKER_ROLE,
+        PAINT_ROLE,
+        CellPaint,
+    )
+
+    assert STATUS is not None
+    model = _paint_model()
+    qtmodeltester.check(model, force_py=True)
+    for row in (0, 1):
+        for column, col in COL.items():
+            index = model.index(row, col)
+            paint = model.data(index, PAINT_ROLE)
+            assert isinstance(paint, CellPaint), (row, column)
+            if column == "status" and row == 0:
+                assert paint.chip == QColor(f"#{STATUS.color}")
+            else:
+                assert paint.chip is None, (row, column)
+            if column == "issue" and row == 0:
+                assert paint.link == model.data(index, LINK_ROLE) == "#1"
+            else:
+                assert paint.link is None, (row, column)
+            if column == "next_action":
+                assert paint.marker is not None
+                assert paint.marker == model.data(index, MARKER_ROLE)
+            else:
+                assert paint.marker is None, (row, column)
+            grey = model.data(index, Qt.ItemDataRole.ForegroundRole) == GREY
+            assert paint.plain is grey, (row, column)
+    assert model.data(model.index(0, COL["issue"]), PAINT_ROLE).plain
+    assert not model.data(model.index(0, COL["repo"]), PAINT_ROLE).plain
+
+
+def test_paint_role_link_is_none_when_not_in_the_cell_text() -> None:
+    from mcp_coder.hub.ui.tree_model import LINK_ROLE, PAINT_ROLE, HubTreeModel
+
+    spec = _counting_spec({})
+    columns = [spec, *ORDERED_COLUMNS]
+    model = HubTreeModel(columns)
+    model.apply_snapshot(make_snapshot(rows=[_row(5, columns=columns)]))
+    index = model.index(0, 0)
+    assert model.data(index) == "#5"
+    assert model.data(index, LINK_ROLE) == "#1"
+    assert model.data(index, PAINT_ROLE).link is None
+
+
+def test_paint_role_is_served() -> None:
+    from mcp_coder.hub.ui.tree_model import _SERVED_ROLES, PAINT_ROLE
+
+    assert PAINT_ROLE in _SERVED_ROLES

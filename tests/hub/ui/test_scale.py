@@ -159,18 +159,18 @@ def _rebuilt(snapshot: HubSnapshot, changed: set[IssueKey]) -> HubSnapshot:
 def _view(qtbot: Any, model: HubTreeModel) -> QTreeView:
     """Return a ``QTreeView`` showing ``model``, resized and shown offscreen.
 
-    Uniform row heights and ``CellDelegate`` as in the hub window: without
-    uniform heights a ``dataChanged`` re-measures every row.
+    Uniform row heights and delegates as in the hub window: without uniform
+    heights a ``dataChanged`` re-measures every row.
     """
     from PySide6.QtWidgets import QApplication, QTreeView
 
-    from mcp_coder.hub.ui.delegate import CellDelegate
+    from mcp_coder.hub.ui.delegate import install_delegates
 
     view = QTreeView()
     qtbot.addWidget(view)
     view.setUniformRowHeights(True)
     view.setModel(model)
-    view.setItemDelegate(CellDelegate(view))
+    install_delegates(view, sorted(COLUMNS, key=lambda c: c.order))
     view.resize(1200, 800)
     view.show()
     QApplication.processEvents()

@@ -12,9 +12,11 @@ import pytest
 
 from mcp_coder.hub.core import diagnostics
 from mcp_coder.hub.core.stall_text import (
+    MAX_CPU_TEXT,
     MAX_STALL_TEXT,
     UI_AT_LOOP,
     UI_NAME,
+    format_cpu,
     format_stacks,
     is_idle,
     stall_ms,
@@ -154,7 +156,42 @@ def test_long_text_is_cut_keeping_the_innermost_frame() -> None:
 
 
 def test_stall_text_leaves_room_below_the_export_cap() -> None:
-    assert MAX_STALL_TEXT + 200 <= diagnostics.MAX_TEXT
+    assert MAX_STALL_TEXT + MAX_CPU_TEXT + 200 <= diagnostics.MAX_TEXT
+
+
+def test_format_cpu_lists_largest_delta_first_with_two_decimals() -> None:
+    names = {1: UI_NAME, 2: "hub-publish-0", 3: "hub-cycle-0"}
+    before = {1: 1.0, 2: 5.0, 3: 2.0}
+    after = {1: 2.2, 2: 5.85, 3: 2.0}
+
+    text = format_cpu(names, before, after)
+
+    assert text == "CPU over stall: UI 1.20 s, hub-publish-0 0.85 s, hub-cycle-0 0.00 s"
+
+
+def test_format_cpu_leaves_out_threads_missing_from_either_sample() -> None:
+    names = {1: UI_NAME, 2: "hub-gone-0", 3: "hub-new-0"}
+    before = {1: 1.0, 2: 1.0}
+    after = {1: 1.5, 3: 9.0}
+
+    assert format_cpu(names, before, after) == "CPU over stall: UI 0.50 s"
+
+
+def test_format_cpu_without_data_is_empty() -> None:
+    assert format_cpu({}, {}, {}) == ""
+    assert format_cpu({1: UI_NAME}, {}, {1: 1.0}) == ""
+
+
+def test_format_cpu_cuts_a_long_line() -> None:
+    names = {i: f"hub-worker-{i:03d}" for i in range(50)}
+    before = dict.fromkeys(names, 0.0)
+    after = {i: float(i) for i in names}
+
+    text = format_cpu(names, before, after)
+
+    assert len(text) == MAX_CPU_TEXT + 1
+    assert text.endswith("…")
+    assert text.startswith("CPU over stall: hub-worker-049 49.00 s, ")
 
 
 def test_stall_ms_reads_the_duration() -> None:

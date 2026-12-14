@@ -179,6 +179,74 @@ def test_sample_stacks_covers_ui_and_hub_threads(named_thread: str) -> None:
     assert "--- stall-watch ---" not in text
 
 
+class _CpuTimes:
+    """Fake ``cpu_times``: the UI thread's CPU seconds grow by 0.4 per call."""
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def __call__(self) -> dict[int, float]:
+        self.calls += 1
+        return {threading.get_native_id(): 1.0 + 0.4 * self.calls}
+
+
+def test_stall_record_carries_cpu_line_before_the_stacks(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    from mcp_coder.hub.ui.stall import StallWatch
+
+    caplog.set_level(logging.DEBUG, logger=_STALL_LOGGER)
+    clock = _Clock()
+    cpu_times = _CpuTimes()
+    watch = StallWatch(_handlers(logging.INFO), clock=clock, cpu_times=cpu_times)
+
+    _stall(watch, clock, 0.8)
+
+    records = _stall_records(caplog)
+    assert len(records) == 1
+    message = records[0].getMessage()
+    assert cpu_times.calls == 2
+    assert "\nCPU over stall: UI 0.40 s\n" in message
+    assert message.index("CPU over stall: UI") < message.index("--- UI ---")
+
+
+def test_stall_record_without_cpu_data_has_only_the_stacks(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    from mcp_coder.hub.ui.stall import StallWatch
+
+    caplog.set_level(logging.DEBUG, logger=_STALL_LOGGER)
+    clock = _Clock()
+    watch = StallWatch(_handlers(logging.INFO), clock=clock, cpu_times=dict)
+
+    _stall(watch, clock, 0.8)
+
+    records = _stall_records(caplog)
+    assert len(records) == 1
+    message = records[0].getMessage()
+    assert "CPU over stall" not in message
+    assert message.startswith("UI stalled 700 ms\n--- UI ---")
+
+
+def test_watched_threads_labels_ui_and_hub_threads(named_thread: str) -> None:
+    from mcp_coder.hub.ui.stall import THREAD_NAME, watched_threads
+
+    names = watched_threads(threading.get_ident())
+
+    assert names[threading.get_native_id()] == "UI"
+    assert named_thread in names.values()
+    assert THREAD_NAME not in names.values()
+
+
+def test_thread_cpu_times_covers_this_thread() -> None:
+    from mcp_coder.hub.ui.stall import thread_cpu_times
+
+    times = thread_cpu_times()
+
+    assert threading.get_native_id() in times
+    assert times[threading.get_native_id()] >= 0.0
+
+
 @pytest.mark.usefixtures("qtbot")
 def test_start_runs_a_daemon_watcher_until_stop() -> None:
     from mcp_coder.hub.ui.stall import THREAD_NAME, StallWatch

@@ -449,3 +449,55 @@ def test_index_of_tells_child_from_header_when_child_key_is_group_key(
     assert child_index.parent() == header_index
     assert model.row_view(header_index).key == (DEFAULT_REPO, 5)
     assert not header_index.parent().isValid()
+
+
+def _depth_two_model() -> Any:
+    """Return a model: a row group with a child that has a child, plus a label header."""
+    r1, r2, r3, r4 = (_row(n) for n in range(1, 5))
+    inner = _node(r2, [r3])
+    outer = GroupNode(r1.key, r1.title, r1, [inner], None)
+    model = _model()
+    model.apply_snapshot(_snap(outer, _header(100, "Epic", [r4])))
+    return model
+
+
+def test_index_is_invalid_out_of_bounds(qtmodeltester: Any) -> None:
+    from PySide6.QtCore import QModelIndex
+
+    model = _depth_two_model()
+    qtmodeltester.check(model, force_py=True)
+    root = QModelIndex()
+    columns = len(ORDERED_COLUMNS)
+    assert not model.index(-1, 0, root).isValid()
+    assert not model.index(model.rowCount(root), 0, root).isValid()
+    assert not model.index(0, -1, root).isValid()
+    assert not model.index(0, columns, root).isValid()
+    top = model.index(0, 0, root)
+    assert not model.index(0, 0, top.siblingAtColumn(1)).isValid()
+    assert not model.index(model.rowCount(top), 0, top).isValid()
+
+    child = model.index(0, 0, top)
+    deep = model.index(0, columns - 1, child)
+    assert deep.isValid()
+    assert deep.parent() == child
+    assert _key(model, deep) == (DEFAULT_REPO, 3)
+
+
+def test_flags_are_qt_defaults_without_a_python_override(
+    qtmodeltester: Any,
+) -> None:
+    from PySide6.QtCore import QModelIndex, Qt
+
+    from mcp_coder.hub.ui.tree_model import HubTreeModel
+
+    model = _depth_two_model()
+    qtmodeltester.check(model, force_py=True)
+    expected = Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
+    row_cell = model.index(0, TITLE_COL)
+    header_cell = model.index(1, ISSUE_COL)
+    assert model.row_view(row_cell) is not None
+    assert model.row_view(header_cell) is None
+    assert model.flags(row_cell) == expected
+    assert model.flags(header_cell) == expected
+    assert model.flags(QModelIndex()) == Qt.ItemFlag.NoItemFlags
+    assert "flags" not in vars(HubTreeModel)

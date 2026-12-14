@@ -1,4 +1,4 @@
-"""Text of a UI stall record: message format, parser and condensed stacks.
+"""Text of a UI stall record: message format, parser, CPU line, condensed stacks.
 
 Shared by the stall logger (``hub/ui/stall.py``, which writes the records) and
 the diagnostics export (``hub/core/diagnostics.py``, which summarises them).
@@ -16,18 +16,20 @@ from __future__ import annotations
 import linecache
 import re
 import threading
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import PurePath
 from types import CodeType, FrameType
 
 from .workers import DaemonWorkers
 
 __all__ = [
+    "MAX_CPU_TEXT",
     "MAX_STALL_TEXT",
     "STALL_LOGGER",
     "STALL_MESSAGE",
     "UI_AT_LOOP",
     "UI_NAME",
+    "format_cpu",
     "format_frames",
     "format_stacks",
     "is_idle",
@@ -38,10 +40,14 @@ STALL_LOGGER = "mcp_coder.hub.ui.stall"
 """Logger that receives one record per stall."""
 
 STALL_MESSAGE = "UI stalled %.0f ms\n%s"
-"""Format of a stall record: duration in ms, then the condensed stacks."""
+"""Format of a stall record: duration in ms, then the CPU line and the stacks."""
 
-MAX_STALL_TEXT = 1800
-"""Cap of the stacks text; record head and log prefix stay below ``MAX_TEXT``."""
+MAX_CPU_TEXT = 150
+"""Cap of the CPU line; ``MAX_STALL_TEXT`` is lowered by as much."""
+
+MAX_STALL_TEXT = 1650
+"""Cap of the stacks text; with the record head, the CPU line (``MAX_CPU_TEXT``)
+and the log prefix the record stays below the diagnostics ``MAX_TEXT``."""
 
 UI_NAME = "UI"
 """Label of the UI thread's stack."""
@@ -127,6 +133,37 @@ def format_stacks(
             blocks.append(f"--- {name} --- (innermost first)\n" + "\n".join(lines))
     text = "\n".join(blocks)
     return text if len(text) <= MAX_STALL_TEXT else text[:MAX_STALL_TEXT] + "…"
+
+
+def format_cpu(
+    names: Mapping[int, str],
+    before: Mapping[int, float],
+    after: Mapping[int, float],
+) -> str:
+    """CPU seconds each watched thread used between two samples.
+
+    Args:
+        names: Label per native thread id.
+        before: CPU seconds per native thread id at stall detection.
+        after: CPU seconds per native thread id at the end of the stall.
+
+    Returns:
+        ``CPU over stall: UI 1.20 s, hub-publish-0 0.85 s``, largest first,
+        only threads in both samples; ``""`` when there are none. A longer
+        line is cut at ``MAX_CPU_TEXT`` and ends with ``…``.
+    """
+    deltas = [
+        (after[ident] - before[ident], name)
+        for ident, name in names.items()
+        if ident in before and ident in after
+    ]
+    if not deltas:
+        return ""
+    deltas.sort(reverse=True)
+    text = "CPU over stall: " + ", ".join(
+        f"{name} {delta:.2f} s" for delta, name in deltas
+    )
+    return text if len(text) <= MAX_CPU_TEXT else text[:MAX_CPU_TEXT] + "…"
 
 
 def stall_ms(message: str) -> int | None:

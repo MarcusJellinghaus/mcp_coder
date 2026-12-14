@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import threading
+import time
 from collections.abc import Callable
 from datetime import datetime, timedelta
 
@@ -39,6 +40,9 @@ logger = logging.getLogger(__name__)
 
 RATE_LIMIT_PAUSE = timedelta(minutes=5)
 """Pause length when a rate limit carries no reset time."""
+
+BUILD_MESSAGE = "build_snapshot %.0f ms wall, %.0f ms CPU, %d issues"
+"""DEBUG line per full build; the issue count is what its cost scales with."""
 
 _UNSET = object()
 """Marker of a triggered cycle without a recorded signature."""
@@ -97,7 +101,9 @@ class EnginePublish:
         envelope and footer while the last full build's rows still hold
         (``rows_reusable``); otherwise, and always without it, the snapshot is
         built in full. After a full build every triggered cycle whose signature
-        changed gets a run request (``_request_changed``).
+        changed gets a run request (``_request_changed``). Every full build
+        logs its wall and CPU time (``BUILD_MESSAGE``) at DEBUG; wall minus
+        CPU is time spent waiting, mostly for the GIL.
         """
         full = False
         try:
@@ -120,7 +126,14 @@ class EnginePublish:
             if footer_only and last is not None and rows_reusable(last, inputs):
                 snapshot = footer_snapshot(self._snapshot, inputs, self._registries)
             else:
+                wall, cpu = time.perf_counter(), time.thread_time()
                 snapshot, first_seen = build_snapshot(inputs, self._registries)
+                logger.debug(
+                    BUILD_MESSAGE,
+                    (time.perf_counter() - wall) * 1000,
+                    (time.thread_time() - cpu) * 1000,
+                    len(inputs.state.issues),
+                )
                 self._state.record_first_seen(first_seen)
                 snapshot = reuse_previous(self._snapshot, snapshot)
                 self._state.record_seen_active(

@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import signal
+import sys
 import threading
 from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
@@ -369,6 +370,21 @@ def test_stall_watch_runs_with_the_hub_and_stops_with_it(
     assert running == [True]
     assert not [t for t in threading.enumerate() if t.name == THREAD_NAME]
     assert run_engine.stopped
+
+
+@pytest.mark.usefixtures("run_engine")
+def test_gil_switch_interval_is_lowered_while_running_and_restored() -> None:
+    from mcp_coder.hub.ui.app import GIL_SWITCH_SECONDS, run_hub
+
+    before = sys.getswitchinterval()
+    seen: list[float] = []
+
+    _quit_after(100, lambda: seen.append(sys.getswitchinterval()))
+
+    assert run_hub(HubOptions()) == 0
+
+    assert seen == [pytest.approx(GIL_SWITCH_SECONDS)]
+    assert sys.getswitchinterval() == pytest.approx(before)
 
 
 def test_saved_log_level_is_applied_after_start(

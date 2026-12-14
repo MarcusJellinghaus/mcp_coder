@@ -24,7 +24,13 @@ from .main_window import HubMainWindow
 from .stall import StallWatch
 from .window_chrome import current_about
 
-__all__ = ["ALREADY_RUNNING", "BOT_QUIET_LOGGERS", "SIGINT_POLL_MS", "run_hub"]
+__all__ = [
+    "ALREADY_RUNNING",
+    "BOT_QUIET_LOGGERS",
+    "GIL_SWITCH_SECONDS",
+    "SIGINT_POLL_MS",
+    "run_hub",
+]
 
 logger = logging.getLogger(__name__)
 
@@ -41,6 +47,14 @@ BOT_QUIET_LOGGERS: tuple[str, ...] = (
     "mcp_coder.workflow_utils.branch_linkage",
 )
 """Coordinator-side loggers of the every-minute bot cycle; WARNING while running."""
+
+GIL_SWITCH_SECONDS = 0.0005
+"""GIL switch interval while the hub runs (Python's default is 0.005).
+
+A Qt → Python call on the UI thread waits up to one interval for the GIL
+while a hub worker runs Python; measured on a contended 17-row repaint:
+771 ms at the default, 466 ms at 0.5 ms (#1849).
+"""
 
 
 def _quiet_bot_loggers() -> dict[str, int]:
@@ -105,7 +119,9 @@ def run_hub(options: HubOptions) -> int:
     close-to-tray on, the close hook only hides the window, and with no visible
     window left the quit proceeds. The previous SIGINT handler and the levels
     of the ``BOT_QUIET_LOGGERS`` are restored on return. A ``StallWatch`` logs
-    UI-thread stalls while the event loop runs and is stopped on return.
+    UI-thread stalls while the event loop runs and is stopped on return. The
+    GIL switch interval is ``GIL_SWITCH_SECONDS`` while the hub runs and is
+    restored on return.
 
     Returns:
         The exit code of the Qt event loop (0 on a normal quit); 1 without a
@@ -126,6 +142,9 @@ def run_hub(options: HubOptions) -> int:
     # Before engine.start(), so the first bot cycle is already quiet; restored
     # on every exit because run_hub runs several times in one process (tests).
     levels = _quiet_bot_loggers()
+    # Process-wide; restored on every exit for the same reason.
+    switch = sys.getswitchinterval()
+    sys.setswitchinterval(GIL_SWITCH_SECONDS)
     try:
         try:
             theme.apply_theme(
@@ -176,4 +195,5 @@ def run_hub(options: HubOptions) -> int:
             # The QApplication outlives this call (tests share one instance).
             app.aboutToQuit.disconnect(on_quit)
     finally:
+        sys.setswitchinterval(switch)
         _restore_levels(levels)

@@ -20,7 +20,6 @@ from PySide6.QtWidgets import (
     QMenu,
     QPushButton,
     QToolBar,
-    QTreeView,
 )
 
 from ..core.model import FooterItem, HubSnapshot, IssueKey
@@ -29,10 +28,11 @@ from . import extensions, layout, persistence, theme
 from .adapter import QtSnapshotBridge
 from .base import HubEngineLike
 from .chrome import apply_chrome
-from .delegate import CellDelegate
+from .delegate import install_delegates
 from .footer import FooterBar
 from .layout import TitleFitter
 from .tree_model import HubTreeModel
+from .tree_view import HubTreeView
 from .window_chrome import WindowChrome
 from .zoom import (
     WheelZoomFilter,
@@ -95,8 +95,8 @@ class HubMainWindow(WindowChrome):
             spec.id: float(spec.width) for spec in self._columns
         }
         self.model = HubTreeModel(self._columns, parent=self)
-        self.tree = QTreeView(self)
-        self._delegate = CellDelegate(self.tree)
+        self.tree = HubTreeView(self)
+        self._delegate = install_delegates(self.tree, self._columns)
         self._save_timer = QTimer(self)
         self._save_timer.setSingleShot(True)
         self._save_timer.setInterval(persistence.SAVE_DELAY_MS)
@@ -147,8 +147,6 @@ class HubMainWindow(WindowChrome):
         tree.setAlternatingRowColors(False)
         tree.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         tree.setModel(self.model)
-        # Tree-wide: the uniform row height comes from every column's size hint.
-        tree.setItemDelegate(self._delegate)
         # Expand arrows and indentation sit in Title, so Repo and Issue stay aligned.
         tree.setTreePosition(self._title_column)
         tree.setIndentation(_INDENT)

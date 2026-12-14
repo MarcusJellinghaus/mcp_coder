@@ -1,4 +1,4 @@
-"""The tree-wide cell delegate: row height, chips and painting."""
+"""The tree delegates: row height tree-wide, chips and painting per custom column."""
 
 from __future__ import annotations
 
@@ -39,15 +39,14 @@ def _model(*rows: RowView) -> Any:
 def _view(qtbot: Any) -> tuple[Any, Any, Any]:
     from PySide6.QtWidgets import QTreeView
 
-    from mcp_coder.hub.ui.delegate import CellDelegate
+    from mcp_coder.hub.ui.delegate import install_delegates
 
     model = _model(_row(1), _row(2))
     view = QTreeView()
     qtbot.addWidget(view)
     view.setUniformRowHeights(True)
     view.setModel(model)
-    delegate = CellDelegate(view)
-    view.setItemDelegate(delegate)
+    delegate = install_delegates(view, ORDERED_COLUMNS)
     view.setColumnWidth(COL["next_action"], 240)
     view.resize(1200, 300)
     view.show()
@@ -85,33 +84,58 @@ def test_size_hint_adds_the_row_padding(qtbot: Any) -> None:
     index = model.index(0, COL["title"])
     hint = delegate.sizeHint(_option(view, index), index)
     assert hint.height() >= view.fontMetrics().height() + 10
+    hint = view.itemDelegate().sizeHint(_option(view, index), index)
+    assert hint.height() >= view.fontMetrics().height() + 10
 
 
-def test_window_uses_one_cell_delegate_for_the_whole_tree(
+def test_rows_keep_the_padding_with_every_custom_column_hidden(qtbot: Any) -> None:
+    from mcp_coder.hub.ui.delegate import custom_columns
+
+    view, model, _ = _view(qtbot)
+    for column in custom_columns(ORDERED_COLUMNS):
+        view.setColumnHidden(column, True)
+    view.doItemsLayout()
+    font_height = view.fontMetrics().height()
+    index = model.index(0, COL["title"])
+    assert view.visualRect(index).height() >= font_height + 10
+
+
+def test_custom_columns_are_the_chip_link_and_marker_columns() -> None:
+    from mcp_coder.hub.ui.delegate import custom_columns
+
+    ids = {ORDERED_COLUMNS[i].id for i in custom_columns(ORDERED_COLUMNS)}
+    assert ids == {"issue", "status", "jenkins", "pr", "next_action"}
+
+
+def test_window_paints_custom_columns_only_with_the_cell_delegate(
     make_hub_window: Any,
 ) -> None:
-    from mcp_coder.hub.ui.delegate import CellDelegate
+    from mcp_coder.hub.ui.delegate import CellDelegate, RowHeightDelegate
 
     window = make_hub_window()
-    delegate = window.tree.itemDelegate()
-    assert isinstance(delegate, CellDelegate)
-    assert delegate is window._delegate  # pylint: disable=protected-access
-    for column in range(window.model.columnCount()):
-        assert window.tree.itemDelegateForColumn(column) is None
+    tree_wide = window.tree.itemDelegate()
+    assert isinstance(tree_wide, RowHeightDelegate)
+    assert not isinstance(tree_wide, CellDelegate)
+    cell = window._delegate  # pylint: disable=protected-access
+    assert isinstance(cell, CellDelegate)
+    custom = {"issue", "status", "jenkins", "pr", "next_action"}
+    columns = sorted(window.engine.columns, key=lambda spec: spec.order)
+    for column, spec in enumerate(columns):
+        expected = cell if spec.id in custom else None
+        assert window.tree.itemDelegateForColumn(column) is expected, spec.id
 
 
 def _status_view(qtbot: Any) -> tuple[Any, Any, Any]:
     from PySide6.QtWidgets import QTreeView
 
-    from mcp_coder.hub.ui.delegate import CellDelegate
+    from mcp_coder.hub.ui.delegate import install_delegates
 
     status = make_catalogue().status("status-04:plan-review")
     model = _model(_row(1, status=status))
     view = QTreeView()
     qtbot.addWidget(view)
     view.setModel(model)
-    delegate = CellDelegate(view)
-    view.setItemDelegate(delegate)
+    delegate = install_delegates(view, ORDERED_COLUMNS)
     view.resize(1200, 300)
     view.show()
     qtbot.waitExposed(view)
@@ -121,11 +145,11 @@ def _status_view(qtbot: Any) -> tuple[Any, Any, Any]:
 def test_delegate_paints_a_status_chip_into_an_image(qtbot: Any) -> None:
     from PySide6.QtGui import QImage, QPainter
 
-    from mcp_coder.hub.ui.tree_model import CHIP_ROLE
+    from mcp_coder.hub.ui.tree_model import PAINT_ROLE
 
     view, model, delegate = _status_view(qtbot)
     index = model.index(0, COL["status"])
-    colour = index.data(CHIP_ROLE)
+    colour = index.data(PAINT_ROLE).chip
     assert colour is not None
     option = _option(view, index)
     image = QImage(view.viewport().size(), QImage.Format.Format_ARGB32)
