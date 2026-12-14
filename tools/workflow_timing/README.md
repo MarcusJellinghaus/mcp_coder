@@ -124,6 +124,12 @@ Time before the first and after the last phase line is **pipeline time**
 turns are **unexplained**. The summary line adds pipeline time, phase
 self-time, LLM turns and unexplained time up to the build duration.
 
+The phase-line parser and the timeline maths (pairing, nesting, self-time,
+pipeline time and holes, file-vs-console choice) live in
+`mcp_coder.jenkins_operations.phase_timeline`, shared with the hub's Build
+timeline dialog. `build_timeline.py` keeps the labels, the `--min-gap` filter
+and the LLM-turn and server-log parts.
+
 Console only: asctime is local time without zone, so when the phases come
 from the console, run `build_timeline.py` in the executor's time zone. The
 files' `timestamp` is aware UTC.

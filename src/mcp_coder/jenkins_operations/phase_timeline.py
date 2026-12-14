@@ -14,6 +14,7 @@ import re
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import datetime
+from typing import NamedTuple
 
 PHASE_LOGGER = "mcp_coder.workflow_utils.phase_log"
 
@@ -194,6 +195,44 @@ def phase_rows(
         depth = sum(1 for q in phases if _contains(outer=q, inner=phase))
         rows.append((phase, depth, self_s))
     return rows
+
+
+class PipelineGaps(NamedTuple):
+    """Pipeline time and the holes between phases, as epoch intervals."""
+
+    before: Interval | None
+    """``(start, first phase start)``; ``None`` when no phase starts after ``start``."""
+    after: Interval | None
+    """``(last phase end, end)``; ``None`` when no time follows the last phase."""
+    holes: list[Interval]
+    """Parts of ``[first, last]`` covered by no phase and no LLM interval."""
+
+
+def pipeline_gaps(
+    phases: list[PhaseSpan], llm: list[Interval], start: float, end: float
+) -> PipelineGaps:
+    """Time before the first and after the last phase, and the holes between.
+
+    Holes are returned whatever their length: callers apply their own
+    minimum-gap filter and labels.
+
+    Args:
+        phases: The build's phase spans.
+        llm: Other intervals that explain time between phases (LLM turns).
+        start: Build start (epoch seconds).
+        end: Build end (epoch seconds).
+
+    Returns:
+        ``PipelineGaps(None, None, [])`` when there are no phases.
+    """
+    if not phases:
+        return PipelineGaps(None, None, [])
+    first = min(p.start for p in phases)
+    last = max(p.end for p in phases)
+    before = (start, first) if first > start else None
+    after = (last, end) if end > last else None
+    holes = uncovered([(p.start, p.end) for p in phases] + llm, first, last)
+    return PipelineGaps(before, after, holes)
 
 
 def select_phases(

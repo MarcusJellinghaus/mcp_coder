@@ -6,9 +6,11 @@ from typing import Any
 
 from mcp_coder.jenkins_operations.phase_timeline import (
     PhaseSpan,
+    PipelineGaps,
     covered_seconds,
     jsonl_logs,
     phase_rows,
+    pipeline_gaps,
     select_phases,
     uncovered,
 )
@@ -78,6 +80,42 @@ def test_phase_rows_phase_starting_just_after_another_is_not_its_child() -> None
     rows = phase_rows([rebase, formatter_config], [])
 
     assert [depth for _, depth, _ in rows] == [0, 0]
+
+
+def test_pipeline_gaps_phases_inside_build() -> None:
+    phases = [_phase("a", 10.0, 30.0), _phase("b", 50.0, 80.0)]
+
+    gaps = pipeline_gaps(phases, [], 0.0, 100.0)
+
+    assert gaps == PipelineGaps((0.0, 10.0), (80.0, 100.0), [(30.0, 50.0)])
+
+
+def test_pipeline_gaps_phases_at_or_beyond_build_bounds() -> None:
+    at_bounds = pipeline_gaps([_phase("a", 0.0, 100.0)], [], 0.0, 100.0)
+    beyond = pipeline_gaps([_phase("a", -5.0, 110.0)], [], 0.0, 100.0)
+
+    assert at_bounds == PipelineGaps(None, None, [])
+    assert beyond == PipelineGaps(None, None, [])
+
+
+def test_pipeline_gaps_llm_interval_fills_hole() -> None:
+    phases = [_phase("a", 10.0, 30.0), _phase("b", 50.0, 80.0)]
+
+    gaps = pipeline_gaps(phases, [(25.0, 55.0)], 0.0, 100.0)
+
+    assert not gaps.holes
+
+
+def test_pipeline_gaps_returns_holes_of_any_length() -> None:
+    phases = [_phase("a", 10.0, 30.0), _phase("b", 30.5, 80.0)]
+
+    gaps = pipeline_gaps(phases, [], 10.0, 80.0)
+
+    assert gaps.holes == [(30.0, 30.5)]
+
+
+def test_pipeline_gaps_without_phases() -> None:
+    assert pipeline_gaps([], [(0.0, 5.0)], 0.0, 100.0) == PipelineGaps(None, None, [])
 
 
 _T0 = datetime(2026, 12, 8, 10, tzinfo=UTC)

@@ -47,6 +47,7 @@ from mcp_coder.jenkins_operations.phase_timeline import (
     PhaseSpan,
     jsonl_logs,
     phase_rows,
+    pipeline_gaps,
     select_phases,
     uncovered,
 )
@@ -107,20 +108,22 @@ def timeline_rows(
         rows.append((p.start, p.end, "  " * depth + label))
         self_total += self_s
 
-    first = min(p.start for p in phases)
-    last = max(p.end for p in phases)
-    if first > start:
-        rows.append((start, first, "pipeline time"))
-    if end > last:
-        rows.append((last, end, "pipeline time"))
-    holes = uncovered([(p.start, p.end) for p in phases] + llm, first, last)
+    pipeline = pipeline_gaps(phases, llm, start, end)
+    before = after = 0.0
+    if pipeline.before is not None:
+        rows.append((*pipeline.before, "pipeline time"))
+        before = pipeline.before[1] - pipeline.before[0]
+    if pipeline.after is not None:
+        rows.append((*pipeline.after, "pipeline time"))
+        after = pipeline.after[1] - pipeline.after[0]
+    holes = pipeline.holes
     rows.extend((a, b, "unexplained") for a, b in holes if b - a >= min_gap)
 
     summary = (
-        f"build {_fmt(end - start)} = pipeline before {_fmt(first - start)}"
+        f"build {_fmt(end - start)} = pipeline before {_fmt(before)}"
         f" + phase self-time {_fmt(self_total)} + LLM turns {_fmt(llm_total)}"
         f" + unexplained {_fmt(sum(b - a for a, b in holes))}"
-        f" + pipeline after {_fmt(end - last)}"
+        f" + pipeline after {_fmt(after)}"
     )
     return rows, [summary]
 
