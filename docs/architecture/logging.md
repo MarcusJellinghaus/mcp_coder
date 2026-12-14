@@ -22,6 +22,17 @@ The OUTPUT log alone should tell what the run did, why it took each branch, and 
 6. **Plain words, not internal values:** `stopped on conflicts (likely in 2 file(s): …)`, not `conflict`.
 7. **Durations on OUTPUT** only on the end line and on result lines that are on OUTPUT anyway (e.g. `Conflicts resolved (39s)`); long check stages report their time through the end line (`checks 28m 0s`).
 
+## Detailed log file (Jenkins)
+
+Inside a Jenkins executor build, every `mcp-coder` command also writes its log at INFO to a file, so the INFO detail and the `log_phase` lines survive an OUTPUT console. Jenkins archives `repo/logs/**`.
+
+- **Gate:** `BUILD_URL` is set and `MCP_CODER_PROJECT_DIR` names an existing directory (`cli/main.py`, `_detailed_log_file`). Local runs have no `BUILD_URL`; the coordinator job has no `MCP_CODER_PROJECT_DIR`. Neither writes a file.
+- **Location:** `$MCP_CODER_PROJECT_DIR/logs/mcp_coder_<command>_<UTC %Y%m%dT%H%M%SZ>_<pid>.jsonl`; `<command>` is the hyphenated command name, e.g. `mcp_coder_gh-tool-set-status_20261214T101500Z_4242.jsonl`.
+- **Format:** JSON lines at INFO, one record per line, with keys `asctime, levelname, name, message, module, funcName, lineno, timestamp`. `timestamp` is aware UTC ISO 8601.
+- **Console:** keeps `--log-level`; only the file is at INFO.
+- **Fallback:** if the file cannot be opened, logging falls back to the console only and logs one notice at OUTPUT (`Detailed log file not written (<path>): <error>`), not WARNING (rule 2). The command continues.
+- **Target repos** must gitignore `logs/`; `mcp-coder init` writes `/logs/` to `.gitignore`.
+
 ## Example: fix-conflict
 
 Success via LLM rebase:

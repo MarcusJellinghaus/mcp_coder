@@ -4,7 +4,10 @@ import argparse
 import ast
 import inspect
 import logging
+import os
+import re
 import sys
+from pathlib import Path
 from unittest.mock import MagicMock, Mock, call, patch
 
 import pytest
@@ -12,6 +15,7 @@ import pytest
 from mcp_coder.cli.command_catalog import COMMAND_DESCRIPTIONS
 from mcp_coder.cli.main import (
     _command_name,
+    _detailed_log_file,
     _resolve_log_level,
     create_parser,
     main,
@@ -315,6 +319,80 @@ class TestMain:
             rc = main()
         assert rc == 0
         mock_ts.assert_called_once()
+
+
+class TestDetailedLogFile:
+    """Tests for the detailed INFO log file of Jenkins executor runs."""
+
+    def test_path_in_executor_build(self, tmp_path: Path) -> None:
+        """BUILD_URL and an existing project dir give a file under <project>/logs."""
+        env = {
+            "BUILD_URL": "http://jenkins/job/1/",
+            "MCP_CODER_PROJECT_DIR": str(tmp_path),
+        }
+        with patch.dict(os.environ, env):
+            result = _detailed_log_file("gh-tool-set-status")
+
+        assert result is not None
+        path = Path(result)
+        assert path.parent == tmp_path / "logs"
+        pattern = (
+            rf"^mcp_coder_gh-tool-set-status_\d{{8}}T\d{{6}}Z_{os.getpid()}\.jsonl$"
+        )
+        assert re.match(pattern, path.name)
+
+    def test_no_project_dir_returns_none(self) -> None:
+        """A build without MCP_CODER_PROJECT_DIR (the coordinator) writes no file."""
+        with patch.dict(os.environ, {"BUILD_URL": "http://jenkins/job/1/"}):
+            os.environ.pop("MCP_CODER_PROJECT_DIR", None)
+            assert _detailed_log_file("coordinator") is None
+
+    def test_missing_project_dir_returns_none(self, tmp_path: Path) -> None:
+        """A stale MCP_CODER_PROJECT_DIR gives no file and creates no directory."""
+        missing = tmp_path / "gone"
+        env = {
+            "BUILD_URL": "http://jenkins/job/1/",
+            "MCP_CODER_PROJECT_DIR": str(missing),
+        }
+        with patch.dict(os.environ, env):
+            assert _detailed_log_file("implement") is None
+        assert not missing.exists()
+
+    def test_no_command_returns_none(self, tmp_path: Path) -> None:
+        """Without a command there is no file."""
+        env = {
+            "BUILD_URL": "http://jenkins/job/1/",
+            "MCP_CODER_PROJECT_DIR": str(tmp_path),
+        }
+        with patch.dict(os.environ, env):
+            assert _detailed_log_file(None) is None
+
+    def test_no_build_url_returns_none(self, tmp_path: Path) -> None:
+        """Outside Jenkins (no BUILD_URL) there is no file."""
+        with patch.dict(os.environ, {"MCP_CODER_PROJECT_DIR": str(tmp_path)}):
+            assert _detailed_log_file("implement") is None
+
+    def test_main_sets_up_file_and_console(self, tmp_path: Path) -> None:
+        """In an executor build main() logs INFO to the file and keeps --log-level."""
+        env = {
+            "BUILD_URL": "http://jenkins/job/1/",
+            "MCP_CODER_PROJECT_DIR": str(tmp_path),
+        }
+        with (
+            patch.dict(os.environ, env),
+            patch("mcp_coder.cli.main.setup_logging") as mock_setup_logging,
+            patch("mcp_coder.cli.main.execute_verify", return_value=0),
+            patch("mcp_coder.cli.main.ensure_truststore"),
+            patch("sys.argv", ["mcp-coder", "--log-level", "OUTPUT", "verify"]),
+        ):
+            rc = main()
+
+        assert rc == 0
+        mock_setup_logging.assert_called_once()
+        args, kwargs = mock_setup_logging.call_args
+        assert args[0] == "INFO"
+        assert "mcp_coder_verify_" in args[1]
+        assert kwargs == {"console_level": "OUTPUT"}
 
 
 class TestTrafficLogContext:

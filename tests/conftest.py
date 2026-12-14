@@ -422,6 +422,22 @@ def _isolate_claude_settings(
 
 
 @pytest.fixture(autouse=True)
+def _no_jenkins_build_url() -> Generator[None, None, None]:
+    """Remove BUILD_URL so main() never writes the Jenkins log file in tests.
+
+    pytest started inside a Jenkins executor build sees ``BUILD_URL`` and
+    ``MCP_CODER_PROJECT_DIR``; every test calling main() would then write a
+    detailed log file into the project's ``logs/`` folder.
+
+    Uses patch.dict() rather than monkeypatch, for the reason given in
+    _resolvable_formatter.
+    """
+    with patch.dict(os.environ):
+        os.environ.pop("BUILD_URL", None)
+        yield
+
+
+@pytest.fixture(autouse=True)
 def isolate_mlflow_artifacts(
     tmp_path: Path,
 ) -> Generator[None, None, None]:  # noqa: F841 (autouse fixture)

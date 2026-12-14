@@ -14,7 +14,8 @@ compare a new run against).
 | Claude Code transcripts | `~/.claude/projects/C--Jenkins-workspace-*/<session>.jsonl` (machine that ran the build) | per-block and per-tool timestamps, thinking/tool-input durations, tokens |
 | Jenkins executor builds | mcp-coder's Jenkins config (`mcp-coder verify`) | repo, issue, workflow (display name `<repo> - #<issue> - <workflow> - #<n>`), build duration, archived `logs/**` |
 | Jenkins console (`get_console_output`) | the build's console log | phase lines: start/end of each workflow phase (see [Phase lines](#phase-lines)) |
-| Archived MCP server logs | build artifacts `repo/logs/mcp_tools_py_*.log` | server-side start/end of each check |
+| Archived mcp-coder logs | build artifacts `repo/logs/mcp_coder_<command>_<UTC>_<pid>.jsonl`, one per `mcp-coder` command of an executor build | INFO JSON records, including the phase lines with an aware UTC `timestamp` |
+| Archived MCP server logs | build artifacts `repo/logs/mcp_tools_py_*.log` only (not `mcp_coder_*`) | server-side start/end of each check |
 | MLflow | DB + artifacts from mcp-coder's MLflow config | which prompts were logged and with which fields; per step `started_at` / `ended_at` / `status` (UTC) in `step_N_all_params.json`; `ts` on streamed tool events |
 
 MLflow times steps and streamed tool events only for runs logged since these
@@ -29,7 +30,7 @@ the `conversation.timestamp` tag): convert before comparing them.
 | Script | Purpose |
 |---|---|
 | `llm_time_report.py` | **End to end:** extract + analyse → `.ml_flow_analysis/llm_time_report_<date>.md` (per workflow, per repo, checks, outcomes, builds, slowest turns). |
-| `build_timeline.py <build>` | **End to end, one build:** LLM turns, workflow phases from the console with depth and self-time, pipeline time and unexplained gaps (without phase lines: gaps outside the LLM), and server-side check spans from the archived MCP logs. |
+| `build_timeline.py <build>` | **End to end, one build:** LLM turns, workflow phases (from the archived `mcp_coder_*.jsonl` logs, else from the console) with depth and self-time, pipeline time and unexplained gaps (without phase lines: gaps outside the LLM), and server-side check spans from the archived MCP logs. |
 | `logging_coverage.py` | **End to end, audit:** per workflow, which prompts reach MLflow and which fields they carry; with `--artifacts`, which builds archived stream files and MCP logs. |
 | `extract_llm_timing.py` | Building block: transcripts (+ `--jenkins` join) → `llm_timing_turns/api/tools/builds.csv`. |
 | `analyze_llm_timing.py` | Building block: tables from those CSVs (`--group-by`, `--repo`, `--workflow`, `--args-for`, `--outcomes`, `--detail`). With `--args-for pytest` (default), also the pytest split per step: targeted / unit suite / other, with calls per turn. |
@@ -84,15 +85,21 @@ as `other/<first words>` until a rule is added. Tools map to buckets there too.
 ## Phase lines
 
 Every workflow phase (`mcp_coder.workflow_utils.phase_log.log_phase`) logs
-two lines to the console:
+two lines:
 
 ```
 phase=<name> event=start workflow=<w>[ step=<s>]
 phase=<name> event=end status=<ok|error|exit> duration_s=<n.n> workflow=<w>[ step=<s>]
 ```
 
-- Both are INFO, also for `status=error`: a run at OUTPUT log level has none,
-  and `build_timeline.py` falls back to the gaps between LLM turns.
+- Both are INFO, also for `status=error`: a run at OUTPUT log level has none
+  in the console. Executor builds also write them to the archived
+  `logs/mcp_coder_*.jsonl` files (INFO, whatever the console level).
+- `build_timeline.py` reads the phases from those files when the build has
+  any, else from the console, never both. Each file is paired on its own and
+  the spans are combined afterwards: names such as `ci_wait` or `label`
+  repeat across processes. Without phase lines in either source it falls
+  back to the gaps between LLM turns.
 - `workflow` is the CLI command (spaces → `-`); `unknown` on hub worker
   threads, which do not see the main thread's workflow.
 - `step` only where the caller passes it (implement task, review round,
@@ -117,8 +124,9 @@ Time before the first and after the last phase line is **pipeline time**
 turns are **unexplained**. The summary line adds pipeline time, phase
 self-time, LLM turns and unexplained time up to the build duration.
 
-asctime is local time without zone: run `build_timeline.py` in the executor's
-time zone.
+Console only: asctime is local time without zone, so when the phases come
+from the console, run `build_timeline.py` in the executor's time zone. The
+files' `timestamp` is aware UTC.
 
 ## Limits
 
