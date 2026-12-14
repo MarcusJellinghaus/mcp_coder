@@ -18,3 +18,20 @@ tasks
 
 applied
 applied
+
+## Round 2 — 2026-12-14
+
+**Findings**:
+
+`pr_info/steps/step_1.md:29` — medium — Adding `IssuePR`, `IssuePRs` and `query_issue_prs` to the shim's `__all__` breaks `tests/test_mcp_workspace_github_smoke.py:17`, which asserts `len(__all__) == 54` (57 after this change), so step 1's checks will fail as written. Fix: add that test file to step 1's WHERE and change the count to 57. For the shim change to follow TDD, also add a parametrized `test_issue_prs_names_exported` in `tests/test_mcp_workspace_github_exports.py` (same pattern as the existing `*_names_exported` tests), and list both test files in `summary.md` Files.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_1.md, add tests/test_mcp_workspace_github_smoke.py to step 1's WHERE section and plan to change the `len(__all__) == 54` assertion at line 17 to 57. That covers the new shim exports `IssuePR`, `IssuePRs` and `query_issue_prs`. In the same step, add a parametrized `test_issue_prs_names_exported` in tests/test_mcp_workspace_github_exports.py, following the existing `*_names_exported` tests. List both test files in the Files section of pr_info/steps/summary.md.
+
+**Changes**:
+
+applied
+applied
