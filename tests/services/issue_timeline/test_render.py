@@ -24,6 +24,9 @@ from mcp_coder.services.issue_timeline.timeline import (
     CommentEntry,
     IssueTimeline,
     Period,
+    PrEvent,
+    PrEventKind,
+    Role,
     StateChange,
     TimelineRow,
 )
@@ -112,9 +115,16 @@ def _timeline(
     jenkins_error: str | None = None,
     jenkins_note: str | None = None,
     comments_error: str | None = None,
+    pr_error: str | None = None,
 ) -> IssueTimeline:
     return IssueTimeline(
-        rows, NOW, github_error, jenkins_error, jenkins_note, comments_error
+        rows,
+        NOW,
+        github_error,
+        jenkins_error,
+        jenkins_note,
+        comments_error=comments_error,
+        pr_error=pr_error,
     )
 
 
@@ -312,6 +322,77 @@ def test_untrusted_comment_withheld_only_on_request() -> None:
     )
 
 
+# --- row_cells: PR rows -----------------------------------------------------
+
+PR_URL = "https://github.com/o/r/pull/12"
+
+
+@pytest.mark.parametrize(
+    ("kind", "ref", "author", "role", "who", "details"),
+    [
+        pytest.param(
+            "opened",
+            "#12",
+            "alice",
+            "human",
+            "human · alice",
+            "PR #12 opened",
+            id="opened-names-author",
+        ),
+        pytest.param(
+            "opened",
+            "#12",
+            "",
+            "human",
+            "human",
+            "PR #12 opened",
+            id="opened-deleted-author",
+        ),
+        pytest.param(
+            "merged",
+            "#12",
+            "alice",
+            "human",
+            "human",
+            "PR #12 merged",
+            id="merged-no-author",
+        ),
+        pytest.param(
+            "closed",
+            "#12",
+            "alice",
+            "human",
+            "human",
+            "PR #12 closed",
+            id="closed-no-author",
+        ),
+        pytest.param(
+            "opened",
+            "#12",
+            "alice",
+            "bot",
+            "bot",
+            "PR #12 opened",
+            id="opened-by-bot",
+        ),
+        pytest.param(
+            "opened",
+            "o/other#3",
+            "alice",
+            "human",
+            "human · alice",
+            "PR o/other#3 opened",
+            id="cross-repo-ref",
+        ),
+    ],
+)
+def test_pr_row_cells(
+    kind: PrEventKind, ref: str, author: str, role: Role, who: str, details: str
+) -> None:
+    row = PrEvent(T0, kind, ref, author, PR_URL, role)
+    assert row_cells(row, NOW) == (_local(T0), "", "", who, details)
+
+
 # --- notes ------------------------------------------------------------------
 
 ROW = _period()
@@ -370,6 +451,26 @@ TOP_COMMENT = _comment()
             _timeline((BuildEntry(_build(1, T0), "x", (TOP_COMMENT,)),)),
             [],
             id="top-level-build-comment",
+        ),
+        pytest.param(
+            _timeline((ROW,), pr_error="PR lookup failed"),
+            [NO_COMMENTS_NOTE, "PRs: PR lookup failed"],
+            id="pr-reason",
+        ),
+        pytest.param(
+            _timeline(
+                (ROW,),
+                github_error="boom",
+                jenkins_error="down",
+                pr_error="PR lookup failed",
+            ),
+            ["GitHub: boom", "Jenkins: down", "PRs: PR lookup failed"],
+            id="pr-reason-after-other-parts",
+        ),
+        pytest.param(
+            _timeline(pr_error="PR lookup failed"),
+            [NO_COMMENTS_NOTE, "PRs: PR lookup failed"],
+            id="pr-reason-only-no-history-line",
         ),
     ],
 )
@@ -518,6 +619,25 @@ def test_timeline_text_comments() -> None:
         "  |  ".join(row_cells(top, NOW, withhold=True)) + (f"  {COMMENT_URL}1")
         in lines
     )
+
+
+PR_ROW = PrEvent(T0 + timedelta(minutes=30), "opened", "#12", "alice", PR_URL)
+
+
+def test_table_rows_pr_row_links_to_pr() -> None:
+    rows = table_rows(_timeline((PR_ROW,)))
+    assert len(rows) == 1
+    row = rows[0]
+    assert row.cells == row_cells(PR_ROW, NOW)
+    assert row.url == PR_URL
+    assert row.tooltip == PR_URL
+    assert row.children == ()
+
+
+def test_timeline_text_pr_row_ends_with_url() -> None:
+    lines = timeline_text(_timeline((PR_ROW,))).splitlines()
+    expected = "  |  ".join(row_cells(PR_ROW, NOW)) + f"  {PR_URL}"
+    assert expected in lines
 
 
 def test_timeline_text_without_rows() -> None:

@@ -4,10 +4,10 @@ One non-modal dialog per issue, kept in ``DIALOGS``: running History again
 for an open issue replaces its content and raises it. The timeline is a tree:
 one row per period, the builds of a period as its collapsed children. Issue
 comments are rows too: children of their build or period, else top level.
-Double-clicking a build opens its console, double-clicking a comment opens it
-on GitHub, both with the desktop's browser; Copy as text puts the full-detail
-text on the clipboard. Never imports
-``extensions``: ``extensions`` imports this module.
+Double-clicking a build opens its console, a comment opens it on GitHub, a PR
+row its pull request, all with the desktop's browser; Copy as text puts the
+full-detail text on the clipboard. Never imports ``extensions``:
+``extensions`` imports this module.
 """
 
 from __future__ import annotations
@@ -114,7 +114,7 @@ def _item(row: TableRow) -> QTreeWidgetItem:
 
 
 def _open_item(item: QTreeWidgetItem, column: int) -> None:
-    """Open a double-clicked row's URL (build console or comment) in the browser."""
+    """Open a double-clicked row's URL (build console, comment or PR) in the browser."""
     del column
     url = item.data(0, _URL_ROLE)
     if url:

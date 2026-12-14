@@ -21,6 +21,7 @@ from .timeline import (
     CommentEntry,
     IssueTimeline,
     Period,
+    PrEvent,
     StateChange,
     TimelineRow,
     label_category,
@@ -48,12 +49,12 @@ class TableRow:
 
     Attributes:
         cells: The texts of ``COLUMNS``.
-        tooltip: Plain text: full label names, a build's console URL, or the
-            first ``TOOLTIP_LINES`` lines of a comment's body.
-        url: Console page of a build row, the comment on GitHub of a comment
-            row; ``None`` for other rows.
+        tooltip: Plain text: full label names, a build's console URL, a PR's
+            page, or the first ``TOOLTIP_LINES`` lines of a comment's body.
+        url: Console page of a build row, the PR page of a PR row, the comment
+            on GitHub of a comment row; ``None`` for other rows.
         children: A period's builds and comments, merged by time; a build's
-            comments. Comment rows have none.
+            comments. Comment and PR rows have none.
     """
 
     cells: Cells
@@ -113,6 +114,19 @@ def _period_who(period: Period) -> str:
 def _human_who(actor: str | None) -> str:
     """Return the Who text of a human transition: the role, then the actor."""
     return f"human · {actor}" if actor else "human"
+
+
+def _pr_who(row: PrEvent) -> str:
+    """Return the Who text of a PR row; only ``opened`` names the author.
+
+    The PR author is not the one who merged or closed it, and the lookup does
+    not return who did.
+    """
+    if row.role == "bot":
+        return "bot"
+    if row.kind == "opened":
+        return _human_who(row.author or None)
+    return "human"
 
 
 def _period_details(period: Period) -> str:
@@ -188,6 +202,8 @@ def row_cells(row: TimelineRow, now: datetime, *, withhold: bool = False) -> Cel
         who = "bot" if row.failure else _human_who(row.author)
         start = _local(row.at) if row.at else ""
         return (start, "", "", who, _comment_details(row, withhold))
+    if isinstance(row, PrEvent):
+        return (_local(row.at), "", "", _pr_who(row), f"PR {row.ref} {row.kind}")
     build = row.build
     return (
         _local(build.timestamp),
@@ -230,8 +246,14 @@ def notes(timeline: IssueTimeline) -> list[str]:
         lines.append(f"Comments: {timeline.comments_error}")
     elif not timeline.github_error and not _has_comments(timeline.rows):
         lines.append(NO_COMMENTS_NOTE)
-    if not timeline.rows and not (
-        timeline.github_error or timeline.jenkins_error or timeline.comments_error
+    if timeline.pr_error:
+        lines.append(f"PRs: {timeline.pr_error}")
+    if not (
+        timeline.rows
+        or timeline.github_error
+        or timeline.jenkins_error
+        or timeline.comments_error
+        or timeline.pr_error
     ):
         lines.append("no history")
     return lines
@@ -278,7 +300,9 @@ def table_rows(timeline: IssueTimeline) -> list[TableRow]:
             result.append(_child_row(row, now))
             continue
         cells = row_cells(row, now)
-        if isinstance(row, Period):
+        if isinstance(row, PrEvent):
+            result.append(TableRow(cells, row.url, row.url))
+        elif isinstance(row, Period):
             children = tuple(_child_row(kid, now) for kid in _period_children(row))
             result.append(
                 TableRow(cells, _period_tooltip(row, cells[4]), None, children)
@@ -299,6 +323,8 @@ def _text_lines(row: TimelineRow, now: datetime, depth: int) -> list[str]:
     elif isinstance(row, CommentEntry):
         line += f"  {row.url}"
         kind = "comment"
+    elif isinstance(row, PrEvent):
+        line += f"  {row.url}"
     elif isinstance(row, Period):
         kids = _period_children(row)
     if depth:

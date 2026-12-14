@@ -4,7 +4,8 @@ A pure module: no network I/O, no ``hub``, no Qt. Holds the timeline types,
 the parsing of GitHub issue events, the pairing of unlabeled / labeled status
 events into status changes, and ``build_timeline``, which turns those changes,
 the issue's builds and its comments into periods with roles, durations, child
-builds and child comments. A workflow failure comment goes under the build its
+builds and child comments, and merges in the opened / merged / closed events of
+the issue's closing PRs. A workflow failure comment goes under the build its
 ``Build`` field names; other comments go into the period they were written in.
 The only file read is the bundled ``labels.json``, cached in-process.
 """
@@ -120,7 +121,31 @@ class Period:
     comments: tuple[CommentEntry, ...] = ()
 
 
-TimelineRow = Period | StateChange | BuildEntry | CommentEntry
+PrEventKind = Literal["opened", "merged", "closed"]
+
+
+@dataclass(frozen=True)
+class PrEvent:
+    """A closing PR of the issue was opened, merged or closed (top-level row, no duration).
+
+    Attributes:
+        at: Time of the event, aware UTC.
+        kind: ``opened``, ``merged`` or ``closed``.
+        ref: ``#N``, or ``owner/repo#N`` for a PR in another repo.
+        author: PR author's login; ``""`` for a deleted user.
+        url: The PR's page on GitHub.
+        role: ``bot`` when ``at`` lies in a ``bot_busy`` period (set by ``build_timeline``).
+    """
+
+    at: datetime
+    kind: PrEventKind
+    ref: str
+    author: str
+    url: str
+    role: Role = "human"
+
+
+TimelineRow = Period | StateChange | PrEvent | BuildEntry | CommentEntry
 
 
 @dataclass(frozen=True)
@@ -136,6 +161,7 @@ class IssueTimeline:
             when the Jenkins part loaded.
         comments_error: Why the comments part is missing; ``None`` when it
             loaded.
+        pr_error: Why the PR part is missing; ``None`` when it loaded or found nothing.
     """
 
     rows: tuple[TimelineRow, ...]
@@ -144,6 +170,7 @@ class IssueTimeline:
     jenkins_error: str | None
     jenkins_note: str | None
     comments_error: str | None = None
+    pr_error: str | None = None
 
 
 @functools.cache
@@ -522,10 +549,21 @@ def _attach_comments_to_periods(
     return children, top_level
 
 
+def _in_bot_busy(rows: _PeriodRows, at: datetime) -> bool:
+    """Return whether ``at`` lies in a ``bot_busy`` period, its end included."""
+    return any(
+        isinstance(row, Period)
+        and row.duration is not None
+        and label_category(row.label) == "bot_busy"
+        and row.start <= at <= row.start + row.duration
+        for row in rows
+    )
+
+
 def _row_time(row: TimelineRow) -> datetime | None:
     if isinstance(row, Period):
         return row.start
-    if isinstance(row, (StateChange, CommentEntry)):
+    if isinstance(row, (StateChange, PrEvent, CommentEntry)):
         return row.at
     return row.build.timestamp
 
@@ -537,12 +575,14 @@ def row_sort_key(row: TimelineRow) -> tuple[bool, datetime, int]:
     """Return the sort key of a timeline row.
 
     Rows without a time sort last. At equal times a period or close sorts
-    first, then a build, then a comment.
+    first, then a PR row, then a build, then a comment.
     """
     at = _row_time(row)
     if isinstance(row, CommentEntry):
-        rank = 2
+        rank = 3
     elif isinstance(row, BuildEntry):
+        rank = 2
+    elif isinstance(row, PrEvent):
         rank = 1
     else:
         rank = 0
@@ -555,6 +595,7 @@ def build_timeline(
     now: datetime,
     *,
     comments: Sequence[CommentEntry] = (),
+    prs: Sequence[PrEvent] = (),
 ) -> tuple[TimelineRow, ...]:
     """Return the timeline rows of an issue, sorted by ``row_sort_key``.
 
@@ -569,11 +610,15 @@ def build_timeline(
         builds: The issue's executor builds.
         now: Load time; the last running period lasts until it.
         comments: The issue's comments, in GitHub's (chronological) order.
+        prs: Events of the issue's closing PRs; their ``role`` is replaced.
 
     Returns:
-        Periods (with their builds and comments as children), close rows, the
-        builds outside every ``bot_busy`` period and the comments outside
-        every build and period. Rows without a time come last.
+        Periods (with their builds and comments as children), close rows, PR
+        rows, the builds outside every ``bot_busy`` period and the comments
+        outside every build and period. Rows without a time come last. A PR
+        row is always top-level; its role is ``bot`` when its time lies in a
+        ``bot_busy`` period, end included, else ``human`` (never taken from the
+        PR author: the workflow opens PRs with the user's token).
     """
     rows, ended_by = _period_rows(changes, now)
     with_comments, loose = _attach_comments_to_builds(builds, comments)
@@ -592,5 +637,8 @@ def build_timeline(
         if isinstance(period, Period) and period.role == "bot" and children.get(ended):
             newest = max(children[ended], key=_build_key)
             rows[index] = replace(period, bot_build=newest)
-    timeline: list[TimelineRow] = [*rows, *top_level, *top_comments]
+    pr_rows = [
+        replace(pr, role="bot" if _in_bot_busy(rows, pr.at) else "human") for pr in prs
+    ]
+    timeline: list[TimelineRow] = [*rows, *pr_rows, *top_level, *top_comments]
     return tuple(sorted(timeline, key=row_sort_key))
