@@ -2,22 +2,33 @@
 
 from __future__ import annotations
 
+import os
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
 from mcp_coder.jenkins_operations.models import BuildInfo
-from mcp_coder.mcp_workspace_github import EventData
+from mcp_coder.mcp_workspace_github import CommentData, EventData
 from mcp_coder.services.issue_timeline.timeline import (
     BUILD_START_TOLERANCE,
     BuildEntry,
+    CommentEntry,
     Period,
     StateChange,
     StatusChange,
+    TimelineRow,
     build_timeline,
     changes_from_events,
+    comment_entry,
     label_category,
     parse_event_time,
+    row_sort_key,
+)
+from mcp_coder.workflow_utils.failure_handling import (
+    FailureComment,
+    build_failure_comment,
 )
 
 T0 = datetime(2026, 1, 1, 10, 0, 0, tzinfo=UTC)
@@ -429,3 +440,219 @@ def test_build_timeline_rows_sorted_period_before_build_at_same_time() -> None:
         Period(_m(0), P04, None, "human", "alice", timedelta(minutes=60), current=True),
         same,
     )
+
+
+# --- comments ---------------------------------------------------------------
+
+_FAILURE_MODULE = "mcp_coder.workflow_utils.failure_handling"
+OTHER_HOST_BUILD_5 = "http://other:8080/job/Windows-Agents/job/Executor/5/"
+
+
+def _failure_body(build_url: str) -> str:
+    """Return a workflow failure comment naming ``build_url``."""
+    with (
+        patch(f"{_FAILURE_MODULE}._branch_head", return_value=("feat", "abc1234")),
+        patch.dict(os.environ, {"BUILD_URL": build_url}, clear=True),
+    ):
+        return build_failure_comment(
+            Path("/fake/project"),
+            title="Implementation",
+            kind="Failed",
+            fields=[("Error", "boom")],
+        )
+
+
+def _comment_data(
+    created_at: str | None, body: str = "text", author: str = "alice"
+) -> CommentData:
+    return {
+        "id": 1,
+        "body": body,
+        "user": author,
+        "created_at": created_at,
+        "updated_at": created_at,
+        "url": "https://github.com/o/r/issues/1#issuecomment-1",
+        "author_association": "OWNER",
+    }
+
+
+def _comment(
+    minutes: float | None,
+    body: str = "text",
+    trusted: bool = True,
+    author: str = "alice",
+) -> CommentEntry:
+    created_at = None if minutes is None else _iso(_m(minutes))
+    return comment_entry(_comment_data(created_at, body, author), trusted)
+
+
+def test_comment_entry_trusted_workflow_body_is_parsed() -> None:
+    entry = _comment(5, _failure_body(OTHER_HOST_BUILD_5))
+    assert entry.failure == FailureComment(
+        title="Implementation",
+        kind="Failed",
+        error="boom",
+        reason=None,
+        build_url=OTHER_HOST_BUILD_5,
+    )
+    assert entry.author == "alice"
+    assert entry.trusted
+
+
+def test_comment_entry_untrusted_look_alike_is_not_parsed() -> None:
+    entry = _comment(5, _failure_body(OTHER_HOST_BUILD_5), trusted=False)
+    assert entry.failure is None
+    assert not entry.trusted
+
+
+def test_comment_entry_without_created_at_has_no_time() -> None:
+    assert comment_entry(_comment_data(None), True).at is None
+
+
+def test_comment_entry_z_time_is_aware_utc() -> None:
+    entry = comment_entry(_comment_data("2026-01-01T10:00:00Z"), True)
+    assert entry.at == T0
+    assert entry.at is not None and entry.at.tzinfo == UTC
+
+
+@pytest.mark.parametrize(
+    "build_minutes",
+    [pytest.param(15, id="period-child"), pytest.param(45, id="top-level")],
+)
+def test_build_timeline_failure_comment_under_build_other_host(
+    build_minutes: float,
+) -> None:
+    comment = _comment(46, _failure_body(OTHER_HOST_BUILD_5))
+    build = _build(5, build_minutes)
+    rows = build_timeline(_BUSY_CHANGES, [build], _m(60), comments=[comment])
+    placed = [
+        entry
+        for row in rows
+        for entry in (row.builds if isinstance(row, Period) else (row,))
+        if isinstance(entry, BuildEntry)
+    ]
+    assert placed == [BuildEntry(build.build, build.step, (comment,))]
+    assert comment not in rows
+    assert all(p.comments == () for p in _periods(rows))
+
+
+def test_build_timeline_build_match_wins_over_time() -> None:
+    comment = _comment(45, _failure_body(OTHER_HOST_BUILD_5))
+    rows = build_timeline(_BUSY_CHANGES, [_build(5, 15)], _m(60), comments=[comment])
+    busy = next(p for p in _periods(rows) if p.label == P06)
+    after = next(p for p in _periods(rows) if p.label == P07)
+    assert busy.builds[0].comments == (comment,)
+    assert after.comments == ()
+
+
+@pytest.mark.parametrize(
+    ("body", "trusted"),
+    [
+        pytest.param(_failure_body(OTHER_HOST_BUILD_5), False, id="untrusted"),
+        pytest.param(
+            _failure_body("https://jenkins/job/Windows-Agents/job/Executor/lastBuild/"),
+            True,
+            id="no-build-number",
+        ),
+        pytest.param(
+            _failure_body("https://jenkins/job/Windows-Agents/job/Executor/99/"),
+            True,
+            id="build-not-loaded",
+        ),
+        pytest.param(
+            _failure_body("https://jenkins/job/Windows-Agents/job/Executor/"),
+            True,
+            id="job-url",
+        ),
+    ],
+)
+def test_build_timeline_unmatched_failure_comment_placed_by_time(
+    body: str, trusted: bool
+) -> None:
+    comment = _comment(45, body, trusted=trusted)
+    rows = build_timeline(_BUSY_CHANGES, [_build(5, 15)], _m(60), comments=[comment])
+    busy = next(p for p in _periods(rows) if p.label == P06)
+    after = next(p for p in _periods(rows) if p.label == P07)
+    assert busy.builds[0].comments == ()
+    assert after.comments == (comment,)
+
+
+def test_build_timeline_comment_inside_finished_period() -> None:
+    comment = _comment(5)
+    rows = build_timeline(_BUSY_CHANGES, [], _m(60), comments=[comment])
+    pickup = next(p for p in _periods(rows) if p.label == P05)
+    assert pickup.comments == (comment,)
+    assert comment not in rows
+
+
+def test_build_timeline_comment_at_period_end_goes_to_next_period() -> None:
+    comment = _comment(10)
+    rows = build_timeline(_BUSY_CHANGES, [], _m(60), comments=[comment])
+    busy = next(p for p in _periods(rows) if p.label == P06)
+    assert busy.comments == (comment,)
+
+
+def test_build_timeline_comment_after_now_in_current_period() -> None:
+    comment = _comment(70)
+    rows = build_timeline(_BUSY_CHANGES, [], _m(60), comments=[comment])
+    current = next(p for p in _periods(rows) if p.current)
+    assert current.comments == (comment,)
+
+
+def test_build_timeline_period_comments_keep_input_order() -> None:
+    later, earlier = _comment(8, "later"), _comment(2, "earlier")
+    rows = build_timeline(_BUSY_CHANGES, [], _m(60), comments=[later, earlier])
+    pickup = next(p for p in _periods(rows) if p.label == P05)
+    assert pickup.comments == (later, earlier)
+
+
+def test_build_timeline_comment_before_first_change_is_top_level() -> None:
+    comment = _comment(-5)
+    rows = build_timeline(_BUSY_CHANGES, [], _m(60), comments=[comment])
+    assert rows[0] == comment
+
+
+def test_build_timeline_comment_while_closed_is_top_level() -> None:
+    closed = StateChange(_m(10), "closed", "bob")
+    inside, after = _comment(5), _comment(20)
+    rows = build_timeline(
+        [_sc(0, None, P07), closed], [], _m(60), comments=[inside, after]
+    )
+    assert rows == (
+        Period(
+            _m(0),
+            P07,
+            None,
+            "human",
+            "alice",
+            timedelta(minutes=10),
+            comments=(inside,),
+        ),
+        closed,
+        after,
+    )
+
+
+def test_build_timeline_comment_during_one_sided_removal_is_top_level() -> None:
+    comment = _comment(20)
+    rows = build_timeline(
+        [_sc(0, None, P07), _sc(10, P07, None, "bob")], [], _m(60), comments=[comment]
+    )
+    assert rows[-1] == comment
+    assert all(p.comments == () for p in _periods(rows))
+
+
+def test_build_timeline_comment_without_time_is_last() -> None:
+    untimed, timed = _comment(None, "untimed"), _comment(-5, "timed")
+    rows = build_timeline(_BUSY_CHANGES, [], _m(60), comments=[untimed, timed])
+    assert rows[0] == timed
+    assert rows[-1] == untimed
+
+
+def test_row_sort_key_period_then_build_then_comment_at_equal_time() -> None:
+    period = Period(_m(0), P04, None, "human", "alice", timedelta(minutes=5))
+    build = _build(1, 0)
+    comment = _comment(0)
+    untimed = _comment(None)
+    rows: list[TimelineRow] = [untimed, comment, build, period]
+    assert sorted(rows, key=row_sort_key) == [period, build, comment, untimed]

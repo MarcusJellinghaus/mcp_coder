@@ -13,6 +13,7 @@ from mcp_coder.jenkins_operations.models import BuildInfo
 
 from .timeline import (
     BuildEntry,
+    CommentEntry,
     IssueTimeline,
     Period,
     StateChange,
@@ -144,6 +145,8 @@ def row_cells(row: TimelineRow, now: datetime) -> Cells:
     if isinstance(row, StateChange):
         # Close / reopen are human transitions, as the reopen period's role.
         return (_local(row.at), "", "", _human_who(row.actor), f"issue {row.event}")
+    if isinstance(row, CommentEntry):
+        return (_local(row.at) if row.at else "", "", "", _human_who(row.author), "")
     build = row.build
     return (
         _local(build.timestamp),
