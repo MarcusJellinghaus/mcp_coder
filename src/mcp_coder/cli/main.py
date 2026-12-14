@@ -6,7 +6,10 @@
 import argparse
 import faulthandler
 import logging
+import os
 import sys
+from datetime import UTC, datetime
+from pathlib import Path
 
 # Enable faulthandler early to capture tracebacks on crashes (e.g. segfaults)
 # before heavy imports. Zero cost, writes to stderr.
@@ -107,6 +110,31 @@ def _command_name(args: argparse.Namespace) -> str:
     cmd = str(args.command)
     sub = getattr(args, f"{cmd.replace('-', '_')}_subcommand", None)
     return f"{cmd} {sub}" if sub else cmd
+
+
+def _detailed_log_file(workflow: str | None) -> str | None:
+    """Path of the detailed INFO log file of a Jenkins executor run, or None.
+
+    Only executor builds set both ``BUILD_URL`` and ``MCP_CODER_PROJECT_DIR``;
+    local runs and the coordinator job get no file. The environment is the
+    source because logging starts before ``--project-dir`` is resolved. A
+    project dir that does not exist is stale: nothing is created there.
+
+    Args:
+        workflow: Hyphenated command name, or None when no command was given.
+
+    Returns:
+        ``<project_dir>/logs/mcp_coder_<workflow>_<UTC stamp>_<pid>.jsonl``,
+        or None.
+    """
+    project_dir = os.environ.get("MCP_CODER_PROJECT_DIR")
+    if not workflow or not os.environ.get("BUILD_URL") or not project_dir:
+        return None
+    if not Path(project_dir).is_dir():
+        return None
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    name = f"mcp_coder_{workflow}_{stamp}_{os.getpid()}.jsonl"
+    return str(Path(project_dir) / "logs" / name)
 
 
 def create_parser() -> argparse.ArgumentParser:
@@ -341,16 +369,23 @@ def main() -> int:
     # Parse arguments first to get log level
     parser = create_parser()
     args = parser.parse_args()
+    workflow: str | None = None
     if args.command:
         command = _command_name(args)
         set_traffic_log_context(command)
-        set_workflow(command.replace(" ", "-"))
+        workflow = command.replace(" ", "-")
+        set_workflow(workflow)
 
     # Initialize logging with resolved level
     log_level = _resolve_log_level(args)
     # Dispatched sub-commands read args.log_level: they need the resolved level.
     args.log_level = log_level
-    setup_logging(log_level)
+    # Jenkins executor builds also log INFO to a file; the console keeps log_level.
+    log_file = _detailed_log_file(workflow)
+    if log_file:
+        setup_logging("INFO", log_file, console_level=log_level)
+    else:
+        setup_logging(log_level)
     ensure_truststore()
 
     try:

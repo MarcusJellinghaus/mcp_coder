@@ -35,9 +35,30 @@ __all__ = [
 ]
 
 
-def setup_logging(log_level: str, log_file: str | None = None) -> None:
-    """Configure logging with app-specific third-party log suppression."""
-    _upstream_setup_logging(log_level, log_file)
+logger = logging.getLogger(__name__)
+
+
+def setup_logging(
+    log_level: str, log_file: str | None = None, console_level: str | None = None
+) -> None:
+    """Configure logging; a file that cannot be opened falls back to console-only.
+
+    Upstream removes its handlers before it opens the file, so a failed open
+    would leave no handler at all. The fallback sets up the console at
+    ``console_level`` (or ``log_level``) and logs one notice at OUTPUT, not
+    WARNING, which would make Jenkins mark the build UNSTABLE.
+
+    Args:
+        log_level: Level for the file sink, and for the console without
+            ``console_level``.
+        log_file: Optional path to a JSON lines log file.
+        console_level: Optional console level used alongside the file.
+    """
+    try:
+        _upstream_setup_logging(log_level, log_file, console_level)
+    except OSError as exc:
+        _upstream_setup_logging(console_level or log_level)
+        logger.log(OUTPUT, "Detailed log file not written (%s): %s", log_file, exc)
     # App-specific third-party suppression, grouped by level
     # INFO level
     logging.getLogger("github.Requester").setLevel(logging.INFO)
