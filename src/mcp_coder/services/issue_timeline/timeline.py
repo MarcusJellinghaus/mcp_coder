@@ -588,6 +588,7 @@ def row_sort_key(row: TimelineRow) -> tuple[bool, datetime, int]:
         rank = 0
     return at is None, at or _MIN_TIME, rank
 
+
 def build_timeline(
     changes: Sequence[StatusChange | StateChange],
     builds: Sequence[BuildEntry],
