@@ -25,9 +25,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 1: Move MLflow reader and tool-timing code into `mcp_coder.llm.mlflow_reader` (pure move) — [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: Shared read-only helpers and `find_build_runs` with typed reasons — [step_2.md](./steps/step_2.md)
 
