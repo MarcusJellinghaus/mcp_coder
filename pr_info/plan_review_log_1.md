@@ -19,3 +19,23 @@ tasks
 applied
 applied
 applied
+
+## Round 2 — 2026-12-14
+
+**Findings**:
+
+`pr_info/steps/summary.md:39` — medium — The summary says "`decide` changes only its final return". That contradicts step_2.md:60-67, whose algorithm also changes the early `if not isinstance(tool_input, dict): return None` branch. Without that change, malformed Bash payloads such as `{"tool_name": "Bash", "tool_input": "…"}` would still abstain, against the issue's "malformed Bash payloads included". Fix: reword it to say `decide` returns `DENY` for every Bash payload that doesn't match, the non-dict `tool_input` branch included.
+`pr_info/steps/step_3.md:57` — low — The plan keeps the skill's "Operator" rule ("A report that the call prompted, was refused or failed → a stop", SKILL.md:58) unchanged. An operator report that mentions a denied extra call can then be read as a stop, even though the agent's Failures rule now covers only the operation's own call. Fix: change it to "the operation's own call", or have the agent body leave a denied extra call out of its report.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/summary.md:39, replace "`decide` changes only its final return" with wording that matches step_2.md:60-67. It should say that `decide` returns `DENY` for every Bash payload that doesn't match the allowed command, including the early non-dict `tool_input` branch that currently returns None.
+- In pr_info/steps/step_3.md:57, update the planned SKILL.md "Operator" rule so that only the operation's own call counts as a stop when it prompted, was refused or failed. Change it to "A report that the operation's own call prompted, was refused or failed → a stop", so a denied extra call that the operator mentions is not read as a stop.
+
+**Changes**:
+
+applied
+applied
+applied
