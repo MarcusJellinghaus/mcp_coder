@@ -22,3 +22,24 @@ tasks
 applied
 applied
 applied
+
+## Round 2 — 2026-12-14
+
+**Findings**:
+
+pr_info/steps/step_3.md:59 — low — The `prune_collapsed` pseudo-code mixes `and` and `or` without parentheses. Read literally, it becomes `(trusted and issue is None) or issue["state"] != "open"`, which drops keys in untrusted repos and raises `TypeError` on a missing issue. Bracket it as `trusted and (issue is None or issue["state"] != "open")`.
+
+pr_info/steps/step_6.md:7 — low — `docs/hub/data-inventory/work-groups.md:31` says Label: X groups are "expanded on appearance". Once Decision 2 lands that is wrong: a group the user collapsed stays collapsed when it comes back. Step 6 leaves this line out; add it, or change it to point to the R-10 expansion rule.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_3.md (around line 59), add parentheses to the `prune_collapsed` pseudo-code condition so it reads `trusted and (issue is None or issue["state"] != "open")`. As written, `and`/`or` precedence drops keys in untrusted repos and raises TypeError when the issue is missing.
+- In pr_info/steps/step_6.md (around line 7), add a doc update for `docs/hub/data-inventory/work-groups.md:31`. Replace the claim that Label: X groups are 'expanded on appearance' with wording that matches Decision 2: a group the user collapsed stays collapsed when it reappears. Alternatively, point that line to the R-10 expansion rule.
+
+**Changes**:
+
+applied
+applied
+applied
