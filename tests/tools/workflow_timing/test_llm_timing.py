@@ -343,7 +343,12 @@ def test_server_check_spans_pairs_start_and_completion() -> None:
     log = "\n".join(
         [
             line("2026-12-08 11:42:31,862", "Starting mypy check"),
-            line("2026-12-08 11:43:29,496", "Mypy check completed", issues_found=False),
+            line(
+                "2026-12-08 11:43:29,496",
+                "Mypy check completed",
+                issues_found=False,
+                timestamp="2026-12-08T10:43:29.496000+00:00",
+            ),
             "not json",
             line("2026-12-08 11:43:43,150", "Starting pytest check"),
         ]
@@ -354,4 +359,5 @@ def test_server_check_spans_pairs_start_and_completion() -> None:
         ("pytest", 0.0),
     ]
     assert '"issues_found": false' in spans[0][3]
+    assert "timestamp" not in spans[0][3]
     assert "no completion line" in spans[1][3]

@@ -3,14 +3,18 @@
 - Jenkins: the public ``JenkinsClient`` artifact API
   (``get_build_artifacts`` lists a build's artifacts, ``download_artifact``
   fetches one). Executor builds archive ``repo/logs/**``: the Claude
-  stream NDJSON files (``logs/claude-sessions/``) and the MCP server logs.
+  stream NDJSON files (``logs/claude-sessions/``), the MCP server logs and
+  the detailed ``logs/mcp_coder_*.jsonl`` logs.
 - MLflow: the SQLite DB and the local artifact folders named in mcp-coder's
   MLflow config. Read per step: the step params (workflow, step name, branch,
   archived stream-file URL, start/end time and status) and the Claude session
   id; per run: the tag values and whether a ``duration_ms`` metric exists.
   Not the conversation content.
-- Jenkins console: the ``log_phase`` start/end lines
-  (``phase=<name> event=start|end ...``) paired into phase spans.
+- Phase lines: the ``log_phase`` start/end lines
+  (``phase=<name> event=start|end ...``) paired into phase spans, from the
+  Jenkins console (naive local ``asctime``) or from the archived
+  ``logs/mcp_coder_*.jsonl`` logs that executor builds write at INFO (JSON
+  records of the phase logger with an aware UTC ``timestamp``).
 """
 
 import json
@@ -75,6 +79,7 @@ def server_check_spans(log_text: str) -> list[tuple[float, float, str, str]]:
                 "module",
                 "funcName",
                 "lineno",
+                "timestamp",
             }
             detail = {k: v for k, v in rec.items() if k not in skip}
             spans.append((open_checks.pop(check), ts, check, json.dumps(detail)[:160]))
@@ -83,16 +88,52 @@ def server_check_spans(log_text: str) -> list[tuple[float, float, str, str]]:
     return sorted(spans)
 
 
-# Optional Timestamper prefix, the asctime, anything, then the phase fields.
+PHASE_LOGGER = "mcp_coder.workflow_utils.phase_log"
+
+# Console: optional Timestamper prefix, the asctime, anything, then the text
+# from ``phase=`` to the end of the line.
 _PHASE_LINE = re.compile(
     r"^(?:\[[^\]]*\] )?(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2},\d{3}) "
-    r".*?\bphase=(\S+) event=(start|end)(.*)$"
+    r".*?\b(phase=.*)$"
 )
+# The phase fields, for console lines and JSON records alike.
+_PHASE_FIELDS = re.compile(r"^phase=(\S+) event=(start|end)(.*)$")
+
+
+def _phase_event(line: str) -> tuple[float, str] | None:
+    """Epoch seconds and the ``phase=...`` text of a console phase line or JSON phase record.
+
+    A JSON record counts only when it comes from the phase logger and has an
+    aware ``timestamp``; a console line's ``asctime`` is naive local time.
+    """
+    if line.startswith("{"):
+        try:
+            rec = json.loads(line)
+        except json.JSONDecodeError:
+            return None
+        if not isinstance(rec, dict) or rec.get("name") != PHASE_LOGGER:
+            return None
+        message = str(rec.get("message", ""))
+        ts = rec.get("timestamp")
+        if not message.startswith("phase=") or not isinstance(ts, str):
+            return None
+        try:
+            moment = datetime.fromisoformat(ts)
+        except ValueError:
+            return None
+        if moment.tzinfo is None:
+            return None
+        return moment.timestamp(), message
+    m = _PHASE_LINE.match(line)
+    if not m:
+        return None
+    moment = datetime.strptime(m.group(1), "%Y-%m-%d %H:%M:%S,%f")
+    return moment.timestamp(), m.group(2)
 
 
 @dataclass(frozen=True)
 class PhaseSpan:
-    """One phase from the console: epoch seconds, status ok|error|exit|unfinished."""
+    """One phase from a log: epoch seconds, status ok|error|exit|unfinished."""
 
     name: str
     start: float
@@ -102,8 +143,11 @@ class PhaseSpan:
     step: str | None
 
 
-def phase_spans(console_text: str) -> list[PhaseSpan]:
-    """Pair the log_phase start/end lines of a console log into spans.
+def phase_spans(text: str) -> list[PhaseSpan]:
+    """Pair the log_phase start/end lines of one log into spans.
+
+    ``text`` is a Jenkins console or one archived ``mcp_coder_*.jsonl`` log;
+    other lines are ignored.
 
     An end line pairs with the latest open start of the same name; an end
     without a start starts ``duration_s`` before it; a start without an end
@@ -115,14 +159,17 @@ def phase_spans(console_text: str) -> list[PhaseSpan]:
     open_starts: dict[str, list[tuple[float, dict[str, str]]]] = defaultdict(list)
     spans: list[PhaseSpan] = []
     last: float | None = None
-    for line in console_text.splitlines():
-        m = _PHASE_LINE.match(line)
+    for line in text.splitlines():
+        ev = _phase_event(line)
+        if ev is None:
+            continue
+        m = _PHASE_FIELDS.match(ev[1])
         if not m:
             continue
-        ts = datetime.strptime(m.group(1), "%Y-%m-%d %H:%M:%S,%f").timestamp()
+        ts = ev[0]
         last = ts
-        name, event = m.group(2), m.group(3)
-        fields = dict(kv.split("=", 1) for kv in m.group(4).split() if "=" in kv)
+        name, event = m.group(1), m.group(2)
+        fields = dict(kv.split("=", 1) for kv in m.group(3).split() if "=" in kv)
         if event == "start":
             open_starts[name].append((ts, fields))
             continue

@@ -6,16 +6,18 @@ End to end for a single build:
 2. Transcripts: the build's LLM turns from the turns CSV of
    ``extract_llm_timing.py --jenkins`` (run it first, covering the build date),
    each with its top time buckets.
-3. Console phase lines (``log_phase``, INFO level): each workflow phase with
-   its nesting depth and self-time (its time minus the shorter phases it
-   contains and the LLM turns), "pipeline time" before the first / after the
-   last phase line, and unexplained gaps between them. Without phase lines:
-   the gaps between LLM turns.
+3. Phase lines (``log_phase``, INFO level), from the archived
+   ``logs/mcp_coder_*.jsonl`` logs, else from the console (never both): each
+   workflow phase with its nesting depth and self-time (its time minus the
+   shorter phases it contains and the LLM turns), "pipeline time" before the
+   first / after the last phase line, and unexplained gaps between them.
+   Without phase lines: the gaps between LLM turns.
 4. Archived MCP server logs (``logs/mcp_tools_py_*.log``): each check's
    server-side start and end, i.e. real execution time without client queueing.
 
-Console asctimes are local time without zone: run this in the executor's
-time zone.
+Only console asctimes are local time without zone: when phases come from the
+console, run this in the executor's time zone. The log files' ``timestamp``
+is aware UTC.
 
 Usage::
 
@@ -44,10 +46,13 @@ from analyze_llm_timing import bucket_seconds  # type: ignore[import-not-found] 
 from mcp_coder.jenkins_operations.client import create_jenkins_client
 
 # A start taken from the ``duration_s`` fallback may lie this far before the
-# real start; ends are always exact (the end line's asctime).
+# real start; ends are always exact (the end line's time).
 CONTAINMENT_TOLERANCE_S = 0.1
 OUTSIDE_LLM = "outside LLM (mcp-coder, git, GitHub, CI)"
-NO_PHASES_NOTICE = "No phase lines in the console (INFO log level needed)"
+NO_PHASES_NOTICE = (
+    "No phase lines in the archived mcp_coder_*.jsonl logs or the console"
+    " (the console needs INFO log level)"
+)
 
 Interval = tuple[float, float]
 Row = tuple[float, float, str]
@@ -130,7 +135,7 @@ def timeline_rows(
     """Phase, gap and pipeline rows plus the notice/summary lines of one build.
 
     Args:
-        phases: The console's phase spans.
+        phases: The build's phase spans.
         llm: The build's LLM turns as ``(start, end)``.
         start: Build start (epoch seconds).
         end: Build end (epoch seconds).
@@ -180,6 +185,38 @@ def timeline_rows(
     return rows, [summary]
 
 
+def select_phases(
+    jsonl_texts: list[str], console_text: str
+) -> tuple[list[PhaseSpan], str]:
+    """Phases of a build from its mcp_coder_*.jsonl logs, else from the console.
+
+    Each file is paired on its own before the spans are combined: phase names
+    such as ``ci_wait`` repeat across processes. The console is used only
+    when there is no file, never together with them.
+
+    Returns:
+        ``(spans, source)``: spans sorted by start, longer first on ties;
+        ``source`` names where they came from.
+    """
+    if jsonl_texts:
+        spans = [s for text in jsonl_texts for s in phase_spans(text)]
+        return (
+            sorted(spans, key=lambda p: (p.start, -p.end)),
+            f"{len(jsonl_texts)} mcp_coder log file(s)",
+        )
+    return phase_spans(console_text), "console"
+
+
+def jsonl_logs(paths: list[str]) -> list[str]:
+    """The build's archived mcp_coder_*.jsonl log files among its artifact paths."""
+    return [p for p in paths if "/logs/mcp_coder_" in p and p.endswith(".jsonl")]
+
+
+def is_mcp_server_log(path: str) -> bool:
+    """Whether an artifact path is an MCP server log (not an mcp_coder_* log)."""
+    return "/logs/mcp_" in path and "/logs/mcp_coder_" not in path
+
+
 def _turns_of(build: int, csv_path: Path) -> list[dict[str, Any]]:
     if not csv_path.is_file():
         return []
@@ -207,18 +244,20 @@ def main(argv: list[str] | None = None) -> int:
     client = create_jenkins_client()
     job = resolve_job(args.jenkins_job)
     build = client.get_build(job, args.build)
-    phases = phase_spans(client.get_console_output(job, args.build))
+    paths = client.get_build_artifacts(job, args.build)
+    texts = [artifact_text(client, job, args.build, p) for p in jsonl_logs(paths)]
+    phases, source = select_phases(texts, client.get_console_output(job, args.build))
     start = build.timestamp.timestamp()
     end = (
         start + build.duration_ms / 1000
         if build.duration_ms
         else datetime.now().timestamp()
     )
-    paths = client.get_build_artifacts(job, args.build)
     print(f"{build.display_name}  {build.status}")
     print(
         f"start {datetime.fromtimestamp(start):%Y-%m-%d %H:%M:%S}  duration {_fmt(end - start)}"
     )
+    print(f"phase source: {source}")
 
     events: list[tuple[float, float, str]] = []
     turns = _turns_of(args.build, Path(args.input) / "llm_timing_turns.csv")
@@ -260,7 +299,7 @@ def main(argv: list[str] | None = None) -> int:
             "server-side check time: "
             + ", ".join(f"{k} {_fmt(v).strip()}" for k, v in sorted(by_check.items()))
         )
-    other = [p for p in paths if "/logs/mcp_" not in p]
+    other = [p for p in paths if not is_mcp_server_log(p)]
     print(
         f"artifacts: {len(paths)} ({len(paths) - len(other)} MCP server logs; others: {', '.join(Path(p).name for p in other[:6])})"
     )

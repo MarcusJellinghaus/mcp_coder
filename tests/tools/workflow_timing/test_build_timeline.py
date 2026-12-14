@@ -1,6 +1,8 @@
 """Tests for the self-time timeline functions of ``build_timeline.py``."""
 
 import importlib
+import json
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 # The tool modules live in tools/workflow_timing (put on sys.path by conftest.py);
@@ -13,6 +15,9 @@ covered_seconds = build_timeline.covered_seconds
 uncovered = build_timeline.uncovered
 phase_rows = build_timeline.phase_rows
 timeline_rows = build_timeline.timeline_rows
+select_phases = build_timeline.select_phases
+jsonl_logs = build_timeline.jsonl_logs
+is_mcp_server_log = build_timeline.is_mcp_server_log
 _fmt = build_timeline._fmt  # pylint: disable=protected-access
 
 
@@ -109,5 +114,87 @@ def test_timeline_rows_without_phases_shows_notice_and_llm_gaps() -> None:
         (0.0, 40.0, "outside LLM (mcp-coder, git, GitHub, CI)"),
         (100.0, 200.0, "outside LLM (mcp-coder, git, GitHub, CI)"),
     ]
-    assert lines[0] == "No phase lines in the console (INFO log level needed)"
+    assert lines[0] == (
+        "No phase lines in the archived mcp_coder_*.jsonl logs or the console"
+        " (the console needs INFO log level)"
+    )
     assert lines[-1].startswith(f"build {_fmt(200.0)} = ")
+
+
+_T0 = datetime(2026, 12, 8, 10, tzinfo=UTC)
+
+
+def _record(message: str, offset_s: float) -> str:
+    """One phase record of a detailed log file, ``offset_s`` after ``_T0``."""
+    return json.dumps(
+        {
+            "asctime": "2026-12-08 11:00:00,000",
+            "levelname": "INFO",
+            "name": "mcp_coder.workflow_utils.phase_log",
+            "message": message,
+            "timestamp": (_T0 + timedelta(seconds=offset_s)).isoformat(),
+        }
+    )
+
+
+_CONSOLE = "\n".join(
+    [
+        "2026-12-08 11:00:00,000 - mcp_coder.workflow_utils.phase_log - INFO - "
+        "phase=rebase event=start workflow=implement",
+        "2026-12-08 11:00:04,000 - mcp_coder.workflow_utils.phase_log - INFO - "
+        "phase=rebase event=end status=ok duration_s=4.0 workflow=implement",
+    ]
+)
+
+
+def test_select_phases_pairs_within_each_file() -> None:
+    file_a = "\n".join(
+        [
+            _record("phase=ci_wait event=start workflow=implement", 0),
+            _record(
+                "phase=ci_wait event=end status=ok duration_s=10.0 workflow=implement",
+                10,
+            ),
+        ]
+    )
+    file_b = _record("phase=ci_wait event=start workflow=implement", 5)
+
+    phases, source = select_phases([file_a, file_b], "")
+
+    t0 = _T0.timestamp()
+    assert [(p.start, p.end, p.status) for p in phases] == [
+        (t0, t0 + 10, "ok"),
+        (t0 + 5, t0 + 5, "unfinished"),
+    ]
+    assert source.startswith("2 ")
+
+
+def test_select_phases_files_take_priority_over_console() -> None:
+    file_a = _record("phase=label event=start workflow=implement", 0)
+
+    phases, source = select_phases([file_a], _CONSOLE)
+
+    assert [p.name for p in phases] == ["label"]
+    assert source != "console"
+
+
+def test_select_phases_without_files_uses_console() -> None:
+    phases, source = select_phases([], _CONSOLE)
+
+    assert [p.name for p in phases] == ["rebase"]
+    assert source == "console"
+
+
+_PATHS = [
+    "repo/logs/mcp_coder_implement_20261214T101500Z_4242.jsonl",
+    "repo/logs/mcp_tools_py_20261214.log",
+    "repo/logs/claude-sessions/x.ndjson",
+]
+
+
+def test_jsonl_logs_selects_mcp_coder_files() -> None:
+    assert jsonl_logs(_PATHS) == [_PATHS[0]]
+
+
+def test_is_mcp_server_log_excludes_mcp_coder_files() -> None:
+    assert [is_mcp_server_log(p) for p in _PATHS] == [False, True, False]

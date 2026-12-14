@@ -1,7 +1,9 @@
 """Tests for ``phase_spans``: pairing log_phase lines of a Jenkins console."""
 
 import importlib
-from datetime import datetime
+import json
+from datetime import UTC, datetime
+from typing import Any
 
 # The tool modules live in tools/workflow_timing (put on sys.path by conftest.py);
 # import them by name at runtime, as the scripts do.
@@ -173,3 +175,74 @@ def test_phase_spans_ties_put_longer_span_first() -> None:
 
 def test_phase_spans_empty_text() -> None:
     assert not phase_spans("")
+
+
+def test_phase_spans_console_line_without_event_is_ignored() -> None:
+    lines = "\n".join(
+        [
+            "2026-12-08 11:00:00,000 - "
+            + _LOGGER
+            + "phase=finalisation event=start workflow=implement",
+            "2026-12-08 11:00:02,000 - "
+            + _LOGGER
+            + "phase=label event=end status=ok duration_s=1.0 workflow=implement",
+            "2026-12-08 11:00:09,000 - " + _LOGGER + "phase=x workflow=implement",
+        ]
+    )
+
+    spans = phase_spans(lines)
+
+    unfinished = next(p for p in spans if p.status == "unfinished")
+    assert unfinished.end == _ts("11:00:02,000")
+    assert [p.name for p in spans] == ["finalisation", "label"]
+
+
+_PHASE_LOGGER = "mcp_coder.workflow_utils.phase_log"
+
+
+def _record(message: str, name: str = _PHASE_LOGGER, **extra: Any) -> str:
+    """One JSON log record as the detailed log file writes it."""
+    rec: dict[str, Any] = {
+        "asctime": "2026-12-08 11:00:00,000",
+        "levelname": "INFO",
+        "name": name,
+        "message": message,
+    }
+    rec.update(extra)
+    return json.dumps(rec)
+
+
+def test_phase_spans_pairs_json_records() -> None:
+    lines = "\n".join(
+        [
+            _record(
+                f"phase=commit event=start {_WF}",
+                timestamp="2026-12-08T10:00:00+00:00",
+            ),
+            _record(
+                f"phase=commit event=end status=ok duration_s=2.5 {_WF}",
+                timestamp="2026-12-08T10:00:02.500000+00:00",
+            ),
+        ]
+    )
+
+    start = datetime(2026, 12, 8, 10, tzinfo=UTC).timestamp()
+    assert phase_spans(lines) == [
+        PhaseSpan("commit", start, start + 2.5, "ok", "review-implementation", None)
+    ]
+
+
+def test_phase_spans_ignores_non_phase_json_records() -> None:
+    end = f"phase=commit event=end status=ok duration_s=1.0 {_WF}"
+    lines = "\n".join(
+        [
+            _record(end, name="mcp_coder.other", timestamp="2026-12-08T10:00:00+00:00"),
+            _record("commit done", timestamp="2026-12-08T10:00:00+00:00"),
+            _record(end),
+            _record(end, timestamp="not-a-time"),
+            _record(end, timestamp="2026-12-08T10:00:00"),
+            '{"name": "' + _PHASE_LOGGER + '", "message": "phase=commit event=end',
+        ]
+    )
+
+    assert not phase_spans(lines)
