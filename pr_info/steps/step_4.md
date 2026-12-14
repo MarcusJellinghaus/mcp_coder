@@ -29,7 +29,7 @@ class BuildPhases:               # existing fields unchanged, then:
     llm_error: str | None = None # why the LLM part is greyed
     llm_store: str | None = None # the MLflow store it was read from
     @property
-    def llm_loaded(self) -> bool: return self.llm_store is not None and self.llm_error is None
+    def llm_loaded(self) -> bool: return is_loaded(self.llm_error, self.llm_store)
 
 def _rows(spans, start, end, llm: LlmPart) -> tuple[list[PhaseTimelineRow], float]: ...
 def _with_llm(rows: list[PhaseTimelineRow], llm: LlmPart) -> list[PhaseTimelineRow]: ...
@@ -37,15 +37,17 @@ def _with_llm(rows: list[PhaseTimelineRow], llm: LlmPart) -> list[PhaseTimelineR
 
 ## HOW
 
-- `from .build_llm import LlmPart, llm_intervals, load_llm_part, place`.
+- `from .build_llm import LlmPart, is_loaded, llm_intervals, load_llm_part, place`.
+- "The LLM part loaded" is checked only through `build_llm.is_loaded`
+  (`LlmPart.loaded` / `BuildPhases.llm_loaded`); no inline
+  `error is None` / `store is not None` tests in this module.
 - `load_build_phases`: right after `start` / `end` are computed,
   `llm = load_llm_part(job_path, number, end)`; both `failed(...)` and the
   normal return pass `rows=_with_llm(...)`, `llm_error=llm.error`,
   `llm_store=llm.store` (on the failed path the LLM rows are all top level).
-- `_rows`: `intervals = llm_intervals(llm) if llm.error is None else []`, passed
+- `_rows`: `intervals = llm_intervals(llm) if llm.loaded else []`, passed
   to `phase_rows` and `pipeline_gaps`; hole rows are named
-  `OUTSIDE_PHASES_AND_LLM` when `llm.error is None and llm.store is not None`,
-  else `OUTSIDE_PHASES`. Its sort key copes with the `Optional` types (phase,
+  `OUTSIDE_PHASES_AND_LLM` when `llm.loaded`, else `OUTSIDE_PHASES`. Its sort key copes with the `Optional` types (phase,
   pipeline and outside rows always have times).
 - `row_cells`: empty Start / End / Duration cells where a time is None.
 - `header_lines`: an LLM line, then the remainder line with the constant:

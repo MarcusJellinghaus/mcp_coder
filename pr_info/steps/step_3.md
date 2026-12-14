@@ -38,7 +38,11 @@ class LlmPart:
     steps: tuple[LlmStep, ...]     # timed steps by start, then untimed in run/step order
     error: str | None              # the StoreProblem message
     store: str | None
+    @property
+    def loaded(self) -> bool: return is_loaded(self.error, self.store)
 
+def is_loaded(error: str | None, store: str | None) -> bool: ...  # error is None and store is not None
+def _tool_calls(trace: list[Any]) -> list[ToolCall]: ...
 def load_llm_part(job_path: str, number: int, build_end: float) -> LlmPart: ...
 def llm_intervals(part: LlmPart) -> list[Interval]: ...   # Interval from jenkins_operations.phase_timeline
 def place(start: float, phases: list[tuple[float, float, int]]) -> int: ...
@@ -49,8 +53,14 @@ def place(start: float, phases: list[tuple[float, float, int]]) -> int: ...
 - Imports: `find_build_runs`, `step_numbers`, `read_step_params`,
   `read_tool_trace`, `parse_ts`, `tool_timings` from `mcp_coder.llm.mlflow_reader`;
   `Interval` from `mcp_coder.jenkins_operations.phase_timeline`.
-- Tool calls come from `step_N_tool_trace.json` through `tool_timings`; a
-  missing trace gives no tool calls.
+- Tool calls come from `step_N_tool_trace.json` through `_tool_calls`; a
+  missing trace gives no tool calls. `_tool_calls`: the streamed calls from
+  `tool_timings` (unchanged moved code), then langchain's blocking entries —
+  dicts with `name` and `args` and no `type` (the shape `trace_to_messages`
+  recognises) — in trace order as `ToolCall(name, None, None)` (Decision 5:
+  listed by name without times). A trace holds one kind or the other.
+- `is_loaded` is the one definition of "the LLM part loaded"; `LlmPart.loaded`
+  and `BuildPhases.llm_loaded` (step 4) both call it.
 
 ## ALGORITHM
 
@@ -59,7 +69,9 @@ found = find_build_runs(job_path, number); if found.problem: return LlmPart((), 
 for run in found.runs, n in step_numbers(run.folder): params = read_step_params(...)
   start, end = parse_ts(params started_at / ended_at)
   if start and not end: end = run.end_ms/1000 if run.end_ms else build_end (as UTC); status = NO_END_TIME
-  tools = [ToolCall(name, parse_ts(ts), timedelta(seconds=d) if d is not None else None) for row in tool_timings(read_tool_trace(...))]
+  tools = _tool_calls(read_tool_trace(...))
+    # streamed: ToolCall(name, parse_ts(ts), timedelta(seconds=d) if d is not None else None) per tool_timings row
+    # blocking (no "type", has name + args): ToolCall(name, None, None)
 steps = sorted(timed, key=start) + untimed;  return LlmPart(tuple(steps), None, found.store)
 ```
 
@@ -81,10 +93,14 @@ Patch `build_llm.find_build_runs` to return a `BuildRuns` whose runs point at
   `NO_END_TIME`.
 - Tool calls: name only when no `ts`; start and duration when a stamped result
   pairs; none when there is no trace file.
+- Tool calls from a langchain blocking trace (`{name, args, result}` entries
+  without `type`): listed by name in trace order, start and duration None.
+- `loaded`: True with a store and no error; False with an error, or with
+  neither (default values).
 - A `problem` gives `LlmPart((), message, store)`.
 - `llm_intervals` skips untimed steps.
 - `place`: innermost of two nested phases; a start outside every phase → 0.
 
 ## DATA
 
-`LlmPart.error is None` ⇔ the part loaded; times are aware UTC.
+`LlmPart.loaded` (`is_loaded`) ⇔ the part loaded; times are aware UTC.

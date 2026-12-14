@@ -41,8 +41,9 @@ the holes between phases, and the remainder reads "outside phases and LLM".
   - `BuildPhases` gets `llm_error: str | None = None` and
     `llm_store: str | None = None` at the end (tests build it positionally).
     The LLM part counts as loaded when `llm_store is not None and llm_error is
-    None` (property `llm_loaded`), so default-constructed values keep #1837's
-    labels.
+    None`, defined once as `build_llm.is_loaded` and used through
+    `LlmPart.loaded` / `BuildPhases.llm_loaded` for intervals, hole labels and
+    the header, so default-constructed values keep #1837's labels.
   - `load_build_phases` loads the LLM part on every path (also when the phase
     part failed) and passes its intervals to #1837's `phase_rows` /
     `pipeline_gaps` (`_rows`). Remainder label: `OUTSIDE_PHASES_AND_LLM` when

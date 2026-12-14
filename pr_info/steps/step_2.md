@@ -64,7 +64,8 @@ if not uri -> not_configured;  db = _sqlite_path(uri); if db is None -> not_sqli
 if not db.is_file() -> db_missing (store=str(db))
 rows = connect_ro(db).execute(QUERY, (job_path, str(number)))  # sqlite3.Error: "locked" in msg -> db_locked, else db_error
 if not rows -> no_runs ("no MLflow runs for this build in <db>")
-per row: base, why = artifact_dir(uri); folder = base / "conversation_data"; missing -> artifacts_unreadable naming the artifact URI
+per row r: base, why = artifact_dir(r.artifact_uri); folder = base / "conversation_data"
+  base None or folder missing -> artifacts_unreadable, message names r.artifact_uri (and `why`)
 ```
 
 ```sql
