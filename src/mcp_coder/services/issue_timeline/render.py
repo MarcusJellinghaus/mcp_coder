@@ -1,20 +1,25 @@
-"""Issue timeline renderers: table rows for the hub dialog and plain text.
+"""Issue timeline renderers: table rows for the hub dialog, plain text and JSON.
 
-Both renderers share one cell formatter, ``row_cells``, and one note builder,
-``notes``. Times are shown in local time. No Qt and no ``hub`` imports.
+The table and text renderers share one cell formatter, ``row_cells``, and one
+note builder, ``notes``; they show times in local time. The JSON renderer,
+``timeline_json``, writes every field with times in UTC. No Qt and no ``hub``
+imports.
 
-The table shows every comment body, for a human to read. The text renderer
-withholds the bodies of untrusted comments (``comment_body``), so no
-untrusted text reaches a copied timeline.
+The table shows every comment body, for a human to read. The text and JSON
+renderers withhold the bodies of untrusted comments (``comment_body``), so no
+untrusted text reaches a copied or exported timeline.
 """
 
 from __future__ import annotations
 
+import dataclasses
+import json
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 from mcp_coder.jenkins_operations.models import BuildInfo
+from mcp_coder.workflow_utils.failure_handling import FailureComment
 
 from .timeline import (
     BuildEntry,
@@ -342,3 +347,55 @@ def timeline_text(timeline: IssueTimeline) -> str:
     for row in timeline.rows:
         lines.extend(_text_lines(row, now, 0))
     return "\n".join(lines)
+
+
+_RENAMED_FIELDS: dict[type, dict[str, str]] = {FailureComment: {"kind": "failure_kind"}}
+"""JSON names of fields named ``kind`` in types the timeline embeds but does not own."""
+
+
+def _to_json(value: object) -> object:
+    """Return ``value`` as JSON-ready data; dataclasses carry their type as ``kind``.
+
+    Dataclass instances become objects with ``kind`` (the type name) and every
+    field; a field listed in ``_RENAMED_FIELDS`` is written under its new
+    name. An untrusted comment's body is withheld (``comment_body``).
+    Datetimes become aware UTC ISO 8601; timedeltas become seconds; tuples
+    and lists become lists. Other values are returned unchanged.
+
+    Raises:
+        ValueError: A dataclass has a field named ``kind`` that
+            ``_RENAMED_FIELDS`` does not rename, which would hide its type
+            name.
+    """
+    if dataclasses.is_dataclass(value) and not isinstance(value, type):
+        if isinstance(value, CommentEntry) and not value.trusted:
+            value = dataclasses.replace(value, body=comment_body(value))
+        renamed = _RENAMED_FIELDS.get(type(value), {})
+        fields = dataclasses.fields(value)
+        names = [renamed.get(field.name, field.name) for field in fields]
+        if "kind" in names:
+            raise ValueError(
+                f"{type(value).__name__}: field 'kind' is reserved for the type name"
+            )
+        return {
+            "kind": type(value).__name__,
+            **{
+                name: _to_json(getattr(value, field.name))
+                for name, field in zip(names, fields, strict=True)
+            },
+        }
+    if isinstance(value, datetime):
+        return value.astimezone(UTC).isoformat()
+    if isinstance(value, timedelta):
+        return value.total_seconds()
+    if isinstance(value, (tuple, list)):
+        return [_to_json(item) for item in value]
+    return value
+
+
+def timeline_json(timeline: IssueTimeline) -> str:
+    """Return ``timeline`` as compact JSON: every field, times in UTC, durations in seconds.
+
+    Untrusted comment bodies are withheld (``comment_body``).
+    """
+    return json.dumps(_to_json(timeline))
