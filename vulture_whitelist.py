@@ -635,6 +635,11 @@ _.fixture_fakes
 # @pytest.fixture(name="epic_fakes") and injected by pytest.
 _.fixture_epic_fakes
 
+# tests/services/issue_timeline/test_build_phases.py - autouse fixture registered
+# via @pytest.fixture(name="llm"), keeping tests off the real MLflow config;
+# injected by pytest.
+_.fixture_llm
+
 # tests/workflows/implement/test_core_failure_routing.py - autouse fixture
 # stubbing the final check pass so the round-cap tests never run real checks.
 _._stub_final_check_pass
