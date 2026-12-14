@@ -56,3 +56,17 @@ tasks
 
 applied
 applied
+
+## Round 4 — 2026-12-14
+
+**Findings**:
+
+pr_info/steps/step_3.md:68 — medium — `load_llm_part` only handles the errors listed for `find_build_runs`: `ValueError` from the config read and `sqlite3.Error`. Later reads can still raise. `step_numbers` calls `iterdir()`, which can raise `OSError`/`PermissionError` on an unreadable share. `_read_json` catches only `OSError`/`JSONDecodeError`, so a non-UTF-8 file raises `UnicodeDecodeError` (a `ValueError`). Any of these would propagate out of `load_build_phases` (step_4.md:45), and the dialog would show only that exception, with no phase part. That breaks Decision 2 ("the LLM part fails on its own"). Fix: catch `OSError`/`ValueError` in `load_llm_part` around the artifact reads, return them as `LlmPart((), <reason naming the artifact path>, store)`, and add a step-3 test for this case.
+
+**Decisions**:
+
+dismiss
+
+**Changes**:
+
+dismiss
