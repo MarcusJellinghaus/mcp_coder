@@ -24,13 +24,18 @@ class RepoSection:
     executor_job_path: str | None
 
 
+class RepoSectionNotFoundError(ValueError):
+    """No [coordinator.repos.*] section matches a section name or owner/repo."""
+
+
 def resolve_repo_section(value: str) -> RepoSection:
     """Resolve a section name or ``owner/repo`` to its coordinator section.
 
     Raises:
-        ValueError: No section matches; message starts with
+        RepoSectionNotFoundError: No section matches; message starts with
             "No coordinator section matches --repo '<value>'" and lists the
-            configured sections.
+            configured sections. A ``ValueError`` subclass, so callers of
+            ``resolve_repo_url`` keep working unchanged.
     """
 
 
@@ -38,8 +43,10 @@ def resolve_repo_url(value: str) -> str:
     return resolve_repo_section(value).repo_url
 ```
 
-Add `RepoSection` and `resolve_repo_section` to `__all__`; mention them in the
-module docstring.
+Add `RepoSection`, `RepoSectionNotFoundError` and `resolve_repo_section` to
+`__all__`; mention them in the module docstring. Config-load errors from
+`load_config()` (unreadable / malformed `config.toml`) stay plain
+`ValueError`s, so callers can tell them apart from the no-match case.
 
 ## HOW
 
@@ -58,7 +65,7 @@ for name, section in repos:
     else: full_name = RepoIdentifier.from_repo_url(url).full_name (ValueError -> skip);
           match iff full_name.casefold() == value.casefold()
     on match: job = section["executor_job_path"]; return RepoSection(name, url, job if non-blank str else None)
-raise ValueError(same message as today)
+raise RepoSectionNotFoundError(same message as today)
 ```
 
 ## DATA
@@ -76,7 +83,9 @@ raise ValueError(same message as today)
 - `owner/repo` matches an ssh `repo_url`.
 - Missing / blank / non-string `executor_job_path` → `None`.
 - Section name with an unparseable but non-empty `repo_url` still matches by name.
-- Unknown value raises `ValueError` starting with
-  `"No coordinator section matches --repo '<value>'"`.
+- Unknown value raises `RepoSectionNotFoundError` (also an instance of
+  `ValueError`) starting with `"No coordinator section matches --repo '<value>'"`.
+- A `load_config()` error (patched to raise `ValueError("bad toml")`)
+  propagates as a plain `ValueError`, not as `RepoSectionNotFoundError`.
 
 Existing `TestResolveRepoUrl` stays as is (it now covers the wrapper).

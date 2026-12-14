@@ -32,12 +32,15 @@ mcp-coder issue-timeline <issue> [--repo <name>] [--json]
 ## Architectural / design changes
 
 1. **One repo resolver in `utils/repo_config.py`.** New frozen dataclass
-   `RepoSection(name, repo_url, executor_job_path)` and
-   `resolve_repo_section(value) -> RepoSection`. `resolve_repo_url` becomes a
-   one-line wrapper (`.repo_url`); its behaviour and error message
+   `RepoSection(name, repo_url, executor_job_path)`,
+   `RepoSectionNotFoundError(ValueError)` and
+   `resolve_repo_section(value) -> RepoSection`, which raises
+   `RepoSectionNotFoundError` when no section matches. `resolve_repo_url`
+   becomes a one-line wrapper (`.repo_url`); its behaviour and error message
    ("No coordinator section matches --repo …", matched by `/epic_run`) stay.
    The CLI resolves the cwd remote by calling the same function with
-   `owner/repo` and treating `ValueError` as "no section". The resolver lives
+   `owner/repo` and treating only `RepoSectionNotFoundError` as "no section";
+   config-load errors exit 2. The resolver lives
    in `utils` because `services` must not import `jenkins_tools`.
 2. **Model additions in `services/issue_timeline/timeline.py`** (`IssueTimeline`):
    - `github_not_found: bool = False` — last field with a default (tests build
@@ -55,7 +58,10 @@ mcp-coder issue-timeline <issue> [--repo <name>] [--json]
    dataclass → `{"kind": type name, **fields}` (every dataclass, including
    `IssueTimeline` and `BuildInfo`); `datetime` → aware UTC ISO 8601
    (`+00:00`); `timedelta` → total seconds; tuple / list → list. Row types
-   added later flow through without change. Untrusted comment bodies: if
+   added later flow through without change, as long as no field is named
+   `kind`: that name is reserved for the type and `_to_json` raises
+   `ValueError` for such a field (#1836's PR row must use e.g. `action`; if it
+   landed first, step 3 renames it). Untrusted comment bodies: if
    #1835 has landed when step 3 is implemented (comment row type and
    withholding helper exist), `_to_json` applies the helper, with a test that
    an untrusted body is absent from the JSON; otherwise #1835 applies it here

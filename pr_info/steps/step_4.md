@@ -50,7 +50,11 @@ def add_issue_timeline_parser(subparsers: Any) -> None:
 
 - `subparsers.add_parser("issue-timeline", help=COMMAND_DESCRIPTIONS["issue-timeline"],
   formatter_class=WideHelpFormatter, epilog=...)`
-- positional `issue` (`type=int`, help "GitHub issue or PR number")
+- positional `issue` (`type=_positive_int`, help "GitHub issue or PR number"):
+  a small module-level helper in `parsers.py`, in the style of the existing
+  `--ci-timeout` / `--fix` validators there, that returns `int(value)` and
+  raises `argparse.ArgumentTypeError` for a non-integer or a value `< 1`, so
+  `0` and negative numbers exit 2 as usage errors
 - `--repo` (`metavar="REPO"`, help: coordinator section name or owner/repo;
   default: the current directory's origin remote)
 - `--json` (`store_true`, help: print the timeline model as JSON)
@@ -79,8 +83,8 @@ elif args.command == "issue-timeline":
 
 ## HOW
 
-- Imports in the command module: `resolve_repo_section`, `RepoSection` from
-  `...utils.repo_config`; `get_repository_identifier` from
+- Imports in the command module: `resolve_repo_section`, `RepoSection`,
+  `RepoSectionNotFoundError` from `...utils.repo_config`; `get_repository_identifier` from
   `...mcp_workspace_git`; `from ...services.issue_timeline import load`;
   `timeline_json`, `timeline_text` from `...services.issue_timeline.render`.
 - Call `load.load_timeline(...)` through the module (tests patch it).
@@ -92,8 +96,7 @@ elif args.command == "issue-timeline":
 _resolve_repo: if repo: return resolve_repo_section(repo)
   ident = get_repository_identifier(Path.cwd()); None -> ValueError("No GitHub origin remote in <cwd>: run from the repo root or pass --repo")
   try: return resolve_repo_section(ident.full_name)
-  except ValueError as exc:
-      if not str(exc).startswith("No coordinator section matches"): raise   # config.toml unreadable / malformed -> exit 2
+  except RepoSectionNotFoundError:   # only no-match; config.toml errors (plain ValueError) propagate -> exit 2
       return RepoSection(ident.full_name, ident.https_url, None)
 execute: try section = _resolve_repo(args.repo) except ValueError as e: logger.error("%s", e); return 2
   timeline = load.load_timeline(section.name, section.repo_url, section.executor_job_path, args.issue, None, datetime.now(UTC))
@@ -126,22 +129,23 @@ and `load.load_timeline` (a fake returning a scripted `IssueTimeline` and
 recording its arguments); no GitHub / Jenkins calls:
 
 - Parsing via `create_parser()`: `issue-timeline 1827` → `issue == 1827`,
-  `repo is None`, `json is False`; `--repo x --json` set; missing issue and
-  non-int issue → `SystemExit` code 2.
+  `repo is None`, `json is False`; `--repo x --json` set; missing issue,
+  non-int issue, `0` and a negative number (`-- -5`, or `-5` as argparse
+  accepts it) → `SystemExit` code 2 (parametrized).
 - `--repo name`: `load_timeline` gets the section's name, URL, job, the issue
   number, `paused_until=None` and an aware `now`.
 - cwd remote with a section: `resolve_repo_section` called with `owner/repo`;
   the section is used.
 - cwd remote without a section (`resolve_repo_section` raises
-  `ValueError("No coordinator section matches --repo '...' ...")`):
+  `RepoSectionNotFoundError("No coordinator section matches --repo '...' ...")`):
   `load_timeline` gets `(owner/repo, https_url, None)`.
-- cwd remote with a broken config (`resolve_repo_section` raises another
+- cwd remote with a broken config (`resolve_repo_section` raises a plain
   `ValueError`, e.g. the TOML parse error `load_config()` raises): exit 2,
   the config error is logged, `load_timeline` not called, stdout empty — no
   `no executor_job_path` output.
 - No origin (`get_repository_identifier` → `None`): exit 2, error mentions
   "run from the repo root or pass --repo", `load_timeline` not called, stdout empty.
-- Unknown `--repo` (`ValueError`): exit 2, stdout empty.
+- Unknown `--repo` (`RepoSectionNotFoundError`): exit 2, stdout empty.
 - Exit codes, parametrized over the returned timeline: both parts ok → 0;
   only GitHub failed → 0; only Jenkins failed (e.g. "Jenkins not configured: …")
   → 0; both failed → 1; `github_not_found=True` with Jenkins loaded → 1.

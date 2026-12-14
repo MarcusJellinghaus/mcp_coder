@@ -30,8 +30,18 @@ def timeline_json(timeline: IssueTimeline) -> str:
 - Update the module docstring: renderers for table rows, plain text and JSON;
   text in local time, JSON in UTC.
 - Generic over `dataclasses.fields`: row types added later (#1835 / #1836)
-  serialise without change. Not `dataclasses.asdict` (it cannot add `kind`
+  serialise without change, provided none of their fields is named `kind`
+  (see the next bullet). Not `dataclasses.asdict` (it cannot add `kind`
   and fails on `timedelta`).
+- **`kind` is reserved.** A dataclass with a field named `kind` would
+  overwrite the type discriminator, so `_to_json` raises `ValueError`
+  (naming the type) for it instead of serialising it.
+- **Conditional — #1836 landed first:** if `timeline.py` has #1836's PR row
+  dataclass with a `kind` field (`opened` / `merged` / `closed`) when this step
+  is implemented, rename that field to `action` in this step (row class,
+  `load.py` mapping, `render.py` uses, their tests). If #1836 has not landed,
+  #1836 must not name a row field `kind` (use e.g. `action`); the `ValueError`
+  and its test enforce this.
 - **Conditional — #1835 landed first:** if `timeline.py` has a comment row
   type and `render.py` has #1835's withholding helper (`[untrusted @login] body
   withheld`) when this step is implemented, `_to_json` applies that helper to
@@ -42,6 +52,7 @@ def timeline_json(timeline: IssueTimeline) -> str:
 
 ```
 if is_dataclass(value) and not a class:
+    if any(f.name == "kind" for f in fields(value)): raise ValueError(f"{type name}: field 'kind' is reserved for the type name")
     return {"kind": type(value).__name__, **{f.name: _to_json(getattr(value, f.name)) for f in fields(value)}}
 if datetime: return value.astimezone(UTC).isoformat()
 if timedelta: return value.total_seconds()
@@ -74,6 +85,8 @@ In `test_render.py` (reuse `_period`, `_entry`, `_timeline`; parse with `json.lo
 - A datetime in a non-UTC zone comes out as the same instant ending in `+00:00`.
 - Part errors and `jenkins_note` appear with their values.
 - Output is a single line.
+- A test-local frozen dataclass with a field named `kind`, passed to
+  `_to_json` (directly or as a row of the timeline) → `ValueError`.
 - Only if #1835 landed first (see HOW): a timeline with an untrusted
   author's comment → the comment's body text does not appear anywhere in the
   JSON output, and the withheld form does; a trusted author's body does appear.
