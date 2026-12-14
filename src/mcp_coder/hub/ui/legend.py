@@ -1,7 +1,8 @@
-"""Help → Legend: colour swatches and examples as HTML in a non-modal dialog.
+"""Help → Legend: colour swatches, examples and symbols in a non-modal dialog.
 
 ``legend_html`` is a pure builder; its swatches go through ``theme.background``,
-the mapping the tree uses, so they match the rows in both themes.
+the mapping the tree uses, so they match the rows in both themes. The numbered
+Symbols section renders ``hub.core.legend.SYMBOLS``.
 """
 
 from __future__ import annotations
@@ -19,8 +20,8 @@ from PySide6.QtWidgets import (
 )
 
 from ..core.columns.jenkins import FAILED_BG, RUNNING_BG, SUCCESS_BG, WAITING_BG
+from ..core.legend import SYMBOLS
 from ..core.model import Attention
-from ..core.notify import ATTENTION_MARKER
 from .keep_alive import keep_until_finished
 from .theme import background, is_dark
 from .tree_model import ATTENTION_LEVELS, GREY
@@ -62,11 +63,8 @@ JENKINS_CELLS: tuple[tuple[str, str], ...] = (
 )
 """Jenkins cell state and its light background."""
 
-TASKS_TEXT = (
-    "Tasks column = open / total checkbox tasks in the issue body;"
-    " (d/t) after a parent's title = done / total sub-issues of the epic."
-)
-"""Meaning of the Tasks column and of the epic progress after a title."""
+SYMBOLS_HEADING = "<h3>Symbols</h3>"
+"""Heading of the numbered symbol list; the last section of the legend."""
 
 _LEVEL_ORDER = (Attention.YELLOW, Attention.RED, Attention.DARK_RED)
 
@@ -84,12 +82,26 @@ def _row(colour: str, label: str, text: str) -> str:
     return f'<tr><td bgcolor="{colour}" width="110">{label}</td><td>{text}</td></tr>'
 
 
+def _symbols_html() -> str:
+    """Return the Symbols heading and an ``<ol>`` of ``SYMBOLS``, one item per entry.
+
+    ``QTextBrowser`` numbers the items itself; they carry no colours, so the
+    list follows the light / dark theme.
+    """
+    items = "".join(
+        f"<li><b>{html.escape(entry.glyph)}</b>"
+        f" ({html.escape(entry.column.header)}): {html.escape(entry.meaning)}</li>"
+        for entry in SYMBOLS
+    )
+    return f"{SYMBOLS_HEADING}<ol>{items}</ol>"
+
+
 def legend_html(dark: bool) -> str:
     """Return the legend as HTML; swatches use the dark backgrounds when ``dark``.
 
     Returns:
         A heading, a table of attention levels, grey text and Jenkins cells,
-        then the "!" and Tasks explanations.
+        then the numbered Symbols list.
     """
     rows: list[str] = []
     for level in _LEVEL_ORDER:
@@ -111,12 +123,12 @@ def legend_html(dark: bool) -> str:
                 html.escape(f"Jenkins cell: build {state}"),
             )
         )
-    marker = html.escape(f"{ATTENTION_MARKER} = hover for the reason")
     return (
         "<h3>Row colour = attention</h3>"
-        '<table cellspacing="2" cellpadding="6">' + "".join(rows) + "</table>"
-        f"<p>{marker}</p>"
-        f"<p>{html.escape(TASKS_TEXT)}</p>"
+        '<table cellspacing="2" cellpadding="6">'
+        + "".join(rows)
+        + "</table>"
+        + _symbols_html()
     )
 
 

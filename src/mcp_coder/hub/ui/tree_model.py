@@ -104,7 +104,7 @@ ATTENTION_COLOURS: dict[Attention, QColor] = {
 
 NEXT_ACTION_HEADER_TIP = (
     f"Row colour = attention; hover a row's {ATTENTION_MARKER} for the reasons."
-    " Help → Legend explains the colours."
+    " Help → Legend explains the colours and symbols."
 )
 """Header tooltip of the Next Action column; Help → Legend has the full text."""
 

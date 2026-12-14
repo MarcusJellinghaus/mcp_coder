@@ -33,9 +33,9 @@ See [step_1.md](./steps/step_1.md)
 ### Step 2: Render the Symbols section in Help → Legend
 See [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation: update `tests/hub/ui/test_legend.py` first, then `_symbols_html()` / `SYMBOLS_HEADING` in `hub/ui/legend.py` (drop `TASKS_TEXT` and the `!` line) and `NEXT_ACTION_HEADER_TIP` in `hub/ui/tree_model.py`
-- [ ] Quality checks — fix all issues (include the `hub_ui_integration` legend tests)
-- [ ] Commit message prepared
+- [x] Implementation: update `tests/hub/ui/test_legend.py` first, then `_symbols_html()` / `SYMBOLS_HEADING` in `hub/ui/legend.py` (drop `TASKS_TEXT` and the `!` line) and `NEXT_ACTION_HEADER_TIP` in `hub/ui/tree_model.py`
+- [x] Quality checks — fix all issues (include the `hub_ui_integration` legend tests)
+- [x] Commit message prepared
 
 ## Pull Request
 
