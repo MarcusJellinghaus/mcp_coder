@@ -25,7 +25,8 @@ cites "doc scenario 5/7" — keep the scenario numbers 1–8.
 Add `### Session decision rules` under `## How It Works`, after `### Session States`,
 with these subsections, moved as-is from the docstring:
 
-- `#### Branch rules` — per-status branch handling (01 falls back to `main`; 04/07
+- `#### Branch rules` — opens with fix 3's link and one-line rule (this replaces the
+  docstring's "Session Lifecycle Rules" block, see below); then per-status branch handling (01 falls back to `main`; 04/07
   require exactly one linked branch; multiple linked branches → `!! Multi-branch`);
   restart behaviour (`git fetch origin` always; status change 01→04 auto-switch when
   clean); intervention sessions follow the same rules.
@@ -41,13 +42,24 @@ with these subsections, moved as-is from the docstring:
 Drop (the doc already covers it): "Cleanup Behavior", "Dirty Folder Protection", and the
 "Ineligible: …" line.
 
+"Session Lifecycle Rules" block (docstring lines 5–8), part by part:
+- "Sessions are created for issues at human_action statuses with commands" → dropped;
+  fix 3's one-line rule states the same.
+- "Eligible statuses: 01/04/07" → replaced by fix 3 (link + one-line rule), placed at the
+  top of `#### Branch rules`.
+- "Ineligible: …" → dropped (see above).
+
 Exactly three fixes, nothing else:
 1. Indicators use `->` as `workflows/vscodeclaude/status.py` emits: `→ Restart`,
    `→ Delete (with --cleanup)`, `→ Needs branch`, `→ Create and start` become
    `-> …` everywhere in the moved text. Arrows that are not indicator text
    (e.g. "VSCode running → (active)", `├─►`) stay.
-2. The dirty definition ("any output from `git status --porcelain`") becomes a link to
-   [Session States](#session-states).
+2. The dirty definition becomes a link to [Session States](#session-states). The
+   "any output from `git status --porcelain`" line goes with the dropped "Dirty Folder
+   Protection" section; in the moved Restart verification step 2c, "Check repo dirty
+   (git status --porcelain)" becomes "Check repo dirty (see
+   [Session States](#session-states))". No `git status --porcelain` dirty definition
+   remains in the moved text.
 3. The eligible-status list (01/04/07 only) is replaced by a link to
    [Issue Selection](#issue-selection) and one line: sessions open for labels with
    category `human_action` in `labels.json` (`get_human_action_labels()` in

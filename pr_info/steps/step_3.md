@@ -75,6 +75,8 @@ find_init_violations: allowed = INIT_EXCEPTIONS.get(rel_path, (frozenset(), ""))
 | `def foo() -> None: ...` | `mcp_coder/__init__.py` | False |
 | `def __getattr__(name): ...` | `mcp_coder/workflow_utils/__init__.py` | True |
 | `def foo() -> None: ...` | `mcp_coder/workflow_utils/__init__.py` | False |
+| `try:\n    import y\nexcept ImportError:\n    pass\n` | `mcp_coder/pkg/__init__.py` | False |
+| `def __getattr__(name): ...` | `mcp_coder/pkg/__init__.py` | False |
 
 ```python
 _ALLOWED_SOURCE = '''"""Doc."""
