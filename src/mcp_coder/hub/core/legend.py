@@ -17,8 +17,10 @@ from .columns.base import ColumnSpec
 from .columns.basic import (
     BLOCKER_MARKER,
     ISSUE_COLUMN,
+    LABEL_FAVOURITE_TIP,
     LABEL_MARKER,
     LOCAL_FAVOURITE_MARKER,
+    LOCAL_FAVOURITE_TIP,
     NEXT_ACTION_COLUMN,
     PINNED_MARKER,
     STATUS_COLUMN,
@@ -53,10 +55,8 @@ SYMBOLS: tuple[SymbolEntry, ...] = (
         TITLE_COLUMN,
         "has an open blocker; the Blocked by column names it",
     ),
-    SymbolEntry(PINNED_MARKER.strip(), TITLE_COLUMN, "pinned by GitHub label"),
-    SymbolEntry(
-        LOCAL_FAVOURITE_MARKER.strip(), TITLE_COLUMN, "starred on this machine"
-    ),
+    SymbolEntry(PINNED_MARKER.strip(), TITLE_COLUMN, LABEL_FAVOURITE_TIP),
+    SymbolEntry(LOCAL_FAVOURITE_MARKER.strip(), TITLE_COLUMN, LOCAL_FAVOURITE_TIP),
     SymbolEntry(
         progress_text(2, 5),
         TITLE_COLUMN,
