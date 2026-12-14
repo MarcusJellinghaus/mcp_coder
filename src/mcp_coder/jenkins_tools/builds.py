@@ -15,6 +15,7 @@ import sys
 from mcp_coder.jenkins_operations import BuildInfo, JenkinsClient, JenkinsError
 from mcp_coder.jenkins_operations.builds import VALID_STATUSES, validate_statuses
 from mcp_coder.jenkins_operations.client import create_jenkins_client
+from mcp_coder.utils.argparse_types import positive_int
 from mcp_coder.utils.repo_config import configured_executor_jobs
 
 
@@ -54,27 +55,6 @@ def parse_pattern(value: str) -> re.Pattern[str]:
         return re.compile(value)
     except re.error as e:
         raise argparse.ArgumentTypeError(f"invalid regex '{value}': {e}") from e
-
-
-def positive_int(value: str) -> int:
-    """Parse a positive integer for argparse.
-
-    Args:
-        value: Integer string
-
-    Returns:
-        The parsed integer
-
-    Raises:
-        argparse.ArgumentTypeError: If value is not an integer of at least 1
-    """
-    try:
-        number = int(value)
-    except ValueError as e:
-        raise argparse.ArgumentTypeError(f"invalid integer: '{value}'") from e
-    if number < 1:
-        raise argparse.ArgumentTypeError(f"must be at least 1, got {number}")
-    return number
 
 
 def add_selection_args(

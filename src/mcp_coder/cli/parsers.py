@@ -12,6 +12,7 @@ import sys
 from pathlib import Path
 from typing import Any, NoReturn
 
+from ..utils.argparse_types import positive_int
 from ..workflow_steps.constants import CI_MAX_FIX_ATTEMPTS
 from .command_catalog import COMMAND_DESCRIPTIONS
 from .shared_args import (
@@ -321,26 +322,6 @@ def add_config_parsers(subparsers: Any) -> None:
     )
 
 
-def _positive_int(value: str) -> int:
-    """Validate a positional issue number is a positive integer.
-
-    Returns:
-        Validated positive integer value.
-
-    Raises:
-        ArgumentTypeError: If value is not an integer of at least 1.
-    """
-    try:
-        ivalue = int(value)
-    except ValueError as exc:
-        raise argparse.ArgumentTypeError(
-            f"issue must be an integer, got '{value}'"
-        ) from exc
-    if ivalue < 1:
-        raise argparse.ArgumentTypeError(f"issue must be positive, got {ivalue}")
-    return ivalue
-
-
 def add_issue_timeline_parser(subparsers: Any) -> None:
     """Add the issue-timeline command parser."""
     parser = subparsers.add_parser(
@@ -355,7 +336,7 @@ def add_issue_timeline_parser(subparsers: Any) -> None:
             "     directory, usage error)"
         ),
     )
-    parser.add_argument("issue", type=_positive_int, help="GitHub issue or PR number")
+    parser.add_argument("issue", type=positive_int, help="GitHub issue or PR number")
     parser.add_argument(
         "--repo",
         metavar="REPO",
