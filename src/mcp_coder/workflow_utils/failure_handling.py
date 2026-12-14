@@ -55,6 +55,11 @@ FIELD_ORDER: tuple[str, ...] = (
     "Build",
 )
 
+FAILURE_KINDS: tuple[str, ...] = ("Failed", "Handed Off", "Crashed")
+
+_HEADING_PREFIX = "## ❌ "
+_BUILD_PREFIX = "**Build:** "
+
 
 @dataclass(frozen=True)
 class WorkflowFailure:
@@ -231,7 +236,8 @@ def build_failure_comment(
     Args:
         target: Project directory or GitHub repo URL.
         title: Workflow title, e.g. ``"Implementation"``.
-        kind: ``"Failed"``, ``"Handed Off"`` or ``"Crashed"``.
+        kind: One of ``FAILURE_KINDS``: ``"Failed"``, ``"Handed Off"`` or
+            ``"Crashed"``.
         fields: Caller fields as ``(label, value)``; ``None`` values are skipped.
         elapsed: Optional elapsed seconds.
         extra_section: Optional free-form section appended at the end.
@@ -248,11 +254,84 @@ def build_failure_comment(
         ("Build", os.environ.get("BUILD_URL") or None),
     ]
     kept = sorted((f for f in all_fields if f[1] is not None), key=_order_key)
-    lines = [f"## ❌ {title} {kind}"]
+    lines = [f"{_HEADING_PREFIX}{title} {kind}"]
     lines.extend(f"**{label}:** {value}" for label, value in kept)
     if extra_section:
         lines.extend(["", extra_section])
     return "\n".join(lines)
+
+
+@dataclass(frozen=True)
+class FailureComment:
+    """Parsed workflow failure / hand-off / crash comment.
+
+    Inverse of :func:`build_failure_comment` for the parts the hub shows.
+
+    Attributes:
+        title: Workflow title, e.g. ``"Implementation"``.
+        kind: One of ``FAILURE_KINDS``.
+        error: First line of the ``Error`` value, or ``None``.
+        reason: First line of the ``Reason`` value, or ``None``.
+        build_url: Value of the first ``**Build:** `` line, or ``None``.
+    """
+
+    title: str
+    kind: str
+    error: str | None
+    reason: str | None
+    build_url: str | None
+
+
+def parse_failure_comment(body: str) -> FailureComment | None:
+    """Parse a comment built by :func:`build_failure_comment`.
+
+    Fields are read from the lines after the heading up to the first blank
+    line, so an extra section is never read as a field and only the first
+    line of a multi-line value is kept. ``Build`` is searched in the whole
+    body, because a blank line inside an ``Error`` value ends the field
+    block before it.
+
+    Args:
+        body: Issue comment body, with LF or CRLF line endings.
+
+    Returns:
+        The parsed comment, or ``None`` when the first line is not a workflow
+        heading with one of ``FAILURE_KINDS`` and a non-empty title.
+    """
+    lines = body.splitlines()
+    if not lines or not lines[0].startswith(_HEADING_PREFIX):
+        return None
+    heading = lines[0][len(_HEADING_PREFIX) :].strip()
+    kind = next((k for k in FAILURE_KINDS if heading.endswith(f" {k}")), None)
+    if kind is None:
+        return None
+    title = heading[: -len(kind)].strip()
+    if not title:
+        return None
+
+    fields: dict[str, str] = {}
+    for line in lines[1:]:
+        if not line.strip():
+            break
+        if line.startswith("**") and ":** " in line:
+            label, value = line[2:].split(":** ", 1)
+            fields.setdefault(label, value.strip())
+
+    build_url = next(
+        (
+            line[len(_BUILD_PREFIX) :].strip()
+            for line in lines
+            if line.startswith(_BUILD_PREFIX)
+        ),
+        None,
+    )
+    return FailureComment(
+        title=title,
+        kind=kind,
+        error=fields.get("Error") or None,
+        reason=fields.get("Reason") or None,
+        build_url=build_url or None,
+    )
 
 
 def log_failure_banner(failure: WorkflowFailure) -> None:

@@ -7,9 +7,12 @@ from unittest.mock import patch
 import pytest
 
 from mcp_coder.workflow_utils.failure_handling import (
+    FAILURE_KINDS,
     FIELD_ORDER,
+    FailureComment,
     _branch_head,
     build_failure_comment,
+    parse_failure_comment,
 )
 
 MODULE = "mcp_coder.workflow_utils.failure_handling"
@@ -159,3 +162,111 @@ class TestBranchHead:
             ),
         ):
             assert _branch_head(PROJECT_DIR) == ("feat", "abc1234")
+
+
+class TestParseFailureComment:
+    """Tests for parse_failure_comment, with input built by build_failure_comment."""
+
+    @pytest.mark.parametrize("kind", FAILURE_KINDS)
+    def test_round_trip_title_and_kind(self, kind: str) -> None:
+        with patch.dict(os.environ, {}, clear=True):
+            body = _build(title="Fix Conflict", kind=kind)
+        parsed = parse_failure_comment(body)
+        assert parsed is not None
+        assert parsed.title == "Fix Conflict"
+        assert parsed.kind == kind
+
+    def test_error_present(self) -> None:
+        with patch.dict(os.environ, {}, clear=True):
+            body = _build(
+                title="T",
+                kind="Failed",
+                fields=[("Stage", "s"), ("Error", "boom")],
+            )
+        parsed = parse_failure_comment(body)
+        assert parsed is not None
+        assert parsed.error == "boom"
+        assert parsed.reason is None
+
+    def test_only_reason(self) -> None:
+        with patch.dict(os.environ, {}, clear=True):
+            body = _build(title="T", kind="Handed Off", fields=[("Reason", "why")])
+        parsed = parse_failure_comment(body)
+        assert parsed is not None
+        assert parsed.error is None
+        assert parsed.reason == "why"
+
+    def test_neither_error_nor_reason(self) -> None:
+        with patch.dict(os.environ, {}, clear=True):
+            body = _build(title="T", kind="Crashed", fields=[("Stage", "s")])
+        parsed = parse_failure_comment(body)
+        assert parsed is not None
+        assert parsed.error is None
+        assert parsed.reason is None
+
+    def test_build_url_set(self) -> None:
+        with patch.dict(os.environ, {"BUILD_URL": BUILD_URL}, clear=True):
+            body = _build(title="T", kind="Failed", fields=[("Error", "e")])
+        parsed = parse_failure_comment(body)
+        assert parsed is not None
+        assert parsed.build_url == BUILD_URL
+
+    def test_build_url_unset(self) -> None:
+        with patch.dict(os.environ, {}, clear=True):
+            body = _build(title="T", kind="Failed", fields=[("Error", "e")])
+        parsed = parse_failure_comment(body)
+        assert parsed is not None
+        assert parsed.build_url is None
+
+    def test_error_with_blank_lines(self) -> None:
+        with patch.dict(os.environ, {"BUILD_URL": BUILD_URL}, clear=True):
+            body = _build(
+                title="T", kind="Failed", fields=[("Error", "stderr:\n\nline")]
+            )
+        parsed = parse_failure_comment(body)
+        assert parsed is not None
+        assert parsed.error == "stderr:"
+        assert parsed.build_url == BUILD_URL
+
+    def test_extra_section_not_read_as_field(self) -> None:
+        with patch.dict(os.environ, {}, clear=True):
+            body = _build(
+                title="T",
+                kind="Failed",
+                fields=[("Reason", "r")],
+                extra_section="**Error:** other",
+            )
+        parsed = parse_failure_comment(body)
+        assert parsed is not None
+        assert parsed.error is None
+        assert parsed.reason == "r"
+
+    def test_crlf_parses_the_same(self) -> None:
+        with patch.dict(os.environ, {"BUILD_URL": BUILD_URL}, clear=True):
+            body = _build(
+                title="Fix Conflict",
+                kind="Failed",
+                fields=[("Error", "e"), ("Reason", "r")],
+            )
+        expected = FailureComment(
+            title="Fix Conflict",
+            kind="Failed",
+            error="e",
+            reason="r",
+            build_url=BUILD_URL,
+        )
+        assert parse_failure_comment(body) == expected
+        assert parse_failure_comment(body.replace("\n", "\r\n")) == expected
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            "just a plain comment",
+            "",
+            "## ❌ Something else",
+            "## ❌ Failed",
+            "intro line\n## ❌ Implementation Failed\n**Error:** e",
+        ],
+    )
+    def test_foreign_comments(self, body: str) -> None:
+        assert parse_failure_comment(body) is None
