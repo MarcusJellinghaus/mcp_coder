@@ -46,7 +46,8 @@ def test_load_runs_on_long_pool_and_resolves(
 
     assert engine.load_build_phases(JOB, 7).result(timeout=5) is value
 
-    [(thread, (job_path, number, now))] = calls
+    assert len(calls) == 1
+    thread, (job_path, number, now) = calls[0]
     assert thread.startswith("hub-action-long-")
     assert (job_path, number) == (JOB, 7)
     assert now.tzinfo is not None

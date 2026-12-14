@@ -519,7 +519,9 @@ def test_table_rows_busy_period_has_build_children() -> None:
 
 
 def test_table_rows_build_rows_carry_build() -> None:
-    busy, close, top = table_rows(TIMELINE)
+    rows = table_rows(TIMELINE)
+    assert len(rows) == 3
+    busy, close, top = rows[0], rows[1], rows[2]
     assert [child.build for child in busy.children] == [
         ("Windows-Agents/Executor", 10),
         ("Windows-Agents/Executor", 11),
