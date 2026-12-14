@@ -70,8 +70,8 @@ Exit codes: refusal → 1; dry run → 0; otherwise unchanged.
 `test_init.py`:
 - `TestInitParser`: `init` defaults → `update is False`, `dry_run is False`;
   `init --just-skills --update --dry-run` sets all three.
-- update via `execute_init` (`Namespace(..., update=True, dry_run=False)`): a differing target
-  file is overwritten, return 0.
+- update via `execute_init` (`Namespace(..., just_skills=True, update=True, dry_run=False)`,
+  so the config step never runs): a differing target file is overwritten, return 0.
 - dry run via `execute_init` (`update=True, dry_run=True`, `just_skills=False`, patch
   `create_default_config`): return 0, the differing file is unchanged, no `.gitignore` and no
   `.mcp-file-access` created, `create_default_config` not called.
