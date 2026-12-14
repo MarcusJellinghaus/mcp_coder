@@ -76,15 +76,18 @@ _TASK_REASONS = [
     ("mcp_unavailable", "mcp_unavailable"),
 ]
 
+# A check-stage `error` (tool timeout, missing tool, config error) is check_error
+_CHECK_REASONS = [("error", "check_error"), *_TASK_REASONS[1:]]
+
 
 class TestTaskCheckAbort:
     """Per-task outcomes are rescued only when they come from the check stage."""
 
-    @pytest.mark.parametrize("task_reason,fail_reason", _TASK_REASONS)
+    @pytest.mark.parametrize("task_reason,fail_reason", _CHECK_REASONS)
     def test_check_abort_is_rescued(
         self, mocks: _Mocks, tmp_path: Path, task_reason: str, fail_reason: str
     ) -> None:
-        """A check-stage abort commits first; the reason is unchanged."""
+        """A check-stage abort commits first; an `error` becomes check_error."""
         mocks.task.side_effect = [
             TaskOutcome(False, task_reason, "detail", checks_failed=True)
         ]
@@ -131,7 +134,7 @@ class TestFinalCheckAbort:
     @pytest.mark.parametrize(
         "status,fail_reason",
         [
-            ("error", "general"),
+            ("error", "check_error"),
             ("blocked", "blocked"),
             ("timeout", "timeout"),
             ("mcp_unavailable", "mcp_unavailable"),
@@ -161,16 +164,16 @@ class TestFinalCheckAbort:
         assert reason == "checks_exhausted"
         assert message.endswith(" — rescue commit: commit failed: x")
 
-    def test_config_error_is_general_with_message(
+    def test_config_error_is_check_error_with_message(
         self, mocks: _Mocks, tmp_path: Path
     ) -> None:
-        """A config ValueError surfaces as general with its message."""
+        """A config ValueError surfaces as check_error with its message."""
         mocks.check.return_value = CheckOutcome("error", "bad toolkit config")
 
         assert run_implement_workflow(tmp_path, "claude") == 1
 
         assert _failure(mocks) == (
-            "general",
+            "check_error",
             "Final checks",
             f"bad toolkit config{_SUFFIX}",
         )

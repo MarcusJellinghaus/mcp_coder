@@ -112,13 +112,19 @@ class TestFinalCheckGate:
         assert message == f"{detail}{_SUFFIX}"
         assert f"after {MAX_FIX_TURNS} fix turns" not in message
 
-    def test_error_is_general_with_detail(self, mocks: _Mocks, tmp_path: Path) -> None:
-        """A config or tool error fails as general; the detail is the message."""
+    def test_error_is_check_error_with_detail(
+        self, mocks: _Mocks, tmp_path: Path
+    ) -> None:
+        """A config or tool error fails as check_error; the detail is the message."""
         mocks.check.return_value = CheckOutcome("error", "bad toolkit config")
 
         assert run_implement_workflow(tmp_path, "claude") == 1
 
-        assert _failure(mocks) == ("general", _STAGE, f"bad toolkit config{_SUFFIX}")
+        assert _failure(mocks) == (
+            "check_error",
+            _STAGE,
+            f"bad toolkit config{_SUFFIX}",
+        )
         mocks.finalisation.assert_not_called()
 
     def test_blocked(self, mocks: _Mocks, tmp_path: Path) -> None:

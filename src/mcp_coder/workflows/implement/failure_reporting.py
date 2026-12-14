@@ -42,6 +42,10 @@ FAILURE_LABELS: dict[str, str] = {
     # The LLM rejected the credentials. Shares the general label too; the
     # Category and the error text tell the operator to log in again.
     "auth": "implementing_failed",
+    # A check stage returned an `error` result (tool timeout, missing tool,
+    # toolkit config error). Shares the general label so the label set and
+    # the coordinator stay unchanged.
+    "check_error": "implementing_failed",
 }
 
 # Maps a reason -> the human-readable Category text used in the failure
@@ -59,6 +63,7 @@ CATEGORY_DISPLAY: dict[str, str] = {
     "branch_moved": "Branch Moved",
     "checks_exhausted": "Checks Exhausted",
     "auth": "Auth",
+    "check_error": "Check Error",
 }
 
 

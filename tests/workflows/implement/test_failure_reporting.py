@@ -101,6 +101,11 @@ class TestFailureLabels:
         assert FAILURE_LABELS["auth"] == "implementing_failed"
         assert CATEGORY_DISPLAY["auth"] == "Auth"
 
+    def test_check_error_maps_to_implementing_failed(self) -> None:
+        """A check-stage error reuses the general label with its own Category."""
+        assert FAILURE_LABELS["check_error"] == "implementing_failed"
+        assert CATEGORY_DISPLAY["check_error"] == "Check Error"
+
     def test_labels_and_display_share_keys(self) -> None:
         """Every reason has both a label and a Category display."""
         assert FAILURE_LABELS.keys() == CATEGORY_DISPLAY.keys()
@@ -223,6 +228,10 @@ class TestFailComment:
         result = _fail_comment("no_progress_after_retries")
 
         assert "**Category:** No Progress After Retries" in result
+
+    def test_check_error_renders_check_error_category(self) -> None:
+        """Reason 'check_error' renders 'Check Error' (not 'General')."""
+        assert "**Category:** Check Error" in _fail_comment("check_error")
 
     def test_next_step_renders_field(self) -> None:
         """A given next_step renders its field and the branch_moved category."""

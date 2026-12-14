@@ -16,7 +16,7 @@ Configuration reference: [toolkits](../configuration/toolkits.md).
 
 - **Behaviour change.** `implement_task` runs `check@quick` after each task; `implement_final` runs `check@standard` and `test@quick` after the last task, as a gate. Checks run before tests. Each binding run gets up to 3 LLM fix turns.
   - At the cap, a task commits and continues; the final check fails the run (`checks_exhausted`, label `implementing_failed`).
-  - An `error` result aborts the step.
+  - An `error` result aborts the step (Category `Check Error`, label `implementing_failed`).
   - Every check-stage abort makes a rescue commit `wip(implement): checks failed (<reason>)` and pushes it.
 - **Opt out of the per-task check:** `implement_task = []` under `[tool.mcp-coder.toolkit.bindings]`.
 - **Relax the gate per repo:** `implement_final = ["check@quick", "test@quick"]`, or `[]` to turn it off.
