@@ -60,12 +60,16 @@ class TableRow:
             on GitHub of a comment row; ``None`` for other rows.
         children: A period's builds and comments, merged by time; a build's
             comments. Comment and PR rows have none.
+        build: ``(job_path, number)`` of a build row; set on build rows only.
+            Other rows may carry a ``url`` too, so the URL does not mark a
+            build row.
     """
 
     cells: Cells
     tooltip: str
     url: str | None
     children: tuple[TableRow, ...] = ()
+    build: tuple[str, int] | None = None
 
 
 def format_duration(delta: timedelta) -> str:
@@ -272,7 +276,8 @@ def _comment_row(comment: CommentEntry, now: datetime) -> TableRow:
 def _build_row(entry: BuildEntry, now: datetime) -> TableRow:
     url = console_url(entry.build)
     children = tuple(_comment_row(comment, now) for comment in entry.comments)
-    return TableRow(row_cells(entry, now), url, url, children)
+    build = (entry.build.job_path, entry.build.number)
+    return TableRow(row_cells(entry, now), url, url, children, build)
 
 
 def _child_row(row: BuildEntry | CommentEntry, now: datetime) -> TableRow:

@@ -55,6 +55,7 @@ from mcp_coder.hub.core.settings import (
 )
 from mcp_coder.hub.core.sources.base import PollContext
 from mcp_coder.hub.core.view_modes import VIEW_MODES
+from mcp_coder.services.issue_timeline.build_phases import BuildPhases
 from tests.hub.builders import NOW, make_registry, make_snapshot, select_all
 
 
@@ -122,6 +123,8 @@ class FakeEngine:  # pylint: disable=too-many-instance-attributes
         self.extra_labels_set: list[list[str]] = []
         self.refreshes: list[tuple[str | None, bool]] = []
         self.refresh_future: Future[RefreshOutcome] = resolved(RefreshOutcome.DONE)
+        self.build_phases_calls: list[tuple[str, int]] = []
+        self.build_phases_result: BuildPhases | BaseException | None = None
 
     def start(self) -> None:
         """Record the start."""
@@ -208,6 +211,21 @@ class FakeEngine:  # pylint: disable=too-many-instance-attributes
         """Record the call; return ``refresh_future``."""
         self.refreshes.append((source, full))
         return self.refresh_future
+
+    def load_build_phases(self, job_path: str, number: int) -> Future[BuildPhases]:
+        """Record the call; return a future of ``build_phases_result``.
+
+        A ``BuildPhases`` resolves the future, an exception fails it; with
+        ``None`` the future stays pending.
+        """
+        self.build_phases_calls.append((job_path, number))
+        future: Future[BuildPhases] = Future()
+        outcome = self.build_phases_result
+        if isinstance(outcome, BaseException):
+            future.set_exception(outcome)
+        elif outcome is not None:
+            future.set_result(outcome)
+        return future
 
 
 def wait_for(predicate: Callable[[], bool], timeout: float = 5.0) -> None:

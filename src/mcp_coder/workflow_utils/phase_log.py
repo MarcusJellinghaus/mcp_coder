@@ -6,6 +6,10 @@ free text::
     phase=<name> event=start workflow=<w>[ step=<s>]
     phase=<name> event=end status=<ok|error|exit> duration_s=<n.n> workflow=<w>[ step=<s>]
 
+``mcp_coder.jenkins_operations.phase_timeline`` parses these lines and this
+module's logger name (``PHASE_LOGGER``) without importing this module: change
+both together.
+
 INFO lines are hidden when the log level is OUTPUT; the coordinator runs
 workflows at INFO by default. They stay INFO for ``status=error`` too, because
 Jenkins marks builds UNSTABLE on WARNING / ERROR lines.

@@ -1,16 +1,14 @@
 """Tests for ``phase_spans``: pairing log_phase lines of a Jenkins console."""
 
-import importlib
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
-# The tool modules live in tools/workflow_timing (put on sys.path by conftest.py);
-# import them by name at runtime, as the scripts do.
-_sources = importlib.import_module("_sources")
-
-phase_spans = _sources.phase_spans
-PhaseSpan = _sources.PhaseSpan
+from mcp_coder.jenkins_operations.phase_timeline import (
+    PhaseSpan,
+    console_offset,
+    phase_spans,
+)
 
 _LOGGER = "mcp_coder.workflow_utils.phase_log - INFO - "
 _WF = "workflow=review-implementation"
@@ -246,3 +244,57 @@ def test_phase_spans_ignores_non_phase_json_records() -> None:
     )
 
     assert not phase_spans(lines)
+
+
+def _stamped(utc: str, local: str) -> str:
+    """A console line with a Timestamper ISO prefix and an asctime."""
+    return f"[{utc}Z] {local} - mcp_coder.x - INFO - hello"
+
+
+def test_console_offset_cet() -> None:
+    text = _stamped("2026-12-08T10:00:00.000", "2026-12-08 11:00:00,000")
+
+    assert console_offset(text) == timedelta(hours=1)
+
+
+def test_console_offset_rounds_skew_to_quarter_hour() -> None:
+    text = _stamped("2026-12-08T10:00:02.900", "2026-12-08 11:00:00,000")
+
+    assert console_offset(text) == timedelta(hours=1)
+
+
+def test_console_offset_negative_zone() -> None:
+    text = _stamped("2026-12-08T15:00:00.000", "2026-12-08 10:00:00,000")
+
+    assert console_offset(text) == timedelta(hours=-5)
+
+
+def test_console_offset_half_hour_zone() -> None:
+    text = _stamped("2026-12-08T10:00:00", "2026-12-08 15:30:00,000")
+
+    assert console_offset(text) == timedelta(hours=5, minutes=30)
+
+
+def test_console_offset_none_without_iso_prefix() -> None:
+    text = "\n".join(
+        [
+            "2026-12-08 11:00:00,000 - mcp_coder.x - INFO - no prefix",
+            "[10:00:00] 2026-12-08 11:00:00,000 - mcp_coder.x - INFO - short prefix",
+        ]
+    )
+
+    assert console_offset(text) is None
+    assert console_offset("") is None
+
+
+def test_console_offset_first_matching_line_wins() -> None:
+    text = "\n".join(
+        [
+            "Started by user AutoRunner",
+            "[10:00:00] 2026-12-08 11:00:00,000 - mcp_coder.x - INFO - short prefix",
+            _stamped("2026-12-08T10:00:00.000", "2026-12-08 12:00:00,000"),
+            _stamped("2026-12-08T10:00:00.000", "2026-12-08 11:00:00,000"),
+        ]
+    )
+
+    assert console_offset(text) == timedelta(hours=2)

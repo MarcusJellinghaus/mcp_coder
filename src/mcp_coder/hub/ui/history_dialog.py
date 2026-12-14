@@ -5,9 +5,10 @@ for an open issue replaces its content and raises it. The timeline is a tree:
 one row per period, the builds of a period as its collapsed children. Issue
 comments are rows too: children of their build or period, else top level.
 Double-clicking a build opens its console, a comment opens it on GitHub, a PR
-row its pull request, all with the desktop's browser; Copy as text puts the
-full-detail text on the clipboard. Never imports ``extensions``:
-``extensions`` imports this module.
+row its pull request, all with the desktop's browser. Build rows have a
+context menu: "Build timeline…" opens the build's phase timeline dialog,
+"Open console" its console. Copy as text puts the full-detail text on the
+clipboard. Never imports ``extensions``: ``extensions`` imports this module.
 """
 
 from __future__ import annotations
@@ -15,13 +16,14 @@ from __future__ import annotations
 import html
 from functools import partial
 
-from PySide6.QtCore import Qt, QUrl
+from PySide6.QtCore import QPoint, Qt, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
     QDialogButtonBox,
     QLabel,
+    QMenu,
     QTreeWidget,
     QTreeWidgetItem,
     QVBoxLayout,
@@ -40,6 +42,7 @@ from mcp_coder.services.issue_timeline.timeline import IssueTimeline
 from ..core.model import IssueKey, RepoName
 from ..core.results import ActionResult
 from .base import HubEngineLike, RunAction
+from .build_timeline_dialog import BuildTimelineDialog, open_build_timeline_dialog
 from .keep_alive import keep_until_finished
 
 __all__ = ["DIALOGS", "HistoryDialog", "open_history_dialog"]
@@ -48,13 +51,18 @@ DIALOGS: dict[IssueKey, HistoryDialog] = {}
 """Open history dialogs by issue; tests clear it."""
 
 _URL_ROLE = Qt.ItemDataRole.UserRole
+_BUILD_ROLE = Qt.ItemDataRole.UserRole + 1
+"""``(job_path, number)`` of a build row, in column 0."""
 
 
 class HistoryDialog(QDialog):
     """Non-modal, read-only timeline of one issue; deletes itself when closed."""
 
-    def __init__(self, key: IssueKey, parent: QWidget | None = None) -> None:
+    def __init__(
+        self, key: IssueKey, engine: HubEngineLike, parent: QWidget | None = None
+    ) -> None:
         super().__init__(parent)
+        self._engine = engine
         self.setWindowTitle(f"History — {key[0]}#{key[1]}")
         self.setModal(False)
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
@@ -69,6 +77,9 @@ class HistoryDialog(QDialog):
         self.tree.setHeaderLabels(list(COLUMNS))
         # pylint: disable-next=no-member  # inherited Qt signal
         self.tree.itemDoubleClicked.connect(_open_item)
+        self.tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        # pylint: disable-next=no-member  # inherited Qt signal
+        self.tree.customContextMenuRequested.connect(self._show_menu)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close, self)
         copy = buttons.addButton("Copy as text", QDialogButtonBox.ButtonRole.ActionRole)
         copy.clicked.connect(self._copy)  # pylint: disable=no-member
@@ -90,6 +101,33 @@ class HistoryDialog(QDialog):
         for column in range(len(COLUMNS)):
             self.tree.resizeColumnToContents(column)
 
+    def build_menu(self, item: QTreeWidgetItem | None) -> QMenu | None:
+        """Return the context menu of a build row; ``None`` for any other row."""
+        if item is None:
+            return None
+        build = item.data(0, _BUILD_ROLE)
+        if not build:
+            return None
+        job_path, number = build  # Qt may hand the tuple back as a list
+        menu = QMenu(self)
+        timeline = menu.addAction("Build timeline…")
+        # pylint: disable-next=no-member  # inherited Qt signal
+        timeline.triggered.connect(
+            lambda: open_build_timeline_dialog(
+                (job_path, number), self._engine, self.parentWidget()
+            )
+        )
+        console = menu.addAction("Open console")
+        # pylint: disable-next=no-member  # inherited Qt signal
+        console.triggered.connect(lambda: _open_item(item, 0))
+        return menu
+
+    def _show_menu(self, pos: QPoint) -> None:
+        """Show the context menu of the row at ``pos``, if it has one."""
+        menu = self.build_menu(self.tree.itemAt(pos))
+        if menu is not None:
+            menu.exec(self.tree.viewport().mapToGlobal(pos))
+
     def _copy(self) -> None:
         """Put the full-detail timeline text on the clipboard."""
         QApplication.clipboard().setText(self.text)
@@ -101,7 +139,8 @@ def _item(row: TableRow) -> QTreeWidgetItem:
     The cells are plain text. The tooltip is escaped and forced to rich text
     (``<qt>``) so Qt never guesses the format of the plain text; ``<br>``
     keeps the line breaks of a multi-line tooltip. The row's URL (a build's
-    console or a comment on GitHub) is stored in ``UserRole`` of column 0.
+    console or a comment on GitHub) is stored in ``UserRole`` of column 0, a
+    build row's ``(job_path, number)`` in ``_BUILD_ROLE``.
     """
     item = QTreeWidgetItem(list(row.cells))
     tooltip = "<qt>" + html.escape(row.tooltip).replace("\n", "<br>")
@@ -109,6 +148,8 @@ def _item(row: TableRow) -> QTreeWidgetItem:
         item.setToolTip(column, tooltip)
     if row.url:
         item.setData(0, _URL_ROLE, row.url)
+    if row.build:
+        item.setData(0, _BUILD_ROLE, row.build)
     item.addChildren([_item(child) for child in row.children])
     return item
 
@@ -136,7 +177,7 @@ def open_history_dialog(
     Raises:
         TypeError: An ok result carries no ``IssueTimeline``.
     """
-    del repo, engine, run_action
+    del repo, run_action
     if not result.ok or key is None:
         return
     payload = result.payload
@@ -144,12 +185,14 @@ def open_history_dialog(
         raise TypeError(f"history result without an IssueTimeline: {payload!r}")
     dialog = DIALOGS.get(key)
     if dialog is None:
+        # Read after the load: a build timeline dialog may be active by now.
         parent = QApplication.activeWindow()
-        # Never parent to another history dialog: closing it (WA_DeleteOnClose)
-        # would destroy this one too.
-        if isinstance(parent, HistoryDialog):
+        # Never parent to a history or build timeline dialog: closing it
+        # (WA_DeleteOnClose) would destroy this one too, and parent chains
+        # would keep growing.
+        if isinstance(parent, (HistoryDialog, BuildTimelineDialog)):
             parent = parent.parentWidget()
-        dialog = HistoryDialog(key, parent)
+        dialog = HistoryDialog(key, engine, parent)
         DIALOGS[key] = dialog
         forget = partial(_forget, key, dialog)
         dialog.finished.connect(forget)  # pylint: disable=no-member

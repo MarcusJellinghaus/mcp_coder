@@ -14,6 +14,7 @@ from mcp_coder.hub.core.columns.base import ColumnSpec
 from mcp_coder.hub.core.model import IssueKey, RepoName
 from mcp_coder.hub.core.results import ActionResult, RefreshOutcome
 from mcp_coder.hub.core.ui_registry import ToggleTarget
+from mcp_coder.services.issue_timeline.build_phases import BuildPhases
 
 __all__ = ["HubEngineLike", "RunAction", "UiActionHandler", "locked_by_no_launch"]
 
@@ -41,6 +42,9 @@ class HubEngineLike(ToggleTarget, Protocol):
         repo: RepoName | None = None,
     ) -> Future[ActionResult]:
         """Run a registered action; the future resolves to its result."""
+
+    def load_build_phases(self, job_path: str, number: int) -> Future[BuildPhases]:
+        """Load one build's phase timeline; the future resolves off the UI thread."""
 
     def refresh(
         self, source: str | None = None, full: bool = False

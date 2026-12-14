@@ -5,6 +5,9 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from concurrent.futures import Future
 
+from mcp_coder.services.issue_timeline import build_phases
+from mcp_coder.services.issue_timeline.build_phases import BuildPhases
+
 from .actions.base import ActionContext
 from .columns.base import ColumnSpec
 from .engine_actions import ActionRunner
@@ -17,12 +20,25 @@ from .filters import (
     merge_column_filters,
 )
 from .model import IssueKey, RepoName
+from .rate_budget import utc_now
 from .results import ActionResult
 from .rows.extra_labels import EXTRA_LABELS_KEY, clean_extra_labels
 from .rows.favourites import toggle_local_favourite
 from .workers import DaemonWorkers
 
 __all__ = ["EngineCommands"]
+
+
+def _load_build_phases_now(job_path: str, number: int) -> BuildPhases:
+    """Load one build's phases with ``now`` read when the job runs.
+
+    The long pool may be busy, so a time read at submit could be older than
+    the build data and cut a running build's trailing pipeline time.
+
+    Returns:
+        The build's phase timeline.
+    """
+    return build_phases.load_build_phases(job_path, number, utc_now())
 
 
 class EngineCommands(EnginePublish):
@@ -62,6 +78,25 @@ class EngineCommands(EnginePublish):
             repo=repo,
         )
         return self._action_runner.run(action_id, key, repo, ctx)
+
+    def load_build_phases(self, job_path: str, number: int) -> Future[BuildPhases]:
+        """Load one build's phase timeline on the long-running pool.
+
+        Not on the publish worker: a Jenkins load there would stall every
+        snapshot publish. Not an action: build rows are not hub rows.
+
+        Returns:
+            The load's future; already resolved with ``RuntimeError("hub is
+            stopping")`` while the engine stops.
+        """
+        try:
+            return self._action_runner.submit_long(
+                _load_build_phases_now, job_path, number
+            )
+        except RuntimeError:
+            future: Future[BuildPhases] = Future()
+            future.set_exception(RuntimeError("hub is stopping"))
+            return future
 
     def _merge_action(self, result: ActionResult) -> None:
         self._state.merge(

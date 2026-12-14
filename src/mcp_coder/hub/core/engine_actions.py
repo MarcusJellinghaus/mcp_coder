@@ -13,6 +13,7 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import Future
 from datetime import UTC, datetime
+from typing import TypeVar
 
 from mcp_coder.workflow_utils.rate_limit import as_rate_limit
 
@@ -26,6 +27,8 @@ from .workers import DaemonWorkers
 __all__ = ["ActionRunner", "action_error", "as_utc"]
 
 logger = logging.getLogger(__name__)
+
+T = TypeVar("T")
 
 _Slot = tuple[Action, IssueKey | None, RepoName | None]
 """An action with the row / repo whose slot it holds."""
@@ -110,6 +113,17 @@ class ActionRunner:
             self._free_slot(slot)
             return resolved(ActionResult(ok=False, message="hub is stopping"))
         return future
+
+    def submit_long(self, fn: Callable[..., T], *args: object) -> Future[T]:
+        """Run ``fn(*args)`` on the long-running pool (``hub-action-long``), outside any slot.
+
+        Returns:
+            The job's future.
+
+        Raises:
+            RuntimeError: The pool is shut down (the engine is stopping).
+        """  # noqa: DOC502 - raised by DaemonWorkers.submit
+        return self._long_workers.submit(fn, *args)
 
     def shutdown(self, timeout: float) -> None:
         """Stop both pools after their queued jobs; join up to ``timeout`` in total."""
