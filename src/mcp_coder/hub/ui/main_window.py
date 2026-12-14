@@ -29,7 +29,7 @@ from . import extensions, layout, persistence, theme
 from .adapter import QtSnapshotBridge
 from .base import HubEngineLike
 from .chrome import apply_chrome
-from .delegate import CellDelegate
+from .delegate import install_delegates
 from .footer import FooterBar
 from .layout import TitleFitter
 from .tree_model import HubTreeModel
@@ -96,7 +96,7 @@ class HubMainWindow(WindowChrome):
         }
         self.model = HubTreeModel(self._columns, parent=self)
         self.tree = QTreeView(self)
-        self._delegate = CellDelegate(self.tree)
+        self._delegate = install_delegates(self.tree, self._columns)
         self._save_timer = QTimer(self)
         self._save_timer.setSingleShot(True)
         self._save_timer.setInterval(persistence.SAVE_DELAY_MS)
@@ -147,8 +147,6 @@ class HubMainWindow(WindowChrome):
         tree.setAlternatingRowColors(False)
         tree.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         tree.setModel(self.model)
-        # Tree-wide: the uniform row height comes from every column's size hint.
-        tree.setItemDelegate(self._delegate)
         # Expand arrows and indentation sit in Title, so Repo and Issue stay aligned.
         tree.setTreePosition(self._title_column)
         tree.setIndentation(_INDENT)

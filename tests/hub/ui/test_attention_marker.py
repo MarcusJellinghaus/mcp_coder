@@ -171,7 +171,7 @@ def _marker_view(qtbot: Any, **overrides: Any) -> tuple[Any, Any, Any]:
     """Return view, model and delegate: a dark-red row 1 and a plain row 2."""
     from PySide6.QtWidgets import QTreeView
 
-    from mcp_coder.hub.ui.delegate import CellDelegate
+    from mcp_coder.hub.ui.delegate import install_delegates
     from mcp_coder.hub.ui.tree_model import HubTreeModel
 
     marked = _row(
@@ -186,8 +186,7 @@ def _marker_view(qtbot: Any, **overrides: Any) -> tuple[Any, Any, Any]:
     qtbot.addWidget(view)
     view.setUniformRowHeights(True)
     view.setModel(model)
-    delegate = CellDelegate(view)
-    view.setItemDelegate(delegate)
+    delegate = install_delegates(view, ORDERED_COLUMNS)
     view.setColumnWidth(COL["next_action"], 240)
     view.resize(1200, 300)
     view.show()

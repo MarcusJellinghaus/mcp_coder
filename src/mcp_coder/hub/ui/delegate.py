@@ -1,19 +1,21 @@
-"""Tree-wide cell delegate: row height, the chip, links, the "!" marker.
+"""Tree delegates: row height tree-wide, chips, links and the "!" marker per column.
 
-Installed for every column, because the tree's uniform row height comes from
-the size hint of every column. A cell whose ``CHIP_ROLE`` holds a ``QColor``
-gets a colour square before its text, over the cell's normal background. A
-cell whose ``LINK_ROLE`` text occurs in its display text draws that part
+``RowHeightDelegate`` is the tree-wide delegate: it only adds the row padding
+to the size hint and paints in C++. ``CellDelegate`` sits only on the columns
+that paint something custom (``custom_columns``), so plain cells never cross
+into Python to paint. It reads one ``PAINT_ROLE`` value per cell. A cell with
+a chip colour gets a colour square before its text, over the cell's normal
+background. A cell whose link text occurs in its display text draws that part
 underlined in the link colour; the delegate, installed as event filter on the
 view's viewport, shows a hand cursor over it and emits ``link_clicked`` on a
-left-button release on it. A cell whose ``MARKER_ROLE`` holds ``(level, text)``
-gets a bold, level-coloured "!" before its text; hovering the "!" shows only
-``text``, the rest of the cell keeps its ``ToolTipRole`` tooltip.
+left-button release on it. A cell with a ``(level, text)`` marker gets a bold,
+level-coloured "!" before its text; hovering the "!" shows only ``text``, the
+rest of the cell keeps its ``ToolTipRole`` tooltip.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 
 from PySide6.QtCore import (
     QEvent,
@@ -45,18 +47,28 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ..core.columns.base import ColumnSpec
 from ..core.model import Attention
 from ..core.notify import ATTENTION_MARKER
 from .theme import is_dark
 from .tree_model import (
     ATTENTION_LEVELS,
-    CHIP_ROLE,
     KEY_ROLE,
     LINK_ROLE,
     MARKER_ROLE,
+    PAINT_ROLE,
+    CellPaint,
 )
 
-__all__ = ["CellDelegate"]
+__all__ = [
+    "CellDelegate",
+    "RowHeightDelegate",
+    "custom_columns",
+    "install_delegates",
+]
+
+_MARKER_COLUMN = "next_action"
+"""Column id whose cells carry the "!" marker."""
 
 _ROW_PADDING = 10
 """Vertical space added to the font height for every row, in pixels."""
@@ -148,18 +160,12 @@ def _draw_elided(painter: QPainter, rect: QRect, opt: QStyleOptionViewItem) -> N
     painter.drawText(rect, int(opt.displayAlignment), elided)
 
 
-class CellDelegate(QStyledItemDelegate):
-    """Sizes every cell; paints chips, links and the "!"; hit-tests links and "!"."""
+class RowHeightDelegate(QStyledItemDelegate):
+    """Tree-wide: only the row height (font height + ``_ROW_PADDING``); paints in C++.
 
-    link_clicked = Signal(int, object)
-    """Column and the row's ``IssueKey`` of a clicked link."""
-
-    def __init__(self, parent: QObject | None = None) -> None:
-        super().__init__(parent)
-        self._swallow_release = False
-        # The link under the last left-button press; a release opens a link
-        # only when it lands on this same link.
-        self._pressed_link: QPersistentModelIndex | None = None
+    With uniform row heights the tree asks the size hint of the first row
+    only, so this costs no Python call per paint.
+    """
 
     def sizeHint(
         self,
@@ -170,6 +176,20 @@ class CellDelegate(QStyledItemDelegate):
         hint = super().sizeHint(option, index)
         height = max(hint.height(), option.fontMetrics.height() + _ROW_PADDING)
         return QSize(hint.width(), height)
+
+
+class CellDelegate(RowHeightDelegate):
+    """Paints chips, links and the "!"; hit-tests links and "!"."""
+
+    link_clicked = Signal(int, object)
+    """Column and the row's ``IssueKey`` of a clicked link."""
+
+    def __init__(self, parent: QObject | None = None) -> None:
+        super().__init__(parent)
+        self._swallow_release = False
+        # The link under the last left-button press; a release opens a link
+        # only when it lands on this same link.
+        self._pressed_link: QPersistentModelIndex | None = None
 
     @staticmethod
     def chip_rect(text_rect: QRect, metrics: QFontMetrics) -> QRect:
@@ -184,22 +204,25 @@ class CellDelegate(QStyledItemDelegate):
         option: QStyleOptionViewItem,
         index: QModelIndex | QPersistentModelIndex,
     ) -> None:
-        """Paint a chip cell, a link cell, a marker cell, or a plain cell."""
-        colour = index.data(CHIP_ROLE)
-        if isinstance(colour, QColor):
-            self._paint_cell(painter, option, index, self._chip_drawer(colour))
+        """Paint a chip cell, a link cell, a marker cell, or a plain cell.
+
+        One ``PAINT_ROLE`` lookup per cell: each further role would be one
+        more Python crossing per paint.
+        """
+        cell = index.data(PAINT_ROLE)
+        if not isinstance(cell, CellPaint):
+            super().paint(painter, option, index)
             return
-        link = index.data(LINK_ROLE)
-        if _link_start(str(index.data(Qt.ItemDataRole.DisplayRole) or ""), link) >= 0:
-            plain = isinstance(index.data(Qt.ItemDataRole.ForegroundRole), QColor)
-            drawer = self._link_drawer(str(link), plain)
-            self._paint_cell(painter, option, index, drawer)
+        if cell.chip is not None:
+            drawer = self._chip_drawer(cell.chip)
+        elif cell.link:
+            drawer = self._link_drawer(cell.link, cell.plain)
+        elif cell.marker is not None:
+            drawer = self._marker_drawer(cell.marker[0])
+        else:
+            super().paint(painter, option, index)
             return
-        marker = _marker_of(index)
-        if marker is not None:
-            self._paint_cell(painter, option, index, self._marker_drawer(marker[0]))
-            return
-        super().paint(painter, option, index)
+        self._paint_cell(painter, option, index, drawer)
 
     def _paint_cell(
         self,
@@ -474,3 +497,30 @@ class CellDelegate(QStyledItemDelegate):
             ):
                 self.link_clicked.emit(index.column(), index.data(KEY_ROLE))
         return False
+
+
+def custom_columns(columns: Sequence[ColumnSpec]) -> list[int]:
+    """Return the positions of the columns with a chip, a link, or the "!" marker."""
+    return [
+        i
+        for i, spec in enumerate(columns)
+        if spec.chip is not None or spec.link is not None or spec.id == _MARKER_COLUMN
+    ]
+
+
+def install_delegates(
+    tree: QAbstractItemView, columns: Sequence[ColumnSpec]
+) -> CellDelegate:
+    """Install ``RowHeightDelegate`` tree-wide and one ``CellDelegate`` per custom column.
+
+    Both are parented to ``tree``: ``CellDelegate`` finds its view through
+    its parent.
+
+    Returns:
+        The ``CellDelegate``, for its ``link_clicked`` and as event filter.
+    """
+    tree.setItemDelegate(RowHeightDelegate(tree))
+    cell = CellDelegate(tree)
+    for column in custom_columns(columns):
+        tree.setItemDelegateForColumn(column, cell)
+    return cell
