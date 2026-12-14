@@ -22,22 +22,29 @@ def parse_build(build: BuildInfo) -> BuildName | None:
 In `hub/core/sources/jenkins.py`:
 
 ```python
-def build_issue(build: BuildInfo, repos: RepoRegistry) -> tuple[IssueKey, str] | None:
-    parsed = parse_build(build)
+def _issue_of(
+    parsed: BuildName | None, repos: RepoRegistry
+) -> tuple[IssueKey, str] | None:
+    """Return the issue key and step of a parsed LABEL or display name."""
     if parsed is None:
         return None
     ref = repos.by_name(parsed.repo)
     return None if ref is None else ((ref.full_name, parsed.issue), parsed.step)
+
+
+def build_issue(build: BuildInfo, repos: RepoRegistry) -> tuple[IssueKey, str] | None:
+    return _issue_of(parse_build(build), repos)
 ```
 
-`_issue_of(text, repos)` stays, because queue labels are plain strings. It may reuse a tiny shared
-helper or stay as is. Behaviour must not change.
+`_issue_of` is the one lookup (parse result → `repos.by_name` → `(full_name, issue), step`). The
+queue-label caller (`summary.queued_labels` loop) passes `_issue_of(parse_build_name(label),
+ctx.repos)`. Behaviour must not change.
 
 ## HOW
 
 - `BuildInfo` is already imported in `executor.py` (from `.models`).
-- Import `parse_build` in `hub/core/sources/jenkins.py` next to `is_unnamed` and
-  `parse_build_name`.
+- Import `parse_build` and `BuildName` in `hub/core/sources/jenkins.py` next to `is_unnamed`
+  and `parse_build_name`.
 - Existing `build_issue` tests in `tests/hub/core/sources/test_jenkins.py` must pass unchanged.
 
 ## DATA

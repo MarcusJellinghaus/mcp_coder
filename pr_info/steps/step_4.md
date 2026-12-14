@@ -8,6 +8,7 @@
 
 ## WHERE
 
+- `src/mcp_coder/services/issue_timeline/timeline.py`: add `IssueTimeline`.
 - `src/mcp_coder/services/issue_timeline/load.py`: new.
 - `tach.toml`: module `mcp_coder.services` gains `{ path = "mcp_coder.workflow_utils" }`
   (comment: `as_rate_limit`). Also update the module comment: issue timeline, consumers hub and

@@ -52,8 +52,9 @@ class HistoryDialog(QDialog):
     def _copy(self) -> None            # QApplication.clipboard().setText(self.text)
 
 def _item(row: TableRow) -> QTreeWidgetItem
-        # cells as plain text; tooltip "<qt>" + html.escape(row.tooltip) on every column
-        # (forces rich text so Qt never interprets the plain text); url in Qt.UserRole of column 0
+        # cells as plain text; tooltip "<qt>" + html.escape(row.tooltip).replace("\n", "<br>")
+        # on every column (forces rich text so Qt never interprets the plain text; <br> keeps the
+        # line breaks of a multi-line tooltip); url in Qt.UserRole of column 0
 def _open_item(item: QTreeWidgetItem, column: int) -> None
         # url = item.data(0, UserRole); if url: QDesktopServices.openUrl(QUrl(url))
 def open_history_dialog(...)       # unchanged except: isinstance(payload, IssueTimeline)
@@ -66,7 +67,8 @@ def open_history_dialog(...)       # unchanged except: isinstance(payload, Issue
 ```
 notes = ["GitHub: e" if github_error] + ["Jenkins: e" if jenkins_error else jenkins_note]
 if no rows and no errors: notes += ["no history"]
-self.notes.setText("\n".join(n for n in notes if n)); self.notes.setVisible(bool(notes))
+notes = [n for n in notes if n]          # drop None entries (e.g. no jenkins_note)
+self.notes.setText("\n".join(notes)); self.notes.setVisible(bool(notes))
 self.tree.clear(); self.tree.addTopLevelItems([_item(r) for r in table_rows(timeline)])
 self.text = timeline_text(timeline); resize columns to contents
 ```
@@ -101,6 +103,8 @@ self.text = timeline_text(timeline); resize columns to contents
 - Double-clicking a build child opens its console (`opened_urls` fixture).
 - **Copy as text** puts `timeline_text(timeline)` on `QApplication.clipboard()`.
 - A tooltip containing `<b>x</b>` is shown escaped.
+- A multi-line tooltip (`"a\nb"`) is set as `"<qt>a<br>b"`: its lines are separated by `<br>`.
+- Rows present, no errors and `jenkins_note=None`: the note label is hidden (no empty label).
 - A failed result opens nothing; an ok result without an `IssueTimeline` raises `TypeError`.
 - A closed dialog is forgotten; never parent to another history dialog.
 

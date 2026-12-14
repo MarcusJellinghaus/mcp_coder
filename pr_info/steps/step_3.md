@@ -8,7 +8,8 @@
 ## WHERE
 
 - `src/mcp_coder/services/issue_timeline/timeline.py`: add the functions below.
-- `tests/services/issue_timeline/test_build_timeline.py`: new.
+- `tests/services/issue_timeline/test_timeline.py`: add the `build_timeline` tests (file created
+  in step 2).
 
 ## WHAT
 
@@ -96,7 +97,7 @@ Return the rows sorted by `(time, isinstance(row, BuildEntry))`, where time is `
 - A tuple of `Period | StateChange | BuildEntry`, all times aware UTC.
 - `StateChange` rows are "closed" only, because a reopen becomes a `Period` with `reopened=True`.
 
-## Tests (write first): `test_build_timeline.py`
+## Tests (write first): `test_timeline.py` (added to the step 2 file)
 
 Use real label names from `labels.json`, so the cached categories apply:
 

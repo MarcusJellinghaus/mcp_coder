@@ -11,7 +11,8 @@
 - `src/mcp_coder/services/issue_timeline/__init__.py`: package docstring only (no re-exports).
 - `src/mcp_coder/services/issue_timeline/timeline.py`: new.
 - `tests/services/issue_timeline/__init__.py`: empty.
-- `tests/services/issue_timeline/test_events.py`: new.
+- `tests/services/issue_timeline/test_timeline.py`: new (the one test file of `timeline.py`;
+  step 3 adds to it).
 
 ## WHAT
 
@@ -55,7 +56,7 @@ return sorted(changes, key=lambda c: (c.at, isinstance(c, StatusChange)))  # sta
 - Imports: `mcp_coder.mcp_workspace_github` (`EventData`) and
   `mcp_coder.jenkins_operations.models.BuildInfo`. Both are lower layers, so no tach change.
 
-## Tests (write first): `test_events.py`
+## Tests (write first): `test_timeline.py`
 
 Port from `tests/hub/core/test_history.py`, retargeted to `changes_from_events`:
 

@@ -85,8 +85,7 @@ Created:
 - `src/mcp_coder/services/issue_timeline/load.py`
 - `src/mcp_coder/services/issue_timeline/render.py`
 - `tests/services/issue_timeline/__init__.py`
-- `tests/services/issue_timeline/test_events.py`
-- `tests/services/issue_timeline/test_build_timeline.py`
+- `tests/services/issue_timeline/test_timeline.py`
 - `tests/services/issue_timeline/test_load.py`
 - `tests/services/issue_timeline/test_render.py`
 
