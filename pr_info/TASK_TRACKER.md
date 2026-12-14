@@ -43,9 +43,9 @@ See [step_2.md](./steps/step_2.md)
 
 See [step_3.md](./steps/step_3.md)
 
-- [ ] Implementation (tests + production code): parser flags, `--dry-run` requires `--update` in `main()`, `execute_init` update / dry run / refusal, `_GENERIC_REMINDER` text
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code): parser flags, `--dry-run` requires `--update` in `main()`, `execute_init` update / dry run / refusal, `_GENERIC_REMINDER` text
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 4: Docs
 

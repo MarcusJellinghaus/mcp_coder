@@ -39,7 +39,8 @@ _GENERIC_REMINDER = (
     "The deployed skills, agents and knowledge base are generic: map the checks, tests "
     "and formatting to your tools in .claude/CLAUDE.md, and adapt the agents' tools: "
     "and the skills' allowed-tools.",
-    "Files that already existed were kept; delete them to get the new versions.",
+    "Default init keeps existing files; refresh them with "
+    "'mcp-coder init --just-skills --update' (preview with --dry-run).",
     f"See {_ADAPT_URL}",
 )
 
@@ -392,17 +393,36 @@ def execute_init(args: argparse.Namespace) -> int:
     else:
         project_dir = Path.cwd()
 
+    update = getattr(args, "update", False)
+    dry_run = getattr(args, "dry_run", False)
+
     # 2. Resolve source and detect self-deploy
     source_dir = _find_claude_source_dir()
     if _is_mcp_coder_repo(project_dir):
+        if update:
+            logger.error(
+                "--update refuses to run in the mcp-coder repository: "
+                "its .claude/ is the bundled source"
+            )
+            return 1
         logger.info("Skipping deploy: running inside mcp-coder source repo")
     else:
         python = _is_python_toolkit(project_dir)
-        added, skipped = _deploy_skills(source_dir, project_dir, skip_python=not python)
-        logger.log(OUTPUT, "Skills: %d added, %d skipped", added, skipped)
+        if update:
+            _update_skills(
+                source_dir, project_dir, skip_python=not python, dry_run=dry_run
+            )
+        else:
+            added, skipped = _deploy_skills(
+                source_dir, project_dir, skip_python=not python
+            )
+            logger.log(OUTPUT, "Skills: %d added, %d skipped", added, skipped)
         if not python:
             for line in _GENERIC_REMINDER:
                 logger.log(OUTPUT, line)
+        # A dry run writes nothing: skip gitignore, file access and config
+        if dry_run:
+            return 0
 
     # 3. Gitignore entries: VSCodeClaude session files, then the session-log
     # folders (both modes: project-scoped, like the .claude/ deploy)
