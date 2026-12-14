@@ -28,3 +28,23 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-14
+
+**Findings**:
+
+pr_info/steps/step_6.md:68 — medium — `set_payload` builds the note lines itself (GitHub reason, Jenkins reason or `jenkins_note`, "no history"), and `timeline_text` in step_5.md:81 builds the same header lines separately. That is two copies of one rule, and they can drift apart. Add one helper to `render.py` (e.g. `notes(timeline) -> list[str]`), use it in both `timeline_text` and the dialog, and test it once in `test_render.py`.
+pr_info/steps/step_1.md:10 — low — `parse_build` is meant to be the one LABEL-else-display-name parser, but `hub/core/assess/jenkins_cell.py:67-68` and `hub/core/assess/jenkins_mismatch.py:60` still call `parse_build_name(build.label or build.display_name)` inline. Switch both call sites to `parse_build(build)` in this step.
+
+**Decisions**:
+
+tasks
+
+- Add one helper to `render.py`, e.g. `notes(timeline) -> list[str]`, that builds the note lines: GitHub reason, Jenkins reason or `jenkins_note`, and "no history". In pr_info/steps/step_5.md (around line 81), have `timeline_text` use it for its header lines. In pr_info/steps/step_6.md (around line 68), have `set_payload` use it instead of building the lines itself. Test the helper once in `test_render.py`.
+- In pr_info/steps/step_1.md (around line 10), switch the inline `parse_build_name(build.label or build.display_name)` calls in `hub/core/assess/jenkins_cell.py` (lines 67-68) and `hub/core/assess/jenkins_mismatch.py` (line 60) to `parse_build(build)`, so `parse_build` is the only LABEL-else-display-name parser.
+
+**Changes**:
+
+applied
+applied
+applied
