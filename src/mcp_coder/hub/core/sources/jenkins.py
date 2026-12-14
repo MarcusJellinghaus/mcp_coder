@@ -39,7 +39,12 @@ from mcp_coder.jenkins_operations.console_log import (
     current_status,
     log_label,
 )
-from mcp_coder.jenkins_operations.executor import is_unnamed, parse_build_name
+from mcp_coder.jenkins_operations.executor import (
+    BuildName,
+    is_unnamed,
+    parse_build,
+    parse_build_name,
+)
 from mcp_coder.jenkins_operations.log_cache import LogCache, open_log_cache
 from mcp_coder.jenkins_operations.models import BuildInfo, ExecutorSummary
 from mcp_coder.utils import user_config
@@ -189,9 +194,10 @@ def _config_mtime() -> float | None:
         return None
 
 
-def _issue_of(text: str, repos: RepoRegistry) -> tuple[IssueKey, str] | None:
-    """Return the issue key and step named by a LABEL or display name."""
-    parsed = parse_build_name(text)
+def _issue_of(
+    parsed: BuildName | None, repos: RepoRegistry
+) -> tuple[IssueKey, str] | None:
+    """Return the issue key and step of a parsed LABEL or display name."""
     if parsed is None:
         return None
     ref = repos.by_name(parsed.repo)
@@ -212,7 +218,7 @@ def build_issue(build: BuildInfo, repos: RepoRegistry) -> tuple[IssueKey, str] |
         display name; ``None`` for test builds, unnamed builds without
         ``LABEL`` and repos not in the registry.
     """
-    return _issue_of(build.label or build.display_name, repos)
+    return _issue_of(parse_build(build), repos)
 
 
 def _shown_paths(ctx: PollContext) -> list[str]:
@@ -482,7 +488,7 @@ class JenkinsSource:
                 by_issue.setdefault(mapped[0], []).append((mapped[1], build))
         queued: dict[IssueKey, set[str]] = {}
         for label in summary.queued_labels:
-            mapped = _issue_of(label, ctx.repos)
+            mapped = _issue_of(parse_build_name(label), ctx.repos)
             if mapped is not None:
                 queued.setdefault(mapped[0], set()).add(mapped[1])
 

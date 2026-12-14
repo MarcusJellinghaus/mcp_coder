@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 
-from mcp_coder.jenkins_operations.executor import is_unnamed, parse_build_name
+from mcp_coder.jenkins_operations.executor import is_unnamed, parse_build
 
 from ..model import AssessContext, CellKey, RowFacts
 from ..sources.jenkins import JENKINS
@@ -64,7 +64,7 @@ class JenkinsCellContributor:
             int((ctx.now - build.timestamp).total_seconds() // 60) if running else None
         )
         label = build.label or build.display_name
-        parsed = parse_build_name(label)
+        parsed = parse_build(build)
         draft.set_cell(
             JENKINS_CELL,
             JenkinsCell(

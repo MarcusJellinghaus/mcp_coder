@@ -1,5 +1,6 @@
 """Tests for the Executor job conventions and find_waiting_build."""
 
+import dataclasses
 import logging
 from datetime import UTC, datetime, timedelta
 from unittest.mock import MagicMock
@@ -13,6 +14,7 @@ from mcp_coder.jenkins_operations.executor import (
     build_jenkins_label,
     find_waiting_build,
     is_unnamed,
+    parse_build,
     parse_build_name,
 )
 from mcp_coder.jenkins_operations.models import BuildInfo
@@ -200,3 +202,21 @@ def test_issue_pattern_text_is_unchanged(repo: str | None, expected: str) -> Non
 )
 def test_parse_build_name(text: str, expected: BuildName | None) -> None:
     assert parse_build_name(text) == expected
+
+
+@pytest.mark.parametrize(
+    ("label", "display_name", "expected"),
+    [
+        ("repo - #1 - implement", "#7", BuildName("repo", 1, "implement")),
+        (None, "repo - #2 - plan - #8", BuildName("repo", 2, "plan")),
+        (None, "repo - main - test", None),
+        (None, "#9", None),
+    ],
+)
+def test_parse_build(
+    label: str | None, display_name: str, expected: BuildName | None
+) -> None:
+    build = dataclasses.replace(
+        _build(7, "#7", 1), label=label, display_name=display_name
+    )
+    assert parse_build(build) == expected
