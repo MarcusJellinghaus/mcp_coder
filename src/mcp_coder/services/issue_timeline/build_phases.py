@@ -16,6 +16,11 @@ collide with the console.
 
 ``get_build`` failing raises (there is nothing to show); every later failure
 becomes ``BuildPhases.phases_error``.
+
+The build's LLM steps come from MLflow (``build_llm``) on every path, also
+when the phase part failed, and fail on their own into
+``BuildPhases.llm_error``. When they loaded, LLM time is left out of phase
+self-time and of the holes between phases.
 """
 
 from __future__ import annotations
@@ -38,11 +43,13 @@ from mcp_coder.jenkins_operations.phase_timeline import (
     select_phases,
 )
 
+from .build_llm import LlmPart, is_loaded, llm_intervals, load_llm_part, place
 from .render import format_duration
 
 MIN_GAP_S = 20.0
 PIPELINE = "pipeline time"
 OUTSIDE_PHASES = "outside phases"
+OUTSIDE_PHASES_AND_LLM = "outside phases and LLM"
 NO_PHASES_NOTICE = (
     "No phase lines in the archived mcp_coder_*.jsonl logs or the console"
     " (the console needs INFO log level)"
@@ -56,30 +63,37 @@ LOCAL_ZONE_NOTE = (
 )
 COLUMNS = ("Start", "End", "Duration", "What", "Status", "Self-time")
 
-RowKind = Literal["phase", "pipeline", "outside"]
+RowKind = Literal["phase", "pipeline", "outside", "llm", "tool"]
 
 
 @dataclass(frozen=True)
 class PhaseTimelineRow:
-    """One row of a build timeline: a phase, pipeline time or time outside phases.
+    """One row of a build timeline.
 
     Attributes:
         kind: ``phase``, ``pipeline`` (before the first / after the last phase
-            line) or ``outside`` (a hole between phases).
-        name: The phase name, ``PIPELINE`` or ``OUTSIDE_PHASES``.
-        start: Aware UTC.
-        end: Aware UTC.
-        depth: Number of phases containing this one; 0 for other kinds.
-        status: ``ok`` / ``error`` / ``exit`` / ``unfinished``; phases only.
+            line), ``outside`` (a hole between phases), ``llm`` (an LLM step)
+            or ``tool`` (a tool call of the LLM step above it).
+        name: The phase name, ``PIPELINE``, ``OUTSIDE_PHASES`` /
+            ``OUTSIDE_PHASES_AND_LLM``, ``LLM <step> workflow=<workflow>`` or
+            the tool name.
+        start: Aware UTC; None for a tool call without ``ts`` or a step logged
+            without times. Phase, pipeline and outside rows always have it.
+        end: Aware UTC; None as for ``start``.
+        depth: Number of phases containing this one; for an LLM step one
+            deeper than the deepest phase containing its start; for a tool
+            call one deeper than its step; 0 for other kinds.
+        status: ``ok`` / ``error`` / ``exit`` / ``unfinished`` for phases;
+            the logged status for LLM steps.
         step: The phase's ``step`` field, when it has one.
         self_time: Phase time minus the phases it contains; phases only.
-            LLM time is still included.
+            LLM time is excluded too when the LLM part loaded.
     """
 
     kind: RowKind
     name: str
-    start: datetime
-    end: datetime
+    start: datetime | None
+    end: datetime | None
     depth: int = 0
     status: str | None = None
     step: str | None = None
@@ -93,13 +107,18 @@ class BuildPhases:
     Attributes:
         build: The build as Jenkins reports it.
         now: The load time; the end of a running build.
-        rows: Sorted by start, longer first on ties.
+        rows: Sorted by start, longer first on ties, an LLM step after a
+            phase starting at the same time; each LLM step is followed by its
+            tool calls; steps without times come last.
         source: ``"N mcp_coder log file(s)"`` or ``"console"``; ``None`` when
             the phase part failed.
         outside_total: Every hole between phases, also those below
-            ``MIN_GAP_S`` that get no row.
+            ``MIN_GAP_S`` that get no row; without LLM time when the LLM part
+            loaded.
         notes: Notice when there are no phase lines; the time-zone note.
         phases_error: Why the phase part is missing.
+        llm_error: Why the LLM part is greyed.
+        llm_store: The MLflow store the LLM part was read from.
     """
 
     build: BuildInfo
@@ -109,6 +128,13 @@ class BuildPhases:
     outside_total: timedelta
     notes: tuple[str, ...]
     phases_error: str | None
+    llm_error: str | None = None
+    llm_store: str | None = None
+
+    @property
+    def llm_loaded(self) -> bool:
+        """True when the LLM part loaded (``build_llm.is_loaded``)."""
+        return is_loaded(self.llm_error, self.llm_store)
 
 
 def _utc(t: float) -> datetime:
@@ -138,15 +164,36 @@ def _corrected(spans: list[PhaseSpan], console: str) -> tuple[list[PhaseSpan], b
     return fixed, offset is None
 
 
+_NO_TIME = datetime.max.replace(tzinfo=UTC)
+
+
+def _order(row: PhaseTimelineRow) -> tuple[datetime, int, timedelta]:
+    """Sort rows by start; LLM steps after phases on ties, then longer first.
+
+    Rows without a start sort last.
+
+    Returns:
+        ``(start, llm, -length)``.
+    """
+    start = row.start if row.start is not None else _NO_TIME
+    end = row.end if row.end is not None else start
+    return (start, 1 if row.kind == "llm" else 0, start - end)
+
+
 def _rows(
-    spans: list[PhaseSpan], start: float, end: float
+    spans: list[PhaseSpan], start: float, end: float, llm: LlmPart
 ) -> tuple[list[PhaseTimelineRow], float]:
     """Turn spans into rows and count the time outside phases.
+
+    LLM time counts as covered for self-time and holes only when the LLM part
+    loaded; the hole label says so.
 
     Returns:
         ``(rows, outside_s)``: phase, pipeline and outside rows sorted by
         start, longer first on ties; the seconds of every hole between phases.
     """
+    intervals = llm_intervals(llm) if llm.loaded else []
+    outside = OUTSIDE_PHASES_AND_LLM if llm.loaded else OUTSIDE_PHASES
     rows = [
         PhaseTimelineRow(
             "phase",
@@ -158,21 +205,67 @@ def _rows(
             step=span.step,
             self_time=timedelta(seconds=self_s),
         )
-        for span, depth, self_s in phase_rows(spans, [])
+        for span, depth, self_s in phase_rows(spans, intervals)
     ]
-    gaps = pipeline_gaps(spans, [], start, end)
+    gaps = pipeline_gaps(spans, intervals, start, end)
     for gap in (gaps.before, gaps.after):
         if gap is not None:
             rows.append(
                 PhaseTimelineRow("pipeline", PIPELINE, _utc(gap[0]), _utc(gap[1]))
             )
     rows.extend(
-        PhaseTimelineRow("outside", OUTSIDE_PHASES, _utc(a), _utc(b))
+        PhaseTimelineRow("outside", outside, _utc(a), _utc(b))
         for a, b in gaps.holes
         if b - a >= MIN_GAP_S
     )
-    rows.sort(key=lambda r: (r.start, r.start - r.end))
+    rows.sort(key=_order)
     return rows, sum(b - a for a, b in gaps.holes)
+
+
+def _with_llm(rows: list[PhaseTimelineRow], llm: LlmPart) -> list[PhaseTimelineRow]:
+    """Insert the LLM steps and their tool calls into the phase rows.
+
+    A step sits one deeper than the deepest phase containing its start; its
+    tool calls follow it one level deeper. Steps without a start are
+    top-level rows after all timed rows, in ``llm.steps`` order.
+
+    Returns:
+        The rows in table order.
+    """
+    phases = [
+        (r.start.timestamp(), r.end.timestamp(), r.depth)
+        for r in rows
+        if r.kind == "phase" and r.start is not None and r.end is not None
+    ]
+    groups = [[row] for row in rows]
+    untimed: list[list[PhaseTimelineRow]] = []
+    for step in llm.steps:
+        depth = place(step.start.timestamp(), phases) if step.start is not None else 0
+        name = f"LLM {step.name}"
+        if step.workflow:
+            name += f" workflow={step.workflow}"
+        group = [
+            PhaseTimelineRow(
+                "llm", name, step.start, step.end, depth=depth, status=step.status
+            )
+        ]
+        group.extend(
+            PhaseTimelineRow(
+                "tool",
+                call.name,
+                call.start,
+                (
+                    call.start + call.duration
+                    if call.start is not None and call.duration is not None
+                    else None
+                ),
+                depth=depth + 1,
+            )
+            for call in step.tools
+        )
+        (groups if step.start is not None else untimed).append(group)
+    groups.sort(key=lambda group: _order(group[0]))
+    return [row for group in groups + untimed for row in group]
 
 
 def load_build_phases(job_path: str, number: int, now: datetime) -> BuildPhases:
@@ -196,9 +289,20 @@ def load_build_phases(job_path: str, number: int, now: datetime) -> BuildPhases:
     finished = build.status not in ("running", "unknown")
     start = build.timestamp.timestamp()
     end = start + build.duration_ms / 1000 if build.duration_ms else now.timestamp()
+    llm = load_llm_part(job_path, number, end)
 
     def failed(reason: str) -> BuildPhases:
-        return BuildPhases(build, now, (), None, timedelta(0), (), reason)
+        return BuildPhases(
+            build,
+            now,
+            tuple(_with_llm([], llm)),
+            None,
+            timedelta(0),
+            (),
+            reason,
+            llm_error=llm.error,
+            llm_store=llm.store,
+        )
 
     try:
         texts = [
@@ -227,15 +331,17 @@ def load_build_phases(job_path: str, number: int, now: datetime) -> BuildPhases:
             notes.append(LOCAL_ZONE_NOTE)
     if not spans:
         notes.append(RUNNING_NOTICE if running else NO_PHASES_NOTICE)
-    rows, outside_s = _rows(spans, start, end)
+    rows, outside_s = _rows(spans, start, end, llm)
     return BuildPhases(
         build=build,
         now=now,
-        rows=tuple(rows),
+        rows=tuple(_with_llm(rows, llm)),
         source=source,
         outside_total=timedelta(seconds=outside_s),
         notes=tuple(notes),
         phases_error=None,
+        llm_error=llm.error,
+        llm_store=llm.store,
     )
 
 
@@ -243,15 +349,20 @@ def row_cells(row: PhaseTimelineRow) -> tuple[str, str, str, str, str, str]:
     """Format one row for the dialog table and Copy as text.
 
     Returns:
-        One cell per ``COLUMNS`` entry; times in this machine's zone.
+        One cell per ``COLUMNS`` entry; times in this machine's zone; Start,
+        End and Duration empty where a time is missing.
     """
     what = "  " * row.depth + row.name
     if row.step:
         what += f" step={row.step}"
     return (
-        f"{row.start.astimezone():%H:%M:%S}",
-        f"{row.end.astimezone():%H:%M:%S}",
-        format_duration(row.end - row.start),
+        f"{row.start.astimezone():%H:%M:%S}" if row.start is not None else "",
+        f"{row.end.astimezone():%H:%M:%S}" if row.end is not None else "",
+        (
+            format_duration(row.end - row.start)
+            if row.start is not None and row.end is not None
+            else ""
+        ),
         what,
         row.status or "",
         format_duration(row.self_time) if row.self_time is not None else "",
@@ -262,8 +373,10 @@ def header_lines(phases: BuildPhases) -> list[str]:
     """Describe the build and the phase part above the rows.
 
     Returns:
-        Build name and status, source, notes, error and time outside phases
-        (the last only when there are phase rows).
+        Build name and status, source, notes, error, the LLM line (step count
+        and store, or why the LLM part is greyed; none when neither is known)
+        and the time outside phases (and LLM, when loaded; only when there
+        are phase rows).
     """
     build = phases.build
     lines = [f"{build.display_name or f'#{build.number}'}  {build.status}"]
@@ -272,8 +385,14 @@ def header_lines(phases: BuildPhases) -> list[str]:
     lines.extend(phases.notes)
     if phases.phases_error:
         lines.append(phases.phases_error)
+    if phases.llm_loaded:
+        steps = sum(1 for row in phases.rows if row.kind == "llm")
+        lines.append(f"LLM steps: {steps} from {phases.llm_store}")
+    elif phases.llm_error:
+        lines.append(f"LLM steps: {phases.llm_error}")
     if any(row.kind == "phase" for row in phases.rows):
-        lines.append(f"outside phases: {format_duration(phases.outside_total)}")
+        label = OUTSIDE_PHASES_AND_LLM if phases.llm_loaded else OUTSIDE_PHASES
+        lines.append(f"{label}: {format_duration(phases.outside_total)}")
     return lines
 
 

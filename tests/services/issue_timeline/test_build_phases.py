@@ -12,12 +12,14 @@ from mcp_coder.jenkins_operations.client_base import JenkinsError
 from mcp_coder.jenkins_operations.models import BuildInfo
 from mcp_coder.jenkins_operations.phase_timeline import PHASE_LOGGER
 from mcp_coder.services.issue_timeline import build_phases
+from mcp_coder.services.issue_timeline.build_llm import LlmPart, LlmStep, ToolCall
 from mcp_coder.services.issue_timeline.build_phases import (
     COLUMNS,
     LOCAL_ZONE_NOTE,
     MIN_GAP_S,
     NO_PHASES_NOTICE,
     OUTSIDE_PHASES,
+    OUTSIDE_PHASES_AND_LLM,
     PIPELINE,
     RUNNING_NOTICE,
     BuildPhases,
@@ -27,6 +29,7 @@ from mcp_coder.services.issue_timeline.build_phases import (
     load_build_phases,
     row_cells,
 )
+from mcp_coder.services.issue_timeline.render import format_duration
 
 JOB = "A/Executor"
 NUMBER = 42
@@ -159,12 +162,43 @@ def fixture_fakes(monkeypatch: pytest.MonkeyPatch) -> Fakes:
     return Fakes(monkeypatch)
 
 
+NOT_CONFIGURED = LlmPart((), "LLM not configured", None)
+
+
+class FakeLlm:
+    """Stands in for ``load_llm_part``: records the call, returns ``part``."""
+
+    def __init__(self) -> None:
+        self.part = NOT_CONFIGURED
+        self.calls: list[tuple[str, int, float]] = []
+
+    def load(self, job_path: str, number: int, build_end: float) -> LlmPart:
+        """Record the call and return ``part``."""
+        self.calls.append((job_path, number, build_end))
+        return self.part
+
+
+@pytest.fixture(name="llm", autouse=True)
+def fixture_llm(monkeypatch: pytest.MonkeyPatch) -> FakeLlm:
+    """Keep every test away from the real MLflow config."""
+    fake = FakeLlm()
+    monkeypatch.setattr(build_phases, "load_llm_part", fake.load)
+    return fake
+
+
 def _load() -> BuildPhases:
     return load_build_phases(JOB, NUMBER, NOW)
 
 
-def _kinds(phases: BuildPhases) -> list[tuple[str, str, datetime, datetime]]:
+def _kinds(
+    phases: BuildPhases,
+) -> list[tuple[str, str, datetime | None, datetime | None]]:
     return [(r.kind, r.name, r.start, r.end) for r in phases.rows]
+
+
+def _times(row: PhaseTimelineRow) -> tuple[datetime, datetime]:
+    assert row.start is not None and row.end is not None
+    return row.start, row.end
 
 
 def _console_line(clock: str, text: str, prefix: str | None = None) -> str:
@@ -197,7 +231,7 @@ def test_jsonl_logs_each_paired_and_combined(fakes: Fakes) -> None:
         ("pipeline", PIPELINE, _at(7), _at(10)),
     ]
     assert phases.outside_total == timedelta(seconds=40)
-    assert all(r.start.tzinfo == UTC and r.end.tzinfo == UTC for r in phases.rows)
+    assert all(t.tzinfo == UTC for r in phases.rows for t in _times(r))
 
 
 def test_gap_rows_from_min_gap_only(fakes: Fakes) -> None:
@@ -208,7 +242,9 @@ def test_gap_rows_from_min_gap_only(fakes: Fakes) -> None:
 
     outside = [r for r in phases.rows if r.kind == "outside"]
     assert MIN_GAP_S == 20.0
-    assert [(r.end - r.start).total_seconds() for r in outside] == [30.0]
+    assert [(end - start).total_seconds() for start, end in map(_times, outside)] == [
+        30.0
+    ]
     assert all(r.status is None and r.self_time is None for r in outside)
 
 
@@ -283,9 +319,10 @@ def test_console_without_timestamper_uses_local_zone(fakes: Fakes) -> None:
 
     assert phases.notes == (LOCAL_ZONE_NOTE,)
     (push,) = [r for r in phases.rows if r.kind == "phase"]
-    assert push.start == datetime(2026, 12, 8, 11, 1, 0).astimezone(UTC)
-    assert push.end == datetime(2026, 12, 8, 11, 2, 0).astimezone(UTC)
-    assert push.start.tzinfo == UTC
+    start, end = _times(push)
+    assert start == datetime(2026, 12, 8, 11, 1, 0).astimezone(UTC)
+    assert end == datetime(2026, 12, 8, 11, 2, 0).astimezone(UTC)
+    assert start.tzinfo == UTC
 
 
 @pytest.mark.parametrize(
@@ -335,6 +372,7 @@ def test_artifact_list_error_is_phases_error(fakes: Fakes) -> None:
         outside_total=timedelta(0),
         notes=(),
         phases_error="Jenkins: boom",
+        llm_error="LLM not configured",
     )
 
 
@@ -425,3 +463,169 @@ def test_header_lines_error_without_display_name() -> None:
     phases = BuildPhases(build, NOW, (), None, timedelta(0), (), "Jenkins: boom")
 
     assert header_lines(phases) == ["#42  failure", "Jenkins: boom"]
+
+
+STORE = "C:/mlflow/mlflow.db"
+
+
+def _sec(seconds: int) -> datetime:
+    return B0 + timedelta(seconds=seconds)
+
+
+REVIEW = LlmStep(
+    "review",
+    "implement",
+    _sec(135),
+    _sec(165),
+    "ok",
+    (ToolCall("read_file", _sec(150), timedelta(seconds=5)),),
+)
+FIX = LlmStep(
+    "fix", "implement", _sec(210), _sec(240), "ok", (ToolCall("edit_file", None, None),)
+)
+SUMMARY = LlmStep("summary", None, _sec(303), _sec(306), "ok", ())
+LOADED = LlmPart((REVIEW, FIX, SUMMARY), None, STORE)
+
+
+def _rows_with_depth(
+    phases: BuildPhases,
+) -> list[tuple[str, str, datetime | None, datetime | None, int]]:
+    return [(r.kind, r.name, r.start, r.end, r.depth) for r in phases.rows]
+
+
+def _two_files(fakes: Fakes) -> None:
+    fakes.client.artifacts = [JSONL_1, JSONL_2]
+    fakes.client.files = {JSONL_1: FILE_1, JSONL_2: FILE_2}
+
+
+def test_outside_phases_and_llm_label() -> None:
+    assert OUTSIDE_PHASES_AND_LLM == "outside phases and LLM"
+
+
+def test_llm_part_loaded_with_build_end(fakes: Fakes, llm: FakeLlm) -> None:
+    _two_files(fakes)
+
+    _load()
+
+    assert llm.calls == [(JOB, NUMBER, _at(10).timestamp())]
+
+
+def test_loaded_llm_rows_placed_in_phase_tree(fakes: Fakes, llm: FakeLlm) -> None:
+    _two_files(fakes)
+    llm.part = LOADED
+
+    phases = _load()
+
+    assert phases.llm_error is None
+    assert phases.llm_store == STORE
+    assert phases.llm_loaded
+    assert _rows_with_depth(phases) == [
+        ("pipeline", PIPELINE, _at(0), _at(1), 0),
+        ("phase", "implement", _at(1), _at(5), 0),
+        ("phase", "ci_wait", _at(2), _at(3), 1),
+        ("llm", "LLM review workflow=implement", _sec(135), _sec(165), 2),
+        ("tool", "read_file", _sec(150), _sec(155), 3),
+        ("llm", "LLM fix workflow=implement", _sec(210), _sec(240), 1),
+        ("tool", "edit_file", None, None, 2),
+        ("llm", "LLM summary", _sec(303), _sec(306), 0),
+        ("outside", OUTSIDE_PHASES_AND_LLM, _sec(306), _at(5.5), 0),
+        ("phase", "ci_wait", _at(5.5), _at(6), 0),
+        ("phase", "push", _at(6 + 10 / 60), _at(7), 0),
+        ("pipeline", PIPELINE, _at(7), _at(10), 0),
+    ]
+    llm_rows = [r for r in phases.rows if r.kind in ("llm", "tool")]
+    assert all(r.self_time is None and r.step is None for r in llm_rows)
+    assert [r.status for r in llm_rows if r.kind == "llm"] == ["ok", "ok", "ok"]
+
+
+def test_loaded_llm_time_leaves_self_time_and_outside(
+    fakes: Fakes, llm: FakeLlm
+) -> None:
+    _two_files(fakes)
+    llm.part = LOADED
+
+    phases = _load()
+
+    self_times = [(r.name, r.self_time) for r in phases.rows if r.kind == "phase"]
+    assert self_times == [
+        ("implement", timedelta(seconds=150)),
+        ("ci_wait", timedelta(seconds=30)),
+        ("ci_wait", timedelta(seconds=30)),
+        ("push", timedelta(seconds=50)),
+    ]
+    assert phases.outside_total.total_seconds() == pytest.approx(37.0)
+    lines = header_lines(phases)
+    assert lines[-2:] == [
+        f"LLM steps: 3 from {STORE}",
+        f"{OUTSIDE_PHASES_AND_LLM}: {format_duration(phases.outside_total)}",
+    ]
+
+
+def test_greyed_llm_part_keeps_phase_view(fakes: Fakes, llm: FakeLlm) -> None:
+    _two_files(fakes)
+    llm.part = LlmPart((), "MLflow DB is locked", STORE)
+
+    phases = _load()
+
+    assert not phases.llm_loaded
+    assert (phases.llm_error, phases.llm_store) == ("MLflow DB is locked", STORE)
+    assert [r.kind for r in phases.rows] == [
+        "pipeline",
+        "phase",
+        "phase",
+        "outside",
+        "phase",
+        "phase",
+        "pipeline",
+    ]
+    assert [r.name for r in phases.rows if r.kind == "outside"] == [OUTSIDE_PHASES]
+    assert phases.outside_total == timedelta(seconds=40)
+    implement = next(r for r in phases.rows if r.name == "implement")
+    assert implement.self_time == timedelta(minutes=3)
+    assert header_lines(phases)[-2:] == [
+        "LLM steps: MLflow DB is locked",
+        "outside phases: 40 s",
+    ]
+
+
+def test_phase_part_failed_llm_rows_top_level(fakes: Fakes, llm: FakeLlm) -> None:
+    fakes.client.artifacts_error = JenkinsError("boom")
+    llm.part = LOADED
+
+    phases = _load()
+
+    assert phases.phases_error == "Jenkins: boom"
+    assert phases.llm_loaded
+    assert [(r.kind, r.depth) for r in phases.rows] == [
+        ("llm", 0),
+        ("tool", 1),
+        ("llm", 0),
+        ("tool", 1),
+        ("llm", 0),
+    ]
+    assert header_lines(phases)[-2:] == ["Jenkins: boom", f"LLM steps: 3 from {STORE}"]
+
+
+def test_untimed_step_after_timed_rows(fakes: Fakes, llm: FakeLlm) -> None:
+    _two_files(fakes)
+    old = LlmStep("old", "implement", None, None, "ok", ())
+    llm.part = LlmPart((old, REVIEW), None, STORE)
+
+    phases = _load()
+
+    last = phases.rows[-1]
+    assert (last.kind, last.name, last.start, last.end, last.depth) == (
+        "llm",
+        "LLM old workflow=implement",
+        None,
+        None,
+        0,
+    )
+    assert phases.rows[-2].kind == "pipeline"
+    assert row_cells(last)[:3] == ("", "", "")
+
+
+def test_row_cells_row_without_times() -> None:
+    row = PhaseTimelineRow("tool", "edit_file", None, None, depth=2)
+
+    assert row_cells(row) == ("", "", "", "    edit_file", "", "")

@@ -29,8 +29,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _sources import mlflow_steps  # type: ignore[import-not-found]  # noqa: E402
+from mcp_coder.llm.mlflow_reader import mlflow_steps
 
 # Workflows that run on Jenkins; field coverage is measured over their steps
 # only, as interactive ``prompt`` sessions carry no CI context.
@@ -81,7 +80,7 @@ def step_field_counts(
     """Count MLflow steps per workflow and the fields set on Jenkins-workflow steps.
 
     Args:
-        steps: Rows from ``_sources.mlflow_steps``.
+        steps: Rows from ``mlflow_reader.mlflow_steps``.
 
     Returns:
         Steps per workflow (no workflow -> ``"unknown"``), how many

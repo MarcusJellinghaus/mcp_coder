@@ -1,4 +1,4 @@
-"""Unit tests for tools/mlflow/_mlflow_reader.py: URIs, run lookup, NDJSON, steps."""
+"""Unit tests for tools/mlflow/_mlflow_reader.py: run lookup, NDJSON, steps."""
 
 from __future__ import annotations
 
@@ -16,43 +16,6 @@ from tests.tools.mlflow.mlflow_fixtures import (
 )
 
 reader = importlib.import_module("_mlflow_reader")
-
-
-# --- artifact_dir -----------------------------------------------------------
-
-
-def test_artifact_dir_file_uri_with_encoded_space(tmp_path: Path) -> None:
-    target = tmp_path / "a b"
-    target.mkdir()
-    uri = target.as_uri()
-    assert "%20" in uri
-    path, problem = reader.artifact_dir(uri)
-    assert problem is None
-    assert path == target
-
-
-def test_artifact_dir_scheme_less_absolute_path(tmp_path: Path) -> None:
-    path, problem = reader.artifact_dir(str(tmp_path))
-    assert problem is None
-    assert path == tmp_path
-
-
-def test_artifact_dir_unsupported_scheme() -> None:
-    path, problem = reader.artifact_dir("s3://bucket/x")
-    assert path is None
-    assert problem == "unsupported artifact URI (s3)"
-
-
-def test_artifact_dir_missing_directory(tmp_path: Path) -> None:
-    path, problem = reader.artifact_dir((tmp_path / "gone").as_uri())
-    assert path is None
-    assert problem == "artifact directory missing"
-
-
-def test_artifact_dir_drive_path_is_local_not_unsupported() -> None:
-    path, problem = reader.artifact_dir("C:/does/not/exist")
-    assert path is None
-    assert problem == "artifact directory missing"
 
 
 # --- find_run ---------------------------------------------------------------

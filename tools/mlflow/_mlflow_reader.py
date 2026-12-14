@@ -26,7 +26,6 @@ import sqlite3
 from collections import Counter
 from pathlib import Path
 from typing import Any, TypedDict
-from urllib.parse import unquote, urlparse
 
 from _mlflow_trace import (  # type: ignore[import-not-found]
     detect_shape,
@@ -35,12 +34,12 @@ from _mlflow_trace import (  # type: ignore[import-not-found]
     trace_to_messages,
 )
 
+from mcp_coder.llm.mlflow_reader import artifact_dir
 from mcp_coder.utils.user_app_data import get_user_app_data_dir
 
 SOURCE_ORDER = ("messages", "stream_file", "tool_trace")
 _STATUS_ORDER = ("found", "also present", "missing", "empty")
 _STEP_FILE = re.compile(r"^step_(\d+)_(?:prompt\.txt|conversation\.json)$")
-_DRIVE_PATH = re.compile(r"^/[A-Za-z]:")
 
 CONVERSATION_MISSING = "conversation artifact missing (step failed?)"
 CONVERSATION_UNREADABLE = "conversation artifact unreadable"
@@ -87,33 +86,6 @@ def get_mlflow_db_path() -> Path:
                 db_path = str(Path.home() / db_path[2:])
             return Path(db_path)
     return Path.home() / "mlflow_data" / "mlflow.db"
-
-
-def artifact_dir(artifact_uri: str) -> tuple[Path | None, str | None]:
-    """Resolve a run's artifact URI to a local directory.
-
-    Args:
-        artifact_uri: A ``file:`` URI or a scheme-less local path
-            (``C:/...`` counts as scheme-less).
-
-    Returns:
-        ``(directory, None)``, or ``(None, problem)`` when the scheme is not
-        local or the directory does not exist.
-    """
-    parsed = urlparse(artifact_uri)
-    scheme = parsed.scheme
-    if scheme == "file":
-        path = unquote(parsed.path)
-        if _DRIVE_PATH.match(path):
-            path = path[1:]
-    elif scheme == "" or (len(scheme) == 1 and scheme.isalpha()):
-        path = artifact_uri
-    else:
-        return None, f"unsupported artifact URI ({scheme})"
-    directory = Path(path)
-    if directory.is_dir():
-        return directory, None
-    return None, "artifact directory missing"
 
 
 def _escape_like(text: str) -> str:

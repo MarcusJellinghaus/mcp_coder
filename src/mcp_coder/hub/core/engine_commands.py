@@ -30,13 +30,14 @@ __all__ = ["EngineCommands"]
 
 
 def _load_build_phases_now(job_path: str, number: int) -> BuildPhases:
-    """Load one build's phases with ``now`` read when the job runs.
+    """Load one build's phases and LLM steps with ``now`` read when the job runs.
 
     The long pool may be busy, so a time read at submit could be older than
-    the build data and cut a running build's trailing pipeline time.
+    the build data and cut a running build's trailing pipeline time. The LLM
+    steps are read from the hub user's MLflow store.
 
     Returns:
-        The build's phase timeline.
+        The build's timeline: phases and LLM steps.
     """
     return build_phases.load_build_phases(job_path, number, utc_now())
 
@@ -80,10 +81,13 @@ class EngineCommands(EnginePublish):
         return self._action_runner.run(action_id, key, repo, ctx)
 
     def load_build_phases(self, job_path: str, number: int) -> Future[BuildPhases]:
-        """Load one build's phase timeline on the long-running pool.
+        """Load one build's timeline on the long-running pool.
 
-        Not on the publish worker: a Jenkins load there would stall every
-        snapshot publish. Not an action: build rows are not hub rows.
+        Phases from Jenkins, LLM steps from the hub user's MLflow store; each
+        part fails on its own into ``phases_error`` / ``llm_error``.
+
+        Not on the publish worker: a Jenkins or MLflow load there would stall
+        every snapshot publish. Not an action: build rows are not hub rows.
 
         Returns:
             The load's future; already resolved with ``RuntimeError("hub is

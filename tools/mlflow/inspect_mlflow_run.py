@@ -26,10 +26,8 @@ from _mlflow_reader import (  # type: ignore[import-not-found]
     get_mlflow_db_path,
     read_run_steps,
 )
-from _mlflow_trace import (  # type: ignore[import-not-found]
-    parse_ts,
-    tool_timings,
-)
+
+from mcp_coder.llm.mlflow_reader import parse_ts, tool_timings
 
 
 def format_timestamp(timestamp_ms: int) -> str:
