@@ -88,19 +88,31 @@ CellDelegate.paint(painter, option, index):
 - New `tests/hub/ui/test_repaint_calls.py` (marker `hub_ui_integration`, like
   the other Qt tests), no timing:
   - Before creating model and delegates, `monkeypatch` counting wrappers onto
-    `HubTreeModel.data`, `.multiData`, `.index`, `.parent`, `.rowCount`,
-    `.columnCount` and `CellDelegate.paint` (wrappers call the original;
-    `parent` takes `*args`).
+    every Qt virtual that `HubTreeModel`, `RowHeightDelegate` or `CellDelegate`
+    overrides in Python: of the model names `data`, `multiData`, `index`,
+    `parent`, `rowCount`, `columnCount`, `headerData`, `flags`, `hasChildren`,
+    `sibling`, and of the delegate names `paint`, `sizeHint`, `helpEvent`,
+    `eventFilter`, `initStyleOption`, wrap each one that is in the class's own
+    `vars()` (wrappers call the original; `parent` takes `*args`). Do not
+    wrap an inherited C++ method: the wrapper would add a crossing that does
+    not exist. Assert `"flags" not in vars(HubTreeModel)` (step 1 removed it).
   - Fixed tree: 17 rows from `tests.hub.builders` (`make_row`, `make_snapshot`),
-    some with a status chip and an attention marker, one label-only group;
-    `QTreeView` with uniform row heights, `install_delegates`, resized to show
-    every row, shown; `processEvents`.
-  - Reset counters, `view.viewport().repaint()`, read counters.
+    some with a status chip and an attention marker, one label-only group
+    with children; `QTreeView` with uniform row heights, `install_delegates`,
+    `expandAll()`, resized to show every row (the group's children included),
+    shown; `processEvents`. Assert the number of painted rows is 17 (walk the
+    expanded tree with `indexBelow` from the first row).
+  - Reset counters, `view.viewport().repaint()`, read counters. The header is a
+    separate widget and is not repainted by this call; `headerData` is still
+    counted, so a header repaint triggered by the viewport would show.
   - Module docstring states today's baseline (issue Finding 1: ≈ 2,567 `data`
-    + 255 `index` + 238 `paint` + 85 `parent` per repaint).
+    + 255 `index` + 238 `paint` + 85 `parent` per repaint, plus one `flags`
+    per painted cell and the `rowCount` / `columnCount` of `hasIndex`).
   - Assert each count ≤ a per-method bound = measured value + ~25 %, and the
-    sum of all counts ≤ 1,200. If the measured sum exceeds 1,200, write one
-    line to `pr_info/.blocked.txt` naming the measured counts and stop.
+    sum over every wrapped method (model and delegates, `flags` /
+    `headerData` / `sizeHint` included when wrapped) ≤ 1,200. If the measured
+    sum exceeds 1,200, write one line to `pr_info/.blocked.txt` naming the
+    measured counts and stop.
 
 ## Docs
 

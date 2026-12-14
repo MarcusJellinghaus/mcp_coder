@@ -10,7 +10,7 @@
 
 - `src/mcp_coder/hub/ui/tree_model.py`
 - Tests: `tests/hub/ui/test_tree_model_roles.py` (multiData, PAINT_ROLE),
-  `tests/hub/ui/test_tree_model.py` (`index()` bounds)
+  `tests/hub/ui/test_tree_model.py` (`index()` bounds, `flags()`)
 
 ## WHAT
 
@@ -33,8 +33,15 @@ class HubTreeModel:
 
 Add `PAINT_ROLE` and `CellPaint` to `__all__`; add `PAINT_ROLE` to `_SERVED_ROLES`.
 
+Remove `HubTreeModel.flags()` (today at `tree_model.py:647`): it returns what
+Qt's built-in `QAbstractItemModel::flags` returns (`ItemIsEnabled |
+ItemIsSelectable` for a valid index, `NoItemFlags` otherwise), and
+`QTreeView::drawRow` asks it once per painted cell, so the Python override costs
+one crossing per cell per repaint for nothing.
+
 ## HOW
 
+- `flags()` is deleted; the C++ default answers without entering Python.
 - `index()` no longer calls `hasIndex` (which crosses into Python twice, for
   `rowCount` and `columnCount`).
 - The body of today's `data()` after the validity check moves to `_value`
@@ -89,3 +96,7 @@ _row_marker(row, node) if spec.id == _NEXT_ACTION else None, values.grey)`.
 - `index()`: invalid for a negative row, `row == rowCount(parent)`, a column
   out of range and a parent with column ≠ 0; valid at depth 2. The existing
   `qtmodeltester` checks keep passing.
+- `flags()` (in `tests/hub/ui/test_tree_model.py`): `ItemIsEnabled |
+  ItemIsSelectable` for a valid index (a row cell and a label-only header
+  cell), `NoItemFlags` for `QModelIndex()`; and `"flags" not in
+  vars(HubTreeModel)` (no Python override).

@@ -23,6 +23,7 @@ Findings 2–5 of the issue need no change.
 | Area | Before | After |
 |---|---|---|
 | `HubTreeModel.index()` | `hasIndex()` → 2 extra crossings (`rowCount`, `columnCount`) per call | Own bounds check in Python |
+| `HubTreeModel.flags()` | Python override, same result as Qt's default → 1 crossing per painted cell | Removed; Qt's C++ default answers |
 | `HubTreeModel.multiData()` | Not overridden: Qt's `initStyleOption` asks 7 roles → 7 `data()` crossings per cell | Overridden: one crossing per cell fills every requested role. `data()` and `multiData()` share one role resolver (`_value`) |
 | Delegate role lookup | `CellDelegate.paint` makes up to 5 `data()` calls (chip, link, display, foreground, marker) | One `data(PAINT_ROLE)` call returning a `CellPaint` named tuple `(chip, link, marker, plain)` |
 | Delegate installation | `CellDelegate` tree-wide → every cell's `paint` crosses into Python | `RowHeightDelegate` (only `sizeHint`) tree-wide; `CellDelegate(RowHeightDelegate)` only on the columns that paint something custom (a `chip`, a `link`, or `next_action`'s "!"). Plain cells paint in C++ |
@@ -56,7 +57,7 @@ The decisions (from the issue and the plan review):
 
 | File | Steps |
 |---|---|
-| `src/mcp_coder/hub/ui/tree_model.py` | 1 — `index()` bounds check, `_value` resolver, `multiData`, `PAINT_ROLE`, `CellPaint` |
+| `src/mcp_coder/hub/ui/tree_model.py` | 1 — `index()` bounds check, `flags()` override removed, `_value` resolver, `multiData`, `PAINT_ROLE`, `CellPaint` |
 | `src/mcp_coder/hub/ui/delegate.py` | 2 — `RowHeightDelegate`, `paint` via `PAINT_ROLE`, `install_delegates` |
 | `src/mcp_coder/hub/ui/main_window.py` | 2 (`install_delegates`), 4 (`HubTreeView`) |
 | `src/mcp_coder/hub/ui/app.py` | 3 — switch interval |

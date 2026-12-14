@@ -27,10 +27,12 @@ while a hub worker runs Python; measured on a contended 17-row repaint:
 
 ## HOW
 
-- In `run_hub`, inside the outer `try` whose `finally` restores the logger
-  levels (after `_quiet_bot_loggers()`, before `HubMainWindow` / `engine.start()`):
-  save `sys.getswitchinterval()`, call `sys.setswitchinterval(GIL_SWITCH_SECONDS)`.
-- Restore the saved value in that same outer `finally`: `run_hub` runs several
+- In `run_hub`, directly after `levels = _quiet_bot_loggers()` and before the
+  outer `try:` whose `finally` restores the logger levels (so before
+  `HubMainWindow` / `engine.start()`): save `sys.getswitchinterval()`, call
+  `sys.setswitchinterval(GIL_SWITCH_SECONDS)`. Being before the `try`, the
+  `finally` only runs once the interval has been set.
+- Restore the saved value in that outer `finally`: `run_hub` runs several
   times in one test process, and the interval is process-wide.
 - The early `return 1` (another hub holds the lock) happens before the change;
   nothing to restore there.
