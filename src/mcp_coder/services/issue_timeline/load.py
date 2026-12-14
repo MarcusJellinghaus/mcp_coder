@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 
 from mcp_coder.jenkins_operations.client import JenkinsClient, create_jenkins_client
@@ -23,6 +23,7 @@ from mcp_coder.jenkins_operations.executor import parse_build
 from mcp_coder.jenkins_operations.models import BuildInfo
 from mcp_coder.mcp_workspace_github import (
     EventData,
+    GithubException,
     IssueEventType,
     IssueManager,
     IssuePRs,
@@ -52,6 +53,7 @@ logger = logging.getLogger(__name__)
 BUILDS_SEARCHED = 100
 BUILDS_CAP_HISTORY = 1000
 PR_LOOKUP_FAILED = "PR lookup failed"
+NOT_FOUND_STATUSES = (404, 410)
 HISTORY_EVENT_TYPES = (
     IssueEventType.LABELED,
     IssueEventType.UNLABELED,
@@ -67,23 +69,34 @@ def rate_limit_text(until: datetime | None) -> str:
     return f"rate limited until {until.astimezone():%H:%M}"
 
 
-@dataclass(frozen=True)
-class _GithubPart:
-    """What ``_github_part`` loaded, per part with the reason it failed."""
-
-    events: list[EventData]
-    comments: list[CommentEntry]
-    events_error: str | None
-    comments_error: str | None
-    manager: IssueManager | None
-
-
 def _reason(exc: Exception) -> tuple[str, bool]:
     """Return the reason text of a failed GitHub request and if it was a rate limit."""
     rate_limit = as_rate_limit(exc)
     if rate_limit is not None:
         return rate_limit_text(rate_limit.reset_at), True
     return str(exc), False
+
+
+@dataclass(frozen=True)
+class _GithubPart:
+    """The GitHub part of a timeline: events, comments and their failure reasons.
+
+    Attributes:
+        events: The issue's label and state events; ``[]`` on failure.
+        comments: The issue's comments; ``[]`` on failure.
+        events_error: Why the events are missing; ``None`` when they loaded.
+        comments_error: Why the comments are missing; ``None`` when they loaded.
+        manager: The manager for the PR lookup; ``None`` when the lookup must
+            be skipped (paused, no manager, or a rate limit was hit).
+        not_found: GitHub reported the issue as missing (404 / 410).
+    """
+
+    events: list[EventData] = field(default_factory=list)
+    comments: list[CommentEntry] = field(default_factory=list)
+    events_error: str | None = None
+    comments_error: str | None = None
+    manager: IssueManager | None = None
+    not_found: bool = False
 
 
 def _github_part(
@@ -95,26 +108,31 @@ def _github_part(
     engine is paused by a rate limit; a rate limit on the events request
     skips the comments request. A failed part is ``[]`` with its reason. The
     manager is ``None`` when the PR lookup must be skipped: paused, the
-    manager could not be built, or a rate limit was hit.
+    manager could not be built, or a rate limit was hit. ``not_found`` is set
+    when the events request reported the issue as missing (404 / 410).
     """
     if paused_until is not None:
         reason = rate_limit_text(paused_until)
-        return _GithubPart([], [], reason, reason, None)
+        return _GithubPart(events_error=reason, comments_error=reason)
     try:
         manager = IssueManager(repo_url=repo_url)
     # Each part must fail on its own: no manager drops every GitHub part.
     except Exception as exc:  # pylint: disable=broad-exception-caught
         reason = _reason(exc)[0]
-        return _GithubPart([], [], reason, reason, None)
+        return _GithubPart(events_error=reason, comments_error=reason)
     events: list[EventData] = []
     events_error: str | None = None
+    not_found = False
     try:
         events = manager.get_issue_events(number, event_types=list(HISTORY_EVENT_TYPES))
     # Each part must fail on its own: any error drops only the events part.
     except Exception as exc:  # pylint: disable=broad-exception-caught
         events_error, limited = _reason(exc)
         if limited:
-            return _GithubPart([], [], events_error, events_error, None)
+            return _GithubPart(events_error=events_error, comments_error=events_error)
+        not_found = (
+            isinstance(exc, GithubException) and exc.status in NOT_FOUND_STATUSES
+        )
     try:
         trusted = get_trusted_commenters()
         comments = [
@@ -128,9 +146,13 @@ def _github_part(
     except Exception as exc:  # pylint: disable=broad-exception-caught
         comments_error, limited = _reason(exc)
         return _GithubPart(
-            events, [], events_error, comments_error, None if limited else manager
+            events=events,
+            events_error=events_error,
+            comments_error=comments_error,
+            manager=None if limited else manager,
+            not_found=not_found,
         )
-    return _GithubPart(events, comments, events_error, None, manager)
+    return _GithubPart(events, comments, events_error, None, manager, not_found)
 
 
 def pr_events(issue_prs: IssuePRs, repo_url: str) -> list[PrEvent]:
@@ -303,4 +325,5 @@ def load_timeline(
         note,
         comments_error=github.comments_error,
         pr_error=pr_error,
+        github_not_found=github.not_found,
     )

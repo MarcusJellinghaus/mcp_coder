@@ -19,6 +19,7 @@ from mcp_coder.jenkins_operations.client_base import (
 from mcp_coder.jenkins_operations.models import BuildInfo
 from mcp_coder.mcp_workspace_github import (
     CommentData,
+    GithubException,
     GitHubRateLimitError,
     IssueEventType,
     IssueIdentityMismatchError,
@@ -205,6 +206,49 @@ def test_load_timeline_issue_manager_constructor_error(fakes: Fakes) -> None:
     assert timeline.github_error == "GitHub token not configured"
     assert not fakes.github.calls
     assert timeline.rows == tuple(OWN_ENTRIES)
+
+
+@pytest.mark.parametrize("status", [404, 410])
+def test_load_timeline_github_not_found(fakes: Fakes, status: int) -> None:
+    error = GithubException(status, {"message": "Not Found"})
+    fakes.github.error = error
+
+    timeline = _load()
+
+    assert timeline.github_not_found is True
+    assert timeline.github_error == str(error)
+    assert timeline.jenkins_error is None
+    assert timeline.jenkins_note == NOTE
+    assert timeline.rows == tuple(OWN_ENTRIES)
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        pytest.param(
+            GithubException(500, {"message": "Server Error"}), id="github-500"
+        ),
+        pytest.param(
+            IssueIdentityMismatchError("Issue #1 was transferred to owner/elsewhere"),
+            id="identity-mismatch",
+        ),
+        pytest.param(GitHubRateLimitError("x", reset_at=PAUSED_UNTIL), id="rate-limit"),
+        pytest.param(RuntimeError("boom"), id="other-error"),
+    ],
+)
+def test_load_timeline_github_failure_is_not_not_found(
+    fakes: Fakes, error: Exception
+) -> None:
+    fakes.github.error = error
+
+    timeline = _load()
+
+    assert timeline.github_error is not None
+    assert timeline.github_not_found is False
+
+
+def test_load_timeline_github_ok_is_not_not_found(fakes: Fakes) -> None:
+    assert _load().github_not_found is False
 
 
 def test_rate_limit_text_without_reset() -> None:
