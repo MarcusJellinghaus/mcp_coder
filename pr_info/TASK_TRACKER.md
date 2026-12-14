@@ -43,9 +43,9 @@ See [step_2.md](./steps/step_2.md)
 
 See [step_3.md](./steps/step_3.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks — fix all issues (include the `hub_ui_integration` dialog tests named in the step)
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks — fix all issues (include the `hub_ui_integration` dialog tests named in the step)
+- [x] Commit message prepared
 
 ### Step 4: Loading the comments part
 

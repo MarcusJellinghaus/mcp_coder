@@ -2,10 +2,15 @@
 
 Both renderers share one cell formatter, ``row_cells``, and one note builder,
 ``notes``. Times are shown in local time. No Qt and no ``hub`` imports.
+
+The table shows every comment body, for a human to read. The text renderer
+withholds the bodies of untrusted comments (``comment_body``), so no
+untrusted text reaches a copied timeline.
 """
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -19,6 +24,7 @@ from .timeline import (
     StateChange,
     TimelineRow,
     label_category,
+    row_sort_key,
 )
 
 COLUMNS = ("Start", "Duration", "Phase", "Who", "Details")
@@ -28,6 +34,8 @@ PHASE_OF_CATEGORY = {
     "human_action": "waiting for human",
 }
 NO_VALUE = "—"
+TOOLTIP_LINES = 10
+NO_COMMENTS_NOTE = "no comments (a failed request also shows as none — see the log)"
 
 _TIME_FORMAT = "%Y-%m-%d %H:%M"
 
@@ -40,9 +48,12 @@ class TableRow:
 
     Attributes:
         cells: The texts of ``COLUMNS``.
-        tooltip: Plain text: full label names, or a build's console URL.
-        url: Console page of a build row; ``None`` for other rows.
-        children: The builds of a ``bot_busy`` period.
+        tooltip: Plain text: full label names, a build's console URL, or the
+            first ``TOOLTIP_LINES`` lines of a comment's body.
+        url: Console page of a build row, the comment on GitHub of a comment
+            row; ``None`` for other rows.
+        children: A period's builds and comments, merged by time; a build's
+            comments. Comment rows have none.
     """
 
     cells: Cells
@@ -124,12 +135,40 @@ def _build_duration(build: BuildInfo) -> str:
     return format_duration(timedelta(milliseconds=build.duration_ms))
 
 
-def row_cells(row: TimelineRow, now: datetime) -> Cells:
+def comment_body(comment: CommentEntry) -> str:
+    """Return the body of a trusted comment, else a withheld marker.
+
+    Returns:
+        ``comment.body``, or ``[untrusted @<login>] body withheld``
+        (``ghost`` when the author is unknown).
+    """
+    if comment.trusted:
+        return comment.body
+    return f"[untrusted @{comment.author or 'ghost'}] body withheld"
+
+
+def _first_line(text: str) -> str:
+    """Return the first non-blank line of ``text``, stripped; ``""`` if none."""
+    return next((line.strip() for line in text.splitlines() if line.strip()), "")
+
+
+def _comment_details(comment: CommentEntry, withhold: bool) -> str:
+    failure = comment.failure
+    if failure is not None:
+        text = f"❌ {failure.title} {failure.kind}"
+        detail = failure.error or failure.reason
+        return f"{text}: {detail}" if detail else text
+    return _first_line(comment_body(comment) if withhold else comment.body)
+
+
+def row_cells(row: TimelineRow, now: datetime, *, withhold: bool = False) -> Cells:
     """Return the ``COLUMNS`` texts of ``row``.
 
     Args:
         row: A timeline row.
         now: Load time; the current period's duration is shown "as of" it.
+        withhold: Show an untrusted comment's Details as ``comment_body``
+            does instead of its first line.
 
     Returns:
         Start (local time), Duration, Phase, Who and Details.
@@ -146,7 +185,9 @@ def row_cells(row: TimelineRow, now: datetime) -> Cells:
         # Close / reopen are human transitions, as the reopen period's role.
         return (_local(row.at), "", "", _human_who(row.actor), f"issue {row.event}")
     if isinstance(row, CommentEntry):
-        return (_local(row.at) if row.at else "", "", "", _human_who(row.author), "")
+        who = "bot" if row.failure else _human_who(row.author)
+        start = _local(row.at) if row.at else ""
+        return (start, "", "", who, _comment_details(row, withhold))
     build = row.build
     return (
         _local(build.timestamp),
@@ -157,10 +198,26 @@ def row_cells(row: TimelineRow, now: datetime) -> Cells:
     )
 
 
+def _has_comments(rows: Sequence[TimelineRow]) -> bool:
+    """Return whether any comment is in ``rows``, at any depth."""
+    for row in rows:
+        if isinstance(row, CommentEntry):
+            return True
+        if isinstance(row, BuildEntry) and row.comments:
+            return True
+        if isinstance(row, Period) and (
+            row.comments or any(entry.comments for entry in row.builds)
+        ):
+            return True
+    return False
+
+
 def notes(timeline: IssueTimeline) -> list[str]:
-    """Return the note lines of ``timeline``: part errors, Jenkins note, no history.
+    """Return the note lines of ``timeline``: part errors and notes, no history.
 
     The Jenkins note is only shown when the Jenkins part loaded.
+    ``NO_COMMENTS_NOTE`` is only shown when the events part loaded, the
+    comments part did not fail and the tree holds no comment.
     """
     lines: list[str] = []
     if timeline.github_error:
@@ -169,14 +226,37 @@ def notes(timeline: IssueTimeline) -> list[str]:
         lines.append(f"Jenkins: {timeline.jenkins_error}")
     elif timeline.jenkins_note:
         lines.append(timeline.jenkins_note)
-    if not timeline.rows and not timeline.github_error and not timeline.jenkins_error:
+    if timeline.comments_error:
+        lines.append(f"Comments: {timeline.comments_error}")
+    elif not timeline.github_error and not _has_comments(timeline.rows):
+        lines.append(NO_COMMENTS_NOTE)
+    if not timeline.rows and not (
+        timeline.github_error or timeline.jenkins_error or timeline.comments_error
+    ):
         lines.append("no history")
     return lines
 
 
+def _comment_row(comment: CommentEntry, now: datetime) -> TableRow:
+    tooltip = "\n".join(comment.body.splitlines()[:TOOLTIP_LINES])
+    return TableRow(row_cells(comment, now), tooltip, comment.url)
+
+
 def _build_row(entry: BuildEntry, now: datetime) -> TableRow:
     url = console_url(entry.build)
-    return TableRow(row_cells(entry, now), url, url)
+    children = tuple(_comment_row(comment, now) for comment in entry.comments)
+    return TableRow(row_cells(entry, now), url, url, children)
+
+
+def _child_row(row: BuildEntry | CommentEntry, now: datetime) -> TableRow:
+    if isinstance(row, BuildEntry):
+        return _build_row(row, now)
+    return _comment_row(row, now)
+
+
+def _period_children(period: Period) -> list[BuildEntry | CommentEntry]:
+    """Return the builds and comments of ``period``, merged by ``row_sort_key``."""
+    return sorted([*period.builds, *period.comments], key=row_sort_key)
 
 
 def _period_tooltip(period: Period, details: str) -> str:
@@ -187,15 +267,19 @@ def _period_tooltip(period: Period, details: str) -> str:
 
 
 def table_rows(timeline: IssueTimeline) -> list[TableRow]:
-    """Return the plain-text table rows of ``timeline``; builds of a period are children."""
+    """Return the plain-text table rows of ``timeline``.
+
+    A period's builds and comments, and a build's comments, are children.
+    """
+    now = timeline.now
     result: list[TableRow] = []
     for row in timeline.rows:
-        if isinstance(row, BuildEntry):
-            result.append(_build_row(row, timeline.now))
+        if isinstance(row, (BuildEntry, CommentEntry)):
+            result.append(_child_row(row, now))
             continue
-        cells = row_cells(row, timeline.now)
+        cells = row_cells(row, now)
         if isinstance(row, Period):
-            children = tuple(_build_row(entry, timeline.now) for entry in row.builds)
+            children = tuple(_child_row(kid, now) for kid in _period_children(row))
             result.append(
                 TableRow(cells, _period_tooltip(row, cells[4]), None, children)
             )
@@ -204,20 +288,31 @@ def table_rows(timeline: IssueTimeline) -> list[TableRow]:
     return result
 
 
+def _text_lines(row: TimelineRow, now: datetime, depth: int) -> list[str]:
+    """Return the text lines of ``row`` and its children, indented by ``depth``."""
+    line = "  |  ".join(row_cells(row, now, withhold=True))
+    kids: Sequence[TimelineRow] = ()
+    kind = ""
+    if isinstance(row, BuildEntry):
+        line += f"  {console_url(row.build)}"
+        kids, kind = row.comments, "build"
+    elif isinstance(row, CommentEntry):
+        line += f"  {row.url}"
+        kind = "comment"
+    elif isinstance(row, Period):
+        kids = _period_children(row)
+    if depth:
+        line = "    " * depth + f"{kind}: " + line
+    return [line, *(text for kid in kids for text in _text_lines(kid, now, depth + 1))]
+
+
 def timeline_text(timeline: IssueTimeline) -> str:
-    """Return ``timeline`` as full-detail text, one line per row and per build."""
+    """Return ``timeline`` as text: one line per row, per build and per comment.
+
+    Untrusted comment bodies are withheld (``comment_body``).
+    """
     now = timeline.now
     lines = [f"Issue timeline as of {_local(now)}", *notes(timeline)]
     for row in timeline.rows:
-        line = "  |  ".join(row_cells(row, now))
-        if isinstance(row, BuildEntry):
-            line += f"  {console_url(row.build)}"
-        lines.append(line)
-        if isinstance(row, Period):
-            lines.extend(
-                "    build: "
-                + "  |  ".join(row_cells(entry, now))
-                + f"  {console_url(entry.build)}"
-                for entry in row.builds
-            )
+        lines.extend(_text_lines(row, now, 0))
     return "\n".join(lines)
