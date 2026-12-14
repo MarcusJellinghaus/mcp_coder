@@ -23,6 +23,39 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: Shared source filter, mcp-coder-only exclusions, repo marker, default-mode self-guard
+
+See [step_1.md](./steps/step_1.md)
+
+- [ ] Implementation (tests + production code): `MCP_CODER_ONLY`, `_is_mcp_coder_repo`, `_source_files`; `_deploy_skills`, `_find_claude_source_dir` and the `execute_init` self-guard use them
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 2: `normalize_line_endings` shim and `_update_skills`
+
+See [step_2.md](./steps/step_2.md)
+
+- [ ] Implementation (tests + production code): `utils.fs` re-export (+ shim test, CLAUDE.md table row), `_update_skills` with `TestUpdateSkills`
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 3: CLI wiring — `--update`, `--dry-run`, refusal on the mcp-coder repo, reminder
+
+See [step_3.md](./steps/step_3.md)
+
+- [ ] Implementation (tests + production code): parser flags, `--dry-run` requires `--update` in `main()`, `execute_init` update / dry run / refusal, `_GENERIC_REMINDER` text
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 4: Docs
+
+See [step_4.md](./steps/step_4.md)
+
+- [ ] Implementation: `cli-reference.md`, `cli-details.md`, `repository-setup/README.md`, `claude-code.md`, `agent-permissions.md`; no stale "never overwrite" / "delete a file first" phrasing about `init` left in `docs/`
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
 
 ## Pull Request
+
+- [ ] PR review: review the full branch diff against the base branch and fix any findings
+- [ ] PR summary prepared
