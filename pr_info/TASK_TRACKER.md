@@ -27,9 +27,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 See [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation (tests + production code): `hub/core/stall_text.py`, `wait_for_top_frame` helper, `hub/ui/stall.py`, `run_hub` `loop_code`, docs U7 row
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code): `hub/core/stall_text.py`, `wait_for_top_frame` helper, `hub/ui/stall.py`, `run_hub` `loop_code`, docs U7 row
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: Diagnostics — JSON only, slim rows, stall summary
 

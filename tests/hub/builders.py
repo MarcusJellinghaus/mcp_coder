@@ -1,16 +1,23 @@
 """Plain builders for hub tests.
 
-Issues, catalogue, registry, context, rows, snapshots and contributors.
+Issues, catalogue, registry, context, rows, snapshots and contributors, plus
+a thread-poll helper for stack-sampling tests.
 Self-contained: imports production code and sibling modules of ``tests/hub``
 only, never other test packages.
 """
 
 from __future__ import annotations
 
+import sys
+import threading
+import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from types import CodeType
 from typing import Any, cast
+
+import pytest
 
 from mcp_coder.hub.core.assess.base import RowDraft
 from mcp_coder.hub.core.columns import COLUMNS
@@ -292,3 +299,22 @@ def part_cell(part: str) -> FnContributor:
         draft.set_cell(PART_CELL, (fact.value, fact.error) if fact else None)
 
     return FnContributor(f"part-{part}", 500, fn)
+
+
+def wait_for_top_frame(
+    thread: threading.Thread, code: CodeType, timeout: float = 2.0
+) -> None:
+    """Wait until ``thread``'s innermost frame runs ``code``; fail the test on timeout.
+
+    ``thread.start()`` returns before the thread reaches its blocking call, so a
+    test sampling its stack polls here first.
+    """
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        # Private but documented; the only way to read another thread's stack.
+        frames = sys._current_frames()  # pylint: disable=protected-access
+        frame = frames.get(thread.ident) if thread.ident is not None else None
+        if frame is not None and frame.f_code is code:
+            return
+        time.sleep(0.005)
+    pytest.fail(f"{thread.name} never reached {code.co_name}")

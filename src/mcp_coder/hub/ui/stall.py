@@ -4,6 +4,10 @@ A ``QTimer`` on the UI thread records a heartbeat every ``BEAT_MS``; the
 ``stall-watch`` daemon thread checks it every ``POLL_SECONDS``. Once the beat is
 late by the threshold, the watcher samples the stacks of the UI thread and of
 every ``hub-*`` thread once, and logs one record when the beat resumes.
+
+The record is condensed (``hub/core/stall_text.py``): one line per frame,
+innermost first; the UI stack only down to the frame running the event loop;
+an idle ``hub-*`` thread as one line; the whole text capped.
 """
 
 from __future__ import annotations
@@ -12,27 +16,24 @@ import logging
 import sys
 import threading
 import time
-import traceback
 from collections.abc import Callable, Mapping
+from types import CodeType, FrameType
 
 from PySide6.QtCore import QTimer
 
 from ..core.log_buffer import HUB_FILE_ID, LOG_BUFFER_ID
+from ..core.stall_text import STALL_LOGGER, STALL_MESSAGE, UI_NAME, format_stacks
 
 __all__ = [
     "BEAT_MS",
     "DEBUG_SECONDS",
     "POLL_SECONDS",
     "SLEEP_GAP_SECONDS",
-    "STALL_LOGGER",
     "THREAD_NAME",
     "WARN_SECONDS",
     "StallWatch",
     "sample_stacks",
 ]
-
-STALL_LOGGER = "mcp_coder.hub.ui.stall"
-"""Logger that receives one record per stall."""
 
 WARN_SECONDS = 0.5
 """Stalls at least this long are logged as WARNING."""
@@ -57,18 +58,20 @@ _HUB_THREAD_PREFIX = "hub-"
 logger = logging.getLogger(STALL_LOGGER)
 
 
-def sample_stacks(ui_ident: int) -> str:
+def sample_stacks(ui_ident: int, loop_code: CodeType | None = None) -> str:
     """Stacks of the UI thread and every ``hub-*`` thread (sys._current_frames).
 
     Args:
         ui_ident: ``threading.get_ident()`` of the UI thread; labelled ``UI``.
+        loop_code: Code of the frame running the event loop; the UI stack is
+            cut there. ``None`` keeps the full UI stack.
 
     Returns:
-        One block per sampled thread: ``--- <name> ---`` and its formatted stack.
+        The condensed stacks, see ``stall_text.format_stacks``.
     """
     # Private but documented; the only way to read another thread's stack.
     frames = sys._current_frames()  # pylint: disable=protected-access
-    labelled: list[tuple[str, int]] = [("UI", ui_ident)]
+    labelled: list[tuple[str, int]] = [(UI_NAME, ui_ident)]
     labelled.extend(
         (thread.name, thread.ident)
         for thread in threading.enumerate()
@@ -76,14 +79,12 @@ def sample_stacks(ui_ident: int) -> str:
         and thread.ident != ui_ident
         and thread.name.startswith(_HUB_THREAD_PREFIX)
     )
-    blocks: list[str] = []
+    pairs: list[tuple[str, FrameType]] = []
     for name, ident in labelled:
         frame = frames.get(ident)
-        if frame is None:
-            continue
-        stack = "".join(traceback.format_stack(frame))
-        blocks.append(f"--- {name} ---\n{stack}")
-    return "".join(blocks)
+        if frame is not None:
+            pairs.append((name, frame))
+    return format_stacks(pairs, loop_code)
 
 
 class StallWatch:
@@ -95,6 +96,7 @@ class StallWatch:
         *,
         clock: Callable[[], float] = time.monotonic,
         ui_ident: int | None = None,
+        loop_code: CodeType | None = None,
     ) -> None:
         """Watch the calling thread, or ``ui_ident``, for stalls.
 
@@ -103,10 +105,13 @@ class StallWatch:
                 ``log_buffer`` levels pick the threshold at every check.
             clock: Monotonic time source in seconds.
             ui_ident: Thread to watch; defaults to the constructing thread.
+            loop_code: Code of the frame running the event loop; records list
+                only the UI frames above it. ``None`` keeps the full UI stack.
         """
         self._handlers = handlers
         self._clock = clock
         self._ui_ident = threading.get_ident() if ui_ident is None else ui_ident
+        self._loop_code = loop_code
         self._last = clock()
         self._start: float | None = None
         self._stacks = ""
@@ -144,14 +149,14 @@ class StallWatch:
             due = last + BEAT_MS / 1000
             if now - due >= self.threshold():
                 self._start = due
-                self._stacks = sample_stacks(self._ui_ident)
+                self._stacks = sample_stacks(self._ui_ident, self._loop_code)
             return
         if last <= self._start:
             return
         duration = last - self._start
         if duration <= SLEEP_GAP_SECONDS:
             level = logging.WARNING if duration >= WARN_SECONDS else logging.DEBUG
-            logger.log(level, "UI stalled %.0f ms\n%s", duration * 1000, self._stacks)
+            logger.log(level, STALL_MESSAGE, duration * 1000, self._stacks)
         self._start = None
         self._stacks = ""
 

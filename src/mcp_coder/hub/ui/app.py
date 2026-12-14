@@ -162,7 +162,7 @@ def run_hub(options: HubOptions) -> int:
         app.aboutToQuit.connect(on_quit)
         previous = signal.signal(signal.SIGINT, quit_on_sigint)
         timer.start(SIGINT_POLL_MS)
-        stall = StallWatch(engine.log_handlers)
+        stall = StallWatch(engine.log_handlers, loop_code=run_hub.__code__)
         try:
             stall.start()
             return app.exec()
