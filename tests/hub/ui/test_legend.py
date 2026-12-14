@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections import Counter
+from html import escape as html_escape
 from typing import Any
 
 import pytest
@@ -14,6 +16,7 @@ from mcp_coder.hub.core.columns.jenkins import (
     SUCCESS_BG,
     WAITING_BG,
 )
+from mcp_coder.hub.core.legend import SYMBOLS
 from mcp_coder.hub.core.model import CellMap
 from tests.hub.builders import NOW, make_row
 
@@ -63,12 +66,35 @@ def test_legend_text(dark: bool) -> None:
         "behind base",
         "99f",
         "Grey",
-        "! = hover for the reason",
-        "(d/t)",
     ):
         assert text in html
     assert "The reasons are" not in html
     assert "Underlined" not in html
+    assert "Tasks column" not in html
+
+
+@pytest.mark.parametrize("dark", [False, True])
+def test_symbols_section_counts_each_glyph(dark: bool) -> None:
+    from mcp_coder.hub.ui.legend import SYMBOLS_HEADING, legend_html
+
+    html = legend_html(dark=dark)
+    assert html.count(SYMBOLS_HEADING) == 1
+    section = html.split(SYMBOLS_HEADING, 1)[1]
+    expected = Counter(entry.glyph for entry in SYMBOLS)
+    for glyph, count in expected.items():
+        assert section.count(html_escape(glyph.strip())) == count, glyph
+
+
+def test_symbols_section_is_last_and_numbered() -> None:
+    from mcp_coder.hub.ui.legend import SYMBOLS_HEADING, legend_html
+
+    html = legend_html(dark=False)
+    assert html.count(SYMBOLS_HEADING) == 1
+    section = html.split(SYMBOLS_HEADING, 1)[1]
+    assert section.endswith("</ol>")
+    assert section.count("<li>") == len(SYMBOLS)
+    for entry in SYMBOLS:
+        assert html_escape(entry.column.header) in section, entry.column.header
 
 
 def _jenkins_cell(status: str, waiting: bool = False) -> JenkinsCell:

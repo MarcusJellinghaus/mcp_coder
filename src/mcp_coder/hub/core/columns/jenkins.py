@@ -18,6 +18,12 @@ RUNNING_BG = "#cfe2ff"
 SUCCESS_BG = "#d1e7dd"
 FAILED_BG = "#f8d7da"
 
+SUCCESS_MARK = "✓"
+"""Jenkins cell mark of a successful newest build."""
+
+FAILURE_MARK = "✗"
+"""Jenkins cell mark of a finished newest build that did not succeed."""
+
 
 def jenkins_text(row: RowView) -> str:
     """Return ``#<n> · waiting``, ``#<n> · <m> min``, ``#<n> ✓`` or ``#<n> ✗ <status>``."""
@@ -29,8 +35,8 @@ def jenkins_text(row: RowView) -> str:
             return f"#{cell.number} · waiting"
         return f"#{cell.number} · {cell.running_minutes or 0} min"
     if cell.status == "success":
-        return f"#{cell.number} ✓"
-    return f"#{cell.number} ✗ {cell.status}"
+        return f"#{cell.number} {SUCCESS_MARK}"
+    return f"#{cell.number} {FAILURE_MARK} {cell.status}"
 
 
 def jenkins_background(row: RowView) -> str | None:

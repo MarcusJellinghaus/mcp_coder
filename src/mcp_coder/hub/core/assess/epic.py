@@ -16,6 +16,11 @@ PROGRESS: CellKey[tuple[int, int]] = CellKey("progress")
 """``(done, total)`` sub-issues of a parent row; unset without listed sub-issues."""
 
 
+def progress_text(done: int, total: int) -> str:
+    """Return the epic progress counter ``(done/total)``."""
+    return f"({done}/{total})"
+
+
 class EpicContributor:
     """Sets ``progress``; adds ``epic: done/total done`` and ``next in epic``."""
 

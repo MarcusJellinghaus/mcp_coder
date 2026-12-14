@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from mcp_coder.hub.core.assess.work_order import WORK_ORDER, WorkOrderCell
-from mcp_coder.hub.core.columns.work_order import WORK_ORDER_COLUMN
+from mcp_coder.hub.core.columns.work_order import WORK_ORDER_COLUMN, order_text
 from mcp_coder.hub.core.model import CellMap, RowView, WorkOrder
 from tests.hub.builders import make_row
 
@@ -40,6 +40,10 @@ def test_column_spec() -> None:
 def test_text() -> None:
     assert WORK_ORDER_COLUMN.text(_row(2)) == "#2"
     assert WORK_ORDER_COLUMN.text(NO_CELL) == ""
+
+
+def test_order_text() -> None:
+    assert order_text(3) == "#3"
 
 
 def test_sort_key() -> None:

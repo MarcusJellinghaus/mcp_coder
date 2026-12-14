@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from mcp_coder.hub.core.assess.base import RowDraft
-from mcp_coder.hub.core.assess.epic import PROGRESS, EpicContributor
+from mcp_coder.hub.core.assess.epic import PROGRESS, EpicContributor, progress_text
 from mcp_coder.hub.core.model import LinkIndex
 from tests.hub.builders import DEFAULT_REPO, make_context, make_issue, make_row_facts
 
@@ -58,3 +58,7 @@ def test_no_lines() -> None:
 def test_other_keys_add_no_lines() -> None:
     links = LinkIndex(progress={OTHER: (1, 2)}, next_in_epic=frozenset({OTHER}))
     assert not _why(links)
+
+
+def test_progress_text() -> None:
+    assert progress_text(2, 5) == "(2/5)"

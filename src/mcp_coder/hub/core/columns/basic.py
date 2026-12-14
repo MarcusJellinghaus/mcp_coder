@@ -8,7 +8,7 @@ from __future__ import annotations
 from ..actions.open_issue import OPEN_ISSUE
 from ..actions.open_pr import OPEN_PR
 from ..actions.refresh_issue import REFRESH_ISSUE
-from ..assess.epic import PROGRESS
+from ..assess.epic import PROGRESS, progress_text
 from ..assess.hold import BlockerHold, LabelHold
 from ..assess.status import IGNORED_STATUS, is_status_reason
 from ..assess.work_order import WORK_ORDER
@@ -45,6 +45,9 @@ LOCAL_FAVOURITE_TIP = "starred on this machine"
 
 LABEL_FAVOURITE_TIP = "pinned by GitHub label"
 """Title tooltip line of a pinned row."""
+
+STATUS_UNKNOWN = "?"
+"""Status cell text of an unknown status or two or more status labels."""
 
 FOR_ISSUES_TIP = "for"
 """Prefix of the Title tooltip line naming the issues a PR row's PR is for."""
@@ -112,7 +115,7 @@ def _title_text(row: RowView) -> str:
     starred = LOCAL_FAVOURITE_MARKER if is_local_favourite(row) else ""
     text = f"{blocked}{pinned}{starred}{row.title}"
     if (progress := row.cells.get(PROGRESS)) is not None:
-        text += f" ({progress[0]}/{progress[1]})"
+        text += f" {progress_text(*progress)}"
     return text
 
 
@@ -142,7 +145,7 @@ def _status_text(row: RowView) -> str:
         return row.status.name.removeprefix("status-")
     if (ignored := row.cells.get(IGNORED_STATUS)) is not None:
         return ignored.name
-    return "?" if any(map(is_status_reason, row.attention_reasons)) else ""
+    return STATUS_UNKNOWN if any(map(is_status_reason, row.attention_reasons)) else ""
 
 
 def _status_sort(row: RowView) -> tuple[int, int, str, float]:

@@ -10,6 +10,7 @@ from typing import Protocol
 
 from mcp_coder.mcp_workspace_github import IssueData
 
+from .assess.epic import progress_text
 from .assess.status import LABELS
 from .model import Attention, GroupKey, GroupNode, IssueKey, LinkIndex, RowView
 from .nesting import nest_group
@@ -210,7 +211,7 @@ def _summary(links: LinkIndex, key: IssueKey | None) -> str | None:
     if key is None or key not in links.progress:
         return None
     done, total = links.progress[key]
-    return f"({done}/{total})"
+    return progress_text(done, total)
 
 
 def _label(header: IssueKey | None, issues: Mapping[IssueKey, IssueData]) -> str:
