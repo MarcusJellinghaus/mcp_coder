@@ -57,8 +57,9 @@ class TreeExpansion:
 ```
 prune_collapsed: names = {row.key[0]: row.repo_name for row in snapshot.scope_rows}
     keep key unless: name = names.get(key[0]); state = snapshot.repos.get(name)
-        and state.last_fetched and not state.error
-        and (issue := snapshot.issues.get(key)) is None or issue["state"] != "open"
+        trusted = state is not None and state.last_fetched and not state.error
+        issue = snapshot.issues.get(key)
+        drop = trusted and (issue is None or issue["state"] != "open")
 _on_layout: if model.snapshot: kept = prune_collapsed(...); if kept != collapsed: collapsed = kept; on_change()
     for key, index in model.parent_nodes(): if key not in collapsed and not tree.isExpanded(index): tree.expand(index)
 _on_toggle: key = model.expansion_key(index); if key is None: return

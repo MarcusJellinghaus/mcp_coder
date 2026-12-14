@@ -24,5 +24,8 @@ document the readable tree and the `collapsed` key. Docs only, one commit.
   collapses stay collapsed across refreshes and restarts until expanded or
   View → Reset layout. Add: this replaces #1818 Decision 12 ("new inner nodes
   start collapsed … nothing persists").
+- `docs/hub/data-inventory/work-groups.md` Label: X groups row (line 31) —
+  replace "expanded on appearance" with: expanded by default like every parent
+  node; a group the user collapsed stays collapsed when it reappears (R-10).
 
 Write only facts the code now holds; no history beyond the #1818 note.
