@@ -1,8 +1,8 @@
-"""Issue timeline loading: GitHub events, comments and executor-job builds of an issue.
+"""Issue timeline loading: GitHub events, comments, closing PRs and executor-job builds.
 
 Takes plain values, not the hub's repo registry, so any front-end can call it.
-Each part fails on its own (events, comments, builds); its reason ends up in
-the ``IssueTimeline`` and the other parts still show.
+Each part fails on its own (events, comments, PRs, builds); its reason ends up
+in the ``IssueTimeline`` and the other parts still show.
 
 Builds are searched back to the issue's first status change, at most the
 newest ``BUILDS_CAP_HISTORY``: page 1 holds the newest ``BUILDS_SEARCHED``, a
@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import datetime
 
 from mcp_coder.jenkins_operations.client import JenkinsClient, create_jenkins_client
@@ -24,8 +25,11 @@ from mcp_coder.mcp_workspace_github import (
     EventData,
     IssueEventType,
     IssueManager,
+    IssuePRs,
+    RepoIdentifier,
     get_trusted_commenters,
     is_trusted_author,
+    query_issue_prs,
 )
 from mcp_coder.workflow_utils.rate_limit import as_rate_limit
 
@@ -33,17 +37,21 @@ from .timeline import (
     BuildEntry,
     CommentEntry,
     IssueTimeline,
+    PrEvent,
+    PrEventKind,
     StateChange,
     StatusChange,
     build_timeline,
     changes_from_events,
     comment_entry,
+    parse_event_time,
 )
 
 logger = logging.getLogger(__name__)
 
 BUILDS_SEARCHED = 100
 BUILDS_CAP_HISTORY = 1000
+PR_LOOKUP_FAILED = "PR lookup failed"
 HISTORY_EVENT_TYPES = (
     IssueEventType.LABELED,
     IssueEventType.UNLABELED,
@@ -59,6 +67,17 @@ def rate_limit_text(until: datetime | None) -> str:
     return f"rate limited until {until.astimezone():%H:%M}"
 
 
+@dataclass(frozen=True)
+class _GithubPart:
+    """What ``_github_part`` loaded, per part with the reason it failed."""
+
+    events: list[EventData]
+    comments: list[CommentEntry]
+    events_error: str | None
+    comments_error: str | None
+    manager: IssueManager | None
+
+
 def _reason(exc: Exception) -> tuple[str, bool]:
     """Return the reason text of a failed GitHub request and if it was a rate limit."""
     rate_limit = as_rate_limit(exc)
@@ -69,22 +88,24 @@ def _reason(exc: Exception) -> tuple[str, bool]:
 
 def _github_part(
     repo_url: str, number: int, paused_until: datetime | None
-) -> tuple[list[EventData], list[CommentEntry], str | None, str | None]:
-    """Return events, comments, the events reason and the comments reason.
+) -> _GithubPart:
+    """Return events, comments, their reasons, and the manager for the PR lookup.
 
-    One ``IssueManager`` serves both requests. Makes no GitHub call while the
+    One ``IssueManager`` serves all requests. Makes no GitHub call while the
     engine is paused by a rate limit; a rate limit on the events request
-    skips the comments request. A failed part is ``[]`` with its reason.
+    skips the comments request. A failed part is ``[]`` with its reason. The
+    manager is ``None`` when the PR lookup must be skipped: paused, the
+    manager could not be built, or a rate limit was hit.
     """
     if paused_until is not None:
         reason = rate_limit_text(paused_until)
-        return [], [], reason, reason
+        return _GithubPart([], [], reason, reason, None)
     try:
         manager = IssueManager(repo_url=repo_url)
-    # Each part must fail on its own: no manager drops both GitHub parts.
+    # Each part must fail on its own: no manager drops every GitHub part.
     except Exception as exc:  # pylint: disable=broad-exception-caught
         reason = _reason(exc)[0]
-        return [], [], reason, reason
+        return _GithubPart([], [], reason, reason, None)
     events: list[EventData] = []
     events_error: str | None = None
     try:
@@ -93,7 +114,7 @@ def _github_part(
     except Exception as exc:  # pylint: disable=broad-exception-caught
         events_error, limited = _reason(exc)
         if limited:
-            return [], [], events_error, events_error
+            return _GithubPart([], [], events_error, events_error, None)
     try:
         trusted = get_trusted_commenters()
         comments = [
@@ -105,8 +126,53 @@ def _github_part(
         ]
     # Each part must fail on its own: any error drops only the comments part.
     except Exception as exc:  # pylint: disable=broad-exception-caught
-        return events, [], events_error, _reason(exc)[0]
-    return events, comments, events_error, None
+        comments_error, limited = _reason(exc)
+        return _GithubPart(
+            events, [], events_error, comments_error, None if limited else manager
+        )
+    return _GithubPart(events, comments, events_error, None, manager)
+
+
+def pr_events(issue_prs: IssuePRs, repo_url: str) -> list[PrEvent]:
+    """Return the opened / merged / closed rows of the issue's closing PRs.
+
+    ``merged`` needs the state ``merged``, ``closed`` the state ``closed``;
+    a missing or unparseable time drops that row. The URL points to the
+    ref's repo, else to the repo of ``repo_url``.
+    """
+    repo = RepoIdentifier.from_repo_url(repo_url)
+    events: list[PrEvent] = []
+    for pr in issue_prs.prs:
+        full_name, _, pr_number = pr.ref.rpartition("#")
+        url = f"https://{repo.hostname}/{full_name or repo.full_name}/pull/{pr_number}"
+        candidates: tuple[tuple[PrEventKind, str | None, bool], ...] = (
+            ("opened", pr.created_at, True),
+            ("merged", pr.merged_at, pr.state == "merged"),
+            ("closed", pr.closed_at, pr.state == "closed"),
+        )
+        for kind, raw, wanted in candidates:
+            at = parse_event_time(raw) if wanted and raw is not None else None
+            if at is not None:
+                events.append(PrEvent(at, kind, pr.ref, pr.author, url))
+    return events
+
+
+def _pr_part(
+    manager: IssueManager | None, skip_reason: str | None, repo_url: str, number: int
+) -> tuple[list[PrEvent], str | None]:
+    """Return the events of the issue's closing PRs, or ``[]`` and the reason.
+
+    Without a manager the lookup is skipped and ``skip_reason`` (the GitHub
+    part's reason) is returned.
+    """
+    if manager is None:
+        return [], skip_reason
+    issue_prs = query_issue_prs(manager, number)
+    if issue_prs is None:
+        # query_issue_prs logs its failure only at DEBUG.
+        logger.warning("Timeline: PRs of issue #%s not loaded", number)
+        return [], PR_LOOKUP_FAILED
+    return pr_events(issue_prs, repo_url), None
 
 
 def _issue_start(changes: Sequence[StatusChange | StateChange]) -> datetime | None:
@@ -201,8 +267,9 @@ def load_timeline(
     """Load one issue's timeline: its GitHub part and at most two Jenkins requests.
 
     The GitHub part is an events request plus an issue GET and one comments
-    page per 30 comments. Comments are skipped while paused or after a rate
-    limit on the events request.
+    page per 30 comments, then one GraphQL lookup of the closing PRs.
+    Comments are skipped while paused or after a rate limit on the events
+    request; the PR lookup is skipped while paused or after any rate limit.
 
     Args:
         repo_name: Config section name of the issue's repo; builds match it.
@@ -216,12 +283,24 @@ def load_timeline(
     Returns:
         The timeline rows plus, per part, the reason it failed.
     """
-    events, comments, github_error, comments_error = _github_part(
-        repo_url, number, paused_until
+    github = _github_part(repo_url, number, paused_until)
+    prs, pr_error = _pr_part(
+        github.manager,
+        github.events_error or github.comments_error,
+        repo_url,
+        number,
     )
-    changes = changes_from_events(events)
+    changes = changes_from_events(github.events)
     builds, jenkins_error, note = _jenkins_part(
         repo_name, executor_job_path, number, _issue_start(changes)
     )
-    rows = build_timeline(changes, builds, now, comments=comments)
-    return IssueTimeline(rows, now, github_error, jenkins_error, note, comments_error)
+    rows = build_timeline(changes, builds, now, comments=github.comments, prs=prs)
+    return IssueTimeline(
+        rows,
+        now,
+        github.events_error,
+        jenkins_error,
+        note,
+        comments_error=github.comments_error,
+        pr_error=pr_error,
+    )
