@@ -275,7 +275,9 @@ TIMELINE = _timeline((BUSY, CLOSE, TOP), jenkins_note="searched the newest build
 
 
 def test_table_rows_busy_period_has_build_children() -> None:
-    busy, close, top = table_rows(TIMELINE)
+    rows = table_rows(TIMELINE)
+    assert len(rows) == 3
+    busy, close, top = rows[0], rows[1], rows[2]
 
     assert busy.cells == row_cells(BUSY, NOW)
     assert busy.url is None
@@ -304,7 +306,9 @@ def test_table_rows_busy_period_has_build_children() -> None:
 
 def test_table_rows_are_plain_text() -> None:
     period = _period(label="status-<b>&", from_label=None)
-    (row,) = table_rows(_timeline((period,)))
+    rows = table_rows(_timeline((period,)))
+    assert len(rows) == 1
+    row = rows[0]
     assert "status-<b>&" in row.cells[4]
     assert "status-<b>&" in row.tooltip
     assert "&amp;" not in row.tooltip

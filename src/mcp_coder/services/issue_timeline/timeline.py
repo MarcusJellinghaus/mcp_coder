@@ -332,6 +332,12 @@ def _build_key(entry: BuildEntry) -> tuple[datetime, int]:
     return entry.build.timestamp, entry.build.number
 
 
+def _hit_rank(
+    busy_label: str | None, hit: tuple[int, datetime, str | None]
+) -> tuple[bool, datetime]:
+    return hit[2] == busy_label, hit[1]
+
+
 def _attach_builds(
     rows: _PeriodRows, builds: Sequence[BuildEntry]
 ) -> tuple[dict[int, list[BuildEntry]], list[BuildEntry]]:
@@ -364,7 +370,7 @@ def _attach_builds(
             top_level.append(entry)
             continue
         busy_label = BUSY_OF_STEP.get(entry.step)
-        best = max(hits, key=lambda hit: (hit[2] == busy_label, hit[1]))
+        best = max(hits, key=functools.partial(_hit_rank, busy_label))
         children.setdefault(best[0], []).append(entry)
     return children, top_level
 
