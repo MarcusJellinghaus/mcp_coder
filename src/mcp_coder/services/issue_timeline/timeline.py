@@ -16,7 +16,6 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Literal
-from urllib.parse import urlsplit
 
 from mcp_coder.config.label_config import get_labels_config_path, load_labels_config
 from mcp_coder.config.workflow_mapping import BUSY_OF_STEP
@@ -447,18 +446,15 @@ def _build_ref(url: str) -> _BuildRef | None:
     Returns:
         ``None`` for a job URL or a build URL without a number (``lastBuild``).
     """
-    path = urlsplit(url).path
-    start = path.find("/job/")
-    if start == -1:
-        return None
-    # ["job", "Folder", "job", "Executor", "5"]: a build URL has odd length.
-    segments = path[start:].strip("/").split("/")
-    if len(segments) % 2 == 0 or not segments[-1].isdigit():
-        return None
     job_path = job_path_from_build_url(url)
-    if job_path is None:
+    # ".../job/Executor/5" -> [..., "Executor", "5"]; a job URL such as
+    # ".../job/5" has "job" before its last segment.
+    parts = url.rstrip("/").rsplit("/", 2)
+    if job_path is None or len(parts) < 3 or parts[1] == "job":
         return None
-    return job_path, int(segments[-1])
+    if not parts[2].isdigit():
+        return None
+    return job_path, int(parts[2])
 
 
 def _attach_comments_to_builds(
