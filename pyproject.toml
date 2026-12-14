@@ -217,8 +217,8 @@ formatter = "ruff"
 script-directories = ["tools"]
 # Overrides every test depth's timeout: test@quick (~170 s here) gates implement_final
 pytest-timeout = 1800
-# A full run takes ~155 s on its own; the default 120 s is too short
-pylint-timeout = 300
+# A full single-process run takes ~230–290 s; also used by direct pylint calls (default 120 s)
+pylint-timeout = 600
 
 [tool.pylint.main]
 # Add project root to Python path so pylint can find workflows module
