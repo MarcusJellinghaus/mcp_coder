@@ -9,7 +9,7 @@ linked config files, docs and issues.
 
 | Area | Tool(s) | Why | MCP tool | Links |
 |---|---|---|---|---|
-| [Lint](#lint) | ruff | Catch bugs, style and docstring gaps in one fast pass | `run_ruff_check` | [`pyproject.toml`](../../pyproject.toml), [`ci.yml`](../../.github/workflows/ci.yml), #1164–#1172, #1175 |
+| [Lint](#lint) | ruff, `C901` | Catch bugs, style and docstring gaps in one fast pass | `run_ruff_check` | [`pyproject.toml`](../../pyproject.toml), [`ci.yml`](../../.github/workflows/ci.yml), #1164–#1172, #1175, #1883 |
 | [Formatting](#formatting) | ruff format, ruff `I` | One tool for layout and import order | `run_format_code` | [`pyproject.toml`](../../pyproject.toml), [`ci.yml`](../../.github/workflows/ci.yml), #1175 |
 | [Types](#types) | mypy strict | Catch type errors, including breaks from upstream packages | `run_mypy_check` | [`pyproject.toml`](../../pyproject.toml), [`ci.yml`](../../.github/workflows/ci.yml), [`upstream-compat-check.yml`](../../.github/workflows/upstream-compat-check.yml) |
 | [Pylint](#pylint) | pylint | Errors and warnings ruff does not cover | `run_pylint_check` | [`pyproject.toml`](../../pyproject.toml), [`ci.yml`](../../.github/workflows/ci.yml) |
@@ -60,7 +60,9 @@ triggered, or redundant with earlier gates. Every check runs at least once befor
 
 ruff, with rule groups chosen in #1164–#1172 (`TRY` rejected, #1172), plus `D` (Google
 convention), `PLE` and `PLW` (not `PL` as a whole: it would enable `PLR`; pylint `W0603` is
-owned by ruff `PLW0603`), `PLC0415` (function-local imports need a `noqa` reason)
+owned by ruff `PLW0603`), `PLC0415` (function-local imports need a `noqa` reason),
+`C901` (McCabe complexity, limit 15, chosen over radon / xenon in #1844; existing hits
+carry `# noqa: C901  # complexity baseline, <issue>` naming the issue that removes it, #1883)
 and `I` (#1175). Gotcha: `explicit-preview-rules = true`, so preview rules fire only when
 selected by exact code; a bare `DOC` prefix enforces nothing.
 CI job `ruff`. See [`pyproject.toml`](../../pyproject.toml) `[tool.ruff.lint]`.

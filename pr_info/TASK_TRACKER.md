@@ -31,9 +31,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: Document the C901 gate — [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation: name `C901` in `docs/repository-setup/quality-and-security-checks.md` (Overview Lint row, Lint section); add the generic complexity-limit bullet to `.claude/knowledge_base/python.md`
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: name `C901` in `docs/repository-setup/quality-and-security-checks.md` (Overview Lint row, Lint section); add the generic complexity-limit bullet to `.claude/knowledge_base/python.md`
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 
