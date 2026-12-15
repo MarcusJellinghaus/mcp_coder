@@ -48,10 +48,18 @@ class WatchBase:
         self._labels = labels
         self._registry = registry
         self._state = WatchState()
+        self._entries: tuple[Entry, ...] = ()
+        self._by_key: dict[IssueKey, Entry] = {}
+        self._set_entries(options.entries)
         self._keys = frozenset(entry.key for entry in options.entries)
-        self._by_key = {entry.key: entry for entry in options.entries}
-        for entry in options.entries:
-            self._state.entries[entry.key] = EntryState()
+        """The watched keys (builds, repos); epic mode: open candidates and entries."""
+
+    def _set_entries(self, entries: Sequence[Entry]) -> None:
+        """Replace the current entries; a new entry's state starts empty."""
+        self._entries = tuple(entries)
+        self._by_key = {entry.key: entry for entry in self._entries}
+        for entry in self._entries:
+            self._state.entries.setdefault(entry.key, EntryState())
 
     # ------------------------------------------------------------------ lookups
 
@@ -61,8 +69,9 @@ class WatchBase:
         return ref.name if ref is not None else None
 
     def _watched_repos(self) -> list[RepoName]:
-        """Return the sections of the watched entries, the epic and mode ``all``."""
-        keys = [entry.key for entry in self.options.entries]
+        """Return the sections of the entries, watched keys, epic and mode ``all``."""
+        keys = [entry.key for entry in self._entries]
+        keys.extend(sorted(self._keys))
         if self.options.epic is not None:
             keys.append(self.options.epic)
         names = [name for name in map(self._section, keys) if name is not None]
@@ -109,7 +118,7 @@ class WatchBase:
         """Return the watched rows: the entries'; mode ``all``: those of ``repos``."""
         if self.options.mode == "all":
             return [r for r in snapshot.rows if r.repo_name in self.options.repos]
-        return [r for e in self.options.entries if (r := self._row(snapshot, e.key))]
+        return [r for e in self._entries if (r := self._row(snapshot, e.key))]
 
     def _cell(self, snapshot: HubSnapshot, key: IssueKey) -> WhoseTurn | None:
         """Return the row's ``WHOSE_TURN`` cell; ``None`` without row or cell."""
@@ -119,14 +128,14 @@ class WatchBase:
     def _listed(self) -> bool:
         """Return whether ``RESULT:`` lines end with ``; listed HH:MM:SS``.
 
-        Modes ``all`` and ``issues`` name the last good listing (nothing
-        before a Jenkins snapshot ran); mode ``issue`` never does.
+        Modes ``all``, ``issues`` and ``epic`` name the last good listing
+        (nothing before a Jenkins snapshot ran); mode ``issue`` never does.
         """
-        return self.options.mode in ("all", "issues")
+        return self.options.mode in ("all", "issues", "epic")
 
     def _ordered(self, entries: Sequence[Entry]) -> list[Entry]:
-        """Return the entries once each, in command-line order (others last)."""
-        order = {entry.key: n for n, entry in enumerate(self.options.entries)}
+        """Return the entries once each, in current-entry order (others last)."""
+        order = {entry.key: n for n, entry in enumerate(self._entries)}
         unique = list(dict.fromkeys(entries))
         return sorted(unique, key=lambda e: order.get(e.key, len(order)))
 

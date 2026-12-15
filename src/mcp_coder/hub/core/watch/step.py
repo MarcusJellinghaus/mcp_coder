@@ -76,6 +76,7 @@ class Watch(WatchBase):
         if snapshot is None:
             return out.done()
         state = self._state
+        self._prepare(out, snapshot)
         jenkins, error = jenkins_state(snapshot)
         if jenkins == "good":
             fact = snapshot.global_facts.get(BUILD_LIST)
@@ -101,6 +102,9 @@ class Watch(WatchBase):
         return self._results(out, snapshot, builds, (problems, turns), new_reads)
 
     # ------------------------------------------------------------------ parts
+
+    def _prepare(self, out: Out, snapshot: HubSnapshot) -> None:
+        """Update the entries and watched keys before a step; fixed in these modes."""
 
     def _report_builds(
         self,
@@ -165,7 +169,7 @@ class Watch(WatchBase):
         Returns:
             The entries whose newest build ended failure, unstable or aborted.
         """
-        groups = [(entry, builds.get(entry.key, ())) for entry in self.options.entries]
+        groups = [(entry, builds.get(entry.key, ())) for entry in self._entries]
         if self.options.mode == "all":
             every = [b for own in builds.values() for b in own]
             top_all = newest(every)
@@ -378,7 +382,7 @@ class Watch(WatchBase):
         bot_repos = snapshot.launch_repos.get("bot", ())
         stuck: list[Entry] = []
         detail = ""
-        for entry in self.options.entries:
+        for entry in self._entries:
             row = self._row(snapshot, entry.key)
             if row is None:
                 continue
@@ -454,47 +458,45 @@ class Watch(WatchBase):
         ``issues``) print nothing and decide nothing; their labels are not
         recorded, so the first read after the start prints them as a change.
         """
+        for entry in self._entries:
+            if self._section(entry.key) in new_reads:
+                self._label_line(out, snapshot, entry)
+
+    def _label_line(self, out: Out, snapshot: HubSnapshot, entry: Entry) -> None:
+        """Take one read of the entry: arm its label result, print a changed label."""
         state = self._state
         before_start = not state.started
-        silent = (
-            before_start
-            and self.options.watch_only
-            and self.options.mode in ("issue", "issues")
-        )
-        for entry in self.options.entries:
-            if self._section(entry.key) not in new_reads:
-                continue
-            issue = snapshot.issues.get(entry.key)
-            if issue is None:
-                continue
-            es = state.entries[entry.key]
-            status = issue_status(issue)
-            es.empty_reads = es.empty_reads + 1 if not status else 0
-            es.decide = not (before_start and self.options.watch_only)
-            if silent:
-                continue
-            cell = self._cell(snapshot, entry.key)
-            ignored = cell is not None and bool(cell.ignore)
-            closed = issue["state"] == "closed"
-            if not status and es.empty_reads < 2 and not (closed or ignored):
-                continue  # a gap while the coordinator dispatches
-            if status == es.printed:
-                continue
-            es.printed = status
-            es.first_seen = out.now
-            state.idle_anchor = out.now
-            prefix = entry_prefix(entry)
-            out.say(f"{prefix}{label_text(status)}")
-            if follow_up(status, self._labels):
-                out.say(f"{prefix}PR created")
+        issue = snapshot.issues.get(entry.key)
+        if issue is None:
+            return
+        es = state.entries[entry.key]
+        status = issue_status(issue)
+        es.empty_reads = es.empty_reads + 1 if not status else 0
+        es.decide = not (before_start and self.options.watch_only)
+        if before_start and self.options.watch_only and self.options.mode != "epic":
+            return
+        cell = self._cell(snapshot, entry.key)
+        ignored = cell is not None and bool(cell.ignore)
+        closed = issue["state"] == "closed"
+        if not status and es.empty_reads < 2 and not (closed or ignored):
+            return  # a gap while the coordinator dispatches
+        if status == es.printed:
+            return
+        es.printed = status
+        es.first_seen = out.now
+        state.idle_anchor = out.now
+        prefix = entry_prefix(entry)
+        out.say(f"{prefix}{label_text(status)}")
+        if follow_up(status, self._labels):
+            out.say(f"{prefix}PR created")
 
     def _watching_text(self) -> str:
         """Return the ``watching`` line's target: the entries, or ``all builds``."""
         if self.options.mode == "all":
             return "all builds"
         if self.options.mode == "issue":
-            return ",".join(str(entry.key[1]) for entry in self.options.entries)
-        return ",".join(entry.name for entry in self.options.entries) or "none"
+            return ",".join(str(entry.key[1]) for entry in self._entries)
+        return ",".join(entry.name for entry in self._entries) or "none"
 
     def _open(
         self,
@@ -545,7 +547,7 @@ class Watch(WatchBase):
             ``None`` when every checked entry is cached.
         """
         missing: list[Entry] = []
-        for entry in self.options.entries:
+        for entry in self._entries:
             es = self._state.entries[entry.key]
             if es.cache_checked:
                 continue
@@ -578,7 +580,7 @@ class Watch(WatchBase):
         result: tuple[str, str] | None = None
         named: list[Entry] = []
         nexts: list[str] = []
-        for entry in self.options.entries:
+        for entry in self._entries:
             es = self._state.entries[entry.key]
             if not es.decide:
                 continue
@@ -629,7 +631,7 @@ class Watch(WatchBase):
         """
         if self._issue_cache_failed(snapshot):
             return False
-        for entry in self.options.entries:
+        for entry in self._entries:
             section = self._section(entry.key)
             repo = snapshot.repos.get(section) if section is not None else None
             if repo is not None and repo.error is not None:

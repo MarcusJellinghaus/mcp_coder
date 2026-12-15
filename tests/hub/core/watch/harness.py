@@ -24,7 +24,7 @@ import pytest
 from mcp_coder.hub.core.app import WatchScope, build_watch_engine
 from mcp_coder.hub.core.engine import HubEngine
 from mcp_coder.hub.core.labels import load_label_catalogue
-from mcp_coder.hub.core.model import HubSnapshot
+from mcp_coder.hub.core.model import HubSnapshot, IssueKey
 from mcp_coder.hub.core.repos import RepoName, RepoRef, RepoRegistry
 from mcp_coder.hub.core.settings import SETTINGS_VERSION, SETTINGS_VERSION_KEY
 from mcp_coder.hub.core.sources import issue_cache
@@ -32,7 +32,7 @@ from mcp_coder.hub.core.sources.base import FactSource
 from mcp_coder.hub.core.sources.issue_cache import IssueCacheSource
 from mcp_coder.hub.core.sources.jenkins import JenkinsSource
 from mcp_coder.hub.core.watch.options import Entry, WatchOptions
-from mcp_coder.hub.core.watch.step import Watch
+from mcp_coder.hub.core.watch.run import create_watch
 from mcp_coder.jenkins_operations.client import JenkinsClient
 from mcp_coder.jenkins_operations.client_base import JenkinsError
 from mcp_coder.jenkins_operations.log_cache import LogCache
@@ -274,9 +274,11 @@ class WatchHarness:  # pylint: disable=too-many-instance-attributes
         self.out: list[str] = []
         self.err: list[str] = []
         self.exit_code: int | None = None
+        self.key_sets: list[frozenset[IssueKey]] = []
+        """Every ``StepOutput.keys`` the watch asked for, in order."""
         self._engine: HubEngine | None = None
         self._scope: WatchScope | None = None
-        self.watch = Watch(
+        self.watch = create_watch(
             options,
             log_cache=self.log_cache,
             labels=load_label_catalogue(),
@@ -356,8 +358,10 @@ class WatchHarness:  # pylint: disable=too-many-instance-attributes
         output = self.watch.step(self.recorder.last, self.clock())
         self.out.extend(output.lines)
         self.err.extend(output.errors)
-        if output.keys is not None and self._scope is not None:
-            self._scope.set_keys(output.keys)
+        if output.keys is not None:
+            self.key_sets.append(output.keys)
+            if self._scope is not None:
+                self._scope.set_keys(output.keys)
         self.exit_code = output.exit_code
 
     def advance(self, delta: timedelta = MINUTE) -> None:

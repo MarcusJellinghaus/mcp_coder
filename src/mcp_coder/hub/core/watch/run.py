@@ -17,10 +17,11 @@ from mcp_coder.jenkins_operations.log_cache import LogCache, open_log_cache
 
 from ..app import build_watch_engine
 from ..engine import RegistryProvider
-from ..labels import load_label_catalogue
+from ..labels import LabelCatalogue, load_label_catalogue
 from ..model import HubSnapshot, IssueKey
 from ..rate_budget import utc_now
-from ..repos import RegistryLoader
+from ..repos import RegistryLoader, RepoRegistry
+from .epic_watch import EpicWatch
 from .options import WatchOptions
 from .step import Watch
 
@@ -86,6 +87,18 @@ def _write(stream: TextIO, lines: tuple[str, ...]) -> None:
         stream.flush()
 
 
+def create_watch(
+    options: WatchOptions,
+    *,
+    log_cache: LogCache,
+    labels: LabelCatalogue,
+    registry: RepoRegistry,
+) -> Watch:
+    """Return the watch of the options' mode: ``EpicWatch`` for mode ``epic``."""
+    cls = EpicWatch if options.mode == "epic" else Watch
+    return cls(options, log_cache=log_cache, labels=labels, registry=registry)
+
+
 def _start_keys(options: WatchOptions) -> list[IssueKey]:
     """Return the keys watched at start; the epic's own key included."""
     keys = [entry.key for entry in options.entries]
@@ -130,7 +143,9 @@ def run_watch(  # pylint: disable=too-many-arguments
         log_cache=cache,
         clock=clock,
     )
-    watch = Watch(options, log_cache=cache, labels=labels, registry=provider()[0])
+    watch = create_watch(
+        options, log_cache=cache, labels=labels, registry=provider()[0]
+    )
     scope.set_keys(_start_keys(options))
     try:
         engine.start()

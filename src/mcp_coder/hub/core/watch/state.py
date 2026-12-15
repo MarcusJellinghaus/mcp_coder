@@ -83,6 +83,7 @@ class Out:
         self.now = now
         self.lines: list[str] = []
         self.errors: list[str] = []
+        self.keys: frozenset[IssueKey] | None = None
 
     def say(self, text: str) -> None:
         """Add a time-stamped stdout line."""
@@ -90,7 +91,7 @@ class Out:
 
     def done(self, exit_code: int | None = None) -> StepOutput:
         """Return the collected output."""
-        return StepOutput(tuple(self.lines), tuple(self.errors), exit_code)
+        return StepOutput(tuple(self.lines), tuple(self.errors), exit_code, self.keys)
 
 
 def display_name(entry: Entry) -> str:

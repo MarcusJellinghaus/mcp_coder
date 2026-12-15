@@ -47,3 +47,8 @@ def result_text(name: str, entries: Sequence[Entry], detail: str) -> str:
     """
     names = ",".join(entry.name for entry in entries if entry.name)
     return f"RESULT: {name}{_joined(names)}{_joined(detail)}"
+
+
+def event_text(name: str, entry: Entry, detail: str) -> str:
+    """Return ``EVENT: <name> <entry>[ <detail>]`` (epic mode, without ``; listed``)."""
+    return f"EVENT: {name} {entry.name}{_joined(detail)}"

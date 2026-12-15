@@ -11,12 +11,14 @@ from typing import Any
 import pytest
 
 from mcp_coder.hub.core.engine import RegistryProvider
+from mcp_coder.hub.core.labels import load_label_catalogue
 from mcp_coder.hub.core.model import HubSnapshot, IssueKey
 from mcp_coder.hub.core.rate_budget import utc_now
 from mcp_coder.hub.core.watch import run as run_module
+from mcp_coder.hub.core.watch.epic_watch import EpicWatch
 from mcp_coder.hub.core.watch.options import Entry, WatchOptions
 from mcp_coder.hub.core.watch.run import LatestSnapshot, run_watch
-from mcp_coder.hub.core.watch.step import StepOutput
+from mcp_coder.hub.core.watch.step import StepOutput, Watch
 from mcp_coder.jenkins_operations.log_cache import LogCache
 from tests.hub.builders import NOW, make_registry, make_snapshot
 
@@ -102,10 +104,10 @@ class ScriptedWatch:
 
 @pytest.fixture(name="scripted")
 def fixture_scripted(monkeypatch: pytest.MonkeyPatch) -> type[ScriptedWatch]:
-    """Replace ``Watch`` in the loop by ``ScriptedWatch`` with empty scripts."""
+    """Make the loop's watch (every mode) a ``ScriptedWatch`` with empty scripts."""
     ScriptedWatch.outputs = []
     ScriptedWatch.steps = []
-    monkeypatch.setattr(run_module, "Watch", ScriptedWatch)
+    monkeypatch.setattr(run_module, "create_watch", ScriptedWatch)
     return ScriptedWatch
 
 
@@ -228,3 +230,19 @@ def test_mode_epic_watches_the_epic_key(
     _run(WatchOptions(mode="epic", epic=EPIC), factory, tmp_path)
 
     assert factory.scope.calls == [[EPIC]]
+
+
+def test_create_watch_picks_the_epic_watch_for_mode_epic(tmp_path: Path) -> None:
+    kwargs: dict[str, Any] = {
+        "log_cache": LogCache(tmp_path / "cache"),
+        "labels": load_label_catalogue(),
+        "registry": make_registry("repo"),
+    }
+
+    epic = run_module.create_watch(WatchOptions(mode="epic", epic=EPIC), **kwargs)
+    issue = run_module.create_watch(ISSUE, **kwargs)
+
+    assert isinstance(epic, EpicWatch)
+    assert type(issue) is Watch
+    with pytest.raises(ValueError, match="epic"):
+        run_module.create_watch(WatchOptions(mode="epic"), **kwargs)
