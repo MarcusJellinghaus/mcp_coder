@@ -290,7 +290,7 @@ async def run_agent(
     return await asyncio.wait_for(_drain(), timeout=float(timeout))
 
 
-async def run_agent_stream(
+async def run_agent_stream(  # noqa: C901  # complexity baseline, #1892
     question: str,
     chat_model: BaseChatModel,
     messages: list[dict[str, Any]],

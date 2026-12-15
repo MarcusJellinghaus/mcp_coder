@@ -3,7 +3,7 @@
 from typing import Any
 
 
-def _compute_exit_code(
+def _compute_exit_code(  # noqa: C901  # complexity baseline, #1885
     active_provider: str,
     claude_result: dict[str, Any],
     langchain_result: dict[str, Any] | None,

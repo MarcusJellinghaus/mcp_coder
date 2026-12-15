@@ -467,7 +467,7 @@ def run_dispatch_cycle(
         )
 
 
-def _run_cycle(
+def _run_cycle(  # noqa: C901  # complexity baseline, #1891
     repo_names: list[str],
     jenkins_client: JenkinsClient,
     *,

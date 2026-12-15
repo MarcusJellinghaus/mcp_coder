@@ -414,7 +414,7 @@ def display_status_table(
         print("No sessions or eligible issues found.")
 
 
-def status_rows(
+def status_rows(  # noqa: C901  # complexity baseline, #1893
     sessions: list[VSCodeClaudeSession],
     assessments: dict[str, SessionAssessment],
     eligible_issues: list[tuple[str, IssueData]],

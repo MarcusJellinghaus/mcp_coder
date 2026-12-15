@@ -118,7 +118,7 @@ class InputArea(TextArea):
         elif prev.visible and not new.visible:
             self._event_log.emit("autocomplete_hidden", reason="prefix_removed")
 
-    async def _on_key(self, event: events.Key) -> None:
+    async def _on_key(self, event: events.Key) -> None:  # noqa: C901  # complexity baseline, #1893
         """Intercept Enter vs Shift-Enter.
 
         Enter submits input and clears the area.

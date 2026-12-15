@@ -90,7 +90,7 @@ def execute_verify(args: argparse.Namespace) -> int:
         return _run_verify(args, out)
 
 
-def _run_verify(args: argparse.Namespace, out: SectionBuilder) -> int:
+def _run_verify(args: argparse.Namespace, out: SectionBuilder) -> int:  # noqa: C901  # complexity baseline, #1885
     """Body of execute_verify; writes sections through *out*.
 
     Args:

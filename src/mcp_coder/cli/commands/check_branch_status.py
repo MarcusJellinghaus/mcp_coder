@@ -177,7 +177,7 @@ def _exit_code(report: BranchStatusReport, fail_on_reviews: bool) -> int:
     return 0
 
 
-def execute_check_branch_status(args: argparse.Namespace) -> int:
+def execute_check_branch_status(args: argparse.Namespace) -> int:  # noqa: C901  # complexity baseline, #1893
     """Execute branch status check command.
 
     Args:

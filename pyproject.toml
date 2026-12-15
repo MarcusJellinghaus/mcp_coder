@@ -394,6 +394,10 @@ select = [
     # PLE includes PLE2502 bidirectional-unicode: covers bandit B613 (trojansource), which has no S port.
     "PLE",
     "PLW",
+    # C901: McCabe complexity, limit 15 (see [tool.ruff.lint.mccabe]); chosen over
+    # radon / xenon in #1844 (C901 counts branches, not and/or). Existing hits carry
+    # `# noqa: C901  # complexity baseline, <issue>` naming the issue that removes it.
+    "C901",
     # PLC0415 import-outside-top-level: a function-local import in src/ needs
     # `# noqa: PLC0415  # <reason>` (optional extra, provider loading, import cycle, startup).
     "PLC0415",
@@ -428,6 +432,9 @@ ignore = [
 "src/mcp_coder/llm/mlflow_*.py" = ["PLC0415"]
 # safe_delete_folder.py calls handle.exe / cmd by name on purpose (resolved via PATH).
 "tools/safe_delete_folder.py" = ["S607"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 15  # ruff default is 10
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"

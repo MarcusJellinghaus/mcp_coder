@@ -149,7 +149,7 @@ def say(message: str) -> None:
     print(f"[{datetime.now():%H:%M:%S}] {message}", flush=True)
 
 
-def watch(
+def watch(  # noqa: C901  # complexity baseline, #1879
     client: JenkinsClient,
     options: Options,
     sleep: Callable[[float], None] = time.sleep,
@@ -604,7 +604,7 @@ def watch(
             f"watching {target} in {options.job or 'the whole server'}; {len(previous)} builds known"
         )
 
-    def poll(
+    def poll(  # noqa: C901  # complexity baseline, #1879
         current: list[BuildInfo], stalled: list[BuildInfo], asked: datetime | None
     ) -> str | None:
         """Report one poll's changes. Raises JenkinsError.

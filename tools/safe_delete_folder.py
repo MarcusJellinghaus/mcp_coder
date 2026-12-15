@@ -507,7 +507,7 @@ def _try_rmdir_with_kill(
     return True, "Deleted empty directory"
 
 
-def _delete_folder(
+def _delete_folder(  # noqa: C901  # complexity baseline, #1894
     path: Path, kill_lockers: bool = False, quiet: bool = False
 ) -> tuple[bool, str, list[str], list[str]]:
     """Delete folder with escalating strategies for locked files.
@@ -817,7 +817,7 @@ def _save_to_be_deleted(workspace_base: Path, entries: set[str]) -> None:
     path.write_text("\n".join(sorted(entries)) + "\n")
 
 
-def _retry_pending(
+def _retry_pending(  # noqa: C901  # complexity baseline, #1894
     workspace_base_str: str,
     quiet: bool = False,
     no_cleanup: bool = False,
@@ -929,7 +929,7 @@ def _retry_pending(
     return exit_code
 
 
-def main() -> int:
+def main() -> int:  # noqa: C901  # complexity baseline, #1894
     """Main entry point."""
     parser = argparse.ArgumentParser(
         description="Delete folders by killing locking processes",

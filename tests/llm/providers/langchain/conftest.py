@@ -143,7 +143,7 @@ def skip_langchain_history_guard() -> Generator[None, None, None]:
 
 
 @pytest.fixture(autouse=True, scope="session")
-def _mock_langchain_modules() -> Generator[None, None, None]:
+def _mock_langchain_modules() -> Generator[None, None, None]:  # noqa: C901  # complexity baseline, #1894
     """Inject sys.modules mocks for any absent langchain packages.
 
     Only injects mocks for packages that are genuinely missing so that

@@ -206,7 +206,7 @@ def _build_cached_issues_by_repo(
     return cached_issues_by_repo
 
 
-def restart_closed_sessions(
+def restart_closed_sessions(  # noqa: C901  # complexity baseline, #1893
     assessments: dict[str, SessionAssessment],
     cached_issues_by_repo: dict[str, dict[int, IssueData]] | None = None,
     restarted: list[VSCodeClaudeSession] | None = None,

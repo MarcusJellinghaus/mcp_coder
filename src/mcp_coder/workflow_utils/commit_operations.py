@@ -95,7 +95,7 @@ def strip_claude_footers(message: str) -> str:
     return "\n".join(out)
 
 
-def generate_commit_message_with_llm(  # pylint: disable=too-many-statements
+def generate_commit_message_with_llm(  # pylint: disable=too-many-statements  # noqa: C901  # complexity baseline, #1891
     project_dir: Path,
     provider: str = "claude",
     mcp_config: str | None = None,

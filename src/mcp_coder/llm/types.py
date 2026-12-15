@@ -166,7 +166,7 @@ class ResponseAssembler:
         self._result_text: str | None = None
         self._cost_usd: float | None = None
 
-    def add(self, event: StreamEvent) -> None:
+    def add(self, event: StreamEvent) -> None:  # noqa: C901  # complexity baseline, #1892
         """Process a single stream event, accumulating text and metadata."""
         event_type = event.get("type")
         if event_type in ("tool_use_start", "tool_result"):

@@ -265,7 +265,7 @@ def _launch_action(
     return None
 
 
-def _action(  # pylint: disable=too-many-arguments,too-many-positional-arguments,too-many-return-statements
+def _action(  # pylint: disable=too-many-arguments,too-many-positional-arguments,too-many-return-statements  # noqa: C901  # complexity baseline, #1893
     facts: RowFacts,
     ctx: AssessContext,
     draft: RowDraft,

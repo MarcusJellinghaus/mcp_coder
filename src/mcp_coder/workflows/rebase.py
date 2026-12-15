@@ -212,7 +212,7 @@ def _end(
     return RebaseRunResult(exit_code, reason, push_rejected, branch_check, stats)
 
 
-def run_rebase_workflow(
+def run_rebase_workflow(  # noqa: C901  # complexity baseline, #1890
     project_dir: Path,
     provider: str,
     base_branch: str | None = None,

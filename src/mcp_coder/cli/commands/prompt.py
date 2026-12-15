@@ -30,7 +30,7 @@ from ..utils import (
 logger = logging.getLogger(__name__)
 
 
-def execute_prompt(
+def execute_prompt(  # noqa: C901  # complexity baseline, #1766
     args: argparse.Namespace,
 ) -> int:  # pylint: disable=too-many-statements
     """Execute prompt command to ask Claude a question.

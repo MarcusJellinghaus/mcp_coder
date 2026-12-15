@@ -182,7 +182,7 @@ def _declared_row(
     return Row(label, symbols["warning"], message, indent, wrap=True)
 
 
-def toolkit_rows(
+def toolkit_rows(  # noqa: C901  # complexity baseline, #1885
     project_dir: Path, symbols: dict[str, str], out: SectionBuilder, *, indent: int = 4
 ) -> bool:
     """Add the Toolkit row naming its config file, global items, action groups.

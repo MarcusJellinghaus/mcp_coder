@@ -273,7 +273,7 @@ def _handle_permission_error(
     return False, False
 
 
-def safe_delete_folder(
+def safe_delete_folder(  # noqa: C901  # complexity baseline, #1893
     path: Path | str,
     *,
     staging_dir: Path | str | None = None,
