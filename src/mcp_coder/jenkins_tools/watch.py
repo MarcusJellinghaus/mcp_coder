@@ -63,16 +63,13 @@ name no build; your-turn names one, idle names the newest.
 Exit codes: 0 for every result above except jenkins-error, which exits 3 like
 any other Jenkins or configuration failure; 2 for bad arguments.
 
-Usage (--repo is a coordinator section name, not owner/repo):
-    python tools/jenkins_watch.py [--issue N [--repo NAME]] [--job PATH]
-        [--interval SECONDS] [--idle MINUTES] [--stall MINUTES] [--report MINUTES]
-        [--watch-only] [--output FILE] [--since MINUTES|HH:MM[:SS]]
-    python tools/jenkins_watch.py --issues N|OWNER/REPO#N[,...] [--repo NAME]
-        [--job PATH] [--interval SECONDS] [--idle MINUTES] [--stall MINUTES]
-        [--report MINUTES] [--watch-only] [--output FILE] [--since MINUTES|HH:MM[:SS]]
-    python tools/jenkins_watch.py --epic N [--issues OWNER/REPO#N[,...]] [--repo NAME]
-        [--job PATH] [--interval SECONDS] [--idle MINUTES] [--stall MINUTES]
-        [--report MINUTES] [--watch-only] [--output FILE] [--since MINUTES|HH:MM[:SS]]
+Usage (--repo is a coordinator section name, not owner/repo; OPTS stands for
+[--job PATH] [--interval SECONDS] [--idle MINUTES] [--stall MINUTES]
+[--report MINUTES] [--watch-only] [--output FILE] [--since MINUTES|HH:MM[:SS]]):
+    python tools/jenkins_watch.py [--issue N [--repo NAME]] OPTS
+    python tools/jenkins_watch.py --issues N|OWNER/REPO#N[,...] [--repo NAME] OPTS
+    python tools/jenkins_watch.py --epic N [--issues OWNER/REPO#N[,...]]
+        [--repo NAME] OPTS
     python tools/jenkins_watch.py --list [--issue N [--repo NAME]] [--job PATH]
     python tools/jenkins_watch.py --inspect BUILD_NUMBER... [--job PATH]
 """
