@@ -105,6 +105,12 @@ No change: `caplog` filters on `"mcp_coder.workflow_steps.rebase"` (e.g.
 capture the `…rebase.git_only` records (parent logger, probed in the issue). Record
 filters written as `r.name == <module>.__name__` follow the module object.
 
+## Other files
+
+- `vulture_whitelist.py`: comments naming moved test paths (about lines 321 and 337):
+  `workflow_steps/test_rebase.py` → `workflow_steps/rebase/test_git_only.py`,
+  `workflow_steps/test_rebase_branch_moved.py` → `workflow_steps/rebase/test_git_only_branch_moved.py`.
+
 ## Verify (refactoring principles)
 
 - Collected test count of the eight moved files equals the count before the move;

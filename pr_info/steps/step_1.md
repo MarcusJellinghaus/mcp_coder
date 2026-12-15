@@ -105,6 +105,12 @@ Then update existing tests:
   `mcp_coder.workflow_steps.rebase.attempt_rebase_and_push`,
   `…rebase.get_latest_commit_sha` and `…rebase._reset_hard` so the real helper runs.
   `caplog` filters on the caller's logger name move to `mcp_coder.workflow_steps.rebase`.
+- `tests/workflows/create_pr/test_output_lines.py` `TestPhaseBCiLines._run` (about line 364)
+  calls `_check_mergeability_and_ci` directly: drop the positional `head_before`
+  argument (`_SHA`). Its conflict test (`test_post_conflict_outcome_line`) stops
+  patching `_POST._attempt_rebase_and_push`; it patches
+  `mcp_coder.workflow_steps.rebase.attempt_rebase_and_push` (plus
+  `…rebase.get_latest_commit_sha`) so the real helper logs the asserted line.
 - Keep every assertion on line text, level, order and reset SHA.
 
 ## DATA
