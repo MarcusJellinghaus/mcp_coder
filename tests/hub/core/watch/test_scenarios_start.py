@@ -17,6 +17,7 @@ from tests.hub.core.watch.harness import (
     issue_entry,
     make_build,
 )
+from tests.hub.fakes import FakeClock
 
 MakeHarness = Callable[..., WatchHarness]
 
@@ -120,6 +121,88 @@ def test_wc13_jenkins_failing_from_the_first_poll_ends_after_five_minutes(
         "[HH:MM:SS] RESULT: jenkins-error",
     ]
     assert harness.clock() - START == timedelta(minutes=5)
+
+
+RUNNING = "[HH:MM:SS] running  #7  mcp_coder - #43 - implement - #7"
+WATCHING = "[HH:MM:SS] watching 43; 1 builds known"
+
+
+def start_unrefreshed(make_harness: MakeHarness) -> WatchHarness:
+    """Start with build #7 running; the issue (no label) is never read again."""
+    harness = make_harness()
+    harness.cache.set_issue(labels=[])
+    harness.cache.clock = FakeClock(START)  # last_fetched stays: no new read
+    harness.jenkins.builds = [make_build(7, status="running")]
+    harness.start()
+    assert harness.lines() == [RUNNING, WATCHING]
+    return harness
+
+
+def test_wc11_jenkins_failing_for_five_minutes_ends_with_jenkins_error(
+    make_harness: MakeHarness,
+) -> None:
+    harness = start_unrefreshed(make_harness)
+    harness.jenkins.error = "down"
+
+    assert harness.run(timedelta(minutes=10)) == 3
+    assert harness.lines() == [
+        RUNNING,
+        WATCHING,
+        "[HH:MM:SS] Jenkins error: down",
+        "[HH:MM:SS] Jenkins error: down",
+        "[HH:MM:SS] RESULT: jenkins-error",
+    ]
+
+
+def test_wc12_short_jenkins_outage_keeps_the_failure(
+    make_harness: MakeHarness,
+) -> None:
+    harness = start_unrefreshed(make_harness)
+    harness.jenkins.error = "blip"
+    harness.advance()
+    harness.advance()
+    harness.jenkins.finish(7, "failure", harness.clock())
+    harness.jenkins.error = None
+
+    assert harness.run(timedelta(minutes=10)) == 0
+    lines = harness.lines()
+    assert lines[:4] == [
+        RUNNING,
+        WATCHING,
+        "[HH:MM:SS] Jenkins error: blip",
+        "[HH:MM:SS] failure  #7  mcp_coder - #43 - implement - #7",
+    ]
+    saved = harness.options.log_dir / "jenkins_log_43_implement_7"
+    assert lines[4].startswith(f"  log: {saved}_<YYYY-MM-DD_HH-MM-SS>.txt (")
+    assert lines[-1] == "[HH:MM:SS] RESULT: problem"
+
+
+def test_wc14_failed_issue_read_waits_for_the_next_one(
+    make_harness: MakeHarness,
+) -> None:
+    harness = make_harness()
+    harness.cache.set_issue(labels=["status-06:implementing"])
+    harness.jenkins.builds = [make_build(7, status="running")]
+    harness.start()
+    harness.jenkins.finish(7, "success", harness.clock())
+    harness.cache.error = "API rate limit exceeded"
+    harness.wait_for("GitHub check failed", timedelta(minutes=10))
+    harness.cache.error = None
+    harness.cache.set_issue(labels=[REVIEW])
+
+    assert harness.run(timedelta(minutes=30)) == 0
+    assert harness.lines() == [
+        RUNNING,
+        "[HH:MM:SS] label: status-06:implementing",
+        WATCHING,
+        "[HH:MM:SS] success  #7  mcp_coder - #43 - implement - #7",
+        "[HH:MM:SS] GitHub check failed: API rate limit exceeded; "
+        "watching the builds only",
+        "[HH:MM:SS] GitHub check works again",
+        f"[HH:MM:SS] label: {REVIEW}",
+        NEXT_REVIEW,
+        f"[HH:MM:SS] RESULT: your-turn {REVIEW}",
+    ]
 
 
 def test_wc15_failing_issue_cache_opens_the_gate_and_ends_idle(

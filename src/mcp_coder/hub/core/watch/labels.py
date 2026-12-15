@@ -9,8 +9,10 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from mcp_coder.jenkins_operations.console_log import status_labels
+from mcp_coder.jenkins_operations.label_mismatch import MismatchResult
 from mcp_coder.mcp_workspace_github import IssueData
 
+from ..assess.jenkins_mismatch import LAUNCH_BOT_OFF
 from ..assess.whose_turn import WhoseTurn
 from ..labels import LabelCatalogue
 
@@ -50,6 +52,16 @@ def label_result(cell: WhoseTurn) -> tuple[str, str] | None:
     if cell.pr_reason is not None:
         detail += f" ({_PR_REASONS[cell.pr_reason]})"
     return "your-turn", detail
+
+
+def waiting_text(mismatch: MismatchResult, launch_bot_on: bool) -> str:
+    """Return ``<reason>[; Launch bot off: dispatch only by the scheduled job]``.
+
+    ``mismatch.reason`` of the ``waiting`` rule starts with ``waiting: ``.
+    """
+    if launch_bot_on:
+        return mismatch.reason
+    return f"{mismatch.reason}; {LAUNCH_BOT_OFF}"
 
 
 def next_commands(cell: WhoseTurn, catalogue: LabelCatalogue) -> str | None:

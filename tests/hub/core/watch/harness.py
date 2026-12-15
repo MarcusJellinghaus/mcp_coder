@@ -14,7 +14,7 @@ import json
 import re
 import threading
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, cast
@@ -117,6 +117,25 @@ class FakeJenkins:
         if self.error is not None:
             raise JenkinsError(self.error)
 
+    def put(self, build: BuildInfo) -> None:
+        """Add ``build``, replacing a listed build of the same number."""
+        with self._lock:
+            self.builds = [b for b in self.builds if b.number != build.number]
+            self.builds.append(build)
+
+    def remove(self, number: int) -> None:
+        """Drop the listed build ``number``."""
+        with self._lock:
+            self.builds = [b for b in self.builds if b.number != number]
+
+    def finish(self, number: int, status: str, end: datetime, log: str = "") -> None:
+        """End the listed build ``number`` with ``status`` at ``end``; script its log."""
+        with self._lock:
+            build = next(b for b in self.builds if b.number == number)
+            ms = int((end - build.timestamp).total_seconds() * 1000)
+            self.logs[(build.job_path, number)] = log
+        self.put(replace(build, status=status, duration_ms=ms))
+
     def get_executor_summary(self) -> ExecutorSummary:
         """Raise the scripted error, else return the summary."""
         with self._lock:
@@ -193,11 +212,16 @@ class IssueCache(G2):
         *,
         section: str = "mcp_coder",
         state: str = "open",
+        assignees: Sequence[str] = (),
+        blocked_by_open: int = 0,
     ) -> None:
         """Put issue ``number`` with ``labels`` into the section's cache."""
         ref = REGISTRY.by_name(section)
         assert ref is not None
-        issue = make_issue(number, repo=ref.full_name, labels=labels, state=state)
+        issue = make_issue(
+            number, repo=ref.full_name, labels=labels, state=state, assignees=assignees
+        )
+        issue["blocked_by_open"] = blocked_by_open
         self.issues.setdefault(section, {})[number] = issue
 
 
@@ -355,6 +379,19 @@ class WatchHarness:  # pylint: disable=too-many-instance-attributes
                 raise AssertionError(f"no result within {max_time}: {self.lines()}")
             self.advance(step)
         return self.exit_code
+
+    def wait_for(
+        self, text: str, max_time: timedelta, step: timedelta = MINUTE
+    ) -> None:
+        """Advance by ``step`` until a stdout line contains ``text``.
+
+        Fails when the watch ends first or after ``max_time``.
+        """
+        end = self.clock() + max_time
+        while not any(text in line for line in self.out):
+            if self.exit_code is not None or self.clock() >= end:
+                raise AssertionError(f"no {text!r} within {max_time}: {self.lines()}")
+            self.advance(step)
 
     def lines(self) -> list[str]:
         """Return the stdout lines with the contract's time placeholders."""
