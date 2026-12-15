@@ -24,7 +24,9 @@ from mcp_coder.workflow_utils.commit_operations import (
     parse_llm_commit_response,
     strip_claude_footers,
 )
+from mcp_coder.workflow_utils.failure_handling import WorkflowAbort
 from mcp_coder.workflow_utils.phase_log import log_phase
+from mcp_coder.workflow_utils.runtime import RunContext
 
 from .constants import COMMIT_MESSAGE_FILE
 
@@ -108,6 +110,29 @@ def check_formatter_config(
         if item.status == "error"
     ]
     return "\n".join(errors) or None
+
+
+def require_formatter_config(run: RunContext, *, reason: str, stage: str) -> None:
+    """Stop the run when the formatter configuration cannot be used.
+
+    A shared step for workflows run by
+    :func:`~mcp_coder.workflow_utils.runtime.run_workflow`. ``reason`` and
+    ``stage`` are parameters because each workflow reports the failure under
+    its own taxonomy. The abort is raised after ``check_formatter_config`` has
+    returned, so its ``formatter_config`` phase still ends with status ``ok``.
+
+    Args:
+        run: The run context; only its project directory is used.
+        reason: Failure reason of the abort, mapped to a label by the workflow.
+        stage: Stage text of the abort.
+
+    Raises:
+        WorkflowAbort: With ``reason``, ``stage`` and the configuration error as
+            message, when ``check_formatter_config`` reports one.
+    """
+    error = check_formatter_config(run.project_dir, warn_legacy_key=True)
+    if error:
+        raise WorkflowAbort(reason, stage, error)
 
 
 @log_phase("formatter")
