@@ -485,3 +485,19 @@ class SettingsStore:
                 with self._lock:
                     self._writing = False
                     self._lock.notify_all()
+
+
+class MemorySettingsStore(SettingsStore):
+    """Loads ``hub.json`` once; every change stays in memory, no file is written.
+
+    Used by the headless watch engine (D-31): a watch never overwrites
+    settings changed in a running hub window. ``update``,
+    ``migrate_launch_defaults`` and ``close`` reach the disk only through
+    ``_persist_locked`` and the writer thread, both disabled here.
+    """
+
+    def _persist_locked(self) -> None:
+        """Keep the change in memory only."""
+
+    def start_writer(self) -> None:
+        """Start no writer thread."""
