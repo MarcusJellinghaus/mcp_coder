@@ -7,6 +7,8 @@ mcp_coder.jenkins_tools.watch. tools/jenkins_watch.py calls run().
 import argparse
 import logging
 import sys
+from collections.abc import Iterator
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
 from mcp_coder.jenkins_operations import JenkinsError
@@ -21,17 +23,38 @@ from mcp_coder.jenkins_tools.watch_issues import (
     setup_issues,
 )
 from mcp_coder.jenkins_tools.watch_labels import github_setup, inspect_log
-from mcp_coder.jenkins_tools.watch_output import (
-    Options,
-    list_line,
-    positive_float,
-    tee_output,
-)
-from mcp_coder.jenkins_tools.watch_since import (
-    build_name,
-    configured_executor_job,
-    since_arg,
-)
+from mcp_coder.jenkins_tools.watch_output import Options, list_line
+from mcp_coder.jenkins_tools.watch_since import build_name, configured_executor_job
+from mcp_coder.utils.argparse_types import positive_float, since_arg
+from mcp_coder.utils.tee_output import tee_output
+
+
+@contextmanager
+def _tee(args: argparse.Namespace, parser: argparse.ArgumentParser) -> Iterator[None]:
+    """Copy stdout to args.output while the block runs; no-op without --output.
+
+    Exits 2 via parser.error with --list / --inspect or when the file exists.
+    Only entering the copy is guarded, so an exception raised inside the block
+    is never taken for an existing file.
+
+    Args:
+        args: Parsed arguments with output, list and inspect
+        parser: The parser, for its error exit
+
+    Yields:
+        Nothing; sys.stdout copies to the file inside the block
+    """
+    if args.output is None:
+        yield
+        return
+    if args.list or args.inspect is not None:
+        parser.error("--output: watch mode only, not with --list or --inspect")
+    with ExitStack() as stack:
+        try:
+            stack.enter_context(tee_output(args.output))
+        except FileExistsError:
+            parser.error(f"--output: {args.output} exists")
+        yield
 
 
 def main(argv: list[str] | None = None) -> int:  # noqa: C901  # complexity baseline, #1879
@@ -167,7 +190,7 @@ def main(argv: list[str] | None = None) -> int:  # noqa: C901  # complexity base
             parser.error(str(e))
         pattern = combined_pattern(watch_list.entries)
 
-    with tee_output(args, parser):
+    with _tee(args, parser):
         client = make_client()
         if client is None:
             return 3

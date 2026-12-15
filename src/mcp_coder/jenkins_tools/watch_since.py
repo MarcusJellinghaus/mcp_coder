@@ -20,10 +20,12 @@ from mcp_coder.jenkins_operations import BuildInfo, JenkinsClient, JenkinsError
 from mcp_coder.jenkins_operations.builds import build_end
 from mcp_coder.jenkins_operations.console_log import log_label
 from mcp_coder.jenkins_operations.executor import GROUP_NAME
+from mcp_coder.utils.argparse_types import (
+    since_arg as since_arg,  # explicit re-export for tests until #1878
+)
 from mcp_coder.utils.repo_config import configured_executor_jobs
 
 from .watch_labels import Labels
-from .watch_output import positive_float
 
 # One listing; above 100 builds the client switches to the slow allBuilds query.
 LOOK_BACK_LIMIT = 100
@@ -166,24 +168,6 @@ def look_back(  # pylint: disable=too-many-arguments,too-many-positional-argumen
         f"({len(groups)} issues checked)"
     )
     return lines + [summary], 0
-
-
-def since_arg(value: str) -> float | time:
-    """Parse --since: a local clock time HH:MM[:SS], else positive minutes.
-
-    An invalid clock time or a non-positive number is rejected by the
-    parser it is passed to.
-
-    Args:
-        value: Command-line text
-
-    Returns:
-        The clock time, or the number of minutes
-    """
-    if ":" in value:
-        return time.fromisoformat(value)
-    minutes: float = positive_float(value)
-    return minutes
 
 
 def build_name(client: JenkinsClient, job: str, number: int) -> str:
