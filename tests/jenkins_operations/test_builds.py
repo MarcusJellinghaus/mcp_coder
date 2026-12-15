@@ -14,6 +14,7 @@ from mcp_coder.jenkins_operations.builds import (
     build_end,
     build_tree_query,
     changed_builds,
+    describe,
     flatten_builds,
     log_filename,
     map_status,
@@ -649,3 +650,16 @@ def test_renamed_build_is_not_a_change() -> None:
         [watch_build(1, "running", "#1")], [watch_build(1, "running")]
     )
     assert changed == []
+
+
+@pytest.mark.parametrize(
+    ("status", "expected"),
+    [
+        ("running", "running  #7  repo - #43 - implement - #7"),
+        ("unstable", "unstable #7  repo - #43 - implement - #7"),
+    ],
+)
+def test_describe_pads_the_status_to_the_build_line_format(
+    status: str, expected: str
+) -> None:
+    assert describe(watch_build(7, status)) == expected

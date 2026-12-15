@@ -6,7 +6,8 @@ exclusively: an existing file exits 2, so two runs never share a file and a
 restart never replays an old RESULT: line. Missing parent folders are created.
 tools/jenkins_watch_follow.py reads the file and prints its event lines.
 Also holds positive_float() (the watcher's argparse type for its timings),
-Options and the build summary lines describe() / list_line().
+Options and the --list line list_line() (its summary, describe(), lives in
+jenkins_operations.builds).
 """
 
 import argparse
@@ -20,6 +21,9 @@ from pathlib import Path
 from typing import TextIO, cast
 
 from mcp_coder.jenkins_operations import BuildInfo
+from mcp_coder.jenkins_operations.builds import (
+    describe as describe,  # explicit re-export: watch.py imports it from here
+)
 
 
 def positive_float(value: str) -> float:
@@ -61,18 +65,6 @@ class Options:
     since: float | clock_time | None = None
     # --repo: the [coordinator.repos.*] section; the --issue entry's display-name prefix.
     repo: str | None = None
-
-
-def describe(build: BuildInfo) -> str:
-    """Return a one-line summary of a build.
-
-    Args:
-        build: The build
-
-    Returns:
-        Status, number and display name
-    """
-    return f"{build.status:<8} #{build.number}  {build.display_name}"
 
 
 def list_line(build: BuildInfo) -> str:

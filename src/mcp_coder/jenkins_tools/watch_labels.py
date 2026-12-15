@@ -31,13 +31,9 @@ from mcp_coder.config.label_config import (
 )
 from mcp_coder.jenkins_operations import JenkinsClient, JenkinsError
 from mcp_coder.jenkins_operations.console_log import (
-    LOG_PATTERNS,
     IssueRead,
-    command_section,
-    label_change,
-    log_excerpt,
+    log_block,
     new_label,
-    scan_log,
     watch_log_filename,
 )
 from mcp_coder.jenkins_operations.executor import find_waiting_build
@@ -90,27 +86,14 @@ def inspect_log(
     except (JenkinsError, OSError) as e:
         print(f"  log download failed: {e}", flush=True)
         return False, None
-    section = command_section(text)
-    if section is None:
-        where = "no command section, whole log scanned"
-        matches = scan_log(text)
-    else:
-        where = f"command section: lines {section[0]}-{section[1]}"
-        matches = scan_log(text, *section)
-    counts = ", ".join(
-        f"{kind} {sum(m.kind == kind for m in matches)}" for kind, _ in LOG_PATTERNS
-    )
-    print(f"  log: {target} ({len(text.splitlines())} lines; {where}; {counts})")
-    change = label_change(matches)
-    if change:
-        print(f"  label: {change}")
-    excerpt = log_excerpt(matches)
-    for match in excerpt.matches:
-        print(f"  {match.line_number:>6}: {match.text}")
-    if excerpt.total > len(excerpt.matches):
-        print(f"  ... {excerpt.total - len(excerpt.matches)} more, see the log file")
+    block = log_block(text, target)
+    print(block.header)
+    if block.change:
+        print(f"  label: {block.change}")
+    for line in block.lines:
+        print(line)
     sys.stdout.flush()
-    return True, new_label(change) if change else None
+    return True, new_label(block.change) if block.change else None
 
 
 # Label categories whose next step is a bot's: the watch keeps going.

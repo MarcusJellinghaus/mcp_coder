@@ -458,6 +458,50 @@ def test_log_excerpt_caps_the_matches_and_keeps_the_total() -> None:
     assert excerpt.total == 30
 
 
+def test_log_block_of_an_executor_log() -> None:
+    block = labels.log_block(EXECUTOR_LOG, "logs/x.txt")
+    assert block == labels.LogBlock(
+        "  log: logs/x.txt (12 lines; command section: lines 6-10; "
+        "error 1, decision 0, warning 0)",
+        None,
+        ("       7: 2026-11-26 18:04:00 - ERROR - LLM timed out",),
+    )
+
+
+def test_log_block_without_a_command_section() -> None:
+    block = labels.log_block("2026-11-26 - ERROR - x\nFinished: FAILURE", "x.txt")
+    assert block.header == (
+        "  log: x.txt (2 lines; no command section, whole log scanned; "
+        "error 1, decision 1, warning 0)"
+    )
+    assert block.lines == (
+        "       1: 2026-11-26 - ERROR - x",
+        "       2: Finished: FAILURE",
+    )
+
+
+def test_log_block_change_is_the_label_change_of_the_scan() -> None:
+    block = labels.log_block(LABEL_LOG, "x.txt")
+    section = labels.command_section(LABEL_LOG)
+    assert section is not None
+    assert block.change == labels.label_change(labels.scan_log(LABEL_LOG, *section))
+    assert block.change == "status-06:implementing → status-07:code-review"
+
+
+def test_log_block_adds_the_more_line_after_the_cap() -> None:
+    log = "\n".join(f"ERROR: {n}" for n in range(1, 31))
+    block = labels.log_block(log, "x.txt")
+    assert len(block.lines) == labels.MAX_PRINTED_MATCHES + 1
+    assert block.lines[0] == "       1: ERROR: 1"
+    assert block.lines[-1] == "  ... 5 more, see the log file"
+
+
+def test_log_block_cleans_the_match_lines_only() -> None:
+    block = labels.log_block(EXECUTOR_LOG, "ERROR.txt", clean=str.lower)
+    assert block.header.startswith("  log: ERROR.txt (")
+    assert block.lines == ("       7: 2026-11-26 18:04:00 - error - llm timed out",)
+
+
 def test_read_log_label_matches_log_label() -> None:
     assert labels.read_log(LABEL_LOG)[0] == labels.log_label(LABEL_LOG)
     assert labels.log_label(LABEL_LOG) == "status-07:code-review"
