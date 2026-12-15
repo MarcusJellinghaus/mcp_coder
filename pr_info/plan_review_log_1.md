@@ -19,3 +19,23 @@ tasks
 applied
 applied
 applied
+
+## Round 2 — 2026-12-15
+
+**Findings**:
+
+pr_info/steps/step_6.md:13 — medium — Step 6 deletes `run_post_creation`, but its WHERE list leaves out three files that patch `mcp_coder.workflows.create_pr.core.run_post_creation`: `tests/workflows/create_pr/test_workflow.py:17` (`mock_post_creation` fixture), `tests/workflows/create_pr/test_failure_handling.py:113` and `tests/workflows/test_create_pr_integration.py:371`. Line 104 says `post_creation.run_post_creation`, which is the wrong target. The step also names no replacement seam: patch the phase B script in `core` and read `args[0].issue_number` where `test_resume.py:150` reads `kwargs["issue_number"]`. It also gives no instruction to re-run the integration file with the `git_integration` marker.
+pr_info/steps/step_6.md:49 — low — The phase B script is named `post_creation` in `create_pr.core`, next to the step module `create_pr.post_creation`. The patch strings `...create_pr.core.post_creation` and `...create_pr.post_creation.<name>` are then near-identical, which invites patches that resolve but replace nothing. A distinct script name (e.g. `post_creation_checks`) avoids this.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_6.md, add three files to the WHERE list: tests/workflows/create_pr/test_workflow.py (the `mock_post_creation` fixture, ~line 17), tests/workflows/create_pr/test_failure_handling.py (~line 113) and tests/workflows/test_create_pr_integration.py (~line 371). All three patch `mcp_coder.workflows.create_pr.core.run_post_creation`. At ~line 104, fix the wrong patch target `post_creation.run_post_creation`. Name the replacement seam: patch the phase B script in `create_pr.core`, and have assertions read `args[0].issue_number` where `test_resume.py:150` reads `kwargs["issue_number"]`. Add an instruction to re-run tests/workflows/test_create_pr_integration.py with the `git_integration` marker.
+- In pr_info/steps/step_6.md (~line 49 and every reference), rename the phase B script in `create_pr.core` from `post_creation` to `post_creation_checks`. Its patch target must not look almost the same as the step module `create_pr.post_creation`.
+
+**Changes**:
+
+applied
+applied
+applied
