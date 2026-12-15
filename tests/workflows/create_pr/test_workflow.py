@@ -9,6 +9,10 @@ import pytest
 from mcp_coder.workflow_steps.rebase import RebaseOutcome
 from mcp_coder.workflows.create_pr.core import run_create_pr_workflow
 
+_STEPS = "mcp_coder.workflows.create_pr.steps"
+_PR_OPS = "mcp_coder.workflows.create_pr.pr_ops"
+_HANDLE_FAILURE = "mcp_coder.workflow_utils.failure_handling.handle_workflow_failure"
+
 
 @pytest.fixture(autouse=True)
 def mock_post_creation() -> Iterator[MagicMock]:
@@ -23,25 +27,23 @@ def mock_post_creation() -> Iterator[MagicMock]:
 @pytest.fixture(autouse=True)
 def mock_find_open_pr() -> Iterator[MagicMock]:
     """No open PR for the branch: the normal phase A runs."""
-    with patch(
-        "mcp_coder.workflows.create_pr.core._find_open_pr", return_value=None
-    ) as mock:
+    with patch(f"{_STEPS}._find_open_pr", return_value=None) as mock:
         yield mock
 
 
 class TestRunCreatePrWorkflow:
     """Test suite for run_create_pr_workflow orchestration."""
 
-    @patch("mcp_coder.workflows.create_pr.core.check_prerequisites")
-    @patch("mcp_coder.workflows.create_pr.core.generate_pr_summary")
-    @patch("mcp_coder.workflows.create_pr.pr_ops.git_push")
-    @patch("mcp_coder.workflows.create_pr.core.create_pull_request")
-    @patch("mcp_coder.workflows.create_pr.pr_ops.cleanup_repository")
-    @patch("mcp_coder.workflows.create_pr.pr_ops.is_working_directory_clean")
-    @patch("mcp_coder.workflows.create_pr.pr_ops.commit_all_changes")
-    @patch("mcp_coder.workflows.create_pr.core.get_current_branch_name")
-    @patch("mcp_coder.workflows.create_pr.core.detect_base_branch")
-    @patch("mcp_coder.workflows.create_pr.core._rebase_if_needed")
+    @patch(f"{_STEPS}.check_prerequisites")
+    @patch(f"{_STEPS}.generate_pr_summary")
+    @patch(f"{_PR_OPS}.git_push")
+    @patch(f"{_STEPS}.create_pull_request")
+    @patch(f"{_PR_OPS}.cleanup_repository")
+    @patch(f"{_PR_OPS}.is_working_directory_clean")
+    @patch(f"{_PR_OPS}.commit_all_changes")
+    @patch(f"{_STEPS}.get_current_branch_name")
+    @patch(f"{_STEPS}.detect_base_branch")
+    @patch(f"{_STEPS}._rebase_if_needed")
     def test_workflow_complete_success(
         self,
         _mock_rebase: MagicMock,
@@ -83,9 +85,9 @@ class TestRunCreatePrWorkflow:
         # git_push should be called once (cleanup happens before push)
         assert mock_push.call_count == 1
 
-    @patch("mcp_coder.workflows.create_pr.core._handle_create_pr_failure")
-    @patch("mcp_coder.workflows.create_pr.core.check_prerequisites")
-    @patch("mcp_coder.workflows.create_pr.core._rebase_if_needed")
+    @patch(_HANDLE_FAILURE)
+    @patch(f"{_STEPS}.check_prerequisites")
+    @patch(f"{_STEPS}._rebase_if_needed")
     def test_workflow_prerequisites_fail(
         self,
         _mock_rebase: MagicMock,
@@ -100,16 +102,16 @@ class TestRunCreatePrWorkflow:
         assert result == 1
         mock_prereqs.assert_called_once_with(Path("/test"))
         mock_handle_failure.assert_called_once()
-        assert mock_handle_failure.call_args.kwargs["stage"] == "prerequisites"
+        assert mock_handle_failure.call_args.args[0].stage == "prerequisites"
 
-    @patch("mcp_coder.workflows.create_pr.core._handle_create_pr_failure")
-    @patch("mcp_coder.workflows.create_pr.core.check_prerequisites")
-    @patch("mcp_coder.workflows.create_pr.core.generate_pr_summary")
-    @patch("mcp_coder.workflows.create_pr.pr_ops.cleanup_repository")
-    @patch("mcp_coder.workflows.create_pr.pr_ops.is_working_directory_clean")
-    @patch("mcp_coder.workflows.create_pr.pr_ops.git_push")
-    @patch("mcp_coder.workflows.create_pr.core.create_pull_request")
-    @patch("mcp_coder.workflows.create_pr.core._rebase_if_needed")
+    @patch(_HANDLE_FAILURE)
+    @patch(f"{_STEPS}.check_prerequisites")
+    @patch(f"{_STEPS}.generate_pr_summary")
+    @patch(f"{_PR_OPS}.cleanup_repository")
+    @patch(f"{_PR_OPS}.is_working_directory_clean")
+    @patch(f"{_PR_OPS}.git_push")
+    @patch(f"{_STEPS}.create_pull_request")
+    @patch(f"{_STEPS}._rebase_if_needed")
     def test_workflow_pr_creation_fails(
         self,
         _mock_rebase: MagicMock,
@@ -134,15 +136,14 @@ class TestRunCreatePrWorkflow:
         assert result == 1
         mock_create_pr.assert_called_once_with(Path("/test"), "Title", "Body")
         mock_handle_failure.assert_called_once()
-        assert mock_handle_failure.call_args.kwargs["stage"] == "pr_creation"
-        assert (
-            "422 Validation Failed" in mock_handle_failure.call_args.kwargs["message"]
-        )
+        failure = mock_handle_failure.call_args.args[0]
+        assert failure.stage == "pr_creation"
+        assert "422 Validation Failed" in failure.message
 
-    @patch("mcp_coder.workflows.create_pr.core._handle_create_pr_failure")
-    @patch("mcp_coder.workflows.create_pr.core.check_prerequisites")
-    @patch("mcp_coder.workflows.create_pr.core.generate_pr_summary")
-    @patch("mcp_coder.workflows.create_pr.core._rebase_if_needed")
+    @patch(_HANDLE_FAILURE)
+    @patch(f"{_STEPS}.check_prerequisites")
+    @patch(f"{_STEPS}.generate_pr_summary")
+    @patch(f"{_STEPS}._rebase_if_needed")
     def test_workflow_generate_summary_exception(
         self,
         _mock_rebase: MagicMock,
@@ -159,18 +160,18 @@ class TestRunCreatePrWorkflow:
         assert result == 1
         mock_generate.assert_called_once_with(Path("/test"), "claude", None, None)
         mock_handle_failure.assert_called_once()
-        assert mock_handle_failure.call_args.kwargs["stage"] == "summary_generation"
+        assert mock_handle_failure.call_args.args[0].stage == "summary_generation"
 
-    @patch("mcp_coder.workflows.create_pr.core.check_prerequisites")
-    @patch("mcp_coder.workflows.create_pr.core.generate_pr_summary")
-    @patch("mcp_coder.workflows.create_pr.pr_ops.git_push")
-    @patch("mcp_coder.workflows.create_pr.core.create_pull_request")
-    @patch("mcp_coder.workflows.create_pr.pr_ops.cleanup_repository")
-    @patch("mcp_coder.workflows.create_pr.pr_ops.is_working_directory_clean")
-    @patch("mcp_coder.workflows.create_pr.pr_ops.commit_all_changes")
-    @patch("mcp_coder.workflows.create_pr.core.get_current_branch_name")
-    @patch("mcp_coder.workflows.create_pr.core.detect_base_branch")
-    @patch("mcp_coder.workflows.create_pr.core._rebase_if_needed")
+    @patch(f"{_STEPS}.check_prerequisites")
+    @patch(f"{_STEPS}.generate_pr_summary")
+    @patch(f"{_PR_OPS}.git_push")
+    @patch(f"{_STEPS}.create_pull_request")
+    @patch(f"{_PR_OPS}.cleanup_repository")
+    @patch(f"{_PR_OPS}.is_working_directory_clean")
+    @patch(f"{_PR_OPS}.commit_all_changes")
+    @patch(f"{_STEPS}.get_current_branch_name")
+    @patch(f"{_STEPS}.detect_base_branch")
+    @patch(f"{_STEPS}._rebase_if_needed")
     def test_workflow_session_params_passed_to_generate_summary(
         self,
         _mock_rebase: MagicMock,
@@ -206,19 +207,19 @@ class TestRunCreatePrWorkflow:
         mock_generate.assert_called_once_with(tmp_path, "claude", None, None)
 
     @patch(
-        "mcp_coder.workflows.create_pr.core.validate_branch_issue_linkage",
+        f"{_STEPS}.validate_branch_issue_linkage",
         return_value=123,
     )
-    @patch("mcp_coder.workflows.create_pr.core._add_pr_assignee_best_effort")
-    @patch("mcp_coder.workflows.create_pr.core.check_prerequisites")
-    @patch("mcp_coder.workflows.create_pr.core.generate_pr_summary")
-    @patch("mcp_coder.workflows.create_pr.pr_ops.git_push")
-    @patch("mcp_coder.workflows.create_pr.core.create_pull_request")
-    @patch("mcp_coder.workflows.create_pr.pr_ops.cleanup_repository")
-    @patch("mcp_coder.workflows.create_pr.pr_ops.is_working_directory_clean")
-    @patch("mcp_coder.workflows.create_pr.core.get_current_branch_name")
-    @patch("mcp_coder.workflows.create_pr.core.detect_base_branch")
-    @patch("mcp_coder.workflows.create_pr.core._rebase_if_needed")
+    @patch(f"{_STEPS}._add_pr_assignee_best_effort")
+    @patch(f"{_STEPS}.check_prerequisites")
+    @patch(f"{_STEPS}.generate_pr_summary")
+    @patch(f"{_PR_OPS}.git_push")
+    @patch(f"{_STEPS}.create_pull_request")
+    @patch(f"{_PR_OPS}.cleanup_repository")
+    @patch(f"{_PR_OPS}.is_working_directory_clean")
+    @patch(f"{_STEPS}.get_current_branch_name")
+    @patch(f"{_STEPS}.detect_base_branch")
+    @patch(f"{_STEPS}._rebase_if_needed")
     def test_workflow_appends_closing_reference_without_label_updates(
         self,
         _mock_rebase: MagicMock,
@@ -254,16 +255,16 @@ class TestRunCreatePrWorkflow:
             Path("/test"), "Title", "Body\n\nCloses #123"
         )
 
-    @patch("mcp_coder.workflows.create_pr.core._add_pr_assignee_best_effort")
-    @patch("mcp_coder.workflows.create_pr.core.check_prerequisites")
-    @patch("mcp_coder.workflows.create_pr.core.generate_pr_summary")
-    @patch("mcp_coder.workflows.create_pr.pr_ops.git_push")
-    @patch("mcp_coder.workflows.create_pr.core.create_pull_request")
-    @patch("mcp_coder.workflows.create_pr.pr_ops.cleanup_repository")
-    @patch("mcp_coder.workflows.create_pr.pr_ops.is_working_directory_clean")
-    @patch("mcp_coder.workflows.create_pr.core.get_current_branch_name")
-    @patch("mcp_coder.workflows.create_pr.core.detect_base_branch")
-    @patch("mcp_coder.workflows.create_pr.core._rebase_if_needed")
+    @patch(f"{_STEPS}._add_pr_assignee_best_effort")
+    @patch(f"{_STEPS}.check_prerequisites")
+    @patch(f"{_STEPS}.generate_pr_summary")
+    @patch(f"{_PR_OPS}.git_push")
+    @patch(f"{_STEPS}.create_pull_request")
+    @patch(f"{_PR_OPS}.cleanup_repository")
+    @patch(f"{_PR_OPS}.is_working_directory_clean")
+    @patch(f"{_STEPS}.get_current_branch_name")
+    @patch(f"{_STEPS}.detect_base_branch")
+    @patch(f"{_STEPS}._rebase_if_needed")
     def test_workflow_leaves_body_unchanged_when_not_linked(
         self,
         _mock_rebase: MagicMock,
@@ -299,16 +300,16 @@ class TestRunCreatePrWorkflow:
 class TestRunCreatePrWorkflowAfterCreation:
     """Phase A steps that run after the PR is created, and step ordering."""
 
-    @patch("mcp_coder.workflows.create_pr.core._add_pr_assignee_best_effort")
-    @patch("mcp_coder.workflows.create_pr.core.check_prerequisites")
-    @patch("mcp_coder.workflows.create_pr.core.generate_pr_summary")
-    @patch("mcp_coder.workflows.create_pr.pr_ops.git_push")
-    @patch("mcp_coder.workflows.create_pr.core.create_pull_request")
-    @patch("mcp_coder.workflows.create_pr.pr_ops.cleanup_repository")
-    @patch("mcp_coder.workflows.create_pr.pr_ops.is_working_directory_clean")
-    @patch("mcp_coder.workflows.create_pr.core.get_current_branch_name")
-    @patch("mcp_coder.workflows.create_pr.core.detect_base_branch")
-    @patch("mcp_coder.workflows.create_pr.core._rebase_if_needed")
+    @patch(f"{_STEPS}._add_pr_assignee_best_effort")
+    @patch(f"{_STEPS}.check_prerequisites")
+    @patch(f"{_STEPS}.generate_pr_summary")
+    @patch(f"{_PR_OPS}.git_push")
+    @patch(f"{_STEPS}.create_pull_request")
+    @patch(f"{_PR_OPS}.cleanup_repository")
+    @patch(f"{_PR_OPS}.is_working_directory_clean")
+    @patch(f"{_STEPS}.get_current_branch_name")
+    @patch(f"{_STEPS}.detect_base_branch")
+    @patch(f"{_STEPS}._rebase_if_needed")
     def test_workflow_assigns_pr_on_success(
         self,
         _mock_rebase: MagicMock,
@@ -340,15 +341,15 @@ class TestRunCreatePrWorkflowAfterCreation:
         assert result == 0
         mock_add_assignee.assert_called_once_with(Path("/test"), 42)
 
-    @patch("mcp_coder.workflows.create_pr.core._add_pr_assignee_best_effort")
-    @patch("mcp_coder.workflows.create_pr.core._handle_create_pr_failure")
-    @patch("mcp_coder.workflows.create_pr.core.check_prerequisites")
-    @patch("mcp_coder.workflows.create_pr.core.generate_pr_summary")
-    @patch("mcp_coder.workflows.create_pr.pr_ops.cleanup_repository")
-    @patch("mcp_coder.workflows.create_pr.pr_ops.is_working_directory_clean")
-    @patch("mcp_coder.workflows.create_pr.pr_ops.git_push")
-    @patch("mcp_coder.workflows.create_pr.core.create_pull_request")
-    @patch("mcp_coder.workflows.create_pr.core._rebase_if_needed")
+    @patch(f"{_STEPS}._add_pr_assignee_best_effort")
+    @patch(_HANDLE_FAILURE)
+    @patch(f"{_STEPS}.check_prerequisites")
+    @patch(f"{_STEPS}.generate_pr_summary")
+    @patch(f"{_PR_OPS}.cleanup_repository")
+    @patch(f"{_PR_OPS}.is_working_directory_clean")
+    @patch(f"{_PR_OPS}.git_push")
+    @patch(f"{_STEPS}.create_pull_request")
+    @patch(f"{_STEPS}._rebase_if_needed")
     def test_workflow_skips_assignee_add_on_pr_failure(
         self,
         _mock_rebase: MagicMock,
@@ -358,7 +359,7 @@ class TestRunCreatePrWorkflowAfterCreation:
         mock_cleanup: MagicMock,
         mock_generate: MagicMock,
         mock_prereqs: MagicMock,
-        mock_handle_failure: MagicMock,
+        _mock_handle_failure: MagicMock,
         mock_add_assignee: MagicMock,
     ) -> None:
         """Assignee-add is skipped when PR creation fails (not on a failed path)."""
@@ -374,16 +375,16 @@ class TestRunCreatePrWorkflowAfterCreation:
         assert result == 1
         mock_add_assignee.assert_not_called()
 
-    @patch("mcp_coder.workflows.create_pr.core._add_pr_assignee_best_effort")
-    @patch("mcp_coder.workflows.create_pr.core.check_prerequisites")
-    @patch("mcp_coder.workflows.create_pr.core.generate_pr_summary")
-    @patch("mcp_coder.workflows.create_pr.pr_ops.git_push")
-    @patch("mcp_coder.workflows.create_pr.core.create_pull_request")
-    @patch("mcp_coder.workflows.create_pr.pr_ops.cleanup_repository")
-    @patch("mcp_coder.workflows.create_pr.pr_ops.is_working_directory_clean")
-    @patch("mcp_coder.workflows.create_pr.core.get_current_branch_name")
-    @patch("mcp_coder.workflows.create_pr.core.detect_base_branch")
-    @patch("mcp_coder.workflows.create_pr.core._rebase_if_needed")
+    @patch(f"{_STEPS}._add_pr_assignee_best_effort")
+    @patch(f"{_STEPS}.check_prerequisites")
+    @patch(f"{_STEPS}.generate_pr_summary")
+    @patch(f"{_PR_OPS}.git_push")
+    @patch(f"{_STEPS}.create_pull_request")
+    @patch(f"{_PR_OPS}.cleanup_repository")
+    @patch(f"{_PR_OPS}.is_working_directory_clean")
+    @patch(f"{_STEPS}.get_current_branch_name")
+    @patch(f"{_STEPS}.detect_base_branch")
+    @patch(f"{_STEPS}._rebase_if_needed")
     def test_workflow_rebases_before_summary(
         self,
         mock_rebase: MagicMock,
@@ -421,16 +422,16 @@ class TestRunCreatePrWorkflowAfterCreation:
         names = [c[0] for c in manager.mock_calls]
         assert names == ["prereqs", "rebase", "generate"]
 
-    @patch("mcp_coder.workflows.create_pr.core._handle_create_pr_failure")
-    @patch("mcp_coder.workflows.create_pr.core._add_pr_assignee_best_effort")
-    @patch("mcp_coder.workflows.create_pr.core.check_prerequisites")
-    @patch("mcp_coder.workflows.create_pr.core.generate_pr_summary")
-    @patch("mcp_coder.workflows.create_pr.pr_ops.git_push")
-    @patch("mcp_coder.workflows.create_pr.core.create_pull_request")
-    @patch("mcp_coder.workflows.create_pr.pr_ops.cleanup_repository")
-    @patch("mcp_coder.workflows.create_pr.pr_ops.is_working_directory_clean")
-    @patch("mcp_coder.workflows.create_pr.core.get_current_branch_name")
-    @patch("mcp_coder.workflows.create_pr.core.detect_base_branch")
+    @patch(_HANDLE_FAILURE)
+    @patch(f"{_STEPS}._add_pr_assignee_best_effort")
+    @patch(f"{_STEPS}.check_prerequisites")
+    @patch(f"{_STEPS}.generate_pr_summary")
+    @patch(f"{_PR_OPS}.git_push")
+    @patch(f"{_STEPS}.create_pull_request")
+    @patch(f"{_PR_OPS}.cleanup_repository")
+    @patch(f"{_PR_OPS}.is_working_directory_clean")
+    @patch(f"{_STEPS}.get_current_branch_name")
+    @patch(f"{_STEPS}.detect_base_branch")
     def test_workflow_continues_when_rebase_push_fails(
         self,
         mock_detect_base: MagicMock,

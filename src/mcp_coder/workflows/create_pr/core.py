@@ -1,55 +1,108 @@
-"""Create pull request workflow script.
+"""The create_pr workflow scripts and their entry point.
 
-This module orchestrates the complete PR creation workflow.
+Phase A opens the PR (prerequisites, rebase, summary, cleanup, PR creation)
+or resumes when the branch already has an open PR. Phase B checks
+mergeability, waits for CI and applies the final label. Each phase is a
+separate runtime call with its own definition, so a crash in phase B, where
+the PR already exists, sets ``pr_created`` instead of ``pr_creating_failed``.
 """
 
 import logging
 import time
+from dataclasses import replace
+from functools import partial
 from pathlib import Path
 
-from mcp_coder.llm.providers.claude.claude_code_cli import McpServersUnavailableError
 from mcp_coder.mcp_workspace_git import get_current_branch_name
-from mcp_coder.mcp_workspace_github import detect_base_branch
-from mcp_coder.utils.log_utils import OUTPUT
-from mcp_coder.workflow_steps.pr_description import ensure_closing_reference
-from mcp_coder.workflow_utils.failure_handling import (
-    format_mcp_unavailable_message,
-    llm_failure_reason,
-    run_guarded,
+from mcp_coder.workflow_utils.runtime import (
+    RunContext,
+    log_step,
+    run_workflow,
+    run_workflow_result,
 )
-from mcp_coder.workflows.create_pr.helpers import (
-    PR_CREATION_LABEL,
-)
-from mcp_coder.workflows.create_pr.helpers import (
-    handle_create_pr_failure as _handle_create_pr_failure_impl,
-)
+from mcp_coder.workflows.create_pr.definition import PHASE_A, PHASE_B, PhaseAResult
 from mcp_coder.workflows.create_pr.post_creation import (
     apply_post_creation_label,
     run_post_creation,
 )
-from mcp_coder.workflows.create_pr.pr_ops import (
-    _add_pr_assignee_best_effort,
-    _cleanup_commit_push,
-    _resolve_issue_from_pr,
-    create_pull_request,
-    validate_branch_issue_linkage,
+from mcp_coder.workflows.create_pr.steps import (
+    assign_pr,
+    cleanup_commit_push,
+    generate_summary,
+    has_pr_info,
+    issue_from_pr,
+    linked_issue,
+    log_resume,
+    open_pr_number,
+    open_pull_request,
+    rebase_if_behind,
+    require_clean_tree,
+    require_prerequisites,
 )
-from mcp_coder.workflows.create_pr.pre_creation import (
-    _find_open_pr,
-    _rebase_if_needed,
-    _resume_cleanup,
-)
-from mcp_coder.workflows.create_pr.prerequisites import check_prerequisites
-from mcp_coder.workflows.create_pr.summary import generate_pr_summary
 
-# Setup logger
 logger = logging.getLogger(__name__)
 
 
-# Backward-compatible alias for a function moved to the helpers module.
-# Tests patch this name at "mcp_coder.workflows.create_pr.core.*",
-# so keeping it in this module's namespace is required.
-_handle_create_pr_failure = _handle_create_pr_failure_impl
+def create_pr(run: RunContext, *, existing_pr: int | None) -> PhaseAResult:
+    """Phase A: open the PR, or resume when it already exists.
+
+    Args:
+        run: The run context.
+        existing_pr: Number of the branch's open PR, or ``None``.
+
+    Returns:
+        The issue phase B labels: the linked issue, else (with label updates)
+        the issue the new PR closes.
+    """
+    if existing_pr is not None:
+        log_resume(run, existing_pr)
+        if has_pr_info(run):
+            require_clean_tree(run)
+            cleanup_commit_push(run)
+        return PhaseAResult(run.issue_number)
+
+    require_prerequisites(run)
+    rebase_if_behind(run)
+    title, body = generate_summary(run)
+    cleanup_commit_push(run)
+    pr_number = open_pull_request(run, title, body)
+    assign_pr(run, pr_number)
+    issue = run.issue_number
+    if run.update_issue_labels and issue is None:
+        issue = issue_from_pr(run, pr_number)
+    return PhaseAResult(issue)
+
+
+def _post_creation_legacy(run: RunContext) -> int:
+    """Phase B: mergeability check, CI wait and the final label.
+
+    Args:
+        run: The run context.
+
+    Returns:
+        The exit code of the post-creation checks.
+    """
+    log_step(run.definition, "post_creation")
+    branch = get_current_branch_name(run.project_dir)
+    if branch is None:
+        logger.error("Could not determine current branch; skipping PR checks")
+        return apply_post_creation_label(
+            run.project_dir,
+            "pr_created",
+            issue_number=run.issue_number,
+            update_issue_labels=run.update_issue_labels,
+        )
+    return run_post_creation(
+        run.project_dir,
+        branch,
+        run.provider,
+        run.mcp_config,
+        run.settings_file,
+        issue_number=run.issue_number,
+        update_issue_labels=run.update_issue_labels,
+        post_issue_comments=run.post_issue_comments,
+        auto_merge=run.auto_merge,
+    )
 
 
 def run_create_pr_workflow(
@@ -61,7 +114,7 @@ def run_create_pr_workflow(
     post_issue_comments: bool = False,
     auto_merge: bool = False,
 ) -> int:
-    """Main workflow orchestration function - creates PR and cleans up repository.
+    """Create the PR and clean up the repository, then run the post-creation checks.
 
     Args:
         project_dir: Path to the project directory
@@ -81,172 +134,38 @@ def run_create_pr_workflow(
         decides: 1 on pr_merge_conflict (74) / merge_failed (99f).
 
     Note:
-        The workflow runs as two phases, each wrapped in :func:`run_guarded`.
-        Phase A (prerequisites → PR creation) nets SIGTERM / unexpected exits
-        into the general ``pr_creating_failed`` label. Deliberate failure
-        sites still call :func:`_handle_create_pr_failure` and ``return 1``;
-        the summary-generation catch classifies the LLM failure into
-        ``pr_creating_timeout`` / ``pr_creating_mcp`` / ``pr_creating_failed``.
-        Phase B (mergeability check, CI wait, final label) always runs once
-        the PR exists, also with ``update_issue_labels=False``; a crash there
-        posts a crash comment and sets ``pr_created``.
+        Phase A runs under ``PHASE_A``: a failure is reported with
+        ``pr_creating_failed`` / ``pr_creating_timeout`` / ``pr_creating_mcp``,
+        a crash with ``pr_creating_failed``. Phase B always runs once the PR
+        exists, also with ``update_issue_labels=False``; it runs under
+        ``PHASE_B``, where a crash sets ``pr_created``.
     """
     logger.info("Starting create PR workflow...")
     logger.info("Using project directory: %s", project_dir)
 
-    start_time = time.time()
-
-    # Branch-issue linkage, used for the PR body's closing reference and for
-    # the final label. It usually still resolves after PR creation (via open
-    # closing PRs). It is None only when the branch lacks the issue prefix,
-    # the PR has no closing reference, or the lookup fails; phase A's
-    # closing-references fallback covers the first case.
-    cached_issue_number: int | None = validate_branch_issue_linkage(project_dir)
-    if cached_issue_number:
-        logger.info("Branch linked to issue #%s", cached_issue_number)
-    else:
-        logger.warning("Branch not linked to any issue")
-
-    # Resume: an open PR for this branch means phase A already ran.
-    existing_pr = _find_open_pr(project_dir)
-    if existing_pr and update_issue_labels and cached_issue_number is None:
-        cached_issue_number = _resolve_issue_from_pr(project_dir, existing_pr["number"])
-
-    def fail(stage: str, message: str, category: str = "pr_creating_failed") -> int:
-        """Report a deliberate phase A failure.
-
-        Returns:
-            Exit code 1.
-        """
-        _handle_create_pr_failure(
-            stage=stage,
-            message=message,
-            project_dir=project_dir,
-            update_issue_labels=update_issue_labels,
-            post_issue_comments=post_issue_comments,
-            elapsed_time=time.time() - start_time,
-            issue_number=cached_issue_number,
-            category=category,
-        )
-        return 1
-
-    def phase_a() -> int:
-        nonlocal cached_issue_number
-
-        if existing_pr:
-            logger.log(
-                OUTPUT,
-                "%s: PR #%s already exists - resuming at post-creation checks",
-                PR_CREATION_LABEL,
-                existing_pr["number"],
-            )
-            failure = _resume_cleanup(project_dir, _cleanup_commit_push)
-            return fail(*failure) if failure else 0
-
-        # Step 1: Check prerequisites
-        logger.log(OUTPUT, "%s step 1/5: Checking prerequisites...", PR_CREATION_LABEL)
-        if not check_prerequisites(project_dir):
-            logger.error("Prerequisites check failed")
-            return fail("prerequisites", "Prerequisites check failed")
-
-        # Rebase onto the base branch when behind (never fails the workflow)
-        _rebase_if_needed(project_dir)
-
-        # Step 2: Generate PR summary
-        logger.log(OUTPUT, "%s step 2/5: Generating PR summary...", PR_CREATION_LABEL)
-        try:
-            title, body = generate_pr_summary(
-                project_dir, provider, mcp_config, settings_file
-            )
-        except Exception as e:  # pylint: disable=broad-exception-caught
-            logger.error(f"Failed to generate PR summary: {e}")
-            reason = llm_failure_reason(e) or "general"
-            category = {
-                "timeout": "pr_creating_timeout",
-                "mcp_unavailable": "pr_creating_mcp",
-            }.get(reason, "pr_creating_failed")
-            message = (
-                format_mcp_unavailable_message(e)
-                if isinstance(e, McpServersUnavailableError)
-                else str(e)
-            )
-            return fail("summary_generation", message, category)
-
-        # Steps 3-4: Clean up repository, commit, push
-        failure = _cleanup_commit_push(project_dir)
-        if failure:
-            return fail(*failure)
-
-        # Step 5: Create pull request
-        logger.log(OUTPUT, "%s step 5/5: Creating pull request...", PR_CREATION_LABEL)
-        if cached_issue_number:
-            body = ensure_closing_reference(body, cached_issue_number)
-        pr_result, pr_error = create_pull_request(project_dir, title, body)
-        if not pr_result:
-            error_msg = pr_error or "Failed to create pull request"
-            logger.error(error_msg)
-            return fail("pr_creation", error_msg)
-
-        pr_number = pr_result["number"]
-        pr_url = pr_result.get("url", "")
-        pr_title = title
-        current_branch = get_current_branch_name(project_dir)
-        base_branch = detect_base_branch(project_dir, current_branch=current_branch)
-        logger.log(OUTPUT, "PR #%s: %s", pr_number, pr_title)
-        logger.log(OUTPUT, "PR URL: %s (%s → %s)", pr_url, current_branch, base_branch)
-
-        # Auto-review path only: assign the PR to the authenticated user
-        # (best-effort — never fails the workflow or flips a label).
-        _add_pr_assignee_best_effort(project_dir, pr_number)
-
-        # Fallback: query closingIssuesReferences if no issue found from branch
-        if update_issue_labels and cached_issue_number is None:
-            cached_issue_number = _resolve_issue_from_pr(project_dir, pr_number)
-        return 0
-
-    def phase_b() -> int:
-        logger.log(OUTPUT, "%s: post-creation checks", PR_CREATION_LABEL)
-        branch = get_current_branch_name(project_dir)
-        if branch is None:
-            logger.error("Could not determine current branch; skipping PR checks")
-            return apply_post_creation_label(
-                project_dir,
-                "pr_created",
-                issue_number=cached_issue_number,
-                update_issue_labels=update_issue_labels,
-            )
-        return run_post_creation(
-            project_dir,
-            branch,
-            provider,
-            mcp_config,
-            settings_file,
-            issue_number=cached_issue_number,
-            update_issue_labels=update_issue_labels,
-            post_issue_comments=post_issue_comments,
-            auto_merge=auto_merge,
-        )
-
-    rc = run_guarded(
-        phase_a,
+    run = RunContext(
         project_dir=project_dir,
-        from_label_id="pr_creating",
-        general_category="pr_creating_failed",
-        workflow_title="PR Creation",
+        issue_number=None,
+        provider=provider,
+        mcp_config=mcp_config,
+        settings_file=settings_file,
         update_issue_labels=update_issue_labels,
         post_issue_comments=post_issue_comments,
-        issue_number=cached_issue_number,
+        start_time=time.time(),
+        definition=PHASE_A,
+        auto_merge=auto_merge,
     )
-    if rc != 0:
+    run = replace(run, issue_number=linked_issue(run))
+    pr = open_pr_number(run)
+    if pr is not None and update_issue_labels and run.issue_number is None:
+        run = replace(run, issue_number=issue_from_pr(run, pr))
+
+    rc, result = run_workflow_result(run, partial(create_pr, existing_pr=pr))
+    if rc:
         return rc
-    # Read after phase A, so an issue found by the closing-references fallback is used.
-    return run_guarded(
-        phase_b,
-        project_dir=project_dir,
-        from_label_id="pr_creating",
-        general_category="pr_created",
-        workflow_title="PR Creation",
-        update_issue_labels=update_issue_labels,
-        post_issue_comments=post_issue_comments,
-        issue_number=cached_issue_number,
+    issue = (
+        result.issue_number if isinstance(result, PhaseAResult) else run.issue_number
+    )
+    return run_workflow(
+        replace(run, definition=PHASE_B, issue_number=issue), _post_creation_legacy
     )

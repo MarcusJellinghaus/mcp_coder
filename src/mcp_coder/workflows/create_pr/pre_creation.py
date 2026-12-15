@@ -5,7 +5,6 @@ module stays under the CI file-size gate. Must not import ``create_pr.core``.
 """
 
 import logging
-from collections.abc import Callable
 from pathlib import Path
 
 from mcp_coder.mcp_workspace_git import (
@@ -18,7 +17,6 @@ from mcp_coder.mcp_workspace_github import (
     detect_base_branch,
 )
 from mcp_coder.utils.log_utils import OUTPUT
-from mcp_coder.workflow_steps.prerequisites import check_git_clean
 from mcp_coder.workflow_steps.rebase import rebase_and_push_or_reset
 from mcp_coder.workflow_utils.phase_log import log_phase
 from mcp_coder.workflows.create_pr.helpers import PR_CREATION_LABEL
@@ -47,26 +45,6 @@ def _find_open_pr(project_dir: Path) -> PullRequestData | None:
     except Exception as e:  # pylint: disable=broad-exception-caught
         logger.warning("Open PR lookup failed (non-blocking): %s", e)
         return None
-
-
-def _resume_cleanup(
-    project_dir: Path,
-    cleanup_commit_push: Callable[[Path], tuple[str, str] | None],
-) -> tuple[str, str] | None:
-    """On resume: if pr_info/ exists, require a clean tree, then run cleanup_commit_push.
-
-    Args:
-        project_dir: Path to the project directory.
-        cleanup_commit_push: Cleanup/commit/push step (``core._cleanup_commit_push``).
-
-    Returns:
-        None on success or nothing to do, else (stage, message).
-    """
-    if not (project_dir / "pr_info").exists():
-        return None
-    if not check_git_clean(project_dir):
-        return "resume_cleanup", "Working tree is not clean"
-    return cleanup_commit_push(project_dir)
 
 
 @log_phase("rebase_precheck")

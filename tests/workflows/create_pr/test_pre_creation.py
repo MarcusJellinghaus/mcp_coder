@@ -12,7 +12,6 @@ from mcp_coder.workflow_steps.rebase import RebaseOutcome
 from mcp_coder.workflows.create_pr.pre_creation import (
     _find_open_pr,
     _rebase_if_needed,
-    _resume_cleanup,
 )
 
 _MODULE = "mcp_coder.workflows.create_pr.pre_creation"
@@ -197,45 +196,3 @@ class TestFindOpenPr:
             assert _find_open_pr(_PROJECT) is None
 
         assert "api down" in caplog.text
-
-
-class TestResumeCleanup:
-    """Tests for _resume_cleanup."""
-
-    @patch(f"{_MODULE}.check_git_clean")
-    def test_no_pr_info_does_nothing(
-        self, mock_clean: MagicMock, tmp_path: Path
-    ) -> None:
-        """No pr_info/ → None, cleanup not run."""
-        cleanup = MagicMock()
-
-        assert _resume_cleanup(tmp_path, cleanup) is None
-
-        cleanup.assert_not_called()
-        mock_clean.assert_not_called()
-
-    @patch(f"{_MODULE}.check_git_clean", return_value=True)
-    def test_pr_info_clean_runs_cleanup(
-        self, _mock_clean: MagicMock, tmp_path: Path
-    ) -> None:
-        """pr_info/ present and clean tree → cleanup's result is returned."""
-        (tmp_path / "pr_info").mkdir()
-        cleanup = MagicMock(return_value=("push", "rejected"))
-
-        assert _resume_cleanup(tmp_path, cleanup) == ("push", "rejected")
-
-        cleanup.assert_called_once_with(tmp_path)
-
-    @patch(f"{_MODULE}.check_git_clean", return_value=False)
-    def test_pr_info_dirty_tree_fails(
-        self, _mock_clean: MagicMock, tmp_path: Path
-    ) -> None:
-        """pr_info/ present and dirty tree → resume_cleanup failure, no cleanup."""
-        (tmp_path / "pr_info").mkdir()
-        cleanup = MagicMock()
-
-        result = _resume_cleanup(tmp_path, cleanup)
-
-        assert result is not None
-        assert result[0] == "resume_cleanup"
-        cleanup.assert_not_called()

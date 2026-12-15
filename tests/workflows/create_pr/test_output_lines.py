@@ -28,6 +28,7 @@ from mcp_coder.workflows.create_pr.pre_creation import _rebase_if_needed
 from tests.section_pattern import SECTION_PATTERN
 
 _CORE = "mcp_coder.workflows.create_pr.core"
+_STEPS = "mcp_coder.workflows.create_pr.steps"
 _PR_OPS = "mcp_coder.workflows.create_pr.pr_ops"
 _PRE = "mcp_coder.workflows.create_pr.pre_creation"
 _POST = "mcp_coder.workflows.create_pr.post_creation"
@@ -62,9 +63,9 @@ def phase_b_mocks() -> Iterator[None]:
 def _phase_a_patches() -> Iterator[None]:
     """Phase A for a new PR, rebase check excluded: every step succeeds."""
     with (
-        patch(f"{_CORE}._find_open_pr", return_value=None),
-        patch(f"{_CORE}.check_prerequisites", return_value=True),
-        patch(f"{_CORE}.generate_pr_summary", return_value=("Title", "Body")),
+        patch(f"{_STEPS}._find_open_pr", return_value=None),
+        patch(f"{_STEPS}.check_prerequisites", return_value=True),
+        patch(f"{_STEPS}.generate_pr_summary", return_value=("Title", "Body")),
         patch(f"{_PR_OPS}.cleanup_repository", return_value=True),
         patch(f"{_PR_OPS}.is_working_directory_clean", return_value=False),
         patch(
@@ -72,10 +73,11 @@ def _phase_a_patches() -> Iterator[None]:
             return_value={"success": True, "commit_hash": "abc123"},
         ),
         patch(f"{_PR_OPS}.git_push", return_value={"success": True}),
-        patch(f"{_CORE}.create_pull_request", return_value=(_PR, None)),
+        patch(f"{_STEPS}.create_pull_request", return_value=(_PR, None)),
+        patch(f"{_STEPS}.get_current_branch_name", return_value="5-feat"),
         patch(f"{_CORE}.get_current_branch_name", return_value="5-feat"),
-        patch(f"{_CORE}.detect_base_branch", return_value="main"),
-        patch(f"{_CORE}._add_pr_assignee_best_effort"),
+        patch(f"{_STEPS}.detect_base_branch", return_value="main"),
+        patch(f"{_STEPS}._add_pr_assignee_best_effort"),
     ):
         yield
 
@@ -86,7 +88,7 @@ def phase_a_mocks() -> Iterator[None]:
     with (
         _phase_b_patches(),
         _phase_a_patches(),
-        patch(f"{_CORE}._rebase_if_needed"),
+        patch(f"{_STEPS}._rebase_if_needed"),
     ):
         yield
 
@@ -132,7 +134,7 @@ class TestStartLines:
         """An open PR → resume line and post-creation checks line."""
         caplog.set_level(OUTPUT)
         with (
-            patch(f"{_CORE}._find_open_pr", return_value=_PR),
+            patch(f"{_STEPS}._find_open_pr", return_value=_PR),
             patch(f"{_CORE}.get_current_branch_name", return_value="5-feat"),
         ):
             assert run_create_pr_workflow(Path("/test"), "claude") == 0
@@ -147,7 +149,7 @@ class TestStartLines:
         """No current branch → post-creation checks line is still logged."""
         caplog.set_level(OUTPUT)
         with (
-            patch(f"{_CORE}._find_open_pr", return_value=_PR),
+            patch(f"{_STEPS}._find_open_pr", return_value=_PR),
             patch(f"{_CORE}.get_current_branch_name", return_value=None),
             patch(f"{_CORE}.apply_post_creation_label", return_value=0) as label,
         ):
@@ -293,7 +295,7 @@ class TestLineLevels:
     def test_moved_lines_are_info(self, caplog: pytest.LogCaptureFixture) -> None:
         """Workflow start, linkage, cleanup and push lines log at INFO only."""
         caplog.set_level(logging.INFO)
-        with patch(f"{_CORE}.validate_branch_issue_linkage", return_value=_ISSUE):
+        with patch(f"{_STEPS}.validate_branch_issue_linkage", return_value=_ISSUE):
             assert run_create_pr_workflow(Path("/test"), "claude") == 0
 
         for prefix in _MOVED_TO_INFO:
@@ -429,7 +431,7 @@ def test_create_pr_output_line_set(caplog: pytest.LogCaptureFixture) -> None:
     issue_manager_cls.return_value.transition_issue_label.return_value = True
     with (
         _phase_a_patches(),
-        patch(f"{_CORE}.validate_branch_issue_linkage", return_value=_ISSUE),
+        patch(f"{_STEPS}.validate_branch_issue_linkage", return_value=_ISSUE),
         patch(f"{_PRE}.get_current_branch_name", return_value="5-feat"),
         patch(f"{_PRE}.detect_base_branch", return_value="main"),
         patch(f"{_PRE}.needs_rebase", return_value=(False, "up to date")),

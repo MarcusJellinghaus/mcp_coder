@@ -10,6 +10,8 @@ import pytest
 from mcp_coder.workflows.create_pr.core import run_create_pr_workflow
 
 _CORE = "mcp_coder.workflows.create_pr.core"
+_STEPS = "mcp_coder.workflows.create_pr.steps"
+_FAILURE = "mcp_coder.workflow_utils.failure_handling"
 _PR = {"number": 42, "url": "https://github.com/test/repo/pull/42"}
 
 
@@ -31,20 +33,18 @@ class _Mocks:
 def mocks() -> Iterator[_Mocks]:
     """Patch every collaborator of the resume path; an open PR exists."""
     with (
-        patch(f"{_CORE}.validate_branch_issue_linkage", return_value=5) as linkage,
-        patch(f"{_CORE}._find_open_pr", return_value=_PR) as find_pr,
-        patch(f"{_CORE}._cleanup_commit_push", return_value=None) as cleanup,
-        patch(f"{_CORE}._resolve_issue_from_pr", return_value=None) as resolve,
+        patch(f"{_STEPS}.validate_branch_issue_linkage", return_value=5) as linkage,
+        patch(f"{_STEPS}._find_open_pr", return_value=_PR) as find_pr,
+        patch(f"{_STEPS}._cleanup_commit_push", return_value=None) as cleanup,
+        patch(f"{_STEPS}._resolve_issue_from_pr", return_value=None) as resolve,
         patch(f"{_CORE}.run_post_creation", return_value=0) as post,
-        patch(f"{_CORE}._handle_create_pr_failure") as handle_failure,
+        patch(f"{_FAILURE}.handle_workflow_failure") as handle_failure,
+        patch(f"{_FAILURE}._branch_head", return_value=("5-feat", "abc1234")),
         patch(f"{_CORE}.get_current_branch_name", return_value="5-feat"),
-        patch(f"{_CORE}.check_prerequisites") as prereqs,
-        patch(f"{_CORE}.generate_pr_summary") as generate,
-        patch(f"{_CORE}.create_pull_request") as create_pr,
-        patch(
-            "mcp_coder.workflows.create_pr.pre_creation.check_git_clean",
-            return_value=True,
-        ) as git_clean,
+        patch(f"{_STEPS}.check_prerequisites") as prereqs,
+        patch(f"{_STEPS}.generate_pr_summary") as generate,
+        patch(f"{_STEPS}.create_pull_request") as create_pr,
+        patch(f"{_STEPS}.check_git_clean", return_value=True) as git_clean,
     ):
         yield _Mocks(
             linkage=linkage,
@@ -109,7 +109,10 @@ class TestResumePath:
         assert result == 1
         mocks.cleanup.assert_not_called()
         mocks.handle_failure.assert_called_once()
-        assert mocks.handle_failure.call_args.kwargs["stage"] == "resume_cleanup"
+        failure = mocks.handle_failure.call_args.args[0]
+        assert failure.stage == "resume_cleanup"
+        assert failure.message == "Working tree is not clean"
+        assert failure.category == "pr_creating_failed"
         mocks.post_creation.assert_not_called()
 
     def test_push_failure_fails(self, mocks: _Mocks, tmp_path: Path) -> None:
@@ -120,9 +123,9 @@ class TestResumePath:
         result = run_create_pr_workflow(tmp_path, "claude")
 
         assert result == 1
-        kwargs = mocks.handle_failure.call_args.kwargs
-        assert kwargs["stage"] == "push"
-        assert kwargs["message"] == "rejected"
+        failure = mocks.handle_failure.call_args.args[0]
+        assert failure.stage == "push"
+        assert failure.message == "rejected"
         mocks.post_creation.assert_not_called()
 
     def test_issue_resolved_from_pr_when_not_linked(

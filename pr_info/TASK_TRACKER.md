@@ -54,9 +54,9 @@ See [step_4.md](./steps/step_4.md)
 ### Step 5: create_pr phase A as a layered workflow script (two runtime calls; phase B temporarily legacy)
 See [step_5.md](./steps/step_5.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 6: create_pr phase B as a layered workflow script
 See [step_6.md](./steps/step_6.md)

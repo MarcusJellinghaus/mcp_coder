@@ -158,7 +158,7 @@ def _cleanup_commit_push(project_dir: Path) -> tuple[str, str] | None:
         project_dir: Path to the project directory.
 
     Returns:
-        None on success, else (stage, message) for _handle_create_pr_failure.
+        None on success, else (stage, message) of the failure.
     """
     # Step 3: Clean up repository
     logger.log(OUTPUT, "%s step 3/5: Cleaning up repository...", PR_CREATION_LABEL)
