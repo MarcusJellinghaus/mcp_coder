@@ -1,8 +1,9 @@
 """``build_refresh`` source: re-reads an issue when its build starts or finishes.
 
 Follows ``jenkins`` (``after=``) and reads its ``STARTED_BUILDS`` and
-``FINISHED_BUILDS``. Each finished build of an active issue, and each started
-build whose step's busy label the cached issue lacks, triggers one
+``FINISHED_BUILDS``. Each finished build of a covered issue (``keys()`` when
+given, else the active keys), and each started build of a covered issue whose
+step's busy label the cached issue lacks, triggers one
 ``refresh_issue_in_cache`` per issue, which also writes the shared issue cache.
 A started build is re-read on later ``jenkins`` polls, at most
 ``START_RETRIES`` times, while the issue still holds the step's dispatch label
@@ -125,7 +126,11 @@ class _Run:
 
 
 class BuildRefreshSource:  # pylint: disable=too-many-instance-attributes
-    """Re-reads the issue of each newly started or finished build from GitHub."""
+    """Re-reads the issue of each newly started or finished build from GitHub.
+
+    Covers the issues ``keys()`` returns when given, else the active keys;
+    ``keys`` is called on every poll, so the covered set may change between polls.
+    """
 
     name = SOURCE_NAME
     cost: Literal["github"] = "github"
@@ -138,8 +143,10 @@ class BuildRefreshSource:  # pylint: disable=too-many-instance-attributes
         refresh: Refresh = refresh_issue_in_cache,
         manager_factory: Callable[[str], IssueManager] = _manager,
         clock: Callable[[], datetime] = utc_now,
+        keys: Callable[[], frozenset[IssueKey]] | None = None,
     ) -> None:
         self._refresh = refresh
+        self._keys = keys
         self._manager_factory = manager_factory
         self._clock = clock
         # A source never runs concurrently with itself, so no lock.
@@ -178,9 +185,9 @@ class BuildRefreshSource:  # pylint: disable=too-many-instance-attributes
         self._failures[build_key] = (count, now + wait)
 
     def _finished_todo(
-        self, ctx: PollContext, now: datetime
+        self, ctx: PollContext, keys: frozenset[IssueKey], now: datetime
     ) -> dict[IssueKey, list[BuildKey]]:
-        """Return per active key its finished builds not refreshed yet.
+        """Return per covered key in ``keys`` its finished builds not refreshed yet.
 
         Keys whose builds all wait in back-off are left out. Trims ``_done``
         to the listed builds.
@@ -190,7 +197,7 @@ class BuildRefreshSource:  # pylint: disable=too-many-instance-attributes
         todo: dict[IssueKey, list[BuildKey]] = {}
         for entry in entries:
             build_key = (entry.build.job_path, entry.build.number)
-            if build_key not in self._done and entry.key in ctx.active_keys:
+            if build_key not in self._done and entry.key in keys:
                 todo.setdefault(entry.key, []).append(build_key)
         return {
             key: build_keys
@@ -199,13 +206,14 @@ class BuildRefreshSource:  # pylint: disable=too-many-instance-attributes
         }
 
     def _started_todo(
-        self, ctx: PollContext, now: datetime
+        self, ctx: PollContext, keys: frozenset[IssueKey], now: datetime
     ) -> tuple[dict[IssueKey, list[StartKey]], datetime | None]:
-        """Return per active key its started builds due for a read, and the fact time.
+        """Return per covered key in ``keys`` its started builds due for a read.
 
-        A pair whose busy label the cached issue already holds is settled
-        without a read. A pair read before waits for a newer ``STARTED_BUILDS``.
-        Trims the started-build state to the listed pairs.
+        Also returns the time of the ``STARTED_BUILDS`` fact. A pair whose busy
+        label the cached issue already holds is settled without a read. A pair
+        read before waits for a newer ``STARTED_BUILDS``. Trims the
+        started-build state to the listed pairs.
         """
         listed, at = _started_pairs(ctx)
         self._start_done &= listed
@@ -216,11 +224,7 @@ class BuildRefreshSource:  # pylint: disable=too-many-instance-attributes
         todo: dict[IssueKey, list[StartKey]] = {}
         for pair in listed:
             key, step = pair
-            if (
-                pair in self._start_done
-                or key not in ctx.active_keys
-                or step not in BUSY_OF_STEP
-            ):
+            if pair in self._start_done or key not in keys or step not in BUSY_OF_STEP:
                 continue
             if BUSY_OF_STEP[step] in _labels(ctx.snapshot.issues.get(key)):
                 self._start_done.add(pair)
@@ -268,7 +272,9 @@ class BuildRefreshSource:  # pylint: disable=too-many-instance-attributes
             self._record_failure(trigger, now)
 
     def poll(self, ctx: PollContext) -> SourceResult:
-        """Refresh each active issue with a started or finished build to read.
+        """Refresh each covered issue with a started or finished build to read.
+
+        Covered: the keys ``keys()`` returns when given, else the active keys.
 
         Returns:
             The refreshed issues, read now; ``removed_issues`` for issues
@@ -285,8 +291,9 @@ class BuildRefreshSource:  # pylint: disable=too-many-instance-attributes
         }
         listed |= _started_pairs(ctx)[0]
         self._failures = {k: v for k, v in self._failures.items() if k in listed}
-        finished = self._finished_todo(ctx, now)
-        started, at = self._started_todo(ctx, now)
+        keys = self._keys() if self._keys is not None else ctx.active_keys
+        finished = self._finished_todo(ctx, keys, now)
+        started, at = self._started_todo(ctx, keys, now)
         if not finished and not started:
             return SourceResult()
 

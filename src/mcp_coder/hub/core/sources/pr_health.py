@@ -249,15 +249,26 @@ class _Caches:
 
 
 class PrHealthSource:
-    """Assesses the PR of every displayed, open issue that is not a parent."""
+    """Assesses the PR of every displayed, open issue that is not a parent.
+
+    ``keys`` replaces the displayed keys as candidates; ``select`` adds a per-poll condition.
+    """
 
     name = SOURCE_NAME
     cost: Literal["github"] = "github"
     interval = RECHECK
     after: tuple[str, ...] = (ISSUE_CACHE,)
 
-    def __init__(self, *, clock: Callable[[], datetime] = utc_now) -> None:
+    def __init__(
+        self,
+        *,
+        clock: Callable[[], datetime] = utc_now,
+        keys: Callable[[], frozenset[IssueKey]] | None = None,
+        select: Callable[[IssueKey, IssueData], bool] | None = None,
+    ) -> None:
         self._clock = clock
+        self._keys = keys
+        self._select = select
         # A source never runs concurrently with itself, so no lock.
         self._memory: dict[IssueKey, _Entry] = {}
         self._pr_memory: dict[IssueKey, _PrEntry] = {}
@@ -294,11 +305,15 @@ class PrHealthSource:
             "id_to_name"
         ]
         parents = ctx.snapshot.links.is_parent
-        keys = displayed_issue_keys(ctx.snapshot)
+        keys = self._keys() if self._keys else displayed_issue_keys(ctx.snapshot)
         selected: dict[IssueKey, IssueData] = {}
         for key in sorted(keys):
             issue = ctx.snapshot.issues.get(key)
-            if issue is not None and is_assessed(key, issue, keys, parents):
+            if (
+                issue is not None
+                and is_assessed(key, issue, keys, parents)
+                and (self._select is None or self._select(key, issue))
+            ):
                 selected[key] = issue
         for key in set(self._memory) - set(selected):
             del self._memory[key]

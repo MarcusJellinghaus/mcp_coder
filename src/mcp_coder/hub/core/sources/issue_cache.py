@@ -10,6 +10,7 @@ for earlier repos are picked up by the next run.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
@@ -101,8 +102,31 @@ def _shown_closed_or_active(ctx: PollContext, wanted: str) -> list[int]:
     return numbers
 
 
+def _watched_numbers(
+    watched: frozenset[IssueKey], wanted: str, listed: list[int]
+) -> list[int]:
+    """Return the watched numbers of the repo that are not in ``listed`` yet.
+
+    Args:
+        watched: The watched keys.
+        wanted: The repo full name, casefolded.
+        listed: The numbers already passed as extra issues.
+    """
+    return [
+        number
+        for repo, number in sorted(watched)
+        if repo.casefold() == wanted and number not in listed
+    ]
+
+
 class IssueCacheSource:
-    """Refreshes the issue cache of every shown repo, one repo per G2 call."""
+    """Refreshes the issue cache of every shown repo, one repo per G2 call.
+
+    ``keys`` returns the watched keys and is read on every poll; their
+    numbers are fetched even when closed, so a closed watched issue survives
+    a full refresh. ``None`` watches nothing. ``launch_preview=False`` skips
+    the ``LAUNCH_PREVIEW`` fact.
+    """
 
     name = SOURCE_NAME
     cost: Literal["github"] = "github"
@@ -112,6 +136,16 @@ class IssueCacheSource:
     # start-to-start, so 60 s would refresh a repo only about every 2 min.
     after: tuple[str, ...] = ()
 
+    def __init__(
+        self,
+        *,
+        keys: Callable[[], frozenset[IssueKey]] | None = None,
+        launch_preview: bool = True,
+    ) -> None:
+        """Store the watched-keys callable and the launch preview switch."""
+        self._keys = keys
+        self._launch_preview = launch_preview
+
     def enabled(self, settings: Settings) -> bool:
         """Return ``True``; the Show setting is applied per repo in ``poll``."""
         del settings
@@ -120,12 +154,16 @@ class IssueCacheSource:
     def poll(self, ctx: PollContext) -> SourceResult:  # pylint: disable=too-many-locals
         """Refresh the cache of every shown repo; build the launch preview.
 
+        The watched numbers of each shown repo are fetched as extra issues,
+        next to its active and closed scope rows.
+
         Returns:
             Issues keyed in the registry's spelling, read at the repo's
             ``last_checked``; ``repo_errors`` for repos without a cache; ``ME``
-            and (when the sessions are readable and the ``sessions`` source is
-            not in error) ``LAUNCH_PREVIEW``.
+            and (when the preview is on, the sessions are readable and the
+            ``sessions`` source is not in error) ``LAUNCH_PREVIEW``.
         """
+        watched = self._keys() if self._keys is not None else frozenset()
         shown = [
             ref for ref in ctx.repos.refs if ctx.settings.get(f"repos.{ref.name}.show")
         ]
@@ -139,6 +177,7 @@ class IssueCacheSource:
         for ref in shown:
             wanted = ref.full_name.casefold()
             numbers = _shown_closed_or_active(ctx, wanted)
+            numbers += _watched_numbers(watched, wanted, numbers)
             cached, failed = build_cached_issues_by_repo(
                 [ref.name],
                 sessions if sessions_ok else None,
@@ -165,7 +204,11 @@ class IssueCacheSource:
             else:
                 repo_errors[ref.name] = "repo config could not be loaded"
         global_facts: dict[PartKey[Any], Fact[Any]] = {ME: Fact(me, now)}
-        if sessions_ok and not _sessions_in_error(ctx.snapshot):
+        if (
+            self._launch_preview
+            and sessions_ok
+            and not _sessions_in_error(ctx.snapshot)
+        ):
             eligible, needs_branch = build_eligible_issues_with_branch_check(
                 [ref.name for ref in shown if ref.full_name in cached_ok], cached_ok
             )

@@ -4,7 +4,7 @@ Status: agreed; work tracked in epic [#1561](https://github.com/MarcusJellinghau
 
 ## 1. Goals that shape the design
 
-- **One engine, several front-ends.** The CLI commands, the PySide6 window and maybe a later Textual UI run the same logic (N-03). No headless hub: the one-shot bot cycle for Jenkins is `mcp-coder coordinator --all` (D-27).
+- **One engine, several front-ends.** The CLI commands, the PySide6 window and maybe a later Textual UI run the same logic (N-03). No headless hub: the one-shot bot cycle for Jenkins is `mcp-coder coordinator --all` (D-27); the only headless engine is the read-only one of `mcp-coder watch` (D-31).
 - **Thin CLI** (D-24, implement pattern: `execute_implement` → `run_implement_workflow`). Each `execute_*` resolves args to plain values or an options dataclass, makes one call below `cli` and maps the result to an exit code. Wiring and logic live in `workflows` or `hub.core`, never in `cli` (counter-example: `cli/commands/icoder.py`).
 - **Reuse before rewrite.** Coordinator dispatch, vscodeclaude assessment, PR-health, Jenkins watch and auto-merge already encode the rules; the hub calls them.
 - **Enforced boundaries.** The layering in [architecture.md](../architecture/architecture.md) and `.importlinter` / `tach.toml` applies; new contracts keep Qt out of the core.
@@ -100,7 +100,7 @@ The hub core step (H1a) defines these extension points (all Qt-free); the hub wi
 | Docks, UI extensions | `hub/ui/extensions/` | Qt-side add-ons: docks (F6 log view) and window-level extensions (F8 filter header, F11 tray). H1b installs every registered one. |
 | Settings contributions | `hub/core/settings_ui.py` | Per-repo toggles and read-only fields for the repo settings dialog. H1a registers Show; H1b builds the dialog from the registrations; F1 adds Launch interactive, F4 adds Launch bot, F12 adds the per-repo extras. |
 | Footer segments | `hub/core/footer/` | One segment per feature (executors, queue, CPU, rate-limit budget). |
-| Log handlers | `hub/core/log_handlers.py` | Handlers `build_engine` builds and `HubEngine.start()` attaches to the root logger (`stop()` detaches and closes them): H1b's rotating `hub.log`, F6's ring buffer, the rotating `hub-launch.log`. |
+| Log handlers | `hub/core/log_handlers.py` | Handlers `build_engine` builds and `HubEngine.start()` attaches to the root logger (`stop()` detaches and closes them): H1b's rotating `hub.log`, F6's ring buffer, the rotating `hub-launch.log`. `build_watch_engine` attaches none (D-31). |
 
 ## 4. Runtime
 
@@ -204,7 +204,7 @@ Not done: moving the engine into a separate process. It would remove GIL content
 - `psutil` is already a dependency (vscodeclaude detection).
 - mcp-workspace is installed unpinned from GitHub; changes there need no version bump in `pyproject.toml`.
 - Start: `mcp-coder hub`. Autostart at login is out of scope.
-- Flags only for "this run differs from saved settings" (D-26); persistent settings live in the dialog / `hub.json`. Global `--log-level` (exists); `--no-launch`: Launch interactive and Launch bot off for this run, not saved (H1b parses it into H1a's `HubOptions`, F1, F4 and F9 honour it); `--minimized`: start in the tray (F11). No `--repo`, `--settings`, `--headless`.
+- Flags only for "this run differs from saved settings" (D-26); persistent settings live in the dialog / `hub.json`. Global `--log-level` (exists); `--no-launch`: Launch interactive and Launch bot off for this run, not saved (H1b parses it into H1a's `HubOptions`, F1, F4 and F9 honour it); `--minimized`: start in the tray (F11). No `--repo`, `--settings`, `--headless` (D-27, D-31).
 
 ## 8. Testing
 
