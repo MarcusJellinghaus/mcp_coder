@@ -13,6 +13,7 @@ from mcp_coder.cli.main import _parse_args, build_parser, create_parser, main
 from mcp_coder.cli.registry import COMMANDS
 from mcp_coder.llm.run_context import get_workflow
 from mcp_coder.utils.subprocess_runner import execute_subprocess
+from tests.cli.handler_stub import stub_handler
 
 
 class TestCreateParser:
@@ -331,7 +332,7 @@ class TestMain:
     def test_main_calls_ensure_truststore(self) -> None:
         """main() activates truststore once before dispatching the command."""
         with (
-            patch("mcp_coder.cli.commands.verify.execute_verify", return_value=0),
+            stub_handler("verify", return_value=0),
             patch("mcp_coder.utils.ssl_setup.ensure_truststore") as mock_ts,
             patch("sys.argv", ["mcp-coder", "verify"]),
         ):

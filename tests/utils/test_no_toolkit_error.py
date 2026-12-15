@@ -5,7 +5,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from mcp_coder.cli.commands.verify_sections import _print_project_section
+from mcp_coder.cli.commands.verify.formatting import RecordingSectionBuilder
+from mcp_coder.cli.commands.verify.project import _print_project_section
+from mcp_coder.install.setup_state import diagnose_setup
 from mcp_coder.utils import toolkit_runner
 from mcp_coder.utils.mcp_verification import required_mcp_servers
 from mcp_coder.utils.toolkit_runner import (
@@ -13,8 +15,8 @@ from mcp_coder.utils.toolkit_runner import (
     llm_permissions,
     load_toolkit,
     load_toolkit_config,
+    verify_toolkit,
 )
-from mcp_coder.utils.verify_render import SectionBuilder
 from mcp_coder.workflow_steps.commit import check_formatter_config
 
 pytestmark = pytest.mark.real_toolkit_config
@@ -87,7 +89,15 @@ def test_verify_project_section(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """verify's PROJECT section shows an [ERR] Toolkit row and fails."""
-    assert _print_project_section(tmp_path, _SYMBOLS, SectionBuilder()) is False
+    out = RecordingSectionBuilder()
+    _print_project_section(
+        tmp_path,
+        _SYMBOLS,
+        out,
+        verify_toolkit=verify_toolkit,
+        diagnose_setup=diagnose_setup,
+    )
+    assert out.failed
     lines = capsys.readouterr().out.splitlines()
     toolkit = [line for line in lines if line.strip().startswith("Toolkit ")]
     assert len(toolkit) == 1

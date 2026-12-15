@@ -1,25 +1,26 @@
-"""End-to-end integration test: execute_verify() with real LLM and MLflow."""
+"""End-to-end integration test: verify with real LLM and MLflow."""
 
-import argparse
+import dataclasses
 from datetime import UTC, datetime
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 
 from mcp_coder.config.mlflow_config import MLflowConfig
 from mcp_coder.llm.mlflow_db_utils import query_sqlite_tracking
+from tests.cli.commands.verify.conftest import run_verify
 
 
 @pytest.mark.llm_integration
 class TestVerifyEndToEndWithRealLLM:
-    """End-to-end test: execute_verify() -> real LLM -> real MLflow -> real DB check."""
+    """End-to-end test: verify -> real LLM -> real MLflow -> real DB check."""
 
     def test_execute_verify_logs_to_mlflow(self, tmp_path: Path) -> None:
-        """Verify that execute_verify() logs the test prompt to MLflow SQLite DB."""
+        """Verify that verify logs the test prompt to MLflow SQLite DB."""
         mlflow = pytest.importorskip("mlflow")
 
-        from mcp_coder.cli.commands.verify import execute_verify
+        from mcp_coder.cli.commands.verify.probes import real_probes
 
         db_path = tmp_path / "verify_test.db"
         sqlite_uri = f"sqlite:///{db_path}"
@@ -29,6 +30,22 @@ class TestVerifyEndToEndWithRealLLM:
             tracking_uri=sqlite_uri,
             experiment_name="verify-integration-test",
             artifact_location=str(tmp_path / "artifacts"),
+        )
+
+        # Real probes, except: verify reads the real ~/.mcp_coder/config.toml;
+        # without these the JENKINS sections would issue live probes against
+        # a configured server and could fail the exit-code assertion below.
+        probes = dataclasses.replace(
+            real_probes(),
+            verify_jenkins=MagicMock(return_value=({}, {})),
+            verify_config=MagicMock(
+                return_value={
+                    "entries": [
+                        {"label": "Config file", "status": "ok", "value": "ok"}
+                    ],
+                    "has_error": False,
+                }
+            ),
         )
 
         # Patch where the name is used: both modules bind it at import time.
@@ -41,22 +58,6 @@ class TestVerifyEndToEndWithRealLLM:
                 "mcp_coder.llm.mlflow_verify.load_mlflow_config",
                 return_value=mlflow_cfg,
             ),
-            # execute_verify reads the real ~/.mcp_coder/config.toml; without
-            # this the JENKINS sections would issue live probes against a
-            # configured server and could fail the exit-code assertion below.
-            patch(
-                "mcp_coder.cli.commands.verify.verify_jenkins",
-                return_value=({}, {}),
-            ),
-            patch(
-                "mcp_coder.cli.commands.verify.verify_config",
-                return_value={
-                    "entries": [
-                        {"label": "Config file", "status": "ok", "value": "ok"}
-                    ],
-                    "has_error": False,
-                },
-            ),
         ):
             # Reset the global MLflow logger so it picks up the new config
             import mcp_coder.llm.mlflow_logger as _ml
@@ -64,16 +65,9 @@ class TestVerifyEndToEndWithRealLLM:
             _ml._global_logger = None
 
             before_ts = datetime.now(UTC)
-            args = argparse.Namespace(
-                check_models=False,
-                mcp_config=None,
-                settings=None,
-                llm_method=None,
-                project_dir=None,
-            )
-            exit_code = execute_verify(args)
+            exit_code = run_verify(probes)
 
-        assert exit_code == 0, f"execute_verify returned {exit_code}"
+        assert exit_code == 0, f"verify returned {exit_code}"
 
         # DB-level assertion: the test prompt run was logged
         stats = query_sqlite_tracking(

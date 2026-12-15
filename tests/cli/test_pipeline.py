@@ -15,6 +15,7 @@ from mcp_coder.cli.main import main
 from mcp_coder.cli.pipeline import _detailed_log_file, _resolve_log_level, run_command
 from mcp_coder.cli.registry import ENTRIES
 from mcp_coder.utils.log_utils import OUTPUT
+from tests.cli.handler_stub import stub_handler
 
 _PIPELINE_LOGGER = "mcp_coder.cli.pipeline"
 
@@ -135,7 +136,7 @@ class TestDetailedLogFile:
         with (
             patch.dict(os.environ, env),
             patch("mcp_coder.cli.pipeline.setup_logging") as mock_setup_logging,
-            patch("mcp_coder.cli.commands.verify.execute_verify", return_value=0),
+            stub_handler("verify", return_value=0),
             patch("mcp_coder.utils.ssl_setup.ensure_truststore"),
             patch("sys.argv", ["mcp-coder", "--log-level", "OUTPUT", "verify"]),
         ):
@@ -224,10 +225,7 @@ class TestBoundary:
         """KeyboardInterrupt → exit 1 and the cancel message."""
         with (
             caplog.at_level(logging.DEBUG),
-            patch(
-                "mcp_coder.cli.commands.verify.execute_verify",
-                side_effect=KeyboardInterrupt(),
-            ),
+            stub_handler("verify", side_effect=KeyboardInterrupt()),
         ):
             rc = run_command(ENTRIES["verify"], _args("verify"))
 
@@ -240,10 +238,7 @@ class TestBoundary:
         """Any other exception → exit 2 and the logged error."""
         with (
             caplog.at_level(logging.DEBUG),
-            patch(
-                "mcp_coder.cli.commands.verify.execute_verify",
-                side_effect=RuntimeError("boom"),
-            ),
+            stub_handler("verify", side_effect=RuntimeError("boom")),
         ):
             rc = run_command(ENTRIES["verify"], _args("verify"))
 
@@ -474,7 +469,7 @@ class TestDispatch:
         args.help = True
         with (
             patch("mcp_coder.cli.help.get_help_text", return_value="HELP") as help_text,
-            patch("mcp_coder.cli.commands.verify.execute_verify") as verify,
+            stub_handler("verify") as verify,
             patch("builtins.print") as mock_print,
         ):
             rc = run_command(ENTRIES["verify"], args)

@@ -122,11 +122,11 @@ config file.
 === GITHUB SECURITY =======================================================
   Dependabot config      [OK]   .github/dependabot.yml (pip: weekly)
   Dependabot alerts      [OK]   enabled
-  Dependabot security    [ERR]  disabled
-  Secret scanning        [ERR]  disabled
-  Secret push protection [ERR]  disabled
-  CodeQL                 [ERR]  no default setup and no CodeQL analyze workflow
-  Code scanning alerts   [ERR]  scope missing or Advanced Security not enabled
+  Dependabot security    [WARN] disabled
+  Secret scanning        [WARN] disabled
+  Secret push protection [WARN] disabled
+  CodeQL                 [WARN] no default setup and no CodeQL analyze workflow
+  Code scanning alerts   [WARN] scope missing or Advanced Security not enabled
 ```
 
 Two rows read local files:
@@ -160,8 +160,9 @@ step uses `init`/`analyze`.
 Security:
 
 - `[OK] scope present` — the token can read alerts.
-- `[ERR] scope missing or Advanced Security not enabled` — HTTP 403.
-- `[WARN] scope missing or not configured` — HTTP 404: the scope is missing. It may
+- `[WARN] scope missing or Advanced Security not enabled` — HTTP 403.
+- `[WARN] scope missing or not configured` — HTTP 404. Both are `[WARN]`; only the value
+  text tells 403 from 404. A 404 means the scope is missing. It may
   also mean CodeQL is not enabled or has no analysis yet (unconfirmed). Granting the
   scope does not fix a CodeQL-off 404.
 - `[WARN] not accessible (<reason>)` — rate limit, network or other error.

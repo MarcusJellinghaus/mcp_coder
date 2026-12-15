@@ -1,6 +1,6 @@
-"""Display of Claude auth failures in ``prompt`` and ``verify`` (issue #33).
+"""Display of Claude auth failures in ``prompt`` (issue #33).
 
-Both boundaries show the CLI's own text, prefixed once by the login hint.
+The prompt boundary shows the CLI's own text, prefixed once by the login hint.
 """
 
 import argparse
@@ -12,7 +12,6 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from mcp_coder.cli.commands.prompt import execute_prompt
-from mcp_coder.cli.commands.verify import execute_verify
 from mcp_coder.llm.providers.claude.claude_code_cli_streaming import (
     ask_claude_code_cli_stream,
 )
@@ -25,14 +24,6 @@ from tests.logged_out_capture import (
     LOGGED_OUT_RC,
     LOGGED_OUT_STDERR,
     load_logged_out_lines,
-)
-
-from .conftest import (
-    _VERIFY,
-    _claude_ok,
-    _github_ok_default,
-    _make_args,
-    _mlflow_not_installed,
 )
 
 _PROMPT = "mcp_coder.cli.commands.prompt"
@@ -137,50 +128,3 @@ class TestPromptAuthDisplay:
 
         assert result == 1
         assert "real cause" in caplog.text
-
-
-class TestVerifyAuthDisplay:
-    """``mcp-coder verify`` shows the hinted CLI text on the Test prompt row."""
-
-    @pytest.fixture(autouse=True)
-    def _mock_resolve_mcp(self) -> Any:
-        """Default: resolve_mcp_config_path returns None (no MCP config)."""
-        with patch(f"{_VERIFY}.resolve_mcp_config_path", return_value=None):
-            yield
-
-    @pytest.fixture(autouse=True)
-    def _mock_github(self) -> Any:
-        """Default: verify_github returns neutral ok result."""
-        with patch(f"{_VERIFY}.verify_github", return_value=_github_ok_default()):
-            yield
-
-    @patch(f"{_VERIFY}.log_to_mlflow", create=True)
-    @patch(f"{_VERIFY}.prompt_llm")
-    @patch(f"{_VERIFY}.verify_mlflow")
-    @patch(f"{_VERIFY}.verify_claude")
-    @patch(f"{_VERIFY}.resolve_llm_method")
-    def test_test_prompt_row_shows_hinted_cli_text(
-        self,
-        mock_provider: MagicMock,
-        mock_claude: MagicMock,
-        mock_mlflow: MagicMock,
-        mock_prompt_llm: MagicMock,
-        _mock_log_mlflow: MagicMock,
-        capsys: pytest.CaptureFixture[str],
-        tmp_path: Path,
-    ) -> None:
-        """One Test prompt line carries the CLI text with the hint once."""
-        mock_provider.return_value = ("claude", "default")
-        mock_claude.return_value = _claude_ok()
-        mock_mlflow.return_value = _mlflow_not_installed()
-        mock_prompt_llm.side_effect = LLMAuthError(AUTH_MESSAGE)
-
-        result = execute_verify(_make_args(project_dir=str(tmp_path)))
-        output = capsys.readouterr().out
-
-        assert result == 1
-        rows = [line for line in output.splitlines() if "Test prompt" in line]
-        assert len(rows) == 1
-        assert CLI_TEXT in rows[0]
-        assert rows[0].count(AUTH_HINT) == 1
-        assert f"FAILED (LLMAuthError: {AUTH_MESSAGE})" in rows[0]

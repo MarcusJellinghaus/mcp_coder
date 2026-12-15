@@ -3,7 +3,7 @@
 import tomllib
 from pathlib import Path
 
-from mcp_coder.cli.commands.verify_sections import _PYTHON_EXTRA
+from mcp_coder.cli.commands.verify.environment import _PYTHON_EXTRA
 from mcp_coder.llm.mlflow_verify import _MLFLOW_EXTRA
 from mcp_coder.llm.providers.langchain import _provider_checks
 from mcp_coder.llm.providers.langchain._product import BACKEND_EXTRAS, BASE_EXTRA

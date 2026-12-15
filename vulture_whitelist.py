@@ -170,35 +170,10 @@ _._isolate_claude_settings
 # conftest.py - Autouse fixture keeping the Jenkins log file out of tests
 _._no_jenkins_build_url
 
-# test_verify_project_section.py - Autouse fixture stubbing the toolkit registry
+# cli/commands/verify/test_project.py - Autouse fixture stubbing the toolkit registry
 _._stub_toolkit
 
-# cli/commands/conftest.py - Autouse fixture to mock _print_project_section
-_._mock_print_project_section
-
-# cli/commands/conftest.py - Autouse fixture to mock verify_config
-_._mock_verify_config
-
-# cli/commands/conftest.py - Autouse fixture to mock verify_github
-_._mock_verify_github
-
-# cli/commands/conftest.py - Autouse fixture to mock verify_git
-_._mock_verify_git
-
-# cli/commands/conftest.py - Autouse fixture to mock github_security_rows
-_._mock_github_security_rows
-
-# cli/commands/conftest.py - Autouse fixture to mock verify_file_access
-_._mock_verify_file_access
-
-# cli/commands/conftest.py - Autouse fixture keeping the smoke test's prompt_llm off the real LLM
-_._mock_smoke_test_prompt_llm
-
-# test_verify_file_access_section.py - Opt-in fixture restoring the real
-# verify_file_access, pulled in via usefixtures("real_file_access")
-_.real_file_access
-
-# cli/commands/conftest.py - Autouse fixture clearing retired env vars so the
+# cli/commands/verify/conftest.py - Autouse fixture clearing retired env vars so the
 # CONFIG section width does not depend on the developer's environment
 _._clear_retired_env_vars
 
@@ -206,36 +181,14 @@ _._clear_retired_env_vars
 # pulled in via usefixtures("toolkit_with_ruff")
 _.toolkit_with_ruff
 
-# test_verify_orchestration.py - Autouse fixture to mock verify_github per class
-_._mock_github
-
 # jenkins_tools/conftest.py - Autouse fixture keeping watch_cli off the real log cache
 _._no_log_cache
-
-# test_verify_*.py - Autouse fixture to mock resolve_mcp_config_path
-_._mock_resolve_mcp
-
-# test_verify_*.py - Autouse fixture treating resolved .mcp.json as well-formed
-_._mock_validate_mcp
-
-# test_verify_integration.py - Autouse fixture defaulting langchain backend to None
-_._mock_langchain_config
 
 # cli/commands/conftest.py - Autouse fixture to mock resolve_claude_settings_path
 _._mock_resolve_claude_settings_path
 
 # cli/commands/conftest.py - Autouse fixture to mock enable_crash_logging
 _._mock_enable_crash_logging
-
-# cli/commands/conftest.py - Autouse fixture neutralising verify_jenkins so the
-# verify tests never probe a real Jenkins from a developer machine with
-# [jenkins] configured
-_._neutral_jenkins_verify
-
-# test_verify_jenkins_orchestration.py - Per-class autouse fixture overriding
-# the neutraliser above with a configured (both-sections-pass) result, so
-# TestJenkinsOrchestration can assert where the sections print
-_._live_jenkins_verify
 
 # test_diagnostics.py - Fixture supplying the hostile Jenkins 403 error page
 _.fixture_access_denied_html
@@ -361,9 +314,6 @@ _.phase_b_mocks
 
 # utils/test_toolkit_permissions.py - Fixture registered under alias name="perm_project"
 _._perm_project
-
-# cli/commands/test_verify_required_servers.py - Fixture registered under alias name="claude_mcp_list"
-_._claude_mcp_list
 
 # workflow_steps/rebase/test_command_toolkit_binding.py - Autouse fixture, never requested by name
 _.command_toolkit_only
@@ -727,11 +677,10 @@ _.fixture_allow_list
 _.fixture_fake_cache
 _.fixture_fake_setup
 
-# tests/cli/commands/test_verify_setup.py - fixtures pulled in via usefixtures
-# (no_venv, with_venv) and an autouse fixture stubbing verify_toolkit.
+# tests/cli/commands/verify/test_project_setup.py - fixtures pulled in via usefixtures
+# (no_venv, with_venv).
 _.no_venv
 _.with_venv
-_._no_toolkit_verify
 
 # tests/tools/test_tach_docs.py - fixture registered via
 # @pytest.fixture(name="out_dir"), injected by pytest.

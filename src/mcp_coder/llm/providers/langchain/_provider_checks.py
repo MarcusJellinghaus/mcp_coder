@@ -325,8 +325,8 @@ def check_provider(  # noqa: C901  # complexity baseline, #1892
     # Effective-config echo. This is the single resolve_target() call of the
     # run; the ResolvedTarget it returns is shared by every consumer below, so
     # nothing constructs a chat model twice. The rows are stored as a *list*,
-    # which _format_section, _collect_install_hints and _compute_exit_code all
-    # skip, so the echo is structurally symbol-free and exit-neutral.
+    # which _format_section and _collect_install_hints both skip, so the echo
+    # is structurally symbol-free and exit-neutral.
     target = resolve_target(config)
     result["effective_config"] = describe_effective_config(
         config,
