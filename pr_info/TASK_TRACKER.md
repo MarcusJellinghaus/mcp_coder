@@ -23,6 +23,37 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: Split `task_processing._run_task` to C901 ≤ 15 — [step_1.md](./steps/step_1.md)
+
+- [ ] Implementation: tests for uncovered branches, then extract helpers from `_run_task` and remove its `noqa: C901`
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 2: Add `definition.py`; move the tables, comment parts and `append_detail` — [step_2.md](./steps/step_2.md)
+
+- [ ] Implementation: `test_definition.py` (+ moved tests), `definition.py` with `IMPLEMENT`, `append_detail` moved to `blocked.py`, imports and patch targets updated
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 3: Add `steps.py` with every step wrapper; move the tracker-overview helpers — [step_3.md](./steps/step_3.md)
+
+- [ ] Implementation: `test_steps.py` and `count_tracker_tasks` tests, `steps.py`, `log_tracker_overview` / `count_tracker_tasks` in `task_tracker_prep.py`, conftest stub
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 4: Switch `core.py` to the script and `run_workflow`; migrate tests — [step_4.md](./steps/step_4.md)
+
+- [ ] Implementation: rewrite `core.py`, delete `failure_reporting.py` and `test_failure_reporting.py`, migrate tests to the new patch targets
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 5: Import contract, docs, whitelist and stale comments — [step_5.md](./steps/step_5.md)
+
+- [ ] Implementation: `.importlinter`, `docs/architecture/workflows.md`, `docs/hub/data-inventory/repo.md`, `vulture_whitelist.py`, `review/handoff.py` comment, `TrackerPrepError` docstring
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
 
 ## Pull Request
+
+- [ ] PR review: review the full branch diff against the summary, including the accepted deviations
+- [ ] PR summary prepared (list the accepted deviations from `summary.md`)
