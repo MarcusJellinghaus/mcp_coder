@@ -38,7 +38,10 @@ Style: short sections, tables over prose, like the other `docs/hub/*.md` files.
    - kept: `--issue`, `--issues`, `--epic`, `--repo`, `--idle`, `--stall` (→ `JenkinsSource` parameter, #1873), `--report`, `--output`, `--watch-only`, `--since`, `--log-dir`;
    - dropped: `--job`, `--limit`, `--interval`;
    - outside the watch: `--list`, `--inspect` (stay in `jenkins_tools`).
-   - Include the defaults (`--idle 20`, `--stall 60`, `--report 120`), the fixed timers (`IDLE_MINUTES` 10 for the `--issue` `status-10` timeout, the 5-min `jenkins-error` window), and the `--log-dir` rule (issue decision 12: failed and stalled builds' logs, from the log cache).
+   - Include the defaults (`--idle 20`, `--stall 60`, `--report 120`), the fixed timers (`IDLE_MINUTES` 10 for the `--issue` `status-10` timeout, the 5-min `jenkins-error` window), and the `--log-dir` rule (issue decision 12), written into the contract as two cases:
+     - a failed (finished) build: its log from `LogCache` (no new request), scanned for the `log:` block (#1872's excerpt), and saved;
+     - a stalled build: the saved file is #1873's 20-line tail (`LogCache` stores finished builds only — #1876 decision 8, #1873 decision 9), not scanned;
+     - no other build's log is saved or scanned; a build that finished before start has no log (#1872 decision 3).
 4. **Line formats** — table `Line | Format | Printed when`, exact text from the source:
    - `RESULT:` (single, list with entries, `; listed HH:MM:SS` rules: all builds always, list mode when a listing ran; which results name no entry);
    - `EVENT:`;
@@ -47,11 +50,14 @@ Style: short sections, tables over prose, like the other `docs/hub/*.md` files.
    - Below the table, a line that these formats are unchanged (issue decision 10), that `tools/jenkins_watch_follow.py` matches `^\[\d\d:\d\d:\d\d\] RESULT: ` and `  label: `, and that a format changes only through a `WX-nn` row.
 5. **Exit codes** — table `Exit | When`:
    - 0: every result except `jenkins-error`;
-   - 3: `jenkins-error`; Jenkins not configured (before the engine starts); an `Error:` on the first listing;
+   - 3: `jenkins-error`; Jenkins not configured (before the engine starts). A `JENKINS` fact error on the first poll is no special case: it runs through the same 5-min front-end window as later errors and ends with `RESULT: jenkins-error` (a shorter outage at start is retried). Today an `Error:` on the first listing exits 3 at once without a `RESULT:` line → its own `WX-nn` row (accepted: the hub has no separate first listing);
    - 2: bad arguments; `--output` exists; an entry in a repo without a `[coordinator.repos.*]` section or not in the issue cache (replaces `unwatched`, issue decision 11);
    - 1: a crash.
 6. **Deliberate differences** — table `ID | Old watcher | New watch | Why | Status`:
-   - one `WX-nn` row per item of the issue's "Findings b" and per difference in its decisions 2, 8, 9, 11, 12 and 13;
+   - one `WX-nn` row per item of the issue's "Findings b" and per difference in its decisions 2, 8, 9, 11, 12 and 13 — except the unnamed waiting executor build, whose row step 2 adds after its check (summary decision 5);
+   - one `WX-nn` row per effect of #1899's constraints (accepted): `LAUNCH_PREVIEW` off → no launch status rows, so `select_active` picks nothing from `status_rows` and `_launch_action` changes; launch toggles read from `hub.json` only at construction (later changes in a running hub window are not seen);
+   - one `WX-nn` row for the start check (#1872 decision 3, accepted): a build that finished before start gets no log read, so no `log:` block, no `  label:` line, no saved log, and the label comes from the GitHub read; old: label from the newest build's log (`test_first_check_applies_the_label_of_the_newest_build`);
+   - one `WX-nn` row for the first-poll Jenkins error (section 5, accepted);
    - Status is `accepted` or `engine change in #1876`, assigned by summary decision 5 (use its defaults);
    - the PR variant `(PR #N closed)` → `(no open PR)` is its own row (accepted).
 7. **Scenarios** — a short intro with the table format (summary decision 2) and the info-line rule (summary decision 4). Then the subsections `Start and exit (any)`, `Single issue (issue)`, `All builds and --since (all)`, `List (issues)`, `Epic (epic)`, each with an empty table header `| ID | Mode | Given | When | Then | Diff |`. Steps 2 and 3 fill them.
@@ -87,5 +93,5 @@ Markdown only. Difference rows: `| WX-nn | <old line or behaviour> | <new line o
 ## Done when
 
 - Both files exist; the contract has sections 1–7, the mapping its header; the README has the row.
-- Every "Findings b" item and every difference from decisions 2, 8, 9, 11, 12 and 13 has a `WX-nn` row with a status.
+- Every "Findings b" item (except the unnamed waiting executor build), every difference from decisions 2, 8, 9, 11, 12 and 13, each #1899 effect, the start check and the first-poll Jenkins error have a `WX-nn` row with a status. The unnamed waiting executor build gets its row in step 2, after its check.
 - One commit.

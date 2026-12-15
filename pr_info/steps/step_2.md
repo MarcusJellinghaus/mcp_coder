@@ -6,7 +6,7 @@
 
 ## WHERE
 
-- `docs/hub/watch-contract.md` — scenario sections `Start and exit (any)`, `Single issue (issue)`, `All builds and --since (all)`; new `WX-nn` rows only if a scenario finds a difference step 1 missed.
+- `docs/hub/watch-contract.md` — scenario sections `Start and exit (any)`, `Single issue (issue)`, `All builds and --since (all)`; the unnamed-waiting-build `WX-nn` row if its check finds a difference; other new `WX-nn` rows only if a scenario finds a difference step 1 missed.
 - `docs/hub/watch-test-mapping.md` — one `## <test file>` section per file below.
 
 ## Test files to read (all in `tests/jenkins_tools/`)
@@ -29,14 +29,14 @@ Read the relevant old source alongside (`jenkins_tools/watch.py`, `watch_labels.
 
 Number on from the highest `WC-nn` already in the contract (start at `WC-01`). One row per distinct behaviour. Several old tests may share a row.
 
-- **Start and exit (any):** start check reports the newest build's bad end as `problem`; start check applies the label rule; `--watch-only` makes the first snapshot a baseline only (issue decision 4); Jenkins not configured → exit 3 without `RESULT:`; bad arguments / `--output` exists → exit 2; the `jenkins-error` 5-min window and a shorter outage retried.
+- **Start and exit (any):** start check reports the newest build's bad end as `problem` — the build finished before start, so it gets no log read (#1872 decision 3): no `log:` block, no `  label:` line, no saved log; *Diff* = the start-check `WX-nn` from step 1; start check applies the label rule with the label from the GitHub read, not from the newest build's log (same `WX-nn`); `--watch-only` makes the first snapshot a baseline only (issue decision 4); Jenkins not configured → exit 3 without `RESULT:`; bad arguments / `--output` exists → exit 2; the `jenkins-error` 5-min window and a shorter outage retried; a Jenkins error on the first poll runs through the same window (its `WX-nn` from step 1).
 - **Single issue (issue):**
   - `your-turn <label>` with its `next:` line;
   - `your-turn none` (no status label on two reads, issue decision 5);
   - blocker / ignore label → `your-turn`;
   - `done` on a merged label and on `closed`;
   - `stuck <label> (<reason>)` for M1 (with the `waiting:` line for a pickup label), for M3, and for M2 (accepted difference);
-  - unnamed waiting executor build counts as the step queued (no `stuck`; its `WX-nn`);
+  - unnamed waiting executor build counts as the step queued (no `stuck`). Before writing this scenario and its status, read `hub/core/assess/jenkins_mismatch.py` (and the executor / queue facts it uses) to confirm whether the hub counts only queue items. If it does: add a `WX-nn` row, status `engine change in #1876`, noting that the change also alters M1 in the hub UI. If the hub already counts the unnamed build: no `WX-nn`, *Diff* `–`. Record the finding in the scenario's *Given* cell;
   - `problem` for failure, unstable, aborted, with the `log:` block and `  label:` line;
   - `stalled` (#1873 decision 6, `--stall`);
   - `idle`; `heartbeat` after `--report`;

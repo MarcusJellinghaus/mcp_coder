@@ -45,7 +45,8 @@ No source, test, or config files change. Not TDD: there is no code to test. The 
    - If #1876's typed cells (whose-turn class, mismatch kind/reason, failed-newest-build flag, `bots_follow_up`) let the old line stay → mark "engine change in #1876".
    - If the line or behaviour changes → mark "accepted", with the reason.
    - Defaults:
-     - **Engine change in #1876:** blocked / ignore label, several status labels, no status label, unknown status label, `ignore_status` labels, assigned to someone else, live session (the whose-turn class is label-based, like the old `decide`, and ignores assignment and sessions); `status-10` ready-to-merge / behind-base (keeps watching); unnamed waiting executor build counts as the step queued (no `stuck`); epic membership (`bots_follow_up`, issue decision 7).
+     - **Engine change in #1876:** blocked / ignore label, several status labels, no status label, unknown status label, `ignore_status` labels, assigned to someone else, live session (the whose-turn class is label-based, like the old `decide`, and ignores assignment and sessions); `status-10` ready-to-merge / behind-base (keeps watching); epic membership (`bots_follow_up`, issue decision 7).
+     - **Depends on a check (step 2):** unnamed waiting executor build counts as the step queued (no `stuck`) → engine change in #1876 only if `hub/core/assess/jenkins_mismatch.py` counts queue items only (#1874 marks this unverified). That engine change would also change M1 in the hub UI; the `WX-nn` row says so. If the hub already counts the unnamed build, there is no difference and the scenario has `–` in *Diff*.
      - **Accepted:**
        - M2 gives `stuck … (<M2 reason>)`;
        - no-listing 10-min `stuck` dropped;
@@ -59,12 +60,16 @@ No source, test, or config files change. Not TDD: there is no code to test. The 
        - merged PR → `your-turn … (no open PR)` (decision 8);
        - `(PR #N closed)` folds into `(no open PR)`, with `PrHealthSource`'s timing instead of two reads 60 s apart;
        - `--since` window 50 builds instead of 100, with no log read (decision 2);
-       - only failed and stalled builds' logs saved and scanned (decision 12);
+       - the start check reads no log of a build that finished before start (#1872 decision 3): its `problem` has no `log:` block, no `  label:` line and no saved log, and its label comes from the GitHub read — the old start check took the label from the newest build's log (`test_first_check_applies_the_label_of_the_newest_build`);
+       - saved logs (decision 12): a failed (finished) build's log comes from `LogCache` and is scanned (`log:` block, #1872's excerpt); a stalled build's saved file is #1873's 20-line tail (`LogCache` stores finished builds only, #1876 decision 8; #1873 decision 9) and is not scanned; other builds' logs are neither saved nor scanned;
+       - `LAUNCH_PREVIEW` off (#1899): no launch status rows, so `select_active` picks nothing from `status_rows` and `_launch_action` changes;
+       - launch toggles read from `hub.json` once at construction (#1899): changes made later in a running hub window are not seen;
+       - a `JENKINS` fact error on the first poll runs through the 5-min window (`RESULT: jenkins-error`, exit 3) instead of today's immediate `Error:` on the first listing, exit 3, no `RESULT:` line — the hub has no separate first listing;
        - `--job` / `--limit` / `--interval` dropped (decision 13).
 6. **Mapping rules:**
    - Count test **functions** (`def test_`), not parametrized items.
    - A *loop test* drives `watch()`, `main()` or `run()` of the old watcher and gets one row: `test name | WC-nn` or `dropped: <code>[ — note]`.
-   - Tests of a pure helper get one grouped row per helper module: `<n> helper tests (<module>) | covered by WC-… / surviving test file`.
+   - Tests of a pure helper get one grouped row per helper module: `<n> helper tests (<module>) | covered by WC-… / surviving test file`. A module whose tests split by reason gets one grouped row per reason, each with its own count (e.g. `test_watch_issues.py`, step 3).
    - **Reason codes**, defined once in the mapping header:
      - `internal`: a timing, caching or download detail of the old loop with no output of its own;
      - `option`: an option that was removed (`--job`, `--limit`, `--interval`);

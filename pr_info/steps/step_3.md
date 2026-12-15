@@ -16,7 +16,7 @@
 | `test_watch_list.py` | 24 | one row each |
 | `test_watch_prs.py` | 29 | 6 loop tests (`test_watch_*`) one row each; 23 helper tests as one grouped row (`watch_prs`) → the PR scenarios, `hub` (`PrHealthSource` tests) |
 | `test_watch_cli_issues.py` | 7 | one row each |
-| `test_watch_issues.py` | 26 | one grouped row (`watch_issues`) → the exit-2 entry scenarios; `logs-only` for the no-token / no-section tests |
+| `test_watch_issues.py` | 26 | two grouped rows (`watch_issues`): 4 tests `dropped: logs-only` (`test_entry_without_section_is_watched_by_labels_only`, `test_no_token_notes_and_has_no_repos`, `test_no_token_drops_entries_without_section`, `test_no_token_and_no_section_is_an_error`); 22 tests → covered by the exit-2 scenarios (bad `--issues` / `--repo` arguments from step 2; entry without a section or not in the issue cache) |
 | `test_watch_epic.py` | 33 | one grouped row (`watch_epic`) → the epic scenarios |
 | `test_watch_epic_mode.py` | 10 | one row each |
 | `test_watch_epic_mode_candidates.py` | 18 | one row each |
@@ -39,6 +39,7 @@ Number on from the highest `WC-nn` in the contract.
   - `idle` and `heartbeat` name no entry;
   - `--since` names the unresolved entries;
   - an entry in a repo without a coordinator section, or not in the issue cache → exit 2 at start (replaces `unwatched`; its `WX-nn`);
+  - negative case: an issue-cache source error at start gives no exit 2 — the start gate opens on a source error too, and the not-in-cache check needs a successful issue-cache poll (#1876 constraint "Start gate"; #1899);
   - a failing build that belongs to no entry is ignored.
 - **Epic (epic):**
   - per-entry results as `EVENT: <name> <entry>[ <detail>]; listed …`, once per entry state;
