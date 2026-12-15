@@ -1,4 +1,4 @@
-"""Tests for the verify subparser in parsers.py."""
+"""Tests for the verify subparser in commands/verify.py."""
 
 from mcp_coder.cli.main import create_parser
 

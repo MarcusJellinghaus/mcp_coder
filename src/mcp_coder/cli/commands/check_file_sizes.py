@@ -16,6 +16,8 @@ from mcp_coder.mcp_workspace import is_path_gitignored
 from mcp_coder.utils.fs import check_path_within
 from mcp_coder.utils.text_io import write_repo_text
 
+from ..shared_args import add_project_dir_arg
+
 logger = logging.getLogger(__name__)
 
 DEFAULT_MAX_LINES = 600
@@ -194,3 +196,33 @@ def execute_check_file_sizes(args: argparse.Namespace) -> int:
     result = check_file_sizes(project_dir, max_lines, allowlist)
     print(render_output(result, max_lines))
     return 0 if result.passed else 1
+
+
+def configure_check_file_size(parser: argparse.ArgumentParser) -> None:
+    """Add the check file-size command's arguments."""
+    parser.add_argument(
+        "--max-lines",
+        type=int,
+        default=None,
+        help="Maximum lines per file; 600 when omitted, except that "
+        "--update-allowlist requires an explicit value",
+    )
+    file_size_mode = parser.add_mutually_exclusive_group()
+    file_size_mode.add_argument(
+        "--show-allowlisted",
+        action="store_true",
+        help="List every allowlist entry with its line count; marks removable entries",
+    )
+    file_size_mode.add_argument(
+        "--update-allowlist",
+        action="store_true",
+        help="Rewrite the allowlist in place: add violations, drop removable "
+        "entries, keep the header (requires --max-lines)",
+    )
+    parser.add_argument(
+        "--allowlist-file",
+        type=str,
+        default=".large-files-allowlist",
+        help="Path to allowlist file (default: .large-files-allowlist)",
+    )
+    add_project_dir_arg(parser)

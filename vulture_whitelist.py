@@ -866,3 +866,28 @@ _._no_run_tags, _._clear_ci_env
 # tests/workflows/pr_health/test_checks_warm_cache.py - attributes of the fake
 # PyGithub requester that only PyGithub reads (PaginatedList, WorkflowRun, Github)
 _.per_page, _.is_not_lazy, _._requester, _._Github__requester
+
+# cli/registry.py string targets - handlers, validate hooks and configure
+# functions loaded via "module:function" strings by registry.load(), never
+# referenced by name
+_.execute_help, _.execute_coordinator, _.validate_init_args, _.execute_config_get
+_.configure_init, _.configure_install, _.configure_setup, _.configure_verify
+_.configure_prompt, _.configure_commit, _.configure_implement, _.configure_icoder
+_.configure_hub, _.configure_rebase, _.configure_create_plan
+_.configure_review_plan, _.configure_review_implementation, _.configure_create_pr
+_.configure_fix_conflict, _.configure_fix_ci, _.configure_coordinator
+_.configure_check_branch_status, _.configure_check_file_size
+_.configure_get_base_branch, _.configure_define_labels, _.configure_issue_stats
+_.configure_checkout_issue_branch, _.configure_set_status, _.configure_merge_pr
+_.configure_compact_diff, _.configure_config_get, _.configure_issue_timeline
+_.configure_vscodeclaude_launch, _.configure_vscodeclaude_status
+
+# tests/cli/test_pipeline.py - fixture registered via
+# @pytest.fixture(name="quiet_setup"), injected by pytest.
+_.fixture_quiet_setup
+
+# tests/cli/test_context.py - fixtures registered via
+# @pytest.fixture(name="resolvers") and @pytest.fixture(name="fc_resolvers"),
+# injected by pytest.
+_.fixture_resolvers
+_.fixture_fc_resolvers

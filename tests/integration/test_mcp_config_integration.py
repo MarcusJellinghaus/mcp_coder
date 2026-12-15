@@ -19,6 +19,7 @@ import pytest
 # Import CLI components
 from mcp_coder.cli.commands.implement import execute_implement
 from mcp_coder.cli.commands.prompt import execute_prompt
+from mcp_coder.cli.context import resolve_workflow_context
 from mcp_coder.cli.main import create_parser
 from mcp_coder.utils.subprocess_runner import CommandResult
 
@@ -94,43 +95,42 @@ class TestMcpConfigIntegration:
             mock_subprocess_success: Fixture providing mocked subprocess result
             tmp_path: pytest temporary directory fixture
         """
-        # Mock workflow execution - we're only testing CLI argument passing
-        # NOT the actual workflow logic
+        # Parse real CLI args; --mcp-config is relative, so it must be resolved
+        # against --project-dir by the real resolve_mcp_config_path.
+        args = create_parser().parse_args(
+            [
+                "implement",
+                "--project-dir",
+                str(tmp_path),
+                "--llm-method",
+                "claude",
+                "--mcp-config",
+                Path(temp_mcp_config).name,
+            ]
+        )
+
+        # Only the git-repo check, crash logging and the workflow itself are
+        # mocked: tmp_path is not a git repo, and the workflow logic is out of
+        # scope. The MCP config resolution runs for real.
         with (
+            patch("mcp_coder.cli.context.resolve_project_dir", return_value=tmp_path),
+            patch("mcp_coder.cli.context.enable_crash_logging"),
             patch(
-                "mcp_coder.cli.commands.implement.run_implement_workflow"
+                "mcp_coder.cli.commands.implement.run_implement_workflow",
+                return_value=0,
             ) as mock_workflow,
-            patch(
-                "mcp_coder.cli.commands.implement.resolve_project_dir"
-            ) as mock_resolve,
-            patch(
-                "mcp_coder.cli.commands.implement.parse_llm_method_from_args"
-            ) as mock_parse_llm,
         ):
-            # Setup mocks
-            mock_workflow.return_value = 0
-            mock_resolve.return_value = tmp_path
-            mock_parse_llm.return_value = ("claude", "code_cli")
+            ctx = resolve_workflow_context("implement", args)
+            result = execute_implement(args, ctx)
 
-            # Create args with mcp_config parameter
-            # Use tmp_path directly (we don't need a real git repo for this test)
-            args = argparse.Namespace(
-                project_dir=str(tmp_path),
-                llm_method="claude",
-                mcp_config=temp_mcp_config,
-                settings=None,
-            )
-
-            # Execute command
-            result = execute_implement(args)
-
-            # Verify command succeeded
-            assert result == 0
-
-            # NOTE: This test will FAIL until Step 4 implements:
-            # 1. --mcp-config argument in CLI parser
-            # 2. mcp_config parameter threaded through commands
-            # 3. LLM provider receiving and using mcp_config
+        assert result == 0
+        expected_mcp_config = str(Path(temp_mcp_config).resolve())
+        assert ctx.mcp_config == expected_mcp_config
+        mock_workflow.assert_called_once()
+        workflow_args = mock_workflow.call_args.args
+        assert workflow_args[0] == tmp_path.resolve()
+        assert workflow_args[1] == "claude"
+        assert workflow_args[2] == expected_mcp_config
 
     def test_prompt_with_mcp_config_argument(
         self, temp_mcp_config: str, mock_subprocess_success: _StreamMock

@@ -212,11 +212,9 @@ class TestFailOnReviewsParser:
     """Parser wiring for --fail-on-reviews."""
 
     def _parse(self, *cli_args: str) -> argparse.Namespace:
-        from mcp_coder.cli.parsers import HelpHintArgumentParser, add_check_parsers
+        from mcp_coder.cli.main import create_parser
 
-        parser = HelpHintArgumentParser(prog="mcp-coder")
-        subparsers = parser.add_subparsers(dest="command")
-        add_check_parsers(subparsers)
+        parser = create_parser()
         return parser.parse_args(["check", "branch-status", *cli_args])
 
     def test_default_is_false(self) -> None:

@@ -2,6 +2,7 @@
 
 This module contains tests for:
 - Job output formatting (format_job_output)
+- Coordinator routing and argument checks (execute_coordinator)
 - Coordinator test execution (execute_coordinator_test)
 - Coordinator run execution (execute_coordinator_run)
 """
@@ -13,7 +14,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from mcp_coder.cli.commands.coordinator import (
+from mcp_coder.cli.commands.coordinator.commands import (
+    execute_coordinator,
     execute_coordinator_run,
     execute_coordinator_test,
     format_job_output,
@@ -63,6 +65,106 @@ class TestFormatJobOutput:
         # Verify
         assert "Job triggered: MCP_Coder/test-job - test - queue: 12345" in result
         assert "will be available once build starts" in result
+
+
+def _coordinator_args(**overrides: object) -> argparse.Namespace:
+    """Namespace as parsed for `mcp-coder coordinator`, with overrides."""
+    values: dict[str, object] = {
+        "command": "coordinator",
+        "dry_run": False,
+        "repo": None,
+        "branch_name": None,
+        "all": False,
+        "coordinator_log_level": "DEBUG",
+        "log_level": "INFO",
+    }
+    values.update(overrides)
+    return argparse.Namespace(**values)
+
+
+class TestExecuteCoordinator:
+    """Tests for execute_coordinator routing and argument checks."""
+
+    HINT = "Try 'mcp-coder coordinator --help' for more information."
+
+    @patch(f"{COMMANDS_LOGGER}.execute_coordinator_test")
+    def test_dry_run_without_repo_returns_1(
+        self, mock_test: MagicMock, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """Dry-run without --repo logs the error and the hint, exit 1."""
+        args = _coordinator_args(dry_run=True, branch_name="feature-x")
+        with caplog.at_level(logging.DEBUG, logger=COMMANDS_LOGGER):
+            result = execute_coordinator(args)
+
+        assert result == 1
+        mock_test.assert_not_called()
+        errors = [r for r in caplog.records if r.levelno == logging.ERROR]
+        assert [r.getMessage() for r in errors] == ["--dry-run requires --repo NAME"]
+        assert self.HINT in caplog.text
+
+    @patch(f"{COMMANDS_LOGGER}.execute_coordinator_test")
+    def test_dry_run_without_branch_name_returns_1(
+        self, mock_test: MagicMock, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """Dry-run without --branch-name logs the error and the hint, exit 1."""
+        args = _coordinator_args(dry_run=True, repo="mcp_coder")
+        with caplog.at_level(logging.DEBUG, logger=COMMANDS_LOGGER):
+            result = execute_coordinator(args)
+
+        assert result == 1
+        mock_test.assert_not_called()
+        errors = [r for r in caplog.records if r.levelno == logging.ERROR]
+        assert [r.getMessage() for r in errors] == [
+            "--dry-run requires --branch-name BRANCH"
+        ]
+        assert self.HINT in caplog.text
+
+    @patch(f"{COMMANDS_LOGGER}.execute_coordinator_test")
+    def test_dry_run_maps_args_and_calls_test(self, mock_test: MagicMock) -> None:
+        """Dry-run maps repo -> repo_name, coordinator_log_level -> log_level."""
+        mock_test.return_value = 0
+        args = _coordinator_args(
+            dry_run=True,
+            repo="mcp_coder",
+            branch_name="feature-x",
+            coordinator_log_level="WARNING",
+        )
+
+        result = execute_coordinator(args)
+
+        assert result == 0
+        mock_test.assert_called_once_with(args)
+        assert vars(args)["repo_name"] == "mcp_coder"
+        assert args.log_level == "WARNING"
+
+    @patch(f"{COMMANDS_LOGGER}.execute_coordinator_run")
+    def test_run_without_all_or_repo_returns_1(
+        self, mock_run: MagicMock, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """Run mode without --all and --repo logs the error and the hint, exit 1."""
+        with caplog.at_level(logging.DEBUG, logger=COMMANDS_LOGGER):
+            result = execute_coordinator(_coordinator_args())
+
+        assert result == 1
+        mock_run.assert_not_called()
+        errors = [r for r in caplog.records if r.levelno == logging.ERROR]
+        assert [r.getMessage() for r in errors] == [
+            "Either --all or --repo must be specified"
+        ]
+        assert self.HINT in caplog.text
+
+    @patch(f"{COMMANDS_LOGGER}.execute_coordinator_run")
+    def test_run_with_all_calls_run(self, mock_run: MagicMock) -> None:
+        """Run mode with --all calls execute_coordinator_run, args unchanged."""
+        mock_run.return_value = 0
+        args = _coordinator_args(all=True)
+
+        result = execute_coordinator(args)
+
+        assert result == 0
+        mock_run.assert_called_once_with(args)
+        assert args.log_level == "INFO"
+        assert not hasattr(args, "repo_name")
 
 
 class TestExecuteCoordinatorTest:

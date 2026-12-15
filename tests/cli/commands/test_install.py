@@ -79,7 +79,9 @@ class TestInstallDispatch:
 
     def test_main_dispatches_install(self) -> None:
         with (
-            patch("mcp_coder.cli.main.execute_install", return_value=0) as mock_execute,
+            patch(
+                "mcp_coder.cli.commands.install.execute_install", return_value=0
+            ) as mock_execute,
             patch("sys.argv", ["mcp-coder", "install", "some/target"]),
         ):
             assert main() == 0

@@ -1,409 +1,65 @@
 """Tests for implement command functionality.
 
-This follows test-first development approach. Tests that require the implement module
-are conditionally skipped if the module doesn't exist yet, while tests that can
-run independently (like CLI integration checks) are always executed.
+Context resolution and the error boundary run in the pipeline; see
+``tests/cli/test_context.py`` and ``tests/cli/test_pipeline.py``.
 """
 
 import argparse
-import logging
 from pathlib import Path
 from unittest.mock import Mock, patch
 
 import pytest
 
 from mcp_coder.cli.commands.implement import execute_implement
+from mcp_coder.cli.context import CommandContext
+from mcp_coder.cli.main import create_parser
+
+_WORKFLOW = "mcp_coder.cli.commands.implement.run_implement_workflow"
 
 
 class TestExecuteImplement:
-    """Tests for execute_implement function.
+    """Tests for execute_implement: ctx fields reach the workflow."""
 
-    These tests are skipped until src/mcp_coder/cli/commands/implement.py is created.
-    This follows test-first development - tests are written before implementation.
-    """
-
-    @patch("mcp_coder.cli.commands.implement.resolve_issue_interaction_flags")
-    @patch("mcp_coder.cli.commands.implement.resolve_claude_cwd")
-    @patch("mcp_coder.cli.commands.implement.resolve_project_dir")
-    @patch("mcp_coder.cli.commands.implement.run_implement_workflow")
-    @patch("mcp_coder.cli.commands.implement.resolve_llm_method")
-    @patch("mcp_coder.cli.commands.implement.parse_llm_method_from_args")
-    def test_execute_implement_success(
-        self,
-        mock_parse_llm: Mock,
-        mock_resolve_llm: Mock,
-        mock_run_workflow: Mock,
-        mock_resolve_dir: Mock,
-        mock_resolve_exec: Mock,
-        mock_resolve_flags: Mock,
-        capsys: pytest.CaptureFixture[str],
+    @pytest.mark.parametrize(
+        ("provider", "labels", "comments"),
+        [("claude", False, False), ("langchain", True, True), ("claude", True, False)],
+    )
+    @patch(_WORKFLOW)
+    def test_passes_context_fields(
+        self, mock_run_workflow: Mock, provider: str, labels: bool, comments: bool
     ) -> None:
-        """Test successful implement execution."""
-        # Setup mocks
-        project_dir = Path("/test/project")
-        mock_resolve_dir.return_value = project_dir
-        mock_resolve_exec.return_value = project_dir
-        mock_resolve_llm.return_value = ("claude", "cli argument")
-        mock_parse_llm.return_value = "claude"
-        mock_resolve_flags.return_value = (False, False)
+        """Every ctx field is passed to the workflow."""
         mock_run_workflow.return_value = 0
-
-        args = argparse.Namespace(
-            project_dir="/test/project",
-            llm_method="claude",
-            mcp_config=None,
-            settings=None,
-            update_issue_labels=None,
-            post_issue_comments=None,
+        ctx = CommandContext(
+            project_dir=Path("/test/project"),
+            provider=provider,
+            mcp_config="/test/.mcp.json",
+            settings_file="/test/settings.json",
+            update_issue_labels=labels,
+            post_issue_comments=comments,
         )
 
-        result = execute_implement(args)
+        result = execute_implement(argparse.Namespace(), ctx)
 
         assert result == 0
-        mock_resolve_dir.assert_called_once_with("/test/project")
-        mock_resolve_exec.assert_called_once_with(project_dir)
-        mock_parse_llm.assert_called_once_with("claude")
-        mock_resolve_flags.assert_called_once_with(args, project_dir)
         mock_run_workflow.assert_called_once_with(
-            project_dir, "claude", None, None, False, False
+            Path("/test/project"),
+            provider,
+            "/test/.mcp.json",
+            "/test/settings.json",
+            labels,
+            comments,
         )
 
-    @patch("mcp_coder.cli.commands.implement.resolve_issue_interaction_flags")
-    @patch("mcp_coder.cli.commands.implement.resolve_claude_cwd")
-    @patch("mcp_coder.cli.commands.implement.resolve_project_dir")
-    @patch("mcp_coder.cli.commands.implement.run_implement_workflow")
-    @patch("mcp_coder.cli.commands.implement.resolve_llm_method")
-    @patch("mcp_coder.cli.commands.implement.parse_llm_method_from_args")
-    def test_execute_implement_workflow_failure(
-        self,
-        mock_parse_llm: Mock,
-        mock_resolve_llm: Mock,
-        mock_run_workflow: Mock,
-        mock_resolve_dir: Mock,
-        mock_resolve_exec: Mock,
-        mock_resolve_flags: Mock,
-        capsys: pytest.CaptureFixture[str],
-    ) -> None:
-        """Test implement execution with workflow failure."""
-        # Setup mocks
-        project_dir = Path("/test/project")
-        mock_resolve_dir.return_value = project_dir
-        mock_resolve_exec.return_value = project_dir
-        mock_resolve_llm.return_value = ("claude", "cli argument")
-        mock_parse_llm.return_value = "claude"
-        mock_resolve_flags.return_value = (False, False)
-        mock_run_workflow.return_value = 1
+    @patch(_WORKFLOW, return_value=1)
+    def test_returns_workflow_exit_code(self, mock_run_workflow: Mock) -> None:
+        """A failing workflow's exit code is returned unchanged."""
+        ctx = CommandContext(project_dir=Path("/p"), provider="claude")
 
-        args = argparse.Namespace(
-            project_dir="/test/project",
-            llm_method="claude",
-            mcp_config=None,
-            settings=None,
-            update_issue_labels=None,
-            post_issue_comments=None,
-        )
-
-        result = execute_implement(args)
-
-        assert result == 1
-        mock_resolve_dir.assert_called_once_with("/test/project")
-        mock_resolve_exec.assert_called_once_with(project_dir)
-        mock_parse_llm.assert_called_once_with("claude")
+        assert execute_implement(argparse.Namespace(), ctx) == 1
         mock_run_workflow.assert_called_once_with(
-            project_dir, "claude", None, None, False, False
+            Path("/p"), "claude", None, None, False, False
         )
-
-    @patch("mcp_coder.cli.commands.implement.resolve_project_dir")
-    def test_execute_implement_resolve_dir_failure(
-        self, mock_resolve_dir: Mock, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        """Test implement execution with directory resolution failure."""
-        # Setup mocks - resolve_project_dir calls sys.exit(1) on failure
-        mock_resolve_dir.side_effect = SystemExit(1)
-
-        args = argparse.Namespace(
-            project_dir="/invalid/path",
-            llm_method="claude",
-            mcp_config=None,
-            settings=None,
-            update_issue_labels=None,
-            post_issue_comments=None,
-        )
-
-        with pytest.raises(SystemExit) as exc_info:
-            execute_implement(args)
-
-        assert exc_info.value.code == 1
-        mock_resolve_dir.assert_called_once_with("/invalid/path")
-
-    @patch("mcp_coder.cli.commands.implement.resolve_issue_interaction_flags")
-    @patch("mcp_coder.cli.commands.implement.resolve_claude_cwd")
-    @patch("mcp_coder.cli.commands.implement.resolve_project_dir")
-    @patch("mcp_coder.cli.commands.implement.run_implement_workflow")
-    @patch("mcp_coder.cli.commands.implement.resolve_llm_method")
-    @patch("mcp_coder.cli.commands.implement.parse_llm_method_from_args")
-    @patch("mcp_coder.cli.commands.implement.resolve_mcp_config_path")
-    @patch("mcp_coder.cli.commands.implement.resolve_claude_settings_path")
-    def test_execute_implement_with_none_project_dir(
-        self,
-        mock_resolve_settings: Mock,
-        mock_resolve_mcp: Mock,
-        mock_parse_llm: Mock,
-        mock_resolve_llm: Mock,
-        mock_run_workflow: Mock,
-        mock_resolve_dir: Mock,
-        mock_resolve_exec: Mock,
-        mock_resolve_flags: Mock,
-        capsys: pytest.CaptureFixture[str],
-    ) -> None:
-        """Test implement execution with None project directory (uses current dir)."""
-        # Setup mocks
-        project_dir = Path.cwd()
-        mock_resolve_dir.return_value = project_dir
-        mock_resolve_exec.return_value = project_dir
-        mock_resolve_llm.return_value = ("claude", "cli argument")
-        mock_parse_llm.return_value = "claude"
-        mock_resolve_mcp.return_value = None
-        mock_resolve_settings.return_value = None
-        mock_resolve_flags.return_value = (False, False)
-        mock_run_workflow.return_value = 0
-
-        args = argparse.Namespace(
-            project_dir=None,
-            llm_method="claude",
-            mcp_config=None,
-            settings=None,
-            update_issue_labels=None,
-            post_issue_comments=None,
-        )
-
-        result = execute_implement(args)
-
-        assert result == 0
-        mock_resolve_dir.assert_called_once_with(None)
-        mock_resolve_exec.assert_called_once_with(project_dir)
-        mock_parse_llm.assert_called_once_with("claude")
-        mock_run_workflow.assert_called_once_with(
-            project_dir, "claude", None, None, False, False
-        )
-
-    @patch("mcp_coder.cli.commands.implement.resolve_issue_interaction_flags")
-    @patch("mcp_coder.cli.commands.implement.resolve_claude_cwd")
-    @patch("mcp_coder.cli.commands.implement.resolve_project_dir")
-    @patch("mcp_coder.cli.commands.implement.run_implement_workflow")
-    @patch("mcp_coder.cli.commands.implement.resolve_llm_method")
-    @patch("mcp_coder.cli.commands.implement.parse_llm_method_from_args")
-    def test_execute_implement_with_different_llm_methods(
-        self,
-        mock_parse_llm: Mock,
-        mock_resolve_llm: Mock,
-        mock_run_workflow: Mock,
-        mock_resolve_dir: Mock,
-        mock_resolve_exec: Mock,
-        mock_resolve_flags: Mock,
-        capsys: pytest.CaptureFixture[str],
-    ) -> None:
-        """Test implement execution with different LLM methods."""
-        # Setup mocks
-        project_dir = Path("/test/project")
-        mock_resolve_dir.return_value = project_dir
-        mock_resolve_exec.return_value = project_dir
-        mock_resolve_flags.return_value = (False, False)
-        mock_run_workflow.return_value = 0
-
-        # Test with claude
-        mock_resolve_llm.return_value = ("claude", "cli argument")
-        mock_parse_llm.return_value = "claude"
-        args_cli = argparse.Namespace(
-            project_dir="/test/project",
-            llm_method="claude",
-            mcp_config=None,
-            settings=None,
-            update_issue_labels=None,
-            post_issue_comments=None,
-        )
-        result = execute_implement(args_cli)
-        assert result == 0
-        mock_parse_llm.assert_called_with("claude")
-        mock_run_workflow.assert_called_with(
-            project_dir, "claude", None, None, False, False
-        )
-
-        # Reset mocks
-        mock_resolve_dir.reset_mock()
-        mock_run_workflow.reset_mock()
-        mock_parse_llm.reset_mock()
-        mock_resolve_llm.reset_mock()
-        mock_resolve_flags.reset_mock()
-
-        # Test with langchain
-        mock_resolve_llm.return_value = ("langchain", "cli argument")
-        mock_parse_llm.return_value = "langchain"
-        mock_resolve_flags.return_value = (False, False)
-        args_lc = argparse.Namespace(
-            project_dir="/test/project",
-            llm_method="langchain",
-            mcp_config=None,
-            settings=None,
-            update_issue_labels=None,
-            post_issue_comments=None,
-        )
-        result = execute_implement(args_lc)
-        assert result == 0
-        mock_parse_llm.assert_called_with("langchain")
-        mock_run_workflow.assert_called_with(
-            project_dir, "langchain", None, None, False, False
-        )
-
-    @patch("mcp_coder.cli.commands.implement.resolve_project_dir")
-    @patch("mcp_coder.cli.commands.implement.run_implement_workflow")
-    @patch("mcp_coder.cli.commands.implement.resolve_llm_method")
-    @patch("mcp_coder.cli.commands.implement.parse_llm_method_from_args")
-    def test_execute_implement_exception_handling(
-        self,
-        mock_parse_llm: Mock,
-        mock_resolve_llm: Mock,
-        mock_run_workflow: Mock,
-        mock_resolve_dir: Mock,
-        caplog: pytest.LogCaptureFixture,
-    ) -> None:
-        """Test implement execution with unexpected exception."""
-        # Setup mocks
-        project_dir = Path("/test/project")
-        mock_resolve_dir.return_value = project_dir
-        mock_resolve_llm.return_value = ("claude", "cli argument")
-        mock_parse_llm.return_value = "claude"
-        mock_run_workflow.side_effect = Exception("Unexpected error")
-
-        args = argparse.Namespace(
-            project_dir="/test/project",
-            llm_method="claude",
-            mcp_config=None,
-            settings=None,
-            update_issue_labels=None,
-            post_issue_comments=None,
-        )
-
-        with caplog.at_level(logging.DEBUG):
-            result = execute_implement(args)
-
-        assert result == 1
-        assert "Unexpected error" in caplog.text
-
-    @patch("mcp_coder.cli.commands.implement.resolve_project_dir")
-    @patch("mcp_coder.cli.commands.implement.run_implement_workflow")
-    @patch("mcp_coder.cli.commands.implement.resolve_llm_method")
-    @patch("mcp_coder.cli.commands.implement.parse_llm_method_from_args")
-    def test_execute_implement_keyboard_interrupt(
-        self,
-        mock_parse_llm: Mock,
-        mock_resolve_llm: Mock,
-        mock_run_workflow: Mock,
-        mock_resolve_dir: Mock,
-        caplog: pytest.LogCaptureFixture,
-    ) -> None:
-        """Test implement execution with keyboard interrupt."""
-        # Setup mocks
-        project_dir = Path("/test/project")
-        mock_resolve_dir.return_value = project_dir
-        mock_resolve_llm.return_value = ("claude", "cli argument")
-        mock_parse_llm.return_value = "claude"
-        mock_run_workflow.side_effect = KeyboardInterrupt()
-
-        args = argparse.Namespace(
-            project_dir="/test/project",
-            llm_method="claude",
-            mcp_config=None,
-            settings=None,
-            update_issue_labels=None,
-            post_issue_comments=None,
-        )
-
-        with caplog.at_level(logging.DEBUG):
-            result = execute_implement(args)
-
-        assert result == 1
-        assert "Operation cancelled by user." in caplog.text
-
-    @patch("mcp_coder.cli.commands.implement.resolve_issue_interaction_flags")
-    @patch("mcp_coder.cli.commands.implement.resolve_claude_cwd")
-    @patch("mcp_coder.cli.commands.implement.resolve_project_dir")
-    @patch("mcp_coder.cli.commands.implement.run_implement_workflow")
-    @patch("mcp_coder.cli.commands.implement.resolve_llm_method")
-    @patch("mcp_coder.cli.commands.implement.parse_llm_method_from_args")
-    def test_execute_implement_passes_update_issue_labels_true(
-        self,
-        mock_parse_llm: Mock,
-        mock_resolve_llm: Mock,
-        mock_run_workflow: Mock,
-        mock_resolve_dir: Mock,
-        mock_resolve_exec: Mock,
-        mock_resolve_flags: Mock,
-    ) -> None:
-        """Test that update_issue_labels=True is forwarded to the workflow."""
-        project_dir = Path("/test/project")
-        mock_resolve_dir.return_value = project_dir
-        mock_resolve_exec.return_value = project_dir
-        mock_resolve_llm.return_value = ("claude", "cli argument")
-        mock_parse_llm.return_value = "claude"
-        mock_resolve_flags.return_value = (True, True)
-        mock_run_workflow.return_value = 0
-
-        args = argparse.Namespace(
-            project_dir="/test/project",
-            llm_method="claude",
-            mcp_config=None,
-            settings=None,
-            update_issue_labels=True,
-            post_issue_comments=True,
-        )
-
-        result = execute_implement(args)
-
-        assert result == 0
-        mock_resolve_flags.assert_called_once_with(args, project_dir)
-        mock_run_workflow.assert_called_once_with(
-            project_dir, "claude", None, None, True, True
-        )
-
-    @patch("mcp_coder.cli.commands.implement.enable_crash_logging")
-    @patch("mcp_coder.cli.commands.implement.resolve_issue_interaction_flags")
-    @patch("mcp_coder.cli.commands.implement.resolve_claude_cwd")
-    @patch("mcp_coder.cli.commands.implement.resolve_project_dir")
-    @patch("mcp_coder.cli.commands.implement.run_implement_workflow")
-    @patch("mcp_coder.cli.commands.implement.resolve_llm_method")
-    @patch("mcp_coder.cli.commands.implement.parse_llm_method_from_args")
-    def test_enable_crash_logging_called(
-        self,
-        mock_parse_llm: Mock,
-        mock_resolve_llm: Mock,
-        mock_run_workflow: Mock,
-        mock_resolve_dir: Mock,
-        mock_resolve_exec: Mock,
-        mock_resolve_flags: Mock,
-        mock_crash_logging: Mock,
-    ) -> None:
-        """Test that enable_crash_logging is called with project_dir and command name."""
-        project_dir = Path("/test/project")
-        mock_resolve_dir.return_value = project_dir
-        mock_resolve_exec.return_value = str(Path.cwd())
-        mock_resolve_llm.return_value = ("claude", "cli argument")
-        mock_parse_llm.return_value = "claude"
-        mock_resolve_flags.return_value = (False, False)
-        mock_run_workflow.return_value = 0
-
-        args = argparse.Namespace(
-            project_dir="/test/project",
-            llm_method="claude",
-            mcp_config=None,
-            settings=None,
-            update_issue_labels=None,
-            post_issue_comments=None,
-        )
-
-        execute_implement(args)
-
-        mock_crash_logging.assert_called_once_with(project_dir, "implement")
 
 
 class TestImplementCommandError:
@@ -414,8 +70,6 @@ class TestImplementCommandError:
 
         This test verifies that the implement command has been successfully added to the CLI.
         """
-        from mcp_coder.cli.main import create_parser
-
         parser = create_parser()
 
         # Check if implement subcommand exists in parser
@@ -442,15 +96,12 @@ class TestImplementCommandError:
         assert hasattr(test_args, "llm_method")
         assert test_args.llm_method == "claude"
 
-    @patch("mcp_coder.cli.commands.implement.resolve_project_dir")
+    @patch("mcp_coder.cli.context.resolve_project_dir")
     @patch("sys.argv", ["mcp-coder", "implement", "--project-dir", "/nonexistent"])
     def test_implement_command_with_invalid_project_dir(
-        self, mock_resolve_dir: Mock, capsys: pytest.CaptureFixture[str]
+        self, mock_resolve_dir: Mock
     ) -> None:
-        """Test that implement command with invalid project directory shows appropriate error.
-
-        This test verifies error handling when implement command is called with invalid arguments.
-        """
+        """A SystemExit from project dir resolution passes through main()."""
         from mcp_coder.cli.main import main
 
         # Mock resolve_project_dir to raise SystemExit for invalid path
@@ -465,71 +116,62 @@ class TestImplementCommandError:
         mock_resolve_dir.assert_called_once_with("/nonexistent")
 
 
-class TestImplementClaudeCwd:
-    """Tests for Claude working directory handling in implement command."""
+class TestBooleanOptionalFlags:
+    """Tests for --update-issue-labels and --post-issue-comments flags."""
 
-    @patch("mcp_coder.cli.commands.implement.resolve_issue_interaction_flags")
-    @patch("mcp_coder.cli.commands.implement.resolve_claude_cwd")
-    @patch("mcp_coder.cli.commands.implement.resolve_project_dir")
-    @patch("mcp_coder.cli.commands.implement.run_implement_workflow")
-    @patch("mcp_coder.cli.commands.implement.resolve_llm_method")
-    @patch("mcp_coder.cli.commands.implement.parse_llm_method_from_args")
-    def test_claude_cwd_is_project_dir(
-        self,
-        mock_parse_llm: Mock,
-        mock_resolve_llm: Mock,
-        mock_run_workflow: Mock,
-        mock_resolve_project: Mock,
-        mock_resolve_exec: Mock,
-        mock_resolve_flags: Mock,
-    ) -> None:
-        """Claude's working directory comes from --project-dir, not the shell cwd."""
-        project_dir = Path("/test/project")
-        mock_resolve_project.return_value = project_dir
-        mock_resolve_exec.return_value = project_dir
-        mock_resolve_llm.return_value = ("claude", "cli argument")
-        mock_parse_llm.return_value = "claude"
-        mock_resolve_flags.return_value = (False, False)
-        mock_run_workflow.return_value = 0
+    def _parse(self, *args: str) -> argparse.Namespace:
+        """Parse CLI args using the full parser."""
+        parser = create_parser()
+        return parser.parse_args(list(args))
 
-        args = argparse.Namespace(
-            project_dir="/test/project",
-            llm_method="claude",
-            mcp_config=None,
-            settings=None,
-            update_issue_labels=None,
-            post_issue_comments=None,
-        )
+    def test_update_issue_labels_default_none(self) -> None:
+        """implement with no flag gives update_issue_labels=None."""
+        args = self._parse("implement")
+        assert args.update_issue_labels is None
 
-        result = execute_implement(args)
+    def test_update_issue_labels_true(self) -> None:
+        """--update-issue-labels sets True."""
+        args = self._parse("implement", "--update-issue-labels")
+        assert args.update_issue_labels is True
 
-        assert result == 0
-        mock_resolve_exec.assert_called_once_with(project_dir)
-        mock_run_workflow.assert_called_once_with(
-            project_dir, "claude", None, None, False, False
-        )
+    def test_update_issue_labels_false(self) -> None:
+        """--no-update-issue-labels sets False."""
+        args = self._parse("implement", "--no-update-issue-labels")
+        assert args.update_issue_labels is False
 
-    @patch("mcp_coder.cli.commands.implement.resolve_project_dir")
-    def test_invalid_project_dir_returns_error(
-        self,
-        mock_resolve_project: Mock,
-        caplog: pytest.LogCaptureFixture,
-    ) -> None:
-        """An invalid --project-dir returns error code 1."""
-        mock_resolve_project.side_effect = ValueError("Directory does not exist")
+    def test_post_issue_comments_default_none(self) -> None:
+        """implement with no flag gives post_issue_comments=None."""
+        args = self._parse("implement")
+        assert args.post_issue_comments is None
 
-        args = argparse.Namespace(
-            project_dir="/nonexistent/invalid/path",
-            llm_method="claude",
-            mcp_config=None,
-            settings=None,
-            update_issue_labels=None,
-            post_issue_comments=None,
-        )
+    def test_post_issue_comments_true(self) -> None:
+        """--post-issue-comments sets True."""
+        args = self._parse("implement", "--post-issue-comments")
+        assert args.post_issue_comments is True
 
-        with caplog.at_level(logging.DEBUG):
-            result = execute_implement(args)
+    def test_post_issue_comments_false(self) -> None:
+        """--no-post-issue-comments sets False."""
+        args = self._parse("implement", "--no-post-issue-comments")
+        assert args.post_issue_comments is False
 
-        assert result == 1
-        assert "Directory does not exist" in caplog.text
-        assert "Invalid project directory" in caplog.text
+    def test_old_update_labels_flag_removed(self) -> None:
+        """--update-labels is no longer recognized."""
+        with pytest.raises(SystemExit):
+            self._parse("implement", "--update-labels")
+
+    def test_flags_present_on_all_three_parsers(self) -> None:
+        """implement, create-plan, and create-pr all have both flags."""
+        for cmd_args in (
+            ["implement"],
+            ["create-plan", "42"],
+            ["create-pr"],
+        ):
+            args = self._parse(*cmd_args)
+            assert hasattr(args, "update_issue_labels"), (
+                f"{cmd_args[0]} missing update_issue_labels"
+            )
+            assert hasattr(args, "post_issue_comments"), (
+                f"{cmd_args[0]} missing post_issue_comments"
+            )
+            assert args.update_issue_labels is None
+            assert args.post_issue_comments is None

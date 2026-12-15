@@ -23,44 +23,10 @@ from ...constants import DEFAULT_IGNORED_BUILD_ARTIFACTS
 from ...mcp_workspace_github import IssueManager
 from ...utils.log_utils import OUTPUT
 from ...workflows.utils import resolve_project_dir
+from ..set_status_epilog import build_set_status_epilog, format_status_labels
+from ..shared_args import add_project_dir_arg
 
 logger = logging.getLogger(__name__)
-
-
-def format_status_labels(labels_config: dict[str, Any]) -> str:
-    """Format available status labels as an aligned table.
-
-    Args:
-        labels_config: Loaded labels config dict with 'workflow_labels' key.
-
-    Returns:
-        Formatted string with label names and descriptions.
-    """
-    labels = labels_config["workflow_labels"]
-    if not labels:
-        return "No labels configured."
-    max_width = max(len(label["name"]) for label in labels) + 2
-    lines = ["Available status labels:"]
-    for label in labels:
-        lines.append(f"  {label['name']:<{max_width}} {label['description']}")
-    return "\n".join(lines)
-
-
-def build_set_status_epilog() -> str:
-    """Build epilog text with available labels from config.
-
-    Returns:
-        Formatted string with available status labels,
-        or a neutral fallback message if the labels cannot be loaded.
-    """
-    try:
-        config_path = get_labels_config_path()
-        labels_config = load_labels_config(config_path)
-        return format_status_labels(labels_config)
-    except Exception as e:  # pylint: disable=broad-exception-caught  # top-level CLI error boundary
-        # Log at debug level to aid troubleshooting (Decision #9)
-        logger.debug(f"Failed to build set-status epilog: {e}")
-        return "Status labels could not be loaded."
 
 
 def validate_status_label(
@@ -310,3 +276,32 @@ def execute_set_status(args: argparse.Namespace) -> int:
     except Exception as e:  # pylint: disable=broad-exception-caught  # top-level CLI error boundary
         logger.error(f"Unexpected error: {e}", exc_info=True)
         return 1
+
+
+def configure_set_status(parser: argparse.ArgumentParser) -> None:
+    """Add the gh-tool set-status command's arguments."""
+    parser.epilog = build_set_status_epilog()
+    parser.add_argument(
+        "status_label",
+        nargs="?",
+        default=None,
+        help="Status label to set (e.g., status-05:plan-ready)",
+    )
+    parser.add_argument(
+        "--issue",
+        type=int,
+        default=None,
+        help="Issue number (default: auto-detect from branch name)",
+    )
+    add_project_dir_arg(parser)
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help="Bypass clean working directory check",
+    )
+    parser.add_argument(
+        "--from-status",
+        type=str,
+        default=None,
+        help="Only update if current status matches this label (precondition guard)",
+    )

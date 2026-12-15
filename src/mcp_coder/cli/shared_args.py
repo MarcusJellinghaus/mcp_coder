@@ -1,11 +1,11 @@
 """Opt-in per-flag helpers for shared CLI arguments.
 
 These helpers replace the ~13 copy-pasted ``--project-dir`` / ``--llm-method`` /
-``--mcp-config`` / ``--settings`` declarations across ``parsers.py`` and
-``gh_parsers.py`` with a single canonical source of wording.
+``--mcp-config`` / ``--settings`` declarations across the command modules'
+``configure_<name>`` functions with a single canonical source of wording.
 
 Each helper mutates the given parser in place (returns ``None``), mirroring the
-existing ``add_*_parser`` style. Parsed argument values (dest, defaults,
+``configure_<name>(parser)`` style. Parsed argument values (dest, defaults,
 choices) stay identical to the previous inline declarations — only ``--help``
 text and ``metavar`` are unified. Per-call overrides are exposed for the few
 commands that intentionally deviate.
@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import argparse
 
-from ..llm.types import SUPPORTED_PROVIDERS
+from ..constants import SUPPORTED_PROVIDERS
 
 _PROJECT_DIR_HELP = (
     "Project directory: where source code lives (git operations, file "
@@ -85,4 +85,15 @@ def add_settings_arg(parser: argparse.ArgumentParser) -> None:
         type=str,
         default=None,
         help=_SETTINGS_HELP,
+    )
+
+
+def add_auto_merge_arg(parser: argparse.ArgumentParser) -> None:
+    """Add the --auto-merge/--no-auto-merge flag."""
+    parser.add_argument(
+        "--auto-merge",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="Squash-merge the PR once CI is green on HEAD "
+        "(default: from config, else off)",
     )

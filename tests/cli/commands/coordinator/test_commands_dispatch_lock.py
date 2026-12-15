@@ -9,7 +9,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 import requests
 
-from mcp_coder.cli.commands.coordinator import execute_coordinator_run
+from mcp_coder.cli.commands.coordinator.commands import execute_coordinator_run
 from mcp_coder.workflows.coordinator.dispatch_lock import dispatch_lock
 
 _COMMANDS = "mcp_coder.cli.commands.coordinator.commands"

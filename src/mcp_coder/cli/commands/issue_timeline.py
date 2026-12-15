@@ -10,6 +10,7 @@ from pathlib import Path
 from ...mcp_workspace_git import get_repository_identifier
 from ...services.issue_timeline import load
 from ...services.issue_timeline.render import timeline_json, timeline_text
+from ...utils.argparse_types import positive_int
 from ...utils.repo_config import (
     RepoSection,
     RepoSectionNotFoundError,
@@ -68,3 +69,27 @@ def execute_issue_timeline(args: argparse.Namespace) -> int:
     if timeline.github_not_found or all(timeline.part_errors().values()):
         return 1
     return 0
+
+
+def configure_issue_timeline(parser: argparse.ArgumentParser) -> None:
+    """Add the issue-timeline command's arguments."""
+    parser.epilog = (
+        "Exit codes:\n"
+        "  0  Timeline printed; the issue exists and at least one part loaded\n"
+        "  1  Timeline printed, but the issue does not exist or every part failed\n"
+        "  2  Error (unknown --repo, no git repo or origin remote in the current\n"
+        "     directory, usage error)"
+    )
+    parser.add_argument("issue", type=positive_int, help="GitHub issue or PR number")
+    parser.add_argument(
+        "--repo",
+        metavar="REPO",
+        default=None,
+        help="Coordinator section name or owner/repo "
+        "(default: the current directory's origin remote)",
+    )
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        help="Print the timeline model as JSON",
+    )

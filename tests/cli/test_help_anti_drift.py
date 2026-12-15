@@ -1,8 +1,8 @@
 """Anti-drift lock for the single-source CLI help system.
 
 These tests walk the *built* parser tree from ``create_parser()`` and assert it
-stays in lockstep with ``COMMAND_DESCRIPTIONS`` / ``COMMAND_CATEGORIES`` and the
-rendered overview. They permanently prevent omissions (like the previously
+stays in lockstep with the command registry (``COMMANDS`` / ``HELP_CATEGORIES``)
+and the rendered overview. They permanently prevent omissions (like the previously
 missing ``gh-tool checkout-issue-branch``) and any future wording drift between
 a subparser's ``help=`` and its overview description.
 
@@ -15,17 +15,21 @@ from __future__ import annotations
 
 import argparse
 
-from mcp_coder.cli.command_catalog import (
-    COMMAND_CATEGORIES,
-    COMMAND_DESCRIPTIONS,
-)
-from mcp_coder.cli.commands.help import get_help_text
+from mcp_coder.cli.help import get_help_text
 from mcp_coder.cli.main import create_parser
+from mcp_coder.cli.registry import COMMANDS, HELP_CATEGORIES
 
-# The four parser tree nodes that only group subcommands (no direct action of
-# their own) plus the suppressed synthetic ``help`` command. None of these are
-# leaves and none may appear in COMMAND_DESCRIPTIONS.
-GROUP_NAMES = frozenset({"check", "gh-tool", "git-tool", "vscodeclaude"})
+# Display name -> summary of every visible leaf in the registry.
+COMMAND_DESCRIPTIONS = {
+    entry.name: entry.summary
+    for entry in COMMANDS
+    if entry.kind == "leaf" and not entry.hidden
+}
+
+# The parser tree nodes that only group subcommands (no direct action of their
+# own) plus the suppressed synthetic ``help`` command. None of these are leaves
+# and none may appear in COMMAND_DESCRIPTIONS.
+GROUP_NAMES = frozenset(entry.name for entry in COMMANDS if entry.kind == "group")
 SUPPRESSED_NAME = "help"
 
 _PROG_PREFIX = "mcp-coder "
@@ -110,7 +114,7 @@ def test_group_and_suppressed_not_listed() -> None:
 def test_every_description_categorized() -> None:
     """Every description key appears in exactly one category; layout matches."""
     counts: dict[str, int] = dict.fromkeys(COMMAND_DESCRIPTIONS, 0)
-    for _title, names in COMMAND_CATEGORIES:
+    for _title, names in HELP_CATEGORIES:
         for name in names:
             assert name in counts, f"Category lists unknown command: {name}"
             counts[name] += 1
@@ -118,7 +122,7 @@ def test_every_description_categorized() -> None:
     for name, count in counts.items():
         assert count == 1, f"{name} categorized {count} times (expected exactly 1)"
 
-    category_titles = [title for title, _names in COMMAND_CATEGORIES]
+    category_titles = [title for title, _names in HELP_CATEGORIES]
     assert category_titles == [
         "SETUP",
         "BACKGROUND DEVELOPMENT",

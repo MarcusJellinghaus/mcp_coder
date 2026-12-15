@@ -36,3 +36,17 @@ def execute_hub(args: argparse.Namespace) -> int:
             raise
         print(INSTALL_HINT, file=sys.stderr)
         return 1
+
+
+def configure_hub(parser: argparse.ArgumentParser) -> None:
+    """Add the hub command's arguments."""
+    parser.add_argument(
+        "--no-launch",
+        action="store_true",
+        help="Turn Launch interactive / bot off for this run (not saved)",
+    )
+    parser.add_argument(
+        "--minimized",
+        action="store_true",
+        help="Start in the tray with the window hidden (not saved)",
+    )

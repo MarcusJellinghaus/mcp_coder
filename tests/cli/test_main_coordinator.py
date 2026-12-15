@@ -32,7 +32,7 @@ class TestCoordinatorCommand:
         assert args.branch_name == "feature-x"
         assert args.coordinator_log_level == "DEBUG"  # default
 
-    @patch("mcp_coder.cli.main.execute_coordinator_test")
+    @patch("mcp_coder.cli.commands.coordinator.commands.execute_coordinator_test")
     def test_coordinator_dry_run_executes_handler(self, mock_execute: Mock) -> None:
         """Test that coordinator --dry-run calls execute_coordinator_test."""
         # Setup
@@ -62,7 +62,7 @@ class TestCoordinatorCommand:
         assert call_args.repo_name == "mcp_coder"
         assert call_args.branch_name == "feature-x"
 
-    @patch("mcp_coder.cli.main.execute_coordinator_test")
+    @patch("mcp_coder.cli.commands.coordinator.commands.execute_coordinator_test")
     def test_coordinator_dry_run_with_log_level(self, mock_execute: Mock) -> None:
         """Test coordinator --dry-run respects --log-level-coordinator flag."""
         # Setup
@@ -126,7 +126,7 @@ class TestCoordinatorCommand:
 class TestCoordinatorRunCommand:
     """Tests for coordinator run CLI integration."""
 
-    @patch("mcp_coder.cli.main.execute_coordinator_run")
+    @patch("mcp_coder.cli.commands.coordinator.commands.execute_coordinator_run")
     def test_coordinator_run_with_repo_argument(self, mock_execute: Mock) -> None:
         """Test CLI routing for --repo mode."""
         # Setup
@@ -150,7 +150,7 @@ class TestCoordinatorRunCommand:
         assert call_args.all is False
         assert call_args.log_level == "INFO"  # resolved coordinator default
 
-    @patch("mcp_coder.cli.main.execute_coordinator_run")
+    @patch("mcp_coder.cli.commands.coordinator.commands.execute_coordinator_run")
     def test_coordinator_run_with_all_argument(self, mock_execute: Mock) -> None:
         """Test CLI routing for --all mode."""
         # Setup
@@ -174,7 +174,7 @@ class TestCoordinatorRunCommand:
         assert call_args.repo is None
         assert call_args.log_level == "INFO"  # resolved coordinator default
 
-    @patch("mcp_coder.cli.main.execute_coordinator_run")
+    @patch("mcp_coder.cli.commands.coordinator.commands.execute_coordinator_run")
     def test_coordinator_run_with_log_level(self, mock_execute: Mock) -> None:
         """Test log level pass-through."""
         # Setup

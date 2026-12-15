@@ -4,22 +4,13 @@ import argparse
 import ast
 import inspect
 import logging
-import os
-import re
 import sys
-from pathlib import Path
 from unittest.mock import MagicMock, Mock, call, patch
 
 import pytest
 
-from mcp_coder.cli.command_catalog import COMMAND_DESCRIPTIONS
-from mcp_coder.cli.main import (
-    _command_name,
-    _detailed_log_file,
-    _resolve_log_level,
-    create_parser,
-    main,
-)
+from mcp_coder.cli.main import _parse_args, build_parser, create_parser, main
+from mcp_coder.cli.registry import COMMANDS
 from mcp_coder.llm.run_context import get_workflow
 from mcp_coder.utils.subprocess_runner import execute_subprocess
 
@@ -94,66 +85,98 @@ class TestCreateParser:
         with pytest.raises(SystemExit):
             parser.parse_args(["--log-level", "INVALID", "init"])
 
-
-class TestLogLevelResolution:
-    """Tests for _resolve_log_level function."""
-
     def test_log_level_default_is_none(self) -> None:
         """Test that parser default for --log-level is None."""
         parser = create_parser()
         args = parser.parse_args(["help"])
         assert args.log_level is None
 
-    def test_resolve_log_level_coordinator_defaults_info(self) -> None:
-        """Test that coordinator command defaults to INFO."""
-        args = argparse.Namespace(command="coordinator", log_level=None)
-        assert _resolve_log_level(args) == "INFO"
 
-    def test_resolve_log_level_vscodeclaude_launch_default_output(self) -> None:
-        """Test that vscodeclaude launch defaults to OUTPUT."""
-        args = argparse.Namespace(
-            command="vscodeclaude", log_level=None, vscodeclaude_subcommand="launch"
-        )
-        assert _resolve_log_level(args) == "OUTPUT"
+def _leaf_parser(parser: argparse.ArgumentParser, name: str) -> argparse.ArgumentParser:
+    """Return the subparser of the command *name* directly under *parser*."""
+    assert parser._subparsers is not None
+    action = next(
+        a
+        for a in parser._subparsers._group_actions
+        if isinstance(a, argparse._SubParsersAction)
+    )
+    sub: argparse.ArgumentParser = action.choices[name]
+    return sub
 
-    def test_resolve_log_level_vscodeclaude_status_default_output(self) -> None:
-        """Test that vscodeclaude status defaults to OUTPUT."""
-        args = argparse.Namespace(
-            command="vscodeclaude", log_level=None, vscodeclaude_subcommand="status"
-        )
-        assert _resolve_log_level(args) == "OUTPUT"
 
-    def test_resolve_log_level_other_commands_default_output(self) -> None:
-        """Test that non-workflow commands default to OUTPUT."""
-        for cmd in [
-            "help",
-            "verify",
-            "check",
-            "gh-tool",
-            "git-tool",
-            "commit",
-            "init",
-            "prompt",
-            "create-plan",
-            "implement",
-            "create-pr",
-            "vscodeclaude",
-        ]:
-            args = argparse.Namespace(command=cmd, log_level=None)
-            assert _resolve_log_level(args) == "OUTPUT", f"Expected OUTPUT for {cmd}"
+class TestTwoPassParsing:
+    """Tests for build_parser and the two-pass _parse_args."""
 
-    def test_resolve_log_level_explicit_overrides_default(self) -> None:
-        """Test that explicit --log-level always wins."""
-        args = argparse.Namespace(command="help", log_level="DEBUG")
-        assert _resolve_log_level(args) == "DEBUG"
+    def test_parses_selected_command(self) -> None:
+        """Pass 2 configures the invoked command and parses its arguments."""
+        _, args = _parse_args(["create-plan", "5"])
+        assert args.command == "create-plan"
+        assert args.issue_number == 5
 
-        args = argparse.Namespace(command="implement", log_level="WARNING")
-        assert _resolve_log_level(args) == "WARNING"
+    def test_command_help_lists_configured_options(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """<cmd> --help prints the command's own options and exits 0."""
+        with pytest.raises(SystemExit) as exc_info:
+            _parse_args(["create-plan", "--help"])
+        assert exc_info.value.code == 0
+        out = capsys.readouterr().out
+        assert "issue_number" in out
+        assert "--project-dir" in out
 
-    def test_resolve_log_level_none_command(self) -> None:
-        """Test that None command (no command provided) defaults to OUTPUT."""
-        args = argparse.Namespace(command=None, log_level=None)
-        assert _resolve_log_level(args) == "OUTPUT"
+    def test_missing_positional_exits_2(self) -> None:
+        """A missing required argument is still rejected with exit 2."""
+        with pytest.raises(SystemExit) as exc_info:
+            _parse_args(["create-plan"])
+        assert exc_info.value.code == 2
+
+    def test_group_subcommand(self) -> None:
+        """A grouped leaf sets its group's subcommand attribute."""
+        _, args = _parse_args(["gh-tool", "merge-pr", "7"])
+        assert args.command == "gh-tool"
+        assert args.gh_tool_subcommand == "merge-pr"
+        assert args.issue_number == 7
+
+    @pytest.mark.parametrize(
+        "argv", [["check", "--bogus"], ["--bogus"]], ids=["group", "top-level"]
+    )
+    def test_unknown_option_exits_2(self, argv: list[str]) -> None:
+        """Unknown options are rejected for groups and without a command."""
+        with pytest.raises(SystemExit) as exc_info:
+            _parse_args(argv)
+        assert exc_info.value.code == 2
+
+    def test_top_level_help_with_command(self) -> None:
+        """--help before a command sets args.help and parses the command."""
+        _, args = _parse_args(["--help", "create-plan", "5"])
+        assert args.help is True
+        assert args.command == "create-plan"
+        assert args.issue_number == 5
+
+    def test_unselected_leaf_has_no_help_option(self) -> None:
+        """A leaf that was not selected gets neither arguments nor -h."""
+        sub = _leaf_parser(build_parser(frozenset()), "create-plan")
+        assert "-h" not in sub._option_string_actions
+        assert not sub._actions
+
+    @pytest.mark.parametrize(
+        "name",
+        [e.name for e in COMMANDS if e.kind == "leaf"],
+    )
+    def test_selected_leaf_help_matches_full_parser(self, name: str) -> None:
+        """A leaf configured alone renders the same help as in the full parser."""
+        alone = build_parser(frozenset({name}))
+        full = create_parser()
+        for part in name.split(" "):
+            alone = _leaf_parser(alone, part)
+            full = _leaf_parser(full, part)
+        assert alone.format_help() == full.format_help()
+
+    def test_selected_leaf_has_help_option(self) -> None:
+        """A selected leaf gets -h and its configured arguments."""
+        sub = _leaf_parser(build_parser(frozenset({"create-plan"})), "create-plan")
+        assert "-h" in sub._option_string_actions
+        assert "--project-dir" in sub._option_string_actions
 
 
 class TestNoCommandShowsHelp:
@@ -223,45 +246,43 @@ class TestMain:
         assert "SETUP" in captured.out
         assert "TOOLS" in captured.out
 
-    @patch("mcp_coder.cli.main.setup_logging")
-    @patch("mcp_coder.cli.main.create_parser")
+    @patch("mcp_coder.cli.pipeline.setup_logging")
+    @patch("mcp_coder.cli.main._parse_args")
     def test_main_keyboard_interrupt_returns_1(
-        self, mock_create_parser: Mock, mock_setup_logging: Mock
+        self, mock_parse_args: Mock, mock_setup_logging: Mock
     ) -> None:
         """Test that main handles KeyboardInterrupt gracefully."""
-        mock_parser = Mock()
         # For KeyboardInterrupt, the exception occurs before we get log_level,
         # so we need to mock the args parsing to succeed first
-        mock_parser.parse_args.return_value = argparse.Namespace(
-            command=None, log_level="INFO", help=False
+        mock_parse_args.return_value = (
+            MagicMock(),
+            argparse.Namespace(command=None, log_level="INFO", help=False),
         )
-        mock_create_parser.return_value = mock_parser
 
         # Patch get_help_text to raise KeyboardInterrupt
-        with patch("mcp_coder.cli.main.get_help_text", side_effect=KeyboardInterrupt()):
+        with patch("mcp_coder.cli.help.get_help_text", side_effect=KeyboardInterrupt()):
             with patch("builtins.print"):
                 result = main()
 
         assert result == 1
         mock_setup_logging.assert_called_once_with("INFO")
 
-    @patch("mcp_coder.cli.main.setup_logging")
-    @patch("mcp_coder.cli.main.create_parser")
+    @patch("mcp_coder.cli.pipeline.setup_logging")
+    @patch("mcp_coder.cli.main._parse_args")
     def test_main_unexpected_exception_returns_2(
-        self, mock_create_parser: Mock, mock_setup_logging: Mock
+        self, mock_parse_args: Mock, mock_setup_logging: Mock
     ) -> None:
         """Test that main handles unexpected exceptions."""
-        mock_parser = Mock()
         # For unexpected exceptions, the exception occurs after we get log_level,
         # so we need args parsing to succeed first
-        mock_parser.parse_args.return_value = argparse.Namespace(
-            command=None, log_level="INFO", help=False
+        mock_parse_args.return_value = (
+            MagicMock(),
+            argparse.Namespace(command=None, log_level="INFO", help=False),
         )
-        mock_create_parser.return_value = mock_parser
 
         # Patch get_help_text to raise an unexpected exception
         with patch(
-            "mcp_coder.cli.main.get_help_text", side_effect=Exception("Test error")
+            "mcp_coder.cli.help.get_help_text", side_effect=Exception("Test error")
         ):
             with patch("builtins.print"):
                 result = main()
@@ -269,19 +290,18 @@ class TestMain:
         assert result == 2
         mock_setup_logging.assert_called_once_with("INFO")
 
-    @patch("mcp_coder.cli.main.setup_logging")
-    @patch("mcp_coder.cli.main.create_parser")
+    @patch("mcp_coder.cli.pipeline.setup_logging")
+    @patch("mcp_coder.cli.main._parse_args")
     def test_main_custom_log_level(
         self,
-        mock_create_parser: Mock,
+        mock_parse_args: Mock,
         mock_setup_logging: Mock,
     ) -> None:
         """Test that main uses custom log level when provided."""
-        mock_parser = Mock()
-        mock_parser.parse_args.return_value = argparse.Namespace(
-            command=None, log_level="DEBUG", help=False
+        mock_parse_args.return_value = (
+            MagicMock(),
+            argparse.Namespace(command=None, log_level="DEBUG", help=False),
         )
-        mock_create_parser.return_value = mock_parser
 
         with patch("builtins.print"):
             result = main()
@@ -289,19 +309,18 @@ class TestMain:
         assert result == 0
         mock_setup_logging.assert_called_once_with("DEBUG")
 
-    @patch("mcp_coder.cli.main.setup_logging")
-    @patch("mcp_coder.cli.main.create_parser")
+    @patch("mcp_coder.cli.pipeline.setup_logging")
+    @patch("mcp_coder.cli.main._parse_args")
     def test_main_error_log_level(
         self,
-        mock_create_parser: Mock,
+        mock_parse_args: Mock,
         mock_setup_logging: Mock,
     ) -> None:
         """Test that main works with ERROR log level."""
-        mock_parser = Mock()
-        mock_parser.parse_args.return_value = argparse.Namespace(
-            command="help", log_level="ERROR", help=False
+        mock_parse_args.return_value = (
+            MagicMock(),
+            argparse.Namespace(command="help", log_level="ERROR", help=False),
         )
-        mock_create_parser.return_value = mock_parser
 
         with patch("builtins.print"):
             result = main()
@@ -312,8 +331,8 @@ class TestMain:
     def test_main_calls_ensure_truststore(self) -> None:
         """main() activates truststore once before dispatching the command."""
         with (
-            patch("mcp_coder.cli.main.execute_verify", return_value=0),
-            patch("mcp_coder.cli.main.ensure_truststore") as mock_ts,
+            patch("mcp_coder.cli.commands.verify.execute_verify", return_value=0),
+            patch("mcp_coder.utils.ssl_setup.ensure_truststore") as mock_ts,
             patch("sys.argv", ["mcp-coder", "verify"]),
         ):
             rc = main()
@@ -321,118 +340,24 @@ class TestMain:
         mock_ts.assert_called_once()
 
 
-class TestDetailedLogFile:
-    """Tests for the detailed INFO log file of Jenkins executor runs."""
-
-    def test_path_in_executor_build(self, tmp_path: Path) -> None:
-        """BUILD_URL and an existing project dir give a file under <project>/logs."""
-        env = {
-            "BUILD_URL": "http://jenkins/job/1/",
-            "MCP_CODER_PROJECT_DIR": str(tmp_path),
-        }
-        with patch.dict(os.environ, env):
-            result = _detailed_log_file("gh-tool-set-status")
-
-        assert result is not None
-        path = Path(result)
-        assert path.parent == tmp_path / "logs"
-        pattern = (
-            rf"^mcp_coder_gh-tool-set-status_\d{{8}}T\d{{6}}Z_{os.getpid()}\.jsonl$"
-        )
-        assert re.match(pattern, path.name)
-
-    def test_no_project_dir_returns_none(self) -> None:
-        """A build without MCP_CODER_PROJECT_DIR (the coordinator) writes no file."""
-        with patch.dict(os.environ, {"BUILD_URL": "http://jenkins/job/1/"}):
-            os.environ.pop("MCP_CODER_PROJECT_DIR", None)
-            assert _detailed_log_file("coordinator") is None
-
-    def test_missing_project_dir_returns_none(self, tmp_path: Path) -> None:
-        """A stale MCP_CODER_PROJECT_DIR gives no file and creates no directory."""
-        missing = tmp_path / "gone"
-        env = {
-            "BUILD_URL": "http://jenkins/job/1/",
-            "MCP_CODER_PROJECT_DIR": str(missing),
-        }
-        with patch.dict(os.environ, env):
-            assert _detailed_log_file("implement") is None
-        assert not missing.exists()
-
-    def test_no_command_returns_none(self, tmp_path: Path) -> None:
-        """Without a command there is no file."""
-        env = {
-            "BUILD_URL": "http://jenkins/job/1/",
-            "MCP_CODER_PROJECT_DIR": str(tmp_path),
-        }
-        with patch.dict(os.environ, env):
-            assert _detailed_log_file(None) is None
-
-    def test_no_build_url_returns_none(self, tmp_path: Path) -> None:
-        """Outside Jenkins (no BUILD_URL) there is no file."""
-        with patch.dict(os.environ, {"MCP_CODER_PROJECT_DIR": str(tmp_path)}):
-            assert _detailed_log_file("implement") is None
-
-    def test_main_sets_up_file_and_console(self, tmp_path: Path) -> None:
-        """In an executor build main() logs INFO to the file and keeps --log-level."""
-        env = {
-            "BUILD_URL": "http://jenkins/job/1/",
-            "MCP_CODER_PROJECT_DIR": str(tmp_path),
-        }
-        with (
-            patch.dict(os.environ, env),
-            patch("mcp_coder.cli.main.setup_logging") as mock_setup_logging,
-            patch("mcp_coder.cli.main.execute_verify", return_value=0),
-            patch("mcp_coder.cli.main.ensure_truststore"),
-            patch("sys.argv", ["mcp-coder", "--log-level", "OUTPUT", "verify"]),
-        ):
-            rc = main()
-
-        assert rc == 0
-        mock_setup_logging.assert_called_once()
-        args, kwargs = mock_setup_logging.call_args
-        assert args[0] == "INFO"
-        assert "mcp_coder_verify_" in args[1]
-        assert kwargs == {"console_level": "OUTPUT"}
-
-
 class TestTrafficLogContext:
     """Tests for registering the command name with the traffic log."""
-
-    @pytest.mark.parametrize(
-        ("namespace", "expected"),
-        [
-            (
-                argparse.Namespace(
-                    command="vscodeclaude", vscodeclaude_subcommand="launch"
-                ),
-                "vscodeclaude launch",
-            ),
-            (
-                argparse.Namespace(command="gh-tool", gh_tool_subcommand="set-status"),
-                "gh-tool set-status",
-            ),
-            (argparse.Namespace(command="commit"), "commit"),
-            (argparse.Namespace(command="coordinator"), "coordinator"),
-            (argparse.Namespace(command="issue-timeline"), "issue-timeline"),
-        ],
-    )
-    def test_command_name(self, namespace: argparse.Namespace, expected: str) -> None:
-        """_command_name returns the catalog name of the parsed command."""
-        result = _command_name(namespace)
-        assert result == expected
-        assert result in COMMAND_DESCRIPTIONS
 
     def test_main_sets_context_before_dispatch(self) -> None:
         """main() registers the command name before running the command."""
         parent = MagicMock()
         parent.execute.return_value = 0
         with (
-            patch("mcp_coder.cli.main.set_traffic_log_context", parent.set_context),
             patch(
-                "mcp_coder.cli.main.execute_coordinator_vscodeclaude_status",
+                "mcp_coder.mcp_workspace_github.set_traffic_log_context",
+                parent.set_context,
+            ),
+            patch(
+                "mcp_coder.cli.commands.coordinator.commands_vscodeclaude"
+                ".execute_coordinator_vscodeclaude_status",
                 parent.execute,
             ),
-            patch("mcp_coder.cli.main.ensure_truststore"),
+            patch("mcp_coder.utils.ssl_setup.ensure_truststore"),
             patch("sys.argv", ["mcp-coder", "vscodeclaude", "status"]),
         ):
             rc = main()
@@ -451,7 +376,7 @@ class TestTrafficLogContext:
             ),
             (
                 ["mcp-coder", "implement"],
-                "mcp_coder.cli.main.execute_implement",
+                "mcp_coder.cli.commands.implement.execute_implement",
                 "implement",
             ),
         ],
@@ -466,10 +391,17 @@ class TestTrafficLogContext:
             seen.append(get_workflow())
             return 0
 
+        from pathlib import Path
+
+        from mcp_coder.cli.context import CommandContext
+
+        # Workflow commands resolve their context before the handler runs.
+        ctx = CommandContext(project_dir=Path("/p"), provider="claude")
         with (
             patch(handler, side_effect=_record),
-            patch("mcp_coder.cli.main.set_traffic_log_context"),
-            patch("mcp_coder.cli.main.ensure_truststore"),
+            patch("mcp_coder.cli.context.resolve_workflow_context", return_value=ctx),
+            patch("mcp_coder.mcp_workspace_github.set_traffic_log_context"),
+            patch("mcp_coder.utils.ssl_setup.ensure_truststore"),
             patch("sys.argv", argv),
         ):
             rc = main()
@@ -612,7 +544,7 @@ class TestHelpHintIntegration:
     def test_bare_commit_runs_commit_flow(self) -> None:
         """Test that bare commit dispatches to the commit flow."""
         with patch(
-            "mcp_coder.cli.main.execute_commit_auto", return_value=0
+            "mcp_coder.cli.commands.commit.execute_commit_auto", return_value=0
         ) as mock_commit:
             with patch("sys.argv", ["mcp-coder", "commit"]):
                 result = main()
@@ -653,3 +585,83 @@ class TestFaulthandlerSafetyNet:
             if isinstance(node, ast.ImportFrom) and node.level > 0
         )
         assert enable_line < first_relative_import_line
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["prompt", "hi", "--execution-dir", "/tmp/x"],
+        ["commit", "--execution-dir", "/tmp/x"],
+        ["implement", "--execution-dir", "/tmp/x"],
+        ["review-plan", "--execution-dir", "/tmp/x"],
+        ["review-implementation", "--execution-dir", "/tmp/x"],
+        ["create-plan", "123", "--execution-dir", "/tmp/x"],
+        ["rebase", "--execution-dir", "/tmp/x"],
+        ["create-pr", "--execution-dir", "/tmp/x"],
+        ["check", "branch-status", "--execution-dir", "/tmp/x"],
+        ["icoder", "--execution-dir", "/tmp/x"],
+    ],
+)
+def test_execution_dir_flag_rejected(argv: list[str]) -> None:
+    """The removed flag must fail loudly, not be silently ignored."""
+    with pytest.raises(SystemExit):
+        create_parser().parse_args(argv)
+
+
+class TestLlmMethodCopilotChoice:
+    """Tests for --llm-method copilot acceptance in parsers."""
+
+    def _parse(self, *args: str) -> argparse.Namespace:
+        """Parse CLI args using the full parser."""
+        parser = create_parser()
+        return parser.parse_args(list(args))
+
+    def test_prompt_parser_accepts_copilot(self) -> None:
+        """--llm-method copilot is accepted by prompt parser."""
+        args = self._parse("prompt", "hello", "--llm-method", "copilot")
+        assert args.llm_method == "copilot"
+
+    def test_prompt_parser_rejects_invalid(self) -> None:
+        """--llm-method invalid is rejected by prompt parser."""
+        with pytest.raises(SystemExit):
+            self._parse("prompt", "hello", "--llm-method", "invalid")
+
+    def test_implement_parser_accepts_copilot(self) -> None:
+        """--llm-method copilot is accepted by implement parser."""
+        args = self._parse("implement", "--llm-method", "copilot")
+        assert args.llm_method == "copilot"
+
+
+class TestAutoMergeFlag:
+    """Tests for the --auto-merge/--no-auto-merge flag."""
+
+    @pytest.mark.parametrize(
+        ("flags", "expected"),
+        [(["--auto-merge"], True), (["--no-auto-merge"], False), ([], None)],
+    )
+    def test_create_pr_auto_merge(
+        self, flags: list[str], expected: bool | None
+    ) -> None:
+        """create-pr parses --auto-merge as True / False / None."""
+        args = create_parser().parse_args(["create-pr", *flags])
+        assert args.auto_merge is expected
+
+    @pytest.mark.parametrize(
+        ("flags", "expected"),
+        [(["--auto-merge"], True), (["--no-auto-merge"], False), ([], None)],
+    )
+    def test_fix_ci_auto_merge(self, flags: list[str], expected: bool | None) -> None:
+        """fix-ci parses --auto-merge as True / False / None."""
+        args = create_parser().parse_args(["fix-ci", *flags])
+        assert args.auto_merge is expected
+
+    @pytest.mark.parametrize(
+        ("flags", "expected"),
+        [([], None), (["--auto-merge"], True), (["--no-auto-merge"], False)],
+    )
+    def test_fix_conflict_auto_merge(
+        self, flags: list[str], expected: bool | None
+    ) -> None:
+        """fix-conflict parses --auto-merge as True / False / None."""
+        args = create_parser().parse_args(["fix-conflict", *flags])
+        assert args.auto_merge is expected

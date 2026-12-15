@@ -8,7 +8,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from mcp_coder.cli.commands.coordinator import execute_coordinator_run
+from mcp_coder.cli.commands.coordinator.commands import execute_coordinator_run
 from mcp_coder.cli.main import main
 from mcp_coder.jenkins_operations.executor import find_waiting_build
 from mcp_coder.jenkins_operations.models import BuildInfo
@@ -112,8 +112,10 @@ class TestResolvedLogLevel:
 
     def test_main_passes_info_without_log_level_flag(self) -> None:
         with (
-            patch("mcp_coder.cli.main.execute_coordinator_run") as execute,
-            patch("mcp_coder.cli.main.setup_logging"),
+            patch(
+                "mcp_coder.cli.commands.coordinator.commands.execute_coordinator_run"
+            ) as execute,
+            patch("mcp_coder.cli.pipeline.setup_logging"),
             patch("sys.argv", ["mcp-coder", "coordinator", "--repo", "x"]),
         ):
             execute.return_value = 0

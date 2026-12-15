@@ -17,6 +17,7 @@ from ...config.label_config import (
 )
 from ...mcp_workspace_github import IssueManager
 from ...workflows.utils import resolve_project_dir
+from ..shared_args import add_project_dir_arg
 from .define_labels_actions import write_github_actions
 from .define_labels_sync import apply_labels
 from .define_labels_validation import (
@@ -278,3 +279,55 @@ def execute_define_labels(args: argparse.Namespace) -> int:
     except Exception as e:  # pylint: disable=broad-exception-caught  # top-level CLI error boundary
         logger.error(f"Unexpected error: {e}", exc_info=True)
         return 1
+
+
+def configure_define_labels(parser: argparse.ArgumentParser) -> None:
+    """Add the gh-tool define-labels command's arguments."""
+    parser.description = (
+        "Sync workflow and ignore label definitions to a GitHub repository."
+    )
+    parser.epilog = """Operations (always):
+  - Validate labels config (default label, promotes_to targets)
+  - Create, update, and delete status-* label definitions from config
+  - Create missing ignore labels (Overview, Epic, blocked, wait); existing
+    ones are never overwritten
+
+With --init:
+  - Assign the default label to open issues without a status label
+
+With --validate:
+  - Check all open issues for errors (multiple status labels)
+    and warnings (stale bot processes)
+
+With --generate-github-actions:
+  - Write label-new-issues.yml and approve-command.yml
+    to {project_dir}/.github/workflows/
+
+With --all:
+  - Run all optional operations (--init --validate --generate-github-actions)"""
+    add_project_dir_arg(parser, help="Project directory. Default: current directory")
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Preview changes without applying them",
+    )
+    parser.add_argument(
+        "--init",
+        action="store_true",
+        help="Assign the default label to open issues without a status label",
+    )
+    parser.add_argument(
+        "--validate",
+        action="store_true",
+        help="Check all open issues for errors and warnings",
+    )
+    parser.add_argument(
+        "--generate-github-actions",
+        action="store_true",
+        help="Write label-new-issues.yml and approve-command.yml to .github/workflows/",
+    )
+    parser.add_argument(
+        "--all",
+        action="store_true",
+        help="Enable all optional operations (--init --validate --generate-github-actions)",
+    )

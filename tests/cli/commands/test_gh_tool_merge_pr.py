@@ -628,11 +628,22 @@ class TestGhToolMergePrIntegration:
             assert token in epilog, f"token missing from epilog: {token}"
 
     def test_main_dispatches(self, mocks: Mocks) -> None:
-        from mcp_coder.cli.main import _handle_gh_tool_command
+        from mcp_coder.cli.pipeline import run_command
+        from mcp_coder.cli.registry import ENTRIES
 
         args = argparse.Namespace(
-            gh_tool_subcommand="merge-pr", issue_number=123, project_dir=None, repo=None
+            command="gh-tool",
+            gh_tool_subcommand="merge-pr",
+            help=False,
+            log_level=None,
+            issue_number=123,
+            project_dir=None,
+            repo=None,
         )
 
-        assert _handle_gh_tool_command(args) == 0
+        with (
+            patch("mcp_coder.cli.pipeline.setup_logging"),
+            patch("mcp_coder.utils.ssl_setup.ensure_truststore"),
+        ):
+            assert run_command(ENTRIES["gh-tool merge-pr"], args) == 0
         mocks.merge.assert_called_once()

@@ -18,7 +18,7 @@ from tests.cli.commands.conftest import _expected_value_column, _format_row
 class TestVerifyCommandIntegration:
     """Test the verify command CLI integration."""
 
-    @patch("mcp_coder.cli.main.execute_verify")
+    @patch("mcp_coder.cli.commands.verify.execute_verify")
     @patch("sys.argv", ["mcp-coder", "verify"])
     def test_verify_command_calls_verification_function(
         self, mock_verify: MagicMock
@@ -35,7 +35,7 @@ class TestVerifyCommandIntegration:
         call_args = mock_verify.call_args[0][0]  # First positional argument (args)
         assert isinstance(call_args, argparse.Namespace)
 
-    @patch("mcp_coder.cli.main.execute_verify")
+    @patch("mcp_coder.cli.commands.verify.execute_verify")
     @patch("sys.argv", ["mcp-coder", "verify"])
     def test_verify_command_propagates_return_code(
         self, mock_verify: MagicMock

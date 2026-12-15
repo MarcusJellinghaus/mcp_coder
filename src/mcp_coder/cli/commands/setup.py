@@ -17,6 +17,7 @@ from ...install.setup_state import (
 from ...llm.claude_settings import scan_claude_settings_env
 from ...utils.mcp_verification import get_bin_dir
 from ...utils.setup_config import load_setup_config
+from ..shared_args import add_project_dir_arg
 
 logger = logging.getLogger(__name__)
 
@@ -186,3 +187,29 @@ def _quote(arg: str) -> str:
     # as unreachable under mypy's warn_unreachable.
     windows = sys.platform == "win32"
     return f'"{arg}"' if windows else shlex.quote(arg)
+
+
+def configure_setup(parser: argparse.ArgumentParser) -> None:
+    """Add the setup command's arguments."""
+    add_project_dir_arg(
+        parser, help="Project directory to set up (default: current directory)"
+    )
+    mode_group = parser.add_mutually_exclusive_group()
+    mode_group.add_argument(
+        "--refresh",
+        action="store_true",
+        help="Pass --refresh to uv in the python built-in step.",
+    )
+    mode_group.add_argument(
+        "--check",
+        action="store_true",
+        help="Report whether setup is current; run no step. Exit 0 OK, "
+        "10 warnings (outdated, no setup record, errors), 11 a Claude settings "
+        "file overrides a launcher variable.",
+    )
+    parser.add_argument(
+        "--skip-overrides",
+        action="store_true",
+        help="Skip the [tool.mcp-coder.install-from-github] step in the python "
+        "built-in step.",
+    )

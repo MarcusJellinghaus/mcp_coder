@@ -23,6 +23,7 @@ from ...workflow_steps.rebase import _poll_mergeable_state
 from ...workflow_utils.github_target import Target, manager_kwargs
 from ...workflow_utils.rate_limit import as_rate_limit
 from ...workflows.utils import resolve_project_dir
+from ..shared_args import add_project_dir_arg
 
 logger = logging.getLogger(__name__)
 
@@ -246,3 +247,33 @@ def execute_merge_pr(args: argparse.Namespace) -> int:
         return 2
     print(line)
     return 0 if line.startswith("merged PR #") else 1
+
+
+def configure_merge_pr(parser: argparse.ArgumentParser) -> None:
+    """Add the gh-tool merge-pr command's arguments."""
+    parser.description = (
+        "Squash-merge an issue's open PR through the GitHub API if no "
+        "showstopper blocks it; otherwise refuse. Writes nothing else."
+    )
+    parser.epilog = """Exit codes:
+  0  Merged - "merged PR #N for issue #<issue> into <base>" printed to stdout
+  1  Refused - "refused: <token>" printed to stdout
+  2  Error (invalid project dir, unknown --repo, --repo with --project-dir,
+     no repository or GitHub token, auth error, rate limit, branch listing
+     failed (checkout only), unexpected exception)
+  With --repo, a GitHub error in the PR lookup (incl. auth, rate limit) refuses no-pr.
+
+Refusal tokens:
+  no-pr, several-prs, draft, threads, changes-requested, review-read-failed,
+  ci-failed, ci-not-green, alerts, alerts-unavailable, dirty, behind,
+  not-mergeable:<state>, head-moved, merge-refused:<status>"""
+    parser.add_argument("issue_number", type=int, help="GitHub issue number")
+    add_project_dir_arg(parser)
+    parser.add_argument(
+        "--repo",
+        type=str,
+        default=None,
+        metavar="REPO",
+        help="Coordinator section name or owner/repo from the user config.toml: "
+        "merge that repo's PR without a local checkout. Not with --project-dir",
+    )

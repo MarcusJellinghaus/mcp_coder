@@ -18,6 +18,7 @@ from mcp_coder.mcp_workspace_git import (
 
 from ...utils.log_utils import OUTPUT
 from ...workflow_utils.commit_operations import generate_commit_message_with_llm
+from ..shared_args import add_llm_method_arg, add_project_dir_arg
 from ..utils import (
     parse_llm_method_from_args,
     resolve_claude_cwd,
@@ -192,3 +193,20 @@ def validate_git_repository(project_dir: Path) -> tuple[bool, str | None]:
     except Exception as e:  # pylint: disable=broad-exception-caught  # top-level CLI error boundary
         logger.error("Error validating git repository: %s", e)
         return False, f"Git validation error: {str(e)}"
+
+
+def configure_commit(parser: argparse.ArgumentParser) -> None:
+    """Add the commit command's arguments."""
+    parser.add_argument(
+        "--preview",
+        action="store_true",
+        help="Show generated message and ask for confirmation before committing",
+    )
+    add_llm_method_arg(parser)
+    add_project_dir_arg(parser)
+    parser.add_argument(
+        "--push",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Push to origin after commit; --no-push to skip",
+    )

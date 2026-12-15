@@ -102,7 +102,7 @@ class InstallConfig:
         """Resolve a parsed argument namespace into an InstallConfig.
 
         Args:
-            args: Namespace produced by ``add_install_parser``.
+            args: Namespace produced by the arguments of ``configure_install``.
 
         Returns:
             The resolved configuration.

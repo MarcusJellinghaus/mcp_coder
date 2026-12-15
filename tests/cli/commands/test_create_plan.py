@@ -1,207 +1,53 @@
-"""Tests for create-plan CLI command handler."""
+"""Tests for create-plan CLI command handler.
 
+Context resolution and the error boundary run in the pipeline; see
+``tests/cli/test_context.py`` and ``tests/cli/test_pipeline.py``.
+"""
+
+import argparse
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-import pytest
-
 from mcp_coder.cli.commands.create_plan import execute_create_plan
+from mcp_coder.cli.context import CommandContext
 
 
 class TestExecuteCreatePlan:
     """Test execute_create_plan CLI command handler."""
 
-    @pytest.fixture
-    def mock_args(self) -> MagicMock:
-        """Create mock command line arguments."""
-        args = MagicMock()
-        args.issue_number = 123
-        args.project_dir = "/test/project"
-        args.llm_method = "claude"
-        args.mcp_config = None  # Set to None instead of leaving as MagicMock
-        args.settings = None
-        args.update_issue_labels = None  # Add update_issue_labels attribute
-        args.post_issue_comments = None  # Add post_issue_comments attribute
-        return args
-
     @patch("mcp_coder.cli.commands.create_plan.run_create_plan_workflow")
-    @patch("mcp_coder.cli.commands.create_plan.resolve_issue_interaction_flags")
-    @patch("mcp_coder.cli.commands.create_plan.parse_llm_method_from_args")
-    @patch("mcp_coder.cli.commands.create_plan.resolve_llm_method")
-    @patch("mcp_coder.cli.commands.create_plan.resolve_claude_cwd")
-    @patch("mcp_coder.cli.commands.create_plan.resolve_project_dir")
-    def test_execute_create_plan_success(
-        self,
-        mock_resolve: MagicMock,
-        mock_resolve_cwd: MagicMock,
-        mock_resolve_llm: MagicMock,
-        mock_parse: MagicMock,
-        mock_resolve_flags: MagicMock,
-        mock_workflow: MagicMock,
-        mock_args: MagicMock,
-    ) -> None:
-        """Test successful create-plan command execution."""
-        test_project_dir = Path("/test/project")
-
-        # Configure mocks
-        mock_resolve.return_value = test_project_dir
-        mock_resolve_cwd.return_value = test_project_dir
-        mock_resolve_llm.return_value = ("claude", "cli argument")
-        mock_parse.return_value = "claude"
-        mock_resolve_flags.return_value = (False, False)
+    def test_passes_issue_number_and_context(self, mock_workflow: MagicMock) -> None:
+        """The handler passes args.issue_number and every ctx field to the workflow."""
         mock_workflow.return_value = 0
+        args = argparse.Namespace(issue_number=123)
+        ctx = CommandContext(
+            project_dir=Path("/test/project"),
+            provider="claude",
+            mcp_config="/test/.mcp.json",
+            settings_file="/test/settings.json",
+            update_issue_labels=True,
+            post_issue_comments=False,
+        )
 
-        # Execute
-        result = execute_create_plan(mock_args)
+        result = execute_create_plan(args, ctx)
 
-        # Assert
         assert result == 0
-        mock_resolve.assert_called_once_with("/test/project")
-        mock_resolve_cwd.assert_called_once_with(test_project_dir)
-        mock_parse.assert_called_once_with("claude")
-        mock_resolve_flags.assert_called_once_with(mock_args, test_project_dir)
         mock_workflow.assert_called_once_with(
             123,
-            test_project_dir,
+            Path("/test/project"),
             "claude",
-            mock_args.mcp_config,
-            mock_args.settings,
-            False,
+            "/test/.mcp.json",
+            "/test/settings.json",
+            True,
             False,
         )
 
     @patch(
         "mcp_coder.cli.commands.create_plan.run_create_plan_workflow", return_value=1
     )
-    @patch(
-        "mcp_coder.cli.commands.create_plan.resolve_issue_interaction_flags",
-        return_value=(False, False),
-    )
-    @patch(
-        "mcp_coder.cli.commands.create_plan.parse_llm_method_from_args",
-        return_value="claude",
-    )
-    @patch(
-        "mcp_coder.cli.commands.create_plan.resolve_llm_method",
-        return_value=("claude", "cli argument"),
-    )
-    @patch("mcp_coder.cli.commands.create_plan.resolve_claude_cwd")
-    @patch("mcp_coder.cli.commands.create_plan.resolve_project_dir")
-    def test_execute_create_plan_error_handling(
-        self,
-        mock_resolve: MagicMock,
-        mock_resolve_cwd: MagicMock,
-        mock_resolve_llm: MagicMock,
-        mock_parse: MagicMock,
-        mock_resolve_flags: MagicMock,
-        mock_workflow: MagicMock,
-        mock_args: MagicMock,
-    ) -> None:
-        """Test error handling for workflow failures and exceptions."""
-        test_project_dir = Path("/test/project")
+    def test_returns_workflow_exit_code(self, _mock_workflow: MagicMock) -> None:
+        """A failing workflow's exit code is returned unchanged."""
+        args = argparse.Namespace(issue_number=7)
+        ctx = CommandContext(project_dir=Path("/p"), provider="claude")
 
-        mock_resolve.return_value = test_project_dir
-        mock_resolve_cwd.return_value = test_project_dir
-
-        result = execute_create_plan(mock_args)
-        assert result == 1
-
-    @patch("mcp_coder.cli.commands.create_plan.enable_crash_logging")
-    @patch("mcp_coder.cli.commands.create_plan.run_create_plan_workflow")
-    @patch("mcp_coder.cli.commands.create_plan.resolve_issue_interaction_flags")
-    @patch("mcp_coder.cli.commands.create_plan.parse_llm_method_from_args")
-    @patch("mcp_coder.cli.commands.create_plan.resolve_llm_method")
-    @patch("mcp_coder.cli.commands.create_plan.resolve_claude_cwd")
-    @patch("mcp_coder.cli.commands.create_plan.resolve_project_dir")
-    def test_enable_crash_logging_called(
-        self,
-        mock_resolve: MagicMock,
-        mock_resolve_cwd: MagicMock,
-        mock_resolve_llm: MagicMock,
-        mock_parse: MagicMock,
-        mock_resolve_flags: MagicMock,
-        mock_workflow: MagicMock,
-        mock_crash_logging: MagicMock,
-        mock_args: MagicMock,
-    ) -> None:
-        """Test that enable_crash_logging is called with project_dir and command name."""
-        test_project_dir = Path("/test/project")
-        mock_resolve.return_value = test_project_dir
-        mock_resolve_cwd.return_value = test_project_dir
-        mock_resolve_llm.return_value = ("claude", "cli argument")
-        mock_parse.return_value = "claude"
-        mock_resolve_flags.return_value = (False, False)
-        mock_workflow.return_value = 0
-
-        execute_create_plan(mock_args)
-
-        mock_crash_logging.assert_called_once_with(test_project_dir, "create-plan")
-
-
-class TestCreatePlanClaudeCwd:
-    """Tests for Claude working directory handling in create-plan command."""
-
-    @patch("mcp_coder.cli.commands.create_plan.resolve_issue_interaction_flags")
-    @patch("mcp_coder.cli.commands.create_plan.resolve_claude_cwd")
-    @patch("mcp_coder.cli.commands.create_plan.resolve_project_dir")
-    @patch("mcp_coder.cli.commands.create_plan.run_create_plan_workflow")
-    @patch("mcp_coder.cli.commands.create_plan.resolve_llm_method")
-    @patch("mcp_coder.cli.commands.create_plan.parse_llm_method_from_args")
-    def test_claude_cwd_is_project_dir(
-        self,
-        mock_parse_llm: MagicMock,
-        mock_resolve_llm: MagicMock,
-        mock_run_workflow: MagicMock,
-        mock_resolve_project: MagicMock,
-        mock_resolve_cwd: MagicMock,
-        mock_resolve_flags: MagicMock,
-    ) -> None:
-        """Claude's working directory comes from --project-dir, not the shell cwd."""
-        project_dir = Path("/test/project")
-        mock_resolve_project.return_value = project_dir
-        mock_resolve_cwd.return_value = project_dir
-        mock_resolve_llm.return_value = ("claude", "cli argument")
-        mock_parse_llm.return_value = "claude"
-        mock_resolve_flags.return_value = (False, False)
-        mock_run_workflow.return_value = 0
-
-        args = MagicMock()
-        args.issue_number = 123
-        args.project_dir = "/test/project"
-        args.llm_method = "claude"
-        args.mcp_config = None
-        args.settings = None
-        args.update_issue_labels = None
-        args.post_issue_comments = None
-
-        result = execute_create_plan(args)
-
-        assert result == 0
-        mock_resolve_cwd.assert_called_once_with(project_dir)
-        mock_run_workflow.assert_called_once_with(
-            123, project_dir, "claude", None, None, False, False
-        )
-
-    @patch("mcp_coder.cli.commands.create_plan.resolve_project_dir")
-    def test_invalid_project_dir_returns_error(
-        self,
-        mock_resolve_project: MagicMock,
-        caplog: pytest.LogCaptureFixture,
-    ) -> None:
-        """An invalid --project-dir returns error code 1."""
-        import logging
-
-        mock_resolve_project.side_effect = ValueError("Directory does not exist")
-
-        args = MagicMock()
-        args.issue_number = 123
-        args.project_dir = "/nonexistent/invalid/path"
-        args.llm_method = "claude"
-        args.mcp_config = None
-
-        with caplog.at_level(logging.DEBUG):
-            result = execute_create_plan(args)
-
-        assert result == 1
-        assert "Directory does not exist" in caplog.text
-        assert "Invalid project directory" in caplog.text
+        assert execute_create_plan(args, ctx) == 1

@@ -32,7 +32,7 @@ pytestmark = pytest.mark.install_integration
 
 
 def _namespace(**overrides: Any) -> argparse.Namespace:
-    """Build the Namespace add_install_parser would produce.
+    """Build the Namespace the install command's arguments would produce.
 
     Layers this module's local+sync-by-default needs on top of the
     shared helper's git/editable defaults.
