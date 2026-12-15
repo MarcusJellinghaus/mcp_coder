@@ -345,6 +345,7 @@ Watch issues' Jenkins builds and GitHub labels, print one line per event, and en
 
 ```bash
 mcp-coder watch [--issue N | --issues LIST] [--epic N] [--repo NAME] [OPTIONS]
+mcp-coder watch --follow FILE
 ```
 
 | Mode | Option | Ends on |
@@ -359,6 +360,7 @@ mcp-coder watch [--issue N | --issues LIST] [--epic N] [--repo NAME] [OPTIONS]
 - `--since MINUTES|HH:MM[:SS]` (not with `--issue`) also reports failures since then. `--watch-only` reports only what happens after start.
 - Failed and stalled builds' logs are saved to `--log-dir` (default `.scratch`). `--output FILE` also writes stdout to FILE, which must not exist.
 - Needs a GitHub token and the Jenkins settings. Engine log records stay off stdout.
+- `--follow FILE` prints the event lines (`[HH:MM:SS] …` and `  label:` lines) of a watch's `--output` FILE as it grows, resuming from `FILE.cursor`, and ends after the `RESULT:` line; no other watch option allowed. Exit codes: 0 after `RESULT:`, 1 FILE gone or stdout failed, 3 its parent process is gone or 35 min without a new line.
 
 Exit codes: 0 a result, 2 bad arguments / no GitHub token / config problem / `--output` exists / an entry not in the issue cache, 3 Jenkins not configured or failing for 5 minutes, 1 crash.
 

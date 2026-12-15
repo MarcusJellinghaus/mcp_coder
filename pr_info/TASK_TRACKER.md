@@ -31,9 +31,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: `mcp-coder watch --follow FILE` ([step_2.md](./steps/step_2.md))
 
-- [ ] Implementation: `TestFollow` tests, then `WATCH_DEFAULTS`, `--follow` option, check in `validate_watch`, dispatch in `execute_watch`, `docs/cli-reference.md`
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: `TestFollow` tests, then `WATCH_DEFAULTS`, `--follow` option, check in `validate_watch`, dispatch in `execute_watch`, `docs/cli-reference.md`
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 3: `/jenkins_watch` skill calls `mcp-coder watch` ([step_3.md](./steps/step_3.md))
 

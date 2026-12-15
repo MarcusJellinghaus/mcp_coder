@@ -192,6 +192,79 @@ class TestArguments:
         assert args.output is None
         assert args.watch_only is False
         assert args.since is None
+        assert args.follow is None
+
+
+# One argv per WATCH_DEFAULTS key, each moving that option off its default.
+FOLLOW_OTHER_OPTIONS: dict[str, list[str]] = {
+    "issue": ["--issue", "43"],
+    "issues": ["--issues", "43"],
+    "epic": ["--epic", "5"],
+    "repo": ["--repo", "other"],
+    "idle": ["--idle", "5"],
+    "stall": ["--stall", "5"],
+    "report": ["--report", "5"],
+    "output": ["--output", "x.out"],
+    "watch_only": ["--watch-only"],
+    "since": ["--since", "30"],
+    "log_dir": ["--log-dir", "logs"],
+}
+
+
+class TestFollow:
+    """``--follow FILE``: alone, no hub import, crash exit 1."""
+
+    def test_other_options_cover_every_default(self) -> None:
+        assert FOLLOW_OTHER_OPTIONS.keys() == watch.WATCH_DEFAULTS.keys()
+
+    @pytest.mark.parametrize(
+        "argv", FOLLOW_OTHER_OPTIONS.values(), ids=FOLLOW_OTHER_OPTIONS.keys()
+    )
+    def test_follow_with_another_option_exit_2(
+        self, argv: list[str], capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        with pytest.raises(SystemExit) as exc_info:
+            _main("--follow", "f.out", *argv)
+        assert exc_info.value.code == 2
+        captured = capsys.readouterr()
+        assert captured.out == ""
+        assert "--follow" in captured.err
+
+    def test_follow_allows_log_level(self) -> None:
+        parser = create_parser()
+        args = parser.parse_args(["--log-level", "DEBUG", "watch", "--follow", "f.out"])
+        watch.validate_watch(args, parser)
+        assert args.follow == Path("f.out")
+
+    def test_follow_dispatches_without_hub_import(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        file = tmp_path / "watch_1.out"
+        file.write_text(
+            "[10:00:00] #12 running\n  log: x\n[10:00:01] RESULT: idle\n",
+            encoding="utf-8",
+        )
+        # An import of either module now raises ImportError.
+        monkeypatch.setitem(sys.modules, "mcp_coder.hub.core.watch", None)
+        monkeypatch.setitem(sys.modules, "mcp_coder.hub.core.repos", None)
+        assert _execute("--follow", str(file)) == 0
+        assert capsys.readouterr().out == (
+            "[10:00:00] #12 running\n[10:00:01] RESULT: idle\n"
+        )
+
+    def test_follow_crash_exit_1(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        def crash(file: Path) -> int:
+            del file
+            raise RuntimeError("boom")
+
+        monkeypatch.setattr(watch, "follow", crash)
+        assert _execute("--follow", "f.out") == 1
+        assert "mcp-coder watch: crashed: boom" in capsys.readouterr().err
 
 
 class TestStartChecks:
