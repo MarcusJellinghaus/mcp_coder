@@ -906,3 +906,8 @@ _.fixture_quiet_setup
 # injected by pytest.
 _.fixture_resolvers
 _.fixture_fc_resolvers
+
+# tests/hub/core/watch/ - fixtures registered via @pytest.fixture(name="scripted")
+# and @pytest.fixture(name="make_harness"), injected by pytest.
+_.fixture_scripted
+_.fixture_make_harness

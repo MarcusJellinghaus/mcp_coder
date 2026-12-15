@@ -1,0 +1,151 @@
+"""Watch contract scenarios "Start and exit" (``docs/hub/watch-contract.md``), mode ``issue``."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterator
+from dataclasses import replace
+from datetime import timedelta
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from mcp_coder.hub.core.watch.options import WatchOptions
+from tests.hub.core.watch.harness import (
+    START,
+    WatchHarness,
+    issue_entry,
+    make_build,
+)
+
+MakeHarness = Callable[..., WatchHarness]
+
+NEWEST = "[HH:MM:SS] newest {status:<8} #7  mcp_coder - #43 - implement - #7"
+REVIEW = "status-07:code-review"
+NEXT_REVIEW = "[HH:MM:SS] next: /implementation_review_supervisor"
+
+
+@pytest.fixture(name="make_harness")
+def fixture_make_harness(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[MakeHarness]:
+    """Return a factory of mode-``issue`` harnesses for issue 43; stop them after."""
+    made: list[WatchHarness] = []
+
+    def make(**overrides: Any) -> WatchHarness:
+        options = WatchOptions(
+            mode="issue", entries=(issue_entry(),), log_dir=tmp_path / "logs"
+        )
+        harness = WatchHarness(tmp_path, monkeypatch, replace(options, **overrides))
+        made.append(harness)
+        return harness
+
+    yield make
+    for harness in made:
+        harness.stop()
+
+
+@pytest.mark.parametrize("status", ["failure", "unstable", "aborted"])
+def test_wc01_failed_newest_build_before_start_is_a_problem(
+    make_harness: MakeHarness, status: str
+) -> None:
+    harness = make_harness()
+    harness.cache.set_issue(labels=["status-06:implementing"])
+    harness.jenkins.builds = [make_build(7, status=status)]
+
+    harness.start()
+
+    assert harness.run(timedelta(minutes=5)) == 0
+    assert harness.lines() == [
+        NEWEST.format(status=status),
+        "[HH:MM:SS] label: status-06:implementing",
+        "[HH:MM:SS] RESULT: problem",
+    ]
+    assert not harness.options.log_dir.exists()
+
+
+@pytest.mark.parametrize("with_build", [True, False])
+def test_wc02_read_at_start_decides_after_a_successful_build(
+    make_harness: MakeHarness, with_build: bool
+) -> None:
+    harness = make_harness()
+    harness.cache.set_issue(labels=[REVIEW])
+    if with_build:
+        harness.jenkins.builds = [make_build(7, status="success")]
+
+    harness.start()
+
+    assert harness.run(timedelta(minutes=5)) == 0
+    newest = [NEWEST.format(status="success")] if with_build else []
+    assert harness.lines() == newest + [
+        f"[HH:MM:SS] label: {REVIEW}",
+        NEXT_REVIEW,
+        f"[HH:MM:SS] RESULT: your-turn {REVIEW}",
+    ]
+
+
+def test_wc03_watch_only_decides_on_the_first_read_after_start(
+    make_harness: MakeHarness,
+) -> None:
+    harness = make_harness(watch_only=True)
+    harness.cache.set_issue(labels=[REVIEW])
+    harness.jenkins.builds = [make_build(7, status="failure")]
+
+    harness.start()
+    assert harness.lines() == ["[HH:MM:SS] watching 43; 1 builds known"]
+
+    assert harness.run(timedelta(minutes=5)) == 0
+    assert harness.lines() == [
+        "[HH:MM:SS] watching 43; 1 builds known",
+        f"[HH:MM:SS] label: {REVIEW}",
+        NEXT_REVIEW,
+        f"[HH:MM:SS] RESULT: your-turn {REVIEW}",
+    ]
+
+
+def test_wc13_jenkins_failing_from_the_first_poll_ends_after_five_minutes(
+    make_harness: MakeHarness,
+) -> None:
+    harness = make_harness()
+    harness.cache.set_issue(labels=["status-06:implementing"])
+    harness.jenkins.error = "down"
+
+    harness.start()
+
+    assert harness.run(timedelta(minutes=10)) == 3
+    assert harness.lines() == [
+        "[HH:MM:SS] label: status-06:implementing",
+        "[HH:MM:SS] Jenkins error: down",
+        "[HH:MM:SS] Jenkins error: down",
+        "[HH:MM:SS] RESULT: jenkins-error",
+    ]
+    assert harness.clock() - START == timedelta(minutes=5)
+
+
+def test_wc15_failing_issue_cache_opens_the_gate_and_ends_idle(
+    make_harness: MakeHarness,
+) -> None:
+    harness = make_harness()
+    harness.cache.error = "down"
+
+    harness.start()
+
+    assert harness.run(timedelta(minutes=30)) == 0
+    assert harness.lines() == [
+        "[HH:MM:SS] GitHub check failed: down; watching the builds only",
+        "[HH:MM:SS] watching 43; 0 builds known",
+        "[HH:MM:SS] RESULT: idle",
+    ]
+    assert harness.clock() - START == timedelta(minutes=20)
+    assert harness.err == []
+
+
+def test_entry_not_in_the_issue_cache_exits_2(make_harness: MakeHarness) -> None:
+    harness = make_harness()
+    harness.cache.issues["mcp_coder"] = {}
+
+    harness.start()
+
+    assert harness.run(timedelta(minutes=5)) == 2
+    assert harness.out == []
+    assert harness.err == ["me/mcp_coder#43: not in the issue cache"]

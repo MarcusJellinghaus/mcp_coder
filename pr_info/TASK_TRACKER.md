@@ -55,9 +55,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 6: Watch core — package, start gate, errors, idle, `run_watch`, test harness — [step_6.md](./steps/step_6.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 7: Single-issue mode — builds, saved logs, stuck, waiting, stalled, heartbeat, label results — [step_7.md](./steps/step_7.md)
 
