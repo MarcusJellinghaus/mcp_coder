@@ -25,3 +25,20 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-15
+
+**Findings**:
+
+`pr_info/steps/step_2.md:55` — low — All three `test_non_int_is_success` cases (`True`, `False`, `object()`) already take the success path in today's `_finish`, so these tests pass before the change. That conflicts with the LLM prompt's "see them fail" (`step_2.md:7`). Mark the test as a regression guard, as round 1 did for `test_no_fields_gives_todays_field_list` in step 1.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_2.md (~line 55), mark `test_non_int_is_success` (cases True, False, object()) as a regression guard that already passes before the change. Exempt it from the 'see them fail' instruction at step_2.md:7, the same way step 1 exempts `test_no_fields_gives_todays_field_list`.
+
+**Changes**:
+
+applied
+applied
