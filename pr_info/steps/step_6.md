@@ -56,7 +56,12 @@ class StepOutput:
 
 class Watch:
     def __init__(self, options: WatchOptions, *, log_cache: LogCache,
-                 labels: LabelCatalogue) -> None: ...
+                 labels: LabelCatalogue, registry: RepoRegistry) -> None: ...
+    # registry: the one the engine uses (same provider as build_watch_engine's
+    # registry_provider; HubSnapshot carries none). Used for build_issue
+    # (<n> builds known, step 7 build lines, step 9 registry_key) and to map
+    # Entry.key (full name) to its snapshot.repos[<section>] name (gate,
+    # repo-error lines, "<section> #<issue>" names).
     def step(self, snapshot: HubSnapshot | None, now: datetime) -> StepOutput: ...
 
 # watch/lines.py — pure formatters
@@ -71,7 +76,8 @@ class LatestSnapshot:                       # latest-wins slot, thread-safe
     def take(self, timeout: float) -> HubSnapshot | None: ...
 def run_watch(options: WatchOptions, *, out: TextIO | None = None, err: TextIO | None = None,
               clock: Callable[[], datetime] = utc_now, engine_factory=build_watch_engine,
-              log_cache: LogCache | None = None, poll_seconds: float = 1.0) -> int: ...
+              log_cache: LogCache | None = None, registry_provider: RegistryProvider | None = None,
+              poll_seconds: float = 1.0) -> int: ...
 ```
 
 ## HOW
@@ -79,10 +85,10 @@ def run_watch(options: WatchOptions, *, out: TextIO | None = None, err: TextIO |
 - `Watch` keeps one private mutable state dataclass (per entry: printed labels, empty-read count, label first-seen time, printed `waiting:` text; global: started, Jenkins error start, GitHub error flags, last `last_fetched` per repo, last listed time, idle anchor, seen finished builds).
 - Rows of an entry: `row.key == entry.key` in `snapshot.rows` (context rows included; never `notify.compared_rows`). A closed issue is not a row: read `snapshot.issues[key]["state"]`.
 - New issue read of a repo: `snapshot.repos[name].last_fetched` changed since the last step.
-- Jenkins state: `snapshot.global_facts[EXECUTORS]` with `error` → failure; with a value → good. Listed time = `fetched_at` of the last good `BUILD_LIST`.
+- Jenkins state: `snapshot.global_facts[EXECUTORS]` with `error` → failure; with a value → good. No `EXECUTORS` fact while `snapshot.sources["jenkins"].last_error` is set → failure too (a failed first poll publishes no fact: `mark_error` only marks facts already published, WC-13). The `<error>` of the `Jenkins error:` line is `snapshot.sources["jenkins"].last_error`. Listed time = `fetched_at` of the last good `BUILD_LIST`.
 - Display name of an entry in stderr lines: `entry.name or f"{entry.key[0]}#{entry.key[1]}"` (mode `issue` has `name == ""`, so its not-in-cache line reads `me/mcp_coder#43: not in the issue cache`, never `: not in the issue cache`).
 - GitHub check lines: edges of `snapshot.sources["issue_cache"].last_error`, `snapshot.sources["pr_health"].last_error` and `snapshot.repos[name].error` of watched repos (`<section>: <error>`); print once per change.
-- `run_watch`: `out`/`err` default to `sys.stdout`/`sys.stderr` at call time (so `--output`'s `Tee` is used); `cache = log_cache or open_log_cache()`; `labels = load_label_catalogue()`; `engine, scope = engine_factory(slot.put, quiet_after=options.stall, log_cache=cache, clock=clock)`; `scope.set_keys([e.key for e in options.entries] + ([options.epic] if options.epic else []))` before `engine.start()` — mode epic always watches the epic's own key, so `IssueCacheSource` reads it also when closed and shows its repo; only mode all (no entries, no epic) calls `set_keys([])`; `engine.stop()` in `finally`. Lines are written with a trailing newline and flushed one by one.
+- `run_watch`: `out`/`err` default to `sys.stdout`/`sys.stderr` at call time (so `--output`'s `Tee` is used); `cache = log_cache or open_log_cache()`; `labels = load_label_catalogue()`; `registry_provider` (default `RegistryLoader().current`) is passed to `engine_factory(slot.put, registry_provider=registry_provider, quiet_after=options.stall, log_cache=cache, clock=clock)` and its current registry to `Watch(..., registry=...)`, so both use the same registry; `scope.set_keys([e.key for e in options.entries] + ([options.epic] if options.epic else []))` before `engine.start()` — mode epic always watches the epic's own key, so `IssueCacheSource` reads it also when closed and shows its repo; only mode all (no entries, no epic) calls `set_keys([])`; `engine.stop()` in `finally`. Lines are written with a trailing newline and flushed one by one.
 - `hub/core/watch` imports nothing from `cli`, `jenkins_tools` or `argparse`.
 
 ## ALGORITHM (`Watch.step`, this step's part)
@@ -105,7 +111,8 @@ lines += github_source_lines(snapshot)       # failed / works again, once per ch
 lines += label lines of each repo with a new read (before the watching line, WX-36)
 lines += repo_error_lines(snapshot)          # once per change
 lines += jenkins_error_lines_or_result(...)  # "Jenkins error: e" at outage start; after 5 min: again + RESULT jenkins-error, exit 3
-if not started: open the gate when Jenkins is good and every watched repo has last_fetched or error;
+if not started: open the gate when Jenkins is good and (every watched repo has last_fetched or error,
+    or snapshot.sources["issue_cache"].last_error is set — a failed run leaves RepoState untouched, WC-15, WC-65);
     then not-in-cache check (exit 2), start-check result or "watching …; <n> builds known"
 else: label results (WHOSE_TURN) once the row's build is not running; idle timer (no build ran, no label holds)
 ```
@@ -130,7 +137,7 @@ while True:
 
 - Registry with sections `mcp_coder` (`https://github.com/me/mcp_coder`, `Windows-Agents/Executor`) and `other` (`https://github.com/owner/repo`, same job); builds named `mcp_coder - #43 - <step> - #<n>`.
 - `FakeJenkins`: scripted `ExecutorSummary`, build list, console logs and console progress; a settable error raising `JenkinsError`. Real `JenkinsSource(client_factory=lambda: fake, config_mtime=lambda: 0.0, capacity_reader=…, clock=clock, quiet_after=…, log_cache_factory=lambda: cache)`.
-- Real `IssueCacheSource(keys=scope.keys, launch_preview=False)` with `issue_cache.build_cached_issues_by_repo` monkeypatched (as `tests/hub/core/test_app_watch.py` does); scripted issues per repo, a settable exception, per-repo failures.
+- Real `IssueCacheSource(keys=scope.keys, launch_preview=False)` with all four functions its `poll` calls faked through the existing `g2` / `G2` fakes (`tests/hub/core/sources/test_issue_cache.py`): `build_cached_issues_by_repo`, `get_authenticated_username` (sets `ME`), `load_sessions_strict` and `get_issue_cache_last_checked`. `last_checked` returns the `FakeClock` time and advances on each scripted read, so `last_fetched` follows the fake clock and no real GitHub call or wall-clock time is used. Scripted issues per repo, a settable exception, per-repo failures.
 - `FakeSource("pr_health")` with scripted `PR` facts.
 - `FakeSource("sessions")` with scripted live sessions per issue key (the facts `SessionsSource` publishes), so WC-91 (step 7) can put a live session in the snapshot.
 - `LogCache(tmp_path / "cache")`, `FakeClock`, `hub.json` in `tmp_path` (launch toggles per test).
