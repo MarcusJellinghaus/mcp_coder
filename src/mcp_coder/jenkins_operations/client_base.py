@@ -68,7 +68,7 @@ class JenkinsClientBase:
 
         This is the public probe seam: it is the one place that reaches into
         python-jenkins' internals, so callers (``_wrap_jenkins_error``,
-        ``cli.commands.verify_jenkins``) need no protected access of their own.
+        ``jenkins_operations.verify_jenkins``) need no protected access of their own.
 
         Returns:
             The library's session, authenticated where possible.

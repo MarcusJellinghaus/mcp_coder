@@ -16,7 +16,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from mcp_coder.cli.commands.verify_formatting import _LABEL_MAP
+from mcp_coder.cli.commands.verify.formatting import _LABEL_MAP
 from mcp_coder.llm.providers.langchain._config_diagnostics import (
     _UNSET_TARGET,
     NON_URL_TARGETS,

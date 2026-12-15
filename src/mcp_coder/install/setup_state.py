@@ -325,3 +325,93 @@ def check_setup(
         if not ok:
             return SetupCheckResult("outdated", f"{step.label} check failed", output)
     return SetupCheckResult("current")
+
+
+SetupProblem = tuple[str, str]  # (status "ok"|"warning"|"error", message)
+SetupState = tuple[str, str | None, SetupProblem | None]
+
+
+def _static_problems(project_dir: Path, config: SetupConfig) -> list[SetupProblem]:
+    """Resolve ``argv[0]`` / ``check[0]`` and look for declared inputs.
+
+    Steps after the ``python`` built-in are looked up venv-first. While the
+    project has no venv interpreter yet, an unresolvable command there is only
+    a warning: the built-in may install it. Missing declared inputs are
+    warnings.
+
+    Args:
+        project_dir: Path to the project directory.
+        config: The loaded setup configuration.
+
+    Returns:
+        ``(status, message)`` per problem found; no step is run.
+    """
+    has_venv = venv_python(project_dir / ".venv") is not None
+    after_python = False
+    problems: list[SetupProblem] = []
+    for step in config.steps:
+        if step.argv is None:
+            after_python = after_python or step.builtin == "python"
+            continue
+        path = setup_env_overlay(project_dir, after_python).get("PATH")
+        status = "warning" if after_python and not has_venv else "error"
+        if resolve_executable(step.argv[0], project_dir, path=path) is None:
+            problems.append((status, f"{step.label}: {step.argv[0]!r} not found"))
+        if step.check and (
+            resolve_executable(step.check[0], project_dir, path=path) is None
+        ):
+            problems.append(
+                (status, f"{step.label}: check {step.check[0]!r} not found")
+            )
+        for input_path in step.inputs:
+            if not (project_dir / input_path).is_file():
+                problems.append(
+                    ("warning", f"{step.label}: input {input_path!r} not found")
+                )
+    return problems
+
+
+def _setup_state(project_dir: Path, config: SetupConfig) -> SetupState:
+    """Return (status, state text, problem) from check_setup.
+
+    Args:
+        project_dir: Path to the project directory.
+        config: The loaded setup configuration.
+
+    Returns:
+        The status of the state (``ok`` for current, else ``warning``) and its
+        text; or, when a ``check`` cannot start (error) or times out
+        (warning), that status, no text and the problem row.
+    """
+    try:
+        result = check_setup(project_dir, config, skip_overrides=False)
+    except SetupCheckError as exc:
+        status = "warning" if exc.timed_out else "error"
+        return status, None, (status, str(exc))
+    if result.status == "current":
+        return "ok", "current", None
+    if result.status == "outdated":
+        return "warning", f"outdated: {result.reason}", None
+    cause = f": {result.reason}" if result.reason else ""
+    return "warning", f"no record{cause}", None
+
+
+def diagnose_setup(
+    project_dir: Path, config: SetupConfig
+) -> tuple[list[SetupProblem], SetupState | None]:
+    """Static problems and, when the config has steps, the setup state from check_setup.
+
+    The state comes from the same check ``mcp-coder setup --check`` runs,
+    ``check`` commands included.
+
+    Args:
+        project_dir: Path to the project directory.
+        config: The loaded setup configuration.
+
+    Returns:
+        The static problems, and the setup state or None when the config has
+        no steps.
+    """
+    problems = _static_problems(project_dir, config)
+    state = _setup_state(project_dir, config) if config.steps else None
+    return problems, state

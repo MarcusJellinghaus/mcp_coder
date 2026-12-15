@@ -276,8 +276,8 @@ def _resolvable_formatter(
 ) -> Generator[None, None, None]:
     """Let toolkit loads and formatter pre-flights pass in bare project dirs.
 
-    Patches the toolkit verify behind check_formatter_config and the verify
-    toolkit rows to report nothing. Unless the test is marked
+    Patches the toolkit verify behind check_formatter_config to report
+    nothing. Unless the test is marked
     ``real_toolkit_config``, also supplies ``toolkit = "mcp-tools-py"`` where
     no config names a toolkit, and makes the registry lookup return
     PythonToolkit, so tests never depend on installed mcp_coder.toolkits
@@ -308,12 +308,6 @@ def _resolvable_formatter(
         stack.enter_context(
             patch(
                 "mcp_coder.workflow_steps.commit.verify_toolkit",
-                lambda _l, _p, _a: [],
-            )
-        )
-        stack.enter_context(
-            patch(
-                "mcp_coder.cli.commands.verify_toolkit_rows.verify_toolkit",
                 lambda _l, _p, _a: [],
             )
         )

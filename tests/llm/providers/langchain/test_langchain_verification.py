@@ -500,6 +500,6 @@ class TestModelCheckLabel:
     """Without a label entry the row renders as the raw dict key."""
 
     def test_label_map_entry(self) -> None:
-        from mcp_coder.cli.commands.verify_formatting import _LABEL_MAP
+        from mcp_coder.cli.commands.verify.formatting import _LABEL_MAP
 
         assert _LABEL_MAP["model_check"] == "Model available"

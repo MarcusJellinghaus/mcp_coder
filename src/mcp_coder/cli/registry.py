@@ -106,8 +106,8 @@ COMMANDS: tuple[CommandEntry, ...] = (
     CommandEntry(
         "verify",
         "Check config, git, GitHub, Jenkins, Claude CLI, LLM provider and MCP servers",
-        handler=f"{_CMD}.verify:execute_verify",
-        configure=f"{_CMD}.verify:configure_verify",
+        handler=f"{_CMD}.verify.command:execute_verify",
+        configure=f"{_CMD}.verify.command:configure_verify",
     ),
     CommandEntry(
         "prompt",

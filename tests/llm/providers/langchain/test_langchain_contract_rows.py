@@ -19,7 +19,7 @@ from unittest.mock import patch
 
 import pytest
 
-from mcp_coder.cli.commands.verify_formatting import _LABEL_MAP, _format_section
+from mcp_coder.cli.commands.verify.formatting import _LABEL_MAP, _format_section
 from mcp_coder.llm.providers.langchain._config_diagnostics import ResolvedTarget
 from mcp_coder.llm.providers.langchain._provider_checks import _mask_api_key
 from mcp_coder.llm.providers.langchain.verification import verify_langchain

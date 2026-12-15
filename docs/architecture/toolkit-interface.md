@@ -138,7 +138,7 @@ Which session gets which grants:
 ### Verify
 
 `workflow_steps/commit.py::check_formatter_config`,
-`cli/commands/verify_toolkit_rows.py::toolkit_rows`:
+`cli/commands/verify/project_toolkit.py::toolkit_rows`:
 
 - Format pre-flight at workflow entry: calls `verify(project_dir, "format")`
   only, and only with `format_code` on and a non-empty `commit` binding. Its

@@ -51,7 +51,7 @@ Install hints name the most specific extra, never a raw PyPI package or the
 generic `[langchain]` meta extra. The LangChain specs live in
 `llm/providers/langchain/_product.py` (`BACKEND_EXTRAS`, `BASE_EXTRA`); the
 mlflow and python hints use literals in `llm/mlflow_verify.py` and
-`cli/commands/verify_sections.py`. `tests/test_pyproject_config.py` checks
+`cli/commands/verify/environment.py`. `tests/test_pyproject_config.py` checks
 every spec against `pyproject.toml`.
 
 import-linter keeps the langchain-family libraries (`langchain*`,
