@@ -47,7 +47,7 @@ Behaviour stays identical except for the listed deviations. Both C901 baseline e
 - **Lane flags are visible `if`s in the script:** gate 1, the pre-CI format commit, gate 2, the PR-feedback fetch.
 - **Category table stays review-owned** (`handoff._FAIL_REASONS`). No shared table.
 - **Review keeps its own formatter-config step.** The shared `workflow_steps.commit.require_formatter_config` would break the Jenkins pattern `MC-REVIEW-GENERAL-UNLOGGED` and drop Category and the lane Stage.
-- **No new per-step unit tests.** The existing tests drive every path through `run_review_workflow` with the helpers patched. New tests cover only the new units: the definition and `review_abort`.
+- **Step tests where the step only aborts.** The existing tests drive every path through `run_review_workflow` with the helpers patched. New tests cover the new units: the definition, `review_abort`, and, in a new `tests/workflows/review/test_steps.py` (per `docs/architecture/workflows.md`, "How to write a workflow", item 6), the step wrappers that only abort: `require_formatter_config`, `require_no_open_tasks`, `abort_round` and `fail_open_ci_finding`. Their helpers are patched where `steps.py` imports them.
 
 ### The script (target shape)
 
@@ -84,6 +84,7 @@ def review(run, *, state) -> int:
 - `src/mcp_coder/workflows/review/steps.py` (new step-wrapper module, after the rename)
 - `tests/workflows/review/test_definition.py`
 - `tests/workflows/review/test_review_abort.py`
+- `tests/workflows/review/test_steps.py` (new step-wrapper tests, step 5)
 
 ### Renamed
 
@@ -119,5 +120,5 @@ def review(run, *, state) -> int:
 2. `definition.py`: `ReviewDefinition`, `review_definition`, `review_config`.
 3. `handoff.review_abort`, with its tests.
 4. Runtime wiring: the existing `body` runs under `run_workflow` with `review_definition`; `raise review_abort(...)` replaces every `return _fail(...)`; the failure patch point moves to `failure_handling`; remove `_fail` and `test_handoff_fail.py`. The `noqa: C901` comments stay.
-5. Layered script: new `steps.py`, `RoundState` and the split script in `core.py`, `core.*` patch targets move to `steps.*`, add the import contract, remove both `noqa: C901`.
+5. Layered script: new `steps.py` with `test_steps.py`, `RoundState` and the split script in `core.py`, `core.*` patch targets move to `steps.*`, add the import contract, remove both `noqa: C901`.
 6. Docs: `workflows.md` and the `runtime.py` docstring.

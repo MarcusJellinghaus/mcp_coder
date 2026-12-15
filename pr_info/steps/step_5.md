@@ -2,13 +2,14 @@
 
 ## LLM prompt
 
-> Read `pr_info/steps/summary.md`, then implement `pr_info/steps/step_5.md`. Step 4 already runs review under `run_workflow` with `review_abort`. Update the review tests first (patch targets `core.*` → `steps.*`), then write the new `steps.py`, rewrite `core.py` as the script + entry point, add `core` to the `workflow_scripts` import contract and remove both `noqa: C901`. Behaviour must stay identical. Produce one commit.
+> Read `pr_info/steps/summary.md`, then implement `pr_info/steps/step_5.md`. Step 4 already runs review under `run_workflow` with `review_abort`. Update the review tests first (patch targets `core.*` → `steps.*`) and write `tests/workflows/review/test_steps.py`, then write the new `steps.py`, rewrite `core.py` as the script + entry point, add `core` to the `workflow_scripts` import contract and remove both `noqa: C901`. Behaviour must stay identical. Produce one commit.
 
 ## WHERE
 
 - New content: `src/mcp_coder/workflows/review/steps.py`: step wrappers and the loop constants.
 - Rewrite: `src/mcp_coder/workflows/review/core.py`: `RoundState`, the script and the entry point.
 - `.importlinter`: add `mcp_coder.workflows.review.core` to `source_modules` of `[importlinter:contract:workflow_scripts]`.
+- New: `tests/workflows/review/test_steps.py` (the old file of that name became `test_after_steps.py` in step 1).
 - Tests: see the Tests section below.
 
 ## WHAT: `RoundState` (in `core.py`)
@@ -147,6 +148,14 @@ Preserve:
 
 ## Tests (update first)
 
+New `tests/workflows/review/test_steps.py` (write first), following `docs/architecture/workflows.md` ("How to write a workflow", item 6). It covers the step wrappers that only abort. Build a `RunContext` with `review_definition(config)`. Patch each helper where `steps.py` imports it (`steps.check_formatter_config`, `steps.check_open_tasks_gate`, `steps.write_round_log`, `steps._flush_round_log`). Assert the abort with `pytest.raises(WorkflowAbort)`:
+- `require_formatter_config`: a formatter error → reason `general`; the `Error` field is the formatter error and `Stage` is the lane name. No error → returns `None`.
+- `require_no_open_tasks`: `("tasks", details)` → reason `tasks`, and the `Error` field is `details`. `(None, None)` → returns `None`.
+- `abort_round`: writes the round log with `changes` / `escalate_reason` set to the logged reason (`log_reason`, else `reason`), then does a whole-tree flush with `round_log_message(config, run_number, n)`, then raises. The abort carries `reason`, `Stage` "…, round n" and `Verdict` from `state.last_verdict`.
+- `fail_open_ci_finding`: a scoped flush with push of `state.pending_log` (`only=<path>`, the logged round's message), then reason `ci` with `Stage` "…, round 5". Without `pending_log`, no flush and the same abort.
+
+Existing test changes:
+
 - `conftest.py` `env`:
   - The `core.run_formatters`, `commit_changes`, `push_changes`, `get_latest_commit_sha` and `collect_branch_status` patches now target `steps`.
   - The `core.round_applied` patch now targets `after_steps.round_applied`, not `steps.round_applied`. The `steps.round_applied` wrapper looks the helper up through the `after_steps` module, so this patch takes effect. Patching `steps.round_applied` would miss whenever `core.py` holds its own binding (`from .steps import round_applied`), and the no-op tests in `test_core.py`, `test_core_round_outcomes.py` and `test_round_applied.py` would fail.
@@ -155,5 +164,5 @@ Preserve:
   - `monkeypatch.setattr(core, "run_formatters", ...)` (line 26) → `steps.run_formatters`.
 - `EMPTY_REPORT_RETRIES` now comes from `steps` (`test_core_failures.py`, `test_core_failure_detail.py`). `core.REVIEW_MAX_ROUNDS` stays valid (`core` imports it).
 - `test_output_lines.py`: the constant clock patch also covers `steps.time`, which the dismiss end line now reads. `core.next_run_number` and `core.time` stay.
-- `test_gates.py::TestGateWiredIntoCore`: the `core._resolve_context` patch stays valid.
+- `test_gates.py::TestGateWiredIntoCore`: `monkeypatch.setattr(core, "check_open_tasks_gate", ...)` (lines 145-148) → `steps.check_open_tasks_gate`; `core` no longer imports it. Only the `core._resolve_context` patch stays on `core`.
 - Keep these assertions as they are: `test_exception_traceback_is_logged_once` (`handoff` logger), `test_fix_task_exception_is_in_comment_not_round_log`, Category `"Branch moved"` in `test_core_flush_ci.py`, and `test_impl_dismiss_logs_round_and_nested_phases`.
