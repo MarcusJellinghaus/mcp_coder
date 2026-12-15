@@ -32,6 +32,11 @@ BuildKey = tuple[str, int]
 NOT_IN_CACHE = "  log download failed: not in the log cache"
 
 
+def _download_failed(exc: OSError) -> str:
+    """Return ``  log download failed: <error>``, as the old watcher prints it."""
+    return f"  log download failed: {exc}"
+
+
 def build_key(build: BuildInfo) -> BuildKey:
     """Return ``(job path, number)`` of a build."""
     return build.job_path, build.number
@@ -108,18 +113,22 @@ def failed_log_lines(
 
     Returns:
         The header, the label line and the scrubbed match lines; without a
-        cached log the ``log download failed`` line and the label line.
+        cached log, or when saving or reading it fails, the ``log download
+        failed`` line and the label line (the build's result still stands).
     """
     build = finished.build
     source = cache.path(build.job_path, build.number)
     label = [label_line] if label_line is not None else []
     if not source.is_file():
         return [NOT_IN_CACHE, *label]
-    log_dir.mkdir(parents=True, exist_ok=True)
     target = log_dir / watch_log_filename(build.number, build.display_name, saved_at)
-    shutil.copyfile(source, target)
-    with target.open(encoding="utf-8", errors="replace", newline="") as file:
-        text = file.read()
+    try:
+        log_dir.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, target)
+        with target.open(encoding="utf-8", errors="replace", newline="") as file:
+            text = file.read()
+    except OSError as exc:
+        return [_download_failed(exc), *label]
     block = log_block(text, target, clean=scrub_text)
     return [block.header, *label, *block.lines]
 
@@ -138,12 +147,14 @@ def stalled_lines(
 
     Returns:
         ``no new log output for <N> min: <build line>`` (without time stamp)
-        and ``  log: <path> (last 20 lines, not scanned)``.
+        and ``  log: <path> (last 20 lines, not scanned)``; when saving fails,
+        the ``log download failed`` line instead of the tail line.
     """
-    log_dir.mkdir(parents=True, exist_ok=True)
+    head = f"no new log output for {minutes} min: {describe(build)}"
     target = log_dir / watch_log_filename(build.number, build.display_name, saved_at)
-    save_log(target, "".join(f"{scrub_text(line)}\n" for line in tail.lines))
-    return [
-        f"no new log output for {minutes} min: {describe(build)}",
-        f"  log: {target} (last 20 lines, not scanned)",
-    ]
+    try:
+        log_dir.mkdir(parents=True, exist_ok=True)
+        save_log(target, "".join(f"{scrub_text(line)}\n" for line in tail.lines))
+    except OSError as exc:
+        return [head, _download_failed(exc)]
+    return [head, f"  log: {target} (last 20 lines, not scanned)"]

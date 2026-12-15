@@ -371,6 +371,20 @@ def test_wc32_failed_build_prints_its_log_block_and_saves_the_log(
     assert saved.read_bytes() == harness.log_cache.path(JOB, 7).read_bytes()
 
 
+def test_failed_build_whose_log_cannot_be_saved_is_still_a_problem(
+    make_harness: MakeHarness,
+) -> None:
+    harness = start_running(make_harness, IMPL)
+    harness.options.log_dir.write_text("a file, not a folder", encoding="utf-8")
+    harness.jenkins.finish(7, "failure", harness.clock(), SCANNED_LOG)
+
+    assert harness.run(LONG) == 0
+    lines = harness.lines()
+    assert lines[:4] == started(IMPL) + [build_line("failure")]
+    assert lines[4].startswith("  log download failed: ")
+    assert lines[5:] == [f"  label: {IMPL} → {FAILED}", ts("RESULT: problem")]
+
+
 def run_to_pr_created(make_harness: MakeHarness) -> WatchHarness:
     """Run WC-33 up to its ``PR created`` line."""
     harness = start_running(make_harness, PR_CREATING, step="create-pr")
@@ -449,6 +463,25 @@ def test_wc36_quiet_log_is_stalled(make_harness: MakeHarness) -> None:
     (saved,) = log_dir.iterdir()
     # The fake returns the same text on every check, so the tail repeats it.
     assert saved.read_text(encoding="utf-8").endswith("step 1\nstep 2\n")
+
+
+def test_stalled_build_whose_tail_cannot_be_saved_is_still_stalled(
+    make_harness: MakeHarness,
+) -> None:
+    harness = make_harness(stall=timedelta(minutes=30))
+    harness.options.log_dir.write_text("a file, not a folder", encoding="utf-8")
+    harness.cache.set_issue(labels=[IMPL])
+    harness.jenkins.builds = [make_build(7, status="running")]
+    harness.jenkins.progress[(JOB, 7)] = ("step 1\nstep 2\n", 14)
+    harness.start()
+
+    assert harness.run(timedelta(minutes=40)) == 0
+    lines = harness.lines()
+    assert lines[:4] == started(IMPL) + [
+        ts(f"no new log output for 30 min: {build_line('running')[11:]}")
+    ]
+    assert lines[4].startswith("  log download failed: ")
+    assert lines[5:] == [ts("RESULT: stalled")]
 
 
 def test_wc37_build_running_for_report_minutes_is_a_heartbeat(
