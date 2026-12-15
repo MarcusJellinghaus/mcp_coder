@@ -53,6 +53,10 @@ class StatusInfo:
     step: str | None = None
     # labels.json "flow": workflow position; None when the label has none
     flow: int | None = None
+    # labels.json "bots_follow_up": bots keep acting on a human-action label
+    bots_follow_up: bool = False
+    # labels.json vscodeclaude.commands, in file order
+    commands: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -129,6 +133,8 @@ def _status_info(entry: Mapping[str, Any]) -> StatusInfo:
         session_eligible=bool(commands),
         step=step,
         flow=entry.get("flow"),
+        bots_follow_up=bool(entry.get("bots_follow_up", False)),
+        commands=tuple(str(command) for command in commands),
     )
 
 
