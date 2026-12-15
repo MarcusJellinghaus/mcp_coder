@@ -25,9 +25,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 1: Baseline startup measurement — [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation (scratch probe run, "Before" table in `pr_info/startup_measurements.md`, probe deleted)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (scratch probe run, "Before" table in `pr_info/startup_measurements.md`, probe deleted)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: Set-status epilog to a light module (pure move) — [step_2.md](./steps/step_2.md)
 

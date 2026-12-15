@@ -52,6 +52,83 @@ Machine: <OS, Python version>. Times: min of 3 fresh interpreters.
 None (measurement only). Keep the probe code in this step file as the reference: step 16 recreates the
 same probe for the "After" table.
 
+## Probe used for the "Before" table
+`import mcp_coder.cli.main as m` binds the `main` function re-exported by `mcp_coder.cli`, not the
+module, so the child script uses `importlib.import_module`. The test prints its result (shown by the
+pytest tool's captured-output display).
+
+```python
+import json
+import platform
+import sys
+
+from mcp_coder.utils.subprocess_runner import execute_subprocess
+
+SCRIPT = r'''
+import sys, json, time, importlib
+t0 = time.perf_counter()
+import mcp_coder
+t1 = time.perf_counter()
+m = importlib.import_module("mcp_coder.cli.main")
+t2 = time.perf_counter()
+sys.argv = ["mcp-coder", *json.loads(sys.argv[1])]
+try:
+    try:
+        m.main()
+    except SystemExit:
+        pass
+finally:
+    names = list(sys.modules)
+    counts = {
+        "import_mcp_coder_s": t1 - t0,
+        "cli_main_own_s": t2 - t1,
+        "mcp_coder_modules": sum(1 for n in names if n == "mcp_coder" or n.startswith("mcp_coder.")),
+        "cli_commands_modules": sum(1 for n in names if n.startswith("mcp_coder.cli.commands.")),
+        "workflows_modules": sum(1 for n in names if n.startswith("mcp_coder.workflows.")),
+        "third_party_top_level": len(
+            {
+                t
+                for t in ({n.split(".")[0] for n in names} - set(sys.stdlib_module_names) - {"mcp_coder", "__main__"})
+                if not t.startswith("_")
+            }
+        ),
+    }
+    print("RESULT " + json.dumps(counts))
+'''
+
+ARGVS = [["--version"], ["--help"], ["check", "file-size", "--help"]]
+
+
+def _run(argv: list[str]) -> dict[str, float]:
+    result = execute_subprocess([sys.executable, "-c", SCRIPT, json.dumps(argv)])
+    assert result.return_code == 0, result.stderr
+    lines = [ln for ln in result.stdout.splitlines() if ln.startswith("RESULT ")]
+    assert lines, result.stdout + result.stderr
+    return json.loads(lines[-1][len("RESULT ") :])
+
+
+def test_startup() -> None:
+    rows = {}
+    for argv in ARGVS:
+        runs = [_run(argv) for _ in range(3)]
+        rows[" ".join(argv)] = {
+            "import_mcp_coder_s": min(r["import_mcp_coder_s"] for r in runs),
+            "cli_main_own_s": min(r["cli_main_own_s"] for r in runs),
+            "counts_per_run": [
+                [r["mcp_coder_modules"], r["cli_commands_modules"],
+                 r["workflows_modules"], r["third_party_top_level"]]
+                for r in runs
+            ],
+        }
+    print(json.dumps({
+        "machine": f"{platform.system()} {platform.release()} ({platform.version()}), "
+        f"Python {platform.python_version()}",
+        "rows": rows,
+    }, indent=2))
+```
+
+Run: `run_pytest_check(extra_args=["-p", "no:cacheprovider", "-s", "-o", "addopts=", ".scratch/test_probe_1766_startup.py"], timeout_seconds=300)`.
+
 ## LLM prompt
 > Read `pr_info/steps/summary.md` and `pr_info/steps/step_1.md`. Implement step 1 only: write the scratch
 > probe `.scratch/test_probe_1766_startup.py` as described, run it with pytest (`-p no:cacheprovider -s`
