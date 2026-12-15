@@ -390,6 +390,16 @@ class TestStartChecks:
         jenkins.assert_not_called()
         assert not run.calls
 
+    @pytest.mark.parametrize("repo", ["nourl", "badurl"])
+    def test_wc70_broken_repo_with_a_bare_entry_exit_2(
+        self, run: Recorder, repo: str, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        assert _execute("--issues", "owner/repo#12,12", "--repo", repo) == 2
+        captured = capsys.readouterr()
+        assert captured.out == ""
+        assert f"mcp-coder watch: error: --repo {repo}: " in captured.err
+        assert not run.calls
+
 
 class TestOptions:
     """The ``WatchOptions`` handed to ``run_watch``."""
@@ -424,6 +434,13 @@ class TestOptions:
         self, run: Recorder
     ) -> None:
         assert _execute("--issues", "owner/repo#12", "--repo", "nosuch") == 0
+        assert run.calls[0].entries == (Entry("owner/repo#12", ("owner/repo", 12)),)
+
+    @pytest.mark.parametrize("repo", ["nourl", "badurl"])
+    def test_wc69_broken_repo_is_fine_without_bare_entries(
+        self, run: Recorder, repo: str
+    ) -> None:
+        assert _execute("--issues", "owner/repo#12", "--repo", repo) == 0
         assert run.calls[0].entries == (Entry("owner/repo#12", ("owner/repo", 12)),)
 
     def test_wc69_repo_wins_over_a_section_with_the_same_repo_url(

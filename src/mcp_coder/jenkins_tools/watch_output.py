@@ -12,9 +12,7 @@ from datetime import time as clock_time
 from pathlib import Path
 
 from mcp_coder.jenkins_operations import BuildInfo
-from mcp_coder.jenkins_operations.builds import (
-    describe as describe,  # explicit re-export: watch.py imports it from here
-)
+from mcp_coder.jenkins_operations.builds import describe
 
 
 @dataclass(frozen=True)

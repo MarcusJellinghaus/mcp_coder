@@ -17,14 +17,13 @@ from pathlib import Path
 
 from mcp_coder.jenkins_operations.builds import describe
 from mcp_coder.jenkins_operations.console_log import log_block, watch_log_filename
-from mcp_coder.jenkins_operations.executor import is_unnamed
 from mcp_coder.jenkins_operations.log_cache import LogCache
 from mcp_coder.jenkins_operations.log_files import save_log
 from mcp_coder.jenkins_operations.models import BuildInfo
 
 from ..model import Fact, HubSnapshot, IssueKey
 from ..redaction import scrub_text
-from ..sources.jenkins import BUILD_LIST, FINISHED_BUILDS, BuildList, FinishedBuild
+from ..sources.jenkins import FINISHED_BUILDS, FinishedBuild
 from ..sources.log_growth import LogTail
 
 BuildKey = tuple[str, int]
@@ -88,19 +87,6 @@ def build_lines(
     """
     ordered = sorted(builds, key=lambda b: (b.timestamp, b.number))
     return [describe(b) for b in ordered if previous.get(build_key(b)) != b.status]
-
-
-def waits_for_agent(snapshot: HubSnapshot, job_path: str | None) -> bool:
-    """Return whether an unnamed running build of ``job_path`` waits for an agent."""
-    fact: Fact[BuildList] | None = snapshot.global_facts.get(BUILD_LIST)
-    if not job_path or fact is None or fact.error is not None or fact.value is None:
-        return False
-    return any(
-        build.job_path == job_path
-        and build.status == "running"
-        and is_unnamed(build.display_name, build.number)
-        for build in fact.value.builds
-    )
 
 
 def failed_log_lines(

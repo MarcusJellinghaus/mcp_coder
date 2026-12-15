@@ -16,7 +16,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 
-from mcp_coder.jenkins_operations.builds import PROBLEM_STATUSES
 from mcp_coder.jenkins_operations.console_log import LogExcerpt
 from mcp_coder.jenkins_operations.executor import is_unnamed, parse_build
 
@@ -54,11 +53,6 @@ class JenkinsCell:  # pylint: disable=too-many-instance-attributes
 
 
 JENKINS_CELL: CellKey[JenkinsCell] = CellKey("jenkins")
-
-
-def newest_build_failed(cell: JenkinsCell | None) -> bool:
-    """Return whether the row's newest build ended failure, unstable or aborted."""
-    return cell is not None and cell.status in PROBLEM_STATUSES
 
 
 class JenkinsCellContributor:

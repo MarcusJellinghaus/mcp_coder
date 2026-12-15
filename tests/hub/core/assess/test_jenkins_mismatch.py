@@ -440,10 +440,25 @@ def test_waiting_build_leaves_m3_unchanged() -> None:
 
 
 def test_waiting_on_job() -> None:
-    ctx = make_context(repos=REGISTRY, global_facts=_with_build_list(_unnamed(9)))
-    assert waiting_on_job(ctx, JOB) is True
-    assert waiting_on_job(ctx, "B/Executor") is False
-    assert waiting_on_job(make_context(repos=REGISTRY), JOB) is False
+    facts = _with_build_list(_unnamed(9))
+    assert waiting_on_job(facts, JOB) is True
+    assert waiting_on_job(facts, "B/Executor") is False
+    assert waiting_on_job(facts, None) is False
+    assert waiting_on_job(facts, "") is False
+    assert waiting_on_job(EXECUTORS_OK, JOB) is False
+
+
+def test_waiting_on_job_ignores_named_and_finished_builds() -> None:
+    named = _build(9, status="running", started=5, duration_min=None)
+    finished = dataclasses.replace(_unnamed(10), status="success")
+    assert waiting_on_job(_with_build_list(named, finished), JOB) is False
+
+
+def test_waiting_on_job_with_failed_build_list() -> None:
+    failed: dict[PartKey[Any], Fact[Any]] = {
+        BUILD_LIST: Fact(BuildList((JOB,), (_unnamed(9),)), NOW, error="boom"),
+    }
+    assert waiting_on_job(failed, JOB) is False
 
 
 def test_no_rule_fired_sets_no_mismatch_cell() -> None:

@@ -73,7 +73,7 @@ Every line outside a log block starts with `[HH:MM:SS] ` (local time). `<entry>`
 | `note:` | `[HH:MM:SS] note: <text>` | Epic mode: `note: epic #N: no sub-issues found; watching on[; the issue cache has no sub_issues / parent fields (mcp-workspace older than #453?)]`. `--since`: `note: <n> unnamed running build(s), e.g. waiting for an agent; an old failure they retry may be reported`. The old watcher's entry and token notes are gone (WX-11, WX-12, WX-23, WX-33) |
 | GitHub check failed | `[HH:MM:SS] GitHub check failed: <error>; watching the builds only` | Once when an `IssueCacheSource` or `PrHealthSource` fact turns to an error (WX-32), or a watched repo gets `snapshot.repos[name].error` (`<error>` = `<section>: <message>`, WX-37) |
 | GitHub check works again | `[HH:MM:SS] GitHub check works again` | Once when that source or repo recovers (WX-32, WX-37) |
-| build line | `[HH:MM:SS] <status padded to 8> #<n>  <display name>` | A new build or a status change (`describe` in `jenkins_tools/watch_output.py`) |
+| build line | `[HH:MM:SS] <status padded to 8> #<n>  <display name>` | A new build or a status change (`describe` in `jenkins_operations/builds.py`) |
 | start check | `[HH:MM:SS] newest <build line>` | The start check's newest finished build per watched row. Modes `issue`, `issues`, `epic`: the start check's result waits for the first issue read, as the not-in-cache check does (WC-64), so the GitHub-read `label:` lines come before it (WC-01, WC-68) |
 | heartbeat build | `[HH:MM:SS] still <build line>` | Before `heartbeat` / `EVENT: heartbeat`; no log block (WX-24) |
 | stalled build | `[HH:MM:SS] no new log output for <N> min: <build line>` | Before `stalled` / `EVENT: stalled`; then the tail line |

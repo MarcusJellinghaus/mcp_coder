@@ -6,14 +6,11 @@ from collections.abc import Mapping
 from datetime import timedelta
 from typing import Any
 
-import pytest
-
 from mcp_coder.hub.core.assess.base import RowDraft
 from mcp_coder.hub.core.assess.jenkins_cell import (
     JENKINS_CELL,
     JenkinsCell,
     JenkinsCellContributor,
-    newest_build_failed,
 )
 from mcp_coder.hub.core.memory import BuildExcerpt, RowMemory
 from mcp_coder.hub.core.model import Attention, CellMap, Fact, PartKey, RowFacts
@@ -261,23 +258,3 @@ def test_memory_fallback_has_no_tail() -> None:
     assert cell is not None
     assert cell.log_tail is None
     assert draft.attention == Attention.NONE
-
-
-def test_newest_build_failed_without_cell() -> None:
-    assert newest_build_failed(None) is False
-
-
-@pytest.mark.parametrize(
-    ("status", "failed"),
-    [
-        ("success", False),
-        ("running", False),
-        ("failure", True),
-        ("unstable", True),
-        ("aborted", True),
-    ],
-)
-def test_newest_build_failed_by_status(status: str, failed: bool) -> None:
-    cell = _cell(_facts(_build(412, status=status)))
-    assert cell is not None
-    assert newest_build_failed(cell) is failed

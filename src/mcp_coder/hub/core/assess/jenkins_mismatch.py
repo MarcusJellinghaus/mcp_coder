@@ -12,7 +12,9 @@ configured or unreachable.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import replace
+from typing import Any
 
 from mcp_coder.config.workflow_mapping import (
     BUSY_OF_STEP,
@@ -30,7 +32,7 @@ from mcp_coder.jenkins_operations.label_mismatch import (
 from mcp_coder.jenkins_operations.models import BuildInfo
 
 from ..cycles.base import cycle_repos
-from ..model import AssessContext, Attention, CellKey, Fact, RowFacts
+from ..model import AssessContext, Attention, CellKey, Fact, PartKey, RowFacts
 from ..sources.jenkins import (
     BUILD_LIST,
     EXECUTORS,
@@ -134,20 +136,25 @@ def mismatch_facts(
     )
 
 
-def waiting_on_job(ctx: AssessContext, job_path: str) -> bool:
+def waiting_on_job(
+    global_facts: Mapping[PartKey[Any], Fact[Any]], job_path: str | None
+) -> bool:
     """Return whether an unnamed running build of ``job_path`` waits for an agent.
 
+    Shared by the mismatch contributor (WX-35) and the watch's follow-up timer.
+
     Args:
-        ctx: The assess context; reads the ``BUILD_LIST`` global fact.
-        job_path: The executor job path to look at.
+        global_facts: The global facts of an assess context or a snapshot;
+            reads ``BUILD_LIST``.
+        job_path: The executor job path to look at; ``None`` or ``""`` for none.
 
     Returns:
         True when the poll's build list holds a running build of ``job_path``
-        without a display name of its own; False when the fact is missing or
-        failed.
+        without a display name of its own; False without a job path or when
+        the fact is missing or failed.
     """
-    fact: Fact[BuildList] | None = ctx.global_facts.get(BUILD_LIST)
-    if fact is None or fact.error is not None or fact.value is None:
+    fact: Fact[BuildList] | None = global_facts.get(BUILD_LIST)
+    if not job_path or fact is None or fact.error is not None or fact.value is None:
         return False
     return any(
         build.job_path == job_path
@@ -175,8 +182,7 @@ class JenkinsMismatchContributor:
             result is not None
             and result.kind in _QUEUE_SENSITIVE
             and inputs.step
-            and facts.repo.executor_job_path
-            and waiting_on_job(ctx, facts.repo.executor_job_path)
+            and waiting_on_job(ctx.global_facts, facts.repo.executor_job_path)
         ):
             # An agentless build may be this step's next build: count it as queued.
             result = check_label_mismatch(

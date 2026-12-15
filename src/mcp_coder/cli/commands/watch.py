@@ -206,6 +206,15 @@ def parse_entries(text: str, repo: str | None, cwd: Path) -> list[ParsedEntry]:
     return entries
 
 
+def _needs_repo(args: argparse.Namespace) -> bool:
+    """Return whether ``--repo`` resolves an entry: ``--issue``, ``--epic`` or a bare N."""
+    if args.issue is not None or args.epic is not None:
+        return True
+    items = (item.strip() for item in (args.issues or "").split(","))
+    matches = (_ITEM.fullmatch(item) for item in items if item)
+    return any(match is not None and not match["repo"] for match in matches)
+
+
 def _resolve(
     args: argparse.Namespace, cwd: Path
 ) -> tuple[list[ParsedEntry], ParsedEntry | None]:
@@ -318,7 +327,12 @@ def _watch(args: argparse.Namespace) -> int:
         _error(str(exc))
         return 2
     repo_errors = {str(name): error for name, error in registry.errors.items()}
-    if args.repo and "/" not in args.repo and args.repo in repo_errors:
+    if (
+        args.repo
+        and "/" not in args.repo
+        and args.repo in repo_errors
+        and _needs_repo(args)
+    ):
         _error(f"--repo {args.repo}: {repo_errors[args.repo]}")
         return 2
     try:
