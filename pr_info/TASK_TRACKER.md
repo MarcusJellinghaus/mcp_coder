@@ -83,9 +83,9 @@ See [step_7.md](./steps/step_7.md)
 
 See [step_8.md](./steps/step_8.md)
 
-- [ ] Implementation (tests + production code + docs)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code + docs)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 

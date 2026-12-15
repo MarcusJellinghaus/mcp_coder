@@ -10,6 +10,7 @@ import pytest
 from mcp_coder.hub.core.assess.jenkins_cell import JENKINS_CELL, JenkinsCell
 from mcp_coder.hub.core.columns.jenkins import JENKINS_COLUMN
 from mcp_coder.hub.core.model import CellMap, RowView
+from mcp_coder.jenkins_operations.console_log import LogExcerpt, LogMatch
 from tests.hub.builders import NOW, make_row
 
 START = NOW - timedelta(minutes=23)
@@ -105,6 +106,78 @@ def test_tooltip_parses_display_name() -> None:
 
 def test_tooltip_without_cell() -> None:
     assert JENKINS_COLUMN.tooltip(_row(None)) is None
+
+
+def _with_excerpt(matches: list[LogMatch], total: int | None = None) -> RowView:
+    excerpt = LogExcerpt(
+        matches=tuple(matches), total=len(matches) if total is None else total
+    )
+    return _row(dataclasses.replace(FAILURE, excerpt=excerpt))
+
+
+def _last_line(row: RowView) -> str:
+    tooltip = JENKINS_COLUMN.tooltip(row)
+    assert tooltip is not None
+    return tooltip.splitlines()[-1]
+
+
+def test_tooltip_log_line_prefers_error_over_earlier_warning() -> None:
+    row = _with_excerpt(
+        [
+            LogMatch("warning", 10, "WARNING: slow"),
+            LogMatch("error", 20, "ERROR: boom"),
+        ]
+    )
+    assert _last_line(row) == "log: ERROR: boom (+1 more)"
+
+
+def test_tooltip_log_line_falls_back_to_first_match() -> None:
+    row = _with_excerpt(
+        [
+            LogMatch("decision", 5, "Workflow failed"),
+            LogMatch("warning", 10, "WARNING: slow"),
+        ]
+    )
+    assert _last_line(row) == "log: Workflow failed (+1 more)"
+
+
+def test_tooltip_log_line_skips_traceback_header() -> None:
+    row = _with_excerpt(
+        [
+            LogMatch("error", 30, "[10:00:00] Traceback (most recent call last):"),
+            LogMatch("error", 34, "[10:00:00] ValueError: no plan file found"),
+        ],
+        total=4,
+    )
+    assert _last_line(row) == "log: ValueError: no plan file found (+3 more)"
+
+
+def test_tooltip_log_line_strips_timestamp() -> None:
+    row = _with_excerpt([LogMatch("error", 7, "[10:00:00] ERROR: boom")])
+    assert _last_line(row) == "log: ERROR: boom"
+
+
+def test_tooltip_log_line_cuts_long_line() -> None:
+    row = _with_excerpt([LogMatch("error", 7, "x" * 300)])
+    assert _last_line(row) == "log: " + "x" * 150 + "…"
+
+
+def test_tooltip_log_line_keeps_line_at_limit() -> None:
+    row = _with_excerpt([LogMatch("error", 7, "x" * 150)])
+    assert _last_line(row) == "log: " + "x" * 150
+
+
+@pytest.mark.parametrize(
+    "matches",
+    [
+        [],
+        [LogMatch("error", 30, "Traceback (most recent call last):")],
+    ],
+    ids=["no-matches", "only-traceback-header"],
+)
+def test_tooltip_without_log_line(matches: list[LogMatch]) -> None:
+    expected = JENKINS_COLUMN.tooltip(_row(FAILURE))
+    assert JENKINS_COLUMN.tooltip(_with_excerpt(matches)) == expected
 
 
 def test_sort_key() -> None:

@@ -6,6 +6,11 @@ in local time.
 
 from __future__ import annotations
 
+from mcp_coder.jenkins_operations.console_log import (
+    TRACEBACK_HEADER,
+    LogExcerpt,
+    strip_timestamp,
+)
 from mcp_coder.jenkins_operations.executor import parse_build_name
 
 from ..assess.jenkins_cell import JENKINS_CELL
@@ -23,6 +28,9 @@ SUCCESS_MARK = "✓"
 
 FAILURE_MARK = "✗"
 """Jenkins cell mark of a finished newest build that did not succeed."""
+
+MAX_TOOLTIP_LOG_WIDTH = 150
+"""Characters of the tooltip ``log:`` line's text before it is cut with ``…``."""
 
 
 def jenkins_text(row: RowView) -> str:
@@ -49,11 +57,34 @@ def jenkins_background(row: RowView) -> str | None:
     return SUCCESS_BG if cell.status == "success" else FAILED_BG
 
 
+def _log_line(excerpt: LogExcerpt) -> str | None:
+    """Return ``log: <line> (+N more)`` for the tooltip; ``None`` without a line.
+
+    The line is the first ``error`` match, else the first match, never a
+    traceback header; its Timestamper prefix is stripped and it is cut at
+    ``MAX_TOOLTIP_LOG_WIDTH``. ``N`` counts the other matches of the log.
+    """
+    candidates = [
+        match
+        for match in excerpt.matches
+        if strip_timestamp(match.text).strip() != TRACEBACK_HEADER
+    ]
+    if not candidates:
+        return None
+    pick = next((match for match in candidates if match.kind == "error"), candidates[0])
+    text = strip_timestamp(pick.text).strip()
+    if len(text) > MAX_TOOLTIP_LOG_WIDTH:
+        text = text[:MAX_TOOLTIP_LOG_WIDTH] + "…"
+    more = excerpt.total - 1
+    return f"log: {text}" + (f" (+{more} more)" if more else "")
+
+
 def jenkins_tooltip(row: RowView) -> str | None:
-    """Return step, start, duration, result and label lines; ``None`` without a build.
+    """Return step, start, duration, result, label, log lines; ``None`` without a build.
 
     The label line shows the build name parsed into repo / issue / step, or
-    the raw LABEL / display name when it does not parse.
+    the raw LABEL / display name when it does not parse. A ``log:`` line
+    follows when the cell carries a log excerpt with a line to show.
     """
     cell = row.cells.get(JENKINS_CELL)
     if cell is None:
@@ -72,6 +103,10 @@ def jenkins_tooltip(row: RowView) -> str | None:
         lines.append(f"label: {cell.label}")
     else:
         lines.append(f"label: {parsed.repo} / #{parsed.issue} / {parsed.step}")
+    if cell.excerpt is not None:
+        log_line = _log_line(cell.excerpt)
+        if log_line is not None:
+            lines.append(log_line)
     return "\n".join(lines)
 
 
