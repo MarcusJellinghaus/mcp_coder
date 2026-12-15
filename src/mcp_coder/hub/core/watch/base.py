@@ -117,8 +117,18 @@ class WatchBase:
         return row.cells.get(WHOSE_TURN) if row is not None else None
 
     def _listed(self) -> bool:
-        """Return whether ``RESULT:`` lines end with ``; listed HH:MM:SS``."""
-        return self.options.mode == "all"
+        """Return whether ``RESULT:`` lines end with ``; listed HH:MM:SS``.
+
+        Modes ``all`` and ``issues`` name the last good listing (nothing
+        before a Jenkins snapshot ran); mode ``issue`` never does.
+        """
+        return self.options.mode in ("all", "issues")
+
+    def _ordered(self, entries: Sequence[Entry]) -> list[Entry]:
+        """Return the entries once each, in command-line order (others last)."""
+        order = {entry.key: n for n, entry in enumerate(self.options.entries)}
+        unique = list(dict.fromkeys(entries))
+        return sorted(unique, key=lambda e: order.get(e.key, len(order)))
 
     def _suffix(self) -> str:
         """Return ``; listed HH:MM:SS`` (the last good ``BUILD_LIST``) or ``""``."""

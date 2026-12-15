@@ -140,7 +140,7 @@ class Watch(WatchBase):
         """
         problems, turns = reported
         if problems:
-            return self._end(out, "problem", list(dict.fromkeys(problems)), "")
+            return self._end(out, "problem", self._ordered(problems), "")
         if turns:
             return self._label_turn(out, *turns[0])
         if any(any_running(own) for own in builds.values()):
@@ -370,10 +370,14 @@ class Watch(WatchBase):
     ) -> StepOutput | None:
         """Apply the ``MISMATCH`` cell (``stuck``, ``waiting:``) and the follow-up timer.
 
+        Every entry stuck with the same detail as the first is named.
+
         Returns:
             ``stuck`` for M1–M3, the follow-up timer's ``your-turn``, else ``None``.
         """
         bot_repos = snapshot.launch_repos.get("bot", ())
+        stuck: list[Entry] = []
+        detail = ""
         for entry in self.options.entries:
             row = self._row(snapshot, entry.key)
             if row is None:
@@ -382,8 +386,13 @@ class Watch(WatchBase):
             mismatch = row.cells.get(MISMATCH)
             if mismatch is not None and mismatch.kind != "waiting":
                 label = row.status.name if row.status is not None else "none"
-                detail = f"{label} ({mismatch.reason})"
-                return self._end(out, "stuck", [entry], detail)
+                stuck_detail = f"{label} ({mismatch.reason})"
+                if not stuck or stuck_detail == detail:
+                    detail = stuck_detail
+                    stuck.append(entry)
+                continue
+            if stuck:
+                continue
             text = None
             if mismatch is not None:
                 text = waiting_text(mismatch, row.repo_name in bot_repos)
@@ -394,6 +403,8 @@ class Watch(WatchBase):
                 ended := self._follow_up_timer(out, snapshot, entry, builds)
             ) is not None:
                 return ended
+        if stuck:
+            return self._end(out, "stuck", stuck, detail)
         return None
 
     def _follow_up_timer(
@@ -507,7 +518,7 @@ class Watch(WatchBase):
         if (missing := self._not_in_cache(out, snapshot)) is not None:
             return missing
         if problems:
-            return self._end(out, "problem", list(dict.fromkeys(problems)), "")
+            return self._end(out, "problem", self._ordered(problems), "")
         if turns:
             return self._label_turn(out, *turns[0])
         if state.findings:
@@ -527,7 +538,7 @@ class Watch(WatchBase):
         return out.done()
 
     def _not_in_cache(self, out: Out, snapshot: HubSnapshot) -> StepOutput | None:
-        """Check each entry once its repo was read successfully.
+        """Check each entry once its repo was read successfully (no repo error).
 
         Returns:
             Exit 2 with one stderr line per entry not in the issue cache;
@@ -540,7 +551,7 @@ class Watch(WatchBase):
                 continue
             section = self._section(entry.key)
             repo = snapshot.repos.get(section) if section is not None else None
-            if repo is None or repo.last_fetched is None:
+            if repo is None or repo.last_fetched is None or repo.error is not None:
                 continue
             es.cache_checked = True
             if entry.key not in snapshot.issues:
@@ -558,10 +569,15 @@ class Watch(WatchBase):
     ) -> StepOutput | None:
         """Decide the pending reads of entries without a running build.
 
+        Every entry deciding the same result and detail as the first is named.
+
         Returns:
-            The first label result (``your-turn`` after its ``next:`` line,
+            The first label result (``your-turn`` after its ``next:`` lines,
             or ``done``); ``None`` while no read decides.
         """
+        result: tuple[str, str] | None = None
+        named: list[Entry] = []
+        nexts: list[str] = []
         for entry in self.options.entries:
             es = self._state.entries[entry.key]
             if not es.decide:
@@ -569,24 +585,42 @@ class Watch(WatchBase):
             if any(b.status == "running" for b in builds.get(entry.key, ())):
                 continue  # the build's own result wins
             es.decide = False
-            issue = snapshot.issues.get(entry.key)
-            if issue is None:
+            decided = self._decide(snapshot, entry)
+            if decided is None or result not in (None, decided[:2]):
                 continue
-            if issue["state"] == "closed":
-                return self._end(out, "done", [entry], "closed")
-            cell = self._cell(snapshot, entry.key)
-            if cell is None:
-                continue
-            if not cell.labels and not cell.ignore and es.empty_reads < 2:
-                continue
-            decided = label_result(cell)
-            if decided is None:
-                continue
-            commands = next_commands(cell, self._labels)
-            if commands is not None:
-                out.say(f"{entry_prefix(entry)}next: {commands}")
-            return self._end(out, decided[0], [entry], decided[1])
-        return None
+            result = decided[:2]
+            named.append(entry)
+            if decided[2] is not None:
+                nexts.append(f"{entry_prefix(entry)}next: {decided[2]}")
+        if result is None:
+            return None
+        for line in nexts:
+            out.say(line)
+        return self._end(out, result[0], named, result[1])
+
+    def _decide(
+        self, snapshot: HubSnapshot, entry: Entry
+    ) -> tuple[str, str, str | None] | None:
+        """Return the entry's label result, detail and ``next:`` commands.
+
+        A closed issue is ``done closed``, whatever its labels or PR.
+
+        Returns:
+            ``None`` while the read decides nothing.
+        """
+        issue = snapshot.issues.get(entry.key)
+        if issue is None:
+            return None
+        if issue["state"] == "closed":
+            return "done", "closed", None
+        cell = self._cell(snapshot, entry.key)
+        es = self._state.entries[entry.key]
+        if cell is None or (not cell.labels and not cell.ignore and es.empty_reads < 2):
+            return None
+        decided = label_result(cell)
+        if decided is None:
+            return None
+        return decided[0], decided[1], next_commands(cell, self._labels)
 
     def _holds(self, snapshot: HubSnapshot) -> bool:
         """Return whether a known label of a readable repo holds the watch.
