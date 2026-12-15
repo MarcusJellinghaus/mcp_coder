@@ -638,6 +638,21 @@ def round_applied(run: RunContext, sha_before: str | None) -> bool:
     return after_steps.round_applied(run.project_dir, sha_before)
 
 
+def noop_note(run: RunContext, verdict: Verdict, outcomes: list[str]) -> str:
+    """Return the note telling the next supervisor this round changed nothing.
+
+    Args:
+        run: The run context.
+        verdict: The ``tasks`` verdict whose tasks were not applied.
+        outcomes: The reviewer's per-task outcome lines.
+
+    Returns:
+        The note text for the supervisor's ``## Review state`` section.
+    """
+    del run  # uniform step signature; the note needs no run data
+    return reviewer.noop_note(verdict.tasks, outcomes)
+
+
 def finish_dismissed(
     run: RunContext,
     state: RoundState,

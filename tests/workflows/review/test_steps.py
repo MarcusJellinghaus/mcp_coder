@@ -12,7 +12,7 @@ import pytest
 
 from mcp_coder.workflow_utils.failure_handling import WorkflowAbort
 from mcp_coder.workflow_utils.runtime import RunContext
-from mcp_coder.workflows.review import steps
+from mcp_coder.workflows.review import reviewer, steps
 from mcp_coder.workflows.review.config import REVIEW_IMPLEMENTATION
 from mcp_coder.workflows.review.core import RoundState
 from mcp_coder.workflows.review.definition import review_definition
@@ -167,6 +167,22 @@ class TestAbortRound:
         fields = _fields(info.value)
         assert fields["Error"] == "Reviewer returned no session id"
         assert fields["Verdict"] is None
+
+
+class TestNoopNote:
+    """``noop_note``: the note text comes from the reviewer helper."""
+
+    def test_builds_note_from_verdict_tasks_and_outcomes(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        helper = MagicMock(return_value="the note")
+        monkeypatch.setattr(reviewer, "noop_note", helper)
+        verdict = Verdict(decision="tasks", tasks=["t1", "t2"])
+
+        note = steps.noop_note(_run(tmp_path), verdict, ["not applied: x"])
+
+        assert note == "the note"
+        helper.assert_called_once_with(["t1", "t2"], ["not applied: x"])
 
 
 class TestFailOpenCiFinding:

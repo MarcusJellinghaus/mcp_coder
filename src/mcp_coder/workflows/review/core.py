@@ -28,7 +28,6 @@ from .after_steps import _resolve_context
 from .config import ReviewConfig
 from .definition import review_config, review_definition
 from .review_log import next_run_number
-from .reviewer import noop_note
 from .steps import (
     CI_NOTE,
     REVIEW_MAX_ROUNDS,
@@ -46,6 +45,7 @@ from .steps import (
     hand_off,
     land_round_log,
     log_round,
+    noop_note,
     require_formatter_config,
     require_no_open_tasks,
     require_reviewer_session,
@@ -289,7 +289,7 @@ def _on_tasks(
     # is a no-op — log it, let the round count toward the cap and keep going.
     # The no-op note carries the unapplied tasks to the next supervisor, which
     # must re-issue, escalate or drop each one.
-    state.pending_noop_note = None if applied else noop_note(verdict.tasks, outcomes)
+    state.pending_noop_note = None if applied else noop_note(run, verdict, outcomes)
     # Left uncommitted on purpose: the top of the next round lands it, and
     # every terminal path flushes its own write.
     log_path = log_round(
