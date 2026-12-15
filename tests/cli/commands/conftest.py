@@ -187,7 +187,6 @@ def _mock_enable_crash_logging() -> Generator[None, None, None]:
     the function explicitly.
     """
     modules = [
-        "mcp_coder.cli.commands.fix_conflict",
         "mcp_coder.cli.context",
     ]
     from contextlib import ExitStack

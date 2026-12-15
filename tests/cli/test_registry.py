@@ -79,7 +79,7 @@ class TestTargets:
         assert list(inspect.signature(handler).parameters) == expected
 
     def test_only_leaves_have_a_context(self) -> None:
-        """Context entries are leaves; the workflow commands use the workflow context."""
+        """Context entries are leaves; each workflow command names its resolver."""
         for entry in COMMANDS:
             if entry.context:
                 assert entry.kind == "leaf", entry.name
@@ -92,6 +92,7 @@ class TestTargets:
             "fix-ci",
         ):
             assert ENTRIES[name].context == "workflow", name
+        assert ENTRIES["fix-conflict"].context == "fix-conflict"
 
     def test_auto_merge_only_on_create_pr_and_fix_ci(self) -> None:
         """Only create-pr and fix-ci resolve --auto-merge, both with a context."""

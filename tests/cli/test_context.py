@@ -9,7 +9,11 @@ from unittest.mock import DEFAULT, MagicMock, call, patch
 
 import pytest
 
-from mcp_coder.cli.context import CommandContext, resolve_workflow_context
+from mcp_coder.cli.context import (
+    CommandContext,
+    resolve_fix_conflict_context,
+    resolve_workflow_context,
+)
 
 _CTX = "mcp_coder.cli.context"
 
@@ -130,6 +134,73 @@ class TestResolveWorkflowContext:
             resolve_workflow_context("create-plan", _args())
 
         resolvers.log_command_startup.assert_not_called()
+
+
+@pytest.fixture(name="fc_resolvers")
+def fixture_fc_resolvers(resolvers: MagicMock) -> Iterator[MagicMock]:
+    """The shared resolver mocks plus resolve_auto_merge, for fix-conflict."""
+    with patch(f"{_CTX}.resolve_auto_merge", return_value=True) as auto_merge:
+        resolvers.attach_mock(auto_merge, "resolve_auto_merge")
+        yield resolvers
+
+
+class TestResolveFixConflictContext:
+    """Tests for resolve_fix_conflict_context."""
+
+    def test_call_order_and_arguments(self, fc_resolvers: MagicMock) -> None:
+        """Auto-merge right after crash logging; no Claude cwd, no issue flags."""
+        args = _args()
+
+        resolve_fix_conflict_context(args)
+
+        assert fc_resolvers.mock_calls == [
+            call.resolve_project_dir("rel/project"),
+            call.log_command_startup("fix-conflict", Path("/raw/project")),
+            call.enable_crash_logging(Path("/raw/project"), "fix-conflict"),
+            call.resolve_auto_merge(args, Path("/raw/project")),
+            call.resolve_llm_method("claude"),
+            call.parse_llm_method_from_args("claude"),
+            call.resolve_mcp_config_path(".mcp.json", project_dir="rel/project"),
+            call.resolve_claude_settings_path(
+                "settings.json", project_dir="rel/project"
+            ),
+        ]
+
+    @pytest.mark.usefixtures("fc_resolvers")
+    def test_returns_context(self) -> None:
+        """The resolved values land in the context; issue flags stay False."""
+        ctx = resolve_fix_conflict_context(_args())
+
+        assert ctx == CommandContext(
+            project_dir=Path("/raw/project"),
+            provider="claude",
+            mcp_config="/abs/.mcp.json",
+            settings_file="/abs/settings.json",
+            update_issue_labels=False,
+            post_issue_comments=False,
+            auto_merge=True,
+        )
+
+    def test_no_settings_skips_settings_resolution(
+        self, fc_resolvers: MagicMock
+    ) -> None:
+        """Without --settings, settings are not resolved (least privilege)."""
+        args = _args()
+        args.settings = None
+
+        ctx = resolve_fix_conflict_context(args)
+
+        fc_resolvers.resolve_claude_settings_path.assert_not_called()
+        assert ctx.settings_file is None
+
+    def test_value_error_propagates(self, fc_resolvers: MagicMock) -> None:
+        """An invalid project dir raises before anything else runs."""
+        fc_resolvers.resolve_project_dir.side_effect = ValueError("bad dir")
+
+        with pytest.raises(ValueError, match="bad dir"):
+            resolve_fix_conflict_context(_args())
+
+        fc_resolvers.log_command_startup.assert_not_called()
 
 
 class TestCommandContext:

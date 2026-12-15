@@ -48,10 +48,12 @@ class CommandEntry:  # pylint: disable=too-many-instance-attributes
         subcommands_help: Groups only: ``help=`` of the group's subcommand list.
         metavar: Groups only: ``metavar=`` of the group's subcommand list.
         context: ``"workflow"``: the pipeline resolves a ``CommandContext``
-            and runs resolution and handler inside the workflow error
-            boundary; None: the handler gets ``(args)`` only.
-        auto_merge: Context entries only: True resolves ``--auto-merge`` into
-            ``ctx.auto_merge``.
+            with ``resolve_workflow_context`` and runs resolution and handler
+            inside the workflow error boundary; ``"fix-conflict"``: the same,
+            with ``resolve_fix_conflict_context``; None: the handler gets
+            ``(args)`` only.
+        auto_merge: ``"workflow"`` entries only: True resolves
+            ``--auto-merge`` into ``ctx.auto_merge``.
     """
 
     name: str
@@ -67,7 +69,7 @@ class CommandEntry:  # pylint: disable=too-many-instance-attributes
     wide_help: bool = True
     subcommands_help: str | None = None
     metavar: str = "SUBCOMMAND"
-    context: Literal["workflow"] | None = None
+    context: Literal["workflow", "fix-conflict"] | None = None
     auto_merge: bool = False
 
 
@@ -178,6 +180,7 @@ COMMANDS: tuple[CommandEntry, ...] = (
         "Rebase onto base branch to resolve a merge conflict",
         handler=f"{_CMD}.fix_conflict:execute_fix_conflict",
         configure=f"{_CMD}.fix_conflict:configure_fix_conflict",
+        context="fix-conflict",
     ),
     CommandEntry(
         "fix-ci",

@@ -7,12 +7,9 @@ first, then the LLM rebase on conflict - (dispatched from
 """
 
 import argparse
-import logging
+from typing import TYPE_CHECKING
 
-from ...utils.crash_logging import enable_crash_logging
-from ...utils.log_utils import OUTPUT
 from ...workflows.fix_conflict.core import run_fix_conflict_workflow
-from ...workflows.utils import resolve_project_dir
 from ..shared_args import (
     add_auto_merge_arg,
     add_llm_method_arg,
@@ -20,63 +17,34 @@ from ..shared_args import (
     add_project_dir_arg,
     add_settings_arg,
 )
-from ..utils import (
-    log_command_startup,
-    parse_llm_method_from_args,
-    resolve_auto_merge,
-    resolve_claude_settings_path,
-    resolve_llm_method,
-    resolve_mcp_config_path,
-)
 
-logger = logging.getLogger(__name__)
+if TYPE_CHECKING:
+    from ..context import CommandContext
 
 
-def execute_fix_conflict(args: argparse.Namespace) -> int:
+def execute_fix_conflict(args: argparse.Namespace, ctx: "CommandContext") -> int:
     """Execute the fix-conflict workflow command.
 
+    The pipeline resolves ``ctx`` with ``resolve_fix_conflict_context`` and
+    wraps this call in the workflow error boundary. Without ``--settings``,
+    ``ctx.settings_file`` is None and the LLM rebase uses the least-privilege
+    rebase settings.
+
     Args:
-        args: Parsed arguments with `project_dir`, `llm_method`, `mcp_config`,
-            `settings` and `auto_merge`. Without `--settings` the LLM rebase
-            uses the least-privilege rebase settings (no `settings.local.json`
-            auto-detection).
+        args: Parsed command line arguments.
+        ctx: Resolved fix-conflict context.
 
     Returns:
-        int: exit code from run_fix_conflict_workflow (0/1), or 1 on a
-        resolution/argument/keyboard-interrupt error at the CLI boundary.
+        int: exit code from run_fix_conflict_workflow (0/1).
     """
-    try:
-        project_dir = resolve_project_dir(args.project_dir)
-        log_command_startup("fix-conflict", project_dir)
-        enable_crash_logging(project_dir, "fix-conflict")
-        auto_merge = resolve_auto_merge(args, project_dir)
-
-        llm_method, _ = resolve_llm_method(args.llm_method)
-        provider = parse_llm_method_from_args(llm_method)
-        mcp_config = resolve_mcp_config_path(
-            args.mcp_config, project_dir=args.project_dir
-        )
-        settings = (
-            resolve_claude_settings_path(args.settings, project_dir=args.project_dir)
-            if args.settings
-            else None
-        )
-
-        return run_fix_conflict_workflow(
-            project_dir, provider, mcp_config, settings, auto_merge=auto_merge
-        )
-
-    except ValueError as e:
-        logger.error(f"Invalid project directory: {e}")
-        return 1
-
-    except KeyboardInterrupt:
-        logger.log(OUTPUT, "Operation cancelled by user.")
-        return 1
-
-    except Exception as e:  # pylint: disable=broad-exception-caught  # top-level CLI error boundary
-        logger.error(f"Unexpected error in fix-conflict command: {e}", exc_info=True)
-        return 1
+    del args  # everything the workflow needs is in ctx
+    return run_fix_conflict_workflow(
+        ctx.project_dir,
+        ctx.provider,
+        ctx.mcp_config,
+        ctx.settings_file,
+        auto_merge=ctx.auto_merge,
+    )
 
 
 def configure_fix_conflict(parser: argparse.ArgumentParser) -> None:

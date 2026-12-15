@@ -253,6 +253,8 @@ class TestBoundary:
 
 _CREATE_PLAN = "mcp_coder.cli.commands.create_plan.execute_create_plan"
 _RESOLVE_CTX = "mcp_coder.cli.context.resolve_workflow_context"
+_FIX_CONFLICT = "mcp_coder.cli.commands.fix_conflict.execute_fix_conflict"
+_RESOLVE_FC_CTX = "mcp_coder.cli.context.resolve_fix_conflict_context"
 
 
 class _Abort(BaseException):
@@ -327,6 +329,59 @@ class TestWorkflowBoundary:
         resolve.assert_called_once_with(name, args, auto_merge=auto_merge)
         mock_handler.assert_called_once_with(args, ctx)
         assert f"Unexpected error in {name} command: boom" in caplog.text
+
+    def test_fix_conflict_uses_its_own_resolver(self) -> None:
+        """The fix-conflict entry resolves its context with its own resolver."""
+        ctx = CommandContext(project_dir=Path("/p"), provider="claude")
+        args = _args("fix-conflict")
+        with (
+            patch(_RESOLVE_FC_CTX, return_value=ctx) as resolve_fc,
+            patch(_RESOLVE_CTX) as resolve_workflow,
+            patch(_FIX_CONFLICT, return_value=3) as handler,
+        ):
+            rc = run_command(ENTRIES["fix-conflict"], args)
+
+        assert rc == 3
+        resolve_fc.assert_called_once_with(args)
+        resolve_workflow.assert_not_called()
+        handler.assert_called_once_with(args, ctx)
+
+    @pytest.mark.parametrize(
+        ("resolve_error", "handler_error", "message"),
+        [
+            (
+                ValueError("Directory does not exist"),
+                None,
+                "Invalid project directory: Directory does not exist",
+            ),
+            (KeyboardInterrupt(), None, "Operation cancelled by user."),
+            (
+                None,
+                RuntimeError("boom"),
+                "Unexpected error in fix-conflict command: boom",
+            ),
+        ],
+    )
+    def test_fix_conflict_errors(
+        self,
+        resolve_error: BaseException | None,
+        handler_error: BaseException | None,
+        message: str,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        """fix-conflict errors go through the workflow boundary with its name."""
+        ctx = CommandContext(project_dir=Path("/p"), provider="claude")
+        with (
+            caplog.at_level(logging.DEBUG),
+            patch(_RESOLVE_FC_CTX, return_value=ctx, side_effect=resolve_error),
+            patch(_FIX_CONFLICT, side_effect=handler_error),
+        ):
+            rc = run_command(ENTRIES["fix-conflict"], _args("fix-conflict"))
+
+        assert rc == 1
+        assert message in caplog.messages
+        assert "CLI interrupted by user" not in caplog.text
+        assert "Unexpected error in CLI" not in caplog.text
 
     def test_value_error_is_invalid_project_dir(
         self, caplog: pytest.LogCaptureFixture

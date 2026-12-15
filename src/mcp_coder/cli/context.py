@@ -100,3 +100,39 @@ def resolve_workflow_context(
         post_issue_comments,
         merge,
     )
+
+
+def resolve_fix_conflict_context(args: argparse.Namespace) -> CommandContext:
+    """Resolve the context of the fix-conflict command, logging its startup.
+
+    Unlike ``resolve_workflow_context``: ``--auto-merge`` is resolved right
+    after crash logging, the project directory is not mapped to a Claude
+    working directory, no issue interaction flags are resolved, and settings
+    are resolved only when ``--settings`` is given, so the LLM rebase
+    otherwise uses its least-privilege settings (no ``settings.local.json``
+    auto-detection). An invalid project directory raises ``ValueError``.
+
+    Args:
+        args: Parsed arguments with ``project_dir``, ``llm_method``,
+            ``mcp_config``, ``settings`` and ``auto_merge``.
+
+    Returns:
+        The resolved context.
+    """
+    project_dir = resolve_project_dir(args.project_dir)
+    log_command_startup("fix-conflict", project_dir)
+    enable_crash_logging(project_dir, "fix-conflict")
+    auto_merge = resolve_auto_merge(args, project_dir)
+
+    llm_method, _ = resolve_llm_method(args.llm_method)
+    provider = parse_llm_method_from_args(llm_method)
+    mcp_config = resolve_mcp_config_path(args.mcp_config, project_dir=args.project_dir)
+    settings_file = (
+        resolve_claude_settings_path(args.settings, project_dir=args.project_dir)
+        if args.settings
+        else None
+    )
+
+    return CommandContext(
+        project_dir, provider, mcp_config, settings_file, auto_merge=auto_merge
+    )

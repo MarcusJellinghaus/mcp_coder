@@ -97,9 +97,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 13: fix-conflict on the shared context — [step_13.md](./steps/step_13.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 14: Shared project-dir helper; `execute_prompt` at C901 ≤ 15 — [step_14.md](./steps/step_14.md)
 
