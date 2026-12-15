@@ -134,7 +134,7 @@ class TestExecuteCoordinator:
 
         assert result == 0
         mock_test.assert_called_once_with(args)
-        assert args.repo_name == "mcp_coder"
+        assert vars(args)["repo_name"] == "mcp_coder"
         assert args.log_level == "WARNING"
 
     @patch(f"{COMMANDS_LOGGER}.execute_coordinator_run")
