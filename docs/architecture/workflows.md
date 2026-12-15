@@ -4,7 +4,7 @@ Paths are relative to `src/mcp_coder/`.
 
 ## Purpose
 
-A workflow script reads like the process it runs: the step order and the business decisions, nothing else. Failure reporting, labels, end lines and the safety net live one layer down, in the workflow runtime. `create_plan` is the first workflow built this way; the others still report their own failures (see [Known gaps](#known-gaps-for-the-other-workflows)).
+A workflow script reads like the process it runs: the step order and the business decisions, nothing else. Failure reporting, labels, end lines and the safety net live one layer down, in the workflow runtime. `create_plan` is the first workflow built this way and `review` (`workflows/review/`) the second; the others still report their own failures (see [Known gaps](#known-gaps-for-the-other-workflows)).
 
 ## Layers
 
@@ -39,8 +39,9 @@ def create_plan(run: RunContext) -> None:
 
 ## Contracts
 
-- **Step** — returns its result or raises `WorkflowAbort(reason, stage, message, next_step=None, *, fields=())`. Never returns an exit code, never touches labels or comments. Raises only after the helper's `log_phase` block has ended, so the phase end line comes before the failure report (`commit_and_push`, `require_formatter_config`).
-- **Script** — every business decision is a visible line or `if`. No git, GitHub, LLM or subprocess imports: the `workflow_scripts` contract in [`.importlinter`](../../.importlinter) checks direct imports only (the steps below legitimately import them). Add each converted script to its `source_modules`.
+- **Step** — returns its result or raises `WorkflowAbort(reason, stage, message, next_step=None, *, fields=())`. Never returns an exit code, never touches labels or comments — except *terminal outcome steps* (review's `finish_dismissed`, `hand_off`), which return the run's exit code and may set the final label or post a hand-off comment; the script returns that rc (see [Script return value](#script-return-value)). Raises only after the helper's `log_phase` block has ended, so the phase end line comes before the failure report (`commit_and_push`, `require_formatter_config`).
+- **Terminal outcome steps** — end the run with an rc that the script returns; the runtime then adds no success label and no end line (#1888).
+- **Script** — every business decision is a visible line or `if`. No git, GitHub, LLM or subprocess imports: the `workflow_scripts` contract in [`.importlinter`](../../.importlinter) checks direct imports only (the steps below legitimately import them). Add each converted script to its `source_modules`. A script may open a phase (`log_phase`) around a loop body (review's `review_round`); an abort escaping that phase ends it with `error`, and the runtime's `failure_comment` phase follows the loop phase's end line.
 - **Definition** — one frozen `WorkflowDefinition`:
   - `display_name` (comment title), `busy_label_id`;
   - `failure_labels`: reason → label ID; must contain `general`, which unknown reasons and crashes map to;
@@ -95,12 +96,11 @@ Look-alikes that stay workflow-specific: the clean-tree check, commit and push, 
 
 What the runtime does not cover yet, found when comparing the unconverted workflows:
 
-- `review`: Stage = lane + round; banner vs. comment Error for `MC-REVIEW-GENERAL-UNLOGGED`; Verdict field.
 - `fix_conflict`: Verdict / Reason / Base / files / LLM rebase fields.
 - `create_pr`: PR field, cleanup note, caller-chosen category.
 - `implement`: Work saved, Category, Progress fields; extra "Crashed" parts.
 - No Elapsed line on `fix_ci` / `fix_conflict` deliberate failures.
-- Final label set in the script: `fix_ci`, `fix_conflict`, `review`.
+- Final label set in the script: `fix_ci`, `fix_conflict`.
 - Different end lines: `implement`, `fix_conflict`.
 
 ## Later extensions
@@ -109,6 +109,6 @@ Backward-compatible; each added by the named issue:
 
 - `crash_label_id` on the definition, defaulting to `failure_labels["general"]` — #1889.
 - `auto_merge` in the run context; `dataclasses.replace` for `create_pr`'s two runtime calls — #1889.
-- Terminal outcome steps (#1888) and notice steps (#1889) — the only steps allowed to touch labels or comments.
+- Notice steps (#1889) — besides terminal outcome steps, the only steps allowed to touch labels or comments.
 - Entry-point steps never raise `WorkflowAbort`.
 - #1890 needs nothing from the runtime.

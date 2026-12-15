@@ -55,9 +55,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 6: Architecture docs — [step_6.md](./steps/step_6.md)
 
-- [ ] Implementation: update `docs/architecture/workflows.md` and the `runtime.py` module docstring
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: update `docs/architecture/workflows.md` and the `runtime.py` module docstring
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 

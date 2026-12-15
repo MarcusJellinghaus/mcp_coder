@@ -8,8 +8,9 @@ net. All of it is driven by the workflow's :class:`WorkflowDefinition`.
 
 Workflow scripts and their steps own none of this: a step returns its
 result or raises :class:`WorkflowAbort`; it never returns an exit code and
-never touches labels or comments. A script that returns an ``int`` exits
-with that code and skips the success label and the end line.
+never touches labels or comments (except terminal outcome steps, which
+return the exit code the script returns). A script that returns an ``int``
+exits with that code and skips the success label and the end line.
 """
 
 import logging
