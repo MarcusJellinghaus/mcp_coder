@@ -48,3 +48,17 @@ applied
 applied — set_traffic_log_context and set_workflow are now imported inside the if name: branch. One part differs from the task: ensure_truststore is imported lazily right before its call instead of under if name:, because the issue requires it to run for every entry, help included.
 applied — reworded to match the corrected step 7 instead of the task's wording. utils.ssl_setup still loads for every entry, and mcp-coder help / --help <cmd> still load mcp_workspace_github, because they set the traffic-log context as they do today.
 applied — conftest.py also changes in the new step 11, not only in step 12. Step 11 removes create_plan from the autouse mock lists and adds mcp_coder.cli.context. Otherwise every test under tests/cli/commands/ would fail after the pilot commit, because those mocks patch enable_crash_logging and resolve_claude_settings_path on create_plan, which no longer has them. Old steps 12–15 are now 13–16; step_1.md, summary.md and the step 13 registry Literal were updated to match.
+
+## Round 3 — 2026-12-15
+
+**Findings**:
+
+`pr_info/steps/step_9.md:77` — medium — Step 9 turns every `add_*_parser` into a `configure_*` function that is reached only through a registry string target. Step 9 does not add these functions to `vulture_whitelist.py`; step 10 does (`step_10.md:51`). CI runs `vulture src tests vulture_whitelist.py --min-confidence 60`, so a push of step 9 on its own would fail CI. Fix: move the whitelist entries into step 9 and have step 10 only repoint them.
+
+**Decisions**:
+
+dismiss
+
+**Changes**:
+
+dismiss
