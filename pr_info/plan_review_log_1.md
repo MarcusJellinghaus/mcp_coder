@@ -24,3 +24,20 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-15
+
+**Findings**:
+
+`pr_info/steps/step_5.md:56` — low — `set_keys` writes `repos.<n>.show` only for the repos in the registry at the time of the call. `RegistryLoader` re-reads `config.toml` when it changes, so a repo added to the config during a watch keeps the built-in Show default, gets issue-cache polls and adds rows outside the watched set. Either state this limit in the `WatchScope` docstring or re-apply Show when the registry changes.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_5.md (around line 56), make the WatchScope docstring state a known limit: set_keys writes repos.<n>.show only for the repos in the registry at call time. A repo that RegistryLoader picks up from config.toml during a watch keeps the built-in Show default and is not limited to the watched set. Do not add re-apply logic.
+
+**Changes**:
+
+applied
+applied
