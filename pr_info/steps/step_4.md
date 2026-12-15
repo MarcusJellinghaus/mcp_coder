@@ -1,8 +1,9 @@
-# Step 4: Switch `core.py` to the script and `run_workflow`; migrate tests; contract and docs
+# Step 4: Switch `core.py` to the script and `run_workflow`; migrate tests
 
 See `pr_info/steps/summary.md` for the target script, the entry point and the accepted
 deviations. This step makes `core.py` the business rules only, deletes implement's own
-failure path and moves every test onto the runtime's failure path.
+failure path and moves every test onto the runtime's failure path. The import contract,
+docs, whitelist and stale comments follow in step 5.
 
 ## LLM prompt
 
@@ -11,31 +12,24 @@ failure path and moves every test onto the runtime's failure path.
 > entry point `run_implement_workflow`, exactly as shown in the summary, using the steps from
 > `steps.py` (step 3) and `IMPLEMENT` / `ImplementResult` from `definition.py` (step 2).
 > Delete `failure_reporting.py` and `tests/workflows/implement/test_failure_reporting.py`
-> (moving its remaining tests), migrate the implement tests to the new patch targets listed
-> below, add `mcp_coder.workflows.implement.core` to the `workflow_scripts` import contract, and
-> update the docs and `vulture_whitelist.py`. Behaviour stays identical except the deviations
-> listed in the summary. Remove both `noqa: C901` comments from `core.py`.
+> (moving its remaining tests), and migrate the tests to the new patch targets listed below.
+> Behaviour stays identical except the deviations listed in the summary. Remove both
+> `noqa: C901` comments from `core.py`. Leave the import contract, docs, `vulture_whitelist.py`
+> and stale comments/docstrings to step 5.
 
 ## WHERE
 
 - `src/mcp_coder/workflows/implement/core.py` (rewrite)
 - Delete `src/mcp_coder/workflows/implement/failure_reporting.py`
-- `src/mcp_coder/workflows/implement/task_tracker_prep.py` (`TrackerPrepError` docstring:
-  "Failure reason of the workflow abort" instead of "passed to the workflow's `fail`")
-- `src/mcp_coder/workflows/review/handoff.py:124` (comment "Mirrors `implement/core.py`" →
-  name the runtime / implement definition)
-- `.importlinter` (`workflow_scripts.source_modules` += `mcp_coder.workflows.implement.core`)
-- `docs/architecture/workflows.md` (remove the `implement:` "Known gaps" bullet; change
-  "Different end lines: `implement`, `fix_conflict`" to `fix_conflict` only)
-- `docs/hub/data-inventory/repo.md` (cite `implement/definition.py` for `get_repo_flag`)
-- `vulture_whitelist.py` (`_stub_head_sha` comment → steps' `get_latest_commit_sha`;
-  `_.caught_exception` comment no longer names implement's closure; drop `_.mock_step_progress`
-  / `_.mock_finalisation` if the tests no longer have those parameters)
 - Tests in `tests/workflows/implement/`: `conftest.py`, `test_core.py`, `test_core_auth.py`,
   `test_core_check_abort.py`, `test_core_failure_categories.py`, `test_core_failure_routing.py`,
   `test_core_final_check.py`, `test_core_rebase.py`, `test_core_safety_net.py`,
   `test_core_sigterm.py`, `test_core_workflow.py`, `test_output_lines.py`, `test_phase_lines.py`;
   delete `test_failure_reporting.py`
+- `tests/test_formatter_mocks_fixture.py`: `test_implement_core_is_patched` and
+  `test_real_formatters_marker_opts_out` read `vars(implement_core)["run_formatters"]`, which
+  raises `KeyError` once `core.py` stops importing `run_formatters`; point them at
+  `mcp_coder.workflows.implement.steps` (rename the alias/test accordingly).
 
 ## WHAT
 
@@ -88,6 +82,7 @@ Patch-target mapping (`_CORE = "mcp_coder.workflows.implement.core"`,
 | `core.time` (`side_effect=[_START, _END]`) | `core.time` `return_value=_START` and `mcp_coder.workflow_utils.runtime.time` `return_value=_END` (as `tests/workflows/create_plan/test_output_lines.py`) |
 | `failure_reporting.get_diff_stat` | `definition.get_diff_stat` |
 | `failure_reporting.handle_workflow_failure`, `core._fail` | `mcp_coder.workflow_utils.failure_handling.handle_workflow_failure` |
+| `vars(implement_core)["run_formatters"]` (`tests/test_formatter_mocks_fixture.py`) | `vars(implement_steps)["run_formatters"]` |
 
 - `conftest.py`: the autouse `_stub_head_sha` patches `steps.get_latest_commit_sha`. Add one fixture,
   e.g. `failure_handler`, that patches `failure_handling.handle_workflow_failure` and a helper
@@ -115,6 +110,6 @@ Patch-target mapping (`_CORE = "mcp_coder.workflows.implement.core"`,
   are gone or ≤ 15 with no `noqa: C901` left in `core.py` or `task_processing.py`.
 - `failure_reporting.py`, `_fail`, `_comment_parts`, `Progress` and the `build_comment` closure no longer exist.
 - The end line and success label come from `IMPLEMENT`.
-- The import contract passes with `implement.core` listed; all tests pass.
+- mypy, ruff and all unit tests pass.
 - If an existing test asserts behaviour that the runtime cannot reproduce and the summary does not list it as an
   accepted deviation, write one line to `pr_info/.blocked.txt` naming the test and stop.

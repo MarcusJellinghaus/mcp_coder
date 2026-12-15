@@ -25,6 +25,7 @@ code here (except that it imports the moved tracker-overview helper).
   `test_steps_ci.py` if it nears the file-size limit)
 - Modified: `tests/workflows/implement/test_output_lines.py` (`TestTrackerOverview` imports
   `log_tracker_overview` from `task_tracker_prep`)
+- Modified: `tests/workflows/implement/test_task_tracker_prep.py` (`count_tracker_tasks` tests)
 
 ## WHAT
 
@@ -165,7 +166,7 @@ Patch helpers at `mcp_coder.workflows.implement.steps.<name>`; build a `RunConte
 - `require_formatter_config`: error → abort `general` / `"Formatter configuration"` (patch
   `mcp_coder.workflow_steps.commit.check_formatter_config`).
 - `prepare_tracker`: `TrackerPrepError("general", "x")` → abort `general` / `"Task tracker validation"` / `"x"`.
-- `log_start_progress` returns `count_tracker_tasks`' value; `count_tracker_tasks` sums totals and returns 0 on error.
+- `log_start_progress` returns `count_tracker_tasks`' value (patch `steps.count_tracker_tasks`).
 - `task_abort`: one parametrized case per reason (`blocked`, `timeout` with and without detail,
   `mcp_unavailable`, `auth`, `no_changes_after_retries`, `no_progress_after_retries` with and without
   detail, `error` with `checks_failed` True/False and empty detail, unknown reason → `general`);
@@ -181,6 +182,11 @@ Patch helpers at `mcp_coder.workflows.implement.steps.<name>`; build a `RunConte
   `PushRejectedError` → `branch_moved`, `next_step is None`, `fields` holds the Next step text;
   False → `ci_fix_exhausted`; another exception propagates.
 - `implement_result`: returns `ImplementResult(n)`; DEBUG summary only when `n > 0`.
+
+## Tests (write first) — `test_task_tracker_prep.py`
+
+- `count_tracker_tasks`: sums every step's checkbox total; returns 0 when `get_step_progress`
+  raises (patch `task_tracker_prep.get_step_progress`).
 
 ## Done when
 

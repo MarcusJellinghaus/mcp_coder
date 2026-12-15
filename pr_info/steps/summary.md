@@ -96,10 +96,11 @@ The entry-point steps run before the runtime (no label, no comment, no safety ne
 - `src/mcp_coder/workflows/implement/task_tracker_prep.py` — receives `_log_tracker_overview` and `count_tracker_tasks`; `TrackerPrepError` docstring.
 - `src/mcp_coder/workflows/review/handoff.py` — stale "Mirrors `implement/core.py`" comment.
 - `.importlinter` — `mcp_coder.workflows.implement.core` in `workflow_scripts`.
-- `docs/architecture/workflows.md` — drop the `implement:` "Known gaps" entry; drop `implement` from "Different end lines".
+- `docs/architecture/workflows.md` — drop the `implement:` "Known gaps" entry; drop `implement` from "Different end lines"; "Rule of two" names `implement` as a current user of `require_formatter_config`.
 - `docs/hub/data-inventory/repo.md` — `get_repo_flag` citation → `implement/definition.py`.
 - `vulture_whitelist.py` — stale implement entries.
-- Tests in `tests/workflows/implement/`: `conftest.py`, `test_core.py`, `test_core_auth.py`, `test_core_check_abort.py`, `test_core_failure_categories.py`, `test_core_failure_routing.py`, `test_core_final_check.py`, `test_core_rebase.py`, `test_core_safety_net.py`, `test_core_sigterm.py`, `test_core_workflow.py`, `test_output_lines.py`, `test_phase_lines.py`, `test_task_processing_blocked.py` (receives the `append_detail` tests).
+- Tests in `tests/workflows/implement/`: `conftest.py`, `test_core.py`, `test_core_auth.py`, `test_core_check_abort.py`, `test_core_failure_categories.py`, `test_core_failure_routing.py`, `test_core_final_check.py`, `test_core_rebase.py`, `test_core_safety_net.py`, `test_core_sigterm.py`, `test_core_workflow.py`, `test_output_lines.py`, `test_phase_lines.py`, `test_task_processing_blocked.py` (receives the `append_detail` tests), `test_task_tracker_prep.py` (`count_tracker_tasks` tests).
+- `tests/test_formatter_mocks_fixture.py` — reads `run_formatters` from `implement.steps` instead of `implement.core`.
 
 ### Deleted
 
@@ -111,7 +112,8 @@ The entry-point steps run before the runtime (no label, no comment, no safety ne
 1. Split `task_processing._run_task` to C901 ≤ 15 (extract function, behaviour unchanged).
 2. Add `definition.py`; move `FAILURE_LABELS`, `CATEGORY_DISPLAY`, the comment parts and `append_detail`.
 3. Add `steps.py` with every step wrapper and its tests; move the tracker-overview helpers (core still unconverted).
-4. Switch `core.py` to the script + `run_workflow`; delete `failure_reporting.py`; migrate tests; import contract, docs, whitelist.
+4. Switch `core.py` to the script + `run_workflow`; delete `failure_reporting.py`; migrate tests.
+5. Import contract, docs, whitelist, stale comment and docstring.
 
 ## Coordination
 
