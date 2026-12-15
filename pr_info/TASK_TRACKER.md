@@ -25,9 +25,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 1: Contract fixed sections, mapping header, README row — [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation (documentation only: `docs/hub/watch-contract.md` sections 1–7, `docs/hub/watch-test-mapping.md` header, `docs/hub/README.md` row)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (documentation only: `docs/hub/watch-contract.md` sections 1–7, `docs/hub/watch-test-mapping.md` header, `docs/hub/README.md` row)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: Scenarios and mapping — single issue, all builds, `--since`, CLI, helpers — [step_2.md](./steps/step_2.md)
 
