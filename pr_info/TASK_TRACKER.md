@@ -49,9 +49,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 5: Other docs name `mcp-coder watch` / `--follow` ([step_5.md](./steps/step_5.md))
 
-- [ ] Implementation: `.claude/CLAUDE.md`, `docs/hub/watch-contract.md`, `docs/repository-setup/internal.md`, claude-permissions docs, cheat sheet; acceptance searches clean
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: `.claude/CLAUDE.md`, `docs/hub/watch-contract.md`, `docs/repository-setup/internal.md`, claude-permissions docs, cheat sheet; acceptance searches clean
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 
