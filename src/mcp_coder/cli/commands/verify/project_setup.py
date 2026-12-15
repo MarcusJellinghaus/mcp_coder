@@ -10,10 +10,10 @@ block of a Claude settings file, and settings files that cannot be read.
 
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
 
+from ....install.setup_state import SetupProblem, SetupState
 from ....llm.claude_settings import EnvOverride
-from ....utils.setup_config import load_setup_config
+from ....utils.setup_config import SetupConfig, load_setup_config
 from ....utils.verify_render import Row, SectionBuilder, hint_row
 
 # Problem status mapped to the symbols-dict key it prints with
@@ -30,7 +30,9 @@ def setup_rows(
     out: SectionBuilder,
     *,
     indent: int = 4,
-    diagnose: Callable[..., Any],
+    diagnose: Callable[
+        [Path, SetupConfig], tuple[list[SetupProblem], SetupState | None]
+    ],
 ) -> bool:
     """Add the Setup row and one sub-row per problem found.
 

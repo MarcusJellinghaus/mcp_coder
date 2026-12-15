@@ -12,7 +12,7 @@ from importlib.metadata import version
 from pathlib import Path
 from typing import Any
 
-from ....install.setup_state import diagnose_setup
+from ....install.setup_state import SetupProblem, SetupState, diagnose_setup
 from ....jenkins_operations.verify_jenkins import verify_jenkins
 from ....llm.env import prepare_llm_environment
 from ....llm.interface import prompt_llm
@@ -23,6 +23,7 @@ from ....mcp_workspace import FileAccessVerification, verify_file_access
 from ....mcp_workspace_git import verify_git
 from ....mcp_workspace_github import github_security_rows, verify_github
 from ....utils.mcp_verification import ClaudeMCPStatus, parse_claude_mcp_list
+from ....utils.setup_config import SetupConfig
 from ....utils.toolkit import VerifyItem
 from ....utils.toolkit_runner import verify_toolkit
 from ....utils.user_config import verify_config
@@ -56,7 +57,9 @@ class VerifyProbes:
     mcp_edit_smoke: Callable[..., Row]
     verify_mlflow: Callable[..., dict[str, Any]]
     verify_toolkit: Callable[..., list[VerifyItem]]
-    diagnose_setup: Callable[..., Any]
+    diagnose_setup: Callable[
+        [Path, SetupConfig], tuple[list[SetupProblem], SetupState | None]
+    ]
     resolve_llm_method: Callable[..., tuple[str, str]]
     resolve_mcp_config_path: Callable[..., str | None]
     resolve_claude_settings_path: Callable[..., str | None]

@@ -2,11 +2,12 @@
 
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
 
 from ....config.toml_utils import MCP_CODER_CONFIG_FILES
+from ....install.setup_state import SetupProblem, SetupState
 from ....llm.claude_settings import EnvOverride
 from ....utils.pyproject_config import get_format_code, has_legacy_format_code_key
+from ....utils.setup_config import SetupConfig
 from ....utils.toolkit import VerifyItem
 from ....utils.verify_render import Row, SectionBuilder
 from .project_keys import key_warning_rows
@@ -49,7 +50,9 @@ def _print_project_section(
     claude_env: tuple[list[EnvOverride], list[str]] = ([], []),
     *,
     verify_toolkit: Callable[..., list[VerifyItem]],
-    diagnose_setup: Callable[..., Any],
+    diagnose_setup: Callable[
+        [Path, SetupConfig], tuple[list[SetupProblem], SetupState | None]
+    ],
 ) -> None:
     """Print the PROJECT section: the project config files and tool config.
 
