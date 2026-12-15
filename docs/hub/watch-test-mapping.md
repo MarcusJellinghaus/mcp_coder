@@ -162,3 +162,117 @@ Transitional: #1878 deletes this file together with the old watcher and its test
 | `test_waiting_executor_build_counts_as_own_step_queued` | WC-31 (engine change, WX-35) |
 | `test_without_executor_job_the_first_result_stays` | dropped: logs-only — no-listing 10-min `stuck` (WX-10); a section without `executor_job_path` exits 2 (WX-12) |
 | 13 helper tests (`stuck_check`, `_finished`) | dropped: hub — `tests/jenkins_operations/test_label_mismatch.py`, `tests/hub/core/assess/test_jenkins_mismatch.py`; covered by WC-26, WC-27, WC-29 |
+
+## test_watch_list.py
+
+| Test | Maps to |
+|---|---|
+| `test_human_label_of_one_entry_is_your_turn_naming_it` | WC-49 |
+| `test_failures_of_two_entries_in_one_poll_name_both` | WC-50 |
+| `test_two_failures_of_one_entry_name_it_once` | WC-50 |
+| `test_stalled_build_names_its_entry` | WC-51 |
+| `test_closed_issue_is_done_naming_it` | WC-52 |
+| `test_read_applies_only_to_an_entry_without_a_running_build` | WC-53 |
+| `test_stuck_uses_the_entrys_own_timer` | WC-54 |
+| `test_reads_every_two_minutes` | dropped: internal — `IssueCacheSource` keeps its own interval (issue decision 13) |
+| `test_pr_created_never_times_out_and_merged_is_done` | WC-55 |
+| `test_waiting_build_is_checked_only_when_m1_fires` | WC-31 (engine change, WX-35) |
+| `test_label_in_a_working_repo_blocks_idle` | WC-54 (a bot label holds `idle` until M1) |
+| `test_waiting_pickup_does_not_hold_idle_next_to_a_watched_label` | WC-60 |
+| `test_only_waiting_pickups_go_idle` | WC-60 |
+| `test_label_in_a_failing_repo_does_not_block_idle` | WC-66 (WX-37) |
+| `test_entry_missing_from_the_cache_is_noted_once` | WC-64 (exit 2 instead of the note, WX-12) |
+| `test_missing_entry_with_a_log_label_is_not_stuck_and_goes_idle` | dropped: logs-only — a not-in-cache entry exits 2 (WX-12) |
+| `test_unowned_failing_build_is_ignored` | WC-67 |
+| `test_owned_failure_next_to_an_unowned_one_names_only_its_entry` | WC-50 |
+| `test_no_entry_with_a_section_watches_labels_without_listing` | WC-63 (exit 2, WX-23, WX-34) |
+| `test_no_section_and_not_in_the_cache_is_unwatched_at_once` | WC-63 (no `unwatched`, WX-23) |
+| `test_unwatched_entry_next_to_a_watched_one_is_only_noted` | WC-63 |
+| `test_read_failure_names_the_repo_once_with_the_list_interval` | WC-66 (WX-37) |
+| `test_since_names_the_unresolved_entries` | WC-62 |
+| `test_start_check_judges_each_entrys_newest_build` | WC-68 |
+
+## test_watch_prs.py
+
+| Test | Maps to |
+|---|---|
+| `test_watch_merged_pr_is_done` | WC-56 (`your-turn … (no open PR)`, WX-21) |
+| `test_watch_no_open_pr_is_your_turn_without_next` | WC-57 |
+| `test_watch_prints_pr_check_lines_and_goes_on` | WC-59 (no per-entry line, WX-31) |
+| `test_watch_rate_limit_fails_the_repo_read` | WC-59 |
+| `test_watch_entry_with_running_build_is_not_checked` | WC-53 |
+| `test_watch_closed_issue_wins_over_verdict` | WC-52 |
+| 23 helper tests (`watch_prs`: `check_prs`, `head_matches`, `follow_up_label`, `pr_decision`) | dropped: hub — `tests/hub/core/sources/test_pr_health.py` (PR reads come from `PrHealthSource`); covered by WC-56, WC-57, WC-58, WC-59 |
+
+## test_watch_cli_issues.py
+
+| Test | Maps to |
+|---|---|
+| `test_issues_with_issue_list_or_inspect_exits_2` | WC-07 (the `--list` / `--inspect` cases: kept) |
+| `test_repo_with_issues_is_passed_to_setup_issues` | WC-69 |
+| `test_setup_issues_error_exits_2_before_the_client` | WC-70 |
+| `test_since_help_mentions_issues` | WC-62 (`--since` in mode `issues`) |
+| `test_issues_with_since_runs_the_list_watch` | WC-62 |
+| `test_notes_are_printed_before_the_watch_and_copied_to_output` | WC-10 (the no-section note is gone: exit 2, WC-63) |
+| `test_jenkins_error_with_issues_exits_3` | WC-11 |
+
+## test_watch_issues.py
+
+| Test | Maps to |
+|---|---|
+| 4 helper tests (`watch_issues` no-section / no-token: `test_entry_without_section_is_watched_by_labels_only`, `test_no_token_notes_and_has_no_repos`, `test_no_token_drops_entries_without_section`, `test_no_token_and_no_section_is_an_error`) | dropped: logs-only — no section → exit 2 (WC-63, WX-23); no GitHub token → exit 2 in every mode (WC-16, WX-33) |
+| 4 helper tests (`watch_issues` reads and waiting build: `test_waiting_is_true_while_a_build_waits`, `test_one_repo_reads_all_its_issues`, `test_read_asks_for_always_then_current_entries_and_keeps_the_read`, `test_list_repo_checks_prs_single_repo_does_not`) | dropped: hub — `tests/hub/core/sources/test_jenkins.py` (`JenkinsExecutors.waiting`), `tests/hub/core/sources/test_issue_cache.py` (issue reads per repo), `tests/hub/core/sources/test_pr_health.py` (PR checks) |
+| 6 helper tests (`watch_issues` internals: `test_entry_read_at_is_none_before_a_read`, `test_entry_read_at_is_the_last_reads_time`, `test_combined_pattern_is_an_anchored_alternation`, `test_combined_pattern_is_none_without_prefixes`, `test_entry_of_maps_by_prefix_and_issue`, `test_found_names_takes_the_last_found_lines`) | dropped: internal — read times, the name pattern and the build-to-entry mapping of the old loop; the hub maps builds to issues itself |
+| 1 helper test (`watch_issues`: `test_executor_job_section_else_job_else_none`) | dropped: option — the `--job` fallback (WX-25); executor jobs come from the sections |
+| 11 helper tests (`watch_issues` entry and `--repo` parsing: `test_entries_map_to_sections_case_insensitively`, `test_spaces_and_empty_items_are_ignored`, `test_duplicates_count_once_with_the_first_spelling`, `test_section_keeps_its_url_and_hostname`, `test_repo_names_the_section_of_bare_entries`, `test_repo_wins_over_another_section_with_the_same_url`, `test_repo_without_section_or_url_is_an_error`, `test_unknown_repo_is_fine_without_bare_entries`, `test_bare_entry_without_origin_is_an_error`, `test_bad_entry_text_is_an_error`, `test_skips_bad_sections`) | covered by WC-69, WC-70, WC-63, WC-64, WC-17 |
+
+## test_watch_epic.py
+
+| Test | Maps to |
+|---|---|
+| 33 helper tests (`watch_epic`: `candidates`, `setup_epic`, `rebuild`, `join_builds`, `fresh`, `report`, `event_line`, `heartbeat_key`, `waiting_key`, `waiting_detail`, `unseen`, `no_news`) | covered by WC-71 to WC-88; the no-token error by WC-16, the setup errors by WC-70 |
+
+## test_watch_epic_mode.py
+
+| Test | Maps to |
+|---|---|
+| `test_your_turn_is_an_event_once_and_the_watch_goes_on` | WC-71 |
+| `test_a_new_failing_build_gives_a_second_problem` | WC-72 |
+| `test_problems_of_two_entries_in_one_poll_are_two_events` | WC-72 |
+| `test_two_stalled_builds_are_two_events_each_once` | WC-73 |
+| `test_heartbeat_once_per_report_interval_from_the_build_start` | WC-74 |
+| `test_waiting_once_per_wait_with_both_running_counts` | WC-76 (hub reason instead of the running counts, WX-14); both 0: WC-75 |
+| `test_failed_job_listing_skips_waiting_and_the_poll_goes_on` | dropped: internal — no separate executor-job listing for the running counts (WX-14); a Jenkins error fails the whole `JenkinsSource` poll |
+| `test_job_listing_failing_for_long_is_no_jenkins_error` | dropped: internal — as above; a Jenkins error runs through the 5-min window (WC-83) |
+| `test_no_idle_or_unwatched_result_in_epic_mode` | WC-84 (a sub-issue without a section is no candidate, WX-16) |
+| `test_jenkins_error_still_ends_the_epic_watch` | WC-83 |
+
+## test_watch_epic_mode_candidates.py
+
+| Test | Maps to |
+|---|---|
+| `test_repos_are_read_before_the_first_listing` | dropped: internal — order of reads and listings; sources keep their own intervals (issue decision 13) |
+| `test_a_read_joins_a_candidate_without_a_restart` | WC-79 |
+| `test_a_new_failing_build_of_a_candidate_joins_it_as_a_problem` | WC-72 |
+| `test_an_entry_leaves_after_your_turn_and_rejoins_at_a_bot_label` | WC-79 |
+| `test_a_rejoined_entry_back_at_the_same_human_label_leaves_silently` | WC-79 |
+| `test_watch_only_start_shows_joined_labels_without_deciding` | WC-80 |
+| `test_watch_only_decides_the_joined_labels_at_the_first_due_read` | WC-80 |
+| `test_start_without_watch_only_decides_the_joined_labels` | WC-80 |
+| `test_an_entry_no_longer_a_candidate_leaves_silently` | WC-79 |
+| `test_events_of_current_entries_come_before_the_rebuild` | WC-79 |
+| `test_reads_when_due_while_every_entry_has_a_running_build` | dropped: internal — `IssueCacheSource` keeps its own interval (issue decision 13) |
+| `test_an_old_failure_entering_the_listing_with_a_new_pattern_is_no_problem` | WC-72 |
+| `test_no_candidates_list_with_a_pattern_matching_nothing` | WC-85 |
+| `test_done_when_the_epic_closes` | WC-81 |
+| `test_done_when_every_candidate_is_closed_or_merged` | WC-82 |
+| `test_since_findings_are_unresolved_events_and_the_watch_goes_on` | WC-78 |
+| `test_since_names_matching_no_open_candidate_print_no_result` | WC-78 |
+| `test_a_status_change_of_a_left_candidates_build_does_not_rejoin_it` | WC-88 (the label result waits for the build, WX-38) |
+
+## test_watch_epic_polls.py
+
+| Test | Maps to |
+|---|---|
+| `test_a_new_failing_build_of_a_watched_entry_after_a_pattern_change_is_a_problem` | WC-72 (no name pattern in the hub) |
+| `test_after_a_stuck_timeout_the_waiting_check_waits_for_the_timer` | dropped: logs-only — no-listing 10-min `stuck` of an entry without a section (WX-10) |

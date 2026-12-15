@@ -37,9 +37,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 3: Scenarios and mapping — list and epic mode; completeness check — [step_3.md](./steps/step_3.md)
 
-- [ ] Implementation (documentation only: scenario sections `List` and `Epic`; mapping sections for 8 test files; completeness check passes)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (documentation only: scenario sections `List` and `Epic`; mapping sections for 8 test files; completeness check passes)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 
