@@ -4,10 +4,10 @@ from typing import Any
 
 from mcp_coder.cli.commands.verify.formatting import _format_section
 
-from ..conftest import _render
 from .conftest import (
     _expected_value_column,
     _format_row,
+    _render,
 )
 
 

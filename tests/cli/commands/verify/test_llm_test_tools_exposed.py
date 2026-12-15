@@ -3,7 +3,7 @@
 from mcp_coder.cli.commands.verify.llm_test import _format_tools_exposed_section
 from mcp_coder.utils.verify_render import STATUS_SYMBOLS, Line, Row
 
-from ..conftest import _render
+from .conftest import _render
 
 
 def _failed(lines: list[Line]) -> bool:

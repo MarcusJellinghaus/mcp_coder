@@ -10,8 +10,7 @@ from mcp_coder.cli.commands.verify.mcp import (
 from mcp_coder.utils.mcp_verification import ClaudeMCPStatus
 from mcp_coder.utils.verify_render import STATUS_SYMBOLS, Line, Row
 
-from ..conftest import _render
-from .conftest import _assert_value_at_column, _expected_value_column
+from .conftest import _assert_value_at_column, _expected_value_column, _render
 
 
 def _failed(lines: list[Line]) -> bool:

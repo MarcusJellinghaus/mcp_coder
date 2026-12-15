@@ -39,12 +39,12 @@ from mcp_coder.utils.mcp_verification import ClaudeMCPStatus
 from mcp_coder.utils.toolkit import VerifyItem
 from mcp_coder.utils.verify_render import SectionBuilder
 
-from ..conftest import _render
 from .conftest import (
     _assert_section_aligned,
     _assert_sections_aligned,
     _mcp_servers_ok,
     _mlflow_not_installed,
+    _render,
     fake_probes,
     run_verify,
 )

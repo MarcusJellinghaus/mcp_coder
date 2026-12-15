@@ -2,7 +2,7 @@
 
 import argparse
 import re
-from collections.abc import Callable, Generator
+from collections.abc import Callable, Generator, Sequence
 from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock, patch
@@ -26,6 +26,11 @@ _SMOKE_ROW = Row("MCP edit smoke test", "[OK]", "edit verified")
 def _format_row(label: str, marker: str, value: str, *, indent: int = 2) -> str:
     """One row rendered on its own, as the renderer prints it."""
     return render_rows([Row(label, marker, value, indent)])[0]
+
+
+def _render(lines: Sequence[Line]) -> str:
+    """Render a section's lines to text."""
+    return "\n".join(render_rows(lines))
 
 
 def _expected_value_column(*, label_width: int = _LABEL_WIDTH) -> int:

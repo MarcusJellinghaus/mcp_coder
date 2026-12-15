@@ -32,7 +32,7 @@ def _print_environment_section(
         package_version: Returns an installed package's version, raising
             ``PackageNotFoundError`` when missing.
     """
-    # Lazy, like the test-prompt failure branch in verify/command.py: _exceptions keeps
+    # Lazy, like _failure_category in verify/llm_test.py: _exceptions keeps
     # its httpx / openai / anthropic / google.genai imports behind try/except
     # ImportError, so this is safe without the langchain extras installed.
     from ....llm.providers.langchain._exceptions import (  # noqa: PLC0415  # provider loading

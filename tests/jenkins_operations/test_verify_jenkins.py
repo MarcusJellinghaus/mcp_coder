@@ -23,7 +23,7 @@ from mcp_coder.cli.commands.verify.formatting import _format_section
 from mcp_coder.jenkins_operations.diagnostics import ProbeResult
 from mcp_coder.jenkins_operations.verify_jenkins import verify_jenkins
 from mcp_coder.utils.verify_render import STATUS_SYMBOLS
-from tests.cli.commands.conftest import _render
+from tests.cli.commands.verify.conftest import _render
 
 _JENKINS = "mcp_coder.jenkins_operations.verify_jenkins"
 _CREDENTIALS = "mcp_coder.jenkins_operations.credentials"

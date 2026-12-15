@@ -1,17 +1,10 @@
 """Shared test fixtures for CLI commands tests."""
 
-from collections.abc import Generator, Sequence
+from collections.abc import Generator
 from typing import Any
 from unittest.mock import patch
 
 import pytest
-
-from mcp_coder.utils.verify_render import Line, render_rows
-
-
-def _render(lines: Sequence[Line]) -> str:
-    """Render a section's lines to text (test helper)."""
-    return "\n".join(render_rows(lines))
 
 
 @pytest.fixture
