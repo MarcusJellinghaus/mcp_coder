@@ -49,9 +49,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 5: LLM rebase engine as named steps (C901 ≤ 15) — [step_5.md](./steps/step_5.md)
 
-- [ ] Implementation (tests + production code): `_Run` state object and named step functions, remove `noqa: C901`, update architecture docs
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code): `_Run` state object and named step functions, remove `noqa: C901`, update architecture docs
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 
