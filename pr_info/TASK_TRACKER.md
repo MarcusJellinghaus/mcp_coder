@@ -25,9 +25,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 1: Split `task_processing._run_task` to C901 ≤ 15 — [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation: tests for uncovered branches, then extract helpers from `_run_task` and remove its `noqa: C901`
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: tests for uncovered branches, then extract helpers from `_run_task` and remove its `noqa: C901`
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: Add `definition.py`; move the tables, comment parts and `append_detail` — [step_2.md](./steps/step_2.md)
 
