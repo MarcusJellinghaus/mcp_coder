@@ -85,3 +85,19 @@ applied
 applied
 applied
 applied
+
+## Round 3 — 2026-12-15
+
+**Findings**:
+
+`pr_info/steps/summary.md:60` — medium — The epic `EVENT: waiting` row has the implementer take the exact hub text from `hub/core/assess/jenkins_mismatch.py`, but that text isn't there. `waiting: nothing running or queued` and `waiting: executors busy N/M` / `queue: N` come from `_wait_reason` in `jenkins_operations/label_mismatch.py:140-157`. Point both places at that file.
+`pr_info/steps/step_1.md:66` — medium — Same wrong source file for the `EVENT: waiting` replacement text; it should be `jenkins_operations/label_mismatch.py` (`_wait_reason`).
+`pr_info/steps/step_3.md:20` — medium — All 33 `test_watch_epic.py` tests go into one grouped row mapped to "the epic scenarios", but some of them are about setup, not the epic loop: `test_no_github_token_is_an_error` (the no-token exit-2 `WX-nn`), `test_setup_issues_errors_propagate` and `test_bare_epic_resolves_to_*` (the exit-2 / argument scenarios). That mapping is wrong in the same way round 2 fixed for `test_watch_issues.py`. Split the file into grouped rows by reason, each with its count.
+
+**Decisions**:
+
+dismiss
+
+**Changes**:
+
+dismiss
