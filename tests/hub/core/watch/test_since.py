@@ -52,12 +52,11 @@ WINDOW = START - timedelta(minutes=120)
 
 
 def test_truncation_full_listing_with_oldest_in_the_window() -> None:
-    (text,) = truncation_lines(listing(50, 110), WINDOW)
     oldest = START - timedelta(minutes=110)
-    assert text == (
+    assert truncation_lines(listing(50, 110), WINDOW) == [
         f"look-back: listing hit 50 builds, oldest started "
         f"{oldest.astimezone():%H:%M}; earlier builds in the window may be missing"
-    )
+    ]
 
 
 def test_truncation_oldest_less_than_three_hours_before_the_window() -> None:

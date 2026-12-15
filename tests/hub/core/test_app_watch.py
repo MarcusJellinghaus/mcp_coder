@@ -193,7 +193,8 @@ def test_watch_sources_pass_quiet_after_and_log_cache_to_jenkins(
     )
     watch_sources(scope, clock=FakeClock())
 
-    shared, default = built
+    assert len(built) == 2
+    shared, default = built[0], built[1]
     assert shared["quiet_after"] == timedelta(minutes=7)
     assert shared["log_cache_factory"]() is cache
     assert default["quiet_after"] == QUIET_AFTER
