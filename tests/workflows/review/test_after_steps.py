@@ -1,4 +1,4 @@
-"""Rebase- and CI-gate tests for :func:`steps._after_steps`, called directly.
+"""Rebase- and CI-gate tests for :func:`after_steps._after_steps`, called directly.
 
 The shared ``env`` fixture in ``conftest`` mocks the rebase and CI steps.
 """
@@ -12,7 +12,7 @@ import pytest
 
 from mcp_coder.llm.interface import LLMAuthError
 from mcp_coder.workflow_steps.rebase import RebaseOutcome, RebaseReason
-from mcp_coder.workflows.review import steps
+from mcp_coder.workflows.review import after_steps
 from mcp_coder.workflows.review.config import REVIEW_IMPLEMENTATION
 from mcp_coder.workflows.review.handoff import _REBASE_HANDOFF
 from tests.logged_out_capture import AUTH_HINT, AUTH_MESSAGE
@@ -33,8 +33,8 @@ def test_failed_rebase_gate_returns_outcome_and_warns(
     outcome = RebaseOutcome(reason, files=("a.py",))
     env.attempt_rebase_and_push.return_value = outcome
 
-    with caplog.at_level(logging.WARNING, logger=steps.__name__):
-        result = steps._after_steps(
+    with caplog.at_level(logging.WARNING, logger=after_steps.__name__):
+        result = after_steps._after_steps(
             REVIEW_IMPLEMENTATION,
             tmp_path,
             "claude",
@@ -61,7 +61,7 @@ def test_ci_gate_auth_error_returns_auth_reason(
     """An auth failure in the CI step is terminal ``"auth"``, not a CI finding."""
     env.check_and_fix_ci.side_effect = LLMAuthError(AUTH_MESSAGE)
 
-    reason, _outcome, detail = steps._after_steps(
+    reason, _outcome, detail = after_steps._after_steps(
         REVIEW_IMPLEMENTATION,
         tmp_path,
         "claude",
@@ -78,7 +78,7 @@ def test_ci_gate_auth_error_returns_auth_reason(
 
 def test_rebase_slot_has_no_stale_follow_up_markers() -> None:
     """The rebase gate carries no #1066 / #1266 follow-up placeholders."""
-    source = inspect.getsource(steps._after_steps)
+    source = inspect.getsource(after_steps._after_steps)
     assert "#1266" not in source
     assert "#1066" not in source
     assert "NotYetImplemented" not in source

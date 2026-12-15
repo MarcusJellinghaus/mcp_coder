@@ -17,13 +17,13 @@ import pytest
 from mcp_coder.checks.branch_status import CIStatus
 from mcp_coder.workflow_steps.commit import PushRejectedError
 from mcp_coder.workflow_utils.task_tracker import TaskTrackerSectionNotFoundError
-from mcp_coder.workflows.review import gates, steps
+from mcp_coder.workflows.review import after_steps, gates
+from mcp_coder.workflows.review.after_steps import _after_steps
 from mcp_coder.workflows.review.config import REVIEW_IMPLEMENTATION, REVIEW_PLAN
 from mcp_coder.workflows.review.gates import (
     check_ci_proven_gate,
     check_open_tasks_gate,
 )
-from mcp_coder.workflows.review.steps import _after_steps
 from tests.workflows.review.conftest import (
     _DISMISS,
     _TASKS,
@@ -228,16 +228,18 @@ def test_after_steps_status(  # pylint: disable=too-many-arguments
 ) -> None:
     """A blocking ``after_steps`` ends ``error``; a mid-loop red CI finding ``ok``."""
     monkeypatch.setattr(
-        steps,
+        after_steps,
         "rebase_with_llm_fallback",
         MagicMock(return_value=SimpleNamespace(ok=rebase_ok, reason="conflict")),
     )
     monkeypatch.setattr(
-        steps, "get_current_branch_name", MagicMock(return_value="feature")
+        after_steps, "get_current_branch_name", MagicMock(return_value="feature")
     )
-    monkeypatch.setattr(steps, "get_latest_commit_sha", MagicMock(return_value="abc"))
     monkeypatch.setattr(
-        steps,
+        after_steps, "get_latest_commit_sha", MagicMock(return_value="abc")
+    )
+    monkeypatch.setattr(
+        after_steps,
         "check_and_fix_ci",
         (
             MagicMock(side_effect=ci)

@@ -22,7 +22,7 @@ import pytest
 
 from mcp_coder.checks.branch_status import CIStatus
 from mcp_coder.workflow_steps.rebase import RebaseOutcome
-from mcp_coder.workflows.review import core, gates, handoff, reviewer, steps
+from mcp_coder.workflows.review import after_steps, core, gates, handoff, reviewer
 from mcp_coder.workflows.review.config import REVIEW_IMPLEMENTATION
 
 # --- verdict payloads -------------------------------------------------------
@@ -104,12 +104,12 @@ def env(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     monkeypatch.setattr(core, "round_applied", mocks.round_applied)
 
     monkeypatch.setattr(
-        steps, "get_current_branch_name", MagicMock(return_value="1072-review")
+        after_steps, "get_current_branch_name", MagicMock(return_value="1072-review")
     )
     # The SHA _after_steps pins the CI poll to (the commit the rebase pushed).
     mocks.steps_get_latest_commit_sha = MagicMock(return_value="PUSHEDSHA")
     monkeypatch.setattr(
-        steps, "get_latest_commit_sha", mocks.steps_get_latest_commit_sha
+        after_steps, "get_latest_commit_sha", mocks.steps_get_latest_commit_sha
     )
     mocks.issue_manager = MagicMock(name="IssueManager")
     monkeypatch.setattr(handoff, "IssueManager", mocks.issue_manager)
@@ -162,15 +162,15 @@ def env(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
 
     # After-steps externals: default to a clean rebase + green CI + a base branch.
     mocks.detect_base_branch = MagicMock(return_value="main")
-    monkeypatch.setattr(steps, "detect_base_branch", mocks.detect_base_branch)
+    monkeypatch.setattr(after_steps, "detect_base_branch", mocks.detect_base_branch)
     mocks.attempt_rebase_and_push = MagicMock(
         return_value=RebaseOutcome("ok", "main", "abc1234")
     )
     monkeypatch.setattr(
-        steps, "rebase_with_llm_fallback", mocks.attempt_rebase_and_push
+        after_steps, "rebase_with_llm_fallback", mocks.attempt_rebase_and_push
     )
     mocks.check_and_fix_ci = MagicMock(return_value=True)
-    monkeypatch.setattr(steps, "check_and_fix_ci", mocks.check_and_fix_ci)
+    monkeypatch.setattr(after_steps, "check_and_fix_ci", mocks.check_and_fix_ci)
 
     # PR-feedback fetch (implementation lane): default to a report with no open
     # feedback so existing tests see no note; individual tests override the

@@ -1,7 +1,6 @@
-"""Lane-context resolution and the implementation-lane after-steps gates.
+"""Technical helpers of the review: context resolution, after-steps, round_applied.
 
-These are the non-loop helpers the shared review engine (:mod:`core`) delegates
-to around the round loop:
+The shared review engine (:mod:`core`) delegates to them around the round loop:
 
 * :func:`_resolve_context` — resolve the issue number and (implementation lane
   only) the base branch the reviewer diffs against, *before* the loop.
@@ -9,8 +8,6 @@ to around the round loop:
   gate) or a ``tasks`` application (mid-loop), for ``review-implementation``.
 * :func:`round_applied` — whether a ``tasks`` round changed anything besides
   the review logs.
-
-They live outside ``core`` to keep that module under its line budget.
 """
 
 import logging

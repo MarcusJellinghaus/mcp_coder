@@ -16,7 +16,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from mcp_coder.utils.log_utils import OUTPUT
-from mcp_coder.workflows.review import core, steps
+from mcp_coder.workflows.review import after_steps, core
 from mcp_coder.workflows.review.config import REVIEW_IMPLEMENTATION, REVIEW_PLAN
 from mcp_coder.workflows.review.severity import _apply_severity_floor
 from mcp_coder.workflows.review.verdict import Verdict
@@ -129,7 +129,7 @@ def test_after_steps_ci_red_mid_loop_line(
     env.check_and_fix_ci.return_value = False
     caplog.set_level(OUTPUT)
 
-    reason, _outcome, _detail = steps._after_steps(
+    reason, _outcome, _detail = after_steps._after_steps(
         REVIEW_IMPLEMENTATION,
         tmp_path,
         "claude",

@@ -25,9 +25,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 1: Rename `review/steps.py` to `review/after_steps.py` (pure move) — [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation: move module and its test file, update imports, patch targets, logger assertions and docstrings
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: move module and its test file, update imports, patch targets, logger assertions and docstrings
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: Review definition (`definition.py`) — [step_2.md](./steps/step_2.md)
 

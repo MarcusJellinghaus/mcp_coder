@@ -13,7 +13,7 @@ from types import SimpleNamespace
 import pytest
 
 from mcp_coder.utils.subprocess_runner import CalledProcessError
-from mcp_coder.workflows.review import handoff, steps
+from mcp_coder.workflows.review import after_steps, handoff
 from mcp_coder.workflows.review.config import REVIEW_PLAN
 from mcp_coder.workflows.review.core import EMPTY_REPORT_RETRIES
 from mcp_coder.workflows.review.reviewer import VERDICT_REPAIR_RETRIES
@@ -172,10 +172,10 @@ def test_dismiss_ci_exception_keeps_bare_reason_in_round_log(
     assert "ci boom" not in log
 
 
-def test_ci_exception_traceback_is_logged_once_by_steps(
+def test_ci_exception_traceback_is_logged_once_by_after_steps(
     env: SimpleNamespace, tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """The CI-gate traceback is logged once, by ``steps``, not again by ``_fail``."""
+    """The CI-gate traceback is logged once, by ``after_steps``, not by ``_fail``."""
     env.check_and_fix_ci.side_effect = RuntimeError("ci boom")
     env.prompt_llm.side_effect = [_reviewer(), _resp(_DISMISS)]
 
@@ -184,7 +184,7 @@ def test_ci_exception_traceback_is_logged_once_by_steps(
 
     records = [r for r in caplog.records if r.exc_info]
     assert len(records) == 1
-    assert records[0].name == steps.__name__
+    assert records[0].name == after_steps.__name__
 
 
 def test_ci_called_process_error_shows_stderr_without_stream_file(

@@ -47,6 +47,7 @@ from mcp_coder.workflow_utils.failure_handling import (
 from mcp_coder.workflow_utils.phase_log import log_phase
 
 from . import reviewer
+from .after_steps import _after_steps, _resolve_context, round_applied
 from .config import ReviewConfig
 from .gates import check_ci_proven_gate, check_open_tasks_gate
 from .handoff import (
@@ -59,7 +60,6 @@ from .handoff import (
 )
 from .review_log import next_run_number, write_round_log
 from .severity import _apply_severity_floor
-from .steps import _after_steps, _resolve_context, round_applied
 from .verdict import Verdict, format_verdict
 
 logger = logging.getLogger(__name__)
