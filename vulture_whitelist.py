@@ -730,6 +730,10 @@ _.fixture_hub_json
 # @pytest.fixture(name="store"), injected by pytest.
 _.fixture_store
 
+# tests/hub/core/test_settings_memory.py - fixture registered via
+# @pytest.fixture(name="folder"), injected by pytest.
+_.fixture_folder
+
 # tests/hub/conftest.py (shared) and core/cycles/test_launch_bot_records.py - hub
 # fixtures registered via @pytest.fixture(name=...), injected by pytest.
 _.fixture_catalogue, _.fixture_registry, _.fixture_snapshot_builder
